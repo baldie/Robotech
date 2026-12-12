@@ -11,7 +11,8 @@ import { upFlight, walkTo, type Waypoint } from './walk';
  * up the stair to the next floor, back down and out, and up a flight of
  * the city's stairs onto a terrace, never through a floor.
  */
-const layout = macrossCity(1);
+// The straight walls: its hand-picked building came from that city (#672 cut it back).
+const layout = macrossCity(1, { hull: false });
 const proxies = cityProxies(layout);
 const world = createFootWorld(layout, proxies);
 
@@ -73,7 +74,7 @@ describe('the city on foot (#222)', () => {
 	it('stops at a roof’s edge: 30 s run at it every way, still on the roof', () => {
 		// Seed 7's arrival can set Guardian down on this roof, 37.5 m up: walking
 		// off it would strand the pilot, with no way back up to board.
-		const roofLayout = macrossCity(7, { avenue: false });
+		const roofLayout = macrossCity(7, { avenue: false, hull: false });
 		const roof = createFootWorld(roofLayout, cityProxies(roofLayout));
 		const at = { x: 209.75, y: 37.5, z: 21.01 };
 		const heights: number[] = [];

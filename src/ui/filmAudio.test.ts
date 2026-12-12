@@ -406,6 +406,27 @@ describe('createFilmAudio (#310)', () => {
 			expect(low.ctx.sources.filter((s) => s.stoppedAt === null)).toHaveLength(2);
 		});
 
+		it('fetches the film’s footstep for a pod’s step heard on foot, then plays it (#960)', async () => {
+			const { film, attach, played, loaded } = setup({ ambience: null, footsteps: true });
+			await attach();
+			expect(loaded).not.toContain('mech_footstep');
+			const step = {
+				kind: 'step' as const,
+				clip: 'mech_footstep' as FilmClip,
+				gain: 0.8,
+				pan: 0,
+				rate: 0.75,
+				offset: 0.28,
+				lowpass: 900
+			};
+			film.foes([step], false); // asks for it while it loads
+			await settle();
+			await settle();
+			expect(loaded.filter((c) => c === 'mech_footstep')).toHaveLength(1);
+			film.foes([step], false);
+			expect(played()).toEqual(['mech_footstep']);
+		});
+
 		it('counts the actuator apart from the guns', async () => {
 			const { film, attach, played } = setup({ ambience: null });
 			await attach();

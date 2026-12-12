@@ -1,0 +1,368 @@
+/**
+ * The targeting beacon and the Destroid strike, drawn (#927): David's beacon
+ * model (kit `beacon`) on its shelf, lying where it was dropped, in the
+ * pilot's fist or planted on a roof with its lamp blinking; the Destroid
+ * Monster (kit `destroid`, three parts) walking on core/beacon/gait's stride
+ * and rocking back as it fires; its rounds in flight; and a mark over each
+ * Zentraedi the beacon has marked.
+ *
+ * Engine-side only: what to draw comes from main.ts each frame.
+ */
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { DestroidPose } from '../../core/beacon/beacon';
+import type { DestroidGait } from '../../core/beacon/gait';
+import type { Placement } from '../../core/city/dressing';
+import type { ItemRef } from '../../core/city/kits';
+import type { Vec3 } from '../../core/math';
+import { WORLD_GROUP } from '../groups';
+import { CITY_LOOK, type CityLook } from './looks';
+import { InstanceSet, loadKit, type KitItems } from './kitView';
+
+/** The beacon model somewhere: its foot and yaw. */
+export interface BeaconShown {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+	/** Held (#927, core/depot/carry carriedBeacon): turned about its own y, then its own x, before the yaw. */
+	readonly spin?: number;
+	readonly tip?: number;
+}
+
+/** A round in flight: where it is, and which way it is going. */
+export interface RoundShown {
+	readonly kind: 'shell' | 'missile';
+	readonly at: Vec3;
+	readonly heading: Vec3;
+}
+
+export interface StrikeFrame {
+	readonly eye: Vec3;
+	/** Real ms, for the lamp's blink and the marks' turn. */
+	readonly ms: number;
+	readonly beacons: readonly BeaconShown[];
+	/** The planted beacon's lamp, blinking; null while it is not planted. */
+	readonly lamp: Vec3 | null;
+	readonly destroid: { readonly pose: DestroidPose; readonly gait: DestroidGait } | null;
+	readonly rounds: readonly RoundShown[];
+	/** Each marked Zentraedi's position. */
+	readonly marks: readonly Vec3[];
+}
+
+export interface StrikeView {
+	frame(f: StrikeFrame): void;
+	stats(): { drawCalls: number; triangles: number };
+	dispose(): void;
+}
+
+const BEACON_ITEM = 'beacon/beacon' as ItemRef;
+const LEG_A = 'destroid/legA' as ItemRef;
+const LEG_B = 'destroid/legB' as ItemRef;
+const BODY = 'destroid/body' as ItemRef;
+
+/**
+ * Which way the baked Destroid faces in its own frame (kits.ts DESTROID_YAW):
+ * +1 along +z. Its guns' recoil and its legs' swing follow it.
+ */
+export const DESTROID_FORWARD = 1;
+
+/** The look of the rounds, the marks and the lamp. Taste guesses (colour-lighting), not yet seen by David. */
+export const STRIKE_LOOK = {
+	/** A 406 mm shell's glow (m across) and colour. */
+	shell: 1.6,
+	shellColour: [1, 0.62, 0.25] as const,
+	/** A missile's body (m across, m long) and its exhaust colour. */
+	missile: 0.9,
+	missileLong: 3.2,
+	missileColour: [1, 0.92, 0.7] as const,
+	/** The mark over a marked Zentraedi: its size (m), height over its middle (m), colour, turn (rad/s). */
+	mark: 2.6,
+	markUp: 13,
+	markColour: [1, 0.25, 0.2] as const,
+	markSpin: 2.2,
+	/** The planted beacon's lamp: size (m), over the foot (m), blink (Hz). */
+	lamp: 0.16,
+	lampUp: 0.52,
+	lampHz: 1.6
+} as const;
+
+const colour = (c: readonly [number, number, number]) => new Color3(c[0], c[1], c[2]);
+
+function glow(scene: Scene, name: string, c: readonly [number, number, number]): StandardMaterial {
+	const m = new StandardMaterial(name, scene);
+	m.disableLighting = true;
+	m.emissiveColor = colour(c);
+	return m;
+}
+
+function pooled(make: (i: number) => Mesh): { list: Mesh[]; get(i: number): Mesh } {
+	const list: Mesh[] = [];
+	return {
+		list,
+		get(i) {
+			while (list.length <= i) {
+				const m = make(list.length);
+				m.renderingGroupId = WORLD_GROUP;
+				m.isPickable = false;
+				m.setEnabled(false);
+				list.push(m);
+			}
+			return list[i]!;
+		}
+	};
+}
+
+/** A part's hip or pivot, from its baked bounds: its middle on plan at `up` of its height. */
+function pivotOf(items: KitItems, item: ItemRef, up: number): Vector3 {
+	const parts = items.get(item)?.parts ?? [];
+	let min = new Vector3(Infinity, Infinity, Infinity);
+	let max = new Vector3(-Infinity, -Infinity, -Infinity);
+	for (const { mesh } of parts) {
+		const b = mesh.getBoundingInfo().boundingBox;
+		min = Vector3.Minimize(min, b.minimum);
+		max = Vector3.Maximize(max, b.maximum);
+	}
+	if (!Number.isFinite(min.x)) return Vector3.Zero();
+	return new Vector3((min.x + max.x) / 2, min.y + (max.y - min.y) * up, (min.z + max.z) / 2);
+}
+
+export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): StrikeView {
+	let disposed = false;
+	let beaconSet: InstanceSet | null = null;
+	let destroidSet: InstanceSet | null = null;
+	const pivots = { legA: Vector3.Zero(), legB: Vector3.Zero(), body: Vector3.Zero() };
+	const at = new Vector3();
+	const seed = (item: ItemRef): Placement => ({
+		item,
+		x: 0,
+		y: 0,
+		z: 0,
+		yaw: 0,
+		scale: 1,
+		prop: -1
+	});
+
+	void loadKit(scene, 'beacon')
+		.then((items) => {
+			if (disposed || !items.has(BEACON_ITEM)) return;
+			beaconSet = new InstanceSet(scene, items, [seed(BEACON_ITEM)], {
+				name: 'Strike: beacon',
+				look,
+				parent: null,
+				reach: () => 400
+			});
+			beaconSet.replace([]);
+			// The one in the fist is turned on its side (`prop` its index in the frame's list).
+			beaconSet.setPoser((p, out, n) => {
+				const b = shownBeacons[p.prop];
+				if (!b || (!b.spin && !b.tip)) return false;
+				Matrix.RotationYToRef(b.spin ?? 0, scratch.a);
+				Matrix.RotationXToRef(b.tip ?? 0, scratch.b);
+				scratch.a.multiplyToRef(scratch.b, scratch.c);
+				Matrix.RotationYToRef(b.yaw, scratch.a);
+				scratch.c.multiplyToRef(scratch.a, scratch.b);
+				scratch.b.setTranslationFromFloats(b.x, b.y, b.z);
+				scratch.b.copyToArray(out, n * 16);
+				return true;
+			});
+		})
+		.catch((e: unknown) => console.warn('Strike: the beacon model did not load', e));
+	void loadKit(scene, 'destroid')
+		.then((items) => {
+			if (disposed || !items.has(BODY)) return;
+			pivots.legA = pivotOf(items, LEG_A, 0.92);
+			pivots.legB = pivotOf(items, LEG_B, 0.92);
+			// The body turns about its hips: their height, its middle on plan.
+			const body = pivotOf(items, BODY, 0);
+			pivots.body = new Vector3(body.x, (pivots.legA.y + pivots.legB.y) / 2, body.z);
+			destroidSet = new InstanceSet(scene, items, [seed(BODY), seed(LEG_A), seed(LEG_B)], {
+				name: 'Strike: Destroid',
+				look,
+				parent: null,
+				reach: () => 3000,
+				shaded: true
+			});
+			destroidSet.replace([]);
+			destroidSet.setPoser((p, out, n) => {
+				const m = matrices.get(p.item);
+				if (!m) return false;
+				m.copyToArray(out, n * 16);
+				return true;
+			});
+		})
+		.catch((e: unknown) => console.warn('Strike: the Destroid model did not load', e));
+
+	const matrices = new Map<ItemRef, Matrix>();
+	let shownBeacons: readonly BeaconShown[] = [];
+	const scratch = { a: new Matrix(), b: new Matrix(), c: new Matrix() };
+	/** The part's own pose about `pivot`, then the Destroid's place: `out`. */
+	const pose = (
+		out: Matrix,
+		pivot: Vector3,
+		pitch: number,
+		roll: number,
+		lift: Vector3,
+		world: Matrix
+	) => {
+		Matrix.TranslationToRef(-pivot.x, -pivot.y, -pivot.z, out);
+		Matrix.RotationXToRef(pitch, scratch.a);
+		out.multiplyToRef(scratch.a, scratch.b);
+		Matrix.RotationZToRef(roll, scratch.a);
+		scratch.b.multiplyToRef(scratch.a, scratch.c);
+		Matrix.TranslationToRef(pivot.x + lift.x, pivot.y + lift.y, pivot.z + lift.z, scratch.a);
+		scratch.c.multiplyToRef(scratch.a, scratch.b);
+		scratch.b.multiplyToRef(world, out);
+	};
+
+	const shellMat = glow(scene, 'Strike: shell', STRIKE_LOOK.shellColour);
+	const missileMat = glow(scene, 'Strike: missile', STRIKE_LOOK.missileColour);
+	const markMat = glow(scene, 'Strike: mark', STRIKE_LOOK.markColour);
+	const lampMat = glow(scene, 'Strike: lamp', STRIKE_LOOK.markColour);
+	const shells = pooled((i) => {
+		const m = CreateSphere(
+			`Strike: shell ${i}`,
+			{ diameter: STRIKE_LOOK.shell, segments: 6 },
+			scene
+		);
+		m.material = shellMat;
+		return m;
+	});
+	const missiles = pooled((i) => {
+		const m = CreateSphere(`Strike: missile ${i}`, { diameter: 1, segments: 6 }, scene);
+		m.scaling.set(STRIKE_LOOK.missile, STRIKE_LOOK.missile, STRIKE_LOOK.missileLong);
+		m.rotationQuaternion = new Quaternion();
+		m.material = missileMat;
+		return m;
+	});
+	const marks = pooled((i) => {
+		const m = CreatePolyhedron(`Strike: mark ${i}`, { type: 1, size: STRIKE_LOOK.mark / 2 }, scene);
+		m.scaling.y = 1.6;
+		m.material = markMat;
+		return m;
+	});
+	const lamp = CreateSphere('Strike: lamp', { diameter: STRIKE_LOOK.lamp, segments: 6 }, scene);
+	lamp.material = lampMat;
+	lamp.renderingGroupId = WORLD_GROUP;
+	lamp.isPickable = false;
+	lamp.setEnabled(false);
+
+	const show = <T>(
+		pool: { list: Mesh[]; get(i: number): Mesh },
+		items: readonly T[],
+		place: (m: Mesh, t: T) => void
+	) => {
+		items.forEach((t, i) => {
+			const m = pool.get(i);
+			place(m, t);
+			m.setEnabled(true);
+		});
+		for (let i = items.length; i < pool.list.length; i++) pool.list[i]!.setEnabled(false);
+	};
+
+	return {
+		frame(f) {
+			at.set(f.eye.x, f.eye.y, f.eye.z);
+			if (beaconSet) {
+				shownBeacons = f.beacons;
+				beaconSet.replace(
+					f.beacons.map((b, i) => ({
+						...seed(BEACON_ITEM),
+						x: b.x,
+						y: b.y,
+						z: b.z,
+						yaw: b.yaw,
+						prop: i
+					}))
+				);
+				beaconSet.setEye(at);
+				beaconSet.updateFixed(at);
+			}
+			if (destroidSet) {
+				const d = f.destroid;
+				if (d) {
+					const { pose: p, gait: g } = d;
+					const world = Matrix.RotationY(p.yaw).multiply(
+						Matrix.Translation(p.at.x, p.at.y, p.at.z)
+					);
+					const fwd = DESTROID_FORWARD;
+					const legs: [ItemRef, Vector3, number][] = [
+						[LEG_A, pivots.legA, 0],
+						[LEG_B, pivots.legB, 1]
+					];
+					for (const [item, pivot, k] of legs) {
+						const leg = g.legs[k]!;
+						const m = matrices.get(item) ?? new Matrix();
+						pose(m, pivot, -leg.swing * fwd, 0, new Vector3(0, leg.lift, 0), world);
+						matrices.set(item, m);
+					}
+					const body = matrices.get(BODY) ?? new Matrix();
+					pose(
+						body,
+						pivots.body,
+						-g.recoil * fwd,
+						g.sway,
+						new Vector3(0, g.rise, -g.kick * fwd),
+						world
+					);
+					matrices.set(BODY, body);
+					const place = { ...seed(BODY), x: p.at.x, y: p.at.y, z: p.at.z };
+					destroidSet.replace([place, { ...place, item: LEG_A }, { ...place, item: LEG_B }]);
+				} else destroidSet.replace([]);
+				destroidSet.setEye(at);
+				destroidSet.updateFixed(at);
+			}
+			show(
+				shells,
+				f.rounds.filter((r) => r.kind === 'shell'),
+				(m, r) => m.position.set(r.at.x, r.at.y, r.at.z)
+			);
+			show(
+				missiles,
+				f.rounds.filter((r) => r.kind === 'missile'),
+				(m, r) => {
+					m.position.set(r.at.x, r.at.y, r.at.z);
+					const h = r.heading;
+					const yaw = Math.atan2(h.x, h.z);
+					const pitch = -Math.atan2(h.y, Math.hypot(h.x, h.z));
+					Quaternion.RotationYawPitchRollToRef(yaw, pitch, 0, m.rotationQuaternion!);
+				}
+			);
+			const spin = (f.ms / 1000) * STRIKE_LOOK.markSpin;
+			show(marks, f.marks, (m, p) => {
+				m.position.set(p.x, p.y + STRIKE_LOOK.markUp + Math.sin(spin * 1.3) * 0.4, p.z);
+				m.rotation.y = spin;
+			});
+			const lit = !!f.lamp && Math.sin((f.ms / 1000) * STRIKE_LOOK.lampHz * Math.PI * 2) > -0.2;
+			lamp.setEnabled(lit);
+			if (f.lamp && lit) lamp.position.set(f.lamp.x, f.lamp.y + STRIKE_LOOK.lampUp, f.lamp.z);
+		},
+		stats() {
+			let drawCalls = 0,
+				triangles = 0;
+			for (const s of [beaconSet, destroidSet]) {
+				if (!s) continue;
+				const n = s.stats();
+				drawCalls += n.drawCalls;
+				triangles += n.triangles;
+			}
+			for (const m of [...shells.list, ...missiles.list, ...marks.list, lamp])
+				if (m.isEnabled()) {
+					drawCalls++;
+					triangles += m.getTotalIndices() / 3;
+				}
+			return { drawCalls, triangles };
+		},
+		dispose() {
+			disposed = true;
+			beaconSet?.dispose();
+			destroidSet?.dispose();
+			for (const m of [...shells.list, ...missiles.list, ...marks.list, lamp]) m.dispose();
+			for (const m of [shellMat, missileMat, markMat, lampMat]) m.dispose();
+		}
+	};
+}

@@ -30,7 +30,7 @@ import { levelsOf, macrossCity, TERRACE_RISE, TRAM_STAIR, type Ramp } from './le
  * boost.
  */
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
-const city = macrossCity(7, { avenue: false });
+const city = macrossCity(7, { avenue: false, hull: false });
 const lv = levelsOf(city);
 const proxies = cityProxies(city);
 const graze = createCityGraze(city, defaultGrazeTuning);

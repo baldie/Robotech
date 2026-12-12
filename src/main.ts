@@ -33,6 +33,7 @@ import {
 	collectProtoculture,
 	racksOut,
 	repairNow,
+	beaconNow,
 	tapeNow,
 	handNow,
 	heldBy,
@@ -113,7 +114,13 @@ import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
-import { songRunEnabled } from './core/cassette/songRun';
+import { clearLine, songRunEnabled } from './core/cassette/songRun';
+import { BEACON, beaconEnabled, destroidPose, destroidPost, roundAt } from './core/beacon/beacon';
+import { destroidGait } from './core/beacon/gait';
+import { beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
+import type { BeaconAudio } from './ui/beaconAudio';
+import type { BeaconShown, StrikeView } from './render/city/strikeView';
+import { beaconSite, roofParts } from './core/beacon/site';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import {
@@ -216,7 +223,7 @@ import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadia
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
-import { carriedTape } from './core/depot/carry';
+import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { HAND, handEnabled, shownAt } from './core/hand/hand';
 import { repairPose, repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
@@ -289,6 +296,7 @@ import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
+import { pickTiltAll } from './core/input/touch';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -542,6 +550,8 @@ const lookTilt = pickLookTilt(search);
 const strafe = pickStrafe(search);
 /** The fighter's keys (#908): the arrows roll and A/D yaw; `?fighterkeys=old`, a debug kill switch, swaps them back. */
 const fighterKeys = pickFighterKeys(search);
+/** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
+const tiltAll = pickTiltAll(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
@@ -551,6 +561,7 @@ const input = createFlightInput(canvas, {
 	mouseFire,
 	strafe,
 	fighterKeys,
+	tiltAll,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -575,12 +586,12 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
-// Muffled indoors (#719, Options > Experimental, off by default): the battle outside
-// goes dull through the walls with the pilot on foot under a roof.
+// Muffled indoors (#719, standard since #919): the battle outside goes dull through
+// the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
-// Ship hits outside (#743): Options > Experimental > "Ship hits outside" (`?shiphits=on`), off by default.
+// Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
 const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
@@ -850,6 +861,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				: null,
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up, on foot.
 		hand: handOn && guardianTuning && guardianCode?.foot && city.foot ? { tuning: HAND } : null,
+		// The targeting beacon (#927, Options > Experimental): on foot and in hand only.
+		beacon: beaconRules(city, !!(handOn && guardianTuning && guardianCode?.foot && city.foot)),
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -873,6 +886,31 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 	if (!reachFinders.has(city))
 		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
 	return reachFinders.get(city) ?? null;
+}
+/**
+ * The targeting beacon's rules in `city` (#927): its shelf in a shop away from
+ * Minmei's two, the roofs it plants on, and where the Destroid walks out to,
+ * a few blocks off with a building between. Null with it off or on foot off.
+ */
+function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['beacon']> | null {
+	if (!beaconOn || !afoot) return null;
+	const shops = city.cassette.sites();
+	const site = beaconSite(city.layout, shops ? [shops.store.at, shops.stereo.at] : []);
+	if (!site) return null;
+	const grid = roamWorldOf(city);
+	const tops = city.cassette.tops;
+	// A building between where it steps out and the beacon, short of the beacon's own block.
+	const hidden = (a: Vec3, b: Vec3) => {
+		const d = Math.hypot(b.x - a.x, b.z - a.z);
+		const k = Math.max(0, (d - 40) / Math.max(d, 1e-6));
+		return !clearLine(a, { x: a.x + (b.x - a.x) * k, y: b.y, z: a.z + (b.z - a.z) * k }, tops);
+	};
+	return {
+		site,
+		roofs: roofParts(city.layout),
+		post: (at) => destroidPost(grid, at, hidden, CITY_FLOOR),
+		tuning: BEACON
+	};
 }
 /** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
@@ -915,6 +953,8 @@ const songVerbOn = songVerbEnabled(search);
 const repairOn = pickRepair(search);
 // The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
 const handOn = handEnabled(search);
+// The targeting beacon (#927, Options > Experimental, `?beacon=on`): planted on a roof, a Destroid's barrage.
+const beaconOn = beaconEnabled(search);
 // Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk only then (and not with ?learned=off); till they have, and for every other foe, the rules roam.
@@ -1310,6 +1350,16 @@ function stageRepair(r: Run): Run {
 	const out = kind === 'rack' && layout ? depotsOf(layout)[0]?.out : undefined;
 	return repairPose(r, rules, kind, out) || r;
 }
+/**
+ * `?beaconpose=carry|walk|strike` with `?at=chase` and the beacon on (#927,
+ * capture and test only): the beacon in hand, or planted on a roof with the
+ * Destroid walking out or about to fire (core/beacon/pose).
+ */
+function stageBeacon(r: Run): Run {
+	const kind = beaconPoseKind(search);
+	if (!startChase || !kind) return r;
+	return beaconPose(r, rules, kind, beaconFireIn(search)) || r;
+}
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	if (menu.open) return false;
@@ -1350,7 +1400,7 @@ function facingDoors(r: Run): Run {
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
-run = stageRepair(stageSpare(run));
+run = stageBeacon(stageRepair(stageSpare(run)));
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
@@ -1426,7 +1476,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 	const proto = kit.foot?.protoculture ?? null;
 	const r = run.repair;
 	const out = racksOut(run);
-	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}`;
+	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}|${run.beacon?.phase}`;
 	const now = performance.now();
 	if (said !== lootSaid || now - lootAt > 500) {
 		lootSaid = said;
@@ -1447,6 +1497,12 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 			for (const k of rules.repair?.racks ?? [])
 				if (!r.gone.includes(k.building) && !out.includes(k.building))
 					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
+		// The targeting beacon (#927): on its shelf, or lying where it was dropped.
+		const bk = run.beacon;
+		if (bk?.phase === 'shelf' && rules.beacon)
+			points.push({ id: 'beacon', kind: 'beacon', ...rules.beacon.site.at });
+		for (const d of bk?.phase === 'dropped' ? lyingOf('beacon') : [])
+			points.push({ id: 'beacon', kind: 'beacon', x: d.x, y: d.y, z: d.z });
 		// The stereo is used in place, so it gets no beam (#896).
 		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
 		const key = points.map((p) => p.id).join(' ');
@@ -1726,7 +1782,9 @@ type CityHit = (
 	/** A round a tree stopped (#480): it sounds on the tree (#561). */
 	onTree?: boolean,
 	/** Its share of full damage on buildings and cars: the Veritech's own at VERITECH's (#638). */
-	weight?: number
+	weight?: number,
+	/** A building it never harms: the roof the targeting beacon stands on (#927). */
+	spare?: number
 ) => void;
 /**
  * What a hit on the street does: breaks its glass (#363) and its props (#224)
@@ -1763,11 +1821,11 @@ function cityHit(): CityHit | null {
 	const props = breakablesNow();
 	const ruins = ruinsNow();
 	const parts = buildingParts(kit.layout);
-	return (cause, at, strength, delayMs, onTree = false, weight = 1) => {
+	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs, weight);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
-		ruins?.hit(cause, at, strength, delayMs, weight);
+		ruins?.hit(cause, at, strength, delayMs, weight, spare);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
@@ -2193,7 +2251,7 @@ function depotFrame(eye: Vec3, live: boolean) {
  * The items of `kind` put down in the street this run (#918, core/hand): where
  * each lies. In its last 10 s before it goes home it blinks (#924): off-beats are left out.
  */
-function lyingOf(kind: 'kit' | 'tape') {
+function lyingOf(kind: 'kit' | 'tape' | 'beacon') {
 	return (run.hand?.dropped ?? [])
 		.filter(
 			(d) =>
@@ -2210,6 +2268,88 @@ function looseTape() {
 	const carrier = carrierNow(run.foot, true);
 	return carrier ? carriedTape(carrier) : null;
 }
+let strikeView: StrikeView | null = null;
+let beaconAudio: BeaconAudio | null = null;
+let beaconAudioAsked = false;
+/**
+ * The targeting beacon and the Destroid strike (#927), each frame: the beacon
+ * on its shelf, lying, in the fist or planted, its lamp; the Destroid on its
+ * stride; the rounds in flight; the marks; and the beacon's pulse, from the
+ * planted beacon or quieter from the pilot carrying it.
+ */
+function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
+	const b = run.beacon;
+	const br = rules.beacon;
+	if (!b || !br) {
+		beaconAudio?.frame(null, false, null);
+		return;
+	}
+	strikeView ??= createStrikeViewNow();
+	const clock = run.clock + alpha * STEP_MS;
+	const beacons: BeaconShown[] = [];
+	if (b.phase === 'shelf') beacons.push({ ...br.site.at, yaw: br.site.yaw });
+	for (const d of lyingOf('beacon')) beacons.push(d);
+	const carrier = b.phase === 'carried' ? carrierNow(run.foot, true) : null;
+	if (carrier) beacons.push(carriedBeacon(carrier));
+	const planted = b.planted && (b.phase === 'planted' || b.phase === 'spent') ? b.planted : null;
+	if (planted) beacons.push({ ...planted.at, yaw: 0 });
+	const s = b.phase === 'planted' ? b.strike : null;
+	const pose = s && planted ? destroidPose(s, planted.at, clock, br.tuning) : null;
+	const rounds = (s?.rounds ?? [])
+		.filter((r) => r.launchAt <= clock && clock < r.landAt)
+		.map((r) => {
+			const at = roundAt(r, clock);
+			const next = roundAt(r, clock + 16);
+			return {
+				kind: r.kind,
+				at,
+				heading: { x: next.x - at.x, y: next.y - at.y, z: next.z - at.z }
+			};
+		});
+	const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+	const marks =
+		b.phase === 'planted'
+			? b.marked.flatMap((i) => (leadAlive(foes[i] ?? null) ? [foes[i]!.position] : []))
+			: [];
+	strikeView?.frame({
+		eye,
+		ms: performance.now(),
+		beacons,
+		lamp: b.phase === 'planted' && planted ? planted.at : null,
+		destroid: pose ? { pose, gait: destroidGait(pose, br.tuning) } : null,
+		rounds,
+		marks
+	});
+	if (!beaconAudioAsked && (b.phase === 'carried' || b.phase === 'planted')) {
+		beaconAudioAsked = true;
+		void import('./ui/beaconAudio')
+			.then(({ createBeaconAudio }) => {
+				beaconAudio = createBeaconAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('The beacon sound could not load', error));
+	}
+	const sounding = live && (b.phase === 'planted' || (b.phase === 'carried' && !!run.foot));
+	const from = b.phase === 'planted' && planted ? planted.at : (run.foot?.position ?? null);
+	beaconAudio?.frame(sounding ? from : null, b.phase === 'carried', ear);
+	const drawn = strikeView?.stats().triangles ?? 0;
+	const said = `${b.phase}:${b.marked.length}:${s?.landed ?? 0}:${pose ? 'out' : ''}:${beaconAudio?.playing ? 'pulse' : ''}:${drawn}`;
+	if (document.body.dataset['beacon'] !== said) document.body.dataset['beacon'] = said;
+}
+/** The strike's view (#927), in the scene the city draws in. */
+function createStrikeViewNow(): StrikeView | null {
+	if (!strikeViewMod) {
+		if (!strikeViewAsked) {
+			strikeViewAsked = true;
+			void import('./render/city/strikeView')
+				.then((m) => (strikeViewMod = m))
+				.catch((error: unknown) => console.error('The strike view could not load', error));
+		}
+		return null;
+	}
+	return strikeViewMod.createStrikeView(game.scene);
+}
+let strikeViewMod: typeof import('./render/city/strikeView') | null = null;
+let strikeViewAsked = false;
 let cassetteView: CassetteView | null = null;
 /** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
 function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly ShopBoard[]): Vec3 {
@@ -2350,8 +2490,12 @@ function exitOffer(): ExitOffer {
 		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
 		const grab = handNow(run, rules);
 		if (grab === 'pick') return grab;
+		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
+		const signal = beaconNow(run, rules);
+		if (signal === 'take') return 'beacon';
+		if (signal === 'plant') return 'plant';
 		if (kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)) return 'in';
-		return grab;
+		return grab ?? signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
@@ -2377,7 +2521,9 @@ function reset(again = false) {
 		back
 			? createRun(rules, 'arrival', entrySpeed)
 			: startArriving
-				? stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
+				? stageBeacon(
+						stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
+					)
 				: createRun(rules, 'deck')
 	);
 	thud = createShake();
@@ -2772,7 +2918,9 @@ engine.runRenderLoop(() => {
 			const amp = footShakeOf(run.foot.position, {
 				hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
 				blasts: fire?.blasts ?? [],
-				steps: step.foeSteps ?? []
+				steps: step.foeSteps ?? [],
+				// The Destroid's feet (#927), felt blocks away.
+				giants: step.beacon?.footfall ? [step.beacon.footfall] : []
 			});
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
@@ -2887,6 +3035,33 @@ engine.runRenderLoop(() => {
 				wrecksDown.push(
 					...(step.missiles.downed ?? [step.missiles.killedAt ?? run.lead!.position])
 				);
+			}
+		}
+		// The targeting beacon (#927): taken, the pickup chime; the Destroid's feet heard
+		// where they come down; its volley leaving; each round a dumbfire's blast that
+		// wrecks the street round it; and the wrecks of what it killed.
+		if (step.beacon) {
+			const b = step.beacon;
+			if (b.taken) shieldSound.chime();
+			if (b.footfall) foeHeard.push({ kind: 'step', at: b.footfall });
+			if (b.launched?.length) {
+				engineSound.missileLaunch();
+				missileView.burst(b.launched.slice(0, 1).map((at) => ({ at, onTarget: false })));
+			}
+			const blastHit = b.landed?.length ? cityHit() : null;
+			for (const at of b.landed ?? []) {
+				missileView.burst(blastPoints(at).map((p) => ({ at: p, onTarget: true })));
+				gunView.kill(at);
+				engineSound.film.kill();
+				// The roof the beacon stands on never takes it (#927): the player's roof is safe.
+				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
+				const ear = run.foot?.position ?? run.craft.position;
+				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+				graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160));
+			}
+			for (const at of b.downed ?? []) {
+				intruderDown(at);
+				wrecksDown.push(at);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -3115,7 +3290,11 @@ engine.runRenderLoop(() => {
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
 	footStage?.carry(
-		carryPose && !!run.foot && (!!run.repair?.toolkit || run.cassette?.phase === 'carried')
+		carryPose &&
+			!!run.foot &&
+			(!!run.repair?.toolkit ||
+				run.cassette?.phase === 'carried' ||
+				run.beacon?.phase === 'carried')
 	);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
@@ -3512,17 +3691,20 @@ engine.runRenderLoop(() => {
 			? podVoice(voiceAt(leadAt, camera, intruderRolloff), lead?.walker)
 			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
-	// The city foes' guns and joints (#482), heard from the camera.
+	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
+	// the shoulder camera by the pilot, not the chase seat by the parked machine,
+	// and a footfall is the loud on-foot one.
 	if (foeHeard.length) {
 		const heard = hearFoes(
 			foeSound,
 			performance.now(),
 			foeHeard,
-			camera,
+			(run.foot && footView) || camera,
 			foeSoundLevel ?? 0,
 			Math.random,
 			podStep,
-			filmSet
+			filmSet,
+			!!run.foot
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
@@ -3720,6 +3902,7 @@ engine.runRenderLoop(() => {
 			city?.interior?.view(0) ?? raidEye ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
+		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
@@ -3765,7 +3948,9 @@ engine.runRenderLoop(() => {
 				city?.interior?.view(dt) ??
 					city?.kitViewer?.view(dt) ??
 					raidEye ??
-					(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
+					(seat === null
+						? (tapeShot ?? shipShiver(footView && graze.shake(footView), shipHitS))
+						: null) ??
 					view
 			),
 			thrust,

@@ -133,14 +133,12 @@
 		<dialog id="settings" aria-labelledby="settings-title">
 			<div class="settings-body">
 				<h2 id="settings-title">Paused</h2>
-				<!-- The build (#936): which merge is running. The button opens the last
-				     builds and their PRs, baked in at build time (src/ui/settings/build.ts). -->
-				<section id="build-info" aria-labelledby="settings-build">
-					<h3 id="settings-build">Build</h3>
-					<button id="build" type="button" aria-expanded="false" aria-controls="builds">
-						<span id="build-label">Build dev</span><b aria-hidden="true">Show</b>
-					</button>
-					<div id="builds" hidden>
+				<!-- The build (#936): the last builds and their PRs, baked in at build time
+				     (src/ui/settings/build.ts). Shown by the Build button in the actions
+				     row below (#943), between Credits and Resume. -->
+				<section id="build-info" aria-labelledby="settings-build" hidden>
+					<h3 id="settings-build">Builds</h3>
+					<div id="builds">
 						<ol id="builds-list"></ol>
 						<p id="builds-empty" class="settings-about" hidden>
 							A local build: no history to list.
@@ -199,6 +197,11 @@
 			</div>
 			<div class="settings-actions">
 				<a href="/credits.txt" target="_blank" rel="noopener">Credits</a>
+				<!-- The build (#936, #943): names the merge that is running; opens the
+				     last builds in #build-info above. -->
+				<button id="build" type="button" aria-expanded="false" aria-controls="build-info">
+					<span id="build-label">Build dev</span><b aria-hidden="true">Show</b>
+				</button>
 				<button id="resume" type="button" autofocus>Resume</button>
 			</div>
 		</dialog>

@@ -107,12 +107,14 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 			}
 		}
 	}
-	// The avenue's own kerbs (#664), out of its crossings.
+	// The avenue's own kerbs (#664), and the hull's bent road's (#672), out of their crossings.
 	for (const w of layout.ways ?? []) {
 		const total = wayLength(w);
 		for (let along = t.step; along < total - t.step; along += t.step) {
 			if (w.crossings.some(([a, b]) => along > a - t.junction && along < b + t.junction)) continue;
 			for (const side of [-1, 1]) {
+				// A hull way's (#672) one kerb is the city's: the other is the hull's face.
+				if (w.city && side !== w.city) continue;
 				const p = pointAt(w, along, side * (w.width / 2 - t.kerb));
 				if (covered(p.x, p.z) || p.x > CITY.x1 - CITY.esplanade) continue;
 				out.push({ x: p.x, z: p.z, yaw: p.yaw - Math.PI / 2 });

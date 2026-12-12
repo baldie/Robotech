@@ -68,9 +68,14 @@ function extent(b: Box) {
 export function createFootWorld(
 	layout: CityLayout,
 	cityBoxes: readonly Box[],
-	options: { readonly offices?: boolean; readonly stream?: StreamTuning } = {}
+	options: {
+		readonly offices?: boolean;
+		readonly stream?: StreamTuning;
+		/** The raised ground (#592): the city world's GROUND layer (core/world/city), `footGround` when absent. */
+		readonly ground?: readonly Box[];
+	} = {}
 ): FootWorld {
-	const proxies: readonly Box[] = [...cityBoxes, ...footGround(layout)];
+	const proxies: readonly Box[] = [...cityBoxes, ...(options.ground ?? footGround(layout))];
 	const interiors = createInteriorStream(layout, options.stream ?? INTERIOR_STREAM);
 	// The index of each building's first part among the proxies.
 	const first: number[] = [];

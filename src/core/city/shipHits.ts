@@ -5,16 +5,16 @@
  * view, and a cluster of the hold's ceiling bay lights (#670) blinking off and
  * on in a ripple out from where it hit (render/city/shader.ts `SHIP_DIP`).
  *
- * Options > Experimental > "Ship hits outside" (`?shiphits=on`), off until
- * David turns it on. Engine-free: main.ts steps it on the city's own clock.
+ * Standard since David kept it (#919, 2026-12-11); `?shiphits=off` is the kill
+ * switch. Engine-free: main.ts steps it on the city's own clock.
  *
  * Never in the first 30 s after arriving, never while a building is rumbling
  * or coming down (#581, whose rumble is a tell David chose), never while the
  * MIA screen is up (#637): main.ts disarms it or holds it (`blocked`), and a
  * held hit waits `afterBlockS` past the hold before it comes.
  *
- * Taste: every number here is a guess (pacing, colour-lighting), not yet seen
- * by David (Taste.md). If it nags, it should be rarer rather than gone.
+ * Taste: every number here is a guess (pacing, colour-lighting), the feature
+ * kept by David (Taste.md). If it nags, it should be rarer rather than gone.
  */
 import { CITY } from './layout';
 
@@ -138,8 +138,8 @@ export function blinkOut(s: number, dist: number, pick: number): boolean {
 	return (t >= 0 && t < r.offS) || (t >= r.offS + r.onS && t < r.offS + r.onS + r.againS);
 }
 
-/** Options > Experimental > "Ship hits outside" (#743): `?shiphits=on`. Off by default. */
+/** Ship hits outside (#743): standard since David kept it (#919, 2026-12-11); `?shiphits=off` is the kill switch. */
 export function pickShipHits(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shiphits')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

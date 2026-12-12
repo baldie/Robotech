@@ -5,6 +5,7 @@ import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { citySpawn } from './biome';
 import { clearOf, lineUp, placeSupplies, supplySeeds, wantsLineUp } from './supplies';
+import { onAnyWay } from './ways';
 
 const city = cityLayout(1234);
 const open = () => false;
@@ -56,7 +57,8 @@ describe('supplies around Macross City (#443)', () => {
 				const along = st.axis === 'x' ? s.x : s.z;
 				return Math.abs(across - st.at) <= st.width / 2 && along >= st.from && along <= st.to;
 			});
-			expect(onStreet).toBe(true);
+			// Or on a street off the grid: the avenue (#664), the hull's bent road (#672).
+			expect(onStreet || onAnyWay(city, s.x, s.z)).toBe(true);
 		}
 	});
 

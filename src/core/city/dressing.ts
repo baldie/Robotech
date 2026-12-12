@@ -29,6 +29,7 @@ import {
 } from './layout';
 import { groundAt, levelsOf, OVERPASS, tramStairRects } from './levels';
 import { locate, openRoad } from './ways';
+import { inBand } from './hull';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -229,6 +230,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	/** Ground at y, off every ramp and stair, and off the tram's pylons and its stations' stairs (#932). */
 	const standable = (x: number, z: number, y: number, r: number) =>
 		groundAt(layout, x, z) === y &&
+		// Not in the hull, nor out on its bent road (#672).
+		!(layout.hull && inBand(layout.hull, x, z, r)) &&
 		![...ramps, ...stairs].some(
 			(q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r
 		) &&

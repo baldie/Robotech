@@ -58,7 +58,11 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	full: 'Hands full: drop first',
 	// The tram (#932): beside the waiting train, and riding it at a stop.
 	board: 'Board tram',
-	alight: 'Get off'
+	alight: 'Get off',
+	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
+	beacon: 'Take beacon',
+	plant: 'Plant beacon',
+	roof: 'Beacon: needs a rooftop'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */

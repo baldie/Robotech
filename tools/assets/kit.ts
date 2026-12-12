@@ -168,8 +168,37 @@ const KEEP_ATTRIBUTES = new Set(['POSITION', 'TEXCOORD_0', 'COLOR_0']);
 /** A node's name in a pack of one file per prop: its file, then its own name. */
 export const fileNode = (file: string, name: string) => `${file}#${name}`;
 
+/** The names of every mesh node under the pack's node `name` (#927). */
+function meshesUnder(scene: Node[], name: string): string[] {
+	const out: string[] = [];
+	let found = false;
+	const walk = (n: Node, inside: boolean) => {
+		const here = inside || n.getName() === name;
+		if (n.getName() === name) found = true;
+		if (here && n.getMesh()) out.push(n.getName());
+		for (const c of n.listChildren()) walk(c, here);
+	};
+	for (const n of scene) walk(n, false);
+	if (!found) throw new Error(`no node named '${name}'`);
+	return out;
+}
+
 /** The mesh nodes an item is cut from, by their names in the (merged) source. */
-function itemNodes(item: KitItem, byName: ReadonlyMap<string, Node>): string[] {
+function itemNodes(
+	item: KitItem,
+	byName: ReadonlyMap<string, Node>,
+	kit?: KitConfig,
+	roots: Node[] = []
+): string[] {
+	if (item.under) return item.under.flatMap((g) => meshesUnder(roots, g));
+	if (item.rest && kit) {
+		const taken = new Set(
+			kit.items
+				.filter((i) => i !== item && !i.rest)
+				.flatMap((i) => itemNodes(i, byName, kit, roots))
+		);
+		return [...byName.keys()].filter((n) => !taken.has(n));
+	}
 	if (!item.file) return [...(item.nodes ?? [])];
 	if (item.nodes) return item.nodes.map((n) => fileNode(item.file!, n));
 	const all = [...byName.keys()].filter((n) => n.startsWith(`${item.file}#`));
@@ -272,7 +301,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 	const made: Node[] = [];
 	for (const item of kit.items) {
 		const prims: Primitive[] = [];
-		for (const name of itemNodes(item, byName)) {
+		for (const name of itemNodes(item, byName, kit, scene.listChildren())) {
 			const node = byName.get(name);
 			if (!node) throw new Error(`${kit.id}/${item.id}: no mesh node named '${name}'`);
 			const world = node.getWorldMatrix();
@@ -333,7 +362,11 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			}
 		}
 		if (prims.length === 0) throw new Error(`${kit.id}/${item.id}: nothing left to draw`);
-		const { min, max } = item.frame ? frameBounds(item, byName) : boundsOf(prims);
+		const { min, max } = item.frameAll
+			? frameBounds({ ...item, frame: [...byName.keys()] }, byName)
+			: item.frame
+				? frameBounds(item, byName)
+				: boundsOf(prims);
 		const dx = max[0]! - min[0]!,
 			dy = max[1]! - min[1]!,
 			dz = max[2]! - min[2]!;

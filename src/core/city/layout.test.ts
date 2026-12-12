@@ -333,8 +333,9 @@ describe('the diagonal avenue and the superblocks (#664)', () => {
 	const seeds = [1, 2, 7, 42, 1234];
 	const cities = seeds.map((seed) => ({
 		seed,
-		on: cityLayout(seed),
-		off: cityLayout(seed, { avenue: false })
+		// The straight walls (#672 has its own): the avenue's own shapes, alone.
+		on: cityLayout(seed, { hull: false }),
+		off: cityLayout(seed, { avenue: false, hull: false })
 	}));
 
 	it('cuts one wide avenue across the grid at about 30 degrees, a new line each seed', () => {

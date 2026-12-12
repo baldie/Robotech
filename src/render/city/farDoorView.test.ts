@@ -54,7 +54,9 @@ describe('every building’s street doors from the Veritech (#923)', () => {
 		for (const i of [0, Math.floor(doors / 2), doors - 1]) {
 			const door = farDoor(far, i);
 			const shutter = nearOne(near, i);
-			expect(door).toEqual(shutter);
+			// Float32 rounding of two separately built meshes: equal to well under a millimetre.
+			expect(door).toHaveLength(shutter.length);
+			door.forEach((v, k) => expect(v).toBeCloseTo(shutter[k]!, 3));
 		}
 		near.dispose();
 

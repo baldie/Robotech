@@ -4,19 +4,23 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { roofTops, type Tops } from '../../core/cassette/songRun';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
+import { citySpawn, colliderOver, standingPosts } from '../../core/city/biome';
 import {
-	cityCollider,
-	cityProxies,
-	citySpawn,
-	postsByBox,
-	standingPosts
-} from '../../core/city/biome';
+	cityWorld,
+	footBoxes,
+	groundBoxes,
+	postsOf,
+	solidBoxes,
+	standBoxes,
+	type CityWorld
+} from '../../core/world/city';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
+import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -41,6 +45,7 @@ import {
 	pickTallLobbies,
 	pickGlassFix,
 	pickSlantRoof,
+	pickHullEdge,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -99,6 +104,7 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -126,6 +132,8 @@ export interface CityBiome {
 	readonly spawn: SpawnPose;
 	/** The hull graze, against the city's buildings, walkways and hold. */
 	readonly graze: Graze;
+	/** The city's one box set (#971 S1, core/world/city): `proxies`, `solid` and the foot world are views of it. */
+	readonly world: CityWorld;
 	/** The city's boxes, every car among them: what missiles burst on, and the debug overlay (render/graze). */
 	readonly proxies: readonly Box[];
 	/**
@@ -294,7 +302,8 @@ export function loadCityBiome(
 	const repairOn = pickRepair(search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
-	const laid = macrossCity(seed);
+	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
+	const laid = macrossCity(seed, { hull: pickHullEdge(search) });
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
@@ -323,6 +332,8 @@ export function loadCityBiome(
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
 	const holdDressOn = pickHoldDress(search);
+	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
+	const endDoorsOn = pickEndDoors(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
@@ -330,6 +341,7 @@ export function loadCityBiome(
 		holdDress: holdDressOn,
 		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
 		bridgeDoors: pickBridgeDoors(search),
+		endDoors: endDoorsOn,
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
@@ -389,17 +401,23 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = cityProxies(layout, evacuation.cars, { holdDress: holdDressOn });
+	// The city's one box set (#971 S1): every list below is a view of it.
+	const world = cityWorld(layout, {
+		extraCars: evacuation.cars,
+		holdDress: holdDressOn,
+		endDoors: endDoorsOn,
+		placements: props.placements
+	});
+	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable, holdDress: holdDressOn };
-	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
-	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
+	const solid = breakable ? solidBoxes(world, { cars: false }) : proxies;
+	const collider = colliderOver(solid, graze);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
-	const posts = postsByBox(props.placements);
-	const footProxies = [...proxies, ...posts.keys()];
+	const posts = postsOf(world);
+	const footProxies = footBoxes(world);
 	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
-	const standSolids: readonly Box[] = [...proxies.slice(0, -6), ...posts.keys()];
+	const standSolids: readonly Box[] = standBoxes(world);
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
 	const shells = new Set<Box>();
@@ -467,6 +485,7 @@ export function loadCityBiome(
 				scene,
 				layout,
 				footProxies,
+				groundBoxes(world),
 				view,
 				search,
 				standing,
@@ -484,6 +503,7 @@ export function loadCityBiome(
 		layout,
 		spawn: citySpawn(layout, search),
 		graze: collider.graze,
+		world,
 		proxies,
 		solid,
 		view,
@@ -693,6 +713,8 @@ function footKit(
 	scene: Scene,
 	layout: CityLayout,
 	proxies: readonly Box[],
+	/** The raised ground (#592): the world's GROUND layer. */
+	ground: readonly Box[],
 	view: CityView,
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
@@ -715,6 +737,7 @@ function footKit(
 	const tuning = allOn ? allInteriors(lowPower) : stream ? INTERIOR_STREAM : NO_STREAM;
 	const world = standing(
 		createFootWorld(layout, proxies, {
+			ground,
 			offices: pickOffices(search),
 			stream: tuning
 		})
@@ -759,6 +782,7 @@ function footKit(
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
+				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.

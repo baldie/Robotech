@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CARRY, TAPE_TIP, carriedKit, carriedTape } from './carry';
+import {
+	BEACON_GRIP,
+	CARRY,
+	TAPE_TIP,
+	beaconHeld,
+	carriedBeacon,
+	carriedKit,
+	carriedTape
+} from './carry';
 import { ITEM_SIZES } from '../city/kits';
 
 describe('the toolkit carried (#862)', () => {
@@ -66,5 +74,48 @@ describe("Minmei's disc case in the hand (#918, #955)", () => {
 		expect(tape.x).toBeCloseTo(pilot.x + CARRY.side - half, 6);
 		expect(tape.y + (depth * CARRY.tapeScale) / 2).toBeCloseTo(pilot.y + CARRY.tapeUp, 6);
 		expect(tape.tip).toBe(TAPE_TIP);
+	});
+});
+
+describe('the targeting beacon carried (#927)', () => {
+	const facing = 0.7;
+	const grip = { x: 3, y: 1.1, z: -2 };
+	const held = carriedBeacon({ x: 3, y: 0.3, z: -2.2, facing, grip });
+	/** A point of the model (its own frame, x mirrored) where it is in the scene. */
+	const scene = (x: number, y: number, z: number) => {
+		const v = beaconHeld({ x: -x, y, z }, held.yaw);
+		return { x: held.x + v.x, y: held.y + v.y, z: held.z + v.z };
+	};
+	const ahead = (p: { x: number; z: number }) =>
+		(p.x - grip.x) * Math.sin(facing) + (p.z - grip.z) * Math.cos(facing);
+
+	it('runs its mast through the middle of the fist', () => {
+		const mast = scene(BEACON_GRIP.x, BEACON_GRIP.up, BEACON_GRIP.z);
+		expect(mast.x).toBeCloseTo(grip.x, 6);
+		expect(mast.y).toBeCloseTo(grip.y, 6);
+		expect(mast.z).toBeCloseTo(grip.z, 6);
+	});
+
+	it('points the mast the way the pilot faces, level', () => {
+		const tip = scene(BEACON_GRIP.x, BEACON_GRIP.up + 0.1, BEACON_GRIP.z);
+		expect(ahead(tip)).toBeCloseTo(0.1, 6);
+		expect(tip.y).toBeCloseTo(grip.y, 6);
+	});
+
+	it('keeps the feet behind the fist and the panels ahead of it, clear of the hand', () => {
+		// The feet's top (0.03 m) and the panels' foot (0.16 m) along the mast, from the model's bake.
+		const feet = scene(BEACON_GRIP.x, 0.03, BEACON_GRIP.z);
+		const panels = scene(BEACON_GRIP.x, 0.16, BEACON_GRIP.z);
+		expect(ahead(feet)).toBeLessThan(-CARRY.fist);
+		expect(ahead(panels)).toBeGreaterThan(CARRY.fist);
+	});
+
+	it('turns the panels upright and the side box outward, away from the pilot', () => {
+		const panel = scene(0.2, 0.4, BEACON_GRIP.z);
+		const box = scene(BEACON_GRIP.x, 0.2, -0.1);
+		const right = (p: { x: number; z: number }) =>
+			(p.x - grip.x) * Math.cos(facing) - (p.z - grip.z) * Math.sin(facing);
+		expect(Math.abs(panel.y - grip.y)).toBeGreaterThan(0.15);
+		expect(right(box)).toBeGreaterThan(0.05);
 	});
 });

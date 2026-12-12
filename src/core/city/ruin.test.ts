@@ -24,7 +24,7 @@ import { createFootWorld } from '../onfoot/world';
 import { VERITECH } from '../combat/damage';
 
 // The grid city (#664's avenue off): onWall's picks below were made in it.
-const layout = macrossCity(5, { avenue: false });
+const layout = macrossCity(5, { avenue: false, hull: false });
 const heights = layout.buildings.map((b) => Math.max(...b.parts.map((p) => p.y1)));
 const smallest = layout.buildings.reduce((a, b) => (volumeOf(b) < volumeOf(a) ? b : a));
 const biggest = layout.buildings.reduce((a, b) => (volumeOf(b) > volumeOf(a) ? b : a));
@@ -130,6 +130,16 @@ describe('Ruins (#454)', () => {
 		const lost = harmed.map((b) => ruins.max[b]! - ruins.health(b).hp);
 		expect(lost[0]).toBe(Math.min(RUIN.damage.dumbfire, ruins.max[harmed[0]!]!));
 		expect(Math.min(...lost)).toBeLessThan(lost[0]!);
+	});
+
+	it('spares the one building it is told to (#927: the roof the beacon stands on)', () => {
+		const ruins = new Ruins(layout);
+		const i = id(biggest);
+		const harmed = ruins.hit('dumbfire', onWall(i), 0, 1, 0, 1, i);
+		expect(harmed).not.toContain(i);
+		expect(harmed.length).toBeGreaterThan(0);
+		ruins.step(0);
+		expect(ruins.health(i).hp).toBe(ruins.max[i]);
 	});
 
 	it('is on by default (#619); ?buildings=off is the kill switch', () => {

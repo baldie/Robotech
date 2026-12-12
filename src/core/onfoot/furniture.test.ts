@@ -11,7 +11,7 @@ import { walkTo, type Waypoint } from './walk';
 import { createFootWorld } from './world';
 
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
-const layout = macrossCity(1, { avenue: false });
+const layout = macrossCity(1, { avenue: false, hull: false });
 const proxies = cityProxies(layout);
 const plain = createFootWorld(layout, proxies);
 const offices = createFootWorld(layout, proxies, { offices: true });

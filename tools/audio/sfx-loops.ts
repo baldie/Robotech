@@ -9,6 +9,7 @@ import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
+import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
@@ -235,7 +236,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
 	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
 	// out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' }
+	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' },
+	// David's targeting beacon (#927), his own file: 3.4 s, 48 kHz stereo, peak
+	// -0.5 dBFS, near silent at both ends. Encoded BEACON_HEADROOM_DB down; the
+	// game loops it whole from the beacon (core/audio/beacon).
+	{ name: BEACON_CLIP.name, master: `${BEACON_CLIP.name}.wav`, gainDb: -BEACON_HEADROOM_DB }
 ];
 
 /**

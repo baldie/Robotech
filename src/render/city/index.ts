@@ -35,7 +35,7 @@ import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
 import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
 import { rigOf } from './shadowRig';
-import { SHADOW_UNIFORMS } from './shadowShader';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
 import { IndexEditor } from './indexEditor';
@@ -124,6 +124,8 @@ export interface CityOptions {
 	readonly holdDress?: boolean;
 	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
 	readonly bridgeDoors?: boolean;
+	/** Closed doors where the roads meet the hold's walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
 }
 
 const uniforms = [
@@ -198,7 +200,7 @@ export function cityMaterial(
 					? ['asphalt']
 					: mode === 'contact'
 						? ['asphalt', 'contact']
-						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']),
+						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
 				...(see ? ['seeMask'] : [])
 			],
 			defines: [
@@ -298,7 +300,8 @@ export function createCity(
 		ruins: withRuins = false,
 		see: seeOn = false,
 		holdDress: dressed = true,
-		bridgeDoors = true
+		bridgeDoors = true,
+		endDoors = true
 	}: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
@@ -306,7 +309,8 @@ export function createCity(
 		palette: look.palette,
 		ruins: withRuins,
 		holdDress: dressed,
-		bridgeDoors
+		bridgeDoors,
+		endDoors
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
 	const material = cityMaterial(scene, 'City', look, { shaded: true, see });

@@ -618,9 +618,18 @@ export class Ruins {
 	 * the building it lands on, or for a blast every building in reach, less
 	 * with distance. `weight` scales its damage: the Veritech's own rounds and
 	 * missiles land at core/combat/damage VERITECH's share (#638), anything
-	 * else at 1. Returns the buildings it will harm.
+	 * else at 1. `spare`, a building it never harms (#927: the roof the
+	 * targeting beacon stands on). Returns the buildings it will harm.
 	 */
-	hit(cause: RuinCause, at: Vec3, now: number, strength = 1, delayS = 0, weight = 1): number[] {
+	hit(
+		cause: RuinCause,
+		at: Vec3,
+		now: number,
+		strength = 1,
+		delayS = 0,
+		weight = 1,
+		spare = -1
+	): number[] {
 		const [full, none] = RUIN.reach[cause];
 		const k = cause === 'slam' ? Math.min(1, Math.max(0, strength)) : 1;
 		const base = RUIN.damage[cause] * k * Math.max(0, weight);
@@ -630,7 +639,7 @@ export class Ruins {
 		const hit = cause === 'round' || cause === 'slam' ? near.slice(0, 1) : near;
 		const out: number[] = [];
 		for (const { id, d } of hit) {
-			if (this.rumbleAt[id]! > -Infinity) continue;
+			if (id === spare || this.rumbleAt[id]! > -Infinity) continue;
 			const fall = none > full ? Math.min(1, Math.max(0, (none - d) / (none - full))) : 1;
 			const damage = base * fall;
 			if (damage <= 0) continue;

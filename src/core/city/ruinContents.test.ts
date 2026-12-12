@@ -12,7 +12,7 @@ import { CONTENTS, pileTop, scatterPickups } from './ruinContents';
 import { ceilingSpots, HAZE } from './wreck';
 import { seeded } from '../breach/random';
 
-const layout = macrossCity(5);
+const layout = macrossCity(5, { hull: false });
 /** Buildings that hold protoculture, by the roll. */
 const hiding = layout.buildings
 	.map((_, id) => id)

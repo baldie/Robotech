@@ -31,15 +31,17 @@ import {
 	type Pattern,
 	type RGB
 } from './geometry';
-import { BARRIER, FOOTBRIDGE_DECK, PYLON } from '../../core/city/biome';
+import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble } from './rubble';
-import { holdDress, type HoldDress } from '../../core/city/holdDress';
+import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
+import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
+import { hullFaces, hullGaps } from '../../core/city/hull';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
@@ -74,6 +76,8 @@ export interface BuildOptions {
 	readonly holdDress?: boolean;
 	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
 	readonly bridgeDoors?: boolean;
+	/** Closed doors where the roads meet the hold's walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
 }
 
 /** A run of a tile's index buffer: `start` and `count` are indices, three a triangle. */
@@ -198,7 +202,8 @@ export function buildCity(
 		palette: colours = PALETTE,
 		ruins: withRuins = false,
 		holdDress: dressed = true,
-		bridgeDoors: bridgeDoorsOn = true
+		bridgeDoors: bridgeDoorsOn = true,
+		endDoors: endDoorsOn = true
 	}: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
@@ -274,6 +279,10 @@ export function buildCity(
 		)
 	);
 	if (layout.highway) highway(tile, layout.highway);
+	if (endDoorsOn) {
+		const walls = holdWalls();
+		for (const d of endDoors(layout, walls)) endDoor(tile, walls[d.wall]!, d);
+	}
 	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
 	levels(layout, tile, hold);
 	for (const a of layout.awnings) {
@@ -322,7 +331,7 @@ export function buildCity(
 	lanes(layout, markings);
 	wayLanes(layout, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold, dressed ? holdDress(layout) : null, lowPower);
+	holdShell(layout, hold, dressed ? holdDress(layout, { endDoors: endDoorsOn }) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	// Each building's rubble (#454): its vertices baked into its body's tile, its
 	// triangles kept aside, within the body's own count.
@@ -1131,6 +1140,54 @@ function bridgeDoor(g: Geo, d: BridgeDoor) {
 	piece(mid - seam / 2, mid + seam / 2, d.y0, d.y1, leafDepth + 0.04, frame, { top: false });
 }
 
+/**
+ * A closed door where a road meets a wall of the hold (#863, core/city/endDoors):
+ * plated jambs either side and a lintel over, proud of the wall, and two shut
+ * leaves set back between them, ribbed across, split by a seam, a hazard band
+ * at their foot. In the hull's own greys and plating. Built into the city's
+ * tile where it stands: no draw call of its own.
+ */
+function endDoor(tile: (x: number, z: number) => Geo, w: WallRun, d: EndDoor) {
+	const { lintel, frameDepth, leafDepth, rib, ribDepth, ribEvery, band } = END_DOOR;
+	const mid = { x: w.a.x + w.along.x * d.s, z: w.a.z + w.along.z * d.s };
+	const g = tile(mid.x, mid.z);
+	// Local z out of the wall's face, local x along it: x = along's way (yaw turns +z onto inward).
+	const yaw = Math.atan2(w.inward.x, w.inward.z);
+	g.place = { x: mid.x, y: 0, z: mid.z, yaw, size: 1 };
+	// Which way local +x runs along the wall, so a corner-cut jamb lands on its own side.
+	const sx = Math.cos(yaw) * w.along.x - Math.sin(yaw) * w.along.z > 0 ? 1 : -1;
+	const { a0, a1 } = frameOf(w, d);
+	const [l0, l1] = sx > 0 ? [a0 - d.s, a1 - d.s] : [d.s - a1, d.s - a0];
+	const h = d.half;
+	const frame = face(scaleRGB(C.wall, 0.86), P.plating);
+	const leaf = face(scaleRGB(C.wall, 0.66), P.plating);
+	const ribs = face(scaleRGB(C.wall, 0.78), P.plain);
+	const seam = face(C.housing, P.plain);
+	const hazard = face(C.wall, P.hazard, { ink: false });
+	const back: BoxFaces = { skip: ['z0'] };
+	const lo = d.y0 - d.foot;
+	if (l0 < -h)
+		g.box(l0, -h, lo, d.y1, 0, frameDepth, frame, frame, { ...back, top: false, bottom: true });
+	if (l1 > h)
+		g.box(h, l1, lo, d.y1, 0, frameDepth, frame, frame, { ...back, top: false, bottom: true });
+	g.box(l0, l1, d.y1, d.y1 + lintel, 0, frameDepth, frame, frame, { ...back, bottom: true });
+	g.box(-h, h, d.y0, d.y1, 0, leafDepth, leaf, leaf, { skip: ['z0', 'x0', 'x1'], top: false });
+	g.box(-h, h, d.y0, d.y0 + band, leafDepth, leafDepth + 0.06, hazard, hazard, {
+		skip: ['z0', 'x0', 'x1'],
+		top: false
+	});
+	for (let y = d.y0 + band + ribEvery; y < d.y1 - rib; y += ribEvery)
+		g.box(-h, h, y, y + rib, leafDepth, leafDepth + ribDepth, ribs, ribs, {
+			skip: ['z0', 'x0', 'x1'],
+			bottom: true
+		});
+	g.box(-0.2, 0.2, d.y0, d.y1, leafDepth, leafDepth + ribDepth + 0.1, seam, seam, {
+		skip: ['z0'],
+		top: false
+	});
+	g.place = IDENTITY;
+}
+
 function bridge(g: Geo, b: CityLayout['bridges'][number]) {
 	const deck = face(C.deck, P.plain);
 	g.box(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y, b.z0, b.z1, deck, face(C.paving, P.paving), {
@@ -1200,7 +1257,11 @@ function lanes(layout: CityLayout, g: Geo) {
 		// across a superblock's closed piece of it, its ends stopped at the T.
 		const gaps = [
 			...crossing(s).map((c) => [c.at - c.width / 2 - 2, c.at + c.width / 2 + 2] as const),
-			...(layout.ways ?? []).flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 2)),
+			...(layout.ways ?? [])
+				.filter((w) => w.kind !== 'hull')
+				.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 2)),
+			// Where the hull or its bent road stands (#672): the street ends at the T.
+			...(layout.hull ? hullGaps(layout.hull, s, layout.ways) : []),
 			...(layout.superblocks ?? []).flatMap((m) =>
 				m.closed
 					.filter((c) => (s.axis === 'z' ? s.at > c.x0 && s.at < c.x1 : s.at > c.z0 && s.at < c.z1))
@@ -1300,6 +1361,7 @@ function lanes(layout: CityLayout, g: Geo) {
  */
 function wayLanes(layout: CityLayout, g: Geo) {
 	const white = face(C.paint, P.plain, { ink: false });
+	const yellow = face(C.yellow, P.plain, { ink: false });
 	const y = 0.01;
 	for (const w of layout.ways ?? []) {
 		const list = segments(w);
@@ -1313,18 +1375,20 @@ function wayLanes(layout: CityLayout, g: Geo) {
 			to: total
 		};
 		/** Paint a strip from a to b along the way, o0..o1 across it: on the piece its middle falls in. */
-		const put = (a0: number, b0: number, o0: number, o1: number) => {
+		// `at`, if given, picks the piece instead: a crossing's marks share one, so on a
+		// curve (#672) no two of them, laid in two pieces' frames, overlap toward its inside.
+		const put = (a0: number, b0: number, o0: number, o1: number, style = white, at?: number) => {
 			const [a, b] = a0 < b0 ? [a0, b0] : [b0, a0];
 			const [off0, off1] = o0 < o1 ? [o0, o1] : [o1, o0];
-			const seg = list.find((q) => (a + b) / 2 <= q.start + q.length) ?? list.at(-1)!;
+			const seg = list.find((q) => (at ?? (a + b) / 2) <= q.start + q.length) ?? list.at(-1)!;
 			g.place = { x: seg.ax, y: 0, z: seg.az, yaw: seg.yaw, size: 1 };
 			const ta = a - seg.start,
 				tb = b - seg.start;
-			g.quad([off1, y, ta], [off1, y, tb], [off0, y, tb], [off0, y, ta], white);
+			g.quad([off1, y, ta], [off1, y, tb], [off0, y, tb], [off0, y, ta], style);
 			g.place = IDENTITY;
 		};
-		const turnArrow = (along: number, dir: number, off: number) => {
-			const seg = list.find((q) => along <= q.start + q.length) ?? list.at(-1)!;
+		const turnArrow = (along: number, dir: number, off: number, at = along) => {
+			const seg = list.find((q) => at <= q.start + q.length) ?? list.at(-1)!;
 			g.place = { x: seg.ax, y: 0, z: seg.az, yaw: seg.yaw, size: 1 };
 			arrow(g, local, along - seg.start, dir, off, white, y);
 			g.place = IDENTITY;
@@ -1342,6 +1406,14 @@ function wayLanes(layout: CityLayout, g: Geo) {
 		for (const [a, b] of runs) {
 			const marked = b - a > 40;
 			const clear = marked ? 14 : 6;
+			// No median (#672, the hull's bent perimeter street): the grid's yellow centre dashes,
+			// short enough to follow the curve piece by piece.
+			// Clear of the zebras and stop lines at a marked run's ends (#486).
+			if (w.median <= 0) {
+				const back = marked ? 8 : 4;
+				for (let d = a + back; d + 6 < b - (marked ? back : 0); d += 12)
+					put(d, d + 6, -0.15, 0.15, yellow);
+			}
 			for (const side of [-1, 1])
 				for (let k = 1; k < w.lanes; k++) {
 					const o = side * (w.median / 2 + k * lane);
@@ -1357,14 +1429,15 @@ function wayLanes(layout: CityLayout, g: Geo) {
 					([c0, c1]) => Math.abs(end - c0 + 2) < 0.01 || Math.abs(end - c1 - 2) < 0.01
 				);
 				if (!open) continue;
-				// Zebras across both carriageways, the stop line behind them.
+				// Zebras across both carriageways, the stop line behind them, all on the zebras' piece.
+				const at = end - dir * 3;
 				for (let o = -half + 1; o < half - 1; o += 1.6) {
 					if (Math.abs(o) < w.median / 2 || Math.abs(o + 0.8) < w.median / 2) continue;
-					put(end - dir * 0.5, end - dir * 5.5, o, o + 0.8);
+					put(end - dir * 0.5, end - dir * 5.5, o, o + 0.8, white, at);
 				}
-				put(end - dir * 6.6, end - dir * 6, side * (w.median / 2), side * (half - 0.6));
+				put(end - dir * 6.6, end - dir * 6, side * (w.median / 2), side * (half - 0.6), white, at);
 				for (let k = 0; k < w.lanes; k++)
-					turnArrow(end - dir * 13, dir, side * (w.median / 2 + (k + 0.5) * lane));
+					turnArrow(end - dir * 13, dir, side * (w.median / 2 + (k + 0.5) * lane), at);
 			}
 		}
 	}
@@ -1479,6 +1552,57 @@ function holdShell(layout: CityLayout, g: Geo, dress: HoldDress | null, lowPower
 	g.quad([x1, 0, z1], [x0, 0, z1], [x0, ceiling, z1], [x1, ceiling, z1], wall(0.86));
 	// Flip the sides so they face in: built as an outside box, seen from within.
 	flipLast(g, 3);
+	// The hull's rounded corners and bulges (#672): each a curved face floor to
+	// ceiling, plated as its wall, inked round the whole face and not each piece.
+	if (layout.hull)
+		for (const f of hullFaces(layout.hull)) {
+			const pts = f.points;
+			const seed = f.wall === 'south' ? 0.52 : 0.86;
+			let total = 0;
+			for (let i = 1; i < pts.length; i++)
+				total += Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z);
+			let s = 0;
+			for (let i = 1; i < pts.length; i++) {
+				const a = pts[i - 1]!,
+					b = pts[i]!;
+				const l = Math.hypot(b.x - a.x, b.z - a.z);
+				const uvs: [number, number][] = [
+					[s, 0],
+					[s + l, 0],
+					[s + l, ceiling],
+					[s, ceiling]
+				];
+				// Facing the city: the south wall's faces run +x with the city to their left (+z).
+				if (f.wall === 'south')
+					g.quad(
+						[b.x, 0, b.z],
+						[a.x, 0, a.z],
+						[a.x, ceiling, a.z],
+						[b.x, ceiling, b.z],
+						wall(seed),
+						[
+							[s + l, 0],
+							[s, 0],
+							[s, ceiling],
+							[s + l, ceiling]
+						],
+						[total, ceiling]
+					);
+				else
+					g.quad(
+						[a.x, 0, a.z],
+						[b.x, 0, b.z],
+						[b.x, ceiling, b.z],
+						[a.x, ceiling, a.z],
+						wall(seed),
+						uvs,
+						[total, ceiling]
+					);
+				s += l;
+			}
+		}
+	const hidden = (x: number, z: number) =>
+		pilasterHidden(layout.hull, z === z0 ? 'south' : 'north', x);
 	if (dress) holdCeiling(g, dress, C.ceiling);
 	else
 		g.quad(
@@ -1497,6 +1621,8 @@ function holdShell(layout: CityLayout, g: Geo, dress: HoldDress | null, lowPower
 			skip: ['z0', 'z1']
 		});
 		for (const z of [z0, z1]) {
+			// Not where the hull stands in front of the wall (#672): it would stand inside it.
+			if (hidden(x, z)) continue;
 			const inward = z === z0 ? 1 : -1;
 			const d = PILASTER.depth;
 			g.box(

@@ -25,7 +25,9 @@ import { seeded } from '../breach/random';
 import { ceilingBreach } from '../arrival/ceiling';
 import { WALL_BREACH, wallBreach } from '../arrival/wall';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { END_DOOR, endDoors } from './endDoors';
 import { groundAt, levelsOf } from './levels';
+import { depthZ, hullDepth, hullWallRuns, type Hull } from './hull';
 
 /** The hold dressing (#670): standard, `?holddress=off` the kill switch. */
 export function pickHoldDress(search: string): boolean {
@@ -80,11 +82,27 @@ function run(name: WallRun['name'], ax: number, az: number, bx: number, bz: numb
 /**
  * The walls the dressing stands on: the -x end wall (the way in) and the two
  * long walls, up to the window wall's frame. Not the window wall: its glass stays clear.
+ *
+ * With the hull (#672), each long wall is its flat stretches between the
+ * rounded corners and the bulges, and each bulge's plateau, its own run, its
+ * face that much further in; the end wall runs between its rounded corners.
+ * The curves themselves stand bare.
  */
-export function holdWalls(): WallRun[] {
+export function holdWalls(hull?: Hull | null): WallRun[] {
 	const { x0, x1, z0, z1 } = CITY;
 	const end = x1 - WINDOW_DEPTH;
-	return [run('end', x0, z1, x0, z0), run('south', x0, z0, end, z0), run('north', end, z1, x0, z1)];
+	if (!hull)
+		return [
+			run('end', x0, z1, x0, z0),
+			run('south', x0, z0, end, z0),
+			run('north', end, z1, x0, z1)
+		];
+	const out = [run('end', x0, z1 - hull.corners.north, x0, z0 + hull.corners.south)];
+	for (const [a, b, d] of hullWallRuns(hull, 'south'))
+		out.push(run('south', a, depthZ('south', d), b, depthZ('south', d)));
+	for (const [a, b, d] of hullWallRuns(hull, 'north').reverse())
+		out.push(run('north', b, depthZ('north', d), a, depthZ('north', d)));
+	return out;
 }
 
 /** World (x, z) of a point `s` along `w` and `d` off its face. */
@@ -306,10 +324,13 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 const clearOf = (keep: readonly Keep[], s0: number, s1: number, y0: number, y1: number) =>
 	keep.every((k) => s1 <= k.s0 || s0 >= k.s1 || y1 <= k.y0 || y0 >= k.y1);
 
-/** The dressing for `layout`'s hold: the same seed, the same hold. */
-export function holdDress(layout: CityLayout): HoldDress {
+/**
+ * The dressing for `layout`'s hold: the same seed, the same hold. `endDoors`
+ * false (`?enddoors=off`, #863) leaves standing what would cross a street's door.
+ */
+export function holdDress(layout: CityLayout, { endDoors: sealed = true } = {}): HoldDress {
 	const rnd = seeded((layout.seed * 2654435761 + 670) >>> 0);
-	const walls = holdWalls();
+	const walls = holdWalls(layout.hull);
 	const keep = keepClear(layout, walls);
 	const wallBoxes: WallBox[] = [];
 	const wallPipes: WallPipe[] = [];
@@ -703,8 +724,18 @@ export function holdDress(layout: CityLayout): HoldDress {
 	}
 	const nAcross = count(rnd, HOLD_DRESS.runsAcross);
 	const acrossAt: number[] = [];
-	const southWall = walls.findIndex((w) => w.name === 'south');
-	const northWall = walls.findIndex((w) => w.name === 'north');
+	// The long wall's run a pipe at x drops down: the one along x there, on the wall's own plane.
+	const runAt = (name: 'south' | 'north', x: number) => {
+		const i = walls.findIndex(
+			(w) =>
+				w.name === name &&
+				Math.abs(w.a.z - (name === 'south' ? CITY.z0 : CITY.z1)) < 1e-6 &&
+				x > Math.min(w.a.x, w.b.x) &&
+				x < Math.max(w.a.x, w.b.x)
+		);
+		return i < 0 ? walls.findIndex((w) => w.name === name) : i;
+	};
+	const sAlong = (wi: number, x: number) => (x - walls[wi]!.a.x) * walls[wi]!.along.x;
 	for (let k = 0; k < nAcross * 4 && acrossAt.length < nAcross; k++) {
 		const x = between(rnd, CITY.x0 + 60, CITY.x1 - 80);
 		if (girders.some((g) => Math.abs(g - x) < 16) || acrossAt.some((a) => Math.abs(a - x) < 120))
@@ -712,11 +743,24 @@ export function holdDress(layout: CityLayout): HoldDress {
 		if (x > hole.hole.x - hole.half.x - 40 && x < hole.hole.x + hole.half.x + 40) continue;
 		const rs = bundle(2 + Math.floor(rnd() * 2));
 		const span = rs.reduce((a, r) => a + r * 2 + 1, 0);
+		const southWall = runAt('south', x);
+		const northWall = runAt('north', x);
 		// Both long walls must have room for the drop, or it stays on the ceiling.
-		const sS = x - CITY.x0 - span / 2;
-		const sN = walls[northWall]!.length - (x - CITY.x0) - span / 2;
+		const sS = sAlong(southWall, x) - span / 2;
+		const sN = sAlong(northWall, x) - span / 2;
+		const flat =
+			!layout.hull ||
+			[x - span / 2, x + span / 2].every(
+				(px) =>
+					hullDepth(layout.hull!, 'south', px) === 0 && hullDepth(layout.hull!, 'north', px) === 0
+			);
 		const drops =
-			room(southWall, sS, sS + span, 0, ceiling) && room(northWall, sN, sN + span, 0, ceiling);
+			flat &&
+			room(southWall, sS, sS + span, 0, ceiling) &&
+			room(northWall, sN, sN + span, 0, ceiling);
+		// Across the hull's faces only (#672): it runs into a bulge, not through it.
+		const zFrom = CITY.z0 + (layout.hull ? hullDepth(layout.hull, 'south', x) : 0);
+		const zTo = CITY.z1 - (layout.hull ? hullDepth(layout.hull, 'north', x) : 0);
 		acrossAt.push(x);
 		const tone = Math.floor(rnd() * 6) as PipeTone;
 		let at = x - span / 2;
@@ -727,8 +771,8 @@ export function holdDress(layout: CityLayout): HoldDress {
 			const d = r + 0.6;
 			pipes.push({
 				axis: 'z',
-				from: CITY.z0 + (drops ? d : 0),
-				to: CITY.z1 - (drops ? d : 0),
+				from: zFrom + (drops ? d : 0),
+				to: zTo - (drops ? d : 0),
 				at,
 				y,
 				r,
@@ -736,8 +780,8 @@ export function holdDress(layout: CityLayout): HoldDress {
 			});
 			if (drops) {
 				const foot = (wi: number, s: number) => footOf(walls[wi]!, s);
-				const s1 = at - CITY.x0;
-				const s2 = walls[northWall]!.length - s1;
+				const s1 = sAlong(southWall, at);
+				const s2 = sAlong(northWall, at);
 				wallPipes.push({
 					wall: southWall,
 					upright: true,
@@ -783,7 +827,37 @@ export function holdDress(layout: CityLayout): HoldDress {
 					p.y0 < b.y1
 			)
 	);
-	return { walls, wallBoxes: kept, wallPipes, posts, bays, boxes, rounds, pipes };
+	// The closed doors where the streets run into the end wall (#863): nothing stands
+	// across a road's door. Taken out after the draw, so every other piece, on
+	// every wall and the ceiling, is the one the seed always gave; a pipe that
+	// climbed from the road starts over the door instead.
+	const doors = (sealed ? endDoors(layout, walls) : [])
+		.filter((d) => d.road !== 'highway')
+		.map((d) => ({
+			wall: d.wall,
+			s0: d.s - d.half - END_DOOR.jamb - 1,
+			s1: d.s + d.half + END_DOOR.jamb + 1,
+			top: d.y1 + END_DOOR.lintel + 1
+		}));
+	const across = (wall: number, s0: number, s1: number, y0: number) =>
+		doors.find((d) => d.wall === wall && s1 > d.s0 && s0 < d.s1 && y0 < d.top);
+	const pipesClear = wallPipes.flatMap((p) => {
+		const d = across(p.wall, p.s0 - p.r, p.s1 + p.r, p.upright ? p.y0 : p.y0 - p.r);
+		if (!d) return [p];
+		return p.upright && p.y1 > d.top ? [{ ...p, y0: d.top }] : [];
+	});
+	const boxesClear = kept.filter((b) => !across(b.wall, b.s0, b.s1, b.y0));
+	const postsClear = posts.filter((p) => !across(p.wall, p.s - p.r, p.s + p.r, p.y0));
+	return {
+		walls,
+		wallBoxes: boxesClear,
+		wallPipes: pipesClear,
+		posts: postsClear,
+		bays,
+		boxes,
+		rounds,
+		pipes
+	};
 }
 
 /** The stretches of `0..length` clear of `keep` at heights y0..y1, each at least `min` long. */

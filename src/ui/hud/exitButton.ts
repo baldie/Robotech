@@ -39,6 +39,10 @@ export type ExitOffer =
 	| 'full'
 	| 'board'
 	| 'alight'
+	// The targeting beacon (#927): take it; on a roof, plant it; elsewhere, it says where.
+	| 'beacon'
+	| 'plant'
+	| 'roof'
 	| null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
@@ -61,7 +65,11 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	full: 'Hands full: drop first (V)',
 	// The tram (#932).
 	board: 'Board tram',
-	alight: 'Get off'
+	alight: 'Get off',
+	// The targeting beacon (#927).
+	beacon: 'Take beacon',
+	plant: 'Plant beacon',
+	roof: 'Beacon: needs a rooftop'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop'];

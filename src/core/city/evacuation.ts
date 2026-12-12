@@ -474,7 +474,7 @@ export function evacuate(
 	}
 
 	// The avenue's (#664): a jam or two backed up from its crossings, the main drag out.
-	for (const w of layout.ways ?? []) {
+	for (const w of (layout.ways ?? []).filter((q) => q.kind === 'avenue')) {
 		const total = wayLength(w);
 		const want = lowPower ? 1 : 2;
 		const lane = (w.width - w.median) / 2 / w.lanes;
