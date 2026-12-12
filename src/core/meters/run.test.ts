@@ -129,6 +129,76 @@ describe('the run meters (#442)', () => {
 		expect(out.run.meters!.missiles.level).toBe(0);
 	});
 
+	describe('the out-of-missiles click (#989)', () => {
+		const gap = Math.ceil((MISSILE.reloadMs + 1000) / (1000 / SECOND));
+		/** The steps whose press met an empty bay, and the salvos that went. */
+		function empties(run: Run, input: RunInput, n: number, r: RunRules) {
+			const at: number[] = [];
+			let salvos = 0;
+			for (let k = 0; k < n; k++) {
+				const step = stepRun(run, input, r);
+				run = step.run;
+				if (step.missiles?.empty) at.push(k);
+				if (step.missiles?.salvo) salvos++;
+			}
+			return { run, at, salvos };
+		}
+		const emptied = (run: Run): Run => ({
+			...run,
+			meters: { ...run.meters!, missiles: { ...run.meters!.missiles, level: 0 } }
+		});
+
+		it('never clicks while missiles remain, then clicks once for each press after the last', () => {
+			const r = rules();
+			const presses = Array.from({ length: METERS.missiles.base + 3 }, (_, i) => i * gap);
+			const out = empties(
+				createRun(r, 'deck'),
+				pilot({ missile: presses }),
+				presses.at(-1)! + 2,
+				r
+			);
+			expect(out.salvos).toBe(METERS.missiles.base);
+			expect(out.at).toEqual(presses.slice(METERS.missiles.base));
+		});
+
+		it('clicks once per press, not again for the steps after it, and again for the next press', () => {
+			const r = rules();
+			const run = emptied(createRun(r, 'deck'));
+			// A press is one step's true (flightInput consumes it): held keys and buttons do not repeat it.
+			const out = empties(run, pilot({ missile: [3, 4, 40] }), 2 * SECOND, r);
+			expect(out.at).toEqual([3, 4, 40]);
+			expect(empties(run, pilot({}), 2 * SECOND, r).at).toEqual([]);
+		});
+
+		it('clicks in every form that carries missiles: the city fighter and the space fighter', () => {
+			const city = rules();
+			expect(
+				empties(emptied(createRun(city, 'deck')), pilot({ missile: [5] }), 10, city).at
+			).toEqual([5]);
+			const space: RunRules = { ...rules(), guardian: null };
+			const run = emptied(createRun(space, 'deck'));
+			expect(run.mode).toBeNull();
+			expect(empties(run, pilot({ missile: [5] }), 10, space).at).toEqual([5]);
+		});
+
+		it('stays quiet in Guardian, which carries none (Battloid is grounded the same), and a spent dumbfire bay clicks too', () => {
+			const r = rules();
+			const landed = emptied(
+				play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run
+			);
+			expect(landed.mode?.form).toBe('guardian');
+			expect(empties(landed, pilot({ missile: [5] }), 10, r).at).toEqual([]);
+			const start = emptied(createRun(r, 'deck'));
+			const spent: Run = { ...start, meters: { ...start.meters!, bay: 'dumbfire' } };
+			expect(empties(spent, pilot({ missile: [5] }), 10, r).at).toEqual([5]);
+		});
+
+		it('never clicks with the meters off: the missiles are endless', () => {
+			const r = rules(null);
+			expect(empties(createRun(r, 'deck'), pilot({ missile: [5, 200] }), 300, r).at).toEqual([]);
+		});
+	});
+
 	it('leave the missiles endless with the switch off', () => {
 		const r = rules(null);
 		const gap = Math.ceil((MISSILE.reloadMs + 1000) / (1000 / SECOND));
