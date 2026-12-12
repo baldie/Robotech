@@ -57,11 +57,18 @@ describe('footJetNozzles', () => {
 			for (const f of feet) expect(n.position.y).toBeGreaterThan(f.position.y);
 	});
 
-	it('its feet burn in the player’s colours, as long as the player’s (#398)', () => {
-		const { foot, footLength } = CRAFTS.queadluun.plume;
-		const { core, edge, diamond } = CRAFTS.veritech.plume;
-		expect(foot).toEqual({ core, edge, diamond });
-		expect(footLength).toBe(20);
+	it('its feet burn in its own blue, as its backpack, as long as the player’s (#808 B, #398)', () => {
+		const plume = CRAFTS.queadluun.plume;
+		const feet = plume.foot ?? plume;
+		expect({ core: feet.core, edge: feet.edge, diamond: feet.diamond }).toEqual({
+			core: plume.core,
+			edge: plume.edge,
+			diamond: plume.diamond
+		});
+		// Cool, not the Veritech's gold: blue leads red in the body.
+		expect(feet.edge[2]).toBeGreaterThan(feet.edge[0]);
+		expect(feet.edge).not.toEqual(CRAFTS.veritech.plume.edge);
+		expect(plume.footLength).toBe(20);
 	});
 
 	it('on, the nozzles are as the craft lists them', () => {

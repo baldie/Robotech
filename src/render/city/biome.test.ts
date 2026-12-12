@@ -5,6 +5,7 @@ import { defaultGrazeTuning } from '../../core/collision/graze';
 import { cityProxies } from '../../core/city/biome';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
+import { withDepots } from '../../core/depot/depots';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
@@ -28,7 +29,8 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		const layout = macrossCity(3);
+		// The UN Spacy depots stand in it (#446, standard since #605 A).
+		const layout = withDepots(macrossCity(3));
 		// The jam cars of the evacuation (#376) are boxes too.
 		const jam = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true })).cars;
 		expect(city.proxies).toEqual(cityProxies(layout, jam));
