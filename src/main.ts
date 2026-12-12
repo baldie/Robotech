@@ -2889,7 +2889,13 @@ engine.runRenderLoop(() => {
 		!paused &&
 		!run.foot;
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
-	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
+	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
+	const transformHidden =
+		!!run.foot ||
+		(!!rules.guardian?.space &&
+			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
+	if (guardianOffered && transformButton.hidden !== transformHidden)
+		transformButton.hidden = transformHidden;
 	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
 	// Get out, which sits over whatever of the column shows.
 	hopButton.show(
