@@ -59,6 +59,7 @@ import { createGearView, type GearView } from './gear';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
+	CAMERA_FOV,
 	CAMERA_NEAR,
 	NEW_SDF1_ID,
 	pickSdf1Tone,
@@ -73,7 +74,7 @@ import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
-const FOV = 0.83;
+const FOV = CAMERA_FOV;
 
 export interface GameScene {
 	readonly scene: Scene;

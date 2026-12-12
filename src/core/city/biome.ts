@@ -39,7 +39,7 @@ import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -390,6 +390,18 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				stood: true
 			};
 		}
+	}
+	if (at === 'backtohull') {
+		// Capture pose (#954): a Battloid stood 8 m off the +z hull wall, between
+		// two pilasters, turned down the hold and away from the wall, so its seat
+		// behind and right of it would sit past the wall, showing space and the
+		// Earth (David's shot): the seat must stay in the hold, only city in frame.
+		const x = pilasters().find((p) => p > 0)! - 80;
+		return {
+			position: { x, y: 11.37, z: CITY.z1 - 8 },
+			orientation: aim(-2, 0),
+			stood: true
+		};
 	}
 	if (at === 'reach') {
 		// Capture pose (#701): a Battloid stood on the pavement before the record
