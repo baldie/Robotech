@@ -66,11 +66,18 @@ export interface RuinKit {
 	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
 	hit(cause: string, at: Vec3, strength?: number, delayMs?: number, weight?: number): void;
 	/**
-	 * Every frame, `dtMs` of game time (0 while paused): what changed. `pilot`
-	 * is the pilot's feet on foot, else null: inside a badly hurt building,
-	 * smoke pools under the ceiling round them (#531).
+	 * Every fixed step (#813), `dtMs` of game time (0 once MIA freezes): what
+	 * changed. A building that falls takes its glass, its collision and its
+	 * inside with it; `pilot` is the pilot's feet on foot, else null: someone
+	 * inside it drops through its floors onto the pile.
 	 */
-	frame(dtMs: number, pilot?: Vec3 | null): readonly RuinEvent[];
+	step(dtMs: number, pilot?: Vec3 | null): readonly RuinEvent[];
+	/**
+	 * Every frame: the smoke and dust moved on by the steps' clock. `pilot`
+	 * as for `step`: inside a badly hurt building, smoke pools under the
+	 * ceiling round them (#531).
+	 */
+	frame(pilot?: Vec3 | null): void;
 	/** #193's read: a building's toughness left and its stage. */
 	health(id: number): RuinHealth;
 	/** Where a building's rubble burns and how tall it is: for the collapse's flash and the pilot's death. */
@@ -134,6 +141,8 @@ export function createRuinKit(
 		{ shape: RubbleShape; tall: number; mesh: SinkingBuilding | null }
 	>();
 	let seconds = 0;
+	/** The steps' clock when last drawn: a frame moves the smoke on by the time stepped since. */
+	let drawn = 0;
 	// The smoke under the ceiling round the pilot (#531): which building, and where it was laid.
 	const hazeRnd = seeded(531);
 	let hazed = -1;
@@ -257,9 +266,8 @@ export function createRuinKit(
 			if (!CAUSES.has(cause)) return;
 			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight);
 		},
-		frame(dtMs, pilot) {
-			const dt = dtMs / 1000;
-			seconds += dt;
+		step(dtMs, pilot) {
+			seconds += dtMs / 1000;
 			const events = ruins.step(seconds);
 			for (const e of events) {
 				if (e.kind === 'wounded') {
@@ -273,12 +281,16 @@ export function createRuinKit(
 				else settle(e.building);
 			}
 			if (sinking.size) sink();
+			return events;
+		},
+		frame(pilot) {
+			const dt = seconds - drawn;
+			drawn = seconds;
 			haze(pilot);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
 				view.frame(smoke.system, seconds, budget);
 			}
-			return events;
 		},
 		health: (id) => ruins.health(id),
 		centre(id) {
@@ -298,6 +310,7 @@ export function createRuinKit(
 			smoke.reset();
 			hazed = -1;
 			hazeAt = null;
+			drawn = seconds;
 			view.frame(smoke.system, seconds, budget);
 		}
 	};
