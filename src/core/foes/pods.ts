@@ -20,6 +20,7 @@
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
+import { gazeAt } from './lookAround';
 import {
 	createPodPose,
 	GLAUG_RIG,
@@ -173,6 +174,11 @@ export interface FoeLook {
 	 * walk on; absent, its legs stay as modelled (flying, or `?podwalk=off`).
 	 */
 	readonly legs?: PodPose;
+	/**
+	 * Its body's turn on its hips off its facing, rad (#805, core/foes/lookAround),
+	 * on legs that walk; its legs stand where they are. Absent: in line.
+	 */
+	readonly gaze?: number;
 }
 
 /**
@@ -201,7 +207,8 @@ export function foeLook(
 			GAIT.stride,
 			createPodPose()
 		);
-		return { model, lift: legs.lift, roll: legs.roll, walking, legs };
+		const gaze = gazeAt(foe.gaze, alpha);
+		return { model, lift: legs.lift, roll: legs.roll, walking, legs, ...(gaze ? { gaze } : {}) };
 	}
 	const { lift, roll } = gaitPose(foe.walker);
 	return { model, lift, roll, walking };

@@ -313,7 +313,8 @@ nav,
 #fire,
 #missile,
 #hop,
-#exit {
+#exit,
+#drop {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -370,11 +371,21 @@ nav,
 #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
 	--thumb-slot: 3;
 }
+/* The Drop button (#918, #924), on foot: the foot of the column, where nothing
+   else of it shows on foot; under ?usekey=old always one slot over the Get out
+   box, so the thumb finds it. */
+#drop {
+	--thumb-slot: 0;
+}
+body[data-usekey='old'] #drop {
+	--thumb-slot: 1;
+}
 #battloid,
 #fire,
 #missile,
 #hop,
-#exit {
+#exit,
+#drop {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -794,7 +805,7 @@ body.ended #repair-radial {
 	-webkit-tap-highlight-color: transparent;
 }
 /* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
-:is(#transform, #fire, #missile, #hop)[data-key]::after {
+:is(#transform, #fire, #missile, #hop, #drop)[data-key]::after {
 	content: ' (' attr(data-key) ')';
 }
 
@@ -981,7 +992,7 @@ body.ended #carried {
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:root :is(#battloid, #fire, #missile, #hop, #exit) {
+	:root:root :is(#battloid, #fire, #missile, #hop, #exit, #drop) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);

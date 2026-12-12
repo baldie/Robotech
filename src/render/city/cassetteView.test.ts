@@ -185,3 +185,36 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		view.dispose();
 	});
 });
+
+describe("Minmei's tape out of its shop (#918)", () => {
+	const fist = { x: 5.2, y: 1.1, z: 5.1, yaw: 0.7 };
+
+	it('shows in the pilot’s hand while carried, and where it lies once put down', () => {
+		for (const phase of ['carried', 'dropped'] as const) {
+			const tape = cassettePlacements(sites, phase, eye, undefined, {}, fist).find(
+				(p) => p.item === 'tape/tape'
+			);
+			// Half again its size, as its stand-in (#918, core/depot/carry tapeScale).
+			expect(tape).toMatchObject({ x: fist.x, y: fist.y, z: fist.z, yaw: fist.yaw, scale: 1.5 });
+		}
+	});
+
+	it('never twice: not on the desk once taken, not loose while on the shelf or played', () => {
+		const count = (phase: CassettePhase) =>
+			cassettePlacements(sites, phase, eye, undefined, {}, fist).filter(
+				(p) => p.item === 'tape/tape'
+			).length;
+		expect(count('shelf')).toBe(1);
+		expect(count('carried')).toBe(1);
+		expect(count('dropped')).toBe(1);
+		expect(count('playing')).toBe(0);
+		expect(count('silent')).toBe(0);
+		// Out of sight, not drawn.
+		const far = { ...fist, x: 5000 };
+		expect(
+			cassettePlacements(sites, 'dropped', eye, undefined, {}, far).some(
+				(p) => p.item === 'tape/tape'
+			)
+		).toBe(false);
+	});
+});
