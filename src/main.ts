@@ -218,6 +218,7 @@ import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
 import {
 	lootOfSupply,
 	pickEveryBeam,
+	cassetteLoot,
 	pickRadarLoot,
 	protoculturePoints,
 	type LootPoint
@@ -1275,8 +1276,8 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 			for (const k of rules.repair?.racks ?? [])
 				if (!r.gone.includes(k.building))
 					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
-		for (const t of kit.cassette.targets())
-			points.push({ id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z });
+		// The stereo is used in place, so it gets no beam (#896).
+		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
 		const key = points.map((p) => p.id).join(' ');
 		if (key !== lootPoints.map((p) => p.id).join(' ')) lootPoints = points;
 	}
