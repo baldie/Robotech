@@ -379,7 +379,7 @@ function walk(
  * a look at it must not end in the hold's floor.
  */
 export function overFloor(o: Occluders, p: Vec3, by = 0.5): Vec3 {
-	const floor = o.world.bounds.floorAt(p.x, p.z) + by;
+	const floor = o.world.bounds.floorAt(p.x, p.z, p.y) + by;
 	return p.y >= floor ? p : { x: p.x, y: floor, z: p.z };
 }
 

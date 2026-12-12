@@ -102,7 +102,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, stepLead, type Lead } from './guide/lead';
+import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
@@ -1377,13 +1377,8 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 					break;
 				case 'foe': {
 					const foe = foes[ref.index]!;
-					let position = moved ? add(foe.position, push) : foe.position;
-					let walker = foe.walker;
-					if (walker && floor !== null && walker.ground !== floor) {
-						walker = { ...walker, ground: floor };
-						// On its feet, it stands on what it found; in the air, it lands on it.
-						if (walker.grounded) position = { ...position, y: floor + walker.stand };
-					}
+					// On its feet, it stands on what it found; in the air, it lands on it.
+					const { position, walker } = settleFoe(foe.position, foe.walker, push, floor);
 					if (position !== foe.position || walker !== foe.walker) {
 						foes[ref.index] = { ...foe, position, ...(walker ? { walker } : {}) };
 						foesMoved = true;
