@@ -24,6 +24,7 @@ import { Geo } from './geometry';
 import { toMesh } from './index';
 import { SIMPLE_VERTEX } from './shader';
 import type { CityLook } from './looks';
+import { letter, onSignFonts, type LetteredQuad } from './signText';
 
 /** The texture's side: each shop's art in a band 512 by 192, the board's own aspect near enough. */
 export const BOARD_ART = 512;
@@ -32,13 +33,29 @@ const BOARD_DEPTH = 0.5;
 const INK = '#2b2333';
 const CREAM = '#f7eedb';
 const BULB = '#fff6c2';
-const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
 
 type Cell = readonly [number, number, number, number];
-const CELLS: Readonly<Record<BoardShop, Cell>> = {
-	records: [0, 0, 512, 192],
-	radio: [0, 256, 512, 192]
-};
+/** Each shop's band of the texture: its top row. */
+const BANDS: Readonly<Record<BoardShop, number>> = { records: 0, radio: 256 };
+/** A full-size board's shape (core/cassette/boards SHOP_BOARD, 24 by 9). */
+const FULL_ASPECT = 512 / 192;
+
+/**
+ * A shop's art cell, at its board's own shape (#995): a board cut down by the
+ * girders' airspace, or a narrow roof, gets art drawn to its shape, so its
+ * lettering is never stretched to fit. 512 wide down to 2:1, 256 high below.
+ */
+export function boardCell(shop: BoardShop, aspect = FULL_ASPECT): Cell {
+	const y = BANDS[shop];
+	return aspect >= 2
+		? [0, y, BOARD_ART, Math.round(BOARD_ART / aspect)]
+		: [0, y, Math.round(256 * aspect), 256];
+}
+
+/** Each shop's board's shape, width over height, for the art. */
+type Aspects = Partial<Record<BoardShop, number>>;
+const aspectsOf = (boards: readonly ShopBoard[]): Aspects =>
+	Object.fromEntries(boards.map((b) => [b.shop, b.width / b.height]));
 
 /** A point well inside the board's ink border, for its edges and legs. */
 const INK_AT: readonly [number, number] = [4, 4];
@@ -88,13 +105,13 @@ export function createShopBoards(
 			samplers: ['art']
 		}
 	);
-	const texture = artTexture(scene);
+	const texture = artTexture(scene, aspectsOf(boards));
 	m.setTexture('art', texture);
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	const meshes = boards.map((b) => {
 		const g = new Geo();
-		board(g, b);
+		board(g, b, boardCell(b.shop, b.width / b.height));
 		const mesh = toMesh(g, `Shop billboard: ${b.shop}`, scene);
 		mesh.material = m;
 		return { mesh, building: b.building };
@@ -148,12 +165,11 @@ function uvs(cell: Cell): [[number, number], [number, number], [number, number],
 
 const WHITE = { color: [1, 1, 1] as const, pattern: 0 as const };
 
-function board(g: Geo, b: ShopBoard) {
+function board(g: Geo, b: ShopBoard, cell: Cell) {
 	g.place = { x: b.x, y: b.y, z: b.z, yaw: b.yaw, size: 1 };
 	const w = b.width / 2,
 		h = b.height,
 		d = BOARD_DEPTH;
-	const cell = CELLS[b.shop];
 	// Its face toward the street (+z), and its back lettered too, read the right way round.
 	g.quad([w, 0, d], [-w, 0, d], [-w, h, d], [w, h, d], WHITE, uvs(cell));
 	g.quad([-w, 0, 0], [w, 0, 0], [w, h, 0], [-w, h, 0], WHITE, uvs(cell));
@@ -192,15 +208,20 @@ function inkBox(
 	g.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], WHITE, ink);
 }
 
-function artTexture(scene: Scene): DynamicTexture {
+function artTexture(scene: Scene, aspects: Aspects): DynamicTexture {
 	const texture = new DynamicTexture(
 		'Shop billboards',
 		{ width: BOARD_ART, height: BOARD_ART },
 		scene,
 		true
 	);
-	drawBoards(texture.getContext() as unknown as CanvasRenderingContext2D);
-	texture.update(true);
+	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+	const draw = () => {
+		drawBoards(ctx, aspects);
+		texture.update(true);
+	};
+	draw();
+	onSignFonts(draw);
 	return texture;
 }
 
@@ -211,23 +232,21 @@ function artTexture(scene: Scene): DynamicTexture {
  * a record, RECORDS & DISCS in rose. The radio shop's is sky blue, a boombox,
  * RADIO & STEREO in navy.
  */
-export function drawBoards(ctx: CanvasRenderingContext2D): void {
+export function drawBoards(ctx: CanvasRenderingContext2D, aspects: Aspects = {}): void {
 	ctx.clearRect(0, 0, BOARD_ART, BOARD_ART);
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
 	ctx.lineJoin = 'round';
 	{
-		const [x, y, w, h] = CELLS.records;
+		const [x, y, w, h] = boardCell('records', aspects.records);
 		ground(ctx, x, y, w, h, '#f3aec0', '#ffd3df');
 		record(ctx, x + 92, y + h / 2, 62);
-		words(ctx, ['RECORDS', '& DISCS'], x + 316, y + h / 2, 300, '#d23c6c');
+		words(ctx, ['RECORDS', '& DISCS'], x + 166 + (w - 196) / 2, y + h / 2, w - 212, '#d23c6c');
 		frame(ctx, x, y, w, h);
 	}
 	{
-		const [x, y, w, h] = CELLS.radio;
+		const [x, y, w, h] = boardCell('radio', aspects.radio);
 		ground(ctx, x, y, w, h, '#a9dcf2', '#d4f0fb');
 		boombox(ctx, x + 92, y + h / 2, 64);
-		words(ctx, ['RADIO', '& STEREO'], x + 316, y + h / 2, 300, '#24408e');
+		words(ctx, ['RADIO', '& STEREO'], x + 166 + (w - 196) / 2, y + h / 2, w - 212, '#24408e');
 		frame(ctx, x, y, w, h);
 	}
 }
@@ -249,7 +268,7 @@ function ground(
 	ctx.fillRect(x, y, w, h);
 }
 
-/** Two lines of lettering in `colour` with a thick ink outline, fitted to `maxWidth`. */
+/** Two lines of lettering in `colour` with a thick ink outline, each fitted to `maxWidth` (signText.ts). */
 function words(
 	ctx: CanvasRenderingContext2D,
 	lines: readonly string[],
@@ -258,17 +277,31 @@ function words(
 	maxWidth: number,
 	colour: string
 ) {
-	const size = 58;
 	lines.forEach((text, i) => {
-		ctx.font = `bold ${size}px ${FONT}`;
-		const fit = maxWidth / Math.max(1, ctx.measureText(text).width);
-		if (fit < 1) ctx.font = `bold ${Math.floor(size * fit)}px ${FONT}`;
 		const ty = cy + (i - (lines.length - 1) / 2) * 62;
-		ctx.lineWidth = 9;
-		ctx.strokeStyle = INK;
-		ctx.strokeText(text, cx, ty);
-		ctx.fillStyle = colour;
-		ctx.fillText(text, cx, ty);
+		letter(
+			ctx,
+			text,
+			'round',
+			{ cx, cy: ty, w: maxWidth, h: 60 },
+			{ fill: colour, stroke: { colour: INK, share: 0.16 }, max: 58 }
+		);
+	});
+}
+
+/** Each board's lettered faces, front and back, for signText.test.ts: the whole cell on the whole board. */
+export function shopBoardQuads(boards: readonly ShopBoard[]): LetteredQuad[] {
+	return boards.flatMap((b) => {
+		const [, , cw, ch] = boardCell(b.shop, b.width / b.height);
+		const q = {
+			kind: 'shop billboard',
+			label: b.shop,
+			w: b.width,
+			h: b.height,
+			cellW: cw,
+			cellH: ch
+		};
+		return [q, q];
 	});
 }
 
