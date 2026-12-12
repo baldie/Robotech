@@ -17,6 +17,10 @@
 // The toolkit itself is David's model since #756 (kit `repairkit`, core/depot
 // kitModel): one drawn at a time, in the hand or on the nearest rack, a third
 // draw call. Until it loads, or with `?repairkit=old`, the code box above.
+//
+// A kit put down in the street (#918, core/hand) is drawn too: the nearest
+// one to the eye, beside the hand's or the rack's, the code box's own copy
+// till the model is in.
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -24,7 +28,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
-import { modelRack } from '../../core/depot/kitModel';
+import { rackKits } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
@@ -59,16 +63,21 @@ export const DEPOT_LOOK = {
 export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
-/** The repair kit's model (#756): one drawn at a time, in the hand or on the nearest rack. */
+/**
+ * The repair kit's model (#756): one drawn at a time in the hand or on the
+ * nearest rack, and (#918) the nearest one put down in the street.
+ */
 export const KIT_MODEL_TRIANGLES = ITEM_TRIANGLES['repairkit/repairkit']!;
+/** A kit put down (#918) is drawn within this of the eye (m): the nearest one. */
+export const DROPPED_KIT_NEAR = 120;
 /**
  * Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks).
  * The code boxes everywhere (`?repairkit=old`, or the model not yet loaded), or
  * the fittings without them and one kit model (#756), whichever is more.
  */
 export const DEPOT_TRIANGLES = Math.max(
-	DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES,
-	DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + KIT_MODEL_TRIANGLES
+	DEPOT.max * DEPOT_FITTING_TRIANGLES + 2 * TOOLKIT_TRIANGLES,
+	DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + 2 * KIT_MODEL_TRIANGLES
 );
 
 type G = ReturnType<typeof geometry>;
@@ -184,7 +193,18 @@ export interface DepotView {
 	 * This frame: which depots stand (a fallen one's fittings go with it), the
 	 * pilot carrying a toolkit (null when nobody is: none shown), and the eye.
 	 */
-	frame(standing: (building: number) => boolean, carrier: Carrier | null, eye: Vec3): void;
+	frame(
+		standing: (building: number) => boolean,
+		carrier: Carrier | null,
+		eye: Vec3,
+		/** The kits put down in the street (#918): the nearest within reach is drawn. */
+		dropped?: readonly LyingKit[],
+		/**
+		 * The depot's rack still holds its kit (#925): false while that kit is
+		 * in a hand or lying dropped. Absent: every rack is stocked.
+		 */
+		stocked?: (building: number) => boolean
+	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
@@ -195,6 +215,27 @@ export interface DepotView {
  * and the right fist it hangs from (#862, core/depot/carry).
  */
 export type Carrier = KitCarrier;
+/** A kit lying where it was put down (#918, core/hand): its foot and yaw. */
+export interface LyingKit {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+}
+
+/** The kit put down nearest the eye within DROPPED_KIT_NEAR, or null (#918). */
+export function nearestLying(dropped: readonly LyingKit[], eye: Vec3): LyingKit | null {
+	let best: LyingKit | null = null;
+	let bestD = DROPPED_KIT_NEAR ** 2;
+	for (const k of dropped) {
+		const d = (k.x - eye.x) ** 2 + (k.y - eye.y) ** 2 + (k.z - eye.z) ** 2;
+		if (d <= bestD) {
+			best = k;
+			bestD = d;
+		}
+	}
+	return best;
+}
 /** The rack's crate top, where its toolkit stands (m over the sidewalk). */
 const RACK_TOP = 0.7;
 const KIT_ITEM = 'repairkit/repairkit' as const;
@@ -220,6 +261,13 @@ export function createDepotView(
 	kit.renderingGroupId = WORLD_GROUP;
 	kit.isPickable = false;
 	kit.setEnabled(false);
+	// A kit put down (#918), with the code box: its own copy of the carried one.
+	const lying = new Mesh('Depots: dropped toolkit', scene);
+	apply(lying, carriedGeometry());
+	lying.material = mat;
+	lying.renderingGroupId = WORLD_GROUP;
+	lying.isPickable = false;
+	lying.setEnabled(false);
 	let key = '';
 	const at = new Vector3();
 	// The kit model (#756): until it loads (or if it never does), the code boxes.
@@ -243,6 +291,7 @@ export function createDepotView(
 			.catch((e: unknown) => console.warn('Depots: repair kit model did not load', e));
 	const racks = depots.map((d) => d.rack);
 	let up: boolean[] = depots.map(() => true);
+	let full: boolean[] = depots.map(() => true);
 	const placement = (x: number, y: number, z: number, yaw: number): Placement => ({
 		item: KIT_ITEM,
 		x,
@@ -252,22 +301,32 @@ export function createDepotView(
 		scale: 1,
 		prop: -1
 	});
-	const rebuild = (standing: (building: number) => boolean) => {
+	const rebuild = (
+		standing: (building: number) => boolean,
+		stocked: (building: number) => boolean,
+		carrying: boolean,
+		eye: Vec3
+	) => {
 		up = depots.map((d) => standing(d.building));
-		const next = (model ? 'm' : '') + up.map((u) => (u ? '1' : '0')).join('');
+		// A rack holds one kit (#925): none while it is carried, or lies dropped.
+		const filled = depots.map((d) => stocked(d.building));
+		const boxes = rackKits(racks, up, filled, eye, carrying, 'old');
+		full = filled;
+		const next = (model ? 'm' : '') + up.map((u, i) => (u ? (boxes[i] ? '2' : '1') : '0')).join('');
 		if (next === key) return;
 		key = next;
 		const g = geometry();
 		depots.forEach((d, i) => {
-			if (up[i]) fittings(g, d, tops[i]!, !model);
+			if (up[i]) fittings(g, d, tops[i]!, !model && boxes[i]!);
 		});
 		if (g.positions.length) apply(fixtures, g);
 		fixtures.setEnabled(g.positions.length > 0);
 	};
 	return {
-		frame(standing, carrier, eye) {
-			rebuild(standing);
+		frame(standing, carrier, eye, dropped = [], stocked = () => true) {
+			rebuild(standing, stocked, !!carrier, eye);
 			at.set(eye.x, eye.y, eye.z);
+			const down = nearestLying(dropped, eye);
 			if (model) {
 				// One kit model at a time: in the hand, else on the nearest rack in reach.
 				const shown: Placement[] = [];
@@ -276,7 +335,7 @@ export function createDepotView(
 					const k = carriedKit(carrier);
 					shown.push(placement(k.x, k.y, k.z, k.yaw));
 				} else {
-					const i = modelRack(racks, up, eye, false);
+					const i = rackKits(racks, up, full, eye, false, 'model').indexOf(true);
 					if (i >= 0) {
 						const d = depots[i]!;
 						// Long along the front, its face to the street.
@@ -285,6 +344,7 @@ export function createDepotView(
 						);
 					}
 				}
+				if (down) shown.push(placement(down.x, down.y, down.z, down.yaw));
 				model.replace(shown);
 				model.setEye(at);
 				model.updateFixed(at);
@@ -295,12 +355,17 @@ export function createDepotView(
 				kit.position.set(k.x, k.y, k.z);
 				kit.rotation.y = k.yaw;
 			}
+			lying.setEnabled(!!down && !model);
+			if (down && !model) {
+				lying.position.set(down.x, down.y, down.z);
+				lying.rotation.y = down.yaw;
+			}
 			mat.setVector3('eye', at);
 		},
 		stats() {
 			let drawCalls = 0,
 				triangles = 0;
-			for (const m of [fixtures, kit])
+			for (const m of [fixtures, kit, lying])
 				if (m.isEnabled() && m.getTotalIndices() > 0) {
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
@@ -317,6 +382,7 @@ export function createDepotView(
 			model?.dispose();
 			fixtures.dispose();
 			kit.dispose();
+			lying.dispose();
 			mat.dispose();
 		}
 	};

@@ -17,7 +17,9 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
-import { PODS } from '../foes/pods';
+import { foeLook, PODS } from '../foes/pods';
+import { POD_WALK } from '../foes/podGait';
+import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
 import { rotateVector, type Vec3 } from '../math';
 import { METERS } from '../meters/meters';
 
@@ -133,6 +135,22 @@ describe('the waves in a run (#447)', () => {
 		// Off, nobody walks.
 		const off = createRun(rules(), 'arrival', 150);
 		expect(off.lead!.walker).toBeUndefined();
+	});
+
+	it('with the pods looking around (#805), a walker carries its gaze, within its arc', () => {
+		const r = rules({ pods: PODS, lookAround: LOOK_AROUND });
+		const run = until(createRun(r, 'arrival', 150), r, () => false, 60 * 3).run;
+		const gaze = run.lead!.gaze;
+		expect(gaze).toBeTruthy();
+		expect(Math.abs(gaze!.yaw)).toBeLessThanOrEqual(LOOK_AROUND.alertArc);
+		// The toggle off (the default, or `?lookaround=off`): inert, no gaze, the body drawn in line.
+		for (const search of ['', '?lookaround=off']) {
+			const off = rules({ pods: PODS, lookAround: pickLookAround(search) });
+			const lead = until(createRun(off, 'arrival', 150), off, () => false, 60).run.lead!;
+			expect(lead.walker).toBeTruthy();
+			expect(lead.gaze).toBeUndefined();
+			expect(foeLook(lead, PODS, POD_WALK).gaze).toBeUndefined();
+		}
 	});
 
 	it('aims the missiles at the foe off the nose, an escort as well as the lead', () => {

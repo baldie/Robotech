@@ -9,7 +9,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
-import { Matrix, Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -19,8 +19,12 @@ import { BONES, bonesOf, legOf, type PodPose, type PodRig } from '../core/foes/p
 
 /** A pod's posable legs. */
 export interface PodRigView {
-	/** Turns its parts to `pose` (core podPose). */
-	pose(pose: PodPose): void;
+	/**
+	 * Turns its parts to `pose` (core podPose), its body turned `gaze` rad on
+	 * its hips (#805, core/foes/lookAround; positive toward its +x) with its
+	 * legs held where they stand.
+	 */
+	pose(pose: PodPose, gaze?: number): void;
 	/** Back to the figure as modelled (flying, or the walk off). */
 	rest(): void;
 }
@@ -98,11 +102,14 @@ export function rigPod(
 		const max = box.maximum.clone();
 		min.z -= REACH;
 		max.z += REACH;
+		// ...and its body's look around (#805) swings its sides out.
+		min.x -= REACH;
+		max.x += REACH;
 		max.y += REACH;
 		mesh.setBoundingInfo(new BoundingInfo(min, max));
 	}
 	rigs.set(node, { skeleton, rig });
-	return view(skeleton);
+	return view(skeleton, rig);
 }
 
 /**
@@ -115,26 +122,72 @@ export function rigCopy(source: TransformNode, copy: TransformNode): PodRigView 
 	const skeleton = from.skeleton.clone(`${copy.name} legs`, `${copy.name} legs`);
 	for (const mesh of copy.getChildMeshes(false)) if (mesh.skeleton) mesh.skeleton = skeleton;
 	rigs.set(copy, { skeleton, rig: from.rig });
-	return view(skeleton);
+	return view(skeleton, from.rig);
 }
 
 const turn = new Quaternion();
+const yawed = new Quaternion();
+const spot = new Vector3();
 
-function view(skeleton: Skeleton): PodRigView {
+/**
+ * Poses a skeleton's bones. The body turns about the vertical through its hips
+ * (#805); each thigh is turned back by as much, and set where its hip now
+ * sits in the turned body, so every leg part stands exactly where it would
+ * with no turn: the feet stay planted.
+ */
+function view(skeleton: Skeleton, rig: PodRig): PodRigView {
+	const body = skeleton.bones[0]!;
 	const parts = skeleton.bones.slice(1);
+	const hips = [legOf(rig, 0).hip, legOf(rig, 1).hip];
+	// The pivot: midway between the hips, fore and aft.
+	const pz = (hips[0]!.z + hips[1]!.z) / 2;
 	const last = new Float32Array(6).fill(NaN);
-	function set(i: number, t: number) {
-		if (last[i] === t) return;
+	let lastGaze = 0;
+	function set(i: number, t: number, force: boolean) {
+		if (!force && last[i] === t) return;
 		last[i] = t;
 		turn.set(Math.sin(t / 2), 0, 0, Math.cos(t / 2));
-		parts[i]!.setRotationQuaternion(turn);
+		// Thighs (0 and 3) turn back against the body's look: about y by -gaze, after their own turn.
+		if ((i === 0 || i === 3) && lastGaze !== 0) {
+			const sy = -Math.sin(lastGaze / 2);
+			const cy = Math.cos(lastGaze / 2);
+			const sx = turn.x;
+			const cx = turn.w;
+			// (0, sy, 0, cy) * (sx, 0, 0, cx), Hamilton: the x turn first.
+			yawed.set(cy * sx, cx * sy, -sy * sx, cy * cx);
+			parts[i]!.setRotationQuaternion(yawed);
+		} else parts[i]!.setRotationQuaternion(turn);
+	}
+	function look(gaze: number): boolean {
+		if (gaze === lastGaze) return false;
+		lastGaze = gaze;
+		const s = Math.sin(gaze);
+		const c = Math.cos(gaze);
+		// The body: about y through (0, 0, pz).
+		turn.set(0, Math.sin(gaze / 2), 0, Math.cos(gaze / 2));
+		body.setRotationQuaternion(turn);
+		const bx = -pz * s;
+		const bz = pz * (1 - c);
+		spot.set(bx, 0, bz);
+		body.setPosition(spot);
+		// Each thigh where its hip now sits in the turned body: Ry(-gaze)(hip - B).
+		for (const side of [0, 1] as const) {
+			const hip = hips[side]!;
+			const dx = -bx;
+			const dz = hip.z - bz;
+			spot.set(dx * c - dz * s, hip.y, dx * s + dz * c);
+			parts[side * 3]!.setPosition(spot);
+		}
+		return true;
 	}
 	return {
-		pose(pose) {
-			for (let i = 0; i < 6; i++) set(i, pose.turns[i]!);
+		pose(pose, gaze = 0) {
+			const moved = look(gaze);
+			for (let i = 0; i < 6; i++) set(i, pose.turns[i]!, moved && (i === 0 || i === 3));
 		},
 		rest() {
-			for (let i = 0; i < 6; i++) set(i, 0);
+			const moved = look(0);
+			for (let i = 0; i < 6; i++) set(i, 0, moved && (i === 0 || i === 3));
 		}
 	};
 }
