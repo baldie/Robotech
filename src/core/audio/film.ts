@@ -86,6 +86,14 @@ export const FILM_CLIPS = {
 	 */
 	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 },
 	/*
+	 * David's tram chime (#1016), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/arrival_and_departure_chime.wav), so its .ogg and .m4a
+	 * are both encoded from it, as supplied (tools/audio/sfx-loops
+	 * SFX_ONESHOTS). Measured on the WAV the same way: quiet as supplied, it
+	 * rings from its first moments and dies away to silence by its end.
+	 */
+	arrival_and_departure_chime: { lufs: -33.1, peakDb: -17.6, seconds: 5.0 },
+	/*
 	 * David's intruder alert (#1007), his own file, supplied as Ogg Opus (48 kHz
 	 * stereo) rather than Vorbis: the .ogg is its master and ships untouched,
 	 * like the film's, and only its AAC copy is encoded (tools/audio/sfx-loops
@@ -218,6 +226,13 @@ export const FILM_USES = {
 	 */
 	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 },
 	/**
+	 * A tram arriving at a station and, as its doors begin to close, leaving it
+	 * (#1016, core/audio/tram): David's chime, at the train, a shade over the
+	 * lift's (-27) as it calls the whole platform, falling off past
+	 * TRAM_SOUND.chimeNear. Taste call (taste:audio).
+	 */
+	tramChime: { clips: ['arrival_and_departure_chime'], lufs: -25 },
+	/**
 	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, at the
 	 * ear, whatever spotted you and wherever you are, at the breach blast's
 	 * level, so it cuts through the battle and the guns. Taste call
@@ -271,6 +286,7 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	discInsert: { clips: [], lufs: -24 },
 	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 },
+	tramChime: { clips: [], lufs: -25 },
 	alert: { clips: [], lufs: -18 }
 };
 

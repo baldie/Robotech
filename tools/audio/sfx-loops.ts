@@ -14,6 +14,7 @@ import {
 } from '../../src/core/audio/emptyMissiles';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
+import { TRAM_CLIP } from '../../src/core/audio/tram';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
@@ -97,6 +98,16 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 			const bed = mono(pcm);
 			return crossfadeLoop(bed, blockAlignedFade(bed.channels[0]!.length, 2 * pcm.rate));
 		}
+	},
+	{
+		// The tram moving (#1016): David's own 4 s of a monorail running, 48 kHz
+		// stereo, -23.3 LUFS, peak -8.9 dBFS, going at both ends (about -19 dB RMS
+		// over each last 50 ms), so it loops like the jet: a block-aligned
+		// crossfade hides the seam. core/audio/tram plays it from each train,
+		// its level and pitch following the train's speed.
+		name: TRAM_CLIP.name,
+		master: 'monorail_movement.wav',
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	},
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
@@ -261,6 +272,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
 	// out of SFX_FILM's Ogg-to-AAC pass below.
 	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' },
+	// David's tram chime (#1016), supplied by him: 5 s, 48 kHz stereo, -33.1
+	// LUFS, peak -17.6 dBFS. Encoded as supplied; it plays as a film clip
+	// (core/audio/film FILM_USES.tramChime), so it is kept out of SFX_FILM's
+	// Ogg-to-AAC pass below.
+	{ name: 'arrival_and_departure_chime', master: 'arrival_and_departure_chime.wav' },
 	// David's targeting beacon (#927), his own file: 3.4 s, 48 kHz stereo, peak
 	// -0.5 dBFS, near silent at both ends. Encoded BEACON_HEADROOM_DB down; the
 	// game loops it whole from the beacon (core/audio/beacon).

@@ -425,10 +425,16 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 
 /** Does the side a->b, facing `out`, front a street across the sidewalk? */
 function streetTest(layout: CityLayout) {
+	const closed = (layout.superblocks ?? []).flatMap((m) => m.closed);
 	return (a: XZ, b: XZ, out: XZ): boolean => {
 		const alongX = Math.abs(a[1] - b[1]) < 1e-6;
 		const alongZ = Math.abs(a[0] - b[0]) < 1e-6;
 		if (!alongX && !alongZ) return false;
+		// Not onto a street a superblock closed (#664, #971 S6): a building
+		// stands there now, and a door would open onto its wall.
+		const mx = (a[0] + b[0]) / 2 + out[0] * (SIDEWALK + 1),
+			mz = (a[1] + b[1]) / 2 + out[1] * (SIDEWALK + 1);
+		if (closed.some((c) => mx > c.x0 && mx < c.x1 && mz > c.z0 && mz < c.z1)) return false;
 		for (const s of layout.streets) {
 			if (alongX && s.axis === 'x' && Math.abs(out[1]) > 0.5) {
 				const kerb = s.at - out[1] * (s.width / 2 + SIDEWALK);
@@ -1443,7 +1449,18 @@ function floorBoxes(
 
 // ---------------------------------------------------------------- lights
 
-function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[]): Rect[] {
+function lightsFor(
+	frame: Frame,
+	room: readonly XZ[],
+	walls: readonly Partition[],
+	columns: readonly XZ[] = []
+): Rect[] {
+	// A column's square on plan (0.3 m each way, columnBoxes) in the room's frame, and a hair.
+	const posts = columns.map((c) => toLocal(frame, c));
+	const onColumn = (a: number, b: number) =>
+		posts.some(
+			(c) => Math.abs(c[0] - a) < 0.7 + 0.3 + 0.02 && Math.abs(c[1] - b) < 0.3 + 0.3 + 0.02
+		);
 	const { a0, a1, b0, b1 } = bounds(room);
 	const edge = inset(room, 0.9);
 	if (edge.length < 3) return [];
@@ -1461,7 +1478,8 @@ function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[
 	for (let a = Math.ceil(a0 / step) * step - step / 2; a < a1; a += step)
 		for (let b = Math.ceil(b0 / step) * step - step / 2; b < b1; b += step) {
 			const p: XZ = [a, b];
-			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p)) continue;
+			// Never through a column (#971 S6: only the centre was kept off the walls).
+			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p) || onColumn(a, b)) continue;
 			out.push(rectToWorld(frame, a - 0.7, a + 0.7, b - 0.3, b + 0.3));
 		}
 	return out;
@@ -1766,7 +1784,7 @@ function* interiorOf(
 			perimeter,
 			walls: joinWalls(walls),
 			columns,
-			lights: lightsFor(frame, room, walls)
+			lights: lightsFor(frame, room, walls, columns)
 		});
 		// A slice a floor (#410); after the ground floor, its street doors.
 		if (i === 0) {

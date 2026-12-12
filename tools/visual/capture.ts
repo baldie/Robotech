@@ -16,7 +16,7 @@ import {
 } from '../../src/render/settle.ts';
 
 /** What the menu's build line reads in every shot (#936). */
-export const FIXED_BUILD_LABEL = 'Build 412 · a5a0887 · Dec 12 02:41';
+export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
 
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;

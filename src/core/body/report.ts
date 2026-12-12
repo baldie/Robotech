@@ -2,7 +2,7 @@
  * Every foe reports what it did this step (#971 S4, audit #963), in one
  * place: each slot of `allFoes` before the step against the same slot after,
  * read off the foe's own state. Its legs (core/body/gait `gaitStep`) give the
- * `step` and `land`, its health (left by core/body/hurt) the `hit`,
+ * `step` and `land` (and a wave's touchdown, #1033, its `land` too), its health (left by core/body/hurt) the `hit`,
  * `smoking` and `down`, its alert (#449) the `alert`. Nothing upstream adds
  * these per foe or per kind, so the lead and every escort, of any model,
  * report the same things the same way.
@@ -42,6 +42,9 @@ export function foeEvents(
 	const fall = gaitStep(was, now, stepMs);
 	if (fall?.kind === 'step') out.push({ kind: 'step', who, at, weight });
 	else if (fall) out.push({ kind: 'land', who, at, weight, speed: fall.speed });
+	// A wave's touchdown (#1033): its arrival came down onto the street, whatever its kind.
+	else if (was.drop?.stage === 'down' && now.drop?.stage === 'landed')
+		out.push({ kind: 'land', who, at, weight, speed: now.drop.speed });
 	// Its health: as a share, so a shield carving its hull out of it (#796) is no hit.
 	if (!isDown(was.health)) {
 		if (healthFraction(now.health) < healthFraction(was.health) - 1e-9)

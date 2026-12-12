@@ -29,7 +29,7 @@ import {
 	type Tier
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
-import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
+import { add, clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
@@ -147,6 +147,18 @@ export interface Drop {
 	readonly hole?: number;
 	/** Its flight in, m/s, in place of the waves' `fall` (#834). Absent: `fall`. */
 	readonly pace?: number;
+	/**
+	 * Its touchdown (#1033, core/waves LANDING): the height its body's centre
+	 * stands at on the street under `to`. Set, it does not level out at `to`:
+	 * it comes on down onto the street, stands there while the cutscene holds
+	 * it, and lifts off when control returns. Absent or null: it levels out
+	 * at `to` and roams from there (the doors' waves, `?landing=off`).
+	 */
+	readonly land?: number | null;
+	/** Its landing (#1033): coming down onto the street, standing on it, or lifting off. Absent: still flying in. */
+	readonly stage?: 'down' | 'landed' | 'lift';
+	/** Ms it has stood on the street (#1033). */
+	readonly landedMs?: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */
@@ -154,6 +166,28 @@ export const LEAD_TIER: Tier = 'leader';
 
 function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 	return { position: pointAt(path, s), orientation: lookRotation(tangentAt(path, s)) };
+}
+
+/**
+ * A foe where the contact step (core/world/contact resolve) put it: moved by
+ * its push, and a walker given the floor it found under it, standing on it
+ * when on its feet (in the air, it lands on it). The same objects back when
+ * nothing changed.
+ */
+export function settleFoe(
+	position: Vec3,
+	walker: Walker | null | undefined,
+	push: Vec3,
+	floor: number | null
+): { position: Vec3; walker: Walker | null | undefined } {
+	const moved = push.x !== 0 || push.y !== 0 || push.z !== 0;
+	let at = moved ? add(position, push) : position;
+	let legs = walker;
+	if (legs && floor !== null && legs.ground !== floor) {
+		legs = { ...legs, ground: floor };
+		if (legs.grounded) at = { ...at, y: floor + legs.stand };
+	}
+	return { position: at, walker: legs };
 }
 
 /**

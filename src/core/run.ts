@@ -102,7 +102,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, stepLead, type Lead } from './guide/lead';
+import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
@@ -164,9 +164,18 @@ import {
 	type ItemKind
 } from './hand/hand';
 import {
+	cutFlight,
+	cutOver,
+	cutWatching,
+	strikeDelayed,
+	strikePose,
+	withCut,
+	type CutTuning
+} from './beacon/cutscene';
+import type { HatchSite } from './beacon/hatch';
+import {
 	beaconOffer,
 	createBeacon,
-	destroidPose,
 	footfell as destroidFootfell,
 	marks,
 	plant,
@@ -184,7 +193,7 @@ import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { allFoes, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { fireEvent, reportBodies, type BodyEvent } from './body/report';
-import { foeBodiesNear, foeBody } from './foes/bodies';
+import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
 import {
 	BODY_KINDS,
@@ -199,11 +208,23 @@ import {
 	type ContactTable
 } from './world/contact';
 import { supplyAsBody } from './world/pickups';
+import { LAYER } from './world/layers';
+import type { MoverFrame } from './world/movers';
 import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { command } from './guide/tactics';
-import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
+import {
+	createGun,
+	crosses,
+	GUN,
+	gunReady,
+	stepGun,
+	type Aim,
+	type GunState,
+	type GunTuning,
+	type Shot
+} from './gun/gun';
 import {
 	createHealth,
 	DAMAGE,
@@ -297,6 +318,7 @@ import {
 import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
 import {
 	createRaid,
+	landingGround,
 	pickHole,
 	pickLanding,
 	raidBlast,
@@ -414,6 +436,12 @@ export interface RunRules {
 	 * (`?mousefire=off`): no gun in space, as before.
 	 */
 	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
+	/**
+	 * The gun pod's tuning (#1032): absent, GUN, with no aim help, so a round
+	 * hits only what its line passes through. `?aimhelp=on` passes
+	 * `withAimHelp(GUN)`, the old cones (debug only).
+	 */
+	readonly gun?: GunTuning;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
 	/**
@@ -460,10 +488,16 @@ export interface RunRules {
 		readonly world: FootSurroundings;
 		readonly code: typeof OnFootCode;
 		/**
-		 * The tram to ride (#932, onfoot/tram): boarded at a station, ridden,
-		 * got off at another. Absent or null (`?tramride=off`, no tram): none.
+		 * The tram (#932, #1016): its trains' cars are moving solids, walked
+		 * into and out of (core/city/trams). Absent or null (`?tramride=off`,
+		 * no tram): the trains run, nothing meets them.
 		 */
 		readonly tram?: Tram | null;
+		/**
+		 * `classic` (`?tramride=classic`): the #932 ride instead, boarded and
+		 * left on the Use key (onfoot/tram). Absent: walked, as standard.
+		 */
+		readonly tramRide?: 'walk' | 'classic';
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -588,6 +622,15 @@ export interface RunRules {
 		readonly roofs: readonly RoofPart[];
 		readonly post: (at: Vec3) => { from: Vec3; post: Vec3 } | null;
 		readonly tuning: BeaconTuning;
+		/**
+		 * The strike as a cutscene (#1030, core/beacon/cutscene): the floor
+		 * hatch it comes up through for a beacon planted at a spot, and the
+		 * cut's tuning. Absent or null (`?destroidcut=off`): the walk-out strike.
+		 */
+		readonly cut?: {
+			readonly hatch: (at: Vec3) => HatchSite | null;
+			readonly tuning: CutTuning;
+		} | null;
 	} | null;
 }
 
@@ -653,6 +696,11 @@ export interface Run {
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
 	readonly tramRide?: TramRide | null;
+	/**
+	 * How long each train's doors have been held open (#1016, core/city/trams
+	 * holdTrams), ms, one per track: the trains run that much later. Absent: none.
+	 */
+	readonly tramHolds?: readonly [number, number];
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
 	 * city intruder's ears; absent unless its rules hear.
@@ -738,6 +786,11 @@ export interface RunInput {
 	exitTap?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
+	/**
+	 * A press to skip a cutscene (#1030): a raid's or the Destroid's. Consumed;
+	 * absent reads as never. The Use (`exit`) skips one too.
+	 */
+	skip?(): boolean;
 }
 
 export interface RunStep {
@@ -1070,6 +1123,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		return { run: frozen(run, input), contact: null, hit: null };
 	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
 	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
+	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
+	const cut = rules.beacon?.cut;
+	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
+		return watchCut(run, input, rules);
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
@@ -1267,6 +1324,47 @@ function ownsFoes(kind: BodyKind, rules: RunRules): (foe: Lead | null) => Lead |
  * intruder's bounce (#903) is carried as before: a drift on each, the
  * intruder knocked off its course and easing back onto it.
  */
+/** The trams' places and solids a step ago and now (#1016), when they are solid; else null. */
+function trainFrames(
+	before: Run,
+	run: Run,
+	rules: RunRules
+): { was: MoverFrame; now: MoverFrame } | null {
+	const kit = rules.foot;
+	const line = kit?.tram;
+	if (!kit || !line || kit.tramRide === 'classic' || run.clock === before.clock) return null;
+	const code = kit.code;
+	return {
+		was: code.tramFrame(line, before.clock / 1000, before.tramHolds ?? code.NO_HOLDS),
+		now: code.tramFrame(line, run.clock / 1000, run.tramHolds ?? code.NO_HOLDS)
+	};
+}
+
+/**
+ * Whatever lies on a tram car's floor (#1016) goes with it: the supplies, and
+ * the items the pilot put down (core/hand). The pilot is carried in their own
+ * step (`trainsStep`), before their walls.
+ */
+function carryLying(run: Run, was: MoverFrame, now: MoverFrame, rules: RunRules): Run {
+	const code = rules.foot!.code;
+	let out = run;
+	const supplies = run.supplies;
+	if (supplies?.length) {
+		const moved = supplies.map((s) => code.carry(was, now, s));
+		if (moved.some((s, i) => s !== supplies[i])) out = { ...out, supplies: moved };
+	}
+	const hand = run.hand;
+	if (hand?.dropped.length) {
+		const moved = hand.dropped.map((d) => {
+			const at = code.carry(was, now, d.at);
+			return at === d.at ? d : { ...d, at };
+		});
+		if (moved.some((d, i) => d !== hand.dropped[i]))
+			out = { ...out, hand: { ...hand, dropped: moved } };
+	}
+	return out;
+}
+
 function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules): RunStep {
 	const t = rules.ram;
 	let { run } = step;
@@ -1289,13 +1387,17 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 				intruder: { ...intruder, position: add(intruder.position, foeOffset) }
 			}
 		};
+	// The trams' cars (#1016): what lies in one rides with it, and they are the world too.
+	const trains = trainFrames(before, run, rules);
+	if (trains) run = carryLying(run, trains.was, trains.now, rules);
 	const { bodies, refs } = bodiesOf(run, before, rules);
 	const table = contactTable(rules);
 	const world = occludersOf(rules);
 	const out = bodies.length
 		? resolve(bodies, world, {
 				table,
-				...(t ? { restitution: t.restitution } : {})
+				...(t ? { restitution: t.restitution } : {}),
+				...(trains ? { movers: trains.now } : {})
 			})
 		: null;
 	let hit = step.hit;
@@ -1334,13 +1436,8 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 					break;
 				case 'foe': {
 					const foe = foes[ref.index]!;
-					let position = moved ? add(foe.position, push) : foe.position;
-					let walker = foe.walker;
-					if (walker && floor !== null && walker.ground !== floor) {
-						walker = { ...walker, ground: floor };
-						// On its feet, it stands on what it found; in the air, it lands on it.
-						if (walker.grounded) position = { ...position, y: floor + walker.stand };
-					}
+					// On its feet, it stands on what it found; in the air, it lands on it.
+					const { position, walker } = settleFoe(foe.position, foe.walker, push, floor);
 					if (position !== foe.position || walker !== foe.walker) {
 						foes[ref.index] = { ...foe, position, ...(walker ? { walker } : {}) };
 						foesMoved = true;
@@ -1780,7 +1877,9 @@ export function tramNow(run: Run, rules: RunRules): 'board' | 'alight' | 'aboard
 	const kit = rules.foot;
 	const tram = kit?.tram;
 	if (!kit || !tram || !run.foot) return null;
-	if (run.tramRide) return kit.code.tramStopped(tram, run.clock + STEP_MS) ? 'alight' : 'aboard';
+	if (kit.tramRide !== 'classic') return null;
+	if (run.tramRide)
+		return kit.code.tramStopped(tram, run.clock + STEP_MS, run.tramRide) ? 'alight' : 'aboard';
 	return kit.code.tramBoarding(tram, run.foot, run.clock + STEP_MS) ? 'board' : null;
 }
 
@@ -1886,9 +1985,12 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 			beacon: { taken: true }
 		};
 	if (offer !== 'plant') return step;
-	const post = b.post(pilot);
+	// The cutscene's hatch (#1030), far off; else (or with none far enough) the walk-out's side street.
+	const hatch = b.cut?.hatch(pilot) ?? null;
+	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
-	const planted = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon
 		? step
 		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
@@ -1903,16 +2005,23 @@ type BeaconRules = NonNullable<RunRules['beacon']>;
  * a dumbfire's blast does, and once it has walked back out of sight the
  * beacon spent for the run.
  */
-function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null): RunStep {
+function strike(
+	step: RunStep,
+	rules: BeaconRules,
+	occluders: Occluders | null,
+	/** The cutscene skipped (#1030): the volley fired if it has not, every round down now, the strike over. */
+	skip = false
+): RunStep {
 	const { run } = step;
 	const b = run.beacon;
 	const s = b?.strike;
 	if (!b || b.phase !== 'planted' || !s || !b.planted) return step;
 	const t = rules.tuning;
+	const ct = rules.cut?.tuning;
 	const clock = run.clock;
 	const beaconAt = b.planted.at;
-	const was = destroidPose(s, beaconAt, clock - STEP_MS, t);
-	const now = destroidPose(s, beaconAt, clock, t);
+	const was = skip ? null : strikePose(s, beaconAt, clock - STEP_MS, ct, t);
+	const now = skip ? null : strikePose(s, beaconAt, clock, ct, t);
 	const footfall =
 		was && now && now.walking && destroidFootfell(was.walked, now.walked, t) ? now.at : undefined;
 	const foes = foesOf(run);
@@ -1926,19 +2035,23 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 				foes.map((f) => f?.position ?? null),
 				t
 			);
-	if (!rounds.length && clock >= s.fireAt) {
+	if (!rounds.length && (clock >= s.fireAt || skip)) {
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
 			return { x: f.position.x, y: s.post.y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, t);
+		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
+		const vt = s.cut && ct ? cutFlight(t, ct) : t;
+		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
 		fired = true;
 	}
-	const launched = rounds
-		.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS)
-		.map((r) => r.from);
-	const landing = rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
+	const launched = skip
+		? []
+		: rounds.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS).map((r) => r.from);
+	const landing = skip
+		? rounds.slice(s.landed)
+		: rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
 	let hitRun = run;
 	let events: HitEvent[] = [];
 	for (const r of landing)
@@ -1958,7 +2071,7 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 	const landed = s.landed + landing.length;
 	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
 	const next: Strike = { ...s, rounds, landed, backAt };
-	const over = strikeOver(next, clock, t);
+	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
 	const event: NonNullable<RunStep['beacon']> = {
@@ -2104,13 +2217,21 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  * wave's foes fly on in and down, and those down already wait, guns quiet.
  */
 function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const still = frozen(run, input);
+	// A press skips it (#1030): the wave flies on in under the player's control.
+	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
+	const raided = frozen(run, input);
+	// The beacon's strike waits it out, so its own cutscene never plays under this one.
+	const b = raided.beacon;
+	const still =
+		b?.phase === 'planted' && b.strike
+			? { ...raided, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
+			: raided;
+	if (skip && still.raid)
+		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
+	// Touched down (#1033), each stands on the street until the cutscene lets it go.
 	const fly = (foe: Lead | null, salt: number): Lead | null => {
 		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
-		const lead = stepDrop(foe, STEP_MS, rules.waves!);
-		return !lead.drop && rules.roam
-			? asWalker(startRoam(lead, rules.roam, salt), rules.pods)
-			: lead;
+		return dropStep(foe, rules, salt, true);
 	};
 	const index = run.waves?.index ?? 0;
 	const lead = fly(run.lead, index * 8);
@@ -2118,7 +2239,42 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 		...still.waves,
 		escorts: run.waves!.escorts.map((e, k) => fly(e, index * 8 + k + 1)!)
 	};
-	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+	// Its touchdowns are heard and felt (#1033): every foe reports, as in play.
+	const step = reported(run, { run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+	return advanceWaves(step, rules);
+}
+
+/**
+ * One step of a foe breaking in (core/waves stepDrop), `hold` while the
+ * cutscene runs (#1033): touched down, a battle pod is on its legs on the
+ * street; arrived, or lifted off, it takes to the streets.
+ */
+function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead {
+	let lead = stepDrop(foe, STEP_MS, rules.waves!, hold);
+	if (lead.drop?.stage === 'landed' && !lead.walker) {
+		const pod = asWalker(lead, rules.pods);
+		const w = pod.walker;
+		// On its feet as a landing leaves it: its first hop a while off (guide/roam `stride`).
+		const hopMs = rules.roam?.tuning.legs.hopMs[0] ?? 0;
+		lead = w
+			? { ...pod, walker: { ...w, grounded: true, hopMs, ground: lead.position.y - w.stand } }
+			: pod;
+	}
+	return !lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
+}
+
+/**
+ * A step of the Destroid's cutscene (#1030, core/beacon/cutscene): every
+ * press dropped and the player held where they are, as a raid's cutscene
+ * holds them, so nothing can hurt them; the foes held where they stand, guns
+ * quiet; the strike plays on, its rounds landing as they would. A press
+ * skips it: the volley fired if it has not, every round down at once, the
+ * strike over.
+ */
+function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
+	const still = frozen(run, input);
+	return strike({ run: still, contact: null, hit: null }, rules.beacon!, occludersOf(rules), skip);
 }
 
 /**
@@ -2153,11 +2309,8 @@ function stepFoe(
 	jumped?: boolean;
 } {
 	if (foe.drop) {
-		const lead = stepDrop(foe, STEP_MS, rules.waves!);
-		// Levelled out under the hole: it takes to the streets.
-		const loose =
-			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
-		return { lead: loose, shots: [], blasts: [] };
+		// Levelled out under the hole, or lifted off the street (#1033): it takes to the streets.
+		return { lead: dropStep(foe, rules, salt, false), shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
 		const lead = held(foe, rules, quarry);
@@ -2233,6 +2386,11 @@ function raidStep(run: Run, rules: RunRules) {
 		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
 		const player = bodyAt(run);
 		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
+		const settle = rules.waves!.settle;
+		// Touching down (#1033): clear street under every spot, from a kerb up past its way down.
+		const occ = rules.raid!.landing ? occludersOf(rules) : null;
+		const street = (x: number, z: number) =>
+			occ ? landingGround(occ, x, z, settle + t.headroom, t) : null;
 		const to = rules.roam
 			? pickLanding(
 					rules.roam.world,
@@ -2242,14 +2400,24 @@ function raidStep(run: Run, rules: RunRules) {
 					raid.seed,
 					index,
 					count,
-					rules.waves!.settle,
-					t
+					settle,
+					t,
+					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
+		const slots = rules.waves!.lineup[index] ?? [];
+		// Each stands its body's centre over the street as its model does.
+		const land = occ
+			? to.map((p, k) => {
+					const ground = street(p.x, p.z);
+					const model = foeModel(slots[k]?.role, rules.pods);
+					return ground === null ? null : ground + standOf(model);
+				})
+			: undefined;
 		blasted = raidBlast(raid, hole, to[0] ?? hole.hole);
 		return {
 			breach: hole,
-			entry: { hole: raid.holes.length, to, pace: t.pace },
+			entry: { hole: raid.holes.length, to, pace: t.pace, ...(land ? { land } : {}) },
 			delayMs: t.blastMs
 		};
 	};
@@ -2286,6 +2454,25 @@ function pickFoe(
 		if (cos <= bestCos) return;
 		if (occluders && (cos <= 0 || !seen(occluders, origin, foe.position))) return;
 		bestCos = cos;
+		best = i;
+	});
+	return best;
+}
+
+/**
+ * The foe the gun's line passes through (#1032): of those whose hit sphere
+ * it crosses, the nearest along it, so a round aimed at one foe never lands
+ * on another it was not pointed at. A building between is the round's own
+ * business (core/gun aimAt). An index into foesOf, or null for none.
+ */
+function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
+	let best: number | null = null;
+	let bestAlong = Infinity;
+	foesOf(run).forEach((foe, i) => {
+		if (!foe || !crosses(origin, direction, foe.position, t)) return;
+		const along = dot(sub(foe.position, origin), direction);
+		if (along >= bestAlong) return;
+		bestAlong = along;
 		best = i;
 	});
 	return best;
@@ -3297,7 +3484,8 @@ function fireInSpace(
 		ready,
 		line,
 		{ occluders, target: missileTarget(run, occluders) },
-		STEP_MS
+		STEP_MS,
+		rules.gun ?? GUN
 	);
 	const worn = shot.hits
 		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
@@ -3334,15 +3522,16 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
 			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe nearest the gun's line it can see (#447: a wave has several; #971 S2); without waves, the lead.
+	// The foe its line passes through (#1032), nearest first; else, as before, the
+	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
+	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
+	const tuning = rules.gun ?? GUN;
+	const origin = line?.origin ?? run.craft.position;
+	const direction = line?.direction ?? forwardOf(run.craft);
 	const foe = run.lead
-		? pickFoe(
-				run,
-				line?.origin ?? run.craft.position,
-				line?.direction ?? forwardOf(run.craft),
-				occluders
-			)
+		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
+			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	const shot = stepGun(
@@ -3351,7 +3540,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		ready,
 		line,
 		{ occluders, target, tag: foe ?? -1 },
-		STEP_MS
+		STEP_MS,
+		tuning
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
@@ -3609,6 +3799,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
+				...(onFoot.holds && onFoot.holds !== run.tramHolds ? { tramHolds: onFoot.holds } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
@@ -3801,6 +3992,40 @@ function wakeNow(run: Run, tuning: SlipstreamTuning, flown: boolean): number {
 	return stepWake(run.wake ?? 0, target, STEP_MS, tuning);
 }
 
+/**
+ * The trams over one step to `clock` (#1016): the door holds after it (a
+ * pilot in a doorway as the doors close opens them again), the trains'
+ * places and solids before and after, and how anything standing in a car is
+ * carried: `reach` (m) over a carrying top still counts, for a pilot mid-jump.
+ */
+function trainsStep(
+	run: Run,
+	kit: NonNullable<RunRules['foot']>,
+	line: Tram,
+	clock: number,
+	pilot: Pilot
+): {
+	holds: readonly [number, number];
+	was: MoverFrame;
+	now: MoverFrame;
+	carry: (pilot: Pilot, reach: number) => Pilot;
+} {
+	const code = kit.code;
+	const before = run.tramHolds ?? code.NO_HOLDS;
+	const holds = code.holdTrams(line, before, clock / 1000, [pilot.position]);
+	const was = code.tramFrame(line, run.clock / 1000, before);
+	const now = code.tramFrame(line, clock / 1000, holds);
+	return {
+		holds,
+		was,
+		now,
+		carry: (pilot, reach) => {
+			const d = code.carried(was, now, pilot.position, reach);
+			return d ? { ...pilot, position: add(pilot.position, d) } : pilot;
+		}
+	};
+}
+
 /** The parked machine's stick (#222): nobody at it. */
 const PARKED: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
@@ -3823,6 +4048,8 @@ function foot(
 	event: RunStep['foot'] | null;
 	/** Riding the tram after this step (#932); absent or null: not. */
 	tram?: TramRide | null;
+	/** The trains' door holds after this step (#1016); absent: unchanged. */
+	holds?: readonly [number, number];
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
@@ -3878,7 +4105,13 @@ function foot(
 		const pilot = code.ridePilot(run.foot, intent, intent.ride, STEP_MS, tuning);
 		return { pilot, before: run.foot, event: null };
 	}
-	const { position: at, vx, vz } = run.foot;
+	// The trams (#1016): a doorway the pilot stands in holds its doors; a car
+	// the pilot stands in carries them first, then its walls, floor and doors
+	// are met as the street's are.
+	const out = run.foot;
+	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
+	const start = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
 	// shoulder them aside, but the parts that stand clear of the street once
@@ -3894,19 +4127,37 @@ function foot(
 		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
 		...solids,
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
-		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach)
+		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
+		...(trains
+			? code.boxesOfMovers(
+					trains.now,
+					at.x,
+					at.z,
+					reach,
+					LAYER.MOVING,
+					at.y - 3,
+					at.y + tuning.height + 3
+				)
+			: [])
 	];
-	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const step = code.stepPilot(start, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const holds = trains ? { holds: trains.holds } : {};
 	// Not while a spare is still on its lift (#451).
 	if (
 		press &&
 		code.canBoard(step.pilot, craft, mode, guardian.tuning) &&
 		!rising(run.hangar, run.clock, rules.spare?.tuning)
 	)
-		return { pilot: null, before: null, event: { exited: false, boarded: true, footfall: false } };
+		return {
+			pilot: null,
+			before: null,
+			event: { exited: false, boarded: true, footfall: false },
+			...holds
+		};
 	return {
 		pilot: step.pilot,
 		before: run.foot,
+		...holds,
 		event:
 			step.footfall || step.landed || step.jumped
 				? {

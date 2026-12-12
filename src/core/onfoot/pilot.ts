@@ -26,7 +26,7 @@
  */
 import { G } from '../arrival/debris';
 import { localTop, type Box } from '../collision/proxy';
-import { heightAbove } from '../gear/gear';
+import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 
 /** The on-foot feel (#1008): Quake's friction and acceleration, or the ease before it. */
@@ -473,10 +473,9 @@ function moveBody(
 	);
 
 	// The ground, found from a step above where the feet were or are.
-	const groundAt = (x: number, z: number) => {
-		const probe = { x, y: Math.max(position.y, was.y) + tuning.stepUp, z };
-		return probe.y - heightAbove(boxes, probe);
-	};
+	// The one floor query (#1039, collision/floor), as the glass's shards land on.
+	const groundAt = (x: number, z: number) =>
+		floorBelow(boxes, x, Math.max(position.y, was.y) + tuning.stepUp, z);
 	let top = groundAt(position.x, position.z);
 	// An edge: on its feet, it goes no further than a drop it would not jump
 	// down. It slides along the edge on whichever axis keeps it up, or stops.

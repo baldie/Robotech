@@ -25,7 +25,8 @@ import {
 	type CityLayout,
 	type Sign
 } from '../../core/city/layout';
-import { levelsOf, trainAt } from '../../core/city/levels';
+import { levelsOf, TRACKS } from '../../core/city/levels';
+import { NO_HOLDS, TRAM_CAR, tramState } from '../../core/city/trams';
 import { openEndsOn } from '../../core/city/facade';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
@@ -33,8 +34,16 @@ import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
+import { trainGeometry } from './trains';
 import { Geo, rgb } from './geometry';
-import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import {
+	cityFragment,
+	CITY_VERTEX,
+	GLASS_FRAGMENT,
+	SIGN_FRAGMENT,
+	SIMPLE_VERTEX,
+	TRAIN_GLASS_FRAGMENT
+} from './shader';
 import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
@@ -75,11 +84,14 @@ export interface CityView {
 	 */
 	shipHit?(hit: ShipHit | null): void;
 	/**
-	 * The tram's time (#932): from this frame the train is drawn where the run
-	 * puts it `seconds` in, so a pilot riding it stands in the car drawn. Its
-	 * own clock runs on from there between calls (and slows with MIA, #460).
+	 * The trams' time (#932, #1016): from this frame each train is drawn where
+	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track,
+	 * core/city/trams), so a pilot in a car stands in the car drawn. Their own
+	 * clock runs on from there between calls (and slows with MIA, #460).
 	 */
-	tramAt?(seconds: number): void;
+	tramAt?(seconds: number, holds?: readonly [number, number]): void;
+	/** Each train's state as drawn this frame (#1016), by track; empty with no tram. For the sound and the checks. */
+	readonly trams?: () => readonly import('../../core/city/trams').TramState[];
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -373,21 +385,24 @@ export function createCity(
 	const eye = new Vector3();
 	// A hit on the hull outside (#743): none until one lands.
 	const shipHitNow = new Vector4(0, 0, 0, 0);
-	// The tram's train (#297) runs on the frame clock, from its first station.
+	// The trams' trains (#297, #1016) run on the frame clock: each its own meshes.
 	const line = levelsOf(layout).tram;
-	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
+	const trains = line ? createTrains(scene, line, material, look) : null;
+	if (trains) meshes.push(...trains.meshes);
 	let seconds = 0;
-	// The train's own time (#932): the run's when it gives it, running on between.
+	// The trains' own time (#932): the run's when it gives it, running on between.
 	let tramSeconds = 0;
 	let tramSet: number | null = null;
+	let tramHolds: readonly [number, number] = NO_HOLDS;
+	let tramStates: import('../../core/city/trams').TramState[] = [];
 	scene.onBeforeRenderObservable.add(() => {
 		const dt = Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
 		seconds += dt;
 		tramSeconds = tramSet ?? tramSeconds + dt;
 		tramSet = null;
-		if (line) {
-			material.setFloat('tram', trainAt(line, tramSeconds) - rest);
-			holed?.setFloat('tram', trainAt(line, tramSeconds) - rest);
+		if (line && trains) {
+			tramStates = TRACKS.map((k) => tramState(line, k, tramSeconds, tramHolds[k]));
+			trains.place(tramStates);
 		}
 		beacons?.setTime(seconds);
 		const camera = scene.activeCamera;
@@ -418,9 +433,11 @@ export function createCity(
 			material.setVector4('shipHit', shipHitNow);
 			holed?.setVector4('shipHit', shipHitNow);
 		},
-		tramAt(at) {
+		tramAt(at, holds) {
 			tramSet = at;
+			if (holds) tramHolds = holds;
 		},
+		trams: () => tramStates,
 		...(see
 			? {
 					seeInto(ids: ReadonlySet<number>) {
@@ -451,6 +468,66 @@ export function createCity(
 		cut = want;
 		for (const tile of tiles) tile.material = want ? holed : material;
 	}
+}
+
+/**
+ * The trams' trains (#1016): each train's body (the city's material), its
+ * island-side leaves in two meshes that slide apart, and its glass, all moved
+ * along x each frame to where the clock puts it (`place`).
+ */
+function createTrains(
+	scene: Scene,
+	line: NonNullable<ReturnType<typeof levelsOf>['tram']>,
+	material: ShaderMaterial,
+	look: CityLook
+): { meshes: Mesh[]; place(states: readonly { x: number; doors: number }[]): void } {
+	const glass = new ShaderMaterial(
+		'Tram glass',
+		scene,
+		{ vertexSource: SIMPLE_VERTEX, fragmentSource: TRAIN_GLASS_FRAGMENT },
+		{
+			attributes: ['position', 'uv', 'color'],
+			uniforms: ['world', 'viewProjection', 'tint', 'alpha'],
+			needAlphaBlending: true
+		}
+	);
+	glass.setVector3('tint', new Vector3(...look.windowTint));
+	glass.setFloat('alpha', 0.3);
+	glass.alphaMode = Constants.ALPHA_COMBINE;
+	glass.backFaceCulling = false;
+	const moving = (mesh: Mesh) => {
+		mesh.unfreezeWorldMatrix();
+		// Wherever the train is, it is drawn: six meshes a train cost nothing to keep.
+		mesh.alwaysSelectAsActiveMesh = true;
+		return mesh;
+	};
+	const trains = TRACKS.map((k) => {
+		const geo = trainGeometry(line, k);
+		const body = moving(toMesh(geo.body, `Tram ${k}`, scene));
+		body.material = material;
+		const leaves = geo.leaves.map((g, i) => {
+			const m = moving(toMesh(g, `Tram ${k} doors ${i ? '+' : '-'}`, scene));
+			m.material = material;
+			return m;
+		});
+		const pane = moving(toMesh(geo.glass, `Tram ${k} windows`, scene));
+		pane.material = glass;
+		return { body, leaves, pane };
+	});
+	const slide = TRAM_CAR.door.width / 2 - 0.05;
+	return {
+		meshes: trains.flatMap((t) => [t.body, ...t.leaves, t.pane]),
+		place(states) {
+			trains.forEach((t, k) => {
+				const s = states[k];
+				if (!s) return;
+				t.body.position.x = s.x;
+				t.pane.position.x = s.x;
+				t.leaves[0]!.position.x = s.x - s.doors * slide;
+				t.leaves[1]!.position.x = s.x + s.doors * slide;
+			});
+		}
+	};
 }
 
 function windowGlass(scene: Scene, layout: CityLayout, look: CityLook): Mesh {

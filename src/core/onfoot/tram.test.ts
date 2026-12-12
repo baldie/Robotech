@@ -5,10 +5,12 @@ import {
 	macrossCity,
 	PLATFORM_EDGE,
 	platformTop,
+	trackZ,
 	TRAIN_LENGTH,
 	TRAM,
-	trainState
+	type Track
 } from '../city/levels';
+import { tramState } from '../city/trams';
 import { pickTramRide } from '../city/pick';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
@@ -31,10 +33,11 @@ import { PILOT } from './pilot';
 import { tramBoarding, TRAM_RIDE } from './tram';
 
 /**
- * Riding the tram (#932) on the run's fixed tick: the pilot on a platform
- * boards the train while it waits there, rides it to another station
- * standing in its car, carried with it every step, and gets off there onto
- * the platform by its stair, on the Use key each way.
+ * Riding the tram the classic way (#932, `?tramride=classic` since #1016) on
+ * the run's fixed tick: the pilot on a station's island boards a train while
+ * it waits there, rides it to another station standing in its car, carried
+ * with it every step, and gets off there onto the island, on the Use key each
+ * way. The standard tram is walked: core/city/trams.run.test.ts.
  */
 const city = macrossCity(7);
 const tram = levelsOf(city).tram!;
@@ -65,7 +68,13 @@ const rules = (withTram = true): RunRules => ({
 		step: stepGuardian,
 		aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
 	},
-	foot: { tuning: PILOT, world, code: onFootCode, tram: withTram ? tram : null }
+	foot: {
+		tuning: PILOT,
+		world,
+		code: onFootCode,
+		tram: withTram ? tram : null,
+		tramRide: 'classic'
+	}
 });
 
 /** A player who presses Transform on the first step, and Use whenever `use.now` is set (consumed). */
@@ -89,7 +98,7 @@ function player() {
 	return { input, use };
 }
 
-/** The machine parked in Guardian on the street, the pilot on station 0's platform by its stair. */
+/** The machine parked in Guardian on the street, the pilot on station 0's island, on its +z half. */
 function onPlatform(r: RunRules): { run: Run; input: RunInput; use: { now: boolean } } {
 	const { input, use } = player();
 	let run = createRun(r, 'deck');
@@ -100,19 +109,20 @@ function onPlatform(r: RunRules): { run: Run; input: RunInput; use: { now: boole
 		{
 			x: (s.x0 + s.x1) / 2 + 6,
 			y: platformTop(tram),
-			z: tram.z + s.stair.side * (PLATFORM_EDGE + 2)
+			z: tram.z + 1
 		},
 		0
 	);
 	return { run: { ...run, foot: pilot, footBefore: pilot }, input, use };
 }
 
-const stopNow = (run: Run) => trainState(tram, run.clock / 1000).stop;
+const stopNow = (run: Run, track: Track) => tramState(tram, track, run.clock / 1000).stop;
 
 describe('riding the tram (#932)', () => {
-	it('is standard, with ?tramride=off its kill switch', () => {
-		expect(pickTramRide('')).toBe(true);
-		expect(pickTramRide('?tramride=off')).toBe(false);
+	it('is behind ?tramride=classic (#1016); walking is standard, ?tramride=off the kill switch', () => {
+		expect(pickTramRide('')).toBe('walk');
+		expect(pickTramRide('?tramride=classic')).toBe('classic');
+		expect(pickTramRide('?tramride=off')).toBe('off');
 	});
 
 	it('boards at a station, rides with the car to the next, and gets off there', () => {
@@ -127,14 +137,17 @@ describe('riding the tram (#932)', () => {
 			expect(run.foot!.position.y).toBeCloseTo(platformTop(tram), 3);
 			expect(++waited).toBeLessThan((300 * 1000) / STEP_MS);
 		}
-		// The stop it waits at on the step the press lands.
-		const from = trainState(tram, (run.clock + STEP_MS) / 1000).stop;
-		expect(from).toBeGreaterThanOrEqual(0);
 		// Use: aboard, in a car, at its floor.
 		use.now = true;
+		const clock = run.clock;
 		step();
 		expect(run.tramRide).toBeTruthy();
 		const ride = run.tramRide!;
+		const track = ride.track ?? 0;
+		// The stop it waits at on the step the press landed.
+		const from = tramState(tram, track, run.clock / 1000).stop;
+		expect(from).toBeGreaterThanOrEqual(0);
+		expect(run.clock).toBe(clock + STEP_MS);
 		// In the car, the pilot is the contact step's rider (#971 S3): carried, never pushed off.
 		const kinds = bodiesOf(run, run, r).bodies.map((b) => b.kind);
 		expect(kinds).toContain('rider');
@@ -153,24 +166,24 @@ describe('riding the tram (#932)', () => {
 			const was = run.foot!.position;
 			step();
 			const p = run.foot!.position;
-			const { x } = trainState(tram, run.clock / 1000);
+			const { x } = tramState(tram, track, run.clock / 1000);
 			expect(p.x).toBeCloseTo(x + ride.dx, 6);
-			expect(p.z).toBeCloseTo(tram.z + ride.dz, 6);
+			expect(p.z).toBeCloseTo(trackZ(tram, track) + ride.dz, 6);
 			expect(p.y).toBeCloseTo(platformTop(tram), 6);
 			expect(run.foot!.grounded).toBe(true);
 			// No step jumps further than the train goes in one.
 			expect(Math.abs(p.x - was.x)).toBeLessThanOrEqual((TRAM.speed * STEP_MS) / 1000 + 1e-6);
 			if (Math.abs(p.x - was.x) > 0) moved = true;
-			if (stopNow(run) < 0) left = true;
+			if (stopNow(run, track) < 0) left = true;
 			expect(run.tramRide).toBeTruthy();
-			if (left && stopNow(run) >= 0 && stopNow(run) !== from) break;
+			if (left && stopNow(run, track) >= 0 && stopNow(run, track) !== from) break;
 		}
 		expect(moved).toBe(true);
-		const to = stopNow(run);
+		const to = stopNow(run, track);
 		expect(to).not.toBe(from);
 		expect(to).toBeGreaterThanOrEqual(0);
 		expect(tramNow(run, r)).toBe('alight');
-		// Use at the stop: off, onto that station's platform by its stair.
+		// Use at the stop: off, onto that station's island.
 		use.now = true;
 		step();
 		expect(run.tramRide ?? null).toBeNull();
@@ -178,9 +191,7 @@ describe('riding the tram (#932)', () => {
 		const p = run.foot!.position;
 		expect(p.x).toBeGreaterThanOrEqual(s.x0);
 		expect(p.x).toBeLessThanOrEqual(s.x1);
-		expect(Math.sign(p.z - tram.z)).toBe(s.stair.side);
-		expect(Math.abs(p.z - tram.z)).toBeGreaterThan(PLATFORM_EDGE + PILOT.radius);
-		expect(Math.abs(p.z - tram.z)).toBeLessThan(PLATFORM_EDGE + TRAM.platform - PILOT.radius);
+		expect(Math.abs(p.z - tram.z)).toBeLessThan(PLATFORM_EDGE - PILOT.radius);
 		// And stands there as the train goes on without them.
 		for (let i = 0; i < (20 * 1000) / STEP_MS; i++) step();
 		expect(run.foot!.position.y).toBeCloseTo(platformTop(tram), 3);
@@ -192,20 +203,18 @@ describe('riding the tram (#932)', () => {
 		const s = tram.stations[0]!;
 		// Waiting at station 0 from the start.
 		const at = (x: number, y: number, dz: number) =>
-			tramBoarding(tram, onFootCode.createPilot({ x, y, z: tram.z + s.stair.side * dz }, 0), 1000);
+			tramBoarding(tram, onFootCode.createPilot({ x, y, z: tram.z + dz }, 0), 1000);
 		const mid = (s.x0 + s.x1) / 2;
-		expect(at(mid, platformTop(tram), PLATFORM_EDGE + 2)).toBeTruthy();
-		expect(at(mid + TRAIN_LENGTH / 2 + 2, platformTop(tram), PLATFORM_EDGE + 2)).toBeNull();
-		expect(at(mid, 0, PLATFORM_EDGE + 2)).toBeNull();
-		expect(at(mid, platformTop(tram), PLATFORM_EDGE + TRAM.platform + 3)).toBeNull();
+		// Track 0's train waits at station 0 from the start: boarded from the island's -z half.
+		expect(at(mid, platformTop(tram), -1)).toMatchObject({ track: 0 });
+		expect(at(mid + TRAIN_LENGTH / 2 + 2, platformTop(tram), -1)).toBeNull();
+		expect(at(mid, 0, -1)).toBeNull();
+		expect(at(mid, platformTop(tram), -(PLATFORM_EDGE + TRAM.car.width + 3))).toBeNull();
 		// Running between stations, nobody boards.
 		expect(
 			tramBoarding(
 				tram,
-				onFootCode.createPilot(
-					{ x: mid, y: platformTop(tram), z: tram.z + s.stair.side * (PLATFORM_EDGE + 2) },
-					0
-				),
+				onFootCode.createPilot({ x: mid, y: platformTop(tram), z: tram.z - 1 }, 0),
 				(TRAM.dwell + 5) * 1000
 			)
 		).toBeNull();

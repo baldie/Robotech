@@ -41,6 +41,7 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
+import { gardenRoof, grassSlab } from '../../core/city/grass';
 import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
@@ -53,10 +54,13 @@ import {
 	levelsOf,
 	OVERPASS,
 	PLATFORM_EDGE,
+	PYLON_HEAD,
 	stairOf,
-	TRAIN_LENGTH,
+	TRACKS,
+	trackZ,
 	TRAM,
 	TRAM_STAIR,
+	tramPylons,
 	type Overpass,
 	type Ramp,
 	type Side,
@@ -291,7 +295,7 @@ export function buildCity(
 		for (const d of endDoors(layout, walls)) endDoor(tile, walls[d.wall]!, d);
 	}
 	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
-	levels(layout, tile, hold);
+	levels(layout, tile);
 	for (const a of layout.awnings) {
 		const at = { x0: a.x, x1: a.x, z0: a.z, z1: a.z };
 		const mine = owners ? nearest(owners.against(at, a.y, 1.5), a.x, a.z) : NONE;
@@ -432,13 +436,13 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			],
 			[x1 - x0, z1 - z0]
 		);
-	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on them too).
+	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on
+	// them too; core/city/grass says which are grass, for the footsteps too).
 	for (const g of groundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
-		const [side, top] =
-			g.kind === 'paving'
-				? [face(C.paving, P.paving), face(C.paving, P.paving)]
-				: [face(C.planter, P.plain), face(C.grass, P.grass)];
+		const [side, top] = grassSlab(g)
+			? [face(C.planter, P.plain), face(C.grass, P.grass)]
+			: [face(C.paving, P.paving), face(C.paving, P.paving)];
 		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
 		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
 	}
@@ -543,7 +547,7 @@ function building(
 		const lobby = i === 0 && hasTallLobby(b);
 		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0, lobby);
 		const roof =
-			top && b.roof === 'garden'
+			top && gardenRoof(b)
 				? face(C.grass, P.grass, { seed })
 				: top && b.roof === 'pad'
 					? face(C.roof, P.pad, { seed })
@@ -1755,20 +1759,18 @@ const L = {
 	deck: rgb('#e6dcc3'),
 	tread: rgb('#dcd6c8'),
 	rail: rgb('#eef0ec'),
-	/** The tram's cars: cream with a teal band, the awnings' teal; its stations' canopies in salmon. */
-	car: rgb('#f2efe6'),
-	band: rgb('#3f9c9a'),
+	/** The tram stations' canopies in salmon (the cars are trains.ts's). */
 	canopy: rgb('#eba6a9')
 } as const;
 
 /** The levels (#297): terraces, decks, ramps and stairs, road bridges over the cuts, the tram. */
-function levels(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
+function levels(layout: CityLayout, tile: (x: number, z: number) => Geo) {
 	const lv = levelsOf(layout);
 	for (const t of lv.terraces)
 		terrace(tile((t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2), t, lv.ramps, lv.overpasses);
 	for (const r of lv.ramps) ramp(tile((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2), r);
 	for (const o of lv.overpasses) overpass(tile((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2), o);
-	if (lv.tram) tram(tile, hold, lv.tram);
+	if (lv.tram) tram(tile, lv.tram);
 }
 
 const RAIL = { height: 1.1, thick: 0.3 } as const;
@@ -1926,83 +1928,78 @@ function overpass(g: Geo, o: Overpass) {
 }
 
 /**
- * The elevated tram (#297): a slim beam on T-headed pylons down the street's
- * crown, stations with platforms either side under a canopy, and the train,
- * drawn once in the hold's mesh (which is never culled) at the first station:
- * the shader slides it along x by the `tram` uniform (index.ts).
+ * The elevated tram (#297, #1016): two slim beams, one under each track, on
+ * pylons down the crown whose heads carry both, and island stations between the tracks under a canopy
+ * that spans both, with a yellow line along each edge. The trains are no
+ * part of the city's meshes: each is its own (trains.ts), slid along its
+ * track by index.ts.
  */
-function tram(tile: (x: number, z: number) => Geo, hold: Geo, t: Tram) {
+function tram(tile: (x: number, z: number) => Geo, t: Tram) {
 	const beam = face(C.concrete, P.plain);
 	const { y, z } = t;
 	const half = TRAM.beam / 2;
 	const under = y - TRAM.depth;
-	// The beam in pieces, so each tile holds its own.
+	// Each beam in pieces, so each tile holds its own.
 	const piece = 120;
-	for (let x = t.x0; x < t.x1 - 0.01; x += piece) {
-		const end = Math.min(t.x1, x + piece);
-		tile((x + end) / 2, z).box(x, end, under, y, z - half, z + half, beam, beam, { bottom: true });
+	for (const k of TRACKS) {
+		const c = trackZ(t, k);
+		for (let x = t.x0; x < t.x1 - 0.01; x += piece) {
+			const end = Math.min(t.x1, x + piece);
+			tile((x + end) / 2, c).box(x, end, under, y, c - half, c + half, beam, beam, {
+				bottom: true
+			});
+		}
 	}
 	const pylon = face(C.pylon, P.plain);
-	for (const x of t.pylons) {
-		const g = tile(x, z);
+	for (const p of tramPylons(t)) {
+		const g = tile(p.x, p.z);
 		g.box(
-			x - TRAM.pylon,
-			x + TRAM.pylon,
+			p.x - TRAM.pylon,
+			p.x + TRAM.pylon,
 			0,
 			under - 1.4,
-			z - TRAM.pylon,
-			z + TRAM.pylon,
+			p.z - TRAM.pylon,
+			p.z + TRAM.pylon,
 			pylon,
 			pylon,
-			{
-				top: false
-			}
+			{ top: false }
 		);
-		g.box(x - 1, x + 1, under - 1.4, under, z - 3, z + 3, pylon, pylon, {
+		g.box(p.x - 1, p.x + 1, under - 1.4, under, p.z - PYLON_HEAD, p.z + PYLON_HEAD, pylon, pylon, {
 			top: false,
 			bottom: true
 		});
 	}
-	const edge = half + 0.3;
 	const deck = face(C.deck, P.plain);
 	const canopy = face(L.canopy, P.plain);
 	const post = face(C.pole, P.plain);
+	const line = face(C.yellow, P.plain, { ink: false });
+	const edge = PLATFORM_EDGE;
 	for (const s of t.stations) {
 		const g = tile((s.x0 + s.x1) / 2, z);
+		g.box(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge, z + edge, deck, face(C.paving, P.paving), {
+			bottom: true
+		});
+		// The yellow line along each edge, a hair over the paving.
+		const top = y + TRAM.floor + 0.01;
 		for (const side of [-1, 1]) {
-			const a = z + side * edge,
-				b = z + side * (edge + TRAM.platform);
+			const a = z + side * (edge - 0.55),
+				b = z + side * (edge - 0.25);
 			const z0 = Math.min(a, b),
 				z1 = Math.max(a, b);
-			g.box(s.x0, s.x1, y - 1, y + TRAM.floor, z0, z1, deck, face(C.paving, P.paving), {
-				bottom: true
-			});
-			// Inside the low wall, not flush with its face: there the two lay in one plane (#486).
-			const pz = side > 0 ? z1 - 0.7 : z0 + 0.3;
-			for (let x = s.x0 + 3; x < s.x1 - 2; x += 13)
-				g.box(x, x + 0.4, y + TRAM.floor, y + TRAM.canopy, pz, pz + 0.4, post, post, {
-					top: false
-				});
-			// A low wall along the platform's outer edge.
-			const wz = side > 0 ? z1 - 0.3 : z0;
-			g.box(
-				s.x0,
-				s.x1,
-				y + TRAM.floor,
-				y + TRAM.floor + RAIL.height,
-				wz,
-				wz + 0.3,
-				face(L.rail, P.grille)
-			);
+			g.quad([s.x0, top, z0], [s.x1, top, z0], [s.x1, top, z1], [s.x0, top, z1], line);
 		}
-		const reach = edge + TRAM.platform;
+		// The canopy's posts, down the island's middle.
+		for (let x = s.x0 + 3; x < s.x1 - 2; x += 13)
+			g.box(x, x + 0.4, y + TRAM.floor, y + TRAM.canopy, z - 0.2, z + 0.2, post, post, {
+				top: false
+			});
+		const reach = TRAM.track + TRAM.car.width / 2 + 0.6;
 		const roof = y + TRAM.canopy;
 		g.box(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - reach, z + reach, canopy, canopy, {
 			bottom: true
 		});
 		tramStair(g, t, s);
 	}
-	train(hold, t);
 }
 
 /**
@@ -2028,8 +2025,8 @@ function tramStair(g: Geo, t: Tram, s: Tram['stations'][number]) {
 	};
 	const { side: sd, dir } = s.stair;
 	const zAt = (off: number) => t.z + sd * off;
-	const inner = PLATFORM_EDGE,
-		outer = PLATFORM_EDGE + TRAM.platform,
+	const inner = -PLATFORM_EDGE,
+		outer = PLATFORM_EDGE,
 		mid = (inner + outer) / 2;
 	const n = parts.steps.length / 2;
 	const first = parts.steps.slice(0, n),
@@ -2068,73 +2065,4 @@ function tramStair(g: Geo, t: Tram, s: Tram['stations'][number]) {
 		rail
 	);
 	panel(near(topLanding), topLanding.y, far(topLanding), topLanding.y, zAt(outer - 0.02));
-}
-
-/**
- * A car's inside (#932), for a pilot riding it: its floor level with the
- * platforms, the walls under and over the window strip, the ends and the
- * ceiling, all facing in. The hull's own faces face out, so from inside the
- * window strip is open onto the city going by.
- */
-function carInside(g: Geo, x0: number, x1: number, t: Tram) {
-	const { car } = TRAM;
-	const wall = face(L.car, P.plain, { moving: true });
-	const floor = face(C.deck, P.plain, { moving: true, ink: false });
-	const a = x0 + 0.15,
-		b = x1 - 0.15;
-	const w = car.width / 2 - 0.1;
-	const za = t.z - w,
-		zb = t.z + w;
-	const y0 = t.y + TRAM.floor,
-		y1 = t.y + car.height - 0.2;
-	const sill = t.y + 1.6,
-		head = t.y + 3.0;
-	g.quad([a, y0, za], [b, y0, za], [b, y0, zb], [a, y0, zb], floor);
-	g.quad([a, y1, zb], [b, y1, zb], [b, y1, za], [a, y1, za], wall);
-	for (const [lo, hi] of [
-		[y0, sill],
-		[head, y1]
-	] as const) {
-		// The -z wall faces +z; the +z wall faces -z.
-		g.quad([b, lo, za], [a, lo, za], [a, hi, za], [b, hi, za], wall);
-		g.quad([a, lo, zb], [b, lo, zb], [b, hi, zb], [a, hi, zb], wall);
-	}
-	g.quad([a, y0, za], [a, y0, zb], [a, y1, zb], [a, y1, za], wall);
-	g.quad([b, y0, zb], [b, y0, za], [b, y1, za], [b, y1, zb], wall);
-}
-
-/**
- * The train, at rest at the first station: rounded-ended cream cars straddling
- * the beam, a teal band under a strip of windows down each side.
- */
-function train(g: Geo, t: Tram) {
-	const first = t.stations[0];
-	const mid = first ? (first.x0 + first.x1) / 2 : (t.x0 + t.x1) / 2;
-	const { car } = TRAM;
-	const body = face(L.car, P.plain, { moving: true });
-	const band = face(L.band, P.plain, { moving: true, ink: false });
-	const glass = face(C.glass, P.glass, { moving: true, ink: false });
-	const y0 = t.y - car.skirt,
-		y1 = t.y + car.height;
-	const w = car.width / 2;
-	let x = mid - TRAIN_LENGTH / 2;
-	for (let i = 0; i < TRAM.cars; i++) {
-		const x0 = x,
-			x1 = x + car.length;
-		g.chamfered(x0, x1, y0, y1, t.z - w, t.z + w, 1.1, body, body);
-		// Windows and the band, a hair proud of each side.
-		for (const side of [-1, 1]) {
-			const zf = t.z + side * (w + 0.02);
-			const strip = (ya: number, yb: number, st: FaceStyle) => {
-				const a = x0 + 1.4,
-					b = x1 - 1.4;
-				if (side > 0) g.quad([b, ya, zf], [a, ya, zf], [a, yb, zf], [b, yb, zf], st);
-				else g.quad([a, ya, zf], [b, ya, zf], [b, yb, zf], [a, yb, zf], st);
-			};
-			strip(t.y + 1.6, t.y + 3.0, glass);
-			strip(t.y + 0.6, t.y + 1.2, band);
-		}
-		carInside(g, x0, x1, t);
-		x = x1 + car.gap;
-	}
 }

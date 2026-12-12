@@ -31,6 +31,7 @@ import {
 import type { Vec3 } from '../math';
 import { HAND } from '../hand/hand';
 import { BEACON, type BeaconSite, type RoofPart } from './beacon';
+import { CUT_SHOTS, cutShot, cutWatching, DESTROID_CUT } from './cutscene';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -205,5 +206,90 @@ describe('the targeting beacon in a run (#927)', () => {
 		expect(run.death.mia).toBeNull();
 		// Spent: nothing more to plant or take.
 		expect(beaconNow(run, r)).toBeNull();
+	});
+});
+
+describe('the Destroid strike as a cutscene (#1030)', () => {
+	const hatch = { at: { x: onRoof.x + 520, y: 0, z: boulevard }, yaw: Math.PI / 2 };
+	const foe = { x: onRoof.x + 100, y: 9, z: onRoof.z };
+	const held = (rules: RunRules): RunRules => ({
+		...rules,
+		lead: buildPath([foe, { ...foe, x: foe.x + 1e-3 }])
+	});
+	const walkOut = held(r);
+	const cutRules = held({
+		...r,
+		beacon: { ...r.beacon!, cut: { hatch: () => hatch, tuning: DESTROID_CUT } }
+	});
+	/** Planted on the roof with the foe standing in the marked zone. */
+	const planted = (rules: RunRules): Run => {
+		const run = stepRun(at(taken(), onRoof), inputOf({ press: true }), rules).run;
+		return { ...run, lead: { ...standing(onRoof, foe).lead!, travelled: 1 } };
+	};
+	const sorted = (ps: readonly Vec3[]) => [...ps].sort((a, b) => a.x - b.x || a.z - b.z);
+	/** Played out to the end, pressing on the step `skipAt` if given. */
+	function play(rules: RunRules, skipAt = -1) {
+		let run = planted(rules);
+		const landed: Vec3[] = [];
+		const shots: string[] = [];
+		const watched: Run[] = [];
+		for (let i = 0; i < 6000 && run.beacon!.phase === 'planted'; i++) {
+			const s = stepRun(run, inputOf({ press: i === skipAt }), rules);
+			const strike = s.run.beacon!.strike!;
+			const shot = cutShot(strike, s.run.clock);
+			if (shot && shots[shots.length - 1] !== shot) shots.push(shot);
+			if (cutWatching(run.beacon, run.clock)) watched.push(s.run);
+			landed.push(...(s.beacon?.landed ?? []));
+			run = s.run;
+		}
+		return { run, landed, shots, watched };
+	}
+
+	it('comes up through the hatch, far from the beacon, and plays its six shots in order', () => {
+		const run = planted(cutRules);
+		const s = run.beacon!.strike!;
+		expect(s.cut).toBeDefined();
+		expect(s.post).toEqual(hatch.at);
+		expect(s.cut!.at).toBe(run.beacon!.planted!.clock + DESTROID_CUT.leadMs);
+		expect(play(cutRules).shots).toEqual(CUT_SHOTS);
+	});
+
+	it('lands the same rounds, as hard, as the walk-out strike', () => {
+		const cut = play(cutRules);
+		const walk = play(walkOut);
+		expect(cut.run.beacon!.phase).toBe('spent');
+		// The same rounds on the same spots; the cut's longer flight only lands them in another order.
+		expect(sorted(cut.landed)).toEqual(sorted(walk.landed));
+		expect(cut.run.lead!.health).toEqual(walk.run.lead!.health);
+		expect(cut.run.lead!.health.left).toBeLessThan(walk.run.lead!.health.max / 2 + 1e-9);
+	});
+
+	it('holds the player, unhurt, and the foes where they stand', () => {
+		const { watched } = play(cutRules);
+		expect(watched.length).toBeGreaterThan(1000);
+		for (const w of watched) {
+			expect(w.death.mia).toBeNull();
+			expect(w.death.hits).toBe(0);
+			expect(w.foot!.position).toEqual(watched[0]!.foot!.position);
+			if (w.lead && !w.lead.health.left) continue;
+			expect(w.lead!.position).toEqual(watched[0]!.lead!.position);
+		}
+	});
+
+	it('a press skips it: every round down at once, the outcome applied, control back', () => {
+		const skipAt = Math.round((DESTROID_CUT.leadMs + DESTROID_CUT.liftAt) / STEP_MS);
+		const skipped = play(cutRules, skipAt);
+		const full = play(cutRules);
+		expect(skipped.run.beacon!.phase).toBe('spent');
+		expect(sorted(skipped.landed)).toEqual(sorted(full.landed));
+		expect(skipped.run.lead!.health).toEqual(full.run.lead!.health);
+		expect(skipped.shots).toEqual(['hatch', 'lift']);
+		expect(cutWatching(skipped.run.beacon, skipped.run.clock)).toBe(false);
+	});
+
+	it('with `?destroidcut=off` (no cut rules) the strike walks out as before', () => {
+		const s = planted(walkOut).beacon!.strike!;
+		expect(s.cut).toBeUndefined();
+		expect(s.post).toEqual(post.post);
 	});
 });

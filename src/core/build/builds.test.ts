@@ -98,14 +98,15 @@ describe('buildInfo', () => {
 	it('leaves the number out when the clone was too shallow to count', () => {
 		const info = buildInfo(commits, null);
 		expect(info.number).toBeNull();
-		expect(buildLabel({ ...info, time: '' })).toBe('Build · c0');
+		expect(buildLabel({ ...info, time: '' })).toBe('Build');
 	});
 	it('is the dev build for empty history', () => {
 		expect(buildInfo([], null)).toEqual(DEV_BUILD);
 		expect(buildLabel(DEV_BUILD)).toBe('Build dev');
 	});
-	it('labels a build with its number, commit and time', () => {
+	it('labels a build with its number and time, never its commit (#1029)', () => {
 		const label = buildLabel(buildInfo(commits, 412));
-		expect(label).toMatch(/^Build 412 · c0 · Dec 1[12] \d\d:\d\d$/);
+		expect(label).toMatch(/^Build 412 · Dec 1[12] \d\d:\d\d$/);
+		expect(label).not.toContain('c0');
 	});
 });
