@@ -13,8 +13,10 @@ import {
 	buildingOfPane,
 	createGlassKit,
 	holeOpen,
-	paneFace
+	paneFace,
+	type GlassKit
 } from './glassView';
+import type { Vec3 } from '../../core/math';
 import { createSeeMask, SEE_INWARD } from '../../core/city/seeMask';
 import { SEED_STEPS } from './geometry';
 import { CITY_LOOK } from './looks';
@@ -48,29 +50,60 @@ const layout = {
 	streets: []
 } as unknown as CityLayout;
 
+/** One fixed step (#813) and the frame that draws it. */
+function tick(kit: GlassKit, eye: Vec3, inside?: number) {
+	kit.step(16);
+	return kit.frame(eye, inside);
+}
+
 describe('the glass, drawn', () => {
 	it('draws nothing until something breaks, then at most three calls; a new run clears it', () => {
 		const kit = createGlassKit(new Scene(new NullEngine()), layout, CITY_LOOK, { lowPower: false });
 		const eye = { x: 40, y: 3, z: -30 };
-		kit.frame(16, eye);
+		tick(kit, eye);
 		expect(kit.stats()).toMatchObject({ panes: 0, drawCalls: 0, triangles: 0 });
 		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
 		expect(n).toBeGreaterThan(0);
 		let heard = 0;
-		for (let t = 0; t < 1000; t += 16) heard += kit.frame(16, eye).length;
+		for (let t = 0; t < 1000; t += 16) heard += tick(kit, eye).length;
 		expect(heard).toBe(n);
 		const mid = kit.stats();
 		expect(mid.panes).toBe(n);
 		expect(mid.shards).toBeGreaterThan(0);
 		expect(mid.drawCalls).toBeLessThanOrEqual(3);
-		for (let t = 0; t < 8000; t += 16) kit.frame(16, eye);
+		for (let t = 0; t < 8000; t += 16) tick(kit, eye);
 		const after = kit.stats();
 		// The shards are down: the panes stay broken, glitter on the pavement.
 		expect(after).toMatchObject({ panes: n, shards: 0 });
 		expect(after.glitter).toBeGreaterThan(0);
 		kit.reset();
-		kit.frame(16, eye);
+		tick(kit, eye);
 		expect(kit.stats()).toMatchObject({ panes: 0, shards: 0, glitter: 0, drawCalls: 0 });
+	});
+
+	it('breaks on the fixed step only (#813): frames draw what the steps broke, however many', () => {
+		const kit = createGlassKit(new Scene(new NullEngine()), layout, CITY_LOOK, { lowPower: false });
+		const eye = { x: 40, y: 3, z: -30 };
+		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
+		// Frames with no step between (paused, a hit-stop) break nothing and move nothing.
+		for (let i = 0; i < 100; i++) expect(kit.frame(eye)).toHaveLength(0);
+		expect(kit.stats().panes).toBe(0);
+		// A second's steps, then one frame: it draws and hears every break at once.
+		for (let t = 0; t < 1000; t += 16) kit.step(16);
+		expect(kit.frame(eye)).toHaveLength(n);
+		expect(kit.stats().panes).toBe(n);
+		expect(kit.frame(eye)).toHaveLength(0);
+	});
+
+	it('takes the panes of a building that falls between a step and its frame down with it', () => {
+		const kit = createGlassKit(new Scene(new NullEngine()), layout, CITY_LOOK, { lowPower: false });
+		const eye = { x: 40, y: 3, z: -30 };
+		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
+		for (let t = 0; t < 1000; t += 16) kit.step(16);
+		kit.fell(0);
+		// Still heard, as it broke before the fall; none left drawn.
+		expect(kit.frame(eye)).toHaveLength(n);
+		expect(kit.stats().panes).toBe(0);
 	});
 
 	it('holds its caps through a worst case: hit after hit all along a tower', () => {
@@ -82,7 +115,7 @@ describe('the glass, drawn', () => {
 			for (let k = 0; k < 40; k++) {
 				kit.hit('missile', { x: 3 * k, y: 2 + 2.5 * k, z: -2 });
 				for (let t = 0; t < 10; t++) {
-					kit.frame(16, eye);
+					tick(kit, eye);
 					const s = kit.stats();
 					peak = {
 						shards: Math.max(peak.shards, s.shards),
@@ -141,11 +174,11 @@ describe('a broken pane from behind its wall (#438: it floated in the street)', 
 		expect(n).toBeGreaterThan(0);
 		// The camera behind the wall, inside the building, its inside not drawn.
 		const behind = { x: 33, y: 3, z: 2 };
-		for (let t = 0; t < 200; t += 16) kit.frame(16, behind);
+		for (let t = 0; t < 200; t += 16) tick(kit, behind);
 		expect(kit.inside).toBe(NO_INSIDE);
-		kit.frame(16, behind, 0);
+		tick(kit, behind, 0);
 		expect(kit.inside).toBe(0);
-		kit.frame(16, behind);
+		tick(kit, behind);
 		expect(kit.inside).toBe(NO_INSIDE);
 	});
 });
@@ -190,7 +223,7 @@ describe('broken panes crack into shards (#565)', () => {
 		const scene = new Scene(new NullEngine());
 		const kit = createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
 		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
-		for (let t = 0; t < 400; t += 16) kit.frame(16, { x: 40, y: 3, z: -30 });
+		for (let t = 0; t < 400; t += 16) tick(kit, { x: 40, y: 3, z: -30 });
 		expect(kit.stats().panes).toBe(n);
 		const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
 		expect(Object.keys((m as unknown as { _textures: object })._textures)).toHaveLength(0);

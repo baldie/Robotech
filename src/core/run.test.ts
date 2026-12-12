@@ -14,7 +14,7 @@ import { defaultIntroTuning } from './intro/launch';
 import { add, dot, scale, sub } from './math';
 import { defaultAutopilotTuning } from './mission/autopilot';
 import { NEW_SDF1_LAYOUT } from './mission/breach';
-import { DOORS_MS } from './mission/doors';
+import { DOORS_HOLD_MS, DOORS_MS } from './mission/doors';
 import { buildPath, pointAt, tangentAt } from './mission/path';
 import {
 	createMission,
@@ -38,7 +38,7 @@ import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
 import { cityLayout, CITY } from './city/layout';
 import { defaultGravity } from './flight/gravity';
-import { endingVisual } from './mission/sequencer';
+import { ARRIVAL_STALL_MS, endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
 import { roamRules, roamWorld } from './guide/roam';
 import { ALERT } from './guide/alert';
@@ -1780,7 +1780,12 @@ describe('the space run holding its black for the arrival (#215)', () => {
 	});
 
 	it('falls back to the replay if the city never comes', () => {
-		expect(canReplay(at(DOORS_MS + 20_000))).toBe(true);
+		expect(canReplay(at(DOORS_MS + DOORS_HOLD_MS + ARRIVAL_STALL_MS))).toBe(true);
+	});
+
+	it('still waits 12 s after the doors, where a slow city load used to offer the replay (#904)', () => {
+		expect(canReplay(at(DOORS_MS + DOORS_HOLD_MS + 12_000 + STEP_MS))).toBe(false);
+		expect(canReplay(at(DOORS_MS + DOORS_HOLD_MS + 20_000))).toBe(false);
 	});
 
 	it('is due once the doors have shut and the black is all the way down', () => {
