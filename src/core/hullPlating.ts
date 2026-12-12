@@ -1,14 +1,15 @@
 import { seeded } from './breach/random';
-import { cuts, DECK_DETAIL, paintDeckDetail } from './deckDetail';
+import { cuts } from './deckDetail';
 
 /**
  * The SDF-1's outer hull up close (#907). David, 2026-12-11, flying the
  * Veritech along the hull in space: "we need something other than a 'brick'
  * texture for the SDF1, something more futuristic". The brick was the deck
  * detail of #636 (core/deckDetail.ts): rows of 8 m plates, staggered, over
- * the whole carriers' map, sides and belly too. These are its replacements:
- * the same detail map (Babylon's DetailMapConfiguration, one texture made at
- * boot, no per-frame work), painted as warship armour instead.
+ * the whole carriers' map, sides and belly too. This is its replacement,
+ * chosen over a calmer panel-line hull and the old tiles (#915 A): the same
+ * detail map (Babylon's DetailMapConfiguration, one texture made at boot, no
+ * per-frame work), painted as warship armour instead.
  *
  * A tile spans 128 m of hull. Long strakes run down the ship (along u, the
  * runway's way) in bands 6 to 20 m wide; each band is cut into plates 14 to
@@ -62,7 +63,7 @@ export interface PlatingLook {
 	readonly seed: number;
 }
 
-/** The best guess (#907): armour plates with hatches, vents and greebles. Not yet seen by David. */
+/** The hull's plating (#907): armour plates with hatches, vents and greebles. David chose it (#915 A). */
 export const ARMOUR_PLATES: PlatingLook = {
 	tileMetres: 128,
 	size: 1024,
@@ -86,34 +87,6 @@ export const ARMOUR_PLATES: PlatingLook = {
 	seed: 907
 };
 
-/** The calm alternative: the same strakes and plates as panel lines only, the anime's clean hull. */
-export const PANEL_LINES: PlatingLook = {
-	...ARMOUR_PLATES,
-	bandMetres: [8, 30],
-	plateMetres: [64, 128],
-	merge: 0.5,
-	panelMetres: 5,
-	crossSplit: 0.3,
-	panelTone: 0.008,
-	seamTone: 0.12,
-	hatch: 0.12,
-	vent: 0,
-	bolts: 0,
-	greeble: 0,
-	wear: 0.025,
-	grain: 0.015,
-	relief: 0.7,
-	seed: 9071
-};
-
-/** The hull's detail, `?hulltex=` (#907): plates is the standard, tiles the #636 deck detail. */
-export type HullTex = 'plates' | 'lines' | 'tiles';
-
-export function pickHullTex(search: string): HullTex {
-	const said = new URLSearchParams(search).get('hulltex')?.trim().toLowerCase();
-	return said === 'lines' || said === 'tiles' ? said : 'plates';
-}
-
 /** What render/deckDetail.ts lays on the carriers' map. */
 export interface HullDetail {
 	readonly pixels: Uint8Array;
@@ -125,12 +98,12 @@ export interface HullDetail {
 }
 
 /**
- * The detail for `tex`. On a low-power device the tile has half the pixels
- * (4 px a metre), so the texture costs what the #636 deck detail did.
+ * The hull's detail: the armour plates (#907, decided #915 A). On a low-power
+ * device the tile has half the pixels (4 px a metre), so the texture costs
+ * what the #636 deck detail did.
  */
-export function hullDetail(tex: HullTex, lowPower = false): HullDetail {
-	if (tex === 'tiles') return { ...DECK_DETAIL, pixels: paintDeckDetail() };
-	const base = tex === 'lines' ? PANEL_LINES : ARMOUR_PLATES;
+export function hullDetail(lowPower = false): HullDetail {
+	const base = ARMOUR_PLATES;
 	const look = lowPower ? { ...base, size: base.size / 2 } : base;
 	return { ...look, pixels: paintHullPlating(look) };
 }
