@@ -18,11 +18,12 @@ const world = {
 
 describe('muffled indoors (#719)', () => {
 	it('is an experiment, off unless ?muffle=on', () => {
-		expect(pickMuffle('')).toBe(false);
+		// Standard since #919: on by default, off with the kill switch.
+		expect(pickMuffle('')).toBe(true);
 		expect(pickMuffle('?muffle=on')).toBe(true);
-		expect(pickMuffle('?muffle= ON ')).toBe(true);
+		expect(pickMuffle('?muffle=1')).toBe(true);
 		expect(pickMuffle('?muffle=off')).toBe(false);
-		expect(pickMuffle('?muffle=1')).toBe(false);
+		expect(pickMuffle('?muffle= OFF ')).toBe(false);
 	});
 
 	it('finds the building a pilot is under the roof of, as the roam brain does', () => {

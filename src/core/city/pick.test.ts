@@ -131,11 +131,16 @@ describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pick
 
 describe('pickAllInteriors (#629)', () => {
 	it('is off unless the link or the Experimental switch says all', () => {
-		expect(pickAllInteriors('')).toBe(false);
-		expect(pickAllInteriors('?interiors=on')).toBe(false);
-		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		// Standard since #919: on by default, off with the kill switch.
+		expect(pickAllInteriors('')).toBe(true);
+		expect(pickAllInteriors('?interiors=on')).toBe(true);
 		expect(pickAllInteriors('?biome=city&interiors=all')).toBe(true);
 		expect(pickAllInteriors('?interiors=ALL')).toBe(true);
+		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		expect(pickAllInteriors('?interiors=0')).toBe(false);
+		// #410's stream round the pilot alone, without the far insides.
+		expect(pickAllInteriors('?interiors=near')).toBe(false);
+		expect(pickInteriors('?interiors=near')).toBe(true);
 	});
 
 	it('streams the insides as ever when all', () => {

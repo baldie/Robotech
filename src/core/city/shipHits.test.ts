@@ -148,9 +148,11 @@ describe('ship hits outside (#743)', () => {
 	});
 
 	it('?shiphits=on turns it on; off by default', () => {
-		expect(pickShipHits('')).toBe(false);
+		// Standard since #919: on by default, off with the kill switch.
+		expect(pickShipHits('')).toBe(true);
 		expect(pickShipHits('?shiphits=on')).toBe(true);
 		expect(pickShipHits('?shiphits=off')).toBe(false);
+		expect(pickShipHits('?shiphits=0')).toBe(false);
 	});
 });
 

@@ -10,6 +10,8 @@ import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
 import { roamWorld } from '../guide/roam';
 import { mindWorld } from '../mind/world';
 import { BIOMES, worldOf } from './biomes';
+import { endDoors, endDoorSolids } from '../city/endDoors';
+import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import {
 	cityDecks,
 	cityWorld,
@@ -45,18 +47,36 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
 	const jam = evacuate(layout, { lowPower: false }, placed).cars;
-	// As render/city/biome builds it: the jams, the hold dressed, the props' posts.
-	const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam] });
+	// As render/city/biome builds it: the jams, the hold dressed, the props' posts. The
+	// roads' closed doors (#863) came after the golden: off here, checked on their own below.
+	const shut = { endDoors: false } as const;
+	const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
 
 	it('gives the machines the same solids: proxies, with and without cars or dressing', () => {
-		expect(f(cityProxies(layout))).toBe(golden.proxies);
-		expect(f(solidBoxes(cityWorld(layout)))).toBe(golden.proxies);
+		expect(f(cityProxies(layout, [], shut))).toBe(golden.proxies);
+		expect(f(solidBoxes(cityWorld(layout, shut)))).toBe(golden.proxies);
 		expect(f(solidBoxes(world))).toBe(golden.proxiesJam);
 		expect(f(solidBoxes(world, { cars: false }))).toBe(golden.solid);
-		expect(f(cityProxies(layout, jam, { cars: false }))).toBe(golden.solid);
-		expect(f(cityProxies(layout, jam, { holdDress: false }))).toBe(golden.undressed);
+		expect(f(cityProxies(layout, jam, { cars: false, ...shut }))).toBe(golden.solid);
+		expect(f(cityProxies(layout, jam, { holdDress: false, ...shut }))).toBe(golden.undressed);
 		// The scorch, hole and crack kits' list (render/city/*Kit).
-		expect(f(cityProxies(layout, [], { cars: false }))).toBe(golden.scorch);
+		expect(f(cityProxies(layout, [], { cars: false, ...shut }))).toBe(golden.scorch);
+	});
+
+	it('adds the roads’ closed doors (#863) as solid structure, just before the hold’s slabs', () => {
+		const walls = holdWalls();
+		const doors = endDoorSolids(walls, endDoors(layout, walls));
+		expect(doors.length).toBeGreaterThan(0);
+		const open = cityWorld(layout, shut);
+		const sealed = cityWorld(layout);
+		expect(view(sealed, LAYER.STRUCTURE)).toHaveLength(
+			view(open, LAYER.STRUCTURE).length + doors.length
+		);
+		// The hold's dressing gives way at the street doors, and only there.
+		expect(view(sealed, LAYER.HOLD_DRESS)).toHaveLength(holdDressSolids(holdDress(layout)).length);
+		expect(view(sealed, LAYER.HOLD_DRESS).length).toBeLessThanOrEqual(
+			view(open, LAYER.HOLD_DRESS).length
+		);
 	});
 
 	it('gives fire and sight the same decks (#934)', () => {
@@ -82,7 +102,7 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	});
 
 	it('gives the roam brain and the learned minds the same world', () => {
-		const roam = roamWorld(layout, cityWorld(layout));
+		const roam = roamWorld(layout, cityWorld(layout, shut));
 		expect(f(roam.buildings)).toBe(golden.roamBuildings);
 		expect(f(roam.lows)).toBe(golden.roamLows);
 		expect(f(roam.decks?.boxes)).toBe(golden.roamDecks);

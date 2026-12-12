@@ -1,4 +1,4 @@
-// Every building inside (#629, an Experimental switch): the insides of all the
+// Every building inside (#629, standard since #919): the insides of all the
 // buildings round about, each drawn whole behind its windows, which the city
 // leaves clear for them (CityView.seeInto), each window's own pane standing in
 // for the glass, translucent (#650, interiorView PANE_FRAGMENT). One set for the whole visit,

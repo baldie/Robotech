@@ -11,14 +11,16 @@ export function runningBuild(): BuildInfo {
 }
 
 /**
- * The menu's build line and its panel (#936). The button names the build; a
- * tap, click or the pad's A shows the last builds under it, newest first, each
- * PR a link. It folds again on a second press and whenever the menu opens.
+ * The menu's build line and its panel (#936). The button, in the actions row
+ * between Credits and Resume (#943), names the build; a tap, click or the
+ * pad's A shows the last builds in the menu's body, newest first, each PR a
+ * link, and scrolls them into view. It folds again on a second press and
+ * whenever the menu opens.
  */
 export function mountBuild(dialog: HTMLDialogElement, build: BuildInfo = runningBuild()) {
 	const button = dialog.querySelector<HTMLButtonElement>('#build')!;
 	const lamp = button.querySelector('b')!;
-	const panel = dialog.querySelector<HTMLElement>('#builds')!;
+	const panel = dialog.querySelector<HTMLElement>('#build-info')!;
 	const list = panel.querySelector<HTMLOListElement>('#builds-list')!;
 	const empty = panel.querySelector<HTMLElement>('#builds-empty')!;
 	button.querySelector('#build-label')!.textContent = buildLabel(build);
@@ -59,6 +61,7 @@ export function mountBuild(dialog: HTMLDialogElement, build: BuildInfo = running
 		panel.hidden = !open;
 		button.setAttribute('aria-expanded', String(open));
 		lamp.textContent = open ? 'Hide' : 'Show';
+		if (open) panel.scrollIntoView?.({ block: 'nearest' });
 	}
 	button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));
 	show(false);

@@ -3,7 +3,8 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../cit
 import { breakKindOf, TRUNK } from '../city/breakables';
 import { parkedCars, type Placement } from '../city/dressing';
 import { itemSize } from '../city/kits';
-import { holdDress, holdDressSolids } from '../city/holdDress';
+import { endDoors, endDoorSolids } from '../city/endDoors';
+import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
 import { footGround } from '../city/ground';
 import { boxBounds, type WorldBounds } from './bounds';
@@ -19,7 +20,7 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  *
  * buildings' parts · footbridges (the craft's box with its rails, and the
  * deck alone) · the highway · gantries · the levels and the tram · cars ·
- * the pilasters · the hold's dressing · the hold's six slabs · posts ·
+ * the pilasters · the hold's dressing · the roads' closed doors (#863) · the hold's six slabs · posts ·
  * the raised ground.
  *
  * That order is fixed: the old lists relied on it (a building's parts first,
@@ -36,6 +37,8 @@ export interface CityWorldOptions {
 	readonly extraCars?: readonly Placement[];
 	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
 	/** The street's placed props, whose poles and trees become POST boxes (#412). None by default. */
 	readonly placements?: readonly Placement[];
 }
@@ -47,7 +50,12 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 );
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
-	const { extraCars = [], holdDress: dressed = true, placements = [] } = options;
+	const {
+		extraCars = [],
+		holdDress: dressed = true,
+		endDoors: sealed = true,
+		placements = []
+	} = options;
 	const out: WorldBox[] = [];
 	layout.buildings.forEach((b, building) =>
 		b.parts.forEach((p, part) =>
@@ -69,8 +77,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		);
 	}
 	if (dressed)
-		for (const e of holdDressSolids(holdDress(layout)))
+		for (const e of holdDressSolids(holdDress(layout, { endDoors: sealed })))
 			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.HOLD_DRESS });
+	// The closed doors where the roads meet the walls (#863): solid like the wall they stand in.
+	if (sealed) {
+		const walls = holdWalls();
+		for (const e of endDoorSolids(walls, endDoors(layout, walls)))
+			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.STRUCTURE });
+	}
 	for (const b of holdSlabs()) out.push({ box: b, layers: LAYER.HOLD });
 	for (const [b, placement] of postsByBox(placements))
 		out.push({ box: b, layers: LAYER.POST, placement });
