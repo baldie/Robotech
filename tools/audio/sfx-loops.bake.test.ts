@@ -51,7 +51,10 @@ describe('committed one-shots (#168)', () => {
 	for (const shot of SFX_ONESHOTS) {
 		describe(shot.name, () => {
 			const master = parseWav(readFileSync(join(dir, shot.master)));
-			const seconds = master.channels[0]!.length / master.rate;
+			// A trimmed one-shot (#850) ships only its stretch of the master.
+			const seconds = shot.trim
+				? Math.min(shot.trim.to, master.channels[0]!.length / master.rate) - shot.trim.from
+				: master.channels[0]!.length / master.rate;
 
 			it.each(SFX_EXTENSIONS)('ships a non-empty .%s', (ext) => {
 				const file = join(dir, `${shot.name}.${ext}`);
@@ -59,7 +62,7 @@ describe('committed one-shots (#168)', () => {
 				expect(statSync(file).size).toBeGreaterThan(1024);
 			});
 
-			it('the .ogg is Ogg, and as long as its master', () => {
+			it('the .ogg is Ogg, and as long as its master (or its trim)', () => {
 				const bytes = readFileSync(join(dir, `${shot.name}.ogg`));
 				expect(bytes.subarray(0, 4).toString('latin1')).toBe('OggS');
 				expect(Math.abs(oggSeconds(bytes) - seconds)).toBeLessThan(GUARD_S);

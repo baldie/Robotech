@@ -6,7 +6,8 @@
  * and go out as it comes down to the street or lands on its legs.
  *
  * The feet burn as the player's do (#398): the `foot` nozzle group, dark at
- * zero thrust and growing out of nothing, so the two read the same. Today the
+ * zero thrust and growing out of nothing, so the two read the same, though in
+ * the foe's own colours (the armour's blue, #808 B). Today the
  * Female Power Armor is the one foe with nozzles in its soles; the pods'
  * boosted hops (#770) get theirs as a follow-up.
  *

@@ -248,7 +248,7 @@ export function controlRows(
 	guardian = false,
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
 	foot = false,
-	/** Repair is on too (#446, Options > Experimental > Repair): holding the Use key to repair gets a row (#754). */
+	/** Repair is on too (#446, standard since #605 A): holding the Use key to repair gets a row (#754). */
 	repair = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';

@@ -14,6 +14,7 @@ import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
+import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
@@ -148,6 +149,17 @@ export interface SfxOneShot {
 	readonly master: string;
 	/** dB applied before encoding, as SfxLoop's. */
 	readonly gainDb?: number;
+	/**
+	 * Ship only this stretch of the master, seconds in: `from` to `to`, faded
+	 * in over `fadeInS` and out over `fadeOutS`. The master is never edited
+	 * (#850).
+	 */
+	readonly trim?: {
+		readonly from: number;
+		readonly to: number;
+		readonly fadeInS: number;
+		readonly fadeOutS: number;
+	};
 }
 
 export const SFX_ONESHOTS: readonly SfxOneShot[] = [
@@ -206,6 +218,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${name}.wav`,
 		gainDb: -OVERHEAT_HEADROOM_DB
 	})),
+	// David's airlock close (#850 C), supplied by him: 4.08 s, 48 kHz stereo,
+	// true peak -0.9 dBFS. A pressure rush, then the clang 1.88 s in, then the
+	// hiss dying away by about 3.4 s. The raid shutter slams shut in RAID.shutMs
+	// (0.65 s), so only AIRLOCK_TRIM ships: from a slam's length before the
+	// clang, so it lands as the shutter hits the bottom, to the tail's end. It
+	// plays as a film clip (core/audio/film FILM_USES.shutterSlam), so it is
+	// kept out of SFX_FILM's Ogg-to-AAC pass below.
+	{ name: 'airlock_close', master: 'airlock_close.wav', trim: AIRLOCK_TRIM },
 	// David's lift arrival chime (#867), supplied by him: 2 s, 48 kHz stereo,
 	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
 	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
@@ -218,8 +238,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
  * own master and ships as it is, never re-encoded (a second Vorbis pass would
  * only lose quality). encode-sfx.ts encodes the AAC copy from it, `<name>.m4a`,
  * for Safari and iOS, at FILM_AAC_BITRATE: the masters are about 112 kb/s,
- * so more would only spend bytes. A film clip supplied as a WAV (#867's lift
- * chime) is a one-shot instead: both its codecs are encoded from the WAV.
+ * so more would only spend bytes. A film clip supplied as a WAV (#850's
+ * airlock close, #867's lift chime) is a one-shot instead: both its codecs are
+ * encoded from the WAV.
  */
 export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES.filter(
 	(name) => !SFX_ONESHOTS.some((shot) => shot.name === name)

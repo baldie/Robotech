@@ -1,0 +1,393 @@
+/**
+ * Raids (#834): the waves break in somewhere new, and land somewhere new.
+ * David: "The Intruders that cutscene it needs to be a cut scene where The
+ * Intruders fully come in the door closes and they land somewhere in the city
+ * this will prevent players from camping the spot an additionally subsequent
+ * waves should come in from brand new explosions in the walls elsewhere and
+ * it should be random".
+ *
+ * - The first wave is the intruder the player followed in through the doors
+ *   (#594): it has gone on to a random spot in the city, out past the lock's
+ *   reach (#499), not the same one every run (`raidEntrySpot`).
+ * - Every later wave blasts a new hole high in a wall (`pickHole`): never the
+ *   window wall, at least `apart` metres from the doors and from every hole
+ *   before it this run. Its foes come through one after another and fly
+ *   down to a random street crossing (`pickLanding`), well away from the
+ *   hole and the player, never on a depot or a spare's bay, a short spread
+ *   apart. An emergency shutter slams across the hole behind the last of
+ *   them (`shutterWanted`), and the hole stays, shut, for the rest of the run.
+ * - That arrival is a cutscene (`Raid.scene`): from the blast until the last
+ *   of the wave has landed, the player's machine is held where it is and the
+ *   foes hold their fire (core/run), and the camera watches the hole, then
+ *   follows the wave's lead down (`raidView`).
+ *
+ * Random per run, a retry too: every pick comes from the run's seed
+ * (`Raid.seed`, drawn when the run is made) and the wave's index, so nothing
+ * can be learned and camped. Engine-free; core/run keeps the state on the
+ * fixed step, the view only reads it.
+ *
+ * Behind Options > Experimental > Wave cutscenes (`?raids=on`) until David
+ * has played it. Taste call (taste:pacing): every number is a guess, not yet
+ * seen by David.
+ */
+import type { CeilingBreach } from '../arrival/arrival';
+import { seeded } from '../breach/random';
+import { isDown } from '../combat/damage';
+import { clearLine } from '../guide/alert';
+import type { Lead } from '../guide/lead';
+import type { RoamWorld } from '../guide/roam';
+import { clamp, dot, smoothstep, sub, type Vec3 } from '../math';
+
+export const RAID = {
+	/** Half a blasted hole's height and width, metres: smaller than the doors' frame (22 by 40). */
+	half: { y: 18, z: 30 },
+	/** Its top this far under the ceiling plate, as the doors' (arrival/wall WALL_BREACH.under). */
+	under: 16,
+	/** A hole keeps this far off the hold's corners, metres. */
+	margin: 90,
+	/** ...and this far, on plan, from the doors and from every hole before it this run. */
+	apart: 300,
+	/** Its foes land at least this far from the hole, on plan, and at most `far`. */
+	near: 400,
+	far: 820,
+	/** ...and at least this far from the player. */
+	player: 300,
+	/** ...and this far from a depot's rack or a spare's bay (#446, #451). */
+	keepOff: 70,
+	/** The wave's foes land this far apart, along the streets from the crossing. */
+	spread: 26,
+	/** From the blast to the first foe through the hole, ms: the smoke clears enough to see. */
+	blastMs: 1100,
+	/** Their flight in, m/s: quicker than the doors' wave, so the cutscene stays short. */
+	pace: 150,
+	/** The shutter stays open until the last through is this far into the hold, metres. */
+	clear: 45,
+	/** Open to shut, ms: it slams. */
+	shutMs: 650,
+	/** The cutscene holds this long after the last foe lands, ms. */
+	tailMs: 700,
+	/** ...and never runs longer than this, whatever happens, ms. */
+	maxMs: 12000,
+	/** The camera's first stand: down the hold from the hole, off to one side, below it. */
+	vantage: { ahead: 380, side: 140, below: 150 },
+	/** Following the lead: behind it on its line, over it, metres. */
+	follow: { back: 120, up: 45, side: 35 },
+	/** The camera turns from the hole to the lead over this span, ms from the blast. */
+	turn: [900, 2600] as const
+} as const;
+
+export type RaidTuning = typeof RAID;
+
+/** The hold's walls, from the city's layout (core/city/layout CITY): its x and z ends and its ceiling. */
+export interface RaidHall {
+	readonly x0: number;
+	/** The window wall's end: never blasted. */
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly ceiling: number;
+}
+
+/** The raids' rules (core/run RunRules.raid): the hold, and the run's seed, fresh each run. */
+export interface RaidRules {
+	readonly hall: RaidHall;
+	readonly seed: () => number;
+	readonly tuning?: RaidTuning;
+}
+
+/** The cutscene: which hole the wave came through, ms since the blast, where its lead lands. */
+export interface RaidScene {
+	readonly hole: number;
+	readonly ms: number;
+	readonly to: Vec3;
+	/** Ms since every foe of the wave landed; null while one is still on its way. */
+	readonly landedMs: number | null;
+}
+
+export interface Raid {
+	readonly seed: number;
+	/** Every hole blasted this run, in order: they stay, shut, for the rest of it. */
+	readonly holes: readonly CeilingBreach[];
+	readonly scene: RaidScene | null;
+}
+
+export function createRaid(seed: number): Raid {
+	return { seed: seed >>> 0, holes: [], scene: null };
+}
+
+/** The pick's own generator: the run's seed and the wave, so a pick never moves with another. */
+const draw = (seed: number, wave: number, salt: number) =>
+	seeded((seed ^ Math.imul(wave + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0);
+
+const flat = (a: Vec3, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** A wall a hole can open in: its face, its heading into the hold, and the span along it. */
+interface Face {
+	readonly heading: Vec3;
+	readonly at: (s: number, y: number) => Vec3;
+	readonly from: number;
+	readonly to: number;
+}
+
+function faces(hall: RaidHall, t: RaidTuning): Face[] {
+	const pad = t.margin + t.half.z;
+	return [
+		// The far end wall, the doors' (-x): heading down the hold.
+		{
+			heading: { x: 1, y: 0, z: 0 },
+			at: (s, y) => ({ x: hall.x0, y, z: s }),
+			from: hall.z0 + pad,
+			to: hall.z1 - pad
+		},
+		// The two long walls.
+		{
+			heading: { x: 0, y: 0, z: 1 },
+			at: (s, y) => ({ x: s, y, z: hall.z0 }),
+			from: hall.x0 + pad,
+			to: hall.x1 - pad
+		},
+		{
+			heading: { x: 0, y: 0, z: -1 },
+			at: (s, y) => ({ x: s, y, z: hall.z1 }),
+			from: hall.x0 + pad,
+			to: hall.x1 - pad
+		}
+	];
+}
+
+/**
+ * Wave `wave`'s hole: high on a wall picked by its length, never the window
+ * wall, `apart` metres on plan from the doors and every earlier hole. Failing
+ * that after many tries, the try farthest from them all.
+ */
+export function pickHole(
+	hall: RaidHall,
+	doors: CeilingBreach,
+	earlier: readonly CeilingBreach[],
+	seed: number,
+	wave: number,
+	t: RaidTuning = RAID
+): CeilingBreach {
+	const rnd = draw(seed, wave, 1);
+	const walls = faces(hall, t).filter((f) => f.to > f.from);
+	const total = walls.reduce((sum, f) => sum + (f.to - f.from), 0);
+	const y = hall.ceiling - t.under - t.half.y;
+	const away = [doors.hole, ...earlier.map((h) => h.hole)];
+	let best: { breach: CeilingBreach; d: number } | null = null;
+	for (let i = 0; i < 64; i++) {
+		let s = rnd() * total;
+		const face = walls.find((f) => (s -= f.to - f.from) < 0) ?? walls[walls.length - 1]!;
+		const along = face.from + rnd() * (face.to - face.from);
+		const hole = face.at(along, y);
+		const d = Math.min(...away.map((p) => flat(hole, p)));
+		const breach: CeilingBreach = {
+			kind: 'wall',
+			hole,
+			half: { x: 0, y: t.half.y, z: t.half.z },
+			heading: face.heading
+		};
+		if (d >= t.apart) return breach;
+		if (!best || d > best.d) best = { breach, d };
+	}
+	return best!.breach;
+}
+
+/** The street crossings of the city, on plan. */
+function crossings(w: RoamWorld): { x: number; z: number }[] {
+	const out: { x: number; z: number }[] = [];
+	for (const x of w.xs) for (const z of w.zs) out.push({ x, z });
+	return out;
+}
+
+/**
+ * Where wave `wave`'s `count` foes land, at `height`: a random street crossing
+ * `near` to `far` metres on plan from the hole, `player` from the player, and
+ * clear of every depot and bay in `avoid`; the lead on the crossing and the
+ * rest `spread` apart along the streets out of it. With no crossing that
+ * fits, the rules loosen in turn (the far limit first), so a wave always lands.
+ */
+export function pickLanding(
+	w: RoamWorld,
+	hole: Vec3,
+	player: Vec3,
+	avoid: readonly Vec3[],
+	seed: number,
+	wave: number,
+	count: number,
+	height: number,
+	t: RaidTuning = RAID
+): Vec3[] {
+	const all = crossings(w);
+	const clearOf = (p: { x: number; z: number }) =>
+		avoid.every((a) => Math.hypot(a.x - p.x, a.z - p.z) >= t.keepOff);
+	const tiers: ((p: { x: number; z: number }) => boolean)[] = [
+		(p) => {
+			const d = flat(hole, p);
+			return d >= t.near && d <= t.far && flat(player, p) >= t.player && clearOf(p);
+		},
+		(p) => flat(hole, p) >= t.near && flat(player, p) >= t.player && clearOf(p),
+		(p) => flat(hole, p) >= t.near && clearOf(p),
+		() => true
+	];
+	const rnd = draw(seed, wave, 2);
+	let spot: { x: number; z: number } | null = null;
+	for (const fits of tiers) {
+		const ok = all.filter(fits);
+		if (ok.length) {
+			spot = ok[Math.floor(rnd() * ok.length) % ok.length]!;
+			break;
+		}
+	}
+	const at = spot ?? { x: hole.x, z: hole.z };
+	// Out of the crossing along its streets, alternating sides, then further out.
+	const out = [
+		{ x: 0, z: 0 },
+		{ x: 1, z: 0 },
+		{ x: -1, z: 0 },
+		{ x: 0, z: 1 },
+		{ x: 0, z: -1 },
+		{ x: 2, z: 0 },
+		{ x: -2, z: 0 }
+	];
+	return Array.from({ length: count }, (_, k) => {
+		const o = out[k % out.length]!;
+		return { x: at.x + o.x * t.spread, y: height, z: at.z + o.z * t.spread };
+	});
+}
+
+/**
+ * The first wave's intruder, gone on ahead (#499, guide/entry) to a random
+ * crossing rather than the nearest: `clear` metres or more from where the
+ * player takes the stick, hidden by the buildings where the grid allows.
+ * Null when no crossing is that far (guide/entry's own pick then stands).
+ */
+export function raidEntrySpot(
+	w: RoamWorld,
+	from: Vec3,
+	clear: number,
+	height: number,
+	seed: number
+): Vec3 | null {
+	const far = crossings(w)
+		.map((p) => ({ x: p.x, y: height, z: p.z }))
+		.filter((p) => Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z) >= clear);
+	if (!far.length) return null;
+	const hidden = far.filter((p) => !clearLine(w, from, p));
+	const pool = hidden.length ? hidden : far;
+	const rnd = draw(seed, 0, 3);
+	return pool[Math.floor(rnd() * pool.length) % pool.length]!;
+}
+
+/** How far past a hole's face, into the hold, a point is. */
+const into = (hole: CeilingBreach, p: Vec3) => dot(sub(p, hole.hole), hole.heading);
+
+/**
+ * Whether hole `index`'s shutter should be open: a foe of the wave it let in
+ * is still to come through or not yet clear of it. Once shut, it stays shut.
+ */
+export function shutterWanted(
+	holes: readonly CeilingBreach[],
+	index: number,
+	foes: readonly (Lead | null | undefined)[],
+	t: RaidTuning = RAID
+): boolean {
+	const hole = holes[index];
+	if (!hole) return false;
+	return foes.some(
+		(foe) =>
+			!!foe?.drop &&
+			foe.drop.hole === index &&
+			!isDown(foe.health) &&
+			(foe.drop.delayMs > 0 || into(hole, foe.position) < t.clear)
+	);
+}
+
+/** The shutter `dtMs` on, from `shut` (0 open, 1 shut) toward what is wanted. */
+export function stepShutter(shut: number, open: boolean, dtMs: number, t: RaidTuning = RAID) {
+	return open ? 0 : Math.min(1, shut + dtMs / t.shutMs);
+}
+
+/** Whether the cutscene is on: the player's machine is held and the foes hold their fire. */
+export function raidWatching(raid: Raid | null | undefined): boolean {
+	return !!raid?.scene;
+}
+
+/**
+ * The cutscene `dtMs` on: it ends `tailMs` after the last of the wave's foes
+ * (those coming through its hole) has landed, or at `maxMs` whatever happens.
+ */
+export function stepRaid(
+	raid: Raid,
+	foes: readonly (Lead | null | undefined)[],
+	dtMs: number,
+	t: RaidTuning = RAID
+): Raid {
+	const scene = raid.scene;
+	if (!scene) return raid;
+	const ms = scene.ms + dtMs;
+	const coming = foes.some(
+		(foe) => !!foe?.drop && foe.drop.hole === scene.hole && !isDown(foe.health)
+	);
+	const landedMs = coming ? null : (scene.landedMs ?? -dtMs) + dtMs;
+	if (ms >= t.maxMs || (landedMs !== null && landedMs >= t.tailMs)) return { ...raid, scene: null };
+	return { ...raid, scene: { ...scene, ms, landedMs } };
+}
+
+/** The wave just blasted in: its hole kept, and the cutscene on. */
+export function raidBlast(raid: Raid, hole: CeilingBreach, to: Vec3): Raid {
+	return {
+		...raid,
+		holes: [...raid.holes, hole],
+		scene: { hole: raid.holes.length, ms: 0, to, landedMs: null }
+	};
+}
+
+const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({
+	x: a.x + (b.x - a.x) * k,
+	y: a.y + (b.y - a.y) * k,
+	z: a.z + (b.z - a.z) * k
+});
+
+/**
+ * The cutscene's camera at `ms` from the blast: first from down the hold,
+ * off to one side and below, on the hole; then, over `turn`, round onto the
+ * wave's lead at `lead` (drawn between steps), from behind it on its line to
+ * its landing and over it, all the way down.
+ */
+export function raidView(
+	hole: CeilingBreach,
+	to: Vec3,
+	lead: Vec3 | null,
+	ms: number,
+	t: RaidTuning = RAID
+): { eye: Vec3; target: Vec3 } {
+	const h = hole.heading;
+	const side = { x: -h.z, y: 0, z: h.x };
+	const { ahead, side: off, below } = t.vantage;
+	const stand = {
+		x: hole.hole.x + h.x * ahead + side.x * off,
+		y: hole.hole.y - below,
+		z: hole.hole.z + h.z * ahead + side.z * off
+	};
+	if (!lead) return { eye: stand, target: hole.hole };
+	const line = { x: to.x - hole.hole.x, y: 0, z: to.z - hole.hole.z };
+	const n = Math.hypot(line.x, line.z) || 1;
+	const dir = { x: line.x / n, y: 0, z: line.z / n };
+	const across = { x: -dir.z, y: 0, z: dir.x };
+	const { back, up, side: aside } = t.follow;
+	const behind = {
+		x: lead.x - dir.x * back + across.x * aside,
+		y: lead.y + up,
+		z: lead.z - dir.z * back + across.z * aside
+	};
+	const k = smoothstep(t.turn[0], t.turn[1], ms);
+	// The aim leaves the hole a little ahead of the eye, so the lead stays framed.
+	const aim = clamp(k * 1.4, 0, 1);
+	return { eye: lerp(stand, behind, k), target: lerp(hole.hole, lead, aim) };
+}
+
+/** Raids (#834, Options > Experimental > Wave cutscenes): `?raids=on`. Off, the waves come through the doors as before. */
+export function pickRaids(search: string): boolean {
+	const raw = new URLSearchParams(search).get('raids')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
