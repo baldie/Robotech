@@ -57,6 +57,15 @@ export const FILM_CLIPS = {
 	veritech_gunfire: { lufs: -8.9, peakDb: 0.1, seconds: 5.016, start: 0.13 },
 	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 },
 	/*
+	 * The disc going into the boombox (#881), supplied by David as a 48 kHz
+	 * stereo WAV (assets/audio/sfx/boombox_disc_insert.wav), so unlike the
+	 * clips above its .ogg and .m4a are both encoded from it, as supplied
+	 * (tools/audio/sfx-loops SFX_ONESHOTS). Measured on the WAV the same way.
+	 * It clicks from its first sample; its tail is under -50 dB after 0.36 s.
+	 * Its length is the wait before the song (core/cassette CASSETTE.insertMs).
+	 */
+	boombox_disc_insert: { lufs: -29.7, peakDb: -8.0, seconds: 0.687 },
+	/*
 	 * David's airlock close (#850 C), supplied as a 48 kHz stereo WAV
 	 * (assets/audio/sfx/airlock_close.wav), so unlike the clips above its .ogg
 	 * and .m4a are both encoded from it (tools/audio/sfx-loops SFX_ONESHOTS),
@@ -174,6 +183,15 @@ export const FILM_USES = {
 	 */
 	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
 	/**
+	 * The disc going into the boombox (#881): David's click, at the stereo.
+	 * A click is nearly all peak: -28 integrated over its whole file is about
+	 * -24 over its loudest 0.4 s, a shade under the song it leads into
+	 * (core/audio/cassetteSong, about -22 at the stereo), and peaks 6.3 dB
+	 * under full scale alone, inside the headroom every use keeps. The song
+	 * starts when it ends (core/cassette CASSETTE.insertMs).
+	 */
+	discInsert: { clips: ['boombox_disc_insert'], lufs: -28 },
+	/**
 	 * A raid's emergency shutter slamming shut behind the last of a wave
 	 * (#834, card #850 C, core/audio/raidShutter): David's airlock close, at
 	 * the hole, 4 LU under the wall blast that opened it (breachBlast -18),
@@ -214,6 +232,7 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
 	foeJump: { clips: [], lufs: -22 },
 	hop: { clips: [], lufs: -22 },
+	discInsert: { clips: [], lufs: -28 },
 	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 }
 };

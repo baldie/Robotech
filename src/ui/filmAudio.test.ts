@@ -464,6 +464,27 @@ describe('createFilmAudio (#310)', () => {
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
 		});
 
+		it('clicks Minmei’s disc into the boombox once, by its distance and side, and not with ?newsfx=off (#881)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.discInsert(0.5, 0.3);
+			film.discInsert(0, 0);
+			expect(played()).toEqual(['boombox_disc_insert']);
+			// From its first sample: the click is at the very top of the file.
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('boombox_disc_insert', FILM_USES.discInsert.lufs) * 0.5,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.3);
+			expect(film.plays().discInsert).toBe(1);
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.discInsert(1, 0);
+			expect(off.played()).toEqual([]);
+		});
+
 		it('slams a raid shutter with David’s airlock close, by the hole’s distance and side (#850 C)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();

@@ -44,6 +44,8 @@ import veritechGunfireOgg from '../../assets/audio/sfx/veritech_gunfire.ogg?url'
 import veritechGunfireAac from '../../assets/audio/sfx/veritech_gunfire.m4a?url';
 import veritechTransformOgg from '../../assets/audio/sfx/veritech_transform.ogg?url';
 import veritechTransformAac from '../../assets/audio/sfx/veritech_transform.m4a?url';
+import discInsertOgg from '../../assets/audio/sfx/boombox_disc_insert.ogg?url';
+import discInsertAac from '../../assets/audio/sfx/boombox_disc_insert.m4a?url';
 import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
 import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
@@ -107,6 +109,7 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		single_laser_fired_2: { ogg: singleLaserFired2Ogg, aac: singleLaserFired2Aac },
 		veritech_gunfire: { ogg: veritechGunfireOgg, aac: veritechGunfireAac },
 		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac },
+		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac }
 	};
@@ -183,6 +186,11 @@ export interface FilmControls {
 	carBlast(scale: number, pan: number): void;
 	/** A building's fall (#581, #728): its explosion at `scale` (0..1, its distance off) and `pan`. */
 	buildingBlast(scale: number, pan: number): void;
+	/**
+	 * Minmei's disc going into the boombox (#881): David's click, once, at
+	 * `scale` (0..1, the stereo's distance off) and `pan`. The song follows it.
+	 */
+	discInsert(scale: number, pan: number): void;
 	/**
 	 * A raid's shutter slams shut behind the last of a wave (#834, #850 C,
 	 * core/audio/raidShutter): David's airlock close at `scale` (0..1, the
@@ -557,6 +565,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				scale: Math.min(1, scale),
 				pan: Math.max(-1, Math.min(1, pan))
 			});
+		},
+		discInsert(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('discInsert', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
 		liftChime(scale, pan) {
 			if (!(scale > 0)) return;
