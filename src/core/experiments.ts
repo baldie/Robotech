@@ -97,17 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
-	// render/city/insideViews, the city's see-through windows): every building's inside,
-	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
-	toggle({
-		param: 'interiors',
-		on: 'all',
-		label: 'Every building inside',
-		about:
-			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
-		issue: 629
-	}),
 	// `?hulledge=off` (core/city/pick pickHullEdge, core/city/hull): the hull's rounded
 	// corners and bulges, the perimeter street bent round them, are the standard since
 	// #672; this brings back the straight walls, the same seed the same blocks. The kill
@@ -161,26 +150,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
-	}),
-	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
-	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
-	toggle({
-		param: 'muffle',
-		on: 'on',
-		label: 'Muffled indoors',
-		about:
-			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
-		issue: 719
-	}),
-	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
-	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
-	toggle({
-		param: 'shiphits',
-		on: 'on',
-		label: 'Ship hits outside',
-		about:
-			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
-		issue: 743
 	}),
 	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
 	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).

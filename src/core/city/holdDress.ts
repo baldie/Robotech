@@ -25,6 +25,7 @@ import { seeded } from '../breach/random';
 import { ceilingBreach } from '../arrival/ceiling';
 import { WALL_BREACH, wallBreach } from '../arrival/wall';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { END_DOOR, endDoors } from './endDoors';
 import { groundAt, levelsOf } from './levels';
 import { depthZ, hullDepth, hullWallRuns, type Hull } from './hull';
 
@@ -323,8 +324,11 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 const clearOf = (keep: readonly Keep[], s0: number, s1: number, y0: number, y1: number) =>
 	keep.every((k) => s1 <= k.s0 || s0 >= k.s1 || y1 <= k.y0 || y0 >= k.y1);
 
-/** The dressing for `layout`'s hold: the same seed, the same hold. */
-export function holdDress(layout: CityLayout): HoldDress {
+/**
+ * The dressing for `layout`'s hold: the same seed, the same hold. `endDoors`
+ * false (`?enddoors=off`, #863) leaves standing what would cross a street's door.
+ */
+export function holdDress(layout: CityLayout, { endDoors: sealed = true } = {}): HoldDress {
 	const rnd = seeded((layout.seed * 2654435761 + 670) >>> 0);
 	const walls = holdWalls(layout.hull);
 	const keep = keepClear(layout, walls);
@@ -823,7 +827,37 @@ export function holdDress(layout: CityLayout): HoldDress {
 					p.y0 < b.y1
 			)
 	);
-	return { walls, wallBoxes: kept, wallPipes, posts, bays, boxes, rounds, pipes };
+	// The closed doors where the streets run into the end wall (#863): nothing stands
+	// across a road's door. Taken out after the draw, so every other piece, on
+	// every wall and the ceiling, is the one the seed always gave; a pipe that
+	// climbed from the road starts over the door instead.
+	const doors = (sealed ? endDoors(layout, walls) : [])
+		.filter((d) => d.road !== 'highway')
+		.map((d) => ({
+			wall: d.wall,
+			s0: d.s - d.half - END_DOOR.jamb - 1,
+			s1: d.s + d.half + END_DOOR.jamb + 1,
+			top: d.y1 + END_DOOR.lintel + 1
+		}));
+	const across = (wall: number, s0: number, s1: number, y0: number) =>
+		doors.find((d) => d.wall === wall && s1 > d.s0 && s0 < d.s1 && y0 < d.top);
+	const pipesClear = wallPipes.flatMap((p) => {
+		const d = across(p.wall, p.s0 - p.r, p.s1 + p.r, p.upright ? p.y0 : p.y0 - p.r);
+		if (!d) return [p];
+		return p.upright && p.y1 > d.top ? [{ ...p, y0: d.top }] : [];
+	});
+	const boxesClear = kept.filter((b) => !across(b.wall, b.s0, b.s1, b.y0));
+	const postsClear = posts.filter((p) => !across(p.wall, p.s - p.r, p.s + p.r, p.y0));
+	return {
+		walls,
+		wallBoxes: boxesClear,
+		wallPipes: pipesClear,
+		posts: postsClear,
+		bays,
+		boxes,
+		rounds,
+		pipes
+	};
 }
 
 /** The stretches of `0..length` clear of `keep` at heights y0..y1, each at least `min` long. */

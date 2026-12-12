@@ -20,9 +20,10 @@
 // back, and trust the counts over the milliseconds.
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chromium, devices, type Browser, type Page } from 'playwright';
+import { devices, type Browser, type Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
 import { waitForFrames } from '../release/frames.ts';
+import { CHROMIUM_ARGS, chromiumPath, launchChromium } from '../release/chromium.ts';
 
 /** The city every pose is of: the visual shots' (tools/visual/shots.ts). */
 const CITY_SEED = 5;
@@ -71,6 +72,17 @@ export const GPU_ARGS = [
 	'--disable-renderer-backgrounding',
 	'--disable-backgrounding-occluded-windows'
 ];
+
+/**
+ * The bench's browser (#873): Playwright's own on the GPU, as before; or, where
+ * only a container's Chromium is installed (a cloud session, no GPU), that
+ * one on SwiftShader, uncapped all the same. Its milliseconds are the CPU's.
+ */
+export function launchBench(headless = true): Promise<Browser> {
+	const container = chromiumPath() !== undefined;
+	const uncapped = GPU_ARGS.filter((a) => !/^--(use-angle|enable-gpu)/.test(a));
+	return launchChromium({ headless, args: container ? [...CHROMIUM_ARGS, ...uncapped] : GPU_ARGS });
+}
 
 interface PerfSample {
 	frames: number;
@@ -251,7 +263,7 @@ const f1 = (x: number) => x.toFixed(1);
 export async function benchCity(opts: Options): Promise<{ gpu: string; results: PoseResult[] }> {
 	const served = opts.url ? null : await serveDir(opts.dist);
 	const base = opts.url ?? served!.url;
-	const browser = await chromium.launch({ headless: opts.headless, args: GPU_ARGS });
+	const browser = await launchBench(opts.headless);
 	try {
 		const probe = await browser.newPage();
 		// A string, run in the page: tools have no DOM types.
