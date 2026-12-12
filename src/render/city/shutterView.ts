@@ -16,7 +16,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { leafQuads, SHUTTER_PROUD, type DrawnShutter } from '../../core/city/shutters';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_TEXELS, shutterTexels } from './shutterTexture';
 
@@ -82,7 +82,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 	material.specularColor = Color3.Black();
 	material.backFaceCulling = false;
 	// A few centimetres off its wall: past a kilometre that is under a depth step (#486).
-	decalDepth(material);
+	coplanar(material, 'shutter');
 	mesh.material = material;
 
 	let drawn = 0;

@@ -21,7 +21,13 @@
  * it builds it there and then, as before #410, and keeps the last few of
  * those (`keep`). Engine-free.
  */
-import { interiorBuild, type Interior, type Interiors, type StreetDoor } from './interior';
+import {
+	interiorBuild,
+	walkDoor,
+	type Interior,
+	type Interiors,
+	type StreetDoor
+} from './interior';
 import type { CityLayout } from './layout';
 
 export interface StreamTuning {
@@ -286,7 +292,7 @@ export function createInteriorStream(
 			for (const [id, inside] of held) {
 				if (lotDistance(id, x, z) > reach) continue;
 				for (const door of inside.doors) {
-					if (!door.street) continue;
+					if (!walkDoor(door)) continue;
 					const d = distanceToDoor(door, x, z);
 					if (d <= reach) out.push({ id, door, d });
 				}
@@ -371,6 +377,8 @@ export function pickLobbies(
 	for (const n of stream.doorsNear(x, z, LOBBIES.close)) {
 		if (out.length >= max) break;
 		if (n.id === current || out.includes(n.id)) continue;
+		// A door up a storey (#996) opens onto no lobby: its floor is no ground floor.
+		if (n.door.onto) continue;
 		if (Math.abs(n.door.y0 - y) > LOBBIES.height) continue;
 		if (n.d <= LOBBIES.open || before.includes(n.id)) out.push(n.id);
 	}

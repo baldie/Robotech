@@ -23,7 +23,7 @@ import {
 	type FarDoor
 } from '../../core/city/farDoors';
 import { leafQuads } from '../../core/city/shutters';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
 import { SHUTTER_TEXELS, shutterTexels } from './shutterTexture';
@@ -120,7 +120,7 @@ export function createFarDoorView(
 	// Seen from inside a lobby too, as the near shutters are.
 	material.backFaceCulling = false;
 	// The near shutters' own depth pull (shutterView): the same door, the same place.
-	decalDepth(material);
+	coplanar(material, 'farDoor');
 	mesh.material = material;
 
 	const hidden = (d: FarDoor) => fallen.has(d.id) || nearKeys.has(d.key);

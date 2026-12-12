@@ -52,10 +52,50 @@ export interface AimPoint {
 	readonly y: number;
 }
 
+/**
+ * How far the reticle can actually go each way from the view's centre
+ * (tangents, all positive): the cone's limits, unless something holds it
+ * nearer, as the play area above the HUD's bottom band does (#983) or the
+ * gun's arc (#929). The edge turn and tilt measure against it (#1025).
+ */
+export interface AimReach {
+	readonly left: number;
+	readonly right: number;
+	readonly up: number;
+	readonly down: number;
+}
+
+/** A cone's limits as a reach: the same each way. */
+export function reachOf(bound: AimPoint | AimReach): AimReach {
+	if ('up' in bound) return bound;
+	return { left: bound.x, right: bound.x, up: bound.y, down: bound.y };
+}
+
+/**
+ * The reach of a reticle held by `hold` (#1025): where the cone's own edges,
+ * straight across from the aim `a`, end up once held. Measured from `a`'s row
+ * and column, so a hold that bends with the aim (the gun's arc) is read where
+ * the reticle is.
+ */
+export function heldReach(
+	a: AimPoint,
+	limits: AimPoint,
+	hold: (p: AimPoint) => AimPoint
+): AimReach {
+	return {
+		left: Math.max(0, -hold({ x: -limits.x, y: a.y }).x),
+		right: Math.max(0, hold({ x: limits.x, y: a.y }).x),
+		up: Math.max(0, hold({ x: a.x, y: limits.y }).y),
+		down: Math.max(0, -hold({ x: a.x, y: -limits.y }).y)
+	};
+}
+
 /** What the run reads each step: the clamped aim, and the limits it was clamped to. */
 export interface Sight {
 	readonly point: AimPoint;
 	readonly limits: AimPoint;
+	/** How far the held reticle reaches each way (#1025); the limits, each way, when absent. */
+	readonly reach?: AimReach;
 	/** The cone's edge-turn numbers (#768); `AIM_CONE` when absent. */
 	readonly cone?: AimCone;
 }
@@ -128,14 +168,29 @@ export function aimRay(eye: Vec3, target: Vec3, a: AimPoint): { origin: Vec3; di
 }
 
 /**
+ * How far toward the edge it can reach the aim's tangent `t` is, 0..1, on a
+ * side whose reach is `most` (a tangent): the angle out of the angle there is.
+ * A side the reticle cannot leave the centre toward has none (#1025).
+ */
+export function edgeShare(t: number, most: number): number {
+	const reach = Math.atan(most);
+	if (!(reach > 1e-9)) return 0;
+	return Math.min(1, Math.abs(Math.atan(t)) / reach);
+}
+
+/**
  * The machine's turn after the aim, as a share of its turn rate (-1..1, plus
  * right): none in the middle of the cone, growing, eased in, toward its side
  * edge, so the view drifts round only when the reticle is pushed out wide.
+ * Measured against how far the reticle can go that way (`AimReach`, #1025).
  */
-export function edgeTurn(a: AimPoint, limits: AimPoint, cone: AimCone = AIM_CONE): number {
-	const reach = Math.atan(limits.x);
-	if (reach <= 0) return 0;
-	const share = Math.min(1, Math.abs(Math.atan(a.x)) / reach);
+export function edgeTurn(
+	a: AimPoint,
+	bound: AimPoint | AimReach,
+	cone: AimCone = AIM_CONE
+): number {
+	const r = reachOf(bound);
+	const share = edgeShare(a.x, a.x >= 0 ? r.right : r.left);
 	if (share <= cone.edgeStart) return 0;
 	const k = (share - cone.edgeStart) / (1 - cone.edgeStart);
 	return Math.sign(a.x) * cone.edgeTurn * k * k;

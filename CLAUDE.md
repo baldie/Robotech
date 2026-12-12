@@ -233,6 +233,13 @@ merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
 `visual` green, under the deploy cap. **To hold a PR back, mark it draft**; mark
 it ready for review to release it.
 
+**Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
+comment naming the cause and failing run) every open `issue-*` PR that
+conflicts with `main` or has `ci` / `visual` red and has had no commit or PR
+comment for 30 minutes. The label comes off on a new commit or once green and
+clean. Tower's queue sweep starts a follow-up for every PR labelled `stuck`,
+briefed with `tools/autonomy/follow-up-brief.md`.
+
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no
 claim comment (cards migrated from the old board) belongs to whoever held it

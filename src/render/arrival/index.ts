@@ -21,6 +21,7 @@ import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
+import { coplanar, type OverlayKind } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { holeGeometry, type HoleGeometry } from './hole';
 import {
@@ -70,7 +71,14 @@ function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
 	return m;
 }
 
-function coloured(scene: Scene, name: string, geometry: HoleGeometry): Mesh {
+/** A mesh of vertex colours under a white emissive. Exported for the coplanar guard's tests (#1028). */
+export function coloured(
+	scene: Scene,
+	name: string,
+	geometry: HoleGeometry,
+	/** What it lies on, flush or a hand's breadth off (#1028): the coplanar rule orders the stack. */
+	kind?: OverlayKind
+): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geometry.positions;
@@ -78,23 +86,25 @@ function coloured(scene: Scene, name: string, geometry: HoleGeometry): Mesh {
 	data.indices = geometry.indices;
 	data.applyToMesh(mesh, false);
 	// Vertex colours times a white emissive: the colours are the look, no light needed.
-	mesh.material = unlit(scene, name);
+	const material = unlit(scene, name);
+	if (kind) coplanar(material, kind);
+	mesh.material = material;
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	return mesh;
 }
 
-/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. */
-function wallDoors(scene: Scene, breach: CeilingBreach) {
+/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. Exported for the coplanar guard's tests (#1028). */
+export function wallDoors(scene: Scene, breach: CeilingBreach) {
 	const { u, v } = doorway(breach);
 	const leaf = leafGeometry(v);
 	const edge = edgeGeometry(v);
 	const x = breach.hole.x + LEAF_PROUD;
 	// Left (-z) and right (+z): the right is the left mirrored across the doorway.
 	const sides = [-1, 1].map((side) => {
-		const l = coloured(scene, `Wall door ${side}`, leaf);
-		const e = coloured(scene, `Wall door edge ${side}`, edge);
+		const l = coloured(scene, `Wall door ${side}`, leaf, 'doorLeaf');
+		const e = coloured(scene, `Wall door edge ${side}`, edge, 'doorEdge');
 		l.position.set(x, breach.hole.y, breach.hole.z + side * u);
 		e.position.set(x, breach.hole.y, 0);
 		e.scaling.z = -side;
@@ -126,15 +136,16 @@ function wallDoors(scene: Scene, breach: CeilingBreach) {
 	};
 }
 
-/** A raid's hole (#834): the torn wound, space through it, and the shutter that slams across it. */
-function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
+/** A raid's hole (#834): the torn wound, space through it, and the shutter that slams across it. Exported for the coplanar guard's tests (#1028). */
+export function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
 	const h = breach.heading;
 	const u = breach.half.z;
 	const v = breach.half.y ?? 0;
 	const wound = coloured(
 		scene,
 		`Raid hole ${index}`,
-		wallGeometry(breach, { frame: false, seed: 8340 + index * 17 })
+		wallGeometry(breach, { frame: false, seed: 8340 + index * 17 }),
+		'breachWound'
 	);
 	const space = spaceDiorama(scene, `Raid hole space ${index}`, breach, u, v, index + 1);
 	// The shutter in the hole's own frame: x into the hold, y up, z across.
@@ -145,8 +156,8 @@ function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
 		breach.hole.z + h.z * LEAF_PROUD
 	);
 	frame.rotation.y = Math.atan2(-h.z, h.x);
-	const leaf = coloured(scene, `Raid shutter leaf ${index}`, shutterGeometry(u));
-	const foot = coloured(scene, `Raid shutter foot ${index}`, shutterFootGeometry(u));
+	const leaf = coloured(scene, `Raid shutter leaf ${index}`, shutterGeometry(u), 'doorLeaf');
+	const foot = coloured(scene, `Raid shutter foot ${index}`, shutterFootGeometry(u), 'doorEdge');
 	leaf.parent = frame;
 	foot.parent = frame;
 	let shut = 0;
@@ -191,8 +202,8 @@ export function loadArrivalCity(
 	const breach = cityEntry(layout, pickEntry(search));
 	const wall = breach.kind === 'wall';
 	const hole = wall
-		? coloured(scene, 'Wall breach', wallGeometry(breach))
-		: coloured(scene, 'Ceiling breach', holeGeometry(breach));
+		? coloured(scene, 'Wall breach', wallGeometry(breach), 'breachWound')
+		: coloured(scene, 'Ceiling breach', holeGeometry(breach), 'breachWound');
 	const doors = wall ? wallDoors(scene, breach) : null;
 	// Space through the doors (#834), not a black void; `?doorspace=off` keeps the black.
 	const doorSpace =

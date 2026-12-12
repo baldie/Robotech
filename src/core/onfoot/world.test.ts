@@ -3,6 +3,7 @@ import { cityProxies } from '../city/biome';
 import { KERB } from '../city/ground';
 import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
 import { createFootWorld } from './world';
+import { LIFT } from '../city/interior';
 import { createPilot, PILOT } from './pilot';
 import { upFlight, walkTo, type Waypoint } from './walk';
 
@@ -74,7 +75,8 @@ describe('the city on foot (#222)', () => {
 	it('stops at a roof’s edge: 30 s run at it every way, still on the roof', () => {
 		// Seed 7's arrival can set Guardian down on this roof, 37.5 m up: walking
 		// off it would strand the pilot, with no way back up to board.
-		const roofLayout = macrossCity(7, { avenue: false, hull: false });
+		// Every footbridge #866 laid (#996's `landings` off): the spot is on one dropped since.
+		const roofLayout = macrossCity(7, { avenue: false, hull: false, landings: false });
 		const roof = createFootWorld(roofLayout, cityProxies(roofLayout));
 		const at = { x: 209.75, y: 37.5, z: 21.01 };
 		const heights: number[] = [];
@@ -89,7 +91,12 @@ describe('the city on foot (#222)', () => {
 			const far = { x: at.x + dx * 200, z: at.z + dz * 200 };
 			heights.push(walkTo(start, [far], roof, PILOT, { seconds: 30 }).pilot.position.y);
 		}
-		expect(heights.every((y) => Math.abs(y - at.y) < 0.5)).toBe(true);
+		// Still up there, or in through the door at the bridge's end (#996) onto the floor
+		// inside, on the deck's storey line: never down in the street.
+		expect(heights.every((y) => Math.abs(y - at.y) < 0.5 || Math.abs(y - (36 + LIFT)) < 0.05)).toBe(
+			true
+		);
+		expect(heights.filter((y) => Math.abs(y - at.y) < 0.5).length).toBeGreaterThanOrEqual(4);
 	});
 
 	it('climbs a flight of the city stairs onto its terrace', () => {

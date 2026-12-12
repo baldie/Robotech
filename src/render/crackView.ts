@@ -8,7 +8,7 @@
 //
 // One mesh, one draw call: thin instances, each a mark's CRACK_STRIDE floats
 // (the matrix slot, read here as world0..world3). Lifted off its face and
-// pulled forward by render/decalDepth; tests depth, writes none.
+// pulled forward by render/coplanar; tests depth, writes none.
 // Premultiplied alpha. Drawn after the scorch and the holes (alphaIndex).
 //
 // Unlit, like the scorch and the holes: ink is ink in sun and shade. Hazed
@@ -29,7 +29,7 @@ import {
 	writeCracks,
 	type CrackPool
 } from '../core/guardian/hopCracks';
-import { decalDepth } from './decalDepth';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
 type RGB = readonly [number, number, number];
@@ -200,7 +200,7 @@ export function createCrackView(scene: Scene, capacity: number, look: CrackLook)
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.disableDepthWrite = true;
 	material.backFaceCulling = false;
-	decalDepth(material);
+	coplanar(material, 'hopCrack');
 	const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 	material.setVector3('ink', v3(look.ink));
 	material.setVector3('dent', v3(look.dent));
