@@ -47,8 +47,11 @@ import { hasTallLobby } from '../../core/city/tallLobby';
 import {
 	levelsOf,
 	OVERPASS,
+	PLATFORM_EDGE,
+	stairOf,
 	TRAIN_LENGTH,
 	TRAM,
+	TRAM_STAIR,
 	type Overpass,
 	type Ramp,
 	type Side,
@@ -1831,8 +1834,107 @@ function tram(tile: (x: number, z: number) => Geo, hold: Geo, t: Tram) {
 		g.box(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - reach, z + reach, canopy, canopy, {
 			bottom: true
 		});
+		tramStair(g, t, s);
 	}
 	train(hold, t);
+}
+
+/**
+ * A station's switchback stair (#932), drawn as the very slabs it collides
+ * as: each step and landing a concrete slab, paved on top, the posts under
+ * the landings, and a low rail along every open edge, sloped with each flight.
+ */
+function tramStair(g: Geo, t: Tram, s: Tram['stations'][number]) {
+	const parts = stairOf(t, s);
+	const side = face(L.wall, P.plain);
+	const tread = face(L.tread, P.paving);
+	const { slab } = TRAM_STAIR;
+	for (const p of [...parts.steps, ...parts.landings])
+		g.box(p.x0, p.x1, Math.max(0, p.y - slab), p.y, p.z0, p.z1, side, tread, { bottom: true });
+	const post = face(C.pylon, P.plain);
+	for (const p of parts.posts) g.box(p.x0, p.x1, 0, p.y, p.z0, p.z1, post, post, { top: false });
+	// The rails: a thin panel along each open edge, from (xa, ya) to (xb, yb) at z, both faces.
+	const rail = face(L.rail, P.grille);
+	const h = RAIL.height;
+	const panel = (xa: number, ya: number, xb: number, yb: number, zz: number) => {
+		g.quad([xa, ya, zz], [xb, yb, zz], [xb, yb + h, zz], [xa, ya + h, zz], rail);
+		g.quad([xb, yb, zz], [xa, ya, zz], [xa, ya + h, zz], [xb, yb + h, zz], rail);
+	};
+	const { side: sd, dir } = s.stair;
+	const zAt = (off: number) => t.z + sd * off;
+	const inner = PLATFORM_EDGE,
+		outer = PLATFORM_EDGE + TRAM.platform,
+		mid = (inner + outer) / 2;
+	const n = parts.steps.length / 2;
+	const first = parts.steps.slice(0, n),
+		second = parts.steps.slice(n);
+	const [midLanding, topLanding] = parts.landings as [
+		(typeof parts.landings)[number],
+		(typeof parts.landings)[number]
+	];
+	const near = (p: { x0: number; x1: number }) => (dir > 0 ? p.x0 : p.x1);
+	const far = (p: { x0: number; x1: number }) => (dir > 0 ? p.x1 : p.x0);
+	// The first flight: by the beam and toward the second, up from the street.
+	const f0 = first[0]!,
+		f1 = first.at(-1)!;
+	for (const off of [inner + 0.02, mid - 0.02]) panel(near(f0), 0, far(f1), f1.y, zAt(off));
+	// The second: on both its edges, up back toward the station.
+	const s0 = second[0]!,
+		s1 = second.at(-1)!;
+	for (const off of [mid + 0.02, outer - 0.02])
+		panel(far(s0), midLanding.y, near(s1), s1.y, zAt(off));
+	// The landings: the mid one's three open sides, the top one's outer edge.
+	panel(near(midLanding), midLanding.y, far(midLanding), midLanding.y, zAt(outer - 0.02));
+	panel(near(midLanding), midLanding.y, far(midLanding), midLanding.y, zAt(inner + 0.02));
+	const xe = far(midLanding) - dir * 0.02;
+	g.quad(
+		[xe, midLanding.y, zAt(inner)],
+		[xe, midLanding.y, zAt(outer)],
+		[xe, midLanding.y + h, zAt(outer)],
+		[xe, midLanding.y + h, zAt(inner)],
+		rail
+	);
+	g.quad(
+		[xe, midLanding.y, zAt(outer)],
+		[xe, midLanding.y, zAt(inner)],
+		[xe, midLanding.y + h, zAt(inner)],
+		[xe, midLanding.y + h, zAt(outer)],
+		rail
+	);
+	panel(near(topLanding), topLanding.y, far(topLanding), topLanding.y, zAt(outer - 0.02));
+}
+
+/**
+ * A car's inside (#932), for a pilot riding it: its floor level with the
+ * platforms, the walls under and over the window strip, the ends and the
+ * ceiling, all facing in. The hull's own faces face out, so from inside the
+ * window strip is open onto the city going by.
+ */
+function carInside(g: Geo, x0: number, x1: number, t: Tram) {
+	const { car } = TRAM;
+	const wall = face(L.car, P.plain, { moving: true });
+	const floor = face(C.deck, P.plain, { moving: true, ink: false });
+	const a = x0 + 0.15,
+		b = x1 - 0.15;
+	const w = car.width / 2 - 0.1;
+	const za = t.z - w,
+		zb = t.z + w;
+	const y0 = t.y + TRAM.floor,
+		y1 = t.y + car.height - 0.2;
+	const sill = t.y + 1.6,
+		head = t.y + 3.0;
+	g.quad([a, y0, za], [b, y0, za], [b, y0, zb], [a, y0, zb], floor);
+	g.quad([a, y1, zb], [b, y1, zb], [b, y1, za], [a, y1, za], wall);
+	for (const [lo, hi] of [
+		[y0, sill],
+		[head, y1]
+	] as const) {
+		// The -z wall faces +z; the +z wall faces -z.
+		g.quad([b, lo, za], [a, lo, za], [a, hi, za], [b, hi, za], wall);
+		g.quad([a, lo, zb], [b, lo, zb], [b, hi, zb], [a, hi, zb], wall);
+	}
+	g.quad([a, y0, za], [a, y0, zb], [a, y1, zb], [a, y1, za], wall);
+	g.quad([b, y0, zb], [b, y0, za], [b, y1, za], [b, y1, zb], wall);
 }
 
 /**
@@ -1866,6 +1968,7 @@ function train(g: Geo, t: Tram) {
 			strip(t.y + 1.6, t.y + 3.0, glass);
 			strip(t.y + 0.6, t.y + 1.2, band);
 		}
+		carInside(g, x0, x1, t);
 		x = x1 + car.gap;
 	}
 }

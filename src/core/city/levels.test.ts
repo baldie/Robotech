@@ -12,6 +12,7 @@ import {
 	groundAt,
 	levelsOf,
 	macrossCity,
+	stairOf,
 	TERRACE_RISE,
 	TRAM,
 	trainAt,
@@ -249,13 +250,18 @@ describe('macrossCity with levels (#297)', () => {
 		}
 	});
 
-	it('gives the collision a box for every terrace, ramp step, road bridge and the tram’s beam, pylons and stations', () => {
+	it('gives the collision a box for every terrace, ramp step, road bridge and the tram’s beam, pylons, stations and stairs', () => {
 		const lv = levelsOf(city);
 		// Without the hold's dressing (#670), which differs city to city.
 		const boxes = cityProxies(city, [], { holdDress: false });
 		const plain = cityProxies(cityLayout(7), [], { holdDress: false });
 		const steps = lv.ramps.reduce((n, r) => n + Math.ceil((r.y1 - r.y0) / r.riser - 1e-9), 0);
-		const tram = lv.tram ? 1 + 2 * lv.tram.pylons.length + 3 * lv.tram.stations.length : 0;
+		// Each station with its stair (#932): its steps, landings and posts.
+		const stairs = (lv.tram?.stations ?? []).reduce((n, s) => {
+			const p = stairOf(lv.tram!, s);
+			return n + p.steps.length + p.landings.length + p.posts.length;
+		}, 0);
+		const tram = lv.tram ? 1 + 2 * lv.tram.pylons.length + 3 * lv.tram.stations.length + stairs : 0;
 		const bridges = city.bridges.length - flatBridges(7);
 		// The cars differ too: one on every road bridge (#322), and the stopped ones on streets a ramp is not built into (#331).
 		const cars = parkedCars(city).length - parkedCars(cityLayout(7)).length;

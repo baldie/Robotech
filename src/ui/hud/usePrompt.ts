@@ -55,7 +55,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	reach: 'Reach in',
 	// The pilot's hand (#918): one item at a time; full, the press does nothing.
 	pick: 'Pick up',
-	full: 'Hands full: drop first'
+	full: 'Hands full: drop first',
+	// The tram (#932): beside the waiting train, and riding it at a stop.
+	board: 'Board tram',
+	alight: 'Get off'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */

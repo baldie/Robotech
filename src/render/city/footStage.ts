@@ -159,6 +159,11 @@ export interface FootStage {
 	 * next frame, eased in and out. Off by default and with `?carrypose=off`.
 	 */
 	carry(on: boolean): void;
+	/**
+	 * Riding the tram (#932): the model is put away and the camera swings in to
+	 * the eyes, as in a lift car (#634), from the next frame.
+	 */
+	tram(on: boolean): void;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
@@ -210,6 +215,7 @@ export function createFootStage(
 	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
 	let carryK = 0;
 	let carrying = false;
+	let inTram = false;
 
 	const views =
 		all?.views ??
@@ -356,6 +362,9 @@ export function createFootStage(
 		},
 		get riding() {
 			return rideY;
+		},
+		tram(on) {
+			inTram = on;
 		},
 		carry(on) {
 			carrying = on;
@@ -544,6 +553,8 @@ export function createFootStage(
 						: null
 				);
 			}
+			// In the tram (#932) too.
+			if (inTram) aboard = true;
 			// Aboard, the model is put away and the camera swings in to the eyes (#634).
 			swing = Math.max(0, Math.min(1, swing + ((aboard ? 1 : -1) * dtMs) / 1000 / CAR_SWING));
 			pilotView.show(

@@ -310,3 +310,13 @@ export function pickFarDoors(search: string): boolean {
 	const raw = new URLSearchParams(search).get('fardoors')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
+
+/**
+ * Riding the tram (#932, core/onfoot/tram): the pilot on foot boards the
+ * train at a station, rides it and gets off at another. Standard;
+ * `?tramride=off` is the kill switch: the train runs, nobody rides.
+ */
+export function pickTramRide(search: string): boolean {
+	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}

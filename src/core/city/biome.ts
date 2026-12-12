@@ -21,7 +21,7 @@ import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
 import { itemSize } from './kits';
-import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
+import { levelsOf, OVERPASS, stairOf, TRAM, TRAM_STAIR, type Ramp } from './levels';
 import { holdDress, holdDressSolids } from './holdDress';
 import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
 
@@ -33,7 +33,8 @@ import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
  * window wall, `highway` back along the elevated highway facing its curve,
  * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
  * toward its road bridge, and `tram` along
- * the tram's street (#297, with the levels on), `deck` low over the
+ * the tram's street (#297, with the levels on), `tramstair` low beside the first
+ * station's stair (#932), `deck` low over the
  * highway's road at Guardian height toward the cars left on it, `roofline` a fighter's
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
@@ -285,6 +286,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
 		const s = lv.tram.stations[0]!;
 		return { position: { x: s.x0 - 140, y: lv.tram.y + 16, z: lv.tram.z }, orientation };
+	}
+	if (at === 'tramstair' && lv.tram) {
+		// Capture pose (#932): a Battloid stood in the far lane of the tram's
+		// street, 50 m on from the first station's stair, turned to it.
+		const s = lv.tram.stations[0]!;
+		const r = stairOf(lv.tram, s).rect;
+		const cx = (r.x0 + r.x1) / 2;
+		const x = cx + s.stair.dir * 50,
+			z = lv.tram.z - s.stair.side * 9;
+		return {
+			position: { x, y: 11.37, z },
+			orientation: aim(Math.atan2(cx - x, (r.z0 + r.z1) / 2 - z), 0),
+			stood: true
+		};
 	}
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
@@ -692,8 +707,8 @@ function gantryBoxes(layout: CityLayout): Box[] {
  * The levels (#297): each terrace and deck solid from the street up, each road
  * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
  * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations.
- * The train itself is no box: see `Tram` (levels.ts).
+ * legs' reach stays under its step), and the tram's beam, pylons and stations,
+ * each station with its stair (#932). The train itself is no box: see `Tram` (levels.ts).
  */
 function levelBoxes(layout: CityLayout): Box[] {
 	const lv = levelsOf(layout);
@@ -726,6 +741,11 @@ function levelBoxes(layout: CityLayout): Box[] {
 					z + edge + TRAM.platform
 				)
 			);
+			// Its stair from the street (#932): each step and landing a slab, the posts under them.
+			const stair = stairOf(tram, s);
+			for (const p of [...stair.steps, ...stair.landings])
+				out.push(span(p.x0, p.x1, Math.max(0, p.y - TRAM_STAIR.slab), p.y, p.z0, p.z1));
+			for (const p of stair.posts) out.push(span(p.x0, p.x1, 0, p.y, p.z0, p.z1));
 		}
 	}
 	return out;

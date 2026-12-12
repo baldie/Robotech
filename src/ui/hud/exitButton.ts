@@ -37,6 +37,8 @@ export type ExitOffer =
 	| 'reach'
 	| 'pick'
 	| 'full'
+	| 'board'
+	| 'alight'
 	| null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
@@ -56,7 +58,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The pilot's hand (#918): one item at a time.
 	pick: 'Pick up',
 	// `?usekey=old`'s box (#924): its drop is V.
-	full: 'Hands full: drop first (V)'
+	full: 'Hands full: drop first (V)',
+	// The tram (#932).
+	board: 'Board tram',
+	alight: 'Get off'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop'];
