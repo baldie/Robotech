@@ -181,6 +181,11 @@ export interface Slope {
 }
 
 /** The city with every slanted roof the old shortcut (`?slantroof=old`, #714). */
+/** The city with street doors only (#1065's kill switch, `?deadends=on`): no back doors nor party doorways. */
+export function withDeadEnds(layout: CityLayout): CityLayout {
+	return layout.deadEnds ? layout : { ...layout, deadEnds: true };
+}
+
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -419,6 +424,11 @@ export interface CityLayout {
 	 * and two mouths. Null or absent with the Experimental switch off.
 	 */
 	readonly tunnel?: Tunnel | null;
+	/**
+	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
+	 * no back or side doors. Absent in the standard city.
+	 */
+	readonly deadEnds?: true;
 }
 
 /**

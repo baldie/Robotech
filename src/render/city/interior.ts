@@ -906,7 +906,8 @@ export function* buildInteriorSteps(
 		);
 	}
 	if (leaves && (!wanted || wanted.has(0)))
-		for (const d of inside.doors) if (!d.onto) streetDoor(solid, d);
+		// A party-wall doorway (#1065) is open: no leaves.
+		for (const d of inside.doors) if (!d.onto && d.party === undefined) streetDoor(solid, d);
 	return { solid, glass, lights };
 }
 

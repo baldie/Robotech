@@ -11,7 +11,14 @@ import {
 } from '../city/dressing';
 import type { PropKind } from '../city/layout';
 import { itemSize, type ItemRef } from '../city/kits';
-import { GROUND, interiorFor, streetDoorsOf, type Floor, type Interior } from '../city/interior';
+import {
+	GROUND,
+	interiorFor,
+	streetDoorsOf,
+	type Floor,
+	type Interior,
+	type StreetDoor
+} from '../city/interior';
 import { furnishInterior } from '../city/furnish';
 import { beaconSite } from '../beacon/site';
 import { depotsOf } from '../depot/depots';
@@ -147,6 +154,33 @@ const placementBox = (p: Placement): Box =>
 		0,
 		p.stretch ?? 1
 	);
+
+/** A doorway's opening as a box `depth` through its wall (#1065). */
+function doorwayBox(d: StreetDoor, depth: number): Box {
+	const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+	const h = d.y1 - d.y0;
+	return yawBox(
+		// Its sill on the floor slab, its head a hair under the lintel.
+		{ x: (d.a[0] + d.b[0]) / 2, y: d.y0 + (h - 0.05) / 2, z: (d.a[1] + d.b[1]) / 2 },
+		{ x: len / 2 - 0.05, y: (h - 0.05) / 2, z: depth / 2 },
+		Math.atan2(d.out[0], d.out[1])
+	);
+}
+
+/** The ground a doorway opens onto, `reach` out from its face, as wide as it and head high (#1065). */
+function approachBox(d: StreetDoor, reach: number): Box {
+	const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+	const h = 1.9;
+	return yawBox(
+		{
+			x: (d.a[0] + d.b[0]) / 2 + d.out[0] * (reach / 2 + 0.15),
+			y: d.y0 + h / 2,
+			z: (d.a[1] + d.b[1]) / 2 + d.out[1] * (reach / 2 + 0.15)
+		},
+		{ x: len / 2, y: h / 2, z: reach / 2 },
+		Math.atan2(d.out[0], d.out[1])
+	);
+}
 
 /** The city's own site: its bounds, ground and what is built. */
 const streetSite = (c: PlacementCity, name: string, items: Placed[], apart = false): PlaceSite => ({
@@ -600,6 +634,8 @@ export const PLACERS = {
 				const host = c.parts(id);
 				const items: Placed[] = [];
 				streetDoorsOf(c.layout, id).forEach((d, i) => {
+					// A party-wall doorway (#1065) has no leaves: partyDoorways holds it.
+					if (d.party !== undefined) return;
 					const ux = d.b[0] - d.a[0],
 						uz = d.b[1] - d.a[1];
 					const len = Math.hypot(ux, uz);
@@ -640,6 +676,62 @@ export const PLACERS = {
 				});
 				return items.length ? [streetSite(c, `building ${id} doors`, items)] : [];
 			})
+	},
+	/**
+	 * The party-wall doorways (#1065): each opening stands on the floor, in
+	 * the wall the two buildings share and in nothing built but those two.
+	 * That the neighbour cuts the same opening is deadEnds.checks'.
+	 */
+	partyDoorways: {
+		issue: 1065,
+		inside: true,
+		covers: ['city/interior.ts#streetDoorsOf'],
+		// Every building, not a sample: a city has only a handful.
+		sites: (c) =>
+			c.layout.buildings.flatMap((_, id) => {
+				const items: Placed[] = [];
+				streetDoorsOf(c.layout, id).forEach((d, i) => {
+					if (d.party === undefined) return;
+					items.push({
+						what: `building ${id} party doorway ${i} into ${d.party}`,
+						box: doorwayBox(d, 0.1),
+						host: [...c.parts(id), ...c.parts(d.party)],
+						contact: DOOR_SILL,
+						rules: ['grounded', 'noOverlap']
+					});
+				});
+				return items.length ? [streetSite(c, `building ${id} party doorways`, items)] : [];
+			})
+	},
+	/**
+	 * The ground outside each back door (#1065): two strides out from its
+	 * doorway, clear of everything built, the street's dressing and the cars
+	 * the evacuation left, so the door opens onto somewhere to walk.
+	 */
+	backDoorApproach: {
+		issue: 1065,
+		inside: true,
+		covers: ['city/interior.ts#outsideClear'],
+		sites: (c, { every }) => {
+			const dressed = [...c.dressing, ...c.evacuationCars].map(placementBox);
+			return c.layout.buildings.flatMap((_, id) => {
+				if (id % every) return [];
+				const items: Placed[] = [];
+				streetDoorsOf(c.layout, id).forEach((d, i) => {
+					if (!d.back) return;
+					items.push({
+						what: `building ${id} back door ${i}`,
+						box: approachBox(d, 2.2),
+						host: c.parts(id),
+						contact: DOOR_SILL,
+						rules: ['grounded', 'noOverlap']
+					});
+				});
+				if (!items.length) return [];
+				const site = streetSite(c, `building ${id} back doors`, items);
+				return [{ ...site, solid: [...(site.solid ?? []), ...dressed] }];
+			});
+		}
 	},
 	/** Furniture and office sections (#318, #675): on a floor, in no wall or column. */
 	furniture: {

@@ -112,7 +112,8 @@ export interface InteriorStream extends Interiors {
 	readonly pending: number;
 	/**
 	 * The street doors of the held buildings within `reach` metres on plan of
-	 * (x, z), nearest first. Where a shutter (#420) or a door cut goes.
+	 * (x, z), nearest first. Where a shutter (#420) or a door cut goes. With
+	 * them the party-wall doorways (#1065), which take a cut but no shutter.
 	 */
 	doorsNear(x: number, z: number, reach: number): NearDoor[];
 	/** Metres on plan from (x, z) to a building's lot: 0 on it. */
@@ -292,7 +293,8 @@ export function createInteriorStream(
 			for (const [id, inside] of held) {
 				if (lotDistance(id, x, z) > reach) continue;
 				for (const door of inside.doors) {
-					if (!walkDoor(door)) continue;
+					// And the party-wall doorways (#1065): the lobby through one is drawn, its facade cut.
+					if (!walkDoor(door) && door.party === undefined) continue;
 					const d = distanceToDoor(door, x, z);
 					if (d <= reach) out.push({ id, door, d });
 				}

@@ -310,7 +310,8 @@ export function createFootStage(
 			// The street doors, and the door out of the stair's headhouse onto the roof (#409).
 			const doors = inside.roof ? [...inside.doors, inside.roof.door] : inside.doors;
 			for (const door of doors) {
-				if ((!walkDoor(door) && door !== inside.roof?.door) || Math.abs(door.y0 - y) > 3) continue;
+				const passable = walkDoor(door) || door === inside.roof?.door || door.party !== undefined;
+				if (!passable || Math.abs(door.y0 - y) > 3) continue;
 				const d = distanceToDoor(door, x, z);
 				if (d <= DOOR_REACH && (!best || d < best.d)) best = { id, door, d };
 			}
@@ -525,10 +526,14 @@ export function createFootStage(
 			// The shutters in the street doors round about (#420): the cut ones always.
 			if (doors && shutterView) {
 				const cut = new Set(cuts.map(shutterKey));
-				const near: ShutterNear[] = world.interiors.doorsNear(x, z, SHUTTERS.reach).map((n) => {
-					const key = shutterKey(n.door);
-					return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
-				});
+				// A party-wall doorway (#1065) stands open: no shutter.
+				const near: ShutterNear[] = world.interiors
+					.doorsNear(x, z, SHUTTERS.reach)
+					.filter((n) => n.door.party === undefined)
+					.map((n) => {
+						const key = shutterKey(n.door);
+						return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
+					});
 				const step = doors.step(near, dtMs, shutterMax);
 				// With the far doors (#923), the near shutter takes the doorway over from the one already there.
 				const drawn = farDoors ? step.drawn.map((d) => ({ ...d, alpha: 1 })) : step.drawn;
