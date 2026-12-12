@@ -1620,6 +1620,9 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 			points.push({ id: 'beacon', kind: 'beacon', ...rules.beacon.site.at });
 		for (const d of bk?.phase === 'dropped' ? lyingOf('beacon') : [])
 			points.push({ id: 'beacon', kind: 'beacon', x: d.x, y: d.y, z: d.z });
+		// Planted, still marked where it stands until the strike is over (#998): used in place, no beam.
+		if (bk?.phase === 'planted' && bk.planted)
+			points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
 		// The stereo is used in place, so it gets no beam (#896).
 		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
 		const key = points.map((p) => p.id).join(' ');
@@ -2512,8 +2515,29 @@ function createStrikeViewNow(): StrikeView | null {
 let strikeViewMod: typeof import('./render/city/strikeView') | null = null;
 let strikeViewAsked = false;
 let cassetteView: CassetteView | null = null;
+/**
+ * Where the targeting beacon's mark sits while flying (#998): a little over
+ * it on its shelf, lying where it was dropped, or planted on its roof; null
+ * carried, spent, or with no beacon.
+ */
+function beaconPoint(): Vec3 | null {
+	const b = run.beacon;
+	const at =
+		b?.phase === 'shelf'
+			? (rules.beacon?.site.at ?? null)
+			: b?.phase === 'dropped'
+				? (lyingOf('beacon')[0] ?? null)
+				: b?.phase === 'planted'
+					? (b.planted?.at ?? null)
+					: null;
+	return at ? { x: at.x, y: at.y + 6, z: at.z } : null;
+}
 /** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
-function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly ShopBoard[]): Vec3 {
+function shopPoint(
+	kind: Exclude<ShopMarkKind, 'beacon'>,
+	sites: CassetteSites,
+	boards: readonly ShopBoard[]
+): Vec3 {
 	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
 	// Just over its top edge, clear of its lettering.
 	if (b) return { x: b.x, y: b.y + b.height + 4, z: b.z };
@@ -4367,22 +4391,19 @@ engine.runRenderLoop(() => {
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
+	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.
 	const shopKit = (arrivalCity?.city ?? city)?.cassette ?? null;
 	const shopSites = rules.cassette?.sites ?? null;
-	const shopsShown =
-		shopKit && shopSites
-			? shopMarks(run.cassette?.phase, {
-					flying: caps.body === 'machine' && !run.autopilot,
-					ended: ended !== null
-				})
-			: [];
-	shopMarker.update(
-		shopsShown.map((kind) => ({
-			kind,
-			at: game.project(shopPoint(kind, shopSites!, shopKit!.boards()))
-		}))
-	);
-	const shopsSaid = shopsShown.join(' ');
+	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
+		flying: caps.body === 'machine' && !run.autopilot,
+		ended: ended !== null,
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+	}).flatMap((kind) => {
+		const at = kind === 'beacon' ? beaconPoint() : shopPoint(kind, shopSites!, shopKit!.boards());
+		return at ? [{ kind, at: game.project(at) }] : [];
+	});
+	shopMarker.update(shopsShown);
+	const shopsSaid = shopsShown.map((m) => m.kind).join(' ');
 	if ((document.body.dataset['shopMarks'] ?? '') !== shopsSaid)
 		document.body.dataset['shopMarks'] = shopsSaid;
 	// The lock (#221) round the intruder, where it is drawn.
