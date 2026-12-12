@@ -22,7 +22,8 @@ import {
 	breakKindOf,
 	trunkLine,
 	writeBroken,
-	type BreakCause
+	type BreakCause,
+	type BreakKind
 } from '../../core/city/breakables';
 import { writeFlip } from '../../core/guardian/flipCar';
 import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
@@ -52,10 +53,10 @@ export interface BreakablesKit {
 	 */
 	shoot(from: Vec3, to: Vec3, delayMs?: number, weight?: number): void;
 	/**
-	 * The cars that blew up since the last call (#479), once each: where each
-	 * stood, for the blast's star, its sound and what it does to the street.
+	 * Where rounds struck cars since the last call (#890), once each: a spark
+	 * at each, so every hit on a car reads as one.
 	 */
-	takeBlasts(): Vec3[];
+	takeSparks(): Vec3[];
 	/**
 	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
 	 * prop it runs into and returns their masses (kg), in the order it met them,
@@ -68,8 +69,18 @@ export interface BreakablesKit {
 	 * enough, and it falls away from the gun, burning. The rest pass unchanged.
 	 */
 	shootTrees(from: Vec3, shots: readonly Shot[]): readonly Shot[];
-	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
-	frame(dtMs: number, eye?: Vec3): CityHeard[];
+	/**
+	 * Every fixed step (#813): `dtMs` of game time (0 once MIA freezes).
+	 * Lands the rounds and missiles due on cars and starts what is due to
+	 * break; returns the cars that blew up this step (#479), once each, where
+	 * each stood: for the blast's star, its sound and what it does to the street.
+	 */
+	step(dtMs: number): Vec3[];
+	/**
+	 * Every frame: draws what moved since the last frame, by the steps' clock,
+	 * and returns what broke since then as heard from `eye` (#225).
+	 */
+	frame(eye?: Vec3): CityHeard[];
 	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
 	isDown(p: Placement): boolean;
 	/** The fallen trees at rest near (x, z), as boxes for the pilot on foot (#485). */
@@ -122,7 +133,13 @@ export function createBreakablesKit(
 	const damage = blast ? new CarDamage<Placement>() : null;
 	const charred = new Set<Placement>();
 	let blasts: Vec3[] = [];
+	let sparks: Vec3[] = [];
 	let now = 0;
+	/** The steps' clock when last drawn: a frame draws the time stepped since. */
+	let drawn = 0;
+	/** Since the last frame: the cars a round or missile rang on, and the props that began to break. */
+	let rung: Placement[] = [];
+	let begun: { placement: Placement; kind: BreakKind }[] = [];
 	let moving = 0;
 	// Flipped cars (#704): their roll now, by key, and the placements to write them again.
 	let rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }> = new Map();
@@ -194,12 +211,19 @@ export function createBreakablesKit(
 			if (!damage) return;
 			const car = core.carOnLine(from, to, CAR_BLAST.pad);
 			// It lands on the car a share of the way along its flight.
-			if (car && !damage.isWreck(car.placement))
-				damage.shoot(car.placement, now + delayMs * car.t, weight);
+			if (car && !damage.isWreck(car.placement)) {
+				const t = car.t;
+				const point = {
+					x: from.x + (to.x - from.x) * t,
+					y: from.y + (to.y - from.y) * t,
+					z: from.z + (to.z - from.z) * t
+				};
+				damage.shoot(car.placement, now + delayMs * t, weight, point);
+			}
 		},
-		takeBlasts() {
-			const out = blasts;
-			blasts = [];
+		takeSparks() {
+			const out = sparks;
+			sparks = [];
 			return out;
 		},
 		through(from, to, body) {
@@ -223,18 +247,43 @@ export function createBreakablesKit(
 			});
 			return out ?? shots;
 		},
-		frame(dtMs, eye) {
+		step(dtMs) {
 			now += dtMs;
 			// The rounds and missiles that have landed on cars (#479): a hit's clang, or a blast.
+			// Each round's spark where it struck, and the dent once it has taken enough (#890):
+			// it crumples away from the hit, its alarm and hazards starting below as it does.
+			for (const { key: p, kind, point } of damage?.frame(now) ?? []) {
+				if (kind === 'blast') {
+					blowUp(p);
+					continue;
+				}
+				rung.push(p);
+				if (point) sparks.push(point);
+				if (kind === 'dent') core.knock(p, point ?? { x: p.x, y: p.y + 1, z: p.z }, now);
+			}
+			// What began to break this step: a car's alarm starts as it crumples (#430).
+			for (const b of core.started(now)) {
+				const p = b.placement;
+				if (b.kind === 'car')
+					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
+				begun.push(b);
+			}
+			alarms?.frame(now);
+			const out = blasts;
+			blasts = [];
+			return out;
+		},
+		frame(eye) {
+			const dtMs = now - drawn;
+			drawn = now;
 			const heard: CityHeard[] = [];
-			for (const { key: p, kind } of damage?.frame(now) ?? []) {
-				if (kind === 'blast') blowUp(p);
-				else if (eye)
+			if (eye)
+				for (const p of rung)
 					heard.push({
 						event: 'carHit',
 						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
 					});
-			}
+			rung = [];
 			blast?.frame(dtMs);
 			const items = core.moving(now);
 			moving = items.size;
@@ -252,23 +301,20 @@ export function createBreakablesKit(
 				smoke.frame(fires.system, now / 1000, budget);
 			}
 			if (items.size) props.refresh(items);
-			// What began to break this frame, for the sound (#225): a car crumpling,
+			// What began to break, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
-			for (const { placement: p, kind } of core.started(now)) {
-				if (kind === 'car')
-					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
-				if (!eye) continue;
-				heard.push({
-					event:
-						kind === 'car'
-							? 'car'
-							: kind === 'tree'
-								? treeEvent(itemSize(p.item)[1] * p.scale)
-								: 'prop',
-					distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
-				});
-			}
-			alarms?.frame(now);
+			if (eye)
+				for (const { placement: p, kind } of begun)
+					heard.push({
+						event:
+							kind === 'car'
+								? 'car'
+								: kind === 'tree'
+									? treeEvent(itemSize(p.item)[1] * p.scale)
+									: 'prop',
+						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
+					});
+			begun = [];
 			return heard;
 		},
 		isDown: (p) => core.isBroken(p),
@@ -283,6 +329,10 @@ export function createBreakablesKit(
 			damage?.reset();
 			charred.clear();
 			blasts = [];
+			sparks = [];
+			rung = [];
+			begun = [];
+			drawn = now;
 			blast?.reset();
 			moving = 0;
 			// Stood up at once: written again without a state.

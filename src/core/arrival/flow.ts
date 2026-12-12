@@ -7,12 +7,15 @@
  *
  * - Nothing happens while the menu is open: the build is half a second of
  *   main-thread work, and must not land under the menu.
- * - A fetch that fails, or a build that throws, never strands the player in
- *   the black: the run drops its arrival and the replay prompt shows. The
- *   next run fetches again.
+ * - A fetch that fails, one that has not come back by `ARRIVAL_STALL_MS`, or
+ *   a build that throws, never strands the player in the black: the run drops
+ *   its arrival and the replay prompt shows, saying the city could not load
+ *   (`failed`). A slow load is not a failure (#904): until the stall time
+ *   the black holds and the city still comes. The next run fetches again.
  * - Only an arrival is undone by a replay: a city the page opened in
  *   (`?biome=city`) stays.
  */
+import { arrivalStalled } from '../mission/sequencer';
 import { arrivalDue, msSinceEnd, type Run } from '../run';
 
 export interface ArrivalFlowDeps<Module, City> {
@@ -46,17 +49,30 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 		get arrived() {
 			return arrived;
 		},
+		/** Whether the city could not load or be built: the replay prompt says so (#904). */
+		get failed() {
+			return failed;
+		},
 		frame(run: Run, paused: boolean): ArrivalFlowFrame {
 			const still = { run, slow: false };
 			if (paused || !run.arrives || msSinceEnd(run) === null) return still;
 			if (failed) return giveUp(run);
-			fetching ??= deps.load().then(
-				(loaded) => (module = loaded),
-				(error: unknown) => {
-					deps.log('The city could not load; the replay stays.', error);
-					failed = true;
-				}
-			);
+			if (!fetching) {
+				const attempt: Promise<unknown> = deps.load().then(
+					(loaded) => (module = loaded),
+					(error: unknown) => {
+						deps.log('The city could not load; the replay stays.', error);
+						// A fetch a stalled run gave up on fails no later run.
+						if (fetching === attempt) failed = true;
+					}
+				);
+				fetching = attempt;
+			}
+			if (!module && arrivalStalled(msSinceEnd(run)!, run.doors)) {
+				deps.log('The city took too long to load; the replay stays.', null);
+				failed = true;
+				return giveUp(run);
+			}
 			if (!arrivalDue(run) || !module) return still;
 			if (!city) {
 				try {
