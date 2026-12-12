@@ -193,7 +193,9 @@ function itemNodes(
 	if (item.under) return item.under.flatMap((g) => meshesUnder(roots, g));
 	if (item.rest && kit) {
 		const taken = new Set(
-			kit.items.filter((i) => i !== item && !i.rest).flatMap((i) => itemNodes(i, byName, kit, roots))
+			kit.items
+				.filter((i) => i !== item && !i.rest)
+				.flatMap((i) => itemNodes(i, byName, kit, roots))
 		);
 		return [...byName.keys()].filter((n) => !taken.has(n));
 	}

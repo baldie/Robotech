@@ -15,13 +15,7 @@
 import type { SupplyKind } from '../meters/supplies';
 
 export type LootKind =
-	| 'protoculture'
-	| 'fuel'
-	| 'ordnance'
-	| 'shield'
-	| 'cassette'
-	| 'toolkit'
-	| 'beacon';
+	'protoculture' | 'fuel' | 'ordnance' | 'shield' | 'cassette' | 'toolkit' | 'beacon';
 
 export const LOOT_KINDS: readonly LootKind[] = [
 	'protoculture',

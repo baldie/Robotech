@@ -1728,7 +1728,6 @@ function strike(step: RunStep, rules: BeaconRules): RunStep {
 	};
 }
 
-
 /**
  * The context button on foot for repair (#446): a press at a rack takes a
  * toolkit; held beside the damaged Veritech the radial fills, and full, the

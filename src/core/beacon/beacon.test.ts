@@ -161,5 +161,8 @@ describe('the targeting beacon (#927)', () => {
 		expect(Math.hypot(p.from.x - beacon.x, p.from.z - beacon.z)).toBeGreaterThan(d);
 		expect(Math.hypot(p.from.x - p.post.x, p.from.z - p.post.z)).toBeCloseTo(BEACON.walkIn);
 		expect(destroidPost({ xs: [0], zs: [0] }, beacon, () => true)).toBeNull();
+		// Never on the outermost streets, along the hold's walls.
+		expect(Math.abs(p.post.x)).toBeLessThan(600);
+		expect(Math.abs(p.post.z)).toBeLessThan(600);
 	});
 });

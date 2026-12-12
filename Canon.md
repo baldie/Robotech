@@ -99,6 +99,7 @@ that makes a scene feel real or feel like toys, and all three of these are
 | SDF-1 | **1,210 m** | length | [solid] |
 | VF-1 Valkyrie, Fighter mode | **14.23 m** | length | [solid] |
 | Female Power Armor | **16.75 m** | height | [contested] |
+| Destroid Monster | **22.5 m** | height | [solid] |
 
 - **SDF-1: 1,210 m.** The Macross Compendium gives 1210 × 496 × 312
   (L × W × H), and RPG reference material repeats 1,210 m. A figure of
@@ -437,6 +438,36 @@ warships, not any one named ship: no ship there is Breetai's. Never use a
 Macross-only name in player-facing text. The licence's required credit in
 `credits.txt` quotes the author's title, "Nupetitet Vergnitz", verbatim. That
 is attribution, not naming a ship in the game.
+
+### The Destroid Monster (#927)
+
+The heavy artillery Destroid of the RDF / UEDF: a walking gun platform,
+nothing like the Veritech's transforming fighter.
+
+- **Names.** Robotech calls it the **Destroid Monster** (also "MAC II
+  Monster", "Heavy Artillery Destroid"); its designation is **HWR-00-Mk II**.
+  Macross calls it the HWR-00 Monster. Use the Robotech names in the game.
+  Sources: <https://robotech.com/roboverse/mecha/destroid-monster>,
+  <https://kent.net/robotech/mecha/rdf/macii.shtml> [solid]
+- **Size and weight.** 22.5 m tall to the gun muzzles (the Compendium gives
+  22.46 m), 24.0 m wide, 22.1 m deep without the barrels and 41.1 m with them.
+  285.5 t dry without the barrels, 378.5 t combat ready. Crew of three.
+  Sources: the Robotech database (above) and
+  <https://macross.anime.net/mecha/united_nations/armour_artillery/hwr00/index.html>
+  [solid]
+- **Guns.** Four 406 mm cannons on its back, 28 rounds; two triple launch
+  tubes on its arms for 530 mm missiles. Kent's page gives the cannons as
+  40 cm, the same calibre rounded. Sources as above, and
+  <https://macross.anime.net/wiki/HWR-00_Monster> [solid]
+- **Where it served.** Fielded by the RDF / UEDF. No source found says a
+  Monster fought inside Macross City in the hold. [unverified]
+- **In the game (#927, behind Options > Experimental > Targeting beacon).**
+  It is called in by the targeting beacon the pilot plants on a rooftop: it
+  steps out from a side street a few blocks off, fires one barrage of shells
+  and missiles at the marked Zentraedi, and walks back. Its being in the hold
+  at all is invented, as is the beacon. The model is a fan's "SD" (chibi)
+  Monster, scaled to 22.5 m: its proportions are stubbier than the show's,
+  which is the model's style, not canon.
 
 ### Missiles in the battle
 

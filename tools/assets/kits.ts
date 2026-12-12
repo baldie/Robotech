@@ -797,8 +797,20 @@ export const KITS: readonly KitConfig[] = [
 		private: true,
 		scale: 1,
 		items: [
-			{ id: 'legA', under: ['group_710544676'], height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW },
-			{ id: 'legB', under: ['group_855618026'], height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW },
+			{
+				id: 'legA',
+				under: ['group_710544676'],
+				height: DESTROID_HEIGHT,
+				frameAll: true,
+				yaw: DESTROID_YAW
+			},
+			{
+				id: 'legB',
+				under: ['group_855618026'],
+				height: DESTROID_HEIGHT,
+				frameAll: true,
+				yaw: DESTROID_YAW
+			},
 			{ id: 'body', rest: true, height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW }
 		],
 		maxTextureSize: 64,

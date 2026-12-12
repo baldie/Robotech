@@ -180,7 +180,12 @@ export function roofUnder(
 	// Inside another part standing on this one (a tower's lowest storey on its podium): not on a roof.
 	const inside = parts.some(
 		(r) =>
-			p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1 && p.y + 0.5 > r.y0 && p.y + 0.5 < r.y1
+			p.x >= r.x0 &&
+			p.x <= r.x1 &&
+			p.z >= r.z0 &&
+			p.z <= r.z1 &&
+			p.y + 0.5 > r.y0 &&
+			p.y + 0.5 < r.y1
 	);
 	return inside ? null : best;
 }
@@ -215,7 +220,8 @@ export function plant(
 ): Beacon {
 	const roof = b.phase === 'carried' ? roofUnder(roofs, pilot, t) : null;
 	if (!roof) return b;
-	const walk = (Math.hypot(post.post.x - post.from.x, post.post.z - post.from.z) / t.walkSpeed) * 1000;
+	const walk =
+		(Math.hypot(post.post.x - post.from.x, post.post.z - post.from.z) / t.walkSpeed) * 1000;
 	const outAt = clock + t.arriveMs;
 	return {
 		phase: 'planted',
@@ -296,7 +302,8 @@ export function volley(
 		return keepOff({ x: c.x + Math.cos(a) * d, y: ground, z: c.z + Math.sin(a) * d }, beacon, t);
 	};
 	const aims: Vec3[] = [];
-	for (let k = 0; k < t.perFoe; k++) for (const f of targets) aims.push(around(f, k ? t.scatter : 0));
+	for (let k = 0; k < t.perFoe; k++)
+		for (const f of targets) aims.push(around(f, k ? t.scatter : 0));
 	if (targets.length)
 		for (let k = 0; k < t.extra; k++) aims.push(around(targets[k % targets.length]!, t.spread));
 	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6));
@@ -426,8 +433,9 @@ export function destroidPost(
 	const xs = grid.xs,
 		zs = grid.zs;
 	const best: { from: Vec3; post: Vec3; score: number }[] = [];
-	for (let i = 0; i < xs.length; i++)
-		for (let j = 0; j < zs.length; j++) {
+	// Never the outermost streets: they run along the hold's walls, too tight for its 24 m.
+	for (let i = 1; i < xs.length - 1; i++)
+		for (let j = 1; j < zs.length - 1; j++) {
 			const post = { x: xs[i]!, y: ground, z: zs[j]! };
 			const d = flat(post, beacon);
 			if (d < t.postMin || d > t.postMax) continue;

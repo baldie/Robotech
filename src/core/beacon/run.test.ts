@@ -104,7 +104,8 @@ function standing(at: Vec3, foe: Vec3 | null = null): Run {
 		},
 		foot: onFootCode.createPilot(at, 0),
 		footBefore: null,
-		lead: foe && run.lead ? { ...run.lead, position: foe, before: foe, roam: null, drop: null } : null,
+		lead:
+			foe && run.lead ? { ...run.lead, position: foe, before: foe, roam: null, drop: null } : null,
 		death: { hits: 0, hitAt: 0, mia: null }
 	} as Run;
 }
@@ -192,7 +193,9 @@ describe('the targeting beacon in a run (#927)', () => {
 			if (run.beacon!.marked.includes(0)) marked = true;
 			landed += s.beacon?.landed?.length ?? 0;
 			for (const at of s.beacon?.landed ?? [])
-				expect(Math.hypot(at.x - onRoof.x, at.z - onRoof.z)).toBeGreaterThanOrEqual(BEACON.safe - 1e-6);
+				expect(Math.hypot(at.x - onRoof.x, at.z - onRoof.z)).toBeGreaterThanOrEqual(
+					BEACON.safe - 1e-6
+				);
 		}
 		expect(marked).toBe(true);
 		expect(landed).toBe(BEACON.perFoe + BEACON.extra);
