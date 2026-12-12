@@ -128,6 +128,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
+	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
+	toggle({
+		param: 'hazards',
+		on: 'on',
+		label: 'Car hazard lights',
+		about:
+			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		issue: 807
+	}),
 	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
 	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
 	toggle({
@@ -147,6 +157,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
+	}),
+	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
+	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
+	choice({
+		param: 'hulltex',
+		label: 'SDF-1 hull',
+		about:
+			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
+		issue: 907,
+		options: [
+			{ value: 'plates', label: 'Armour plates' },
+			{ value: 'lines', label: 'Panel lines' },
+			{ value: 'tiles', label: 'Old tiles' }
+		]
 	})
 ];
 

@@ -116,6 +116,7 @@ import {
 	type FlipTuning
 } from './guardian/flipCar';
 import type { Placement } from './city/dressing';
+import { decksClear } from './city/decks';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
@@ -141,6 +142,7 @@ import {
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
+import { songRoute, songStart, type StreetGraph } from './cassette/songRun';
 import {
 	createRepair,
 	depotFell,
@@ -153,7 +155,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
-import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -206,6 +208,7 @@ import {
 	createDeath,
 	fireOnMachine,
 	pilotKiller,
+	type Screen,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -441,6 +444,12 @@ export interface RunRules {
 		 */
 		readonly spots?: readonly Vec3[];
 		readonly tuning: CassetteTuning;
+		/**
+		 * The street grid a pod on its legs runs down to its spot (#892,
+		 * core/cassette/songRun), its route worked out once when the song takes
+		 * it. Absent or null (`?songrun=off`): it drifts over the roofs (#786).
+		 */
+		readonly streets?: StreetGraph | null;
 	} | null;
 	/**
 	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
@@ -679,6 +688,8 @@ export interface RunStep {
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
 	readonly supplied?: readonly Supply[];
+	/** The supplies in reach this step but left lying, their bars full (#868): for the "full" word. */
+	readonly full?: readonly Supply[];
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -1080,7 +1091,9 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
  * `?at=song` (#786, capture and debug only): the song already playing, the
  * fighter held still over the street beside the stereo's shop looking at it,
  * and the wave's foes loose high over the street, to watch them come down
- * onto their feet before the shop. The run as it is without the cassette.
+ * onto their feet before the shop. With the song run on (#892), the pods
+ * stand at junctions blocks off instead, to watch them run the streets to it.
+ * The run as it is without the cassette.
  */
 export function stageSong(run: Run, rules: RunRules): Run {
 	const c = rules.cassette;
@@ -1109,7 +1122,17 @@ export function stageSong(run: Run, rules: RunRules): Run {
 			z: spot.z - along.z * 60 + out.z * off
 		};
 		const up = { ...foe, position: at, before: at, drop: null };
-		return asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+		const walker = asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+		// Running the streets (#892): on its feet at a junction blocks off, round the buildings.
+		const from = c.streets && walker.walker ? songStart(c.streets, spot, c.tops, k) : null;
+		if (!from || !walker.walker) return walker;
+		const feet = { x: from.x, y: walker.walker.stand, z: from.z };
+		return {
+			...walker,
+			position: feet,
+			before: feet,
+			walker: { ...walker.walker, grounded: true }
+		};
 	};
 	const waves = run.waves && {
 		...run.waves,
@@ -1171,7 +1194,13 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
 		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
 		taken.push(feet);
-		return transfix(foe, standAt(foe, feet, tuning), rules.tops, tuning);
+		const hold = standAt(foe, feet, tuning);
+		// A pod on its legs runs there down the streets (#892): its way, once.
+		const route =
+			rules.streets && foe.walker && foe.role !== 'boss'
+				? songRoute(rules.streets, foe.position, hold, rules.tops)
+				: null;
+		return transfix(foe, hold, rules.tops, tuning, route);
 	};
 	const lead = take(run.lead);
 	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
@@ -1202,6 +1231,12 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 			waves: run.waves && escorts ? { ...run.waves, escorts } : run.waves
 		}
 	};
+}
+
+/** A pod's foot came down between `was` and `now` (#892): a whole stride crossed, on its feet. */
+function footfell(was: Lead, now: Lead): boolean {
+	if (!was.walker || !now.walker?.grounded) return false;
+	return Math.floor(now.walker.stride / GAIT.stride) > Math.floor(was.walker.stride / GAIT.stride);
 }
 
 /**
@@ -1397,8 +1432,10 @@ function stepFoe(
 			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
 		return { lead: loose, shots: [], blasts: [] };
 	}
-	if (spellbound(foe) && rules.cassette && leadAlive(foe))
-		return { lead: held(foe, rules, quarry), shots: [], blasts: [] };
+	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
+		const lead = held(foe, rules, quarry);
+		return { lead, shots: [], blasts: [], stepped: footfell(foe, lead) ? 'step' : null };
+	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
 	return stepRoam(foe, rules.roam, quarry, STEP_MS);
@@ -1526,7 +1563,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	const blasts = step.intruderFire?.blasts ?? [];
 	let parked = step.parked ?? null;
 	if (run.foot) {
-		const killer = pilotKiller(shots, blasts, run.foot.position, tuning);
+		const soles = run.foot.position;
+		const killer = pilotKiller(
+			shots,
+			blasts,
+			soles,
+			tuning,
+			deckScreen(rules, { x: soles.x, y: soles.y + 0.9, z: soles.z })
+		);
 		if (killer)
 			death = pilotKilled(
 				death,
@@ -1536,7 +1580,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			);
 		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
 			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
-			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
+			const blow = fireOnMachine(
+				shots,
+				blasts,
+				run.craft.position,
+				tuning,
+				null,
+				deckScreen(rules, run.craft.position)
+			);
 			if (blow.damage > 0 && blow.from) {
 				let down = true;
 				if (rules.shield) {
@@ -1577,7 +1628,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			}
 		}
 	} else if (shots.length || blasts.length) {
-		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning, kneeling(run, rules));
+		const blow = fireOnMachine(
+			shots,
+			blasts,
+			run.craft.position,
+			tuning,
+			kneeling(run, rules),
+			deckScreen(rules, run.craft.position)
+		);
 		if (blow.damage > 0 && blow.from) {
 			let down = true;
 			if (rules.shield) {
@@ -1634,6 +1692,15 @@ function nearestFoe(run: Run, at: Vec3): Vec3 | null {
 		}
 	}
 	return best;
+}
+
+/**
+ * A deck between a gun or a burst and `at` (#934, city/decks): the bridge
+ * someone stands on takes what comes up at it. Null without the city's decks.
+ */
+function deckScreen(rules: RunRules, at: Vec3): Screen | null {
+	const decks = rules.roam?.world.decks;
+	return decks?.boxes.length ? (from) => !decksClear(decks, from, at) : null;
 }
 
 /** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */
@@ -1910,6 +1977,7 @@ function steady(step: RunStep, rules: RunRules): RunStep {
  * The supplies (#443), after everything has moved: the pilot on foot, or
  * the machine on its legs, takes one within reach whose bar is short of
  * full. It fills that bar, never past its max, and is gone for the run.
+ * One in reach whose bar is full stays, and is reported (`full`, #868).
  * Never from the fighter, and never once the run has ended.
  */
 function scavenge(step: RunStep, rules: RunRules): RunStep {
@@ -1928,10 +1996,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
 	let { meters, shield } = run;
 	let taken: Supply[] | null = null;
+	let full: Supply[] | null = null;
 	for (const s of run.supplies) {
 		if (!reaches(s, at, afoot, tuning)) continue;
 		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
-		if (!supplyWanted(s.kind, meters, charge)) continue;
+		if (!supplyWanted(s.kind, meters, charge)) {
+			(full ??= []).push(s);
+			continue;
+		}
 		const fill = tuning.fill[s.kind];
 		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
 		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
@@ -1939,9 +2011,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
 	}
-	if (!taken) return step;
+	if (!taken) return full ? { ...step, full } : step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
-	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
+	return {
+		...step,
+		run: { ...run, meters, shield, supplies },
+		supplied: taken,
+		...(full ? { full } : {})
+	};
 }
 
 /**
@@ -2200,14 +2277,15 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const lead = run.lead!;
 	const roam = rules.roam;
 	// Minmei's song has it (#450): held where the music is, guns quiet.
-	if (spellbound(lead) && rules.cassette && leadAlive(lead))
+	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
+		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)));
 		return {
 			...body,
-			run: {
-				...run,
-				lead: held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)))
-			}
+			run: { ...run, lead: out },
+			// Running to it (#892), its feet land on the street like any pod's.
+			...(footfell(lead, out) ? { foeSteps: [...(body.foeSteps ?? []), out.position] } : {})
 		};
+	}
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
