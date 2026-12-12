@@ -164,6 +164,16 @@ export function standBoxes(world: CityWorld): Box[] {
 	return view(world, SOLID | LAYER.POST, LAYER.HOLD);
 }
 
+/**
+ * What loose debris comes to rest on (#1039): everything the pilot stands on
+ * (the solids with the footbridges walkable, the street dressing, the raised
+ * ground), the flights' own steps and not their walk surface, so glass lies
+ * on each tread. Not a car, which breaks and is gone (#413), nor a post.
+ */
+export function landBoxes(world: CityWorld): Box[] {
+	return view(world, WALK | LAYER.DRESSING | LAYER.GROUND, LAYER.RAILS | LAYER.CAR);
+}
+
 /** The raised ground the pilot stands on (#592). */
 export function groundBoxes(world: CityWorld): Box[] {
 	return view(world, LAYER.GROUND);
