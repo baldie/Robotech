@@ -5,6 +5,11 @@
  * (render/graze jolt), which keeps the stronger of overlapping kicks and never
  * their sum, so these, the collapse rumble (#581) and the ship-hit shiver
  * (#743) share one decaying shake and cannot stack into nausea.
+ *
+ * #960: the on-foot shoulder camera never went through the graze's `frame`,
+ * so none of this reached the view on foot until main.ts shook it with
+ * `graze.shake`. The footfalls are core/run `footfalls`: every walker's,
+ * read off its own legs.
  */
 import type { Vec3 } from '../math';
 

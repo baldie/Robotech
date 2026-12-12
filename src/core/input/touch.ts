@@ -12,12 +12,48 @@
  *   its first reading it holds level; once motion is refused or the sensor is
  *   silent, it steers like drag instead.
  *
+ * Tilt steers the fighter only (#931, David: "phone tilt controls only for
+ * fighter mode of veritech. not battroid or guardian"). In Guardian and
+ * Battloid the fingers steer as drag does, tilt or not (`formScheme`), and the
+ * hand-over between them re-anchors the fingers and re-centres tilt
+ * (`tiltHandover`). `?tiltall=on`, a kill switch, brings back tilt everywhere.
+ *
  * Engine-free: the DOM wiring is `src/render/devices/flightInput.ts`.
  */
 import { clamp } from '../math';
 import { touchGround, type GroundSteer } from './strafe';
 
 export type TouchScheme = 'tilt' | 'drag';
+
+/** `?tiltall=on` (#931): tilt steers in every form, as before. Otherwise only in Fighter. */
+export function pickTiltAll(search: string): boolean {
+	const raw = new URLSearchParams(search).get('tiltall')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
+ * The scheme the fingers and the phone steer by in this form (#931): the
+ * chosen one in Fighter, drag in Guardian and Battloid, unless `tiltAll`.
+ * `fighter` is the Veritech in Fighter (no Guardian at all counts as Fighter).
+ */
+export function formScheme(scheme: TouchScheme, fighter: boolean, tiltAll: boolean): TouchScheme {
+	return scheme === 'tilt' && !fighter && !tiltAll ? 'drag' : scheme;
+}
+
+/**
+ * What a change of form does to touch (#931). When the scheme in force flips,
+ * the fingers already down are re-anchored where they are, so a finger held to
+ * boost under tilt does not read as a drag the moment Guardian takes it, and
+ * a drag does not linger as a boost. Tilt coming back re-centres on how the
+ * phone is held now, so it resumes level rather than lurching.
+ */
+export function tiltHandover(
+	before: TouchScheme,
+	after: TouchScheme
+): { reanchor: boolean; recentre: boolean } {
+	const changed = before !== after;
+	return { reanchor: changed, recentre: changed && after === 'tilt' };
+}
 
 export interface TouchTuning {
 	/** Fraction of the drag radius that reads as centred. */

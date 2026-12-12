@@ -48,6 +48,22 @@ describe('graze feedback', () => {
 		expect(lit()).toHaveLength(0);
 	});
 
+	it('shakes another view, the on-foot camera, as the last frame left it, without advancing it (#960)', () => {
+		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		const foot = { ...view, eye: { x: 0, y: 1.9, z: -3 }, floor: 0 };
+		expect(feedback.shake(foot)).toBe(foot);
+		feedback.jolt(2.2);
+		const chase = feedback.frame(view, 16);
+		const shaken = feedback.shake(foot);
+		expect(shaken.target).not.toEqual(foot.target);
+		expect(shaken.floor).toBe(0);
+		// The same offset the chase view took, and asking twice does not move it on.
+		expect(shaken.target).toEqual(chase.target);
+		expect(feedback.shake(foot)).toEqual(shaken);
+		for (let i = 0; i < 200; i++) feedback.frame(view, 16);
+		expect(feedback.shake(foot)).toBe(foot);
+	});
+
 	it('flashes at the contact point and shakes the aim, then both fade', () => {
 		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
 		feedback.contact(contact);
