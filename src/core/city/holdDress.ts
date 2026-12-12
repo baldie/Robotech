@@ -296,15 +296,6 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 				const z = sp.z + Math.cos(sp.yaw) * sp.length * k;
 				through(x, z, hw.width / 2 + 14, hw.y + 40);
 			}
-	// The closed doors where the streets run into the end wall (#863): no piece stands across a road.
-	for (const d of endDoors(layout, walls))
-		if (d.road !== 'highway')
-			keep[d.wall]!.push({
-				s0: d.s - d.half - END_DOOR.jamb - 2,
-				s1: d.s + d.half + END_DOOR.jamb + 2,
-				y0: 0,
-				y1: d.y1 + END_DOOR.lintel + 2
-			});
 	const tram = levelsOf(layout).tram;
 	if (tram) {
 		through(tram.x0, tram.z, 24, 80);
@@ -312,9 +303,6 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 	}
 	return keep;
 }
-
-/** A street's closed door and its berth reach this high over the road (#863): what climbs the wall starts above. */
-const DOOR_ABOVE = END_DOOR.streetClear + END_DOOR.lintel + 2.5;
 
 const clearOf = (keep: readonly Keep[], s0: number, s1: number, y0: number, y1: number) =>
 	keep.every((k) => s1 <= k.s0 || s0 >= k.s1 || y1 <= k.y0 || y0 >= k.y1);
@@ -455,9 +443,7 @@ export function holdDress(layout: CityLayout): HoldDress {
 				const span = rs.reduce((a, r) => a + r * 2 + 1.2, 0);
 				const s0 = between(rnd, b0 + 8, b1 - 8 - span);
 				const foot = footOf(w, s0);
-				let y0 = rnd() < 0.3 ? between(rnd, 20, 60) : foot;
-				// Over a road's closed door (#863), the bundle starts above its lintel.
-				if (!free(wi, s0, s0 + span, y0, ceiling)) y0 = Math.max(y0, foot + DOOR_ABOVE);
+				const y0 = rnd() < 0.3 ? between(rnd, 20, 60) : foot;
 				if (free(wi, s0, s0 + span, y0, ceiling)) {
 					let s = s0;
 					const tone = Math.floor(rnd() * 6) as PipeTone;
@@ -798,7 +784,37 @@ export function holdDress(layout: CityLayout): HoldDress {
 					p.y0 < b.y1
 			)
 	);
-	return { walls, wallBoxes: kept, wallPipes, posts, bays, boxes, rounds, pipes };
+	// The closed doors where the streets run into the end wall (#863): nothing stands
+	// across a road's door. Taken out after the draw, so every other piece, on
+	// every wall and the ceiling, is the one the seed always gave; a pipe that
+	// climbed from the road starts over the door instead.
+	const doors = endDoors(layout, walls)
+		.filter((d) => d.road !== 'highway')
+		.map((d) => ({
+			wall: d.wall,
+			s0: d.s - d.half - END_DOOR.jamb - 1,
+			s1: d.s + d.half + END_DOOR.jamb + 1,
+			top: d.y1 + END_DOOR.lintel + 1
+		}));
+	const across = (wall: number, s0: number, s1: number, y0: number) =>
+		doors.find((d) => d.wall === wall && s1 > d.s0 && s0 < d.s1 && y0 < d.top);
+	const pipesClear = wallPipes.flatMap((p) => {
+		const d = across(p.wall, p.s0 - p.r, p.s1 + p.r, p.upright ? p.y0 : p.y0 - p.r);
+		if (!d) return [p];
+		return p.upright && p.y1 > d.top ? [{ ...p, y0: d.top }] : [];
+	});
+	const boxesClear = kept.filter((b) => !across(b.wall, b.s0, b.s1, b.y0));
+	const postsClear = posts.filter((p) => !across(p.wall, p.s - p.r, p.s + p.r, p.y0));
+	return {
+		walls,
+		wallBoxes: boxesClear,
+		wallPipes: pipesClear,
+		posts: postsClear,
+		bays,
+		boxes,
+		rounds,
+		pipes
+	};
 }
 
 /** The stretches of `0..length` clear of `keep` at heights y0..y1, each at least `min` long. */
