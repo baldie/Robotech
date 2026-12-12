@@ -2615,6 +2615,8 @@ export interface InteriorView {
 	readonly floor: number;
 	/** Where the camera starts: inside a street door, on the spine before the stair, or on its landing. */
 	readonly aim: InteriorAim;
+	/** Which of its doors `door` and `street` frame (`&door=<k>`, debug): the first when absent. */
+	readonly door?: number;
 }
 
 /**
@@ -2636,8 +2638,14 @@ export function pickInteriorView(search: string, layout: CityLayout): InteriorVi
 	const raw = params.get('interior')?.trim();
 	if (raw) {
 		const n = Number(raw);
+		const door = Number(params.get('door') ?? '');
 		return Number.isInteger(n) && n >= 0 && n < layout.buildings.length
-			? { building: n, floor, aim }
+			? {
+					building: n,
+					floor,
+					aim,
+					...(params.has('door') && Number.isInteger(door) ? { door } : {})
+				}
 			: null;
 	}
 	if (params.get('at')?.trim().toLowerCase() !== 'inside') return null;
@@ -2682,20 +2690,22 @@ export function interiorViewpoint(
 	floorIndex: number,
 	aim: InteriorAim,
 	/** The city, for `frames` to pick a wall with open ground before it. */
-	layout?: CityLayout
+	layout?: CityLayout,
+	/** Which door `door` and `street` frame (#1065's stills): the first by default. */
+	which = 0
 ): Viewpoint {
 	const k = Math.min(floorIndex, inside.floors.length - 1);
 	const floor = inside.floors[k]!;
 	const eyeY = floor.y + 1.65;
 	if (aim === 'street' && inside.doors.length) {
 		// Out on the sidewalk, looking back at the first street door.
-		const d = inside.doors[0]!;
+		const d = inside.doors[which] ?? inside.doors[0]!;
 		const m = lerp(d.a, d.b, 0.5);
 		const eye = { x: m[0] + d.out[0] * 9, y: 1.9, z: m[1] + d.out[1] * 9 };
 		return { eye, target: { x: m[0], y: 2.4, z: m[1] } };
 	}
 	if (aim === 'door' && inside.doors.length) {
-		const d = inside.doors[0]!;
+		const d = inside.doors[which] ?? inside.doors[0]!;
 		const m = lerp(d.a, d.b, 0.5);
 		const eye = {
 			x: m[0] - d.out[0] * 1.2,
