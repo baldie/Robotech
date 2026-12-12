@@ -68,7 +68,7 @@ import {
 	type LearnedRules,
 	type RoamRules
 } from './core/guide/roam';
-import { learnedEnabled } from './core/mind/enabled';
+import { learnedDrives } from './core/mind/enabled';
 import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
@@ -862,10 +862,11 @@ function drawFlips(breakables: BreakablesKit, eye: Vec3) {
 			]);
 	}
 }
-// Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
+// Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
-// as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
-const learnedOn = learnedEnabled(search);
+// as their own chunk only then (and not with ?learned=off); till they have, and for every other foe, the rules roam.
+// Standard since #898: the Regult runs the Glaug's mind, the rules roam (guide/roam), on its own legs.
+const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
 // AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
 const windowSight = windowSightEnabled(search);
@@ -877,7 +878,7 @@ if (learnedOn)
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
 const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null with ?learned=off or till then. */
+/** The learned minds for `city`, once loaded; null unless ?regultai=off (#898), or till then. */
 function learnedFor(city: CityBiome): LearnedRules | null {
 	if (!learnedKit) return null;
 	let minds = learnedMinds.get(city);
