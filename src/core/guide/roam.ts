@@ -1327,7 +1327,7 @@ function stride(
 	if (was.boosters)
 		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low);
 	const w = t.legs;
-	const floor = was.stand;
+	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? w.urgentHopMs : w.hopMs;
 	if (was.grounded) {
@@ -1385,7 +1385,7 @@ function boosted(
 	r: () => number,
 	low: Ahead | null
 ): Walk {
-	const floor = was.stand;
+	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? t.legs.urgentHopMs : t.legs.hopMs;
 	const fuel = was.fuel ?? 1;

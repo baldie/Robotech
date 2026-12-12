@@ -20,6 +20,9 @@ import type { CityLayout } from './city/layout';
 import { miaFxScale, msSinceMia, pilotKilled } from './death/death';
 import type { Vec3 } from './math';
 import { buildingFell, type Run, type RunRules } from './run';
+import { CONTACT } from './world/contact';
+import { foeModel } from './foes/pods';
+import { engaged } from './waves/waves';
 import { TAKEOFF } from './spare/takeoff';
 
 /**
@@ -72,8 +75,20 @@ export function breakThroughStreet(
 		if (masses.length)
 			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
 	}
+	// Every foe whose row knocks cars over (#971 S3, core/world/contact CONTACT):
+	// a walker's legs stride through the jams and leave them on their sides.
+	// It loses no pace: a battle pod is three times a car's weight over.
+	const table = rules.contact ?? CONTACT;
+	for (const foe of [now.lead, ...(now.waves?.escorts ?? [])]) {
+		if (!engaged(foe) || !foe.walker || foe.walker.hovering || foe.drop) continue;
+		if (table[foeModel(foe.role, rules.pods)].car !== 'break') continue;
+		through(foe.before, foe.position, walkerLegs(foe.walker.stand));
+	}
 	return { run: next, lost };
 }
+
+/** A walker's legs, its body `stand` over its soles (#971 S3). */
+const walkerLegs = (stand: number) => ({ reach: 3, below: stand, above: 2 });
 
 /**
  * A building starts to come down (#454, #581): the pilot inside it under its
