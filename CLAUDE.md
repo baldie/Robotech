@@ -227,6 +227,12 @@ plain `gh`, which is David's own login, and never post anything that reads as
 his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
 works. In a cloud session the app key comes from the `ROBOTECH_APP_PEM` env var
 (the full PEM, literal `\n` allowed) instead of `~/.robotech-runner/app.pem` (#877).
+But a claude.ai cloud session's GitHub proxy swaps every API call's credentials for
+David's, so its comments and PRs show as `baldie` (through the `claude` app) even via
+`app-token.ts` (#1064). Cloud builders therefore never start a comment with a lone
+capital letter on its own line and end every comment with
+`— posted by a Tower cloud builder (shows as baldie: #1064)`; the verdict lock ignores
+app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and

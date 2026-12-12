@@ -1,13 +1,24 @@
 // Locks David's verdict on a decision card (spec §3). Runs inside GitHub
 // Actions with plain Node 26, so: erasable TypeScript only, node: built-ins only.
 //
-// CLI: reads ISSUE_BODY and COMMENT_BODY from the environment and appends
-// result/letter/title/note/hash/reason to $GITHUB_OUTPUT.
+// CLI: reads ISSUE_BODY, COMMENT_BODY, COMMENT_USER_ID and COMMENT_VIA_APP
+// from the environment and appends result/letter/title/note/hash/reason to
+// $GITHUB_OUTPUT.
+//
+// A comment under David's name is not always his (#1064): a claude.ai cloud
+// session posts as `baldie` through the `claude` app. Such a comment, or one
+// carrying an agent marker, is ignored without a reply; one longer than a
+// verdict is turned down with a reply, so David sees why.
 import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { DAVID_ID, notDavidsOwn } from './agent-comment.ts';
 
-export const DAVID_ID = 3288637;
+export { DAVID_ID };
+
+/** A verdict is a letter and a short note; anything longer is not one. */
+export const MAX_VERDICT_LINES = 8;
+export const MAX_VERDICT_CHARS = 1000;
 
 /** Second gate behind the workflow's `if:`; the id arrives as a string. */
 export function isDavid(userId: string): boolean {
@@ -52,6 +63,33 @@ export function parseVerdict(comment: string, options: Option[]): Verdict {
 	return { ok: true, letter, title: option.title, note: lines.slice(1).join('\n').trim() };
 }
 
+export type Screen =
+	{ kind: 'verdict' } | { kind: 'ignored'; reason: string } | { kind: 'rejected'; reason: string };
+
+/**
+ * Whether David's comment may be read as a verdict at all: written by him,
+ * not through an app, with no agent marker, and short.
+ */
+export function screenComment(comment: {
+	userId: string;
+	body: string;
+	viaApp?: string | null;
+}): Screen {
+	const why = notDavidsOwn(comment);
+	if (why) return { kind: 'ignored', reason: why };
+	const text = comment.body.replace(/\r\n/g, '\n').trim();
+	const lines = text.split('\n').filter((l) => l.trim() !== '').length;
+	if (lines > MAX_VERDICT_LINES || text.length > MAX_VERDICT_CHARS) {
+		return {
+			kind: 'rejected',
+			reason:
+				`That did not lock a verdict: it is longer than a verdict (${MAX_VERDICT_LINES} lines or ${MAX_VERDICT_CHARS} characters at most). ` +
+				'Reply with a lone letter on the first line and a short note under it.'
+		};
+	}
+	return { kind: 'verdict' };
+}
+
 export function bodyHash(body: string): string {
 	return createHash('sha256').update(body).digest('hex').slice(0, 12);
 }
@@ -69,12 +107,26 @@ function output(fields: Record<string, string>): void {
 }
 
 function main(): void {
-	if (!isDavid(process.env['COMMENT_USER_ID'] ?? '')) {
+	const userId = process.env['COMMENT_USER_ID'] ?? '';
+	if (!isDavid(userId)) {
 		output({ result: 'ignored' });
 		return;
 	}
 	const card = process.env['ISSUE_BODY'] ?? '';
 	const comment = process.env['COMMENT_BODY'] ?? '';
+	const screen = screenComment({
+		userId,
+		body: comment,
+		viaApp: process.env['COMMENT_VIA_APP'] ?? ''
+	});
+	if (screen.kind === 'ignored') {
+		output({ result: 'ignored', reason: screen.reason });
+		return;
+	}
+	if (screen.kind === 'rejected') {
+		output({ result: 'rejected', reason: screen.reason });
+		return;
+	}
 	const options = parseOptions(card);
 	if (!options) {
 		output({

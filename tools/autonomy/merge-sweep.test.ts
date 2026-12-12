@@ -18,12 +18,20 @@ import {
 	stuckComment,
 	flaggedKeys,
 	STUCK_LABEL,
+	FOOTER_RULE_SINCE,
+	asDavidNote,
+	notedIds,
+	runAsDavidPass,
+	unsignedAgentComments,
+	type AsDavidDeps,
+	type RecentComment,
 	type StuckDeps,
 	type CheckRun,
 	type MainCommit,
 	type OpenPr,
 	type SweepDeps
 } from './merge-sweep.ts';
+import { AGENT_MARKERS, CLOUD_FOOTER, DAVID_ID } from './agent-comment.ts';
 
 const REPO = 'baldie/Robotech';
 const pr = (number: number, over: Partial<OpenPr> = {}): OpenPr => ({
@@ -450,5 +458,117 @@ describe('runStuckPass', () => {
 		});
 		await runStuckPass(f.deps, [1]);
 		expect(f.calls).toEqual(['activity 4']);
+	});
+});
+
+describe('agent comments under David’s name (#1064)', () => {
+	const NOW = new Date('2026-12-14T12:00:00Z');
+	let cid = 1000;
+	const c = (over: Partial<RecentComment> = {}): RecentComment => {
+		const id = cid++;
+		return {
+			id,
+			issue: 7,
+			userId: DAVID_ID,
+			body: 'Refreshed.',
+			viaApp: null,
+			createdAt: '2026-12-14T11:00:00Z',
+			url: `https://github.com/baldie/Robotech/issues/7#issuecomment-${id}`,
+			...over
+		};
+	};
+
+	it('flags a comment posted through the claude app without the footer', () => {
+		const hit = c({ viaApp: 'claude' });
+		expect(unsignedAgentComments([hit], NOW)).toEqual([hit]);
+	});
+
+	it.each(AGENT_MARKERS.filter((m) => !m.includes('cloud builder')).map((m) => [m] as const))(
+		'flags a hand-looking comment carrying %j',
+		(marker) => {
+			const hit = c({ body: `done\n${marker} 12` });
+			expect(unsignedAgentComments([hit], NOW)).toEqual([hit]);
+		}
+	);
+
+	it('skips a comment signed with the cloud footer, however it was posted', () => {
+		const signed = [
+			c({ viaApp: 'claude', body: `Refreshed.\n\n${CLOUD_FOOTER}` }),
+			c({ body: `<!-- claim: tower-cloud run=x -->\n\n${CLOUD_FOOTER}` })
+		];
+		expect(unsignedAgentComments(signed, NOW)).toEqual([]);
+	});
+
+	it('skips David’s own words, other authors, old comments and ones before the rule', () => {
+		const skipped = [
+			c({ body: 'A\nlooks right' }),
+			c({ userId: 12345, viaApp: 'claude', body: '<!-- claim: x -->' }),
+			c({ viaApp: 'claude', createdAt: '2026-12-13T11:59:00Z' }),
+			c({ viaApp: 'claude', createdAt: '2026-12-12T23:00:00Z' })
+		];
+		expect(unsignedAgentComments(skipped, NOW)).toEqual([]);
+		expect(
+			unsignedAgentComments(
+				[c({ viaApp: 'claude', createdAt: '2026-12-12T23:00:00Z' })],
+				new Date('2026-12-13T01:00:00Z')
+			)
+		).toEqual([]);
+		expect(Date.parse(FOOTER_RULE_SINCE)).not.toBeNaN();
+	});
+
+	it('the note names the comment, carries its id and the footer to use', () => {
+		const hit = c({ id: 77, viaApp: 'claude' });
+		const note = asDavidNote(hit);
+		expect(notedIds([{ body: note }])).toEqual([77]);
+		expect(note).toContain(hit.url);
+		expect(note).toContain(CLOUD_FOOTER);
+		expect(note).toContain('`claude` app');
+	});
+
+	const deps = (comments: RecentComment[], existing: Record<number, string[]> = {}) => {
+		const calls: string[] = [];
+		const d: AsDavidDeps = {
+			now: () => NOW,
+			log: () => {},
+			recentComments: async () => comments,
+			issueComments: async (n) => (existing[n] ?? []).map((body) => ({ body })),
+			ensureLabel: async () => {
+				calls.push('ensure');
+			},
+			addLabel: async (n) => {
+				calls.push(`label #${n}`);
+			},
+			comment: async (n, body) => {
+				calls.push(`comment #${n} ${notedIds([{ body }]).join(',')}`);
+			}
+		};
+		return { d, calls };
+	};
+
+	it('labels and notes each unsigned comment once', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const b = c({ id: 6, issue: 4, body: 'PR #9 refreshed' });
+		const signed = c({ id: 8, issue: 4, viaApp: 'claude', body: `ok\n${CLOUD_FOOTER}` });
+		const { d, calls } = deps([b, signed, a]);
+		expect(await runAsDavidPass(d)).toEqual([5, 6]);
+		expect(calls).toEqual(['ensure', 'label #3', 'comment #3 5', 'label #4', 'comment #4 6']);
+	});
+
+	it('does not note a comment twice', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const { d, calls } = deps([a], { 3: [asDavidNote(a)] });
+		expect(await runAsDavidPass(d)).toEqual([]);
+		expect(calls).toEqual([]);
+	});
+
+	it('a failure on one issue does not stop the next', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const b = c({ id: 6, issue: 4, viaApp: 'claude' });
+		const { d } = deps([a, b]);
+		d.issueComments = async (n) => {
+			if (n === 3) throw new Error('boom');
+			return [];
+		};
+		expect(await runAsDavidPass(d)).toEqual([6]);
 	});
 });

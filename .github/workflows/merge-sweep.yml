@@ -28,6 +28,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # The as-David check (#1064) labels and notes issues, not only PRs.
+  issues: write
   checks: read
 
 # One sweep at a time; a late run waits instead of merging alongside another.
