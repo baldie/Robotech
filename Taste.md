@@ -21,7 +21,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 7 | 4 | 0 |
+| materials | 7 | 4 | 1 |
 | silhouettes | 5 | 0 | 0 |
 | ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
@@ -42,6 +42,9 @@ still get cards.
 ---
 
 ## materials
+
+- **[#907](https://github.com/baldie/Robotech/issues/907) The SDF-1's hull plating: guess, not yet seen by David.** Card pending (materials; link in the PR). His word, 2026-12-11: "we need something other than a 'brick' texture for the SDF1, something more futuristic". The brick was #636's deck detail: staggered 8 m rows over the whole carriers' map, flanks and belly included. Replaced, on the same detail map, by armour plates: strakes 5 to 26 m wide down the ship, plates 24 to 80 m long from a random start per strake (a third run on over the strake above, so no even rows), each split kd-tree fashion into panels down to 3.5 m; panels nearly one tone (±1.4%), at slightly different heights so seams catch the light; recessed hatches (most with cut corners), vent grilles, fastener rows and small raised greebles; grime blotches and streaks, a fine grain. 128 m a tile at 8 px a metre (4 on low power). Every channel averages neutral. The alternative built: clean panel lines (long strakes, few cross seams, no greebles). `?hulltex=lines|tiles`, Options > Experimental > SDF-1 hull. `ARMOUR_PLATES` and `PANEL_LINES` in `src/core/hullPlating.ts`.
+  *Rule (agent inference):* even plates in staggered rows read as masonry; a hull needs plates of mixed size, near-uniform tone, and seams that do not line up row to row.
 
 - **[#636](https://github.com/baldie/Robotech/issues/636) The Prometheus's deck plating, 64 m tiles: guess, not yet seen by David.** No card (one candidate). His word, 2026-12-11: "the texture of the SDF1 tarmac needs to be less stretched because the game starts there." When measured, the carriers' map turned out not to be stretched (about 2.2 px a canon metre both ways). It is just coarse: at the ship's 5x scale it is under half a pixel per metre of deck, so under the Veritech it blurred to a grey gradient, worst down the runway, which the camera sees at a graze. The paint stays as it is. A tiled detail map lays deck plating over it at the fighter's scale: rows of plates 8 m across, 10 to 22 m long and staggered, each with its own tone (about ±14% albedo), dark one-pixel seams with a slight bevel, a fine grain, and roughness that varies with them. One tile spans 64 m of deck at 8 px a metre. Every channel averages neutral, so the plating fades into the paint with distance and no repeat shows in the deck shot. The runway's blue, its centre line and the red circles stay as painted. The map also gets anisotropic filtering at 16. The alternative not built: a fine non-skid grain with no plates. Standard; `?deckdetail=off` is the kill switch. Tuning: `DECK_DETAIL` in `src/core/deckDetail.ts`.
   *Rule (agent inference):* a surface the camera sits on needs detail at the player's scale, not the ship's: tile it over the paint rather than repainting it.

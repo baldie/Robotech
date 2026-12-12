@@ -67,6 +67,7 @@ import {
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
+import { hullDetail, pickHullTex } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
@@ -440,8 +441,11 @@ export async function createScene(
 				}
 			}
 		}
-		// The deck the game starts on, plated at the fighter's scale (#636; `?deckdetail=off`).
-		if (pickDeckDetail(search)) applyDeckDetail(scene, newCarrier.materials);
+		// The deck the game starts on and the hull round it, plated at the fighter's
+		// scale (#907, #636): armour plates, `?hulltex=lines|tiles` to compare, `?deckdetail=off` for none.
+		if (pickDeckDetail(search)) {
+			applyDeckDetail(scene, newCarrier.materials, hullDetail(pickHullTex(search), lowPower));
+		}
 	}
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
