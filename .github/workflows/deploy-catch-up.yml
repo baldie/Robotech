@@ -1,0 +1,53 @@
+# The catch-up deploy (#1014). Deploy batching lets Vercel's Ignored Build
+# Step (tools/release/quiet-hours.mjs, batch.mjs) skip a production build of
+# main when another one started less than BATCH_MINUTES ago, so the last merge
+# of a burst may have no build. This runs on every push to main and every CI
+# completion on main: it waits until BATCH_MINUTES (plus a minute) have passed
+# since the last production build, then asks Vercel for one production build
+# of main's head, unless the head already has one. The release gate
+# (release.yml) boot-checks and promotes that build like any other.
+#
+# Triggered by events, not `schedule`: on 2026-12-12 GitHub fired no scheduled
+# runs of newly added workflows for over an hour. A newer run cancels a
+# waiting older one; every run acts on main's head as it is when it wakes, so
+# the newest run is the only one needed. BATCH_MINUTES = 0 in
+# tools/release/batch.mjs turns this into a no-op.
+name: Deploy catch-up
+
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catch-up:
+    # A PR's CI completion is not a reason to deploy main.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    # The wait is at most BATCH_MINUTES + 1 per round.
+    timeout-minutes: 40
+    concurrency:
+      group: deploy-catch-up
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: node --no-warnings tools/release/catch-up.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REPO_ID: ${{ github.repository_id }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

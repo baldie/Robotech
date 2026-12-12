@@ -1,6 +1,6 @@
 # Tower's merge sweeper (#816): every 5 minutes, merge each open PR whose `ci`
 # and `visual` checks are green and whose mergeable_state is clean, under
-# Vercel's daily deploy cap. It used to be a bash loop on David's PC, which
+# Vercel's daily deploy cap (counted in real production builds, #1014). It used to be a bash loop on David's PC, which
 # Windows Update restarts nightly. Tower holds a PR back by marking it draft.
 # Logic and tests: tools/autonomy/merge-sweep.ts.
 #
@@ -62,3 +62,8 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
+          # To count real production builds for the deploy cap (#1014); without
+          # them the sweep counts merges, as before.
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}

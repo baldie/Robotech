@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deploymentIdFromInspectorUrl, vercelClient } from './vercel.ts';
+import { countBuiltSince, deploymentIdFromInspectorUrl, vercelClient } from './vercel.ts';
 
 function fakeFetch(status: number, body: unknown) {
 	const calls: { url: string; init: RequestInit | undefined }[] = [];
@@ -232,8 +232,8 @@ describe('vercelClient morning-deploy calls (#944)', () => {
 		});
 		expect(f.calls[0]!.init?.method).toBe('GET');
 		expect(rows).toEqual([
-			{ id: 'dpl_a', target: 'production', state: 'READY', sha: 'abc' },
-			{ id: 'dpl_b', target: 'production', state: 'CANCELED', sha: null }
+			{ id: 'dpl_a', target: 'production', state: 'READY', sha: 'abc', createdAt: null },
+			{ id: 'dpl_b', target: 'production', state: 'CANCELED', sha: null, createdAt: null }
 		]);
 	});
 
@@ -278,5 +278,55 @@ describe('vercelClient morning-deploy calls (#944)', () => {
 		const f = fakeFetch(200, { id: 'prj_1', name: 'robotech', targets: null });
 		const p = await vercelClient({ token: 't', teamId: 't', fetch: f.fetch }).getProject('prj_1');
 		expect(p.name).toBe('robotech');
+	});
+
+	it('listProductionDeploymentsSince follows pagination.next and reads createdAt', async () => {
+		const pages = [
+			{
+				deployments: [{ uid: 'a', target: 'production', readyState: 'READY', createdAt: 300 }],
+				pagination: { next: 299 }
+			},
+			{
+				deployments: [{ uid: 'b', target: 'production', state: 'CANCELED', created: 200 }],
+				pagination: { next: null }
+			}
+		];
+		const urls: string[] = [];
+		const fetch = (async (url: string) => {
+			urls.push(url);
+			return new Response(JSON.stringify(pages[urls.length - 1]), { status: 200 });
+		}) as unknown as typeof globalThis.fetch;
+		const rows = await vercelClient({
+			token: 'tok',
+			teamId: 'team_1',
+			fetch
+		}).listProductionDeploymentsSince('prj_1', 100);
+		expect(rows.map((r) => [r.id, r.state, r.createdAt])).toEqual([
+			['a', 'READY', 300],
+			['b', 'CANCELED', 200]
+		]);
+		const first = Object.fromEntries(new URL(urls[0]!).searchParams);
+		expect(first).toMatchObject({ projectId: 'prj_1', target: 'production', since: '100' });
+		expect(first['until']).toBeUndefined();
+		expect(new URL(urls[1]!).searchParams.get('until')).toBe('299');
+		expect(urls).toHaveLength(2);
+	});
+});
+
+describe('countBuiltSince', () => {
+	const r = (state: string, createdAt: number | null, target: string | null = 'production') => ({
+		id: 'x',
+		target,
+		state,
+		sha: 'abc',
+		createdAt
+	});
+	it('counts production builds Vercel made after since, in any built state', () => {
+		expect(countBuiltSince([r('READY', 10), r('ERROR', 11), r('BUILDING', 12)], 5)).toBe(3);
+	});
+	it('leaves out skipped (CANCELED) builds, previews, older rows and undated rows', () => {
+		expect(
+			countBuiltSince([r('CANCELED', 10), r('READY', 10, null), r('READY', 4), r('READY', null)], 5)
+		).toBe(0);
 	});
 });
