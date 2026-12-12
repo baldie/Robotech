@@ -197,7 +197,7 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindDropButton } from './ui/hud/dropButton';
 import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
-import { holdOffer, labelThumbButtons, useView } from './ui/hud/usePrompt';
+import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
@@ -2255,7 +2255,8 @@ const keyedButtons = {
 	fire: fireButton,
 	missile: document.querySelector<HTMLButtonElement>('#missile'),
 	hop: document.querySelector<HTMLButtonElement>('#hop'),
-	drop: document.querySelector<HTMLButtonElement>('#drop')
+	drop: document.querySelector<HTMLButtonElement>('#drop'),
+	exit: document.querySelector<HTMLButtonElement>('#exit')
 };
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
@@ -3366,7 +3367,12 @@ engine.runRenderLoop(() => {
 	);
 	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
 	if (useScheme === 'old') exitButton.show(useOffer);
-	else useFrame(useOffer, !run.mode || run.mode.form === 'fighter');
+	else {
+		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
+		const use = pickUse(useOffer);
+		exitButton.show(use.side);
+		useFrame(use.centre, !run.mode || run.mode.form === 'fighter');
+	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
 	dropButton.show(!paused && ended === null && down === null && !!run.foot && !!heldBy(run, rules));
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
