@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ALARM_PLAYS } from '../../src/core/audio/film';
 import {
 	codecsFound,
+	insertPeakDb,
+	insertUrl,
 	intruderUrl,
 	judgeAudio,
 	shieldUrl,
@@ -365,6 +367,46 @@ describe('space ambience (#228)', () => {
 		expect(judgeAudio({ ...measured, roll: hot }).problems).toContainEqual(
 			expect.stringMatching(/^roll: clips/)
 		);
+	});
+});
+
+describe('the disc’s insert click at the ear (#993)', () => {
+	const at = (db: number) => 10 ** (db / 20);
+	const before = { rms: 0.022, peak: at(-23.4), finite: true };
+	/** As the check measured it, on foot in the stereo's shop, one Use press. */
+	const heard = (peakDb: number, indoors: boolean | null = true) => ({
+		...measured,
+		insert: { before, click: { rms: 0.03, peak: at(peakDb), finite: true }, indoors }
+	});
+
+	it('passes the click as it reaches the ear since #993, at its level (-5.6 dBFS against -6.2)', () => {
+		expect(insertPeakDb()).toBeCloseTo(-6.2, 1);
+		const { problems, notes } = judgeAudio(heard(-5.6));
+		expect(problems).toEqual([]);
+		expect(notes).toContainEqual(expect.stringMatching(/^insert: click peak -5\.6 dBFS/));
+	});
+
+	it('fails a click swallowed on its way, as the indoor muffle did before #993 (-13.9 dBFS)', () => {
+		expect(judgeAudio(heard(-13.9)).problems).toContainEqual(
+			expect.stringMatching(/^insert: the click reaches the ear at -13\.9 dBFS peak/)
+		);
+	});
+
+	it('fails a press that played no click, and a pose that was not indoors; the muffle off is not judged', () => {
+		expect(judgeAudio({ ...measured, insert: null }).problems).toContainEqual(
+			expect.stringMatching(/click never played/)
+		);
+		expect(judgeAudio(heard(-5.6, false)).problems).toContainEqual(
+			expect.stringMatching(/not indoors/)
+		);
+		expect(judgeAudio(heard(-5.6, null)).problems).toEqual([]);
+	});
+
+	it('opens the chase at the boombox, keeping the query; none where there is no click', () => {
+		expect(insertUrl('http://h/?engine=-6')).toBe('http://h/?engine=-6&at=chase&repairpose=stereo');
+		expect(insertUrl('http://h/?film=off')).toBeNull();
+		expect(insertUrl('http://h/?cassette=off')).toBeNull();
+		expect(insertUrl('http://h/?newsfx=off')).toBeNull();
 	});
 });
 

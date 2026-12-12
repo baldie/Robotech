@@ -22,7 +22,8 @@ import {
 	ROOF_LABELS,
 	SIGN_LABELS,
 	WHITE_DRAGON,
-	type CityLayout
+	type CityLayout,
+	type Sign
 } from '../../core/city/layout';
 import { levelsOf, trainAt } from '../../core/city/levels';
 import { openEndsOn } from '../../core/city/facade';
@@ -39,6 +40,7 @@ import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
 import { IndexEditor } from './indexEditor';
+import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -501,25 +503,55 @@ function signAtlas(scene: Scene): DynamicTexture {
 		true
 	);
 	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
-	ctx.clearRect(0, 0, ATLAS_W, ATLAS_H);
-	ctx.fillStyle = '#ffffff';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	LABELS.forEach((label, i) => {
-		const cx = (i % 4) * CELL_W + CELL_W / 2;
-		const cy = Math.floor(i / 4) * CELL_H + CELL_H / 2;
-		let size = 46;
-		ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
-		const fit = (CELL_W - 20) / Math.max(1, ctx.measureText(label).width);
-		if (fit < 1) {
-			size = Math.floor(size * fit);
-			ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
-		}
-		ctx.fillText(label, cx, cy + 2);
-	});
-	texture.update(true);
+	const draw = () => {
+		drawSignAtlas(ctx);
+		texture.update(true);
+	};
+	draw();
+	// Drawn again in the signs' own faces when they arrive (signText.ts).
+	onSignFonts(draw);
 	texture.hasAlpha = true;
 	return texture;
+}
+
+/** The city signs' atlas: each label in its own face, white on clear, centred in its cell (signText.ts). */
+export function drawSignAtlas(ctx: CanvasRenderingContext2D): void {
+	ctx.clearRect(0, 0, ATLAS_W, ATLAS_H);
+	LABELS.forEach((label, i) => {
+		const face = signFace(label);
+		letter(
+			ctx,
+			signWords(label, face),
+			face,
+			{
+				cx: (i % 4) * CELL_W + CELL_W / 2,
+				cy: Math.floor(i / 4) * CELL_H + CELL_H / 2,
+				w: CELL_W - 20,
+				h: CELL_H - 12
+			},
+			{ fill: '#ffffff' }
+		);
+	});
+}
+
+/**
+ * Where a sign's lettering sits on its board (#995): the cell's own 4:1,
+ * fitted inside the board's face and centred, so a long low board never
+ * stretches its letters wide.
+ */
+export function signLettering(s: Pick<Sign, 'width' | 'height'>): { w: number; h: number } {
+	return fitAspect(CELL_W / CELL_H, s.width * 0.92, s.height * 0.9);
+}
+
+/** Every city sign's lettered quad, for signText.test.ts. */
+export function citySignQuads(signs: readonly Sign[]): LetteredQuad[] {
+	return signs
+		.filter((s) => LABELS.includes(s.label))
+		.map((s) => {
+			const { w, h } = signLettering(s);
+			const kind = s.roof ? 'roof sign' : s.label === WHITE_DRAGON ? 'White Dragon' : 'shop sign';
+			return { kind, label: s.label, w, h, cellW: CELL_W, cellH: CELL_H };
+		});
 }
 
 /** The shell's side of building destruction (#454): which triangles go, and what takes their place. */
@@ -622,9 +654,8 @@ function signMesh(
 		// DynamicTexture is flipped: row 0 is the top of the canvas.
 		const v1 = 1 - (Math.floor(i / 4) * CELL_H) / ATLAS_H;
 		const v0 = v1 - CELL_H / ATLAS_H;
-		// Lettering fills the board's width at the cell's 4:1, centred.
-		const w = s.width * 0.92;
-		const h = Math.min(s.height * 0.9, w / 4);
+		// Lettering at the cell's own 4:1, as large as the board holds, centred (#995).
+		const { w, h } = signLettering(s);
 		const z = SIGN_DEPTH + 0.06;
 		const y = s.height / 2;
 		g.place = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, size: 1 };

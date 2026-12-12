@@ -1,3 +1,4 @@
+import { MODE_CAPS, type PlayerMode } from '../../core/playerMode';
 import {
 	FLIGHT_KEYS,
 	KEYS,
@@ -119,7 +120,7 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E, X and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
-	/** On foot is on (#222, Options > Experimental): G and the pad's B get out, where Guardian is. */
+	/** On foot (#222): F (#920) and the pad's B get out, where Guardian is. */
 	foot?: boolean;
 	/** The mouse looks on foot, pointer locked (#397); false with `?mouseaim=off`. Default on. */
 	mouseLook?: boolean;
@@ -232,6 +233,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
 	let jumpPending = false;
 	let padCrouch = false;
+	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot.
+	let buttonCrouch = false;
 	const padJumpHeld = new Set<number>();
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
 	let usePending = false;
@@ -324,6 +327,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		hopPending = false;
 		exitPending = false;
 		dropPending = false;
+		buttonCrouch = false;
 		buttonExitHeld = false;
 		useDownMs = 0;
 		useArmed = false;
@@ -836,7 +840,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
 			jump: consumeJump(),
 			use: consumeUse(),
-			crouch: down('crouch') || padCrouch
+			crouch: down('crouch') || padCrouch || buttonCrouch
 		};
 	}
 	/**
@@ -938,6 +942,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			armedFighter = fighter;
 			fighterForm = fighter;
 		},
+		/**
+		 * What the player is (#971 S5, core/playerMode): main.ts says so each
+		 * frame, and the mode's input row decides how the keys, sticks and
+		 * fingers read: the pilot's (`foot`), the fighter's (`flight`), or the walker's.
+		 */
+		setMode(mode: PlayerMode) {
+			const map = MODE_CAPS[mode].input.map;
+			this.setFoot(map === 'foot');
+			this.setFighter(map === 'flight');
+		},
 		/** The Veritech is a fighter now (#908): the arrows roll and A/D yaw. Guardian, Battloid and on foot keep the table's reading. */
 		setFighter(on: boolean) {
 			const before = formTouch();
@@ -963,9 +977,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressTransform() {
 			transformPending = true;
 		},
-		/** The on-screen Hop button's tap (#705). */
+		/** The on-screen Hop button's tap (#705); on foot (#416, #971 S5), the pilot's jump. */
 		pressHop() {
-			hopPending = true;
+			if (foot) jumpPending = true;
+			else hopPending = true;
+		},
+		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot only. */
+		pressCrouch(down: boolean) {
+			buttonCrouch = down && foot;
 		},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {
@@ -1038,6 +1057,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			else if (lock === 'release') releaseLock();
 			foot = on;
 			dropPending = false;
+			buttonCrouch = false;
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;

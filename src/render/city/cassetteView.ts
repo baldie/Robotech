@@ -58,6 +58,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { createSmokeView } from '../smokeView';
 import { CAR_SMOKE_LOOK } from './carFireView';
+import { letter, onSignFonts, signFace, type LetteredQuad, type SignFace } from './signText';
 
 /** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
 export const CASSETTE_LOOK = {
@@ -220,10 +221,15 @@ export function drawSigns(ctx: CanvasRenderingContext2D): void {
 		ctx.beginPath();
 		ctx.arc(46, y + 64, 9, 0, Math.PI * 2);
 		ctx.fill();
-		ctx.textAlign = 'center';
-		ctx.textBaseline = 'middle';
-		ctx.font = 'bold 30px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
-		words.forEach((w, i) => ctx.fillText(w, 166, y + 64 + (i - (words.length - 1) / 2) * 34));
+		words.forEach((w, i) =>
+			letter(
+				ctx,
+				w,
+				STORE_FACE,
+				{ cx: 166, cy: y + 64 + (i - (words.length - 1) / 2) * 34, w: 150, h: 34 },
+				{ fill: fg, max: 30 }
+			)
+		);
 	};
 	panel(0, '#f3aec0', '#d23c6c', ['RECORDS', '& DISCS']);
 	panel(128, '#c4bbef', '#4b3f8f', ['DISCS']);
@@ -236,9 +242,29 @@ function signTexture(scene: Scene): DynamicTexture {
 		scene,
 		true
 	);
-	drawSigns(texture.getContext() as unknown as CanvasRenderingContext2D);
-	texture.update(true);
+	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+	const draw = () => {
+		drawSigns(ctx);
+		texture.update(true);
+	};
+	draw();
+	onSignFonts(draw);
 	return texture;
+}
+
+/** The plate and plaque's lettering: the RECORDS shop signs' face (signText.ts). */
+const STORE_FACE: SignFace = signFace('RECORDS');
+
+/** The store's signs' lettered faces, for signText.test.ts: each quad shows its band, 256 px wide. */
+export function storeSignQuads(signs: readonly StoreSign[]): LetteredQuad[] {
+	return signs.map((s) => ({
+		kind: 'record store sign',
+		label: s.label,
+		w: s.w,
+		h: s.h,
+		cellW: 256,
+		cellH: (s.v1 - s.v0) * 256
+	}));
 }
 
 /** The record store's two signs (core/cassette/signs places them): a plate over the door, a plaque on the face beside it. */
@@ -437,10 +463,13 @@ export function drawCrackedDisplay(ctx: CanvasRenderingContext2D, w = 256, h = 6
 	ctx.fillRect(0, 0, w, h);
 	ctx.globalCompositeOperation = 'lighter';
 	ctx.fillStyle = '#00ff00';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	ctx.font = `bold ${Math.round(h * 0.72)}px "Courier New", monospace`;
-	ctx.fillText('PLAYING', w / 2, h / 2 + 1, w * 0.92);
+	letter(
+		ctx,
+		'PLAYING',
+		'mono',
+		{ cx: w / 2, cy: h / 2 + 1, w: w * 0.92, h: h * 0.72 },
+		{ fill: '#00ff00' }
+	);
 	ctx.strokeStyle = '#ff0000';
 	ctx.lineCap = 'round';
 	crackPattern().forEach((c, i) => {

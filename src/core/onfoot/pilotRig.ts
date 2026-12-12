@@ -127,6 +127,81 @@ export interface PilotBodyInput {
 	 * as 0, as `?carrypose=off` has it.
 	 */
 	readonly carry?: number;
+	/**
+	 * The breathing idle (#1001), from the stage's `stepBreath`: `phase` in
+	 * breaths so far, `idle` 0 moving .. 1 stood still a moment. The chest and
+	 * shoulders rise and the head bobs with each breath, by `idle` and only on
+	 * its feet (not kneeling, crouch-walking or in the air). Absent reads as
+	 * none, as `?breath=off` has it.
+	 */
+	readonly breath?: { readonly phase: number; readonly idle: number };
+}
+
+/**
+ * The breathing idle (#1001), a pacing guess (Taste.md): one breath every
+ * `period` s; `pause` s stood still before it eases in over about three
+ * `easeIn` s, gone over about three `easeOut` s the moment the pilot moves.
+ * At the top of a breath the chest tips back `chest` rad, the arms rise
+ * `shoulder` rad from where they hang, and the head bobs `head` rad. Tiny on
+ * purpose: the camera follows the body's position, never these joints, so the
+ * aim and reticle never move.
+ */
+export const BREATH = {
+	period: 3.6,
+	pause: 0.6,
+	easeIn: 0.25,
+	easeOut: 0.05,
+	/** m/s: slower than this on the ground counts as still. */
+	still: 0.1,
+	chest: 0.035,
+	shoulder: 0.045,
+	head: 0.025
+} as const;
+
+export interface BreathState {
+	/** Breaths so far, fractional. */
+	readonly phase: number;
+	/** Seconds stood still. */
+	readonly still: number;
+	/** 0 moving .. 1 breathing. */
+	readonly idle: number;
+}
+
+export const BREATH_START: BreathState = { phase: 0, still: 0, idle: 0 };
+
+/**
+ * The breath a frame on (#1001). Still means on the ground, under
+ * `BREATH.still` m/s and not crouched; the stage calls it whatever the place
+ * (street, interior, roof, lift car), so every on-foot state breathes alike.
+ */
+export function stepBreath(s: BreathState, still: boolean, dtMs: number): BreathState {
+	const dt = Math.max(0, dtMs) / 1000;
+	const phase = (s.phase + dt / BREATH.period) % 1;
+	if (!still) return { phase, still: 0, idle: approach(s.idle, 0, dtMs, BREATH.easeOut) };
+	const held = s.still + dt;
+	const idle = held >= BREATH.pause ? approach(s.idle, 1, dtMs, BREATH.easeIn) : s.idle;
+	return { phase, still: held, idle };
+}
+
+/** Whether the pilot counts as stood still for `stepBreath`. */
+export function isStill(
+	grounded: boolean,
+	vx: number,
+	vz: number,
+	crouch: number | undefined
+): boolean {
+	return grounded && Math.hypot(vx, vz) < BREATH.still && (crouch ?? 0) < 0.5;
+}
+
+/** The breathing idle (#1001) is standard; `?breath=off` is the debug kill switch. */
+export function pickBreath(search: string): boolean {
+	const raw = new URLSearchParams(search).get('breath')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** 0 out .. 1 at the top of a breath, at `phase` breaths, eased in and out. */
+export function breathAt(phase: number): number {
+	return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
 }
 
 /**
@@ -318,6 +393,8 @@ interface Angles {
 	nod: number;
 	/** Metres the body rides up off the floor, both feet up at a run (#541). */
 	gap: number;
+	/** 0 .. 1 into a breath (#1001), weighted by how much the body stands. */
+	breath: number;
 }
 
 /**
@@ -422,7 +499,8 @@ function standing(
 		elbow: 0.3 + 0.95 * g,
 		curl: 0.4 + 0.5 * g,
 		nod: -0.12 * g,
-		gap: (lift + w.rise * step * g) * Math.min(L.up, R.up)
+		gap: (lift + w.rise * step * g) * Math.min(L.up, R.up),
+		breath: 0
 	};
 }
 
@@ -521,7 +599,8 @@ function crouchWalking(stride: number, travel: number): Angles {
 		elbow: 1.1,
 		curl: 0.7,
 		nod: -0.25,
-		gap: 0
+		gap: 0,
+		breath: 0
 	};
 }
 
@@ -548,7 +627,8 @@ const KNEEL: Angles = {
 	elbow: 1.0,
 	curl: 0.7,
 	nod: -0.3,
-	gap: 0
+	gap: 0,
+	breath: 0
 };
 
 /** In the air (#416): the knees tucked, one ahead, the arms out a little for balance. */
@@ -570,7 +650,8 @@ const AIRBORNE: Angles = {
 	elbow: 0.7,
 	curl: 0.6,
 	nod: 0,
-	gap: 0
+	gap: 0,
+	breath: 0
 };
 
 /** A fall reaches for the ground: the legs half out of the tuck. */
@@ -606,11 +687,16 @@ function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 	const k = clamp(carry, 0, 1);
 	const mix = (from: number, to: number) => from + (to - from) * k;
 	const swingR = a.swingR * mix(1, CARRY_ARM.swing);
-	const dropR = mix(a.drop, CARRY_ARM.drop);
+	// A breath (#1001): the chest tips back, the shoulders lift the arms, the head bobs.
+	const chestUp = BREATH.chest * a.breath;
+	const shoulders = BREATH.shoulder * a.breath;
+	const bob = BREATH.head * a.breath;
+	const drop = a.drop - shoulders;
+	const dropR = mix(a.drop, CARRY_ARM.drop) - shoulders;
 	const elbowR = mix(a.elbow, CARRY_ARM.elbow);
 	const curlR = mix(a.curl, CARRY_ARM.curl);
 	// Down from the T-pose first, then swung forward about the shoulder's x.
-	const armL = multiply(about('x', -a.swingL), about('z', -a.drop));
+	const armL = multiply(about('x', -a.swingL), about('z', -drop));
 	const armR = multiply(about('x', -swingR), about('z', dropR));
 	return {
 		// The hips never turn about the up axis: they would drag the planted foot
@@ -618,9 +704,10 @@ function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 		// much, so the legs reach where the stride puts them.
 		hips: about('x', a.pitch),
 		spine: about('x', a.lean * 0.6),
-		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4)),
-		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5),
-		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5),
+		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4 - chestUp)),
+		// The neck takes the chest's tip back out, so the head only bobs.
+		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5 + chestUp),
+		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5 + bob),
 		upper_leg_L: multiply(
 			about('x', -a.pitch),
 			multiply(about('z', a.splayL), about('x', -a.thighL))
@@ -711,6 +798,8 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
 	const angles = blend(parts);
+	if (input.breath)
+		angles.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	const joints = rotations(angles, input.carry ?? 0);
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.

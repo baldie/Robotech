@@ -273,6 +273,7 @@ import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import { windowSightEnabled } from './core/city/windowSight';
+import { battleTilt, easeTilt, pickSkyBattle, skylineFor } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -317,6 +318,16 @@ import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { bindHopButton } from './ui/hud/hopButton';
+import { bindCrouchButton } from './ui/hud/crouchButton';
+import {
+	bodyAt,
+	capsOf,
+	machineBody,
+	MODE_CAPS,
+	modeShows,
+	playerModeOf,
+	type PlayerMode
+} from './core/playerMode';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
@@ -741,6 +752,11 @@ let arrivalCity: ArrivalCity | null = startArriving
 			.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 	: null;
 arrivalCity?.show(true);
+/** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
+const skyBattle = pickSkyBattle(search);
+/** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
+let skyTilt: number | null = null;
+let skyInCity = false;
 const city =
 	arrivalCity?.city ??
 	(biome === 'city'
@@ -1154,9 +1170,11 @@ bindTransformButton(transformButton, input, refocus);
 bindBattloidButton(battloidButton, input, refocus);
 // Battloid's thruster hop (#705): Space, the pad's X, or this button on touch.
 const hopButton = bindHopButton(document.querySelector<HTMLButtonElement>('#hop')!, input, refocus);
+// The pilot's crouch on touch (#416, #971 S5): held down, they duck.
+const crouchButton = bindCrouchButton(document.querySelector<HTMLButtonElement>('#crouch'), input);
 let guardianOffered = false;
-/** The pilot is out of the machine (#222): main.ts's copy of `run.foot`, for the buttons. */
-let pilotOut = false;
+/** What the player is (#971 S5, core/playerMode): main.ts's copy, for the buttons. */
+let modeNow: PlayerMode = 'fighter';
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
@@ -1175,7 +1193,8 @@ function offerGuardian(on: boolean) {
 }
 /** Battloid's button (#324): on touch only, wherever Guardian is; not on foot (#222). */
 function showBattloidButton() {
-	const show = guardianOffered && (isPhone() || input.device === 'touch') && !pilotOut;
+	const show =
+		guardianOffered && (isPhone() || input.device === 'touch') && modeShows(modeNow, 'battloid');
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -1337,7 +1356,7 @@ function intruderDown(at: Vec3) {
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
 	startBoom(bigBoom.booms, at, run.clock);
-	const ear = run.foot?.position ?? run.craft.position;
+	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	graze.jolt(boomShake(d, prefersReducedMotion()));
 }
@@ -1947,7 +1966,7 @@ function cityHit(): CityHit | null {
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
 					force: strength ?? 1,
-					...(impactSound ? { pan: alarmVoice(at, camera).pan } : {}),
+					...(impactSound ? { pan: alarmVoice(at, heardFrom()).pan } : {}),
 					// On the building the pilot hides in (#719): a thump through it, not muffled.
 					...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
 						? { inside: true }
@@ -1965,6 +1984,13 @@ let cityAudioAsked = false;
 const impactSound = pickImpactSound(search);
 let cityClock = 0;
 let earAt: Vec3 | null = null;
+/**
+ * The observer (#971 S5, core/playerMode): the eye this frame draws and hears
+ * from, the chase seat in the machine, the pilot's shoulder on foot. Null
+ * before the first frame; `heardFrom()` falls back to the chase camera.
+ */
+let observerView: ChaseView | null = null;
+const heardFrom = (): ChaseView | null => observerView ?? camera;
 /**
  * Ship hits outside (#743): the timer, the last building's rumble or fall
  * (cityClock ms: none lands until it is over), the boom once asked for, and
@@ -2163,7 +2189,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	];
 	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
-	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, camera).pan }]);
+	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
 	const jolt = shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150);
 	graze.jolt(jolt);
 	siftCeiling(jolt);
@@ -2860,13 +2886,11 @@ function muzzleOf(now: Run): Vec3 | null {
 	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
 	const fighterLine =
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
-	return (!now.mode || now.mode.form === 'fighter') && fighterLine
-		? fighterMuzzle(now.craft)
-		: game.muzzle();
+	return playerModeOf(now) === 'fighter' && fighterLine ? fighterMuzzle(now.craft) : game.muzzle();
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
-	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
+	if (!mouseAim || !rules.guardian?.aim || !capsOf(run).gun || !gunReady(run.mode)) return null;
 	const at = input.cursor;
 	if (!at) return null;
 	const l = lens();
@@ -3089,7 +3113,7 @@ engine.runRenderLoop(() => {
 		// handler for each kind, by the foe's model data and never by its kind or slot.
 		const stomps: Stomp[] = [];
 		let stung = false;
-		const ear = run.foot?.position ?? run.craft.position;
+		const ear = bodyAt(run);
 		dispatch(step.events, {
 			// A battle pod's feet (#448): each footfall, at the pod, as loud as it is heavy.
 			step: (e) => {
@@ -3105,7 +3129,7 @@ engine.runRenderLoop(() => {
 				const glass = stompGlass(e);
 				if (glass > 0) streetHit?.('landing', feet, glass);
 				if (stompCracks(e)) foeCracks(feet, e.speed);
-				if (!run.foot) thud = kick(thud, cockpitShake(ear, e));
+				if (capsOf(run).body === 'machine') thud = kick(thud, cockpitShake(ear, e));
 				document.body.dataset['foeLandings'] = String(
 					Number(document.body.dataset['foeLandings'] ?? 0) + 1
 				);
@@ -3173,7 +3197,7 @@ engine.runRenderLoop(() => {
 						{
 							event: 'carHit',
 							distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-							pan: alarmVoice(at, camera).pan
+							pan: alarmVoice(at, heardFrom()).pan
 						}
 					]);
 				}
@@ -3242,7 +3266,7 @@ engine.runRenderLoop(() => {
 				missileView.burst(blastPoints(burst.at).map((at) => ({ at, onTarget: true })));
 				gunView.kill(burst.at);
 				engineSound.film.kill();
-				const ear = run.foot?.position ?? run.craft.position;
+				const ear = bodyAt(run);
 				const d = Math.hypot(burst.at.x - ear.x, burst.at.y - ear.y, burst.at.z - ear.z);
 				graze.jolt(shieldTuning.downShake * Math.max(0.2, 1.5 - d / 120));
 				document.body.dataset['dumbfire'] = String(
@@ -3269,7 +3293,7 @@ engine.runRenderLoop(() => {
 				engineSound.film.kill();
 				// The roof the beacon stands on never takes it (#927): the player's roof is safe.
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
-				const ear = run.foot?.position ?? run.craft.position;
+				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 				graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160));
 			}
@@ -3285,9 +3309,10 @@ engine.runRenderLoop(() => {
 			// A foot coming down, or a landing, breaks the glass close by (#363).
 			const glass = hit && cityHit();
 			if (glass && hit) {
+				// Its own soles (#966 §2.4): Battloid's are lower than Guardian's.
 				const foot = {
 					...run.craft.position,
-					y: run.craft.position.y - rules.guardian.tuning.footHeight + 1
+					y: run.craft.position.y - machineBody(run, rules.guardian.tuning).below + 1
 				};
 				if (landed) glass('landing', foot, (landed.sound - 0.55) / 0.45);
 				else glass('stomp', foot, hit.sound);
@@ -3381,9 +3406,10 @@ engine.runRenderLoop(() => {
 			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
 		}
 		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
-		if (step.death?.hull && !run.foot) graze.spark(run.craft.position, 5);
+		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
-			if (!run.foot) missileView.burst([{ at: run.craft.position, onTarget: true }]);
+			if (capsOf(run).body === 'machine')
+				missileView.burst([{ at: run.craft.position, onTarget: true }]);
 			engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
@@ -3427,11 +3453,11 @@ engine.runRenderLoop(() => {
 	// A headless check's hand on the trigger (tools/dev only, #771): an intruder's killing shot from `__robotechKill` metres off.
 	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
-		const body = run.foot ? run.foot.position : run.craft.position;
+		const body = bodyAt(run);
 		if (kill) {
 			const from = { x: body.x + kill.x, y: body.y + kill.y, z: body.z + kill.z };
 			let dead = run.death;
-			if (run.foot) dead = pilotKilled(dead, run.clock, body, from);
+			if (capsOf(run).damage === 'one-hit') dead = pilotKilled(dead, run.clock, body, from);
 			else
 				for (let i = 0; i < rules.death.hullHits; i++)
 					dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, from);
@@ -3493,8 +3519,14 @@ engine.runRenderLoop(() => {
 	}
 	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
 	const cityNow = arrivalCity?.city ?? city;
-	input.setFoot(!!run.foot);
-	pilotOut = !!run.foot;
+	// What the player is (#971 S5): one mode, one row of MODE_CAPS, for every system below.
+	const playerMode = playerModeOf(run);
+	const caps = MODE_CAPS[playerMode];
+	input.setMode(playerMode);
+	if (modeNow !== playerMode) {
+		modeNow = playerMode;
+		showBattloidButton();
+	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
@@ -3518,6 +3550,12 @@ engine.runRenderLoop(() => {
 		footFrame && camClipOn && !run.arrival && !run.intro
 			? keepInHull(footFrame, holdOf(cityNow), HOLD_CLEARANCE.foot)
 			: footFrame;
+	// The observer (#971 S5, #966 §2): on foot, the pilot's shoulder draws, is
+	// shaken and is heard from; in the machine (or a debug seat on the machine)
+	// whichever chase rig the consumer reads, `camera` or the clipped `view`.
+	const observe = <V extends ChaseView>(chase: V): V | NonNullable<typeof footView> =>
+		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
+	observerView = observe(camera);
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
@@ -3768,7 +3806,7 @@ engine.runRenderLoop(() => {
 	} else attackMs = 0;
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
-	trailView.frame(leadAt, camera.eye, fxClock);
+	trailView.frame(leadAt, observe(camera).eye, fxClock);
 	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
@@ -3816,45 +3854,51 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
-		!run.foot;
+		caps.gun;
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	const transformHidden =
-		!!run.foot ||
+		!modeShows(playerMode, 'transform') ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
 	if (guardianOffered && transformButton.hidden !== transformHidden)
 		transformButton.hidden = transformHidden;
 	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
-	// Get out, which sits over whatever of the column shows.
+	// Get out, which sits over whatever of the column shows. On foot (#416,
+	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
+	const thumbs =
+		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
 	hopButton.show(
-		guardianOffered &&
-			!!rules.guardian?.tuning.hop &&
-			(isPhone() || input.device === 'touch') &&
-			run.mode?.form === 'battloid' &&
-			run.mode.stand >= 1 &&
-			!run.foot &&
-			ended === null &&
-			down === null &&
-			!paused
+		thumbs &&
+			caps.input.touchJump &&
+			(caps.body === 'pilot' ||
+				(guardianOffered && !!rules.guardian?.tuning.hop && (run.mode?.stand ?? 0) >= 1))
 	);
+	crouchButton.show(thumbs && caps.input.touchCrouch && modeShows(playerMode, 'crouch'));
 	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
 	if (useScheme === 'old') exitButton.show(useOffer);
 	else {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
-		const use = pickUse(useOffer);
+		// And Leave cover (#966 §2.5): the mode's always-open offers go on the side.
+		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
-		useFrame(use.centre, !run.mode || run.mode.form === 'fighter');
+		useFrame(use.centre, caps.input.map === 'flight');
 	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
-	dropButton.show(!paused && ended === null && down === null && !!run.foot && !!heldBy(run, rules));
-	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
-	input.setFighter(!run.foot && (!run.mode || run.mode.form === 'fighter'));
+	dropButton.show(
+		!paused &&
+			ended === null &&
+			down === null &&
+			modeShows(playerMode, 'drop') &&
+			!!heldBy(run, rules)
+	);
+	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
 	fire.show(
 		armed &&
-			((!!rules.guardian && (!rules.guardian.space || run.mode?.form !== 'fighter')) ||
+			modeShows(playerMode, 'fire') &&
+			((!!rules.guardian && (!rules.guardian.space || playerMode !== 'fighter')) ||
 				((isPhone() || input.device === 'touch') && contact))
 	);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
@@ -3867,8 +3911,7 @@ engine.runRenderLoop(() => {
 	// the world behind the craft where the craft is nearer, in every form.
 	const reticleAt = inPlay(sight ? aimToScreen(sight.point, lens()) : input.reticle, playNow());
 	const reticleHow = reticleDraw({
-		form: run.mode?.form ?? 'fighter',
-		foot: !!run.foot,
+		mode: playerMode,
 		device: input.device,
 		depth: !!worldReticle
 	});
@@ -3886,7 +3929,7 @@ engine.runRenderLoop(() => {
 	const missiles = run.missiles;
 	const launchable = !!missiles && missileReady(run) && ended === null && down === null && !paused;
 	contact = contactMade(contact, run);
-	missileButton.show(launchable && contact);
+	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
 	// Empty from the press (the salvo rippling out) until it reloads.
@@ -3914,11 +3957,12 @@ engine.runRenderLoop(() => {
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
-	const voiced = nearestVoiced(run, alpha, camera.eye);
+	const hearer = observe(camera);
+	const voiced = nearestVoiced(run, alpha, hearer.eye);
 	engineSound.intruder(
 		voiced
-			? podVoice(voiceAt(voiced.at, camera, intruderRolloff), voiced.foe.walker, voiced.model)
-			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
+			? podVoice(voiceAt(voiced.at, hearer, intruderRolloff), voiced.foe.walker, voiced.model)
+			: intruderVoice(run.missionBefore, run.mission, alpha, hearer, intruderRolloff)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
 	// the shoulder camera by the pilot, not the chase seat by the parked machine,
@@ -3928,19 +3972,19 @@ engine.runRenderLoop(() => {
 			foeSound,
 			performance.now(),
 			foeHeard,
-			(run.foot && footView) || camera,
+			hearer,
 			foeSoundLevel ?? 0,
 			Math.random,
 			podStep,
 			filmSet,
-			!!run.foot
+			caps.observer === 'shoulder'
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
 		for (const h of foeHeard)
 			foeEvents.nearest = Math.min(
 				foeEvents.nearest,
-				Math.round(Math.hypot(h.at.x - camera.eye.x, h.at.y - camera.eye.y, h.at.z - camera.eye.z))
+				Math.round(Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z))
 			);
 		foeEvents.played += heard.plays.length;
 		foeHeard.length = 0;
@@ -3966,7 +4010,7 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	if (camClipOn && cityNow && !run.arrival && !run.intro && !run.foot) {
+	if (camClipOn && cityNow && !run.arrival && !run.intro && caps.observer === 'chase') {
 		if (boomCast?.solid !== cityNow.solid)
 			boomCast = {
 				solid: cityNow.solid,
@@ -3978,9 +4022,11 @@ engine.runRenderLoop(() => {
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
-	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
-	intruderGunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
-	bigBoom?.view.frame(fxClock, view.eye);
+	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
+	const eyeNow = observe(view).eye;
+	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	bigBoom?.view.frame(fxClock, eyeNow);
 	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
 	if (boomAt > 0 && run.clock >= 500) {
 		const { eye: e, target: t } = view;
@@ -4007,7 +4053,7 @@ engine.runRenderLoop(() => {
 			footStage && footStage.building >= 0
 				? footStage.building
 				: (cityGlass?.interior?.building ?? -1);
-		const heard = glass.frame(view.eye, inside);
+		const heard = glass.frame(eyeNow, inside);
 		if (!glassAudioAsked) {
 			glassAudioAsked = true;
 			void import('./ui/glassAudio')
@@ -4030,7 +4076,18 @@ engine.runRenderLoop(() => {
 	}
 	// The city's sounds (#225): its bed under the run, and the breaks heard.
 	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
-	earAt = view.eye;
+	// The battle over the skyline (#1013): in the city, tipped up over the roofs
+	// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the horizon.
+	// Into or out of the city is a cut (under the arrival's black): it snaps; inside, it eases.
+	if (inCity !== skyInCity) skyTilt = null;
+	skyInCity = inCity;
+	skyTilt = easeTilt(
+		skyTilt,
+		inCity && cityNow && skyBattle === 'high' ? battleTilt(skylineFor(cityNow.layout), eyeNow) : 0,
+		(frozen || paused ? 0 : fxDt) / 1000
+	);
+	game.tiltBattle(skyTilt);
+	earAt = eyeNow;
 	if (inCity && !cityAudioAsked) {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
@@ -4060,16 +4117,16 @@ engine.runRenderLoop(() => {
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
 	if (breakables) {
-		cityAudio?.hear(breakables.frame(view.eye));
+		cityAudio?.hear(breakables.frame(eyeNow));
 		// A round striking a car (#890): its spark, so every hit reads as one.
 		for (const at of breakables.takeSparks()) graze.spark(at, CAR_BLAST.sparkSize);
 		// A car going up (#479): the star and the bang from where it stood. Its blast on the street was the step's.
 		if (carBlasts.length) {
 			missileView.burst(carBlasts.map((at) => ({ at, onTarget: false })));
 			for (const at of carBlasts) {
-				const heard = alarmVoice(at, camera);
+				const heard = alarmVoice(at, hearer);
 				engineSound.film.carBlast(
-					blastFalloff(Math.hypot(at.x - view.eye.x, at.y - view.eye.y, at.z - view.eye.z)),
+					blastFalloff(Math.hypot(at.x - eyeNow.x, at.y - eyeNow.y, at.z - eyeNow.z)),
 					heard.pan
 				);
 			}
@@ -4087,7 +4144,7 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
-		for (const e of ruinEvents) ruinEvent(ruins, e, view.eye);
+		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = (arrivalCity?.city ?? city)?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
@@ -4121,7 +4178,7 @@ engine.runRenderLoop(() => {
 		carAlarmAudio.frame(
 			alarms?.list() ?? [],
 			alarms?.takeChoked() ?? [],
-			camera,
+			hearer,
 			!!alarms && inCity && ended === null && !paused
 		);
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
@@ -4133,13 +4190,13 @@ engine.runRenderLoop(() => {
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
 	}
-	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
+	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
 	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
-	supplyView?.frame(run.supplies, view.eye);
+	supplyView?.frame(run.supplies, eyeNow);
 	// Every pickup's loot beam (#556), and the list the radar marks.
-	lootFrame(view.eye, inCity);
+	lootFrame(eyeNow, inCity);
 	if (run.supplies) {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
@@ -4148,7 +4205,7 @@ engine.runRenderLoop(() => {
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
-	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
+	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, eyeNow);
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
@@ -4156,7 +4213,7 @@ engine.runRenderLoop(() => {
 	const miaView = <V extends ChaseView>(v: V): V => {
 		const turned = turnToKiller(v, run.death.mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
-		const clearance = run.foot ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
+		const clearance = caps.observer === 'shoulder' ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
@@ -4294,7 +4351,7 @@ engine.runRenderLoop(() => {
 	const shopsShown =
 		shopKit && shopSites
 			? shopMarks(run.cassette?.phase, {
-					flying: !run.foot && !run.autopilot,
+					flying: caps.body === 'machine' && !run.autopilot,
 					ended: ended !== null
 				})
 			: [];

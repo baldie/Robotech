@@ -6,7 +6,9 @@
  * glass on other buildings, the parked Veritech) play into the engine's
  * `outside` bus (ui/engineAudio), which crossfades from dry to a low-pass a
  * few dB down. What is in the pilot's own building stays clear: their steps,
- * the shutters, Minmei's song, the glass of its windows. A hit on it lands on
+ * the shutters, Minmei's song, the glass of its windows, and the film sounds
+ * they set off by hand (#993, core/audio/film HEARD_NEAR: the disc's click,
+ * the lift's chime, climbing out). A hit on it lands on
  * the `thump` bus instead, a low-shelf lift: heavy and close. The shield, the
  * UI cues and the soundtrack are untouched. Machines are never indoors.
  *

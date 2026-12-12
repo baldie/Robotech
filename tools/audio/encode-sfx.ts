@@ -11,8 +11,8 @@
  *   4. decodes the encoded files again and fails if the seam clicks,
  *   5. writes the loop points to assets/audio/sfx/loops.json for the player.
  *
- * The one-shots (#168) are encoded whole, and fail if they decode past full
- * scale or to a different length.
+ * The one-shots (#168) are encoded whole, after any gain and limiter (#993),
+ * and fail if they decode past full scale or to a different length.
  *
  * David's film clips (#310) arrived as Ogg Vorbis: the .ogg is the master and
  * ships untouched; only its AAC copy is encoded here, checked the same way.
@@ -28,7 +28,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { parseWav, seamScore, wavFloat32, withGuards, type Pcm } from './loops';
+import { limit, parseWav, seamScore, wavFloat32, withGuards, type Pcm } from './loops';
 import {
 	FILM_AAC_BITRATE,
 	GUARD_S,
@@ -133,10 +133,12 @@ try {
 		}
 	}
 	for (const shot of SFX_ONESHOTS.filter((o) => wanted(o.name))) {
-		const pcm = trimmed(parseWav(readFileSync(join(dir, shot.master))), shot.trim);
+		const cut = trimmed(parseWav(readFileSync(join(dir, shot.master))), shot.trim);
 		const scale = 10 ** ((shot.gainDb ?? 0) / 20);
-		for (const channel of pcm.channels)
+		for (const channel of cut.channels)
 			for (let i = 0; i < channel.length; i++) channel[i] = channel[i]! * scale;
+		// Its peaks brought in after the gain (#993).
+		const pcm = shot.limit ? limit(cut, shot.limit) : cut;
 		const wav = join(work, shot.name + '.wav');
 		writeFileSync(wav, wavFloat32(pcm));
 		const frames = pcm.channels[0]!.length;

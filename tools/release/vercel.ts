@@ -69,6 +69,43 @@ export interface DeploymentSummary {
 	/** QUEUED, BUILDING, READY, ERROR, CANCELED… An ignored build is CANCELED. */
 	state: string;
 	sha: string | null;
+	/** When Vercel created it, epoch ms; null if the row did not say. */
+	createdAt: number | null;
+}
+
+type RawDeploymentRow = {
+	uid: string;
+	target?: string | null;
+	state?: string;
+	readyState?: string;
+	created?: number;
+	createdAt?: number;
+	meta?: { githubCommitSha?: string };
+};
+
+function summary(d: RawDeploymentRow): DeploymentSummary {
+	return {
+		id: d.uid,
+		target: d.target ?? null,
+		state: d.readyState ?? d.state ?? 'UNKNOWN',
+		sha: d.meta?.githubCommitSha ?? null,
+		createdAt: d.createdAt ?? d.created ?? null
+	};
+}
+
+/**
+ * Production deployments that Vercel actually built, created after `since`.
+ * A build the Ignored Build Step skipped is CANCELED and does not count
+ * toward the daily limit, so it is not counted here either.
+ */
+export function countBuiltSince(rows: DeploymentSummary[], since: number): number {
+	return rows.filter(
+		(d) =>
+			d.target === 'production' &&
+			d.state !== 'CANCELED' &&
+			d.createdAt !== null &&
+			d.createdAt > since
+	).length;
 }
 
 /** Where a new git deployment comes from (POST /v13/deployments gitSource). */
@@ -161,21 +198,38 @@ export function vercelClient(opts: {
 				projectId,
 				target: 'production',
 				limit: String(limit)
-			})) as {
-				deployments?: {
-					uid: string;
-					target?: string | null;
-					state?: string;
-					readyState?: string;
-					meta?: { githubCommitSha?: string };
-				}[];
-			} | null;
-			return (r?.deployments ?? []).map((d) => ({
-				id: d.uid,
-				target: d.target ?? null,
-				state: d.readyState ?? d.state ?? 'UNKNOWN',
-				sha: d.meta?.githubCommitSha ?? null
-			}));
+			})) as { deployments?: RawDeploymentRow[] } | null;
+			return (r?.deployments ?? []).map(summary);
+		},
+		/**
+		 * Every production deployment created after `since` (epoch ms), newest
+		 * first, following Vercel's `pagination.next` cursor up to `maxPages`.
+		 */
+		async listProductionDeploymentsSince(
+			projectId: string,
+			since: number,
+			maxPages = 5
+		): Promise<DeploymentSummary[]> {
+			const out: DeploymentSummary[] = [];
+			let until: number | null = null;
+			for (let page = 0; page < maxPages; page++) {
+				const query: Record<string, string> = {
+					projectId,
+					target: 'production',
+					limit: '100',
+					since: String(since)
+				};
+				if (until !== null) query['until'] = String(until);
+				const r = (await call('GET', '/v6/deployments', query)) as {
+					deployments?: RawDeploymentRow[];
+					pagination?: { next?: number | null } | null;
+				} | null;
+				out.push(...(r?.deployments ?? []).map(summary));
+				const next = r?.pagination?.next ?? null;
+				if (next === null || (r?.deployments ?? []).length === 0) break;
+				until = next;
+			}
+			return out;
 		},
 		/**
 		 * Asks Vercel to build a production deployment of a GitHub commit, as a

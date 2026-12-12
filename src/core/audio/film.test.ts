@@ -11,6 +11,7 @@ import {
 	FILM_CLIPS,
 	FILM_CLIP_NAMES,
 	FILM_USES,
+	HEARD_NEAR,
 	NEW_SFX,
 	PREVIOUS_FILM_USES,
 	PREVIOUS_SFX,
@@ -111,6 +112,15 @@ describe("David's film clips (#310)", () => {
 				expect(peak).toBeLessThan(-6);
 			}
 		}
+	});
+
+	it('plays the disc’s click where the pilot stands, loud enough to hear over the song it leads into (#993)', () => {
+		expect(HEARD_NEAR.has('discInsert')).toBe(true);
+		// David still could not hear it at #884's -28: 4 LU up, its loudest 0.4 s about -20.
+		expect(FILM_USES.discInsert.lufs).toBeGreaterThanOrEqual(-24);
+		// The world beyond the walls is never heard as if beside the pilot.
+		for (const use of ['carBlast', 'buildingBlast', 'foeGun', 'shutterSlam', 'playerGun'] as const)
+			expect(HEARD_NEAR.has(use)).toBe(false);
 	});
 
 	it('sits every use under the music (-14.8 LUFS): effects, not the score', () => {
