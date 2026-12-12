@@ -10,22 +10,18 @@
  * columns under them are left out, so a pilot on a deck is no harder to see
  * from the deck's own level than they were.
  *
+ * The decks themselves are the world's DECK layer (core/world/city deckBoxes,
+ * #971 S1); this file indexes and queries them.
+ *
  * Engine-free: the roam brain (guide/roam), the learned minds (mind/world)
  * and the run's hit tests (run.ts) share it.
  */
 import { box, raycast, type Box } from '../collision/proxy';
 import { length, sub, type Vec3 } from '../math';
-import type { CityLayout, DeckSpan, Highway } from './layout';
-import { levelsOf, OVERPASS, TRAM } from './levels';
+import type { DeckSpan, Highway } from './layout';
 
 /** A footbridge's deck, its walkway down to its underside, metres (render/city/build draws it). */
 export const FOOTBRIDGE_DECK = 1.2;
-
-const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
-	box(
-		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
-		{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
-	);
 
 /** One piece of the highway's road slab, deck underside to road surface, turned to its heading. */
 export function highwaySlab(hw: Highway, s: DeckSpan): Box {
@@ -35,35 +31,6 @@ export function highwaySlab(hw: Highway, s: DeckSpan): Box {
 		{ x: hw.width / 2, y: hw.depth / 2, z: s.length / 2 },
 		{ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }
 	);
-}
-
-/**
- * Every deck in `layout`: the footbridges', the road bridges' (#297), the
- * highway's road, the tram's beam, its stations' platforms and their canopies.
- */
-export function deckBoxes(layout: CityLayout): Box[] {
-	const out: Box[] = [];
-	for (const b of layout.bridges)
-		out.push(span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y, b.z0, b.z1));
-	const hw = layout.highway;
-	if (hw) for (const s of hw.spans) out.push(highwaySlab(hw, s));
-	const lv = levelsOf(layout);
-	for (const o of lv.overpasses) out.push(span(o.x0, o.x1, o.y - OVERPASS.depth, o.y, o.z0, o.z1));
-	const tram = lv.tram;
-	if (tram) {
-		const { y, z } = tram;
-		const half = TRAM.beam / 2;
-		out.push(span(tram.x0, tram.x1, y - TRAM.depth, y, z - half, z + half));
-		const edge = half + 0.3;
-		for (const s of tram.stations) {
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
-			const roof = y + TRAM.canopy;
-			const across = edge + TRAM.platform;
-			out.push(span(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - across, z + across));
-		}
-	}
-	return out;
 }
 
 /** The decks, by `GRID` m cell of their footprint: a lookup, not a sweep. */
@@ -76,7 +43,7 @@ const GRID = 32;
 const cellOf = (v: number) => Math.floor(v / GRID);
 const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 
-/** `boxes` (deckBoxes) indexed by the cells their footprints cover. */
+/** `boxes` (core/world/city deckBoxes) indexed by the cells their footprints cover. */
 export function decksOf(boxes: readonly Box[]): Decks {
 	const grid = new Map<number, number[]>();
 	boxes.forEach((b, k) => {
@@ -94,11 +61,6 @@ export function decksOf(boxes: readonly Box[]): Decks {
 			}
 	});
 	return { boxes, grid };
-}
-
-/** The decks of `layout`, indexed. */
-export function cityDecks(layout: CityLayout): Decks {
-	return decksOf(deckBoxes(layout));
 }
 
 /**

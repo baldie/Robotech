@@ -1,29 +1,31 @@
-import { clamp, type Vec3 } from '../math';
+import type { Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
-import { box, shapeExtent, shapeReach, type Box } from '../collision/proxy';
+import { shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
-import {
-	CITY,
-	overhangs,
-	PILASTER,
-	pilasters,
-	WINDOW_DEPTH,
-	type CityLayout,
-	type Part
-} from './layout';
-import { breakKindOf, TRUNK } from './breakables';
-import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
+import { CITY, overhangs, pilasters, type CityLayout } from './layout';
+import { breakKindOf } from './breakables';
+import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { depotsOf } from '../depot/depots';
 import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
-import { itemSize } from './kits';
-import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
-import { holdDress, holdDressSolids } from './holdDress';
-import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
+import { levelsOf } from './levels';
+import { FOOTBRIDGE_DECK } from './decks';
+import {
+	BARRIER,
+	carBoxes,
+	CITY_BOUNDS,
+	cityWorld,
+	partBox,
+	placementBoxes,
+	postsByBox,
+	PYLON,
+	solidBoxes,
+	steps
+} from '../world/city';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -550,29 +552,8 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 }
 
 export { FOOTBRIDGE_DECK };
-
-const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
-	box(
-		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
-		{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
-	);
-
-/**
- * A building part's collision box: its rect from y0 to y1, a cylinder or a
- * chamfer by its bounding box. A wedge's box keeps its slant (#793), so the
- * air over a slanted roof is air to rounds, marks, landings and the sweep,
- * not the top storey of a flat-roofed box.
- */
-export function partBox(p: Part): Box {
-	const b = span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1);
-	if (p.shape === 'wedge' && p.slope && p.slope.drop > 0)
-		b.slope = {
-			axis: p.slope.side[0] === 'x' ? 'x' : 'z',
-			sign: p.slope.side[1] === '0' ? -1 : 1,
-			drop: Math.min(p.slope.drop, p.y1 - p.y0)
-		};
-	return b;
-}
+// The city's boxes are built once, by layer, in core/world/city (#971 S1); these names stay for their readers.
+export { BARRIER, carBoxes, partBox, placementBoxes, postsByBox, PYLON, steps };
 
 /**
  * Collision boxes for the city: every building part (partBox: a cylinder or
@@ -585,187 +566,15 @@ export function partBox(p: Part): Box {
  *
  * `cars: false` (breakables standing, #413) leaves the cars out: a car that
  * breaks is run through and slows you (core/city/breakThrough), never a wall.
+ *
+ * A view of the city's one box set (core/world/city, #971 S1): its SOLID layers.
  */
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress: dressed = true }: SolidOptions = {}
+	{ cars = true, holdDress = true }: SolidOptions = {}
 ): Box[] {
-	const out: Box[] = [];
-	for (const b of layout.buildings) for (const p of b.parts) out.push(partBox(p));
-	// A footbridge from its deck's underside as drawn (render/city/build bridge(), #721) up over its rails.
-	for (const b of layout.bridges)
-		out.push(span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y + 1.5, b.z0, b.z1));
-	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
-	if (cars) out.push(...carBoxes(layout), ...placementBoxes(extraCars));
-	const { z0, z1, ceiling } = CITY;
-	for (const x of pilasters()) {
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
-	}
-	// The hold's dressing (#670): what stands out of the walls, and what hangs below the girders.
-	if (dressed)
-		for (const e of holdDressSolids(holdDress(layout)))
-			out.push(span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1));
-	out.push(...holdSlabs());
-	return out;
-}
-
-/** How high the highway's barriers stand over its deck (render/city/build draws them). */
-export const BARRIER = 1.2;
-/** A highway pylon's half-width. */
-export const PYLON = 1.5;
-
-/** A highway barrier's width (render/city/build draws them 0.5 m at each edge of the deck). */
-const BARRIER_WIDTH = 0.5;
-
-/**
- * The highway (#243): each deck span a road slab (deck underside to road
- * surface) turned to its heading, with a barrier box along each edge standing
- * BARRIER above it, and each pylon a column from the street to the deck. The
- * Guardian stands on the road, not the barrier tops, and walks into the
- * barriers and the columns like any wall.
- */
-function highwayBoxes(layout: CityLayout): Box[] {
-	const hw = layout.highway;
-	if (!hw) return [];
-	const y0 = hw.y - hw.depth;
-	const out: Box[] = [];
-	for (const s of hw.spans) {
-		const yaw = { x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) };
-		const at = (across: number) => ({
-			x: s.x + across * Math.cos(s.yaw),
-			z: s.z - across * Math.sin(s.yaw)
-		});
-		out.push(highwaySlab(hw, s));
-		for (const side of [-1, 1]) {
-			const c = at(side * (hw.width / 2 - BARRIER_WIDTH / 2));
-			out.push(
-				box(
-					{ x: c.x, y: hw.y + BARRIER / 2, z: c.z },
-					{ x: BARRIER_WIDTH / 2, y: BARRIER / 2, z: s.length / 2 },
-					yaw
-				)
-			);
-		}
-	}
-	for (const p of hw.pylons)
-		out.push(span(p.x - PYLON, p.x + PYLON, 0, y0, p.z - PYLON, p.z + PYLON));
-	return out;
-}
-
-/**
- * Every abandoned car (dressing.ts parkedCars): its baked footprint and
- * height, turned to its heading, standing on its street or deck. One box a
- * car, in parkedCars' order, so a car knocked over later (#224) takes its box
- * with it. A fighter flying the street at 16 m clears them all; below about
- * 10 m it grazes them like any kerb.
- */
-export function carBoxes(layout: CityLayout): Box[] {
-	return placementBoxes(parkedCars(layout));
-}
-
-/** The boxes of cars placed beside the layout's (#336's jams), by the same rule. */
-export function placementBoxes(cars: readonly Placement[]): Box[] {
-	return cars.map((c) => {
-		const [w, h, d] = itemSize(c.item);
-		return box(
-			{ x: c.x, y: c.y + h / 2, z: c.z },
-			{ x: w / 2, y: h / 2, z: d / 2 },
-			{ x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }
-		);
-	});
-}
-
-/** Each signal gantry's beam, and its posts from the street up to it. */
-function gantryBoxes(layout: CityLayout): Box[] {
-	const out: Box[] = [];
-	for (const g of layout.gantries) {
-		out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
-		const x = (g.x0 + g.x1) / 2;
-		for (const z of g.posts) out.push(span(x - 0.4, x + 0.4, 0, g.y0, z - 0.4, z + 0.4));
-	}
-	return out;
-}
-
-/**
- * The levels (#297): each terrace and deck solid from the street up, each road
- * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
- * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations.
- * The train itself is no box: see `Tram` (levels.ts).
- */
-function levelBoxes(layout: CityLayout): Box[] {
-	const lv = levelsOf(layout);
-	const out: Box[] = [];
-	for (const t of lv.terraces) out.push(span(t.x0, t.x1, 0, t.y, t.z0, t.z1));
-	for (const o of lv.overpasses) out.push(span(o.x0, o.x1, o.y - OVERPASS.depth, o.y, o.z0, o.z1));
-	for (const r of lv.ramps) out.push(...steps(r));
-	const tram = lv.tram;
-	if (tram) {
-		const { y, z } = tram;
-		const half = TRAM.beam / 2;
-		const under = y - TRAM.depth;
-		out.push(span(tram.x0, tram.x1, under, y, z - half, z + half));
-		for (const x of tram.pylons) {
-			out.push(span(x - TRAM.pylon, x + TRAM.pylon, 0, under, z - TRAM.pylon, z + TRAM.pylon));
-			out.push(span(x - 1, x + 1, under - 1.4, under, z - 3, z + 3));
-		}
-		const edge = half + 0.3;
-		for (const s of tram.stations) {
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
-			const roof = y + TRAM.canopy;
-			out.push(
-				span(
-					s.x0 + 2,
-					s.x1 - 2,
-					roof,
-					roof + 0.6,
-					z - edge - TRAM.platform,
-					z + edge + TRAM.platform
-				)
-			);
-		}
-	}
-	return out;
-}
-
-/**
- * A ramp's or a flight's staircase: one box per riser, from the street up to
- * that step's top, each covering its own run along the climb. Stairs are drawn
- * as exactly these steps; a road ramp is drawn smooth over them.
- */
-export function steps(r: Ramp): Box[] {
-	const n = Math.max(1, Math.ceil((r.y1 - r.y0) / r.riser - 1e-9));
-	const alongX = r.high[0] === 'x';
-	const up = r.high[1] === '1';
-	const a = alongX ? r.x0 : r.z0;
-	const b = alongX ? r.x1 : r.z1;
-	const run = (b - a) / n;
-	const out: Box[] = [];
-	for (let k = 0; k < n; k++) {
-		const top = r.y0 + ((k + 1) * (r.y1 - r.y0)) / n;
-		const s0 = up ? a + k * run : b - (k + 1) * run;
-		const s1 = s0 + run;
-		out.push(alongX ? span(s0, s1, 0, top, r.z0, r.z1) : span(r.x0, r.x1, 0, top, s0, s1));
-	}
-	return out;
-}
-
-const SLAB = 60;
-function holdSlabs(): Box[] {
-	const t = SLAB;
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const end = x1 - WINDOW_DEPTH;
-	return [
-		span(x0 - t, x1 + t, -t, 0, z0 - t, z1 + t),
-		span(x0 - t, x1 + t, ceiling - girderDepth, ceiling + t, z0 - t, z1 + t),
-		span(x0 - t, x0, 0, ceiling, z0 - t, z1 + t),
-		span(end, end + t, 0, ceiling, z0 - t, z1 + t),
-		span(x0, end, 0, ceiling, z0 - t, z0),
-		span(x0, end, 0, ceiling, z1, z1 + t)
-	];
+	return solidBoxes(cityWorld(layout, { extraCars, holdDress }), { cars });
 }
 
 /** A box's half-size along world x and z: turned about +y only (the highway's spans). */
@@ -806,7 +615,14 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	const proxies = cityProxies(layout, extraCars, solid);
+	return colliderOver(cityProxies(layout, extraCars, solid), tuning);
+}
+
+/**
+ * `cityCollider` over boxes already made: a view of the city's box set
+ * (core/world/city solidBoxes, #971 S1), its hold's six slabs last.
+ */
+export function colliderOver(proxies: readonly Box[], tuning: GrazeTuning): CityCollider {
 	const slabs = proxies.length - 6;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
@@ -834,15 +650,8 @@ export function cityCollider(
 		}
 		return graze;
 	};
-	// Inside this box (by the craft's radius and a margin) no slab can touch it.
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const clear = (p: Vec3, r: number) =>
-		p.x > x0 + r &&
-		p.x < x1 - WINDOW_DEPTH - r &&
-		p.z > z0 + r &&
-		p.z < z1 - r &&
-		p.y > r &&
-		p.y < ceiling - girderDepth - r;
+	// Inside the hold (by the craft's radius and a margin) no slab can touch it.
+	const clear = (p: Vec3, r: number) => CITY_BOUNDS.inside(p, r);
 	const graze: Graze = (previous, next, dtMs, shape) => {
 		const a = previous.position;
 		const b = next.position;
@@ -867,14 +676,10 @@ export function cityCollider(
  */
 export function contain(result: GrazeResult, radius: number | Vec3): GrazeResult {
 	const p = result.state.position;
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	// A shape (#721) reaches its own way along each axis; the sphere, the same way along all.
-	const r = typeof radius === 'number' ? { x: radius, y: radius, z: radius } : radius;
-	const x = clamp(p.x, x0 + r.x, x1 - WINDOW_DEPTH - r.x);
-	const y = clamp(p.y, r.y, ceiling - girderDepth - r.y);
-	const z = clamp(p.z, z0 + r.z, z1 - r.z);
-	if (x === p.x && y === p.y && z === p.z) return result;
-	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
+	const back = CITY_BOUNDS.clamp(p, radius);
+	if (back === p) return result;
+	return { state: { ...result.state, position: back }, contact: result.contact };
 }
 
 export function createCityGraze(
@@ -892,28 +697,6 @@ export interface SolidOptions {
 	readonly cars?: boolean;
 	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
-}
-
-/** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */
-const TRUNK_HEIGHT = 3;
-
-/**
- * The street's poles and trees as boxes, for the pilot on foot (#412): a
- * person cannot knock over a lamp post or a tree, so each stops them, as a
- * car does. A pole by its post's footprint, a tree by its trunk. Each box
- * maps to its prop, so `standingPosts` can drop it once the prop is down.
- */
-export function postsByBox(placements: readonly Placement[]): Map<Box, Placement> {
-	const out = new Map<Box, Placement>();
-	for (const p of placements) {
-		const kind = breakKindOf(p.item);
-		if (kind !== 'pole' && kind !== 'tree') continue;
-		const [w, h, d] = itemSize(p.item);
-		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
-		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
-		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
-	}
-	return out;
 }
 
 /** `postsByBox`'s boxes alone. */

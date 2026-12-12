@@ -1,0 +1,48 @@
+import type { Box } from '../collision/proxy';
+import type { Placement } from '../city/dressing';
+import type { Biome } from '../city/pick';
+import type { WorldBounds } from './bounds';
+
+/**
+ * One world per biome (#971 S1). Every system used to keep its own copy of
+ * "the world" (nine, by the audits #962, #964, #965 and #967), so a new
+ * obstacle had to be added to each by hand and one always got missed (#934:
+ * a deck in the walking copy, not the firing one). Now a biome builds one box
+ * set, each box tagged with its layers (core/world/layers), and each old copy
+ * is a `view` of it: the same Box objects, filtered and in the same order.
+ *
+ * Engine-free.
+ */
+export interface WorldBox {
+	readonly box: Box;
+	/** Its LAYER bits. */
+	readonly layers: number;
+	/** A building part's building and part index in the layout. */
+	readonly building?: number;
+	readonly part?: number;
+	/** The prop it stands for: a car's or a post's placement. */
+	readonly placement?: Placement;
+	/** A car of the evacuation's jams (#336), not the layout's own. */
+	readonly jam?: boolean;
+}
+
+export interface World {
+	readonly biome: Biome;
+	/** Every box, in one fixed order: what each view keeps of it, it keeps in this order. */
+	readonly boxes: readonly WorldBox[];
+	/** Where things may be. */
+	readonly bounds: WorldBounds;
+}
+
+/** The entries with any bit of `mask` and none of `without`. */
+export function entries(world: World, mask: number, without = 0): WorldBox[] {
+	return world.boxes.filter((e) => (e.layers & mask) !== 0 && (e.layers & without) === 0);
+}
+
+/** The boxes with any bit of `mask` and none of `without`, in the world's order (a fresh array, the same boxes). */
+export function view(world: World, mask: number, without = 0): Box[] {
+	const out: Box[] = [];
+	for (const e of world.boxes)
+		if ((e.layers & mask) !== 0 && (e.layers & without) === 0) out.push(e.box);
+	return out;
+}
