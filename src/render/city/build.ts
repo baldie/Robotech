@@ -43,6 +43,7 @@ import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
 import { gardenRoof, grassSlab } from '../../core/city/grass';
 import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
+import { bunkerPits } from '../../core/city/bunker';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
 import { hullFaces, hullGaps } from '../../core/city/hull';
@@ -421,7 +422,8 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	const { x0, x1, z0, z1 } = CITY;
 	const road = face(C.road, P.road, { ink: false });
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
-	for (const r of streetPlate(layout.tunnel ?? null))
+	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse.
+	for (const r of streetPlate(layout.tunnel ?? null, bunkerPits(layout)))
 		hold.quad(
 			[r.x0, 0, r.z0],
 			[r.x1, 0, r.z0],

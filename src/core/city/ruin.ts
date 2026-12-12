@@ -127,6 +127,8 @@ export function volumeOf(b: Building): number {
 
 /** A building's toughness: by its size, a shop's tens to a tower's hundreds. */
 export function toughness(b: Building): number {
+	// A depot's bunker (#1074): as tough as the shed it replaced, not its small blockhouse.
+	if (b.bunker) return b.bunker.hp;
 	const [lo, hi] = RUIN.hp;
 	return Math.round(Math.min(hi, Math.max(lo, RUIN.hpScale * volumeOf(b) ** RUIN.hpPower)));
 }

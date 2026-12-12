@@ -112,7 +112,14 @@ import {
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import { tunnelFloor } from '../../core/city/tunnel';
 import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
-import { cityHold, holdVolume, tunnelVolume, type HullVolume } from '../../core/camera/hull';
+import {
+	bunkerVolume,
+	cityHold,
+	holdVolume,
+	tunnelVolume,
+	type HullVolume
+} from '../../core/camera/hull';
+import { bunkersOf, pickDepotKind } from '../../core/city/bunker';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -326,7 +333,8 @@ export function loadCityBiome(
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
-	const repaired = repairOn ? withDepots(city) : city;
+	// Underground bunkers since #1074; `?depot=shed` the sheds of #446.
+	const repaired = repairOn ? withDepots(city, undefined, undefined, pickDepotKind(search)) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
 	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
@@ -529,7 +537,11 @@ export function loadCityBiome(
 		graze: collider.graze,
 		world,
 		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
-		holdVolume: tunnelVolume(holdVolume(cityHold()), tunnel),
+		// And the depots' bunkers' rooms (#1074).
+		holdVolume: bunkerVolume(
+			tunnelVolume(holdVolume(cityHold()), tunnel),
+			bunkersOf(layout).map((e) => e.bunker)
+		),
 		proxies,
 		solid,
 		view,

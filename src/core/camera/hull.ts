@@ -23,6 +23,7 @@ import type { BoomCast, ChaseView } from './chase';
 import { CITY, WINDOW_DEPTH } from '../city/layout';
 import { TUNNEL, tunnelFloor, tunnelPlan, type Tunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
+import { roomAir, type Bunker } from '../city/bunker';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
@@ -109,6 +110,33 @@ export function tunnelVolume(hold: HullVolume, tunnel: Tunnel | null | undefined
 			const floor = tunnelFloor(tunnel, p.x, p.z, p.y);
 			const air = Math.min(across, along, p.y - floor, toRoof);
 			return Math.max(inHold, air);
+		}
+	};
+}
+
+/**
+ * The hold with the depots' bunkers' rooms (#1074, core/city/bunker): inside
+ * either, by the deeper, as `tunnelVolume`. A room's air is its walls' insides
+ * from its floor up to its ceiling, the street; over the stair's well the
+ * ceiling is open into the blockhouse, so there it is how far to the well's
+ * edge, never more than the true distance to the slab round it.
+ */
+export function bunkerVolume(hold: HullVolume, bunkers: readonly Bunker[]): HullVolume {
+	if (!bunkers.length) return hold;
+	const rooms = bunkers.map((b) => ({ b, air: roomAir(b) }));
+	return {
+		depth(p) {
+			let best = hold.depth(p);
+			for (const { b, air } of rooms) {
+				const across = Math.min(p.x - air.x0, air.x1 - p.x, p.z - air.z0, air.z1 - p.z);
+				if (across <= best) continue;
+				const w = b.pit;
+				const inWell = Math.min(p.x - w.x0, w.x1 - p.x, p.z - w.z0, w.z1 - p.z);
+				const toCeiling =
+					inWell > 0 ? Math.hypot(inWell, Math.max(0, b.ground - p.y)) : b.ground - p.y;
+				best = Math.max(best, Math.min(across, p.y - b.deep, toCeiling));
+			}
+			return best;
 		}
 	};
 }

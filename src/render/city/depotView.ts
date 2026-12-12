@@ -29,6 +29,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
+import { BUNKER } from '../../core/city/bunker';
+import { KERB } from '../../core/city/ground';
 import { rackKits } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
@@ -57,10 +59,22 @@ export const DEPOT_LOOK = {
 	mark: 0.32,
 	/** The band over the doors: its foot over the doors' heads, and its depth. */
 	bandGap: 0.5,
-	bandDepth: 0.9
+	bandDepth: 0.9,
+	/** A bunker's blast door (#1074): a steel leaf slid open beside the doorway, a little wider and taller. */
+	leaf: SUPPLY_LOOK.greyDark,
+	leafGrow: 0.2,
+	/** The hazard band over the blast door: yellow, its depth. */
+	hazard: rgb('#d9a520'),
+	hazardDepth: 0.3,
+	/** The mark painted on a bunker's apron: as a share of the apron's shorter side past the blockhouse, and each coat's rise. */
+	apronMark: 0.4,
+	coat: 0.03
 } as const;
 
-/** Each depot's fittings at most: three doors, the band, the rack, the roof mark. */
+/**
+ * Each depot's fittings at most: a shed's three doors, the band, the rack, the
+ * roof mark; a bunker's (#1074) leaf, hazard band, rack and two marks are fewer.
+ */
 export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
@@ -100,8 +114,114 @@ function toolkit(g: G, x: number, y: number, z: number, ax: { x: number; z: numb
 	g.quad(a, b, [b[0], b[1] - up, b[2]], [a[0], a[1] - up, a[2]], L.handle);
 }
 
+/**
+ * The UN Spacy-style roundel (#446): a white ring round a blue field and a
+ * white arrowhead pointing `out`, centred on (cx, cz), lying at y, each coat
+ * `rise` over the last. 18 triangles.
+ */
+function roundel(
+	g: G,
+	cx: number,
+	cz: number,
+	y: number,
+	R: number,
+	rise: number,
+	out: { x: number; z: number }
+) {
+	const L = DEPOT_LOOK;
+	const s = { x: out.z, z: -out.x };
+	const disc = (radius: number, h: number, colour: typeof L.white) => {
+		const n = 8;
+		const at = (i: number): P => {
+			const a = ((i + 0.5) / n) * Math.PI * 2;
+			return [cx + Math.cos(a) * radius, h, cz + Math.sin(a) * radius];
+		};
+		// A fan, wound to face up; only the rim is inked.
+		for (let i = 0; i < n; i++) g.tri([cx, h, cz], at(i + 1), at(i), colour, [true, false, false]);
+	};
+	disc(R, y + rise, L.white);
+	disc(R * 0.8, y + rise * 2, L.field);
+	const h = y + rise * 3;
+	const q = (u: number, v: number): P => [
+		cx + s.x * u * R + out.x * v * R,
+		h,
+		cz + s.z * u * R + out.z * v * R
+	];
+	// The arrowhead: two halves either side of its spine, the notch at its tail.
+	g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
+	g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+}
+
+/**
+ * A bunker's fittings (#1074): the blast door slid open beside its doorway and
+ * the hazard band over it, the rack in the room, the mark on the blockhouse's
+ * roof and a bigger one painted on the apron, so it reads from the air.
+ */
+function bunkerFittings(g: G, d: Depot, top: number, kit: boolean): void {
+	const L = DEPOT_LOOK;
+	const b = d.bunker!;
+	const { out } = d;
+	const s = { x: out.z, z: -out.x };
+	const door = d.doors[0]!;
+	const p = (u: number, y: number): P => [
+		door.x + s.x * u + out.x * L.proud,
+		y,
+		door.z + s.z * u + out.z * L.proud
+	];
+	const { width, height } = BUNKER.door;
+	// The leaf, slid aside: its near edge just past the doorway's.
+	const w = width + L.leafGrow;
+	const u0 = width / 2 + 0.1;
+	const y0 = b.floor - 0.05,
+		y1 = b.floor + height + L.leafGrow;
+	g.quad(p(u0, y0), p(u0 + w, y0), p(u0 + w, y1), p(u0, y1), L.leaf);
+	g.quad(
+		p(-w / 2, y1 + 0.1),
+		p(w / 2, y1 + 0.1),
+		p(w / 2, y1 + 0.1 + L.hazardDepth),
+		p(-w / 2, y1 + 0.1 + L.hazardDepth),
+		L.hazard
+	);
+	// The rack: an olive crate against the room's far wall, a toolkit on it.
+	const r = d.rack;
+	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
+	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
+	const h = b.house;
+	roundel(
+		g,
+		(h.x0 + h.x1) / 2,
+		(h.z0 + h.z1) / 2,
+		top,
+		Math.min(h.x1 - h.x0, h.z1 - h.z0) * L.mark,
+		L.over,
+		out
+	);
+	// The apron past the blockhouse, over the room: its middle, its shorter side.
+	const f = b.foot;
+	const onZ = out.x === 0;
+	const back = onZ ? (out.z > 0 ? f.z0 : f.z1) : out.x > 0 ? f.x0 : f.x1;
+	const houseBack = onZ ? (out.z > 0 ? h.z0 : h.z1) : out.x > 0 ? h.x0 : h.x1;
+	const deep = Math.abs(houseBack - back);
+	const wide = onZ ? f.x1 - f.x0 : f.z1 - f.z0;
+	const cu = (houseBack + back) / 2;
+	const across = onZ ? (h.x0 + h.x1) / 2 : (h.z0 + h.z1) / 2;
+	roundel(
+		g,
+		onZ ? across : cu,
+		onZ ? cu : across,
+		b.ground + KERB,
+		Math.min(deep, wide) * L.apronMark * 0.5,
+		L.coat,
+		out
+	);
+}
+
 /** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */
 export function fittings(g: G, d: Depot, top: number, kit = true): void {
+	if (d.bunker) {
+		bunkerFittings(g, d, top, kit);
+		return;
+	}
 	const L = DEPOT_LOOK;
 	const { out, foot } = d;
 	// Along the front, left to right seen from the street.
@@ -147,29 +267,15 @@ export function fittings(g: G, d: Depot, top: number, kit = true): void {
 	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
 	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
 	// The roof mark: a white ring, a blue field, a white arrowhead pointing out of the front.
-	const cx = (foot.x0 + foot.x1) / 2,
-		cz = (foot.z0 + foot.z1) / 2;
-	const R = Math.min(foot.x1 - foot.x0, foot.z1 - foot.z0) * L.mark;
-	const disc = (radius: number, y: number, colour: typeof L.white) => {
-		const n = 8;
-		const at = (i: number): P => {
-			const a = ((i + 0.5) / n) * Math.PI * 2;
-			return [cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius];
-		};
-		// A fan, wound to face up; only the rim is inked.
-		for (let i = 0; i < n; i++) g.tri([cx, y, cz], at(i + 1), at(i), colour, [true, false, false]);
-	};
-	disc(R, top + L.over, L.white);
-	disc(R * 0.8, top + L.over * 2, L.field);
-	const y = top + L.over * 3;
-	const q = (u: number, v: number): P => [
-		cx + s.x * u * R + out.x * v * R,
-		y,
-		cz + s.z * u * R + out.z * v * R
-	];
-	// The arrowhead: two halves either side of its spine, the notch at its tail.
-	g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
-	g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+	roundel(
+		g,
+		(foot.x0 + foot.x1) / 2,
+		(foot.z0 + foot.z1) / 2,
+		top,
+		Math.min(foot.x1 - foot.x0, foot.z1 - foot.z0) * L.mark,
+		L.over,
+		out
+	);
 }
 
 function apply(mesh: Mesh, g: Geometry): void {
