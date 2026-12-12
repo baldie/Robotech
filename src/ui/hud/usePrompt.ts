@@ -44,7 +44,6 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	inRepair: 'Get in · Hold: Repair',
 	cover: 'Take cover',
 	rise: 'Leave cover',
-	flip: 'Flip car',
 	reach: 'Reach in'
 };
 
