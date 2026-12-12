@@ -1,6 +1,6 @@
 /**
- * Learned enemies in the game (#627, Options > Experimental > Learned
- * enemies, off by default): a Regult on its legs in Macross City is driven by
+ * Learned enemies in the game (#627; standard from #733 until #898, now only
+ * with `?regultai=off`, core/mind/enabled): a Regult on its legs in Macross City is driven by
  * its learned mind (core/mind/net, trained headless by tools/mind/train.ts)
  * through its hand-built body (core/mind/regult), instead of the rules AI
  * (core/ai, guide/roam). Anything else, a Glaug, the boss, a pod still

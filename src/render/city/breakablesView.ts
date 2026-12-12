@@ -54,6 +54,11 @@ export interface BreakablesKit {
 	 */
 	shoot(from: Vec3, to: Vec3, delayMs?: number, weight?: number): void;
 	/**
+	 * Where rounds struck cars since the last call (#890), once each: a spark
+	 * at each, so every hit on a car reads as one.
+	 */
+	takeSparks(): Vec3[];
+	/**
 	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
 	 * prop it runs into and returns their masses (kg), in the order it met them,
 	 * for core/city/breakThrough to slow it by.
@@ -132,6 +137,7 @@ export function createBreakablesKit(
 	const damage = blast ? new CarDamage<Placement>() : null;
 	const charred = new Set<Placement>();
 	let blasts: Vec3[] = [];
+	let sparks: Vec3[] = [];
 	let now = 0;
 	/** The steps' clock when last drawn: a frame draws the time stepped since. */
 	let drawn = 0;
@@ -223,8 +229,20 @@ export function createBreakablesKit(
 			if (!damage) return;
 			const car = core.carOnLine(from, to, CAR_BLAST.pad);
 			// It lands on the car a share of the way along its flight.
-			if (car && !damage.isWreck(car.placement))
-				damage.shoot(car.placement, now + delayMs * car.t, weight);
+			if (car && !damage.isWreck(car.placement)) {
+				const t = car.t;
+				const point = {
+					x: from.x + (to.x - from.x) * t,
+					y: from.y + (to.y - from.y) * t,
+					z: from.z + (to.z - from.z) * t
+				};
+				damage.shoot(car.placement, now + delayMs * t, weight, point);
+			}
+		},
+		takeSparks() {
+			const out = sparks;
+			sparks = [];
+			return out;
 		},
 		through(from, to, body) {
 			// Walked or flown back onto a dented car whose alarm is going (#430).
@@ -250,9 +268,16 @@ export function createBreakablesKit(
 		step(dtMs) {
 			now += dtMs;
 			// The rounds and missiles that have landed on cars (#479): a hit's clang, or a blast.
-			for (const { key: p, kind } of damage?.frame(now) ?? []) {
-				if (kind === 'blast') blowUp(p);
-				else rung.push(p);
+			// Each round's spark where it struck, and the dent once it has taken enough (#890):
+			// it crumples away from the hit, its alarm and hazards starting below as it does.
+			for (const { key: p, kind, point } of damage?.frame(now) ?? []) {
+				if (kind === 'blast') {
+					blowUp(p);
+					continue;
+				}
+				rung.push(p);
+				if (point) sparks.push(point);
+				if (kind === 'dent') core.knock(p, point ?? { x: p.x, y: p.y + 1, z: p.z }, now);
 			}
 			// What began to break this step: a car's alarm starts as it crumples (#430).
 			for (const b of core.started(now)) {
@@ -326,6 +351,7 @@ export function createBreakablesKit(
 			damage?.reset();
 			charred.clear();
 			blasts = [];
+			sparks = [];
 			rung = [];
 			begun = [];
 			drawn = now;

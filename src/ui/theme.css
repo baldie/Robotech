@@ -311,6 +311,23 @@ nav button:focus-visible::before,
 #repair-radial.plain .cap {
 	fill-opacity: 0.5;
 }
+/* The Use prompt (#920): no ring round the cap until a hold fills it, and the
+   action's words in the HUD's own type, paper white, ink-edged like the
+   letter so they read over sky or street. */
+#repair-radial.bare :is(.edge, .track, .fill) {
+	display: none;
+}
+#repair-radial .say {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the
@@ -1047,6 +1064,11 @@ body.impact #scene {
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
+/* A full supply's word (#868): the pickup word, smaller, so it reads as a
+   notice, not a gain. Its dimness is in its keyframes (FULL_WORD_LOOK). */
+#pickup-word.full {
+	font-size: clamp(1.1rem, 3.4vmin, 1.9rem);
+}
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
@@ -1167,6 +1189,10 @@ body[data-telemetry='boot'] #lock {
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 	}
+}
+/* The spare's takeoff line (#769) goes out on twos once it rolls, on every device. */
+:root:root #controls[data-takeoff='out'] {
+	animation: hud-hint-out 360ms steps(3, end) both;
 }
 @keyframes hud-hint-out {
 	from {

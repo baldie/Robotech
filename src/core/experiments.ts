@@ -157,6 +157,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
+	}),
+	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
+	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
+	choice({
+		param: 'hulltex',
+		label: 'SDF-1 hull',
+		about:
+			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
+		issue: 907,
+		options: [
+			{ value: 'plates', label: 'Armour plates' },
+			{ value: 'lines', label: 'Panel lines' },
+			{ value: 'tiles', label: 'Old tiles' }
+		]
 	})
 ];
 
