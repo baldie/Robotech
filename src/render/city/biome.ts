@@ -315,7 +315,7 @@ export function loadCityBiome(
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
 	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
-	// The road tunnel (#671): Options > Experimental > Tunnel, off by default.
+	// The road tunnel (#671): standard since #1027; `?tunnel=off` the kill switch.
 	const laid = macrossCity(seed, { hull: pickHullEdge(search), tunnel: pickTunnel(search) });
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.

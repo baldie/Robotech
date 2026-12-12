@@ -650,7 +650,7 @@ agents must treat it as settled rather than reinventing it.
   (`Reference/city-exteriors/robotech_com_macross_city_streets.jpg`,
   `city_street.jpg`); the hold's floor is a deck, so every change of level is
   built structure and nothing goes below the street, with one exception: the
-  road tunnel (#671, David's word, behind Options > Experimental > Tunnel),
+  road tunnel (#671, David's word, kept by David 2026-12-12, #1027),
   invented, runs under the boulevard from near the -x end to near the
   esplanade, 40 m wall to wall and 16 m clear, open to the street only at its
   two mouths and sealed everywhere else.

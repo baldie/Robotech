@@ -171,12 +171,13 @@ export function pickHullEdge(search: string): boolean {
 }
 
 /**
- * The road tunnel under the city (#671, core/city/tunnel): Options >
- * Experimental > Tunnel, off by default; `?tunnel=on` its word.
+ * The road tunnel under the city (#671, core/city/tunnel). Standard: David
+ * kept it (2026-12-12, #1027). `?tunnel=off` is the debug kill switch: the
+ * city with no tunnel.
  */
 export function pickTunnel(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tunnel')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

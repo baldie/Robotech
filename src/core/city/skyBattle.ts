@@ -16,8 +16,8 @@
  * either stays behind the roofs mid-city or leaves the top of the view at the
  * window (the first cut of #1013 did that to the `city-window` shot).
  *
- * Taste call (taste:silhouettes): the lift and the clamp are guesses, not yet
- * seen by David. `?skybattle=low` is the placement before #1013.
+ * Taste call (taste:silhouettes): kept by David (2026-12-12, #1027).
+ * `?skybattle=low` is the debug word for the placement before #1013.
  */
 import { CITY, WINDOW_DEPTH, type CityLayout } from './layout';
 
