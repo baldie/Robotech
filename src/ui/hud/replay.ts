@@ -17,7 +17,13 @@ export function createPadReplay(buttons: readonly number[] = PAD.replay) {
 	};
 }
 
-export function replayPrompt(device: InputDevice): string {
+/** The replay prompt; `cityFailed`: the arrival's city could not load, and it says so first (#904). */
+export function replayPrompt(device: InputDevice, cityFailed = false): string {
+	const how = howToReplay(device);
+	return cityFailed ? `The city couldn't load. ${how}` : how;
+}
+
+function howToReplay(device: InputDevice): string {
 	if (device === 'touch') return 'Tap Restart pass to fly again';
 	return device === 'gamepad'
 		? `Press ${padOf('replay')} or Restart pass to fly again`
