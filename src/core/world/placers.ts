@@ -772,6 +772,7 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',
 	'cassette/signs.ts#storeSigns': 'cassette/signs.checks.ts',
@@ -792,7 +793,7 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/wreck.ts#officeFloor': 'city/wreck.test.ts',
 	'hand/hand.ts#dropSpot': 'hand/hand.test.ts',
 	'onfoot/tram.ts#tramSpot': 'onfoot/tram.test.ts',
-	'waves/raid.ts#pickLanding': 'waves/raid.test.ts',
+	'waves/raid.ts#pickLanding': 'waves/landing.checks.ts',
 	'waves/raid.ts#raidEntrySpot': 'waves/raid.test.ts'
 };
 
