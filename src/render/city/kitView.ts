@@ -365,6 +365,12 @@ export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
 /** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
 export type Hazard = (p: Placement) => number;
 
+/**
+ * Placements not drawn now (#1044): a car blown to rubble, and the rubble of
+ * a car still standing. A hidden one is not uploaded at all: no triangles.
+ */
+export type Hider = (p: Placement) => boolean;
+
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
 	readonly reach: number;
@@ -433,6 +439,7 @@ export class InstanceSet {
 	private charrer: Charrer | null = null;
 	private tinter: Tinter | null = null;
 	private hazard: Hazard | null = null;
+	private hider: Hider | null = null;
 
 	constructor(
 		scene: Scene,
@@ -572,6 +579,11 @@ export class InstanceSet {
 		this.hazard = hazard;
 	}
 
+	/** Blown cars and their rubble (#1044): a placement the hider names is not drawn. None set, all are. */
+	setHider(hider: Hider | null): void {
+		this.hider = hider;
+	}
+
 	/**
 	 * Uploads the fixed instances within reach of `eye`; with `only`, just the
 	 * items named (a broken prop moving, #224).
@@ -580,6 +592,7 @@ export class InstanceSet {
 		const poser = this.poser;
 		const charrer = this.charrer;
 		const hazard = this.hazard;
+		const hider = this.hider;
 		for (const g of this.groups) {
 			if (only && !only.has(g.item)) continue;
 			let n = 0;
@@ -591,7 +604,7 @@ export class InstanceSet {
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
 				const d2 = dx * dx + dy * dy + dz * dz;
-				if (d2 > r2 || d2 < n2) continue;
+				if (d2 > r2 || d2 < n2 || hider?.(p)) continue;
 				if (g.tints) {
 					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
 					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
@@ -619,6 +632,7 @@ export class InstanceSet {
 	/** Uploads the shadow casters within reach of `eye`. */
 	private updateCasters(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
 		const poser = this.poser;
+		const hider = this.hider;
 		for (const c of this.casters) {
 			if (only && !c.fixed.some((p) => only.has(p.item))) continue;
 			let n = 0;
@@ -627,7 +641,7 @@ export class InstanceSet {
 				const dx = p.x - eye.x,
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
-				if (dx * dx + dy * dy + dz * dz > r2) continue;
+				if (dx * dx + dy * dy + dz * dz > r2 || hider?.(p)) continue;
 				if (!poser || !poser(p, c.buffer, n)) placementMatrix(c.buffer, n, p);
 				n++;
 			}

@@ -1,5 +1,8 @@
 // Car colours (#358): a body tint per parked car, on top of the packs' own paint.
 //
+// River City's cars (#1044) are found by their baked tint slot instead
+// (`riverTags`): their body paint is the `body` slot, their lamps are lit.
+//
 // Engine-free. Three halves:
 //  - which vertices are body paint (`bodyWeights`): found from the baked kits as
 //    they stand, by the palette swatch a vertex samples (the packs paint with
@@ -10,7 +13,7 @@
 //    same every visit to the same city, and needs no draw from the dressing's
 //    random streams (placements do not shift).
 //  - the tint itself: a 2009 street, pastel-lifted like the kits (#242).
-import type { ItemRef, KitId } from './kits';
+import { isCar, type ItemRef, type KitId } from './kits';
 import { slotWeights, TINTED_SLOTS } from './slots';
 
 /** One item's body paint, as the baked kit holds it. */
@@ -45,7 +48,33 @@ const BODY: Readonly<Record<string, BodyPaint>> = {
 /** How near a vertex colour must be, per channel, to count as the body's. */
 const COLOUR_SLACK = 0.02;
 
-export const isCarItem = (item: ItemRef): boolean => item in BODY;
+/**
+ * River City's cars (#1044): their body paint is baked as a tint slot
+ * (core/city/slots `body`, tools/assets/eh98.ts), their lamps lit (vertex
+ * alpha 0), so neither is looked up by colour. Every item of the kit but its
+ * rubble: shut, with a door open, and the far hull (its body slotted too).
+ */
+const isRiverCar = (item: ItemRef): boolean => item.startsWith('rivercars/') && isCar(item);
+
+/** The taxi keeps its yellow (#1044, the spec): its body takes no tint. */
+const KEEPS_ITS_PAINT = (item: ItemRef): boolean => item.startsWith('rivercars/taxi');
+
+export const isCarItem = (item: ItemRef): boolean => item in BODY || isRiverCar(item);
+
+/**
+ * A River City car's tags (#1044): 1 its body's slot (none on the taxi),
+ * -1 a lamp (lit: alpha under a half), 0 the rest. `count` its vertices.
+ */
+function riverTags(
+	item: ItemRef,
+	colours: ArrayLike<number> | null | undefined,
+	uv2: ArrayLike<number> | null | undefined,
+	count: number
+): Float32Array {
+	const out = KEEPS_ITS_PAINT(item) ? new Float32Array(count) : slotWeights(uv2, count, ['body']);
+	if (colours) for (let i = 0; i < count; i++) if ((colours[i * 4 + 3] ?? 1) < 0.5) out[i] = -1;
+	return out;
+}
 
 /**
  * Car hazard lights (#807): each near car's own lamps, head, tail and
@@ -180,6 +209,7 @@ export function paintTags(
 	uv2: ArrayLike<number> | null | undefined,
 	count: number
 ): Float32Array | null {
+	if (isRiverCar(item)) return riverTags(item, colours, uv2, count);
 	if (isCarItem(item)) return carVertexTags(item, uvs, colours);
 	const tinted = TINTED_SLOTS[item.split('/')[0] as KitId];
 	if (!uv2 || !tinted?.length) return null;

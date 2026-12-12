@@ -8,6 +8,7 @@ export const KIT_IDS = [
 	'car3',
 	'car4',
 	'suv',
+	'rivercars',
 	'lights',
 	'street',
 	'vending',
@@ -92,12 +93,58 @@ export function kitUrl(id: KitId): string {
 /** An item in a kit, as `kit/item`: the name a placement asks for. */
 export type ItemRef = `${KitId}/${string}`;
 
-/** The cars, one per kit, that stand in for the city's wedges, sedans and vans. */
-export const CARS = {
+/** The car shapes the layout and the dressing ask for. */
+export type CarShape = 'car' | 'sedan' | 'van';
+export type CarSet = Readonly<Record<CarShape, readonly ItemRef[]>>;
+
+/**
+ * River City's six cars (#1044, David's answer 7 on the city upgrade: every
+ * car is one of these, no kei cars): a hatch, an EV or a classic for a car,
+ * a sedan most often or a taxi for a sedan, the van for a van.
+ */
+export const RIVER_CARS = {
+	car: ['rivercars/hatch', 'rivercars/ev', 'rivercars/classic'],
+	sedan: ['rivercars/sedan', 'rivercars/sedan', 'rivercars/taxi'],
+	van: ['rivercars/van']
+} as const satisfies CarSet;
+
+/** The five old kits' cars (`?cars=old`, #1044): kept until David decides. */
+export const OLD_CARS = {
 	car: ['car3/puma', 'car2/boxy'],
 	sedan: ['car4/coupe', 'car3/puma'],
 	van: ['suv/suv', 'car1/truck']
-} as const satisfies Record<string, readonly ItemRef[]>;
+} as const satisfies CarSet;
+
+/** The cars that stand in for the city's wedges, sedans and vans: River City's, or the old with `old`. */
+export const carSet = (old = false): CarSet => (old ? OLD_CARS : RIVER_CARS);
+
+/** The kits whose items are cars. */
+export const CAR_KITS: readonly KitId[] = ['car1', 'car2', 'car3', 'car4', 'suv', 'rivercars'];
+
+/**
+ * What a blown River City car leaves (#1044, answer 7: scorch and rubble,
+ * nothing else): a low heap built in code (core/city/carRubble), one of
+ * three by the car.
+ */
+export const CAR_RUBBLE = [
+	'rivercars/rubble-a',
+	'rivercars/rubble-b',
+	'rivercars/rubble-c'
+] as const;
+
+/** Whether an item is a car (any kit's, a door left open or a far hull too): not its rubble. */
+export function isCar(item: string): boolean {
+	const kit = item.slice(0, item.indexOf('/'));
+	return (CAR_KITS as readonly string[]).includes(kit) && !item.includes('/rubble-');
+}
+
+/** A River City car with its driver's door left open (#1044, #336's cut). */
+export const openDoor = (item: ItemRef): ItemRef =>
+	item.startsWith('rivercars/') && !item.includes('.') ? (`${item}.open` as ItemRef) : item;
+
+/** The car shut for one with its door open: what it stands, is spaced and collides as. */
+export const shut = (item: ItemRef): ItemRef =>
+	item.endsWith('.open') ? (item.slice(0, -'.open'.length) as ItemRef) : item;
 
 /**
  * Each item's width (x), height (y) and depth (z) in metres, as baked: for
@@ -164,6 +211,24 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'street/cafe.far': [2.12, 1.132, 2.013],
 	'suv/suv': [2.065, 1.888, 4.7],
 	'suv/suv.far': [2.065, 1.888, 4.7],
+	'rivercars/hatch': [2.081, 1.5, 4.044],
+	'rivercars/hatch.open': [2.709, 1.5, 4.044],
+	'rivercars/hatch.far': [2.081, 1.5, 4.044],
+	'rivercars/ev': [2.038, 1.52, 3.894],
+	'rivercars/ev.open': [2.734, 1.52, 3.894],
+	'rivercars/ev.far': [2.038, 1.52, 3.894],
+	'rivercars/classic': [1.99, 1.47, 4.494],
+	'rivercars/classic.open': [2.869, 1.47, 4.494],
+	'rivercars/classic.far': [1.99, 1.47, 4.494],
+	'rivercars/sedan': [2.082, 1.47, 4.794],
+	'rivercars/sedan.open': [2.82, 1.47, 4.794],
+	'rivercars/sedan.far': [2.082, 1.47, 4.794],
+	'rivercars/taxi': [2.082, 1.69, 4.794],
+	'rivercars/taxi.open': [2.82, 1.69, 4.794],
+	'rivercars/taxi.far': [2.082, 1.69, 4.794],
+	'rivercars/van': [2.388, 2.044, 5.044],
+	'rivercars/van.open': [3.017, 2.044, 5.044],
+	'rivercars/van.far': [2.388, 2.044, 5.044],
 	'trees/pine': [2.912, 8.045, 3.022],
 	'trees/pine.mid': [2.912, 7.882, 3.022],
 	'trees/pine.far': [2.498, 8.045, 2.602],
@@ -349,6 +414,24 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'street/cafe.far': 532,
 	'suv/suv': 2980,
 	'suv/suv.far': 36,
+	'rivercars/hatch': 1996,
+	'rivercars/hatch.open': 2322,
+	'rivercars/hatch.far': 36,
+	'rivercars/ev': 2440,
+	'rivercars/ev.open': 2764,
+	'rivercars/ev.far': 36,
+	'rivercars/classic': 2928,
+	'rivercars/classic.open': 3212,
+	'rivercars/classic.far': 36,
+	'rivercars/sedan': 2904,
+	'rivercars/sedan.open': 3246,
+	'rivercars/sedan.far': 36,
+	'rivercars/taxi': 2888,
+	'rivercars/taxi.open': 3230,
+	'rivercars/taxi.far': 36,
+	'rivercars/van': 2982,
+	'rivercars/van.open': 3328,
+	'rivercars/van.far': 36,
 	'trees/pine': 1212,
 	'trees/pine.mid': 197,
 	'trees/pine.far': 24,
@@ -480,7 +563,11 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
  * holds these to the geometry.
  */
 export const PROCEDURAL_ITEMS = {
-	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 }
+	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 },
+	// A blown car's rubble (#1044, core/city/carRubble): carRubble.test holds these to the geometry.
+	'rivercars/rubble-a': { size: [2.026, 0.577, 3.601], triangles: 32 },
+	'rivercars/rubble-b': { size: [2.302, 0.49, 3.957], triangles: 38 },
+	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;
@@ -488,8 +575,13 @@ export const PROCEDURAL_ITEMS = {
 /** The street lamp's item name. */
 export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
 
-/** An item's size, or a throw for a name no kit has. */
+/**
+ * An item's size, or a throw for a name no kit has. A car with its door open
+ * (#1044) is the car shut: the door is no wall, and the car stands, is
+ * spaced and collides as it would shut (ITEM_SIZES keeps its true bounds).
+ */
 export function itemSize(item: ItemRef): readonly [number, number, number] {
+	if (item.endsWith('.open')) item = shut(item);
 	const size =
 		ITEM_SIZES[item] ??
 		(PROCEDURAL_ITEMS as Partial<Record<ItemRef, { size: readonly [number, number, number] }>>)[

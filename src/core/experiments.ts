@@ -159,6 +159,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster rises from a floor hatch across the city and shells the Zentraedi it marks, as a cutscene',
 		issue: 927
 	}),
+	// `?cars=old` (core/city/pick pickCars): River City's six cars are the standard
+	// (#1044, David's answer 7); this brings back the five old kits, to compare.
+	choice({
+		param: 'cars',
+		label: 'Cars',
+		about:
+			'River City: six cars, some with a door left open; a blown one leaves scorch and rubble. Old: the five kits before, burning out to a wreck',
+		issue: 1044,
+		options: [
+			{ value: 'river', label: 'River City' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?footfeel=off` (core/onfoot/pilot pickFootFeel, footTuning): Quake III's on-foot
 	// movement is the standard (David asked for it by name, #1008); this brings back
 	// the ease, the real gravity and the float before it, to compare, until decided.

@@ -38,6 +38,18 @@ export interface World {
 	 * keeps every body too tall for it out (#1037, core/world/contact).
 	 */
 	readonly tunnel?: Tunnel | null;
+	/**
+	 * Props whose box has left the world this run (#1044): a River City car
+	 * blown to rubble, which is nothing solid. Every ray, every contact and
+	 * the foot world skip a box whose placement is here (`isGone`). The run
+	 * adds to it; a new run clears it.
+	 */
+	readonly gone?: Set<Placement>;
+}
+
+/** Whether a box has left the world (#1044): its prop is gone, blown to rubble. */
+export function isGone(world: World, e: WorldBox): boolean {
+	return !!e.placement && !!world.gone?.size && world.gone.has(e.placement);
 }
 
 /** The entries with any bit of `mask` and none of `without`. */

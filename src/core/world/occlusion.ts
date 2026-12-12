@@ -2,7 +2,7 @@ import { pushOut, rayBox, slopePlane, type Box } from '../collision/proxy';
 import { rotateVector, type Vec3 } from '../math';
 import { OPEN_BOUNDS } from './bounds';
 import { LAYER } from './layers';
-import type { World, WorldBox } from './world';
+import { isGone, type World, type WorldBox } from './world';
 
 /**
  * One ray, one exposure (#971 S2, the audits #964 and #965 step 2). Every
@@ -294,7 +294,8 @@ export function ray(
 		if (seen[k] === stamp) return;
 		seen[k] = stamp;
 		const e = boxes[k]!;
-		if (!stops(mask, e.layers) || options.skip?.(e) || holds(e.box, from)) return;
+		if (!stops(mask, e.layers) || options.skip?.(e) || isGone(o.world, e) || holds(e.box, from))
+			return;
 		const d = rayBox(e.box, from, dir, best);
 		if (d !== null && d < best) {
 			best = d;
@@ -439,7 +440,7 @@ function standOff(o: Occluders, at: Vec3, use: Use): Vec3 {
 	const near = new Set([...o.wide, ...(o.grid.get(key(cellOf(at.x), cellOf(at.z))) ?? [])]);
 	for (const k of near) {
 		const e = o.world.boxes[k]!;
-		if (!stops(mask, e.layers)) continue;
+		if (!stops(mask, e.layers) || isGone(o.world, e)) continue;
 		const out = pushOut([e.box], p, STANDOFF);
 		if (out && out.depth <= STANDOFF * 2) p = out.position;
 	}
@@ -473,7 +474,7 @@ export function boxesNear(o: Occluders, x: number, z: number, r: number, mask: n
 				if (seen[k] === stamp) continue;
 				seen[k] = stamp;
 				const e = boxes[k]!;
-				if ((e.layers & mask) !== 0) out.push(e);
+				if ((e.layers & mask) !== 0 && !isGone(o.world, e)) out.push(e);
 			}
 	return out;
 }

@@ -256,7 +256,7 @@ import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
 import type { WreckScorchKit } from './render/city/wreckScorchKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
-import { dropWreckScorch } from './core/combat/wreckScorch';
+import { CAR_SCORCH_SIZE, dropWreckScorch } from './core/combat/wreckScorch';
 import type { CrackKit } from './render/city/crackKit';
 import { dropCracks, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
@@ -1854,10 +1854,13 @@ function scorchFrame(inCity: boolean, dtMs: number) {
 let wreckScorch: WreckScorchKit | null = null;
 let wreckScorchAsked = false;
 const wrecksDown: Vec3[] = [];
+/** River City's cars blown to rubble since the last frame (#1044): each leaves a car-sized scorch. */
+const carsDown: Vec3[] = [];
 function wreckScorchFrame(inCity: boolean) {
 	const kit = arrivalCity?.city ?? city;
 	if (!scorchOn || !kit) {
 		wrecksDown.length = 0;
+		carsDown.length = 0;
 		return;
 	}
 	if (!wreckScorchAsked && inCity) {
@@ -1886,6 +1889,10 @@ function wreckScorchFrame(inCity: boolean) {
 		);
 	}
 	wrecksDown.length = 0;
+	// A blown car's scorch (#1044, answer 7: scorch and rubble), smaller than a foe's.
+	if (wreckScorch && carsDown.length && rules !== spaceRules)
+		wreckScorch.lay(carsDown, scorchClock, CAR_SCORCH_SIZE);
+	carsDown.length = 0;
 	if (!wreckScorch) return;
 	wreckScorch.frame(scorchClock);
 	// A headless check's hand on the marks (tools): dev and test builds only.
@@ -2221,6 +2228,7 @@ function stepCity(ms: number) {
 			const streetHit = cityHit();
 			for (const at of blasts) streetHit?.('missile', at, CAR_BLAST.knockStrength);
 			carBlasts.push(...blasts);
+			if (street.rubble) carsDown.push(...blasts);
 		}
 	}
 	const ruins = ruinsNow();
@@ -2958,6 +2966,7 @@ function reset(again = false) {
 	holes?.clear();
 	wreckScorch?.clear();
 	wrecksDown.length = 0;
+	carsDown.length = 0;
 	cracks?.clear();
 	hopAloft = false;
 	footStage?.frame(null, 0);

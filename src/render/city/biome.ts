@@ -11,6 +11,7 @@ import {
 	footBoxes,
 	groundBoxes,
 	landBoxes,
+	carsOf,
 	postsOf,
 	solidBoxes,
 	standBoxes,
@@ -24,7 +25,12 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
+import {
+	withDeadEnds,
+	withHollowSlantRoofs,
+	withOldCars,
+	type CityLayout
+} from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -45,6 +51,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickCars,
 	pickDeadEnds,
 	pickGlassFix,
 	pickSlantRoof,
@@ -119,6 +126,7 @@ import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
+import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../core/cassette/sites';
@@ -325,7 +333,9 @@ export function loadCityBiome(
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
 	const repaired = repairOn ? withDepots(city) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	// River City's cars (#1044): standard; `?cars=old` the five kits before them.
+	const layout = pickCars(search) === 'old' ? withOldCars(ended) : ended;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -415,6 +425,9 @@ export function loadCityBiome(
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
 				blast: carFires,
+				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
+				// The old cars (`?cars=old`) burn out to a charred wreck that stays (#479).
+				gone: layout.oldCars ? null : world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -435,7 +448,9 @@ export function loadCityBiome(
 	const collider = colliderOver(solid, graze, world.bounds);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
-	const posts = postsOf(world);
+	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
+	const posts = new Map([...postsOf(world), ...carsOf(world)]);
+	const gone = world.gone!;
 	const footProxies = footBoxes(world);
 	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
 	const standSolids: readonly Box[] = standBoxes(world);
@@ -447,7 +462,7 @@ export function loadCityBiome(
 			? standingPosts(
 					world,
 					posts,
-					(p) => breakables.isDown(p),
+					(p) => (breakKindOf(p.item) === 'car' ? gone.has(p) : breakables.isDown(p)),
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
 			: world;
