@@ -10,11 +10,11 @@
 // A difference above that floor is a change to look at; diffs land in --out.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chromium, type Browser } from 'playwright';
+import { type Browser } from 'playwright';
 import sharp from 'sharp';
 import { serveDir } from '../visual/serve.ts';
 import { waitForFrames } from '../release/frames.ts';
-import { GPU_ARGS, POSES, type Pose } from './city.ts';
+import { launchBench, POSES, type Pose } from './city.ts';
 
 interface Raw {
 	data: Buffer;
@@ -118,7 +118,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	mkdirSync(out, { recursive: true });
 	const a = await serveDir(before);
 	const b = await serveDir(arg('after') ?? 'dist');
-	const browser = await chromium.launch({ args: GPU_ARGS });
+	const browser = await launchBench();
 	let changed = false;
 	try {
 		for (const pose of poses) {
