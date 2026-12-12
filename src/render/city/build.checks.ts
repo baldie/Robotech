@@ -28,7 +28,7 @@ export function budgetChecks(seeds: readonly number[]) {
 		// stay the budget, the grid city's; the grid itself was retired in #717.
 		// With #672's hull (the standard: rounded corners, bulges, the bent street), lighter
 		// again, the hull's faces and the bent street's paint outweighed by the lots it clears:
-		// 11 the heaviest (420,544 full, 220,328 low power). With Straight hold walls, each
+		// 11 the heaviest (420,544 full, 220,328 low power). With `?hulledge=off`, each
 		// figure above to the triangle. Re-measure if a round adds geometry.
 		for (const seed of seeds)
 			for (const l of [macrossCity(seed), macrossCity(seed, { hull: false })]) {

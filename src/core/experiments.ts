@@ -97,18 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?hulledge=off` (core/city/pick pickHullEdge, core/city/hull): the hull's rounded
-	// corners and bulges, the perimeter street bent round them, are the standard since
-	// #672; this brings back the straight walls, the same seed the same blocks. The kill
-	// switch until #672 is settled.
-	toggle({
-		param: 'hulledge',
-		on: 'off',
-		label: 'Straight hold walls',
-		about:
-			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
-		issue: 672
-	}),
 	// `?tunnel=on` (core/city/pick pickTunnel, core/city/tunnel): a road tunnel under the
 	// boulevard, a mouth near each end of town. Off until David has walked it.
 	toggle({
