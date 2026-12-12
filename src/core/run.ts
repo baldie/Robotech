@@ -208,6 +208,8 @@ import {
 	type ContactTable
 } from './world/contact';
 import { supplyAsBody } from './world/pickups';
+import { LAYER } from './world/layers';
+import type { MoverFrame } from './world/movers';
 import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
@@ -486,10 +488,16 @@ export interface RunRules {
 		readonly world: FootSurroundings;
 		readonly code: typeof OnFootCode;
 		/**
-		 * The tram to ride (#932, onfoot/tram): boarded at a station, ridden,
-		 * got off at another. Absent or null (`?tramride=off`, no tram): none.
+		 * The tram (#932, #1016): its trains' cars are moving solids, walked
+		 * into and out of (core/city/trams). Absent or null (`?tramride=off`,
+		 * no tram): the trains run, nothing meets them.
 		 */
 		readonly tram?: Tram | null;
+		/**
+		 * `classic` (`?tramride=classic`): the #932 ride instead, boarded and
+		 * left on the Use key (onfoot/tram). Absent: walked, as standard.
+		 */
+		readonly tramRide?: 'walk' | 'classic';
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -688,6 +696,11 @@ export interface Run {
 	readonly footBefore: Pilot | null;
 	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
 	readonly tramRide?: TramRide | null;
+	/**
+	 * How long each train's doors have been held open (#1016, core/city/trams
+	 * holdTrams), ms, one per track: the trains run that much later. Absent: none.
+	 */
+	readonly tramHolds?: readonly [number, number];
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
 	 * city intruder's ears; absent unless its rules hear.
@@ -1311,6 +1324,47 @@ function ownsFoes(kind: BodyKind, rules: RunRules): (foe: Lead | null) => Lead |
  * intruder's bounce (#903) is carried as before: a drift on each, the
  * intruder knocked off its course and easing back onto it.
  */
+/** The trams' places and solids a step ago and now (#1016), when they are solid; else null. */
+function trainFrames(
+	before: Run,
+	run: Run,
+	rules: RunRules
+): { was: MoverFrame; now: MoverFrame } | null {
+	const kit = rules.foot;
+	const line = kit?.tram;
+	if (!kit || !line || kit.tramRide === 'classic' || run.clock === before.clock) return null;
+	const code = kit.code;
+	return {
+		was: code.tramFrame(line, before.clock / 1000, before.tramHolds ?? code.NO_HOLDS),
+		now: code.tramFrame(line, run.clock / 1000, run.tramHolds ?? code.NO_HOLDS)
+	};
+}
+
+/**
+ * Whatever lies on a tram car's floor (#1016) goes with it: the supplies, and
+ * the items the pilot put down (core/hand). The pilot is carried in their own
+ * step (`trainsStep`), before their walls.
+ */
+function carryLying(run: Run, was: MoverFrame, now: MoverFrame, rules: RunRules): Run {
+	const code = rules.foot!.code;
+	let out = run;
+	const supplies = run.supplies;
+	if (supplies?.length) {
+		const moved = supplies.map((s) => code.carry(was, now, s));
+		if (moved.some((s, i) => s !== supplies[i])) out = { ...out, supplies: moved };
+	}
+	const hand = run.hand;
+	if (hand?.dropped.length) {
+		const moved = hand.dropped.map((d) => {
+			const at = code.carry(was, now, d.at);
+			return at === d.at ? d : { ...d, at };
+		});
+		if (moved.some((d, i) => d !== hand.dropped[i]))
+			out = { ...out, hand: { ...hand, dropped: moved } };
+	}
+	return out;
+}
+
 function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules): RunStep {
 	const t = rules.ram;
 	let { run } = step;
@@ -1333,13 +1387,17 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 				intruder: { ...intruder, position: add(intruder.position, foeOffset) }
 			}
 		};
+	// The trams' cars (#1016): what lies in one rides with it, and they are the world too.
+	const trains = trainFrames(before, run, rules);
+	if (trains) run = carryLying(run, trains.was, trains.now, rules);
 	const { bodies, refs } = bodiesOf(run, before, rules);
 	const table = contactTable(rules);
 	const world = occludersOf(rules);
 	const out = bodies.length
 		? resolve(bodies, world, {
 				table,
-				...(t ? { restitution: t.restitution } : {})
+				...(t ? { restitution: t.restitution } : {}),
+				...(trains ? { movers: trains.now } : {})
 			})
 		: null;
 	let hit = step.hit;
@@ -1819,7 +1877,9 @@ export function tramNow(run: Run, rules: RunRules): 'board' | 'alight' | 'aboard
 	const kit = rules.foot;
 	const tram = kit?.tram;
 	if (!kit || !tram || !run.foot) return null;
-	if (run.tramRide) return kit.code.tramStopped(tram, run.clock + STEP_MS) ? 'alight' : 'aboard';
+	if (kit.tramRide !== 'classic') return null;
+	if (run.tramRide)
+		return kit.code.tramStopped(tram, run.clock + STEP_MS, run.tramRide) ? 'alight' : 'aboard';
 	return kit.code.tramBoarding(tram, run.foot, run.clock + STEP_MS) ? 'board' : null;
 }
 
@@ -3739,6 +3799,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
+				...(onFoot.holds && onFoot.holds !== run.tramHolds ? { tramHolds: onFoot.holds } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
@@ -3931,6 +3992,40 @@ function wakeNow(run: Run, tuning: SlipstreamTuning, flown: boolean): number {
 	return stepWake(run.wake ?? 0, target, STEP_MS, tuning);
 }
 
+/**
+ * The trams over one step to `clock` (#1016): the door holds after it (a
+ * pilot in a doorway as the doors close opens them again), the trains'
+ * places and solids before and after, and how anything standing in a car is
+ * carried: `reach` (m) over a carrying top still counts, for a pilot mid-jump.
+ */
+function trainsStep(
+	run: Run,
+	kit: NonNullable<RunRules['foot']>,
+	line: Tram,
+	clock: number,
+	pilot: Pilot
+): {
+	holds: readonly [number, number];
+	was: MoverFrame;
+	now: MoverFrame;
+	carry: (pilot: Pilot, reach: number) => Pilot;
+} {
+	const code = kit.code;
+	const before = run.tramHolds ?? code.NO_HOLDS;
+	const holds = code.holdTrams(line, before, clock / 1000, [pilot.position]);
+	const was = code.tramFrame(line, run.clock / 1000, before);
+	const now = code.tramFrame(line, clock / 1000, holds);
+	return {
+		holds,
+		was,
+		now,
+		carry: (pilot, reach) => {
+			const d = code.carried(was, now, pilot.position, reach);
+			return d ? { ...pilot, position: add(pilot.position, d) } : pilot;
+		}
+	};
+}
+
 /** The parked machine's stick (#222): nobody at it. */
 const PARKED: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
@@ -3953,6 +4048,8 @@ function foot(
 	event: RunStep['foot'] | null;
 	/** Riding the tram after this step (#932); absent or null: not. */
 	tram?: TramRide | null;
+	/** The trains' door holds after this step (#1016); absent: unchanged. */
+	holds?: readonly [number, number];
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
@@ -4008,7 +4105,13 @@ function foot(
 		const pilot = code.ridePilot(run.foot, intent, intent.ride, STEP_MS, tuning);
 		return { pilot, before: run.foot, event: null };
 	}
-	const { position: at, vx, vz } = run.foot;
+	// The trams (#1016): a doorway the pilot stands in holds its doors; a car
+	// the pilot stands in carries them first, then its walls, floor and doors
+	// are met as the street's are.
+	const out = run.foot;
+	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
+	const start = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
 	// shoulder them aside, but the parts that stand clear of the street once
@@ -4024,19 +4127,37 @@ function foot(
 		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
 		...solids,
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
-		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach)
+		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
+		...(trains
+			? code.boxesOfMovers(
+					trains.now,
+					at.x,
+					at.z,
+					reach,
+					LAYER.MOVING,
+					at.y - 3,
+					at.y + tuning.height + 3
+				)
+			: [])
 	];
-	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const step = code.stepPilot(start, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const holds = trains ? { holds: trains.holds } : {};
 	// Not while a spare is still on its lift (#451).
 	if (
 		press &&
 		code.canBoard(step.pilot, craft, mode, guardian.tuning) &&
 		!rising(run.hangar, run.clock, rules.spare?.tuning)
 	)
-		return { pilot: null, before: null, event: { exited: false, boarded: true, footfall: false } };
+		return {
+			pilot: null,
+			before: null,
+			event: { exited: false, boarded: true, footfall: false },
+			...holds
+		};
 	return {
 		pilot: step.pilot,
 		before: run.foot,
+		...holds,
 		event:
 			step.footfall || step.landed || step.jumped
 				? {

@@ -531,7 +531,8 @@ export const PLACERS = {
 		sites: (c) => {
 			const solids = view(c.world, SOLID, LAYER.HOLD);
 			const blocked = blockedOver(solids, 0);
-			const bays = bayCandidates(c.layout);
+			// As the game asks (render/city/biome spareKit): clear of the evacuation's cars and the dressing.
+			const bays = bayCandidates(c.layout, [...c.evacuationCars, ...c.dressing]);
 			const rnd = seeded(c.seed);
 			const items: Placed[] = [];
 			for (let i = 0; i < 6 && bays.length; i++) {
@@ -803,6 +804,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'world/movers.ts#carried':
+		'how far a moving car carries what stands in it: a mover, not a placed thing',
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',
 	'city/biome.ts#breakablesSpot': 'a capture pose for the breakables shot',
 	'city/supplies.ts#lineUp': 'the capture-only line-up (`?supplies=lineup`)',

@@ -102,7 +102,7 @@ describe('buildCity', () => {
 		}
 	});
 
-	it('draws the tram’s train in the hold, flagged to ride the shader’s offset, and nothing else so (#297)', () => {
+	it('draws no part of the city riding the old shader offset: the trains are their own meshes (#1016)', () => {
 		const levels = buildCity(macrossCity(5), { lowPower: true });
 		const moving = (g: (typeof levels.tiles)[number]) => {
 			let n = 0;
@@ -110,9 +110,8 @@ describe('buildCity', () => {
 			for (let i = 3; i < g.faces.length; i += 4) if (Math.floor(g.faces[i]! / 4) % 2 === 1) n++;
 			return n;
 		};
-		expect(moving(levels.hold)).toBeGreaterThan(50);
+		expect(moving(levels.hold)).toBe(0);
 		for (const t of levels.tiles) expect(moving(t)).toBe(0);
-		expect(moving(full.hold)).toBe(0);
 	});
 	it('plates the three hold walls, adding no triangles (#359, standard since #368), and the hull faces as them (#672)', () => {
 		let n = 0;
