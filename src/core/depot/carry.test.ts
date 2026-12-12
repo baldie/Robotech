@@ -48,7 +48,7 @@ describe("Minmei's tape in the hand (#918)", () => {
 		const tape = carriedTape({ ...pilot, facing: 1, grip });
 		expect(tape.x).toBeCloseTo(grip.x, 6);
 		expect(tape.z).toBeCloseTo(grip.z, 6);
-		expect(tape.y + ITEM_SIZES['tape/tape']![1] / 2).toBeCloseTo(grip.y, 6);
+		expect(tape.y + (ITEM_SIZES['tape/tape']![1] * CARRY.tapeScale) / 2).toBeCloseTo(grip.y, 6);
 		expect(tape.yaw).toBeCloseTo(1 - Math.PI / 2, 6);
 		expect(CARRY.tapeThick).toBe(ITEM_SIZES['tape/tape']![1]);
 	});

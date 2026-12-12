@@ -139,7 +139,8 @@ describe("Minmei's tape out of its shop (#918)", () => {
 	it('shows in the pilot’s hand while carried, and where it lies once put down', () => {
 		for (const phase of ['carried', 'dropped'] as const) {
 			const tape = cassettePlacements(sites, phase, eye, fist).find((p) => p.item === 'tape/tape');
-			expect(tape).toMatchObject({ x: fist.x, y: fist.y, z: fist.z, yaw: fist.yaw, scale: 1 });
+			// Half again its size, as its stand-in (#918, core/depot/carry tapeScale).
+			expect(tape).toMatchObject({ x: fist.x, y: fist.y, z: fist.z, yaw: fist.yaw, scale: 1.5 });
 		}
 	});
 

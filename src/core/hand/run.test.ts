@@ -31,6 +31,7 @@ import type { Vec3 } from '../math';
 import { CASSETTE } from '../cassette/cassette';
 import type { CassetteSites, Shop } from '../cassette/sites';
 import { REPAIR, type Rack } from '../depot/repair';
+import { repairPose, repairPoseHolds } from '../depot/pose';
 import { createHangar, SPARE } from '../spare/spare';
 import { HAND } from './hand';
 
@@ -293,5 +294,18 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(s.hand).toBeUndefined();
 		expect(s.run.repair!.toolkit).toBe(true);
 		expect(handNow(s.run, off)).toBeNull();
+	});
+
+	it('`?repairpose=tape` (capture only): the pose with the tape in hand instead of the kit', () => {
+		expect(repairPoseHolds('?at=chase&repairpose=tape')).toBe('tape');
+		expect(repairPoseHolds('?at=chase&repairpose=1')).toBe('kit');
+		expect(repairPoseHolds('?at=chase')).toBeNull();
+		const posed = repairPose(createRun(r, 'chase', 150), r, 'tape')!;
+		expect(heldBy(posed, r)).toEqual({ kind: 'tape' });
+		expect(posed.repair!.toolkit).toBe(false);
+		// And it drops, as any held item does.
+		const s = step(posed, { drop: true });
+		expect(s.hand).toEqual({ dropped: 'tape' });
+		expect(s.run.cassette!.phase).toBe('dropped');
 	});
 });

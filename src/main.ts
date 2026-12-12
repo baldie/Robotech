@@ -181,7 +181,7 @@ import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
 import { carriedTape } from './core/depot/carry';
 import { HAND, handEnabled } from './core/hand/hand';
-import { repairPose, wantsRepairPose } from './core/depot/pose';
+import { repairPose, repairPoseHolds } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
@@ -1144,7 +1144,8 @@ function stageSpare(r: Run): Run {
 }
 /** `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out, kit in hand, a hit to mend. */
 function stageRepair(r: Run): Run {
-	return (startChase && wantsRepairPose(search) && repairPose(r, rules)) || r;
+	const holds = repairPoseHolds(search);
+	return (startChase && holds && repairPose(r, rules, holds)) || r;
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {

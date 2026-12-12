@@ -22,6 +22,12 @@ export const CARRY = {
 	side: 0.34,
 	up: 0.42,
 	ahead: 0.05,
+	/**
+	 * Out of its shop the tape is drawn half again its size (#918), as its
+	 * stand-in always was (render/city/cassetteView), so it reads in the fist
+	 * and on the street. A guess (taste: materials), not yet seen by David.
+	 */
+	tapeScale: 1.5,
 	/** The tape's thickness (m, core/city/kits ITEM_SIZES 'tape/tape'): its middle in the fist. */
 	tapeThick: 0.024,
 	/** With no hand, the tape this high at the side (m): where the fist would be. */
@@ -56,7 +62,8 @@ export function carriedKit(c: KitCarrier): { x: number; y: number; z: number; ya
 /** Minmei's tape in the fist (#918): its foot (its origin) and yaw, flat, long along the way the pilot faces. */
 export function carriedTape(c: KitCarrier): { x: number; y: number; z: number; yaw: number } {
 	const yaw = c.facing - Math.PI / 2;
-	if (c.grip) return { x: c.grip.x, y: c.grip.y - CARRY.tapeThick / 2, z: c.grip.z, yaw };
+	if (c.grip)
+		return { x: c.grip.x, y: c.grip.y - (CARRY.tapeThick * CARRY.tapeScale) / 2, z: c.grip.z, yaw };
 	const side = { x: Math.cos(c.facing), z: -Math.sin(c.facing) };
 	return {
 		x: c.x + side.x * CARRY.side,

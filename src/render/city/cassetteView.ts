@@ -30,6 +30,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CassettePhase } from '../../core/cassette/cassette';
+import { CARRY } from '../../core/depot/carry';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES, type ItemRef } from '../../core/city/kits';
 import type { StoreSign } from '../../core/cassette/signs';
@@ -333,7 +334,7 @@ export function cassettePlacements(
 			y: loose.y,
 			z: loose.z,
 			yaw: loose.yaw,
-			scale: 1,
+			scale: CARRY.tapeScale,
 			prop: -1
 		});
 	const shows = stereoShows(phase);

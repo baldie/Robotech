@@ -6,6 +6,9 @@
  * built game, and a capture show the radial, without the walk to a depot.
  * The foes are left out, so nothing shoots the pilot during the hold.
  * Never the way a player reaches repair: that is Options > Experimental > Repair.
+ *
+ * `?repairpose=tape` (#918): the same, with Minmei's tape in the pilot's hand
+ * instead of the kit, to see the tape held and to drop it.
  */
 import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
@@ -13,7 +16,13 @@ import type { ModeState } from '../guardian/mode';
 import type { Run, RunRules } from '../run';
 
 export function wantsRepairPose(search: string): boolean {
-	return new URLSearchParams(search).get('repairpose')?.trim() === '1';
+	return repairPoseHolds(search) !== null;
+}
+
+/** What the pose puts in the pilot's hand: `1` the kit, `tape` Minmei's tape (#918); null for no pose. */
+export function repairPoseHolds(search: string): 'kit' | 'tape' | null {
+	const word = new URLSearchParams(search).get('repairpose')?.trim().toLowerCase();
+	return word === '1' ? 'kit' : word === 'tape' ? 'tape' : null;
 }
 
 /** Guardian standing parked on its feet, canopy open: as it is with the pilot out. */
@@ -33,10 +42,11 @@ const PARKED: ModeState = {
  * `run` (the chase start) turned into the pose, or null when the run has no
  * repair, no on foot, no ground under the craft or nowhere beside it to stand.
  */
-export function repairPose(run: Run, rules: RunRules): Run | null {
+export function repairPose(run: Run, rules: RunRules, holds: 'kit' | 'tape' = 'kit'): Run | null {
 	const g = rules.guardian;
 	const foot = rules.foot;
 	if (!g || !foot || !rules.repair || !run.repair) return null;
+	if (holds === 'tape' && !run.cassette) return null;
 	const { x, z } = run.craft.position;
 	const drop = heightAbove(g.ground, { x, y: run.craft.position.y, z });
 	if (!Number.isFinite(drop)) return null;
@@ -59,7 +69,10 @@ export function repairPose(run: Run, rules: RunRules): Run | null {
 		// No foe on the street: a check holding the key for 5 s is not shot (one hit kills on foot).
 		lead: null,
 		waves: null,
-		repair: { ...run.repair, toolkit: true, heldMs: 0 },
+		repair: { ...run.repair, toolkit: holds === 'kit', heldMs: 0 },
+		...(holds === 'tape' && run.cassette
+			? { cassette: { ...run.cassette, phase: 'carried' as const } }
+			: {}),
 		death: { ...run.death, hits: 1, hitAt: run.clock }
 	};
 }
