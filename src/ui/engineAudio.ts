@@ -32,11 +32,13 @@ import {
 } from '../core/audio/missile';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
+import { pickMuffle } from '../core/audio/muffle';
 import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
+import { createMuffleBus, type MuffleBus } from './muffleAudio';
 
 /** What the music's launch press and mute button drive (src/ui/music.ts). */
 export interface Sfx {
@@ -78,14 +80,27 @@ export interface EngineAudio extends Sfx {
 	/**
 	 * The context and the bus to play into, before the mute (#363's glass,
 	 * src/ui/glassAudio.ts); null before the launch press builds it, or with
-	 * no sound at all.
+	 * no sound at all. `outside` (#719, core/audio/muffle) is where the world
+	 * outside a building plays, muffled with the pilot indoors; `thump` a hit
+	 * on the pilot's own building. Both absent with the muffle off: use `out`.
 	 */
-	bus(): { readonly ctx: AudioContext; readonly out: AudioNode } | null;
+	bus(): {
+		readonly ctx: AudioContext;
+		readonly out: AudioNode;
+		readonly outside?: AudioNode;
+		readonly thump?: AudioNode;
+	} | null;
 	/**
 	 * MIA (#637, core/audio/miaHush): true fades every sound on the master out
 	 * in about 150 ms, the killing blow's explosion aside; false brings them back.
 	 */
 	hush(hushed: boolean): void;
+	/**
+	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
+	 * True glides the outside bus behind the walls; false brings the street
+	 * back. Nothing with the experiment off.
+	 */
+	muffle(indoors: boolean): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -254,6 +269,7 @@ const silentFilm: FilmControls = {
 	missileBurst() {},
 	carBlast() {},
 	buildingBlast() {},
+	liftChime() {},
 	gun() {},
 	foes() {},
 	stop() {}
@@ -273,7 +289,8 @@ const silent: EngineAudio = {
 	missileLaunch() {},
 	lockTone() {},
 	bus: () => null,
-	hush() {}
+	hush() {},
+	muffle() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -424,6 +441,10 @@ export function createEngineAudio(
 	let hushed = false;
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
+	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
+	const muffleOn = pickMuffle(search);
+	let walls: MuffleBus | null = null;
+	let indoors = false;
 	let refused = false;
 
 	function loop(
@@ -446,27 +467,32 @@ export function createEngineAudio(
 		const master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed);
 		master.connect(c.destination);
+		// Muffled indoors (#719): the world outside plays through its own bus, behind
+		// the walls with the pilot indoors. Off, the world plays into the master.
+		walls = muffleOn ? createMuffleBus(c, master) : null;
+		walls?.set(indoors, false);
+		const world = walls?.input ?? master;
 		const jet = c.createGain();
 		const burner = c.createGain();
 		jet.gain.value = burner.gain.value = 0;
-		jet.connect(master);
-		burner.connect(master);
+		jet.connect(world);
+		burner.connect(world);
 		const intruder = c.createGain();
 		intruder.gain.value = 0;
 		// Every current browser has a StereoPannerNode; without one it plays centred.
 		const pan = typeof c.createStereoPanner === 'function' ? c.createStereoPanner() : null;
 		if (pan) {
 			intruder.connect(pan);
-			pan.connect(master);
-		} else intruder.connect(master);
+			pan.connect(world);
+		} else intruder.connect(world);
 		const catapult = c.createGain();
 		catapult.gain.value = CATAPULT_GAIN * (level ?? 0);
-		catapult.connect(master);
+		catapult.connect(world);
 		// The battle is far off: a low-pass takes its crackle away (#228). Every
 		// current browser has a BiquadFilterNode; without one it plays unfiltered.
 		const ambience = c.createGain();
 		ambience.gain.value = 0;
-		ambience.connect(master);
+		ambience.connect(world);
 		let ambienceIn: AudioNode = ambience;
 		if (typeof c.createBiquadFilter === 'function') {
 			const far = c.createBiquadFilter();
@@ -477,14 +503,14 @@ export function createEngineAudio(
 		}
 		const whoosh = c.createGain();
 		whoosh.gain.value = whooshLevel ?? 0;
-		whoosh.connect(master);
+		whoosh.connect(world);
 		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
-		// The film clips (#310): on the master, the battle's distant fire through the ambience's low-pass.
+		// The film clips (#310): on the master (through the outside bus, #719), the battle's distant fire through the ambience's low-pass.
 		// The killing blow (#637) plays on past the MIA hush: on a fader of its own, under the mute.
 		own = c.createGain();
 		own.gain.value = muted ? 0 : 1;
 		own.connect(c.destination);
-		film?.attach(c, master, ambienceIn, own);
+		film?.attach(c, world, ambienceIn, own);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
@@ -845,7 +871,15 @@ export function createEngineAudio(
 			osc.stop(end + 0.02);
 		},
 		bus() {
-			return ctx && graph ? { ctx, out: graph.master } : null;
+			if (!ctx || !graph) return null;
+			return walls
+				? { ctx, out: graph.master, outside: walls.input, thump: walls.thump }
+				: { ctx, out: graph.master };
+		},
+		muffle(value) {
+			if (!muffleOn || value === indoors) return;
+			indoors = value;
+			walls?.set(indoors);
 		},
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);

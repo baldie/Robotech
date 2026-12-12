@@ -22,12 +22,14 @@
  */
 import type { Graze } from '../collision/graze';
 import { localTop, type Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
 import { stepKneel } from './cover';
+import { bodyHeight, buriedTop, insideAny, openSpot, roofOver } from './headroom';
 import { canHop } from './hop';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
@@ -78,6 +80,11 @@ export interface GuardianWorld {
 	readonly ground: readonly Box[];
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
+	/**
+	 * The street's top (#902, ./floor): the ground probe never starts under
+	 * it, so soles unfolded under the road stand on it. Absent: no floor.
+	 */
+	readonly floor?: number;
 }
 
 export interface GuardianStep {
@@ -226,11 +233,17 @@ export function stepGuardian(
 
 	// The ground under the soles, found from a step's height above where they
 	// were or are, whichever is higher: a fall of more than a step's height in
-	// one step still finds the surface it passed (#295).
+	// one step still finds the surface it passed (#295). Never from under the
+	// floor (#902): a press low over the street unfolds the legs under it.
 	const sole = position.y - t.footHeight;
-	const from = Math.max(sole, craft.position.y - was.footHeight);
+	const from = Math.max(sole, craft.position.y - was.footHeight, world.floor ?? -Infinity);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
-	const top = probe.y - heightAbove(world.ground, probe);
+	let top = probe.y - heightAbove(world.ground, probe);
+	// Buried legs (#865, ./headroom): a press low over a roof puts the soles
+	// under it, and a probe inside a box finds nothing of it. They stand on
+	// what they are in, while its top is under the pivot, never fall through.
+	const buried = buriedTop(world.ground, probe, position.y);
+	if (buried !== null && buried > top) top = buried;
 	let isGrounded = false;
 	let landed: number | null = null;
 	if (sole <= top && vy <= 0) {
@@ -240,6 +253,34 @@ export function stepGuardian(
 		isGrounded = true;
 		// Down on something, the burn is over: it never lifts off again on its own.
 		burn = 0;
+	}
+	// Room for the whole machine (#865): a landing under anything lower than
+	// its height, or a machine found inside a solid however it got there, is
+	// put on the nearest open ground outside, the street as a rule.
+	const height = bodyHeight(t.footHeight);
+	const cramped =
+		isGrounded &&
+		!mode.grounded &&
+		roofOver(world.ground, position.x, position.z, top + t.stepUp, top + height) !== null;
+	if (cramped || insideAny(world.ground, position)) {
+		const floor = isGrounded ? top : position.y - t.footHeight;
+		const spot = openSpot(
+			world.ground,
+			position.x,
+			position.z,
+			floor,
+			t.stepUp,
+			height,
+			FOOT_RADIUS
+		);
+		if (spot) {
+			position.x = spot.x;
+			position.z = spot.z;
+			position.y = spot.ground + t.footHeight;
+			vy = 0;
+			isGrounded = true;
+			burn = 0;
+		}
 	}
 
 	// The walk cycle: stride from distance and from turning on the spot.
@@ -342,17 +383,6 @@ export function footThrust(
 export const FOOT_RADIUS = 3.5;
 
 /** A box's half extents along the world axes (exact for axis-aligned boxes, generous for turned ones). */
-function reach(b: Box) {
-	const along = (axis: { x: number; y: number; z: number }) => {
-		const v = rotateVector(b.orientation, axis);
-		return { x: Math.abs(v.x), y: Math.abs(v.y), z: Math.abs(v.z) };
-	};
-	const ax = along({ x: b.half.x, y: 0, z: 0 });
-	const ay = along({ x: 0, y: b.half.y, z: 0 });
-	const az = along({ x: 0, y: 0, z: b.half.z });
-	return { x: ax.x + ay.x + az.x, y: ax.y + ay.y + az.y, z: ax.z + ay.z + az.z };
-}
-
 /**
  * Pushes `p` sideways out of every box that stands taller than `above` and
  * starts below `below` (the legs' span), by the legs' reach: out along the
@@ -365,7 +395,8 @@ function footWalls(
 	below: number
 ) {
 	for (const b of boxes) {
-		const r = reach(b);
+		// Worked out once a box (#795, collision/reach): the same numbers.
+		const r = reachOf(b);
 		// A slanted roof (#793, upright): its top where the legs meet it, not its box's.
 		const top = b.slope
 			? b.center.y + localTop(b, p.x - b.center.x, p.z - b.center.z)

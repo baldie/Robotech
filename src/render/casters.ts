@@ -38,3 +38,16 @@ export function shadowOnly(scene: Scene): Set<AbstractMesh> {
 	if (!set) hidden.set(scene, (set = new Set()));
 	return set;
 }
+
+const seen = new WeakMap<Scene, Set<AbstractMesh>>();
+
+/**
+ * The craft's snapshot meshes (#795, craftSnapshot.ts): they draw for its
+ * parts in every pass that minds the cameras' layer mask, the canopy's
+ * background among them, so its fighter-only look takes them too (canopy.ts).
+ */
+export function craftStandIns(scene: Scene): Set<AbstractMesh> {
+	let set = seen.get(scene);
+	if (!set) seen.set(scene, (set = new Set()));
+	return set;
+}
