@@ -339,6 +339,8 @@ import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { footShakeOf, pickFootShake } from './core/onfoot/footShake';
+import { CEILING_DUST } from './core/onfoot/ceilingDust';
+import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
@@ -1428,6 +1430,63 @@ function ruinsNow(): RuinKit | null {
 	return (arrivalCity?.city ?? city)?.ruins ?? null;
 }
 /**
+ * Ceiling dust (#806, Options > Experimental > Ceiling dust): the building
+ * round the pilot on foot shook by `amp` (the graze jolt's metres), so dust
+ * sifts from its ceiling ahead of them, by how hard. Outdoors or in a
+ * machine, nothing.
+ */
+function siftCeiling(amp: number) {
+	if (!run.foot || rules === spaceRules) return;
+	const dust = (arrivalCity?.city ?? city)?.ceilingDust;
+	if (!dust) return;
+	dust.shake(run.foot.position, cameraFacing(), amp);
+}
+/** Where the camera looks on the ground plane (radians, x toward z), from its view matrix: no Ray needed. */
+function cameraFacing(): number {
+	const m = game.scene.activeCamera?.getViewMatrix().m;
+	return m ? Math.atan2(m[10]!, m[2]!) : 0;
+}
+/** Seconds to the next sift while the building the pilot is in rumbles (#806, #581). */
+let rumbleDustIn = 0;
+/**
+ * A headless check's hand on the dust (#806, tools): the building round the
+ * camera shaken by `amp`, as if the pilot stood under it. Dev and test builds only.
+ */
+if (import.meta.env.MODE !== 'production')
+	(
+		globalThis as {
+			__robotechCeilingDust?: (
+				amp: number,
+				eye?: number
+			) => {
+				spots: readonly Vec3[];
+				at: Vec3;
+				facing: number;
+				drawn: number;
+				foot: boolean;
+				doors: readonly {
+					id: number;
+					a: readonly number[];
+					b: readonly number[];
+					out: readonly number[];
+				}[];
+			} | null;
+		}
+	).__robotechCeilingDust = (amp, eye = 1.6) => {
+		const dust = (arrivalCity?.city ?? city)?.ceilingDust;
+		const camera = game.scene.activeCamera;
+		if (!dust || !camera) return null;
+		const p = camera.globalPosition;
+		const at = run.foot?.position ?? { x: p.x, y: p.y - eye, z: p.z };
+		const facing = cameraFacing();
+		const spots = amp > 0 ? dust.shake(at, facing, amp) : [];
+		// The street doors nearest, for a check to walk the pilot in by.
+		const near = (arrivalCity?.city ?? city)?.foot?.world.interiors?.doorsNear(at.x, at.z, 120);
+		const doors = (near ?? []).slice(0, 6).map((n) => ({ id: n.id, ...n.door }));
+		const drawn = dust.meshes[0]?.thinInstanceCount ?? 0;
+		return { spots, at, facing, drawn, foot: !!run.foot, doors };
+	};
+/**
  * Scorch marks (#414): what the afterburners and the transform's burst reach
  * in the city. Fetched the first time the run is in the city; on unless
  * `?scorch=off` (debug). Its clock is seconds of play.
@@ -1815,6 +1874,8 @@ function shipHitsFrame(armed: boolean, dtMs: number): number | null {
 	}
 	if (step.fired) {
 		shipHitAudio?.boom();
+		// A light sprinkle from the ceiling, indoors on foot (#806).
+		siftCeiling(CEILING_DUST.shipHit);
 		shipHitsFired++;
 		document.body.dataset['shipHits'] = String(shipHitsFired);
 	}
@@ -1860,7 +1921,9 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	if (e.kind === 'rumble') {
 		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
 		cityAudio?.prime('collapse');
-		graze.jolt(shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
+		const jolt = shieldTuning.downShake * Math.max(0, 0.6 - d / 300);
+		graze.jolt(jolt);
+		siftCeiling(jolt);
 		return;
 	}
 	const layout = (arrivalCity?.city ?? city)?.layout;
@@ -1875,7 +1938,9 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, camera).pan }]);
-	graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
+	const jolt = shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150);
+	graze.jolt(jolt);
+	siftCeiling(jolt);
 	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
 	const on = (m: Vec3) => onBuilding(layout, e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
@@ -2293,6 +2358,8 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.breakables?.reset();
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
+	// Ceiling dust (#806): none left in the air.
+	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -2637,6 +2704,8 @@ engine.runRenderLoop(() => {
 				steps: step.foeSteps ?? []
 			});
 			if (amp > 0) graze.jolt(amp * footShakeScale);
+			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
+			if (amp > 0) siftCeiling(amp);
 		}
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
@@ -3492,12 +3561,26 @@ engine.runRenderLoop(() => {
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
+	// Ceiling dust (#806): what is sifting falls and fades.
+	if (rules !== spaceRules)
+		(arrivalCity?.city ?? city)?.ceilingDust?.frame(frozen || paused ? 0 : fxDt);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
 		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
-		ruins.frame(run.foot?.position ?? null);
+		const feet = run.foot?.position ?? null;
+		ruins.frame(feet);
 		for (const e of ruinEvents) ruinEvent(ruins, e, view.eye);
+		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
+		const layout = (arrivalCity?.city ?? city)?.layout;
+		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
+		if (inside >= 0 && ruins.ruins.stage(inside) === 'rumbling' && !(frozen || paused)) {
+			rumbleDustIn -= fxDt / 1000;
+			if (rumbleDustIn <= 0) {
+				rumbleDustIn = CEILING_DUST.rumbleEvery;
+				siftCeiling(CEILING_DUST.rumble);
+			}
+		} else rumbleDustIn = 0;
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.

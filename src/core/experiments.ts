@@ -174,6 +174,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'tiles', label: 'Old tiles' }
 		]
 	}),
+	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
+	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
+	toggle({
+		param: 'ceilingdust',
+		on: 'on',
+		label: 'Ceiling dust',
+		about:
+			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
+		issue: 806
+	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.
 	toggle({
