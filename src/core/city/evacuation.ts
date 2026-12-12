@@ -23,11 +23,13 @@ import {
 	entryAprons,
 	facing,
 	footprint,
+	leftOpen,
+	OPEN_DOORS,
 	towardStreet,
 	WALL_BANDS,
 	type Placement
 } from './dressing';
-import { itemSize, type ItemRef } from './kits';
+import { isCar, itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
 import { groundAt, levelsOf, tramPylons } from './levels';
 import { openRoad, pointAt, wayLength } from './ways';
@@ -180,19 +182,30 @@ const PROP_RADIUS: Partial<Record<string, number>> = {
 	shrub: 1.2
 };
 
-const CARS_FOR_JAMS: readonly [ItemRef, number][] = [
+/** The old kits' jam cars and their shares (`?cars=old`). */
+const OLD_JAMS: readonly [ItemRef, number][] = [
 	['car2/boxy', 0.35],
 	['car3/puma', 0.35],
 	['suv/suv', 0.2],
 	['car4/coupe', 0.1]
 ];
 
-function jamCar(rnd: () => number): ItemRef {
+/** River City's (#1044): the same mix of small cars, sedans and vans, one draw each. */
+const RIVER_JAMS: readonly [ItemRef, number][] = [
+	['rivercars/hatch', 0.2],
+	['rivercars/ev', 0.15],
+	['rivercars/classic', 0.1],
+	['rivercars/sedan', 0.25],
+	['rivercars/taxi', 0.1],
+	['rivercars/van', 0.2]
+];
+
+function jamCar(rnd: () => number, jams: readonly [ItemRef, number][]): ItemRef {
 	let r = rnd();
-	for (const [item, w] of CARS_FOR_JAMS) {
+	for (const [item, w] of jams) {
 		if ((r -= w) < 0) return item;
 	}
-	return CARS_FOR_JAMS[0]![0];
+	return jams[0]![0];
 }
 
 /** What stands on the ground and must not be stood on or in: the one test every placement asks. */
@@ -202,8 +215,11 @@ class Obstacles {
 	private readonly rects: Rect[] = [];
 	private readonly aprons: Rect[];
 	private readonly layout: CityLayout;
+	/** The jam cars and their shares: River City's, or the old kits' (#1044). */
+	readonly jams: readonly [ItemRef, number][];
 	constructor(layout: CityLayout, placed: readonly Placement[]) {
 		this.layout = layout;
+		this.jams = layout.oldCars ? OLD_JAMS : RIVER_JAMS;
 		this.aprons = [...entryAprons(layout), ...levelsOf(layout).ramps];
 		for (const b of layout.buildings) for (const p of b.parts) this.rects.push(p);
 		for (const b of layout.bridges) this.rects.push(b);
@@ -224,7 +240,7 @@ class Obstacles {
 	/** A placement now stands here. */
 	add(p: Placement) {
 		if (p.y > 1 + groundAt(this.layout, p.x, p.z)) return;
-		if (/^(car[1-4]|suv)\//.test(p.item)) this.cars.push(obbOf(p));
+		if (isCar(p.item)) this.cars.push(obbOf(p));
 		else this.circles.push({ x: p.x, z: p.z, r: footprint(p.item, p.scale) * 0.9 });
 	}
 	addThing(x: number, z: number, r: number) {
@@ -354,7 +370,7 @@ function queue(
 	// `nose` is where the next car's front bumper stands along the street's axis.
 	let nose = from;
 	for (let k = 0; k < n; k++) {
-		const item = jamCar(rnd);
+		const item = jamCar(rnd, obstacles.jams);
 		const [w, , d] = itemSize(item);
 		const centre = nose - dir * (d / 2);
 		nose = centre - dir * (d / 2 + range(rnd, 0.5, 1.5));
@@ -400,7 +416,7 @@ export function evacuate(
 		const kind: Smoke['kind'] = rnd() < 0.5 ? 'car' : 'crater';
 		let top = 0.2;
 		if (kind === 'car') {
-			const item = jamCar(rnd);
+			const item = jamCar(rnd, obstacles.jams);
 			const car = carPlacement(item, x, 0, z, rnd() * Math.PI * 2);
 			if (!obstacles.carFree(obbOf(car), 2)) continue;
 			obstacles.addCar(car);
@@ -496,7 +512,7 @@ export function evacuate(
 				let nose = stop - dir * range(rnd, 0, 4);
 				const n = (lowPower ? 3 : 5) - k;
 				for (let q = 0; q < n; q++) {
-					const item = jamCar(rnd);
+					const item = jamCar(rnd, obstacles.jams);
 					const d = itemSize(item)[2];
 					const centre = nose - dir * (d / 2);
 					nose = centre - dir * (d / 2 + range(rnd, 0.5, 1.5));
@@ -523,7 +539,7 @@ export function evacuate(
 
 	// The highway's approach: a few nose to tail in one lane of the deck.
 	const hw = layout.highway;
-	const onDeck = placed.filter((p) => p.y > 1 && /^(car[1-4]|suv)\//.test(p.item));
+	const onDeck = placed.filter((p) => p.y > 1 && isCar(p.item));
 	if (hw && hw.spans.length) {
 		const n = lowPower ? 3 : 4;
 		for (let tries = 0; tries < 40; tries++) {
@@ -536,7 +552,7 @@ export function evacuate(
 			const batch: Placement[] = [];
 			let t = start;
 			for (let k = 0; k < n; k++) {
-				const item = jamCar(rnd);
+				const item = jamCar(rnd, obstacles.jams);
 				const d = itemSize(item)[2];
 				const across = lane + (rnd() - 0.5) * 0.8;
 				const sin = Math.sin(s.yaw),
@@ -578,7 +594,7 @@ export function evacuate(
 		for (let tries = 0; tries < 80 && lamps.length; tries++) {
 			const lamp = lamps[Math.floor(rnd() * lamps.length)]!;
 			const dir = towardStreet(layout, lamp);
-			const item = jamCar(rnd);
+			const item = jamCar(rnd, obstacles.jams);
 			const [w, , d] = itemSize(item);
 			let car: Placement;
 			if (nosed) {
@@ -676,7 +692,9 @@ export function evacuate(
 			!WALL_BANDS.some((b) => carOverlaps(c, b)) &&
 			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
 	);
-	return { smokes: clear(smokes), cars: clear(kept), things: clear(things), debris: clear(debris) };
+	// Doors left open (#1044), more often than on the streets: people got out and ran.
+	const left = leftOpen(clear(kept), seeded(layout.seed * 41 + 1044), OPEN_DOORS.jam);
+	return { smokes: clear(smokes), cars: left, things: clear(things), debris: clear(debris) };
 }
 
 /**

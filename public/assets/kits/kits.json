@@ -1557,6 +1557,429 @@
 		]
 	},
 	{
+		"id": "rivercars",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/vehicles_city/",
+		"private": true,
+		"sourceHash": "095ea378f27dfe54",
+		"configHash": "ccb9a4139b778ee2",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 122450,
+		"sourceTriangles": 33046,
+		"triangles": 34456,
+		"primitives": 18,
+		"items": [
+			{
+				"id": "hatch",
+				"triangles": 1996,
+				"size": [
+					2.081,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "hatch.open",
+				"triangles": 2322,
+				"size": [
+					2.709,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "hatch.far",
+				"triangles": 36,
+				"size": [
+					2.081,
+					1.5,
+					4.044
+				]
+			},
+			{
+				"id": "ev",
+				"triangles": 2440,
+				"size": [
+					2.038,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "ev.open",
+				"triangles": 2764,
+				"size": [
+					2.734,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "ev.far",
+				"triangles": 36,
+				"size": [
+					2.038,
+					1.52,
+					3.894
+				]
+			},
+			{
+				"id": "classic",
+				"triangles": 2928,
+				"size": [
+					1.99,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "classic.open",
+				"triangles": 3212,
+				"size": [
+					2.869,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "classic.far",
+				"triangles": 36,
+				"size": [
+					1.99,
+					1.47,
+					4.494
+				]
+			},
+			{
+				"id": "sedan",
+				"triangles": 2904,
+				"size": [
+					2.082,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "sedan.open",
+				"triangles": 3246,
+				"size": [
+					2.82,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "sedan.far",
+				"triangles": 36,
+				"size": [
+					2.082,
+					1.47,
+					4.794
+				]
+			},
+			{
+				"id": "taxi",
+				"triangles": 2888,
+				"size": [
+					2.082,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "taxi.open",
+				"triangles": 3230,
+				"size": [
+					2.82,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "taxi.far",
+				"triangles": 36,
+				"size": [
+					2.082,
+					1.69,
+					4.794
+				]
+			},
+			{
+				"id": "van",
+				"triangles": 2982,
+				"size": [
+					2.388,
+					2.044,
+					5.044
+				]
+			},
+			{
+				"id": "van.open",
+				"triangles": 3328,
+				"size": [
+					3.017,
+					2.044,
+					5.044
+				]
+			},
+			{
+				"id": "van.far",
+				"triangles": 36,
+				"size": [
+					2.388,
+					2.044,
+					5.044
+				]
+			}
+		],
+		"pivots": {
+			"hatch": {
+				"Door_L2_swing": [
+					0.873,
+					0.516,
+					-0.2
+				],
+				"Door_L_swing": [
+					0.872,
+					0.481,
+					0.76
+				],
+				"Door_R2_swing": [
+					-0.873,
+					0.516,
+					-0.2
+				],
+				"Door_R_swing": [
+					-0.872,
+					0.481,
+					0.76
+				],
+				"Wheel_FL": [
+					0.785,
+					0.3,
+					1.25
+				],
+				"Wheel_FR": [
+					-0.785,
+					0.3,
+					1.25
+				],
+				"Wheel_RL": [
+					0.805,
+					0.3,
+					-1.22
+				],
+				"Wheel_RR": [
+					-0.805,
+					0.3,
+					-1.22
+				]
+			},
+			"ev": {
+				"Door_L2_swing": [
+					0.892,
+					0.491,
+					-0.065
+				],
+				"Door_L_swing": [
+					0.892,
+					0.569,
+					0.925
+				],
+				"Door_R2_swing": [
+					-0.892,
+					0.491,
+					-0.065
+				],
+				"Door_R_swing": [
+					-0.892,
+					0.569,
+					0.925
+				],
+				"Wheel_FL": [
+					0.805,
+					0.31,
+					1.225
+				],
+				"Wheel_FR": [
+					-0.805,
+					0.31,
+					1.225
+				],
+				"Wheel_RL": [
+					0.825,
+					0.31,
+					-1.245
+				],
+				"Wheel_RR": [
+					-0.825,
+					0.31,
+					-1.245
+				]
+			},
+			"classic": {
+				"Door_L_swing": [
+					0.901,
+					0.509,
+					0.635
+				],
+				"Door_R_swing": [
+					-0.901,
+					0.509,
+					0.635
+				],
+				"Wheel_FL": [
+					0.83,
+					0.33,
+					1.355
+				],
+				"Wheel_FR": [
+					-0.83,
+					0.33,
+					1.355
+				],
+				"Wheel_RL": [
+					0.85,
+					0.33,
+					-1.345
+				],
+				"Wheel_RR": [
+					-0.85,
+					0.33,
+					-1.345
+				]
+			},
+			"sedan": {
+				"Door_L2_swing": [
+					0.914,
+					0.524,
+					-0.165
+				],
+				"Door_L_swing": [
+					0.912,
+					0.5,
+					0.875
+				],
+				"Door_R2_swing": [
+					-0.914,
+					0.524,
+					-0.165
+				],
+				"Door_R_swing": [
+					-0.912,
+					0.5,
+					0.875
+				],
+				"Wheel_FL": [
+					0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_FR": [
+					-0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_RL": [
+					0.835,
+					0.32,
+					-1.405
+				],
+				"Wheel_RR": [
+					-0.835,
+					0.32,
+					-1.405
+				]
+			},
+			"taxi": {
+				"Door_L2_swing": [
+					0.914,
+					0.524,
+					-0.165
+				],
+				"Door_L_swing": [
+					0.912,
+					0.5,
+					0.875
+				],
+				"Door_R2_swing": [
+					-0.914,
+					0.524,
+					-0.165
+				],
+				"Door_R_swing": [
+					-0.912,
+					0.5,
+					0.875
+				],
+				"Wheel_FL": [
+					0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_FR": [
+					-0.815,
+					0.32,
+					1.425
+				],
+				"Wheel_RL": [
+					0.835,
+					0.32,
+					-1.405
+				],
+				"Wheel_RR": [
+					-0.835,
+					0.32,
+					-1.405
+				]
+			},
+			"van": {
+				"Door_L2_slide": [
+					0.992,
+					0.614,
+					0.34
+				],
+				"Door_L_swing": [
+					0.992,
+					0.798,
+					1.48
+				],
+				"Door_R2_slide": [
+					-0.992,
+					0.614,
+					0.34
+				],
+				"Door_R_swing": [
+					-0.992,
+					0.798,
+					1.48
+				],
+				"Wheel_FL": [
+					0.89,
+					0.34,
+					1.62
+				],
+				"Wheel_FR": [
+					-0.89,
+					0.34,
+					1.62
+				],
+				"Wheel_RL": [
+					0.89,
+					0.34,
+					-1.55
+				],
+				"Wheel_RR": [
+					-0.89,
+					0.34,
+					-1.55
+				]
+			}
+		}
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,

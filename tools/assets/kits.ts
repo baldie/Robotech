@@ -109,6 +109,27 @@ export interface KitItem {
 	 * triangles alone overruns `maxTriangles`.
 	 */
 	readonly whole?: boolean;
+	/** Source materials this item leaves out, by name: a car shut, its interior (#1044). */
+	readonly skip?: RegExp;
+	/**
+	 * Wheels rebuilt, not simplified (#1044; #330 found a simplified car lost
+	 * its wheels): each of these nodes is drawn as a `WHEEL_SIDES`-sided tyre
+	 * and a flat rim on its outer face (`wheelMesh` in kit.ts), as big as the
+	 * node's tyre, in the colours of the source's `tyre` and `rim` materials.
+	 */
+	readonly wheels?: {
+		readonly nodes: readonly string[];
+		readonly tyre: RegExp;
+		readonly rim: RegExp;
+	};
+	/** A node turned about its own pivot (+y, degrees outward from the body): a door left open (#1044). */
+	readonly swing?: { readonly node: string; readonly degrees: number };
+	/**
+	 * Nodes whose pivots (their origins, in the item's baked frame) are written
+	 * to kits.json, as `pivots`: a car's doors and wheels, for a later
+	 * drivable car with no re-bake (#1044). Not read by the game yet.
+	 */
+	readonly pivots?: readonly string[];
 }
 
 export interface KitConfig {
@@ -320,6 +341,32 @@ Model License:
 * requirements:	Use in a built product; the raw asset files are not redistributed. This is a modified, game-ready derivative.
 `;
 
+/** River City's city cars (#1044): our item, its folder and file, its body node and its door nodes. */
+const FOUR_DOORS = ['Door_L_swing', 'Door_R_swing', 'Door_L2_swing', 'Door_R2_swing'];
+const RIVER_CARS: readonly (readonly [string, string, string, readonly string[]])[] = [
+	['hatch', 'city_hatch', 'CityHatch', FOUR_DOORS],
+	['ev', 'city_ev', 'CityEV', FOUR_DOORS],
+	['classic', 'old_town_classic', 'OldTownClassic', ['Door_L_swing', 'Door_R_swing']],
+	['sedan', 'city_sedan', 'CitySedan', FOUR_DOORS],
+	['taxi', 'city_taxi', 'CityTaxi', FOUR_DOORS],
+	['van', 'city_van', 'CityVan', ['Door_L_swing', 'Door_R_swing', 'Door_L2_slide', 'Door_R2_slide']]
+];
+const RIVER_WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const;
+/** What a shut car leaves out: everything seen only through its glass. */
+const RIVER_INTERIOR = /^(Interior|.*_Seat|DashScreen|DashGlow)$/;
+
+/** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
+const EH98_LICENCE = (pack: string, what: string) => `Model Information:
+* title:	${pack}, from the Low Poly Everything Bundle (${what})
+* source:	https://eh98.itch.io (bought by David)
+* author:	EH98
+
+Model License:
+* license type:	The bundle's own licence
+* requirements:	Use and modify inside a product; no attribution required; the source files
+  are never redistributed. This is a modified, game-ready derivative.
+`;
+
 export const KITS: readonly KitConfig[] = [
 	// Traffic (#318): parked and moving cars. Real car lengths.
 	{
@@ -438,6 +485,57 @@ export const KITS: readonly KitConfig[] = [
 		),
 		maxTextureSize: 64,
 		...SOFT
+	},
+	// River City's six cars (#1044, David's answer 7 on the city upgrade: every car
+	// is one of these). Real size, as the pack made them. Each is cut three ways:
+	//  - `<car>`: doors shut, the interior left out (the glass bakes opaque), its
+	//    wheels rebuilt as tyres and flat rims (not simplified: #330);
+	//  - `<car>.open`: the driver's door swung 60 degrees on its hinge, the
+	//    interior kept to be seen through it (#336's "door left open");
+	//  - `<car>.far`: the box hull past the car's reach, as every car has.
+	// The pack's fronts are at -z (its README says +z): turned half round.
+	// Driver's seat on the pack's -x, kept: left-hand drive, as EH98 drew them.
+	{
+		id: 'rivercars',
+		source: `${EH98_PACKS.river}models/vehicles_city/`,
+		private: true,
+		scale: 1,
+		licence: EH98_LICENCE(
+			'River City',
+			'the six city cars, cut into a closed car, a car with its door open and a box hull'
+		),
+		items: RIVER_CARS.flatMap(([id, file, body, doors]) => {
+			const car: KitItem = {
+				id,
+				file: `${file}/${file}.glb`,
+				yaw: 180,
+				wheels: { nodes: RIVER_WHEELS, tyre: /^Tire$/, rim: /_Rim/ }
+			};
+			return [
+				{ ...car, skip: RIVER_INTERIOR, pivots: [...doors, ...RIVER_WHEELS] },
+				// Framed by the car shut, so its body stands where the shut car's does.
+				{
+					...car,
+					id: `${id}.open`,
+					swing: { node: 'Door_L_swing', degrees: 60 },
+					frame: [body, ...doors, ...RIVER_WHEELS]
+				},
+				{ ...car, id: `${id}.far`, skip: RIVER_INTERIOR, hull: true }
+			];
+		}),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.river,
+		materials: {
+			// The glass bakes opaque (no blend in the prop shader): a dark tint.
+			FlyerGlass: { color: '#3d4a57', slot: 'glass' },
+			// Lit for the hazards (#807): head, tail and the taxi's roof sign.
+			Headlight: { lit: true },
+			Taillight: { lit: true },
+			// The dash, seen through an open door: not a lamp.
+			DashScreen: { lit: false },
+			DashGlow: { lit: false }
+		}
 	},
 	// Intersections: the corner signal and a crossing light, every one held on
 	// red (Taste.md, #243: a city stopped in a rush), the amber and green dark.

@@ -896,6 +896,9 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'city/dressing.ts#leftOpen':
+		'swaps a placed car for itself with its door open (#1044): the same spot, the same box',
+	'world/city.ts#carsOf': "the world's car boxes to their cars (#1044): reads, places nothing",
 	'world/movers.ts#carried':
 		'how far a moving car carries what stands in it: a mover, not a placed thing',
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',

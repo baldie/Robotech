@@ -91,3 +91,35 @@ export const AFTER_1016: Partial<Record<keyof typeof GOLDEN, Record<string, stri
 		mindDecks: 'df105f7f:11792'
 	}
 };
+
+/**
+ * River City's cars (#1044, David's answer 7): the lists with cars in them,
+ * taken with the standard cars. GOLDEN and AFTER_1016 still hold under
+ * `?cars=old` (world.test reads them with the old cars); these pin the new.
+ */
+export const RIVER_CARS_1044: Record<
+	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
+	Record<'proxies' | 'proxiesJam' | 'undressed' | 'roamLows' | 'roamCars', string>
+> = {
+	'cityLayout(7)': {
+		proxies: 'a895d0fc:281437',
+		proxiesJam: 'a3834503:287636',
+		undressed: 'abee8cd7:264347',
+		roamLows: '2f8e628f:54855',
+		roamCars: '00e36af7:26684'
+	},
+	'macrossCity(7)': {
+		proxies: 'fe78157d:331240',
+		proxiesJam: '9ec67fb8:337586',
+		undressed: '501a41fb:314030',
+		roamLows: '5c59804c:75120',
+		roamCars: 'efa536c8:23711'
+	},
+	'macrossCity(31)': {
+		proxies: '1f24b84d:326965',
+		proxiesJam: '523cebe8:333711',
+		undressed: '3cf2ee1e:311717',
+		roamLows: '1de20386:65744',
+		roamCars: '70040efb:22983'
+	}
+};

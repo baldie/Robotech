@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, type CityLayout } from '../city/layout';
+import { cityLayout, withOldCars, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
@@ -27,7 +27,7 @@ import {
 import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
-import { AFTER_1016, GOLDEN } from './golden';
+import { AFTER_1016, GOLDEN, RIVER_CARS_1044 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
@@ -42,10 +42,11 @@ import type { Biome } from '../city/pick';
  */
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
-	'cityLayout(7)': () => cityLayout(7, { hull: false }),
+	// The old cars (#1044's `?cars=old`): the golden was taken with them, and is never retaken.
+	'cityLayout(7)': () => withOldCars(cityLayout(7, { hull: false })),
 	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
-	'macrossCity(7)': () => macrossCity(7, { hull: false, landings: false }),
-	'macrossCity(31)': () => macrossCity(31, { hull: false, landings: false })
+	'macrossCity(7)': () => withOldCars(macrossCity(7, { hull: false, landings: false })),
+	'macrossCity(31)': () => withOldCars(macrossCity(31, { hull: false, landings: false }))
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
@@ -190,6 +191,43 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		expect(cars.filter((e) => e.jam).map((e) => e.placement)).toEqual(jam);
 	});
 });
+
+/**
+ * River City's cars (#1044): the same cities with the standard cars, every
+ * list with a car in it pinned again, on its own. The lists without cars are
+ * the golden's, unchanged: nothing else moved.
+ */
+describe.each(Object.entries(LAYOUTS))(
+	'the city world of %s with River City’s cars',
+	(name, make) => {
+		const pinned = RIVER_CARS_1044[name as keyof typeof LAYOUTS];
+		const golden = {
+			...GOLDEN[name as keyof typeof LAYOUTS],
+			...AFTER_1016[name as keyof typeof LAYOUTS]
+		} as (typeof GOLDEN)[keyof typeof LAYOUTS];
+		const layout: CityLayout = { ...make() };
+		delete (layout as { oldCars?: true }).oldCars;
+		const placed = dressCity(layout, { lowPower: false });
+		const jam = evacuate(layout, { lowPower: false }, placed).cars;
+		const shut = { endDoors: false, tramStairs: false, twinTracks: false } as const;
+		const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
+
+		it('keeps every list without a car, and pins the ones with', () => {
+			expect(parkedCars(layout).every((c) => c.item.startsWith('rivercars/'))).toBe(true);
+			expect(f(solidBoxes(world, { cars: false }))).toBe(golden.solid);
+			expect(f(cityProxies(layout, [], { cars: false, ...shut }))).toBe(golden.scorch);
+			const roam = roamWorld(layout, cityWorld(layout, shut));
+			expect(f(roam.buildings)).toBe(golden.roamBuildings);
+			expect({
+				proxies: f(cityProxies(layout, [], shut)),
+				proxiesJam: f(solidBoxes(world)),
+				undressed: f(cityProxies(layout, jam, { holdDress: false, ...shut })),
+				roamLows: f(roam.lows),
+				roamCars: f(roam.cars)
+			}).toEqual(pinned);
+		});
+	}
+);
 
 describe('the space world', () => {
 	it('is the SDF-1 hull, sealed and open, the same boxes the run grazes', () => {
