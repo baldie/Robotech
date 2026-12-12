@@ -6,11 +6,11 @@ import {
 	NEAREST,
 	pickReticleDepth,
 	playArea,
-	RETICLE_FORMS,
 	reticleDepth,
 	reticleDraw,
 	reticleShows
 } from './reticleDepth';
+import { MODE_CAPS, PLAYER_MODES } from '../playerMode';
 
 const VIEW = { width: 1280, height: 720 };
 /** The HUD as the city shows it at 1280x720: the top bar's foot, the instruments' head. */
@@ -116,21 +116,24 @@ describe('the reticle in the world (#983)', () => {
 });
 
 describe('every reticle draws the one way (#983)', () => {
-	it('in every form and every device that shows one, it draws in the world', () => {
-		for (const form of RETICLE_FORMS)
+	it('in every mode and every device that shows one, it draws in the world (#971 S5: its MODE_CAPS row)', () => {
+		for (const mode of PLAYER_MODES)
 			for (const device of ['mouse', 'touch', 'gamepad'] as const) {
-				const how = reticleDraw({ form, foot: false, device, depth: true });
-				// A pad shows none (ui/hud/instruments); every other device, in every form, one.
-				expect(how).toBe(device === 'gamepad' ? 'none' : 'world');
+				const shows = MODE_CAPS[mode].reticle && device !== 'gamepad';
+				const how = reticleDraw({ mode, device, depth: true });
+				// A pad shows none (ui/hud/instruments); every other device, in every mode with one, one.
+				expect(how).toBe(shows ? 'world' : 'none');
 				// The kill switch puts each back on the HUD, over everything.
-				const off = reticleDraw({ form, foot: false, device, depth: false });
-				expect(off).toBe(device === 'gamepad' ? 'none' : 'overlay');
+				const off = reticleDraw({ mode, device, depth: false });
+				expect(off).toBe(shows ? 'overlay' : 'none');
 			}
 	});
 
-	it('shows none on foot', () => {
+	it('shows one in every form of the machine, and none on foot', () => {
+		for (const mode of ['fighter', 'guardian', 'battloid'] as const)
+			expect(reticleDraw({ mode, device: 'mouse', depth: true })).toBe('world');
 		for (const device of ['mouse', 'touch', 'gamepad'] as const)
-			expect(reticleDraw({ form: null, foot: true, device, depth: true })).toBe('none');
+			expect(reticleDraw({ mode: 'foot', device, depth: true })).toBe('none');
 	});
 
 	it('`?reticledepth=off` is the kill switch', () => {

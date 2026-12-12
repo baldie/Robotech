@@ -10,6 +10,7 @@ import { DEATH, MIA_TIMELINE } from './death/death';
 import { createArcadeModel } from './flight/arcade';
 import { defaultTuning } from './flight/model';
 import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
+import { createMode } from './guardian/mode';
 import { boulevardZ, leadRoute } from './guide/route';
 import { STEP_MS } from './loop';
 import { defaultMissionTuning } from './mission/sequencer';
@@ -153,13 +154,28 @@ describe('the destructible city on the fixed step (#813)', () => {
 		const out = breakThroughStreet(prev, now, rules, () => []);
 		expect(out.run).toBe(now);
 		expect(out.lost).toBe(0);
-		const legged = { ...now, mode: { form: 'guardian', progress: 1 } } as Run;
+		const legged = { ...now, mode: { ...createMode(), form: 'guardian', progress: 1 } } as Run;
 		const bodies: Body[] = [];
 		breakThroughStreet(prev, legged, rules, (_, __, body) => {
 			bodies.push(body);
 			return [];
 		});
 		expect(bodies).toEqual([legsBody(defaultGuardianTuning.footHeight)]);
+	});
+
+	it("reaches with Battloid's own legs, not Guardian's (#966 §2.4, #971 S5)", () => {
+		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 30);
+		const stood = {
+			...now,
+			mode: { ...createMode(), form: 'battloid', progress: 1, stand: 1 }
+		} as Run;
+		const bodies: Body[] = [];
+		breakThroughStreet(prev, stood, rules, (_, __, body) => {
+			bodies.push(body);
+			return [];
+		});
+		expect(bodies).toEqual([legsBody(defaultGuardianTuning.battloid.footHeight)]);
+		expect(bodies[0]!.below).toBeGreaterThan(defaultGuardianTuning.footHeight + 4);
 	});
 
 	it('knocks nothing over for the craft on foot or on the autopilot', () => {
