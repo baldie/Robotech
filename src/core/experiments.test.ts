@@ -82,6 +82,12 @@ describe('switches David has decided (#302)', () => {
 		// No word reaches the link: each is on by default now.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
+		expect(stored).toEqual({});
+		// No word reaches the link: the dust is on by default now.
+		expect(experimentSearch('', stored)).toBe('');
+	});
 });
 
 describe('the experiment registry (#255)', () => {

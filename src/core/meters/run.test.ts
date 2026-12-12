@@ -23,7 +23,10 @@ import {
 	shieldFraction
 } from '../collision/shield';
 import { baseMeters, METERS, pickMeters, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
-import { SUPPLIES, type Supply, type SupplyKind } from './supplies';
+import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from './supplies';
+import { createPilot } from '../onfoot/pilot';
+import { deepest, shapeOf } from '../world/contact';
+import { supplyBox } from '../world/pickups';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -124,6 +127,76 @@ describe('the run meters (#442)', () => {
 		const out = play(createRun(r, 'deck'), pilot({ missile: presses }), presses.at(-1)! + gap, r);
 		expect(out.salvos).toBe(METERS.missiles.base);
 		expect(out.run.meters!.missiles.level).toBe(0);
+	});
+
+	describe('the out-of-missiles click (#989)', () => {
+		const gap = Math.ceil((MISSILE.reloadMs + 1000) / (1000 / SECOND));
+		/** The steps whose press met an empty bay, and the salvos that went. */
+		function empties(run: Run, input: RunInput, n: number, r: RunRules) {
+			const at: number[] = [];
+			let salvos = 0;
+			for (let k = 0; k < n; k++) {
+				const step = stepRun(run, input, r);
+				run = step.run;
+				if (step.missiles?.empty) at.push(k);
+				if (step.missiles?.salvo) salvos++;
+			}
+			return { run, at, salvos };
+		}
+		const emptied = (run: Run): Run => ({
+			...run,
+			meters: { ...run.meters!, missiles: { ...run.meters!.missiles, level: 0 } }
+		});
+
+		it('never clicks while missiles remain, then clicks once for each press after the last', () => {
+			const r = rules();
+			const presses = Array.from({ length: METERS.missiles.base + 3 }, (_, i) => i * gap);
+			const out = empties(
+				createRun(r, 'deck'),
+				pilot({ missile: presses }),
+				presses.at(-1)! + 2,
+				r
+			);
+			expect(out.salvos).toBe(METERS.missiles.base);
+			expect(out.at).toEqual(presses.slice(METERS.missiles.base));
+		});
+
+		it('clicks once per press, not again for the steps after it, and again for the next press', () => {
+			const r = rules();
+			const run = emptied(createRun(r, 'deck'));
+			// A press is one step's true (flightInput consumes it): held keys and buttons do not repeat it.
+			const out = empties(run, pilot({ missile: [3, 4, 40] }), 2 * SECOND, r);
+			expect(out.at).toEqual([3, 4, 40]);
+			expect(empties(run, pilot({}), 2 * SECOND, r).at).toEqual([]);
+		});
+
+		it('clicks in every form that carries missiles: the city fighter and the space fighter', () => {
+			const city = rules();
+			expect(
+				empties(emptied(createRun(city, 'deck')), pilot({ missile: [5] }), 10, city).at
+			).toEqual([5]);
+			const space: RunRules = { ...rules(), guardian: null };
+			const run = emptied(createRun(space, 'deck'));
+			expect(run.mode).toBeNull();
+			expect(empties(run, pilot({ missile: [5] }), 10, space).at).toEqual([5]);
+		});
+
+		it('stays quiet in Guardian, which carries none (Battloid is grounded the same), and a spent dumbfire bay clicks too', () => {
+			const r = rules();
+			const landed = emptied(
+				play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run
+			);
+			expect(landed.mode?.form).toBe('guardian');
+			expect(empties(landed, pilot({ missile: [5] }), 10, r).at).toEqual([]);
+			const start = emptied(createRun(r, 'deck'));
+			const spent: Run = { ...start, meters: { ...start.meters!, bay: 'dumbfire' } };
+			expect(empties(spent, pilot({ missile: [5] }), 10, r).at).toEqual([5]);
+		});
+
+		it('never clicks with the meters off: the missiles are endless', () => {
+			const r = rules(null);
+			expect(empties(createRun(r, 'deck'), pilot({ missile: [5, 200] }), 300, r).at).toEqual([]);
+		});
 	});
 
 	it('leave the missiles endless with the switch off', () => {
@@ -412,6 +485,53 @@ describe('the supplies (#443)', () => {
 		const run = landed(r);
 		const step = stepRun({ ...run, supplies: [near(run, 'fuel', 40)] }, stand(), r);
 		expect(step.run.supplies).toHaveLength(1);
+	});
+
+	it('is taken by the machine on its legs in every walking form, every kind (#987)', () => {
+		const r = withSupplies(() => []);
+		const guardian = landed(r);
+		let held = 0;
+		const hold: RunInput = { ...stand(), battloid: () => held++ === 0 };
+		const battloid = play(guardian, hold, 6 * SECOND, r).run;
+		for (const [run, form] of [
+			[guardian, 'guardian'],
+			[battloid, 'battloid']
+		] as const) {
+			expect(run.mode!.form, form).toBe(form);
+			const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
+			for (const kind of SUPPLY_KINDS) {
+				const s = { ...near(hurt, kind), y: hurt.craft.position.y - 12 };
+				const step = stepRun({ ...hurt, supplies: [s] }, stand(), r);
+				expect(step.supplied, `${form} ${kind}`).toEqual([s]);
+				expect(step.run.supplies, `${form} ${kind}`).toEqual([]);
+			}
+		}
+	});
+
+	it('is solid to the pilot on foot: walked into, every kind pushes them out, taken or left full (#987)', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
+		const full = { ...run, meters: baseMeters(METERS) };
+		for (const kind of SUPPLY_KINDS)
+			for (const [base, taken] of [
+				[hurt, true],
+				[full, false]
+			] as const) {
+				// Full is a bar at its max: the shield's is never full here, a dumbfire is always wanted (#445).
+				if (!taken && (kind === 'shield' || kind === 'dumbfire')) continue;
+				const at = { x: base.craft.position.x + 40, y: 0, z: base.craft.position.z };
+				const s: Supply = { id: 3, kind, ...at, yaw: 0.5 };
+				// A step into it: the pilot stands in its middle.
+				const foot = createPilot({ ...at, x: at.x + 0.2 }, 0);
+				const before = createPilot({ ...at, x: at.x + 1.2 }, 0);
+				const step = stepRun({ ...base, foot, footBefore: before, supplies: [s] }, stand(), r);
+				const label = `${kind}, ${taken ? 'wanted' : 'full'}`;
+				const p = step.run.foot!.position;
+				const pilotBox = shapeOf('pilot', p, 0);
+				expect(deepest(pilotBox, [supplyBox(s)])?.depth ?? 0, label).toBeLessThan(1e-6);
+				expect(step.run.supplies, label).toEqual(taken ? [] : [s]);
+			}
 	});
 
 	it('is never taken by the fighter flying over', () => {

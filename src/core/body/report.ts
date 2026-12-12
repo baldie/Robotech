@@ -1,0 +1,73 @@
+/**
+ * Every foe reports what it did this step (#971 S4, audit #963), in one
+ * place: each slot of `allFoes` before the step against the same slot after,
+ * read off the foe's own state. Its legs (core/body/gait `gaitStep`) give the
+ * `step` and `land`, its health (left by core/body/hurt) the `hit`,
+ * `smoking` and `down`, its alert (#449) the `alert`. Nothing upstream adds
+ * these per foe or per kind, so the lead and every escort, of any model,
+ * report the same things the same way.
+ *
+ * Engine-free.
+ */
+import { healthFraction, isDown, isSmoking } from '../combat/damage';
+import type { Awareness } from '../guide/alert';
+import type { Lead } from '../guide/lead';
+import { FOE_LOOKS, foeModel, type PodTuning } from '../foes/pods';
+import type { BodyEvent, FoeRef } from './events';
+import { allFoes, type FoeHolder } from './foes';
+import { gaitStep } from './gait';
+
+export type { BodyEvent } from './events';
+
+const RANK: Readonly<Record<Awareness, number>> = { unaware: 0, heard: 1, spotted: 2 };
+
+/** Whose body `foe` at `index` is. */
+export function foeRef(foe: Lead, index: number, pods: PodTuning | null | undefined): FoeRef {
+	return { foe: index, model: foeModel(foe.role, pods) };
+}
+
+/** A foe's events between `was` and `now`, the same slot a fixed step of `stepMs` apart. */
+export function foeEvents(
+	was: Lead | null,
+	now: Lead | null,
+	index: number,
+	pods: PodTuning | null | undefined,
+	stepMs: number
+): BodyEvent[] {
+	if (!was || !now) return [];
+	const who = foeRef(now, index, pods);
+	const at = now.position;
+	const out: BodyEvent[] = [];
+	const { weight } = FOE_LOOKS[who.model];
+	const fall = gaitStep(was, now, stepMs);
+	if (fall?.kind === 'step') out.push({ kind: 'step', who, at, weight });
+	else if (fall) out.push({ kind: 'land', who, at, weight, speed: fall.speed });
+	// Its health: as a share, so a shield carving its hull out of it (#796) is no hit.
+	if (!isDown(was.health)) {
+		if (healthFraction(now.health) < healthFraction(was.health) - 1e-9)
+			out.push({ kind: 'hit', who, at });
+		if (isDown(now.health)) out.push({ kind: 'down', who, at });
+		else if (isSmoking(now.health) && !isSmoking(was.health))
+			out.push({ kind: 'smoking', who, at });
+	}
+	const raised = now.roam?.alert?.state ?? 'unaware';
+	if (raised !== 'unaware' && RANK[raised] > RANK[was.roam?.alert?.state ?? 'unaware'])
+		out.push({ kind: 'alert', who, at, level: raised });
+	return out;
+}
+
+/** Every foe's events, `before` the step to `after` it, slot by slot (`allFoes`). */
+export function reportBodies(
+	before: FoeHolder,
+	after: FoeHolder,
+	pods: PodTuning | null | undefined,
+	stepMs: number
+): BodyEvent[] {
+	const was = allFoes(before);
+	return allFoes(after).flatMap((foe, k) => foeEvents(was[k] ?? null, foe, k, pods, stepMs));
+}
+
+/** A foe at `index` fired this step. */
+export function fireEvent(foe: Lead, index: number, pods: PodTuning | null | undefined): BodyEvent {
+	return { kind: 'fire', who: foeRef(foe, index, pods), at: foe.position };
+}

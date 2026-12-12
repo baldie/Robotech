@@ -53,6 +53,7 @@ import {
 import { doorPlate, doorShift } from '../../core/breach/doors';
 import { NEW_SDF1_LAYOUT, type Breach } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
+import { hasStencil } from '../stencil';
 import { createBreachEffects } from './effects';
 import { CITY_LOOK } from '../city/looks';
 import { paintBackdrop, paintCeiling, paintStreets, paintWindows } from './paint';
@@ -98,18 +99,6 @@ export function createBreach(scene: Scene, look: BreachLook, options: BreachOpti
 	const torn = look === 'torn' && hasStencil(scene);
 	const portal = options.portal ?? NEW_SDF1_LAYOUT.breach;
 	return torn ? createTorn(scene, options, portal) : createBox(scene, portal);
-}
-
-/**
- * Whether the drawing buffer really has a stencil. `isStencilEnable` only
- * echoes what the engine asked for (yes, by default), so the context's own
- * attributes decide; an engine with no context (NullEngine) falls back to it.
- */
-function hasStencil(scene: Scene): boolean {
-	const engine = scene.getEngine();
-	const gl = (engine as unknown as { _gl?: WebGLRenderingContext | null })._gl;
-	const attributes = gl?.getContextAttributes?.();
-	return attributes ? attributes.stencil === true : engine.isStencilEnable;
 }
 
 /** Beat 7's dark plane on the hull, as it was before #195. */

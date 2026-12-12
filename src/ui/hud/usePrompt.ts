@@ -56,6 +56,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The pilot's hand (#918): one item at a time; full, the press does nothing.
 	pick: 'Pick up',
 	full: 'Hands full: drop first',
+	// The tram (#932): beside the waiting train, and riding it at a stop.
+	board: 'Board tram',
+	alight: 'Get off',
 	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
 	beacon: 'Take beacon',
 	plant: 'Plant beacon',

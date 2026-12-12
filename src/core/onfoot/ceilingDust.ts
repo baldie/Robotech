@@ -13,9 +13,9 @@
  * any dust is in the air, none after. Two triangles a puff, counted in the
  * effects' slice (core/city/fxBudget `ceilingDust`, #519).
  *
- * Taste call (colour-lighting, pacing): sizes, counts and times are guesses,
- * not yet seen by David. `?ceilingdust=on` is Options > Experimental >
- * Ceiling dust (#255).
+ * Taste call (colour-lighting, pacing): David kept it, standard since
+ * 2026-12-12 (#986). Sizes, counts and times are still the first guesses.
+ * `?ceilingdust=off` is the debug kill switch.
  */
 import { ceilingAt, type Interior } from '../city/interior';
 import type { CityLayout } from '../city/layout';
@@ -151,10 +151,10 @@ function onFloor(f: Interior['floors'][number], p: Vec3): boolean {
 	return inside;
 }
 
-/** `?ceilingdust=on` (Options > Experimental > Ceiling dust): off until David has played it. */
+/** On by default since #986; `?ceilingdust=off` is the debug kill switch. */
 export function pickCeilingDust(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ceilingdust')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export interface CeilingDust {

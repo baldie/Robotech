@@ -27,6 +27,7 @@
  * SUPPLIES is a taste guess (pacing).
  */
 import type { Vec3 } from '../math';
+import { offFootprint } from '../world/pickups';
 import type { Bar, Bay, Meters } from './meters';
 
 export type SupplyKind = 'fuel' | 'missiles' | 'dumbfire' | 'shield';
@@ -60,6 +61,11 @@ export const SUPPLIES = {
 	room: 2.2,
 	/** Within this on plan the pilot on foot picks one up (m)... */
 	footReach: 2,
+	/**
+	 * ...or within this of its side (m, #987): the pilot walks round one, so
+	 * one stood against, the long dumbfire's nose or the tank's corner, is in reach.
+	 */
+	footTouch: 0.5,
 	/** ...and the machine on its legs, a Guardian's stride wider (m). */
 	machineReach: 7,
 	/** The highest over one the machine can be and still take it (m): its hips, not a fighter overhead. */
@@ -89,6 +95,7 @@ export function reaches(
 ): boolean {
 	const over = at.y - supply.y;
 	if (over < -2 || over > (afoot ? 3 : t.machineOver)) return false;
+	if (afoot && offFootprint(supply, at.x, at.z) <= t.footTouch) return true;
 	return Math.hypot(at.x - supply.x, at.z - supply.z) <= (afoot ? t.footReach : t.machineReach);
 }
 
