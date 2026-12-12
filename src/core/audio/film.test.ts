@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FOE_LOOKS } from '../foes/pods';
+import { stings } from '../body/events';
 import {
 	alarmDue,
+	alertSound,
 	breachTorn,
 	BATTLE_GAP_S,
 	BURNER_GAP_MS,
@@ -60,7 +63,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850) and his lift chime (#867), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867) and his intruder alert (#1007), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -76,7 +79,8 @@ describe("David's film clips (#310)", () => {
 				...CLEANER,
 				'boombox_disc_insert',
 				'airlock_close',
-				'elevator_has_arrived'
+				'elevator_has_arrived',
+				'intruder_alerted'
 			].sort()
 		);
 	});
@@ -140,6 +144,40 @@ describe('David’s cleaner effects (#728)', () => {
 		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
 		expect(PREVIOUS_SFX.uses.hop.clips).toEqual([]);
 		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
+	});
+});
+
+describe('the intruder alert (#1007)', () => {
+	it('is David’s clip, at the ear, in the shipped set', () => {
+		expect(FILM_USES.alert.clips).toEqual(['intruder_alerted']);
+		expect(setClips(NEW_SFX)).toContain('intruder_alerted');
+		expect(clipStart('intruder_alerted')).toBeGreaterThan(0);
+		expect(alertSound(NEW_SFX, 1)).toBe('clip');
+		expect(alertSound(pickFilmSet(''), 1)).toBe('clip');
+	});
+
+	it('is heard from every foe kind that spots you', () => {
+		for (const [model, look] of Object.entries(FOE_LOOKS)) {
+			expect(look.sting, model).not.toBeNull();
+			expect(stings(look.sting, 'spotted'), model).toBe(true);
+		}
+	});
+
+	it('?alertsfx=off, ?newsfx=off or ?film=off play the synthesised sting instead', () => {
+		for (const search of [
+			'?alertsfx=off',
+			'?alertsfx=OFF',
+			'?newsfx=off',
+			'?newsfx=off&alertsfx=off'
+		]) {
+			const set = pickFilmSet(search);
+			expect(alertSound(set, 1), search).toBe('sting');
+			expect(setClips(set), search).not.toContain('intruder_alerted');
+		}
+		expect(alertSound(NEW_SFX, null)).toBe('sting');
+		// Only the alert goes back: the rest of David's set stays.
+		expect(pickFilmSet('?alertsfx=off').uses.kill).toBe(NEW_SFX.uses.kill);
+		expect(pickFilmSet('?alertsfx=on')).toBe(NEW_SFX);
 	});
 });
 

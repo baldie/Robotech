@@ -81,7 +81,14 @@ export const FILM_CLIPS = {
 	 * sfx-loops SFX_ONESHOTS). Measured on the WAV the same way. It rings from
 	 * its first sample and is silent after about 1.3 s.
 	 */
-	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 }
+	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 },
+	/*
+	 * David's intruder alert (#1007), his own file, supplied as Ogg Opus (48 kHz
+	 * stereo) rather than Vorbis: the .ogg is its master and ships untouched,
+	 * like the film's, and only its AAC copy is encoded (tools/audio/sfx-loops
+	 * SFX_FILM). Measured the same way. It opens on 0.1 s of near silence.
+	 */
+	intruder_alerted: { lufs: -11.4, peakDb: -0.5, seconds: 2.014, start: 0.1 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -204,7 +211,15 @@ export const FILM_USES = {
 	 * DOOR_LUFS open -25) and over the pilot's footsteps (-31), falling off
 	 * past LIFT_CHIME_NEAR as the doors' do.
 	 */
-	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 }
+	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 },
+	/**
+	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, at the
+	 * ear, whatever spotted you and wherever you are, at the breach blast's
+	 * level, so it cuts through the battle and the guns. Taste call
+	 * (taste:audio). `?alertsfx=off`, or `?newsfx=off`, plays the synthesised
+	 * sting it replaced instead (ui/sting, alertSound).
+	 */
+	alert: { clips: ['intruder_alerted'], lufs: -18 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -234,7 +249,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	hop: { clips: [], lufs: -22 },
 	discInsert: { clips: [], lufs: -28 },
 	shutterSlam: { clips: [], lufs: -22 },
-	liftChime: { clips: [], lufs: -27 }
+	liftChime: { clips: [], lufs: -27 },
+	alert: { clips: [], lufs: -18 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
@@ -323,11 +339,26 @@ export const PREVIOUS_SFX: FilmSet = {
 	footstep: { clip: 'mech_footstep', from: FOOTSTEP_OFFSET }
 };
 
-/** Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything else, David's new set. */
+/**
+ * Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything
+ * else, David's new set. `alertsfx=off` (#1007, a kill switch) takes only the
+ * intruder alert back to the synthesised sting.
+ */
 export function pickFilmSet(search: string): FilmSet {
-	return new URLSearchParams(search).get('newsfx')?.trim().toLowerCase() === 'off'
-		? PREVIOUS_SFX
-		: NEW_SFX;
+	const params = new URLSearchParams(search);
+	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
+	const set = off('newsfx') ? PREVIOUS_SFX : NEW_SFX;
+	if (!off('alertsfx') || set.uses.alert.clips.length === 0) return set;
+	return { ...set, uses: { ...set.uses, alert: { ...set.uses.alert, clips: [] } } };
+}
+
+/**
+ * What sounds when a Zentraedi hears or spots you (#449, #1007): David's clip
+ * (FILM_USES.alert) when the set plays one and the film's sound is on, else
+ * the synthesised sting (ui/sting) it replaced. The one place this is chosen.
+ */
+export function alertSound(set: FilmSet, filmLevel: number | null): 'clip' | 'sting' {
+	return filmLevel !== null && set.uses.alert.clips.length > 0 ? 'clip' : 'sting';
 }
 
 /** Every clip a set plays: what the film's sound fetches. */
