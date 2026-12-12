@@ -109,6 +109,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
 		issue: 672
 	}),
+	// `?tunnel=on` (core/city/pick pickTunnel, core/city/tunnel): a road tunnel under the
+	// boulevard, a mouth near each end of town. Off until David has walked it.
+	toggle({
+		param: 'tunnel',
+		on: 'on',
+		label: 'Tunnel',
+		about:
+			'A road tunnel under Macross City, end to end beneath the boulevard: a ramp down near each end, roomy enough for a Guardian',
+		issue: 671
+	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.

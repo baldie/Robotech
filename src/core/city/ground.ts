@@ -8,7 +8,8 @@
  * so the two cannot drift.
  */
 import { box, type Box } from '../collision/proxy';
-import { CITY, type CityLayout, type Rect } from './layout';
+import { CITY, type CityLayout, type Rect, type Street } from './layout';
+import { mouthFootprints } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
@@ -111,9 +112,11 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	}
 	for (const s of layout.streets.filter((m) => m.median > 0)) {
 		// Open where a way crosses it (#664): its road, 6 m each side.
-		const gaps = ways
-			.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 6))
-			.sort((a, b) => a[0] - b[0]);
+		const gaps = [
+			...ways.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 6)),
+			// And over the tunnel's mouths (#671): the trench, its head and an apron.
+			...mouthGaps(layout, s)
+		].sort((a, b) => a[0] - b[0]);
 		for (let x = s.from; x < s.to; x += MEDIAN_PIECE) {
 			const end = Math.min(s.to, x + MEDIAN_PIECE);
 			let a = x + 6;
@@ -170,6 +173,13 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
 	return out;
+}
+
+/** Where a street's median opens over the tunnel's mouths (#671): [from, to] along it. */
+function mouthGaps(layout: CityLayout, s: Street): [number, number][] {
+	const t = layout.tunnel;
+	if (!t || s.axis !== 'x' || s.at - s.median / 2 > t.z1 || s.at + s.median / 2 < t.z0) return [];
+	return mouthFootprints(t, 4).map((r) => [r.x0, r.x1]);
 }
 
 /** A polygon's bounds, as a slab's. */

@@ -32,6 +32,7 @@ import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat }
 import { stepKneel } from './cover';
 import { bodyHeight, buriedTop, insideAny, openSpot, roofOver } from './headroom';
 import { canHop } from './hop';
+import { floorAt, type Floor } from './floor';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 import { thrustTarget, type SpaceThrustTuning } from './space';
 
@@ -91,8 +92,9 @@ export interface GuardianWorld {
 	/**
 	 * The street's top (#902, ./floor): the ground probe never starts under
 	 * it, so soles unfolded under the road stand on it. Absent: no floor.
+	 * A function where the floor is not flat: the tunnel's ramps and road (#671).
 	 */
-	readonly floor?: number;
+	readonly floor?: Floor;
 	/**
 	 * The intruders' bodies near it (#953, core/foes/bodies): the legs and the
 	 * body slide along them as along a building, and a pod stepping onto it
@@ -299,7 +301,11 @@ export function stepGuardian(
 	// one step still finds the surface it passed (#295). Never from under the
 	// floor (#902): a press low over the street unfolds the legs under it.
 	const sole = position.y - t.footHeight;
-	const from = Math.max(sole, craft.position.y - was.footHeight, world.floor ?? -Infinity);
+	const under =
+		world.floor === undefined
+			? -Infinity
+			: floorAt(world.floor, position.x, position.z, craft.position.y);
+	const from = Math.max(sole, craft.position.y - was.footHeight, under);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
 	let top = probe.y - heightAbove(world.ground, probe);
 	// Buried legs (#865, ./headroom): a press low over a roof puts the soles

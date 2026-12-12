@@ -40,6 +40,8 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
+import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
+import { drawTunnel } from './tunnelBuild';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
 import { hullFaces, hullGaps } from '../../core/city/hull';
 import { PLANTER_TOP } from '../../core/city/dressing';
@@ -327,6 +329,8 @@ export function buildCity(
 	}
 	lanes(layout, markings);
 	wayLanes(layout, markings);
+	// The road tunnel (#671): its shell in the tiles it runs under, its paint with the streets'.
+	if (layout.tunnel) drawTunnel(layout.tunnel, tile, markings);
 	deckLanes(layout, markings);
 	holdShell(layout, hold, dressed ? holdDress(layout, { endDoors: endDoorsOn }) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
@@ -403,13 +407,23 @@ function post(g: Geo, p: Prop) {
 /** The street plate, the raised sidewalks round every block, parks, the median, the esplanade. */
 function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
 	const { x0, x1, z0, z1 } = CITY;
-	hold.quad(
-		[x0, 0, z0],
-		[x1, 0, z0],
-		[x1, 0, z1],
-		[x0, 0, z1],
-		face(C.road, P.road, { ink: false })
-	);
+	const road = face(C.road, P.road, { ink: false });
+	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
+	for (const r of streetPlate(layout.tunnel ?? null))
+		hold.quad(
+			[r.x0, 0, r.z0],
+			[r.x1, 0, r.z0],
+			[r.x1, 0, r.z1],
+			[r.x0, 0, r.z1],
+			road,
+			[
+				[r.x0 - x0, r.z0 - z0],
+				[r.x1 - x0, r.z0 - z0],
+				[r.x1 - x0, r.z1 - z0],
+				[r.x0 - x0, r.z1 - z0]
+			],
+			[x1 - x0, z1 - z0]
+		);
 	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on them too).
 	for (const g of groundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
@@ -1263,7 +1277,9 @@ function lanes(layout: CityLayout, g: Geo) {
 				m.closed
 					.filter((c) => (s.axis === 'z' ? s.at > c.x0 && s.at < c.x1 : s.at > c.z0 && s.at < c.z1))
 					.map((c) => (s.axis === 'z' ? [c.z0, c.z1] : [c.x0, c.x1]) as readonly [number, number])
-			)
+			),
+			// Over the tunnel's mouths (#671): the trench and its head, no paint.
+			...mouthRuns(layout, s)
 		].sort((a, b) => a[0] - b[0]);
 		// Runs between intersections.
 		const runs: [number, number][] = [];
@@ -1334,9 +1350,11 @@ function lanes(layout: CityLayout, g: Geo) {
 				}
 			}
 		}
-		// Zebra crossings across the boulevard at each intersection.
+		// Zebra crossings across the boulevard at each intersection (not at a tunnel's mouth, #671).
 		if (s.median > 0) {
+			const mouths = mouthRuns(layout, s);
 			for (const [a, b] of gaps) {
+				if (mouths.some((m) => m[0] === a && m[1] === b)) continue;
 				for (const edge of [a - 3, b + 3]) {
 					for (let o = -half + 1; o < half - 1; o += 1.6) {
 						if (Math.abs(o) < s.median / 2) continue;
@@ -1346,6 +1364,13 @@ function lanes(layout: CityLayout, g: Geo) {
 			}
 		}
 	}
+}
+
+/** Where a street runs over the tunnel's mouths (#671): [from, to] along it, the apron included. */
+function mouthRuns(layout: CityLayout, s: Street): (readonly [number, number])[] {
+	const t = layout.tunnel;
+	if (!t || s.axis !== 'x' || Math.abs(s.at - t.z) > 1) return [];
+	return mouthFootprints(t, 2).map((r) => [r.x0, r.x1] as const);
 }
 
 /**

@@ -649,7 +649,11 @@ agents must treat it as settled rather than reinventing it.
   The raised districts, cuts and road bridges follow the stills' raised decks
   (`Reference/city-exteriors/robotech_com_macross_city_streets.jpg`,
   `city_street.jpg`); the hold's floor is a deck, so every change of level is
-  built structure and nothing goes below the street.
+  built structure and nothing goes below the street, with one exception: the
+  road tunnel (#671, David's word, behind Options > Experimental > Tunnel),
+  invented, runs under the boulevard from near the -x end to near the
+  esplanade, 40 m wall to wall and 16 m clear, open to the street only at its
+  two mouths and sealed everywhere else.
 - **Macross City is evacuated: nothing moves in it (#331, David).** The
   civilians left in a rush before the fight reached the hold. No moving
   traffic, no pedestrians: every car stands where its driver left it, some

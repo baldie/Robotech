@@ -21,6 +21,7 @@
  */
 import type { BoomCast, ChaseView } from './chase';
 import { CITY, WINDOW_DEPTH } from '../city/layout';
+import { TUNNEL, tunnelFloor, tunnelPlan, type Tunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 
@@ -79,6 +80,35 @@ export function holdVolume(s: HoldShape): HullVolume {
 			const out = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
 			const plan = r - out;
 			return Math.min(plan, p.y - s.floor, s.ceiling - p.y);
+		}
+	};
+}
+
+/**
+ * The hold with the tunnel's air (#671, core/city/tunnel): inside either, by
+ * the deeper of the two, which never overstates the union's depth. The
+ * tunnel's air is wall to wall from its road up to the street, the whole
+ * trench long; over the covered stretch its top is the roof's underside.
+ */
+export function tunnelVolume(hold: HullVolume, tunnel: Tunnel | null | undefined): HullVolume {
+	if (!tunnel) return hold;
+	const plan = tunnelPlan(tunnel);
+	const [w, e] = tunnel.mouths;
+	// The roof's underside, under the street by the slab.
+	const roof = -TUNNEL.roof;
+	return {
+		depth(p) {
+			const inHold = hold.depth(p);
+			const across = Math.min(p.z - plan.z0, plan.z1 - p.z);
+			const along = Math.min(p.x - plan.x0, plan.x1 - p.x);
+			// The roof (the street's slab over the covered stretch): how far off it, from any side.
+			const dx = Math.max(w.portal - p.x, 0, p.x - e.portal);
+			const dy = Math.max(roof - p.y, 0, p.y);
+			const toRoof = dx > 0 || p.y > 0 ? Math.hypot(dx, dy) : roof - p.y;
+			// The floor: the ramp's step over a mouth, the road under the roof.
+			const floor = tunnelFloor(tunnel, p.x, p.z, p.y);
+			const air = Math.min(across, along, p.y - floor, toRoof);
+			return Math.max(inHold, air);
 		}
 	};
 }
