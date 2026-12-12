@@ -3502,17 +3502,20 @@ engine.runRenderLoop(() => {
 			? podVoice(voiceAt(leadAt, camera, intruderRolloff), lead?.walker)
 			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
-	// The city foes' guns and joints (#482), heard from the camera.
+	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
+	// the shoulder camera by the pilot, not the chase seat by the parked machine,
+	// and a footfall is the loud on-foot one.
 	if (foeHeard.length) {
 		const heard = hearFoes(
 			foeSound,
 			performance.now(),
 			foeHeard,
-			camera,
+			(run.foot && footView) || camera,
 			foeSoundLevel ?? 0,
 			Math.random,
 			podStep,
-			filmSet
+			filmSet,
+			!!run.foot
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
@@ -3755,7 +3758,9 @@ engine.runRenderLoop(() => {
 				city?.interior?.view(dt) ??
 					city?.kitViewer?.view(dt) ??
 					raidEye ??
-					(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
+					(seat === null
+						? (tapeShot ?? shipShiver(footView && graze.shake(footView), shipHitS))
+						: null) ??
 					view
 			),
 			thrust,

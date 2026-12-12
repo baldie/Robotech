@@ -163,7 +163,7 @@ import {
 	type Item,
 	type ItemKind
 } from './hand/hand';
-import { asWalker, foeModel, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, foeModel, footfall, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { foeBodiesNear } from './foes/bodies';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
@@ -992,7 +992,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		sight
 	);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	const step = commanded(stepEscorts(led, rules), rules);
+	const step = footfalls(body.run, commanded(stepEscorts(led, rules), rules));
 	const done = advanceWaves(
 		scavenge(
 			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
@@ -1306,10 +1306,22 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	};
 }
 
-/** A pod's foot came down between `was` and `now` (#892): a whole stride crossed, on its feet. */
-function footfell(was: Lead, now: Lead): boolean {
-	if (!was.walker || !now.walker?.grounded) return false;
-	return Math.floor(now.walker.stride / GAIT.stride) > Math.floor(was.walker.stride / GAIT.stride);
+/**
+ * Every walker's footfalls this step (#960): read off each foe's own legs
+ * (foes/pods `footfall`), the lead and the wave's foes alike, whatever moved
+ * them (its mind, the song's hold, a learned net). The one place a step
+ * reports its foes' feet: nothing upstream adds them per foe, so any walker,
+ * of any kind added later, is heard and felt the moment its legs move.
+ */
+function footfalls(before: Run, step: RunStep): RunStep {
+	const was = [before.lead, ...(before.waves?.escorts ?? [])];
+	const now = [step.run.lead, ...(step.run.waves?.escorts ?? [])];
+	const steps: Vec3[] = [];
+	now.forEach((foe, k) => {
+		const prev = was[k];
+		if (foe && prev && footfall(prev.walker, foe.walker)) steps.push(foe.position);
+	});
+	return steps.length ? { ...step, foeSteps: steps } : step;
 }
 
 /**
@@ -1611,7 +1623,6 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
-	const steps: Vec3[] = [...(step.foeSteps ?? [])];
 	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
@@ -1619,7 +1630,6 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
 		if (moved.creaked) turns.push(moved.lead.position);
-		if (moved.stepped) steps.push(moved.lead.position);
 		if (moved.jumped) jumps.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
 		return moved.lead;
@@ -1630,7 +1640,6 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			run: { ...run, waves: { ...run.waves, escorts } },
 			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
 			...(turns.length ? { foeTurns: turns } : {}),
-			...(steps.length ? { foeSteps: steps } : {}),
 			...(jumps.length ? { foeJumps: jumps } : {})
 		},
 		onParked
@@ -1698,7 +1707,6 @@ function stepFoe(
 	blasts: readonly Vec3[];
 	onParked?: boolean;
 	creaked?: boolean;
-	stepped?: 'step' | 'land' | null;
 	jumped?: boolean;
 	raised?: RunStep['alerted'] | null;
 } {
@@ -1711,7 +1719,7 @@ function stepFoe(
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
 		const lead = held(foe, rules, quarry);
-		return { lead, shots: [], blasts: [], stepped: footfell(foe, lead) ? 'step' : null };
+		return { lead, shots: [], blasts: [] };
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
@@ -2559,12 +2567,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
 		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning));
-		return {
-			...body,
-			run: { ...run, lead: out },
-			// Running to it (#892), its feet land on the street like any pod's.
-			...(footfell(lead, out) ? { foeSteps: [...(body.foeSteps ?? []), out.position] } : {})
-		};
+		// Running to it (#892), its feet land on the street like any pod's (run `footfalls`).
+		return { ...body, run: { ...run, lead: out } };
 	}
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
@@ -2582,7 +2586,6 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 				...(out.raised ? { alerted: out.raised } : {}),
 				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-				...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
 				...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 			},
 			out.onParked
@@ -2613,7 +2616,6 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 			...(out.raised ? { alerted: out.raised } : {}),
 			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-			...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
 			...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 		},
 		out.onParked

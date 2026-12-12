@@ -31,7 +31,7 @@ export function settle(shake: Shake, dtMs: number, decaySeconds: number): Shake 
  * read as the whole world sliding. Two incommensurate sines per axis (about
  * 11 and 18 Hz) stand in for noise and stay deterministic.
  */
-export function shakeView(shake: Shake, view: ChaseView): ChaseView {
+export function shakeView<V extends ChaseView>(shake: Shake, view: V): V {
 	if (shake.amplitude === 0) return view;
 	const t = shake.time;
 	const a = shake.amplitude * Math.SQRT1_2;
