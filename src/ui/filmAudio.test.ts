@@ -464,6 +464,28 @@ describe('createFilmAudio (#310)', () => {
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
 		});
 
+		it('slams a raid shutter with David’s airlock close, by the hole’s distance and side (#850 C)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.shutterSlam(0.6, 0.25);
+			film.shutterSlam(0, 0);
+			expect(played()).toEqual(['airlock_close']);
+			// Played from its first sample: the trim that lands the clang is in the file as shipped.
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('airlock_close', FILM_USES.shutterSlam.lufs) * 0.6,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.25);
+			expect(film.plays().shutterSlam).toBe(1);
+			// ?newsfx=off: silent, as before the card.
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.shutterSlam(1, 0);
+			expect(off.played()).toEqual([]);
+		});
+
 		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();

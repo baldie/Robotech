@@ -122,11 +122,28 @@
 		<button id="exit" type="button" aria-keyshortcuts="G" hidden>Get out</button>
 		<!-- The ride's dip to black (#465): never takes a touch. -->
 		<div id="lift-fade" aria-hidden="true"></div>
+		<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
+		     body[data-scene='raid'], set by src/ui/hud/letterbox.ts. -->
+		<div id="letterbox" aria-hidden="true"></div>
 		<!-- The settings menu (#128): Esc, Start or the Menu button opens it and
 		     pauses the run. src/ui/settings/menu.ts drives it. -->
 		<dialog id="settings" aria-labelledby="settings-title">
 			<div class="settings-body">
 				<h2 id="settings-title">Paused</h2>
+				<!-- The build (#936): which merge is running. The button opens the last
+				     builds and their PRs, baked in at build time (src/ui/settings/build.ts). -->
+				<section id="build-info" aria-labelledby="settings-build">
+					<h3 id="settings-build">Build</h3>
+					<button id="build" type="button" aria-expanded="false" aria-controls="builds">
+						<span id="build-label">Build dev</span><b aria-hidden="true">Show</b>
+					</button>
+					<div id="builds" hidden>
+						<ol id="builds-list"></ol>
+						<p id="builds-empty" class="settings-about" hidden>
+							A local build: no history to list.
+						</p>
+					</div>
+				</section>
 				<section aria-labelledby="settings-options">
 					<h3 id="settings-options">Settings</h3>
 					<button
@@ -241,7 +258,7 @@
 				</svg>
 				<span class="name">Minmei's disc</span>
 			</div>
-			<!-- The repair kit (#446, #620, Options > Experimental > Repair): while the
+			<!-- The repair kit (#446, #620, standard since #605 A): while the
 			     pilot carries one, a flat drawing of it (render/city/depotView's red steel
 			     box and its handle, in their colours) and its name. Shown by
 			     src/ui/hud/kitMark.ts; one at a time, so it is the only inventory. -->

@@ -2,6 +2,7 @@
 // `?biome=city`, so its code (layout, collision, geometry, shaders) is a
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
+import { roofTops, type Tops } from '../../core/cassette/songRun';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import {
 	cityCollider,
@@ -12,11 +13,14 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
+import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
+import { setOpenEnds } from '../../core/city/facade';
 import {
 	pickBreakables,
 	pickTreeFire,
@@ -30,10 +34,12 @@ import {
 	pickLifts,
 	pickLiftRide,
 	pickShutters,
+	pickFarDoors,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickGlassFix,
 	pickSlantRoof,
 	wantsInterior
 } from '../../core/city/pick';
@@ -95,6 +101,7 @@ import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
@@ -224,10 +231,10 @@ export interface CityBiome {
 		boardView(): ShopBoardsView | null;
 	};
 	/**
-	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * The UN Spacy depots (#446, standard since #605 A): each
 	 * in an ordinary building's place, its rack where a toolkit is taken, and
 	 * what draws their doors, racks, roof marks and the carried toolkit, made
-	 * the first time it is asked for. None with Repair off.
+	 * the first time it is asked for. None with `?repair=off`.
 	 */
 	readonly depots: {
 		readonly list: readonly Depot[];
@@ -270,6 +277,9 @@ export function loadCityBiome(
 	search: string,
 	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
 ): CityBiome {
+	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
+	// Before anything reads a facade's panes: the shell, the insides, the breakable glass.
+	setOpenEnds(!pickGlassFix(search));
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
@@ -310,6 +320,8 @@ export function loadCityBiome(
 		look,
 		ruins: ruinsOn,
 		holdDress: holdDressOn,
+		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+		bridgeDoors: pickBridgeDoors(search),
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
@@ -353,6 +365,8 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
+				hazards: pickHazards(search),
 				blast: carFires,
 				fire: pickTreeFire(search)
 					? {
@@ -393,6 +407,10 @@ export function loadCityBiome(
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
+	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
+	const farDoors = pickFarDoors(search)
+		? createFarDoorView(scene, layout, look, { lowPower })
+		: null;
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -405,6 +423,7 @@ export function loadCityBiome(
 					shells,
 					footBoxes: footProxies,
 					shadows: rig,
+					doors: farDoors,
 					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
@@ -418,7 +437,8 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
-			...(ruins?.meshes ?? [])
+			...(ruins?.meshes ?? []),
+			...(farDoors ? [farDoors.mesh] : [])
 		]
 	};
 	console.info(
@@ -438,7 +458,8 @@ export function loadCityBiome(
 				ruinsOn,
 				loot.radar,
 				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
-				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null
+				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null,
+				farDoors
 			)
 		: null;
 	return {
@@ -561,6 +582,7 @@ function cassetteKit(
 		return boards;
 	};
 	let phase: CassettePhase | null = null;
+	let roofs: Tops | undefined;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
 	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
@@ -596,13 +618,9 @@ function cassetteKit(
 			];
 		},
 		tops(x, z) {
-			let top = 0;
-			for (const b of layout.buildings) {
-				const l = b.lot;
-				if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
-				for (const p of b.parts) top = Math.max(top, p.y1);
-			}
-			return top;
+			// Looked up by cell (#892): a song run's route asks it hundreds of times.
+			roofs ??= roofTops(layout.buildings);
+			return roofs(x, z);
 		},
 		view() {
 			if (view === undefined) {
@@ -667,7 +685,9 @@ function footKit(
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
 	loot: () => readonly LootPoint[] = () => [],
 	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
-	lights: CeilingLights | null = null
+	lights: CeilingLights | null = null,
+	/** Every building's street doors from afar (#923): the near shutters take theirs over. */
+	farDoors: FarDoorView | null = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -729,7 +749,8 @@ function footKit(
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
 				wrecks,
 				lights,
-				all
+				all,
+				farDoors
 			}),
 		...(all
 			? {

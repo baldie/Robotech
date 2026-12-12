@@ -23,3 +23,16 @@ describe('the learned Regult with the player absent, five minutes (#697)', () =>
 			expect(c.mindShare).toBeLessThan(0.05);
 		});
 });
+
+/** The same table for the standard Regult (#898): the Glaug's mind, the rules roam, no learned net. */
+describe('the Regult on the Glaug’s mind with the player absent, five minutes (#898)', () => {
+	for (const city of [7, 3, 11])
+		it(`spreads itself over city ${city} instead of camping`, () => {
+			const c = camp(city, 5, null);
+			expect(c.cells).toBeGreaterThanOrEqual(15);
+			expect(c.dwellMs).toBeLessThan(20000);
+			expect(c.reach).toBeGreaterThan(300);
+			expect(c.rounds).toBeLessThan(750);
+			expect(c.mindShare).toBe(0);
+		});
+});

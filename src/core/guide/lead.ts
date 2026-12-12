@@ -18,6 +18,7 @@
  * Engine-free, stepped on fixed steps by core/run.ts.
  */
 import type { Arrival } from '../arrival/arrival';
+import type { ShieldState } from '../collision/shield';
 import {
 	createHealth,
 	DAMAGE,
@@ -63,6 +64,11 @@ export interface Lead {
 	 * it stops where it fell, and main.ts no longer draws it.
 	 */
 	readonly health: Health;
+	/**
+	 * Its shield (#796, core/combat/foeShield): set, carved out of `health`,
+	 * the first time it is hit with the foes' shields on. Absent or null: bare.
+	 */
+	readonly shield?: ShieldState | null;
 	/**
 	 * Loose in the city (#411, guide/roam): set once its lead-in is over, and
 	 * from then on it roams instead of following its route. Absent or null: on
@@ -128,6 +134,13 @@ export interface Drop {
 	readonly to: Vec3;
 	/** Its fall, m/s down (eases off near `to`). */
 	readonly speed: number;
+	/**
+	 * A raid (#834, core/waves/raid): the blasted hole it comes through, an
+	 * index into the run's holes. Absent: the doors, or the ceiling's hole.
+	 */
+	readonly hole?: number;
+	/** Its flight in, m/s, in place of the waves' `fall` (#834). Absent: `fall`. */
+	readonly pace?: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */

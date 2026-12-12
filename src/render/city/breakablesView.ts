@@ -19,13 +19,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import {
 	Breakables,
-	breakKindOf,
 	trunkLine,
 	writeBroken,
 	type BreakCause,
 	type BreakKind
 } from '../../core/city/breakables';
-import { writeFlip } from '../../core/guardian/flipCar';
 import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
@@ -37,6 +35,7 @@ import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
 import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
+import { hazardsLit } from '../../core/city/hazards';
 import type { Vec3 } from '../../core/math';
 import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
@@ -96,14 +95,6 @@ export interface BreakablesKit {
 	readonly alarms: CarAlarms<Placement> | null;
 	/** Cars blown up this run (#479); 0 with the blasts off. */
 	readonly wrecks: number;
-	/** The city's cars (#704): the run's `cars`, which a Battloid flips by index. */
-	readonly cars: readonly Placement[];
-	/**
-	 * The cars a Battloid has flipped (#704, core/guardian/flipCar), by index
-	 * in `cars`, and how far each is rolled now: written over any dent. A car
-	 * left out stands as it did. Call it every frame; it writes only changes.
-	 */
-	flips(rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }>): void;
 }
 
 /** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
@@ -117,11 +108,14 @@ export function createBreakablesKit(
 	{
 		lowPower,
 		alarms: alarmsOn = false,
+		hazards: hazardsOn = false,
 		fire = null,
 		blast = null
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
+		hazards?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
@@ -141,19 +135,7 @@ export function createBreakablesKit(
 	let rung: Placement[] = [];
 	let begun: { placement: Placement; kind: BreakKind }[] = [];
 	let moving = 0;
-	// Flipped cars (#704): their roll now, by key, and the placements to write them again.
-	let rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }> = new Map();
-	const cars = props.placements.filter((p) => breakKindOf(p.item) === 'car');
-	const carIndex = new Map(cars.map((p, i) => [p, i]));
 	props.setPoser((p: Placement, out, at) => {
-		if (rolls.size) {
-			const i = carIndex.get(p);
-			const r = i === undefined ? undefined : rolls.get(i);
-			if (r && r.angle > 0) {
-				writeFlip(out, at, p, r.side, r.angle);
-				return true;
-			}
-		}
 		if (!core.count) return false;
 		const s = core.stateOf(p);
 		return s ? writeBroken(out, at, p, s, now) : false;
@@ -179,6 +161,20 @@ export function createBreakablesKit(
 		return s ? trunkLine(p, s, now) : null;
 	};
 	if (blast) props.setTinter((p) => (charred.size && charred.has(p) ? CHARRED : null));
+	// Car hazard lights (#807): read off the alarms each frame (core/city/hazards);
+	// a car's item is written again only when its lamps go on or off.
+	let lit = new Set<Placement>();
+	if (alarms && hazardsOn) props.setHazard((p) => (lit.size && lit.has(p) ? 1 : 0));
+	function blink() {
+		if (!alarms || !hazardsOn) return;
+		const next = alarms.sounding ? hazardsLit(alarms.list(), now) : new Set<Placement>();
+		if (!next.size && !lit.size) return;
+		const changed = new Set<Placement['item']>();
+		for (const p of next) if (!lit.has(p)) changed.add(p.item);
+		for (const p of lit) if (!next.has(p)) changed.add(p.item);
+		lit = next;
+		if (changed.size) props.refresh(changed);
+	}
 
 	/** A car going up (#479): crumpled if it was whole, charred, burning, its alarm choked. */
 	function blowUp(p: Placement) {
@@ -303,6 +299,8 @@ export function createBreakablesKit(
 			if (items.size) props.refresh(items);
 			// What began to break, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
+			// The hazard lights (#807) blink with the alarms the step started.
+			blink();
 			if (eye)
 				for (const { placement: p, kind } of begun)
 					heard.push({
@@ -324,6 +322,8 @@ export function createBreakablesKit(
 			for (const p of charred) items.add(p.item);
 			core.reset();
 			alarms?.reset();
+			for (const p of lit) items.add(p.item);
+			lit = new Set();
 			fires?.clear();
 			charring.clear();
 			damage?.reset();
@@ -342,24 +342,6 @@ export function createBreakablesKit(
 			return { broken: core.count, moving, burning: fires?.lit ?? 0 };
 		},
 		alarms,
-		cars,
-		flips(next) {
-			if (next.size === 0 && rolls.size === 0) return;
-			const items = new Set<Placement['item']>();
-			for (const [i, r] of next) {
-				const was = rolls.get(i);
-				if (was && was.angle === r.angle && was.side === r.side) continue;
-				const p = cars[i];
-				if (p) items.add(p.item);
-			}
-			for (const i of rolls.keys())
-				if (!next.has(i)) {
-					const p = cars[i];
-					if (p) items.add(p.item);
-				}
-			rolls = next;
-			if (items.size) props.refresh(items);
-		},
 		get wrecks() {
 			return damage?.wrecked ?? 0;
 		}
