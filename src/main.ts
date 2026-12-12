@@ -278,7 +278,7 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
-import { pickTakeoffHint, TAKEOFF, waitingOnBrakes } from './core/spare/takeoff';
+import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import {

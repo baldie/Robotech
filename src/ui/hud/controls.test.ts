@@ -63,7 +63,7 @@ describe('the on-foot reminder (#222)', () => {
 
 describe('takeoffHint (#769)', () => {
 	it('names throttle up and boost for each device, from the binding table', () => {
-		expect(takeoffHint('mouse')).toBe('Throttle up (Wheel / R) to roll · Shift boost to launch');
+		expect(takeoffHint('mouse')).toBe('Throttle up (Wheel / ↑) to roll · Shift boost to launch');
 		expect(takeoffHint('gamepad')).toBe('RT throttle up to roll · A boost to launch');
 		expect(takeoffHint('touch')).toBe('Throttle up to roll · boost to launch');
 	});
