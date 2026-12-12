@@ -24,7 +24,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { bodyWeights, carTint, isCarItem } from '../../core/city/carPaint';
+import { carTint, carVertexTags, isCarItem } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import { kitUrl, SEALED_KITS, type ItemRef, type KitId } from '../../core/city/kits';
 import { openSealedModel } from '../sealedModel';
@@ -177,7 +177,12 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			data.applyToMesh(mesh, false);
 			mesh.setVerticesData('bary', g.bary, false, 3);
 			if (isCarItem(`${id}/${node.name}`))
-				mesh.setVerticesData('body', bodyWeights(`${id}/${node.name}`, g.uvs, g.colors), false, 1);
+				mesh.setVerticesData(
+					'body',
+					carVertexTags(`${id}/${node.name}`, g.uvs, g.colors),
+					false,
+					1
+				);
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
@@ -347,6 +352,9 @@ export type Tinter = (p: Placement) => readonly [number, number, number] | null;
  */
 export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
 
+/** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
+export type Hazard = (p: Placement) => number;
+
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
 	readonly reach: number;
@@ -363,7 +371,10 @@ interface Group {
 	readonly meshes: Mesh[];
 	fixed: Placement[];
 	buffer: Float32Array;
-	/** Car colours (#358): one tint (rgb) per instance, in the matrices' order; null off. */
+	/**
+	 * Car colours (#358): one tint (rgb) per instance, in the matrices' order,
+	 * and (a) whether its hazards are lit (#807); null for items that are not cars.
+	 */
 	tints: Float32Array | null;
 	/** Burnt trees (#480): one char (0-1) per instance, in the matrices' order; null for items that never burn. */
 	chars: Float32Array | null;
@@ -409,6 +420,7 @@ export class InstanceSet {
 	private poser: Poser | null = null;
 	private charrer: Charrer | null = null;
 	private tinter: Tinter | null = null;
+	private hazard: Hazard | null = null;
 
 	constructor(
 		scene: Scene,
@@ -436,7 +448,7 @@ export class InstanceSet {
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const paint = isCarItem(drawn);
-			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
+			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
@@ -459,7 +471,7 @@ export class InstanceSet {
 				m.alwaysSelectAsActiveMesh = true;
 				m.doNotSyncBoundingInfo = true;
 				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
-				if (tints) m.thinInstanceSetBuffer('tint', tints, 3, false);
+				if (tints) m.thinInstanceSetBuffer('tint', tints, 4, false);
 				if (chars) m.thinInstanceSetBuffer('burnt', chars, 1, false);
 				m.thinInstanceCount = 0;
 				m.setEnabled(false);
@@ -517,8 +529,8 @@ export class InstanceSet {
 				g.buffer = new Float32Array(g.fixed.length * 2 * 16);
 				for (const m of g.meshes) m.thinInstanceSetBuffer('matrix', g.buffer, 16, false);
 				if (g.tints) {
-					g.tints = new Float32Array(g.fixed.length * 2 * 3);
-					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 3, false);
+					g.tints = new Float32Array(g.fixed.length * 2 * 4);
+					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 4, false);
 				}
 				if (g.chars) {
 					g.chars = new Float32Array(g.fixed.length * 2);
@@ -543,6 +555,11 @@ export class InstanceSet {
 		this.tinter = tinter;
 	}
 
+	/** Car hazard lights (#807): a car the hazard lights is drawn with its lamps amber. None set, none is. */
+	setHazard(hazard: Hazard | null): void {
+		this.hazard = hazard;
+	}
+
 	/**
 	 * Uploads the fixed instances within reach of `eye`; with `only`, just the
 	 * items named (a broken prop moving, #224).
@@ -550,6 +567,7 @@ export class InstanceSet {
 	updateFixed(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
 		const poser = this.poser;
 		const charrer = this.charrer;
+		const hazard = this.hazard;
 		for (const g of this.groups) {
 			if (only && !only.has(g.item)) continue;
 			let n = 0;
@@ -562,7 +580,10 @@ export class InstanceSet {
 					dz = p.z - eye.z;
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2) continue;
-				if (g.tints) g.tints.set(this.tinter?.(p) ?? carTint(p), n * 3);
+				if (g.tints) {
+					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
+					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
+				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
 				if (!poser || !poser(p, g.buffer, n)) placementMatrix(g.buffer, n, p);
 				n++;

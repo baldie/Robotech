@@ -21,6 +21,7 @@ import {
 	loadKit,
 	proceduralSource,
 	type Charrer,
+	type Hazard,
 	type KitItems,
 	type Poser,
 	type Tinter
@@ -44,6 +45,8 @@ export interface CityProps {
 	setCharrer(charrer: Charrer | null): void;
 	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
 	setTinter(tinter: Tinter | null): void;
+	/** Car hazard lights (#807): which cars' lamps are lit; `refresh` writes it again. */
+	setHazard(hazard: Hazard | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
 	dispose(): void;
 }
@@ -78,6 +81,7 @@ export function createCityProps(
 	let poser: Poser | null = null;
 	let charrer: Charrer | null = null;
 	let tinter: Tinter | null = null;
+	let hazard: Hazard | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -101,6 +105,7 @@ export function createCityProps(
 			set.setPoser(poser);
 			set.setCharrer(charrer);
 			set.setTinter(tinter);
+			set.setHazard(hazard);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -136,6 +141,10 @@ export function createCityProps(
 		setTinter(next) {
 			tinter = next;
 			set?.setTinter(next);
+		},
+		setHazard(next) {
+			hazard = next;
+			set?.setHazard(next);
 		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);

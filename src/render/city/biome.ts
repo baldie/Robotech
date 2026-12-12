@@ -98,6 +98,7 @@ import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
@@ -356,6 +357,8 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
+				hazards: pickHazards(search),
 				blast: carFires,
 				fire: pickTreeFire(search)
 					? {

@@ -37,6 +37,7 @@ import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
 import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
+import { hazardsLit } from '../../core/city/hazards';
 import type { Vec3 } from '../../core/math';
 import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
@@ -117,11 +118,14 @@ export function createBreakablesKit(
 	{
 		lowPower,
 		alarms: alarmsOn = false,
+		hazards: hazardsOn = false,
 		fire = null,
 		blast = null
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
+		hazards?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
@@ -179,6 +183,20 @@ export function createBreakablesKit(
 		return s ? trunkLine(p, s, now) : null;
 	};
 	if (blast) props.setTinter((p) => (charred.size && charred.has(p) ? CHARRED : null));
+	// Car hazard lights (#807): read off the alarms each frame (core/city/hazards);
+	// a car's item is written again only when its lamps go on or off.
+	let lit = new Set<Placement>();
+	if (alarms && hazardsOn) props.setHazard((p) => (lit.size && lit.has(p) ? 1 : 0));
+	function blink() {
+		if (!alarms || !hazardsOn) return;
+		const next = alarms.sounding ? hazardsLit(alarms.list(), now) : new Set<Placement>();
+		if (!next.size && !lit.size) return;
+		const changed = new Set<Placement['item']>();
+		for (const p of next) if (!lit.has(p)) changed.add(p.item);
+		for (const p of lit) if (!next.has(p)) changed.add(p.item);
+		lit = next;
+		if (changed.size) props.refresh(changed);
+	}
 
 	/** A car going up (#479): crumpled if it was whole, charred, burning, its alarm choked. */
 	function blowUp(p: Placement) {
@@ -303,6 +321,8 @@ export function createBreakablesKit(
 			if (items.size) props.refresh(items);
 			// What began to break, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
+			// The hazard lights (#807) blink with the alarms the step started.
+			blink();
 			if (eye)
 				for (const { placement: p, kind } of begun)
 					heard.push({
@@ -324,6 +344,8 @@ export function createBreakablesKit(
 			for (const p of charred) items.add(p.item);
 			core.reset();
 			alarms?.reset();
+			for (const p of lit) items.add(p.item);
+			lit = new Set();
 			fires?.clear();
 			charring.clear();
 			damage?.reset();

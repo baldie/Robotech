@@ -6,6 +6,8 @@
 // skip the bands. A car's body vertices (core/city/carPaint) take the car's own
 // tint, a per-instance attribute, when the Car colours experiment is on (#358).
 // A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
+// A car's lamps (body -1, core/city/carPaint carVertexTags) blink amber while
+// its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -16,6 +18,7 @@
 // every pixel through the band (#353). Shrinking looked like props breathing.
 
 import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { HAZARDS } from '../../core/city/hazards';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -27,7 +30,7 @@ attribute vec4 color;
 attribute vec3 bary;
 #ifdef CAR_TINT
 attribute float body;
-attribute vec3 tint;
+attribute vec4 tint;
 #endif
 #ifdef CHAR
 attribute float burnt;
@@ -45,6 +48,7 @@ varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
+varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -62,7 +66,8 @@ void main() {
 	vColor = color;
 	vBary = bary;${mode !== 'off' ? '\n\tvBase = (p.y - origin.y) / length(finalWorld[1].xyz);' : ''}
 #ifdef CAR_TINT
-	vPaint = vec4(tint, body);
+	vPaint = vec4(tint.rgb, body);
+	vHazard = tint.a;
 #endif
 #ifdef CHAR
 	vChar = burnt;
@@ -99,6 +104,7 @@ varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
+varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -129,19 +135,26 @@ void main() {
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
+	float banded = vColor.a;
 #ifdef CAR_TINT
-	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0.
+	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0 or less.
 	// A burnt-out wreck (#479, render/city/kitView CHARRED, a negative red): soot
 	// over everything, the body charred near black.
-	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), vPaint.a);
-	else albedo = mix(albedo, vPaint.rgb, vPaint.a);
+	float paint = max(vPaint.a, 0.0);
+	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), paint);
+	else albedo = mix(albedo, vPaint.rgb, paint);
+	// Its hazards (#807): a lamp (body -1) lit amber, drawn as a light, unbanded.
+	if (vPaint.a < -0.5 && vHazard > 0.5) {
+		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
+		banded = 0.0;
+	}
 #endif
 #ifdef CHAR
 	// A burnt tree (#480): the burnt-out car's char (#479), a little of the bark's own shading left in it.
 	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;
-	if (vColor.a > 0.5) {
+	if (banded > 0.5) {
 		albedo = min(albedo, vec3(${PROP_LIT_CAP.toFixed(2)}));
 		color = albedo;
 		float d = dot(n, key) * 0.5 + 0.5;
