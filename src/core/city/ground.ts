@@ -13,6 +13,7 @@ import { mouthFootprints } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
+import { near, topOver } from '../world/placement';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -333,4 +334,24 @@ export function footGround(layout: CityLayout): Box[] {
 		out.push(...slabBoxes(g, g.y0, g.y1, w));
 	}
 	return out;
+}
+
+const footGrounds = new WeakMap<CityLayout, Box[]>();
+
+/**
+ * The top of what a thing set down at (x, z) stands on (#971 S6): the paving,
+ * a lawn or the median over the ground there (groundAt), else that ground.
+ * The layout stands its props on the road's level; drawn there, each stood a
+ * kerb deep in the paving.
+ */
+export function groundTop(layout: CityLayout, x: number, z: number): number {
+	const base = groundAt(layout, x, z);
+	let boxes = footGrounds.get(layout);
+	if (!boxes) footGrounds.set(layout, (boxes = footGround(layout)));
+	let top = base;
+	for (const g of near(boxes, x, z)) {
+		const t = topOver(g, x, z);
+		if (t !== null && t > top && t - base <= MEDIAN_TOP + 1e-6) top = t;
+	}
+	return top;
 }
