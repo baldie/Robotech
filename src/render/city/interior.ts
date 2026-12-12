@@ -11,6 +11,9 @@ import {
 	CAR_HEIGHT,
 	CORE_WALL,
 	SKIN,
+	PANE_DEPTH,
+	REVEAL_FRONT,
+	paneQuad,
 	SLAB,
 	cellsAround,
 	ceilingAt,
@@ -271,10 +274,15 @@ function perimeter(
 			// Jambs, head and sill: the wall's depth round each opening.
 			const t0 = below(h.u0, h.y1),
 				t1 = below(h.u1, h.y1);
-			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, 0.02), h.y0, t0, dir, reveal);
+			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, REVEAL_FRONT), h.y0, t0, dir, reveal);
 			if (t1 - h.y0 > 1e-3)
-				panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, t1, [-dir[0], -dir[1]], reveal);
-			const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
+				panel(g, at(h.u1, SKIN), at(h.u1, REVEAL_FRONT), h.y0, t1, [-dir[0], -dir[1]], reveal);
+			const head = [
+				at(h.u0, SKIN),
+				at(h.u1, SKIN),
+				at(h.u1, REVEAL_FRONT),
+				at(h.u0, REVEAL_FRONT)
+			] as const;
 			// A head flush with the ceiling drops a hair under it. In the ceiling's
 			// own plane it fought the ceiling, and on a chamfered tower its corners
 			// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
@@ -287,18 +295,25 @@ function perimeter(
 			if (!door && h.y0 - w.y0 > 1e-3) {
 				const [s0, s1] = sillSpan(h, line);
 				if (s1 - s0 > 1e-3)
-					g.flat([at(s0, SKIN), at(s1, SKIN), at(s1, 0.02), at(s0, 0.02)], h.y0, true, reveal);
+					g.flat(
+						[at(s0, SKIN), at(s1, SKIN), at(s1, REVEAL_FRONT), at(s0, REVEAL_FRONT)],
+						h.y0,
+						true,
+						reveal
+					);
 			}
 		}
 	}
-	for (const p of w.glass) {
+	// Each pane reaches into the frame round it (#933, paneQuad), in front of the reveals.
+	for (const g0 of w.glass) {
+		const p = paneQuad(w, g0);
 		if (!slant) {
-			panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
+			panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
 			continue;
 		}
 		const cut = clipUnder(p, line);
 		if (cut.length >= 3)
-			uprightPoly(glass, cut, (m) => at(m, 0.06), inward, pane, {
+			uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, pane, {
 				u0: p.u0,
 				u1: p.u1,
 				v0: p.y0,
