@@ -33,8 +33,8 @@ describe('the Use prompt (#920)', () => {
 			['cover', 'Take cover'],
 			['rise', 'Leave cover'],
 			['reach', 'Reach in'],
-			['take', 'Take tape'],
-			['play', 'Play tape']
+			['take', 'Take disc'],
+			['play', 'Play disc']
 		];
 		for (const [offer, words] of said) expect(useLabel(offer)).toBe(words);
 	});
