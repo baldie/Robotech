@@ -531,7 +531,8 @@ export const PLACERS = {
 		sites: (c) => {
 			const solids = view(c.world, SOLID, LAYER.HOLD);
 			const blocked = blockedOver(solids, 0);
-			const bays = bayCandidates(c.layout);
+			// As the game asks (render/city/biome spareKit): clear of the evacuation's cars and the dressing.
+			const bays = bayCandidates(c.layout, [...c.evacuationCars, ...c.dressing]);
 			const rnd = seeded(c.seed);
 			const items: Placed[] = [];
 			for (let i = 0; i < 6 && bays.length; i++) {
