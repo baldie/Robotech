@@ -90,5 +90,13 @@ export const SHOTS: VisualShot[] = [
 		about: "Macross City's window wall, with the battle and the Earth through the glass",
 		query: `biome=city&cityseed=${CITY_SEED}&at=window`,
 		frame: 12
+	},
+	{
+		name: 'city-hullseat',
+		seconds: 14,
+		about:
+			"A Battloid with its back to the hold's +z wall (#954): the seat stays inside the SDF-1, only city in frame",
+		query: `biome=city&cityseed=${CITY_SEED}&at=backtohull`,
+		frame: 12
 	}
 ];

@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { chaseCamera, clipBoom, type ChaseView } from './chase';
+import {
+	cityHold,
+	HOLD_CLEARANCE,
+	holdVolume,
+	hullCast,
+	keepInHull,
+	lensClearance,
+	nearestCast
+} from './hull';
+import { checkHullCases, hullCases, nearCorners, SHAPES } from './hull.checks';
+import { CITY, WINDOW_DEPTH } from '../city/layout';
+import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
+import type { Vec3 } from '../math';
+
+const view = (eye: Vec3, target: Vec3): ChaseView => ({
+	eye,
+	target,
+	up: { x: 0, y: 1, z: 0 },
+	boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+});
+
+describe('the hold as a volume (#954)', () => {
+	const hold = holdVolume(cityHold());
+
+	it('is the hold the craft meets: its walls, the window sill, floor and girders', () => {
+		expect(hold.depth({ x: 0, y: 100, z: 0 })).toBe(100);
+		expect(hold.depth({ x: 0, y: 200, z: CITY.z1 })).toBeCloseTo(0);
+		expect(hold.depth({ x: 0, y: 200, z: CITY.z0 })).toBeCloseTo(0);
+		expect(hold.depth({ x: CITY.x0, y: 200, z: 0 })).toBeCloseTo(0);
+		expect(hold.depth({ x: CITY.x1 - WINDOW_DEPTH, y: 200, z: 0 })).toBeCloseTo(0);
+		expect(hold.depth({ x: 0, y: CITY.ceiling - CITY.girderDepth, z: 0 })).toBeCloseTo(0);
+		expect(hold.depth({ x: 0, y: 50, z: CITY.z1 + 3 })).toBeLessThan(0);
+	});
+
+	it('rounds its corners on plan: a corner point is out, the arc is the face', () => {
+		const round = holdVolume(cityHold(150));
+		const corner = { x: CITY.x0, y: 100, z: CITY.z0 };
+		expect(hold.depth(corner)).toBeCloseTo(0);
+		expect(round.depth(corner)).toBeLessThan(-40);
+		const c = { x: CITY.x0 + 150, z: CITY.z0 + 150 };
+		const onArc = { x: c.x - 150 * Math.SQRT1_2, y: 100, z: c.z - 150 * Math.SQRT1_2 };
+		expect(round.depth(onArc)).toBeCloseTo(0, 6);
+	});
+
+	it('keeps the near plane off a face: the clearance reaches the near plane corner', () => {
+		const c = lensClearance(CAMERA_NEAR, CAMERA_FOV);
+		const t = Math.tan(CAMERA_FOV / 2);
+		const corner = CAMERA_NEAR * Math.hypot(1, t, t * 2.4);
+		expect(c).toBeGreaterThan(corner);
+		// The old 1.5 m margin was short of even the near plane itself (#954's cause).
+		expect(CAMERA_NEAR).toBeGreaterThan(1.5);
+		expect(HOLD_CLEARANCE.craft).toBeCloseTo(c);
+		expect(HOLD_CLEARANCE.foot).toBeLessThan(1);
+	});
+});
+
+describe('keepInHull (#954)', () => {
+	const hold = holdVolume(cityHold());
+	const c = HOLD_CLEARANCE.craft;
+
+	it('leaves a clear eye alone', () => {
+		const v = view({ x: 0, y: 60, z: 30 }, { x: 0, y: 52, z: 0 });
+		expect(keepInHull(v, hold, c)).toBe(v);
+	});
+
+	it("pulls David's shot in: a parked machine by the +z wall, the seat swung out past it", () => {
+		const target = { x: 40, y: 8, z: CITY.z1 - 12 };
+		const v = view({ x: 40 - 18, y: 14, z: CITY.z1 + 15 }, target);
+		const solved = keepInHull(v, hold, c);
+		expect(hold.depth(solved.eye)).toBeGreaterThanOrEqual(c - 1e-6);
+		for (const p of nearCorners(solved, CAMERA_NEAR)) expect(hold.depth(p)).toBeGreaterThan(0);
+		// In along the boom, not slid along the wall.
+		const t = (solved.eye.x - target.x) / (v.eye.x - target.x);
+		expect(t).toBeGreaterThan(0);
+		expect(t).toBeLessThan(1);
+		expect(solved.eye.z - target.z).toBeCloseTo((v.eye.z - target.z) * t, 6);
+		expect(solved.target).toBe(target);
+	});
+
+	it('pushes the eye square off the wall when the target itself is nearer it than the clearance', () => {
+		const target = { x: 0, y: 30, z: CITY.z1 - 1 };
+		const solved = keepInHull(view({ x: 0, y: 36, z: CITY.z1 + 20 }, target), hold, c);
+		expect(hold.depth(solved.eye)).toBeGreaterThanOrEqual(c - 1e-6);
+		expect(solved.eye.x).toBeCloseTo(0, 6);
+	});
+
+	it('the boom clip over the hold cast keeps the clearance square to a wall at a grazing angle', () => {
+		// The boom 5 degrees off the wall: the old 1.5 m along it was 0.13 m off the face.
+		const target = { x: 0, y: 40, z: CITY.z1 - 6 };
+		const a = (5 * Math.PI) / 180;
+		const v = view({ x: -32 * Math.cos(a), y: 40, z: target.z + 32 * Math.sin(a) }, target);
+		const cast = nearestCast(hullCast(hold, c));
+		const clip = clipBoom(v, target, cast, null, 16);
+		expect(hold.depth(clip.view.eye)).toBeGreaterThanOrEqual(c - 1e-6);
+	});
+
+	it('settles smoothly: as the seat swings toward the wall the eye never jumps', () => {
+		const target = { x: 0, y: 20, z: CITY.z1 - 15 };
+		const cast = hullCast(hold, c);
+		let reach: number | null = null;
+		let last: Vec3 | null = null;
+		// From along the wall to square at it, a tenth of a degree a frame: the boom comes in as it swings.
+		for (let i = 0; i <= 900; i++) {
+			const a = (i / 1800) * Math.PI;
+			const eye = { x: target.x - 32 * Math.cos(a), y: 28, z: target.z + 32 * Math.sin(a) };
+			const clip = clipBoom(view(eye, target), target, cast, reach, 16);
+			reach = clip.reach;
+			const solved = keepInHull(clip.view, hold, c);
+			if (last) {
+				const step = Math.hypot(
+					solved.eye.x - last.x,
+					solved.eye.y - last.y,
+					solved.eye.z - last.z
+				);
+				// A tenth of a degree moves the full boom's eye 0.06 m; at a grazing angle the
+				// pull-in slides it faster along the wall, but nothing pops.
+				expect(step).toBeLessThan(0.3);
+			}
+			last = solved.eye;
+		}
+	});
+
+	it('a straight chase seat by the wall comes in too', () => {
+		const half = Math.SQRT1_2;
+		const pose = {
+			// Nose down +x along the +z wall, banked so the boom's lift swings the eye out.
+			position: { x: 0, y: 60, z: CITY.z1 - 4 },
+			orientation: { x: half * Math.sin(0.6), y: half, z: 0, w: half },
+			speed: 0
+		};
+		const chase = chaseCamera(pose, null, 16, 0.2);
+		const solved = keepInHull(chase, hold, c);
+		expect(hold.depth(solved.eye)).toBeGreaterThanOrEqual(c - 1e-6);
+	});
+});
+
+describe('the camera inside the hold, a sample of every wall and corner (#954)', () => {
+	for (const { name, shape } of SHAPES)
+		it(name, () => {
+			const cases = hullCases(shape, 3, [6, 200], [0.5, 6, 30], 8, [-0.4, 0, 0.5], [22, 32]);
+			checkHullCases(shape, cases, HOLD_CLEARANCE.craft, CAMERA_NEAR);
+		});
+
+	it('on foot, with its own near plane', () => {
+		const shape = SHAPES[2]!.shape;
+		const cases = hullCases(shape, 3, [1.7], [0.2, 2], 8, [-0.2, 0.2], [3.5]);
+		checkHullCases(shape, cases, HOLD_CLEARANCE.foot, 0.1);
+	});
+});

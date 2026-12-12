@@ -11,6 +11,7 @@
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
+import { FOOT_NEAR } from '../../core/camera/hull';
 import type { Box } from '../../core/collision/proxy';
 import type { StreetDoor } from '../../core/city/interior';
 import {
@@ -65,8 +66,7 @@ import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
 const DOOR_REACH = 14;
-/** The near clip on foot (m): a wall at arm's length must still draw. */
-const NEAR = 0.1;
+const NEAR = FOOT_NEAR;
 /** Seconds for the body to go into or out of its jump (#421): quick, but no pop. */
 const AIR_EASE = 0.08;
 /** The arm takes up the kit's weight, or lets it go, over about three of these (s, #862). */
