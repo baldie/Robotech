@@ -3,12 +3,14 @@
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
 import { roofTops, type Tops } from '../../core/cassette/songRun';
+import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { citySpawn, colliderOver, standingPosts } from '../../core/city/biome';
 import {
 	cityWorld,
 	footBoxes,
 	groundBoxes,
+	landBoxes,
 	postsOf,
 	solidBoxes,
 	standBoxes,
@@ -378,6 +380,13 @@ export function loadCityBiome(
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
+	// The city's one box set (#971 S1): every list below is a view of it.
+	const world = cityWorld(layout, {
+		extraCars: evacuation.cars,
+		holdDress: holdDressOn,
+		endDoors: endDoorsOn,
+		placements: props.placements
+	});
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -386,7 +395,9 @@ export function loadCityBiome(
 				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
 				panes: pickPanes(search),
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
-				see: shell.seen ?? null
+				see: shell.seen ?? null,
+				// Its shards land on the real floor under them: steps, ramps, kerbs (#1039).
+				floor: floorIndex(landBoxes(world))
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
@@ -414,13 +425,6 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	// The city's one box set (#971 S1): every list below is a view of it.
-	const world = cityWorld(layout, {
-		extraCars: evacuation.cars,
-		holdDress: holdDressOn,
-		endDoors: endDoorsOn,
-		placements: props.placements
-	});
 	const proxies = solidBoxes(world);
 	const tunnel = layout.tunnel ?? null;
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.

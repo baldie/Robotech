@@ -150,10 +150,13 @@ export function buildTime(iso: string): string {
 	return `${MONTHS[date.getMonth()]} ${date.getDate()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** The menu's build line: `Build 412 · a5a0887 · Dec 12 02:41`, or `Build dev`. */
-export function buildLabel(build: Pick<BuildInfo, 'known' | 'number' | 'commit' | 'time'>): string {
+/**
+ * The menu's build button: `Build 412 · Dec 12 02:41`, or `Build dev`. No
+ * commit hash (#1029): it lives in the button's tooltip and the build panel.
+ */
+export function buildLabel(build: Pick<BuildInfo, 'known' | 'number' | 'time'>): string {
 	if (!build.known) return 'Build dev';
-	const parts = [build.number === null ? 'Build' : `Build ${build.number}`, build.commit];
+	const parts = [build.number === null ? 'Build' : `Build ${build.number}`];
 	const time = buildTime(build.time);
 	if (time) parts.push(time);
 	return parts.join(' · ');

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { groundTop } from '../city/ground';
 import { macrossCity } from '../city/levels';
 import { gap } from '../city/placement';
 import { Ruins } from '../city/ruin';
@@ -98,7 +99,9 @@ describe('the depots (#446)', () => {
 				DEPOT.rackOut,
 				5
 			);
-			expect(d.rack.y).toBe(d.ground);
+			// On the sidewalk's paving, a kerb over the depot's ground (#971 S6).
+			expect(d.rack.y).toBe(groundTop(layout, d.rack.x, d.rack.z));
+			expect(d.rack.y - d.ground).toBeLessThanOrEqual(0.25 + 1e-9);
 		}
 	});
 });

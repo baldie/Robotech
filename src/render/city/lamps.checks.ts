@@ -7,9 +7,14 @@
 import { expect, it } from 'vitest';
 import { dressCity, shellLayout } from '../../core/city/dressing';
 import { isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
-import { macrossCity } from '../../core/city/levels';
+import { groundAt, macrossCity } from '../../core/city/levels';
+import { groundTop } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
 import { buildCity, triangleCounts } from './build';
+
+/** Where a lamp of the layout's stands: on the paving over its ground (#971 S6), or where it is (a roof). */
+const standY = (layout: CityLayout, s: { x: number; y: number; z: number }) =>
+	s.y === groundAt(layout, s.x, s.z) ? groundTop(layout, s.x, s.z) : s.y;
 
 const total = (g: ReturnType<typeof buildCity>) =>
 	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);
@@ -41,7 +46,13 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 				if (placed.length !== shellKept.length) bad.push(`${seed}/${lowPower}: count`);
 				placed.forEach((p, i) => {
 					const s = shellKept[i]!;
-					if (p.x !== s.x || p.y !== s.y || p.z !== s.z || p.yaw !== s.yaw || p.scale !== s.size)
+					if (
+						p.x !== s.x ||
+						p.y !== standY(layout, s) ||
+						p.z !== s.z ||
+						p.yaw !== s.yaw ||
+						p.scale !== s.size
+					)
 						bad.push(`${seed}/${lowPower}: lamp ${i} differs`);
 				});
 			}

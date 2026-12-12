@@ -156,7 +156,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Targeting beacon',
 		about:
-			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster strides out and shells the Zentraedi it marks',
+			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster rises from a floor hatch across the city and shells the Zentraedi it marks, as a cutscene',
 		issue: 927
 	}),
 	// `?footfeel=off` (core/onfoot/pilot pickFootFeel, footTuning): Quake III's on-foot

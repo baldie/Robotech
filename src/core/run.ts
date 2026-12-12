@@ -102,7 +102,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, stepLead, type Lead } from './guide/lead';
+import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
@@ -164,9 +164,18 @@ import {
 	type ItemKind
 } from './hand/hand';
 import {
+	cutFlight,
+	cutOver,
+	cutWatching,
+	strikeDelayed,
+	strikePose,
+	withCut,
+	type CutTuning
+} from './beacon/cutscene';
+import type { HatchSite } from './beacon/hatch';
+import {
 	beaconOffer,
 	createBeacon,
-	destroidPose,
 	footfell as destroidFootfell,
 	marks,
 	plant,
@@ -203,7 +212,17 @@ import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { command } from './guide/tactics';
-import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
+import {
+	createGun,
+	crosses,
+	GUN,
+	gunReady,
+	stepGun,
+	type Aim,
+	type GunState,
+	type GunTuning,
+	type Shot
+} from './gun/gun';
 import {
 	createHealth,
 	DAMAGE,
@@ -414,6 +433,12 @@ export interface RunRules {
 	 * (`?mousefire=off`): no gun in space, as before.
 	 */
 	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
+	/**
+	 * The gun pod's tuning (#1032): absent, GUN, with no aim help, so a round
+	 * hits only what its line passes through. `?aimhelp=on` passes
+	 * `withAimHelp(GUN)`, the old cones (debug only).
+	 */
+	readonly gun?: GunTuning;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
 	/**
@@ -588,6 +613,15 @@ export interface RunRules {
 		readonly roofs: readonly RoofPart[];
 		readonly post: (at: Vec3) => { from: Vec3; post: Vec3 } | null;
 		readonly tuning: BeaconTuning;
+		/**
+		 * The strike as a cutscene (#1030, core/beacon/cutscene): the floor
+		 * hatch it comes up through for a beacon planted at a spot, and the
+		 * cut's tuning. Absent or null (`?destroidcut=off`): the walk-out strike.
+		 */
+		readonly cut?: {
+			readonly hatch: (at: Vec3) => HatchSite | null;
+			readonly tuning: CutTuning;
+		} | null;
 	} | null;
 }
 
@@ -738,6 +772,11 @@ export interface RunInput {
 	exitTap?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
+	/**
+	 * A press to skip a cutscene (#1030): a raid's or the Destroid's. Consumed;
+	 * absent reads as never. The Use (`exit`) skips one too.
+	 */
+	skip?(): boolean;
 }
 
 export interface RunStep {
@@ -1070,6 +1109,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		return { run: frozen(run, input), contact: null, hit: null };
 	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
 	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
+	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
+	const cut = rules.beacon?.cut;
+	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
+		return watchCut(run, input, rules);
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
@@ -1334,13 +1377,8 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 					break;
 				case 'foe': {
 					const foe = foes[ref.index]!;
-					let position = moved ? add(foe.position, push) : foe.position;
-					let walker = foe.walker;
-					if (walker && floor !== null && walker.ground !== floor) {
-						walker = { ...walker, ground: floor };
-						// On its feet, it stands on what it found; in the air, it lands on it.
-						if (walker.grounded) position = { ...position, y: floor + walker.stand };
-					}
+					// On its feet, it stands on what it found; in the air, it lands on it.
+					const { position, walker } = settleFoe(foe.position, foe.walker, push, floor);
 					if (position !== foe.position || walker !== foe.walker) {
 						foes[ref.index] = { ...foe, position, ...(walker ? { walker } : {}) };
 						foesMoved = true;
@@ -1886,9 +1924,12 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 			beacon: { taken: true }
 		};
 	if (offer !== 'plant') return step;
-	const post = b.post(pilot);
+	// The cutscene's hatch (#1030), far off; else (or with none far enough) the walk-out's side street.
+	const hatch = b.cut?.hatch(pilot) ?? null;
+	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
-	const planted = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon
 		? step
 		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
@@ -1903,16 +1944,23 @@ type BeaconRules = NonNullable<RunRules['beacon']>;
  * a dumbfire's blast does, and once it has walked back out of sight the
  * beacon spent for the run.
  */
-function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null): RunStep {
+function strike(
+	step: RunStep,
+	rules: BeaconRules,
+	occluders: Occluders | null,
+	/** The cutscene skipped (#1030): the volley fired if it has not, every round down now, the strike over. */
+	skip = false
+): RunStep {
 	const { run } = step;
 	const b = run.beacon;
 	const s = b?.strike;
 	if (!b || b.phase !== 'planted' || !s || !b.planted) return step;
 	const t = rules.tuning;
+	const ct = rules.cut?.tuning;
 	const clock = run.clock;
 	const beaconAt = b.planted.at;
-	const was = destroidPose(s, beaconAt, clock - STEP_MS, t);
-	const now = destroidPose(s, beaconAt, clock, t);
+	const was = skip ? null : strikePose(s, beaconAt, clock - STEP_MS, ct, t);
+	const now = skip ? null : strikePose(s, beaconAt, clock, ct, t);
 	const footfall =
 		was && now && now.walking && destroidFootfell(was.walked, now.walked, t) ? now.at : undefined;
 	const foes = foesOf(run);
@@ -1926,19 +1974,23 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 				foes.map((f) => f?.position ?? null),
 				t
 			);
-	if (!rounds.length && clock >= s.fireAt) {
+	if (!rounds.length && (clock >= s.fireAt || skip)) {
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
 			return { x: f.position.x, y: s.post.y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, t);
+		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
+		const vt = s.cut && ct ? cutFlight(t, ct) : t;
+		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
 		fired = true;
 	}
-	const launched = rounds
-		.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS)
-		.map((r) => r.from);
-	const landing = rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
+	const launched = skip
+		? []
+		: rounds.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS).map((r) => r.from);
+	const landing = skip
+		? rounds.slice(s.landed)
+		: rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
 	let hitRun = run;
 	let events: HitEvent[] = [];
 	for (const r of landing)
@@ -1958,7 +2010,7 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 	const landed = s.landed + landing.length;
 	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
 	const next: Strike = { ...s, rounds, landed, backAt };
-	const over = strikeOver(next, clock, t);
+	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
 	const event: NonNullable<RunStep['beacon']> = {
@@ -2104,7 +2156,17 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  * wave's foes fly on in and down, and those down already wait, guns quiet.
  */
 function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const still = frozen(run, input);
+	// A press skips it (#1030): the wave flies on in under the player's control.
+	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
+	const raided = frozen(run, input);
+	// The beacon's strike waits it out, so its own cutscene never plays under this one.
+	const b = raided.beacon;
+	const still =
+		b?.phase === 'planted' && b.strike
+			? { ...raided, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
+			: raided;
+	if (skip && still.raid)
+		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	const fly = (foe: Lead | null, salt: number): Lead | null => {
 		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
 		const lead = stepDrop(foe, STEP_MS, rules.waves!);
@@ -2119,6 +2181,20 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 		escorts: run.waves!.escorts.map((e, k) => fly(e, index * 8 + k + 1)!)
 	};
 	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+}
+
+/**
+ * A step of the Destroid's cutscene (#1030, core/beacon/cutscene): every
+ * press dropped and the player held where they are, as a raid's cutscene
+ * holds them, so nothing can hurt them; the foes held where they stand, guns
+ * quiet; the strike plays on, its rounds landing as they would. A press
+ * skips it: the volley fired if it has not, every round down at once, the
+ * strike over.
+ */
+function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
+	const still = frozen(run, input);
+	return strike({ run: still, contact: null, hit: null }, rules.beacon!, occludersOf(rules), skip);
 }
 
 /**
@@ -2286,6 +2362,25 @@ function pickFoe(
 		if (cos <= bestCos) return;
 		if (occluders && (cos <= 0 || !seen(occluders, origin, foe.position))) return;
 		bestCos = cos;
+		best = i;
+	});
+	return best;
+}
+
+/**
+ * The foe the gun's line passes through (#1032): of those whose hit sphere
+ * it crosses, the nearest along it, so a round aimed at one foe never lands
+ * on another it was not pointed at. A building between is the round's own
+ * business (core/gun aimAt). An index into foesOf, or null for none.
+ */
+function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
+	let best: number | null = null;
+	let bestAlong = Infinity;
+	foesOf(run).forEach((foe, i) => {
+		if (!foe || !crosses(origin, direction, foe.position, t)) return;
+		const along = dot(sub(foe.position, origin), direction);
+		if (along >= bestAlong) return;
+		bestAlong = along;
 		best = i;
 	});
 	return best;
@@ -3297,7 +3392,8 @@ function fireInSpace(
 		ready,
 		line,
 		{ occluders, target: missileTarget(run, occluders) },
-		STEP_MS
+		STEP_MS,
+		rules.gun ?? GUN
 	);
 	const worn = shot.hits
 		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
@@ -3334,15 +3430,16 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
 			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe nearest the gun's line it can see (#447: a wave has several; #971 S2); without waves, the lead.
+	// The foe its line passes through (#1032), nearest first; else, as before, the
+	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
+	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
+	const tuning = rules.gun ?? GUN;
+	const origin = line?.origin ?? run.craft.position;
+	const direction = line?.direction ?? forwardOf(run.craft);
 	const foe = run.lead
-		? pickFoe(
-				run,
-				line?.origin ?? run.craft.position,
-				line?.direction ?? forwardOf(run.craft),
-				occluders
-			)
+		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
+			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	const shot = stepGun(
@@ -3351,7 +3448,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		ready,
 		line,
 		{ occluders, target, tag: foe ?? -1 },
-		STEP_MS
+		STEP_MS,
+		tuning
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
