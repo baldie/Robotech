@@ -194,6 +194,7 @@ import {
 	type ContactEvent,
 	type ContactTable
 } from './world/contact';
+import { supplyAsBody } from './world/pickups';
 import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
@@ -1118,7 +1119,8 @@ type BodyRef =
 	| { readonly who: 'craft' }
 	| { readonly who: 'pilot' }
 	| { readonly who: 'foe'; readonly index: number }
-	| { readonly who: 'intruder' };
+	| { readonly who: 'intruder' }
+	| { readonly who: 'supply'; readonly id: number };
 
 /** The run's contact table (#971 S3): its own, or CONTACT; with no ram tuning, rams pass. */
 function contactTable(rules: RunRules): ContactTable {
@@ -1155,9 +1157,10 @@ const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe.role, rul
 
 /**
  * Every body of the run this step (#971 S3), with who each is: the machine
- * (flown, or parked), the pilot, every city foe up and in the city, and the
- * space intruder in view. A scripted move (the rails, the autopilot, the
- * arrival's route, a spare on its lift) has no body: nothing may push it off.
+ * (flown, or parked), the pilot, every city foe up and in the city, the
+ * space intruder in view, and the supplies still lying (#987). A scripted
+ * move (the rails, the autopilot, the arrival's route, a spare on its lift)
+ * has no body: nothing may push it off.
  */
 export function bodiesOf(
 	run: Run,
@@ -1230,6 +1233,11 @@ export function bodiesOf(
 			base: at.y
 		});
 		refs.push({ who: 'intruder' });
+	}
+	// The supplies still lying (#987): solid to the pilot, never moved.
+	for (const s of run.supplies ?? []) {
+		bodies.push(supplyAsBody(s));
+		refs.push({ who: 'supply', id: s.id });
 	}
 	return { bodies, refs };
 }
