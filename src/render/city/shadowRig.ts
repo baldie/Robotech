@@ -54,6 +54,7 @@ import {
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
+import { MapState, type Drawn } from './shadowRefresh';
 import {
 	boxInSquare,
 	cascadesFor,
@@ -160,6 +161,11 @@ export function createShadowRig(
 		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / DEPTH_RANGE, 1)
 	);
 	const passes = cascades.map(() => ({ drawCalls: 0, triangles: 0, hull: 0, props: 0, craft: 0 }));
+	// Per cascade: what went into its map last, gathered once a frame, and whether its last pass left a caster out.
+	const states = cascades.map(() => new MapState());
+	const gathers: (() => readonly Drawn[])[] = [];
+	const stale = cascades.map(() => true);
+	let drawing = false;
 
 	const casterMaterials: ShaderMaterial[] = [];
 	const hullMaterial = new ShaderMaterial(
@@ -209,6 +215,8 @@ export function createShadowRig(
 	}
 
 	const propMeshes: Mesh[] = [];
+	/** Counts every change to the hulls' indices and the props' instances (#795). */
+	let edits = 0;
 	let craftVersion = 0;
 	let craftEnabled = -1;
 	let craftList: AbstractMesh[] = [];
@@ -260,15 +268,26 @@ export function createShadowRig(
 		map.ignoreCameraViewport = true;
 		map.renderList = [];
 		const list: AbstractMesh[] = [];
-		map.getCustomRenderList = () => {
+		const drawn: Drawn[] = [];
+		gathers.push(() => {
 			list.length = 0;
+			drawn.length = 0;
 			for (const t of tiles) if (boxInSquare(raw[i]!, t.bounds)) list.push(t.mesh);
 			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
+			const fixed = list.length;
 			if (cascade.craft) list.push(...craftCasters());
-			return list;
-		};
+			list.forEach((mesh, k) =>
+				drawn.push({ mesh, world: k < fixed ? null : mesh.computeWorldMatrix().m })
+			);
+			return drawn;
+		});
+		map.getCustomRenderList = () => list;
 		map.onBeforeRenderObservable.add(() => {
 			for (const m of casterMaterials) m.setMatrix('shadowM', matrices[i]!);
+			// A caster whose shader is still compiling is left out of this pass: draw
+			// it again next frame. Asked before the pass, since a shader compiling in
+			// parallel can turn ready during it, after the pass skipped its caster.
+			stale[i] = list.some((m) => m.isEnabled() && m.isVisible && !casterReady(m));
 		});
 		map.onAfterRenderObservable.add(() => {
 			const stat = passes[i]!;
@@ -287,24 +306,37 @@ export function createShadowRig(
 		maps.push(map);
 	});
 
+	/**
+	 * Whether a caster drew: its material for this pass compiled, for the
+	 * instances it draws.
+	 */
+	function casterReady(mesh: AbstractMesh): boolean {
+		// The props draw with their own caster; the hulls and the craft with the hulls'.
+		const prop = propMeshes.includes(mesh as Mesh);
+		const material = prop ? propCaster : hullMaterial;
+		return mesh.isReady(false) && material.isReady(mesh, prop);
+	}
+
 	// A cascade's square follows the player and the view, once a frame.
 	const forward = new Vector3();
 	const center: [number, number, number] = [0, 0, 0];
-	let attached = false;
-	const setAttached = (on: boolean) => {
-		if (on === attached) return;
-		attached = on;
-		for (const map of maps) {
-			const at = scene.customRenderTargets.indexOf(map);
-			if (on && at < 0) scene.customRenderTargets.push(map);
-			if (!on && at >= 0) scene.customRenderTargets.splice(at, 1);
-		}
+	const setAttached = (on: boolean, map: RenderTargetTexture) => {
+		const at = scene.customRenderTargets.indexOf(map);
+		if (on && at < 0) scene.customRenderTargets.push(map);
+		if (!on && at >= 0) scene.customRenderTargets.splice(at, 1);
+	};
+	const detachAll = () => {
+		for (const map of maps) setAttached(false, map);
+		for (const state of states) state.reset();
 	};
 	const frame = scene.onBeforeRenderObservable.add(() => {
 		const camera = scene.activeCamera;
 		const live = tiles.length > 0 && tiles[0]!.mesh.isEnabled();
-		setAttached(live);
-		if (!camera || !live) return;
+		drawing = !!camera && live;
+		if (!camera || !live) {
+			detachAll();
+			return;
+		}
 		eye.copyFrom(camera.globalPosition);
 		const pivot = scene.getTransformNodeByName('Flight pivot');
 		if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
@@ -320,6 +352,21 @@ export function createShadowRig(
 			center[2] = focus.z + forward.z * off;
 			lightMatrix(raw[i]!, look.key, center, c);
 			Matrix.FromArrayToRef(raw[i]!, 0, matrices[i]!);
+		});
+	});
+
+	// A map is drawn only when what goes into it changed (#795): a pass skipped
+	// leaves its texture as the last one drew it, the very same texels.
+	// Babylon notifies once before the scene's targets and again before each
+	// camera's: only the first decides, the one the maps are drawn after.
+	let decided = -1;
+	const before = scene.onBeforeRenderTargetsRenderObservable.add(() => {
+		if (!drawing || decided === scene.getFrameId()) return;
+		decided = scene.getFrameId();
+		maps.forEach((map, i) => {
+			const drawn = gathers[i]!();
+			const changed = states[i]!.changed(raw[i]!, edits, drawn);
+			setAttached(changed || stale[i]!, map);
 		});
 	});
 
@@ -348,9 +395,16 @@ export function createShadowRig(
 		},
 		castReach: (kit) => (cascades.length ? castReachOf(kit, lowPower) : 0),
 		cast(list) {
+			edits++;
 			for (const mesh of list) {
 				mesh.material = propCaster;
 				mesh.layerMask = HIDDEN_FROM_CAMERAS;
+				// Its instances rewritten (kitView.ts): the maps it is in are drawn again.
+				const updated = mesh.thinInstanceBufferUpdated.bind(mesh);
+				mesh.thinInstanceBufferUpdated = (kind) => {
+					edits++;
+					updated(kind);
+				};
 				propMeshes.push(mesh);
 			}
 		},
@@ -363,16 +417,19 @@ export function createShadowRig(
 					touched.add(r.editor);
 				}
 			for (const e of touched) e.flush();
+			edits++;
 		},
 		stand() {
 			for (const r of hullRuns) {
 				r.editor.restore();
 				r.editor.flush();
 			}
+			edits++;
 		},
 		dispose() {
 			scene.onBeforeRenderObservable.remove(frame);
-			setAttached(false);
+			scene.onBeforeRenderTargetsRenderObservable.remove(before);
+			detachAll();
 			for (const map of maps) map.dispose();
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
