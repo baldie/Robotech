@@ -10,8 +10,12 @@
  * Without a hand (`?carrypose=off`, core/onfoot/pilotRig pickCarryPose), it
  * hangs at the pilot's side as #446 drew it. Engine-free.
  *
- * Minmei's tape is held in the same fist (#918, `carriedTape`): flat in the
- * grip, long along the way the pilot faces, so its ends show either side.
+ * Minmei's disc case is held in the same fist (#918, `carriedTape`), stood
+ * upright on its long edge (#955, David: "the disc should be vertical in the
+ * hand, not horizontal"): gripped by its top edge, its faces toward the
+ * pilot's sides (the label outward, to the right) the way a person carries
+ * a record, long along the way the pilot faces, hanging under the fist so
+ * the hand closes over that edge and goes into nothing else.
  */
 import type { Vec3 } from '../math';
 
@@ -30,9 +34,21 @@ export const CARRY = {
 	tapeScale: 1.5,
 	/** The tape's thickness (m, core/city/kits ITEM_SIZES 'tape/tape'): its middle in the fist. */
 	tapeThick: 0.024,
-	/** With no hand, the tape this high at the side (m): where the fist would be. */
+	/** Its depth (m, ITEM_SIZES 'tape/tape'): stood up (#955), its height under the fist. */
+	tapeDepth: 0.124,
+	/**
+	 * Its top edge this far over the fist's centre (m, #955): inside the curled
+	 * fingers, so the fist closes over the edge, the rest hanging below it.
+	 */
+	tapeBite: 0.015,
+	/** The fist's reach from its centre (m, #955): the hand is no bigger, for clearance. */
+	fist: 0.05,
+	/** With no hand, the tape's top edge this high at the side (m): where the fist would be. */
 	tapeUp: 0.72
 } as const;
+
+/** About its own x after the yaw (#955): on its long edge, its top (the label) to the pilot's right. */
+export const TAPE_TIP = -Math.PI / 2;
 
 export interface KitCarrier {
 	/** The pilot's soles. */
@@ -59,16 +75,35 @@ export function carriedKit(c: KitCarrier): { x: number; y: number; z: number; ya
 	};
 }
 
-/** Minmei's tape in the fist (#918): its foot (its origin) and yaw, flat, long along the way the pilot faces. */
-export function carriedTape(c: KitCarrier): { x: number; y: number; z: number; yaw: number } {
+/**
+ * Minmei's disc case in the fist (#918, #955): its foot (its origin), yaw and
+ * tip. Stood on its long edge (`TAPE_TIP`), so its face is upright and turned
+ * to the pilot's sides; its top edge `tapeBite` over the fist's centre, its
+ * thickness centred in the grip, its length centred under it. It rests on the
+ * floor rather than going into it when the hand comes lower (the kneel).
+ */
+export function carriedTape(c: KitCarrier): {
+	x: number;
+	y: number;
+	z: number;
+	yaw: number;
+	tip: number;
+} {
 	const yaw = c.facing - Math.PI / 2;
-	if (c.grip)
-		return { x: c.grip.x, y: c.grip.y - (CARRY.tapeThick * CARRY.tapeScale) / 2, z: c.grip.z, yaw };
-	const side = { x: Math.cos(c.facing), z: -Math.sin(c.facing) };
+	const half = (CARRY.tapeDepth * CARRY.tapeScale) / 2;
+	const thick = CARRY.tapeThick * CARRY.tapeScale;
+	// Tipped, its thickness runs from its origin toward the pilot's right: back half of it to the left.
+	const right = { x: Math.cos(c.facing), z: -Math.sin(c.facing) };
+	const at = c.grip ?? {
+		x: c.x + right.x * CARRY.side,
+		y: c.y + CARRY.tapeUp - CARRY.tapeBite,
+		z: c.z + right.z * CARRY.side
+	};
 	return {
-		x: c.x + side.x * CARRY.side,
-		y: c.y + CARRY.tapeUp,
-		z: c.z + side.z * CARRY.side,
-		yaw
+		x: at.x - (right.x * thick) / 2,
+		y: Math.max(c.y + half, at.y + CARRY.tapeBite - half),
+		z: at.z - (right.z * thick) / 2,
+		yaw,
+		tip: TAPE_TIP
 	};
 }
