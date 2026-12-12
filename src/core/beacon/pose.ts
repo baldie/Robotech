@@ -8,6 +8,9 @@
  * - `strike`: the same, the Destroid at its post, its volley about to leave.
  * - `street`: the Destroid standing at its post, held there, and the pilot on
  *   the street 70 m on past it, looking back up at it.
+ * - `cut` (#1030): the strike as a cutscene, the run's clock a beat into the
+ *   shot `?beaconcut=` names (hatch, lift, fire, cross, impact, down; hatch
+ *   by default), the volley already worked out from the third shot on.
  *
  * No foe on the street in any of them: the shots are of the beacon and the
  * Destroid, and one hit kills on foot. Engine-free.
@@ -16,11 +19,36 @@ import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
 import type { Run, RunRules } from '../run';
-import { BEACON, plant, roofUnder, type RoofPart } from './beacon';
+import { BEACON, plant, roofUnder, volley, type RoofPart } from './beacon';
+import {
+	CUT_SHOTS,
+	cutFlight,
+	cutTimes,
+	DESTROID_CUT,
+	strikeDelayed,
+	withCut,
+	type CutShot
+} from './cutscene';
 
-export type BeaconPoseKind = 'carry' | 'walk' | 'strike' | 'street';
+export type BeaconPoseKind = 'carry' | 'walk' | 'strike' | 'street' | 'cut';
 
-const KINDS: readonly BeaconPoseKind[] = ['carry', 'walk', 'strike', 'street'];
+const KINDS: readonly BeaconPoseKind[] = ['carry', 'walk', 'strike', 'street', 'cut'];
+
+/** `?beaconcut=<shot>` with `cut`: the shot to stand in (#1030); hatch by default. */
+export function beaconCutShot(search: string): CutShot {
+	const asked = new URLSearchParams(search).get('beaconcut')?.trim().toLowerCase();
+	return CUT_SHOTS.find((k) => k === asked) ?? 'hatch';
+}
+
+/** How far into each shot (ms) the `cut` pose stands: doors parting, lift halfway, the first rounds away, ... */
+export const CUT_POSE_INTO: Readonly<Record<CutShot, number>> = {
+	hatch: 1300,
+	lift: 1800,
+	fire: 2900,
+	cross: 700,
+	impact: 900,
+	down: 600
+};
 
 export function beaconPoseKind(search: string): BeaconPoseKind | null {
 	const asked = new URLSearchParams(search).get('beaconpose')?.trim().toLowerCase();
@@ -84,7 +112,9 @@ export function beaconPose(
 	rules: RunRules,
 	kind: BeaconPoseKind,
 	/** For `strike`: ms of the run's clock until the volley leaves (`?beaconfire=`). */
-	fireIn = 1200
+	fireIn = 1200,
+	/** For `cut`: the shot to stand in. */
+	shot: CutShot = 'hatch'
 ): Run | null {
 	const g = rules.guardian;
 	const foot = rules.foot;
@@ -116,6 +146,7 @@ export function beaconPose(
 	if (kind === 'carry') return parked;
 	const near = roofNear(parked, rules);
 	if (!near) return null;
+	if (kind === 'cut') return cutPose(parked, rules, near.at, shot);
 	const post = b.post(near.at);
 	if (!post) return null;
 	const t = b.tuning ?? BEACON;
@@ -145,5 +176,51 @@ export function beaconPose(
 		{ x: near.at.x + back.x, y: near.at.y, z: near.at.z + back.z },
 		face
 	);
+	return { ...parked, foot: pilot, footBefore: pilot, beacon: planted };
+}
+
+/** The `cut` pose (#1030): planted at `at`, the cut's clock a beat into `shot`. */
+function cutPose(
+	parked: Run,
+	rules: RunRules,
+	at: { x: number; y: number; z: number },
+	shot: CutShot
+): Run | null {
+	const b = rules.beacon;
+	const foot = rules.foot;
+	const cut = b?.cut;
+	const hatch = cut?.hatch(at);
+	if (!b || !foot || !cut || !hatch || !parked.beacon) return null;
+	const t = b.tuning ?? BEACON;
+	const ct = cut.tuning ?? DESTROID_CUT;
+	const plain = plant(parked.beacon, at, b.roofs, 0, { from: hatch.at, post: hatch.at }, t);
+	let planted = withCut(plain, hatch, ct);
+	let s = planted.strike;
+	if (!s || !planted.planted) return null;
+	const order = CUT_SHOTS.indexOf(shot);
+	// From the fire shot on, the volley is in the air: on the beacon's zone, no foe being on the street.
+	if (order >= CUT_SHOTS.indexOf('fire')) {
+		const seed = planted.planted.building * 7919;
+		s = { ...s, rounds: volley(s.post, at, [], s.fireAt, seed, s.post.y, cutFlight(t, ct)) };
+	}
+	const k = cutTimes(s, ct, t);
+	const starts: Record<CutShot, number> = {
+		hatch: k.hatch,
+		lift: k.lift,
+		fire: k.up,
+		cross: k.cross,
+		impact: k.impact,
+		down: k.down
+	};
+	const now = starts[shot] + CUT_POSE_INTO[shot];
+	s = { ...s, landed: s.rounds.filter((r) => r.landAt <= now).length };
+	// The plant moved so that `now` is the run's clock.
+	const shift = parked.clock - now;
+	planted = {
+		...planted,
+		planted: { ...planted.planted, clock: planted.planted.clock + shift },
+		strike: strikeDelayed(s, shift)
+	};
+	const pilot = foot.code.createPilot(at, 0);
 	return { ...parked, foot: pilot, footBefore: pilot, beacon: planted };
 }

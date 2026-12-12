@@ -19,7 +19,11 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import { CARS, GROVE_TREES, itemSize, LAMP_ITEM, type ItemRef } from './kits';
+import { overlapDepth, standingBox } from '../world/placement';
+import { groundTop } from './ground';
 import {
+	CITY,
+	PILASTER,
 	SIDEWALK,
 	type CityLayout,
 	type Prop,
@@ -379,8 +383,30 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		if (lowPower && n++ % 2) return;
 		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
 	});
-	out.push(...plantedTrees(layout));
-	return out;
+	// Up onto the paving (#971 S6): the layout stands its props on the road's
+	// level, and the paving (#483) is a kerb over it, so every one stood a kerb
+	// deep in it. Not the cars, which keep to the road, nor the planters' trees,
+	// which stand on the shell's planter where it stands.
+	const lifted = out.map((p) => (CAR_ITEMS.has(p.item) ? p : onPaving(layout, p)));
+	lifted.push(...plantedTrees(layout));
+	return lifted;
+}
+
+const CAR_ITEMS: ReadonlySet<ItemRef> = new Set(Object.values(CARS).flat());
+
+/** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */
+const STACK = 2;
+
+/**
+ * `p` raised onto the paving, lawn or median under it (core/city/ground
+ * groundTop), when it stands on (or within a stack's height over) the ground
+ * under that: the same placement when nothing raised is under it.
+ */
+export function onPaving(layout: CityLayout, p: Placement): Placement {
+	const base = groundAt(layout, p.x, p.z);
+	if (p.y < base - 1e-6 || p.y > base + STACK) return p;
+	const lift = groundTop(layout, p.x, p.z) - base;
+	return lift > 0 ? { ...p, y: p.y + lift } : p;
 }
 
 /**
@@ -422,14 +448,45 @@ export function parkedCars(layout: CityLayout): Placement[] {
 	// dropped after, so the stream is not shifted.
 	const aprons = [...entryAprons(layout), ...tramStairRects(levelsOf(layout).tram, 1)];
 	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
-	return out.filter(
+	// Nor in the long walls' pilasters and dressing (#971 S6: the outer streets
+	// run along the walls, and a car on the far lane stood in them).
+	aprons.push(...WALL_BANDS);
+	const kept = out.filter(
 		(c) =>
 			!aprons.some((a) => carOverlaps(c, a)) &&
 			(c.y > 1 || openRoad(layout, c.x, c.z, 2.5)) &&
 			// Nor over a tunnel's mouth (#671): the street there is a trench.
-			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3))
+			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3)) &&
+			// Nor up on the boulevard's median or a kerb (#971 S6): a car keeps to the road.
+			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
 	);
+	// Nor in another car (#971 S6): each street's cars are drawn on their own
+	// stream, so two could land in one place; the first stands.
+	const boxes: ReturnType<typeof carBox>[] = [];
+	return kept.filter((c) => {
+		const b = carBox(c);
+		if (boxes.some((o) => overlapDepth(o, b) > 0)) return false;
+		boxes.push(b);
+		return true;
+	});
 }
+
+/** A car's box: its baked size, turned to its heading, on its surface. */
+function carBox(c: Placement) {
+	const [w, h, d] = itemSize(c.item);
+	return standingBox(c.x, c.y, c.z, w, h, d, c.yaw);
+}
+
+/**
+ * The bands along the walls a car keeps out of: the pilasters stand
+ * PILASTER.depth out of them, the hold's dressing less (core/city/holdDress).
+ */
+export const WALL_BANDS: readonly Rect[] = [
+	// The end wall, its dressing and its doors (#863): the window end has no road.
+	{ x0: CITY.x0 - 10, x1: CITY.x0 + PILASTER.depth + 0.5, z0: CITY.z0, z1: CITY.z1 },
+	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
+	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
+];
 
 /**
  * The tunnel's stopped cars (#671): a few left in its lanes in the rush out

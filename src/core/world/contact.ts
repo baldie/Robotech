@@ -1,8 +1,9 @@
 import type { Biome } from '../city/pick';
+import { mouthFootprints, overTunnel, TUNNEL, type Tunnel } from '../city/tunnel';
 import { collideCraft, RAM } from '../collision/ram';
 import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import type { Box } from '../collision/proxy';
-import { localTop } from '../collision/proxy';
+import { box, localTop } from '../collision/proxy';
 import { FOE_BODIES, type BodyPart } from '../foes/bodies';
 import type { FoeModelId } from '../foes/pods';
 import { STEP_MS } from '../loop';
@@ -668,6 +669,67 @@ export const STEP_UP = 3;
 const ZERO: Vec3 = { x: 0, y: 0, z: 0 };
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
 
+/** A kind's lowest point over its base, metres: its parts' bottom. */
+export function bottomOf(kind: BodyKind): number {
+	return Math.min(...BODY_KINDS[kind].parts.map((p) => p.center.y - p.half.y));
+}
+
+/** A kind's height, bottom to top, metres: its parts'. */
+export function heightOf(kind: BodyKind): number {
+	return Math.max(...BODY_KINDS[kind].parts.map((p) => p.center.y + p.half.y)) - bottomOf(kind);
+}
+
+/**
+ * Whether the contact step keeps `kind` out of the road tunnel (#1037): a
+ * body it moves against the world (a foe: the Regult 18.4 m, the Glaug
+ * 16.5 m, the power armour 16.8 m) that is taller than the tunnel's clear
+ * 16 m. Every foe kind today: none fits, so none goes in. The player's forms
+ * meet the tunnel through their own graze (the Guardian walks in, the
+ * Battloid is held at the portal's lintel, #671).
+ */
+export function keptOutOfTunnel(kind: BodyKind, t: ContactTable = CONTACT): boolean {
+	return worldMove(t[kind].world) !== null && heightOf(kind) > TUNNEL.clear;
+}
+
+/** Each mouth's block for what is kept out (#1037): its trench, parapets and head, from the road to this over the street. */
+const MOUTH_BLOCK_TOP = 6;
+
+const mouthBlocks = new WeakMap<Tunnel, Box[]>();
+function mouthBlocksOf(t: Tunnel): Box[] {
+	let out = mouthBlocks.get(t);
+	if (!out) {
+		out = mouthFootprints(t).map((r) =>
+			box(
+				{ x: (r.x0 + r.x1) / 2, y: (t.road + MOUTH_BLOCK_TOP) / 2, z: (r.z0 + r.z1) / 2 },
+				{ x: (r.x1 - r.x0) / 2, y: (MOUTH_BLOCK_TOP - t.road) / 2, z: (r.z1 - r.z0) / 2 }
+			)
+		);
+		mouthBlocks.set(t, out);
+	}
+	return out;
+}
+
+/**
+ * How far a body too tall for the tunnel (#1037) moves to be out of it: up
+ * onto the street where any of it is under the street over the tunnel or a
+ * mouth (it is taller than the clear, so under the slab it would show
+ * through the street), then off the mouths on plan, as the Regult's mind
+ * already walks round them (core/mind/world tunnelMindSolids). Zero when it
+ * is clear of both.
+ */
+export function outOfTunnel(t: Tunnel, kind: BodyKind, at: Vec3, base: number): Vec3 {
+	const spec = BODY_KINDS[kind];
+	const r = spec.wall.radius;
+	const bottom = base + bottomOf(kind);
+	const lift = bottom < -LIFT_SLACK && overTunnel(t, at.x, at.z, r) ? -bottom : 0;
+	const q = { x: at.x, z: at.z };
+	pushClear(mouthBlocksOf(t), q, base + lift + spec.wall.from, base + lift + spec.wall.to, r);
+	return { x: q.x - at.x, y: lift, z: q.z - at.z };
+}
+
+/** How far under the street a kept-out body's bottom may be before it is lifted, m: a kerb's rounding. */
+const LIFT_SLACK = 0.05;
+
 /** The rule a body's world column holds that moves it: stand or clear; null for the others. */
 function worldMove(rule: WorldRule): 'stand' | 'clear' | null {
 	return rule === 'stand' || rule === 'clear' ? rule : null;
@@ -842,7 +904,8 @@ export function floorUnder(
 	soles: number,
 	movers: MoverFrame = NO_MOVERS
 ): number {
-	let floor = world.world.bounds.floorAt(x, z);
+	// At the soles' height (#1037): on the street over the tunnel, the street, not its road.
+	let floor = world.world.bounds.floorAt(x, z, soles);
 	for (const b of [
 		...boxesNear(world, x, z, 1, FLOORS).map((e) => e.box),
 		...boxesOfMovers(movers, x, z, 1, FLOORS)
@@ -905,7 +968,7 @@ export function resolve(
 		const r = spec.wall.radius;
 		const kept = world.world.bounds.clamp({ x: q.x, y: p.y, z: q.z }, { x: r, y: 0, z: r });
 		const by = { x: kept.x - p.x, y: 0, z: kept.z - p.z };
-		const moved = Math.hypot(by.x, by.z) > 1e-6;
+		let moved = Math.hypot(by.x, by.z) > 1e-6;
 		if (moved) {
 			shift(i, by);
 			if (record) {
@@ -919,6 +982,26 @@ export function resolve(
 					normal: { x: by.x / l, y: 0, z: by.z / l },
 					closing: Math.max(0, -dot(velocity[i]!, { x: by.x / l, y: 0, z: by.z / l }))
 				});
+			}
+		}
+		// Too tall for the tunnel (#1037): up onto the street and off its mouths.
+		const tunnel = world.world.tunnel;
+		if (tunnel && keptOutOfTunnel(body.kind, t)) {
+			const out = outOfTunnel(tunnel, body.kind, at[i]!, baseOf(i));
+			const l = Math.hypot(out.x, out.y, out.z);
+			if (l > 1e-6) {
+				shift(i, out);
+				moved = true;
+				if (record)
+					contacts.push({
+						a: i,
+						b: null,
+						kinds: [body.kind, 'world'],
+						what: 'bump',
+						point: at[i]!,
+						normal: { x: out.x / l, y: out.y / l, z: out.z / l },
+						closing: Math.max(0, -dot(velocity[i]!, { x: out.x / l, y: out.y / l, z: out.z / l }))
+					});
 			}
 		}
 		if (move === 'stand' && spec.base === 'soles')

@@ -4,12 +4,15 @@
  * pilot's fist or planted on a roof with its lamp blinking; the Destroid
  * Monster (kit `destroid`, three parts) walking on core/beacon/gait's stride
  * and rocking back as it fires; its rounds in flight; and a mark over each
- * Zentraedi the beacon has marked.
+ * Zentraedi the beacon has marked. With the strike a cutscene (#1030), the
+ * floor hatch it comes up through: a dark shaft in a hazard-striped frame,
+ * two steel doors parting along the street, and the lift's deck.
  *
  * Engine-side only: what to draw comes from main.ts each frame.
  */
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -39,6 +42,8 @@ export interface RoundShown {
 	readonly kind: 'shell' | 'missile';
 	readonly at: Vec3;
 	readonly heading: Vec3;
+	/** Times its own size (#1030: the cutscene's rounds and their tracer trail, seen across the city). */
+	readonly size?: number;
 }
 
 export interface StrikeFrame {
@@ -52,6 +57,17 @@ export interface StrikeFrame {
 	readonly rounds: readonly RoundShown[];
 	/** Each marked Zentraedi's position. */
 	readonly marks: readonly Vec3[];
+	/**
+	 * The cutscene's floor hatch (#1030, core/beacon/cutscene hatchAt): its
+	 * centre on the street, its street's heading, how far open (0..1), and the
+	 * lift deck's top. Null without one.
+	 */
+	readonly hatch?: {
+		readonly at: Vec3;
+		readonly yaw: number;
+		readonly open: number;
+		readonly deck: number;
+	} | null;
 }
 
 export interface StrikeView {
@@ -88,7 +104,16 @@ export const STRIKE_LOOK = {
 	/** The planted beacon's lamp: size (m), over the foot (m), blink (Hz). */
 	lamp: 0.16,
 	lampUp: 0.52,
-	lampHz: 1.6
+	lampHz: 1.6,
+	/** The hatch (#1030): its opening across and along the street (m), the frame's width. */
+	hatchWide: 28,
+	hatchLong: 30,
+	hatchRim: 1.4,
+	/** The doors' steel, the frame's hazard yellow, the shaft's dark and the deck's grey. */
+	doorColour: [0.42, 0.44, 0.47] as const,
+	rimColour: [0.95, 0.74, 0.12] as const,
+	shaftColour: [0.04, 0.04, 0.05] as const,
+	deckColour: [0.3, 0.31, 0.33] as const
 } as const;
 
 const colour = (c: readonly [number, number, number]) => new Color3(c[0], c[1], c[2]);
@@ -251,6 +276,77 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 	lamp.isPickable = false;
 	lamp.setEnabled(false);
 
+	// The cutscene's hatch (#1030): made on first need, then moved.
+	let hatch: {
+		all: Mesh[];
+		shaft: Mesh;
+		rims: Mesh[];
+		doors: Mesh[];
+		edges: Mesh[];
+		deck: Mesh;
+	} | null = null;
+	const makeHatch = () => {
+		const L = STRIKE_LOOK;
+		const box = (name: string, w: number, h: number, d: number, c: StandardMaterial) => {
+			const m = CreateBox(`Strike: hatch ${name}`, { width: w, height: h, depth: d }, scene);
+			m.material = c;
+			m.renderingGroupId = WORLD_GROUP;
+			m.isPickable = false;
+			m.setEnabled(false);
+			return m;
+		};
+		const steel = glow(scene, 'Strike: hatch steel', L.doorColour);
+		const rim = glow(scene, 'Strike: hatch rim', L.rimColour);
+		const dark = glow(scene, 'Strike: hatch shaft', L.shaftColour);
+		const deckMat = glow(scene, 'Strike: hatch deck', L.deckColour);
+		mats.push(steel, rim, dark, deckMat);
+		const w = L.hatchWide,
+			l = L.hatchLong,
+			r = L.hatchRim;
+		const shaft = box('shaft', w, 0.1, l, dark);
+		const rims = [
+			box('rim a', r, 0.3, l + 2 * r, rim),
+			box('rim b', r, 0.3, l + 2 * r, rim),
+			box('rim c', w, 0.3, r, rim),
+			box('rim d', w, 0.3, r, rim)
+		];
+		const doors = [box('door a', w, 0.4, l / 2, steel), box('door b', w, 0.4, l / 2, steel)];
+		const edges = [box('edge a', w, 0.45, 0.8, rim), box('edge b', w, 0.45, 0.8, rim)];
+		const deck = box('deck', w - 1, 1.2, l - 1, deckMat);
+		hatch = { all: [shaft, ...rims, ...doors, ...edges, deck], shaft, rims, doors, edges, deck };
+		return hatch;
+	};
+	const mats: StandardMaterial[] = [];
+	const placeHatch = (h: NonNullable<StrikeFrame['hatch']>) => {
+		const parts = hatch ?? makeHatch();
+		const ux = Math.sin(h.yaw),
+			uz = Math.cos(h.yaw);
+		const put = (m: Mesh, across: number, y: number, along: number) => {
+			m.position.set(h.at.x + uz * across + ux * along, y, h.at.z - ux * across + uz * along);
+			m.rotation.y = h.yaw;
+			m.setEnabled(true);
+		};
+		const L = STRIKE_LOOK;
+		const g = h.at.y;
+		put(parts.shaft, 0, g + 0.22, 0);
+		const half = (L.hatchWide + L.hatchRim) / 2,
+			end = (L.hatchLong + L.hatchRim) / 2;
+		put(parts.rims[0]!, -half, g + 0.3, 0);
+		put(parts.rims[1]!, half, g + 0.3, 0);
+		put(parts.rims[2]!, 0, g + 0.3, -end);
+		put(parts.rims[3]!, 0, g + 0.3, end);
+		// The doors part along the street, each sliding its own length out over the road.
+		const slide = (L.hatchLong / 2) * Math.min(1, Math.max(0, h.open));
+		for (const k of [0, 1]) {
+			const sgn = k ? 1 : -1;
+			const along = sgn * (L.hatchLong / 4 + slide);
+			put(parts.doors[k]!, 0, g + 0.5, along);
+			put(parts.edges[k]!, 0, g + 0.52, along - sgn * (L.hatchLong / 4 - 0.4));
+		}
+		parts.deck.setEnabled(h.deck > g - 2);
+		if (h.deck > g - 2) put(parts.deck, 0, Math.min(g, h.deck) - 0.6, 0);
+	};
+
 	const show = <T>(
 		pool: { list: Mesh[]; get(i: number): Mesh },
 		items: readonly T[],
@@ -319,13 +415,22 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			show(
 				shells,
 				f.rounds.filter((r) => r.kind === 'shell'),
-				(m, r) => m.position.set(r.at.x, r.at.y, r.at.z)
+				(m, r) => {
+					m.position.set(r.at.x, r.at.y, r.at.z);
+					m.scaling.setAll(r.size ?? 1);
+				}
 			);
 			show(
 				missiles,
 				f.rounds.filter((r) => r.kind === 'missile'),
 				(m, r) => {
 					m.position.set(r.at.x, r.at.y, r.at.z);
+					const z = r.size ?? 1;
+					m.scaling.set(
+						STRIKE_LOOK.missile * z,
+						STRIKE_LOOK.missile * z,
+						STRIKE_LOOK.missileLong * z
+					);
 					const h = r.heading;
 					const yaw = Math.atan2(h.x, h.z);
 					const pitch = -Math.atan2(h.y, Math.hypot(h.x, h.z));
@@ -337,6 +442,8 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				m.position.set(p.x, p.y + STRIKE_LOOK.markUp + Math.sin(spin * 1.3) * 0.4, p.z);
 				m.rotation.y = spin;
 			});
+			if (f.hatch) placeHatch(f.hatch);
+			else if (hatch) for (const m of hatch.all) m.setEnabled(false);
 			const lit = !!f.lamp && Math.sin((f.ms / 1000) * STRIKE_LOOK.lampHz * Math.PI * 2) > -0.2;
 			lamp.setEnabled(lit);
 			if (f.lamp && lit) lamp.position.set(f.lamp.x, f.lamp.y + STRIKE_LOOK.lampUp, f.lamp.z);
@@ -350,7 +457,13 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				drawCalls += n.drawCalls;
 				triangles += n.triangles;
 			}
-			for (const m of [...shells.list, ...missiles.list, ...marks.list, lamp])
+			for (const m of [
+				...shells.list,
+				...missiles.list,
+				...marks.list,
+				lamp,
+				...(hatch?.all ?? [])
+			])
 				if (m.isEnabled()) {
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
@@ -362,7 +475,8 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 			beaconSet?.dispose();
 			destroidSet?.dispose();
 			for (const m of [...shells.list, ...missiles.list, ...marks.list, lamp]) m.dispose();
-			for (const m of [shellMat, missileMat, markMat, lampMat]) m.dispose();
+			for (const m of [shellMat, missileMat, markMat, lampMat, ...mats]) m.dispose();
+			for (const m of hatch?.all ?? []) m.dispose();
 		}
 	};
 }

@@ -19,6 +19,7 @@
  * Standard since David kept it (#605 A); `?repair=off` is the kill switch,
  * and with it off the city is laid out exactly as before. Engine-free and seeded.
  */
+import { groundTop } from '../city/ground';
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
@@ -271,7 +272,10 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 		// The rack: out on the sidewalk, beside the middle door, toward the front's end.
 		const mid = len / 2 + (n % 2 ? t.door.pitch / 2 : 0);
 		const base = at(Math.min(len - 2, mid));
-		const rack = { x: base.x + o.x * t.rackOut, y: ground, z: base.z + o.z * t.rackOut };
+		// On the paving's top, not the road's level under it (#971 S6).
+		const rx = base.x + o.x * t.rackOut,
+			rz = base.z + o.z * t.rackOut;
+		const rack = { x: rx, y: groundTop(layout, rx, rz), z: rz };
 		out.push({ building, foot, ground, front, out: o, doors, rack });
 	});
 	return out;

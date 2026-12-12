@@ -4,10 +4,11 @@
  * gatling, 1,200 rounds a minute.
  *
  * Hold the trigger and it fires at the canon rate down the line the camera
- * looks along: from the eye, level, straight down the street ahead. The
- * player turns to aim and never pitches, so a target above or below that line
- * is found by a narrow cone round it (`assist*`): the gun finds the intruder
- * when the player has it ahead. Each round flies at `roundSpeed` and lands
+ * looks along: from the eye through the reticle (#397). A round hits only
+ * what that line passes through (#1032): the target's hit sphere
+ * (`targetRadius`), or the world first. There is no aim help: the player
+ * aims. `?aimhelp=on` (debug) brings back the old cones (`assist*`), which
+ * found the target near the line. Each round flies at `roundSpeed` and lands
  * when it gets there: on a building or the street (an impact), on the
  * intruder (a hit for the damage model, core/combat/damage), or nowhere past
  * `range`.
@@ -15,9 +16,9 @@
  * Only in Guardian or Battloid, fully down on its legs, or in Fighter all the
  * way folded (#547, `gunReady`): never mid-transform. In Fighter the pod rides
  * under the fuselage (Canon.md) and fires straight down the nose (`fighterAim`),
- * never where the mouse points (#360): the pilot aims the whole aircraft, the
- * rounds carry its speed, and the cone that finds the intruder is a round one
- * about the nose, not the walker's wide one about a level line.
+ * never where the mouse points (#360): the pilot aims the whole aircraft, and
+ * the rounds carry its speed. Like the walker's, they hit only what the nose's
+ * line crosses (#1032).
  *
  * Engine-free, on the run's fixed steps. Every number in GUN past the rate is
  * a taste guess (pacing), in this one place.
@@ -34,14 +35,19 @@ export const GUN = {
 	range: 900,
 	/** Metres a second a round, and its tracer, flies: a street's length in a tenth of a second. */
 	roundSpeed: 1500,
-	/** The cone that finds the intruder: degrees either side of the line ahead... */
+	/**
+	 * The aim help (#1032): off. A round hits only what its line passes
+	 * through. `?aimhelp=on` (debug, `withAimHelp`) turns on the cones below.
+	 */
+	aimHelp: false as boolean,
+	/** With the aim help, the cone that finds the intruder: degrees either side of the line ahead... */
 	assistYawDeg: 4,
 	/** ...and up or down off it: the player cannot pitch, so it is wide. */
 	assistPitchDeg: 40,
 	/** The Queadluun-Rau's hit sphere, metres (it is about 17 m tall, Canon.md). */
 	targetRadius: 7,
 	/**
-	 * In Fighter (#547), the cone round the nose that finds the intruder,
+	 * With the aim help, in Fighter (#547), the cone round the nose that finds the intruder,
 	 * degrees off it any way: the pilot points the whole aircraft, so it is
 	 * the walker's side-to-side width, not its tall one. Taste guess (pacing).
 	 */
@@ -62,6 +68,16 @@ export const FIGHTER_MUZZLE = { right: 2.7, up: -0.4, ahead: 2.2 } as const;
 
 export type GunTuning = typeof GUN;
 
+/** The gun with today's old aim help back on (#1032, `?aimhelp=on`, debug only). */
+export function withAimHelp(t: GunTuning = GUN): GunTuning {
+	return { ...t, aimHelp: true };
+}
+
+/** `?aimhelp=on` (#1032): the old cones back, a debug kill switch. Off by default. */
+export function pickAimHelp(search: string): boolean {
+	return new URLSearchParams(search).get('aimhelp')?.trim() === 'on';
+}
+
 /** A ray: where the gun's line starts (the camera's eye) and which way, a unit vector. */
 export interface Aim {
 	readonly origin: Vec3;
@@ -69,8 +85,9 @@ export interface Aim {
 	/** M/s the round inherits along its line from what fires it (#547: a fighter's speed). */
 	readonly carry?: number;
 	/**
-	 * A round cone this many degrees about the line finds the intruder (#547,
-	 * Fighter's), in place of the walker's wide one about a level line.
+	 * With the aim help (#1032, `GUN.aimHelp`), a round cone this many degrees
+	 * about the line finds the intruder (#547, Fighter's), in place of the
+	 * walker's wide one about a level line. Ignored without it.
 	 */
 	readonly assistDeg?: number;
 }
@@ -149,7 +166,7 @@ export function fighterMuzzle(pose: FlightState): Vec3 {
 /**
  * The gun's line in Fighter (#547): from the pod's muzzle straight down the
  * nose, boresighted, pitch and roll and all. The round carries the craft's
- * speed; the cone round the nose finds the intruder.
+ * speed, and hits what the nose's line crosses (#1032).
  */
 export function fighterAim(pose: FlightState, t: GunTuning = GUN): Aim {
 	return {
@@ -163,6 +180,20 @@ export function fighterAim(pose: FlightState, t: GunTuning = GUN): Aim {
 /** Ms between rounds. */
 export const roundInterval = (t: GunTuning = GUN) => 60000 / t.roundsPerMinute;
 
+/**
+ * Whether the line from `origin` along unit `direction` passes through the
+ * hit sphere about `target` (#1032), ahead of it and within `range`.
+ */
+export function crosses(origin: Vec3, direction: Vec3, target: Vec3, t: GunTuning = GUN): boolean {
+	const to = sub(target, origin);
+	const distance = length(to);
+	if (distance <= 1e-6) return true;
+	if (distance > t.range + t.targetRadius) return false;
+	const along = dot(to, direction);
+	const miss = Math.sqrt(Math.max(0, distance * distance - along * along));
+	return along > 0 && miss <= t.targetRadius;
+}
+
 /** Where `aim` would land a round now: the target, the world, or nothing in range. */
 export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 	const { origin, direction } = aim;
@@ -173,14 +204,14 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 		const to = sub(target, origin);
 		const distance = length(to);
 		if (distance > 1e-6 && distance <= t.range + t.targetRadius) {
-			const along = dot(to, direction);
 			// Straight on: the line passes through the sphere.
-			const miss = Math.sqrt(Math.max(0, distance * distance - along * along));
-			const direct = along > 0 && miss <= t.targetRadius;
+			const direct = crosses(origin, direction, target, t);
+			// The old aim help (#1032), only with `?aimhelp=on`.
 			const assisted =
-				aim.assistDeg === undefined
+				t.aimHelp &&
+				(aim.assistDeg === undefined
 					? inCone(direction, to, distance, t)
-					: inRound(direction, to, distance, aim.assistDeg, t);
+					: inRound(direction, to, distance, aim.assistDeg, t));
 			if (direct || assisted) {
 				const unit = { x: to.x / distance, y: to.y / distance, z: to.z / distance };
 				const reach = Math.max(0, distance - t.targetRadius);
@@ -209,7 +240,6 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 	};
 }
 
-/** Whether `to` (at `distance`) is within `deg` of `direction` any way round (#547). */
 /** Where the gun's round down `direction` first meets the world (#971 S2: MASKS.playerRound), or null. */
 function stop(world: GunWorld, origin: Vec3, direction: Vec3, max: number): number | null {
 	return world.occluders
@@ -217,6 +247,7 @@ function stop(world: GunWorld, origin: Vec3, direction: Vec3, max: number): numb
 		: null;
 }
 
+/** Whether `to` (at `distance`) is within `deg` of `direction` any way round (#547). */
 function inRound(direction: Vec3, to: Vec3, distance: number, deg: number, t: GunTuning): boolean {
 	if (distance > t.range) return false;
 	const cos = dot(direction, to) / distance;
