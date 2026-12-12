@@ -772,6 +772,7 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',
 	'cassette/signs.ts#storeSigns': 'cassette/signs.checks.ts',
@@ -802,6 +803,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'world/movers.ts#carried':
+		'how far a moving car carries what stands in it: a mover, not a placed thing',
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',
 	'city/biome.ts#breakablesSpot': 'a capture pose for the breakables shot',
 	'city/supplies.ts#lineUp': 'the capture-only line-up (`?supplies=lineup`)',

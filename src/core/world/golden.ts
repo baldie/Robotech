@@ -75,15 +75,16 @@ export const GOLDEN = {
  * gone (and with it from the jams, the undressed list, the roam's lows and
  * cars); and the learned minds read the live tram, two beams and island
  * platforms, where the other lists are compared with it shut (`twinTracks:
- * false`). Every other entry still holds to the old code's.
+ * false`). Every other entry still holds to the old code's. Re-taken over
+ * #971 S6's cars: each list is the same one car (and its lows) short of GOLDEN.
  */
 export const AFTER_1016: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
 	'macrossCity(7)': {
-		proxies: '1966e313:336120',
-		proxiesJam: '193d382d:343202',
-		undressed: '0197bdfe:319646',
-		roamLows: 'a180fcab:78400',
-		roamCars: '24444dd7:25003',
+		proxies: 'dbe5c6a6:331260',
+		proxiesJam: '28bf40f7:337617',
+		undressed: 'd0ee9528:314061',
+		roamLows: '8c05cc89:75758',
+		roamCars: 'efa536c8:23711',
 		mindDecks: '68b10189:10423'
 	},
 	'macrossCity(31)': {
