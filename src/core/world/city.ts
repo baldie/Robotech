@@ -63,8 +63,8 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 export function cityBounds(tunnel: Tunnel | null | undefined): WorldBounds {
 	if (!tunnel) return CITY_BOUNDS;
 	const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
-	return unionBounds(CITY_BOUNDS, boxBounds(air.min, air.max), (x, z) =>
-		tunnelFloor(tunnel, x, z, -Infinity)
+	return unionBounds(CITY_BOUNDS, boxBounds(air.min, air.max), (x, z, y = -Infinity) =>
+		tunnelFloor(tunnel, x, z, y)
 	);
 }
 
@@ -127,7 +127,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		out.push({ box: b, layers: LAYER.DRESSING });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
-	return { biome: 'city', layout, boxes: out, bounds: cityBounds(tunnel) };
+	return { biome: 'city', layout, boxes: out, bounds: cityBounds(tunnel), tunnel: tunnel ?? null };
 }
 
 // ---- Views: each an old copy of the city, now read from its one box set ----
@@ -162,6 +162,16 @@ export function walkBoxes(world: CityWorld): Box[] {
 /** What a held Zentraedi stands clear of (#786): the solids and posts, the hold's slabs left out. */
 export function standBoxes(world: CityWorld): Box[] {
 	return view(world, SOLID | LAYER.POST, LAYER.HOLD);
+}
+
+/**
+ * What loose debris comes to rest on (#1039): everything the pilot stands on
+ * (the solids with the footbridges walkable, the street dressing, the raised
+ * ground), the flights' own steps and not their walk surface, so glass lies
+ * on each tread. Not a car, which breaks and is gone (#413), nor a post.
+ */
+export function landBoxes(world: CityWorld): Box[] {
+	return view(world, WALK | LAYER.DRESSING | LAYER.GROUND, LAYER.RAILS | LAYER.CAR);
 }
 
 /** The raised ground the pilot stands on (#592). */

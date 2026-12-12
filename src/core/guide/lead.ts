@@ -29,7 +29,7 @@ import {
 	type Tier
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
-import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
+import { add, clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
@@ -166,6 +166,28 @@ export const LEAD_TIER: Tier = 'leader';
 
 function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 	return { position: pointAt(path, s), orientation: lookRotation(tangentAt(path, s)) };
+}
+
+/**
+ * A foe where the contact step (core/world/contact resolve) put it: moved by
+ * its push, and a walker given the floor it found under it, standing on it
+ * when on its feet (in the air, it lands on it). The same objects back when
+ * nothing changed.
+ */
+export function settleFoe(
+	position: Vec3,
+	walker: Walker | null | undefined,
+	push: Vec3,
+	floor: number | null
+): { position: Vec3; walker: Walker | null | undefined } {
+	const moved = push.x !== 0 || push.y !== 0 || push.z !== 0;
+	let at = moved ? add(position, push) : position;
+	let legs = walker;
+	if (legs && floor !== null && legs.ground !== floor) {
+		legs = { ...legs, ground: floor };
+		if (legs.grounded) at = { ...at, y: floor + legs.stand };
+	}
+	return { position: at, walker: legs };
 }
 
 /**

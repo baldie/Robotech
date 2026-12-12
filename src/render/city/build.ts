@@ -41,6 +41,7 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
+import { gardenRoof, grassSlab } from '../../core/city/grass';
 import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
@@ -432,13 +433,13 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			],
 			[x1 - x0, z1 - z0]
 		);
-	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on them too).
+	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on
+	// them too; core/city/grass says which are grass, for the footsteps too).
 	for (const g of groundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
-		const [side, top] =
-			g.kind === 'paving'
-				? [face(C.paving, P.paving), face(C.paving, P.paving)]
-				: [face(C.planter, P.plain), face(C.grass, P.grass)];
+		const [side, top] = grassSlab(g)
+			? [face(C.planter, P.plain), face(C.grass, P.grass)]
+			: [face(C.paving, P.paving), face(C.paving, P.paving)];
 		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
 		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
 	}
@@ -543,7 +544,7 @@ function building(
 		const lobby = i === 0 && hasTallLobby(b);
 		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0, lobby);
 		const roof =
-			top && b.roof === 'garden'
+			top && gardenRoof(b)
 				? face(C.grass, P.grass, { seed })
 				: top && b.roof === 'pad'
 					? face(C.roof, P.pad, { seed })

@@ -462,10 +462,13 @@ nothing like the Veritech's transforming fighter.
 - **Where it served.** Fielded by the RDF / UEDF. No source found says a
   Monster fought inside Macross City in the hold. [unverified]
 - **In the game (#927, behind Options > Experimental > Targeting beacon).**
-  It is called in by the targeting beacon the pilot plants on a rooftop: it
-  steps out from a side street a few blocks off, fires one barrage of shells
-  and missiles at the marked Zentraedi, and walks back. Its being in the hold
-  at all is invented, as is the beacon. The model is a fan's "SD" (chibi)
+  It is called in by the targeting beacon the pilot plants on a rooftop. As a
+  cutscene (#1030): a floor hatch opens in a street far off, a lift raises the
+  Monster, it turns a few steps and fires one barrage of shells and missiles
+  across the city at the marked Zentraedi, then rides back down, its barrels
+  smoking (`?destroidcut=off`: it steps out from a side street a few blocks
+  off, fires, and walks back, as #927 had it). Its being in the hold at all is
+  invented, as are the beacon, the hatch and the lift. The model is a fan's "SD" (chibi)
   Monster, scaled to 22.5 m: its proportions are stubbier than the show's,
   which is the model's style, not canon.
 

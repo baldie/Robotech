@@ -15,15 +15,17 @@ export function runningBuild(): BuildInfo {
  * between Credits and Resume (#943), names the build; a tap, click or the
  * pad's A shows the last builds in the menu's body, newest first, each PR a
  * link, and scrolls them into view. It folds again on a second press and
- * whenever the menu opens.
+ * whenever the menu opens. The button reads only the build's number and time
+ * (#1029); the commit is its tooltip and heads each build in the panel, and
+ * `aria-expanded` alone says whether the panel is open.
  */
 export function mountBuild(dialog: HTMLDialogElement, build: BuildInfo = runningBuild()) {
 	const button = dialog.querySelector<HTMLButtonElement>('#build')!;
-	const lamp = button.querySelector('b')!;
 	const panel = dialog.querySelector<HTMLElement>('#build-info')!;
 	const list = panel.querySelector<HTMLOListElement>('#builds-list')!;
 	const empty = panel.querySelector<HTMLElement>('#builds-empty')!;
 	button.querySelector('#build-label')!.textContent = buildLabel(build);
+	button.title = build.known ? `${buildLabel(build)} · ${build.commit}` : buildLabel(build);
 
 	list.replaceChildren(
 		...build.builds.map((entry) => {
@@ -60,7 +62,6 @@ export function mountBuild(dialog: HTMLDialogElement, build: BuildInfo = running
 	function show(open: boolean) {
 		panel.hidden = !open;
 		button.setAttribute('aria-expanded', String(open));
-		lamp.textContent = open ? 'Hide' : 'Show';
 		if (open) panel.scrollIntoView?.({ block: 'nearest' });
 	}
 	button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));

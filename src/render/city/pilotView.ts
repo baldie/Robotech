@@ -31,6 +31,7 @@ import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Vec3 } from '../../core/math';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { setPilotCaster } from '../casters';
+import { coplanar } from '../coplanar';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
@@ -168,7 +169,7 @@ function contactDisc(scene: Scene): { mesh: Mesh; material: ShaderMaterial } {
 	material.disableDepthWrite = true;
 	material.alphaMode = Constants.ALPHA_COMBINE;
 	// Drawn over the floor it lies on, wherever the depth buffer's precision runs out.
-	material.zOffset = -2;
+	coplanar(material, 'pilotContact');
 	material.setFloat('alpha', FOOT_CONTACT.alpha);
 	mesh.material = material;
 	mesh.renderingGroupId = WORLD_GROUP;

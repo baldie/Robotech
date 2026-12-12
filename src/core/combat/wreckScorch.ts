@@ -9,7 +9,7 @@
  *   (a `down` event, core/body/events): the first face under it that faces up. Nothing if
  *   there is none in reach, or the face is a wall.
  * - **Flat, and never over an edge.** The mark lies on that face, lifted a
- *   hair and pulled forward in depth (render/wreckScorchView, decalDepth), and
+ *   hair and pulled forward in depth (render/wreckScorchView, render/coplanar), and
  *   it carries the face's own rectangle (`clip`): the shader cuts it at a
  *   roof's edge or a sidewalk's kerb, so none of it hangs in the air. It stays
  *   large where the exhaust's scorch (core/exhaust/scorch fitFace) would

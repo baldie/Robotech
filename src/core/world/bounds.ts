@@ -15,8 +15,12 @@ export interface WorldBounds {
 	inside(p: Vec3, r?: number | Vec3): boolean;
 	/** `p` put back just inside by `r`, or `p` itself (the same object) when it already is. */
 	clamp(p: Vec3, r?: number | Vec3): Vec3;
-	/** The floor's height under (x, z). */
-	floorAt(x: number, z: number): number;
+	/**
+	 * The floor's height under (x, z) for a thing at height `y` (#1037): over
+	 * the tunnel (#671), its road for a thing under the street's slab and the
+	 * street for one on it. Without `y`, the lowest floor there.
+	 */
+	floorAt(x: number, z: number, y?: number): number;
 	/** The ceiling's underside over (x, z). */
 	ceilingAt(x: number, z: number): number;
 	/**
@@ -84,7 +88,7 @@ export const OPEN_BOUNDS: WorldBounds = {
 export function unionBounds(
 	a: WorldBounds,
 	b: WorldBounds,
-	floorAt: (x: number, z: number) => number
+	floorAt: (x: number, z: number, y?: number) => number
 ): WorldBounds {
 	const gap = (p: Vec3, q: Vec3) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2;
 	return {

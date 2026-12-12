@@ -19,7 +19,7 @@
  * Every number in LOOK is a taste guess (pacing, ship-and-log). Engine-free.
  */
 import { clamp } from '../math';
-import type { AimPoint } from '../gun/aim';
+import { edgeShare, reachOf, type AimPoint, type AimReach } from '../gun/aim';
 
 export const LOOK = {
 	/** Degrees the view may tilt up from the seat's own line: roofs, and the sky over the street. */
@@ -42,11 +42,19 @@ const RAD = Math.PI / 180;
  * The tilt the mouse's reticle asks for, as a share of the rate (-1..1, up
  * positive): none in the middle of the cone, growing, eased in, toward its
  * top or bottom, as edgeTurn does for the sides.
+ *
+ * Measured against how far the reticle can actually go that way (#1025): the
+ * play area stops it above the HUD's bottom band, well short of the cone's
+ * bottom, and measured against the cone the bottom of the play area asked for
+ * almost no tilt, so the view barely looked down.
  */
-export function edgeTilt(a: AimPoint, limits: AimPoint, tuning: LookTuning = LOOK): number {
-	const reach = Math.atan(limits.y);
-	if (reach <= 0) return 0;
-	const share = Math.min(1, Math.abs(Math.atan(a.y)) / reach);
+export function edgeTilt(
+	a: AimPoint,
+	bound: AimPoint | AimReach,
+	tuning: LookTuning = LOOK
+): number {
+	const r = reachOf(bound);
+	const share = edgeShare(a.y, a.y >= 0 ? r.up : r.down);
 	if (share <= tuning.edgeStart) return 0;
 	const k = (share - tuning.edgeStart) / (1 - tuning.edgeStart);
 	return Math.sign(a.y) * k * k;
