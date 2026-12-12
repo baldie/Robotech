@@ -296,7 +296,6 @@ import {
 	aimToScreen,
 	arcAim,
 	bodyYawToward,
-	clampAim,
 	pickAimArc,
 	pickMouseAim,
 	pickMouseFire,
@@ -341,6 +340,7 @@ import {
 	reticleDraw,
 	type PlayArea
 } from './core/gun/reticleDepth';
+import { heldSight } from './core/gun/sight';
 import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
@@ -2950,21 +2950,17 @@ function sightNow(): Sight | null {
 	const at = input.cursor;
 	if (!at) return null;
 	const l = lens();
-	const limits = aimLimits(l);
-	// Inside the play area (#983), then inside the gun's arc (#929).
-	const held = screenToAim(
-		inPlay(aimToScreen(clampAim(screenToAim(at, l), limits), l), playNow()),
-		l
-	);
-	return { point: arced(held, limits), limits, cone: mouseTurn };
+	// Inside the play area (#983), then inside the gun's arc (#929), with the
+	// reach that leaves each way, which the edge turn and tilt read (#1025).
+	return heldSight(at, l, playNow(), arcHold(aimLimits(l)), mouseTurn);
 }
 /** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
-function arced(point: AimPoint, limits: AimPoint): AimPoint {
+function arcHold(limits: AimPoint): ((p: AimPoint) => AimPoint) | null {
 	const mode = run.mode;
-	if (!aimArc || !guardianCode || !guardianTuning || !mode) return point;
+	if (!aimArc || !guardianCode || !guardianTuning || !mode) return null;
 	const foot = tuningAt(guardianTuning, mode.stand).footHeight;
 	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
-	return arcAim(point, limits, g);
+	return (p) => arcAim(p, limits, g);
 }
 /** The reticle's half size, CSS pixels (#837's size). */
 let rootRem = 0;
