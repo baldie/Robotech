@@ -271,6 +271,7 @@ import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import { windowSightEnabled } from './core/city/windowSight';
+import { battleTilt, easeTilt, pickSkyBattle } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -739,6 +740,11 @@ let arrivalCity: ArrivalCity | null = startArriving
 			.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 	: null;
 arrivalCity?.show(true);
+/** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
+const skyBattle = pickSkyBattle(search);
+/** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
+let skyTilt: number | null = null;
+let skyInCity = false;
 const city =
 	arrivalCity?.city ??
 	(biome === 'city'
@@ -4018,6 +4024,17 @@ engine.runRenderLoop(() => {
 	}
 	// The city's sounds (#225): its bed under the run, and the breaks heard.
 	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
+	// The battle over the skyline (#1013): in the city, tipped up to the window's
+	// upper band from wherever the eye is; `?skybattle=low` keeps it on the horizon.
+	// Into or out of the city is a cut (under the arrival's black): it snaps; inside, it eases.
+	if (inCity !== skyInCity) skyTilt = null;
+	skyInCity = inCity;
+	skyTilt = easeTilt(
+		skyTilt,
+		inCity && skyBattle === 'high' ? battleTilt(view.eye) : 0,
+		(frozen || paused ? 0 : fxDt) / 1000
+	);
+	game.tiltBattle(skyTilt);
 	earAt = view.eye;
 	if (inCity && !cityAudioAsked) {
 		cityAudioAsked = true;
