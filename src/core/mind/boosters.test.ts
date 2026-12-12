@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import type { Box } from '../collision/proxy';
@@ -21,7 +21,7 @@ import { createBody, GLAUG, move, REGULT, type PodBody, type RegultBody } from '
 import type { MindWorld, Thing } from './world';
 
 const layout = cityLayout(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 /** A pilot far off and indoors: nothing to hunt, so it wanders. */
 const far: Quarry = { position: { x: 5000, y: 4, z: 5000 }, afoot: true, forward: null };
 

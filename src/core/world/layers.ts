@@ -28,7 +28,14 @@ export const LAYER = {
 	/** The SDF-1's hull, sealed (#282). */
 	HULL: 1 << 9,
 	/** The SDF-1's hull with the breach's notch cut open (#589). */
-	HULL_OPEN: 1 << 10
+	HULL_OPEN: 1 << 10,
+	/**
+	 * Air a body stands in (#971 S2): a footbridge's craft box up over its
+	 * rails, which the Veritech grazes as one block (#721). It carries
+	 * STRUCTURE too, so every old view keeps it; fire and sight pass it
+	 * (core/world/occlusion MASKS), or a pilot on the bridge would be inside a wall.
+	 */
+	RAILS: 1 << 11
 } as const;
 
 export type LayerName = keyof typeof LAYER;

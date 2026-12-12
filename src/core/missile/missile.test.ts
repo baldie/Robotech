@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { createMode } from '../guardian/mode';
@@ -20,7 +21,7 @@ const craft: FlightState = {
 	orientation: { x: 0, y: 0, z: 0, w: 1 },
 	speed: 150
 };
-const ahead = (z = 600, x = 0, y = 0): MissileWorld => ({ boxes: [], target: { x, y, z } });
+const ahead = (z = 600, x = 0, y = 0): MissileWorld => ({ occluders: null, target: { x, y, z } });
 
 /** Steps until locked (or `max` steps), holding the nose on `world`. */
 function lockOn(state: MissileState, world: MissileWorld, max = 200) {
@@ -113,7 +114,7 @@ describe('the salvo (#221)', () => {
 		stepMissiles(state, true, true, craft, ahead(), STEP);
 		const total = MISSILE.salvo * MISSILE.rippleMs + MISSILE.reloadMs;
 		for (let t = 0; t < total + STEP; t += STEP)
-			stepMissiles(state, false, true, craft, { boxes: [], target: null }, STEP);
+			stepMissiles(state, false, true, craft, { occluders: null, target: null }, STEP);
 		expect(stepMissiles(state, true, true, craft, ahead(), STEP).salvo).toBe(true);
 	});
 
@@ -132,7 +133,7 @@ describe('the salvo (#221)', () => {
 	it('locked on a target that moves, most still land', () => {
 		const state = createMissiles();
 		const target = { x: 0, y: 0, z: 600 };
-		const world = { boxes: [], target };
+		const world = { occluders: null, target };
 		lockOn(state, world);
 		stepMissiles(state, true, true, craft, world, STEP);
 		let hits = 0;
@@ -162,11 +163,11 @@ describe('the salvo (#221)', () => {
 
 	it('curls: a missile leaves the line it is heading down, more than a straight shot would', () => {
 		const state = createMissiles();
-		stepMissiles(state, true, true, craft, { boxes: [], target: null }, STEP);
+		stepMissiles(state, true, true, craft, { occluders: null, target: null }, STEP);
 		const m = state.slots[0]!;
 		let off = 0;
 		for (let i = 0; i < 120; i++) {
-			stepMissiles(state, false, true, craft, { boxes: [], target: null }, STEP);
+			stepMissiles(state, false, true, craft, { occluders: null, target: null }, STEP);
 			off = Math.max(off, Math.hypot(m.position.x, m.position.y));
 		}
 		expect(off).toBeGreaterThan(10);
@@ -175,7 +176,7 @@ describe('the salvo (#221)', () => {
 	it('bursts on a building in the way', () => {
 		const state = createMissiles();
 		const wall = box({ x: 0, y: 0, z: 250 }, { x: 400, y: 400, z: 5 });
-		const world = { boxes: [wall], target: { x: 0, y: 0, z: 700 } };
+		const world = { occluders: boxOccluders([wall]), target: { x: 0, y: 0, z: 700 } };
 		lockOn(state, world);
 		stepMissiles(state, true, true, craft, world, STEP);
 		let hits = 0;

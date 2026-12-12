@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { arrivalRoute } from '../arrival/arrival';
 import { cityEntry, type EntryKind } from '../arrival/wall';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -39,14 +39,14 @@ function cityRules(seed: number, over: Partial<RunRules> = {}, kind: EntryKind =
 		gravity: { ...defaultGravity },
 		arrival: breach,
 		lead: leadRoute(breach, boulevardZ(layout, breach)),
-		roam: roamRules(roamWorld(layout, cityProxies(layout)), undefined, null, ALERT),
+		roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT),
 		guardian: {
 			tuning: { ...defaultGuardianTuning },
 			ground: [street],
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [] },
+		missiles: true,
 		...over
 	};
 }
@@ -91,7 +91,7 @@ describe.each(['wall', 'ceiling'] as const)(
 		it('waits at an intersection out of lock range of the arrival, behind the buildings', () => {
 			for (const seed of seeds) {
 				const layout = cityLayout(seed);
-				const w = roamWorld(layout, cityProxies(layout));
+				const w = roamWorld(layout, cityWorld(layout));
 				const path = arrivalRoute(cityEntry(layout, kind));
 				const end = pointAt(path, path.total);
 				const spot = entrySpot(w, end);

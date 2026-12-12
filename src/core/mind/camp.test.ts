@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { ALERT } from '../guide/alert';
@@ -33,7 +33,7 @@ describe('the learned Regult with the player absent (#697)', () => {
 
 	it('hands back to the mind the moment it sees the pilot', () => {
 		const layout = macrossCity(7);
-		const world = roamWorld(layout, cityProxies(layout));
+		const world = roamWorld(layout, cityWorld(layout));
 		const rules = {
 			...roamRules(world, undefined, null, ALERT),
 			learned: createLearned(net, layout, () => [])

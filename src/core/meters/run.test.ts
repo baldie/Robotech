@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { createArcadeModel } from '../flight/arcade';
@@ -42,7 +43,8 @@ function rules(meters: MeterTuning | null = METERS): RunRules {
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [street] },
+		missiles: true,
+		occluders: boxOccluders([street]),
 		meters
 	};
 }
@@ -258,7 +260,8 @@ describe('the run meters (#442)', () => {
 		const wall = box({ x: 0, y: 200, z: 60 }, { x: 80, y: 80, z: 2 });
 		const r: RunRules = {
 			...rules(),
-			missiles: { boxes: [street, wall] },
+			missiles: true,
+			occluders: boxOccluders([street, wall]),
 			shield: { ...defaultShieldTuning }
 		};
 		const run = createRun(r, 'deck');

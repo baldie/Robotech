@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -40,14 +40,14 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 		gravity: { ...defaultGravity },
 		arrival: breach,
 		lead: route,
-		roam: roamRules(roamWorld(layout, cityProxies(layout))),
+		roam: roamRules(roamWorld(layout, cityWorld(layout))),
 		guardian: {
 			tuning: { ...defaultGuardianTuning },
 			ground: [street],
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [] },
+		missiles: true,
 		waves: WAVES,
 		...over
 	};

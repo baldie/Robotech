@@ -446,46 +446,49 @@ export function raycast(
 	let nearest = maxDistance;
 	let found = false;
 	for (const b of boxes) {
-		const inverse = conjugate(b.orientation);
-		const o = rotateVector(inverse, {
-			x: origin.x - b.center.x,
-			y: origin.y - b.center.y,
-			z: origin.z - b.center.z
-		});
-		const d = rotateVector(inverse, direction);
-		let near = 0;
-		let far = nearest;
-		let missed = false;
-		for (const a of AXES) {
-			const h = b.half[a];
-			if (Math.abs(d[a]) < 1e-12) {
-				if (o[a] < -h || o[a] > h) {
-					missed = true;
-					break;
-				}
-				continue;
-			}
-			let t0 = (-h - o[a]) / d[a];
-			let t1 = (h - o[a]) / d[a];
-			if (t0 > t1) [t0, t1] = [t1, t0];
-			if (t0 > near) near = t0;
-			if (t1 < far) far = t1;
-			if (near > far) {
-				missed = true;
-				break;
-			}
-		}
-		const plane = missed ? null : slopePlane(b);
-		if (plane) {
-			const [lo, hi] = underSlope(plane, o, d);
-			near = Math.max(near, lo);
-			far = Math.min(far, hi);
-			missed = near > far;
-		}
-		if (!missed && near <= nearest) {
+		const near = rayBox(b, origin, direction, nearest);
+		if (near !== null) {
 			nearest = near;
 			found = true;
 		}
 	}
 	return found ? nearest : null;
+}
+
+/**
+ * How far along a ray (`direction` a unit vector) it first meets one box, up
+ * to `maxDistance`; null if it misses it within that. Inside the box is 0.
+ * `raycast` over one box, and what core/world/occlusion walks its grid with.
+ */
+export function rayBox(b: Box, origin: Vec3, direction: Vec3, maxDistance: number): number | null {
+	const inverse = conjugate(b.orientation);
+	const o = rotateVector(inverse, {
+		x: origin.x - b.center.x,
+		y: origin.y - b.center.y,
+		z: origin.z - b.center.z
+	});
+	const d = rotateVector(inverse, direction);
+	let near = 0;
+	let far = maxDistance;
+	for (const a of AXES) {
+		const h = b.half[a];
+		if (Math.abs(d[a]) < 1e-12) {
+			if (o[a] < -h || o[a] > h) return null;
+			continue;
+		}
+		let t0 = (-h - o[a]) / d[a];
+		let t1 = (h - o[a]) / d[a];
+		if (t0 > t1) [t0, t1] = [t1, t0];
+		if (t0 > near) near = t0;
+		if (t1 < far) far = t1;
+		if (near > far) return null;
+	}
+	const plane = slopePlane(b);
+	if (plane) {
+		const [lo, hi] = underSlope(plane, o, d);
+		near = Math.max(near, lo);
+		far = Math.min(far, hi);
+		if (near > far) return null;
+	}
+	return near <= maxDistance ? near : null;
 }

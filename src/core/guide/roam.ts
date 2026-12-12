@@ -56,9 +56,13 @@ import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
-import { deckHit, decksClear, type Decks } from '../city/decks';
-import { cityDecks } from '../world/structure';
+import type { Decks } from '../city/decks';
+import { cityDecks, deckBoxes } from '../world/structure';
 import { raycast, type Box } from '../collision/proxy';
+import { LAYER, SOLID } from '../world/layers';
+import { view, type World, type WorldBox } from '../world/world';
+import { OPEN_BOUNDS } from '../world/bounds';
+import { occluders as occludersOf, overFloor, ray, type Occluders } from '../world/occlusion';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -248,6 +252,11 @@ export interface RoamWorld {
 	 * the boss to smash where it thinks you hide. Absent: none.
 	 */
 	readonly cars?: readonly Vec3[];
+	/**
+	 * The city's one box set indexed for fire and sight (#971 S2,
+	 * core/world/occlusion): what its rounds, shells and looks stop on.
+	 */
+	readonly occluders: Occluders;
 }
 
 /** Low things by `GRID` m cell (#770): each rect, and its top. */
@@ -328,10 +337,20 @@ export function buildingsNear(w: RoamWorld, x: number, z: number): readonly numb
 }
 
 /**
- * `proxies` is core/city/biome `cityProxies(layout)`, whose first boxes are
- * the buildings' parts, building by building, part by part.
+ * `from` is the city's one box set (core/world/city cityWorld, #971 S1), or,
+ * for a layout made by hand in a test, its solid boxes (core/city/biome
+ * `cityProxies(layout)`): the buildings' parts first, building by building,
+ * part by part, then the rest, read as structure, with the layout's decks.
+ * `legacy` is `?occlusion=off` (#971 S2).
  */
-export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows = true): RoamWorld {
+export function roamWorld(
+	layout: CityLayout,
+	from: World | readonly Box[],
+	windows = true,
+	{ legacy = false }: { legacy?: boolean } = {}
+): RoamWorld {
+	const world = 'boxes' in from ? from : handWorld(layout, from);
+	const proxies = view(world, SOLID);
 	const along = (axis: 'x' | 'z') =>
 		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
 	const zRunning = along('z');
@@ -374,8 +393,25 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows =
 		lows: lowsOf(proxies.slice(n)),
 		decks: cityDecks(layout),
 		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
-		...(windows ? { glazing: glazingOf(layout) } : {})
+		...(windows ? { glazing: glazingOf(layout) } : {}),
+		occluders: occludersOf(world, { legacy })
 	};
+}
+
+/** A world for a layout's hand-made solids: its buildings' parts, the rest as structure, its decks. */
+function handWorld(layout: CityLayout, proxies: readonly Box[]): World {
+	const owners: { building: number; part: number }[] = [];
+	layout.buildings.forEach((b, building) =>
+		b.parts.forEach((_, part) => owners.push({ building, part }))
+	);
+	const boxes: WorldBox[] = proxies.map((box, k) => {
+		const owner = owners[k];
+		return owner
+			? { box, layers: LAYER.BUILDING | LAYER.GLASS, ...owner }
+			: { box, layers: LAYER.STRUCTURE };
+	});
+	for (const box of deckBoxes(layout)) boxes.push({ box, layers: LAYER.DECK });
+	return { biome: 'city', boxes, bounds: OPEN_BOUNDS };
 }
 
 /** What it roams with: where, by what rules, how. */
@@ -408,6 +444,11 @@ export interface RoamRules {
 	 * the siege, the cars, the sweep. Absent or null (`?tactics=off`): none.
 	 */
 	readonly tactics?: TacticsTuning | null;
+	/**
+	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
+	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
+	 */
+	readonly bodies?: readonly Box[];
 }
 
 /** A learned mind for the foes it drives (#627, core/mind/learned createLearned). */
@@ -684,14 +725,28 @@ export function shelterOf(w: RoamWorld, p: Vec3): number {
 }
 
 /**
- * Whether a deck stands between `from` and the quarry (#934): a pilot or a
- * machine on a bridge seen from under it, or under one seen from above. Its
- * middle for a pilot, as the rounds read them (death/pilotKiller).
+ * Whether nothing its rounds stop on stands between `from` and the quarry
+ * (#971 S2, core/world/occlusion): a building, a deck (#934), the highway's
+ * barriers and pylons, a car. For a pilot, their middle or their head: one
+ * crouched behind a car's bonnet still shows it their head. The fire gate
+ * and the hunt read this, so it never stops to fire at what its rounds can't reach.
  */
-export function deckBetween(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+export function inLine(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
 	const p = quarry.position;
-	const at = quarry.afoot ? { x: p.x, y: p.y + 0.9, z: p.z } : p;
-	return !decksClear(w.decks, from, at, 0.5);
+	const marks = quarry.afoot
+		? [
+				{ x: p.x, y: p.y + 0.9, z: p.z },
+				{ x: p.x, y: p.y + 1.6, z: p.z }
+			]
+		: [p];
+	return marks.some(
+		(at) => !ray(w.occluders, from, overFloor(w.occluders, at), 'enemyRound', { short: 0.5 })
+	);
+}
+
+/** Whether a deck, or anything else its rounds stop on, stands between `from` and the quarry (#934, #971 S2). */
+export function deckBetween(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+	return !inLine(w, from, quarry);
 }
 
 /** How squarely, 0-1, a Veritech's nose is on it: inside 30 degrees, and closer is more. */
@@ -860,6 +915,7 @@ export function pickWall(
 						y,
 						z: clamp(muzzle.z + (rnd() - 0.5) * 120, lot.z0 + 3, lot.z1 - 3)
 					};
+		// Where it aims on the wall; its rounds stop on whatever is in the way (`landing`, #971 S2).
 		const hit = (p: Vec3) => {
 			const to = sub(p, muzzle);
 			const dir = unit(to);
@@ -884,53 +940,38 @@ export function pickWall(
 	return null;
 }
 
-/** Where a round aimed at `aim` lands: on a building in the way near it, else there. */
-export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
-	const to = sub(aim, muzzle);
-	const reach = length(to);
-	const dir = unit(to);
-	let best = reach;
-	for (const k of buildingsNear(w, aim.x, aim.z)) {
-		const b = w.buildings[k]!;
-		const { lot } = b;
-		// Only the buildings near where it lands: the rest of the line is the street it flies over.
-		if (aim.x < lot.x0 - 30 || aim.x > lot.x1 + 30 || aim.z < lot.z0 - 30 || aim.z > lot.z1 + 30)
-			continue;
-		const d = raycast(b.boxes, muzzle, dir, best);
-		if (d !== null && d < best) best = d;
-	}
-	// A deck anywhere along the line (#934): under a bridge, it stops on the underside.
-	best = w.decks ? (deckHit(w.decks, muzzle, dir, best) ?? best) : best;
-	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+/**
+ * Where a round aimed at `aim` lands (#971 S2): on the first thing in its way
+ * its rounds stop on (core/world/occlusion MASKS.enemyRound: a building
+ * anywhere on the line, a deck, a car, a barrier, another foe's body in
+ * `bodies`), else there.
+ */
+export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3, bodies: readonly Box[] = []): Vec3 {
+	return ray(w.occluders, muzzle, aim, 'enemyRound', { bodies })?.point ?? aim;
 }
 
 /**
  * Where a round aimed at `aim`, at a machine that may be in the air (#585),
- * stops: it flies `past` metres beyond, and lands on the first building in
- * its way, or the ground, or flies on out of sight.
+ * stops: it flies `past` metres beyond, and lands on the first thing in its
+ * way (as `landing`), or the street, or flies on out of sight.
  */
-export function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+export function through(
+	w: RoamWorld,
+	muzzle: Vec3,
+	aim: Vec3,
+	past: number,
+	bodies: readonly Box[] = []
+): Vec3 {
 	const dir = unit(sub(aim, muzzle));
 	let reach = length(sub(aim, muzzle)) + past;
-	// The ground.
+	// The street, where the hold's slab is not in the world (a layout made by hand).
 	if (dir.y < -1e-6) reach = Math.min(reach, muzzle.y / -dir.y);
-	// The buildings near the line: a sample every half cell, each building once.
-	const seen = new Set<number>();
-	const samples = Math.ceil(reach / (GRID / 2));
-	let best = reach;
-	for (let k = 0; k <= samples; k++) {
-		const f = (k / samples) * reach;
-		if (f > best + GRID) break;
-		for (const b of buildingsNear(w, muzzle.x + dir.x * f, muzzle.z + dir.z * f)) {
-			if (seen.has(b)) continue;
-			seen.add(b);
-			const d = raycast(w.buildings[b]!.boxes, muzzle, dir, best);
-			if (d !== null && d < best) best = d;
-		}
-	}
-	// ...or the first deck (#934).
-	best = w.decks ? (deckHit(w.decks, muzzle, dir, best) ?? best) : best;
-	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+	const end = {
+		x: muzzle.x + dir.x * reach,
+		y: muzzle.y + dir.y * reach,
+		z: muzzle.z + dir.z * reach
+	};
+	return ray(w.occluders, muzzle, end, 'enemyRound', { bodies })?.point ?? end;
 }
 
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
@@ -1454,6 +1495,12 @@ function scatter(line: Vec3, q: Vec3, spread: number, t: RoamTuning, r: () => nu
 	return { x: q.x + (p.x - q.x) * k, y: p.y, z: q.z + (p.z - q.z) * k };
 }
 
+/** `aim` carried `past` metres on from `muzzle`: a round aimed at a wall's face reaches it. */
+function onward(muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+	const dir = unit(sub(aim, muzzle));
+	return { x: aim.x + dir.x * past, y: aim.y + dir.y * past, z: aim.z + dir.z * past };
+}
+
 /** The muzzle: forward of its centre, where its arms are. */
 function muzzleOf(position: Vec3, orientation: Quat): Vec3 {
 	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
@@ -1474,6 +1521,7 @@ function fire(
 	mark: Mark | null = null
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
+	const bodies = rules.bodies ?? [];
 	const shots: RoamShot[] = [];
 	const blasts: Vec3[] = [];
 	let marked = false;
@@ -1520,11 +1568,16 @@ function fire(
 				bursts++;
 				marked = true;
 				for (const side of [-1, 1]) {
-					const at = landing(w, muzzle, {
-						x: aimFrom.x + side * 1.5,
-						y: aimFrom.y + (r() - 0.5) * 2,
-						z: aimFrom.z + side * 1.5
-					});
+					const at = landing(
+						w,
+						muzzle,
+						{
+							x: aimFrom.x + side * 1.5,
+							y: aimFrom.y + (r() - 0.5) * 2,
+							z: aimFrom.z + side * 1.5
+						},
+						bodies
+					);
 					const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
 					shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
 					shells.push({ leftMs: travelMs, at });
@@ -1543,11 +1596,16 @@ function fire(
 				bursts++;
 				if (bursts === t.cannonBurst) {
 					for (const side of [-1, 1]) {
-						const at = landing(w, muzzle, {
-							x: aimFrom.x + side * 1.5,
-							y: aimFrom.y + (r() - 0.5) * 2,
-							z: aimFrom.z + side * 1.5
-						});
+						const at = landing(
+							w,
+							muzzle,
+							{
+								x: aimFrom.x + side * 1.5,
+								y: aimFrom.y + (r() - 0.5) * 2,
+								z: aimFrom.z + side * 1.5
+							},
+							bodies
+						);
 						const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
 						shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
 						shells.push({ leftMs: travelMs, at });
@@ -1585,14 +1643,14 @@ function fire(
 		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
 		const aim =
 			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
+		// Every round stops on the first thing in its way (#971 S2): up a wall,
+		// on its mark, at the pilot or past the machine.
 		const to =
 			action === 'havoc'
-				? mark
-					? landing(w, muzzle, aim)
-					: aim
+				? landing(w, muzzle, onward(muzzle, aim, 1), bodies)
 				: machine
-					? through(w, muzzle, aim, t.charge.past)
-					: landing(w, muzzle, aim);
+					? through(w, muzzle, aim, t.charge.past, bodies)
+					: landing(w, muzzle, aim, bodies);
 		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
 		shots.push({
 			from: muzzle,

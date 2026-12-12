@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { wallBreach } from '../arrival/wall';
 import { doorsWanted } from '../arrival/doors';
-import { cityProxies } from '../city/biome';
 import { CITY, cityLayout } from '../city/layout';
 import { roamWorld } from '../guide/roam';
 import type { Lead } from '../guide/lead';
@@ -22,7 +22,7 @@ import { dropFoe, stepDrop, stepWaves, WAVES, type Waves } from './waves';
 
 const layout = cityLayout(7);
 const doors = wallBreach(layout);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 const hall = CITY;
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.z - b.z);

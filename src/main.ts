@@ -427,6 +427,8 @@ import {
 import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
+import { occluders, pickOcclusion } from './core/world/occlusion';
+import { spaceWorld } from './core/world/space';
 import { menuMayOpen } from './ui/settings/controller';
 import {
 	EXPERIMENTS,
@@ -792,8 +794,10 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior || city.kitViewer || startDoors ? { gravity: null } : {}),
 		gear: gearRules(search, city.solid),
-		// The missiles (#221) burst on the city's boxes.
-		missiles: { boxes: city.proxies },
+		// The missiles (#221) burst on the city's boxes, and every round, blast,
+		// lock and look stops on them (#971 S2): the one index the roam brain reads too.
+		missiles: true,
+		occluders: roamWorldOf(city).occluders,
 		// The city's gun is Guardian's (#220), which knows its boxes; never space's (#855).
 		spaceGun: null,
 		arrival: breach,
@@ -959,6 +963,8 @@ const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
 // AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
 const windowSight = windowSightEnabled(search);
+/** One ray, one hit (#971 S2), standard: `?occlusion=off` is the old reach, through the same calls. */
+const occlusionOn = pickOcclusion(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -986,7 +992,11 @@ const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** `city` as the roam brain reads it: its streets and buildings, made once. */
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	let world = roamWorlds.get(city);
-	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
+	if (!world)
+		roamWorlds.set(
+			city,
+			(world = roamWorld(city.layout, city.world, windowSight, { legacy: !occlusionOn }))
+		);
 	return world;
 }
 const whim = roamWhim(search);
@@ -1052,8 +1062,9 @@ const spaceRules: RunRules = {
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
 	gear: gearRules(search, null),
-	// The fighter's missiles (#221): in space nothing stops them but the intruder.
-	missiles: { boxes: [] },
+	// The fighter's missiles (#221), and the gun: in space the SDF-1's hull stops them (#971 S2).
+	missiles: true,
+	occluders: occluders(spaceWorld(), { legacy: !occlusionOn }),
 	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
 	spaceGun: mouseFire ? fighterAim : null,
 	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
