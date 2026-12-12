@@ -56,7 +56,7 @@ import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
-import type { Decks } from '../city/decks';
+import { decksOf, type Decks } from '../city/decks';
 import { cityDecks, deckBoxes } from '../world/structure';
 import { raycast, type Box } from '../collision/proxy';
 import { LAYER, SOLID } from '../world/layers';
@@ -390,7 +390,8 @@ export function roamWorld(
 		buildings,
 		seed: layout.seed,
 		lows: lowsOf(proxies.slice(n)),
-		decks: cityDecks(layout),
+		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
+		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
 		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
 		...(windows ? { glazing: glazingOf(layout) } : {}),
 		occluders: occludersOf(world, { legacy })

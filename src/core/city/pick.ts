@@ -336,11 +336,13 @@ export function pickFarDoors(search: string): boolean {
 }
 
 /**
- * Riding the tram (#932, core/onfoot/tram): the pilot on foot boards the
- * train at a station, rides it and gets off at another. Standard;
- * `?tramride=off` is the kill switch: the train runs, nobody rides.
+ * The tram (#932, #1016): standard, `walk`, its cars are moving solids the
+ * pilot walks into and out of (core/city/trams). `?tramride=classic` is
+ * #932's ride, boarded and left on the Use key (core/onfoot/tram);
+ * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
-export function pickTramRide(search: string): boolean {
+export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
+	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
+	return raw === 'classic' ? 'classic' : 'walk';
 }

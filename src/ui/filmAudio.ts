@@ -50,6 +50,8 @@ import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
 import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
 import elevatorArrivedAac from '../../assets/audio/sfx/elevator_has_arrived.m4a?url';
+import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
+import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
 import intruderAlertedOgg from '../../assets/audio/sfx/intruder_alerted.ogg?url';
 import intruderAlertedAac from '../../assets/audio/sfx/intruder_alerted.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
@@ -115,6 +117,7 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
+		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac },
 		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac }
 	};
 
@@ -206,6 +209,11 @@ export interface FilmControls {
 	 * David's chime at `scale` (0..1, the doors' distance off) and `pan`.
 	 */
 	liftChime(scale: number, pan: number): void;
+	/**
+	 * A tram arriving at a station or leaving it (#1016, core/audio/tram):
+	 * David's chime at `scale` (0..1, the train's distance off) and `pan`.
+	 */
+	tramChime(scale: number, pan: number): void;
 	/**
 	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, once,
 	 * at the ear. main.ts calls it only where core/audio/film alertSound says
@@ -604,6 +612,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		liftChime(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('liftChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		tramChime(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('tramChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
 		alert() {
 			playUse('alert');
