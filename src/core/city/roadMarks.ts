@@ -207,10 +207,7 @@ export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): 
 	const rnd = seeded(layout.seed * 53 + 1046);
 	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);
 	const across = layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
-	const inner = (s: Street) => {
-		const list = s.axis === 'x' ? along : across;
-		return s !== list[0] && s !== list.at(-1);
-	};
+	const signals = layout.props.filter((p) => p.kind === 'signal');
 	const onRoad = roadTest(layout, paving);
 	const kerbed = kerbTest(layout, paving);
 	for (const s of layout.streets) {
@@ -283,8 +280,14 @@ export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): 
 					s1 = s0 - e.dir * ROAD.stop.width;
 				add({ kind: 'stop', a0: s0, a1: s1, o0: side * centre, o1: side * lane, dir: 0 });
 				let back = stopAt + ROAD.stop.width;
-				// The stop word where no light stands (layout.ts signals: inside the perimeter only).
-				const signalled = !!e.cross && inner(e.cross) && inner(s);
+				// The stop word where no light stands: any signal at the junction ahead,
+				// from the gap's edge across the crossing street (or 12 m with none).
+				const reach = e.cross ? e.cross.width + 4 : 12;
+				const signalled = signals.some((p) => {
+					const a = (s.axis === 'x' ? p.x : p.z) - e.at,
+						o = (s.axis === 'x' ? p.z : p.x) - s.at;
+					return a * e.dir > -6 && a * e.dir < reach + 6 && Math.abs(o) < half + 4;
+				});
 				if (character === 'shotengai' && !signalled && !e.way) {
 					const w0 = back + ROAD.word.behind;
 					const mid = side * (lane / 2);
