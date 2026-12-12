@@ -11,8 +11,8 @@
  * `articulate`), named as `GEAR_PARTS` below. As authored, the gear is down and
  * every door is shut, so "down" turns only the doors and "up" only the legs.
  */
-import { reachOf } from '../collision/reach';
-import { localTop, type Box } from '../collision/proxy';
+import { floorBelow } from '../collision/floor';
+import type { Box } from '../collision/proxy';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../math';
 
 export interface GearTuning {
@@ -67,30 +67,8 @@ export function pickGear(search: string): GearTuning | null {
  * roof) is ground at its slant, not at the top of its box.
  */
 export function heightAbove(boxes: readonly Box[], p: Vec3): number {
-	let best = Infinity;
-	for (const b of boxes) {
-		// Each box's reach and turn worked out once (#795, collision/reach): the same numbers.
-		const r = reachOf(b);
-		const dx = p.x - b.center.x,
-			dz = p.z - b.center.z;
-		// Outside its reach on plan (and a hair) is outside the box, whichever way it turns.
-		if (Math.abs(dx) > r.x + 1e-6 || Math.abs(dz) > r.z + 1e-6) continue;
-		if (r.yaw) {
-			// Turned about +y only: the point's offset in the box's own frame.
-			const lx = dx * r.yaw.cos - dz * r.yaw.sin;
-			const lz = dx * r.yaw.sin + dz * r.yaw.cos;
-			if (Math.abs(lx) > b.half.x || Math.abs(lz) > b.half.z) continue;
-			// Under a slanted roof (#793), the slant where it stands.
-			const top = b.center.y + localTop(b, lx, lz);
-			if (p.y < top) continue;
-			best = Math.min(best, p.y - top);
-			continue;
-		}
-		const top = b.center.y + r.y;
-		if (p.y < top) continue;
-		best = Math.min(best, p.y - top);
-	}
-	return best;
+	// The one floor query (#1039, collision/floor): the clearance down to it.
+	return p.y - floorBelow(boxes, p.x, p.y, p.z);
 }
 
 export interface GearState {
