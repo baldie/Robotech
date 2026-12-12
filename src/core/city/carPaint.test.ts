@@ -1,7 +1,7 @@
 // Car colours (#358): the tint is seeded, the mix is a street's, and only the
 // body paint of the baked kits is ever tinted.
 import { describe, expect, it } from 'vitest';
-import { PAINTS, carTint, paintIndex } from './carPaint';
+import { PAINTS, carTint, carVertexTags, paintIndex } from './carPaint';
 
 const spots = Array.from({ length: 600 }, (_, i) => ({
 	x: ((i * 37) % 211) - 100 + (i % 7) * 0.31,
@@ -36,5 +36,18 @@ describe('carTint', () => {
 		// Several hues: reds, blues, greens, yellows, browns all stand.
 		const hues = new Set(spots.map((s) => PAINTS[paintIndex(s)]!.name));
 		expect(hues.size).toBe(PAINTS.length);
+	});
+});
+
+describe('carVertexTags', () => {
+	it('tags body paint 1, a lamp -1 (#807) and the rest 0', () => {
+		// The SUV is tagged by vertex colour: body green, a front lamp, a tyre.
+		const colours = [0.66, 0.98, 0.16, 1, 0.91, 0.88, 0.16, 1, 0.1, 0.1, 0.1, 1];
+		expect([...carVertexTags('suv/suv', null, colours)]).toEqual([1, -1, 0]);
+		// The boxy car by palette cell (8 x 8): body (1, 7), a lamp (4, 5), glass (2, 6).
+		const uvs = [1.5 / 8, 7.5 / 8, 4.5 / 8, 5.5 / 8, 2.5 / 8, 6.5 / 8];
+		expect([...carVertexTags('car2/boxy', uvs, null)]).toEqual([1, -1, 0]);
+		// A far hull has no lamps of its own.
+		expect([...carVertexTags('suv/suv.far', null, colours)]).toEqual([1, 0, 0]);
 	});
 });
