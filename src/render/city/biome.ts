@@ -11,6 +11,7 @@ import {
 	footBoxes,
 	groundBoxes,
 	landBoxes,
+	carsOf,
 	postsOf,
 	solidBoxes,
 	standBoxes,
@@ -24,7 +25,12 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
+import {
+	withDeadEnds,
+	withHollowSlantRoofs,
+	withOldCars,
+	type CityLayout
+} from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -45,6 +51,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickCars,
 	pickDeadEnds,
 	pickGlassFix,
 	pickSlantRoof,
@@ -88,6 +95,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { createAcUnitView, type AcUnitView } from './acUnitView';
+import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
 import {
 	clearOf,
@@ -127,6 +136,7 @@ import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
+import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../core/cassette/sites';
@@ -224,6 +234,12 @@ export interface CityBiome {
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
+	/**
+	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
+	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
+	 * the buildings' destruction off.
+	 */
+	readonly acUnits: AcUnitView | null;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -336,7 +352,9 @@ export function loadCityBiome(
 	// Underground bunkers since #1074; `?depot=shed` the sheds of #446.
 	const repaired = repairOn ? withDepots(city, undefined, undefined, pickDepotKind(search)) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	// River City's cars (#1044): standard; `?cars=old` the five kits before them.
+	const layout = pickCars(search) === 'old' ? withOldCars(ended) : ended;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -401,6 +419,15 @@ export function loadCityBiome(
 		endDoors: endDoorsOn,
 		placements: props.placements
 	});
+	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
+	const land = floorIndex(landBoxes(world));
+	// Air conditioners on the walls (#1060): standard, `?acunits=off` the kill switch. They fall
+	// when a building is badly hurt, so only with the buildings' destruction on.
+	const acUnits =
+		ruinsOn && pickAcUnits(search)
+			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
+			: null;
+	if (acUnits) props.holdSettle?.(acUnits.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -411,7 +438,7 @@ export function loadCityBiome(
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
 				see: shell.seen ?? null,
 				// Its shards land on the real floor under them: steps, ramps, kerbs (#1039).
-				floor: floorIndex(landBoxes(world))
+				floor: land
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
@@ -426,6 +453,9 @@ export function loadCityBiome(
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
 				blast: carFires,
+				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
+				// The old cars (`?cars=old`) burn out to a charred wreck that stays (#479).
+				gone: layout.oldCars ? null : world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -446,7 +476,9 @@ export function loadCityBiome(
 	const collider = colliderOver(solid, graze, world.bounds);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
-	const posts = postsOf(world);
+	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
+	const posts = new Map([...postsOf(world), ...carsOf(world)]);
+	const gone = world.gone!;
 	const footProxies = footBoxes(world);
 	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
 	const standSolids: readonly Box[] = standBoxes(world);
@@ -458,7 +490,7 @@ export function loadCityBiome(
 			? standingPosts(
 					world,
 					posts,
-					(p) => breakables.isDown(p),
+					(p) => (breakKindOf(p.item) === 'car' ? gone.has(p) : breakables.isDown(p)),
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
 			: world;
@@ -482,7 +514,8 @@ export function loadCityBiome(
 					footBoxes: footProxies,
 					shadows: rig,
 					doors: farDoors,
-					protoculture: () => foot?.protoculture ?? null
+					protoculture: () => foot?.protoculture ?? null,
+					acUnits
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -504,6 +537,7 @@ export function loadCityBiome(
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
 			...(ruins?.meshes ?? []),
+			...(acUnits ? [acUnits.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
@@ -551,6 +585,7 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
+		acUnits,
 		ceilingDust,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,

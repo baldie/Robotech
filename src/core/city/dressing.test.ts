@@ -16,7 +16,7 @@ import { groundTop } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
-import { CARS, itemSize } from './kits';
+import { itemSize, RIVER_CARS, shut, type ItemRef } from './kits';
 import { cityLayout, type CityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
 
@@ -99,7 +99,7 @@ describe('dressCity (#318)', () => {
 });
 
 describe('the cars on the raised road decks (#322)', () => {
-	const ALL = new Set<string>([...CARS.car, ...CARS.sedan, ...CARS.van]);
+	const ALL = new Set<string>([...RIVER_CARS.car, ...RIVER_CARS.sedan, ...RIVER_CARS.van]);
 	const hw = raised.highway!;
 	const onDeck = deckCars(raised);
 	const local = (x: number, z: number) => {
@@ -165,7 +165,10 @@ describe('the cars on the raised road decks (#322)', () => {
 			const drawn = new Set(dressCity(raised, { lowPower }).map(key));
 			for (const p of parked) expect(drawn.has(key(p)), key(p)).toBe(true);
 		}
-		for (const p of onDeck) expect(parked.map(key)).toContain(key(p));
+		// A deck car may have been left with its door open (#1044): the same car, shut.
+		const shutKey = (p: { item: string; x: number; z: number }) =>
+			`${shut(p.item as ItemRef)} ${p.x} ${p.z}`;
+		for (const p of onDeck) expect(parked.map(shutKey)).toContain(key(p));
 	});
 
 	it('parks nothing on a deck the city has none of', () => {

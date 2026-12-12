@@ -13,7 +13,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
-import { isTreeItem, KIT_IDS, LAMP_ITEM, type KitId } from '../../core/city/kits';
+import {
+	CAR_RUBBLE,
+	isCar,
+	isTreeItem,
+	KIT_IDS,
+	LAMP_ITEM,
+	type KitId
+} from '../../core/city/kits';
+import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
 import {
@@ -22,6 +30,7 @@ import {
 	proceduralSource,
 	type Charrer,
 	type Hazard,
+	type Hider,
 	type KitItems,
 	type Poser,
 	type Tinter
@@ -47,7 +56,21 @@ export interface CityProps {
 	setTinter(tinter: Tinter | null): void;
 	/** Car hazard lights (#807): which cars' lamps are lit; `refresh` writes it again. */
 	setHazard(hazard: Hazard | null): void;
+	/**
+	 * River City's cars blown to rubble (#1044): which cars are gone. A gone
+	 * car is not drawn, and its rubble (`rubbleOf`) is; `refresh` the car's
+	 * item and its rubble's.
+	 */
+	setGone(gone: ((car: Placement) => boolean) | null): void;
+	/** The rubble item a River City car leaves when it blows (#1044); null for the old kits' cars. */
+	rubbleOf(car: Placement): ItemRef | null;
 	refresh(items: ReadonlySet<ItemRef>): void;
+	/**
+	 * A load of the street's own that the capture should wait for with the
+	 * props (#1060: the air conditioners' kit). Call before the props settle:
+	 * as the biome is built.
+	 */
+	holdSettle?(load: Promise<unknown>): void;
 	dispose(): void;
 }
 
@@ -76,6 +99,17 @@ export function createCityProps(
 		: dressCity(layout, { lowPower });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
+	// Each River City car's rubble (#1044), where it stands, hidden until the car blows.
+	const carOf = new Map<Placement, Placement>();
+	for (const p of placements)
+		if (p.item.startsWith('rivercars/') && isCar(p.item))
+			carOf.set({ ...p, item: rubbleFor(p.x, p.z) }, p);
+	let gone: ((car: Placement) => boolean) | null = null;
+	const hider: Hider = (p) => {
+		if (!gone) return carOf.has(p);
+		const car = carOf.get(p);
+		return car ? !gone(car) : gone(p);
+	};
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
@@ -85,6 +119,7 @@ export function createCityProps(
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
+	const holds: Promise<unknown>[] = [];
 	const ready = Promise.all(
 		[...kitsUsed].filter((id) => KIT_IDS.includes(id)).map((id) => loadKit(scene, id))
 	)
@@ -93,19 +128,28 @@ export function createCityProps(
 			const sources = new Map([...kits.flatMap((k: KitItems) => [...k])]);
 			// The street lamp is the shell's own T-lamp, instanced (#386; always, #412).
 			sources.set(LAMP_ITEM, proceduralSource(scene, LAMP_ITEM, lampGeometry()));
-			set = new InstanceSet(scene, sources, placements, {
-				name: 'City props',
-				look,
-				parent: root,
-				shaded: true,
-				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower),
-				charrable: isTreeItem
-			});
+			if (carOf.size)
+				for (const item of CAR_RUBBLE)
+					sources.set(item, proceduralSource(scene, item, rubbleGeometry(item)));
+			set = new InstanceSet(
+				scene,
+				sources,
+				carOf.size ? [...placements, ...carOf.keys()] : placements,
+				{
+					name: 'City props',
+					look,
+					parent: root,
+					shaded: true,
+					reach: (item) => reachOf(item, lowPower),
+					standIns: (item) => standInsOf(item, lowPower),
+					charrable: isTreeItem
+				}
+			);
 			set.setPoser(poser);
 			set.setCharrer(charrer);
 			set.setTinter(tinter);
 			set.setHazard(hazard);
+			set.setHider(hider);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -123,7 +167,8 @@ export function createCityProps(
 		.catch((error: unknown) => {
 			console.warn('Macross City: the prop kits did not load; the streets go without.', error);
 		})
-		.finally(() => {
+		.then(() => Promise.allSettled(holds))
+		.then(() => {
 			(globalThis as SettledTarget)[CITY_PROPS_SETTLED] = true;
 		});
 	return {
@@ -146,8 +191,17 @@ export function createCityProps(
 			hazard = next;
 			set?.setHazard(next);
 		},
+		setGone(next) {
+			gone = next;
+		},
+		rubbleOf(car) {
+			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;
+		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+		},
+		holdSettle(load) {
+			holds.push(load);
 		},
 		dispose() {
 			disposed = true;

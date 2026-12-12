@@ -37,6 +37,7 @@ import type { Protoculture } from '../../core/onfoot/protoculture';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
+import type { AcUnitView } from './acUnitView';
 import type { GlassKit } from './glassView';
 import type { CityRuins, SinkingBuilding } from './index';
 import type { CityLook } from './looks';
@@ -111,7 +112,8 @@ export function createRuinKit(
 		footBoxes,
 		shadows,
 		doors,
-		protoculture
+		protoculture,
+		acUnits
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -131,6 +133,8 @@ export function createRuinKit(
 		doors?: { fell(id: number): void; stand(): void } | null;
 		/** The protoculture on foot (#361), null with on foot off: some of a fallen building's is thrown onto its rubble (#531). */
 		protoculture?: () => Protoculture | null;
+		/** The air conditioners on the walls (#1060): a badly hurt building's come loose, a fallen one's go with it. */
+		acUnits?: AcUnitView | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -287,10 +291,14 @@ export function createRuinKit(
 					// Its offices wrecked from now on (#531).
 					stream()?.wreck(e.building);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
+					// Its air conditioners come loose off the wall the hit landed on (#1060).
+					acUnits?.wound(e.building, ruins.hits(e.building).at(-1) ?? null, seconds);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
-				} else if (e.kind === 'fall') fall(e.building, pilot);
-				else settle(e.building);
+				} else if (e.kind === 'fall') {
+					fall(e.building, pilot);
+					acUnits?.fell(e.building);
+				} else settle(e.building);
 			}
 			if (sinking.size) sink();
 			return events;
@@ -299,6 +307,7 @@ export function createRuinKit(
 			const dt = seconds - drawn;
 			drawn = seconds;
 			haze(pilot);
+			acUnits?.frame(seconds);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
 				view.frame(smoke.system, seconds, budget);
@@ -321,6 +330,7 @@ export function createRuinKit(
 			terraces.clear();
 			stream()?.reopen();
 			smoke.reset();
+			acUnits?.reset();
 			hazed = -1;
 			hazeAt = null;
 			drawn = seconds;

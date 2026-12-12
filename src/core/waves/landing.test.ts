@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { cityWorld } from '../world/city';
 import { wallBreach } from '../arrival/wall';
-import { CITY, cityLayout } from '../city/layout';
+import { CITY, cityLayout, withOldCars } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { createArcadeModel } from '../flight/arcade';
@@ -29,7 +29,10 @@ import { LANDING, stepDrop, WAVES } from './waves';
 import { unlandable } from './landing.checks';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
-const layout = cityLayout(7);
+// The old cars (#1044's `?cars=old`): the walk-off below is timed on the street they
+// stood in. With River City's a car stands in the Glaug's way and it is mid-hop over it
+// at the check: a walker's own booster hop, not a landing left unfinished.
+const layout = withOldCars(cityLayout(7));
 const doors = wallBreach(layout);
 const route = leadRoute(doors, boulevardZ(layout, doors));
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });

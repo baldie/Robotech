@@ -170,7 +170,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		layout,
 		boxes: out,
 		bounds: cityBounds(tunnel, bunkers),
-		tunnel: tunnel ?? null
+		tunnel: tunnel ?? null,
+		gone: new Set()
 	};
 }
 
@@ -228,6 +229,16 @@ export function postsOf(world: CityWorld): Map<Box, Placement> {
 	const out = new Map<Box, Placement>();
 	for (const e of world.boxes)
 		if (e.layers & LAYER.POST && e.placement) out.set(e.box, e.placement);
+	return out;
+}
+
+/**
+ * Each car's box to its car (#1044), so the foot world can drop a car blown
+ * to rubble (`World.gone`) as it drops a fallen post.
+ */
+export function carsOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes) if (e.layers & LAYER.CAR && e.placement) out.set(e.box, e.placement);
 	return out;
 }
 

@@ -47,7 +47,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -232,11 +232,12 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	const look = lookPose(layout, at);
 	if (look) return look;
-	if (at === 'breakables') {
+	if (at === 'breakables' || at === 'cars') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
+		// `cars` (#1044): the same corner from 45 m back, close enough to read a car's wheels.
 		const spot = breakablesSpot(layout);
 		return {
-			position: { x: spot.x - 100, y: 7, z: spot.z },
+			position: { x: spot.x - (at === 'cars' ? 45 : 100), y: 7, z: spot.z },
 			orientation: { x: 0, y: half, z: 0, w: half }
 		};
 	}

@@ -115,4 +115,33 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect((drawn[0] as Mesh).geometry).toBe(box.geometry);
 		expect((drawn[0] as Mesh).thinInstanceCount).toBe(1);
 	});
+
+	it('a stand-in two items share gets its own buffers in each (#1044)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const hull = CreateBox('hull', { size: 1 }, scene);
+		hull.setEnabled(false);
+		const shut = 'office/desk' as ItemRef;
+		const open = 'office/chair' as ItemRef;
+		const far = 'office/lamp' as ItemRef;
+		const sources: KitItems = new Map([
+			[shut, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }],
+			[open, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }],
+			[far, { parts: [{ mesh: hull as Mesh, map }], triangles: 12 }]
+		]);
+		const at = (item: ItemRef, x: number) => ({ item, x, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 });
+		// Three shut, one open: the far hull draws 3 in one group and 1 in the other.
+		new InstanceSet(scene, sources, [at(shut, 300), at(shut, 310), at(shut, 320), at(open, 330)], {
+			name: 'Test',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 50,
+			standIns: () => [{ item: far, reach: 1000, near: 50 }]
+		}).updateFixed(new Vector3(0, 0, 0));
+		const hulls = scene.meshes.filter(
+			(m) => m !== hull && m.isEnabled() && m.name.includes(far)
+		) as Mesh[];
+		expect(hulls.map((m) => m.thinInstanceCount).sort()).toEqual([1, 3]);
+		expect(hulls[0]!.geometry).not.toBe(hulls[1]!.geometry);
+	});
 });

@@ -26,8 +26,12 @@ import { CITY_LOOK } from './looks';
 export interface WreckScorchKit {
 	readonly pool: WreckScorchPool;
 	readonly view: WreckScorchView;
-	/** Foes brought down at `at` leave their marks under them, at `now`. Returns how many did. */
-	lay(at: readonly Vec3[], now: number): number;
+	/**
+	 * Foes brought down at `at` leave their marks under them, at `now`, each
+	 * `half` metres across by half (a foe's by default; a car's, #1044, smaller).
+	 * Returns how many did.
+	 */
+	lay(at: readonly Vec3[], now: number, half?: number): number;
 	/** Draws the marks at `now`, seconds on the scorch clock. */
 	frame(now: number): void;
 	/** A new run: every mark gone. */
@@ -54,9 +58,9 @@ export function createWreckScorchKit(
 	return {
 		pool,
 		view,
-		lay(at, now) {
+		lay(at, now, half) {
 			let n = 0;
-			for (const p of at) if (layWreckScorch(pool, surfaces, p, now)) n++;
+			for (const p of at) if (layWreckScorch(pool, surfaces, p, now, half)) n++;
 			return n;
 		},
 		frame(now) {

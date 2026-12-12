@@ -42,6 +42,11 @@ export const SPREAD_SECONDS = 0.6;
 
 /** A mark's half-size, metres (14 m across, the ragged edge taking a little: about a battle pod's whole stance), and how much it varies. */
 export const WRECK_SCORCH_SIZE = 7;
+/**
+ * A blown car's mark (#1044, answer 7: scorch and rubble): its half-size,
+ * metres, about twice a car's length across. Taste guess (colour-lighting).
+ */
+export const CAR_SCORCH_SIZE = 4;
 export const SIZE_SPREAD = 0.18;
 /** How far down (m) the wreck is looked for a face to land on. */
 export const DROP = 400;
@@ -217,10 +222,11 @@ export function layWreckScorch(
 	pool: WreckScorchPool,
 	surfaces: ScorchSurfaces,
 	at: Vec3,
-	now: number
+	now: number,
+	half: number = WRECK_SCORCH_SIZE
 ): WreckScorch | null {
 	const k = pool.laid + 1;
-	const size = WRECK_SCORCH_SIZE * (1 + SIZE_SPREAD * (golden(k) * 2 - 1));
+	const size = half * (1 + SIZE_SPREAD * (golden(k) * 2 - 1));
 	const landing = wreckLanding(surfaces, at, size);
 	if (!landing) return null;
 	pool.laid = k;
