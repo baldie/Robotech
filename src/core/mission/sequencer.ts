@@ -519,8 +519,23 @@ export function stepMission(
 	}
 }
 
-/** How long the black waits for the city before it offers the replay instead (#215). */
-export const ARRIVAL_STALL_MS = 12_000;
+/**
+ * How long the black waits for the city before it gives up and offers the
+ * replay instead (#215): a real stall, not a slow load. It was 12 s, which a
+ * normal fetch and build could outlast, so the replay prompt showed over a
+ * city that was still on its way (#904). The flow (arrival/flow) gives up at
+ * the same moment, so the city never comes in under the prompt.
+ */
+export const ARRIVAL_STALL_MS = 45_000;
+
+/**
+ * Whether the black has held for the city for `ARRIVAL_STALL_MS` (#904): from
+ * the doors' shut with them, from the crossing without.
+ */
+export function arrivalStalled(msSinceEnd: number, doors: boolean): boolean {
+	const held = doors ? msSinceEnd - DOORS_MS - DOORS_HOLD_MS : msSinceEnd;
+	return held >= ARRIVAL_STALL_MS;
+}
 
 export interface EndingVisual {
 	/** Opacity of the door flash. */
@@ -542,12 +557,13 @@ export function endingVisual(msSinceEnd: number, doors = false, arrives = false)
 		const shut = msSinceEnd - DOORS_MS - DOORS_HOLD_MS;
 		// With the arrival (#215) the black is the city's load cover: no replay,
 		// unless the city never comes (a failed or stalled load).
-		const prompt = shut >= (arrives ? ARRIVAL_STALL_MS : 1000);
+		const prompt = arrives ? arrivalStalled(msSinceEnd, true) : shut >= 1000;
 		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt };
 	}
 	return {
 		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240, 0, 1),
 		black: clamp((msSinceEnd - 120) / 300, 0, 1),
-		prompt: msSinceEnd >= 1200
+		// Without the doors too, the black holds for a city that is coming (#904).
+		prompt: arrives ? arrivalStalled(msSinceEnd, false) : msSinceEnd >= 1200
 	};
 }

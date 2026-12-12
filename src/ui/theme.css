@@ -311,6 +311,23 @@ nav button:focus-visible::before,
 #repair-radial.plain .cap {
 	fill-opacity: 0.5;
 }
+/* The Use prompt (#920): no ring round the cap until a hold fills it, and the
+   action's words in the HUD's own type, paper white, ink-edged like the
+   letter so they read over sky or street. */
+#repair-radial.bare :is(.edge, .track, .fill) {
+	display: none;
+}
+#repair-radial .say {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the

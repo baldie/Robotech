@@ -13,7 +13,17 @@ import type { ModeState } from '../guardian/mode';
 import type { Run, RunRules } from '../run';
 
 export function wantsRepairPose(search: string): boolean {
-	return new URLSearchParams(search).get('repairpose')?.trim() === '1';
+	return repairPoseKind(search) !== null;
+}
+
+/**
+ * Which pose: `1` beside the Veritech, `rack` (#920, capture only) the pilot
+ * on the sidewalk at the first depot's rack instead, no kit yet, for the Use
+ * prompt's Take repair kit. Null without the switch.
+ */
+export function repairPoseKind(search: string): 'craft' | 'rack' | null {
+	const asked = new URLSearchParams(search).get('repairpose')?.trim().toLowerCase();
+	return asked === '1' ? 'craft' : asked === 'rack' ? 'rack' : null;
 }
 
 /** Guardian standing parked on its feet, canopy open: as it is with the pilot out. */
@@ -33,7 +43,13 @@ const PARKED: ModeState = {
  * `run` (the chase start) turned into the pose, or null when the run has no
  * repair, no on foot, no ground under the craft or nowhere beside it to stand.
  */
-export function repairPose(run: Run, rules: RunRules): Run | null {
+export function repairPose(
+	run: Run,
+	rules: RunRules,
+	kind: 'craft' | 'rack' = 'craft',
+	/** For `rack`: the first depot's unit out of its front (core/depot/depots `out`). */
+	out: { x: number; z: number } = { x: 1, z: 0 }
+): Run | null {
 	const g = rules.guardian;
 	const foot = rules.foot;
 	if (!g || !foot || !rules.repair || !run.repair) return null;
@@ -48,7 +64,7 @@ export function repairPose(run: Run, rules: RunRules): Run | null {
 	};
 	const pilot = foot.code.exitPilot(craft, PARKED, g.tuning, foot.tuning, foot.world);
 	if (!pilot) return null;
-	return {
+	const posed: Run = {
 		...run,
 		arrival: run.arrival && { ...run.arrival, phase: 'flight' },
 		craft,
@@ -59,7 +75,15 @@ export function repairPose(run: Run, rules: RunRules): Run | null {
 		// No foe on the street: a check holding the key for 5 s is not shot (one hit kills on foot).
 		lead: null,
 		waves: null,
-		repair: { ...run.repair, toolkit: true, heldMs: 0 },
+		repair: { ...run.repair, toolkit: kind === 'craft', heldMs: 0 },
 		death: { ...run.death, hits: 1, hitAt: run.clock }
 	};
+	if (kind === 'craft') return posed;
+	// At the rack (#920): a step out from it toward the street, facing it.
+	const rack = rules.repair.racks[0];
+	if (!rack) return null;
+	const position = { x: rack.at.x + out.x * 1.5, y: rack.at.y, z: rack.at.z + out.z * 1.5 };
+	const facing = Math.atan2(-out.x, -out.z);
+	const there = { ...pilot, position, facing, yaw: facing, pitch: -0.15 };
+	return { ...posed, foot: there, footBefore: there };
 }
