@@ -1,7 +1,15 @@
 import { box, type Box } from '../collision/proxy';
 import { decksOf, FOOTBRIDGE_DECK, highwaySlab, type Decks } from '../city/decks';
 import type { CityLayout, Part } from '../city/layout';
-import { levelsOf, OVERPASS, TRAM, type Ramp } from '../city/levels';
+import {
+	levelsOf,
+	OVERPASS,
+	stairOf,
+	TRAM,
+	TRAM_STAIR,
+	type Ramp,
+	type StairSlab
+} from '../city/levels';
 import { rampSteps } from '../city/tunnel';
 import { flightIn, type Flight } from './flight';
 import { LAYER } from './layers';
@@ -121,11 +129,11 @@ export function gantryBoxes(layout: CityLayout): WorldBox[] {
  * The levels (#297): each terrace and deck solid from the street up, each road
  * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
  * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations.
- * The train itself is no box: see `Tram` (levels.ts). A road bridge's slab,
+ * legs' reach stays under its step), and the tram's beam, pylons and stations,
+ * each station with its stair (#932). The train itself is no box: see `Tram` (levels.ts). A road bridge's slab,
  * the tram's beam and its stations' platforms and canopies are decks too.
  */
-export function levelBoxes(layout: CityLayout): WorldBox[] {
+export function levelBoxes(layout: CityLayout, { tramStairs = true } = {}): WorldBox[] {
 	const lv = levelsOf(layout);
 	const out: WorldBox[] = [];
 	const solid = (b: Box) => out.push({ box: b, layers: LAYER.STRUCTURE });
@@ -150,10 +158,19 @@ export function levelBoxes(layout: CityLayout): WorldBox[] {
 			const roof = y + TRAM.canopy;
 			const across = edge + TRAM.platform;
 			deck(span(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - across, z + across));
+			// Its stair from the street (#932): each step and landing a slab, the posts under them.
+			if (!tramStairs) continue;
+			const stair = stairOf(tram, s);
+			for (const p of [...stair.steps, ...stair.landings]) solid(slabBox(p));
+			for (const p of stair.posts) solid(span(p.x0, p.x1, 0, p.y, p.z0, p.z1));
 		}
 	}
 	return out;
 }
+
+/** A tram stair's step or landing (#932): its slab, TRAM_STAIR.slab under its top, never under the street. */
+const slabBox = (p: StairSlab): Box =>
+	span(p.x0, p.x1, Math.max(0, p.y - TRAM_STAIR.slab), p.y, p.z0, p.z1);
 
 /**
  * A ramp's or a flight's staircase: one box per riser, from the street up to
@@ -190,7 +207,8 @@ export interface CityFlight {
 
 /**
  * Every flight out of doors in `layout`: the levels' stairs and road ramps
- * (#297) and the tunnel's mouths (#671). A placer that adds a staircase adds
+ * (#297), the tunnel's mouths (#671) and both flights of every tram
+ * station's stair (#932). A placer that adds a staircase adds
  * it here, so the pilot climbs it smoothly (#992).
  */
 export function cityFlights(layout: CityLayout): CityFlight[] {
@@ -198,6 +216,27 @@ export function cityFlights(layout: CityLayout): CityFlight[] {
 	for (const r of levelsOf(layout).ramps) {
 		const s = steps(r);
 		out.push({ flight: flightIn(r, r.high, r.y0, r.y1, s.length), steps: s });
+	}
+	const tram = levelsOf(layout).tram;
+	for (const s of tram?.stations ?? []) {
+		const st = stairOf(tram!, s);
+		const n = st.steps.length / 2;
+		// The first flight, by the beam, rises away from the station; the second back toward it.
+		const lanes = [st.steps.slice(0, n), st.steps.slice(n)];
+		for (const lane of lanes) {
+			const lo = lane[0]!,
+				hi = lane.at(-1)!;
+			const rect = {
+				x0: Math.min(...lane.map((p) => p.x0)),
+				x1: Math.max(...lane.map((p) => p.x1)),
+				z0: lo.z0,
+				z1: lo.z1
+			};
+			const high = hi.x0 > lo.x0 ? 'x1' : 'x0';
+			const y0 = lo.y - (lane[1]!.y - lo.y);
+			const flight = flightIn(rect, high, y0, hi.y, n);
+			out.push({ flight: { ...flight, slab: TRAM_STAIR.slab }, steps: lane.map(slabBox) });
+		}
 	}
 	const t = layout.tunnel;
 	if (t)

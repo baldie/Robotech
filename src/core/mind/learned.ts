@@ -294,7 +294,6 @@ export function stepLearned(
 		shots,
 		blasts: [],
 		...(aware?.raised ? { raised: aware.raised } : {}),
-		...(creak.sounds ? { creaked: true } : {}),
-		...(moved.stepped ? { stepped: moved.stepped } : {})
+		...(creak.sounds ? { creaked: true } : {})
 	};
 }

@@ -67,7 +67,6 @@ import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
-import { GAIT } from '../foes/pods';
 import {
 	ALERT,
 	createAlert,
@@ -597,8 +596,6 @@ export interface RoamStep {
 	readonly creaked?: boolean;
 	/** It fired on the parked Veritech this step (#451): the alert. */
 	readonly onParked?: boolean;
-	/** A walker's foot came down this step (#448), or it landed from a jump or a drop. */
-	readonly stepped?: 'step' | 'land' | null;
 	/** A walker pushed off its feet into a jump this step (#728): its thrusters' sound. */
 	readonly jumped?: boolean;
 }
@@ -1266,7 +1263,6 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(aware?.raised ? { raised: aware.raised } : {}),
 		...(creak.sounds ? { creaked: true } : {}),
 		...(onParked ? { onParked } : {}),
-		...(legs?.stepped ? { stepped: legs.stepped } : {}),
 		...(legs?.jumped ? { jumped: true } : {})
 	};
 }
@@ -1302,7 +1298,6 @@ interface Walk {
 	readonly y: number;
 	readonly vy: number;
 	readonly walker: Walker;
-	readonly stepped: 'step' | 'land' | null;
 	/** It pushed off into a jump this step (#728). */
 	readonly jumped?: boolean;
 }
@@ -1333,14 +1328,12 @@ function stride(
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
 		if (hopMs <= 0 && ground > 2) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + w.hop * dt,
 				vy: w.hop,
 				walker: { ...was, grounded: false, stride: walked, hopMs },
-				stepped: null,
 				jumped: true
 			};
 		}
@@ -1348,8 +1341,7 @@ function stride(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs },
-			stepped: step ? 'step' : null
+			walker: { ...was, grounded: true, stride: walked, hopMs }
 		};
 	}
 	const vy = Math.max(-w.fall, vy0 - w.gravity * dt);
@@ -1359,11 +1351,10 @@ function stride(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs },
-			stepped: 'land'
+			walker: { ...was, grounded: true, hopMs }
 		};
 	}
-	return { y, vy, walker: { ...was, grounded: false }, stepped: null };
+	return { y, vy, walker: { ...was, grounded: false } };
 }
 
 /**
@@ -1393,7 +1384,6 @@ function boosted(
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
 		const filled = refuel(fuel, b, dt);
 		// Something low on its way, and fuel for it: up on its boosters.
 		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
@@ -1402,7 +1392,6 @@ function boosted(
 				y: floor + lift.feet,
 				vy: lift.vy,
 				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: lift.fuel, hovering: true },
-				stepped: null,
 				jumped: true
 			};
 		}
@@ -1412,7 +1401,6 @@ function boosted(
 				y: y0 + b.hop * dt,
 				vy: b.hop,
 				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: filled, hovering: false },
-				stepped: null,
 				jumped: true
 			};
 		}
@@ -1420,8 +1408,7 @@ function boosted(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false },
-			stepped: step ? 'step' : null
+			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false }
 		};
 	}
 	// In the air: a hover holds over what is low under it or just ahead; else it falls.
@@ -1433,15 +1420,13 @@ function boosted(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false },
-			stepped: 'land'
+			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false }
 		};
 	}
 	return {
 		y: floor + lift.feet,
 		vy: lift.vy,
-		walker: { ...was, grounded: false, fuel: lift.fuel, hovering },
-		stepped: null
+		walker: { ...was, grounded: false, fuel: lift.fuel, hovering }
 	};
 }
 

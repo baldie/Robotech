@@ -23,6 +23,11 @@ export interface Flight {
 	readonly y1: number;
 	/** Risers. */
 	readonly steps: number;
+	/**
+	 * Its steps are slabs this thick, open underneath (a tram stair's, #932):
+	 * its walk surface is too. Absent, it is solid down to under its foot.
+	 */
+	readonly slab?: number;
 }
 
 /** How high one slice of a flight's walking surface rises (#533): fine enough to climb as a ramp. */
@@ -51,7 +56,8 @@ export function walkHeight(f: Flight, m: number): number {
 /**
  * The flight's walk surface, as boxes: slices SLICE high from half a tread
  * before the foot up to the head, each solid from under the flight's lower
- * floor (`bottom`, 0.2 m under it unless given) up to its own top. A pilot
+ * floor (`bottom`, 0.2 m under it unless given) up to its own top, or on a
+ * flight of slabs, `slab` deep under its top. A pilot
  * stands within a riser of the tread drawn, and never more than a slice above
  * the line `walkHeight` draws.
  */
@@ -84,15 +90,17 @@ export function walkSurface(f: Flight, bottom = Math.min(f.y0, f.y1) - 0.2): Box
 	// middles starts, to the head's edge at the top: the floor above begins there.
 	const m0 = -leadOf(f),
 		m1 = run;
-	for (let i = 0; i < n; i++)
+	for (let i = 0; i < n; i++) {
+		const top = f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n;
 		out.push(
 			rectBox(
 				m0 + ((m1 - m0) * i) / n,
 				m0 + ((m1 - m0) * (i + 1)) / n,
-				bottom,
-				f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n
+				f.slab === undefined ? bottom : Math.max(bottom, top - f.slab),
+				top
 			)
 		);
+	}
 	return out;
 }
 
