@@ -16,9 +16,11 @@ import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
+import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
+import { setOpenEnds } from '../../core/city/facade';
 import {
 	pickBreakables,
 	pickTreeFire,
@@ -37,6 +39,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickGlassFix,
 	pickSlantRoof,
 	wantsInterior
 } from '../../core/city/pick';
@@ -228,10 +231,10 @@ export interface CityBiome {
 		boardView(): ShopBoardsView | null;
 	};
 	/**
-	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * The UN Spacy depots (#446, standard since #605 A): each
 	 * in an ordinary building's place, its rack where a toolkit is taken, and
 	 * what draws their doors, racks, roof marks and the carried toolkit, made
-	 * the first time it is asked for. None with Repair off.
+	 * the first time it is asked for. None with `?repair=off`.
 	 */
 	readonly depots: {
 		readonly list: readonly Depot[];
@@ -274,6 +277,9 @@ export function loadCityBiome(
 	search: string,
 	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
 ): CityBiome {
+	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
+	// Before anything reads a facade's panes: the shell, the insides, the breakable glass.
+	setOpenEnds(!pickGlassFix(search));
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
@@ -314,6 +320,8 @@ export function loadCityBiome(
 		look,
 		ruins: ruinsOn,
 		holdDress: holdDressOn,
+		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+		bridgeDoors: pickBridgeDoors(search),
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});

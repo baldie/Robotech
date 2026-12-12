@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
-	toggle({
-		param: 'repair',
-		on: 'on',
-		label: 'Repair',
-		about:
-			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
-		issue: 446
-	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.
@@ -127,6 +118,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
+	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
+	// somewhere new too. Off, every wave comes through the doors as #594 has it.
+	toggle({
+		param: 'raids',
+		on: 'on',
+		label: 'Wave cutscenes',
+		about:
+			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
+		issue: 834
+	}),
 	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
 	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
 	choice({
@@ -140,6 +142,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'lines', label: 'Panel lines' },
 			{ value: 'tiles', label: 'Old tiles' }
 		]
+	}),
+	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
+	// Battloid landing a thruster hop cracks the street or roof under its feet.
+	toggle({
+		param: 'hopcracks',
+		on: 'on',
+		label: 'Hop cracks',
+		about:
+			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
+		issue: 804
 	})
 ];
 

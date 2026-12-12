@@ -25,6 +25,7 @@ import {
 	type CityLayout
 } from '../../core/city/layout';
 import { levelsOf, trainAt } from '../../core/city/levels';
+import { openEndsOn } from '../../core/city/facade';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
@@ -115,6 +116,8 @@ export interface CityOptions {
 	readonly see?: boolean;
 	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
+	readonly bridgeDoors?: boolean;
 }
 
 const uniforms = [
@@ -194,7 +197,9 @@ export function cityMaterial(
 			],
 			defines: [
 				...(hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []),
-				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : [])
+				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
+				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
+				...(openEndsOn() ? ['#define GLASS_OPEN_ENDS'] : [])
 			]
 		}
 	);
@@ -286,14 +291,16 @@ export function createCity(
 		look,
 		ruins: withRuins = false,
 		see: seeOn = false,
-		holdDress: dressed = true
+		holdDress: dressed = true,
+		bridgeDoors = true
 	}: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
 		ruins: withRuins,
-		holdDress: dressed
+		holdDress: dressed,
+		bridgeDoors
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
 	const material = cityMaterial(scene, 'City', look, { shaded: true, see });

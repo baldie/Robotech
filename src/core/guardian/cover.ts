@@ -16,8 +16,7 @@
  * the wall.
  *
  * A parked car is 1.6 m tall and a kneeling Battloid nearly 10 m: no car hides
- * it, so a car is not offered as cover. Car cover is flipping one onto its
- * side (#704, ./flipCar): the button reads Flip car facing one.
+ * it, so a car is not offered as cover (#941: too small to hide behind).
  *
  * Ships standard; `?crouch=off` is the kill switch. Every number is a taste
  * guess (pacing, silhouettes), logged in Taste.md. Engine-free.
@@ -89,23 +88,7 @@ export function coverAhead(
 	forward: { readonly x: number; readonly z: number },
 	tuning: CoverTuning
 ): boolean {
-	return coverFacing(boxes, at, soles, forward, tuning) !== null;
-}
-
-/**
- * As `coverAhead`, how squarely the machine faces its best cover: the cosine
- * off its nose of the nearest, most nearly ahead, or null for none. Weighed
- * against a car to flip (#704): the one faced wins (David).
- */
-export function coverFacing(
-	boxes: readonly Box[],
-	at: Vec3,
-	soles: number,
-	forward: { readonly x: number; readonly z: number },
-	tuning: CoverTuning
-): number | null {
 	const cos = Math.cos((tuning.facing * Math.PI) / 180);
-	let best: number | null = null;
 	for (const b of boxes) {
 		const r = extent(b);
 		if (b.center.y + r.y < soles + tuning.minHeight || b.center.y - r.y > soles + 2) continue;
@@ -119,10 +102,9 @@ export function coverFacing(
 		if (d > tuning.reach) continue;
 		// Standing inside its footprint is not cover; it is a roof or a floor.
 		if (d < 1e-6) continue;
-		const c = (dx * forward.x + dz * forward.z) / d;
-		if (c >= cos && (best === null || c > best)) best = c;
+		if ((dx * forward.x + dz * forward.z) / d >= cos) return true;
 	}
-	return best;
+	return false;
 }
 
 /** Battloid, stood all the way up, on its feet: the only form that takes cover. */
@@ -130,11 +112,8 @@ export function canKneel(mode: ModeState | null): boolean {
 	return !!mode && mode.form === 'battloid' && mode.stand >= 1 && mode.grounded;
 }
 
-/**
- * What the context button does about cover now: take it, stand up out of it,
- * flip the car in front onto its side for cover (#704, run coverNow), or nothing.
- */
-export type CoverOffer = 'cover' | 'rise' | 'flip' | null;
+/** What the context button does about cover now: take it, stand up out of it, or nothing. */
+export type CoverOffer = 'cover' | 'rise' | null;
 
 /**
  * The context button's cover offer (#689) for a machine at `at` (its pivot)
@@ -175,8 +154,7 @@ export function stepCover(
 	tuning: CoverTuning
 ): ModeState {
 	let cover = !!mode.cover;
-	// Flipping a car (#704) braces down onto the knee beside it, as taking cover does.
-	if (input.press === 'cover' || input.press === 'flip') cover = true;
+	if (input.press === 'cover') cover = true;
 	else if (input.press === 'rise') cover = false;
 	if (cover && (moving(input.intent) || !canKneel(mode))) cover = false;
 	let peekMs = cover ? Math.max(0, (mode.peekMs ?? 0) - dtMs) : 0;

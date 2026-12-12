@@ -15,7 +15,7 @@
  * A pilot carries one toolkit at most. A depot that has fallen (#454) has no
  * rack: it is gone for the run. A spare Veritech (#451) comes up without one.
  *
- * Off unless Options > Experimental > Repair (`?repair=on`). Engine-free: the
+ * Standard since #605 A; `?repair=off` is the kill switch. Engine-free: the
  * run (core/run) keeps a `Repair` and asks `repairOffer` what a press does.
  * `holdMs` is a pacing guess, not yet seen by David (Taste.md).
  */

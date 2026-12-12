@@ -203,3 +203,80 @@ describe('vercelClient.promote', () => {
 		for (const c of t.calls) expect(c.url).not.toContain('tok-secret');
 	});
 });
+
+describe('vercelClient morning-deploy calls (#944)', () => {
+	it('listProductionDeployments asks v6 for the project production rows and maps them', async () => {
+		const f = fakeFetch(200, {
+			deployments: [
+				{
+					uid: 'dpl_a',
+					target: 'production',
+					readyState: 'READY',
+					meta: { githubCommitSha: 'abc' }
+				},
+				{ uid: 'dpl_b', target: 'production', state: 'CANCELED', meta: {} }
+			]
+		});
+		const rows = await vercelClient({
+			token: 'tok',
+			teamId: 'team_1',
+			fetch: f.fetch
+		}).listProductionDeployments('prj_1');
+		const url = new URL(f.calls[0]!.url);
+		expect(url.origin + url.pathname).toBe('https://api.vercel.com/v6/deployments');
+		expect(Object.fromEntries(url.searchParams)).toEqual({
+			projectId: 'prj_1',
+			target: 'production',
+			limit: '50',
+			teamId: 'team_1'
+		});
+		expect(f.calls[0]!.init?.method).toBe('GET');
+		expect(rows).toEqual([
+			{ id: 'dpl_a', target: 'production', state: 'READY', sha: 'abc' },
+			{ id: 'dpl_b', target: 'production', state: 'CANCELED', sha: null }
+		]);
+	});
+
+	it('createProductionDeployment POSTs v13 with a GitHub gitSource, token only in the header', async () => {
+		const f = fakeFetch(200, { id: 'dpl_new', url: 'robotech-new.vercel.app' });
+		const d = await vercelClient({
+			token: 'tok-secret',
+			teamId: 'team_1',
+			fetch: f.fetch
+		}).createProductionDeployment(
+			{ id: 'prj_1', name: 'robotech' },
+			{ repoId: 1484141042, ref: 'main', sha: 'abc' }
+		);
+		const call = f.calls[0]!;
+		expect(call.url).toBe('https://api.vercel.com/v13/deployments?teamId=team_1');
+		expect(call.init?.method).toBe('POST');
+		const headers = new Headers(call.init?.headers);
+		expect(headers.get('Authorization')).toBe('Bearer tok-secret');
+		expect(headers.get('Content-Type')).toBe('application/json');
+		const body = String(call.init?.body);
+		expect(JSON.parse(body)).toEqual({
+			name: 'robotech',
+			project: 'prj_1',
+			target: 'production',
+			gitSource: { type: 'github', repoId: 1484141042, ref: 'main', sha: 'abc' }
+		});
+		expect(body).not.toContain('tok-secret');
+		expect(call.url).not.toContain('tok-secret');
+		expect(d).toEqual({ id: 'dpl_new', url: 'https://robotech-new.vercel.app' });
+	});
+
+	it('a refused deployment is a VercelError without the token', async () => {
+		const f = fakeFetch(400, { error: { message: 'Invalid gitSource' } });
+		const err = await vercelClient({ token: 'tok-secret', teamId: 't', fetch: f.fetch })
+			.createProductionDeployment({ id: 'p', name: 'n' }, { repoId: 1, ref: 'main', sha: 's' })
+			.catch((e: unknown) => e as Error);
+		expect((err as Error).message).toContain('400 Invalid gitSource');
+		expect((err as Error).message).not.toContain('tok-secret');
+	});
+
+	it('getProject also returns the project name', async () => {
+		const f = fakeFetch(200, { id: 'prj_1', name: 'robotech', targets: null });
+		const p = await vercelClient({ token: 't', teamId: 't', fetch: f.fetch }).getProject('prj_1');
+		expect(p.name).toBe('robotech');
+	});
+});
