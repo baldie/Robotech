@@ -84,7 +84,7 @@ export function startInteriorDebug(
 	let floor = Math.min(pick.floor, inside.floors.length - 1);
 	const goto = (k: number, aim: InteriorAim): FreeEye => {
 		floor = Math.max(0, Math.min(inside.floors.length - 1, k));
-		const v = interiorViewpoint(inside, floor, aim);
+		const v = interiorViewpoint(inside, floor, aim, layout);
 		return freeEyeLooking(v.eye, v.target);
 	};
 	let eye = goto(floor, pick.aim);
