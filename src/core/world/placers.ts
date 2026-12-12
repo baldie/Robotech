@@ -160,8 +160,9 @@ function doorwayBox(d: StreetDoor, depth: number): Box {
 	const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
 	const h = d.y1 - d.y0;
 	return yawBox(
-		{ x: (d.a[0] + d.b[0]) / 2, y: d.y0 + h / 2, z: (d.a[1] + d.b[1]) / 2 },
-		{ x: len / 2 - 0.05, y: h / 2 - 0.05, z: depth / 2 },
+		// Its sill on the floor slab, its head a hair under the lintel.
+		{ x: (d.a[0] + d.b[0]) / 2, y: d.y0 + (h - 0.05) / 2, z: (d.a[1] + d.b[1]) / 2 },
+		{ x: len / 2 - 0.05, y: (h - 0.05) / 2, z: depth / 2 },
 		Math.atan2(d.out[0], d.out[1])
 	);
 }

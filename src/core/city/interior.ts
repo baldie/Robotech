@@ -793,13 +793,13 @@ function groundFloor(
 	return { plan, doors };
 }
 
-/** How far a back door's ground outside must stay clear of a ground prop, by kind (m, beyond its size). */
+/** How far a back door's ground outside keeps from a ground prop, by kind (m, times its size): a tree's canopy is wide, in a planter too. */
 const PROP_CLEAR: Partial<Record<string, number>> = {
 	car: 3,
 	sedan: 3,
 	van: 3.4,
-	tree: 1.6,
-	planter: 1.6
+	tree: 3.8,
+	planter: 3.4
 };
 
 /**
