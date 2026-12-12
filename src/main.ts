@@ -119,6 +119,7 @@ import {
 	shieldCapacity,
 	shieldFraction
 } from './core/collision/shield';
+import { RAM } from './core/collision/ram';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -351,7 +352,7 @@ import {
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, rotateVector, sub } from './core/math';
+import { length, rotateVector, scale, sub } from './core/math';
 import { lookRotation } from './core/mission/sequencer';
 import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
@@ -912,7 +913,9 @@ const spaceRules: RunRules = {
 	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
 	spaceGun: mouseFire ? fighterAim : null,
 	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
-	slipstream: SLIPSTREAM
+	slipstream: SLIPSTREAM,
+	// The craft and the intruder hit and bounce off each other (#903).
+	ram: RAM
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -1720,6 +1723,29 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
+/**
+ * A headless check's line-up on the space intruder (#903, tools): the craft
+ * `back` metres short of it, nose on it, so the next steps ram it. Dev and
+ * `vite build --mode test` only: production never sets it. False with no
+ * intruder in view.
+ */
+if (import.meta.env.MODE !== 'production')
+	(globalThis as { __robotechRamCourse?: (back?: number) => boolean }).__robotechRamCourse = (
+		back = 120
+	) => {
+		const foe = run.mission.intruder;
+		if (!foe?.visible || run.lead) return false;
+		const to = sub(foe.position, run.craft.position);
+		const n = Math.hypot(to.x, to.y, to.z) || 1;
+		const dir = { x: to.x / n, y: to.y / n, z: to.z / n };
+		const craft = {
+			...run.craft,
+			position: sub(foe.position, scale(dir, back)),
+			orientation: lookRotation(dir)
+		};
+		run = { ...run, craft, craftBefore: craft };
+		return true;
+	};
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
  * A headless check's hand on the stick (tools): it steers the pilot instead of
@@ -2497,6 +2523,14 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
+		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
+		// how hard. The player's shield flashes and sounds through step.hit, below.
+		if (step.ram) {
+			missileView.burst([{ at: step.ram.at, onTarget: true }]);
+			graze.spark(step.ram.at, 3 + 4 * step.ram.strength);
+			graze.jolt(shieldTuning.downShake * 0.6 * step.ram.strength);
+			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
+		}
 		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
 		if (step.death?.hull && !run.foot) graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
