@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 
+import { buildInfoPlugin } from './tools/build-info-plugin.ts';
 import { credits } from './tools/credits-plugin.ts';
 
 export default defineConfig({
-	plugins: [credits()],
+	plugins: [credits(), buildInfoPlugin()],
 	define: {
 		// VITE_FLIGHT_REVIEW=1 ships the dev tuning panel in a built preview.
 		'import.meta.env.VITE_FLIGHT_REVIEW': JSON.stringify(process.env.VITE_FLIGHT_REVIEW ?? '0')
