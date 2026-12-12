@@ -10,7 +10,7 @@ import { footGround } from '../city/ground';
 import { hullDepth, hullFaces, type Hull } from '../city/hull';
 import { boxBounds, unionBounds, type WorldBounds } from './bounds';
 import { tunnelAir, tunnelFloor, tunnelSolids, walkways, type Tunnel } from '../city/tunnel';
-import { LAYER, SOLID } from './layers';
+import { LAYER, SOLID, WALK } from './layers';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
@@ -145,10 +145,21 @@ export function solidBoxes(world: CityWorld, { cars = true }: { cars?: boolean }
 
 /**
  * What the pilot walks into (#412): every solid, then the posts, then the
- * street dressing (#1012). Not the raised ground: the foot world adds it.
+ * street dressing (#1012). Not the raised ground: the foot world adds it. The
+ * footbridges walkable (#996): their decks and rails, not the machines' block
+ * over them.
  */
 export function footBoxes(world: CityWorld): Box[] {
-	return view(world, SOLID | LAYER.POST | LAYER.DRESSING);
+	return view(world, WALK | LAYER.POST | LAYER.DRESSING, LAYER.RAILS);
+}
+
+/**
+ * What the pilot on foot stands on and walks into (#996): the solids, the
+ * footbridges walkable (their decks and rails, not the machines' block over
+ * them). The foot world's city boxes: a building's parts still come first.
+ */
+export function walkBoxes(world: CityWorld): Box[] {
+	return view(world, WALK, LAYER.RAILS);
 }
 
 /** What a held Zentraedi stands clear of (#786): the solids and posts, the hold's slabs left out. */

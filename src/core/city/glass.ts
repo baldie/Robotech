@@ -5,6 +5,7 @@ import { facetsOf, streetDoorsOf, type Facet, type StreetDoor } from './interior
 import { wallTopAt } from './stairFrame';
 import { SIDEWALK, type CityLayout, type Part } from './layout';
 import { hasTallLobby } from './tallLobby';
+import { storeyOpenings } from './openings';
 
 /**
  * Breaking glass (#363): Macross City's windows burst when a mech comes close.
@@ -190,6 +191,8 @@ const PANE_MAX = 8;
 export class Panes {
 	private readonly grid = new Map<number, Entry[]>();
 	private readonly doorsOf: (building: number) => readonly StreetDoor[];
+	/** `building:part` of each part with a door up a storey in its wall (#996, core/city/openings). */
+	private readonly opened: ReadonlySet<string>;
 
 	/**
 	 * `doorsOf`: a building's doors (#732), the interiors' own street doors by
@@ -201,6 +204,7 @@ export class Panes {
 		doorsOf: (building: number) => readonly StreetDoor[] = (id) => streetDoorsOf(layout, id)
 	) {
 		this.doorsOf = doorsOf;
+		this.opened = new Set(storeyOpenings(layout).map((o) => `${o.building}:${o.part}`));
 		layout.buildings.forEach((b, building) => {
 			const ground = b.parts[0]?.y0 ?? 0;
 			b.parts.forEach((p, part) => {
@@ -296,7 +300,8 @@ export class Panes {
 	private doorsIn(e: Entry): readonly StreetDoor[] {
 		if (!e.doors) {
 			const low = e.p.y0 <= e.ground + 1e-6 && (e.p.shops || e.lobby);
-			e.doors = low ? this.doorsOf(e.building) : [];
+			// Or a door up a storey onto a footbridge (#996), at any height.
+			e.doors = low || this.opened.has(`${e.building}:${e.part}`) ? this.doorsOf(e.building) : [];
 		}
 		return e.doors;
 	}

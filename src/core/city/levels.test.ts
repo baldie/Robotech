@@ -118,7 +118,8 @@ describe('macrossCity with levels (#297)', () => {
 				expect(b.parts[k]!.y0).toBeCloseTo(b.parts[k - 1]!.y1, 6);
 			const inside = interiorFor(city, i);
 			expect(inside.floors[0]!.y).toBeCloseTo(g + GROUND, 6);
-			for (const d of inside.doors) expect(d.y0).toBeCloseTo(g + GROUND, 6);
+			// Its street doors: a door up a storey onto a footbridge (#996) is on its deck.
+			for (const d of inside.doors.filter((d) => !d.onto)) expect(d.y0).toBeCloseTo(g + GROUND, 6);
 		}
 		// Each building's interior is the flat city's, raised onto its terrace.
 		const { i } = lifted[0]!;

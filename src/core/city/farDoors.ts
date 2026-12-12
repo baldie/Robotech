@@ -18,7 +18,7 @@
  * of their triangles to draw.
  */
 import type { CityLayout, Rect } from './layout';
-import { streetDoorsOf, type StreetDoor } from './interior';
+import { streetDoorsOf, walkDoor, type StreetDoor } from './interior';
 import { shutterKey } from './shutters';
 
 /**
@@ -81,7 +81,7 @@ export function createFarDoorPlan(
 			do {
 				const id = waiting[i++]!;
 				for (const door of doorsOf(layout, id))
-					if (door.street) out.push({ key: shutterKey(door), id, door });
+					if (walkDoor(door)) out.push({ key: shutterKey(door), id, door });
 			} while (i < waiting.length && now() - t0 < budgetMs);
 			waiting = waiting.slice(i);
 			return out;

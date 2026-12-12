@@ -1,5 +1,5 @@
 import { seeded } from '../breach/random';
-import type { Building, Part } from './layout';
+import { CITY, type Building, type Part } from './layout';
 
 /**
  * Where a building's stair core stands, and whether it goes on up to the
@@ -433,6 +433,66 @@ export function chooseFrame(b: Building, rnd: () => number): { frame: Frame; par
 		},
 		parts: [0]
 	};
+}
+
+/**
+ * The flat side of part `p`'s plan square to `axis` at `at`, facing `out`, as
+ * its span across that axis, or null: a chamfer's side stops short of its cut
+ * corners, a round part has none.
+ */
+export function flatSpan(
+	p: Part,
+	axis: 'x' | 'z',
+	at: number,
+	out: 1 | -1
+): [number, number] | null {
+	const n = axis === 'x' ? [out, 0] : [0, out];
+	for (const f of facetsOf(p, () => false)) {
+		if (Math.abs(f.out[0] - n[0]!) > 1e-6 || Math.abs(f.out[1] - n[1]!) > 1e-6) continue;
+		if (Math.abs((axis === 'x' ? f.a[0] : f.a[1]) - at) > 0.01) continue;
+		const [s0, s1] = axis === 'x' ? [f.a[1], f.b[1]] : [f.a[0], f.b[0]];
+		return [Math.min(s0, s1), Math.max(s0, s1)];
+	}
+	return null;
+}
+
+/**
+ * Can a doorway up a storey open in building `b`'s part `part` (#996,
+ * core/city/openings)? Its wall is square to `axis` at `at`, facing `out`,
+ * from `c0` to `c1` across it (its frame included), its sill at world `y`. It
+ * can when one flat side of the part's plan holds all of it (not across a
+ * chamfer's cut corner) and the building has a floor on that storey line in
+ * that part (not up in a wedge's attic, nor a sealed crown): the same storeys
+ * core/city/interior lays out.
+ */
+export function takesOpening(
+	b: Building,
+	part: number,
+	axis: 'x' | 'z',
+	at: number,
+	out: 1 | -1,
+	c0: number,
+	c1: number,
+	y: number
+): boolean {
+	const p = b.parts[part];
+	if (!p) return false;
+	const flat = flatSpan(p, axis, at, out);
+	if (!flat || flat[0] > c0 + 0.01 || flat[1] < c1 - 0.01) return false;
+	// The storeys, on the building's own ground (interior.ts interiorOf).
+	const base = b.parts[0]!.y0;
+	const own = base
+		? { ...b, parts: b.parts.map((q) => ({ ...q, y0: q.y0 - base, y1: q.y1 - base })) }
+		: b;
+	if (!chooseFrame(own, () => 0).parts.includes(part)) return false;
+	const q = own.parts[part]!;
+	const k = (y - base) / CITY.floor;
+	if (Math.abs(k - Math.round(k)) > 1e-6) return false;
+	const top = q.shape === 'wedge' && q.slope ? q.y1 - q.slope.drop : q.y1;
+	const k0 = Math.round(q.y0 / CITY.floor);
+	const k1 = Math.floor(top / CITY.floor + 1e-9);
+	// Storey 1 of a double-height lobby (#633) has no floor; no bridge comes that low (CLEARANCE).
+	return Math.round(k) >= k0 && Math.round(k) < k1;
 }
 
 // ---------------------------------------------------------------- the roof

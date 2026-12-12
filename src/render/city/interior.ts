@@ -905,7 +905,8 @@ export function* buildInteriorSteps(
 			}
 		);
 	}
-	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
+	if (leaves && (!wanted || wanted.has(0)))
+		for (const d of inside.doors) if (!d.onto) streetDoor(solid, d);
 	return { solid, glass, lights };
 }
 

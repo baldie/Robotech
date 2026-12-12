@@ -33,6 +33,7 @@ import {
 } from './geometry';
 import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
+import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble } from './rubble';
@@ -272,6 +273,9 @@ export function buildCity(
 	}
 	// Each bridge's doors (#866) go with it: in its tile, and with whichever building takes it down.
 	const doors = bridgeDoorsOn ? bridgeDoors(layout) : [];
+	// Where a door opens onto a floor (#996), its leaves are the shutter's (render/city/shutterView,
+	// farDoorView): the frame is drawn here, the opening left for them.
+	const opens = new Set(storeyOpenings(layout).map((o) => `${o.onto.index}:${o.out}`));
 	layout.bridges.forEach((b, i) =>
 		owned(
 			(b.x0 + b.x1) / 2,
@@ -279,7 +283,8 @@ export function buildCity(
 			owners ? owners.against(b, b.y, 1.5) : NONE,
 			(g) => {
 				bridge(g, b);
-				for (const d of doors) if (d.bridge === i) bridgeDoor(g, d);
+				for (const d of doors)
+					if (d.bridge === i) bridgeDoor(g, d, !opens.has(`${d.bridge}:${d.out}`));
 			}
 		)
 	);
@@ -1134,7 +1139,7 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
  * the windows the shader paints behind it. Built into the bridge's own tile:
  * no draw call of its own.
  */
-function bridgeDoor(g: Geo, d: BridgeDoor) {
+function bridgeDoor(g: Geo, d: BridgeDoor, leaves = true) {
 	const { jamb, frameDepth, leafDepth, seam } = BRIDGE_DOOR;
 	const frame = face(C.frame, P.plain);
 	const leaf = face(C.door, P.plain);
@@ -1161,6 +1166,7 @@ function bridgeDoor(g: Geo, d: BridgeDoor) {
 	piece(d.a0 - jamb, d.a0, d.y0, d.y1, frameDepth, frame, { top: false, bottom: true });
 	piece(d.a1, d.a1 + jamb, d.y0, d.y1, frameDepth, frame, { top: false, bottom: true });
 	piece(d.a0 - jamb, d.a1 + jamb, d.y1, d.top, frameDepth, frame, { bottom: true });
+	if (!leaves) return;
 	piece(d.a0, d.a1, d.y0, d.y1, leafDepth, leaf, { top: false, skip: ends });
 	const mid = (d.a0 + d.a1) / 2;
 	piece(mid - seam / 2, mid + seam / 2, d.y0, d.y1, leafDepth + 0.04, frame, { top: false });

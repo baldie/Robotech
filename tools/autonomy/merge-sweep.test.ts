@@ -9,6 +9,16 @@ import {
 	deploysAdded,
 	deploysInLastDay,
 	runSweep,
+	runStuckPass,
+	decideStuck,
+	isAgentPr,
+	isIdle,
+	runIdOf,
+	stuckCauses,
+	stuckComment,
+	flaggedKeys,
+	STUCK_LABEL,
+	type StuckDeps,
 	type CheckRun,
 	type MainCommit,
 	type OpenPr,
@@ -257,5 +267,188 @@ describe('runSweep', () => {
 		});
 		expect(await runSweep(f.deps)).toEqual([]);
 		expect(read).toBe(false);
+	});
+});
+
+// --- Stuck agent PRs (#1024) -------------------------------------------------
+
+const NOW = new Date('2026-12-12T18:00:00Z');
+const AGO = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
+const red = (name: string, runId: number): CheckRun => ({
+	...run(name, 'failure'),
+	detailsUrl: `https://github.com/${REPO}/actions/runs/${runId}/job/9`
+});
+const idle = (comments: { createdAt: string; body: string }[] = []) => ({
+	lastCommitAt: AGO(45),
+	comments
+});
+
+describe('isAgentPr', () => {
+	it('takes only non-draft issue-* branches in this repo', () => {
+		expect(isAgentPr(pr(1, { headRef: 'issue-1024' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'david/tweak' }), REPO)).toBe(false);
+		expect(isAgentPr(pr(1, { headRef: 'issue-1', draft: true }), REPO)).toBe(false);
+		expect(isAgentPr(pr(1, { headRef: 'issue-1', headRepo: 'x/Robotech' }), REPO)).toBe(false);
+	});
+});
+
+describe('stuckCauses', () => {
+	it('names a conflict, a red ci and a red visual, with the run id', () => {
+		expect(stuckCauses('dirty', GREEN())).toEqual([{ cause: 'conflict' }]);
+		const ci = stuckCauses('blocked', [red('ci', 111), run('visual', 'success')]);
+		expect(ci).toMatchObject([{ cause: 'ci red', runId: 111 }]);
+		const both = stuckCauses('dirty', [run('ci', 'success'), red('visual', 222)]);
+		expect(both.map((c) => c.cause)).toEqual(['conflict', 'visual red']);
+		expect(both[1]?.runId).toBe(222);
+	});
+	it('finds nothing in a wait: behind, running, green, or a red run since re-run green', () => {
+		expect(stuckCauses('behind', GREEN())).toEqual([]);
+		expect(
+			stuckCauses('blocked', [run('ci', null, 'in_progress'), run('visual', null, 'queued')])
+		).toEqual([]);
+		expect(stuckCauses('clean', GREEN())).toEqual([]);
+		expect(
+			stuckCauses('blocked', [red('ci', 1), run('visual', 'success'), run('ci', 'success')])
+		).toEqual([]);
+	});
+	it('falls back to the check run id without an Actions link', () => {
+		const r = run('ci', 'failure');
+		expect(runIdOf(r)).toBe(r.id);
+	});
+});
+
+describe('isIdle', () => {
+	it('needs 30 minutes since the last commit and the last comment', () => {
+		expect(isIdle(AGO(30), [], NOW)).toBe(true);
+		expect(isIdle(AGO(29), [], NOW)).toBe(false);
+		expect(isIdle(AGO(90), [{ createdAt: AGO(10) }], NOW)).toBe(false);
+		expect(isIdle(AGO(90), [{ createdAt: AGO(40) }], NOW)).toBe(true);
+		expect(isIdle('', [], NOW)).toBe(false);
+	});
+});
+
+describe('decideStuck', () => {
+	const base = {
+		labelled: false,
+		headSha: 'abc1234',
+		mergeableState: 'dirty',
+		runs: GREEN(),
+		now: NOW
+	};
+	it('flags an idle conflicting PR', () => {
+		const a = decideStuck({ ...base, activity: idle() });
+		expect(a).toMatchObject({ kind: 'flag', causes: [{ cause: 'conflict' }] });
+	});
+	it('waits while the PR saw a commit or comment in the last 30 min', () => {
+		expect(decideStuck({ ...base, activity: { lastCommitAt: AGO(5), comments: [] } }).kind).toBe(
+			'none'
+		);
+		expect(
+			decideStuck({ ...base, activity: idle([{ createdAt: AGO(5), body: 'working on it' }]) }).kind
+		).toBe('none');
+	});
+	it('does not comment again while the label is on', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			activity: idle([{ createdAt: AGO(40), body: flagged }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
+	});
+	it('removes the label once green and clean', () => {
+		const a = decideStuck({ ...base, labelled: true, mergeableState: 'clean', activity: idle() });
+		expect(a).toEqual({ kind: 'unflag', reason: 'green and clean' });
+	});
+	it('removes the label on a new commit, even before it is green', () => {
+		const flagged = stuckComment('old0000', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			mergeableState: 'blocked',
+			runs: [run('ci', null, 'in_progress')],
+			activity: { lastCommitAt: AGO(1), comments: [{ createdAt: AGO(40), body: flagged }] }
+		});
+		expect(a).toEqual({ kind: 'unflag', reason: 'new commit since it was flagged' });
+	});
+	it('leaves alone a PR whose label was removed by hand, until something changes', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const comments = [{ createdAt: AGO(40), body: flagged }];
+		expect(decideStuck({ ...base, activity: idle(comments) }).kind).toBe('none');
+		// Same commit, a new cause: flagged again.
+		const again = decideStuck({
+			...base,
+			runs: [red('ci', 5), run('visual', 'success')],
+			activity: idle(comments)
+		});
+		expect(again.kind).toBe('flag');
+	});
+});
+
+describe('stuckComment', () => {
+	it('names each cause and the failing run, behind a marker the sweep reads back', () => {
+		const body = stuckComment('abc1234def', [
+			{ cause: 'conflict' },
+			{ cause: 'visual red', runId: 77, url: 'https://x/actions/runs/77/job/1' }
+		]);
+		expect(body).toContain('**conflict**');
+		expect(body).toContain('**visual red**: [run 77](https://x/actions/runs/77/job/1)');
+		expect(flaggedKeys([{ body }])).toEqual(['abc1234def conflict,visual-red']);
+	});
+});
+
+describe('runStuckPass', () => {
+	function fake(over: Partial<StuckDeps> = {}) {
+		const calls: string[] = [];
+		const deps: StuckDeps = {
+			repo: REPO,
+			now: () => NOW,
+			log: () => {},
+			listOpenPrs: async () => [
+				pr(1, { headRef: 'issue-1' }),
+				pr(2, { headRef: 'issue-2', labels: [STUCK_LABEL] }),
+				pr(3, { headRef: 'david/x' }),
+				pr(4, { headRef: 'issue-4' })
+			],
+			getPr: async (n) => ({
+				headSha: `sha${n}`,
+				mergeableState: n === 2 ? 'clean' : 'dirty',
+				draft: false
+			}),
+			checkRuns: async () => GREEN(),
+			prActivity: async (n) => {
+				calls.push(`activity ${n}`);
+				return n === 4 ? { lastCommitAt: AGO(2), comments: [] } : idle();
+			},
+			ensureLabel: async () => void calls.push('ensure'),
+			addLabel: async (n) => void calls.push(`label ${n}`),
+			removeLabel: async (n) => void calls.push(`unlabel ${n}`),
+			comment: async (n, body) => void calls.push(`comment ${n} ${body.split('\n')[0]}`),
+			...over
+		};
+		return { deps, calls };
+	}
+	it('flags idle stuck agent PRs, unflags fixed ones, and skips others', async () => {
+		const f = fake();
+		await runStuckPass(f.deps);
+		expect(f.calls).toEqual([
+			'activity 1',
+			'ensure',
+			'label 1',
+			'comment 1 <!-- stuck: sha1 conflict -->',
+			'activity 2',
+			'unlabel 2',
+			'activity 4'
+		]);
+	});
+	it('skips PRs this run merged, and carries on past a failing PR', async () => {
+		const f = fake({
+			getPr: async (n) => {
+				if (n === 2) throw new Error('500');
+				return { headSha: `sha${n}`, mergeableState: 'dirty', draft: false };
+			}
+		});
+		await runStuckPass(f.deps, [1]);
+		expect(f.calls).toEqual(['activity 4']);
 	});
 });

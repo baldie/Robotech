@@ -44,12 +44,18 @@ export const LAYER = {
 	 */
 	DRESSING: 1 << 12,
 	/**
+	 * A footbridge as the pilot on foot meets it (#996): its deck to walk on
+	 * and the rail along each edge. Only the pilot's view (`WALK`) reads it,
+	 * in place of the RAILS block the machines graze.
+	 */
+	FOOTWAY: 1 << 13,
+	/**
 	 * A moving solid (#1016, core/world/movers): a tram car's floor, walls,
 	 * ends, roof and doors, placed each step from the run's clock, never in
 	 * the world's own box set. It carries STRUCTURE too (DECK for a floor), so
 	 * whatever meets the street's solids meets it.
 	 */
-	MOVING: 1 << 13
+	MOVING: 1 << 14
 } as const;
 
 export type LayerName = keyof typeof LAYER;
@@ -66,3 +72,10 @@ export const SOLID = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.HOLD_D
 
 /** What the pilot on foot walks into and on: the solids, the posts, the street dressing and the raised ground. */
 export const FOOT = SOLID | LAYER.POST | LAYER.DRESSING | LAYER.GROUND;
+
+/**
+ * The solids as the pilot on foot meets them (#996): the footbridges walkable,
+ * their decks and rails (FOOTWAY) in place of the machines' RAILS block. Read
+ * with RAILS left out: `view(world, WALK, LAYER.RAILS)`.
+ */
+export const WALK = SOLID | LAYER.FOOTWAY;
