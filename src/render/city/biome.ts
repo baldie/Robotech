@@ -230,10 +230,10 @@ export interface CityBiome {
 		boardView(): ShopBoardsView | null;
 	};
 	/**
-	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * The UN Spacy depots (#446, standard since #605 A): each
 	 * in an ordinary building's place, its rack where a toolkit is taken, and
 	 * what draws their doors, racks, roof marks and the carried toolkit, made
-	 * the first time it is asked for. None with Repair off.
+	 * the first time it is asked for. None with `?repair=off`.
 	 */
 	readonly depots: {
 		readonly list: readonly Depot[];

@@ -5,7 +5,7 @@
  * hold can repair. Lets a headless check press the real keys on the real
  * built game, and a capture show the radial, without the walk to a depot.
  * The foes are left out, so nothing shoots the pilot during the hold.
- * Never the way a player reaches repair: that is Options > Experimental > Repair.
+ * Never the way a player reaches repair: repair is standard (#605 A).
  */
 import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
