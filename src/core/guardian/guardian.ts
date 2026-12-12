@@ -78,6 +78,11 @@ export interface GuardianWorld {
 	readonly ground: readonly Box[];
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
+	/**
+	 * The street's top (#902, ./floor): the ground probe never starts under
+	 * it, so soles unfolded under the road stand on it. Absent: no floor.
+	 */
+	readonly floor?: number;
 }
 
 export interface GuardianStep {
@@ -226,9 +231,10 @@ export function stepGuardian(
 
 	// The ground under the soles, found from a step's height above where they
 	// were or are, whichever is higher: a fall of more than a step's height in
-	// one step still finds the surface it passed (#295).
+	// one step still finds the surface it passed (#295). Never from under the
+	// floor (#902): a press low over the street unfolds the legs under it.
 	const sole = position.y - t.footHeight;
-	const from = Math.max(sole, craft.position.y - was.footHeight);
+	const from = Math.max(sole, craft.position.y - was.footHeight, world.floor ?? -Infinity);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
 	const top = probe.y - heightAbove(world.ground, probe);
 	let isGrounded = false;

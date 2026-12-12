@@ -115,6 +115,7 @@ import {
 } from './guardian/flipCar';
 import type { Placement } from './city/dressing';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	beatEnds,
@@ -300,6 +301,11 @@ export interface RunRules {
 		readonly tuning: GuardianTuning;
 		readonly ground: readonly Box[];
 		readonly step: typeof stepGuardian;
+		/**
+		 * The street's top (#902, guardian/floor): Guardian's probe never starts
+		 * under it, and a machine found under it is put back on top. Absent: no floor.
+		 */
+		readonly floor?: number;
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
 		 * seat's eye, level, down the street; with the mouse's aim (#397), through
@@ -1616,6 +1622,38 @@ function onWheels(
 	};
 }
 
+type GuardianStepOf = ReturnType<typeof stepGuardian>;
+
+/**
+ * The backstop under the city's floor (#902, guardian/floor): a machine found
+ * under the floor, its pivot under it as the step began or its soles (on its
+ * wheels, `ride` under the pivot) under it as it ended, is put back on it at
+ * the nearest spot clear of every building for its whole height, standing,
+ * its fall over. The step unchanged otherwise. Judged from the start too: the
+ * step's own floor would stand it up wherever it was, inside a building.
+ */
+export function keepOverFloor<S extends GuardianStepOf>(
+	before: FlightState,
+	step: S,
+	ride: number | null,
+	guardian: NonNullable<RunRules['guardian']>
+): S {
+	const floor = guardian.floor;
+	if (floor === undefined) return step;
+	const { mode, craft } = step;
+	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
+	const below = ride ?? t.footHeight;
+	if (!(before.position.y < floor) && !underFloor(craft.position.y - below, floor)) return step;
+	const p = craft.position;
+	const spot = floorSpot(guardian.ground, p.x, p.z, floor, t.stepUp, 2 * t.footHeight, LEG_REACH);
+	const at = spot ?? { x: p.x, z: p.z };
+	return {
+		...step,
+		mode: { ...mode, vy: 0, ...(ride === null ? { grounded: true } : {}) },
+		craft: { ...craft, position: { x: at.x, y: floor + below, z: at.z } }
+	};
+}
+
 /** The spare coming up its shaft (#451): held on the lift, `sink` under where it will stand. */
 function onLift(run: Run, rules: RunRules): FlightState | null {
 	const bay = run.hangar?.bay;
@@ -2439,7 +2477,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			!lifted && wheels && wheeled ? onWheels(mode, craft, wheels, intent, out, guardian) : null;
 		if (rolled) wheels = rolled.wheels;
 		const airborne = rolled?.airborne ?? false;
-		const step = lifted
+		let step: GuardianStepOf = lifted
 			? { mode, craft: lifted, footfall: false, landed: null }
 			: rolled
 				? rolled.step
@@ -2453,10 +2491,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 							graze: rules.hull.sealed,
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
-							minSpeed: rules.flight.minSpeed
+							minSpeed: rules.flight.minSpeed,
+							...(guardian.floor !== undefined ? { floor: guardian.floor } : {})
 						},
 						out
 					);
+		// The backstop (#902): whatever put it there, a machine under the floor
+		// is put back on top at the nearest open spot, never inside a building.
+		if (!lifted) step = keepOverFloor(craft, step, rolled ? TAKEOFF.rideHeight : null, guardian);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
 		// Climbed in (#674): the spare is in their world from now on, and its
