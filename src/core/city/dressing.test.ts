@@ -8,16 +8,41 @@ import {
 	entryAprons,
 	MODELLED_KINDS,
 	parkedCars,
-	shellLayout
+	shellLayout,
+	WALL_BANDS,
+	type Placement
 } from './dressing';
+import { groundTop } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
 import { CARS, itemSize } from './kits';
-import { cityLayout } from './layout';
+import { cityLayout, type CityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
 
 const flat = cityLayout(5);
+
+/**
+ * A layout car parkedCars may leave out (#971 S6): one standing in a car kept
+ * before it, or in a long wall's band of pilasters.
+ */
+function carDropped(layout: CityLayout, i: number): boolean {
+	const p = layout.props[i]!;
+	const kept = parkedCars(layout);
+	const as: Placement = {
+		item: 'car3/puma',
+		x: p.x,
+		y: p.y,
+		z: p.z,
+		yaw: p.yaw,
+		scale: 1,
+		prop: i
+	};
+	return (
+		WALL_BANDS.some((b) => carOverlaps(as, b)) ||
+		kept.some((c) => c.prop !== i && Math.hypot(c.x - p.x, c.z - p.z) < 7)
+	);
+}
 const raised = macrossCity(5);
 
 describe('dressCity (#318)', () => {
@@ -33,7 +58,7 @@ describe('dressCity (#318)', () => {
 		flat.props.forEach((p, i) => {
 			if (!MODELLED_KINDS.has(p.kind)) return;
 			if (p.kind === 'crate' || p.kind === 'canister') return;
-			expect(covered.has(i), `${p.kind} ${i}`).toBe(true);
+			expect(covered.has(i) || carDropped(flat, i), `${p.kind} ${i}`).toBe(true);
 		});
 		expect(shellLayout(flat).props.some((p) => MODELLED_KINDS.has(p.kind))).toBe(false);
 	});
@@ -47,7 +72,8 @@ describe('dressCity (#318)', () => {
 		);
 		expect(added.length).toBeGreaterThan(50);
 		expect(added.some((p) => p.y > 0)).toBe(true);
-		for (const p of added) expect(p.y, p.item).toBe(groundAt(raised, p.x, p.z));
+		// On the paving over that ground (#971 S6), not a kerb deep in it.
+		for (const p of added) expect(p.y, p.item).toBe(groundTop(raised, p.x, p.z));
 	});
 
 	it('keeps everything off the ramps and the tram pylons', () => {
@@ -177,7 +203,7 @@ describe('an evacuated city: nothing moves (#331)', () => {
 		const parked = new Set(parkedCars(raised).map((p) => p.prop));
 		raised.props.forEach((p, i) => {
 			if (p.kind === 'car' || p.kind === 'sedan' || p.kind === 'van')
-				expect(parked.has(i), `${p.kind} ${i}`).toBe(true);
+				expect(parked.has(i) || carDropped(raised, i), `${p.kind} ${i}`).toBe(true);
 		});
 	});
 });

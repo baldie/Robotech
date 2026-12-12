@@ -339,7 +339,11 @@ export const PLACERS = {
 	/** The street's dressing (#318) and its trees. */
 	streetDressing: {
 		issue: 318,
-		covers: ['city/dressing.ts#dressCity', 'city/dressing.ts#plantedTrees'],
+		covers: [
+			'city/dressing.ts#dressCity',
+			'city/dressing.ts#plantedTrees',
+			'city/dressing.ts#onPaving'
+		],
 		// On its surface, or on another piece (the crate heaps, #318): not tipped ones, which lie on their sides by `rise`.
 		sites: (c) => {
 			const site = standing(

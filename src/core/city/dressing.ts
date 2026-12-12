@@ -478,7 +478,7 @@ function carBox(c: Placement) {
  * The bands along the long walls a car keeps out of: the pilasters stand
  * PILASTER.depth out of them, the hold's dressing less (core/city/holdDress).
  */
-const WALL_BANDS: readonly Rect[] = [
+export const WALL_BANDS: readonly Rect[] = [
 	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
 	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
 ];
