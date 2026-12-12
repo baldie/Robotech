@@ -2,6 +2,7 @@
 // `?biome=city`, so its code (layout, collision, geometry, shaders) is a
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
+import { roofTops, type Tops } from '../../core/cassette/songRun';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import {
 	cityCollider,
@@ -561,6 +562,7 @@ function cassetteKit(
 		return boards;
 	};
 	let phase: CassettePhase | null = null;
+	let roofs: Tops | undefined;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
 	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
@@ -596,13 +598,9 @@ function cassetteKit(
 			];
 		},
 		tops(x, z) {
-			let top = 0;
-			for (const b of layout.buildings) {
-				const l = b.lot;
-				if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
-				for (const p of b.parts) top = Math.max(top, p.y1);
-			}
-			return top;
+			// Looked up by cell (#892): a song run's route asks it hundreds of times.
+			roofs ??= roofTops(layout.buildings);
+			return roofs(x, z);
 		},
 		view() {
 			if (view === undefined) {

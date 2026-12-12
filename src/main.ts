@@ -87,6 +87,7 @@ import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
+import { songRunEnabled } from './core/cassette/songRun';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import {
@@ -809,7 +810,9 @@ function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['c
 				sites,
 				tops: city.cassette.tops,
 				spots: city.cassette.spots(),
-				tuning: cassetteTuning(search)
+				tuning: cassetteTuning(search),
+				// Pods run down the streets to it (#892, standard, `?songrun=off` the kill switch).
+				streets: songRunOn ? roamWorldOf(city) : null
 			}
 		: null;
 }
@@ -825,6 +828,9 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Drawn by the song, a pod runs down the streets to the store (#892, standard; `?songrun=off`
+// the kill switch): off, it drifts over the roofs as before (#786).
+const songRunOn = songRunEnabled(search);
 // Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
 const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
