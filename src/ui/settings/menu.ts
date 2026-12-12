@@ -47,7 +47,7 @@ export interface SettingsMenuOptions {
 	guardian?: () => boolean;
 	/** On foot is on (#222): the controls list gains its rows. */
 	foot?: () => boolean;
-	/** Repair is on (#446, Options > Experimental > Repair): with on foot, the list gains its row (#754). */
+	/** Repair is on (#446, standard since #605 A): with on foot, the list gains its row (#754). */
 	repair?: () => boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the list names the old ones. */
 	fighterKeys?: boolean;

@@ -25,7 +25,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseWav, seamScore, wavFloat32, withGuards, type Pcm } from './loops';
-import { FILM_AAC_BITRATE, GUARD_S, SFX_FILM, SFX_LOOPS, SFX_ONESHOTS } from './sfx-loops';
+import {
+	FILM_AAC_BITRATE,
+	GUARD_S,
+	SFX_FILM,
+	SFX_LOOPS,
+	SFX_ONESHOTS,
+	type SfxOneShot
+} from './sfx-loops';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 /** Above this a seam is treated as a click; see seamScore. */
@@ -51,6 +58,25 @@ function decode(file: string, rate: number, count: number): Pcm {
 		Float32Array.from({ length: n }, (_, i) => all[i * count + c]!)
 	);
 	return { rate, channels };
+}
+
+/** `pcm` cut to a one-shot's `trim`, faded at both ends (#850); as it is without one. */
+function trimmed(pcm: Pcm, trim: SfxOneShot['trim']): Pcm {
+	if (!trim) return pcm;
+	const a = Math.round(trim.from * pcm.rate);
+	const b = Math.min(pcm.channels[0]!.length, Math.round(trim.to * pcm.rate));
+	const fadeIn = Math.max(1, Math.round(trim.fadeInS * pcm.rate));
+	const fadeOut = Math.max(1, Math.round(trim.fadeOutS * pcm.rate));
+	const n = b - a;
+	return {
+		rate: pcm.rate,
+		channels: pcm.channels.map((channel) =>
+			Float32Array.from({ length: n }, (_, i) => {
+				const g = Math.min(1, i / fadeIn, (n - 1 - i) / fadeOut);
+				return channel[a + i]! * g;
+			})
+		)
+	};
 }
 
 const work = mkdtempSync(join(tmpdir(), 'robotech-sfx-'));
@@ -90,7 +116,7 @@ try {
 		}
 	}
 	for (const shot of SFX_ONESHOTS) {
-		const pcm = parseWav(readFileSync(join(dir, shot.master)));
+		const pcm = trimmed(parseWav(readFileSync(join(dir, shot.master))), shot.trim);
 		const scale = 10 ** ((shot.gainDb ?? 0) / 20);
 		for (const channel of pcm.channels)
 			for (let i = 0; i < channel.length; i++) channel[i] = channel[i]! * scale;
