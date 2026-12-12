@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, type CityLayout } from '../city/layout';
+import { cityLayout, withOldRoads, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
@@ -42,10 +42,12 @@ import type { Biome } from '../city/pick';
  */
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
-	'cityLayout(7)': () => cityLayout(7, { hull: false }),
+	// The kerb drops at crossings (#1046) came after the golden: `?roads=old` here, as the
+	// kerbs were; roadMarks.checks proves the drops are the only ground they add.
+	'cityLayout(7)': () => withOldRoads(cityLayout(7, { hull: false })),
 	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
-	'macrossCity(7)': () => macrossCity(7, { hull: false, landings: false }),
-	'macrossCity(31)': () => macrossCity(31, { hull: false, landings: false })
+	'macrossCity(7)': () => withOldRoads(macrossCity(7, { hull: false, landings: false })),
+	'macrossCity(31)': () => withOldRoads(macrossCity(31, { hull: false, landings: false }))
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {

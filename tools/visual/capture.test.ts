@@ -7,6 +7,7 @@ import {
 	waitForBackdrop,
 	waitForFlag
 } from './capture.ts';
+import { shardOf } from './shard.ts';
 import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
@@ -25,12 +26,16 @@ describe('shotDeadlineMs', () => {
 		}
 	});
 
-	it('all shots together fit inside the visual job with room for setup', () => {
-		// The job's timeout-minutes is 40 (ci.yml): 10 left for npm ci, the
-		// browser install and the build. Raised from 25 of 35 for the city's
-		// three shots (#244); real runs take a third of their deadlines.
-		const total = SHOTS.reduce((sum, s) => sum + shotDeadlineMs(s), 0);
-		expect(total).toBeLessThanOrEqual(30 * 60_000);
+	it('the shots of every shard fit inside its visual job with room for setup', () => {
+		// Each shard job's timeout-minutes is 40 (ci.yml): 10 left for npm ci,
+		// the browser install and the build. Raised from 25 of 35 for the city's
+		// three shots (#244); real runs take a third of their deadlines. The
+		// shots split over three shard jobs (ci.yml's matrix), so the budget is
+		// a shard's, not the whole list's (#1046).
+		for (let i = 1; i <= 3; i++) {
+			const total = shardOf(SHOTS, i, 3).reduce((sum, s) => sum + shotDeadlineMs(s), 0);
+			expect(total).toBeLessThanOrEqual(30 * 60_000);
+		}
 	});
 });
 

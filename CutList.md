@@ -92,6 +92,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | A stencil face for UN Spacy lettering on the signs (#995) | No board in the city carries UN Spacy words yet: the depot and the supply crates are marked by colour and shape, not text. A fifth font would be download for nothing. Four faces ship. | When a UN Spacy board gets words |
 | 2026-12-12 | Idea #1057: a shot vending machine's lit front dies and it sprays cans | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1062: stray fire sets off the Miss Macross stage's unused fireworks over the park | David dropped it (B) on the idea card; it broke Taste #476 (motion in the city is the war's) on purpose. | No |
+| 2026-12-12 | Kerb drops where the avenue's crossings meet the kerb, and zebras on the avenue-crossing ends of grid streets (#1046) | The avenue cuts the paving into slanted polygons (#664), and a ramp there needs a turned, sloped slab the ground code does not have; the avenue's own zebras are restyled, the grid's crossings all get their drops. | Later |
 
 ## Status key
 

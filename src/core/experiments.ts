@@ -159,6 +159,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster rises from a floor hatch across the city and shells the Zentraedi it marks, as a cutscene',
 		issue: 927
 	}),
+	// `?roads=old` (core/city/pick pickRoads, core/city/roadMarks): the city upgrade's slice 3,
+	// the road's own surfaces, standard; Old is the road before it, to compare until decided.
+	choice({
+		param: 'roads',
+		label: 'Road surfaces',
+		about:
+			'Kerb drops at the crossings, crossings and stop words as the Japanese street kit paints them, green kerb strips, grates, manholes and small pavers on the shopping streets. Old: the road before',
+		issue: 1046,
+		options: [
+			{ value: 'new', label: 'Japanese street' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?footfeel=off` (core/onfoot/pilot pickFootFeel, footTuning): Quake III's on-foot
 	// movement is the standard (David asked for it by name, #1008); this brings back
 	// the ease, the real gravity and the float before it, to compare, until decided.

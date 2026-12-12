@@ -7,13 +7,14 @@
  * (`footGround`, #592). Engine-free; build.ts lays its ground from this list,
  * so the two cannot drift.
  */
-import { box, type Box } from '../collision/proxy';
+import { box, type Box, type BoxSlope } from '../collision/proxy';
 import { CITY, type CityLayout, type Rect, type Street } from './layout';
 import { mouthFootprints } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
 import { near, topOver } from '../world/placement';
+import { roadSurface, type RoadSurface } from './roadMarks';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -56,6 +57,11 @@ export interface GroundSlab {
 		readonly hz: number;
 		readonly yaw: number;
 	};
+	/**
+	 * A kerb drop's ramp (#1046, core/city/roadMarks): a rectangle on the road
+	 * whose top falls from the kerb's to the road's, as a box's slanted top.
+	 */
+	readonly slope?: BoxSlope;
 }
 
 /** Whether the block whose corner is (x0, z0) is a terrace (core/city/levels): its own deck, no paving. */
@@ -68,9 +74,21 @@ function raisedBlock(layout: CityLayout, x0: number, z0: number): boolean {
 /**
  * Every slab of raised ground, in the order build.ts lays them: each block's
  * paving (not a terrace's), each park's lawn (on its terrace if it has one),
- * the median in pieces, and the esplanade by the window wall in three.
+ * the median in pieces, the esplanade by the window wall in three, and the
+ * kerb drops at the crossings (#1046).
  */
 export function groundSlabs(layout: CityLayout): GroundSlab[] {
+	const base = baseSlabs(layout);
+	// The kerb drops at the crossings (#1046), last: none with `?roads=old`.
+	return [...base, ...roadSurface(layout, base).ramps];
+}
+
+/** The road's own surfaces (#1046, core/city/roadMarks): its marks and kerb drops. */
+export function roadSurfaceOf(layout: CityLayout): RoadSurface {
+	return roadSurface(layout, baseSlabs(layout));
+}
+
+function baseSlabs(layout: CityLayout): GroundSlab[] {
 	const out: GroundSlab[] = [];
 	const supers = layout.superblocks ?? [];
 	const ways = layout.ways ?? [];
@@ -260,7 +278,11 @@ export function slabBoxes(g: GroundSlab, y0 = g.y0, y1 = g.y1, shrink = 0): Box[
 			)
 		];
 	}
-	if (!g.poly) return [span(g.x0 + shrink, g.x1 - shrink, y0, y1, g.z0 + shrink, g.z1 - shrink)];
+	if (!g.poly) {
+		const b = span(g.x0 + shrink, g.x1 - shrink, y0, y1, g.z0 + shrink, g.z1 - shrink);
+		// A kerb drop's slant (#1046): its fall is the slab's, whatever height it stands to.
+		return [g.slope ? { ...b, slope: { ...g.slope, drop: g.slope.drop - (g.y1 - y1) } } : b];
+	}
 	const strips: [number, number, number, number][] = [];
 	const n = Math.max(1, Math.ceil((g.x1 - g.x0) / STRIP));
 	const step = (g.x1 - g.x0) / n;

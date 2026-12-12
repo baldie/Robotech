@@ -24,7 +24,13 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
+import {
+	withDeadEnds,
+	withHollowSlantRoofs,
+	withGridPaving,
+	withOldRoads,
+	type CityLayout
+} from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -46,6 +52,7 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickDeadEnds,
+	pickRoads,
 	pickGlassFix,
 	pickSlantRoof,
 	pickHullEdge,
@@ -325,7 +332,11 @@ export function loadCityBiome(
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
 	const repaired = repairOn ? withDepots(city) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
+	const roads = pickRoads(search);
+	const layout =
+		roads === 'old' ? withOldRoads(ended) : roads === 'grid' ? withGridPaving(ended) : ended;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
