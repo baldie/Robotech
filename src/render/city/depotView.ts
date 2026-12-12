@@ -26,6 +26,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
 import { rackKits } from '../../core/depot/kitModel';
@@ -249,7 +250,7 @@ export function createDepotView(
 	kitLook: 'model' | 'old' = 'model'
 ): DepotView {
 	const mat: ShaderMaterial = material(scene, look, 'Depots');
-	mat.zOffset = -2;
+	coplanar(mat, 'depotFittings');
 	const fixtures = new Mesh('Depots: fittings', scene);
 	fixtures.material = mat;
 	fixtures.renderingGroupId = WORLD_GROUP;

@@ -36,7 +36,7 @@ import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { SEED_STEPS, steadySeed } from './geometry';
 import type { CityLook } from './looks';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { FAR, SHARD_POINTS, SHARDS } from '../../core/city/shards';
 import { SEE_INWARD } from '../../core/city/seeMask';
 
@@ -679,7 +679,7 @@ export function createGlassKit(
 	let insideOf = NO_INSIDE;
 	paneMaterial.setFloat('insideOf', insideOf);
 	// Pulled toward the eye in depth as well as lifted: never fights its wall.
-	decalDepth(paneMaterial);
+	coplanar(paneMaterial, 'glassPane');
 	panes.mesh.material = paneMaterial;
 	let paneCount = 0;
 
@@ -727,7 +727,7 @@ export function createGlassKit(
 	flakeMaterial.setVector3('tint', new Vector3(...GLASS_LOOK.glitter));
 	flakeMaterial.setFloat('sparkle', GLASS_LOOK.sparkle);
 	// Lies on the pavement: pulled forward in depth, like the lane paint.
-	decalDepth(flakeMaterial);
+	coplanar(flakeMaterial, 'glassFlake');
 	flakes.mesh.material = flakeMaterial;
 
 	const materials = [paneMaterial, shardMaterial, flakeMaterial];

@@ -16,6 +16,8 @@ const MARGIN = 8;
 /** Each plate runs this far past the centre, under the other: no crack where they meet. */
 const OVERLAP = 1;
 const THICK = 6;
+/** How far short of the meeting edge the ribs stop: inside the seal, clear of the other plate's ribs (#1028). */
+const RIB_SHORT = OVERLAP + 0.5;
 
 const extent = (outline: readonly Point2[]) => ({
 	wide: Math.max(...outline.map((p) => Math.abs(p.u))) + MARGIN,
@@ -28,7 +30,9 @@ function slab(
 	[u0, u1]: [number, number],
 	[v0, v1]: [number, number],
 	[d0, d1]: [number, number],
-	burn: number
+	burn: number,
+	/** False for a slab built on the plate: its back face would lie on the plate's face, unseen, in its plane (#1028). */
+	back = true
 ) {
 	const faces: [number, number, number][][] = [
 		// The face the player sees (towards the plane, d0), then the back, then the four sides.
@@ -69,7 +73,8 @@ function slab(
 			[u0, v1, d1]
 		]
 	];
-	for (const face of faces) {
+	for (const [i, face] of faces.entries()) {
+		if (i === 1 && !back) continue;
 		const base = mesh.positions.length / 3;
 		for (const [u, v, d] of face) {
 			mesh.positions.push(u, v, d);
@@ -83,22 +88,29 @@ function slab(
  * One plate, closed: `side` -1 is the one from the left (-u), 1 from the right.
  * Plating with a few raised ribs across it and a dark seal along the edge
  * that meets the other. The right plate sits a metre deeper, so where they
- * overlap they never fight for the same depth.
+ * overlap they never fight for the same depth, and reaches a metre further up
+ * and down, so their tops and feet never share a plane either. The ribs stop
+ * short of the meeting edge, inside the seal and clear of the other plate's
+ * ribs: ending flush with it, their ends lay on the seal's end face and fought
+ * it (#1028). Nor do the ribs and the seal carry a back face: it would lie on
+ * the plate's face.
  */
 export function doorPlate(outline: readonly Point2[], side: -1 | 1): TearMesh {
-	const { wide, tall } = extent(outline);
+	const { wide } = extent(outline);
+	const tall = extent(outline).tall + (side > 0 ? 1 : 0);
 	const mesh: TearMesh = { positions: [], indices: [], shade: [] };
 	const d = DOOR_DEPTH + (side > 0 ? 1 : 0);
 	const span = (a: number, b: number): [number, number] => (a < b ? [a, b] : [b, a]);
 	const across = span(side * wide, -side * OVERLAP);
 	slab(mesh, across, [-tall, tall], [d, d + THICK], 0.05);
 	// Ribs: the plate is a structural door, not a sheet.
+	const ribs = span(side * wide, -side * (OVERLAP - RIB_SHORT));
 	for (const at of [-0.62, -0.2, 0.2, 0.62]) {
 		const v = at * tall;
-		slab(mesh, across, [v - 2, v + 2], [d - 2, d], 0.2);
+		slab(mesh, ribs, [v - 2, v + 2], [d - 2, d], 0.2, false);
 	}
 	// The seal along the meeting edge, near black.
-	slab(mesh, span(-side * OVERLAP, side * 5), [-tall, tall], [d - 2.5, d], 0.85);
+	slab(mesh, span(-side * OVERLAP, side * 5), [-tall, tall], [d - 2.5, d], 0.85, false);
 	return mesh;
 }
 

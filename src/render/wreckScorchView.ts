@@ -6,7 +6,7 @@
 //
 // One mesh, one draw call: thin instances, each a mark's WRECK_SCORCH_STRIDE
 // floats (the matrix slot, read here as world0..world3). Lifted a few
-// centimetres off its face and pulled forward by render/decalDepth, so it
+// centimetres off its face and pulled forward by render/coplanar, so it
 // never fights the street under it; it tests depth and writes none, so marks
 // that overlap blend instead of fighting. Cut to its face's rectangle (the
 // fourth vec4), so none of it hangs over a roof's edge or a kerb.
@@ -31,7 +31,7 @@ import {
 	writeWreckScorches,
 	type WreckScorchPool
 } from '../core/combat/wreckScorch';
-import { decalDepth } from './decalDepth';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
 type RGB = readonly [number, number, number];
@@ -189,7 +189,7 @@ export function createWreckScorchView(
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.disableDepthWrite = true;
 	material.backFaceCulling = false;
-	decalDepth(material);
+	coplanar(material, 'wreckScorch');
 	const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 	material.setVector3('soot', v3(look.soot));
 	material.setVector3('charColour', v3(look.char));
