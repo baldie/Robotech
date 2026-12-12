@@ -781,6 +781,11 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took missiles this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
+		/**
+		 * A press met an empty bay (#989): the missiles could fire but none are
+		 * left, so it fired nothing and the empty click sounds, once per press.
+		 */
+		readonly empty?: true;
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
@@ -3166,7 +3171,10 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			if (n) wear(n, DAMAGE.dumbfire);
 		}
 	}
-	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
+	// Out of missiles (#989): one rule for every input and form, since each
+	// reaches here as the same one-shot press, read only while they may fire.
+	const empty = press && ready && !loaded;
+	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return step;
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
 	return {
 		...step,
@@ -3177,7 +3185,8 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			load,
 			bursts: shot.bursts,
 			events,
-			...(hull.length ? { hull } : {})
+			...(hull.length ? { hull } : {}),
+			...(empty ? { empty: true as const } : {})
 		}
 	};
 }
