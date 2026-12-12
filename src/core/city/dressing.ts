@@ -35,6 +35,7 @@ import { groundAt, levelsOf, OVERPASS, tramStairRects } from './levels';
 import { locate, openRoad } from './ways';
 import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
+import { PLANTER } from './solids';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -83,8 +84,8 @@ export function shellLayout(layout: CityLayout): CityLayout {
 	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };
 }
 
-/** A planter's box is this tall at size 1 (render/city/build.ts draws it). */
-export const PLANTER_TOP = 1;
+/** A planter's box is this tall at size 1 (render/city/build.ts draws it; core/city/solids holds its box). */
+export const PLANTER_TOP = PLANTER.top;
 /** How tall a planter's tree stands over its soil at size 1, metres: the shell's baked one's crown. */
 const PLANTER_TREE = 7.8;
 
