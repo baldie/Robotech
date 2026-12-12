@@ -64,7 +64,15 @@ export interface RuinKit {
 	/** Puffs at most: two triangles each, taken from the glass's cap (`cede`). */
 	readonly puffs: number;
 	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
-	hit(cause: string, at: Vec3, strength?: number, delayMs?: number, weight?: number): void;
+	hit(
+		cause: string,
+		at: Vec3,
+		strength?: number,
+		delayMs?: number,
+		weight?: number,
+		/** A building it never harms (#927). */
+		spare?: number
+	): void;
 	/**
 	 * Every fixed step (#813), `dtMs` of game time (0 once MIA freezes): what
 	 * changed. A building that falls takes its glass, its collision and its
@@ -266,9 +274,9 @@ export function createRuinKit(
 		ruins,
 		meshes: [view.mesh],
 		puffs: smoke.capacity,
-		hit(cause, at, strength = 1, delayMs = 0, weight = 1) {
+		hit(cause, at, strength = 1, delayMs = 0, weight = 1, spare = -1) {
 			if (!CAUSES.has(cause)) return;
-			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight);
+			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight, spare);
 		},
 		step(dtMs, pilot) {
 			seconds += dtMs / 1000;

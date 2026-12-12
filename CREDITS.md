@@ -220,6 +220,29 @@ shader. The source is kept out of git (`assets/private/repair_kit/`,
 
 > This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### The targeting beacon and the Destroid (#927)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Antenna SciFi" (`public/assets/kits/beacon/`) | Luciano O. Mollo (https://sketchfab.com/LM3D) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef |
+| "Sd Macross Monster Destroid" (`public/assets/kits/destroid/`) | tipatat (https://sketchfab.com/tipatat) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e |
+
+The game ships **modified versions**: the antenna rescaled to a 50 cm beacon
+carried in one hand, simplified from about 40,000 triangles to 890, its 2048
+texture shrunk to 256 and nudged toward the city's pastels; the Destroid scaled
+to the Destroid Monster's 22.5 m, turned to face forward, and cut into its body
+and two legs for the game's own stride, its six flat colours baked into vertex
+colours. Both are stored as Draco and drawn in the city's inked cel shader. The
+sources are kept out of git (`assets/private/beacon/`,
+`assets/private/destroid/`, `assets/private.md`); only the baked kits ship.
+
+> This work is based on "Antenna SciFi" (https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef) by Luciano O. Mollo (https://sketchfab.com/LM3D) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Sd Macross Monster Destroid" (https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The Destroid Monster is a design owned by Harmony Gold, Big West and Studio
+Nue; the licence above covers the model, not the design.
+
 ## Textures
 
 | Asset | Author | Licence | Source |
@@ -250,6 +273,7 @@ shader. The source is kept out of git (`assets/private/repair_kit/`,
 | David's cleaner effects (`assets/audio/sfx/`): `building_explosion`, `exiting_veritech`, `explosion`, `heavy_laser_beam`, `mech_footstep_clean` (supplied as `mech_footstep.ogg`), `mech_gun_movement`, `mech_jump_1`, `mech_jump_2`, `mech_takeoff`, `single_laser_fired_1`, `single_laser_fired_2`, `veritech_gunfire`, `veritech_transform` | David (his own files) | Owned by David, no attribution required | User-supplied Ogg Vorbis (#728). Each .ogg ships as supplied; its .m4a copy is encoded from it by `npm run audio:sfx`. `?newsfx=off` plays the film clips they replaced |
 | Shield hit, `shield_hit.wav` (`assets/audio/sfx/`) | David (his own file, supplied as `shields_hit.wav`) | Owned by David, no attribution required | User-supplied WAV master (#720), replacing SpritePilot's CC0 placeholder (#190); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied |
 | The repair, `repair.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#754); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied, and looped whole in the game while the hold repairs |
+| The targeting beacon's pulse, `beacon_loop.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#927); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom, and looped whole in the game from the beacon |
 | The gun's overheat, `gun_barrel_overheat.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once when the gun's charge runs out |
 | The trigger pulled while the gun cools, `trigger_pulled_but_not_cooled.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per trigger press while the gun is locked |
 | The disc going into the boombox, `boombox_disc_insert.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#881) | User-supplied WAV master (#881); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays once when Minmei's disc goes into the boombox, before her song starts; `?newsfx=off` silences it |

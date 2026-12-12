@@ -30,9 +30,11 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes } from '../casters';
+import { craftMeshes, pilotCaster } from '../casters';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
@@ -50,6 +52,7 @@ import {
 	CASTER_FRAGMENT,
 	CASTER_VERTEX,
 	INSTANCE_CASTER_VERTEX,
+	SKIN_CASTER_VERTEX,
 	type ShadeMode
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
@@ -62,7 +65,9 @@ import {
 	CRAFT_BUDGET_LOW_POWER,
 	CRAFT_PART_MAX,
 	DEPTH_RANGE,
-	lightMatrix
+	lightMatrix,
+	PILOT_MAP,
+	pilotMapFor
 } from './shadowMath';
 
 export interface RigOptions {
@@ -83,6 +88,8 @@ export interface RigStats {
 		craft: number;
 	}[];
 	readonly hullTriangles: number;
+	/** The pilot's map (#935): passes drawn since the rig was made, and whether it is in use now. */
+	readonly pilot: { readonly passes: number; readonly on: boolean };
 }
 
 export interface ShadowRig {
@@ -306,6 +313,87 @@ export function createShadowRig(
 		maps.push(map);
 	});
 
+	// The pilot on foot (#935): a small map of the pilot alone, square on the
+	// light round their middle. Its own, so a walking pilot redraws a few
+	// thousand triangles into 256² texels, and the cascades not at all.
+	const pilotSpec = cascades.length ? pilotMapFor(lowPower) : null;
+	const pilotMatrix = Matrix.Identity();
+	const pilotRaw = new Float32Array(16);
+	const pilotInfo = pilotSpec
+		? new Vector4(
+				pilotSpec.size,
+				(2 * pilotSpec.half) / pilotSpec.size,
+				pilotSpec.bias / DEPTH_RANGE,
+				0
+			)
+		: new Vector4(1, 1, 0, 0);
+	const pilotState = new MapState();
+	const pilotList: AbstractMesh[] = [];
+	const pilotDrawn: Drawn[] = [];
+	const pilotCasting = new Set<AbstractMesh>();
+	let pilotPose = 0;
+	let pilotPasses = 0;
+	let pilotMap: RenderTargetTexture | null = null;
+	const skinCaster = new ShaderMaterial(
+		'City shadow pilot',
+		scene,
+		{ vertexSource: SKIN_CASTER_VERTEX, fragmentSource: CASTER_FRAGMENT },
+		{ attributes: ['position'], uniforms: ['world', 'shadowM'] }
+	);
+	skinCaster.backFaceCulling = false;
+	casterMaterials.push(skinCaster);
+	if (pilotSpec) {
+		const map = new RenderTargetTexture('City shadow pilot', pilotSpec.size, scene, {
+			generateMipMaps: false,
+			type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
+			format: Constants.TEXTUREFORMAT_RGBA,
+			samplingMode: Texture.NEAREST_SAMPLINGMODE,
+			generateDepthBuffer: true,
+			generateStencilBuffer: false
+		});
+		map.wrapU = map.wrapV = Texture.CLAMP_ADDRESSMODE;
+		map.clearColor = new Color4(1, 1, 1, 1);
+		map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+		map.ignoreCameraViewport = true;
+		map.renderList = [];
+		map.getCustomRenderList = () => pilotList;
+		map.onBeforeRenderObservable.add(() => {
+			skinCaster.setMatrix('shadowM', pilotMatrix);
+			// As the cascades: a caster still compiling is drawn again next frame.
+			pilotStale = pilotList.some(
+				(m) => m.isEnabled() && m.isVisible && !(m.isReady(false) && skinCaster.isReady(m))
+			);
+		});
+		map.onAfterRenderObservable.add(() => pilotPasses++);
+		pilotMap = map;
+	}
+	let pilotStale = true;
+
+	/** This frame's pilot, into the list and the matrix; false with nobody on foot. */
+	function gatherPilot(): boolean {
+		pilotList.length = 0;
+		pilotDrawn.length = 0;
+		const pilot = pilotCaster(scene);
+		if (!pilot || !pilotSpec || !pilotMap) return false;
+		for (const mesh of pilot.meshes) {
+			if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
+			if (!pilotCasting.has(mesh)) {
+				pilotCasting.add(mesh);
+				pilotMap.setMaterialForRendering(mesh, skinCaster);
+			}
+			pilotList.push(mesh);
+			pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
+		}
+		if (!pilotList.length) return false;
+		pilotPose = pilot.pose;
+		center[0] = pilot.x;
+		center[1] = pilot.y + PILOT_MAP.middle;
+		center[2] = pilot.z;
+		lightMatrix(pilotRaw, look.key, center, pilotSpec);
+		Matrix.FromArrayToRef(pilotRaw, 0, pilotMatrix);
+		return true;
+	}
+
 	/**
 	 * Whether a caster drew: its material for this pass compiled, for the
 	 * instances it draws.
@@ -328,6 +416,9 @@ export function createShadowRig(
 	const detachAll = () => {
 		for (const map of maps) setAttached(false, map);
 		for (const state of states) state.reset();
+		if (pilotMap) setAttached(false, pilotMap);
+		pilotState.reset();
+		pilotInfo.w = 0;
 	};
 	const frame = scene.onBeforeRenderObservable.add(() => {
 		const camera = scene.activeCamera;
@@ -368,6 +459,14 @@ export function createShadowRig(
 			const changed = states[i]!.changed(raw[i]!, edits, drawn);
 			setAttached(changed || stale[i]!, map);
 		});
+		// The pilot's map (#935): drawn when the pilot moved or took another pose, else kept.
+		if (pilotMap) {
+			const on = gatherPilot();
+			pilotInfo.w = on ? 1 : 0;
+			if (!on) pilotState.reset();
+			const changed = on && pilotState.changed(pilotRaw, pilotPose, pilotDrawn);
+			setAttached(on && (changed || pilotStale), pilotMap);
+		}
 	});
 
 	const rig: ShadowRig = {
@@ -386,6 +485,9 @@ export function createShadowRig(
 				material.setMatrix('shadowM1', matrices[1] ?? matrices[0]!);
 				material.setVector4('shadowInfo0', infos[0]!);
 				material.setVector4('shadowInfo1', infos[1] ?? new Vector4(1, 1, 0, 0));
+				material.setTexture('shadowMap2', pilotMap ?? maps[0]!);
+				material.setMatrix('shadowM2', pilotMatrix);
+				material.setVector4('shadowInfo2', pilotInfo);
 			}
 			receivers.push(material);
 		},
@@ -408,7 +510,12 @@ export function createShadowRig(
 				propMeshes.push(mesh);
 			}
 		},
-		stats: () => ({ cascades: cascades.length, passes, hullTriangles }),
+		stats: () => ({
+			cascades: cascades.length,
+			passes,
+			hullTriangles,
+			pilot: { passes: pilotPasses, on: pilotInfo.w > 0.5 }
+		}),
 		fell(id) {
 			const touched = new Set<IndexEditor>();
 			for (const r of hullRuns)
@@ -431,6 +538,7 @@ export function createShadowRig(
 			scene.onBeforeRenderTargetsRenderObservable.remove(before);
 			detachAll();
 			for (const map of maps) map.dispose();
+			pilotMap?.dispose();
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();

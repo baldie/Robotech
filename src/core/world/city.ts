@@ -1,0 +1,248 @@
+import { box, type Box } from '../collision/proxy';
+import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../city/layout';
+import { breakKindOf, TRUNK } from '../city/breakables';
+import { parkedCars, type Placement } from '../city/dressing';
+import { itemSize } from '../city/kits';
+import { holdDress, holdDressSolids } from '../city/holdDress';
+import { decksOf, type Decks } from '../city/decks';
+import { footGround } from '../city/ground';
+import { hullDepth, hullFaces, type Hull } from '../city/hull';
+import { boxBounds, type WorldBounds } from './bounds';
+import { LAYER, SOLID } from './layers';
+import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
+import { view, type World, type WorldBox } from './world';
+
+export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structure';
+
+/**
+ * The city's one box set (#971 S1). Every box the city's systems collide
+ * with, fire through or stand on, built here once and tagged by layer:
+ *
+ * buildings' parts · footbridges (the craft's box with its rails, and the
+ * deck alone) · the highway · gantries · the levels and the tram · cars ·
+ * the pilasters · the hold's dressing · the hold's six slabs · posts ·
+ * the raised ground.
+ *
+ * That order is fixed: the old lists relied on it (a building's parts first,
+ * the slabs last among the solids), and every view keeps it.
+ */
+export interface CityWorld extends World {
+	readonly biome: 'city';
+	readonly layout: CityLayout;
+}
+
+/** What the city's box set holds beyond the layout's own. */
+export interface CityWorldOptions {
+	/** Cars placed beside the layout's: the evacuation's jams (#336). */
+	readonly extraCars?: readonly Placement[];
+	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
+	readonly holdDress?: boolean;
+	/** The street's placed props, whose poles and trees become POST boxes (#412). None by default. */
+	readonly placements?: readonly Placement[];
+}
+
+/** The hold: from the street to the girders' underside, its window end at the frame's face. */
+export const CITY_BOUNDS: WorldBounds = boxBounds(
+	{ x: CITY.x0, y: 0, z: CITY.z0 },
+	{ x: CITY.x1 - WINDOW_DEPTH, y: CITY.ceiling - CITY.girderDepth, z: CITY.z1 }
+);
+
+export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
+	const { extraCars = [], holdDress: dressed = true, placements = [] } = options;
+	const out: WorldBox[] = [];
+	layout.buildings.forEach((b, building) =>
+		b.parts.forEach((p, part) =>
+			out.push({ box: partBox(p), layers: LAYER.BUILDING | LAYER.GLASS, building, part })
+		)
+	);
+	out.push(...bridgeBoxes(layout), ...highwayBoxes(layout), ...gantryBoxes(layout));
+	out.push(...levelBoxes(layout));
+	for (const c of parkedCars(layout)) out.push(carEntry(c, false));
+	for (const c of extraCars) out.push(carEntry(c, true));
+	const { z0, z1, ceiling } = CITY;
+	for (const x of pilasters()) {
+		const solid = (b: Box): WorldBox => ({ box: b, layers: LAYER.STRUCTURE });
+		// Not inside the hull (#672): it stands in front of the wall there, and is solid itself.
+		if (!pilasterHidden(layout.hull, 'south', x))
+			out.push(
+				solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth))
+			);
+		if (!pilasterHidden(layout.hull, 'north', x))
+			out.push(
+				solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1))
+			);
+	}
+	if (layout.hull)
+		for (const b of hullBoxes(layout.hull)) out.push({ box: b, layers: LAYER.STRUCTURE });
+	if (dressed)
+		for (const e of holdDressSolids(holdDress(layout)))
+			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.HOLD_DRESS });
+	for (const b of holdSlabs()) out.push({ box: b, layers: LAYER.HOLD });
+	for (const [b, placement] of postsByBox(placements))
+		out.push({ box: b, layers: LAYER.POST, placement });
+	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
+	return { biome: 'city', layout, boxes: out, bounds: CITY_BOUNDS };
+}
+
+// ---- Views: each an old copy of the city, now read from its one box set ----
+
+/**
+ * What stops a machine (core/city/biome cityProxies): `cars: false` leaves
+ * the cars out while the street breaks (#413), a car run through, never a wall.
+ */
+export function solidBoxes(world: CityWorld, { cars = true }: { cars?: boolean } = {}): Box[] {
+	return view(world, SOLID, cars ? 0 : LAYER.CAR);
+}
+
+/** What the pilot walks into (#412): every solid, then the posts. Not the raised ground: the foot world adds it. */
+export function footBoxes(world: CityWorld): Box[] {
+	return view(world, SOLID | LAYER.POST);
+}
+
+/** What a held Zentraedi stands clear of (#786): the solids and posts, the hold's slabs left out. */
+export function standBoxes(world: CityWorld): Box[] {
+	return view(world, SOLID | LAYER.POST, LAYER.HOLD);
+}
+
+/** The raised ground the pilot stands on (#592). */
+export function groundBoxes(world: CityWorld): Box[] {
+	return view(world, LAYER.GROUND);
+}
+
+/** Each post's box to its prop, so the foot world can drop it once the prop is down (#412). */
+export function postsOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes)
+		if (e.layers & LAYER.POST && e.placement) out.set(e.box, e.placement);
+	return out;
+}
+
+/** The decks fire and sight stop on (#934), indexed. */
+export function decksOfWorld(world: World): Decks {
+	return decksOf(view(world, LAYER.DECK));
+}
+
+// ---- The rest of the builders, moved here from core/city/biome (#971 S1) ----
+
+/** A car's box: its baked footprint and height, turned to its heading, standing on its street or deck. */
+function carEntry(c: Placement, jam: boolean): WorldBox {
+	const [w, h, d] = itemSize(c.item);
+	return {
+		box: box(
+			{ x: c.x, y: c.y + h / 2, z: c.z },
+			{ x: w / 2, y: h / 2, z: d / 2 },
+			{ x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }
+		),
+		layers: LAYER.CAR,
+		placement: c,
+		...(jam ? { jam } : {})
+	};
+}
+
+/**
+ * Every abandoned car (dressing.ts parkedCars): its baked footprint and
+ * height, turned to its heading, standing on its street or deck. One box a
+ * car, in parkedCars' order, so a car knocked over later (#224) takes its box
+ * with it. A fighter flying the street at 16 m clears them all; below about
+ * 10 m it grazes them like any kerb.
+ */
+export function carBoxes(layout: CityLayout): Box[] {
+	return placementBoxes(parkedCars(layout));
+}
+
+/** The boxes of cars placed beside the layout's (#336's jams), by the same rule. */
+export function placementBoxes(cars: readonly Placement[]): Box[] {
+	return cars.map((c) => carEntry(c, true).box);
+}
+
+const SLAB = 60;
+/** The hold's six slabs: street, ceiling at the girders' underside, the walls; the window end's at the frame's face. */
+function holdSlabs(): Box[] {
+	const t = SLAB;
+	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
+	const end = x1 - WINDOW_DEPTH;
+	return [
+		span(x0 - t, x1 + t, -t, 0, z0 - t, z1 + t),
+		span(x0 - t, x1 + t, ceiling - girderDepth, ceiling + t, z0 - t, z1 + t),
+		span(x0 - t, x0, 0, ceiling, z0 - t, z1 + t),
+		span(end, end + t, 0, ceiling, z0 - t, z1 + t),
+		span(x0, end, 0, ceiling, z0 - t, z0),
+		span(x0, end, 0, ceiling, z1, z1 + t)
+	];
+}
+
+/** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */
+const TRUNK_HEIGHT = 3;
+
+/**
+ * The street's poles and trees as boxes, for the pilot on foot (#412): a
+ * person cannot knock over a lamp post or a tree, so each stops them, as a
+ * car does. A pole by its post's footprint, a tree by its trunk. Each box
+ * maps to its prop, so `standingPosts` can drop it once the prop is down.
+ */
+export function postsByBox(placements: readonly Placement[]): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const p of placements) {
+		const kind = breakKindOf(p.item);
+		if (kind !== 'pole' && kind !== 'tree') continue;
+		const [w, h, d] = itemSize(p.item);
+		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
+		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
+		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
+	}
+	return out;
+}
+
+/** Whether the pilaster at x on a long wall stands inside the hull (#672): neither drawn nor solid. */
+export function pilasterHidden(
+	hull: Hull | null | undefined,
+	wall: 'south' | 'north',
+	x: number
+): boolean {
+	return (
+		!!hull && [x - PILASTER.half, x + PILASTER.half].some((px) => hullDepth(hull, wall, px) > 0.5)
+	);
+}
+
+/**
+ * The hull's corners and bulges (#672), solid: a box behind each piece of
+ * its face, from the street to the ceiling, turned to the piece and deep
+ * enough to reach back past the wall, so a craft at any speed grazes the face
+ * and the pieces overlap where the face bends.
+ */
+export function hullBoxes(hull: Hull): Box[] {
+	const out: Box[] = [];
+	const { ceiling } = CITY;
+	for (const f of hullFaces(hull)) {
+		const sign = f.wall === 'south' ? -1 : 1;
+		for (let i = 1; i < f.points.length; i++) {
+			const a = f.points[i - 1]!,
+				b = f.points[i]!;
+			if (a.depth < 0.01 && b.depth < 0.01) continue;
+			const l = Math.hypot(b.x - a.x, b.z - a.z);
+			const ux = (b.x - a.x) / l,
+				uz = (b.z - a.z) / l;
+			// Behind the face: away from the city, which lies to +z of the south wall's faces.
+			let nx = uz,
+				nz = -ux;
+			if (nz * sign < 0) {
+				nx = -nx;
+				nz = -nz;
+			}
+			const deep = Math.max(a.depth, b.depth) + 30;
+			const yaw = Math.atan2(ux, uz);
+			out.push(
+				box(
+					{
+						x: (a.x + b.x) / 2 + (nx * deep) / 2,
+						y: ceiling / 2,
+						z: (a.z + b.z) / 2 + (nz * deep) / 2
+					},
+					{ x: deep / 2, y: ceiling / 2, z: l / 2 + 1 },
+					{ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+				)
+			);
+		}
+	}
+	return out;
+}

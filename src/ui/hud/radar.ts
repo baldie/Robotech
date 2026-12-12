@@ -144,6 +144,16 @@ function mark(
 		inked(g, p, 2.4 * s, colour);
 		return;
 	}
+	if (shape === 'cross') {
+		// The targeting beacon (#927): a target's X.
+		const a = 3.6 * s;
+		g.moveTo(x - a, y - a);
+		g.lineTo(x + a, y + a);
+		g.moveTo(x + a, y - a);
+		g.lineTo(x - a, y + a);
+		inked(g, p, 2.6 * s, colour);
+		return;
+	}
 	if (shape === 'square') {
 		const a = 3.2 * s;
 		g.rect(x - a, y - a, 2 * a, 2 * a);

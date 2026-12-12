@@ -51,3 +51,30 @@ export function craftStandIns(scene: Scene): Set<AbstractMesh> {
 	if (!set) seen.set(scene, (set = new Set()));
 	return set;
 }
+
+/** The pilot on foot, as the city's shadow pass finds it (#935). */
+export interface PilotCaster {
+	/** The pilot's skinned meshes: none until the model is in. */
+	readonly meshes: readonly AbstractMesh[];
+	/** Where the feet are (m). */
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Counts up each time the pose changes, so a reader knows its shadow moved. */
+	readonly pose: number;
+}
+
+const pilots = new WeakMap<Scene, PilotCaster>();
+
+/**
+ * The pilot on foot casts (pilotView.ts, as it is shown), or nobody does
+ * (null: in the Veritech, put away, or `?pilotshadow=off`).
+ */
+export function setPilotCaster(scene: Scene, pilot: PilotCaster | null): void {
+	if (pilot) pilots.set(scene, pilot);
+	else pilots.delete(scene);
+}
+
+export function pilotCaster(scene: Scene): PilotCaster | null {
+	return pilots.get(scene) ?? null;
+}

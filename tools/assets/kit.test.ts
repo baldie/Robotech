@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
 	PICKUP_KITS,
+	STRIKE_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
@@ -69,7 +70,7 @@ describe('the prop kits (#318)', () => {
 			if (/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence))
 				expect(k.private, k.id).toBe(true);
 			else if (k.sealed) expect(SEALED_KITS, k.id).toContain(k.id);
-			else if (k.private) expect(PICKUP_KITS, k.id).toContain(k.id);
+			else if (k.private) expect([...PICKUP_KITS, ...STRIKE_KITS], k.id).toContain(k.id);
 		}
 	});
 
@@ -110,6 +111,7 @@ describe('the prop kits (#318)', () => {
 				!INDOOR_KITS.includes(e.id as KitId) &&
 				!VIEWER_KITS.includes(e.id as KitId) &&
 				!PICKUP_KITS.includes(e.id as KitId) &&
+				!STRIKE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);
@@ -123,10 +125,10 @@ describe('the prop kits (#318)', () => {
 			).toBeLessThan(80_000);
 	});
 
-	it('ship the pickups small (#539): 160 KB for the five, one texture and a few hundred triangles each', () => {
+	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
 		const pickups = committed.filter((e) => PICKUP_KITS.includes(e.id as KitId));
 		expect(pickups.map((e) => e.id).sort()).toEqual([...PICKUP_KITS].sort());
-		expect(pickups.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(160_000);
+		expect(pickups.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(180_000);
 		for (const e of pickups) {
 			expect(statSync(join(OUT, e.id, KIT_FILE)).size, e.id).toBeLessThan(60_000);
 			for (const item of e.items) expect(item.triangles, `${e.id}/${item.id}`).toBeLessThan(1000);

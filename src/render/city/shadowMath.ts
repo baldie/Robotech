@@ -29,6 +29,30 @@ export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascad
 	];
 }
 
+/**
+ * The pilot's own map (#935): square on the light round the pilot's middle,
+ * `middle` metres over the feet, `half` metres each way, which holds a 1.8 m
+ * pilot whole however the sun stands (the pilot seen down the light is never
+ * wider than they are tall). A texel is about 1.3 cm on a
+ * desktop: the fingers show.
+ */
+export const PILOT_MAP = {
+	middle: 0.95,
+	half: 1.7,
+	size: 256,
+	sizeLowPower: 128,
+	/** Metres of depth bias: well under a boot's thickness. */
+	bias: 0.03
+} as const;
+
+export function pilotMapFor(lowPower: boolean): Pick<Cascade, 'size' | 'half' | 'bias'> {
+	return {
+		size: lowPower ? PILOT_MAP.sizeLowPower : PILOT_MAP.size,
+		half: PILOT_MAP.half,
+		bias: PILOT_MAP.bias
+	};
+}
+
 /** Triangles of the craft a shadow pass draws, and the most any one part may have. */
 export const CRAFT_BUDGET = 45_000;
 export const CRAFT_BUDGET_LOW_POWER = 18_000;

@@ -132,6 +132,16 @@ describe('Ruins (#454)', () => {
 		expect(Math.min(...lost)).toBeLessThan(lost[0]!);
 	});
 
+	it('spares the one building it is told to (#927: the roof the beacon stands on)', () => {
+		const ruins = new Ruins(layout);
+		const i = id(biggest);
+		const harmed = ruins.hit('dumbfire', onWall(i), 0, 1, 0, 1, i);
+		expect(harmed).not.toContain(i);
+		expect(harmed.length).toBeGreaterThan(0);
+		ruins.step(0);
+		expect(ruins.health(i).hp).toBe(ruins.max[i]);
+	});
+
 	it('is on by default (#619); ?buildings=off is the kill switch', () => {
 		expect(pickRuins('')).toBe(true);
 		expect(pickRuins('?buildings=on')).toBe(true);

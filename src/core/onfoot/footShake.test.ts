@@ -3,6 +3,8 @@ import {
 	defaultFootShake as T,
 	footShakeOf,
 	footfallShake,
+	giantShake,
+	GIANT_STEP,
 	hitShake,
 	pickFootShake
 } from './footShake';
@@ -57,5 +59,14 @@ describe('pickFootShake', () => {
 		expect(pickFootShake('?footshake=off', false)).toBe(0);
 		expect(pickFootShake('', true)).toBe(T.reducedMotion);
 		expect(pickFootShake('?footshake=off', true)).toBe(0);
+	});
+
+	it("feels the Destroid's feet (#927) from a roof blocks away, where a pod's are lost", () => {
+		expect(footfallShake(pilot, at(300))).toBe(0);
+		const far = giantShake(pilot, at(300));
+		expect(far).toBeGreaterThan(0.1);
+		expect(giantShake(pilot, at(40))).toBeGreaterThan(far);
+		expect(giantShake(pilot, at(GIANT_STEP.range))).toBe(0);
+		expect(footShakeOf(pilot, { hits: [], blasts: [], steps: [], giants: [at(300)] })).toBe(far);
 	});
 });
