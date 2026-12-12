@@ -71,6 +71,20 @@ export interface Overpass extends Rect {
 export interface Station {
 	readonly x0: number;
 	readonly x1: number;
+	/** Its stair from the street (#932): see `stairOf`. */
+	readonly stair: StationStair;
+}
+
+/**
+ * Which way a station's switchback stair (#932) stands off it: past its `x1`
+ * end (`dir` 1) or before its `x0` (-1), on the +z (`side` 1) or -z side of
+ * the beam. It stays under the platform's own strip of the street, between
+ * the beam and the platform's outer edge, so the lanes beyond and the
+ * pavement stay clear.
+ */
+export interface StationStair {
+	readonly dir: 1 | -1;
+	readonly side: 1 | -1;
 }
 
 /**
@@ -138,6 +152,122 @@ export const TRAM = {
 	accel: 1.2,
 	dwell: 9
 } as const;
+
+/**
+ * The stations' stairs (#932): two flights and a landing between them, the
+ * second flight doubling back beside the first, at human scale: a 0.22 m
+ * riser (the pilot steps 0.45) on a 0.3 m tread. The first flight climbs
+ * away from the station next to the beam, under the pylons' heads; the
+ * second comes back on the platform's outer half, over their heads' reach.
+ */
+export const TRAM_STAIR = {
+	riser: 0.22,
+	tread: 0.3,
+	/** A landing's length along the beam. */
+	landing: 2.4,
+	/** A step's or a landing's slab under its top. */
+	slab: 0.35,
+	/** The posts under the landings. */
+	post: 0.5,
+	/** Every stair's side of the beam: the -z lanes stay clear to fly under it. */
+	side: 1
+} as const;
+
+/** A step or a landing of a station's stair (#932): its top `y`, its slab under it. */
+export interface StairSlab extends Rect {
+	readonly y: number;
+}
+
+/** A station's stair, laid out (#932): its steps from the street up, the landings, the posts. */
+export interface TramStairParts {
+	/** The whole stair on plan. */
+	readonly rect: Rect;
+	/** Every step, from the street up, then the two landings, mid then top. */
+	readonly steps: readonly StairSlab[];
+	readonly landings: readonly StairSlab[];
+	/** The posts from the street up under the landings: plan and top. */
+	readonly posts: readonly StairSlab[];
+	/** The street at its foot, and its first flight's direction up (+1 along x or -1). */
+	readonly foot: { readonly x: number; readonly z: number; readonly up: 1 | -1 };
+}
+
+/** The platform's top: the cars' floor (#297). */
+export const platformTop = (tram: Tram) => tram.y + TRAM.floor;
+
+/** The platform's strip either side of the beam (#297): its inner and outer z offsets from the crown. */
+export const PLATFORM_EDGE = TRAM.beam / 2 + 0.3;
+
+/**
+ * A station's stair, laid out (#932). From the station's end along the beam:
+ * the top landing, level with the platform; then the two flights side by
+ * side, the first (inner, by the beam) rising away from the station from the
+ * street, the second (outer) rising back toward it; then the mid landing
+ * that joins them.
+ */
+export function stairOf(tram: Tram, station: Station): TramStairParts {
+	const { dir, side } = station.stair;
+	const { riser, tread, landing, slab, post } = TRAM_STAIR;
+	const top = platformTop(tram);
+	const n = Math.ceil(top / 2 / riser - 1e-9);
+	const rise = top / 2 / n;
+	const run = n * tread;
+	const end = dir > 0 ? station.x1 : station.x0;
+	const at = (d: number) => end + dir * d;
+	const xr = (a: number, b: number) => ({ x0: Math.min(at(a), at(b)), x1: Math.max(at(a), at(b)) });
+	const zr = (a: number, b: number) => {
+		const p = tram.z + side * a,
+			q = tram.z + side * b;
+		return { z0: Math.min(p, q), z1: Math.max(p, q) };
+	};
+	const inner = PLATFORM_EDGE;
+	const outer = PLATFORM_EDGE + TRAM.platform;
+	const mid = (inner + outer) / 2;
+	const steps: StairSlab[] = [];
+	// The first flight, by the beam: up away from the station.
+	for (let k = 0; k < n; k++)
+		steps.push({
+			...xr(landing + k * tread, landing + (k + 1) * tread),
+			...zr(inner, mid),
+			y: (k + 1) * rise
+		});
+	// The second, outside it: up back toward the station.
+	for (let k = 0; k < n; k++)
+		steps.push({
+			...xr(landing + run - (k + 1) * tread, landing + run - k * tread),
+			...zr(mid, outer),
+			y: top / 2 + (k + 1) * rise
+		});
+	const landings: StairSlab[] = [
+		{ ...xr(landing + run, 2 * landing + run), ...zr(inner, outer), y: top / 2 },
+		{ ...xr(0, landing), ...zr(inner, outer), y: top }
+	];
+	const posts: StairSlab[] = [
+		// Under the mid landing's far edge, both sides.
+		{
+			...xr(2 * landing + run - post, 2 * landing + run),
+			...zr(inner, inner + post),
+			y: top / 2 - slab
+		},
+		{
+			...xr(2 * landing + run - post, 2 * landing + run),
+			...zr(outer - post, outer),
+			y: top / 2 - slab
+		},
+		// Under the top landing's outer corner: its inner side is the platform's.
+		{ ...xr(landing - post, landing), ...zr(outer - post, outer), y: top - slab }
+	];
+	return {
+		rect: { ...xr(0, 2 * landing + run), ...zr(inner, outer) },
+		steps,
+		landings,
+		posts,
+		foot: { x: at(landing), z: tram.z + side * ((inner + mid) / 2), up: dir }
+	};
+}
+
+/** Every station's stair on plan (#932), each grown by `by`: what the street's dressing keeps off. */
+export const tramStairRects = (tram: Tram | null, by = 0): Rect[] =>
+	tram ? tram.stations.map((s) => grow(stairOf(tram, s).rect, by)) : [];
 
 export const NO_LEVELS: Levels = { terraces: [], ramps: [], overpasses: [], tram: null };
 
@@ -271,11 +401,12 @@ export function withLevels(layout: CityLayout): CityLayout {
 	);
 	const maxTop = CITY.ceiling - CITY.girderDepth - AIRSPACE;
 	const blocked = ramps.map((r) => grow(r, 1));
+	const stairs = tramStairRects(tram, 2);
 	const clearOfTram = (p: Prop) =>
 		!tram ||
 		p.y > 0 ||
-		Math.abs(p.z - tram.z) > 6 ||
-		tram.pylons.every((x) => Math.abs(p.x - x) > 5);
+		((Math.abs(p.z - tram.z) > 6 || tram.pylons.every((x) => Math.abs(p.x - x) > 5)) &&
+			!stairs.some((r) => inside(r, p.x, p.z)));
 	const props = layout.props
 		.filter((p) => p.y > 0 || !blocked.some((r) => inside(r, p.x, p.z)))
 		.filter(clearOfTram)
@@ -638,8 +769,27 @@ function tramLine(rnd: Rnd, layout: CityLayout, grid: Grid): Tram | null {
 	const len = x1 - x0;
 	const at = [0.1, 0.5, 0.9].map((f) => x0 + len * f);
 	if (x0 <= CITY.x0) at[0] = Math.max(at[0]!, x0 + 90);
-	const stations = at.map((c) => ({ x0: c - TRAM.station / 2, x1: c + TRAM.station / 2 }));
-	return { z, x0, x1, y: TRAM.y, pylons, stations };
+	const line = { z, x0, x1, y: TRAM.y, pylons, stations: [] as Station[] };
+	// Each station's stair (#932): off whichever end keeps it on the line and
+	// out of a crossing, the outer ends first; all on the +z side, so the lane
+	// on the far side stays clear for a fighter under the beam end to end.
+	// No draw on `rnd`, so nothing the levels lay after it moves.
+	const stations = at.map((c, i): Station => {
+		const x = { x0: c - TRAM.station / 2, x1: c + TRAM.station / 2 };
+		const side = TRAM_STAIR.side;
+		const first: 1 | -1 = i === 0 && at.length > 1 ? -1 : 1;
+		const fits = (dir: 1 | -1) => {
+			const r = stairOf(line, { ...x, stair: { dir, side } }).rect;
+			if (r.x0 < x0 + 2 || r.x1 > Math.min(x1, blockEnd) - 2) return 0;
+			let free = 1;
+			for (let p = r.x0; p <= r.x1; p += 2) if (crossing(p)) free = 0.5;
+			return free;
+		};
+		const dirs: (1 | -1)[] = [first, first === 1 ? -1 : 1];
+		const dir = dirs.reduce((a, b) => (fits(b) > fits(a) ? b : a));
+		return { ...x, stair: { dir, side } };
+	});
+	return { ...line, stations };
 }
 
 /** The train's length: its cars and the gaps between them. */
@@ -651,25 +801,39 @@ export const TRAIN_LENGTH = TRAM.cars * TRAM.car.length + (TRAM.cars - 1) * TRAM
  * line and back. The same time is the same place, so a capture can step it.
  */
 export function trainAt(tram: Tram, seconds: number): number {
+	return trainState(tram, seconds).x;
+}
+
+/** Where the train is, `seconds` in (#297), and the station it waits at (#932): its index, or -1 running. */
+export interface TrainState {
+	readonly x: number;
+	readonly stop: number;
+}
+
+/** `trainAt`, with the station the train waits at (#932): where a pilot may board or get off. */
+export function trainState(tram: Tram, seconds: number): TrainState {
 	const stops = tram.stations.map((s) => (s.x0 + s.x1) / 2);
-	if (stops.length < 2) return stops[0] ?? (tram.x0 + tram.x1) / 2;
+	if (stops.length < 2) return { x: stops[0] ?? (tram.x0 + tram.x1) / 2, stop: stops.length - 1 };
 	// There and back: 0, 1, ..., n-1, n-2, ..., 1, and round again.
-	const order = [...stops, ...stops.slice(1, -1).reverse()];
+	const order = [...stops.keys(), ...[...stops.keys()].slice(1, -1).reverse()];
 	const legs = order.map((from, i) => ({ from, to: order[(i + 1) % order.length]! }));
 	const legTime = (d: number) => TRAM.dwell + runTime(Math.abs(d));
-	const cycle = legs.reduce((t, l) => t + legTime(l.to - l.from), 0);
+	const gap = (l: { from: number; to: number }) => stops[l.to]! - stops[l.from]!;
+	const cycle = legs.reduce((t, l) => t + legTime(gap(l)), 0);
 	let t = ((seconds % cycle) + cycle) % cycle;
 	for (const l of legs) {
-		const d = l.to - l.from;
+		const d = gap(l);
 		const span = legTime(d);
 		if (t >= span) {
 			t -= span;
 			continue;
 		}
-		if (t < TRAM.dwell) return l.from;
-		return l.from + Math.sign(d) * runDistance(Math.abs(d), t - TRAM.dwell);
+		const from = stops[l.from]!;
+		if (t < TRAM.dwell) return { x: from, stop: l.from };
+		const x = from + Math.sign(d) * runDistance(Math.abs(d), t - TRAM.dwell);
+		return { x, stop: x === stops[l.to] ? l.to : -1 };
 	}
-	return order[0]!;
+	return { x: stops[0]!, stop: 0 };
 }
 
 /** Seconds to run `d` metres from rest to rest. */

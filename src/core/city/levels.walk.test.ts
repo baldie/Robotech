@@ -20,7 +20,7 @@ import type { Vec3 } from '../math';
 import { cityProxies, createCityGraze } from './biome';
 import { deckCars } from './dressing';
 import { itemSize } from './kits';
-import { levelsOf, macrossCity, TERRACE_RISE, type Ramp } from './levels';
+import { levelsOf, macrossCity, TERRACE_RISE, TRAM_STAIR, type Ramp } from './levels';
 
 /**
  * The levels hold every form (#297, as #295's hold.test.ts holds the hold): a
@@ -336,8 +336,11 @@ describe('the levels hold the fighter at full boost (#297)', () => {
 		const tram = lv.tram!;
 		const a = tram.x0 + 40,
 			b = tram.x1 - 60;
-		// Down the lanes, the 7 m graze sphere clear of the pylons down the crown.
-		const { contacts } = fly({ x: a, y: 16, z: tram.z + 9.5 }, { x: b, y: 16, z: tram.z + 9.5 });
+		// Down the lanes, the 7 m graze sphere clear of the pylons down the crown,
+		// on the side away from the stations' stairs (#932), which take the other.
+		const z = tram.z - TRAM_STAIR.side * 9.5;
+		expect(lv.tram!.stations.every((s) => s.stair.side === TRAM_STAIR.side)).toBe(true);
+		const { contacts } = fly({ x: a, y: 16, z }, { x: b, y: 16, z });
 		expect(contacts).toBe(0);
 	});
 });

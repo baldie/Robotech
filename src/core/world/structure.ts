@@ -1,7 +1,7 @@
 import { box, type Box } from '../collision/proxy';
 import { decksOf, FOOTBRIDGE_DECK, highwaySlab, type Decks } from '../city/decks';
 import type { CityLayout, Part } from '../city/layout';
-import { levelsOf, OVERPASS, TRAM, type Ramp } from '../city/levels';
+import { levelsOf, OVERPASS, stairOf, TRAM, TRAM_STAIR, type Ramp } from '../city/levels';
 import { LAYER } from './layers';
 import type { WorldBox } from './world';
 
@@ -119,11 +119,11 @@ export function gantryBoxes(layout: CityLayout): WorldBox[] {
  * The levels (#297): each terrace and deck solid from the street up, each road
  * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
  * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations.
- * The train itself is no box: see `Tram` (levels.ts). A road bridge's slab,
+ * legs' reach stays under its step), and the tram's beam, pylons and stations,
+ * each station with its stair (#932). The train itself is no box: see `Tram` (levels.ts). A road bridge's slab,
  * the tram's beam and its stations' platforms and canopies are decks too.
  */
-export function levelBoxes(layout: CityLayout): WorldBox[] {
+export function levelBoxes(layout: CityLayout, { tramStairs = true } = {}): WorldBox[] {
 	const lv = levelsOf(layout);
 	const out: WorldBox[] = [];
 	const solid = (b: Box) => out.push({ box: b, layers: LAYER.STRUCTURE });
@@ -148,6 +148,12 @@ export function levelBoxes(layout: CityLayout): WorldBox[] {
 			const roof = y + TRAM.canopy;
 			const across = edge + TRAM.platform;
 			deck(span(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - across, z + across));
+			// Its stair from the street (#932): each step and landing a slab, the posts under them.
+			if (!tramStairs) continue;
+			const stair = stairOf(tram, s);
+			for (const p of [...stair.steps, ...stair.landings])
+				solid(span(p.x0, p.x1, Math.max(0, p.y - TRAM_STAIR.slab), p.y, p.z0, p.z1));
+			for (const p of stair.posts) solid(span(p.x0, p.x1, 0, p.y, p.z0, p.z1));
 		}
 	}
 	return out;

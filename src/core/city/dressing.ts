@@ -27,7 +27,7 @@ import {
 	type Rect,
 	type Street
 } from './layout';
-import { groundAt, levelsOf, OVERPASS } from './levels';
+import { groundAt, levelsOf, OVERPASS, tramStairRects } from './levels';
 import { locate, openRoad } from './ways';
 import { inBand } from './hull';
 
@@ -226,12 +226,15 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const clear = new Clearance();
 	const ramps = levelsOf(layout).ramps;
 	const tram = levelsOf(layout).tram;
-	/** Ground at y, off every ramp and stair, and off the tram's pylons. */
+	const stairs = tramStairRects(tram, 1);
+	/** Ground at y, off every ramp and stair, and off the tram's pylons and its stations' stairs (#932). */
 	const standable = (x: number, z: number, y: number, r: number) =>
 		groundAt(layout, x, z) === y &&
 		// Not in the hull, nor out on its bent road (#672).
 		!(layout.hull && inBand(layout.hull, x, z, r)) &&
-		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
+		![...ramps, ...stairs].some(
+			(q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r
+		) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
@@ -411,8 +414,9 @@ export function parkedCars(layout: CityLayout): Placement[] {
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
 	out.push(...stoppedCars(layout, out), ...deckCars(layout));
-	// Never across the way up (#322): drawn above, so the stream is not shifted.
-	const aprons = entryAprons(layout);
+	// Never across the way up (#322), nor in a tram station's stair (#932):
+	// dropped after, so the stream is not shifted.
+	const aprons = [...entryAprons(layout), ...tramStairRects(levelsOf(layout).tram, 1)];
 	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
 	return out.filter(
 		(c) => !aprons.some((a) => carOverlaps(c, a)) && (c.y > 1 || openRoad(layout, c.x, c.z, 2.5))

@@ -22,3 +22,12 @@ export {
 	machineSolids,
 	type FootSurroundings
 } from './exit';
+export {
+	ridingPilot,
+	tramAlighting,
+	tramBoarding,
+	tramSpot,
+	tramStopped,
+	TRAM_RIDE,
+	type TramRide
+} from './tram';

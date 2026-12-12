@@ -37,6 +37,8 @@ export type ExitOffer =
 	| 'reach'
 	| 'pick'
 	| 'full'
+	| 'board'
+	| 'alight'
 	// The targeting beacon (#927): take it; on a roof, plant it; elsewhere, it says where.
 	| 'beacon'
 	| 'plant'
@@ -61,6 +63,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pick: 'Pick up',
 	// `?usekey=old`'s box (#924): its drop is V.
 	full: 'Hands full: drop first (V)',
+	// The tram (#932).
+	board: 'Board tram',
+	alight: 'Get off',
 	// The targeting beacon (#927).
 	beacon: 'Take beacon',
 	plant: 'Plant beacon',

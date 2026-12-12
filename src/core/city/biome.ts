@@ -12,7 +12,7 @@ import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
-import { levelsOf } from './levels';
+import { levelsOf, stairOf } from './levels';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -37,7 +37,8 @@ import {
  * window wall, `highway` back along the elevated highway facing its curve,
  * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
  * toward its road bridge, and `tram` along
- * the tram's street (#297, with the levels on), `deck` low over the
+ * the tram's street (#297, with the levels on), `tramstair` low beside the first
+ * station's stair (#932), `deck` low over the
  * highway's road at Guardian height toward the cars left on it, `roofline` a fighter's
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
@@ -298,6 +299,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
 		const s = lv.tram.stations[0]!;
 		return { position: { x: s.x0 - 140, y: lv.tram.y + 16, z: lv.tram.z }, orientation };
+	}
+	if (at === 'tramstair' && lv.tram) {
+		// Capture pose (#932): a Battloid stood in the far lane of the tram's
+		// street, 50 m on from the first station's stair, turned to it.
+		const s = lv.tram.stations[0]!;
+		const r = stairOf(lv.tram, s).rect;
+		const cx = (r.x0 + r.x1) / 2;
+		const x = cx + s.stair.dir * 50,
+			z = lv.tram.z - s.stair.side * 9;
+		return {
+			position: { x, y: 11.37, z },
+			orientation: aim(Math.atan2(cx - x, (r.z0 + r.z1) / 2 - z), 0),
+			stood: true
+		};
 	}
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
@@ -593,9 +608,9 @@ export {
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress = true, endDoors = true }: SolidOptions = {}
+	{ cars = true, holdDress = true, endDoors = true, tramStairs = true }: SolidOptions = {}
 ): Box[] {
-	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors }), { cars });
+	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors, tramStairs }), { cars });
 }
 
 /** A box's half-size along world x and z: turned about +y only (the highway's spans). */
@@ -720,6 +735,8 @@ export interface SolidOptions {
 	readonly holdDress?: boolean;
 	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
 	readonly endDoors?: boolean;
+	/** Each tram station's stair from the street (#932): standard; false only to compare with the world before it. */
+	readonly tramStairs?: boolean;
 }
 
 /** `postsByBox`'s boxes alone. */

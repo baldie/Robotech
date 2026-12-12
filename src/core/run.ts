@@ -233,7 +233,8 @@ import {
 } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
-import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
+import type { FootIntent, FootSurroundings, Pilot, PilotTuning, TramRide } from './onfoot';
+import type { Tram } from './city/levels';
 import {
 	createDeath,
 	fireOnMachine,
@@ -435,6 +436,11 @@ export interface RunRules {
 		readonly tuning: PilotTuning;
 		readonly world: FootSurroundings;
 		readonly code: typeof OnFootCode;
+		/**
+		 * The tram to ride (#932, onfoot/tram): boarded at a station, ridden,
+		 * got off at another. Absent or null (`?tramride=off`, no tram): none.
+		 */
+		readonly tram?: Tram | null;
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -622,6 +628,8 @@ export interface Run {
 	readonly foot: Pilot | null;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
+	/** The pilot riding the tram (#932): where in the train they stand. Absent or null: not riding. */
+	readonly tramRide?: TramRide | null;
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
 	 * city intruder's ears; absent unless its rules hear.
@@ -1556,6 +1564,20 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 		if (rack === 'kit') return 'full';
 	}
 	return null;
+}
+
+/**
+ * What the Use key does with the tram now (#932): `board` on a platform beside
+ * the waiting train, `alight` riding it while it waits at a stop, `aboard`
+ * riding it between stops (the press does nothing); null otherwise. Any of
+ * them takes the press from everything else.
+ */
+export function tramNow(run: Run, rules: RunRules): 'board' | 'alight' | 'aboard' | null {
+	const kit = rules.foot;
+	const tram = kit?.tram;
+	if (!kit || !tram || !run.foot) return null;
+	if (run.tramRide) return kit.code.tramStopped(tram, run.clock + STEP_MS) ? 'alight' : 'aboard';
+	return kit.code.tramBoarding(tram, run.foot, run.clock + STEP_MS) ? 'board' : null;
 }
 
 /** The pilot could climb back in from where they stand now (#222): Get in wins over `full` (#918). */
@@ -3228,7 +3250,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const read = input.intent();
 	// On foot (#222): read every step too, so a press or a look never banks up.
-	const pressed = input.exit?.() ?? false;
+	const used = input.exit?.() ?? false;
+	// The tram (#932): beside the waiting train, or in it, the press is its alone.
+	const tramUse = tramNow(run, rules);
+	const tramPress = used && !!tramUse;
+	const pressed = used && !tramUse;
 	const walk = input.foot?.() ?? null;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
@@ -3391,7 +3417,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// is put back on top at the nearest open spot, never inside a building.
 		if (!lifted) step = keepOverFloor(craft, step, rolled ? TAKEOFF.rideHeight : null, guardian);
 		mode = step.mode;
-		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
+		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules, tramPress, clock);
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
@@ -3406,6 +3432,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
+				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
@@ -3449,7 +3476,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			fix && !watching && onFoot.pilot ? useRepair(taped, fix, pressed, holding, rules) : taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
-				? useHand(fixed, grab, pressed, dropping, footIntent?.ride !== undefined, rules)
+				? useHand(
+						fixed,
+						grab,
+						pressed,
+						dropping,
+						// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
+						footIntent?.ride !== undefined || !!onFoot.tram,
+						rules
+					)
 				: fixed;
 		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded
 			? useBeacon(handed2, signal, rules)
@@ -3602,17 +3637,52 @@ function foot(
 	craft: FlightState,
 	press: boolean,
 	intent: FootIntent | null,
-	rules: RunRules
+	rules: RunRules,
+	tramPress = false,
+	clock = run.clock + STEP_MS
 ): {
 	pilot: Pilot | null;
 	before: Pilot | null;
 	event: RunStep['foot'] | null;
+	/** Riding the tram after this step (#932); absent or null: not. */
+	tram?: TramRide | null;
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !flying(run.mission))
-		return { pilot: run.foot, before: run.foot, event: null };
+		return { pilot: run.foot, before: run.foot, event: null, tram: run.tramRide ?? null };
 	const { code, tuning, world } = kit;
+	// The tram (#932): riding, the car carries the pilot; a press at a stop gets them off.
+	const line = kit.tram;
+	if (line && run.foot && run.tramRide) {
+		const off = tramPress ? code.tramAlighting(line, run.tramRide, run.foot, clock) : null;
+		if (off) return { pilot: off, before: off, event: null, tram: null };
+		const pilot = code.ridingPilot(
+			line,
+			run.tramRide,
+			run.foot,
+			intent ?? code.STAND_STILL,
+			clock,
+			STEP_MS,
+			tuning
+		);
+		return { pilot, before: run.foot, event: null, tram: run.tramRide };
+	}
+	if (line && run.foot && tramPress) {
+		const ride = code.tramBoarding(line, run.foot, clock);
+		if (ride) {
+			const pilot = code.ridingPilot(
+				line,
+				ride,
+				run.foot,
+				code.STAND_STILL,
+				clock,
+				STEP_MS,
+				tuning
+			);
+			return { pilot, before: pilot, event: null, tram: ride };
+		}
+	}
 	if (!run.foot) {
 		if (!press || run.arrival?.phase === 'descent' || !code.canExit(mode, craft))
 			return { pilot: null, before: null, event: null };

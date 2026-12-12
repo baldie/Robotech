@@ -55,6 +55,7 @@ import {
 	stageSong,
 	stepRun,
 	suspendRun,
+	tramNow,
 	type Run,
 	type RunInput,
 	type RunRules
@@ -66,6 +67,7 @@ import {
 	missionRules,
 	pickBiome,
 	pickFoot,
+	pickTramRide,
 	wantsChase,
 	wantsDoors,
 	wantsSong
@@ -842,7 +844,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				? {
 						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
 						world: city.foot.world,
-						code: guardianCode.foot
+						code: guardianCode.foot,
+						// The tram (#932): boarded at a station, ridden, got off at another.
+						tram: pickTramRide(search) ? (city.layout.levels?.tram ?? null) : null
 					}
 				: null,
 		death,
@@ -2476,6 +2480,10 @@ function exitOffer(): ExitOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
+	// The tram (#932), first as its press is: beside the waiting train, Board;
+	// riding, Get off at a stop, nothing between.
+	const tram = tramNow(run, rules);
+	if (tram) return tram === 'aboard' ? null : tram;
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
 	const tape = tapeNow(run, rules);
 	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
@@ -3299,6 +3307,12 @@ engine.runRenderLoop(() => {
 				run.cassette?.phase === 'carried' ||
 				run.beacon?.phase === 'carried')
 	);
+	// The train drawn on the run's clock (#932), between steps as the pilot is,
+	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
+	if (cityNow && down === null)
+		cityNow.view.tramAt?.((run.clock - STEP_MS + alpha * STEP_MS) / 1000);
+	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
+	footStage?.tram(!!run.foot && !!run.tramRide);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =

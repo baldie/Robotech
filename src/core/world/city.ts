@@ -40,6 +40,8 @@ export interface CityWorldOptions {
 	readonly holdDress?: boolean;
 	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
 	readonly endDoors?: boolean;
+	/** Each tram station's stair from the street (#932): standard; false only to compare with the world before it. */
+	readonly tramStairs?: boolean;
 	/** The street's placed props, whose poles and trees become POST boxes (#412). None by default. */
 	readonly placements?: readonly Placement[];
 }
@@ -55,6 +57,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		extraCars = [],
 		holdDress: dressed = true,
 		endDoors: sealed = true,
+		tramStairs = true,
 		placements = []
 	} = options;
 	const out: WorldBox[] = [];
@@ -64,7 +67,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		)
 	);
 	out.push(...bridgeBoxes(layout), ...highwayBoxes(layout), ...gantryBoxes(layout));
-	out.push(...levelBoxes(layout));
+	out.push(...levelBoxes(layout, { tramStairs }));
 	for (const c of parkedCars(layout)) out.push(carEntry(c, false));
 	for (const c of extraCars) out.push(carEntry(c, true));
 	const { z0, z1, ceiling } = CITY;
