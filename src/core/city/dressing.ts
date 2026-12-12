@@ -456,7 +456,9 @@ export function parkedCars(layout: CityLayout): Placement[] {
 			!aprons.some((a) => carOverlaps(c, a)) &&
 			(c.y > 1 || openRoad(layout, c.x, c.z, 2.5)) &&
 			// Nor over a tunnel's mouth (#671): the street there is a trench.
-			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3))
+			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3)) &&
+			// Nor up on the boulevard's median or a kerb (#971 S6): a car keeps to the road.
+			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
 	);
 	// Nor in another car (#971 S6): each street's cars are drawn on their own
 	// stream, so two could land in one place; the first stands.
@@ -476,10 +478,12 @@ function carBox(c: Placement) {
 }
 
 /**
- * The bands along the long walls a car keeps out of: the pilasters stand
+ * The bands along the walls a car keeps out of: the pilasters stand
  * PILASTER.depth out of them, the hold's dressing less (core/city/holdDress).
  */
 export const WALL_BANDS: readonly Rect[] = [
+	// The end wall, its dressing and its doors (#863): the window end has no road.
+	{ x0: CITY.x0 - 10, x1: CITY.x0 + PILASTER.depth + 0.5, z0: CITY.z0, z1: CITY.z1 },
 	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
 	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
 ];

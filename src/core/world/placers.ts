@@ -107,6 +107,8 @@ export interface PlacerOptions {
 export interface Placer {
 	/** The issue that asked for what it places. */
 	readonly issue: number;
+	/** It builds buildings' insides: the sweep runs it on fewer cities, every building (placement.checks). */
+	readonly inside?: boolean;
 	/** The `src/core` exports it stands for, `path#name` from `src/core/`: the registry test reads these. */
 	readonly covers: readonly string[];
 	sites(city: PlacementCity, options: PlacerOptions): PlaceSite[];
@@ -558,6 +560,7 @@ export const PLACERS = {
 	/** Ceiling light panels (#626): hung under the ceiling, in no wall or column. */
 	ceilingLights: {
 		issue: 626,
+		inside: true,
 		covers: ['city/interior.ts#interiorFor', 'city/interior.ts#interiorBuild'],
 		sites: (c, { every }) =>
 			c.layout.buildings.flatMap((_, id) => {
@@ -588,6 +591,7 @@ export const PLACERS = {
 	 */
 	doorShutters: {
 		issue: 420,
+		inside: true,
 		covers: ['city/interior.ts#streetDoorsOf', 'city/farDoors.ts#createFarDoorPlan'],
 		sites: (c, { every }) =>
 			c.layout.buildings.flatMap((_, id) => {
@@ -639,6 +643,7 @@ export const PLACERS = {
 	/** Furniture and office sections (#318, #675): on a floor, in no wall or column. */
 	furniture: {
 		issue: 675,
+		inside: true,
 		covers: [
 			'city/furnish.ts#furnishInterior',
 			'city/furnish.ts#furnishInteriorSteps',

@@ -405,10 +405,16 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 
 /** Does the side a->b, facing `out`, front a street across the sidewalk? */
 function streetTest(layout: CityLayout) {
+	const closed = (layout.superblocks ?? []).flatMap((m) => m.closed);
 	return (a: XZ, b: XZ, out: XZ): boolean => {
 		const alongX = Math.abs(a[1] - b[1]) < 1e-6;
 		const alongZ = Math.abs(a[0] - b[0]) < 1e-6;
 		if (!alongX && !alongZ) return false;
+		// Not onto a street a superblock closed (#664, #971 S6): a building
+		// stands there now, and a door would open onto its wall.
+		const mx = (a[0] + b[0]) / 2 + out[0] * (SIDEWALK + 1),
+			mz = (a[1] + b[1]) / 2 + out[1] * (SIDEWALK + 1);
+		if (closed.some((c) => mx > c.x0 && mx < c.x1 && mz > c.z0 && mz < c.z1)) return false;
 		for (const s of layout.streets) {
 			if (alongX && s.axis === 'x' && Math.abs(out[1]) > 0.5) {
 				const kerb = s.at - out[1] * (s.width / 2 + SIDEWALK);

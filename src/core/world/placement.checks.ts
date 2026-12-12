@@ -3,22 +3,30 @@
 //
 //   placement.test.ts         one seeded city, a sample of its buildings'
 //                             insides, in `npm run ci:fast`;
-//   placement.sweep.test.ts   several cities, every building, in `npm test`,
-//                             `npm run ci` and CI's `ci` job.
+//   placement.sweep.test.ts   six cities, every building's inside in two of
+//                             them, in `npm test`, `npm run ci` and CI's `ci` job.
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { checkSite, describe as line } from './placement';
-import { PLACERS, placementCity, type PlacementCity, type PlacerName } from './placers';
+import {
+	PLACERS,
+	placementCity,
+	type Placer,
+	type PlacementCity,
+	type PlacerName
+} from './placers';
 
 export interface PlacementChecks {
 	readonly seeds: readonly number[];
 	/** Every `every`th building's inside. */
 	readonly every: number;
+	/** The cities the inside placers (`inside`) run on; all of `seeds` when absent. */
+	readonly insideSeeds?: readonly number[];
 	readonly timeout?: number;
 }
 
-export function placementChecks({ seeds, every, timeout }: PlacementChecks): void {
+export function placementChecks({ seeds, every, insideSeeds, timeout }: PlacementChecks): void {
 	const cities = new Map<number, PlacementCity>();
 	const city = (seed: number) => {
 		let c = cities.get(seed);
@@ -31,7 +39,8 @@ export function placementChecks({ seeds, every, timeout }: PlacementChecks): voi
 			() => {
 				const bad: string[] = [];
 				let placed = 0;
-				for (const seed of seeds) {
+				const placer: Placer = PLACERS[name];
+				for (const seed of placer.inside && insideSeeds ? insideSeeds : seeds) {
 					const sites = PLACERS[name].sites(city(seed), { every });
 					for (const s of sites) {
 						placed += s.items.length;
