@@ -128,6 +128,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
+	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
+	toggle({
+		param: 'hazards',
+		on: 'on',
+		label: 'Car hazard lights',
+		about:
+			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		issue: 807
+	}),
 	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
 	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
 	// somewhere new too. Off, every wave comes through the doors as #594 has it.
