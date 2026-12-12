@@ -48,7 +48,14 @@ export const LAYER = {
 	 * and the rail along each edge. Only the pilot's view (`WALK`) reads it,
 	 * in place of the RAILS block the machines graze.
 	 */
-	FOOTWAY: 1 << 13
+	FOOTWAY: 1 << 13,
+	/**
+	 * A moving solid (#1016, core/world/movers): a tram car's floor, walls,
+	 * ends, roof and doors, placed each step from the run's clock, never in
+	 * the world's own box set. It carries STRUCTURE too (DECK for a floor), so
+	 * whatever meets the street's solids meets it.
+	 */
+	MOVING: 1 << 14
 } as const;
 
 export type LayerName = keyof typeof LAYER;

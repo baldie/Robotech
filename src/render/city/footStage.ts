@@ -179,6 +179,11 @@ export interface FootStage {
 	 * the eyes, as in a lift car (#634), from the next frame.
 	 */
 	tram(on: boolean): void;
+	/**
+	 * The moving solids near the pilot this frame (#1016, core/world/movers):
+	 * the trams' cars, which the camera keeps inside as it does the walls.
+	 */
+	movers(boxes: readonly Box[]): void;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
@@ -237,6 +242,8 @@ export function createFootStage(
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
 	let inTram = false;
+	/** The trams' cars near the pilot (#1016), for the camera. */
+	let moverBoxes: readonly Box[] = [];
 	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
 	let floor: number | null = null;
 
@@ -393,6 +400,9 @@ export function createFootStage(
 		},
 		tram(on) {
 			inTram = on;
+		},
+		movers(boxes) {
+			moverBoxes = boxes;
 		},
 		carry(on) {
 			carrying = on;
@@ -622,7 +632,7 @@ export function createFootStage(
 					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
 				);
 			}
-			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
+			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
 			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
 			if (warped) camera = null;
 			warped = false;

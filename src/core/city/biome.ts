@@ -629,9 +629,17 @@ export {
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress = true, endDoors = true, tramStairs = true }: SolidOptions = {}
+	{
+		cars = true,
+		holdDress = true,
+		endDoors = true,
+		tramStairs = true,
+		twinTracks = true
+	}: SolidOptions = {}
 ): Box[] {
-	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors, tramStairs }), { cars });
+	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors, tramStairs, twinTracks }), {
+		cars
+	});
 }
 
 /** A box's half-size along world x and z: turned about +y only (the highway's spans). */
@@ -771,6 +779,8 @@ export interface SolidOptions {
 	readonly endDoors?: boolean;
 	/** Each tram station's stair from the street (#932): standard; false only to compare with the world before it. */
 	readonly tramStairs?: boolean;
+	/** The tram's two tracks (#1016): standard; false only to compare with the world before it. */
+	readonly twinTracks?: boolean;
 }
 
 /** `postsByBox`'s boxes alone. */

@@ -1,6 +1,7 @@
 import type { Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
 import type { Biome } from '../city/pick';
+import type { Tunnel } from '../city/tunnel';
 import type { WorldBounds } from './bounds';
 
 /**
@@ -32,6 +33,11 @@ export interface World {
 	readonly boxes: readonly WorldBox[];
 	/** Where things may be. */
 	readonly bounds: WorldBounds;
+	/**
+	 * The road tunnel under the city (#671), if it has one: the contact step
+	 * keeps every body too tall for it out (#1037, core/world/contact).
+	 */
+	readonly tunnel?: Tunnel | null;
 }
 
 /** The entries with any bit of `mask` and none of `without`. */

@@ -531,7 +531,8 @@ export const PLACERS = {
 		sites: (c) => {
 			const solids = view(c.world, SOLID, LAYER.HOLD);
 			const blocked = blockedOver(solids, 0);
-			const bays = bayCandidates(c.layout);
+			// As the game asks (render/city/biome spareKit): clear of the evacuation's cars and the dressing.
+			const bays = bayCandidates(c.layout, [...c.evacuationCars, ...c.dressing]);
 			const rnd = seeded(c.seed);
 			const items: Placed[] = [];
 			for (let i = 0; i < 6 && bays.length; i++) {
@@ -772,6 +773,7 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',
 	'cassette/signs.ts#storeSigns': 'cassette/signs.checks.ts',
@@ -792,7 +794,7 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/wreck.ts#officeFloor': 'city/wreck.test.ts',
 	'hand/hand.ts#dropSpot': 'hand/hand.test.ts',
 	'onfoot/tram.ts#tramSpot': 'onfoot/tram.test.ts',
-	'waves/raid.ts#pickLanding': 'waves/raid.test.ts',
+	'waves/raid.ts#pickLanding': 'waves/landing.checks.ts',
 	'waves/raid.ts#raidEntrySpot': 'waves/raid.test.ts'
 };
 
@@ -802,6 +804,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'world/movers.ts#carried':
+		'how far a moving car carries what stands in it: a mover, not a placed thing',
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',
 	'city/biome.ts#breakablesSpot': 'a capture pose for the breakables shot',
 	'city/supplies.ts#lineUp': 'the capture-only line-up (`?supplies=lineup`)',

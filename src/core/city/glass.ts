@@ -1,4 +1,5 @@
 import { seeded } from '../breach/random';
+import type { FloorIndex } from '../collision/floor';
 import type { Vec3 } from '../math';
 import { windowRects } from './facade';
 import { facetsOf, streetDoorsOf, type Facet, type StreetDoor } from './interior';
@@ -105,7 +106,18 @@ export const GLASS = {
 	/** The sidewalk's kerb over the street (render/city/build ground): glass lands on it near the wall. */
 	kerb: 0.25,
 	/** Flakes lie this far over what they land on, clear of it in depth. */
-	lift: 0.03
+	lift: 0.03,
+	/**
+	 * A flake's corners look for the floor from this far (m) over where its
+	 * shard landed (#1039): over a kerb or a riser's lip, under a wall's foot.
+	 */
+	reachUp: 0.3,
+	/** The steepest floor (rise over run) a flake lies tilted on: a ramp, never a riser. */
+	steepest: 0.6,
+	/** How far (m) a flake's spoke may stray off a straight slope: more is a step edge under it. */
+	straight: 0.01,
+	/** A flake that would straddle a step edge is shrunk toward its middle by these, in turn; past the last, none is left. */
+	shrink: [1, 0.6, 0.35, 0.2]
 } as const;
 
 /** The most triangles the glass ever draws: every pane it may break, every shard, every flake. */
@@ -634,6 +646,8 @@ export class Glitter {
 	readonly z: Float32Array;
 	readonly size: Float32Array;
 	readonly seed: Float32Array;
+	/** Its three corners' heights (#1039): flat on a tread, tilted to a ramp, `lift` over it. */
+	readonly cy: Float32Array;
 	private next = 0;
 	private total = 0;
 	/** Slots written since the renderer last took them. */
@@ -646,13 +660,22 @@ export class Glitter {
 		this.z = new Float32Array(capacity);
 		this.size = new Float32Array(capacity);
 		this.seed = new Float32Array(capacity);
+		this.cy = new Float32Array(capacity * 3);
 	}
 
 	get count(): number {
 		return Math.min(this.total, this.capacity);
 	}
 
-	add(x: number, y: number, z: number, size: number, seed: number): number {
+	/** A flake at (x, y, z); its corners at `corners`' heights, or all at `y` (flat). */
+	add(
+		x: number,
+		y: number,
+		z: number,
+		size: number,
+		seed: number,
+		corners: readonly number[] | null = null
+	): number {
 		const i = this.next;
 		this.next = (this.next + 1) % this.capacity;
 		this.total++;
@@ -661,6 +684,7 @@ export class Glitter {
 		this.z[i] = z;
 		this.size[i] = size;
 		this.seed[i] = seed;
+		for (let k = 0; k < 3; k++) this.cy[i * 3 + k] = corners?.[k] ?? y;
 		this.dirty.push(i);
 		return i;
 	}
@@ -694,7 +718,65 @@ export class Glitter {
 }
 
 /**
- * What shard `i` lands on where it is: the sidewalk's kerb within a
+ * A flake's three corners on plan (#1039), as offsets from its middle: a
+ * triangle turned by its seed, one spoke short. The renderer draws it from
+ * these (render/city/glassView) and `settle` lays it on the floor by them.
+ */
+export function flakeCorners(seed: number, size: number): [number, number][] {
+	const yaw = seed * Math.PI * 2;
+	const out: [number, number][] = [];
+	for (let k = 0; k < 3; k++) {
+		const a = yaw + (k * Math.PI * 2) / 3 + (k === 1 ? 0.4 * seed : 0);
+		const reach = size * (k === 2 ? 0.6 : 1);
+		out.push([Math.cos(a) * reach, Math.sin(a) * reach]);
+	}
+	return out;
+}
+
+/**
+ * A flake laid on the floor where its shard landed (#1039): its size and its
+ * corners' heights, `lift` over the floor under each. Flat on a tread, tilted
+ * to a ramp's slope. One that would straddle a step edge (a corner on another
+ * tread, off a ledge, or a spoke bent over an edge) is shrunk toward its
+ * middle until it lies on its own tread; one that is still over an edge at
+ * its smallest leaves none (null), as a shard that leaves no glitter.
+ */
+export function settle(
+	floor: FloorIndex,
+	x: number,
+	ground: number,
+	z: number,
+	size: number,
+	seed: number
+): { size: number; corners: [number, number, number] } | null {
+	const from = ground + GLASS.reachUp;
+	for (const k of GLASS.shrink) {
+		const corners = flakeCorners(seed, size * k);
+		const hs: number[] = [];
+		let fits = true;
+		for (const [dx, dz] of corners) {
+			const h = floor.below(x + dx, from, z + dz);
+			const run = Math.hypot(dx, dz);
+			if (!(Math.abs(h - ground) <= run * GLASS.steepest)) {
+				fits = false;
+				break;
+			}
+			// Halfway out along the spoke: on a ramp, halfway up it.
+			const mid = floor.below(x + dx / 2, from, z + dz / 2);
+			if (!(Math.abs(mid - (ground + h) / 2) <= GLASS.straight)) {
+				fits = false;
+				break;
+			}
+			hs.push(h + GLASS.lift);
+		}
+		if (fits) return { size: size * k, corners: hs as [number, number, number] };
+	}
+	return null;
+}
+
+/**
+ * Without a floor to ask (#1039 keeps it for a bare `Debris`, as the tests
+ * make): what shard `i` lands on where it is: the sidewalk's kerb within a
  * sidewalk's width of its wall, the street past it. A raised building's
  * street is its terrace, sidewalks and all.
  */
@@ -712,6 +794,12 @@ export class Debris {
 	private readonly perM2: number;
 	private readonly perPane: readonly [number, number];
 	private readonly random: () => number;
+	/**
+	 * What the shards come down on (#1039): the city's floor (core/collision
+	 * floorIndex over core/world/city landBoxes), the same query the pilot's
+	 * feet stand by. Null, the old fixed street and kerb (`landing`).
+	 */
+	floor: FloorIndex | null = null;
 
 	constructor({ lowPower }: GlassOptions, seed = 363) {
 		const power = lowPower ? 'lowPower' : 'desktop';
@@ -782,16 +870,26 @@ export class Debris {
 			s.vx[i] = vx;
 			s.vy[i] = vy;
 			s.vz[i] = vz;
+			const was = s.py[i]!;
 			const x = s.px[i]! + vx * dt,
-				y = s.py[i]! + vy * dt,
+				y = was + vy * dt,
 				z = s.pz[i]! + vz * dt;
 			s.px[i] = x;
 			s.py[i] = y;
 			s.pz[i] = z;
-			const floor = landing(s, i);
+			// The floor under it now, found from where it was: a step's tread, a
+			// ramp, a kerb, raised ground (#1039); never one it has fallen past.
+			const found = this.floor?.below(x, was, z) ?? -Infinity;
+			const floor = found > -Infinity ? found : landing(s, i);
 			if (y <= floor) {
-				if (r() < GLASS.glitterShare)
-					this.glitter.add(x, floor + GLASS.lift, z, s.size[i]! * (0.45 + 0.3 * r()), r());
+				if (r() < GLASS.glitterShare) {
+					const size = s.size[i]! * (0.45 + 0.3 * r());
+					const seed = r();
+					if (this.floor && found > -Infinity) {
+						const laid = settle(this.floor, x, floor, z, size, seed);
+						if (laid) this.glitter.add(x, floor + GLASS.lift, z, laid.size, seed, laid.corners);
+					} else this.glitter.add(x, floor + GLASS.lift, z, size, seed);
+				}
 				s.kill(i);
 			} else if (age >= s.lifeMs) s.kill(i);
 		}

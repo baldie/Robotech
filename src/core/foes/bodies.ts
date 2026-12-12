@@ -95,3 +95,14 @@ export function foeBodiesNear(
 	}
 	return out;
 }
+
+/**
+ * How high its body's centre stands over its soles, metres (#1033): a
+ * walker's `stand`; the power armour, held about its centre, half its height.
+ * A foe touching down on the street stands its centre this far up.
+ */
+export function standOf(model: FoeModelId): number {
+	const stand = FOE_LOOKS[model].stand;
+	if (stand !== null) return stand;
+	return Math.max(...FOE_BODIES[model].map((p) => p.half.y - p.center.y));
+}
