@@ -163,6 +163,23 @@ import {
 	type Item,
 	type ItemKind
 } from './hand/hand';
+import {
+	beaconOffer,
+	createBeacon,
+	destroidPose,
+	footfell as destroidFootfell,
+	marks,
+	plant,
+	shellHits,
+	strikeOver,
+	volley,
+	type Beacon,
+	type BeaconOffer,
+	type Strike,
+	type BeaconSite,
+	type BeaconTuning,
+	type RoofPart
+} from './beacon/beacon';
 import { asWalker, foeModel, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
@@ -523,6 +540,18 @@ export interface RunRules {
 	 * with no drop, and a spare comes up without the kit.
 	 */
 	readonly hand?: { readonly tuning: HandTuning } | null;
+	/**
+	 * The targeting beacon (#927, Options > Experimental > Targeting beacon;
+	 * the city, on foot, with the hand): its shelf, the roofs it plants on,
+	 * where the Destroid comes from for a beacon planted at a spot, and the
+	 * tuning (core/beacon). Absent or null: no beacon.
+	 */
+	readonly beacon?: {
+		readonly site: BeaconSite;
+		readonly roofs: readonly RoofPart[];
+		readonly post: (at: Vec3) => { from: Vec3; post: Vec3 } | null;
+		readonly tuning: BeaconTuning;
+	} | null;
 }
 
 export interface Run {
@@ -619,6 +648,8 @@ export interface Run {
 	readonly repair?: Repair | null;
 	/** What the pilot has put down this run (#918); absent or null without the hand's rules. */
 	readonly hand?: Hand | null;
+	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
+	readonly beacon?: Beacon | null;
 	/**
 	 * The spare on its wheels in the street (#674, spare/takeoff): a Fighter,
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
@@ -783,6 +814,21 @@ export interface RunStep {
 	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
 	readonly hand?: { readonly dropped?: ItemKind; readonly picked?: ItemKind };
 	/**
+	 * The targeting beacon this step (#927): taken off its shelf, planted, the
+	 * Destroid's footfall and its volley leaving, the rounds that landed, and
+	 * what they did (core/combat/damage), with where each foe they brought down was.
+	 */
+	readonly beacon?: {
+		readonly taken?: true;
+		readonly planted?: true;
+		readonly footfall?: Vec3;
+		readonly fired?: true;
+		readonly launched?: readonly Vec3[];
+		readonly landed?: readonly Vec3[];
+		readonly events?: readonly HitEvent[];
+		readonly downed?: readonly Vec3[];
+	};
+	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
 	 * the tape is taken here (`cassette`); protoculture is the city's to
 	 * collect (main.ts, core/onfoot/protoculture `take`).
@@ -892,7 +938,9 @@ export function createRun(
 		// No toolkit, and every depot standing, every run (#446), a retry too.
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
-		...(rules.hand ? { hand: createHand() } : {})
+		...(rules.hand ? { hand: createHand() } : {}),
+		// The beacon back on its shelf every run (#927), a retry too.
+		...(rules.beacon ? { beacon: createBeacon() } : {})
 	};
 }
 
@@ -990,7 +1038,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		sight
 	);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	const step = stepEscorts(led, rules);
+	const escorted = stepEscorts(led, rules);
+	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
+	const step = rules.beacon ? strike(escorted, rules.beacon) : escorted;
 	const done = advanceWaves(
 		scavenge(
 			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
@@ -1144,6 +1194,14 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	if (r && racks) {
 		const fallen = depotFell(r, racks, building);
 		if (fallen !== r) run = { ...run, repair: fallen };
+	}
+	// The beacon's shelf down with it still there (#927): no strike this run.
+	const site = rules.beacon?.site;
+	const shelf = run.beacon;
+	if (shelf && site?.building === building) {
+		if (run.hand && !run.hand.homesDown?.includes(building))
+			run = { ...run, hand: { ...run.hand, homesDown: [...(run.hand.homesDown ?? []), building] } };
+		if (shelf.phase === 'shelf') run = { ...run, beacon: { ...shelf, phase: 'spent' } };
 	}
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
@@ -1397,6 +1455,10 @@ export function racksOut(run: Run): number[] {
 export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
 	if (item.kind === 'kit')
 		return item.rack == null || !(run.repair?.gone ?? []).includes(item.rack);
+	if (item.kind === 'beacon') {
+		const shelf = rules.beacon?.site.building;
+		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
+	}
 	const store = rules.cassette?.sites.store.building;
 	return store !== undefined && !(run.hand?.homesDown ?? []).includes(store);
 }
@@ -1420,12 +1482,16 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 		home.includes('tape') && run.cassette?.phase === 'dropped'
 			? { cassette: { ...run.cassette, phase: 'shelf' as const } }
 			: {};
-	return { ...run, hand, ...shelved };
+	const racked =
+		home.includes('beacon') && run.beacon?.phase === 'dropped'
+			? { beacon: { ...run.beacon, phase: 'shelf' as const } }
+			: {};
+	return { ...run, hand, ...shelved, ...racked };
 }
 
 /** What the pilot holds now (#918); null with the hand empty, or without its rules. */
 export function heldBy(run: Run, rules: RunRules): Item | null {
-	return rules.hand ? heldOf(run.repair, run.cassette) : null;
+	return rules.hand ? heldOf(run.repair, run.cassette, run.beacon) : null;
 }
 
 /**
@@ -1454,6 +1520,8 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	if (lying) return 'full';
 	const c = rules.cassette;
 	if (c && cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take') return 'full';
+	const b = rules.beacon;
+	if (b && beaconOffer(run.beacon, b.site, pilot, b.roofs, b.tuning) === 'take') return 'full';
 	const r = rules.repair;
 	if (r && run.repair && !run.repair.toolkit) {
 		const rack = repairOffer(
@@ -1508,6 +1576,8 @@ function useHand(
 			next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
 		if (held.kind === 'tape' && run.cassette)
 			next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
+		if (held.kind === 'beacon' && run.beacon)
+			next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
 		return { ...step, run: next, hand: { dropped: held.kind } };
 	}
 	if (!pressed || grab !== 'pick' || held) return step;
@@ -1536,8 +1606,127 @@ function useHand(
 			cassette: { taken: true, played: false, silenced: false },
 			hand: { picked: 'tape' }
 		};
+	if (item.kind === 'beacon' && run.beacon?.phase === 'dropped')
+		return {
+			...step,
+			run: { ...run, hand, beacon: { ...run.beacon, phase: 'carried' } },
+			hand: { picked: 'beacon' }
+		};
 	return step;
 }
+
+/**
+ * What the Use does about the targeting beacon now (#927): take it off its
+ * shelf, plant it on the roof underfoot, or (carried off a roof) nothing, the
+ * prompt saying it needs one. With the hand full, never take it.
+ */
+export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
+	const b = rules.beacon;
+	if (!b || !run.beacon || run.death.mia) return null;
+	const offer = beaconOffer(run.beacon, b.site, run.foot?.position ?? null, b.roofs, b.tuning);
+	return offer === 'take' && heldBy(run, rules) ? null : offer;
+}
+
+/** The Use on foot for the beacon (#927): taken into the hand, or planted on the roof underfoot. */
+function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep {
+	const { run } = step;
+	const b = rules.beacon;
+	const pilot = run.foot?.position;
+	if (!b || !run.beacon || !pilot) return step;
+	if (offer === 'take')
+		return {
+			...step,
+			run: { ...run, beacon: { ...run.beacon, phase: 'carried' } },
+			beacon: { taken: true }
+		};
+	if (offer !== 'plant') return step;
+	const post = b.post(pilot);
+	if (!post) return step;
+	const planted = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	return planted === run.beacon
+		? step
+		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
+}
+
+type BeaconRules = NonNullable<RunRules['beacon']>;
+
+/**
+ * The Destroid's strike, each step (#927): the marks on every foe within
+ * reach of the planted beacon, its stride out (a footfall each `stride`),
+ * the volley the step it fires, each round landing on the foes round it as
+ * a dumbfire's blast does, and once it has walked back out of sight the
+ * beacon spent for the run.
+ */
+function strike(step: RunStep, rules: BeaconRules): RunStep {
+	const { run } = step;
+	const b = run.beacon;
+	const s = b?.strike;
+	if (!b || b.phase !== 'planted' || !s || !b.planted) return step;
+	const t = rules.tuning;
+	const clock = run.clock;
+	const beaconAt = b.planted.at;
+	const was = destroidPose(s, beaconAt, clock - STEP_MS, t);
+	const now = destroidPose(s, beaconAt, clock, t);
+	const footfall =
+		was && now && now.walking && destroidFootfell(was.walked, now.walked, t) ? now.at : undefined;
+	const foes = foesOf(run);
+	let rounds = s.rounds;
+	let fired = false;
+	// Marked until the volley leaves; then the marks stay on those it was fired at.
+	let marked = rounds.length
+		? b.marked.filter((i) => foes[i])
+		: marks(
+				b,
+				foes.map((f) => f?.position ?? null),
+				t
+			);
+	if (!rounds.length && clock >= s.fireAt) {
+		const targets = marked.map((i) => {
+			const f = foes[i]!;
+			return { x: f.position.x, y: s.post.y, z: f.position.z };
+		});
+		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
+		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, t);
+		fired = true;
+	}
+	const launched = rounds
+		.filter((r) => r.launchAt <= clock && r.launchAt > clock - STEP_MS)
+		.map((r) => r.from);
+	const landing = rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
+	let hitRun = run;
+	let events: HitEvent[] = [];
+	const downed: Vec3[] = [];
+	for (const r of landing)
+		foesOf(hitRun).forEach((f, i) => {
+			const n = f ? shellHits(r.to, f.position, t) : 0;
+			if (!n) return;
+			const struck = hitFoe(hitRun, i, n, DAMAGE.dumbfire);
+			hitRun = struck.run;
+			events = [...events, ...struck.events];
+			if (struck.events.includes('killed')) downed.push(struck.at);
+		});
+	const landed = s.landed + landing.length;
+	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
+	const next: Strike = { ...s, rounds, landed, backAt };
+	const over = strikeOver(next, clock, t);
+	if (over) marked = [];
+	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
+	const event: NonNullable<RunStep['beacon']> = {
+		...step.beacon,
+		...(footfall ? { footfall } : {}),
+		...(fired ? { fired: true as const } : {}),
+		...(launched.length ? { launched } : {}),
+		...(landing.length ? { landed: landing.map((r) => r.to) } : {}),
+		...(events.length ? { events } : {}),
+		...(downed.length ? { downed } : {})
+	};
+	return {
+		...step,
+		run: { ...hitRun, beacon },
+		...(Object.keys(event).length ? { beacon: event } : {})
+	};
+}
+
 
 /**
  * The context button on foot for repair (#446): a press at a rack takes a
@@ -1914,7 +2103,8 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	let death = run.death;
 	if (hit?.down) death = hullStruck(death, run.clock, run.craft.position, tuning);
 	const shots = step.intruderFire?.shots ?? [];
-	const blasts = step.intruderFire?.blasts ?? [];
+	// The Destroid's rounds (#927) land as the foes' shells do on whoever is under them.
+	const blasts = [...(step.intruderFire?.blasts ?? []), ...(step.beacon?.landed ?? [])];
 	let parked = step.parked ?? null;
 	if (run.foot) {
 		const soles = run.foot.position;
@@ -2925,6 +3115,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// up what lies at the pilot's feet, or (hand full) does nothing.
 	const dropping = input.drop?.() ?? false;
 	const grab = offer || fix ? null : handNow(run, rules);
+	// The targeting beacon (#927): taken off its shelf, or planted on the roof
+	// underfoot; off a roof the prompt says it needs one and the press does nothing.
+	const signal = offer || fix || grab === 'pick' ? null : beaconNow(run, rules);
+	const signalling = signal === 'take' || signal === 'plant';
 	const tapped = input.exitTap?.() ?? false;
 	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
 	const covering = offer || fix ? null : coverNow(run, rules);
@@ -2936,7 +3130,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Hand full beside the Veritech (#918): the press still gets in.
 	const handPress = grab === 'pick' || (grab === 'full' && !boardable(run, rules));
 	const exitPress =
-		(pressed && !offer && !fix && !handPress && !cover && !reach && !reaching && !watching) ||
+		(pressed &&
+			!offer &&
+			!fix &&
+			!handPress &&
+			!signalling &&
+			!cover &&
+			!reach &&
+			!reaching &&
+			!watching) ||
 		(tapped && fix === 'repair' && !watching);
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
@@ -3107,9 +3309,13 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			pressed && offer && !watching && onFoot.pilot ? useTape(handed, offer, rules) : handed;
 		const fixed =
 			fix && !watching && onFoot.pilot ? useRepair(taped, fix, pressed, holding, rules) : taped;
-		return onFoot.pilot && !watching && !onFoot.event?.boarded
-			? useHand(fixed, grab, pressed, dropping, footIntent?.ride !== undefined, rules)
-			: fixed;
+		const handed2 =
+			onFoot.pilot && !watching && !onFoot.event?.boarded
+				? useHand(fixed, grab, pressed, dropping, footIntent?.ride !== undefined, rules)
+				: fixed;
+		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded
+			? useBeacon(handed2, signal, rules)
+			: handed2;
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;

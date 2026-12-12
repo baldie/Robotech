@@ -1,0 +1,206 @@
+// The targeting beacon in a run (#927): carried under the hand's rules,
+// planted only on a roof, the Destroid's one volley on the marked.
+import { describe, expect, it } from 'vitest';
+import { ceilingBreach } from '../arrival/ceiling';
+import { cityLayout } from '../city/layout';
+import { defaultGrazeTuning, type Graze } from '../collision/graze';
+import { defaultShieldTuning } from '../collision/shield';
+import { box } from '../collision/proxy';
+import { DEATH } from '../death/death';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultTuning } from '../flight/model';
+import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { boulevardZ, leadRoute } from '../guide/route';
+import { STEP_MS } from '../loop';
+import { buildPath } from '../mission/path';
+import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
+import * as onFootCode from '../onfoot';
+import { PILOT } from '../onfoot';
+import {
+	beaconNow,
+	buildingFell,
+	createRun,
+	handNow,
+	heldBy,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import type { Vec3 } from '../math';
+import { HAND } from '../hand/hand';
+import { BEACON, type BeaconSite, type RoofPart } from './beacon';
+
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+const layout = cityLayout(7);
+const breach = ceilingBreach(layout);
+const route = leadRoute(breach, boulevardZ(layout, breach));
+const boulevard = layout.streets.find((s) => s.median > 0)!.at;
+const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+// A building 20 m tall beside the boulevard: its roof is where the beacon plants.
+const roof: RoofPart = {
+	building: 9,
+	x0: 100,
+	x1: 140,
+	z0: boulevard - 60,
+	z1: boulevard - 20,
+	y0: 0,
+	y1: 20
+};
+const block = box(
+	{ x: (roof.x0 + roof.x1) / 2, y: 10, z: (roof.z0 + roof.z1) / 2 },
+	{ x: 20, y: 10, z: 20 }
+);
+const site: BeaconSite = { building: 1, at: { x: 20, y: 0, z: boulevard - 30 }, yaw: 0 };
+const onRoof = { x: 120, y: 20, z: boulevard - 40 };
+const post = { from: { x: 520, y: 0, z: boulevard }, post: { x: 478, y: 0, z: boulevard } };
+
+const r: RunRules = {
+	fly: createArcadeModel(defaultTuning),
+	hull: { sealed: passThrough, open: passThrough },
+	flight: { ...defaultTuning },
+	graze: { ...defaultGrazeTuning },
+	mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+	intro: null,
+	arrival: breach,
+	lead: route,
+	guardian: {
+		tuning: { ...defaultGuardianTuning },
+		ground: [street],
+		step: stepGuardian,
+		aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+	},
+	foot: { tuning: PILOT, world: { near: () => [street, block] }, code: onFootCode },
+	shield: defaultShieldTuning,
+	death: DEATH,
+	hand: { tuning: HAND },
+	beacon: { site, roofs: [roof], post: () => post, tuning: BEACON }
+};
+
+/** Parked on the boulevard, the pilot out at `at`; the intruder at `foe` if given. */
+function standing(at: Vec3, foe: Vec3 | null = null): Run {
+	const run = createRun(r, 'chase', 150);
+	const craft = {
+		position: { x: 0, y: defaultGuardianTuning.parkFootHeight, z: boulevard + 8 },
+		orientation: lookRotation({ x: 1, y: 0, z: 0 }),
+		speed: 0
+	};
+	return {
+		...run,
+		arrival: { ...run.arrival!, phase: 'flight' },
+		craft,
+		craftBefore: craft,
+		mode: {
+			form: 'guardian',
+			progress: 1,
+			stand: 0,
+			vy: 0,
+			grounded: true,
+			stride: 0,
+			gait: 0,
+			park: 1,
+			canopy: 1
+		},
+		foot: onFootCode.createPilot(at, 0),
+		footBefore: null,
+		lead: foe && run.lead ? { ...run.lead, position: foe, before: foe, roam: null, drop: null } : null,
+		death: { hits: 0, hitAt: 0, mia: null }
+	} as Run;
+}
+
+function inputOf({ press = false, drop = false } = {}): RunInput {
+	return {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+		exit: () => press,
+		drop: () => drop,
+		foot: () => onFootCode.STAND_STILL
+	};
+}
+
+function step(run: Run, input: { press?: boolean; drop?: boolean } = {}): RunStep {
+	return stepRun(run, inputOf(input), r);
+}
+
+const at = (run: Run, p: Vec3) => ({ ...run, foot: onFootCode.createPilot(p, 0) });
+const taken = () => step(standing(site.at), { press: true }).run;
+
+describe('the targeting beacon in a run (#927)', () => {
+	it('lies on its shelf every run, and not at all without its rules', () => {
+		expect(createRun(r, 'chase', 150).beacon?.phase).toBe('shelf');
+		expect(createRun({ ...r, beacon: null }, 'chase', 150).beacon).toBeUndefined();
+	});
+
+	it('is taken into the hand on foot, one item at a time', () => {
+		const s = step(standing(site.at), { press: true });
+		expect(s.beacon?.taken).toBe(true);
+		expect(heldBy(s.run, r)).toEqual({ kind: 'beacon' });
+		// Still beside the shelf with it in hand: nothing more to take.
+		expect(beaconNow(s.run, r)).toBe('roof');
+	});
+
+	it('drops with G, and lies there to be picked up again', () => {
+		let run = taken();
+		const s = step(run, { drop: true });
+		expect(s.hand).toEqual({ dropped: 'beacon' });
+		expect(s.run.beacon!.phase).toBe('dropped');
+		expect(heldBy(s.run, r)).toBeNull();
+		run = at(s.run, s.run.hand!.dropped[0]!.at);
+		expect(handNow(run, r)).toBe('pick');
+		const again = step(run, { press: true });
+		expect(again.hand).toEqual({ picked: 'beacon' });
+		expect(again.run.beacon!.phase).toBe('carried');
+	});
+
+	it('left lying goes back to its shelf, unless its building has fallen', () => {
+		const dropped = step(taken(), { drop: true }).run;
+		const later = { ...dropped, clock: dropped.clock + HAND.homeMs + STEP_MS };
+		expect(step(later).run.beacon!.phase).toBe('shelf');
+		const fallen = buildingFell(dropped, r, site.building);
+		expect(step({ ...fallen, clock: later.clock }).run.beacon!.phase).toBe('dropped');
+		// Its building down while it is still on the shelf: no strike this run.
+		expect(buildingFell(standing(site.at), r, site.building).beacon!.phase).toBe('spent');
+	});
+
+	it('plants only on a rooftop: the press on the street does nothing', () => {
+		const street = at(taken(), { x: 60, y: 0, z: boulevard - 30 });
+		expect(beaconNow(street, r)).toBe('roof');
+		const s = step(street, { press: true });
+		expect(s.run.beacon!.phase).toBe('carried');
+		expect(s.beacon?.planted).toBeUndefined();
+		const up = step(at(taken(), onRoof), { press: true });
+		expect(up.beacon?.planted).toBe(true);
+		expect(up.run.beacon!.phase).toBe('planted');
+		expect(up.run.beacon!.planted!.building).toBe(roof.building);
+		expect(heldBy(up.run, r)).toBeNull();
+	});
+
+	it('marks the foe, and the volley badly hurts it; used once; the roof stays safe', () => {
+		const foe = { x: onRoof.x + 100, y: 9, z: onRoof.z };
+		// Its route a point where it stands: held still for the test.
+		const still: RunRules = { ...r, lead: buildPath([foe, { ...foe, x: foe.x + 1e-3 }]) };
+		const hold = (run: Run, input = {}) => stepRun(run, inputOf(input), still);
+		let run = hold(at(taken(), onRoof), { press: true }).run;
+		run = { ...run, lead: { ...standing(onRoof, foe).lead!, travelled: 1 } };
+		const before = run.lead!.health;
+		let landed = 0;
+		let marked = false;
+		for (let i = 0; i < 4000 && run.beacon!.phase === 'planted'; i++) {
+			const s = hold(run);
+			run = s.run;
+			if (run.beacon!.marked.includes(0)) marked = true;
+			landed += s.beacon?.landed?.length ?? 0;
+			for (const at of s.beacon?.landed ?? [])
+				expect(Math.hypot(at.x - onRoof.x, at.z - onRoof.z)).toBeGreaterThanOrEqual(BEACON.safe - 1e-6);
+		}
+		expect(marked).toBe(true);
+		expect(landed).toBe(BEACON.perFoe + BEACON.extra);
+		expect(run.beacon!.phase).toBe('spent');
+		expect(run.lead!.health.left).toBeLessThan(before.left / 2);
+		// The pilot on the roof lived through it.
+		expect(run.death.mia).toBeNull();
+		// Spent: nothing more to plant or take.
+		expect(beaconNow(run, r)).toBeNull();
+	});
+});

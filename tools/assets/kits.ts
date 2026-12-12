@@ -74,6 +74,18 @@ export interface KitItem {
 	 */
 	readonly frame?: readonly string[];
 	/**
+	 * Cut from every mesh under these nodes of the pack, by exact name (a
+	 * model's leg group, #927): for a model of a hundred meshes, not one name each.
+	 */
+	readonly under?: readonly string[];
+	/** Cut from every mesh no other item of the kit takes (the rest of a model whose limbs are their own items). */
+	readonly rest?: true;
+	/**
+	 * Centred and scaled by the whole pack's bounds (#927): the parts of one
+	 * model cut into items (its body and legs) keep their places on it.
+	 */
+	readonly frameAll?: true;
+	/**
 	 * Simplified whole, not part by part: a dense prop of hundreds of UV
 	 * islands (the pickups' crates, #539), where every island's floor of
 	 * triangles alone overruns `maxTriangles`.
@@ -169,6 +181,10 @@ Changes: rescaled to the game's repair kit, textures shrunk to 256 and restyled 
 
 This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 `;
+
+/** The Destroid Monster's canon height (m, #927, Canon.md), and the turn that faces the model +z. */
+const DESTROID_HEIGHT = 22.5;
+const DESTROID_YAW = -136.6;
 
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
 const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
@@ -755,6 +771,40 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 256,
 		licence: REPAIRKIT_CREDIT,
 		...SOFT
+	},
+	// The targeting beacon (#927): "Antenna SciFi" by Luciano O. Mollo
+	// (CC-BY-4.0, CREDITS.md), a dish on a squat base, cut to a few hundred
+	// triangles and its 2048 texture shrunk; sized to be carried in one hand.
+	{
+		id: 'beacon',
+		source: 'assets/private/beacon/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [{ id: 'beacon', nodes: ['Object_2'], height: 0.5, maxTriangles: 900, whole: true }],
+		maxTextureSize: 256,
+		...SOFT
+	},
+	// The Destroid of the targeting beacon's strike (#927): David's download of
+	// "Sd Macross Monster Destroid" by tipatat (CC-BY-4.0, CREDITS.md), the same
+	// artist's SD style as the battle pods. About 7,000 triangles in 141 meshes,
+	// six flat colours, no rig. Cut into its body and its two legs, each framed
+	// by the whole model so they keep their places on it, for the game's
+	// procedural stride (render/city/destroidView). Scaled to the Monster's
+	// canon 22.5 m (Canon.md), turned to face +z.
+	{
+		id: 'destroid',
+		source: 'assets/private/destroid/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [
+			{ id: 'legA', under: ['group_710544676'], height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW },
+			{ id: 'legB', under: ['group_855618026'], height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW },
+			{ id: 'body', rest: true, height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW }
+		],
+		maxTextureSize: 64,
+		// Its own flat colours, unlifted, as the SD pods keep theirs.
+		pastel: 0,
+		saturation: 1
 	},
 	// The fuel supply (#443): "Ammo Box" by nikita_panchenko, the stand-in tank's length.
 	{

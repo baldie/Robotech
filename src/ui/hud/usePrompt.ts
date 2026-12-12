@@ -55,7 +55,11 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	reach: 'Reach in',
 	// The pilot's hand (#918): one item at a time; full, the press does nothing.
 	pick: 'Pick up',
-	full: 'Hands full: drop first'
+	full: 'Hands full: drop first',
+	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
+	beacon: 'Take beacon',
+	plant: 'Plant beacon',
+	roof: 'Beacon: needs a rooftop'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */

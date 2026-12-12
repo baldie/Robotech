@@ -24,6 +24,7 @@ import {
 	collectProtoculture,
 	racksOut,
 	repairNow,
+	beaconNow,
 	tapeNow,
 	handNow,
 	heldBy,
@@ -101,7 +102,9 @@ import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
-import { songRunEnabled } from './core/cassette/songRun';
+import { clearLine, songRunEnabled } from './core/cassette/songRun';
+import { BEACON, beaconEnabled, destroidPost } from './core/beacon/beacon';
+import { beaconSite, roofParts } from './core/beacon/site';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import {
@@ -836,6 +839,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				: null,
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up, on foot.
 		hand: handOn && guardianTuning && guardianCode?.foot && city.foot ? { tuning: HAND } : null,
+		// The targeting beacon (#927, Options > Experimental): on foot and in hand only.
+		beacon: beaconRules(city, !!(handOn && guardianTuning && guardianCode?.foot && city.foot)),
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -859,6 +864,31 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 	if (!reachFinders.has(city))
 		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
 	return reachFinders.get(city) ?? null;
+}
+/**
+ * The targeting beacon's rules in `city` (#927): its shelf in a shop away from
+ * Minmei's two, the roofs it plants on, and where the Destroid walks out to,
+ * a few blocks off with a building between. Null with it off or on foot off.
+ */
+function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['beacon']> | null {
+	if (!beaconOn || !afoot) return null;
+	const shops = city.cassette.sites();
+	const site = beaconSite(city.layout, shops ? [shops.store.at, shops.stereo.at] : []);
+	if (!site) return null;
+	const grid = roamWorldOf(city);
+	const tops = city.cassette.tops;
+	// A building between where it steps out and the beacon, short of the beacon's own block.
+	const hidden = (a: Vec3, b: Vec3) => {
+		const d = Math.hypot(b.x - a.x, b.z - a.z);
+		const k = Math.max(0, (d - 40) / Math.max(d, 1e-6));
+		return !clearLine(a, { x: a.x + (b.x - a.x) * k, y: b.y, z: a.z + (b.z - a.z) * k }, tops);
+	};
+	return {
+		site,
+		roofs: roofParts(city.layout),
+		post: (at) => destroidPost(grid, at, hidden, CITY_FLOOR),
+		tuning: BEACON
+	};
 }
 /** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
@@ -898,6 +928,8 @@ const songVerbOn = songVerbEnabled(search);
 const repairOn = pickRepair(search);
 // The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
 const handOn = handEnabled(search);
+// The targeting beacon (#927, Options > Experimental, `?beacon=on`): planted on a roof, a Destroid's barrage.
+const beaconOn = beaconEnabled(search);
 // Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk only then (and not with ?learned=off); till they have, and for every other foe, the rules roam.
@@ -2326,8 +2358,12 @@ function exitOffer(): ExitOffer {
 		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
 		const grab = handNow(run, rules);
 		if (grab === 'pick') return grab;
+		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
+		const signal = beaconNow(run, rules);
+		if (signal === 'take') return 'beacon';
+		if (signal === 'plant') return 'plant';
 		if (kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)) return 'in';
-		return grab;
+		return grab ?? signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
