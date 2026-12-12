@@ -78,6 +78,15 @@ describe('the flight instruments', () => {
 		expect(parts.controls.textContent).toBe(controlsHint('gamepad', 'drag'));
 	});
 
+	it('hides its 2D mark while the reticle is drawn in the world (#983)', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, worldReticle: true });
+		expect(parts.reticle.hidden).toBe(true);
+		hud.update({ ...flying, worldReticle: false });
+		expect(parts.reticle.hidden).toBe(false);
+	});
+
 	it('writes nothing on a frame where nothing changed', () => {
 		const { parts, writes } = elements();
 		const hud = createInstruments(parts);
