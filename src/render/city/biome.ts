@@ -606,7 +606,7 @@ function cassetteKit(
 			phase = now;
 		},
 		targets() {
-			const s = phase === 'shelf' || phase === 'carried' ? placed() : null;
+			const s = phase === 'shelf' || phase === 'carried' || phase === 'dropped' ? placed() : null;
 			if (!s) return [];
 			// The near radar (#690): the disc till it is taken, the stereo till it plays or falls.
 			if (near) {

@@ -15,6 +15,7 @@
  * Also here: the key each thumb button on the right stands for (#920 item 7,
  * David: "show the key that performs the action in the button"), "Transform
  * (X)", for the keyboard or the pad; none on touch, where the button is it.
+ * The Drop button (#924) is one of them: "Drop (G)", or the pad's Y.
  *
  * `?usekey=old` (core/input/bindings `pickUseKey`) is the kill switch: G, the
  * side box (ui/hud/exitButton) and the plain thumb buttons.
@@ -44,12 +45,27 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	inRepair: 'Get in · Hold: Repair',
 	cover: 'Take cover',
 	rise: 'Leave cover',
-	reach: 'Reach in'
+	reach: 'Reach in',
+	// The pilot's hand (#918): one item at a time; full, the press does nothing.
+	pick: 'Pick up',
+	full: 'Hands full: drop first'
 };
 
-/** The words for an offer: null when the Use does nothing. */
-export function useLabel(offer: ExitOffer): string | null {
-	return offer ? LABEL[offer] : null;
+/** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
+export function dropGlyph(device: InputDevice): string | null {
+	if (device === 'gamepad') return padOf('drop');
+	if (device === 'touch') return null;
+	return keyOf('drop');
+}
+
+/**
+ * The words for an offer: null when the Use does nothing. With the hand full
+ * the prompt names the drop's key for the device (#924): "drop first (G)".
+ */
+export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): string | null {
+	if (!offer) return null;
+	const drop = offer === 'full' ? dropGlyph(device) : null;
+	return drop ? `${LABEL[offer]} (${drop})` : LABEL[offer];
 }
 
 /** The offers whose hold does something (the repair, #446): the ring is theirs. */
@@ -65,14 +81,17 @@ export function useView(
 	held: boolean,
 	fill: number
 ): RadialView | null {
-	const label = useLabel(offer);
+	const label = useLabel(offer, device);
 	if (!label) return null;
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };
 }
 
-/** The thumb buttons on the right that a key or a pad button presses (#920 item 7). */
-export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop';
+/**
+ * The thumb buttons on the right that a key or a pad button presses (#920
+ * item 7), and the Drop button (#924) with them.
+ */
+export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop';
 
 /**
  * The key a thumb button stands for on this device, or null on touch.
@@ -90,6 +109,8 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 			return pad ? padOf('missile') : keyOf('missile');
 		case 'hop':
 			return pad ? padOf('jump') : keyOf('jump');
+		case 'drop':
+			return dropGlyph(device);
 	}
 }
 

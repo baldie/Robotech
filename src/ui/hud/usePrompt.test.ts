@@ -162,3 +162,38 @@ describe('the thumb buttons show their key (#920 item 7)', () => {
 		expect(style).toMatch(/\[data-key\]::after \{\s*content: ' \(' attr\(data-key\) '\)';/);
 	});
 });
+
+describe('the Drop button and the hand’s prompt (#924)', () => {
+	it('the Drop button shows G on a keyboard, the pad’s Y, nothing on touch', () => {
+		expect(buttonKey('drop', 'mouse')).toBe('G');
+		expect(buttonKey('drop', 'gamepad')).toBe('Y');
+		expect(buttonKey('drop', 'touch')).toBeNull();
+	});
+
+	it('under `?usekey=old` it is V, never the Use key', () => {
+		setUseKeyScheme('old');
+		expect(buttonKey('drop', 'mouse')).toBe('V');
+		expect(useGlyph('mouse')).toBe('G');
+	});
+
+	it('the full hand’s prompt names the drop for the device; Pick up takes the Use', () => {
+		expect(useLabel('full', 'mouse')).toBe('Hands full: drop first (G)');
+		expect(useLabel('full', 'gamepad')).toBe('Hands full: drop first (Y)');
+		expect(useLabel('full', 'touch')).toBe('Hands full: drop first');
+		expect(useView('pick', 'mouse', false, 0)).toMatchObject({ key: 'F', label: 'Pick up' });
+	});
+
+	it('labels the Drop button with the others, and its key shows after the name', () => {
+		const attrs = new Map<string, string>();
+		const el: KeyedElement = {
+			getAttribute: (n) => attrs.get(n) ?? null,
+			setAttribute: (n, v) => void attrs.set(n, v),
+			removeAttribute: (n) => void attrs.delete(n)
+		};
+		labelThumbButtons({ drop: el }, 'mouse', false);
+		expect(attrs.get('data-key')).toBe('G');
+		labelThumbButtons({ drop: el }, 'touch', false);
+		expect(attrs.has('data-key')).toBe(false);
+		expect(read('../../style.css')).toMatch(/#hop, #drop\)\[data-key\]::after/);
+	});
+});
