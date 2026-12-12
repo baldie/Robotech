@@ -4417,6 +4417,8 @@ engine.runRenderLoop(() => {
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
+		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
+		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = (arrivalCity?.city ?? city)?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
