@@ -15,6 +15,9 @@ import {
 	settleWithin
 } from '../../src/render/settle.ts';
 
+/** What the menu's build line reads in every shot (#936). */
+export const FIXED_BUILD_LABEL = 'Build 412 · a5a0887 · Dec 12 02:41';
+
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;
 
@@ -193,6 +196,12 @@ export async function capture(
 			for (const key of step.down ?? []) await page.keyboard.down(key);
 		}
 		await stepTo(page, shot.frame, deadline, shot.frameMs);
+		// The build line (#936) names the commit and its time, which change on
+		// every merge: the shot shows a fixed one, so baselines do not churn.
+		await page.evaluate(`(() => {
+			const label = document.querySelector('#build-label');
+			if (label) label.textContent = ${JSON.stringify(FIXED_BUILD_LABEL)};
+		})()`);
 		const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
 		return { png, errors };
 	} finally {
