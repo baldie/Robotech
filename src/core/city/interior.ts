@@ -1350,7 +1350,18 @@ function floorBoxes(
 
 // ---------------------------------------------------------------- lights
 
-function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[]): Rect[] {
+function lightsFor(
+	frame: Frame,
+	room: readonly XZ[],
+	walls: readonly Partition[],
+	columns: readonly XZ[] = []
+): Rect[] {
+	// A column's square on plan (0.3 m each way, columnBoxes) in the room's frame, and a hair.
+	const posts = columns.map((c) => toLocal(frame, c));
+	const onColumn = (a: number, b: number) =>
+		posts.some(
+			(c) => Math.abs(c[0] - a) < 0.7 + 0.3 + 0.02 && Math.abs(c[1] - b) < 0.3 + 0.3 + 0.02
+		);
 	const { a0, a1, b0, b1 } = bounds(room);
 	const edge = inset(room, 0.9);
 	if (edge.length < 3) return [];
@@ -1368,7 +1379,8 @@ function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[
 	for (let a = Math.ceil(a0 / step) * step - step / 2; a < a1; a += step)
 		for (let b = Math.ceil(b0 / step) * step - step / 2; b < b1; b += step) {
 			const p: XZ = [a, b];
-			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p)) continue;
+			// Never through a column (#971 S6: only the centre was kept off the walls).
+			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p) || onColumn(a, b)) continue;
 			out.push(rectToWorld(frame, a - 0.7, a + 0.7, b - 0.3, b + 0.3));
 		}
 	return out;
@@ -1654,7 +1666,7 @@ function* interiorOf(
 			perimeter,
 			walls: joinWalls(walls),
 			columns,
-			lights: lightsFor(frame, room, walls)
+			lights: lightsFor(frame, room, walls, columns)
 		});
 		// A slice a floor (#410); after the ground floor, its street doors.
 		if (i === 0) {

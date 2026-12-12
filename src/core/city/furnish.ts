@@ -250,11 +250,20 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 			if (choice === 'boxes' && rnd() < 0.3) {
 				// A carton on top, turned a little.
 				const top = rnd() < 0.5 ? 'boxes/cube' : 'boxes/tote';
+				const turn = (rnd() - 0.5) * 0.5;
+				// Turned, its corners reach back further: out from the wall by as
+				// much, so none goes into it (#971 S6: a tote stood 3 cm in).
+				const [tw, , td] = itemSize(top);
+				const reach = (tw / 2) * Math.abs(Math.sin(turn)) + (td / 2) * Math.abs(Math.cos(turn));
+				const shift = Math.max(0, f.wall.thickness / 2 + BACK_GAP + reach - off);
+				const under = out.at(-1)!;
 				out.push({
-					...out.at(-1)!,
+					...under,
 					item: top,
+					x: under.x + f.n[0] * shift,
 					y: floor.y + h,
-					yaw: out.at(-1)!.yaw + (rnd() - 0.5) * 0.5
+					z: under.z + f.n[1] * shift,
+					yaw: under.yaw + turn
 				});
 			}
 			if (item === 'furniture/sideboard' && rnd() < 0.6) {

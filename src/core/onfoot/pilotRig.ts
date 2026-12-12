@@ -670,6 +670,14 @@ function solve(pose: PilotBodyPose) {
 	return { at, turn };
 }
 
+/** Every joint's place and turn in the model's frame (#971 S6: the fist's frame, for the held things' check). */
+export function jointFrames(pose: PilotBodyPose): {
+	at: Record<PilotJoint, Vec3>;
+	turn: Record<PilotJoint, Quat>;
+} {
+	return solve(pose);
+}
+
 /** Every joint's place in the model's frame (m), with the hips lifted by `lift`. */
 export function jointPositions(pose: PilotBodyPose): Record<PilotJoint, Vec3> {
 	return solve(pose).at;

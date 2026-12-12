@@ -14,6 +14,8 @@
 // the layout's shared stream is never shifted (#337, layout.ts spendRoofDraws),
 // and the same seed always gives the same city, whatever the power.
 import { inMouth } from './tunnel';
+import { footGround } from './ground';
+import { topOver } from '../world/placement';
 import { seeded } from '../breach/random';
 import {
 	ENTRY_APRON,
@@ -559,6 +561,13 @@ export function evacuate(
 		}
 	}
 
+	const paving = footGround(layout);
+	const paved = (x: number, z: number) =>
+		paving.some((g) => {
+			const top = topOver(g, x, z);
+			return top !== null && Math.abs(top - PAVEMENT) < 0.01;
+		});
+
 	// One up on the kerb, one nosed into a lamp post.
 	const lamps = layout.props.filter(
 		(p) => p.kind === 'lamp' && p.y === 0 && groundAt(layout, p.x, p.z) === 0
@@ -581,18 +590,22 @@ export function evacuate(
 					facing([-dir[0], -dir[1]]) + (rnd() - 0.5) * 0.12
 				);
 			} else {
-				// Up on the pavement, askew, its tail still over the kerb.
+				// Up on the pavement, askew, its tail still over the kerb: on the
+				// pavement's side of the lamps (#971 S6: on the road's side its
+				// middle hung over the road, the whole car 25 cm in the air).
 				const along: [number, number] = [Math.abs(dir[1]), Math.abs(dir[0])];
 				const a = range(rnd, 6, 12) * (rnd() < 0.5 ? -1 : 1);
 				car = carPlacement(
 					item,
-					lamp.x + along[0] * a + dir[0] * (w / 2 + 0.3),
+					lamp.x + along[0] * a - dir[0] * (w / 2 + 0.3),
 					PAVEMENT,
-					lamp.z + along[1] * a + dir[1] * (w / 2 + 0.3),
+					lamp.z + along[1] * a - dir[1] * (w / 2 + 0.3),
 					facing(dir) + Math.PI / 2 + range(rnd, 0.6, 0.9) * (rnd() < 0.5 ? -1 : 1)
 				);
 			}
 			if (!obstacles.carFree(obbOf(car), 0.6)) continue;
+			// Up on the kerb, it stands on paving (#971 S6).
+			if (car.y === PAVEMENT && !paved(car.x, car.z)) continue;
 			obstacles.addCar(car);
 			cars.push(car);
 			return;
@@ -612,6 +625,7 @@ export function evacuate(
 		['sign', 0.1]
 	];
 	const weight = KINDS.reduce((sum, [, w]) => sum + w, 0);
+
 	for (const b of blocksOf(layout)) {
 		const cx = (b.x0 + b.x1) / 2,
 			cz = (b.z0 + b.z1) / 2;
@@ -641,6 +655,9 @@ export function evacuate(
 			const z = side === 0 ? b.z0 + depth : side === 1 ? b.z1 - depth : b.z0 + s;
 			const reach = THING_REACH[kind];
 			if (!obstacles.free(x, z, reach)) continue;
+			// Only on paving (#971 S6): where a way's road or a superblock cut a
+			// block's pavement, a thing at PAVEMENT stood 25 cm over the road.
+			if (!paved(x, z)) continue;
 			if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
 			here.push({ kind, x, y: PAVEMENT, z, yaw: rnd() * Math.PI * 2, variant: rnd(), block });
 			obstacles.addThing(x, z, reach);
