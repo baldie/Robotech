@@ -82,6 +82,54 @@ export function compress(pcm: Pcm, options: CompressOptions): Pcm {
 	return { rate: pcm.rate, channels: out };
 }
 
+export interface LimitOptions {
+	/** The peak (dBFS) no sample may pass. */
+	readonly ceilingDb: number;
+	/** Seconds the gain starts down before a peak, ramping, so it never steps. */
+	readonly lookaheadS: number;
+	/** Seconds the gain takes to come back up (time constant). */
+	readonly releaseS: number;
+}
+
+/**
+ * A lookahead peak limiter (#993): no sample comes out over the ceiling. The
+ * gain ramps down over `lookaheadS` before each peak and recovers over
+ * `releaseS` after, and the channels share it, so the stereo image holds.
+ * Used to bring a click's peaks in so it can be played louder inside the
+ * headroom every film use keeps (core/audio/film), rather than an exception.
+ */
+export function limit(pcm: Pcm, { ceilingDb, lookaheadS, releaseS }: LimitOptions): Pcm {
+	const n = frames(pcm);
+	const ceiling = 10 ** (ceilingDb / 20);
+	const ahead = Math.max(1, Math.round(lookaheadS * pcm.rate));
+	const recover = 1 - Math.exp(-1 / (releaseS * pcm.rate));
+	// The gain each sample needs, at most 1.
+	const need = new Float64Array(n);
+	for (let i = 0; i < n; i++) {
+		let a = 0;
+		for (const x of pcm.channels) a = Math.max(a, Math.abs(x[i]!));
+		need[i] = a > ceiling ? ceiling / a : 1;
+	}
+	// Ramped in over the lookahead: sample i is no louder than any need within
+	// `ahead` after it allows, eased linearly from 1 at `ahead` away.
+	const ramped = new Float64Array(n).fill(1);
+	for (let j = 0; j < n; j++) {
+		const g = need[j]!;
+		if (g >= 1) continue;
+		for (let k = 0; k <= ahead && j - k >= 0; k++) {
+			const v = g + ((1 - g) * k) / ahead;
+			if (v < ramped[j - k]!) ramped[j - k] = v;
+		}
+	}
+	const out = pcm.channels.map((x) => x.slice());
+	let gain = 1;
+	for (let i = 0; i < n; i++) {
+		gain = Math.min(ramped[i]!, gain + (1 - gain) * recover);
+		for (const channel of out) channel[i] = channel[i]! * gain;
+	}
+	return { rate: pcm.rate, channels: out };
+}
+
 export interface GrainOptions {
 	/** First source frame grains may start from. */
 	readonly from: number;

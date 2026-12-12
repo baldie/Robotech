@@ -9,6 +9,11 @@
  *
  * `?repairpose=tape` (#918): the same, with Minmei's tape in the pilot's hand
  * instead of the kit, to see the tape held and to drop it.
+ *
+ * `?repairpose=stereo` (#993, test only): the tape in hand, the pilot on foot
+ * inside the stereo's shop a step from the boombox, facing it: one Use press
+ * puts the disc in, so the audio check hears the insert click where a player
+ * does, indoors.
  */
 import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
@@ -23,12 +28,22 @@ export function wantsRepairPose(search: string): boolean {
  * Which pose: `1` beside the Veritech with the kit, `tape` (#918) beside it
  * with Minmei's tape in hand instead, `rack` (#920, capture only) the pilot
  * on the sidewalk at the first depot's rack, no kit yet, for the Use prompt's
- * Take repair kit. Null without the switch.
+ * Take repair kit, `stereo` (#993, test only) the tape in hand at the boombox.
+ * Null without the switch.
  */
-export function repairPoseKind(search: string): 'craft' | 'tape' | 'rack' | null {
+export function repairPoseKind(search: string): RepairPoseKind | null {
 	const asked = new URLSearchParams(search).get('repairpose')?.trim().toLowerCase();
-	return asked === '1' ? 'craft' : asked === 'tape' ? 'tape' : asked === 'rack' ? 'rack' : null;
+	return asked === '1'
+		? 'craft'
+		: asked === 'tape' || asked === 'rack' || asked === 'stereo'
+			? asked
+			: null;
 }
+
+export type RepairPoseKind = 'craft' | 'tape' | 'rack' | 'stereo';
+
+/** How far (m) out of the stereo's desk toward its door the pilot stands in `stereo`: inside CASSETTE.reach. */
+export const STEREO_STEP = 1.2;
 
 /** Guardian standing parked on its feet, canopy open: as it is with the pilot out. */
 export const PARKED: ModeState = {
@@ -50,14 +65,15 @@ export const PARKED: ModeState = {
 export function repairPose(
 	run: Run,
 	rules: RunRules,
-	kind: 'craft' | 'tape' | 'rack' = 'craft',
+	kind: RepairPoseKind = 'craft',
 	/** For `rack`: the first depot's unit out of its front (core/depot/depots `out`). */
 	out: { x: number; z: number } = { x: 1, z: 0 }
 ): Run | null {
 	const g = rules.guardian;
 	const foot = rules.foot;
 	if (!g || !foot || !rules.repair || !run.repair) return null;
-	if (kind === 'tape' && !run.cassette) return null;
+	const tape = kind === 'tape' || kind === 'stereo';
+	if (tape && !run.cassette) return null;
 	const { x, z } = run.craft.position;
 	const drop = heightAbove(g.ground, { x, y: run.craft.position.y, z });
 	if (!Number.isFinite(drop)) return null;
@@ -81,11 +97,22 @@ export function repairPose(
 		lead: null,
 		waves: null,
 		repair: { ...run.repair, toolkit: kind === 'craft', heldMs: 0 },
-		...(kind === 'tape' && run.cassette
-			? { cassette: { ...run.cassette, phase: 'carried' as const } }
-			: {}),
+		...(tape && run.cassette ? { cassette: { ...run.cassette, phase: 'carried' as const } } : {}),
 		death: { ...run.death, hits: 1, hitAt: run.clock }
 	};
+	if (kind === 'stereo') {
+		// At the boombox (#993): inside its shop, a step out from its desk, facing it.
+		const stereo = rules.cassette?.sites.stereo;
+		if (!stereo) return null;
+		const position = {
+			x: stereo.at.x + stereo.out.x * STEREO_STEP,
+			y: stereo.at.y,
+			z: stereo.at.z + stereo.out.z * STEREO_STEP
+		};
+		const facing = Math.atan2(-stereo.out.x, -stereo.out.z);
+		const there = { ...pilot, position, facing, yaw: facing, pitch: -0.15 };
+		return { ...posed, foot: there, footBefore: there };
+	}
 	if (kind !== 'rack') return posed;
 	// At the rack (#920): a step out from it toward the street, facing it.
 	const rack = rules.repair.racks[0];
