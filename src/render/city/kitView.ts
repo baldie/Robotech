@@ -461,9 +461,15 @@ export class InstanceSet {
 			for (const s of options.standIns?.(item) ?? [])
 				if (sources.has(s.item)) plan.push({ item, drawn: s.item, reach: s.reach, near: s.near });
 		}
+		// A model two groups draw (a car's far hull stands in for it shut and with
+		// its door open, #1044) gets its own vertex buffers in the second: thin
+		// instances live on the geometry, so a shared one mixed their instances.
+		const drawnBefore = new Set<ItemRef>();
 		for (const { item, drawn, reach, near } of plan) {
 			const source = sources.get(drawn);
 			if (!source) continue;
+			const again = drawnBefore.has(drawn);
+			drawnBefore.add(drawn);
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const paint = isPaintedItem(drawn);
@@ -471,7 +477,7 @@ export class InstanceSet {
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
-				if (options.ownGeometry) m.makeGeometryUnique();
+				if (options.ownGeometry || again) m.makeGeometryUnique();
 				const material = sharedMaterial(
 					scene,
 					`${options.name} ${drawn} ${k}`,
