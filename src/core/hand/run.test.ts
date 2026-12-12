@@ -309,6 +309,17 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(s.hand).toEqual({ dropped: 'tape' });
 		expect(s.run.cassette!.phase).toBe('dropped');
 	});
+
+	it('`?repairpose=stereo` (#993, test only): the tape in hand a step from the boombox, one press plays it', () => {
+		expect(repairPoseKind('?at=chase&repairpose=stereo')).toBe('stereo');
+		const posed = repairPose(createRun(r, 'chase', 150), r, 'stereo')!;
+		expect(heldBy(posed, r)).toEqual({ kind: 'tape' });
+		expect(tapeNow(posed, r)).toBe('play');
+		const stereo = r.cassette!.sites.stereo.at;
+		expect(
+			Math.hypot(posed.foot!.position.x - stereo.x, posed.foot!.position.z - stereo.z)
+		).toBeCloseTo(1.2);
+	});
 });
 
 describe('a rack holds one kit at a time (#925)', () => {

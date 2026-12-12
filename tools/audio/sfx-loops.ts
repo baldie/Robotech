@@ -16,7 +16,7 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
-import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
+import { compress, crossfadeLoop, grainLoop, mono, type LimitOptions, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
 export const GUARD_S = 0.1;
@@ -161,7 +161,27 @@ export interface SfxOneShot {
 		readonly fadeInS: number;
 		readonly fadeOutS: number;
 	};
+	/**
+	 * A peak limiter after the gain (#993, tools/audio/loops limit): brings a
+	 * click's peaks in so it plays louder inside the headroom every film use
+	 * keeps (core/audio/film), rather than an exception.
+	 */
+	readonly limit?: LimitOptions;
 }
+
+/**
+ * The disc's insert click (#993): up 14 dB into a -4 dBFS ceiling, its first
+ * clack's spike brought in level with its second, the decay untouched. A
+ * click is nearly all peak (21.7 dB from its peak to its loudness as
+ * supplied); this takes about 4 dB off that, so it plays 4 LU louder inside
+ * the headroom every film use keeps (core/audio/film FILM_USES.discInsert).
+ * Limiting it to -20 LUFS inside that headroom took about 28 dB off its peaks
+ * and flattened both clacks into one 0.1 s plateau: not a click any more.
+ */
+export const DISC_INSERT_LIMIT = {
+	gainDb: 14,
+	limit: { ceilingDb: -4, lookaheadS: 0.001, releaseS: 0.005 }
+} as const satisfies Pick<SfxOneShot, 'gainDb' | 'limit'>;
 
 export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
@@ -220,10 +240,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		gainDb: -OVERHEAT_HEADROOM_DB
 	})),
 	// The disc going into the boombox (#881), supplied by David: 0.69 s, 48 kHz
-	// stereo, peak -8 dBFS. Encoded as supplied; it plays as a film clip
-	// (core/audio/film FILM_USES.discInsert), so it is kept out of SFX_FILM's
-	// Ogg-to-AAC pass below.
-	{ name: 'boombox_disc_insert', master: 'boombox_disc_insert.wav' },
+	// stereo, peak -8 dBFS. Raised and limited (DISC_INSERT_LIMIT, #993); it
+	// plays as a film clip (core/audio/film FILM_USES.discInsert), so it is
+	// kept out of SFX_FILM's Ogg-to-AAC pass below.
+	{ name: 'boombox_disc_insert', master: 'boombox_disc_insert.wav', ...DISC_INSERT_LIMIT },
 	// David's airlock close (#850 C), supplied by him: 4.08 s, 48 kHz stereo,
 	// true peak -0.9 dBFS. A pressure rush, then the clang 1.88 s in, then the
 	// hiss dying away by about 3.4 s. The raid shutter slams shut in RAID.shutMs

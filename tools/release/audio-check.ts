@@ -11,7 +11,10 @@
 // the SDF-1's alarm must sound once on the deck (twice running, #390) and
 // boost must play the afterburner's ignition. Every encoded loop and
 // one-shot, both codecs, is also decoded in a blank page, the sounds the
-// game loads only in the city among them (#570). It catches
+// game loads only in the city among them (#570). A last page, opened on foot
+// in the stereo's shop with the disc in hand (#993, `?repairpose=stereo`),
+// presses Use and holds the master through the insert click: it must reach
+// the ear at its own level, not swallowed by the walls. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
 //
@@ -25,8 +28,10 @@ import { serveDir } from '../visual/serve.ts';
 import { launchChromium } from './chromium.ts';
 import {
 	KICK_SPAN_S,
+	insertUrl,
 	intruderUrl,
 	judgeAudio,
+	type InsertMeasurements,
 	shieldUrl,
 	type AudioMeasurements,
 	type Decoded,
@@ -66,6 +71,7 @@ interface Probe {
 	film?(): { alarm: number; boost: number };
 	/** The sounds the game loads only where needed (#570); absent from builds before it. */
 	lazyFiles?(): Promise<Record<string, string>>;
+	indoors?(): boolean | null;
 	holdPeak(layer?: 'whoosh'): Promise<boolean>;
 	heldPeak(layer?: 'whoosh'): (Level & NonNullable<Phase['held']>) | null;
 }
@@ -507,6 +513,55 @@ export async function measureIntruder(page: Page): Promise<Phase | null> {
 	return listen(page, LISTEN_MS);
 }
 
+/** Seconds of the click held past its start: its tail is under -50 dB by 0.36 s, the song 0.69 s after the press. */
+const INSERT_SPAN_S = 0.45;
+/** Waited after the context runs for the click's clip to fetch and decode, as a player's walk to the stereo gives it. */
+const INSERT_DECODE_MS = 3000;
+
+/**
+ * On a page opened at the boombox (insertUrl): one real Use press puts the
+ * disc in, and the master bus, the ear, is held on the audio thread through
+ * the click. Null if the click never played.
+ */
+export async function measureInsert(page: Page): Promise<InsertMeasurements | null> {
+	const probe = (fn: string) =>
+		page.evaluate(`globalThis.__robotechAudio?.${fn}`) as Promise<unknown>;
+	await page.locator('#scene').focus();
+	await page
+		.waitForFunction("globalThis.__robotechAudio?.state() === 'running'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
+	await page.waitForTimeout(INSERT_DECODE_MS);
+	await probeLevel(page);
+	const before = (await listen(page, LISTEN_MS)).level;
+	if (!(await page.evaluate('globalThis.__robotechAudio.holdPeak()').catch(() => false)))
+		return null;
+	const indoors = ((await probe('indoors?.()')) ?? null) as boolean | null;
+	await page.keyboard.press('KeyF');
+	const played = await page
+		.waitForFunction('(globalThis.__robotechAudio?.film?.().discInsert ?? 0) > 0', null, {
+			timeout: STEP_TIMEOUT_MS,
+			polling: 50
+		})
+		.then(
+			() => true,
+			() => false
+		);
+	if (!played) return null;
+	const start = (await probe('heldPeak()?.to')) as number;
+	await page
+		.waitForFunction(
+			`(globalThis.__robotechAudio.heldPeak()?.to ?? 0) >= ${start + INSERT_SPAN_S}`,
+			null,
+			{ timeout: STEP_TIMEOUT_MS, polling: 50 }
+		)
+		.catch(() => {});
+	const held = (await probe('heldPeak()')) as Level | null;
+	if (!held) return null;
+	return { before, click: { peak: held.peak, rms: held.rms, finite: held.finite }, indoors };
+}
+
 const probeLevel = (page: Page) => page.evaluate('globalThis.__robotechAudio?.level()');
 
 /**
@@ -520,7 +575,8 @@ export async function audioCheck(
 	page: Page,
 	openIntruder?: () => Promise<Page>,
 	kick?: Phase | null,
-	openShield?: () => Promise<Page>
+	openShield?: () => Promise<Page>,
+	openInsert?: () => Promise<Page>
 ): Promise<AudioResult> {
 	const started = Date.now();
 	if (!(await page.evaluate('!!globalThis.__robotechAudio'))) {
@@ -538,6 +594,8 @@ export async function audioCheck(
 			shield: { ...measured.shield, graze: await measureGraze(await openShield()) }
 		};
 	}
+	if (openInsert)
+		measurements = { ...measurements, insert: await measureInsert(await openInsert()) };
 	const { problems, notes } = judgeAudio(measurements);
 	const ms = Date.now() - started;
 	return problems.length
@@ -629,6 +687,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const kick = await launch(page, url, true);
 		const alone = intruderUrl(url);
 		const close = shieldUrl(url);
+		const boombox = insertUrl(url);
 		// One page at a time: each is closed as the next opens.
 		let open = page;
 		const next = async () => {
@@ -645,7 +704,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 					}
 				: undefined,
 			kick,
-			close ? async () => openGraze(await next(), close) : undefined
+			close ? async () => openGraze(await next(), close) : undefined,
+			boombox
+				? async () => {
+						const page = await next();
+						await launch(page, boombox);
+						return page;
+					}
+				: undefined
 		);
 	} catch (e) {
 		result = { ok: false, reason: (e as Error).message.split('\n')[0]!, problems: [] };
