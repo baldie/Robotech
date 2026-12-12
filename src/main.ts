@@ -19,6 +19,15 @@ import {
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
+	cityHold,
+	HOLD_CLEARANCE,
+	holdVolume,
+	hullCast,
+	keepInHull,
+	nearestCast,
+	type HullVolume
+} from './core/camera/hull';
+import {
 	canReplay,
 	catapultFired,
 	collectProtoculture,
@@ -86,6 +95,7 @@ import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
+import { tacticsEnabled } from './core/guide/tactics';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -885,6 +895,9 @@ const roaming = roamEnabled(search);
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 const skillOn = skillEnabled(search);
+// Officer and boss tactics (#910, Options > Experimental, on by default; `?tactics=off`):
+// the officer's ambush and callout, the boss's siege, cars and sweep.
+const tacticsOn = tacticsEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -958,7 +971,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 		return made.rules;
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const base = skillOn ? made0 : { ...made0, skill: null };
+	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
+	const base = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
@@ -1338,6 +1352,8 @@ let camera: ChaseView | null = null;
 let boomReach: number | null = null;
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
 let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
+/** The SDF-1's hold as a volume the city's camera stays inside (#954): the same for every city. */
+const holdShape: HullVolume = holdVolume(cityHold());
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
 let lean = 0;
@@ -3093,7 +3109,12 @@ engine.runRenderLoop(() => {
 	footStage?.carry(
 		carryPose && !!run.foot && (!!run.repair?.toolkit || run.cassette?.phase === 'carried')
 	);
-	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
+	// On foot too, the shoulder camera stays inside the hold (#954).
+	const footView =
+		footFrame && camClipOn && !run.arrival && !run.intro
+			? keepInHull(footFrame, holdShape, HOLD_CLEARANCE.foot)
+			: footFrame;
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
@@ -3522,9 +3543,14 @@ engine.runRenderLoop(() => {
 	let view = shaken;
 	if (camClipOn && cityNow && !run.arrival && !run.intro && !run.foot) {
 		if (boomCast?.solid !== cityNow.solid)
-			boomCast = { solid: cityNow.solid, cast: boxCaster(cityNow.solid) };
+			boomCast = {
+				solid: cityNow.solid,
+				// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
+				cast: nearestCast(boxCaster(cityNow.solid), hullCast(holdShape, HOLD_CLEARANCE.craft))
+			};
 		const clip = clipBoom(shaken, pose.position, boomCast.cast, boomReach, fxDt);
-		view = clip.view;
+		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
+		view = keepInHull(clip.view, holdShape, HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
@@ -3699,7 +3725,14 @@ engine.runRenderLoop(() => {
 	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
-	const miaView = <V extends ChaseView>(v: V): V => turnToKiller(v, run.death.mia, miaProgress);
+	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
+	const miaHold = camClipOn && miaProgress > 0 && !!cityNow && !run.arrival && !run.intro;
+	const miaView = <V extends ChaseView>(v: V): V => {
+		const turned = turnToKiller(v, run.death.mia, miaProgress);
+		if (!miaHold || turned === v) return turned;
+		const clearance = run.foot ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
+		return { ...turned, eye: keepInHull(turned, holdShape, clearance).eye };
+	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(

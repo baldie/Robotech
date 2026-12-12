@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARRY, carriedKit, carriedTape } from './carry';
+import { CARRY, TAPE_TIP, carriedKit, carriedTape } from './carry';
 import { ITEM_SIZES } from '../city/kits';
 
 describe('the toolkit carried (#862)', () => {
@@ -40,22 +40,31 @@ describe('the toolkit carried (#862)', () => {
 	});
 });
 
-describe("Minmei's tape in the hand (#918)", () => {
+describe("Minmei's disc case in the hand (#918, #955)", () => {
 	const pilot = { x: 10, y: 2, z: -4, facing: 0 };
+	const [, thick, depth] = ITEM_SIZES['tape/tape']!;
 
-	it('is held in the same fist as the kit, flat, its middle in the grip, long along the way the pilot faces', () => {
+	it('is held upright in the same fist as the kit, by its top edge, its thickness in the grip', () => {
 		const grip = { x: 10.4, y: 2.85, z: -3.9 };
 		const tape = carriedTape({ ...pilot, facing: 1, grip });
-		expect(tape.x).toBeCloseTo(grip.x, 6);
-		expect(tape.z).toBeCloseTo(grip.z, 6);
-		expect(tape.y + (ITEM_SIZES['tape/tape']![1] * CARRY.tapeScale) / 2).toBeCloseTo(grip.y, 6);
+		// Its origin half its thickness to the pilot's left of the fist: tipped, it runs back to the right.
+		const right = { x: Math.cos(1), z: -Math.sin(1) };
+		const half = (thick * CARRY.tapeScale) / 2;
+		expect(tape.x).toBeCloseTo(grip.x - right.x * half, 6);
+		expect(tape.z).toBeCloseTo(grip.z - right.z * half, 6);
+		// Its middle half its height under its top edge, which is just over the fist's centre.
+		expect(tape.y + (depth * CARRY.tapeScale) / 2).toBeCloseTo(grip.y + CARRY.tapeBite, 6);
 		expect(tape.yaw).toBeCloseTo(1 - Math.PI / 2, 6);
-		expect(CARRY.tapeThick).toBe(ITEM_SIZES['tape/tape']![1]);
+		expect(tape.tip).toBe(TAPE_TIP);
+		expect(CARRY.tapeThick).toBe(thick);
+		expect(CARRY.tapeDepth).toBe(depth);
 	});
 
-	it('without a hand (`?carrypose=off`), at the pilot’s right side, hand high', () => {
+	it('without a hand (`?carrypose=off`), upright at the pilot’s right side, its top hand high', () => {
 		const tape = carriedTape(pilot);
-		expect(tape.x).toBeCloseTo(pilot.x + CARRY.side, 6);
-		expect(tape.y).toBeCloseTo(pilot.y + CARRY.tapeUp, 6);
+		const half = (thick * CARRY.tapeScale) / 2;
+		expect(tape.x).toBeCloseTo(pilot.x + CARRY.side - half, 6);
+		expect(tape.y + (depth * CARRY.tapeScale) / 2).toBeCloseTo(pilot.y + CARRY.tapeUp, 6);
+		expect(tape.tip).toBe(TAPE_TIP);
 	});
 });
