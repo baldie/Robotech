@@ -9,6 +9,9 @@
  *
  * Without a hand (`?carrypose=off`, core/onfoot/pilotRig pickCarryPose), it
  * hangs at the pilot's side as #446 drew it. Engine-free.
+ *
+ * Minmei's tape is held in the same fist (#918, `carriedTape`): flat in the
+ * grip, long along the way the pilot faces, so its ends show either side.
  */
 import type { Vec3 } from '../math';
 
@@ -18,7 +21,11 @@ export const CARRY = {
 	/** #446's place, with no hand: this far out to the right, this high, this far ahead (m). */
 	side: 0.34,
 	up: 0.42,
-	ahead: 0.05
+	ahead: 0.05,
+	/** The tape's thickness (m, core/city/kits ITEM_SIZES 'tape/tape'): its middle in the fist. */
+	tapeThick: 0.024,
+	/** With no hand, the tape this high at the side (m): where the fist would be. */
+	tapeUp: 0.72
 } as const;
 
 export interface KitCarrier {
@@ -42,6 +49,19 @@ export function carriedKit(c: KitCarrier): { x: number; y: number; z: number; ya
 		x: c.x + side.x * CARRY.side + ahead.x * CARRY.ahead,
 		y: c.y + CARRY.up,
 		z: c.z + side.z * CARRY.side + ahead.z * CARRY.ahead,
+		yaw
+	};
+}
+
+/** Minmei's tape in the fist (#918): its foot (its origin) and yaw, flat, long along the way the pilot faces. */
+export function carriedTape(c: KitCarrier): { x: number; y: number; z: number; yaw: number } {
+	const yaw = c.facing - Math.PI / 2;
+	if (c.grip) return { x: c.grip.x, y: c.grip.y - CARRY.tapeThick / 2, z: c.grip.z, yaw };
+	const side = { x: Math.cos(c.facing), z: -Math.sin(c.facing) };
+	return {
+		x: c.x + side.x * CARRY.side,
+		y: c.y + CARRY.tapeUp,
+		z: c.z + side.z * CARRY.side,
 		yaw
 	};
 }

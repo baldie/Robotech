@@ -45,7 +45,7 @@ export interface Rack {
 }
 
 export interface Repair {
-	/** A toolkit in the pilot's hand (or stowed in the machine): one at most. */
+	/** A toolkit in the pilot's hand, in the machine or out of it (#918: no stowing): one at most. */
 	readonly toolkit: boolean;
 	/** Ms held so far on this toolkit; kept when the hold is let go. */
 	readonly heldMs: number;
@@ -120,7 +120,10 @@ export function depotFell(r: Repair, racks: readonly Rack[], building: number): 
 	return { ...r, gone: [...r.gone, building] };
 }
 
-/** A spare Veritech (#451) comes up nearly empty: no toolkit (David). */
+/**
+ * A spare Veritech (#451) comes up nearly empty: no toolkit (David). Only
+ * with `?hand=off` now: the kit is the pilot's, and stays in their hand (#918).
+ */
 export function spareRepair(r: Repair): Repair {
 	return r.toolkit || r.heldMs ? { ...r, toolkit: false, heldMs: 0 } : r;
 }

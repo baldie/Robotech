@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { box } from '../collision/proxy';
+import {
+	createHand,
+	drop,
+	dropSpot,
+	forget,
+	HAND,
+	handEnabled,
+	heldOf,
+	nearestDropped,
+	pickUp
+} from './hand';
+
+// The street's top at y 0, and a kerb-high step and a wall to drop beside.
+const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+const world = (...more: ReturnType<typeof box>[]) => ({ near: () => [street, ...more] });
+const pilot = (x: number, y: number, z: number, facing = 0, grounded = true) => ({
+	position: { x, y, z },
+	facing,
+	grounded
+});
+
+describe("the pilot's hand (#918)", () => {
+	it('holds one item at most: the kit first, read off the run’s own records', () => {
+		expect(heldOf(null, null)).toBeNull();
+		expect(heldOf({ toolkit: false, heldMs: 0 }, { phase: 'shelf' })).toBeNull();
+		expect(heldOf({ toolkit: true, heldMs: 1200 }, null)).toEqual({ kind: 'kit', heldMs: 1200 });
+		expect(heldOf(null, { phase: 'carried' })).toEqual({ kind: 'tape' });
+		expect(heldOf({ toolkit: false, heldMs: 0 }, { phase: 'dropped' })).toBeNull();
+	});
+
+	it('ships standard; `?hand=off` is its kill switch', () => {
+		expect(handEnabled('')).toBe(true);
+		expect(handEnabled('?hand=on')).toBe(true);
+		for (const off of ['?hand=off', '?hand=0', '?hand=false', '?hand=OFF'])
+			expect(handEnabled(off)).toBe(false);
+	});
+
+	it('drops at the pilot’s feet, a little ahead, settled on the street: never floating or sunk', () => {
+		const at = dropSpot(pilot(10, 0, 5), world());
+		expect(at.y).toBe(0);
+		expect(at.x).toBeCloseTo(10, 6);
+		expect(at.z).toBeCloseTo(5 + HAND.ahead, 6);
+		// Facing +x, ahead is +x.
+		const east = dropSpot(pilot(10, 0, 5, Math.PI / 2), world());
+		expect(east.x).toBeCloseTo(10 + HAND.ahead, 6);
+		expect(east.y).toBe(0);
+	});
+
+	it('settles on a kerb ahead, and on the floor the pilot stands on indoors', () => {
+		const kerb = box({ x: 10, y: 0.075, z: 6 }, { x: 2, y: 0.075, z: 0.6 });
+		expect(dropSpot(pilot(10, 0, 5), world(kerb)).y).toBeCloseTo(0.15, 6);
+		// A floor 12 m up, the pilot on it.
+		const floor = box({ x: 0, y: 11.9, z: 0 }, { x: 20, y: 0.1, z: 20 });
+		expect(dropSpot(pilot(0, 12, 0), world(floor)).y).toBeCloseTo(12, 6);
+	});
+
+	it('facing a wall, drops at the pilot’s own feet rather than up it', () => {
+		const wall = box({ x: 10, y: 5, z: 5.6 }, { x: 4, y: 5, z: 0.3 });
+		const at = dropSpot(pilot(10, 0, 5), world(wall));
+		expect(at).toEqual({ x: 10, y: 0, z: 5 });
+	});
+
+	it('at a roof’s edge, never over the drop: at the pilot’s feet on the roof', () => {
+		// The pilot at the edge of a roof 9 m up, facing out over the street.
+		const roof = box({ x: 0, y: 8.9, z: 0 }, { x: 5, y: 0.1, z: 5.2 });
+		const at = dropSpot(pilot(0, 9, 5), world(roof));
+		expect(at.y).toBeCloseTo(9, 6);
+		expect(at.z).toBeCloseTo(5, 6);
+	});
+
+	it('in the air, falls to what is under the pilot', () => {
+		const at = dropSpot(pilot(10, 3.2, 5, 0, false), world());
+		expect(at.y).toBe(0);
+	});
+
+	it('keeps each dropped item’s own state, and picks up the nearest within reach on the same floor', () => {
+		let hand = drop(createHand(), { kind: 'kit', heldMs: 2500 }, { x: 0, y: 0, z: 0 }, 0);
+		hand = drop(hand, { kind: 'tape' }, { x: 1, y: 0, z: 0 }, 0);
+		expect(hand.dropped.map((d) => d.id)).toEqual([0, 1]);
+		expect(nearestDropped(hand, { x: 0.2, y: 0, z: 0 })!.item).toEqual({
+			kind: 'kit',
+			heldMs: 2500
+		});
+		expect(nearestDropped(hand, { x: 1.1, y: 0, z: 0 })!.item.kind).toBe('tape');
+		expect(nearestDropped(hand, { x: 10, y: 0, z: 0 })).toBeNull();
+		// Not from the floor above.
+		expect(nearestDropped(hand, { x: 0, y: 4, z: 0 })).toBeNull();
+		hand = pickUp(hand, 0);
+		expect(hand.dropped.map((d) => d.id)).toEqual([1]);
+		expect(forget(hand, 'tape').dropped).toEqual([]);
+		expect(forget(hand, 'kit')).toBe(hand);
+	});
+});

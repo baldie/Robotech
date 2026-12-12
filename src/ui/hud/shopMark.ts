@@ -34,7 +34,7 @@ export function shopMarks(
 ): ShopMarkKind[] {
 	if (!flying || ended || !phase) return [];
 	if (phase === 'shelf') return ['disc', 'stereo'];
-	if (phase === 'carried') return ['stereo'];
+	if (phase === 'carried' || phase === 'dropped') return ['stereo'];
 	return [];
 }
 

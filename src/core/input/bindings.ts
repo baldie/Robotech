@@ -45,6 +45,12 @@ export const KEYS = {
 	 */
 	exit: ['KeyG'],
 	/**
+	 * Drop what the pilot holds (#918), on foot: V, free everywhere (G is the
+	 * context press that picks things up, Q the use press, E/X the transform).
+	 * Taken only while the pilot is out.
+	 */
+	drop: ['KeyV'],
+	/**
 	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
 	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -106,6 +112,11 @@ export const PAD = {
 	missile: [2],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
+	/**
+	 * Drop what the pilot holds (#918), on foot: Y, the transform's button,
+	 * which does nothing out of the machine. In it, Y transforms as ever.
+	 */
+	drop: [3],
 	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
@@ -183,7 +194,9 @@ export function controlRows(
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
 	foot = false,
 	/** Repair is on too (#446, Options > Experimental > Repair): holding the Use key to repair gets a row (#754). */
-	repair = false
+	repair = false,
+	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
+	hand = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -290,6 +303,17 @@ export function controlRows(
 									keys: `Hold ${keyOf('exit')} beside it with a repair kit`,
 									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
 									touch: 'Hold the repair button'
+								}
+							]
+						: []),
+					// The pilot's hand (#918): one item; pick up with the context press, drop to swap.
+					...(hand
+						? [
+								{
+									action: 'On foot: pick up / drop (one item in hand)',
+									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
+									pad: `${padOf('exit')} / ${padOf('drop')}`,
+									touch: 'Pick up button / Drop button'
 								}
 							]
 						: []),

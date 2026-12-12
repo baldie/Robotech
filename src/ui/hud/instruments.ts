@@ -24,6 +24,8 @@ export interface Readings {
 	lift?: boolean;
 	/** On foot beside the damaged Veritech with a repair kit (#754): the hint says hold to repair. */
 	repair?: boolean;
+	/** On foot with something in hand (#918): the hint names the drop key. */
+	holding?: boolean;
 	/** The Veritech's form (#687): a change brings the hint back on a phone. */
 	form?: string | undefined;
 	/**
@@ -94,13 +96,13 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
 					now.foot
-						? footHint(now.device, now.lift, now.repair)
+						? footHint(now.device, now.lift, now.repair, now.holding)
 						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}

@@ -286,10 +286,26 @@ export interface CassetteView {
 	 * `fallen`: whether a building has come down (#531): a shop's fittings and
 	 * signs go with it.
 	 */
-	frame(phase: CassettePhase, eye: Vec3, fallen?: (building: number) => boolean): void;
+	frame(
+		phase: CassettePhase,
+		eye: Vec3,
+		fallen?: (building: number) => boolean,
+		loose?: Loose | null
+	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
+}
+
+/**
+ * The tape out of its shop (#918): in the pilot's fist (core/depot/carry
+ * carriedTape) or lying where it was put down (core/hand). Its foot and yaw.
+ */
+export interface Loose {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
 }
 
 const near = (eye: Vec3, at: Vec3, r: number) =>
@@ -303,11 +319,23 @@ const near = (eye: Vec3, at: Vec3, r: number) =>
 export function cassettePlacements(
 	sites: CassetteSites,
 	phase: CassettePhase,
-	eye: Vec3
+	eye: Vec3,
+	/** The tape in the hand or on the ground (#918): drawn there, near the eye. */
+	loose: Loose | null = null
 ): Placement[] {
 	const out: Placement[] = [];
 	const { store, stereo } = sites;
 	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
+	if ((phase === 'carried' || phase === 'dropped') && loose && near(eye, loose, CASSETTE_LOOK.near))
+		out.push({
+			item: TAPE,
+			x: loose.x,
+			y: loose.y,
+			z: loose.z,
+			yaw: loose.yaw,
+			scale: 1,
+			prop: -1
+		});
 	const shows = stereoShows(phase);
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
 		out.push(place(BOOMBOX, stereo, CASSETTE_LOOK.boombox));
@@ -346,7 +374,8 @@ function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 }
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
-const keyOf = (ps: readonly Placement[]) => ps.map((p) => p.item).join(' ');
+const keyOf = (ps: readonly Placement[]) =>
+	ps.map((p) => (p.item === TAPE ? `${p.item}@${p.x},${p.y},${p.z},${p.yaw}` : p.item)).join(' ');
 
 export function createCassetteView(
 	scene: Scene,
@@ -427,7 +456,7 @@ export function createCassetteView(
 			.catch((e: unknown) => console.warn("Minmei's cassette: its models did not load", e));
 	const at = new Vector3();
 	return {
-		frame(phase, eye, fallen) {
+		frame(phase, eye, fallen, loose) {
 			const storeDown = fallen?.(sites.store.building) ?? false;
 			const stereoDown = fallen?.(sites.stereo.building) ?? false;
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
@@ -436,14 +465,22 @@ export function createCassetteView(
 			// The desks' stand-ins till the office kit's desk is in.
 			stand.setEnabled(!desks && !storeDown && nearStore);
 			counter.setEnabled(!desks && !stereoDown && nearStereo);
-			shell.setEnabled(!set && phase === 'shelf' && nearStore);
+			// The stand-in tape on its desk, or (#918) wherever it is loose.
+			const out = phase === 'carried' || phase === 'dropped' ? (loose ?? null) : null;
+			if (out) {
+				shell.position.set(out.x, out.y, out.z);
+				shell.rotation.y = out.yaw;
+			} else at3(shell, sites.store, true);
+			shell.setEnabled(
+				!set && ((phase === 'shelf' && nearStore) || (!!out && near(eye, out, CASSETTE_LOOK.near)))
+			);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
 			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));
 			at.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', at);
 			signMat?.setVector3('eye', at);
 			if (set) {
-				const placed = cassettePlacements(sites, phase, eye);
+				const placed = cassettePlacements(sites, phase, eye, loose ?? null);
 				const key = keyOf(placed);
 				if (key !== shown) {
 					shown = key;

@@ -14,6 +14,9 @@ import {
 	catapultFired,
 	collectProtoculture,
 	repairNow,
+	tapeNow,
+	handNow,
+	heldBy,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -75,7 +78,6 @@ import {
 	CASSETTE,
 	cassetteEnabled,
 	cassetteTuning,
-	cassetteOffer,
 	cutsceneOn,
 	shotView,
 	transfix
@@ -171,11 +173,14 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
+import { bindDropButton } from './ui/hud/dropButton';
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
 import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
+import { carriedTape } from './core/depot/carry';
+import { HAND, handEnabled } from './core/hand/hand';
 import { repairPose, wantsRepairPose } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
@@ -737,6 +742,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						tuning: REPAIR
 					}
 				: null,
+		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up, on foot.
+		hand: handOn && guardianTuning && guardianCode?.foot && city.foot ? { tuning: HAND } : null,
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -791,6 +798,8 @@ const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
+// The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
+const handOn = handEnabled(search);
 // A Battloid flips a car onto its side for cover (#704, standard; `?flipcar=off` the kill switch).
 const flipCarOn = pickFlipCar(search);
 /** The flipped cars that have landed on their sides, once each: the slam (#704). */
@@ -927,6 +936,8 @@ const guardianLoad = createGuardianLoad(
 const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
 // Get out and back in (#222): G, the pad's B, or this button.
 const exitButton = bindExitButton(document.querySelector<HTMLButtonElement>('#exit')!, input);
+// The Drop button (#918): on foot, while the pilot holds something.
+const dropButton = bindDropButton(document.querySelector<HTMLButtonElement>('#drop'), input);
 const battloidButton = document.querySelector<HTMLButtonElement>('#battloid')!;
 const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
@@ -1028,6 +1039,7 @@ const runInput: RunInput = {
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
+	drop: () => input.consumeDrop(),
 	foot: () => {
 		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
 		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
@@ -1817,7 +1829,8 @@ function depotFrame(eye: Vec3, live: boolean) {
 	depotView?.frame(
 		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
 		carrierNow(pilot, r.toolkit),
-		eye
+		eye,
+		lyingOf('kit')
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	const offered = live && repairNow(run, rules) === 'repair';
@@ -1841,6 +1854,20 @@ function depotFrame(eye: Vec3, live: boolean) {
 		document.body.dataset['repairSound'] = String(!!repairAudio?.playing);
 	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
+}
+/** The items of `kind` put down in the street this run (#918, core/hand): where each lies. */
+function lyingOf(kind: 'kit' | 'tape') {
+	return (run.hand?.dropped ?? [])
+		.filter((d) => d.item.kind === kind)
+		.map((d) => ({ x: d.at.x, y: d.at.y, z: d.at.z, yaw: d.yaw }));
+}
+/** Minmei's tape out of its shop (#918): in the pilot's fist, or where it was put down; else null. */
+function looseTape() {
+	const c = run.cassette;
+	if (c?.phase === 'dropped') return lyingOf('tape')[0] ?? null;
+	if (c?.phase !== 'carried') return null;
+	const carrier = carrierNow(run.foot, true);
+	return carrier ? carriedTape(carrier) : null;
 }
 let cassetteView: CassetteView | null = null;
 /** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
@@ -1884,7 +1911,12 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	cassetteView ??= kit.view();
 	// A shop's building fallen (#531): its fittings and signs go with it.
 	const ruins = ruinsNow();
-	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
+	cassetteView?.frame(
+		c.phase,
+		eye,
+		ruins ? (id) => ruins.ruins.fallen(id) : undefined,
+		looseTape()
+	);
 	// The shops' rooftop billboards (#690), each gone with its building.
 	const boards = kit.boardView();
 	boards?.frame(ruins ? (id) => ruins.ruins.fallen(id) : undefined);
@@ -1916,15 +1948,18 @@ function exitOffer(): ExitOffer {
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
-	const tape = rules.cassette
-		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
-		: null;
+	const tape = tapeNow(run, rules);
 	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
 	if (fix) return fix;
-	if (run.foot)
-		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
+	if (run.foot) {
+		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
+		const grab = handNow(run, rules);
+		if (grab === 'pick') return grab;
+		if (kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)) return 'in';
+		return grab;
+	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
@@ -2084,6 +2119,7 @@ const menu = createSettingsMenu({
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
 	repair: () => !!rules.repair,
+	hand: () => !!rules.hand,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -2232,6 +2268,14 @@ engine.runRenderLoop(() => {
 				sayMarked(KIT_WORD, kitMark, kitEl);
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
+		}
+		// The pilot's hand (#918): what was put down or picked up, for a headless check.
+		if (step.hand) {
+			document.body.dataset['hand'] = step.hand.dropped
+				? `dropped:${step.hand.dropped}`
+				: `picked:${step.hand.picked}`;
+			if (step.cassette === undefined)
+				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// The shield starts to refill, out of the fight (#692): its cue, and a mark for a headless check.
 		if (step.recharge) {
@@ -2585,8 +2629,10 @@ engine.runRenderLoop(() => {
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
-	// The repair kit in the right fist (#862): the arm takes its weight.
-	footStage?.carry(carryPose && !!run.foot && !!run.repair?.toolkit);
+	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
+	footStage?.carry(
+		carryPose && !!run.foot && (!!run.repair?.toolkit || run.cassette?.phase === 'carried')
+	);
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
@@ -2863,6 +2909,7 @@ engine.runRenderLoop(() => {
 			!paused
 	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
+	dropButton.show(!paused && ended === null && down === null && !!run.foot && !!heldBy(run, rules));
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
@@ -3316,6 +3363,8 @@ engine.runRenderLoop(() => {
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
 		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
 		repair: !!run.foot && repairOffered,
+		// Something in hand (#918): the hint names the drop key.
+		holding: !!run.foot && !!heldBy(run, rules),
 		form: run.mode?.form,
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:

@@ -196,3 +196,38 @@ describe('repair in the controls list (#754, card #752)', () => {
 		expect(actions(false, true)).not.toContain('On foot: repair the Veritech');
 	});
 });
+
+describe('the hand in the controls list (#918)', () => {
+	it('names pick up and drop on every device, only with the hand on', () => {
+		const row = (hand: boolean) =>
+			controlRows('drag', false, true, true, false, hand).find((r) =>
+				r.action.startsWith('On foot: pick up / drop')
+			);
+		expect(row(false)).toBeUndefined();
+		expect(row(true)).toEqual({
+			action: 'On foot: pick up / drop (one item in hand)',
+			keys: 'G / V',
+			pad: 'B / Y',
+			touch: 'Pick up button / Drop button'
+		});
+	});
+
+	it('drops on a key nothing else on foot uses', () => {
+		const onFoot = [
+			'exit',
+			'jump',
+			'crouch',
+			'fire',
+			'pitchForward',
+			'pitchBack',
+			'rollLeft',
+			'rollRight',
+			'boost',
+			'transform',
+			'missile',
+			'menu'
+		] as const;
+		for (const action of onFoot)
+			for (const code of KEYS[action]) expect(KEYS.drop).not.toContain(code);
+	});
+});

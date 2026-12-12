@@ -1,0 +1,171 @@
+/**
+ * The pilot's hand (#918, David: "they can only hold 1 item at a time and
+ * need to drop to pick up"; "there is no 'stowing'. its in your inventory.
+ * and if its in your inventory, its in your hand").
+ *
+ * - **One hand, one item:** the repair kit (#446) or Minmei's tape (#450),
+ *   shown in the pilot's right fist (core/depot/carry). What is held is read
+ *   off the run's own records (`heldOf`): the kit's `Repair.toolkit`, the
+ *   tape's `'carried'` phase. The hand adds no second copy of either.
+ * - **Drop:** the drop control puts it down at the pilot's feet as a pickup
+ *   in the world (`Hand.dropped`), settled on the face below (`dropSpot`),
+ *   keeping its own state (a kit keeps its repair progress).
+ * - **Must drop to pick up:** with a hand full, the context press near
+ *   another item does nothing and the prompt says to drop first.
+ * - **The item is the pilot's,** so it survives the Veritech's destruction
+ *   (core/run raiseSpare no longer wipes the kit).
+ *
+ * In the core run state so a second player could pick up what one drops
+ * (#813, #835). Standard; `?hand=off` brings back how it was before.
+ * Engine-free.
+ */
+import { raycast } from '../collision/proxy';
+import { heightAbove } from '../gear/gear';
+import type { Vec3 } from '../math';
+import type { FootSurroundings } from '../onfoot/exit';
+
+export const HAND = {
+	/** On foot within this on plan (m) of a dropped item, the press picks it up (the tape's reach). */
+	reach: 2.2,
+	/** ...and this far over or under the pilot's feet (m): not from the floor above. */
+	sameFloor: 1.5,
+	/** It lands this far ahead of the pilot's soles (m): at their feet, not under them. */
+	ahead: 0.45,
+	/** Nothing may stand between the pilot and that spot this high over their soles (m): a wall. */
+	clear: 0.25,
+	/** The face it settles on is found from this far over the soles (m): a kerb's step up. */
+	stepUp: 0.45,
+	/** ...down as far as this under them (m): dropped from a jump, it falls to the street. */
+	fall: 200
+} as const;
+
+export type HandTuning = typeof HAND;
+
+/** Something the pilot can hold, with its own state. */
+export type Item =
+	| {
+			readonly kind: 'kit';
+			/** Ms of repair held on it so far (core/depot/repair). */ readonly heldMs: number;
+	  }
+	| { readonly kind: 'tape' };
+
+export type ItemKind = Item['kind'];
+
+/** An item lying in the world: where it settled, which way it lies. */
+export interface Dropped {
+	readonly id: number;
+	readonly item: Item;
+	readonly at: Vec3;
+	readonly yaw: number;
+}
+
+export interface Hand {
+	/** Every item put down this run and not picked up again. */
+	readonly dropped: readonly Dropped[];
+	/** The next drop's id. */
+	readonly next: number;
+}
+
+export function createHand(): Hand {
+	return { dropped: [], next: 0 };
+}
+
+/** The hand is in the game (#918, standard); false with `?hand=off`, `0` or `false`. */
+export function handEnabled(search: string): boolean {
+	const word = new URLSearchParams(search).get('hand')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
+}
+
+/** What the pilot holds, read off the kit's and the tape's own records; null for an empty hand. */
+export function heldOf(
+	repair: { readonly toolkit: boolean; readonly heldMs: number } | null | undefined,
+	cassette: { readonly phase: string } | null | undefined
+): Item | null {
+	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs };
+	if (cassette?.phase === 'carried') return { kind: 'tape' };
+	return null;
+}
+
+/** The pilot as a drop reads them: soles, heading (0 faces +z), on the ground or not. */
+export interface Dropper {
+	readonly position: Vec3;
+	readonly facing: number;
+	readonly grounded: boolean;
+}
+
+/**
+ * Where a dropped item comes to rest: `ahead` in front of the pilot's soles,
+ * on the highest face under it within a step up (`heightAbove` over the
+ * world's boxes, as the pilot's own feet find the ground). Ahead is a wall,
+ * or nothing is under it: at the pilot's own feet instead. In the air, it
+ * falls to what is under them. Never over the face (floating) nor in it.
+ */
+export function dropSpot(p: Dropper, world: FootSurroundings, t: HandTuning = HAND): Vec3 {
+	const ground = (x: number, z: number): number | null => {
+		const top = p.position.y + t.stepUp;
+		const boxes = world.near(x, z, 1, p.position.y - t.fall, top + 1);
+		const y = top - heightAbove(boxes, { x, y: top, z });
+		return Number.isFinite(y) ? y : null;
+	};
+	const dir = { x: Math.sin(p.facing), y: 0, z: Math.cos(p.facing) };
+	const x = p.position.x + dir.x * t.ahead;
+	const z = p.position.z + dir.z * t.ahead;
+	const there = ground(x, z);
+	// Nothing in the way at the item's height: a wall ahead keeps it at the pilot's feet.
+	const from = { x: p.position.x, y: p.position.y + t.clear, z: p.position.z };
+	const blocked =
+		raycast(world.near(x, z, 1 + t.ahead, from.y - 1, from.y + 1), from, dir, t.ahead + 0.2) !==
+		null;
+	// Ahead only on the pilot's own level: not up a wall, not over a ledge they stand at.
+	if (!blocked && there !== null && Math.abs(there - p.position.y) <= t.stepUp)
+		return { x, y: there, z };
+	const here = ground(p.position.x, p.position.z);
+	if (here !== null && (!p.grounded || Math.abs(here - p.position.y) <= t.stepUp))
+		return { x: p.position.x, y: here, z: p.position.z };
+	return { ...p.position };
+}
+
+/** `item` put down at `at`, lying along `yaw`. */
+export function drop(hand: Hand, item: Item, at: Vec3, yaw: number): Hand {
+	return {
+		dropped: [...hand.dropped, { id: hand.next, item, at: { ...at }, yaw }],
+		next: hand.next + 1
+	};
+}
+
+/** The dropped item nearest the pilot's feet within reach, or null. */
+export function nearestDropped(
+	hand: Hand | null | undefined,
+	pilot: Vec3 | null,
+	t: HandTuning = HAND
+): Dropped | null {
+	if (!hand || !pilot) return null;
+	let best: Dropped | null = null;
+	let bestD = Infinity;
+	for (const d of hand.dropped) {
+		const plan = Math.hypot(pilot.x - d.at.x, pilot.z - d.at.z);
+		if (plan > t.reach || Math.abs(pilot.y - d.at.y) > t.sameFloor || plan >= bestD) continue;
+		best = d;
+		bestD = plan;
+	}
+	return best;
+}
+
+/** The item `id` taken up off the ground. */
+export function pickUp(hand: Hand, id: number): Hand {
+	return { ...hand, dropped: hand.dropped.filter((d) => d.id !== id) };
+}
+
+/** Every dropped item of `kind` gone (the tape, once the song can no longer be played, #531). */
+export function forget(hand: Hand, kind: ItemKind): Hand {
+	return hand.dropped.some((d) => d.item.kind === kind)
+		? { ...hand, dropped: hand.dropped.filter((d) => d.item.kind !== kind) }
+		: hand;
+}
+
+/**
+ * What the context press does about the hand now: pick up the item at the
+ * pilot's feet; or, with the hand already full beside something it could
+ * take, nothing (`full`: the prompt says to drop first).
+ */
+export type HandOffer = 'pick' | 'full' | null;

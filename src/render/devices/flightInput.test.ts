@@ -1264,3 +1264,54 @@ describe('Battloid’s thruster hop (#705)', () => {
 		expect(input.sampleStep(16).hop).toBeUndefined();
 	});
 });
+
+describe('the drop press on foot (#918)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+	});
+
+	it('V drops once a press, on foot only; in the machine V stays the page’s', () => {
+		expect(emit(canvas, 'keydown', { code: 'KeyV' }).defaultPrevented).toBe(false);
+		expect(input.consumeDrop()).toBe(false);
+		input.setFoot(true);
+		expect(emit(canvas, 'keydown', { code: 'KeyV' }).defaultPrevented).toBe(true);
+		expect(input.consumeDrop()).toBe(true);
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyV', repeat: true });
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyV' });
+	});
+
+	it('the pad’s Y drops on foot and does not transform; in the machine it transforms', () => {
+		input.setFoot(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(true);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+		input.setFoot(false);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(false);
+	});
+
+	it('the on-screen Drop button drops; a reset or getting in forgets a press', () => {
+		input.setFoot(true);
+		input.pressDrop();
+		expect(input.consumeDrop()).toBe(true);
+		input.pressDrop();
+		input.clear();
+		expect(input.consumeDrop()).toBe(false);
+		input.pressDrop();
+		input.setFoot(false);
+		expect(input.consumeDrop()).toBe(false);
+	});
+});

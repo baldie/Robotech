@@ -118,8 +118,8 @@ export function cassetteTuning(search: string): CassetteTuning {
 	return switchedOff(search, 'cassettebeat') ? { ...CASSETTE, leadMs: 0 } : CASSETTE;
 }
 
-/** Where the tape is this run: on its shelf, in the pilot's hand, in the stereo, or the stereo destroyed. */
-export type CassettePhase = 'shelf' | 'carried' | 'playing' | 'silent';
+/** Where the tape is this run: on its shelf, in the pilot's hand, put down in the street (#918, core/hand: where), in the stereo, or the stereo destroyed. */
+export type CassettePhase = 'shelf' | 'carried' | 'dropped' | 'playing' | 'silent';
 
 export interface Cassette {
 	readonly phase: CassettePhase;

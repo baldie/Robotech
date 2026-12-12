@@ -60,3 +60,12 @@ describe('the on-foot reminder (#222)', () => {
 		expect(footHint('touch', false, true)).toBe('Left thumb run · right thumb look');
 	});
 });
+
+describe('the on-foot hint with something in hand (#918)', () => {
+	it('names the drop key, on keys and on a pad; touch has its button', () => {
+		expect(footHint('mouse', false, false, true)).toMatch(/ · V drop$/);
+		expect(footHint('gamepad', false, false, true)).toMatch(/ · Y drop$/);
+		expect(footHint('mouse')).not.toMatch(/drop/);
+		expect(footHint('touch', false, false, true)).toBe('Left thumb run · right thumb look');
+	});
+});

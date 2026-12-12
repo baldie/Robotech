@@ -150,6 +150,20 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
+import {
+	createHand,
+	drop,
+	dropSpot,
+	forget,
+	heldOf,
+	nearestDropped,
+	pickUp,
+	type Hand,
+	type HandOffer,
+	type HandTuning,
+	type Item,
+	type ItemKind
+} from './hand/hand';
 import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
@@ -448,6 +462,13 @@ export interface RunRules {
 		readonly tuning: RepairTuning;
 	} | null;
 	/**
+	 * The pilot's hand (#918, standard, `?hand=off`; on foot): one item held,
+	 * the kit or the tape, dropped with its own control and picked up again;
+	 * kept when the Veritech is lost (core/hand). Absent or null: as before,
+	 * with no drop, and a spare comes up without the kit.
+	 */
+	readonly hand?: { readonly tuning: HandTuning } | null;
+	/**
 	 * The city's parked cars (#704, core/city/dressing parkedCars), which a
 	 * Battloid flips onto their sides for cover (guardian/flipCar). Absent or
 	 * null (`?flipcar=off`, or no city): no car is ever flipped.
@@ -552,6 +573,8 @@ export interface Run {
 	readonly look?: number;
 	/** The toolkit and the hold this run (#446); absent or null without its rules. */
 	readonly repair?: Repair | null;
+	/** What the pilot has put down this run (#918); absent or null without the hand's rules. */
+	readonly hand?: Hand | null;
 	/**
 	 * The spare on its wheels in the street (#674, spare/takeoff): a Fighter,
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
@@ -591,6 +614,8 @@ export interface RunInput {
 	exit?(): boolean;
 	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
 	exitHeld?(): boolean;
+	/** Drop what the pilot holds (#918), consumed; absent reads as never pressed. */
+	drop?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
 }
@@ -692,6 +717,8 @@ export interface RunStep {
 	};
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
+	/** The pilot's hand this step (#918): what was put down, or picked up off the ground. */
+	readonly hand?: { readonly dropped?: ItemKind; readonly picked?: ItemKind };
 	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
 	 * the tape is taken here (`cassette`); protoculture is the city's to
@@ -795,7 +822,9 @@ export function createRun(
 		// The tape back on its shelf every run (#450), a retry too.
 		...(rules.cassette ? { cassette: createCassette() } : {}),
 		// No toolkit, and every depot standing, every run (#446), a retry too.
-		...(rules.repair ? { repair: createRepair() } : {})
+		...(rules.repair ? { repair: createRepair() } : {}),
+		// An empty hand and nothing on the ground, every run (#918), a retry too.
+		...(rules.hand ? { hand: createHand() } : {})
 	};
 }
 
@@ -910,6 +939,8 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	if (!c || !sites) return run;
 	const next = wreckBuilding(c, sites, building);
 	if (next === c) return run;
+	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
+	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
 	return c.phase === 'playing' ? silenceStereo(run) : { ...run, cassette: next };
 }
 
@@ -1098,7 +1129,7 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
 	if (!r || !run.repair || run.death.mia) return null;
-	return repairOffer(
+	const offer = repairOffer(
 		run.repair,
 		r.racks,
 		run.foot?.position ?? null,
@@ -1106,6 +1137,111 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 		run.death.hits,
 		r.tuning
 	);
+	// The hand full (#918): no second thing taken from the rack.
+	return offer === 'kit' && heldBy(run, rules) ? null : offer;
+}
+
+/** What the pilot holds now (#918); null with the hand empty, or without its rules. */
+export function heldBy(run: Run, rules: RunRules): Item | null {
+	return rules.hand ? heldOf(run.repair, run.cassette) : null;
+}
+
+/**
+ * What the context press does for Minmei's cassette now (#450): take the
+ * tape, play it, or nothing. With the hand full (#918), never take it.
+ */
+export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
+	const c = rules.cassette;
+	if (!c) return null;
+	const offer = cassetteOffer(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
+	return offer === 'take' && heldBy(run, rules) ? null : offer;
+}
+
+/**
+ * What the context press does about the hand now (#918): picks up the item
+ * at the pilot's feet; with the hand full beside one, or beside the tape on
+ * its shelf or a depot's rack, `full` (it does nothing: drop first).
+ */
+export function handNow(run: Run, rules: RunRules): HandOffer {
+	const h = rules.hand;
+	const pilot = run.foot?.position ?? null;
+	if (!h || !run.hand || !pilot || run.death.mia) return null;
+	const held = heldBy(run, rules);
+	const lying = nearestDropped(run.hand, pilot, h.tuning);
+	if (!held) return lying ? 'pick' : null;
+	if (lying) return 'full';
+	const c = rules.cassette;
+	if (c && cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take') return 'full';
+	const r = rules.repair;
+	if (r && run.repair && !run.repair.toolkit) {
+		const rack = repairOffer(run.repair, r.racks, pilot, run.craft.position, 0, r.tuning);
+		if (rack === 'kit') return 'full';
+	}
+	return null;
+}
+
+/** The pilot could climb back in from where they stand now (#222): Get in wins over `full` (#918). */
+function boardable(run: Run, rules: RunRules): boolean {
+	const kit = rules.foot;
+	const guardian = rules.guardian;
+	if (!kit || !guardian || !run.foot || !run.mode) return false;
+	return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning);
+}
+
+/**
+ * The pilot's hand on foot (#918): the drop press puts what they hold down
+ * at their feet, keeping its state (a kit its repair progress; the tape its
+ * tick of protoculture goes with it, #444, and comes back when it is picked
+ * up); the context press on `pick` takes the item at their feet into an
+ * empty hand.
+ */
+function useHand(
+	step: RunStep,
+	grab: HandOffer,
+	pressed: boolean,
+	dropping: boolean,
+	riding: boolean,
+	rules: RunRules
+): RunStep {
+	const { run } = step;
+	const h = rules.hand;
+	const pilot = run.foot;
+	if (!h || !run.hand || !pilot) return step;
+	const held = heldBy(run, rules);
+	if (dropping && held && !riding) {
+		const world = rules.foot?.world ?? { near: () => [] };
+		const at = dropSpot(pilot, world, h.tuning);
+		const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2);
+		let next: Run = { ...run, hand };
+		if (held.kind === 'kit' && run.repair)
+			next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0 } };
+		if (held.kind === 'tape' && run.cassette)
+			next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
+		return { ...step, run: next, hand: { dropped: held.kind } };
+	}
+	if (!pressed || grab !== 'pick' || held) return step;
+	const lying = nearestDropped(run.hand, pilot.position, h.tuning);
+	if (!lying) return step;
+	const hand = pickUp(run.hand, lying.id);
+	const item = lying.item;
+	if (item.kind === 'kit' && run.repair)
+		return {
+			...step,
+			run: { ...run, hand, repair: { ...run.repair, toolkit: true, heldMs: item.heldMs } },
+			repair: { taken: true, repaired: false },
+			hand: { picked: 'kit' }
+		};
+	if (item.kind === 'tape' && run.cassette?.phase === 'dropped')
+		return {
+			...step,
+			run: collectProtoculture(
+				{ ...run, hand, cassette: { ...run.cassette, phase: 'carried' } },
+				rules
+			),
+			cassette: { taken: true, played: false, silenced: false },
+			hand: { picked: 'tape' }
+		};
+	return step;
 }
 
 /**
@@ -1571,8 +1707,10 @@ export function raiseSpare(
 				: { ...createShield(), capacity: run.shield.capacity },
 		death: createDeath(),
 		meters: run.meters && rules.meters ? spareMeters(run.meters, rules.meters) : run.meters,
-		// Nearly empty (David): no toolkit comes up with it (#446).
-		...(run.repair ? { repair: spareRepair(run.repair) } : {}),
+		// Nearly empty (David), but what the pilot holds is theirs, not the
+		// machine's (#918): it stays in their hand. With `?hand=off`, as #446
+		// had it: no toolkit comes up with it.
+		...(run.repair && !rules.hand ? { repair: spareRepair(run.repair) } : {}),
 		hangar: {
 			spares: run.hangar.spares - 1,
 			bay,
@@ -1936,7 +2074,8 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 	const at = run.craft.position;
 	const soles =
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	const tape = tapeTarget(run, rules);
+	// The hand full (#918): the tape stays on its shelf.
+	const tape = heldBy(run, rules) ? null : tapeTarget(run, rules);
 	const city = rules.reach?.targets(at, tuning.arm) ?? [];
 	const targets = tape ? [...city, tape] : city;
 	if (!targets.length) return null;
@@ -2341,19 +2480,16 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const walk = input.foot?.() ?? null;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
-	const offer = rules.cassette
-		? cassetteOffer(
-				run.cassette,
-				rules.cassette.sites,
-				run.foot?.position ?? null,
-				rules.cassette.tuning
-			)
-		: null;
+	const offer = tapeNow(run, rules);
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
 	// damaged Veritech with one, the button is held to repair it, never Get in.
 	const fix = offer ? null : repairNow(run, rules);
 	const holding = input.exitHeld?.() ?? false;
+	// The hand (#918): the drop press, read every step; the context press picks
+	// up what lies at the pilot's feet, or (hand full) does nothing.
+	const dropping = input.drop?.() ?? false;
+	const grab = offer || fix ? null : handNow(run, rules);
 	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
 	const covering = offer || fix ? null : coverNow(run, rules);
 	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
@@ -2361,7 +2497,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
 	const cover = reach || reaching ? null : covering;
-	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	// Hand full beside the Veritech (#918): the press still gets in.
+	const handPress = grab === 'pick' || (grab === 'full' && !boardable(run, rules));
+	const exitPress =
+		pressed && !offer && !fix && !handPress && !cover && !reach && !reaching && !watching;
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -2514,9 +2653,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
 		const taped =
 			pressed && offer && !watching && onFoot.pilot ? useTape(handed, offer, rules) : handed;
-		return fix && !watching && onFoot.pilot
-			? useRepair(taped, fix, pressed, holding, rules)
-			: taped;
+		const fixed =
+			fix && !watching && onFoot.pilot ? useRepair(taped, fix, pressed, holding, rules) : taped;
+		return onFoot.pilot && !watching && !onFoot.event?.boarded
+			? useHand(fixed, grab, pressed, dropping, footIntent?.ride !== undefined, rules)
+			: fixed;
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
