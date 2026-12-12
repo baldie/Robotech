@@ -24,6 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
+import { bodyAt, capsOf } from './playerMode';
 import {
 	ARRIVAL,
 	controlWeight,
@@ -2018,8 +2019,8 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 	const legs = !!run.mode && run.mode.progress >= 1;
 	return noises(
 		{
-			position: run.foot ? run.foot.position : run.craft.position,
-			afoot: !!run.foot,
+			position: bodyAt(run),
+			afoot: capsOf(run).body === 'pilot',
 			legs,
 			boost: run.boost,
 			stride: !!step.guardian?.footfall,
@@ -2230,7 +2231,7 @@ function raidStep(run: Run, rules: RunRules) {
 	let blasted: Raid | null = null;
 	const next = (index: number, count: number) => {
 		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
-		const player = run.foot?.position ?? run.craft.position;
+		const player = bodyAt(run);
 		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
 		const to = rules.roam
 			? pickLanding(
@@ -2406,7 +2407,7 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			return { run: out, events: [], at: run.craft.position, hull, shield };
 		}
 		case 'pilot': {
-			const at = run.foot?.position ?? run.craft.position;
+			const at = bodyAt(run);
 			const out = rules?.death
 				? { ...run, death: pilotKilled(run.death, run.clock, at, hit.source ?? null) }
 				: run;
@@ -2491,8 +2492,10 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	// What its rounds and shells stop on (#971 S2): a wall, a deck, a car between shields you.
 	const occluders = occludersOf(rules);
 	let parked = step.parked ?? null;
-	if (run.foot) {
-		const soles = run.foot.position;
+	// What hurts the player is its mode's `damage` row (#971 S5, core/playerMode).
+	const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
+	if (pilot) {
+		const soles = pilot.position;
 		const killer = pilotKiller(shots, blasts, soles, tuning, occluders);
 		if (killer)
 			run = applyHit(
@@ -2770,8 +2773,10 @@ function backblast(step: RunStep, rules: RunRules): RunStep {
 	// A wall, a deck or a floor between the burst and you shields you (#971 S2).
 	const occluders = occludersOf(rules);
 	for (const { at } of blasts) {
-		if (run.foot) {
-			if (tuning && blastKillsPilot(at, run.foot.position, DUMBFIRE, occluders))
+		// The mode's `damage` row (#971 S5): on foot one hit, in the machine the shield then the hull.
+		const pilot = capsOf(run).damage === 'one-hit' ? run.foot : null;
+		if (pilot) {
+			if (tuning && blastKillsPilot(at, pilot.position, DUMBFIRE, occluders))
 				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
 			continue;
 		}
@@ -2845,9 +2850,9 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		run.death.mia
 	)
 		return step;
-	const afoot = !!run.foot;
+	const afoot = capsOf(run).body === 'pilot';
 	if (!afoot && !grounded(run.mode)) return step;
-	const at = run.foot?.position ?? run.craft.position;
+	const at = bodyAt(run);
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
 	let { meters, shield } = run;
 	let taken: Supply[] | null = null;
@@ -3227,8 +3232,8 @@ function playerArmed(run: Run): boolean {
 		!onRails(run) &&
 		!onRoute(run.arrival) &&
 		!run.autopilot &&
-		// Never from the pilot on foot beside the spare on its wheels (#674).
-		!run.foot &&
+		// Never from the pilot on foot beside the spare on its wheels (#674): a mode with no gun (#971 S5).
+		capsOf(run).gun &&
 		flying(run.mission)
 	);
 }
@@ -3322,7 +3327,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const fighterAim = rules.guardian.fighterAim;
-	const ready = gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot && charged;
+	const ready =
+		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
 	const line = !ready
 		? null
 		: run.mode!.form === 'fighter'
@@ -3380,7 +3386,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			meters,
 			trigger,
 			fired,
-			gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot,
+			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
 			rules.meters
 		);
 		meters = locked.meters;

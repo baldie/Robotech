@@ -18,6 +18,7 @@
  * render/reticle draws it, main.ts places it.
  */
 import type { AimPoint } from './aim';
+import { MODE_CAPS, type PlayerMode } from '../playerMode';
 
 /** The screen's free band, normalised (-1..1 each way, y down, as the HUD's reticle). */
 export interface PlayArea {
@@ -105,22 +106,19 @@ export function pickReticleDepth(search: string): boolean {
 	return v !== 'off' && v !== '0';
 }
 
-/** Every form the machine takes: each that shows a reticle draws it the one way. */
-export const RETICLE_FORMS = ['fighter', 'guardian', 'battloid'] as const;
-
 /**
  * How the reticle draws this frame (#983): `world`, in 3D behind the craft
  * where the craft is nearer; `overlay`, the HUD's 2D mark over everything
  * (the kill switch, or a screen with no stencil); `none`. The HUD shows one
- * in every form but on foot and with a pad (ui/hud/instruments), so every
- * form that shows one draws it in the world: one rule, not one view's.
+ * in every mode whose `reticle` row says so (#971 S5, core/playerMode: not on
+ * foot, where the use pointer is it) and never with a pad (ui/hud/instruments),
+ * so every mode that shows one draws it in the world: one rule, not one view's.
  */
 export function reticleDraw(now: {
-	readonly form: (typeof RETICLE_FORMS)[number] | null;
-	readonly foot: boolean;
+	readonly mode: PlayerMode;
 	readonly device: 'mouse' | 'gamepad' | 'touch';
 	readonly depth: boolean;
 }): 'world' | 'overlay' | 'none' {
-	if (now.foot || now.device === 'gamepad') return 'none';
+	if (!MODE_CAPS[now.mode].reticle || now.device === 'gamepad') return 'none';
 	return now.depth ? 'world' : 'overlay';
 }
