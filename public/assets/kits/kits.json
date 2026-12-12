@@ -1,5 +1,30 @@
 [
 	{
+		"id": "beacon",
+		"source": "assets/private/beacon/scene.gltf",
+		"private": true,
+		"sourceHash": "709ab12abc226478",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 16868,
+		"sourceTriangles": 39930,
+		"triangles": 890,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "beacon",
+				"triangles": 890,
+				"size": [
+					0.445,
+					0.499,
+					0.36
+				]
+			}
+		]
+	},
+	{
 		"id": "boombox",
 		"source": "assets/private/boombox/scene.gltf",
 		"private": true,
@@ -226,6 +251,49 @@
 					1.898,
 					1.508,
 					4.3
+				]
+			}
+		]
+	},
+	{
+		"id": "destroid",
+		"source": "assets/private/destroid/scene.gltf",
+		"private": true,
+		"sourceHash": "0bd1885a40a42b65",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 20324,
+		"sourceTriangles": 7056,
+		"triangles": 7056,
+		"primitives": 3,
+		"items": [
+			{
+				"id": "legA",
+				"triangles": 764,
+				"size": [
+					6.649,
+					9.465,
+					11.63
+				]
+			},
+			{
+				"id": "legB",
+				"triangles": 764,
+				"size": [
+					5.79,
+					9.424,
+					11.652
+				]
+			},
+			{
+				"id": "body",
+				"triangles": 5528,
+				"size": [
+					23.098,
+					17.143,
+					30.727
 				]
 			}
 		]

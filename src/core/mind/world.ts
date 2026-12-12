@@ -16,7 +16,8 @@ import { missMacross } from '../city/billboard';
 import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
-import { cityDecks, decksClear, type Decks } from '../city/decks';
+import { decksClear, type Decks } from '../city/decks';
+import { cityDecks } from '../world/structure';
 import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
 
 /**

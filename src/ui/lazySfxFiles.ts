@@ -7,6 +7,7 @@ import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
 import { BLAST_URLS } from './blastDoorAudio';
 import { REPAIR_URLS } from './repairAudio';
+import { BEACON_URLS } from './beaconAudio';
 import { DOOR_URLS } from './doorAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
@@ -32,6 +33,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...STEP_URLS,
 		...DOOR_URLS,
 		...BLAST_URLS,
-		...REPAIR_URLS
+		...REPAIR_URLS,
+		...BEACON_URLS
 	});
 }

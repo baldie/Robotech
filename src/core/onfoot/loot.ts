@@ -14,7 +14,8 @@
  */
 import type { SupplyKind } from '../meters/supplies';
 
-export type LootKind = 'protoculture' | 'fuel' | 'ordnance' | 'shield' | 'cassette' | 'toolkit';
+export type LootKind =
+	'protoculture' | 'fuel' | 'ordnance' | 'shield' | 'cassette' | 'toolkit' | 'beacon';
 
 export const LOOT_KINDS: readonly LootKind[] = [
 	'protoculture',
@@ -22,7 +23,8 @@ export const LOOT_KINDS: readonly LootKind[] = [
 	'ordnance',
 	'shield',
 	'cassette',
-	'toolkit'
+	'toolkit',
+	'beacon'
 ];
 
 /**
@@ -33,7 +35,16 @@ export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
-	'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter' | 'boombox';
+	| 'dot'
+	| 'square'
+	| 'diamond'
+	| 'ring'
+	| 'star'
+	| 'plus'
+	| 'wedge'
+	| 'fighter'
+	| 'boombox'
+	| 'cross';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -43,7 +54,7 @@ export type LootShape =
  * protoculture keeps the scope's amber (#434), fuel its red band, ordnance its
  * yellow, the shield its UN blue; Minmei's tape is pink; a toolkit white.
  * Simulated for protanopia, deuteranopia and tritanopia (Machado 2009, full
- * severity), no two are closer than ΔE 13 (loot.test.ts holds it), and the
+ * severity), no two are closer than Î”E 13 (loot.test.ts holds it), and the
  * closest pairs (amber and yellow; yellow and white for tritanopes) differ in
  * lightness and in shape.
  */
@@ -53,14 +64,16 @@ export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootS
 	ordnance: { colour: '#fff76b', shape: 'diamond' },
 	shield: { colour: '#3a8cff', shape: 'ring' },
 	cassette: { colour: '#ffa3e6', shape: 'star' },
-	toolkit: { colour: '#ffffff', shape: 'plus' }
+	toolkit: { colour: '#ffffff', shape: 'plus' },
+	// The targeting beacon (#927): a target's X, in a mint no other mark has (taste:ui guess, not yet seen by David).
+	beacon: { colour: '#3dffc8', shape: 'cross' }
 };
 
 /*
  * Taste call (taste:ui, #654; a guess not yet seen by David): the enemy on the
  * radar is a wedge in the red-pink of the HUD's spotted `!` (#469, theme.css),
  * the colour the game already uses for a Zentraedi that has you. No pickup is
- * a wedge, and loot.test.ts holds it ΔE 13 from every pickup's colour under
+ * a wedge, and loot.test.ts holds it Î”E 13 from every pickup's colour under
  * the same three simulations.
  */
 export const FOE_LOOK: { readonly colour: string; readonly shape: LootShape } = {
@@ -73,7 +86,7 @@ export const FOE_LOOK: { readonly colour: string; readonly shape: LootShape } = 
  * Veritech on the radar is the fighter's plan, the same symbol as its mark on
  * screen (ui/hud/machineMark, theme.css), in a deep amber. The screen mark's
  * own amber is protoculture's on the scope, so the radar's is darker and more
- * orange: still the spare's family, but loot.test.ts holds it ΔE 13 from every
+ * orange: still the spare's family, but loot.test.ts holds it Î”E 13 from every
  * pickup and the foe under the same three simulations (the nearest, about 15,
  * is protoculture for a deuteranope, and the shape tells those two apart).
  */
@@ -87,7 +100,7 @@ export const SPARE_LOOK: { readonly colour: string; readonly shape: LootShape } 
  * the radar is Minmei's tape's pink (#556), the two ends of one errand, told
  * apart by shape: the tape a star, the stereo a boombox (a body wider than
  * tall, two speaker holes and a handle). No other mark is that shape; its
- * colour is the tape's, so loot.test.ts holds it ΔE 13 from every other
+ * colour is the tape's, so loot.test.ts holds it Î”E 13 from every other
  * pickup, the foe and the spare, as the tape is.
  */
 export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape } = {
@@ -179,7 +192,7 @@ export const luma = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722
  * The displayed frame where a beam lies (#838), as the shader and its blend
  * (premultiplied, Porter-Duff over) make it: `rgb` the kind's colour, `a` the
  * beam's alpha there (core or rim, band, haze), `behind` what was drawn
- * behind it, `k` its sharpness. At `k` 0 it adds `rgb·a²`, exactly the
+ * behind it, `k` its sharpness. At `k` 0 it adds `rgbÂ·aÂ²`, exactly the
  * additive blend it always had; at 1 it covers, in its colour held under
  * `LOOT_BEAMS.sharp.peak`.
  */

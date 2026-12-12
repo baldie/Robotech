@@ -148,6 +148,24 @@ export const GAIT = {
 	sway: 0.05
 } as const;
 
+/**
+ * A walker's foot came down between `was` and `now` (#960): a whole stride
+ * crossed on its feet (`'step'`), or its soles back on the street after a hop
+ * or a drop (`'land'`). Read off its legs' own state, so it holds for every
+ * walker, whatever its kind or whatever mind moved it; `null` for none, or for
+ * a foe that does not walk.
+ */
+export function footfall(
+	was: Walker | null | undefined,
+	now: Walker | null | undefined
+): 'step' | 'land' | null {
+	if (!was || !now?.grounded) return null;
+	if (!was.grounded) return 'land';
+	return Math.floor(now.stride / GAIT.stride) > Math.floor(was.stride / GAIT.stride)
+		? 'step'
+		: null;
+}
+
 /** Its body's lift (m) and roll (rad) at `stride` metres walked; still in the air. */
 export function gaitPose(walker: Walker | null | undefined): { lift: number; roll: number } {
 	if (!walker || !walker.grounded) return { lift: 0, roll: 0 };

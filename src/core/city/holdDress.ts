@@ -307,8 +307,11 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 const clearOf = (keep: readonly Keep[], s0: number, s1: number, y0: number, y1: number) =>
 	keep.every((k) => s1 <= k.s0 || s0 >= k.s1 || y1 <= k.y0 || y0 >= k.y1);
 
-/** The dressing for `layout`'s hold: the same seed, the same hold. */
-export function holdDress(layout: CityLayout): HoldDress {
+/**
+ * The dressing for `layout`'s hold: the same seed, the same hold. `endDoors`
+ * false (`?enddoors=off`, #863) leaves standing what would cross a street's door.
+ */
+export function holdDress(layout: CityLayout, { endDoors: sealed = true } = {}): HoldDress {
 	const rnd = seeded((layout.seed * 2654435761 + 670) >>> 0);
 	const walls = holdWalls();
 	const keep = keepClear(layout, walls);
@@ -788,7 +791,7 @@ export function holdDress(layout: CityLayout): HoldDress {
 	// across a road's door. Taken out after the draw, so every other piece, on
 	// every wall and the ceiling, is the one the seed always gave; a pipe that
 	// climbed from the road starts over the door instead.
-	const doors = endDoors(layout, walls)
+	const doors = (sealed ? endDoors(layout, walls) : [])
 		.filter((d) => d.road !== 'highway')
 		.map((d) => ({
 			wall: d.wall,

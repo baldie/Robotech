@@ -327,7 +327,7 @@ export function buildCity(
 	lanes(layout, markings);
 	wayLanes(layout, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold, dressed ? holdDress(layout) : null, lowPower);
+	holdShell(layout, hold, dressed ? holdDress(layout, { endDoors: endDoorsOn }) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	// Each building's rubble (#454): its vertices baked into its body's tile, its
 	// triangles kept aside, within the body's own count.

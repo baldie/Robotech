@@ -299,6 +299,69 @@ it('tilt: steers relative to the attitude at calibration, one finger boosts', ()
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
 });
 
+describe('tilt steers only the fighter (#931)', () => {
+	it('Guardian and Battloid ignore tilt and the fingers drag; Fighter tilts as before', () => {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		// A tap: the phone is what flies.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		orient(40, 20);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.3);
+		input.setFighter(false);
+		expect(input.touchScheme).toBe('drag');
+		expect(input.tiltUnavailable).toBe(false);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, ground: { turn: 0 } });
+		// The thumbs steer instead: the first finger strafes, the second turns.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointermove', 1, 115, 60);
+		expect(input.sampleStep(16)).toMatchObject({ boost: false, ground: { strafe: 1, turn: 0 } });
+	});
+
+	it('hands over cleanly: no lurch as tilt drops out, and it re-centres when Fighter comes back', () => {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		// A finger held to boost, drifted a little, as a thumb does.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointermove', 1, 112, 50);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
+		// Into Guardian: the held finger is re-anchored, so it does not read as a drag.
+		input.setFighter(false);
+		expect(input.sampleStep(16)).toMatchObject({
+			pitch: 0,
+			yaw: 0,
+			ground: { turn: 0, strafe: 0 }
+		});
+		touch('pointerup', 1, 112, 50);
+		// The phone moves while walking; back in Fighter it is the new centre.
+		orient(55, 15);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		input.setFighter(true);
+		expect(input.touchScheme).toBe('tilt');
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		orient(55, 35);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.3);
+	});
+
+	it('with ?tiltall=on tilt still steers Guardian and Battloid', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			scheme: 'tilt',
+			tiltAll: true
+		});
+		orient(40, 0);
+		input.calibrate();
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		input.setFighter(false);
+		orient(40, 20);
+		expect(input.touchScheme).toBe('tilt');
+		expect(input.sampleStep(16).ground?.turn).toBeGreaterThan(0.3);
+	});
+});
+
 it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (#82 review)', () => {
 	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
 	try {

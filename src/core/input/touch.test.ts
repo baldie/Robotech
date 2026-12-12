@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import type { Form } from '../guardian/mode';
 import {
 	defaultTouchTuning as tuning,
+	formScheme,
+	pickTiltAll,
 	screenAttitude,
+	tiltHandover,
 	tiltStick,
 	touchCommands,
 	type Finger
@@ -147,5 +151,43 @@ describe('touchCommands, tilt scheme', () => {
 		const out = fly([finger(55, 0)], 0.5, null);
 		expect(out.yaw).toBeCloseTo(0.5);
 		expect(out.boost).toBe(false);
+	});
+});
+
+describe('tilt steers only the fighter (#931)', () => {
+	const FORMS: readonly Form[] = ['fighter', 'guardian', 'battloid'];
+	const tilted = { pitch: 0.6, yaw: 0.8 };
+
+	it.each(FORMS)('%s: tilt steers only in Fighter; drag is drag in every form', (form) => {
+		const fighter = form === 'fighter';
+		const scheme = formScheme('tilt', fighter, false);
+		expect(scheme).toBe(fighter ? 'tilt' : 'drag');
+		expect(formScheme('drag', fighter, false)).toBe('drag');
+		// A held tilt, no finger: the fighter turns, Guardian and Battloid do not.
+		const out = touchCommands(
+			{ scheme, fingers: [], radius: 15, tilt: fighter ? tilted : null, throttle: 0.5 },
+			tuning
+		);
+		expect(out.pitch).toBe(fighter ? tilted.pitch : 0);
+		expect(out.yaw).toBe(fighter ? tilted.yaw : 0);
+		expect(out.ground.turn).toBe(fighter ? tilted.yaw : 0);
+	});
+
+	it.each(FORMS)('%s: ?tiltall=on keeps tilt in every form', (form) => {
+		expect(formScheme('tilt', form === 'fighter', true)).toBe('tilt');
+	});
+
+	it('hands over: a flip re-anchors the fingers, and tilt coming back re-centres', () => {
+		expect(tiltHandover('tilt', 'drag')).toEqual({ reanchor: true, recentre: false });
+		expect(tiltHandover('drag', 'tilt')).toEqual({ reanchor: true, recentre: true });
+		expect(tiltHandover('tilt', 'tilt')).toEqual({ reanchor: false, recentre: false });
+		expect(tiltHandover('drag', 'drag')).toEqual({ reanchor: false, recentre: false });
+	});
+
+	it('reads ?tiltall=on as the kill switch, anything else as Fighter only', () => {
+		expect(pickTiltAll('?tiltall=on')).toBe(true);
+		expect(pickTiltAll('?tiltall=1')).toBe(true);
+		expect(pickTiltAll('')).toBe(false);
+		expect(pickTiltAll('?tiltall=off')).toBe(false);
 	});
 });
