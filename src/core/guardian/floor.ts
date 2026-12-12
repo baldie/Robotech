@@ -20,6 +20,18 @@ import { rotateVector } from '../math';
 /** The street's top in the hold: the floor slab's (core/city/biome holdSlabs). */
 export const CITY_FLOOR = 0;
 
+/**
+ * The floor under (x, z) for a thing whose pivot is at y (#671): the street
+ * everywhere but over the tunnel, where it is the ramp or the tunnel's road
+ * (core/city/tunnel tunnelFloor). A number is a flat floor.
+ */
+export type Floor = number | ((x: number, z: number, y: number) => number);
+
+/** `floor`'s height under (x, z) for a pivot at y. */
+export function floorAt(floor: Floor, x: number, z: number, y: number): number {
+	return typeof floor === 'number' ? floor : floor(x, z, y);
+}
+
 /** How far (m) the soles may sit under the floor before the backstop moves the machine. */
 export const FLOOR_SLACK = 0.5;
 

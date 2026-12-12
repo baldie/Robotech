@@ -823,8 +823,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				? {
 						tuning: guardianTuning,
 						ground: city.solid,
-						// The street (#902): nothing that stands ends up under it.
-						floor: CITY_FLOOR,
+						// The street (#902): nothing that stands ends up under it; the tunnel's road and ramps (#671).
+						floor: city.floor,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim,
 						fighterAim: fighterGun ? fighterAim : null,
@@ -1415,6 +1415,9 @@ let boomReach: number | null = null;
 let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
 /** The SDF-1's hold as a volume the city's camera stays inside (#954): the same for every city. */
 const holdShape: HullVolume = holdVolume(cityHold());
+/** The hold the camera keeps inside: the city's own, with its tunnel's air (#671) when it has one. */
+const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined): HullVolume =>
+	c?.holdVolume ?? holdShape;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
 let lean = 0;
@@ -3303,7 +3306,7 @@ engine.runRenderLoop(() => {
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && !run.arrival && !run.intro
-			? keepInHull(footFrame, holdShape, HOLD_CLEARANCE.foot)
+			? keepInHull(footFrame, holdOf(cityNow), HOLD_CLEARANCE.foot)
 			: footFrame;
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
@@ -3739,11 +3742,11 @@ engine.runRenderLoop(() => {
 			boomCast = {
 				solid: cityNow.solid,
 				// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
-				cast: nearestCast(boxCaster(cityNow.solid), hullCast(holdShape, HOLD_CLEARANCE.craft))
+				cast: nearestCast(boxCaster(cityNow.solid), hullCast(holdOf(cityNow), HOLD_CLEARANCE.craft))
 			};
 		const clip = clipBoom(shaken, pose.position, boomCast.cast, boomReach, fxDt);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
-		view = keepInHull(clip.view, holdShape, HOLD_CLEARANCE.craft);
+		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
@@ -3925,7 +3928,7 @@ engine.runRenderLoop(() => {
 		const turned = turnToKiller(v, run.death.mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
 		const clearance = run.foot ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
-		return { ...turned, eye: keepInHull(turned, holdShape, clearance).eye };
+		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>

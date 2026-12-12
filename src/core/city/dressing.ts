@@ -30,6 +30,7 @@ import {
 import { groundAt, levelsOf, OVERPASS } from './levels';
 import { locate, openRoad } from './ways';
 import { inBand } from './hull';
+import { inMouth, tunnelCarSpots } from './tunnel';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -231,6 +232,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		groundAt(layout, x, z) === y &&
 		// Not in the hull, nor out on its bent road (#672).
 		!(layout.hull && inBand(layout.hull, x, z, r)) &&
+		// Nor over a tunnel's mouth (#671).
+		!inMouth(layout.tunnel, x, z, r + 2) &&
 		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
@@ -410,13 +413,36 @@ export function parkedCars(layout: CityLayout): Placement[] {
 		const item = pick(rnd, CARS[p.kind]);
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
-	out.push(...stoppedCars(layout, out), ...deckCars(layout));
+	out.push(...stoppedCars(layout, out), ...deckCars(layout), ...tunnelCars(layout));
 	// Never across the way up (#322): drawn above, so the stream is not shifted.
 	const aprons = entryAprons(layout);
 	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
 	return out.filter(
-		(c) => !aprons.some((a) => carOverlaps(c, a)) && (c.y > 1 || openRoad(layout, c.x, c.z, 2.5))
+		(c) =>
+			!aprons.some((a) => carOverlaps(c, a)) &&
+			(c.y > 1 || openRoad(layout, c.x, c.z, 2.5)) &&
+			// Nor over a tunnel's mouth (#671): the street there is a trench.
+			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3))
 	);
+}
+
+/**
+ * The tunnel's stopped cars (#671): a few left in its lanes in the rush out
+ * (#331), never two abreast (core/city/tunnel tunnelCarSpots).
+ */
+export function tunnelCars(layout: CityLayout): Placement[] {
+	const t = layout.tunnel;
+	if (!t) return [];
+	const rnd = seeded(layout.seed * 23 + 671);
+	return tunnelCarSpots(t).map((s) => ({
+		item: pick(rnd, CARS[rnd() < 0.2 ? 'van' : rnd() < 0.5 ? 'sedan' : 'car']),
+		x: s.x,
+		y: t.road,
+		z: s.z,
+		yaw: s.yaw,
+		scale: 1,
+		prop: -1
+	}));
 }
 
 /** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */

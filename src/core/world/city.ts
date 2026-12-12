@@ -8,7 +8,8 @@ import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
 import { footGround } from '../city/ground';
 import { hullDepth, hullFaces, type Hull } from '../city/hull';
-import { boxBounds, type WorldBounds } from './bounds';
+import { boxBounds, unionBounds, type WorldBounds } from './bounds';
+import { tunnelAir, tunnelFloor, tunnelSolids, walkways, type Tunnel } from '../city/tunnel';
 import { LAYER, SOLID } from './layers';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
@@ -21,8 +22,9 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  *
  * buildings' parts · footbridges (the craft's box with its rails, and the
  * deck alone) · the highway · gantries · the levels and the tram · cars ·
- * the pilasters · the hold's dressing · the roads' closed doors (#863) · the hold's six slabs · posts ·
- * the raised ground.
+ * the pilasters · the hold's dressing · the roads' closed doors (#863) · the
+ * tunnel's street, roof, ramps and parapets (#671) · the hold's six slabs ·
+ * posts · the raised ground (and the tunnel's walkways).
  *
  * That order is fixed: the old lists relied on it (a building's parts first,
  * the slabs last among the solids), and every view keeps it.
@@ -49,6 +51,19 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 	{ x: CITY.x0, y: 0, z: CITY.z0 },
 	{ x: CITY.x1 - WINDOW_DEPTH, y: CITY.ceiling - CITY.girderDepth, z: CITY.z1 }
 );
+
+/**
+ * The hold's bounds with the tunnel's air (#671): the hold, or the tunnel and
+ * its trenches from their road up, so the safety net (#295) never lifts a
+ * craft in the tunnel up through the street. `CITY_BOUNDS` without one.
+ */
+export function cityBounds(tunnel: Tunnel | null | undefined): WorldBounds {
+	if (!tunnel) return CITY_BOUNDS;
+	const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
+	return unionBounds(CITY_BOUNDS, boxBounds(air.min, air.max), (x, z) =>
+		tunnelFloor(tunnel, x, z, -Infinity)
+	);
+}
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
 	const {
@@ -91,11 +106,20 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const e of endDoorSolids(walls, endDoors(layout, walls)))
 			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.STRUCTURE });
 	}
-	for (const b of holdSlabs()) out.push({ box: b, layers: LAYER.HOLD });
+	// The tunnel (#671): the street round its trenches and its roof are the hold's floor; the
+	// ramps and the parapets and portal heads are built, as the levels' ramps are.
+	const tunnel = layout.tunnel;
+	if (tunnel) {
+		const [street, built] = tunnelParts(tunnel);
+		for (const b of street) out.push({ box: b, layers: LAYER.HOLD });
+		for (const b of built) out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
+	for (const b of holdSlabs(tunnel?.road ?? 0)) out.push({ box: b, layers: LAYER.HOLD });
 	for (const [b, placement] of postsByBox(placements))
 		out.push({ box: b, layers: LAYER.POST, placement });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
-	return { biome: 'city', layout, boxes: out, bounds: CITY_BOUNDS };
+	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
+	return { biome: 'city', layout, boxes: out, bounds: cityBounds(tunnel) };
 }
 
 // ---- Views: each an old copy of the city, now read from its one box set ----
@@ -170,13 +194,25 @@ export function placementBoxes(cars: readonly Placement[]): Box[] {
 }
 
 const SLAB = 60;
-/** The hold's six slabs: street, ceiling at the girders' underside, the walls; the window end's at the frame's face. */
-function holdSlabs(): Box[] {
+
+/** The tunnel's boxes (#671): the street round it and its roof (the floor's top), then what is built. */
+function tunnelParts(t: Tunnel): [Box[], Box[]] {
+	const all = tunnelSolids(t, SLAB);
+	// tunnelSolids: the street's four pieces and the roof first.
+	return [all.slice(0, 5), all.slice(5)];
+}
+
+/**
+ * The hold's six slabs: street, ceiling at the girders' underside, the walls;
+ * the window end's at the frame's face. With a tunnel (#671) the floor slab
+ * tops out at its road, `top`, and the street round it is the tunnel's own.
+ */
+function holdSlabs(top = 0): Box[] {
 	const t = SLAB;
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	const end = x1 - WINDOW_DEPTH;
 	return [
-		span(x0 - t, x1 + t, -t, 0, z0 - t, z1 + t),
+		span(x0 - t, x1 + t, top - t, top, z0 - t, z1 + t),
 		span(x0 - t, x1 + t, ceiling - girderDepth, ceiling + t, z0 - t, z1 + t),
 		span(x0 - t, x0, 0, ceiling, z0 - t, z1 + t),
 		span(end, end + t, 0, ceiling, z0 - t, z1 + t),

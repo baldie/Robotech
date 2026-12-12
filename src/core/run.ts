@@ -107,7 +107,7 @@ import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look'
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
-import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
+import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	beatEnds,
@@ -356,7 +356,7 @@ export interface RunRules {
 		 * The street's top (#902, guardian/floor): Guardian's probe never starts
 		 * under it, and a machine found under it is put back on top. Absent: no floor.
 		 */
-		readonly floor?: number;
+		readonly floor?: Floor;
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
 		 * seat's eye, level, down the street; with the mouse's aim (#397), through
@@ -2518,9 +2518,10 @@ export function keepOverFloor<S extends GuardianStepOf>(
 	ride: number | null,
 	guardian: NonNullable<RunRules['guardian']>
 ): S {
-	const floor = guardian.floor;
-	if (floor === undefined) return step;
+	if (guardian.floor === undefined) return step;
 	const { mode, craft } = step;
+	// Under the pivot as the step began (#671: the tunnel's road under its roof, the ramp in a mouth).
+	const floor = floorAt(guardian.floor, craft.position.x, craft.position.z, before.position.y);
 	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
 	const below = ride ?? t.footHeight;
 	if (!(before.position.y < floor) && !underFloor(craft.position.y - below, floor)) return step;

@@ -46,6 +46,7 @@ import {
 	pickGlassFix,
 	pickSlantRoof,
 	pickHullEdge,
+	pickTunnel,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -104,6 +105,9 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickPilotLean } from '../../core/onfoot/pilotRig';
+import { tunnelFloor } from '../../core/city/tunnel';
+import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
+import { cityHold, holdVolume, tunnelVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -134,6 +138,13 @@ export interface CityBiome {
 	readonly graze: Graze;
 	/** The city's one box set (#971 S1, core/world/city): `proxies`, `solid` and the foot world are views of it. */
 	readonly world: CityWorld;
+	/**
+	 * The floor (#902) a standing machine is kept on: the street, or with the
+	 * tunnel (#671) the ramps and its road where they are (core/city/tunnel tunnelFloor).
+	 */
+	readonly floor: Floor;
+	/** The hold as a volume the camera keeps inside (#954), with the tunnel's air (#671). */
+	readonly holdVolume: HullVolume;
 	/** The city's boxes, every car among them: what missiles burst on, and the debug overlay (render/graze). */
 	readonly proxies: readonly Box[];
 	/**
@@ -303,7 +314,8 @@ export function loadCityBiome(
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
 	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
-	const laid = macrossCity(seed, { hull: pickHullEdge(search) });
+	// The road tunnel (#671): Options > Experimental > Tunnel, off by default.
+	const laid = macrossCity(seed, { hull: pickHullEdge(search), tunnel: pickTunnel(search) });
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
@@ -409,9 +421,10 @@ export function loadCityBiome(
 		placements: props.placements
 	});
 	const proxies = solidBoxes(world);
+	const tunnel = layout.tunnel ?? null;
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solid = breakable ? solidBoxes(world, { cars: false }) : proxies;
-	const collider = colliderOver(solid, graze);
+	const collider = colliderOver(solid, graze, world.bounds);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
 	const posts = postsOf(world);
@@ -504,6 +517,8 @@ export function loadCityBiome(
 		spawn: citySpawn(layout, search),
 		graze: collider.graze,
 		world,
+		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
+		holdVolume: tunnelVolume(holdVolume(cityHold()), tunnel),
 		proxies,
 		solid,
 		view,

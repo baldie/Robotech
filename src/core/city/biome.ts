@@ -20,6 +20,7 @@ import {
 	pilasterHidden,
 	carBoxes,
 	CITY_BOUNDS,
+	cityBounds,
 	cityWorld,
 	partBox,
 	placementBoxes,
@@ -28,6 +29,7 @@ import {
 	solidBoxes,
 	steps
 } from '../world/city';
+import type { WorldBounds } from '../world/bounds';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -43,7 +45,7 @@ import {
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `enddoor` over the highway toward its closed door in the end wall (#863). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -65,6 +67,21 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	// Capture and debug poses (#671, with the tunnel on): `tunnel` low over the boulevard short
+	// of the west mouth, nose at it; `intunnel` flying inside, past the west portal, down its length.
+	const tunnel = layout.tunnel;
+	if (tunnel && at === 'tunnel') {
+		const m = tunnel.mouths[0];
+		// Off the median: a signal gantry's post can stand in it short of the mouth.
+		return { position: { x: m.x0 - 90, y: 14, z: tunnel.z - 12 }, orientation };
+	}
+	if (tunnel && at === 'intunnel') {
+		const m = tunnel.mouths[0];
+		return {
+			position: { x: m.portal + 90, y: tunnel.road + 8, z: tunnel.z - 6 },
+			orientation
+		};
 	}
 	if (at === 'slant') {
 		// Capture pose (#793): off a slanted roof's low side, level with the air
@@ -636,14 +653,18 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	return colliderOver(cityProxies(layout, extraCars, solid), tuning);
+	return colliderOver(cityProxies(layout, extraCars, solid), tuning, cityBounds(layout.tunnel));
 }
 
 /**
  * `cityCollider` over boxes already made: a view of the city's box set
  * (core/world/city solidBoxes, #971 S1), its hold's six slabs last.
  */
-export function colliderOver(proxies: readonly Box[], tuning: GrazeTuning): CityCollider {
+export function colliderOver(
+	proxies: readonly Box[],
+	tuning: GrazeTuning,
+	bounds: WorldBounds = CITY_BOUNDS
+): CityCollider {
 	const slabs = proxies.length - 6;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
@@ -672,7 +693,7 @@ export function colliderOver(proxies: readonly Box[], tuning: GrazeTuning): City
 		return graze;
 	};
 	// Inside the hold (by the craft's radius and a margin) no slab can touch it.
-	const clear = (p: Vec3, r: number) => CITY_BOUNDS.inside(p, r);
+	const clear = (p: Vec3, r: number) => bounds.inside(p, r);
 	const graze: Graze = (previous, next, dtMs, shape) => {
 		const a = previous.position;
 		const b = next.position;
@@ -684,7 +705,11 @@ export function colliderOver(proxies: readonly Box[], tuning: GrazeTuning): City
 		if (clear(a, r) && clear(first.state.position, r)) return first;
 		const walls = hold(previous, first.state, dtMs, shape);
 		const result = walls.contact ? walls : first;
-		return contain(result, shape ? shapeExtent(shape, result.state.orientation) : tuning.radius);
+		return contain(
+			result,
+			shape ? shapeExtent(shape, result.state.orientation) : tuning.radius,
+			bounds
+		);
 	};
 	return { near, graze, proxies };
 }
@@ -695,10 +720,15 @@ export function colliderOver(proxies: readonly Box[], tuning: GrazeTuning): City
  * kept. Silently: the gap is ours, so the correction is no contact of its own
  * and costs no shield; a contact the sweep found passes on unchanged.
  */
-export function contain(result: GrazeResult, radius: number | Vec3): GrazeResult {
+export function contain(
+	result: GrazeResult,
+	radius: number | Vec3,
+	bounds: WorldBounds = CITY_BOUNDS
+): GrazeResult {
 	const p = result.state.position;
 	// A shape (#721) reaches its own way along each axis; the sphere, the same way along all.
-	const back = CITY_BOUNDS.clamp(p, radius);
+	// The tunnel's air too (#671): a craft in it is inside, never lifted through the street.
+	const back = bounds.clamp(p, radius);
 	if (back === p) return result;
 	return { state: { ...result.state, position: back }, contact: result.contact };
 }
