@@ -161,16 +161,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
 	}),
-	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
-	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
-	toggle({
-		param: 'ceilingdust',
-		on: 'on',
-		label: 'Ceiling dust',
-		about:
-			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
-		issue: 806
-	}),
 	// `?tactics=off` (core/guide/tactics tacticsEnabled): on by default, so the first option
 	// is On. The officer waits by the door you went in and calls its grunts; the boss brings
 	// down the building it saw you enter, smashes the cars you hide among, leads a sweep.

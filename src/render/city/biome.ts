@@ -213,9 +213,9 @@ export interface CityBiome {
 	 */
 	readonly ruins: RuinKit | null;
 	/**
-	 * Ceiling dust (#806, Options > Experimental > Ceiling dust): trickles from
-	 * the ceiling round the pilot indoors when the building shakes. Null unless
-	 * it is on and the pilot can walk.
+	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
+	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
+	 * or when the pilot cannot walk.
 	 */
 	readonly ceilingDust: CeilingDustView | null;
 	/**
