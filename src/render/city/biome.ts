@@ -19,6 +19,7 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
+import { setOpenEnds } from '../../core/city/facade';
 import {
 	pickBreakables,
 	pickTreeFire,
@@ -37,6 +38,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickGlassFix,
 	pickSlantRoof,
 	wantsInterior
 } from '../../core/city/pick';
@@ -98,6 +100,7 @@ import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
@@ -227,10 +230,10 @@ export interface CityBiome {
 		boardView(): ShopBoardsView | null;
 	};
 	/**
-	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * The UN Spacy depots (#446, standard since #605 A): each
 	 * in an ordinary building's place, its rack where a toolkit is taken, and
 	 * what draws their doors, racks, roof marks and the carried toolkit, made
-	 * the first time it is asked for. None with Repair off.
+	 * the first time it is asked for. None with `?repair=off`.
 	 */
 	readonly depots: {
 		readonly list: readonly Depot[];
@@ -273,6 +276,9 @@ export function loadCityBiome(
 	search: string,
 	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
 ): CityBiome {
+	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
+	// Before anything reads a facade's panes: the shell, the insides, the breakable glass.
+	setOpenEnds(!pickGlassFix(search));
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
@@ -356,6 +362,8 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
+				hazards: pickHazards(search),
 				blast: carFires,
 				fire: pickTreeFire(search)
 					? {

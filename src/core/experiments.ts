@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
-	toggle({
-		param: 'repair',
-		on: 'on',
-		label: 'Repair',
-		about:
-			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
-		issue: 446
-	}),
 	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
 	// render/city/insideViews, the city's see-through windows): every building's inside,
 	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
@@ -127,6 +118,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
+	}),
+	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
+	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
+	toggle({
+		param: 'hazards',
+		on: 'on',
+		label: 'Car hazard lights',
+		about:
+			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		issue: 807
 	}),
 	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
 	// bus): on foot under a roof, the battle outside goes low and dull through the walls.

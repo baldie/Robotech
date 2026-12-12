@@ -332,7 +332,8 @@ export class Panes {
 				y0,
 				y1,
 				f.faceTop - ground,
-				lobby
+				lobby,
+				f.uEnd
 			);
 			for (const r of rects) {
 				const a = (r.u0 - f.u0) / f.uScale,

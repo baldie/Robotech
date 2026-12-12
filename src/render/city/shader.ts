@@ -13,6 +13,7 @@
 
 import {
 	frameExpression,
+	GLASS_END_GLSL,
 	glassExpression,
 	glassGate,
 	lobbyExpression,
@@ -378,6 +379,7 @@ float bar(float v, float period, float width, float fw) {
 	return mix(cover, width / period, smoothstep(0.2, 0.5, fw / period));
 }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+${GLASS_END_GLSL}
 ${SHIP_DIP}
 
 void main() {

@@ -115,6 +115,7 @@ import {
 	type FlipTuning
 } from './guardian/flipCar';
 import type { Placement } from './city/dressing';
+import { decksClear } from './city/decks';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
@@ -208,6 +209,7 @@ import {
 	createDeath,
 	fireOnMachine,
 	pilotKiller,
+	type Screen,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -457,7 +459,7 @@ export interface RunRules {
 		readonly streets?: StreetGraph | null;
 	} | null;
 	/**
-	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
+	 * Repair (#446, standard since #605 A; the city, on foot): the
 	 * depots' toolkit racks and the hold's tuning (core/depot/repair). Absent
 	 * or null: hull damage stays for the run, as before.
 	 */
@@ -1593,7 +1595,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	const blasts = step.intruderFire?.blasts ?? [];
 	let parked = step.parked ?? null;
 	if (run.foot) {
-		const killer = pilotKiller(shots, blasts, run.foot.position, tuning);
+		const soles = run.foot.position;
+		const killer = pilotKiller(
+			shots,
+			blasts,
+			soles,
+			tuning,
+			deckScreen(rules, { x: soles.x, y: soles.y + 0.9, z: soles.z })
+		);
 		if (killer)
 			death = pilotKilled(
 				death,
@@ -1603,7 +1612,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			);
 		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
 			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
-			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
+			const blow = fireOnMachine(
+				shots,
+				blasts,
+				run.craft.position,
+				tuning,
+				null,
+				deckScreen(rules, run.craft.position)
+			);
 			if (blow.damage > 0 && blow.from) {
 				let down = true;
 				if (rules.shield) {
@@ -1644,7 +1660,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			}
 		}
 	} else if (shots.length || blasts.length) {
-		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning, kneeling(run, rules));
+		const blow = fireOnMachine(
+			shots,
+			blasts,
+			run.craft.position,
+			tuning,
+			kneeling(run, rules),
+			deckScreen(rules, run.craft.position)
+		);
 		if (blow.damage > 0 && blow.from) {
 			let down = true;
 			if (rules.shield) {
@@ -1701,6 +1724,15 @@ function nearestFoe(run: Run, at: Vec3): Vec3 | null {
 		}
 	}
 	return best;
+}
+
+/**
+ * A deck between a gun or a burst and `at` (#934, city/decks): the bridge
+ * someone stands on takes what comes up at it. Null without the city's decks.
+ */
+function deckScreen(rules: RunRules, at: Vec3): Screen | null {
+	const decks = rules.roam?.world.decks;
+	return decks?.boxes.length ? (from) => !decksClear(decks, from, at) : null;
 }
 
 /** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */

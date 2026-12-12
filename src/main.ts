@@ -298,6 +298,7 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import {
@@ -551,6 +552,8 @@ const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the doors high on the end wall (#594), a boss on the third, victory after it.
 const waves = pickWaves(search);
+// The spare's takeoff line (#769, standard): `?takeoffhint=off` is its kill switch.
+const takeoffHintOn = pickTakeoffHint(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
@@ -855,7 +858,7 @@ const cassetteOn = cassetteEnabled(search);
 const songRunOn = songRunEnabled(search);
 // Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
 const songVerbOn = songVerbEnabled(search);
-// Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
+// Repair (#446, standard since #605 A, `?repair=off`): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
 // A Battloid flips a car onto its side for cover (#704, standard; `?flipcar=off` the kill switch).
@@ -3612,6 +3615,7 @@ engine.runRenderLoop(() => {
 		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
 		repair: !!run.foot && repairOffered,
 		form: run.mode?.form,
+		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels),
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
 			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')
