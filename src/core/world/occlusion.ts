@@ -451,3 +451,29 @@ export function pickOcclusion(search: string): boolean {
 	const word = new URLSearchParams(search).get('occlusion')?.trim().toLowerCase();
 	return !(word === 'off' || word === '0' || word === 'false');
 }
+
+/**
+ * The world boxes with any bit of `mask` whose footprint's cells reach within
+ * `r` of (x, z) on plan (#971 S3): what a body standing there may touch.
+ * Coarse (whole cells), never missing one; the hold's wide slabs are never in
+ * it (bounds keeps a body inside them).
+ */
+export function boxesNear(o: Occluders, x: number, z: number, r: number, mask: number): WorldBox[] {
+	const out: WorldBox[] = [];
+	const boxes = o.world.boxes;
+	if (seen.length < boxes.length) seen = new Uint32Array(boxes.length * 2);
+	stamp = (stamp + 1) >>> 0;
+	if (stamp === 0) {
+		seen.fill(0);
+		stamp = 1;
+	}
+	for (let cx = cellOf(x - r); cx <= cellOf(x + r); cx++)
+		for (let cz = cellOf(z - r); cz <= cellOf(z + r); cz++)
+			for (const k of o.grid.get(key(cx, cz)) ?? []) {
+				if (seen[k] === stamp) continue;
+				seen[k] = stamp;
+				const e = boxes[k]!;
+				if ((e.layers & mask) !== 0) out.push(e);
+			}
+	return out;
+}

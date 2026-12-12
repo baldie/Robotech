@@ -428,6 +428,7 @@ import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
 import { occluders, pickOcclusion } from './core/world/occlusion';
+import { pickContact } from './core/world/contact';
 import { spaceWorld } from './core/world/space';
 import { menuMayOpen } from './ui/settings/controller';
 import {
@@ -1083,7 +1084,10 @@ const spaceRules: RunRules = {
 				}
 			: null,
 	// The craft and the intruder hit and bounce off each other (#903).
-	ram: RAM
+	ram: RAM,
+	// Every body meets the world and every other body by one table (#971 S3);
+	// `?contact=off` is the kill switch: the pairs as they met before.
+	contact: pickContact(search)
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
