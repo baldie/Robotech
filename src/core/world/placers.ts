@@ -22,6 +22,7 @@ import { stairOf } from '../city/levels';
 import { placeSupplies, clearOf } from '../city/supplies';
 import { SUPPLIES } from '../meters/supplies';
 import { supplyBox } from './pickups';
+import { kitBoxes, kitSolidity } from '../city/solids';
 import { bayCandidates } from '../spare/bays';
 import { bayWithRunway } from '../spare/spare';
 import { blockedOver, runway, TAKEOFF } from '../spare/takeoff';
@@ -358,6 +359,30 @@ export const PLACERS = {
 				.map((p) => standingBox(p.x, p.y, p.z, 1, PLANTER_TOP * p.size, 1, p.yaw));
 			return [{ ...site, ground: [...(site.ground ?? []), ...soil], stack: true }];
 		}
+	},
+	/**
+	 * The street dressing's solids for the pilot (#1012, core/city/solids):
+	 * every piece inside the thing as drawn, so the pilot meets what they see.
+	 */
+	dressingSolids: {
+		issue: 1012,
+		covers: ['city/solids.ts#kitBoxes', 'city/solids.ts#furnitureBoxes'],
+		sites: (c) => [
+			streetSite(
+				c,
+				'dressing solid',
+				c.dressing.flatMap((p, i) =>
+					kitSolidity(p.item) === 'dressing'
+						? kitBoxes(p).map((b, k) => ({
+								what: `${p.item} ${i} piece ${k} (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`,
+								box: b,
+								opening: placementBox(p),
+								rules: ['insideOpening'] as const
+							}))
+						: []
+				)
+			)
+		]
 	},
 	/** Abandoned cars (#322), on the decks too, and the evacuation's jams (#336): grounded, in nothing built, nor in each other. */
 	cars: {
