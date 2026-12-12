@@ -1,5 +1,32 @@
 [
 	{
+		"id": "acunit",
+		"title": "Air conditioner, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/props/",
+		"sourceHash": "cce1cc71cbdafb3f",
+		"file": "model.bin",
+		"bytes": 1596,
+		"hash": "cf0347177e20918e",
+		"plainBytes": 1560,
+		"plainHash": "26783c09f2689d85",
+		"kit": true,
+		"runtime": {
+			"nodes": 1,
+			"meshes": 1,
+			"primitives": 1,
+			"triangles": 72,
+			"vertices": 44,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				1.2,
+				0.93,
+				0.47
+			]
+		}
+	},
+	{
 		"id": "grove",
 		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
 		"source": "assets/private/lux_vegetation/grove.glb",

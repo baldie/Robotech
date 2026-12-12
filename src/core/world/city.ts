@@ -130,7 +130,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		out.push({ box: b, layers: LAYER.DRESSING });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
-	return { biome: 'city', layout, boxes: out, bounds: cityBounds(tunnel), tunnel: tunnel ?? null };
+	return {
+		biome: 'city',
+		layout,
+		boxes: out,
+		bounds: cityBounds(tunnel),
+		tunnel: tunnel ?? null,
+		gone: new Set()
+	};
 }
 
 // ---- Views: each an old copy of the city, now read from its one box set ----
@@ -187,6 +194,16 @@ export function postsOf(world: CityWorld): Map<Box, Placement> {
 	const out = new Map<Box, Placement>();
 	for (const e of world.boxes)
 		if (e.layers & LAYER.POST && e.placement) out.set(e.box, e.placement);
+	return out;
+}
+
+/**
+ * Each car's box to its car (#1044), so the foot world can drop a car blown
+ * to rubble (`World.gone`) as it drops a fallen post.
+ */
+export function carsOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes) if (e.layers & LAYER.CAR && e.placement) out.set(e.box, e.placement);
 	return out;
 }
 

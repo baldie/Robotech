@@ -41,6 +41,10 @@ const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 const OUT = join(REPO_ROOT, 'public/assets', KITS_DIR);
 const committed = JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as KitEntry[];
 const SEALED_OUT = join(REPO_ROOT, 'public/assets', SEALED_DIR);
+/** Whether a kit is cut from EH98's bundle (#1043). */
+const eh98 = (source: string) => source.startsWith(EH98_ROOT);
+/** The old cars' kits (#1044, `?cars=old`): not fetched while River City's are the standard. */
+const OLD_CAR_KITS = ['car1', 'car2', 'car3', 'car4', 'suv'];
 
 describe('the prop kits (#318)', () => {
 	it('are the kits the game names, each committed with its credit', () => {
@@ -52,7 +56,10 @@ describe('the prop kits (#318)', () => {
 			if (e.sealed) expect(existsSync(join(SEALED_OUT, e.id, SEALED_FILE))).toBe(true);
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
-			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
+			// Sealed: the grove's Lux trees (#632), and the EH98 bundle's cuts (#1060).
+			else if (e.sealed) expect(credit).toMatch(/LUX ART STUDIOS|EH98/);
+			// EH98's bundle (#1043, #1044): its own licence, the bundle named.
+			else if (eh98(e.source)) expect(credit).toContain('EH98');
 			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com|fab\.com\/listings/);
 		}
 	});
@@ -72,6 +79,8 @@ describe('the prop kits (#318)', () => {
 			if (/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence))
 				expect(k.private, k.id).toBe(true);
 			else if (k.sealed) expect(SEALED_KITS, k.id).toContain(k.id);
+			// EH98's licence forbids redistributing its source files (#1043): always private.
+			else if (eh98(k.source)) expect(k.private, k.id).toBe(true);
 			else if (k.private) expect([...PICKUP_KITS, ...STRIKE_KITS], k.id).toContain(k.id);
 		}
 	});
@@ -163,16 +172,21 @@ describe('the prop kits (#318)', () => {
 				!PICKUP_KITS.includes(e.id as KitId) &&
 				!STRIKE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
-				e.id !== 'trees'
+				e.id !== 'trees' &&
+				// Nor the old cars (#1044): River City's replaced them (fetched only with `?cars=old`).
+				!OLD_CAR_KITS.includes(e.id)
 		);
 		const blob = (e: KitEntry) =>
 			e.sealed ? statSync(join(SEALED_OUT, e.id, SEALED_FILE)).size : 0;
 		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
-		expect(total).toBeLessThan(300_000);
+		// 300 KB until River City's cars (#1044): the spec budgeted them about 120 KB, the
+		// old cars' 67 KB no longer fetched. Every car the city draws is in the one kit.
+		expect(total).toBeLessThan(340_000);
 		for (const e of street)
 			expect(
-				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size
-			).toBeLessThan(80_000);
+				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
+				e.id
+			).toBeLessThan(e.id === 'rivercars' ? 130_000 : 80_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {

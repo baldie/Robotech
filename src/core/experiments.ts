@@ -182,6 +182,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?cars=old` (core/city/pick pickCars): River City's six cars are the standard
+	// (#1044, David's answer 7); this brings back the five old kits, to compare.
+	choice({
+		param: 'cars',
+		label: 'Cars',
+		about:
+			'River City: six cars, some with a door left open; a blown one leaves scorch and rubble. Old: the five kits before, burning out to a wreck',
+		issue: 1044,
+		options: [
+			{ value: 'river', label: 'River City' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?footfeel=off` (core/onfoot/pilot pickFootFeel, footTuning): Quake III's on-foot
 	// movement is the standard (David asked for it by name, #1008); this brings back
 	// the ease, the real gravity and the float before it, to compare, until decided.
@@ -194,6 +207,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'quake', label: 'Quake III' },
 			{ value: 'off', label: 'Classic' }
+		]
+	}),
+	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
+	// conditioners on the low and mid-rise walls, which come loose and smash on the
+	// sidewalk when a building is badly hurt, are the standard; this takes them off.
+	choice({
+		param: 'acunits',
+		label: 'AC units',
+		about:
+			'Air conditioners under the windows of the low blocks: pour fire into one and they come loose and smash on the sidewalk. Off: bare walls',
+		issue: 1060,
+		options: [
+			{ value: 'on', label: 'Fall' },
+			{ value: 'off', label: 'Off' }
 		]
 	})
 ];

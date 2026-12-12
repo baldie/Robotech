@@ -7,7 +7,7 @@
 // cost is the shell's plus the kit instances within reach of the eye; the
 // reaches below are what keep that under the line (kit.test.ts measures it).
 import type { Placement } from './dressing';
-import { itemTriangles, type ItemRef } from './kits';
+import { itemTriangles, shut, type ItemRef } from './kits';
 
 /**
  * Metres within which an item's full model is drawn, by kit, on a desktop.
@@ -20,11 +20,14 @@ const REACH: Readonly<Record<string, number>> = {
 	car3: 130,
 	car4: 130,
 	suv: 130,
+	rivercars: 130,
 	lights: 90,
 	trees: 70,
 	grove: 70,
 	street: 60,
 	vending: 160,
+	// The air conditioners on the walls (#1060): near the eye only, as the facade relief.
+	acunit: 90,
 	boxes: 110,
 	furniture: 80
 };
@@ -51,6 +54,7 @@ const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: numbe
 	car3: CAR_HULL,
 	car4: CAR_HULL,
 	suv: CAR_HULL,
+	rivercars: CAR_HULL,
 	lights: [{ suffix: '.far', reach: 380 }],
 	street: [{ suffix: '.far', reach: 180 }],
 	trees: TREE_STAND_INS,
@@ -81,11 +85,15 @@ export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[]
 	const kit = item.split('/')[0]!;
 	const scale = lowPower ? LOW_POWER_REACH : 1;
 	let near = reachOf(item, lowPower);
-	const made = (STAND_INS[kit] ?? []).map(({ suffix, reach }) => {
-		const s = { item: `${item}${suffix}` as ItemRef, near, reach: reach * scale };
-		near = s.reach;
-		return s;
-	});
+	// A car with its door left open (#1044) is the shut car's hull past its reach; rubble has none.
+	const own = item.endsWith('.open') ? shut(item) : item;
+	const made = (item.includes('/rubble-') ? [] : (STAND_INS[kit] ?? [])).map(
+		({ suffix, reach }) => {
+			const s = { item: `${own}${suffix}` as ItemRef, near, reach: reach * scale };
+			near = s.reach;
+			return s;
+		}
+	);
 	cache.set(item, made);
 	return made;
 }
@@ -119,6 +127,7 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	car3: 90,
 	car4: 90,
 	suv: 90,
+	rivercars: 90,
 	lights: 110,
 	vending: 90,
 	street: 50

@@ -2,7 +2,7 @@ import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
-import { itemSize, type ItemRef } from './kits';
+import { isCar, itemSize, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars crumple underfoot and its
@@ -53,8 +53,7 @@ const POLES: ReadonlySet<string> = new Set([
 /** How an item breaks, or null if it stands whatever hits it. */
 export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;
-	if (kit === 'car1' || kit === 'car2' || kit === 'car3' || kit === 'car4' || kit === 'suv')
-		return 'car';
+	if (isCar(item)) return 'car';
 	if (kit === 'trees' || kit === 'grove') return 'tree';
 	return POLES.has(item) ? 'pole' : null;
 }
@@ -191,6 +190,11 @@ export interface BreakablesOptions {
 	readonly lowPower: boolean;
 	/** Shot trees fall and burn, and a missile sets the trees it fells alight (#480); `?treefire=off` is false. */
 	readonly treeFire?: boolean;
+	/**
+	 * Cars blown to rubble (#1044, the world's `gone`): nothing hits, runs
+	 * into or finishes them off any more. Read live; the run adds to it.
+	 */
+	readonly gone?: ReadonlySet<Placement> | null;
 }
 
 /** Where a round struck a tree, and which. */
@@ -247,8 +251,14 @@ export class Breakables {
 	/** The lowest a car stands and the highest one reaches, metres: what a round must pass between to hit one (#479). */
 	private readonly cars: { bottom: number; top: number } | null;
 
-	constructor(placements: readonly Placement[], { lowPower, treeFire = true }: BreakablesOptions) {
+	private readonly gone: ReadonlySet<Placement> | null;
+
+	constructor(
+		placements: readonly Placement[],
+		{ lowPower, treeFire = true, gone = null }: BreakablesOptions
+	) {
 		this.treeFire = treeFire;
+		this.gone = gone;
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
 		this.blastPerHit = lowPower ? BREAKABLES.blastPerHit.lowPower : BREAKABLES.blastPerHit.desktop;
 		const total = { car: 0, pole: 0, tree: 0 };
@@ -310,7 +320,7 @@ export class Breakables {
 				cz++
 			)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (this.states.has(p)) continue;
+					if (this.states.has(p) || this.gone?.has(p)) continue;
 					const kind = breakKindOf(p.item)!;
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
@@ -352,7 +362,14 @@ export class Breakables {
 		for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
 			for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (this.states.has(p) !== dented || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1)
+					if (
+						this.states.has(p) !== dented ||
+						this.gone?.has(p) ||
+						p.x < x0 ||
+						p.x > x1 ||
+						p.z < z0 ||
+						p.z > z1
+					)
 						continue;
 					const kind = breakKindOf(p.item)!;
 					if (dented && kind !== 'car') continue;
@@ -411,7 +428,8 @@ export class Breakables {
 		for (let cx = Math.floor((at.x - pad) / CELL); cx <= Math.floor((at.x + pad) / CELL); cx++)
 			for (let cz = Math.floor((at.z - pad) / CELL); cz <= Math.floor((at.z + pad) / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car') continue;
+					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car' || this.gone?.has(p))
+						continue;
 					const [w, h, d] = itemSize(p.item);
 					const edge = Math.min(w, d) * 0.5 * p.scale;
 					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
@@ -460,7 +478,7 @@ export class Breakables {
 					if (seen.has(key)) continue;
 					seen.add(key);
 					for (const p of this.grid.get(key) ?? []) {
-						if (breakKindOf(p.item) !== 'car') continue;
+						if (breakKindOf(p.item) !== 'car' || this.gone?.has(p)) continue;
 						const enter = this.enters(p, from, to, pad);
 						if (enter !== null && (!best || enter < best.t)) best = { placement: p, t: enter };
 					}

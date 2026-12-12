@@ -18,7 +18,16 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
-import { CARS, GROVE_TREES, itemSize, LAMP_ITEM, type ItemRef } from './kits';
+import {
+	carSet,
+	GROVE_TREES,
+	isCar,
+	itemSize,
+	LAMP_ITEM,
+	openDoor,
+	type CarSet,
+	type ItemRef
+} from './kits';
 import { overlapDepth, standingBox } from '../world/placement';
 import { groundTop } from './ground';
 import {
@@ -387,12 +396,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// level, and the paving (#483) is a kerb over it, so every one stood a kerb
 	// deep in it. Not the cars, which keep to the road, nor the planters' trees,
 	// which stand on the shell's planter where it stands.
-	const lifted = out.map((p) => (CAR_ITEMS.has(p.item) ? p : onPaving(layout, p)));
+	const lifted = out.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
 	lifted.push(...plantedTrees(layout));
 	return lifted;
 }
-
-const CAR_ITEMS: ReadonlySet<ItemRef> = new Set(Object.values(CARS).flat());
 
 /** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */
 const STACK = 2;
@@ -437,10 +444,11 @@ export function plantedTrees(layout: CityLayout): Placement[] {
  */
 export function parkedCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
+	const cars = carSet(layout.oldCars);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'car' && p.kind !== 'sedan' && p.kind !== 'van') return;
-		const item = pick(rnd, CARS[p.kind]);
+		const item = pick(rnd, cars[p.kind]);
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
 	out.push(...stoppedCars(layout, out), ...deckCars(layout), ...tunnelCars(layout));
@@ -463,11 +471,35 @@ export function parkedCars(layout: CityLayout): Placement[] {
 	// Nor in another car (#971 S6): each street's cars are drawn on their own
 	// stream, so two could land in one place; the first stands.
 	const boxes: ReturnType<typeof carBox>[] = [];
-	return kept.filter((c) => {
+	const standing = kept.filter((c) => {
 		const b = carBox(c);
 		if (boxes.some((o) => overlapDepth(o, b) > 0)) return false;
 		boxes.push(b);
 		return true;
+	});
+	return leftOpen(standing, seeded(layout.seed * 37 + 1044), OPEN_DOORS.street);
+}
+
+/**
+ * How often a River City car was left with its driver's door open (#1044,
+ * #336's "door left open"): about one in six on the streets, more in the
+ * evacuation's jams, where people got out and ran. Pacing guess.
+ */
+export const OPEN_DOORS = { street: 1 / 6, jam: 1 / 3 } as const;
+
+/**
+ * `cars` with some doors left open, on a stream of their own drawn once per
+ * car after every car is placed, so nothing moves (#1044). The old kits have
+ * no open door: unchanged.
+ */
+export function leftOpen(
+	cars: readonly Placement[],
+	rnd: () => number,
+	share: number
+): Placement[] {
+	return cars.map((c) => {
+		const open = rnd() < share ? openDoor(c.item) : c.item;
+		return open === c.item ? c : { ...c, item: open };
 	});
 }
 
@@ -496,8 +528,9 @@ export function tunnelCars(layout: CityLayout): Placement[] {
 	const t = layout.tunnel;
 	if (!t) return [];
 	const rnd = seeded(layout.seed * 23 + 671);
+	const cars = carSet(layout.oldCars);
 	return tunnelCarSpots(t).map((s) => ({
-		item: pick(rnd, CARS[rnd() < 0.2 ? 'van' : rnd() < 0.5 ? 'sedan' : 'car']),
+		item: pick(rnd, cars[rnd() < 0.2 ? 'van' : rnd() < 0.5 ? 'sedan' : 'car']),
 		x: s.x,
 		y: t.road,
 		z: s.z,
@@ -573,6 +606,7 @@ function lastStreetsOut(layout: CityLayout): Street[] {
  */
 function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placement[] {
 	const rnd = seeded(layout.seed * 23 + 331);
+	const cars = carSet(layout.oldCars);
 	const out: Placement[] = [];
 	const posts: [number, number][] = [
 		...(layout.highway?.pylons.map((p): [number, number] => [p.x, p.z]) ?? []),
@@ -595,7 +629,7 @@ function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placemen
 				const along = dir > 0 ? s.from + d : s.to - d;
 				const across = lane + (rnd() - 0.5) * 1.2;
 				const heading = (dir > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5;
-				const item = carItem(rnd);
+				const item = carItem(rnd, cars);
 				const [x, z] = s.axis === 'x' ? [along, across] : [across, along];
 				if (groundAt(layout, x, z) !== 0 || !clear(x, z)) continue;
 				out.push({
@@ -614,9 +648,9 @@ function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placemen
 }
 
 /** Street cars, by layout.ts cars(): a wedge most often, then a sedan, then a van. */
-function carItem(rnd: () => number): ItemRef {
+function carItem(rnd: () => number, cars: CarSet): ItemRef {
 	const shape = rnd();
-	return pick(rnd, CARS[shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van']);
+	return pick(rnd, cars[shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van']);
 }
 
 /** Highway cars: one in about this many metres of deck (the streets: one in about 78). */
@@ -634,6 +668,7 @@ const DECK_GAP = 14;
  */
 export function deckCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 19 + 322);
+	const cars = carSet(layout.oldCars);
 	const out: Placement[] = [];
 	const hw = layout.highway;
 	if (hw) {
@@ -659,7 +694,7 @@ export function deckCars(layout: CityLayout): Placement[] {
 			const sin = Math.sin(s.yaw),
 				cos = Math.cos(s.yaw);
 			out.push({
-				item: carItem(rnd),
+				item: carItem(rnd, cars),
 				x: s.x + sin * t + cos * across,
 				y: hw.y,
 				z: s.z + cos * t - sin * across,
@@ -679,7 +714,7 @@ export function deckCars(layout: CityLayout): Placement[] {
 		const across = mid + side * (OVERPASS.width / 2 - 2.9 + rnd() * 0.6);
 		const heading = (side > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.4;
 		out.push({
-			item: carItem(rnd),
+			item: carItem(rnd, cars),
 			x: alongX ? d : across,
 			y: o.y,
 			z: alongX ? across : d,

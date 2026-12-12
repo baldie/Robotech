@@ -5,7 +5,7 @@
 import { breakKindOf, type ThroughBody } from './breakables';
 import type { Lead } from '../guide/lead';
 import { pointAt, type Path } from '../mission/path';
-import { itemSize, type ItemRef } from './kits';
+import { itemSize, shut, type ItemRef } from './kits';
 
 /** The tuning, one place. Taste call (pacing): every number is a guess. */
 export const BREAK_THROUGH = {
@@ -34,6 +34,13 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'car2/boxy': 1300,
 	'car4/coupe': 1200,
 	'car3/puma': 1100,
+	// River City's (#1044): a car's kerb weight, its door left open or not (`shut`).
+	'rivercars/hatch': 1150,
+	'rivercars/ev': 1500,
+	'rivercars/classic': 1200,
+	'rivercars/sedan': 1400,
+	'rivercars/taxi': 1400,
+	'rivercars/van': 2100,
 	'lights/signal': 250,
 	'lights/crossing': 120,
 	'street/lamp': 200,
@@ -57,7 +64,7 @@ export function massOf(item: ItemRef, scale = 1): number {
 	const kind = breakKindOf(item);
 	if (!kind) return 0;
 	if (kind === 'tree') return KIND_MASS.tree * (itemSize(item)[1] / 9) * scale ** 3;
-	return MASS[item] ?? KIND_MASS[kind];
+	return MASS[shut(item)] ?? KIND_MASS[kind];
 }
 
 /**

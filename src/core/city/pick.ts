@@ -172,6 +172,15 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
+ * The city's cars (#1044): River City's six, standard; `old` the five kits
+ * before them (`?cars=old`, Options > Experimental), until David decides.
+ */
+export function pickCars(search: string): 'river' | 'old' {
+	const raw = new URLSearchParams(search).get('cars')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'river';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.
