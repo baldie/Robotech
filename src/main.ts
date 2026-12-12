@@ -229,6 +229,7 @@ import {
 } from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
+import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
@@ -265,7 +266,9 @@ import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
 	pickAnnounce,
+	pickFullMsg,
 	pickPickupWord,
+	FULL_WORD,
 	KIT_WORD,
 	SUPPLY_WORD,
 	supplyBar
@@ -676,6 +679,13 @@ function saySupply(kind: SupplyKind) {
 	const lands = pickupWord.show(SUPPLY_WORD[kind], bar);
 	if (lands !== null) meterHud.holdGrowth(lands);
 }
+/**
+ * A supply left lying because its bar is full says so (#868): SHIELDS FULL,
+ * once on contact (core/meters/fullNotice). Standard; `?fullmsg=off` is its
+ * kill switch.
+ */
+const fullMsg = pickFullMsg(search) && !!pickupWord;
+let notice = quietNotice();
 /**
  * The disc's or the repair kit's word onto its mark (#548, #620); with every
  * pickup announced (#840), where it is when the mark is not shown.
@@ -1949,13 +1959,17 @@ let cassetteAudioAsked = false;
 // switch; `?discshow=1` shows it for a capture.
 const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
 const discMark = createDiscMark(discEl);
-// A headless capture's hand (tools only, #840): a pickup's word, raised as its pickup raises it.
-(globalThis as { __robotechSay?: (what: SupplyKind | 'disc' | 'kit') => void }).__robotechSay = (
-	what
-) => {
+// A headless capture's hand (tools only, #840): a pickup's word, raised as its pickup raises it;
+// `full:<kind>` a full supply's word (#868).
+(
+	globalThis as {
+		__robotechSay?: (what: SupplyKind | 'disc' | 'kit' | `full:${SupplyKind}`) => void;
+	}
+).__robotechSay = (what) => {
 	if (what === 'disc') sayMarked(DISC_NAME, discMark, discEl);
 	else if (what === 'kit') sayMarked(KIT_WORD, kitMark, kitEl);
-	else if (announce) saySupply(what);
+	else if (what.startsWith('full:')) pickupWord?.full(FULL_WORD[what.slice(5) as SupplyKind]);
+	else if (announce) saySupply(what as SupplyKind);
 };
 const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
@@ -2085,6 +2099,7 @@ function reset(again = false) {
 	lean = 0;
 	accumulator = createAccumulator();
 	hitStop = createHitStop();
+	notice = quietNotice();
 	input.reset();
 	graze.reset();
 	shield?.reset();
@@ -2396,6 +2411,15 @@ engine.runRenderLoop(() => {
 			shieldSound.chime();
 			if (announce) saySupply(step.supplied[step.supplied.length - 1]!.kind);
 			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
+		}
+		// One left lying, its bar full (#868): FUEL FULL, once on contact; never over a pickup's word.
+		if (fullMsg) {
+			const next = fullNotice(notice, step.full, run.clock);
+			notice = next.state;
+			if (next.say && !step.supplied?.length) {
+				pickupWord?.full(FULL_WORD[next.say]);
+				document.body.dataset['full'] = `${next.say}:${run.clock}`;
+			}
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))

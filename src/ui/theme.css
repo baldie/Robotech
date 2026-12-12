@@ -1064,6 +1064,11 @@ body.impact #scene {
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
+/* A full supply's word (#868): the pickup word, smaller, so it reads as a
+   notice, not a gain. Its dimness is in its keyframes (FULL_WORD_LOOK). */
+#pickup-word.full {
+	font-size: clamp(1.1rem, 3.4vmin, 1.9rem);
+}
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
