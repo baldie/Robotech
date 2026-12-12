@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { bodyHash, DAVID_ID, isDavid, parseOptions, parseVerdict } from './verdict.ts';
+import { AGENT_MARKERS, CLOUD_FOOTER } from './agent-comment.ts';
+import {
+	bodyHash,
+	DAVID_ID,
+	isDavid,
+	MAX_VERDICT_CHARS,
+	MAX_VERDICT_LINES,
+	parseOptions,
+	parseVerdict,
+	screenComment
+} from './verdict.ts';
 
 const CARD = `Some card text.\n<!-- options: A=Keep today's level | B=No simplification -->\nMore.`;
 const OPTIONS = [
@@ -91,5 +101,57 @@ describe('parseOptions limits', () => {
 			{ letter: 'A', title: 'real' },
 			{ letter: 'B', title: 'other' }
 		]);
+	});
+});
+
+describe('screenComment (#1064)', () => {
+	const david = String(DAVID_ID);
+
+	it.each(['A', 'b.', 'A\nlooks the same to me', 'C\nwarmer\nand less at night'])(
+		'lets David’s hand-written verdict %j through',
+		(body) => {
+			expect(screenComment({ userId: david, body, viaApp: '' })).toEqual({ kind: 'verdict' });
+		}
+	);
+
+	it('ignores a comment the claude app posted under David’s name', () => {
+		expect(screenComment({ userId: david, body: 'A', viaApp: 'claude' })).toMatchObject({
+			kind: 'ignored'
+		});
+	});
+
+	it.each(AGENT_MARKERS.map((m) => [m] as const))(
+		'ignores a lone-letter comment that carries %j',
+		(marker) => {
+			const s = screenComment({ userId: david, body: `A\nnote ${marker} 12`, viaApp: '' });
+			expect(s).toMatchObject({ kind: 'ignored' });
+			if (s.kind === 'ignored') expect(s.reason).toContain(marker);
+		}
+	);
+
+	it('ignores a signed cloud builder comment that starts with a letter', () => {
+		const body = `A\nRefreshed, visual accepted.\n\n${CLOUD_FOOTER}`;
+		expect(screenComment({ userId: david, body })).toMatchObject({ kind: 'ignored' });
+	});
+
+	it('takes a verdict at the line limit and turns one past it down', () => {
+		const at = ['A', ...Array.from({ length: MAX_VERDICT_LINES - 1 }, (_, i) => `n${i}`)];
+		expect(screenComment({ userId: david, body: at.join('\n') })).toEqual({ kind: 'verdict' });
+		const past = screenComment({ userId: david, body: [...at, 'one more'].join('\n') });
+		expect(past).toMatchObject({ kind: 'rejected' });
+	});
+
+	it('does not count blank lines against the limit', () => {
+		const body = ['A', ...Array.from({ length: 20 }, () => '')].join('\n') + 'x';
+		expect(screenComment({ userId: david, body })).toEqual({ kind: 'verdict' });
+	});
+
+	it('turns down a verdict longer than the character limit', () => {
+		const body = `A\n${'x'.repeat(MAX_VERDICT_CHARS)}`;
+		expect(screenComment({ userId: david, body })).toMatchObject({ kind: 'rejected' });
+	});
+
+	it('ignores anyone but David', () => {
+		expect(screenComment({ userId: '41898282', body: 'A' })).toMatchObject({ kind: 'ignored' });
 	});
 });
