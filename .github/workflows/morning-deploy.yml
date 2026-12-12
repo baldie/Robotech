@@ -1,0 +1,42 @@
+# The morning deploy (#944). Merges land on main all night, but Vercel's
+# Ignored Build Step (tools/release/quiet-hours.mjs) builds nothing from 22:00
+# to 06:00 Pacific. At 06:05 Pacific this asks Vercel for one production build
+# of main's head, if main's head has none yet; the release gate (release.yml)
+# then boot-checks and promotes it as usual.
+#
+# 13:05 UTC is 06:05 PDT and 14:05 UTC is 06:05 PST; the script skips the
+# other one by the Pacific hour. A dispatch runs at any hour.
+name: Morning deploy
+
+on:
+  schedule:
+    - cron: '5 13 * * *'
+    - cron: '5 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: morning-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: node --no-warnings tools/release/morning.ts
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GH_REPO_ID: ${{ github.repository_id }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
