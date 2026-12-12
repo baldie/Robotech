@@ -129,6 +129,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
+	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
+	// somewhere new too. Off, every wave comes through the doors as #594 has it.
+	toggle({
+		param: 'raids',
+		on: 'on',
+		label: 'Wave cutscenes',
+		about:
+			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
+		issue: 834
+	}),
 	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
 	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
 	toggle({

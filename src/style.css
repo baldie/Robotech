@@ -611,6 +611,58 @@ nav,
 	z-index: 1;
 }
 
+/* The wave cutscene (#834; David picked C on #849): film bars slide in top and
+   bottom and the HUD goes, and both lift when control returns. The bars are
+   transforms only, so a phone does no layout. They are thinner on a narrow
+   screen (9vw) so a portrait phone keeps most of the picture. Under reduced
+   motion --ui-dur is 0 and they simply appear. */
+#letterbox {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+#letterbox::before,
+#letterbox::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: min(12vh, 9vw);
+	background: #000;
+	transform: translateY(-100%);
+	transition: transform calc(var(--ui-dur) * 3) steps(3, end);
+}
+#letterbox::before {
+	top: 0;
+}
+#letterbox::after {
+	bottom: 0;
+	transform: translateY(100%);
+}
+body[data-scene='raid'] #letterbox::before,
+body[data-scene='raid'] #letterbox::after {
+	transform: none;
+}
+/* Everything but the scene, its bars and effects, the pause menu and the debug
+   panels: the HUD, the thumb buttons and the marks, the radar too. */
+body[data-scene='raid']
+	> :not(
+		#scene,
+		#letterbox,
+		#settings,
+		#lift-fade,
+		#cut,
+		#door-flash,
+		#impact-frame,
+		#intro,
+		#tuning,
+		#ai-editor,
+		script
+	) {
+	visibility: hidden;
+}
+
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear
    of the thumb buttons along the bottom of a phone. Never takes a touch. */
 #radar {
