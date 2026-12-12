@@ -182,20 +182,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
 	}),
-	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
-	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
-	choice({
-		param: 'hulltex',
-		label: 'SDF-1 hull',
-		about:
-			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
-		issue: 907,
-		options: [
-			{ value: 'plates', label: 'Armour plates' },
-			{ value: 'lines', label: 'Panel lines' },
-			{ value: 'tiles', label: 'Old tiles' }
-		]
-	}),
 	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
 	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
 	toggle({
@@ -205,6 +191,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
 		issue: 806
+	}),
+	// `?tactics=off` (core/guide/tactics tacticsEnabled): on by default, so the first option
+	// is On. The officer waits by the door you went in and calls its grunts; the boss brings
+	// down the building it saw you enter, smashes the cars you hide among, leads a sweep.
+	choice({
+		param: 'tactics',
+		label: 'Officer and boss tactics',
+		about:
+			'The officer waits by the door you went in and calls its grunts over; the boss brings your building down, wrecks the cars you hide among and sweeps the streets with its escorts',
+		issue: 910,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
 	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.

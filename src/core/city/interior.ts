@@ -860,6 +860,57 @@ function slantOf(f: Facet, v: Vault): [number, number] {
 	return [at(f.a), at(f.b)];
 }
 
+/**
+ * How far a drawn pane runs on past its opening into the frame round it, m
+ * (#933): under every mullion, transom and floor band, so the edge the city's
+ * shader clears (the opening, to the pixel) always has glass behind it. Less
+ * than half the narrowest frame (a curtain wall's 0.2 m mullion), so two panes
+ * either side of one never meet.
+ */
+export const PANE_OVERLAP = 0.08;
+/**
+ * How far in from the facade a pane stands, m (#933): in front of its
+ * opening's reveals and the slab's edge (0.02 in), so nothing the facade
+ * leaves clear is seen past the glass, untinted. It was 0.06, behind them:
+ * slivers of reveal down every mullion and the slab's edge bare under the
+ * floor bands, and at a slant, through.
+ */
+export const PANE_DEPTH = 0.012;
+/** Where an opening's reveals (jambs, head, sill) start in from the facade, m: and the slab's edge (slabBoxes). */
+export const REVEAL_FRONT = 0.02;
+
+/**
+ * Where a wall's pane is drawn (#933): its glass grown by PANE_OVERLAP into the
+ * frame on every side, never past the wall's ends, nor into a doorway or the
+ * next piece of the same opening beside it. A pane the ceiling cuts runs on
+ * up to the next floor: the city's shader glazes a curtain wall (and fins)
+ * from its floor band to the next one, past the ceiling, and that strip, in
+ * front of the slab's edge, needs its glass too. Not under a slanted roof (#714), whose underside closes the top.
+ */
+export function paneQuad(w: PerimeterWall, p: Span): Span {
+	const l = len(sub(w.b, w.a));
+	const e = 1e-6;
+	// A side against a doorway, or against the next piece of the same opening
+	// (the glass either side of a door and over it), stays put: no frame there.
+	// Toward any other pane, half the frame between at most: they never meet.
+	const others = w.glass.filter((d) => d !== p);
+	const overU = (d: Span) => d.y0 < p.y1 - e && p.y0 < d.y1 - e;
+	const overY = (d: Span) => d.u0 < p.u1 - e && p.u0 < d.u1 - e;
+	const reach = (gaps: number[]) =>
+		gaps.reduce((r, g) => (g < -e ? r : Math.min(r, g < 1e-3 ? 0 : g / 2)), PANE_OVERLAP);
+	const left = reach([...w.doors, ...others].filter(overU).map((d) => p.u0 - d.u1));
+	const right = reach([...w.doors, ...others].filter(overU).map((d) => d.u0 - p.u1));
+	const down = reach([...w.doors, ...others].filter(overY).map((d) => p.y0 - d.y1));
+	const up = reach([...w.doors, ...others].filter(overY).map((d) => d.y0 - p.y1));
+	const cut = !w.top && p.y1 >= w.y1 - 1e-3 && up === PANE_OVERLAP;
+	return {
+		u0: Math.max(0, p.u0 - left),
+		u1: Math.min(l, p.u1 + right),
+		y0: p.y0 - down,
+		y1: cut ? Math.max(p.y1 + up, w.y1 + SLAB) : p.y1 + up
+	};
+}
+
 /** A pane cut down by a slanted roof to less than this (m) is left out, wall (#714). */
 const MIN_PANE = 0.2;
 
@@ -1260,7 +1311,7 @@ function floorBoxes(
 	wells: { readonly floor: readonly Rect[]; readonly ceiling: readonly Rect[] }
 ): Box[] {
 	const out: Box[] = [];
-	const surface = inset(floor.outline, 0.02);
+	const surface = inset(floor.outline, REVEAL_FRONT);
 	const bottom = floor.level === 0 ? 0 : floor.y - SLAB;
 	for (const piece of minusRects(surface, [floor.floorHole, ...wells.floor]))
 		out.push(...slabBoxes(piece, bottom, floor.y));
@@ -2038,11 +2089,12 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
  * `well`, `above`: an open well from its lower floor, and looking down into it from
  * the upper; `roof`: in the headhouse, looking out of its door; `vista`: at the
  * roof's edge, looking out over the city (#409); `corner`: out in the street at
- * an outer corner, looking at the last bay of glass before it (#933). Capture
- * poses, for the checks.
+ * an outer corner, looking at the last bay of glass before it (#933); `frames`:
+ * a metre and a half off a wall, looking along it and up at its panes and
+ * frames (#933, the glass met its frames up close). Capture poses, for the checks.
  */
 export type InteriorAim =
-	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner';
+	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner' | 'frames';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',
@@ -2052,7 +2104,8 @@ const AIMS: readonly InteriorAim[] = [
 	'above',
 	'roof',
 	'vista',
-	'corner'
+	'corner',
+	'frames'
 ];
 
 export interface InteriorView {
@@ -2125,7 +2178,9 @@ export interface Viewpoint {
 export function interiorViewpoint(
 	inside: Interior,
 	floorIndex: number,
-	aim: InteriorAim
+	aim: InteriorAim,
+	/** The city, for `frames` to pick a wall with open ground before it. */
+	layout?: CityLayout
 ): Viewpoint {
 	const k = Math.min(floorIndex, inside.floors.length - 1);
 	const floor = inside.floors[k]!;
@@ -2198,6 +2253,38 @@ export function interiorViewpoint(
 			z: c[1] + out[1] * 7 - along[1] * 6
 		};
 		return { eye, target: { x: c[0], y: floor.y + 1.6, z: c[1] } };
+	}
+	if (aim === 'frames') {
+		// Close off one of the floor's walls, as David stood on a walkway (#933):
+		// 3 m out from the middle of its longest wall with open ground 8 m out,
+		// looking along it and up at the panes' edges against the frames, at
+		// the grazing angle where a gap shows.
+		const o = floor.outline;
+		const mid = o.reduce<XZ>((m, p) => [m[0] + p[0] / o.length, m[1] + p[1] / o.length], [0, 0]);
+		const walls = o.map((a, k) => {
+			const b = o[(k + 1) % o.length]!;
+			const d = sub(b, a);
+			const l = len(d);
+			const along: XZ = [d[0] / l, d[1] / l];
+			const m = lerp(a, b, 0.5);
+			let out: XZ = [along[1], -along[0]];
+			if (out[0] * (m[0] - mid[0]) + out[1] * (m[1] - mid[1]) < 0) out = [-out[0], -out[1]];
+			const p: XZ = [m[0] + out[0] * 8, m[1] + out[1] * 8];
+			const open = !layout?.buildings.some(
+				(q) => p[0] > q.lot.x0 && p[0] < q.lot.x1 && p[1] > q.lot.z0 && p[1] < q.lot.z1
+			);
+			return { l, along, m, out, open };
+		});
+		const w = walls.filter((v) => v.open).sort((p, q) => q.l - p.l)[0] ?? walls[0]!;
+		const eye = { x: w.m[0] + w.out[0] * 3, y: floor.y + 2.2, z: w.m[1] + w.out[1] * 3 };
+		return {
+			eye,
+			target: {
+				x: eye.x + w.along[0] * 6 - w.out[0] * 2.5,
+				y: floor.y + 4.6,
+				z: eye.z + w.along[1] * 6 - w.out[1] * 2.5
+			}
+		};
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {

@@ -276,7 +276,8 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 			.evaluate("globalThis.__robotechAudio.holdPeak?.('whoosh')")
 			.catch(() => false)) as boolean;
 		await page.locator('#scene').focus();
-		await page.keyboard.down('KeyD');
+		// → rolls the fighter (#908).
+		await page.keyboard.down('ArrowRight');
 		// Listen from the whoosh's start, not the key's: a slow software renderer
 		// can take a few frames to roll past the trigger, and the rush is short.
 		await page
@@ -286,7 +287,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 			.catch(() => {});
 		const heard = (await probe("heldPeak('whoosh')?.to")) as number | undefined;
 		roll = await listen(page, LISTEN_MS / 2);
-		await page.keyboard.up('KeyD');
+		await page.keyboard.up('ArrowRight');
 		if (held && heard !== undefined) {
 			// Through the loud part of the rush (0.2-0.4 s in) and past it.
 			const covered = await page

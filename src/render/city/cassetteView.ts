@@ -334,6 +334,8 @@ export interface Loose {
 	readonly y: number;
 	readonly z: number;
 	readonly yaw: number;
+	/** About its own x after the yaw (#955): in the fist it stands on its edge; absent, flat. */
+	readonly tip?: number;
 }
 
 const near = (eye: Vec3, at: Vec3, r: number) =>
@@ -365,7 +367,8 @@ export function cassettePlacements(
 			z: loose.z,
 			yaw: loose.yaw,
 			scale: CARRY.tapeScale,
-			prop: -1
+			prop: -1,
+			...(loose.tip ? { tip: loose.tip } : {})
 		});
 	const shows = stereoShows(phase, { ...state, fallen: fallen(stereo.building) });
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
@@ -513,7 +516,11 @@ function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
 const keyOf = (ps: readonly Placement[]) =>
-	ps.map((p) => (p.item === TAPE ? `${p.item}@${p.x},${p.y},${p.z},${p.yaw}` : p.item)).join(' ');
+	ps
+		.map((p) =>
+			p.item === TAPE ? `${p.item}@${p.x},${p.y},${p.z},${p.yaw},${p.tip ?? 0}` : p.item
+		)
+		.join(' ');
 
 export function createCassetteView(
 	scene: Scene,
@@ -669,7 +676,11 @@ export function createCassetteView(
 			if (out) {
 				shell.position.set(out.x, out.y, out.z);
 				shell.rotation.y = out.yaw;
-			} else at3(shell, sites.store, true);
+				shell.rotation.x = out.tip ?? 0;
+			} else {
+				at3(shell, sites.store, true);
+				shell.rotation.x = 0;
+			}
 			shell.setEnabled(
 				!set && ((phase === 'shelf' && nearStore) || (!!out && near(eye, out, CASSETTE_LOOK.near)))
 			);

@@ -1,4 +1,5 @@
 import type { TouchScheme } from './touch';
+import { fighterPairs } from './fighterKeys';
 
 /**
  * The one binding table (#99): every key and pad button the game reads, and
@@ -225,6 +226,17 @@ export function keyName(code: string): string {
 export const keyOf = (action: KeyAction) => keyName(KEYS[action][0]);
 /** Every key of an action, by name, as the controls list shows them: `E / X`. */
 export const keysOf = (action: KeyAction) => KEYS[action].map(keyName).join(' / ');
+/**
+ * The fighter's turn and roll keys as a prompt shows them (#908): `A/D` and
+ * `←/→`, or the old way round under `?fighterkeys=old`.
+ */
+export function fighterKeyLabels(swapped = true, between = '/'): { turn: string; roll: string } {
+	const { yaw, roll } = fighterPairs(swapped);
+	return {
+		turn: `${keyOf(yaw[0])}${between}${keyOf(yaw[1])}`,
+		roll: `${keyOf(roll[0])}${between}${keyOf(roll[1])}`
+	};
+}
 /** The first pad button of an action, by name. */
 export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
 
@@ -265,9 +277,12 @@ export function controlRows(
 	/** Repair is on too (#446, standard since #605 A): holding the Use key to repair gets a row (#754). */
 	repair = false,
 	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
-	hand = false
+	hand = false,
+	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
+	fighterKeys = true
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
+	const fighter = fighterKeyLabels(fighterKeys, ' / ');
 	const [down, up] = invertPitch
 		? (['pitchBack', 'pitchForward'] as const)
 		: (['pitchForward', 'pitchBack'] as const);
@@ -391,9 +406,9 @@ export function controlRows(
 			: [];
 	return [
 		{
-			// In the fighter; Guardian and Battloid have their own rows (#657).
+			// In the fighter (#908: A/D); Guardian and Battloid have their own rows (#657).
 			action: 'Turn',
-			keys: `${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+			keys: fighter.turn,
 			pad: 'Left stick',
 			touch: tilt ? 'Tilt left / right' : 'Drag left / right'
 		},
@@ -406,7 +421,7 @@ export function controlRows(
 		},
 		{
 			action: 'Roll',
-			keys: `${keyOf('rollLeft')} / ${keyOf('rollRight')}`,
+			keys: fighter.roll,
 			pad: `${padOf('rollLeft')} / ${padOf('rollRight')}`,
 			touch: '—'
 		},
