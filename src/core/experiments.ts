@@ -186,6 +186,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
 		issue: 804
 	}),
+	// `?tvs=on` (core/city/tvs pickTvs, core/city/office tvUnits, render/city/tvView): a TV in
+	// each office break room, still showing the Miss Macross broadcast until the building is wrecked.
+	toggle({
+		param: 'tvs',
+		on: 'on',
+		label: 'TVs left on',
+		about:
+			'In the offices, each break room has a TV someone left on, still showing the Miss Macross broadcast; wreck the building and the picture rolls, turns to static and dies',
+		issue: 1059
+	}),
 	// `?beacon=on` (core/beacon beaconEnabled, render/city/beaconView, render/city/destroidView):
 	// one targeting beacon a run, found on foot, planted on a roof; a Destroid shells the marked.
 	toggle({
