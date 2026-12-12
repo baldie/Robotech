@@ -157,6 +157,8 @@ export interface AudioProbe {
 	heldPeak(layer?: 'whoosh'): HeldPeak | null;
 	/** How many times the catapult's one-shot has started (#168). */
 	catapults(): number;
+	/** The muffle's indoors (#719): the pilot on foot under a roof; null with the muffle off (#993). */
+	indoors?(): boolean | null;
 	/** How many whooshes have started (#228), and the gain the last one played at. */
 	whooshes(): { readonly count: number; readonly gain: number };
 	/** How many times each film use has started a clip (#310); absent with `?film=off`. */
@@ -509,10 +511,11 @@ export function createEngineAudio(
 		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
 		// The film clips (#310): on the master (through the outside bus, #719), the battle's distant fire through the ambience's low-pass.
 		// The killing blow (#637) plays on past the MIA hush: on a fader of its own, under the mute.
+		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
 		own = c.createGain();
 		own.gain.value = muted ? 0 : 1;
 		own.connect(c.destination);
-		film?.attach(c, world, ambienceIn, own);
+		film?.attach(c, world, ambienceIn, own, master);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
@@ -692,6 +695,7 @@ export function createEngineAudio(
 			return { peak, rms: Math.sqrt(sum / samples.length), finite };
 		},
 		catapults: () => kicks,
+		indoors: () => (muffleOn ? indoors : null),
 		whooshes: () => ({ count: whooshes, gain: whooshGain }),
 		...(film ? { film: () => film.plays() } : {}),
 		holdPeak(layer) {

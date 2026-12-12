@@ -105,7 +105,7 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
-import { pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import { tunnelFloor } from '../../core/city/tunnel';
 import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
 import { cityHold, holdVolume, tunnelVolume, type HullVolume } from '../../core/camera/hull';
@@ -800,6 +800,7 @@ function footKit(
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
+				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.

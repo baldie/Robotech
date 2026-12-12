@@ -97,6 +97,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
+	// `?skybattle=low` (core/city/skyBattle pickSkyBattle): the space battle seen through the
+	// window wall, raised over the skyline since #1013; Low brings back the horizon to compare.
+	choice({
+		param: 'skybattle',
+		label: 'Battle outside',
+		about:
+			'The space battle through the city window: raised over the roofs, or on the horizon as before',
+		issue: 1013,
+		options: [
+			{ value: 'high', label: 'Raised' },
+			{ value: 'low', label: 'Low (before)' }
+		]
+	}),
 	// `?tunnel=on` (core/city/pick pickTunnel, core/city/tunnel): a road tunnel under the
 	// boulevard, a mouth near each end of town. Off until David has walked it.
 	toggle({

@@ -251,6 +251,23 @@ Nue; the licence above covers the model, not the design.
 
 > Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: resized, cut to the part of the globe the game shows, levelled, and the night lights and ocean mask packed into one image.
 
+## Fonts
+
+The city's sign lettering (#995). Each is under the **SIL Open Font License
+1.1**: free to use, modify and redistribute with software, never sold on its
+own, and a modified copy may not use a Reserved Font Name. The game ships
+subsets (only the letters, digits and few marks signs use), WOFF2, renamed
+"Robotech Sign …" because two of the originals reserve their names. Each
+licence, with its copyright line, ships beside its font in `public/fonts/signs/`,
+and the copyright lines stay in each file's name table.
+
+| Shipped as | Original | Copyright | Licence | Source |
+|---|---|---|---|---|
+| `sign-slab.woff2`, "Robotech Sign Slab" | Alfa Slab One | Copyright 2016 The Alfa Slab One Project Authors (http://www.jmsole.cl), Reserved Font Name "Alfa Slab" | OFL-1.1 (`OFL-alfa-slab-one.txt`) | Google Fonts, via the `@fontsource/alfa-slab-one` npm package |
+| `sign-condensed.woff2`, "Robotech Sign Condensed" | Bebas Neue | Copyright 2019 The Bebas Neue Project Authors (https://github.com/dharmatype/Bebas-Neue) | OFL-1.1 (`OFL-bebas-neue.txt`) | Google Fonts, via `@fontsource/bebas-neue` |
+| `sign-round.woff2`, "Robotech Sign Round" | Righteous | Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Righteous" | OFL-1.1 (`OFL-righteous.txt`) | Google Fonts, via `@fontsource/righteous` |
+| `sign-script.woff2`, "Robotech Sign Script" | Pacifico | Copyright 2018 The Pacifico Project Authors (https://github.com/googlefonts/Pacifico) | OFL-1.1 (`OFL-pacifico.txt`) | Google Fonts, via `@fontsource/pacifico` |
+
 ## Audio
 
 | Asset | Author | Licence | Source |

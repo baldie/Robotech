@@ -127,6 +127,11 @@ export function tramStairChecks(city: CityLayout): void {
 					).toBe(true);
 			}
 		}
+		// No flight or ramp of the levels on it (#992: seed 5's terrace stair stood on one's foot).
+		for (const g of levelsOf(city).ramps)
+			expect(g.x0 < r.x1 && g.x1 > r.x0 && g.z0 < r.z1 && g.z1 > r.z0, `${what}: a ${g.kind}`).toBe(
+				false
+			);
 		// No building and no parked car in it.
 		for (const b of city.buildings)
 			for (const p of b.parts)

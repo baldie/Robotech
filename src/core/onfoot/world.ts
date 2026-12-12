@@ -6,7 +6,10 @@
  * median), with one change. At a building's door its solid
  * shell gives way to its inside (core/city/interior): the outer walls with the
  * street doors cut through, the floors, the inner walls and the stair core, so
- * the pilot walks in through a door and up the stairs.
+ * the pilot walks in through a door and up the stairs. And one more: every
+ * flight out of doors (core/world/structure cityFlights) is the walk surface
+ * every flight shares in place of its steps (#992), so the pilot climbs it as
+ * smoothly as a building's stair; the machines still climb the steps.
  *
  * The city's boxes are bucketed on a grid once; the buildings' insides are
  * streamed round the pilot (#410, core/city/stream): built ahead of need as
@@ -23,6 +26,8 @@ import {
 	type StreamTuning
 } from '../city/stream';
 import { rotateVector } from '../math';
+import { walkSurface } from '../world/flight';
+import { cityFlights, type CityFlight } from '../world/structure';
 import { furnitureBoxes } from './furniture';
 
 /** Grid cell (m) for the city's boxes. */
@@ -60,6 +65,33 @@ function extent(b: Box) {
 	return { x: a.x + c.x + d.x, y: a.y + c.y + d.y, z: a.z + c.z + d.z };
 }
 
+/** A box's place and size, to know a flight's step in the city's box set by. */
+const keyOf = (b: Box) =>
+	[b.center.x, b.center.y, b.center.z, b.half.x, b.half.y, b.half.z]
+		.map((v) => v.toFixed(4))
+		.join(',');
+
+/**
+ * The city's boxes without the flights' steps (#992): the pilot stands on
+ * each flight's walk surface instead, up to the top step, which it keeps. The buildings' parts lead and are kept
+ * whatever they are, so their indices stay the shells'.
+ */
+export function withoutSteps(
+	cityBoxes: readonly Box[],
+	flights: readonly CityFlight[],
+	layout: CityLayout
+): Box[] {
+	// All but the top step: level with the head, it is the floor past it, on to the end.
+	const steps = new Set(
+		flights.flatMap((f) =>
+			f.steps.filter((b) => b.center.y + b.half.y < f.flight.y1 - 1e-6).map(keyOf)
+		)
+	);
+	if (steps.size === 0) return [...cityBoxes];
+	const parts = layout.buildings.reduce((n, b) => n + b.parts.length, 0);
+	return cityBoxes.filter((b, i) => i < parts || !steps.has(keyOf(b)));
+}
+
 /**
  * `proxies` is `cityProxies(layout)`, whose first boxes are the buildings'
  * parts, building by building, part by part: those are the shells an inside
@@ -73,9 +105,16 @@ export function createFootWorld(
 		readonly stream?: StreamTuning;
 		/** The raised ground (#592): the city world's GROUND layer (core/world/city), `footGround` when absent. */
 		readonly ground?: readonly Box[];
+		/** The flights out of doors (#992): `cityFlights(layout)` when absent. */
+		readonly flights?: readonly CityFlight[];
 	} = {}
 ): FootWorld {
-	const proxies: readonly Box[] = [...cityBoxes, ...(options.ground ?? footGround(layout))];
+	const flights = options.flights ?? cityFlights(layout);
+	const proxies: readonly Box[] = [
+		...withoutSteps(cityBoxes, flights, layout),
+		...(options.ground ?? footGround(layout)),
+		...flights.flatMap((f) => walkSurface(f.flight))
+	];
 	const interiors = createInteriorStream(layout, options.stream ?? INTERIOR_STREAM);
 	// The index of each building's first part among the proxies.
 	const first: number[] = [];
