@@ -16,8 +16,8 @@
  * size. David (2026-12-10): when only one is left standing, it takes 1.5
  * times the hits (`toughenLastDepot`). A depot that falls is gone for the run.
  *
- * Only with Options > Experimental > Repair (`?repair=on`): with it off the
- * city is laid out exactly as before. Engine-free and seeded.
+ * Standard since David kept it (#605 A); `?repair=off` is the kill switch,
+ * and with it off the city is laid out exactly as before. Engine-free and seeded.
  */
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
@@ -72,9 +72,10 @@ export interface Depot {
 	readonly rack: Vec3;
 }
 
-/** `?repair=on` (Options > Experimental > Repair, #446): the depots and the repair. Off by default. */
+/** The depots and the repair (#446, standard since #605 A): false with `?repair=off`, the kill switch. */
 export function pickRepair(search: string): boolean {
-	return new URLSearchParams(search).get('repair')?.trim().toLowerCase() === 'on';
+	const word = new URLSearchParams(search).get('repair')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 const OUT: Record<Side, { x: number; z: number }> = {

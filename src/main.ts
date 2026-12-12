@@ -846,7 +846,7 @@ const cassetteOn = cassetteEnabled(search);
 const songRunOn = songRunEnabled(search);
 // Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
 const songVerbOn = songVerbEnabled(search);
-// Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
+// Repair (#446, standard since #605 A, `?repair=off`): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
 // A Battloid flips a car onto its side for cover (#704, standard; `?flipcar=off` the kill switch).

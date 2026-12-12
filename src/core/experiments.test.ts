@@ -130,8 +130,8 @@ describe('the experiment registry (#255)', () => {
 		// protoculture (#361), the alert marks and spotted sting (#469), the
 		// dumbfire crate's look (#445, replaced by David's model in #539), and
 		// death, the spare, the run meters, building destruction and the battle
-		// pods (#619), Minmei's cassette (#623), and the gun fire look (#608 A,
-		// Kanada kept, #638).
+		// pods (#619), Minmei's cassette (#623), the gun fire look (#608 A,
+		// Kanada kept, #638), and repair (#605 A).
 		for (const decided of [
 			'alertmark',
 			'autopilot',
@@ -163,6 +163,7 @@ describe('the experiment registry (#255)', () => {
 			'pods',
 			'protoculture',
 			'radar',
+			'repair',
 			'scent',
 			'slipstream',
 			'spare',
@@ -228,6 +229,12 @@ describe('stored experiments', () => {
 		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'cassette')).toBe(false);
+	});
+	it('ignores a stored Repair switch: standard now (#605 A)', () => {
+		const old = { repair: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		expect(EXPERIMENTS.some((e) => e.param === 'repair')).toBe(false);
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});
