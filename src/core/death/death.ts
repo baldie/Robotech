@@ -207,6 +207,13 @@ export interface Kneeling {
 }
 
 /**
+ * Whether a deck (#934, city/decks) stands between `from`, a gun or a burst,
+ * and whoever is hit: a round fired up at a bridge, or a shell bursting on
+ * its underside, never reaches the one standing on top.
+ */
+export type Screen = (from: Vec3) => boolean;
+
+/**
  * Whether a round's line stops short of its nearest pass by `at`: it hit
  * something on the way in (the cover) rather than flying on past.
  */
@@ -221,14 +228,15 @@ export function stoppedShort(from: Vec3, to: Vec3, at: Vec3): boolean {
  * at `at`: a round whose line passes within `craftRadius`, a shell that bursts
  * within `blastRadius`. Kneeling in cover (#689), a round that stopped short
  * on the way in, on the cover, misses, and so does a shell bursting on its
- * far side.
+ * far side. Behind a deck (`screen`, #934), either misses, kneeling or not.
  */
 export function fireOnMachine(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	at: Vec3,
 	tuning: DeathTuning,
-	kneeling?: Kneeling | null
+	kneeling?: Kneeling | null,
+	screen?: Screen | null
 ): FireOn {
 	let damage = 0;
 	let from: Vec3 | null = null;
@@ -239,6 +247,7 @@ export function fireOnMachine(
 			continue;
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
 		if (kneeling?.behind?.(shot.from)) continue;
+		if (screen?.(shot.from)) continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
 		source ??= shot.from;
@@ -247,6 +256,7 @@ export function fireOnMachine(
 	for (const blast of blasts) {
 		if (length(sub(blast, at)) > tuning.blastRadius) continue;
 		if (kneeling && !kneeling.clear(blast)) continue;
+		if (screen?.(blast)) continue;
 		damage += 1;
 		from ??= toward(at, blast);
 		range = Math.min(range, length(sub(blast, at)));
@@ -263,9 +273,10 @@ export function fireKillsPilot(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	soles: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	screen?: Screen | null
 ): boolean {
-	return pilotKiller(shots, blasts, soles, tuning) !== null;
+	return pilotKiller(shots, blasts, soles, tuning, screen) !== null;
 }
 
 /**
@@ -276,12 +287,15 @@ export function pilotKiller(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	soles: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	screen?: Screen | null
 ): { readonly from: Vec3 | null } | null {
 	const middle = { x: soles.x, y: soles.y + 0.9, z: soles.z };
-	const shot = shots.find((s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius);
+	const shot = shots.find(
+		(s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius && !screen?.(s.from)
+	);
 	if (shot) return { from: shot.from };
-	return blasts.some((b) => length(sub(b, middle)) <= tuning.footBlastRadius)
+	return blasts.some((b) => length(sub(b, middle)) <= tuning.footBlastRadius && !screen?.(b))
 		? { from: null }
 		: null;
 }
