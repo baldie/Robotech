@@ -227,7 +227,7 @@ describe('the waves in a run (#447)', () => {
 		for (let k = 0; k < 120 && !downed.length; k++) {
 			const step = stepRun(cur, { ...pilot, missile: () => k === 0 }, r);
 			cur = step.run;
-			downed = step.missiles?.downed ?? [];
+			downed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 		}
 		expect(downed).toHaveLength(3);
 		// Each where it was hit: in the bunch, give or take their few steps on.

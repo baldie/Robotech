@@ -6,7 +6,7 @@
  * a sooty black heart, a softer ragged edge, an ember glow while it is fresh.
  *
  * - **Where.** Straight down from where the foe was when it died
- *   (core/run killedAt): the first face under it that faces up. Nothing if
+ *   (a `down` event, core/body/events): the first face under it that faces up. Nothing if
  *   there is none in reach, or the face is a wall.
  * - **Flat, and never over an edge.** The mark lies on that face, lifted a
  *   hair and pulled forward in depth (render/wreckScorchView, decalDepth), and

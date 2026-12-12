@@ -72,6 +72,8 @@ export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
 export interface FoeHeard {
 	readonly kind: FoeSoundKind;
 	readonly at: Vec3;
+	/** How loud, as a share of its kind's level (#971 S4: a footfall by its weight, core/body/stomp). Absent: 1. */
+	readonly loud?: number;
 }
 
 /** Seconds a foe's burst lasts: its rounds (guide/roam ROAM), and a breath of tail. */
@@ -296,10 +298,14 @@ export function hearFoes(
 		const heavy = h.kind === 'step' ? podStep : null;
 		const gain = onFoot
 			? Math.min(
-					filmGain(take.clip, ONFOOT_STEP.lufs) * fall * level,
+					filmGain(take.clip, ONFOOT_STEP.lufs) * fall * level * (h.loud ?? 1),
 					10 ** ((ONFOOT_STEP.peakDb - FILM_CLIPS[take.clip].peakDb) / 20)
 				)
-			: filmGain(take.clip, use.lufs) * fall * level * (heavy ? 10 ** (heavy.gainDb / 20) : 1);
+			: filmGain(take.clip, use.lufs) *
+				fall *
+				level *
+				(h.loud ?? 1) *
+				(heavy ? 10 ** (heavy.gainDb / 20) : 1);
 		plays.push({
 			kind: h.kind,
 			clip: take.clip,
