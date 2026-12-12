@@ -10,7 +10,7 @@
  * mind's motors sit at their limits and flip sign decision to decision, and
  * the body swung its pod and legs on each flip, about ten reversals a second.
  */
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { ALERT } from '../guide/alert';
@@ -72,7 +72,7 @@ function quarryAt(kind: DitherQuarry, at: { x: number; z: number }, t: number): 
  */
 export function dither(seed: number, kind: DitherQuarry, seconds: number, net: Net | null): Dither {
 	const layout = macrossCity(seed);
-	const world = roamWorld(layout, cityProxies(layout));
+	const world = roamWorld(layout, cityWorld(layout));
 	const rules = {
 		...roamRules(world, undefined, null, ALERT),
 		learned: net ? createLearned(net, layout, () => []) : null

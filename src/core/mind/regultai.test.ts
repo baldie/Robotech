@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { ALERT } from '../guide/alert';
@@ -25,7 +25,7 @@ import { REGULT } from './regult';
 
 const net = netFromFile(file as NetFile);
 const layout = macrossCity(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 /** The city's roam as main.ts builds it (roamFor): the Glaug's mind, and the Regult's since #898. */
 const standard: RoamRules = { ...roamRules(world, undefined, null, ALERT), learned: null };
 /** With `?regultai=off`: the learned mind asked first, as before #898. */

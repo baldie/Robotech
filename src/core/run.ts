@@ -53,7 +53,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
-import { collideCraft, driftOn, ramDamage, type RamTuning } from './collision/ram';
+import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
@@ -105,10 +105,9 @@ import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
-import { decksClear } from './city/decks';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
-import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
+import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	beatEnds,
@@ -181,7 +180,21 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, foeModel, footfall, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import { foeBodiesNear } from './foes/bodies';
+import { foeBodiesNear, foeBody } from './foes/bodies';
+import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
+import {
+	BODY_KINDS,
+	CONTACT,
+	KINDS,
+	owned,
+	resolve,
+	shapeOf,
+	type Body,
+	type BodyKind,
+	type ContactEvent,
+	type ContactTable
+} from './world/contact';
+import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { command } from './guide/tactics';
@@ -203,7 +216,7 @@ import {
 	type Burst,
 	type MissileState
 } from './missile/missile';
-import { backblast as backblastOn, blastHits, blastKillsPilot } from './missile/dumbfire';
+import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
 	burnFuel,
@@ -239,7 +252,6 @@ import {
 	createDeath,
 	fireOnMachine,
 	pilotKiller,
-	type Screen,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -346,6 +358,12 @@ export interface RunRules {
 	 */
 	readonly ram?: RamTuning | null;
 	/**
+	 * What every body does on meeting the world and every other body (#971 S3,
+	 * core/world/contact): `CONTACT`, or `LEGACY_CONTACT` with `?contact=off`.
+	 * Absent: CONTACT.
+	 */
+	readonly contact?: ContactTable | null;
+	/**
 	 * Guardian mode (#218, #251, in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
 	 * Absent or null: the craft is a fighter only, and the press does nothing.
@@ -358,7 +376,7 @@ export interface RunRules {
 		 * The street's top (#902, guardian/floor): Guardian's probe never starts
 		 * under it, and a machine found under it is put back on top. Absent: no floor.
 		 */
-		readonly floor?: number;
+		readonly floor?: Floor;
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
 		 * seat's eye, level, down the street; with the mouse's aim (#397), through
@@ -416,10 +434,17 @@ export interface RunRules {
 	 */
 	readonly roam?: RoamRules | null;
 	/**
-	 * The fighter's missiles (#221): what stops them, the city's boxes or
-	 * none in space. Absent or null: no missiles.
+	 * The fighter's missiles (#221): true to carry them; what stops them is
+	 * `occluders`. Absent, null or false: no missiles.
 	 */
-	readonly missiles?: { readonly boxes: readonly Box[] } | null;
+	readonly missiles?: boolean | null;
+	/**
+	 * The biome's one box set, indexed for fire and sight (#971 S2,
+	 * core/world/occlusion): what every round, missile, blast, lock and look
+	 * of the run stops on. Absent or null: nothing stops them (and, in the
+	 * city, the roam world's own, `roam.world.occluders`, is read instead).
+	 */
+	readonly occluders?: Occluders | null;
 	/**
 	 * On foot (#222, in the city, with Guardian): the pilot gets out of
 	 * Guardian or Battloid standing still and walks. Its tuning, what it walks
@@ -799,6 +824,8 @@ export interface RunStep {
 		readonly strength: number;
 		readonly events: readonly HitEvent[];
 	};
+	/** What touched what in the contact step (#971 S3, core/world/contact); absent for nothing. */
+	readonly contacts?: readonly ContactEvent[];
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 	/**
@@ -1041,16 +1068,15 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
-	const body = looked(
-		rammed(stepBody(knocked, input, rules, sight), run, knocked, rules),
-		input,
-		rules,
-		sight
-	);
+	const body = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	const escorted = footfalls(body.run, commanded(stepEscorts(led, rules), rules));
+	// Every body has moved: one contact step (#971 S3), before anything fires.
+	const escorted = footfalls(
+		body.run,
+		contactStep(commanded(stepEscorts(led, rules), rules), run, knocked, rules)
+	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
-	const step = rules.beacon ? strike(escorted, rules.beacon) : escorted;
+	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
 	const done = advanceWaves(
 		scavenge(
 			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
@@ -1095,98 +1121,298 @@ function unknock(run: Run, rules: RunRules): Run {
 	return { ...run, mission: { ...run.mission, intruder: { ...intruder, position } } };
 }
 
+/** Who a body of the contact step is in the run. */
+type BodyRef =
+	| { readonly who: 'craft' }
+	| { readonly who: 'pilot' }
+	| { readonly who: 'foe'; readonly index: number }
+	| { readonly who: 'intruder' };
+
+/** The run's contact table (#971 S3): its own, or CONTACT; with no ram tuning, rams pass. */
+function contactTable(rules: RunRules): ContactTable {
+	const t = rules.contact ?? CONTACT;
+	return rules.ram ? t : withoutRams(t);
+}
+
+const unrammed = new WeakMap<ContactTable, ContactTable>();
+/** `t` with every `ram` cell passed: a run without the ram's tuning (#903: they pass through, as before). */
+function withoutRams(t: ContactTable): ContactTable {
+	let out = unrammed.get(t);
+	if (!out) {
+		const rows = {} as Record<BodyKind, Record<string, unknown>>;
+		for (const a of KINDS) {
+			const row: Record<string, unknown> = { ...t[a] };
+			for (const b of KINDS) if (row[b] === 'ram') row[b] = { pass: 'no ram tuning' };
+			rows[a] = row;
+		}
+		out = rows as unknown as ContactTable;
+		unrammed.set(t, out);
+	}
+	return out;
+}
+
+/** The machine's kind as a body (#971 S3): parked with nobody in it, else by its form. */
+function machineKind(run: Run): BodyKind {
+	if (run.foot) return 'parked';
+	const form = run.mode?.form;
+	return form === 'battloid' ? 'battloid' : form === 'guardian' ? 'guardian' : 'fighter';
+}
+
+/** A foe's kind as a body: the model it wears. */
+const foeKind = (foe: Lead, rules: RunRules): BodyKind => foeModel(foe.role, rules.pods);
+
 /**
- * The craft against the space intruder (#903, collision/ram), after both have
- * moved: they bounce off each other split by mass, never overlapping, and a
- * contact costs both, once a cooldown: the player's shield flashes and
- * drains, the nose is knocked off, and the intruder takes a hit (never below
- * 1, as the guns). Only in space: the city's intruder (`lead`) walks.
+ * Every body of the run this step (#971 S3), with who each is: the machine
+ * (flown, or parked), the pilot, every city foe up and in the city, and the
+ * space intruder in view. A scripted move (the rails, the autopilot, the
+ * arrival's route, a spare on its lift) has no body: nothing may push it off.
  */
-function rammed(step: RunStep, before: Run, knocked: Run, rules: RunRules): RunStep {
+export function bodiesOf(
+	run: Run,
+	before: Run,
+	rules: RunRules
+): { bodies: Body[]; refs: BodyRef[] } {
+	const bodies: Body[] = [];
+	const refs: BodyRef[] = [];
+	const live = flying(run.mission) && !onRails(before) && !run.autopilot && !onRoute(run.arrival);
+	const lifted = !!run.foot && rising(run.hangar, run.clock, rules.spare?.tuning);
+	if (live && !lifted) {
+		const kind = machineKind(run);
+		const craft = run.craft;
+		const g = rules.guardian;
+		const walking = kind !== 'fighter' && run.mode && g && !g.space;
+		const soles = walking
+			? craft.position.y -
+				tuningAt(g.tuning, run.mode!.stand, run.mode!.park, run.mode!.crouch ?? 0).footHeight
+			: craft.position.y;
+		const boxes =
+			walking || (kind === 'parked' && run.mode && g)
+				? machineSolids(craft, run.mode!, g!.tuning)
+				: shapeOf(kind === 'parked' ? 'fighter' : kind, craft.position, headingOf(craft), soles);
+		bodies.push({
+			kind,
+			at: craft.position,
+			from: before.craft.position,
+			boxes,
+			base: soles,
+			grounded: !!run.mode && grounded(run.mode)
+		});
+		refs.push({ who: 'craft' });
+	}
+	if (run.foot) {
+		const at = run.foot.position;
+		// Riding the tram (#932), the pilot is the rider: carried by the car, never pushed off it.
+		const kind = run.tramRide ? 'rider' : 'pilot';
+		bodies.push({
+			kind,
+			at,
+			from: run.footBefore?.position ?? at,
+			boxes: shapeOf(kind, at, run.foot.yaw),
+			base: at.y,
+			grounded: true
+		});
+		refs.push({ who: 'pilot' });
+	}
+	foesOf(run).forEach((foe, index) => {
+		if (!foe) return;
+		const kind = foeKind(foe, rules);
+		const stand = foe.walker ? foe.walker.stand : 0;
+		bodies.push({
+			kind,
+			at: foe.position,
+			from: foe.before,
+			boxes: foeBody(foe, rules.pods),
+			base: foe.position.y - stand,
+			grounded: !!foe.walker?.grounded,
+			// Falling in through the ceiling, or on the lead-in's route: where its script says.
+			scripted: !!foe.drop || !foe.roam || (BODY_KINDS[kind].base === 'soles' && !foe.walker)
+		});
+		refs.push({ who: 'foe', index });
+	});
+	const intruder = run.mission.intruder;
+	if (!rules.lead && intruder?.visible) {
+		const at = intruder.position;
+		bodies.push({
+			kind: 'spaceIntruder',
+			at,
+			from: before.mission.intruder?.visible ? before.mission.intruder.position : at,
+			boxes: shapeOf('spaceIntruder', at, 0),
+			base: at.y
+		});
+		refs.push({ who: 'intruder' });
+	}
+	return { bodies, refs };
+}
+
+/** Whether `kind`'s row meets a foe of `foe`'s kind by its own old step (`own`, #953 under `?contact=off`). */
+function ownsFoes(kind: BodyKind, rules: RunRules): (foe: Lead | null) => Lead | null {
+	const t = contactTable(rules);
+	return (foe) => (foe && owned(kind, foeKind(foe, rules), t) ? foe : null);
+}
+
+/**
+ * The contact step (#971 S3, core/world/contact), once every body has moved
+ * and before anything fires: every body pushed out of the world its row
+ * meets and onto its floor, every pair that meets pushed apart, and a `ram`
+ * pair that closed hard enough hits both, through `applyHit`. The space
+ * intruder's bounce (#903) is carried as before: a drift on each, the
+ * intruder knocked off its course and easing back onto it.
+ */
+function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules): RunStep {
 	const t = rules.ram;
-	const { run } = step;
-	if (!t || rules.lead || run.lead) return step;
+	let { run } = step;
 	const state = run.ram ?? IDLE_RAM;
 	const dt = STEP_MS / 1000;
+	const space = !rules.lead && !run.lead;
 	const flown = !onRails(before) && flying(run.mission) && !run.autopilot && !run.foot;
-	let craftDrift = flown ? driftOn(state.craftDrift, STEP_MS, t) : STILL;
-	let foeDrift = driftOn(state.foeDrift, STEP_MS, t);
-	let foeOffset = add(scale(state.foeOffset, decay(STEP_MS, t.returnTau)), scale(foeDrift, dt));
-	let lastAt = state.lastAt;
-	let craft = run.craft;
-	let shield = run.shield;
-	let hit = step.hit;
-	let intruderHealth = run.intruderHealth;
-	let event: RunStep['ram'] = undefined;
+	// The bounce's drifts fade, and the intruder eases back to its course (#903).
+	let craftDrift = t && flown ? driftOn(state.craftDrift, STEP_MS, t) : STILL;
+	let foeDrift = t ? driftOn(state.foeDrift, STEP_MS, t) : STILL;
+	let foeOffset = t
+		? add(scale(state.foeOffset, decay(STEP_MS, t.returnTau)), scale(foeDrift, dt))
+		: STILL;
 	const intruder = run.mission.intruder;
-	let foeAt = intruder ? add(intruder.position, foeOffset) : null;
-	const phase = run.mission.phase;
-	const from = before.mission.intruder?.visible ? before.mission.intruder.position : null;
-	if (flown && intruder?.visible && foeAt && from && (phase === 'contact' || phase === 'chase')) {
-		const contact = collideCraft(
-			{
-				from: before.craft.position,
-				to: craft.position,
-				mass: t.craftMass,
-				radius: rules.graze.radius
-			},
-			{ from, to: foeAt, mass: t.foeMass, radius: t.foeRadius },
-			STEP_MS,
-			t.restitution
-		);
-		if (contact) {
-			craft = { ...craft, position: add(craft.position, contact.a.push) };
-			foeAt = add(foeAt, contact.b.push);
-			foeOffset = add(foeOffset, contact.b.push);
-			craftDrift = add(craftDrift, contact.a.kick);
-			foeDrift = add(foeDrift, contact.b.kick);
-			if (contact.closing > t.minClosing && run.clock - lastAt >= t.cooldownMs - 1e-6) {
-				lastAt = run.clock;
-				const damage = ramDamage(contact.closing, t);
-				const weight = Math.min(1, contact.closing / t.fullSpeed);
-				const strength = hitStrength(contact.closing);
-				const toward = scale(contact.normal, -1);
-				let knock = t.knockDeg * weight;
-				if (rules.shield) {
-					const struck = strikeShield(
-						shield,
-						{ strength, direction: toward, damage: damage.craft },
-						run.clock,
-						rules.shield
-					);
-					shield = struck.shield;
-					if (!hit || struck.hit.strength >= hit.strength) hit = struck.hit;
-					// Down, the hull takes it hard, as off the SDF-1.
-					if (struck.hit.down) knock = Math.max(knock, rules.shield.downKnockDeg);
-				}
-				craft = {
-					...craft,
-					orientation: knockNose(craft.orientation, toward, (knock * Math.PI) / 180)
-				};
-				const worn = hitMany(intruderHealth, 1, damage.foe, 1);
-				intruderHealth = worn.health;
-				event = { at: contact.point, strength, events: worn.events };
+	if (space && t && intruder)
+		run = {
+			...run,
+			mission: {
+				...run.mission,
+				intruder: { ...intruder, position: add(intruder.position, foeOffset) }
 			}
+		};
+	const { bodies, refs } = bodiesOf(run, before, rules);
+	const table = contactTable(rules);
+	const world = occludersOf(rules);
+	const out = bodies.length
+		? resolve(bodies, world, {
+				table,
+				...(t ? { restitution: t.restitution } : {})
+			})
+		: null;
+	let hit = step.hit;
+	let event: RunStep['ram'] = undefined;
+	let lastAt = state.lastAt;
+	let death: RunStep['death'] = step.death;
+	if (out) {
+		// Each body where the step put it.
+		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+		let foesMoved = false;
+		refs.forEach((ref, i) => {
+			const push = out.push[i]!;
+			const kick = out.kick[i]!;
+			const floor = out.floor[i] ?? null;
+			const moved = push.x !== 0 || push.y !== 0 || push.z !== 0;
+			switch (ref.who) {
+				case 'craft':
+					if (moved)
+						run = { ...run, craft: { ...run.craft, position: add(run.craft.position, push) } };
+					if (kick.x || kick.y || kick.z) craftDrift = add(craftDrift, kick);
+					break;
+				case 'pilot':
+					if (moved && run.foot)
+						run = { ...run, foot: { ...run.foot, position: add(run.foot.position, push) } };
+					break;
+				case 'intruder':
+					if (moved || kick.x || kick.y || kick.z) {
+						const i0 = run.mission.intruder!;
+						foeOffset = add(foeOffset, push);
+						foeDrift = add(foeDrift, kick);
+						run = {
+							...run,
+							mission: { ...run.mission, intruder: { ...i0, position: add(i0.position, push) } }
+						};
+					}
+					break;
+				case 'foe': {
+					const foe = foes[ref.index]!;
+					let position = moved ? add(foe.position, push) : foe.position;
+					let walker = foe.walker;
+					if (walker && floor !== null && walker.ground !== floor) {
+						walker = { ...walker, ground: floor };
+						// On its feet, it stands on what it found; in the air, it lands on it.
+						if (walker.grounded) position = { ...position, y: floor + walker.stand };
+					}
+					if (position !== foe.position || walker !== foe.walker) {
+						foes[ref.index] = { ...foe, position, ...(walker ? { walker } : {}) };
+						foesMoved = true;
+					}
+					break;
+				}
+			}
+		});
+		if (foesMoved)
+			run = {
+				...run,
+				lead: foes[0] ?? null,
+				...(run.waves ? { waves: { ...run.waves, escorts: foes.slice(1) as Lead[] } } : {})
+			};
+		// A ram that closed hard enough (#903), once a cooldown: both take it, through applyHit.
+		for (const c of out.contacts) {
+			if (c.what !== 'ram' || !t || c.b === null) continue;
+			const craftAt = refs[c.a]!.who === 'craft' ? c.a : refs[c.b]!.who === 'craft' ? c.b : -1;
+			if (craftAt < 0) continue;
+			const other = refs[craftAt === c.a ? c.b : c.a]!;
+			if (c.closing <= t.minClosing || run.clock - lastAt < t.cooldownMs - 1e-6) continue;
+			lastAt = run.clock;
+			const damage = ramDamage(c.closing, t);
+			const weight = Math.min(1, c.closing / t.fullSpeed);
+			const strength = hitStrength(c.closing);
+			// Toward what it struck, from the craft.
+			const toward = craftAt === c.a ? scale(c.normal, -1) : c.normal;
+			let knock = t.knockDeg * weight;
+			if (rules.shield) {
+				const was = run.death;
+				const struck = applyHit(
+					run,
+					{
+						victim: { kind: 'machine' },
+						damage: damage.craft,
+						flare: { strength, direction: toward },
+						source: c.point
+					},
+					rules
+				);
+				run = struck.run;
+				if (struck.shield && (!hit || struck.shield.strength >= hit.strength)) hit = struck.shield;
+				// Down, the hull takes it hard, as off the SDF-1.
+				if (struck.shield?.down) knock = Math.max(knock, rules.shield.downKnockDeg);
+				const hull = run.death.hits > was.hits;
+				const mia = !!run.death.mia && !was.mia;
+				if (hull || mia) death = { hull: hull || !!death?.hull, mia: mia || !!death?.mia };
+			}
+			run = {
+				...run,
+				craft: {
+					...run.craft,
+					orientation: knockNose(run.craft.orientation, toward, (knock * Math.PI) / 180)
+				}
+			};
+			if (other.who !== 'intruder' && other.who !== 'foe') continue;
+			const victim: Victim =
+				other.who === 'intruder' ? { kind: 'intruder' } : { kind: 'foe', index: other.index };
+			const foeHit = applyHit(
+				run,
+				{ victim, damage: damage.foe, source: run.craft.position },
+				rules
+			);
+			run = foeHit.run;
+			event = { at: c.point, strength, events: foeHit.events };
 		}
 	}
-	const mission =
-		intruder && foeAt
-			? { ...run.mission, intruder: { ...intruder, position: foeAt } }
-			: run.mission;
+	const ram = t ? { lastAt, craftDrift, foeDrift, foeOffset } : run.ram;
 	return {
 		...step,
 		run: {
 			...run,
-			craft,
-			shield,
-			intruderHealth,
-			mission,
 			// The mission stepped from the unknocked intruder; it is drawn from the knocked one.
-			missionBefore: run.missionBefore === knocked.mission ? before.mission : run.missionBefore,
-			ram: { lastAt, craftDrift, foeDrift, foeOffset }
+			missionBefore:
+				t && run.missionBefore === knocked.mission ? before.mission : run.missionBefore,
+			...(ram ? { ram } : {})
 		},
 		hit,
-		...(event ? { ram: event } : {})
+		...(out?.contacts.length ? { contacts: out.contacts } : {}),
+		...(event ? { ram: event } : {}),
+		...(death ? { death } : {})
 	};
 }
 
@@ -1693,7 +1919,7 @@ type BeaconRules = NonNullable<RunRules['beacon']>;
  * a dumbfire's blast does, and once it has walked back out of sight the
  * beacon spent for the run.
  */
-function strike(step: RunStep, rules: BeaconRules): RunStep {
+function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null): RunStep {
 	const { run } = step;
 	const b = run.beacon;
 	const s = b?.strike;
@@ -1734,9 +1960,15 @@ function strike(step: RunStep, rules: BeaconRules): RunStep {
 	const downed: Vec3[] = [];
 	for (const r of landing)
 		foesOf(hitRun).forEach((f, i) => {
-			const n = f ? shellHits(r.to, f.position, t) : 0;
+			// A wall or a deck between the burst and a foe shields it (#971 S2).
+			const share = f && occluders ? exposure(occluders, r.to, bodyTarget(f.position, 4)) : 1;
+			const n = f ? Math.round(shellHits(r.to, f.position, t) * share) : 0;
 			if (!n) return;
-			const struck = hitFoe(hitRun, i, n, DAMAGE.dumbfire);
+			const struck = applyHit(hitRun, {
+				victim: { kind: 'foe', index: i },
+				hits: n,
+				damage: DAMAGE.dumbfire
+			});
 			hitRun = struck.run;
 			events = [...events, ...struck.events];
 			if (struck.events.includes('killed')) downed.push(struck.at);
@@ -1836,7 +2068,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
-		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
+		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1, everyFoe(run));
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
 		if (moved.creaked) turns.push(moved.lead.position);
@@ -1905,12 +2137,34 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
 }
 
+/** Every foe of the run, the lead first: down ones too (they have no body). */
+function everyFoe(run: Run): readonly (Lead | null)[] {
+	return [run.lead, ...(run.waves?.escorts ?? [])];
+}
+
+/**
+ * `roam` for `self` among `others` (#971 S2): its rounds and shells stop on
+ * every other foe's body (core/foes/bodies), never its own.
+ */
+function amid(
+	roam: RoamRules,
+	others: readonly (Lead | null)[],
+	self: Lead,
+	rules: RunRules
+): RoamRules {
+	const bodies: Box[] = [];
+	for (const foe of others)
+		if (foe && foe !== self) for (const b of foeBody(foe, rules.pods)) bodies.push(b);
+	return bodies.length ? { ...roam, bodies } : roam;
+}
+
 /** One wave foe's step: its fall through the ceiling, then loose in the city (`salt` sets it apart). */
 function stepFoe(
 	foe: Lead,
 	rules: RunRules,
 	quarry: Quarry,
-	salt: number
+	salt: number,
+	others: readonly (Lead | null)[] = []
 ): {
 	lead: Lead;
 	shots: readonly RoamShot[];
@@ -1933,7 +2187,12 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(stepRoam(foe, rules.roam, quarry, STEP_MS), foe, rules, salt);
+	return gazed(
+		stepRoam(foe, amid(rules.roam, others, foe, rules), quarry, STEP_MS),
+		foe,
+		rules,
+		salt
+	);
 }
 
 /**
@@ -2029,9 +2288,16 @@ function foesOf(run: Run): readonly (Lead | null)[] {
 
 /**
  * Which foe a weapon pointed from `origin` along `direction` is on: the one
- * nearest its line, by angle. An index into foesOf, or null for none.
+ * nearest its line, by angle, of those ahead of it that it could see (#971
+ * S2: a clear `ray` by MASKS.lock, so a foe behind a building is never locked
+ * or aimed at past a visible one). An index into foesOf, or null for none.
  */
-function pickFoe(run: Run, origin: Vec3, direction: Vec3): number | null {
+function pickFoe(
+	run: Run,
+	origin: Vec3,
+	direction: Vec3,
+	occluders: Occluders | null = null
+): number | null {
 	let best: number | null = null;
 	let bestCos = -Infinity;
 	foesOf(run).forEach((foe, i) => {
@@ -2039,62 +2305,174 @@ function pickFoe(run: Run, origin: Vec3, direction: Vec3): number | null {
 		const to = sub(foe.position, origin);
 		const d = length(to);
 		const cos = d > 1e-6 ? dot(to, direction) / d : 1;
-		if (cos > bestCos) {
-			bestCos = cos;
-			best = i;
-		}
+		if (cos <= bestCos) return;
+		if (occluders && (cos <= 0 || !seen(occluders, origin, foe.position))) return;
+		bestCos = cos;
+		best = i;
 	});
 	return best;
 }
 
+/** How far short of a foe's middle a look may meet something and still see it, m: its own bulk. */
+const FOE_SHORT = 4;
+
+/** Whether the player could see a foe at `at` from `origin` (#971 S2): nothing MASKS.lock stops on between. */
+function seen(occluders: Occluders, origin: Vec3, at: Vec3): boolean {
+	return !ray(occluders, origin, at, 'lock', { short: FOE_SHORT });
+}
+
+/** The run's occluders (#971 S2): its own, or the city's the intruder roams. */
+function occludersOf(rules: RunRules): Occluders | null {
+	return rules.occluders ?? rules.roam?.world.occluders ?? null;
+}
+
+/** Who a hit lands on (#971 S2). */
+export type Victim =
+	| { readonly kind: 'foe'; readonly index: number }
+	| { readonly kind: 'intruder' }
+	| { readonly kind: 'machine' }
+	| { readonly kind: 'pilot' };
+
+/** One hit (#971 S2), from any weapon, on any victim: `applyHit` is the only place damage is done. */
+export interface Hit {
+	readonly victim: Victim;
+	/** A foe's or the space intruder's: this many, of `damage` each. Absent: 1. */
+	readonly hits?: number;
+	/** Per hit on a foe or the intruder; full shield hits on the machine. */
+	readonly damage: number;
+	/** On the machine: the shield's flare, toward where it came from (a unit vector). */
+	readonly flare?: { readonly strength: number; readonly direction: Vec3; readonly range?: number };
+	/** On the machine: it reaches the hull whatever the shield holds (a dumbfire point blank). */
+	readonly through?: boolean;
+	/** Where it came from (#771), for the MIA camera; null when unknown. */
+	readonly source?: Vec3 | null;
+}
+
+/** What a hit did. */
+export interface Struck {
+	/** The run after it, its death included. */
+	readonly run: Run;
+	/** A foe's or the intruder's hit events. */
+	readonly events: readonly HitEvent[];
+	/** Where the victim was. */
+	readonly at: Vec3;
+	/** A foe's hull reached through its shield (#796), or the machine's hull struck. */
+	readonly hull: boolean;
+	/** The machine's shield flare, when it had one. */
+	readonly shield: ShieldHit | null;
+}
+
 /**
- * `hits` of `damage` on foe `i` (foesOf): the run after, what they did, and
- * where it was. With the foes' shields (#796, `shields`), the foe's shield
- * takes them first, flaring on the side of `from`, the player's craft; `hull`
- * is whether any reached its hull with the shield down.
+ * The one damage path (#971 S2): `hit` on its victim, whatever fired it.
+ * - A foe: its shield first (#796, `foeShields`), then its health; a hit
+ *   wakes the one hit from Minmei's song (#450; open question 3, a guess).
+ * - The space intruder: its health, never below 1 (#390).
+ * - The machine, flown or parked: its shield (when the run has one), and the
+ *   hull when the shield is down or the hit goes `through`; the hull only
+ *   with death on (#441).
+ * - The pilot on foot: one hit is MIA, with death on.
  */
-function hitFoe(
-	run: Run,
-	i: number,
-	hits: number,
-	damage: number,
-	shields: FoeShieldTuning | null = null,
-	pods: PodTuning | null = null
-): { run: Run; events: readonly HitEvent[]; at: Vec3; hull: boolean } {
-	// A hit wakes the one hit from Minmei's song (#450; open question 3, a guess); a boss reels on.
-	const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
-	const shoot = (foe: Lead): { lead: Lead; events: readonly HitEvent[]; hull: boolean } => {
-		if (!shields || !shields.models[foeModel(foe.role, pods)] || isDown(foe.health)) {
-			return { ...shootLead(foe, hits, damage), hull: false };
+export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
+	const v = hit.victim;
+	const hits = hit.hits ?? 1;
+	switch (v.kind) {
+		case 'foe': {
+			const shields = rules?.foeShields ?? null;
+			const pods = rules?.pods ?? null;
+			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
+			const shoot = (foe: Lead): { lead: Lead; events: readonly HitEvent[]; hull: boolean } => {
+				if (!shields || !shields.models[foeModel(foe.role, pods)] || isDown(foe.health))
+					return { ...shootLead(foe, hits, hit.damage), hull: false };
+				const shot = shootShielded(
+					armFoe(foe, shields),
+					hits,
+					hit.damage,
+					run.craft.position,
+					run.clock,
+					shields.shield
+				);
+				return { lead: shot.foe, events: shot.events, hull: shot.hull > 0 };
+			};
+			if (v.index === 0) {
+				const shot = shoot(roused(run.lead!));
+				return {
+					run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
+					events: shot.events,
+					at: shot.lead.position,
+					hull: shot.hull,
+					shield: null
+				};
+			}
+			const waves = run.waves!;
+			const foe = waves.escorts[v.index - 1]!;
+			const shot = shoot(roused(foe));
+			const escorts = waves.escorts.map((e, k) => (k === v.index - 1 ? shot.lead : e));
+			return {
+				run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
+				events: shot.events,
+				at: foe.position,
+				hull: shot.hull,
+				shield: null
+			};
 		}
-		const shot = shootShielded(
-			armFoe(foe, shields),
-			hits,
-			damage,
-			run.craft.position,
-			run.clock,
-			shields.shield
-		);
-		return { lead: shot.foe, events: shot.events, hull: shot.hull > 0 };
-	};
-	if (i === 0) {
-		const shot = shoot(roused(run.lead!));
-		return {
-			run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
-			events: shot.events,
-			at: shot.lead.position,
-			hull: shot.hull
-		};
+		case 'intruder': {
+			const worn = hitMany(run.intruderHealth, hits, hit.damage, 1);
+			return {
+				run: { ...run, intruderHealth: worn.health },
+				events: worn.events,
+				at: run.mission.intruder?.position ?? run.craft.position,
+				hull: false,
+				shield: null
+			};
+		}
+		case 'machine': {
+			let out = run;
+			let shield: ShieldHit | null = null;
+			let hull = true;
+			if (rules?.shield && hit.flare) {
+				const { strength, direction, range } = hit.flare;
+				const struck = strikeShield(
+					run.shield,
+					{ strength, direction, damage: hit.damage, ...(range !== undefined ? { range } : {}) },
+					run.clock,
+					rules.shield
+				);
+				out = { ...out, shield: struck.shield };
+				shield = struck.hit;
+				hull = !!hit.through || struck.hit.down;
+			}
+			const tuning = rules?.death;
+			if (hull && tuning)
+				out = {
+					...out,
+					death: hullStruck(out.death, run.clock, run.craft.position, tuning, hit.source ?? null)
+				};
+			return { run: out, events: [], at: run.craft.position, hull, shield };
+		}
+		case 'pilot': {
+			const at = run.foot?.position ?? run.craft.position;
+			const out = rules?.death
+				? { ...run, death: pilotKilled(run.death, run.clock, at, hit.source ?? null) }
+				: run;
+			return { run: out, events: [], at, hull: false, shield: null };
+		}
 	}
-	const waves = run.waves!;
-	const foe = waves.escorts[i - 1]!;
-	const shot = shoot(roused(foe));
-	const escorts = waves.escorts.map((e, k) => (k === i - 1 ? shot.lead : e));
+}
+
+/** The intruder's fire on the machine (death/fireOnMachine) as one hit: its shield's flare toward the first that landed. */
+function machineHit(
+	run: Run,
+	blow: { damage: number; from: Vec3; range: number; source: Vec3 | null }
+): Hit {
 	return {
-		run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
-		events: shot.events,
-		at: foe.position,
-		hull: shot.hull
+		victim: { kind: 'machine' },
+		damage: blow.damage,
+		flare: {
+			strength: Math.min(1, 0.4 + blow.damage / 2),
+			direction: blow.from,
+			range: blow.range
+		},
+		source: blow.source ?? nearestFoe(run, run.craft.position)
 	};
 }
 
@@ -2145,74 +2523,40 @@ function frozen(run: Run, input: RunInput): Run {
 function reckon(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.death;
 	if (!tuning) return step;
+	const before = step.run;
 	let { run, hit } = step;
-	let death = run.death;
-	if (hit?.down) death = hullStruck(death, run.clock, run.craft.position, tuning);
+	// The graze's hit with the shield down (#227) reaches the hull, through the one damage path.
+	// A ram's (#903) did already, in the contact step.
+	if (hit?.down && !step.ram)
+		run = applyHit(run, { victim: { kind: 'machine' }, damage: 0, source: null }, rules).run;
 	const shots = step.intruderFire?.shots ?? [];
 	// The Destroid's rounds (#927) land as the foes' shells do on whoever is under them.
 	const blasts = [...(step.intruderFire?.blasts ?? []), ...(step.beacon?.landed ?? [])];
+	// What its rounds and shells stop on (#971 S2): a wall, a deck, a car between shields you.
+	const occluders = occludersOf(rules);
 	let parked = step.parked ?? null;
 	if (run.foot) {
 		const soles = run.foot.position;
-		const killer = pilotKiller(
-			shots,
-			blasts,
-			soles,
-			tuning,
-			deckScreen(rules, { x: soles.x, y: soles.y + 0.9, z: soles.z })
-		);
+		const killer = pilotKiller(shots, blasts, soles, tuning, occluders);
 		if (killer)
-			death = pilotKilled(
-				death,
-				run.clock,
-				run.foot.position,
-				killer.from ?? nearestFoe(run, run.foot.position)
-			);
+			run = applyHit(
+				run,
+				{ victim: { kind: 'pilot' }, damage: 1, source: killer.from ?? nearestFoe(run, soles) },
+				rules
+			).run;
 		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
 			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
-			const blow = fireOnMachine(
-				shots,
-				blasts,
-				run.craft.position,
-				tuning,
-				null,
-				deckScreen(rules, run.craft.position)
-			);
+			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning, null, occluders);
 			if (blow.damage > 0 && blow.from) {
-				let down = true;
-				if (rules.shield) {
-					const struck = strikeShield(
-						run.shield,
-						{
-							strength: Math.min(1, 0.4 + blow.damage / 2),
-							direction: blow.from,
-							damage: blow.damage,
-							range: blow.range
-						},
-						run.clock,
-						rules.shield
-					);
-					run = { ...run, shield: struck.shield };
-					down = struck.hit.down;
-				}
+				const was = run.death;
+				run = applyHit(run, machineHit(run, { ...blow, from: blow.from }), rules).run;
 				let lost: Vec3 | null = null;
-				if (down) {
-					const struck = hullStruck(
-						death,
-						run.clock,
-						run.craft.position,
-						tuning,
-						blow.source ?? nearestFoe(run, run.craft.position)
-					);
-					if (struck.mia && !death.mia) {
-						lost = { ...run.craft.position };
-						const spare = (run.hangar?.spares ?? 0) > 0 ? spareUp(run, lost, rules) : null;
-						// The spare rises; with none left (or nowhere for it), the run ends.
-						if (spare) {
-							run = spare;
-							death = spare.death;
-						} else death = struck;
-					} else death = struck;
+				if (run.death.mia && !was.mia) {
+					lost = { ...run.craft.position };
+					// The spare rises; with none left (or nowhere for it), the run ends.
+					const spare =
+						(run.hangar?.spares ?? 0) > 0 ? spareUp({ ...run, death: was }, lost, rules) : null;
+					if (spare) run = spare;
 				}
 				parked = { fired: parked?.fired ?? false, hit: true, lost };
 			}
@@ -2224,42 +2568,20 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			run.craft.position,
 			tuning,
 			kneeling(run, rules),
-			deckScreen(rules, run.craft.position)
+			occluders
 		);
 		if (blow.damage > 0 && blow.from) {
-			let down = true;
-			if (rules.shield) {
-				const struck = strikeShield(
-					run.shield,
-					{
-						strength: Math.min(1, 0.4 + blow.damage / 2),
-						direction: blow.from,
-						damage: blow.damage,
-						range: blow.range
-					},
-					run.clock,
-					rules.shield
-				);
-				run = { ...run, shield: struck.shield };
-				hit ??= struck.hit;
-				down = struck.hit.down;
-			}
-			if (down)
-				death = hullStruck(
-					death,
-					run.clock,
-					run.craft.position,
-					tuning,
-					blow.source ?? nearestFoe(run, run.craft.position)
-				);
+			const struck = applyHit(run, machineHit(run, { ...blow, from: blow.from }), rules);
+			run = struck.run;
+			hit ??= struck.shield;
 		}
 	}
-	if (death === run.death && hit === step.hit && run === step.run) return step;
-	const hull = death.hits > run.death.hits;
-	const mia = !!death.mia && !run.death.mia;
+	if (run === step.run && hit === step.hit) return step;
+	const hull = run.death.hits > before.death.hits || !!step.death?.hull;
+	const mia = (!!run.death.mia && !before.death.mia) || !!step.death?.mia;
 	return {
 		...step,
-		run: { ...run, death },
+		run,
 		hit,
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
@@ -2284,21 +2606,12 @@ function nearestFoe(run: Run, at: Vec3): Vec3 | null {
 	return best;
 }
 
-/**
- * A deck between a gun or a burst and `at` (#934, city/decks): the bridge
- * someone stands on takes what comes up at it. Null without the city's decks.
- */
-function deckScreen(rules: RunRules, at: Vec3): Screen | null {
-	const decks = rules.roam?.world.decks;
-	return decks?.boxes.length ? (from) => !decksClear(decks, from, at) : null;
-}
-
 /** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */
 function kneeling(run: Run, rules: RunRules): Kneeling | null {
 	if ((run.mode?.crouch ?? 0) < 0.5 || !run.mode?.cover) return null;
 	const world = rules.roam?.world;
 	const body = run.craft.position;
-	return { clear: (from) => !world || clearLine(world, from, body) };
+	return { clear: (from) => !world || clearLine(world, from, body, 'enemyRound') };
 }
 
 /** Where the intruder aims at a parked Veritech (#451): this far under its middle, on its legs. */
@@ -2449,9 +2762,10 @@ export function keepOverFloor<S extends GuardianStepOf>(
 	ride: number | null,
 	guardian: NonNullable<RunRules['guardian']>
 ): S {
-	const floor = guardian.floor;
-	if (floor === undefined) return step;
+	if (guardian.floor === undefined) return step;
 	const { mode, craft } = step;
+	// Under the pivot as the step began (#671: the tunnel's road under its roof, the ramp in a mouth).
+	const floor = floorAt(guardian.floor, craft.position.x, craft.position.z, before.position.y);
 	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
 	const below = ride ?? t.footHeight;
 	if (!(before.position.y < floor) && !underFloor(craft.position.y - below, floor)) return step;
@@ -2496,37 +2810,37 @@ function backblast(step: RunStep, rules: RunRules): RunStep {
 	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
 	if (!blasts.length) return step;
 	let { run, hit } = step;
-	let death = run.death;
 	const tuning = rules.death;
+	// A wall, a deck or a floor between the burst and you shields you (#971 S2).
+	const occluders = occludersOf(rules);
 	for (const { at } of blasts) {
 		if (run.foot) {
-			if (tuning && blastKillsPilot(at, run.foot.position))
-				death = pilotKilled(death, run.clock, run.foot.position);
+			if (tuning && blastKillsPilot(at, run.foot.position, DUMBFIRE, occluders))
+				run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
 			continue;
 		}
-		const blow = backblastOn(at, run.craft.position);
+		const blow = backblastOn(at, run.craft.position, DUMBFIRE, occluders);
 		if (!blow) continue;
-		let hull = blow.through;
-		if (rules.shield) {
-			const struck = strikeShield(
-				run.shield,
-				{ strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from, damage: blow.damage },
-				run.clock,
-				rules.shield
-			);
-			run = { ...run, shield: struck.shield };
-			hit = struck.hit;
-			hull ||= struck.hit.down;
-		} else hull = true;
-		if (hull && tuning) death = hullStruck(death, run.clock, run.craft.position, tuning);
+		const struck = applyHit(
+			run,
+			{
+				victim: { kind: 'machine' },
+				damage: blow.damage,
+				flare: { strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from },
+				through: blow.through
+			},
+			rules
+		);
+		run = struck.run;
+		if (struck.shield) hit = struck.shield;
 	}
-	if (death === run.death && hit === step.hit && run === step.run) return step;
-	const hull = death.hits > step.run.death.hits;
-	const mia = !!death.mia && !step.run.death.mia;
+	if (hit === step.hit && run === step.run) return step;
+	const hull = run.death.hits > step.run.death.hits;
+	const mia = !!run.death.mia && !step.run.death.mia;
 	const was = step.death;
 	return {
 		...step,
-		run: { ...run, death },
+		run,
 		hit,
 		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
@@ -2787,7 +3101,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			lead,
 			rules,
 			quarryOf(run, rules.spare?.tuning),
-			run.waves ? run.waves.index * 8 : 0
+			run.waves ? run.waves.index * 8 : 0,
+			everyFoe(run)
 		);
 		const fired = out.shots.length || out.blasts.length;
 		return firedOnParked(
@@ -2811,7 +3126,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const out = gazed(
 		stepRoam(
 			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-			roam,
+			amid(roam, everyFoe(run), lead, rules),
 			quarryOf(run, rules.spare?.tuning),
 			STEP_MS
 		),
@@ -2845,9 +3160,14 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
-	// The foe off the nose (#447: a wave has several); without waves, the lead.
-	const foe = run.lead ? pickFoe(run, run.craft.position, forwardOf(run.craft)) : null;
-	const target = run.lead ? (foe === null ? null : foesOf(run)[foe]!.position) : missileTarget(run);
+	const occluders = occludersOf(rules);
+	// The foe off the nose that it can see (#447: a wave has several; #971 S2); without waves, the lead.
+	const foe = run.lead ? pickFoe(run, run.craft.position, forwardOf(run.craft), occluders) : null;
+	const target = run.lead
+		? foe === null
+			? null
+			: foesOf(run)[foe]!.position
+		: missileTarget(run, occluders);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
 	// What the bay holds (#445): salvos, or a dumbfire.
@@ -2857,19 +3177,21 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		press && loaded,
 		ready,
 		run.craft,
-		{ boxes: rules.missiles.boxes, target, load },
+		{ occluders, target, load },
 		STEP_MS
 	);
 	let hitRun = run;
-	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
 	const hull: Vec3[] = [];
 	const downed: Vec3[] = [];
+	const add = (more: readonly HitEvent[]) => {
+		events = events.length ? [...events, ...more] : more;
+	};
 	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
-		const struck = hitFoe(hitRun, i, n, damage, rules.foeShields ?? null, rules.pods ?? null);
+		const struck = applyHit(hitRun, { victim: { kind: 'foe', index: i }, hits: n, damage }, rules);
 		hitRun = struck.run;
-		events = events.length ? [...events, ...struck.events] : struck.events;
+		add(struck.events);
 		if (struck.events.includes('killed')) {
 			killedAt ??= struck.at;
 			downed.push(struck.at);
@@ -2877,9 +3199,9 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		if (struck.hull) hull.push(struck.at);
 	};
 	const wear = (n: number, damage: number = DAMAGE.missile) => {
-		const worn = hitMany(intruderHealth, n, damage, 1);
-		intruderHealth = worn.health;
-		events = events.length ? [...events, ...worn.events] : worn.events;
+		const struck = applyHit(hitRun, { victim: { kind: 'intruder' }, hits: n, damage }, rules);
+		hitRun = struck.run;
+		add(struck.events);
 	};
 	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
 	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
@@ -2887,16 +3209,17 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		if (foe !== null) strike(foe, swarmHits);
 		else if (!run.lead) wear(swarmHits);
 	}
-	// A dumbfire's blast (#445): its own damage on every foe inside its radius, on target or not.
+	// A dumbfire's blast (#445): its own damage on every foe inside its radius
+	// it reaches (#971 S2: none behind a wall, a deck or a floor), on target or not.
 	for (const b of shot.bursts) {
 		if (!b.dumb) continue;
 		if (run.lead)
 			foesOf(hitRun).forEach((f, i) => {
-				const n = f ? blastHits(b.at, f.position) : 0;
+				const n = f ? blastHits(b.at, f.position, DUMBFIRE, occluders) : 0;
 				if (n) strike(i, n, DAMAGE.dumbfire);
 			});
 		else {
-			const n = blastHits(b.at, target);
+			const n = blastHits(b.at, target, DUMBFIRE, occluders);
 			if (n) wear(n, DAMAGE.dumbfire);
 		}
 	}
@@ -2904,10 +3227,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
 	return {
 		...step,
-		run:
-			hitRun === run && intruderHealth === run.intruderHealth && meters === run.meters
-				? run
-				: { ...hitRun, intruderHealth, meters },
+		run: hitRun === run && meters === run.meters ? run : { ...hitRun, meters },
 		missiles: {
 			launched: shot.launched,
 			salvo: shot.salvo,
@@ -2979,14 +3299,16 @@ export function contactMade(seen: boolean, run: Run): boolean {
  * through the city while it flies, else the space intruder through contact
  * and the chase (not once it is going in at the breach).
  */
-export function missileTarget(run: Run): Vec3 | null {
+export function missileTarget(run: Run, occluders: Occluders | null = null): Vec3 | null {
 	if (run.lead) {
-		// A wave's foes (#447): the one off the nose.
-		const foe = pickFoe(run, run.craft.position, forwardOf(run.craft));
+		// A wave's foes (#447): the one off the nose it can see (#971 S2).
+		const foe = pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
 		return foe === null ? null : foesOf(run)[foe]!.position;
 	}
 	const { phase, intruder } = run.mission;
 	if (!intruder?.visible || (phase !== 'contact' && phase !== 'chase')) return null;
+	// Behind the SDF-1's hull (#971 S2), nothing locks it or aims at it.
+	if (occluders && !seen(occluders, run.craft.position, intruder.position)) return null;
 	return intruder.position;
 }
 
@@ -3012,18 +3334,22 @@ function fireInSpace(
 		: walker
 			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
 			: aimOf(run.craft);
+	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
+	const occluders = occludersOf(rules);
 	const shot = stepGun(
 		run.gun,
 		trigger,
 		ready,
 		line,
-		{ boxes: [], target: missileTarget(run) },
+		{ occluders, target: missileTarget(run, occluders) },
 		STEP_MS
 	);
-	const worn = shot.hits ? hitMany(run.intruderHealth, shot.hits, DAMAGE.round, 1) : null;
+	const worn = shot.hits
+		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
+		: null;
 	return {
 		...step,
-		run: { ...run, gun: shot.gun, ...(worn ? { intruderHealth: worn.health } : {}) },
+		run: { ...(worn?.run ?? run), gun: shot.gun },
 		gun: { shots: shot.shots, events: worn?.events ?? [] }
 	};
 }
@@ -3052,9 +3378,15 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
 			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe nearest the gun's line (#447: a wave has several); without waves, the lead.
+	// The foe nearest the gun's line it can see (#447: a wave has several; #971 S2); without waves, the lead.
+	const occluders = occludersOf(rules);
 	const foe = run.lead
-		? pickFoe(run, line?.origin ?? run.craft.position, line?.direction ?? forwardOf(run.craft))
+		? pickFoe(
+				run,
+				line?.origin ?? run.craft.position,
+				line?.direction ?? forwardOf(run.craft),
+				occluders
+			)
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	const shot = stepGun(
@@ -3062,26 +3394,27 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		trigger,
 		ready,
 		line,
-		{ boxes: rules.guardian.ground, target },
+		{ occluders, target, tag: foe ?? -1 },
 		STEP_MS
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
 	let hull: Vec3 | null = null;
-	if (shot.hits && foe !== null) {
-		const struck = hitFoe(
-			run,
-			foe,
-			shot.hits,
-			DAMAGE.round,
-			rules.foeShields ?? null,
-			rules.pods ?? null
+	// Each round lands on the foe it was fired at (#971 S2), if it is still up.
+	const on = new Map<number, number>();
+	for (const tag of shot.tags) if (tag >= 0) on.set(tag, (on.get(tag) ?? 0) + 1);
+	for (const [i, n] of on) {
+		if (!foesOf(hitRun)[i]) continue;
+		const struck = applyHit(
+			hitRun,
+			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round },
+			rules
 		);
 		hitRun = struck.run;
-		events = struck.events;
-		if (events.includes('killed')) killedAt = struck.at;
-		if (struck.hull) hull = struck.at;
+		events = events.length ? [...events, ...struck.events] : struck.events;
+		if (struck.events.includes('killed')) killedAt ??= struck.at;
+		if (struck.hull) hull ??= struck.at;
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
@@ -3288,11 +3621,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
-							// The intruders' bodies (#953): its walking forms collide with them.
+							// The intruders' bodies, where the contact table leaves them to its step (#953, `own`).
 							bodies: guardian.space
 								? []
 								: foeBodiesNear(
-										foesOf(run),
+										foesOf(run).map(ownsFoes(machineKind(run), rules)),
 										rules.pods,
 										craft.position.x,
 										craft.position.z,
@@ -3604,8 +3937,8 @@ function foot(
 	const boxes = [
 		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
 		...solids,
-		// The intruders' bodies (#953): walked into, slid along, shoved aside by.
-		...foeBodiesNear(foesOf(run), rules.pods, at.x, at.z, 2.5)
+		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
+		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, 2.5)
 	];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	// Not while a spare is still on its lift (#451).

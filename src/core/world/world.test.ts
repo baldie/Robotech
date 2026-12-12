@@ -23,7 +23,9 @@ import {
 	solidBoxes,
 	standBoxes
 } from './city';
+import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
+import { occluders, ray } from './occlusion';
 import { GOLDEN } from './golden';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
@@ -76,6 +78,20 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		);
 	});
 
+	it('makes each tram stair landing (#932) stop fire and sight, and floor a walker (#971)', () => {
+		const tram = levelsOf(layout).tram;
+		if (!tram) return;
+		const o = occluders(cityWorld(layout));
+		for (const s of tram.stations)
+			for (const p of stairOf(tram, s).landings) {
+				const x = (p.x0 + p.x1) / 2;
+				const z = (p.z0 + p.z1) / 2;
+				for (const use of ['playerRound', 'enemyRound', 'enemySight', 'lock'] as const)
+					expect(ray(o, { x, y: p.y + 4, z }, { x, y: p.y - 4, z }, use), use).not.toBeNull();
+				expect(floorUnder(o, x, z, p.y)).toBeCloseTo(p.y, 6);
+			}
+	});
+
 	it('adds the roads’ closed doors (#863) as solid structure, just before the hold’s slabs', () => {
 		const walls = holdWalls();
 		const doors = endDoorSolids(walls, endDoors(layout, walls));
@@ -115,7 +131,7 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	});
 
 	it('gives the roam brain and the learned minds the same world', () => {
-		const roam = roamWorld(layout, cityProxies(layout, [], shut));
+		const roam = roamWorld(layout, cityWorld(layout, shut));
 		expect(f(roam.buildings)).toBe(golden.roamBuildings);
 		expect(f(roam.lows)).toBe(golden.roamLows);
 		expect(f(roam.decks?.boxes)).toBe(golden.roamDecks);
@@ -171,7 +187,7 @@ describe('the space world', () => {
  */
 const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 	space: ['HULL', 'HULL_OPEN'],
-	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND']
+	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND', 'RAILS']
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {

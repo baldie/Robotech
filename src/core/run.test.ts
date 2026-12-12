@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from './world/city';
 import { createGraze, defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
 import {
 	createShield,
@@ -43,7 +44,6 @@ import { ARRIVAL_STALL_MS, endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
 import { roamRules, roamWorld } from './guide/roam';
 import { ALERT } from './guide/alert';
-import { cityProxies } from './city/biome';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
@@ -1336,7 +1336,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 		expect(held.lead!.before).toEqual(held.lead!.position);
 	});
 	describe('loose in the city once its lead-in is over (#411)', () => {
-		const loose = city({ roam: roamRules(roamWorld(layout, cityProxies(layout))) });
+		const loose = city({ roam: roamRules(roamWorld(layout, cityWorld(layout))) });
 
 		it('leads the way on its route while the player follows in Fighter', () => {
 			let run = createRun(loose, 'chase', 150);
@@ -1371,7 +1371,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 
 		it('hearing (#449), it gets the noise the machine makes, and knows where it was', () => {
 			const ears = city({
-				roam: roamRules(roamWorld(layout, cityProxies(layout)), undefined, null, ALERT)
+				roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT)
 			});
 			let run = createRun(ears, 'chase', 150);
 			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
@@ -1386,7 +1386,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 
 		describe('the shield, out of the fight (#692)', () => {
 			const armed = city({
-				roam: roamRules(roamWorld(layout, cityProxies(layout))),
+				roam: roamRules(roamWorld(layout, cityWorld(layout))),
 				shield: defaultShieldTuning
 			});
 			/** Steps `seconds`, the craft held `place(run)` each step. */
@@ -1433,7 +1433,7 @@ describe('the parked Veritech and its spare (#451)', () => {
 	const route = leadRoute(breach, boulevardZ(layout, breach));
 	const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
-	const world = roamWorld(layout, cityProxies(layout));
+	const world = roamWorld(layout, cityWorld(layout));
 	const r = rules({
 		intro: null,
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },

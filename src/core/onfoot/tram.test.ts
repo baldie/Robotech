@@ -17,7 +17,15 @@ import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { STEP_MS } from '../loop';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepRun, tramNow, type Run, type RunInput, type RunRules } from '../run';
+import {
+	bodiesOf,
+	createRun,
+	stepRun,
+	tramNow,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
 import * as onFootCode from './index';
 import { PILOT } from './pilot';
 import { tramBoarding, TRAM_RIDE } from './tram';
@@ -127,6 +135,10 @@ describe('riding the tram (#932)', () => {
 		step();
 		expect(run.tramRide).toBeTruthy();
 		const ride = run.tramRide!;
+		// In the car, the pilot is the contact step's rider (#971 S3): carried, never pushed off.
+		const kinds = bodiesOf(run, run, r).bodies.map((b) => b.kind);
+		expect(kinds).toContain('rider');
+		expect(kinds).not.toContain('pilot');
 		expect(Math.abs(ride.dx)).toBeLessThanOrEqual(TRAIN_LENGTH / 2 - TRAM_RIDE.endRoom + 1e-9);
 		expect(Math.abs(ride.dz)).toBeLessThan(TRAM.car.width / 2);
 		// Carried with the car every step, never sliding or falling; Use between stops does nothing.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -19,7 +19,7 @@ import {
 } from './pods';
 
 const layout = cityLayout(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 const rules = roamRules(world);
 
 function foe(at: { x: number; y: number; z: number }, role = SLOTS.tactical.role): Lead {

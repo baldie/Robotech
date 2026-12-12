@@ -22,7 +22,7 @@
  * Engine-free, on the run's fixed steps. Every number in GUN past the rate is
  * a taste guess (pacing), in this one place.
  */
-import { raycast, type Box } from '../collision/proxy';
+import { rayDistance, type Occluders } from '../world/occlusion';
 import type { FlightState } from '../flight/model';
 import type { ModeState } from '../guardian/mode';
 import { add, dot, length, rotateVector, sub, type Vec3 } from '../math';
@@ -81,6 +81,8 @@ interface Round {
 	readonly leftMs: number;
 	/** Whether it lands on the target. */
 	readonly onTarget: boolean;
+	/** The world's `tag` when it was fired (#971 S2): which foe it was fired at. */
+	readonly tag: number;
 }
 
 export interface GunState {
@@ -102,10 +104,16 @@ export interface Shot {
 }
 
 export interface GunWorld {
-	/** What stops a round: the city's boxes. */
-	readonly boxes: readonly Box[];
+	/** What stops a round (#971 S2: MASKS.playerRound): the city's boxes, the SDF-1's hull; null for nothing. */
+	readonly occluders: Occluders | null;
 	/** The one thing to hit (the intruder's centre), or null. */
 	readonly target: Vec3 | null;
+	/**
+	 * Which foe `target` is (#971 S2), carried by each round fired at it, so a
+	 * round lands on the foe it was fired at, not whichever is picked the step
+	 * it lands. Absent: 0.
+	 */
+	readonly tag?: number;
 }
 
 export interface GunStep {
@@ -113,6 +121,8 @@ export interface GunStep {
 	readonly shots: readonly Shot[];
 	/** Rounds that landed on the target this step. */
 	readonly hits: number;
+	/** Each hit's `tag` (#971 S2): the foe its round was fired at. */
+	readonly tags: readonly number[];
 }
 
 export function createGun(): GunState {
@@ -157,7 +167,7 @@ export const roundInterval = (t: GunTuning = GUN) => 60000 / t.roundsPerMinute;
 export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 	const { origin, direction } = aim;
 	const speed = t.roundSpeed + (aim.carry ?? 0);
-	const wall = raycast(world.boxes, origin, direction, t.range);
+	const wall = stop(world, origin, direction, t.range);
 	const target = world.target;
 	if (target) {
 		const to = sub(target, origin);
@@ -175,7 +185,7 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 				const unit = { x: to.x / distance, y: to.y / distance, z: to.z / distance };
 				const reach = Math.max(0, distance - t.targetRadius);
 				// Unless a building stands in the way.
-				const blocked = raycast(world.boxes, origin, unit, reach);
+				const blocked = stop(world, origin, unit, reach);
 				if (blocked === null) {
 					const at = {
 						x: origin.x + unit.x * reach,
@@ -200,6 +210,13 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 }
 
 /** Whether `to` (at `distance`) is within `deg` of `direction` any way round (#547). */
+/** Where the gun's round down `direction` first meets the world (#971 S2: MASKS.playerRound), or null. */
+function stop(world: GunWorld, origin: Vec3, direction: Vec3, max: number): number | null {
+	return world.occluders
+		? rayDistance(world.occluders, origin, direction, max, 'playerRound')
+		: null;
+}
+
 function inRound(direction: Vec3, to: Vec3, distance: number, deg: number, t: GunTuning): boolean {
 	if (distance > t.range) return false;
 	const cos = dot(direction, to) / distance;
@@ -238,12 +255,17 @@ export function stepGun(
 	t: GunTuning = GUN
 ): GunStep {
 	let hits = 0;
+	const tags: number[] = [];
 	const flying: Round[] = [];
 	for (const round of gun.rounds) {
 		const leftMs = round.leftMs - dtMs;
 		if (leftMs > 0) flying.push({ ...round, leftMs });
-		else if (round.onTarget && world.target) hits++;
+		else if (round.onTarget && world.target) {
+			hits++;
+			tags.push(round.tag);
+		}
 	}
+	const tag = world.tag ?? 0;
 	const firing = trigger && ready && aim !== null;
 	let waitMs = gun.waitMs;
 	const shots: Shot[] = [];
@@ -257,11 +279,14 @@ export function stepGun(
 		waitMs += interval;
 		// A round that lands inside this step (point blank) lands now.
 		if (shot.travelMs <= 0) {
-			if (shot.lands === 'target') hits++;
-		} else flying.push({ leftMs: shot.travelMs, onTarget: shot.lands === 'target' });
+			if (shot.lands === 'target') {
+				hits++;
+				tags.push(tag);
+			}
+		} else flying.push({ leftMs: shot.travelMs, onTarget: shot.lands === 'target', tag });
 	}
 	waitMs -= dtMs;
 	// Let go, it is ready again as soon as the rate allows, and no sooner.
 	if (!firing) waitMs = Math.max(0, waitMs);
-	return { gun: { waitMs, rounds: flying, fired }, shots, hits };
+	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags };
 }

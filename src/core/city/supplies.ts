@@ -4,6 +4,7 @@
  * spots every run. In the city's own chunk, with the layout it reads.
  * Engine-free and seeded.
  */
+import { inMouth } from './tunnel';
 import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import { rotateVector, type Quat, type Vec3 } from '../math';
@@ -91,7 +92,9 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 	const covered = (x: number, z: number) =>
 		[...levels.ramps, ...levels.overpasses].some(
 			(r) => x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3
-		);
+		) ||
+		// Not by a tunnel's mouth (#671): its parapets and the trench.
+		inMouth(layout.tunnel, x, z, 3);
 	for (const s of layout.streets) {
 		const crossing = layout.streets.filter((c) => c.axis !== s.axis);
 		for (let along = s.from + t.step; along < s.to - t.step; along += t.step) {

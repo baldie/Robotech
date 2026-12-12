@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { DAMAGE, TIERS, type Tier } from '../combat/damage';
@@ -34,6 +35,7 @@ function rules(battloid = false, fighterGun = true): RunRules {
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 		intro: null,
 		spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+		occluders: boxOccluders([street]),
 		guardian: {
 			tuning,
 			ground: [street],
@@ -372,7 +374,11 @@ describe('aiming with the mouse (#397)', () => {
 			]
 		} as Building;
 		const wall = box({ x: 0, y: 60, z: z0 + 15 }, { x: 30, y: 60, z: 15 });
-		const r: RunRules = { ...base, guardian: { ...base.guardian!, ground: [street, wall] } };
+		const r: RunRules = {
+			...base,
+			occluders: boxOccluders([street, wall]),
+			guardian: { ...base.guardian!, ground: [street, wall] }
+		};
 		const level = shotsOf(run, aiming(null), 3, r)[0]!;
 		const up = shotsOf(run, aiming(sightAt(0, -0.8)), 3, r)[0]!;
 		expect(level.lands).toBe('world');

@@ -171,6 +171,15 @@ export function pickHullEdge(search: string): boolean {
 }
 
 /**
+ * The road tunnel under the city (#671, core/city/tunnel): Options >
+ * Experimental > Tunnel, off by default; `?tunnel=on` its word.
+ */
+export function pickTunnel(search: string): boolean {
+	const raw = new URLSearchParams(search).get('tunnel')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Lifts in the buildings 28 m and up (#465): their doors on every floor and
  * the roof, a panel at them, a ride. Standard: David asked for them
  * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.

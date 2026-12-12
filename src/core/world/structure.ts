@@ -46,7 +46,7 @@ export function bridgeBoxes(layout: CityLayout): WorldBox[] {
 	for (const b of layout.bridges)
 		out.push({
 			box: span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y + 1.5, b.z0, b.z1),
-			layers: LAYER.STRUCTURE
+			layers: LAYER.STRUCTURE | LAYER.RAILS
 		});
 	for (const b of layout.bridges)
 		out.push({

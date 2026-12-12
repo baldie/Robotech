@@ -226,6 +226,11 @@ his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
 works. In a cloud session the app key comes from the `ROBOTECH_APP_PEM` env var
 (the full PEM, literal `\n` allowed) instead of `~/.robotech-runner/app.pem` (#877).
 
+**The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
+merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
+`visual` green, under the deploy cap. **To hold a PR back, mark it draft**; mark
+it ready for review to release it.
+
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no
 claim comment (cards migrated from the old board) belongs to whoever held it

@@ -17,6 +17,7 @@ import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
 import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
+import { mouthFootprints, TUNNEL, type Tunnel } from '../city/tunnel';
 import { decksClear, type Decks } from '../city/decks';
 import { cityDecks } from '../world/structure';
 import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
@@ -176,6 +177,9 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 			});
 	// The hull's corners and bulges (#672), as upright slices along x, each as deep as the face is shallowest across it.
 	if (layout.hull) solids.push(...hullSolids(layout.hull));
+	// The tunnel (#671): the Regult does not fit, so each mouth is a block it walks round
+	// and waits at, and the street's slab over the rest hides what is under it.
+	if (layout.tunnel) solids.push(...tunnelMindSolids(layout.tunnel));
 	const things: Thing[] = [];
 	const add = (t: Omit<Thing, 'id'>) => things.push({ ...t, id: things.length });
 	for (const c of parkedCars(layout))
@@ -222,6 +226,20 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 		stamp: new Uint32Array(solids.length),
 		stampNow: 0
 	};
+}
+
+/**
+ * The tunnel (#671) as the Regult meets it: each mouth with its parapets a
+ * block from the tunnel's road to over its knees (`blocked` steps over less
+ * than 1.5 m), and the covered stretch's roof, which no line of sight from the
+ * street passes and no walk meets (its top is the street).
+ */
+export function tunnelMindSolids(t: Tunnel): Solid[] {
+	const [w, e] = t.mouths;
+	return [
+		...mouthFootprints(t).map((r) => ({ ...r, y0: t.road, y1: 2 })),
+		{ x0: w.portal, x1: e.portal, z0: t.z0, z1: t.z1, y0: -TUNNEL.roof, y1: 0 }
+	];
 }
 
 /**

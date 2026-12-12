@@ -31,7 +31,7 @@
  * run's fixed steps. Every number in MISSILE is a taste guess (pacing), in
  * this one place.
  */
-import { raycast, type Box } from '../collision/proxy';
+import { rayDistance, type Occluders } from '../world/occlusion';
 import type { FlightState } from '../flight/model';
 import { grounded, type ModeState } from '../guardian/mode';
 import { rotateVector, type Quat, type Vec3 } from '../math';
@@ -75,8 +75,6 @@ export const MISSILE = {
 	lifeMs: 4200,
 	/** Metres: a missile this near the intruder bursts on it (its hit sphere and some). */
 	fuse: 9,
-	/** Every this many steps a missile checks the city's boxes along the way it came. */
-	checkSteps: 3,
 	/**
 	 * Under the wings, in the craft's frame (x right, y up, z forward,
 	 * metres): the four hardpoints, outboard left, outboard right, inboard
@@ -166,8 +164,8 @@ export interface MissileStep {
 }
 
 export interface MissileWorld {
-	/** What stops a missile: the city's boxes; none in space. */
-	readonly boxes: readonly Box[];
+	/** What stops a missile (#971 S2: MASKS.missile): the city's boxes, the SDF-1's hull in space; null for nothing. */
+	readonly occluders: Occluders | null;
 	/** The one thing to lock and hit (the intruder's centre), or null. */
 	readonly target: Vec3 | null;
 	/** What a press sends (#445): a salvo (the default), or one dumbfire, which never locks. */
@@ -440,32 +438,36 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	m.position.x += m.velocity.x * dt;
 	m.position.y += m.velocity.y * dt;
 	m.position.z += m.velocity.z * dt;
-	// On the target: the closest it came this step, within the fuse.
+	// The world first, every step (#971 S2): it must not pass through a wall
+	// or a deck to burst on what is behind it, nor reach a foe through one.
+	let wall: number | null = null;
+	want.x = m.position.x - m.checked.x;
+	want.y = m.position.y - m.checked.y;
+	want.z = m.position.z - m.checked.z;
+	const reach = Math.hypot(want.x, want.y, want.z);
+	if (world.occluders && reach > 1e-6) {
+		unit(want);
+		wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
+	}
+	// On the target: the closest it came this step, within the fuse, short of any wall.
 	if (target && closest(m.before, m.position, target) <= (dumb ? DUMBFIRE.fuse : t.fuse)) {
-		if (dumb) return { at: nearest(m.before, m.position, target), onTarget: true, dumb };
-		return { at: { x: target.x, y: target.y, z: target.z }, onTarget: true };
-	}
-	// A dumbfire looks every step: it must not pass through a wall to burst behind it.
-	const look = dumb || m.steps % t.checkSteps === 0 || m.age >= lifeMs;
-	if (world.boxes.length && look) {
-		want.x = m.position.x - m.checked.x;
-		want.y = m.position.y - m.checked.y;
-		want.z = m.position.z - m.checked.z;
-		const reach = Math.hypot(want.x, want.y, want.z);
-		if (reach > 1e-6) {
-			unit(want);
-			const hit = raycast(world.boxes, m.checked, want, reach);
-			if (hit !== null) {
-				const at = {
-					x: m.checked.x + want.x * hit,
-					y: m.checked.y + want.y * hit,
-					z: m.checked.z + want.z * hit
-				};
-				return dumb ? { at, onTarget: false, dumb } : { at, onTarget: false };
-			}
+		const at = nearest(m.before, m.position, target);
+		const along =
+			(at.x - m.checked.x) * want.x + (at.y - m.checked.y) * want.y + (at.z - m.checked.z) * want.z;
+		if (wall === null || along <= wall) {
+			if (dumb) return { at, onTarget: true, dumb };
+			return { at: { x: target.x, y: target.y, z: target.z }, onTarget: true };
 		}
-		copyInto(m.checked, m.position);
 	}
+	if (wall !== null) {
+		const at = {
+			x: m.checked.x + want.x * wall,
+			y: m.checked.y + want.y * wall,
+			z: m.checked.z + want.z * wall
+		};
+		return dumb ? { at, onTarget: false, dumb } : { at, onTarget: false };
+	}
+	copyInto(m.checked, m.position);
 	if (m.age >= lifeMs)
 		return dumb
 			? { at: { ...m.position }, onTarget: false, dumb }

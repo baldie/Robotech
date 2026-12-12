@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { createHealth, DAMAGE, TIERS, type Tier } from '../combat/damage';
@@ -38,7 +39,8 @@ function rules(): RunRules {
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [street] }
+		missiles: true,
+		occluders: boxOccluders([street])
 	};
 }
 

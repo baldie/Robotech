@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { wallBreach } from '../arrival/wall';
-import { cityProxies } from '../city/biome';
 import { CITY, cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -23,7 +23,7 @@ const layout = cityLayout(7);
 const doors = wallBreach(layout);
 const route = leadRoute(doors, boulevardZ(layout, doors));
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
-const roam = roamRules(roamWorld(layout, cityProxies(layout)));
+const roam = roamRules(roamWorld(layout, cityWorld(layout)));
 
 function rules(seed: number, over: Partial<RunRules> = {}): RunRules {
 	return {
@@ -43,7 +43,7 @@ function rules(seed: number, over: Partial<RunRules> = {}): RunRules {
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [] },
+		missiles: true,
 		waves: WAVES,
 		raid: { hall: CITY, seed: () => seed },
 		...over

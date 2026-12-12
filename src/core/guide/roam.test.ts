@@ -178,7 +178,7 @@ describe('the city intruder at large (#411)', () => {
 					shot.to.z > b.lot.z0 - 2 &&
 					shot.to.z < b.lot.z1 + 2
 			);
-			expect(inside).toBe(true);
+			expect(inside, JSON.stringify(shot)).toBe(true);
 		}
 		// Bursts: rounds 70 ms apart, then a pause of half a second or more.
 		const times = pulses.map((s) => s.at);

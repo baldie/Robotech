@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -40,14 +40,14 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 		gravity: { ...defaultGravity },
 		arrival: breach,
 		lead: route,
-		roam: roamRules(roamWorld(layout, cityProxies(layout))),
+		roam: roamRules(roamWorld(layout, cityWorld(layout))),
 		guardian: {
 			tuning: { ...defaultGuardianTuning },
 			ground: [street],
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [] },
+		missiles: true,
 		waves: WAVES,
 		...over
 	};
@@ -196,10 +196,18 @@ describe('the waves in a run (#447)', () => {
 			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
 			60 * 15
 		).run;
+		// Inside the hold (#971 S3: a body is kept inside its bounds), mid-air.
+		const middle = { x: 0, y: 120, z: 0 };
+		run = {
+			...run,
+			craft: { ...run.craft, position: middle },
+			craftBefore: { ...run.craft, position: middle }
+		};
 		// The three of the wave bunched 200 m off the nose, each one hit from down.
 		const ahead = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
 		const at = (k: number) => ({
-			x: run.craft.position.x + ahead.x * 200 + k * 4,
+			// Side by side, never inside each other (#971 S3: bodies are pushed apart).
+			x: run.craft.position.x + ahead.x * 200 + k * 9,
 			y: run.craft.position.y + ahead.y * 200,
 			z: run.craft.position.z + ahead.z * 200
 		});

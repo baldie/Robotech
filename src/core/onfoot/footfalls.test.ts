@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { defaultShieldTuning } from '../collision/shield';
@@ -28,7 +28,7 @@ const breach = ceilingBreach(layout);
 const route = leadRoute(breach, boulevardZ(layout, breach));
 const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 
 const rules: RunRules = {
 	fly: createArcadeModel(defaultTuning),

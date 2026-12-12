@@ -7,8 +7,8 @@
  * same place spinning around and destroying all buildings until you come and
  * find it". Havoc is a short spell on the way somewhere, not a camp.
  */
+import { cityWorld } from '../world/city';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -45,7 +45,7 @@ function rulesFor(seed: number): RoamRules {
 		const layout = cityLayout(seed);
 		// Hearing and sight on, as in the game (#449, standard since #545). The player
 		// hides indoors to be absent: without window sight (#731), so no window shows them.
-		rules = roamRules(roamWorld(layout, cityProxies(layout), false), CITY_BEHAVIOUR, null, ALERT);
+		rules = roamRules(roamWorld(layout, cityWorld(layout), false), CITY_BEHAVIOUR, null, ALERT);
 		cache.set(seed, rules);
 	}
 	return rules;

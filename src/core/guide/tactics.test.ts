@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -33,7 +33,7 @@ import {
 } from './tactics';
 
 const layout = macrossCity(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 const rules: RoamRules = { ...roamRules(world, undefined, null, ALERT), learned: null };
 
 /** A building of fair size near the middle, a street door on its -x side, and the street before it. */

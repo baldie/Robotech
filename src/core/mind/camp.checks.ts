@@ -11,7 +11,7 @@
  * in #697: it walked kilometres in a block or two and fired five rounds a
  * second at nothing.
  */
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { ALERT } from '../guide/alert';
@@ -74,7 +74,7 @@ function hideout(rules: RoamRules, from: Vec3, salt: number): Vec3 {
 export function camp(seed: number, minutes: number, net: Net | null, salt = 0): Camp {
 	const layout = macrossCity(seed);
 	// The player hides indoors to be absent: without window sight (#731), so no window shows them.
-	const world = roamWorld(layout, cityProxies(layout), false);
+	const world = roamWorld(layout, cityWorld(layout), false);
 	const learned: LearnedRules | null = net ? createLearned(net, layout, () => [], false) : null;
 	const rules: RoamRules = { ...roamRules(world, undefined, null, ALERT), learned };
 	const n = world.xs.length;

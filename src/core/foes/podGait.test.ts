@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import { EXPERIMENTS } from '../experiments';
@@ -26,7 +27,6 @@ import {
 	type PodWalk
 } from './podGait';
 import { asWalker, FOE_LOOKS, foeLook, GAIT, PODS } from './pods';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { roamRules, roamWorld, startRoam, stepRoam, type Quarry } from '../guide/roam';
 import { createBody, move, type RegultBody } from '../mind/regult';
@@ -327,7 +327,7 @@ describe("a battle pod's walk (#653)", () => {
 			([0, 1] as const).some((s) => legPhase(stride, step, s) * 2 * step <= ground + 1e-6);
 		// guide/roam's walker.
 		const layout = cityLayout(7);
-		const world = roamWorld(layout, cityProxies(layout));
+		const world = roamWorld(layout, cityWorld(layout));
 		const rules = roamRules(world);
 		const far: Quarry = { position: { x: 5000, y: 4, z: 5000 }, afoot: true, forward: null };
 		const at = { x: world.xs[3]!, y: 52, z: world.zs[3]! };
