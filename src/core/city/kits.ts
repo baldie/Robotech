@@ -25,7 +25,8 @@ export const KIT_IDS = [
 	'dumbfire',
 	'repairkit',
 	'destroid',
-	'beacon'
+	'beacon',
+	'acunit'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -68,7 +69,7 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  * player could extract, so the game fetches an encrypted blob and opens it in
  * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
  */
-export const SEALED_KITS: readonly KitId[] = ['grove'];
+export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit'];
 
 /**
  * The grove's trees (#632): Lux Art Studios' ten stylized broadleaves, as
@@ -285,7 +286,8 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'boombox/display': [0.892, 0.173, 0],
 	'fuel/fuel': [3.2, 2.936, 1.665],
 	'missiles/missiles': [2.8, 1.344, 2.454],
-	'dumbfire/dumbfire': [3.6, 3.202, 2.077]
+	'dumbfire/dumbfire': [3.6, 3.202, 2.077],
+	'acunit/unit': [1.2, 0.933, 0.467]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -470,7 +472,8 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'boombox/display': 105,
 	'fuel/fuel': 355,
 	'missiles/missiles': 92,
-	'dumbfire/dumbfire': 995
+	'dumbfire/dumbfire': 995,
+	'acunit/unit': 72
 };
 
 /**

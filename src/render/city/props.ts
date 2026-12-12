@@ -48,6 +48,12 @@ export interface CityProps {
 	/** Car hazard lights (#807): which cars' lamps are lit; `refresh` writes it again. */
 	setHazard(hazard: Hazard | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
+	/**
+	 * A load of the street's own that the capture should wait for with the
+	 * props (#1060: the air conditioners' kit). Call before the props settle:
+	 * as the biome is built.
+	 */
+	holdSettle?(load: Promise<unknown>): void;
 	dispose(): void;
 }
 
@@ -85,6 +91,7 @@ export function createCityProps(
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
+	const holds: Promise<unknown>[] = [];
 	const ready = Promise.all(
 		[...kitsUsed].filter((id) => KIT_IDS.includes(id)).map((id) => loadKit(scene, id))
 	)
@@ -123,7 +130,8 @@ export function createCityProps(
 		.catch((error: unknown) => {
 			console.warn('Macross City: the prop kits did not load; the streets go without.', error);
 		})
-		.finally(() => {
+		.then(() => Promise.allSettled(holds))
+		.then(() => {
 			(globalThis as SettledTarget)[CITY_PROPS_SETTLED] = true;
 		});
 	return {
@@ -148,6 +156,9 @@ export function createCityProps(
 		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+		},
+		holdSettle(load) {
+			holds.push(load);
 		},
 		dispose() {
 			disposed = true;

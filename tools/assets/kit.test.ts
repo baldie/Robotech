@@ -52,7 +52,8 @@ describe('the prop kits (#318)', () => {
 			if (e.sealed) expect(existsSync(join(SEALED_OUT, e.id, SEALED_FILE))).toBe(true);
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
-			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
+			// Sealed: the grove's Lux trees (#632), and the EH98 bundle's cuts (#1060).
+			else if (e.sealed) expect(credit).toMatch(/LUX ART STUDIOS|EH98/);
 			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com|fab\.com\/listings/);
 		}
 	});

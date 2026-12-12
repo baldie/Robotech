@@ -247,13 +247,17 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | Fab (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
 facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
 in its inked cel shader. The packs are kept out of git
 (`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
+
+- The air conditioners on the low blocks' walls (#1060): Low Poly Japanese
+  Street's `ac_unit`, baked at 4/3 scale and shipped sealed
+  (`public/assets/sealed/acunit/`), never as a readable model.
 
 ## Textures
 

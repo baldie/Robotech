@@ -25,6 +25,8 @@ const REACH: Readonly<Record<string, number>> = {
 	grove: 70,
 	street: 60,
 	vending: 160,
+	// The air conditioners on the walls (#1060): near the eye only, as the facade relief.
+	acunit: 90,
 	boxes: 110,
 	furniture: 80
 };
