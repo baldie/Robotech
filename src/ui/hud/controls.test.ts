@@ -4,7 +4,7 @@ import { controlsHint, footHint, takeoffHint } from './controls';
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
@@ -20,12 +20,20 @@ describe('controlsHint', () => {
 		);
 		expect(controlsHint('mouse', 'drag', true)).toBe(controlsHint('mouse', 'drag'));
 	});
+	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
+		expect(controlsHint('mouse', 'drag', false, false, false)).toBe(
+			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
+		);
+		expect(controlsHint('gamepad', 'drag', false, false, false)).toBe(
+			controlsHint('gamepad', 'drag')
+		);
+	});
 });
 
 describe('controlsHint with Guardian mode (#218)', () => {
 	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
 		);
 		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/
@@ -58,6 +66,15 @@ describe('the on-foot reminder (#222)', () => {
 			'Left stick run · Right stick look · A sprint · X jump · hold B repair'
 		);
 		expect(footHint('touch', false, true)).toBe('Left thumb run · right thumb look');
+	});
+});
+
+describe('the on-foot hint with something in hand (#918)', () => {
+	it('names the drop key, on keys and on a pad; touch has its button', () => {
+		expect(footHint('mouse', false, false, true)).toMatch(/ · G drop$/);
+		expect(footHint('gamepad', false, false, true)).toMatch(/ · Y drop$/);
+		expect(footHint('mouse')).not.toMatch(/drop/);
+		expect(footHint('touch', false, false, true)).toBe('Left thumb run · right thumb look');
 	});
 });
 

@@ -1,4 +1,4 @@
-import { keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
+import { fighterKeyLabels, keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
@@ -6,18 +6,24 @@ import type { TouchScheme } from '../../core/input/touch';
  * The reminder on foot (#222): run, look, sprint, and the way back in. In a
  * stopped lift's car (#577), how to press a floor's button on its wall.
  * Beside the damaged Veritech with a repair kit (`repair`, #754) the same key
- * repairs, held, rather than getting in: the hint says so.
+ * repairs, held, rather than getting in: the hint says so. With something in
+ * hand (`holding`, #918) it names the drop key; touch has its Drop button.
  */
-export function footHint(device: InputDevice, lift = false, repair = false): string {
+export function footHint(
+	device: InputDevice,
+	lift = false,
+	repair = false,
+	holding = false
+): string {
 	if (lift) {
 		if (device === 'gamepad') return `Right stick aim at a floor · ${padOf('fire')} go`;
 		if (device === 'touch') return 'Look at a floor · tap to go';
 		return `Aim at a floor · Click or ${keyOf('fire')} to go`;
 	}
 	if (device === 'gamepad')
-		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} get in`}`;
+		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${repair ? `hold ${padOf('exit')} repair` : `${padOf('exit')} get in`}${holding ? ` · ${padOf('drop')} drop` : ''}`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} get in`}`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${repair ? `hold ${keyOf('exit')} repair` : `${keyOf('exit')} get in`}${holding ? ` · ${keyOf('drop')} drop` : ''}`;
 }
 
 /**
@@ -31,7 +37,9 @@ export function controlsHint(
 	/** Tilt was wanted but motion is refused or missing (#182). */
 	tiltUnavailable = false,
 	/** Guardian is there (#218): name the transform and its hold (Battloid, #219, #315). Touch has its buttons. */
-	guardian = false
+	guardian = false,
+	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
+	fighterKeys = true
 ): string {
 	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');
 	if (device === 'gamepad')
@@ -40,10 +48,11 @@ export function controlsHint(
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
+	const fighter = fighterKeyLabels(fighterKeys);
 	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.
 	const throttle =
 		useKeyScheme() === 'old' ? 'Wheel' : `Wheel or ${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
-	return `${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
+	return `${fighter.turn} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${fighter.roll} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
 }
 
 /**

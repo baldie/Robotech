@@ -25,6 +25,7 @@ import { localTop, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
+import { pushClear } from '../onfoot/pilot';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
@@ -32,6 +33,7 @@ import { stepKneel } from './cover';
 import { bodyHeight, buriedTop, insideAny, openSpot, roofOver } from './headroom';
 import { canHop } from './hop';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
+import { thrustTarget, type SpaceThrustTuning } from './space';
 
 export {
 	createMode,
@@ -81,10 +83,22 @@ export interface GuardianWorld {
 	/** The flight model's floor: takeoff hands over no slower. */
 	readonly minSpeed: number;
 	/**
+	 * Space (#905, ./space): no gravity and no ground. The thrusters move it in
+	 * three dimensions, along the view's tilt (`look`, radians, up positive),
+	 * and the graze stops it every way. Absent: the city's ground and weight.
+	 */
+	readonly zeroG?: { readonly look: number; readonly tuning: SpaceThrustTuning };
+	/**
 	 * The street's top (#902, ./floor): the ground probe never starts under
 	 * it, so soles unfolded under the road stand on it. Absent: no floor.
 	 */
 	readonly floor?: number;
+	/**
+	 * The intruders' bodies near it (#953, core/foes/bodies): the legs and the
+	 * body slide along them as along a building, and a pod stepping onto it
+	 * shoves it aside. Absent: none. Never in space.
+	 */
+	readonly bodies?: readonly Box[];
 }
 
 export interface GuardianStep {
@@ -159,7 +173,16 @@ export function stepGuardian(
 		vy = craft.speed * forward.y;
 	}
 	let orientation: Quat;
-	if (taking) {
+	const zeroG = world.zeroG;
+	if (taking && zeroG) {
+		// Back to the fighter in space: it gathers flying speed along the view
+		// line and the climb damps out; nothing to climb away from.
+		const target = Math.max(world.minSpeed * 1.2, speed);
+		speed = approach(speed, target, dtMs, t.transformSeconds / 4);
+		vy = approach(vy, 0, dtMs, t.transformSeconds / 4);
+		side = approach(side, 0, dtMs, t.transformSeconds / 4);
+		orientation = slerp(craft.orientation, pitchUp(flat, zeroG.look), -Math.expm1(-dt / 0.08));
+	} else if (taking) {
 		// Takeoff: thrust takes over from gravity, it climbs out and gathers speed.
 		const target = Math.max(world.minSpeed * 1.2, speed);
 		speed = approach(speed, target, dtMs, t.transformSeconds / 4);
@@ -174,12 +197,27 @@ export function stepGuardian(
 		// left it, so it would walk on its own (#296). Let go and it stands.
 		const drive = clamp(-intent.pitch, -1, 1);
 		const target = dash ? t.dashSpeed : drive >= 0 ? drive * t.walkSpeed : drive * t.reverseSpeed;
-		speed = approach(speed, target, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
 		// Sideways against the heading (#657): its own, slower walk.
 		const sideways = steer.strafe * t.strafeSpeed;
-		side = approach(side, sideways, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
-		vy -= t.gravity * dt;
-		if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
+		if (zeroG) {
+			// Space (#905): the thrusters damp it toward the stick's velocity, in 3D.
+			const want = thrustTarget(
+				drive,
+				steer.strafe,
+				intent.boost,
+				zeroG.look,
+				{ forward: t.walkSpeed, reverse: t.reverseSpeed, strafe: t.strafeSpeed },
+				zeroG.tuning
+			);
+			speed = approach(speed, want.speed, dtMs, zeroG.tuning.response);
+			side = approach(side, want.side, dtMs, zeroG.tuning.response);
+			vy = approach(vy, want.vy, dtMs, zeroG.tuning.response);
+		} else {
+			speed = approach(speed, target, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
+			side = approach(side, sideways, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
+			vy -= t.gravity * dt;
+			if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
+		}
 		// The thruster hop (#705, ./hop): one push from its feet, then the burn.
 		if (hop && intent.hop && !out && canHop(mode)) {
 			hopped = true;
@@ -214,10 +252,35 @@ export function stepGuardian(
 	// would hit, and only sideways. Height is the feet's business, so a sphere
 	// riding up over an edge never lifts the machine (#252 review).
 	const lift = Math.max(0, world.grazeRadius + t.stepUp + 0.3 - t.footHeight);
+	// The intruders (#953) before the city: their bodies push the step aside,
+	// and the graze's sweep then still stops it at any building beyond.
+	if (world.bodies?.length && !zeroG) {
+		const p = moved.position;
+		const soles = p.y - t.footHeight;
+		pushClear(world.bodies, p, soles + t.stepUp, soles + t.footHeight * 2, FOOT_RADIUS);
+		const body = p.y + lift;
+		pushClear(
+			world.bodies,
+			p,
+			body - world.grazeRadius,
+			body + world.grazeRadius,
+			world.grazeRadius
+		);
+	}
 	const raise = (s: FlightState): FlightState => ({
 		...s,
 		position: { ...s.position, y: s.position.y + lift }
 	});
+	if (zeroG)
+		return drift(
+			mode,
+			craft,
+			moved,
+			{ progress, stand, vy, side, park, crouch, burn, out },
+			dtMs,
+			tuning,
+			world
+		);
 	const raised = raise(moved);
 	const hit = world.graze(raise(craft), raised, dtMs).state.position;
 	const position = { x: hit.x, y: moved.position.y, z: hit.z };
@@ -314,6 +377,55 @@ export function stepGuardian(
 		footfall,
 		landed,
 		...(hopped ? { hopped: true as const } : {})
+	};
+}
+
+/**
+ * The rest of a step in space (#905): the graze stops the body every way, and
+ * there is nothing to stand on, land on or walk on.
+ */
+function drift(
+	mode: ModeState,
+	craft: FlightState,
+	moved: FlightState,
+	now: {
+		progress: number;
+		stand: number;
+		vy: number;
+		side: number;
+		park: number;
+		crouch: number;
+		burn: number;
+		out: boolean;
+	},
+	dtMs: number,
+	tuning: GuardianTuning,
+	world: GuardianWorld
+): GuardianStep {
+	const dt = dtMs / 1000;
+	// The hull slides it along; the thrusters' own damping does the rest.
+	const { state } = world.graze(craft, moved, dtMs);
+	return {
+		mode: {
+			form: mode.form,
+			progress: now.progress,
+			stand: now.stand,
+			vy: now.vy,
+			...(now.side !== 0 || mode.side !== undefined ? { side: now.side } : {}),
+			grounded: false,
+			stride: mode.stride,
+			gait: approach(mode.gait, 0, dtMs, 0.2),
+			park: now.park,
+			canopy: clamp(mode.canopy + (now.out ? dt : -dt) / tuning.canopySeconds, 0, 1),
+			...(mode.cover !== undefined ? { cover: mode.cover } : {}),
+			...(now.crouch > 0 || mode.crouch !== undefined ? { crouch: now.crouch } : {}),
+			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
+			...(now.burn > 0 || mode.hop !== undefined ? { hop: now.burn } : {}),
+			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+		},
+		craft: { ...moved, position: state.position },
+		footfall: false,
+		landed: null
 	};
 }
 

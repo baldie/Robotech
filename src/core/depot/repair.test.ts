@@ -3,7 +3,9 @@ import { STEP_MS } from '../loop';
 import {
 	createRepair,
 	depotFell,
+	emptyRacks,
 	holdRepair,
+	rackAt,
 	REPAIR,
 	repairFill,
 	repairOffer,
@@ -94,5 +96,33 @@ describe('holdRepair (#446)', () => {
 		expect(spareRepair(r).toolkit).toBe(false);
 		const none = createRepair();
 		expect(spareRepair(none)).toBe(none);
+	});
+});
+
+describe('a rack holds one kit (#925)', () => {
+	const pilot = { x: 100, y: 0, z: 1 };
+	it('takes the kit from a rack, which then stands empty until the kit is spent', () => {
+		const r = takeToolkit(createRepair(), 4);
+		expect(r.rack).toBe(4);
+		expect(emptyRacks(r)).toEqual([4]);
+		const spent = holdRepair(
+			{ ...r, heldMs: REPAIR.holdMs - STEP_MS },
+			'repair',
+			true,
+			STEP_MS
+		).repair;
+		expect(spent.rack).toBeNull();
+		expect(emptyRacks(spent)).toEqual([]);
+	});
+	it('offers nothing at a rack whose kit is out, in a hand or lying dropped', () => {
+		const r = createRepair();
+		expect(rackAt(r, racks, pilot)?.building).toBe(4);
+		expect(repairOffer(r, racks, pilot, craft, 1)).toBe('kit');
+		const out = emptyRacks(r, [4, null]);
+		expect(out).toEqual([4]);
+		expect(rackAt(r, racks, pilot, out)).toBeNull();
+		expect(repairOffer(r, racks, pilot, craft, 1, REPAIR, out)).toBeNull();
+		// Another rack's kit out leaves this one stocked.
+		expect(repairOffer(r, racks, pilot, craft, 1, REPAIR, [9])).toBe('kit');
 	});
 });

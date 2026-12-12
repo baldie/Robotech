@@ -1,4 +1,5 @@
 import type { TouchScheme } from './touch';
+import { fighterPairs } from './fighterKeys';
 
 /**
  * The one binding table (#99): every key and pad button the game reads, and
@@ -51,6 +52,13 @@ export const KEYS = {
 	 */
 	exit: ['KeyF'],
 	/**
+	 * Drop what the pilot holds (#918), on foot: G (#924, David: "Let's go
+	 * with G"), beside F, the Use key that picks things up; never F, so a
+	 * stray Use press never loses the disc. Taken only while the pilot is out.
+	 * Under `?usekey=old`, where G is the Use key again, V.
+	 */
+	drop: ['KeyG'],
+	/**
 	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
 	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -87,7 +95,9 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	transform: ['KeyE', 'KeyX'],
-	exit: ['KeyG']
+	exit: ['KeyG'],
+	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
+	drop: ['KeyV']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
@@ -158,6 +168,11 @@ export const PAD = {
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
 	/**
+	 * Drop what the pilot holds (#918), on foot: Y, the transform's button,
+	 * which does nothing out of the machine. In it, Y transforms as ever.
+	 */
+	drop: [3],
+	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
 	 */
@@ -211,6 +226,17 @@ export function keyName(code: string): string {
 export const keyOf = (action: KeyAction) => keyName(KEYS[action][0]);
 /** Every key of an action, by name, as the controls list shows them: `E / X`. */
 export const keysOf = (action: KeyAction) => KEYS[action].map(keyName).join(' / ');
+/**
+ * The fighter's turn and roll keys as a prompt shows them (#908): `A/D` and
+ * `←/→`, or the old way round under `?fighterkeys=old`.
+ */
+export function fighterKeyLabels(swapped = true, between = '/'): { turn: string; roll: string } {
+	const { yaw, roll } = fighterPairs(swapped);
+	return {
+		turn: `${keyOf(yaw[0])}${between}${keyOf(yaw[1])}`,
+		roll: `${keyOf(roll[0])}${between}${keyOf(roll[1])}`
+	};
+}
 /** The first pad button of an action, by name. */
 export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
 
@@ -249,9 +275,14 @@ export function controlRows(
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
 	foot = false,
 	/** Repair is on too (#446, standard since #605 A): holding the Use key to repair gets a row (#754). */
-	repair = false
+	repair = false,
+	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
+	hand = false,
+	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
+	fighterKeys = true
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
+	const fighter = fighterKeyLabels(fighterKeys, ' / ');
 	const [down, up] = invertPitch
 		? (['pitchBack', 'pitchForward'] as const)
 		: (['pitchForward', 'pitchBack'] as const);
@@ -353,6 +384,17 @@ export function controlRows(
 								}
 							]
 						: []),
+					// The pilot's hand (#918): one item; pick up with the context press, drop to swap.
+					...(hand
+						? [
+								{
+									action: 'On foot: pick up / drop (one item in hand)',
+									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
+									pad: `${padOf('exit')} / ${padOf('drop')}`,
+									touch: `${useTouch('Pick up button')} / Drop button`
+								}
+							]
+						: []),
 					// The lift's panel (#465), on a pad too (#517).
 					{
 						action: 'On foot: lift',
@@ -364,9 +406,9 @@ export function controlRows(
 			: [];
 	return [
 		{
-			// In the fighter; Guardian and Battloid have their own rows (#657).
+			// In the fighter (#908: A/D); Guardian and Battloid have their own rows (#657).
 			action: 'Turn',
-			keys: `${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+			keys: fighter.turn,
 			pad: 'Left stick',
 			touch: tilt ? 'Tilt left / right' : 'Drag left / right'
 		},
@@ -379,7 +421,7 @@ export function controlRows(
 		},
 		{
 			action: 'Roll',
-			keys: `${keyOf('rollLeft')} / ${keyOf('rollRight')}`,
+			keys: fighter.roll,
 			pad: `${padOf('rollLeft')} / ${padOf('rollRight')}`,
 			touch: '—'
 		},

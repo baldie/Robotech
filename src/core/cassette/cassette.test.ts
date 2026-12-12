@@ -5,6 +5,7 @@ import { macrossCity } from '../city/levels';
 import type { Lead } from '../guide/lead';
 import { lookRotation } from '../mission/sequencer';
 import { STEP_MS } from '../loop';
+import { FILM_CLIPS } from '../audio/film';
 import { rotateVector, type Vec3 } from '../math';
 import {
 	beatEnds,
@@ -13,6 +14,7 @@ import {
 	cassetteEnabled,
 	cassetteTuning,
 	cassetteOffer,
+	songOn,
 	createCassette,
 	cutsceneOn,
 	hearsSong,
@@ -439,5 +441,28 @@ describe("Minmei's cassette (#450)", () => {
 		for (const off of ['?cassettebeat=off', '?cassettebeat=0', '?cassettebeat=false'])
 			expect(cassetteTuning(off).leadMs).toBe(0);
 		expect(cassetteTuning('?cassettebeat=off').cutsceneMs).toBe(CASSETTE.cutsceneMs);
+	});
+
+	it('waits out the disc’s insert click before the song (#881): its whole clip, none with ?newsfx=off', () => {
+		expect(CASSETTE.insertMs).toBe(Math.round(FILM_CLIPS.boombox_disc_insert.seconds * 1000));
+		expect(cassetteTuning('').insertMs).toBe(CASSETTE.insertMs);
+		expect(cassetteTuning('?cassettebeat=off').insertMs).toBe(CASSETTE.insertMs);
+		const old = cassetteTuning('?newsfx=off');
+		expect(old.insertMs).toBe(0);
+		expect(old.leadMs).toBe(CASSETTE.leadMs);
+		expect(cassetteTuning('?newsfx=off&cassettebeat=off')).toMatchObject({
+			insertMs: 0,
+			leadMs: 0
+		});
+	});
+
+	it('is heard only once the click is over, and never with the stereo gone (#881)', () => {
+		const c = { phase: 'playing' as const, playedAt: 1000, shot: null };
+		expect(songOn(c, 999)).toBe(false);
+		expect(songOn(c, 1000)).toBe(true);
+		expect(songOn(c, 5000)).toBe(true);
+		expect(songOn({ ...c, phase: 'silent' }, 5000)).toBe(false);
+		expect(songOn(createCassette(), 5000)).toBe(false);
+		expect(songOn(null, 5000)).toBe(false);
 	});
 });

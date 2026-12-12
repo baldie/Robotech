@@ -108,6 +108,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?lookaround=on` (core/foes/lookAround pickLookAround, render/podRig): a standing pod's
+	// body turns left and right on its hips, feet planted. `?lookaround=off` stays off.
+	toggle({
+		param: 'lookaround',
+		on: 'on',
+		label: 'Enemies look around',
+		about:
+			'A Zentraedi pod standing in the street turns its body left and right on planted feet, and snaps toward a noise or toward you',
+		issue: 805
+	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -129,18 +139,28 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
 	}),
-	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
-	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
-	choice({
-		param: 'hulltex',
-		label: 'SDF-1 hull',
+	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
+	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
+	toggle({
+		param: 'ceilingdust',
+		on: 'on',
+		label: 'Ceiling dust',
 		about:
-			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
-		issue: 907,
+			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
+		issue: 806
+	}),
+	// `?tactics=off` (core/guide/tactics tacticsEnabled): on by default, so the first option
+	// is On. The officer waits by the door you went in and calls its grunts; the boss brings
+	// down the building it saw you enter, smashes the cars you hide among, leads a sweep.
+	choice({
+		param: 'tactics',
+		label: 'Officer and boss tactics',
+		about:
+			'The officer waits by the door you went in and calls its grunts over; the boss brings your building down, wrecks the cars you hide among and sweeps the streets with its escorts',
+		issue: 910,
 		options: [
-			{ value: 'plates', label: 'Armour plates' },
-			{ value: 'lines', label: 'Panel lines' },
-			{ value: 'tiles', label: 'Old tiles' }
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
 		]
 	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a

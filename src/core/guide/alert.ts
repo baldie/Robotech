@@ -62,10 +62,26 @@ export const ALERT = {
 	/** Spotted and out of sight this long, ms, it has lost you: back to searching where it had you. */
 	lostMs: 5000,
 	/** Heard and nothing more this long, ms, it goes back about its sweep. */
-	heardMs: 9000
+	heardMs: 9000,
+	/**
+	 * How far it hears, as a share of each noise's earshot: 1, all of it. A
+	 * grunt's is less (#909, guide/skill).
+	 */
+	ear: 1
 } as const;
 
-export type AlertTuning = typeof ALERT;
+/** ALERT, its skill levers (#909, guide/skill) widened to numbers. */
+export type AlertTuning = Omit<
+	typeof ALERT,
+	'spotMs' | 'sight' | 'cone' | 'lostMs' | 'heardMs' | 'ear'
+> & {
+	readonly spotMs: number;
+	readonly sight: { readonly foot: number; readonly machine: number };
+	readonly cone: number;
+	readonly lostMs: number;
+	readonly heardMs: number;
+	readonly ear: number;
+};
 
 export type Awareness = 'unaware' | 'heard' | 'spotted';
 
@@ -150,14 +166,17 @@ export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
 	return out;
 }
 
-/** The noise it hears from `ear`, the nearest of those whose earshot reaches it; null for none. */
-export function heard(ear: Vec3, all: readonly Noise[] | undefined): Noise | null {
+/**
+ * The noise it hears from `ear`, the nearest of those whose earshot reaches
+ * it; null for none. `share` of each earshot reaches it (#909: a grunt's ear).
+ */
+export function heard(ear: Vec3, all: readonly Noise[] | undefined, share = 1): Noise | null {
 	if (!all) return null;
 	let best: Noise | null = null;
 	let gap = Infinity;
 	for (const n of all) {
 		const d = length(sub(n.at, ear));
-		if (d <= n.reach && d < gap) {
+		if (d <= n.reach * share && d < gap) {
 			gap = d;
 			best = n;
 		}
@@ -308,7 +327,7 @@ export function stepAlert(
 		if (lookMs <= 0) lookMs = t.lookMs;
 	}
 	const seeMs = seeing ? alert.seeMs + dtMs : 0;
-	const noise = heard(eye, quarry.noise);
+	const noise = heard(eye, quarry.noise, t.ear);
 	const base = { lookMs, sees: seeing, seeMs };
 
 	if (seeing && seeMs >= t.spotMs) {

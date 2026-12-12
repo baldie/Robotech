@@ -54,8 +54,18 @@ function pod(role: 'tactical' | 'officer', boosters: boolean, seed = 0, rules = 
 		seed
 	);
 }
-/** The pilot on foot in the street 40 m ahead of `at`, in the open. */
-const near: Quarry = { position: { x: at.x, y: 0, z: at.z + 40 }, afoot: true, forward: null };
+/**
+ * The pilot on foot in the street 30 m ahead of `at`, in the open, and loud
+ * (firing): even a grunt (#909: slower to spot, a narrower eye) turns to look and has them.
+ */
+const near: Quarry = {
+	position: { x: at.x, y: 0, z: at.z + 30 },
+	afoot: true,
+	forward: null,
+	noise: [{ at: { x: at.x, y: 0, z: at.z + 30 }, reach: 150 }]
+};
+/** `?skill=off` (#909): every unit the officer's kit, the mind as #898 shipped it. */
+const unskilled: RoamRules = { ...standard, skill: null };
 
 describe('the Regult on the Glaug’s mind (#898)', () => {
 	it('is standard; ?regultai=off brings the learned mind back', () => {
@@ -90,18 +100,18 @@ describe('the Regult on the Glaug’s mind (#898)', () => {
 		expect(lead.position.y).toBeGreaterThanOrEqual(REGULT.stand - 1e-6);
 	});
 
-	it('decides exactly as a Glaug does in its place; only the body differs', () => {
+	it('with ?skill=off (#909), decides exactly as a Glaug does in its place; only the body differs', () => {
 		const quarry: Quarry = {
 			position: { x: at.x + 700, y: 0, z: at.z },
 			afoot: true,
 			forward: null
 		};
-		let regult = pod('tactical', false, 5);
+		let regult = pod('tactical', false, 5, unskilled);
 		// A Glaug without its boosters (and a Glaug's heavier hull): the same street, the same seed.
-		let glaug = pod('officer', false, 5);
+		let glaug = pod('officer', false, 5, unskilled);
 		for (let i = 0; i < 1200; i++) {
-			regult = stepRoam(regult, standard, quarry, STEP_MS).lead;
-			glaug = stepRoam(glaug, standard, quarry, STEP_MS).lead;
+			regult = stepRoam(regult, unskilled, quarry, STEP_MS).lead;
+			glaug = stepRoam(glaug, unskilled, quarry, STEP_MS).lead;
 			expect(regult.roam!.brain.action).toBe(glaug.roam!.brain.action);
 		}
 		expect(regult.position).toEqual(glaug.position);

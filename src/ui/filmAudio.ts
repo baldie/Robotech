@@ -44,6 +44,8 @@ import veritechGunfireOgg from '../../assets/audio/sfx/veritech_gunfire.ogg?url'
 import veritechGunfireAac from '../../assets/audio/sfx/veritech_gunfire.m4a?url';
 import veritechTransformOgg from '../../assets/audio/sfx/veritech_transform.ogg?url';
 import veritechTransformAac from '../../assets/audio/sfx/veritech_transform.m4a?url';
+import discInsertOgg from '../../assets/audio/sfx/boombox_disc_insert.ogg?url';
+import discInsertAac from '../../assets/audio/sfx/boombox_disc_insert.m4a?url';
 import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
 import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
@@ -107,6 +109,7 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		single_laser_fired_2: { ogg: singleLaserFired2Ogg, aac: singleLaserFired2Aac },
 		veritech_gunfire: { ogg: veritechGunfireOgg, aac: veritechGunfireAac },
 		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac },
+		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac }
 	};
@@ -183,6 +186,11 @@ export interface FilmControls {
 	carBlast(scale: number, pan: number): void;
 	/** A building's fall (#581, #728): its explosion at `scale` (0..1, its distance off) and `pan`. */
 	buildingBlast(scale: number, pan: number): void;
+	/**
+	 * Minmei's disc going into the boombox (#881): David's click, once, at
+	 * `scale` (0..1, the stereo's distance off) and `pan`. The song follows it.
+	 */
+	discInsert(scale: number, pan: number): void;
 	/**
 	 * A raid's shutter slams shut behind the last of a wave (#834, #850 C,
 	 * core/audio/raidShutter): David's airlock close at `scale` (0..1, the
@@ -280,17 +288,26 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	const foeVoices = new Map<Voice, { kind: FoeSoundKind; gain: number }>();
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
-	let footstepsStarted = false;
+	/**
+	 * The footsteps to fetch once wanted: the set's, and any other a step has
+	 * asked for (#960: an intruder's footfall heard on foot is the film's
+	 * mech_footstep), and those fetching or fetched.
+	 */
+	const footClips = new Set<FilmClip>([footstep]);
+	const footStarted = new Set<FilmClip>();
 
-	/** Fetches and decodes the footstep once, as soon as there is a context to decode on. */
+	/** Fetches and decodes each footstep once, as soon as there is a context to decode on. */
 	function startFootsteps() {
-		if (!footstepsWanted || footstepsStarted || !ctx) return;
-		footstepsStarted = true;
-		decodeClip(ctx, footstep).catch((error: unknown) => {
-			footstepsStarted = false;
-			fetched.delete(footstep);
-			console.warn(`Film sound ${footstep} unavailable:`, error);
-		});
+		if (!footstepsWanted || !ctx) return;
+		for (const clip of footClips) {
+			if (footStarted.has(clip)) continue;
+			footStarted.add(clip);
+			decodeClip(ctx, clip).catch((error: unknown) => {
+				footStarted.delete(clip);
+				fetched.delete(clip);
+				console.warn(`Film sound ${clip} unavailable:`, error);
+			});
+		}
 	}
 
 	function fetchClip(clip: FilmClip): Promise<ArrayBuffer> {
@@ -450,7 +467,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		voice.source.stop(t + seconds * 2);
 	}
 
-	function wantFootsteps() {
+	function wantFootsteps(clip: FilmClip = footstep) {
+		footClips.add(clip);
 		footstepsWanted = true;
 		startFootsteps();
 	}
@@ -558,6 +576,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				pan: Math.max(-1, Math.min(1, pan))
 			});
 		},
+		discInsert(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('discInsert', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
 		liftChime(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('liftChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
@@ -590,8 +612,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		foes(plays, lowPower) {
-			// A pod's footfall (#448) asks for the footstep, as the Veritech's own feet do.
-			if (plays.some((p) => p.kind === 'step')) wantFootsteps();
+			// A pod's footfall (#448) asks for its footstep, as the Veritech's own feet do.
+			for (const p of plays) if (p.kind === 'step') wantFootsteps(p.clip);
 			for (const play of plays) {
 				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
 				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];

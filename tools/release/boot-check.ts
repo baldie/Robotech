@@ -69,13 +69,13 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 			// simulation stopped taking input even if frames still render.
 			const speedBefore = await page.locator('#speed').textContent();
 			// Throttle is on the mouse wheel (#123): open it up from the centre of the
-			// canvas, where the mouse holds no turn, then fly a held left turn.
+			// canvas, where the mouse holds no turn, then fly a held left turn (A in Fighter, #908).
 			const view = page.viewportSize();
 			if (view) await page.mouse.move(view.width / 2, view.height / 2);
 			for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
-			await page.keyboard.down('ArrowLeft');
+			await page.keyboard.down('KeyA');
 			const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
-			await page.keyboard.up('ArrowLeft');
+			await page.keyboard.up('KeyA');
 			if (!flight.ok) return fail(`Rendering stalled in flight: ${describeProgress(flight)}`);
 			const throttle = await page.locator('#throttle').textContent();
 			if (throttle === '50%') return fail('The mouse wheel did not move the throttle off 50%');

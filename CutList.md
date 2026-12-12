@@ -83,6 +83,8 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-11 | The Battloid grappling a battle pod (#703, #689 slice 4) | David: he doesn't want it any more. PR #823 is closed and its branch `issue-703` is kept. | No |
 | 2026-12-11 | Footprints that fade behind walking pods (#839) | David: remove it. PR #857 is closed and its branch issue-839 is kept. | No |
 | 2026-12-12 | The Battloid flipping a car onto its side for cover (#941; built in #704, PR #744): the Flip car prompt, the roll and slam, the car's shelter the intruder could not see or shoot through, and `?flipcar=off` | Removed. David, 2026-12-11: "the cars are too small to take cover behind." | No |
+| 2026-12-12 | The evacuation's half-down roller shutter on shopfronts (#336, #950) | A shopfront is glass bays, sliding doors and piers about 2.2 m wide now (#420, #923), so a 3.2 m shutter has no opening or solid wall to sit in; hung 2 m up any shop wall, it floated over the glass beside the door. The other left-behind things stay. | If it earns it |
+| 2026-12-12 | The SDF-1 hull's panel-line look and the #636 deck tiles, with the `hulltex` toggle (#907, #915) | David chose the armour plates (#915 A). The B and C looks were deleted (`PANEL_LINES`, `paintDeckDetail`); both are in git history before the #915 cleanup PR. | No |
 
 ## Status key
 

@@ -6,6 +6,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { OWN_DESK, OWN_DESK_TOP, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { ITEM_SIZES } from '../../core/city/kits';
+import { CARRY, carriedTape } from '../../core/depot/carry';
 import {
 	CASSETTE_LOOK,
 	CASSETTE_TRIANGLES,
@@ -18,6 +19,7 @@ import {
 	stereoShows,
 	tapeShellGeometry
 } from './cassetteView';
+import { placementMatrix } from './kitView';
 import { CITY_LOOK } from './looks';
 
 const shop = (x: number, top = OWN_DESK_TOP): Shop =>
@@ -183,5 +185,130 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		view.frame('silent', eye, (b) => b === 10, true);
 		expect(view.stats().triangles).toBeLessThan(before.triangles);
 		view.dispose();
+	});
+});
+
+describe("Minmei's tape out of its shop (#918)", () => {
+	const fist = { x: 5.2, y: 1.1, z: 5.1, yaw: 0.7 };
+
+	it('shows in the pilot’s hand while carried, and where it lies once put down', () => {
+		for (const phase of ['carried', 'dropped'] as const) {
+			const tape = cassettePlacements(sites, phase, eye, undefined, {}, fist).find(
+				(p) => p.item === 'tape/tape'
+			);
+			// Half again its size, as its stand-in (#918, core/depot/carry tapeScale).
+			expect(tape).toMatchObject({ x: fist.x, y: fist.y, z: fist.z, yaw: fist.yaw, scale: 1.5 });
+		}
+	});
+
+	it('never twice: not on the desk once taken, not loose while on the shelf or played', () => {
+		const count = (phase: CassettePhase) =>
+			cassettePlacements(sites, phase, eye, undefined, {}, fist).filter(
+				(p) => p.item === 'tape/tape'
+			).length;
+		expect(count('shelf')).toBe(1);
+		expect(count('carried')).toBe(1);
+		expect(count('dropped')).toBe(1);
+		expect(count('playing')).toBe(0);
+		expect(count('silent')).toBe(0);
+		// Out of sight, not drawn.
+		const far = { ...fist, x: 5000 };
+		expect(
+			cassettePlacements(sites, 'dropped', eye, undefined, {}, far).some(
+				(p) => p.item === 'tape/tape'
+			)
+		).toBe(false);
+	});
+});
+
+describe("Minmei's disc case held upright (#955)", () => {
+	const [w, h, d] = ITEM_SIZES['tape/tape']!;
+	/** The model's own box (its foot the origin, as baked), in the scene by the placement's matrix. */
+	function heldBox(facing: number, grip: { x: number; y: number; z: number }) {
+		const pilot = { x: grip.x - 0.3, y: grip.y - 0.85, z: grip.z, facing, grip };
+		const loose = carriedTape(pilot);
+		const p = cassettePlacements(sites, 'carried', eye, undefined, {}, loose).find(
+			(q) => q.item === 'tape/tape'
+		)!;
+		const m = new Float32Array(16);
+		placementMatrix(m, 0, p);
+		const at = (x: number, y: number, z: number) => ({
+			x: x * m[0]! + y * m[4]! + z * m[8]! + m[12]!,
+			y: x * m[1]! + y * m[5]! + z * m[9]! + m[13]!,
+			z: x * m[2]! + y * m[6]! + z * m[10]! + m[14]!
+		});
+		const len = Math.hypot(m[4]!, m[5]!, m[6]!);
+		const normal = { x: m[4]! / len, y: m[5]! / len, z: m[6]! / len };
+		// A grid through the whole box, faces and inside.
+		const points: { x: number; y: number; z: number }[] = [];
+		const n = 8;
+		for (let i = 0; i <= n; i++)
+			for (let j = 0; j <= n; j++)
+				for (let k = 0; k <= n; k++)
+					points.push(at(-w / 2 + (w * i) / n, (h * j) / n, -d / 2 + (d * k) / n));
+		return { points, normal, pilot };
+	}
+	const grip = { x: 5.2, y: 1.1, z: 5.1 };
+
+	for (const facing of [0, 0.7, -2.4, Math.PI]) {
+		it(`stands on its edge, its face upright and turned to the pilot's sides (facing ${facing})`, () => {
+			const { normal } = heldBox(facing, grip);
+			// The face's normal horizontal within 2°.
+			expect(Math.abs(normal.y)).toBeLessThan(Math.sin((2 * Math.PI) / 180));
+			// ...and across the way the pilot faces: its label to their right, not to the camera behind.
+			const right = { x: Math.cos(facing), z: -Math.sin(facing) };
+			expect(normal.x * right.x + normal.z * right.z).toBeGreaterThan(0.999);
+		});
+
+		it(`is gripped by its top edge, the fist going into nothing else (facing ${facing})`, () => {
+			const { points } = heldBox(facing, grip);
+			const top = Math.max(...points.map((p) => p.y));
+			const bottom = Math.min(...points.map((p) => p.y));
+			// Upright: as tall as its depth at its scale, its top edge just over the fist's centre.
+			expect(top - bottom).toBeCloseTo(d * CARRY.tapeScale, 3);
+			expect(top - grip.y).toBeCloseTo(CARRY.tapeBite, 6);
+			// Hanging under the fist: most of it clear below the hand.
+			expect(grip.y - CARRY.fist - bottom).toBeGreaterThan(0.1);
+			// Where the hand is, only the gripped edge: no point of the case inside the fist lower
+			// than the fist reaches, and none above the edge (the wrist).
+			const edge = CARRY.tapeBite + CARRY.fist;
+			for (const p of points) {
+				const r = Math.hypot(p.x - grip.x, p.y - grip.y, p.z - grip.z);
+				if (r < CARRY.fist) expect(top - p.y).toBeLessThanOrEqual(edge + 1e-9);
+			}
+			// The fist closes around the edge: its centre within the case's thickness and length.
+			const thick = CARRY.tapeThick * CARRY.tapeScale;
+			const ahead = { x: Math.sin(facing), z: Math.cos(facing) };
+			const across = points.map(
+				(p) => (p.x - grip.x) * Math.cos(facing) - (p.z - grip.z) * Math.sin(facing)
+			);
+			const along = points.map((p) => (p.x - grip.x) * ahead.x + (p.z - grip.z) * ahead.z);
+			expect(Math.min(...across)).toBeCloseTo(-thick / 2, 3);
+			expect(Math.max(...across)).toBeCloseTo(thick / 2, 3);
+			expect(Math.min(...along)).toBeLessThan(-0.1);
+			expect(Math.max(...along)).toBeGreaterThan(0.1);
+		});
+	}
+
+	it('rests on the floor when the hand comes lower than it is tall (the kneel)', () => {
+		const low = carriedTape({ x: 0, y: 2, z: 0, facing: 0, grip: { x: 0.3, y: 2.1, z: 0 } });
+		expect(low.y - (d * CARRY.tapeScale) / 2).toBeCloseTo(2, 6);
+	});
+
+	it('lies flat once put down: only the fist stands it up', () => {
+		const tape = cassettePlacements(
+			sites,
+			'dropped',
+			eye,
+			undefined,
+			{},
+			{
+				x: 5.2,
+				y: 0,
+				z: 5.1,
+				yaw: 0.7
+			}
+		).find((p) => p.item === 'tape/tape');
+		expect(tape?.tip ?? 0).toBe(0);
 	});
 });

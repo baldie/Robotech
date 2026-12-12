@@ -9,7 +9,9 @@ import {
 	PREVIOUS_SFX,
 	clipEnd,
 	clipStart,
-	filmGain
+	filmGain,
+	FOOTSTEP_OFFSET,
+	NEW_SFX
 } from './film';
 import {
 	FOE_GUN,
@@ -19,6 +21,8 @@ import {
 	admitVoice,
 	foeFalloff,
 	hearFoes,
+	ONFOOT_STEP,
+	onFootStepFalloff,
 	pickFoeSound,
 	pickPodStep,
 	POD_STEP,
@@ -220,6 +224,66 @@ describe('a battle pod’s step is lower and heavier than the Guardian’s (#647
 		expect(pickPodStep('?podstep=off')).toBeNull();
 		expect(pickPodStep('')).toBe(POD_STEP);
 		expect(pickPodStep('?podstep=on')).toBe(POD_STEP);
+	});
+});
+
+describe('an intruder’s footfall heard on foot is very loud (#960)', () => {
+	const step = (x: number): FoeHeard => ({ kind: 'step', at: { x, y: 0, z: 0 } });
+	const afoot = (x: number, level = 1, set = NEW_SFX) =>
+		hearFoes(FOE_SOUND_IDLE, 0, [step(x)], ear, level, still, POD_STEP, set, true).plays[0];
+	const peakDb = (p: { clip: keyof typeof FILM_CLIPS; gain: number }) =>
+		FILM_CLIPS[p.clip].peakDb + 20 * Math.log10(p.gain);
+
+	it('plays the film’s mech_footstep itself, from where its foot lands, in either set', () => {
+		for (const set of [NEW_SFX, PREVIOUS_SFX]) {
+			const p = afoot(10, 1, set)!;
+			expect(p.clip).toBe('mech_footstep');
+			expect(p.offset).toBe(FOOTSTEP_OFFSET);
+		}
+	});
+
+	it('up close, lands at its level: over a foe’s guns and the Veritech’s own feet', () => {
+		const p = afoot(5)!;
+		expect(p.gain).toBeCloseTo(filmGain('mech_footstep', ONFOOT_STEP.lufs), 9);
+		expect(ONFOOT_STEP.lufs).toBeGreaterThan(FILM_USES.foeGun.lufs);
+		expect(ONFOOT_STEP.lufs).toBeGreaterThan(FILM_USES.footfall.lufs);
+		// Louder than the same step heard from the machine, by a lot.
+		const inMachine = hearFoes(FOE_SOUND_IDLE, 0, [step(5)], ear, 1, still).plays[0]!;
+		const lufs = (q: { clip: keyof typeof FILM_CLIPS; gain: number }) =>
+			FILM_CLIPS[q.clip].lufs + 20 * Math.log10(q.gain);
+		expect(lufs(p) - lufs(inMachine)).toBeGreaterThan(6);
+	});
+
+	it('falls off with distance, and is silent past its range', () => {
+		const gains = [5, ONFOOT_STEP.near, 40, 100, 300].map((d) => afoot(d)!.gain);
+		for (let i = 1; i < gains.length; i++)
+			expect(gains[i]).toBeLessThanOrEqual(gains[i - 1]! + 1e-12);
+		expect(gains[4]).toBeLessThan(gains[0]! / 5);
+		expect(onFootStepFalloff(ONFOOT_STEP.near + ONFOOT_STEP.halfAt)).toBeCloseTo(0.5, 9);
+		expect(afoot(FOE_SOUND.step.farthest + 1)).toBeUndefined();
+	});
+
+	it('never takes the clip’s peak past its ceiling, however it is trimmed: no clipping', () => {
+		expect(peakDb(afoot(0)!)).toBeLessThanOrEqual(ONFOOT_STEP.peakDb + 1e-9);
+		expect(peakDb(afoot(0, 4)!)).toBeLessThanOrEqual(ONFOOT_STEP.peakDb + 1e-9);
+		expect(ONFOOT_STEP.peakDb).toBeLessThan(0);
+	});
+
+	it('keeps the pod’s heavy rate and low-pass; in the machine the step is as before', () => {
+		const p = afoot(5)!;
+		expect(p.rate).toBeCloseTo(POD_STEP.rate, 2);
+		expect(p.lowpass).toBe(POD_STEP.lowpassHz);
+		expect(hearFoes(FOE_SOUND_IDLE, 0, [step(5)], ear, 1, still).plays[0]!.clip).toBe(
+			'mech_footstep_clean'
+		);
+	});
+
+	it('leaves the guns alone on foot', () => {
+		const out = hearFoes(FOE_SOUND_IDLE, 0, [gun(0, 30)], ear, 1, still, POD_STEP, NEW_SFX, true);
+		expect(out.plays[0]!.gain).toBeCloseTo(
+			hearFoes(FOE_SOUND_IDLE, 0, [gun(0, 30)], ear, 1, still).plays[0]!.gain,
+			9
+		);
 	});
 });
 

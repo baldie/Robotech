@@ -19,6 +19,12 @@ export interface GrazeFeedback {
 	spark(at: { x: number; y: number; z: number }, size: number): void;
 	/** Advances the effects by a display frame and returns the view to render. */
 	frame(view: ChaseView, dtMs: number): ChaseView;
+	/**
+	 * Any other view shaken as `frame` last left the shake, without advancing
+	 * it (#960): the on-foot shoulder camera, which never passes `frame`, so a
+	 * footfall's or a hit's jolt is felt on foot as in the machine.
+	 */
+	shake<V extends ChaseView>(view: V): V;
 	showProxies(visible: boolean): void;
 	reset(): void;
 }
@@ -99,6 +105,9 @@ export function createGrazeFeedback(
 				spark.mesh.scaling.setAll(spark.size * (age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85));
 				spark.mesh.visibility = 1 - age;
 			}
+			return shakeView(shake, view);
+		},
+		shake(view) {
 			return shakeView(shake, view);
 		},
 		showProxies(visible) {

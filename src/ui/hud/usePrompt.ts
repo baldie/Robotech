@@ -15,6 +15,14 @@
  * Also here: the key each thumb button on the right stands for (#920 item 7,
  * David: "show the key that performs the action in the button"), "Transform
  * (X)", for the keyboard or the pad; none on touch, where the button is it.
+ * The Drop button (#924) is one of them: "Drop (G)", or the pad's Y.
+ *
+ * Not every Use is centred (#942). David: "The center screen button treatment
+ * is reserved for those moments where its not an 'always on' kind of
+ * interaction." The centre is for an action the thing in front of you has
+ * just made possible (Get in beside the Veritech, a pickup, the repair); Get
+ * out, there whenever the Veritech stands still, is a side button with the
+ * others, "Get out (F)". `pickUse` splits them.
  *
  * `?usekey=old` (core/input/bindings `pickUseKey`) is the kill switch: G, the
  * side box (ui/hud/exitButton) and the plain thumb buttons.
@@ -35,8 +43,8 @@ export function useGlyph(device: InputDevice): string | null {
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
-	take: 'Take tape',
-	play: 'Play tape',
+	take: 'Take disc',
+	play: 'Play disc',
 	kit: 'Take repair kit',
 	// Beside the damaged Veritech with a kit, out of reach of its seat: the hold alone.
 	repair: 'Hold: Repair',
@@ -44,12 +52,36 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	inRepair: 'Get in · Hold: Repair',
 	cover: 'Take cover',
 	rise: 'Leave cover',
-	reach: 'Reach in'
+	reach: 'Reach in',
+	// The pilot's hand (#918): one item at a time; full, the press does nothing.
+	pick: 'Pick up',
+	full: 'Hands full: drop first'
 };
 
-/** The words for an offer: null when the Use does nothing. */
-export function useLabel(offer: ExitOffer): string | null {
-	return offer ? LABEL[offer] : null;
+/** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
+export function dropGlyph(device: InputDevice): string | null {
+	if (device === 'gamepad') return padOf('drop');
+	if (device === 'touch') return null;
+	return keyOf('drop');
+}
+
+/**
+ * The words for an offer: null when the Use does nothing. With the hand full
+ * the prompt names the drop's key for the device (#924): "drop first (G)".
+ */
+export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): string | null {
+	if (!offer) return null;
+	const drop = offer === 'full' ? dropGlyph(device) : null;
+	return drop ? `${LABEL[offer]} (${drop})` : LABEL[offer];
+}
+
+/**
+ * Where this frame's Use shows (#942): `centre`, the prompt in front of you,
+ * for what the thing you are near offers; `side`, the Get out button among the
+ * thumb buttons, for what your state always allows. One of them, or neither.
+ */
+export function pickUse(offer: ExitOffer): { centre: ExitOffer; side: ExitOffer } {
+	return offer === 'out' ? { centre: null, side: offer } : { centre: offer, side: null };
 }
 
 /** The offers whose hold does something (the repair, #446): the ring is theirs. */
@@ -65,14 +97,17 @@ export function useView(
 	held: boolean,
 	fill: number
 ): RadialView | null {
-	const label = useLabel(offer);
+	const label = useLabel(offer, device);
 	if (!label) return null;
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };
 }
 
-/** The thumb buttons on the right that a key or a pad button presses (#920 item 7). */
-export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop';
+/**
+ * The thumb buttons on the right that a key or a pad button presses (#920
+ * item 7), and the Drop button (#924) and Get out (#942) with them.
+ */
+export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit';
 
 /**
  * The key a thumb button stands for on this device, or null on touch.
@@ -90,6 +125,11 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 			return pad ? padOf('missile') : keyOf('missile');
 		case 'hop':
 			return pad ? padOf('jump') : keyOf('jump');
+		case 'drop':
+			return dropGlyph(device);
+		// Get out (#942): the Use key, F, or the pad's B.
+		case 'exit':
+			return useGlyph(device);
 	}
 }
 

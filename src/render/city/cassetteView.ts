@@ -32,6 +32,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { CassettePhase } from '../../core/cassette/cassette';
+import { CARRY } from '../../core/depot/carry';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES, type ItemRef } from '../../core/city/kits';
 import type { StoreSign } from '../../core/cassette/signs';
@@ -316,11 +317,25 @@ export interface CassetteView {
 		eye: Vec3,
 		fallen?: (building: number) => boolean,
 		played?: boolean,
-		clockMs?: number
+		clockMs?: number,
+		loose?: Loose | null
 	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
+}
+
+/**
+ * The tape out of its shop (#918): in the pilot's fist (core/depot/carry
+ * carriedTape) or lying where it was put down (core/hand). Its foot and yaw.
+ */
+export interface Loose {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+	/** About its own x after the yaw (#955): in the fist it stands on its edge; absent, flat. */
+	readonly tip?: number;
 }
 
 const near = (eye: Vec3, at: Vec3, r: number) =>
@@ -337,11 +352,24 @@ export function cassettePlacements(
 	phase: CassettePhase,
 	eye: Vec3,
 	fallen: (building: number) => boolean = () => false,
-	state: StereoState = {}
+	state: StereoState = {},
+	/** The tape in the hand or on the ground (#918): drawn there, near the eye. */
+	loose: Loose | null = null
 ): Placement[] {
 	const out: Placement[] = [];
 	const { store, stereo } = sites;
 	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
+	if ((phase === 'carried' || phase === 'dropped') && loose && near(eye, loose, CASSETTE_LOOK.near))
+		out.push({
+			item: TAPE,
+			x: loose.x,
+			y: loose.y,
+			z: loose.z,
+			yaw: loose.yaw,
+			scale: CARRY.tapeScale,
+			prop: -1,
+			...(loose.tip ? { tip: loose.tip } : {})
+		});
 	const shows = stereoShows(phase, { ...state, fallen: fallen(stereo.building) });
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
 		out.push(place(BOOMBOX, stereo, CASSETTE_LOOK.boombox));
@@ -487,7 +515,12 @@ function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 }
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
-const keyOf = (ps: readonly Placement[]) => ps.map((p) => p.item).join(' ');
+const keyOf = (ps: readonly Placement[]) =>
+	ps
+		.map((p) =>
+			p.item === TAPE ? `${p.item}@${p.x},${p.y},${p.z},${p.yaw},${p.tip ?? 0}` : p.item
+		)
+		.join(' ');
 
 export function createCassetteView(
 	scene: Scene,
@@ -628,7 +661,7 @@ export function createCassetteView(
 	};
 	const at = new Vector3();
 	return {
-		frame(phase, eye, fallen, played = false, clockMs = 0) {
+		frame(phase, eye, fallen, played = false, clockMs = 0, loose) {
 			const storeDown = fallen?.(sites.store.building) ?? false;
 			const stereoDown = fallen?.(sites.stereo.building) ?? false;
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
@@ -638,7 +671,19 @@ export function createCassetteView(
 			// The desks' stand-ins till the office kit's desk is in.
 			stand.setEnabled(!desks && !storeDown && nearStore);
 			counter.setEnabled(!desks && !stereoDown && nearStereo);
-			shell.setEnabled(!set && phase === 'shelf' && nearStore);
+			// The stand-in tape on its desk, or (#918) wherever it is loose.
+			const out = phase === 'carried' || phase === 'dropped' ? (loose ?? null) : null;
+			if (out) {
+				shell.position.set(out.x, out.y, out.z);
+				shell.rotation.y = out.yaw;
+				shell.rotation.x = out.tip ?? 0;
+			} else {
+				at3(shell, sites.store, true);
+				shell.rotation.x = 0;
+			}
+			shell.setEnabled(
+				!set && ((phase === 'shelf' && nearStore) || (!!out && near(eye, out, CASSETTE_LOOK.near)))
+			);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
 			// The cracked display (#819): dim, stuttering in brief bursts, on the run's clock.
 			cracked?.setEnabled(shows.cracked && nearStereo);
@@ -657,7 +702,7 @@ export function createCassetteView(
 			mat.setVector3('eye', at);
 			signMat?.setVector3('eye', at);
 			if (set) {
-				const placed = cassettePlacements(sites, phase, eye, fallen, state);
+				const placed = cassettePlacements(sites, phase, eye, fallen, state, loose ?? null);
 				const key = keyOf(placed);
 				if (key !== shown) {
 					shown = key;

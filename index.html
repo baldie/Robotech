@@ -120,6 +120,9 @@
 		     from beside it. G or the pad's B do the same. Only under ?usekey=old
 		     (#920): otherwise the Use prompt in the centre (#repair-radial) is it. -->
 		<button id="exit" type="button" aria-keyshortcuts="G" hidden>Get out</button>
+		<!-- The pilot's hand (#918, #924): on foot, holding the repair kit or Minmei's
+		     tape, a tap puts it down. G or the pad's Y do the same (V under ?usekey=old). -->
+		<button id="drop" type="button" aria-keyshortcuts="G" hidden>Drop</button>
 		<!-- The ride's dip to black (#465): never takes a touch. -->
 		<div id="lift-fade" aria-hidden="true"></div>
 		<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
@@ -234,7 +237,7 @@
 				<span class="unit">m/s</span>
 				<span class="throttle"><span class="label">Throttle</span> <b id="throttle">50%</b></span>
 			</div>
-			<p id="controls">Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost</p>
+			<p id="controls">A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost</p>
 		</aside>
 		<!-- What the pilot carries, in one row just above the instruments' panel on
 		     its left edge (#548, #555, #620): Minmei's disc first, the repair kit

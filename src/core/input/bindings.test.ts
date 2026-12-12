@@ -60,10 +60,22 @@ describe('controlRows (#128)', () => {
 		const pitch = rows[1]!;
 		expect(pitch.keys).toBe('W / S');
 		expect(rows[3]).toMatchObject({ keys: 'Wheel · ↑ / ↓', pad: 'LT / RT' });
-		expect(rows[2]).toMatchObject({ keys: 'A / D', pad: 'LB / RB' });
+		// The fighter (#908): A/D turn, the arrows roll.
+		expect(rows[0]).toMatchObject({ keys: 'A / D', pad: 'Left stick' });
+		expect(rows[2]).toMatchObject({ keys: '← / →', pad: 'LB / RB' });
 		expect(rows[5]).toMatchObject({ keys: 'Right click · Z', pad: 'X', touch: 'Missiles button' });
 		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
+	});
+	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
+		const rows = controlRows('drag', false, false, false, false, false, false);
+		expect(rows[0]!.keys).toBe('← / →');
+		expect(rows[2]!.keys).toBe('A / D');
+	});
+	it("keeps Guardian's strafe on A/D and its turn on the arrows (#657, #908)", () => {
+		const rows = controlRows('drag', false, true);
+		expect(rows.find((r) => r.action === 'Guardian / Battloid: strafe')!.keys).toBe('A / D');
+		expect(rows.find((r) => r.action === 'Guardian / Battloid: turn')!.keys).toMatch(/^← →/);
 	});
 	it('follows the invert toggle and the touch scheme', () => {
 		expect(controlRows('drag', true)[1]!.keys).toBe('S / W');
@@ -208,12 +220,64 @@ describe('repair in the controls list (#754, card #752)', () => {
 	});
 });
 
+describe('the hand in the controls list (#918)', () => {
+	it('names pick up and drop on every device, only with the hand on', () => {
+		const row = (hand: boolean) =>
+			controlRows('drag', false, true, true, false, hand).find((r) =>
+				r.action.startsWith('On foot: pick up / drop')
+			);
+		expect(row(false)).toBeUndefined();
+		expect(row(true)).toEqual({
+			action: 'On foot: pick up / drop (one item in hand)',
+			keys: 'F / G',
+			pad: 'B / Y',
+			touch: 'Tap the prompt in the centre / Drop button'
+		});
+	});
+
+	it('drops on a key nothing else on foot uses', () => {
+		const onFoot = [
+			'exit',
+			'jump',
+			'crouch',
+			'fire',
+			'pitchForward',
+			'pitchBack',
+			'rollLeft',
+			'rollRight',
+			'boost',
+			'transform',
+			'missile',
+			'menu'
+		] as const;
+		for (const action of onFoot)
+			for (const code of KEYS[action]) expect(KEYS.drop).not.toContain(code);
+	});
+
+	it('G drops (#924), never F; under `?usekey=old`, where G uses, V drops', () => {
+		expect(KEYS.drop).toEqual(['KeyG']);
+		expect(KEYS.drop).not.toContain('KeyF');
+		try {
+			setUseKeyScheme('old');
+			expect(KEYS.exit).toEqual(['KeyG']);
+			expect(KEYS.drop).toEqual(['KeyV']);
+			const row = controlRows('drag', false, true, true, false, true).find((r) =>
+				r.action.startsWith('On foot: pick up / drop')
+			);
+			expect(row).toMatchObject({ keys: 'G / V', touch: 'Pick up button / Drop button' });
+		} finally {
+			setUseKeyScheme('new');
+		}
+		expect(KEYS.drop).toEqual(['KeyG']);
+	});
+});
+
 describe('the Use key is F (#920)', () => {
-	it('F uses, G does nothing, and F is no other key’s', () => {
+	it('F uses, G only drops (#924), and F is no other key’s', () => {
 		expect(KEYS.exit).toEqual(['KeyF']);
 		for (const [action, codes] of Object.entries(KEYS)) {
 			if (action !== 'exit') expect(codes).not.toContain('KeyF');
-			expect(codes).not.toContain('KeyG');
+			if (action !== 'drop') expect(codes).not.toContain('KeyG');
 		}
 		// Taken only where Guardian and On foot are (the device layer), like before.
 		expect(FLIGHT_KEYS.has('KeyF')).toBe(false);

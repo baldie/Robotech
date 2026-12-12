@@ -7,6 +7,7 @@ import { bindRepairRadial, type RadialElement } from './repairRadial';
 import {
 	buttonKey,
 	labelThumbButtons,
+	pickUse,
 	useGlyph,
 	useLabel,
 	useView,
@@ -32,8 +33,8 @@ describe('the Use prompt (#920)', () => {
 			['cover', 'Take cover'],
 			['rise', 'Leave cover'],
 			['reach', 'Reach in'],
-			['take', 'Take tape'],
-			['play', 'Play tape']
+			['take', 'Take disc'],
+			['play', 'Play disc']
 		];
 		for (const [offer, words] of said) expect(useLabel(offer)).toBe(words);
 	});
@@ -160,5 +161,76 @@ describe('the thumb buttons show their key (#920 item 7)', () => {
 	it('the CSS shows it after the name, "Transform (X)"', () => {
 		const style = read('../../style.css');
 		expect(style).toMatch(/\[data-key\]::after \{\s*content: ' \(' attr\(data-key\) '\)';/);
+	});
+});
+
+describe('the Drop button and the hand’s prompt (#924)', () => {
+	it('the Drop button shows G on a keyboard, the pad’s Y, nothing on touch', () => {
+		expect(buttonKey('drop', 'mouse')).toBe('G');
+		expect(buttonKey('drop', 'gamepad')).toBe('Y');
+		expect(buttonKey('drop', 'touch')).toBeNull();
+	});
+
+	it('under `?usekey=old` it is V, never the Use key', () => {
+		setUseKeyScheme('old');
+		expect(buttonKey('drop', 'mouse')).toBe('V');
+		expect(useGlyph('mouse')).toBe('G');
+	});
+
+	it('the full hand’s prompt names the drop for the device; Pick up takes the Use', () => {
+		expect(useLabel('full', 'mouse')).toBe('Hands full: drop first (G)');
+		expect(useLabel('full', 'gamepad')).toBe('Hands full: drop first (Y)');
+		expect(useLabel('full', 'touch')).toBe('Hands full: drop first');
+		expect(useView('pick', 'mouse', false, 0)).toMatchObject({ key: 'F', label: 'Pick up' });
+	});
+
+	it('labels the Drop button with the others, and its key shows after the name', () => {
+		const attrs = new Map<string, string>();
+		const el: KeyedElement = {
+			getAttribute: (n) => attrs.get(n) ?? null,
+			setAttribute: (n, v) => void attrs.set(n, v),
+			removeAttribute: (n) => void attrs.delete(n)
+		};
+		labelThumbButtons({ drop: el }, 'mouse', false);
+		expect(attrs.get('data-key')).toBe('G');
+		labelThumbButtons({ drop: el }, 'touch', false);
+		expect(attrs.has('data-key')).toBe(false);
+		expect(read('../../style.css')).toMatch(/#hop, #drop, #exit\)\[data-key\]::after/);
+	});
+});
+
+describe('the centre is for what is in front of you, not what is always there (#942)', () => {
+	it('in the Veritech standing still: no centred prompt, a Get out (F) side button', () => {
+		expect(pickUse('out')).toEqual({ centre: null, side: 'out' });
+		expect(useView(pickUse('out').centre, 'mouse', false, 0)).toBeNull();
+		expect(buttonKey('exit', 'mouse')).toBe('F');
+		expect(buttonKey('exit', 'gamepad')).toBe('B');
+		expect(buttonKey('exit', 'touch')).toBeNull();
+	});
+
+	it('on foot beside the Veritech: the centred "F Get in", and no side button', () => {
+		expect(pickUse('in')).toEqual({ centre: 'in', side: null });
+		expect(useView(pickUse('in').centre, 'mouse', false, 0)).toMatchObject({
+			key: 'F',
+			label: 'Get in'
+		});
+	});
+
+	it('keeps the proximity actions centred: the repair, pickups, cover, reaching in', () => {
+		for (const offer of ['inRepair', 'repair', 'kit', 'pick', 'take', 'cover', 'reach'] as const)
+			expect(pickUse(offer)).toEqual({ centre: offer, side: null });
+		expect(pickUse(null)).toEqual({ centre: null, side: null });
+	});
+
+	it('the side button shows its key after the name, "Get out (F)"', () => {
+		const attrs = new Map<string, string>();
+		const el: KeyedElement = {
+			getAttribute: (n) => attrs.get(n) ?? null,
+			setAttribute: (n, v) => void attrs.set(n, v),
+			removeAttribute: (n) => void attrs.delete(n)
+		};
+		labelThumbButtons({ exit: el }, 'mouse', false);
+		expect(attrs.get('data-key')).toBe('F');
+		expect(read('../../style.css')).toMatch(/#drop, #exit\)\[data-key\]::after/);
 	});
 });

@@ -21,6 +21,8 @@ export interface ExitPresses {
  * `cover` and `rise`: Battloid takes cover behind what it faces, and leaves it (#689).
  * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
  * `inRepair`: `repair` within reach of the seat, where a tap gets in (#920).
+ * `pick` and `full`: the pilot's hand (#918): pick up what lies at their feet;
+ * or, the hand already full beside something, nothing: drop first.
  */
 export type ExitOffer =
 	| 'out'
@@ -33,13 +35,15 @@ export type ExitOffer =
 	| 'cover'
 	| 'rise'
 	| 'reach'
+	| 'pick'
+	| 'full'
 	| null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
-	take: 'Take tape',
-	play: 'Play tape',
+	take: 'Take disc',
+	play: 'Play disc',
 	kit: 'Take repair kit',
 	repair: 'Hold: repair',
 	// The side box is `?usekey=old`'s (#920), where no tap gets in: the hold alone.
@@ -48,7 +52,11 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	cover: 'Take cover',
 	rise: 'Leave cover',
 	// Battloid reaches in (#701), David's words for it.
-	reach: 'Reach in'
+	reach: 'Reach in',
+	// The pilot's hand (#918): one item at a time.
+	pick: 'Pick up',
+	// `?usekey=old`'s box (#924): its drop is V.
+	full: 'Hands full: drop first (V)'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop'];
