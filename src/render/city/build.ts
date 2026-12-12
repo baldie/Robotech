@@ -44,7 +44,7 @@ import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayCrossings, wayLength } from '../../core/city/ways';
 import { hullFaces, hullGaps } from '../../core/city/hull';
-import { PLANTER_TOP } from '../../core/city/dressing';
+import { PLANTER } from '../../core/city/solids';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
 import { hasTallLobby } from '../../core/city/tallLobby';
@@ -877,7 +877,16 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 		case 'planter':
 			// The box and its soil only: the tree on it is a kit tree (#412, dressing.ts
 			// plantedTrees), so it topples like every other.
-			g.box(-3, 3, 0, PLANTER_TOP, -3, 3, face(C.planter, P.plain), face(C.grass, P.grass));
+			g.box(
+				-PLANTER.half,
+				PLANTER.half,
+				0,
+				PLANTER.top,
+				-PLANTER.half,
+				PLANTER.half,
+				face(C.planter, P.plain),
+				face(C.grass, P.grass)
+			);
 			break;
 		case 'shrub':
 			g.blob(0, 1.2, 0, 1.6, 1.3, face(C.foliage, P.foliage), 0);

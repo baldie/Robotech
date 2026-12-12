@@ -35,7 +35,14 @@ export const LAYER = {
 	 * STRUCTURE too, so every old view keeps it; fire and sight pass it
 	 * (core/world/occlusion MASKS), or a pilot on the bridge would be inside a wall.
 	 */
-	RAILS: 1 << 11
+	RAILS: 1 << 11,
+	/**
+	 * Street dressing the pilot on foot cannot walk through (#1012, core/city/solids):
+	 * planters, benches, bus shelters, cafe tables, boxes. Only the pilot meets
+	 * these: a machine steps over them as over a kerb, and fire passes, as it
+	 * passes a post.
+	 */
+	DRESSING: 1 << 12
 } as const;
 
 export type LayerName = keyof typeof LAYER;
@@ -50,5 +57,5 @@ export const LAYER_NAMES = Object.keys(LAYER) as LayerName[];
  */
 export const SOLID = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.HOLD_DRESS | LAYER.HOLD;
 
-/** What the pilot on foot walks into and on: the solids, the posts and the raised ground. */
-export const FOOT = SOLID | LAYER.POST | LAYER.GROUND;
+/** What the pilot on foot walks into and on: the solids, the posts, the street dressing and the raised ground. */
+export const FOOT = SOLID | LAYER.POST | LAYER.DRESSING | LAYER.GROUND;
