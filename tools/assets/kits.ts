@@ -18,6 +18,7 @@
 // `tools/assets/kit.ts` and `assets/private.md`. A kit that is not private must
 // have its source, as every other asset must.
 import { GROVE_TREES, type KitId } from '../../src/core/city/kits';
+import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
 
 /** What a source material becomes, by its name in the pack. */
@@ -28,6 +29,22 @@ export interface MaterialStyle {
 	readonly lit?: boolean;
 	/** Leave it out of every item. */
 	readonly drop?: boolean;
+	/**
+	 * Its role, for a per-instance tint (#1043, src/core/city/slots): baked per
+	 * vertex into the second UV set. A kit none of whose materials has one is
+	 * baked with no second UV set, as before.
+	 */
+	readonly slot?: Slot;
+}
+
+/**
+ * A style for every source material whose name matches (#1043): a pack that
+ * names its materials by role (tools/assets/eh98.ts) needs one rule per role,
+ * not one entry per material. The first match wins; `materials` outranks it.
+ */
+export interface MaterialRule {
+	readonly match: RegExp;
+	readonly style: MaterialStyle;
 }
 
 export interface KitItem {
@@ -146,6 +163,8 @@ export interface KitConfig {
 	/** Saturation multiplier before the lift. */
 	readonly saturation: number;
 	readonly materials?: Readonly<Record<string, MaterialStyle>>;
+	/** Styles by name pattern, for materials `materials` does not name. */
+	readonly rules?: readonly MaterialRule[];
 }
 
 /**

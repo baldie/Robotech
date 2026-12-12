@@ -146,6 +146,33 @@ To re-bake:
    (`src/render/sealedModel.ts`) and any changed sizes into `ITEM_SIZES` and
    `ITEM_TRIANGLES` (`src/core/city/kits.ts`); the tests say which.
 
+## The Low Poly Everything Bundle by EH98 (#1043)
+
+The city upgrade (`docs/superpowers/specs/2026-12-12-city-upgrade-audit.md`)
+cuts its cars, street props, facade relief and rooms from EH98's bundle,
+bought by David on Fab. Its licence allows using, modifying and shipping the
+models inside the game, with no attribution required, but **never
+redistributing the source files** (.blend, .fbx, .obj, .glb) as they are or in
+another pack. So the bundle lives only here, every kit cut from it is
+`private: true`, and only the baked kits are committed. `tools/assets/kit.test.ts`
+fails if any file under `assets/private/eh98/`, any copy of a pack's folder, or
+any tracked model sharing a name with one of the packs' models is ever tracked.
+The add-on scripts (`CityKitGenerator/`, `JapaneseStreetKit/`) are design-time
+only: run them, if ever, inside Blender with `--disable-autoexec`, never in the
+build.
+
+| Pack | Folder | Used for |
+|---|---|---|
+| Low Poly City Mega Kit | `assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/` | Street props, relief, rooms |
+| Low Poly Japanese Street | `assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/` | Low-rise shopfronts, street dressing, trees |
+| River City | `assets/private/eh98/RiverCity_Models_v1.1/RiverCity/` | Cars, towers, plaza props |
+| City Kit and Japanese Street add-ons | `assets/private/eh98/CityKitGenerator/`, `assets/private/eh98/JapaneseStreetKit/` | Read for their parameters only |
+| Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
+
+What each pack's materials become (a tint slot, unlit, dropped) is one table,
+`tools/assets/eh98.ts`. To re-bake an EH98 kit, extract the bundle's zips into
+the folders above, keeping their names, then follow the steps below.
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in
@@ -163,12 +190,15 @@ CI never has these sources: `npm run assets` there keeps the committed kits
 byte for byte, so `assets:verify` passes, and every other asset is still
 rebuilt and checked as before.
 
-## Known gap: a config change CI cannot see
+## A config change without the source fails (#1043)
 
 Without a private kit's source, the pipeline keeps the kit's committed output.
-So if you change that kit's entry in `tools/assets/kits.ts` (its items, scale,
-recolour or limits) on a machine that lacks the source, the output goes stale
-and nothing fails: CI keeps the old bake and `assets:verify` passes. Whoever
-edits a private kit's config must re-bake it with the source present and commit
-the result. Storing a hash of each kit's config in `kits.json`, and refusing to
-keep a kit whose hash has changed, would close this gap (#318 review).
+So a change to that kit's entry in `tools/assets/kits.ts` (its items, scale,
+recolour, rules or limits) on a machine that lacks the source would leave the
+bake stale. To stop that, `kits.json` records each kit's `configHash` (a hash
+of its config, `kitConfigHash` in `tools/assets/kit.ts`): `npm run assets`
+refuses to keep a kit whose config no longer matches it, and
+`tools/assets/kit.test.ts` fails in `ci:fast` until the kit is re-baked with
+its source present. Whoever edits a private kit's config must re-bake it and
+commit the result. A repaint function counts by its name only; a change inside
+one still needs a re-bake by hand.

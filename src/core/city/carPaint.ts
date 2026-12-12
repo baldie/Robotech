@@ -10,7 +10,8 @@
 //    same every visit to the same city, and needs no draw from the dressing's
 //    random streams (placements do not shift).
 //  - the tint itself: a 2009 street, pastel-lifted like the kits (#242).
-import type { ItemRef } from './kits';
+import type { ItemRef, KitId } from './kits';
+import { slotWeights, TINTED_SLOTS } from './slots';
 
 /** One item's body paint, as the baked kit holds it. */
 interface BodyPaint {
@@ -164,6 +165,30 @@ export function carVertexTags(
 	for (let i = 0; i < out.length; i++) if (lamps[i]) out[i] = -1;
 	return out;
 }
+
+/**
+ * The prop shader's per-vertex `paint` (render/city/propShader SLOT_TINT) for
+ * any item, or null when nothing of it takes a tint: a car's tags as
+ * `carVertexTags` reads them off its paint; otherwise 1 on each vertex whose
+ * baked slot (core/city/slots, `uv2`) is one its kit tints (TINTED_SLOTS).
+ * `count` is the item's vertices.
+ */
+export function paintTags(
+	item: ItemRef,
+	uvs: ArrayLike<number> | null | undefined,
+	colours: ArrayLike<number> | null | undefined,
+	uv2: ArrayLike<number> | null | undefined,
+	count: number
+): Float32Array | null {
+	if (isCarItem(item)) return carVertexTags(item, uvs, colours);
+	const tinted = TINTED_SLOTS[item.split('/')[0] as KitId];
+	if (!uv2 || !tinted?.length) return null;
+	return slotWeights(uv2, count, tinted);
+}
+
+/** Whether `item` draws with a per-instance tint: a car, or a kit with tinted slots. */
+export const isPaintedItem = (item: ItemRef): boolean =>
+	isCarItem(item) || !!TINTED_SLOTS[item.split('/')[0] as KitId]?.length;
 
 /** A 2009 street's paint: shares in whole numbers, then the colour (display RGB, before the lift). */
 export const PAINTS: readonly {

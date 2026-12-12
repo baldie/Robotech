@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BLOOMS } from '../bloom/looks';
 import { PROP_BANDS } from './kitView';
-import { PROP_FRAGMENT, PROP_LIT_CAP, PROP_VERTEX, propFragment } from './propShader';
+import { PROP_FRAGMENT, PROP_LIT_CAP, PROP_VERTEX, propFragment, propVertex } from './propShader';
 import { HAZARDS } from '../../core/city/hazards';
 
 describe('prop shader distance fade (#353)', () => {
@@ -74,5 +74,18 @@ describe('car hazard lights (#807)', () => {
 	it('is bright enough to read as a lamp: past the bloom threshold in its strongest channel', () => {
 		for (const look of Object.values(BLOOMS))
 			expect(Math.max(...HAZARDS.amber)).toBeGreaterThan(look.threshold);
+	});
+});
+
+describe('slot tint (#1043)', () => {
+	it('tints by a per-vertex paint weight under one define, for cars and slotted kits alike', () => {
+		for (const mode of ['off', 'contact', 'full'] as const) {
+			const vertex = propVertex(mode);
+			const fragment = propFragment(mode);
+			expect(vertex).toContain('#ifdef SLOT_TINT\nattribute float paint;\nattribute vec4 tint;');
+			expect(vertex).toContain('vPaint = vec4(tint.rgb, paint);');
+			expect(fragment).toContain('else albedo = mix(albedo, vPaint.rgb, paint);');
+			expect(vertex + fragment).not.toContain('CAR_TINT');
+		}
 	});
 });
