@@ -7,7 +7,7 @@ import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
 import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
 import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
 import { overheatGain } from '../core/audio/overheat';
-import { BLIP, CHIME, RECHARGE, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -25,8 +25,6 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
-	/** The shield starts to refill, out of the fight (#692): the chime's synth, a rising triad. */
-	recharge(): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
@@ -119,7 +117,6 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
-	recharge() {},
 	blip() {},
 	overheat() {},
 	dry() {},
@@ -271,7 +268,7 @@ export function createShieldAudio(
 		}
 	});
 
-	/** Soft sine notes, one after another (the pickup chime, the recharge cue): synthesised, no file. */
+	/** Soft sine notes, one after another (the pickup chime): synthesised, no file. */
 	function notes(spec: {
 		readonly notes: readonly number[];
 		gain: number;
@@ -363,10 +360,6 @@ export function createShieldAudio(
 		chime() {
 			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
 			notes(CHIME);
-		},
-		recharge() {
-			// The chime's synth again (#692): a rising triad, lower and quicker.
-			notes(RECHARGE);
 		},
 		overheat() {
 			once(overheatBuffer, overheatGain('gun_barrel_overheat'));

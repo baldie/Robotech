@@ -439,6 +439,39 @@ nav,
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
+/* The build's panel (#936): the last builds, each PR a link a finger can hit. */
+#builds[hidden] {
+	display: none;
+}
+#builds-list {
+	list-style: none;
+	margin: var(--ui-space-2) 0 0;
+	padding: 0;
+}
+#builds-list li {
+	padding: var(--ui-space-2) 0;
+}
+#builds-list .build-head {
+	margin: 0;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+}
+/* The build reads as David wrote it: `Build 412 · a5a0887 · Dec 12 02:41`. */
+#build-label {
+	text-transform: none;
+}
+#builds-list a {
+	display: flex;
+	align-items: center;
+	margin-top: var(--ui-space-1);
+	padding: var(--ui-space-1) var(--ui-space-3);
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	overflow-wrap: anywhere;
+}
 #settings .settings-actions {
 	display: flex;
 	justify-content: space-between;

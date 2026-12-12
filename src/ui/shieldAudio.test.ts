@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	BLIP,
-	CHIME,
-	RECHARGE,
-	SHIELD_HIT_GAP_S,
-	shieldHitGain,
-	WARNING
-} from '../core/audio/shield';
+import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain, WARNING } from '../core/audio/shield';
 import { overheatGain } from '../core/audio/overheat';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
@@ -191,25 +184,6 @@ describe('the protoculture chime (#361)', () => {
 		expect(Math.max(...voice.gain.events.map(([v]) => v))).toBeCloseTo(CHIME.gain);
 		tones[0]!.onended!();
 		expect(tones[0]!.disconnected && voice.disconnected).toBe(true);
-	});
-});
-
-describe('the shield recharge cue (#692)', () => {
-	it('rings the chime synth as a rising triad, lower than the chime, and nothing muted', () => {
-		const { audio, ctx, loaded } = setup();
-		audio.resume();
-		const before = loaded.length;
-		audio.recharge();
-		expect(loaded).toHaveLength(before);
-		const tones = ctx().oscillators;
-		expect(tones.map((t) => t.frequency.value)).toEqual([...RECHARGE.notes]);
-		expect(tones.every((t) => t.type === 'sine')).toBe(true);
-		expect(RECHARGE.notes[0]).toBeLessThan(CHIME.notes[0]);
-		const voice = tones[0]!.connected[0] as FakeGain;
-		expect(Math.max(...voice.gain.events.map(([v]) => v))).toBeCloseTo(RECHARGE.gain);
-		audio.setMuted(true);
-		audio.recharge();
-		expect(ctx().oscillators).toHaveLength(tones.length);
 	});
 });
 

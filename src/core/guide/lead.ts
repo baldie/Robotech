@@ -18,6 +18,7 @@
  * Engine-free, stepped on fixed steps by core/run.ts.
  */
 import type { Arrival } from '../arrival/arrival';
+import type { ShieldState } from '../collision/shield';
 import {
 	createHealth,
 	DAMAGE,
@@ -62,6 +63,11 @@ export interface Lead {
 	 * it stops where it fell, and main.ts no longer draws it.
 	 */
 	readonly health: Health;
+	/**
+	 * Its shield (#796, core/combat/foeShield): set, carved out of `health`,
+	 * the first time it is hit with the foes' shields on. Absent or null: bare.
+	 */
+	readonly shield?: ShieldState | null;
 	/**
 	 * Loose in the city (#411, guide/roam): set once its lead-in is over, and
 	 * from then on it roams instead of following its route. Absent or null: on

@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
-	toggle({
-		param: 'repair',
-		on: 'on',
-		label: 'Repair',
-		about:
-			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
-		issue: 446
-	}),
 	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
 	// render/city/insideViews, the city's see-through windows): every building's inside,
 	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
@@ -182,6 +173,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'lines', label: 'Panel lines' },
 			{ value: 'tiles', label: 'Old tiles' }
 		]
+	}),
+	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
+	// Battloid landing a thruster hop cracks the street or roof under its feet.
+	toggle({
+		param: 'hopcracks',
+		on: 'on',
+		label: 'Hop cracks',
+		about:
+			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
+		issue: 804
 	})
 ];
 

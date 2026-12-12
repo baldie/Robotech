@@ -89,20 +89,6 @@ export const CHIME = {
 } as const;
 
 /*
- * The shield starting to refill, out of the fight (#692): the pickup chime's
- * synth reused, so no new file, as three notes rising up an A major triad
- * (A4, C#5, E5), lower and quicker than the pickup's fifth so the two do not
- * read as one. A placeholder until David picks one (taste:audio, a guess).
- * Under the chime: 0.08.
- */
-export const RECHARGE = {
-	notes: [440, 554.37, 659.25],
-	gain: 0.08,
-	gap: 0.07,
-	ring: 0.3
-} as const;
-
-/*
  * The protoculture radar's blip (#415): David's own radar_blip.wav, encoded
  * with the city's 4 dB of headroom (tools/audio/sfx-loops). On foot each ping
  * that finds a pickup sounds it; in the Veritech it repeats near a building
