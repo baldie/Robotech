@@ -19,6 +19,7 @@ import {
 	tapeNow,
 	handNow,
 	heldBy,
+	homeStands,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -185,7 +186,7 @@ import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
 import { carriedTape } from './core/depot/carry';
-import { HAND, handEnabled } from './core/hand/hand';
+import { HAND, handEnabled, shownAt } from './core/hand/hand';
 import { repairPose, repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
@@ -1922,10 +1923,17 @@ function depotFrame(eye: Vec3, live: boolean) {
 	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
-/** The items of `kind` put down in the street this run (#918, core/hand): where each lies. */
+/**
+ * The items of `kind` put down in the street this run (#918, core/hand): where
+ * each lies. In its last 10 s before it goes home it blinks (#924): off-beats are left out.
+ */
 function lyingOf(kind: 'kit' | 'tape') {
 	return (run.hand?.dropped ?? [])
-		.filter((d) => d.item.kind === kind)
+		.filter(
+			(d) =>
+				d.item.kind === kind &&
+				shownAt(d, run.clock, homeStands(run, rules, d.item), rules.hand?.tuning)
+		)
 		.map((d) => ({ x: d.at.x, y: d.at.y, z: d.at.z, yaw: d.yaw }));
 }
 /** Minmei's tape out of its shop (#918): in the pilot's fist, or where it was put down; else null. */

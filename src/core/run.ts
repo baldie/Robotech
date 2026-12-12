@@ -162,7 +162,7 @@ import {
 	droppedKitRacks,
 	forget,
 	heldOf,
-	kitsHome,
+	itemsHome,
 	nearestDropped,
 	pickUp,
 	type Hand,
@@ -937,8 +937,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
-	// A kit left lying too long goes home to its rack (#925).
-	run = kitsGoHome(run, rules);
+	// An item left lying too long goes home (#924, #925).
+	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
 	const body = looked(
@@ -1106,6 +1106,9 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
+	// The record store down (#924): a tape lying out stays where it lies for good.
+	if (run.hand && sites.store.building === building && !run.hand.homesDown?.includes(building))
+		run = { ...run, hand: { ...run.hand, homesDown: [...(run.hand.homesDown ?? []), building] } };
 	const next = wreckBuilding(c, sites, building);
 	if (next === c) return run;
 	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
@@ -1320,14 +1323,36 @@ export function racksOut(run: Run): number[] {
 }
 
 /**
- * The step's kits left lying `kitHomeMs` gone home to their racks (#925),
- * whether the pilot is out or not.
+ * Whether a dropped item's home stands (#924): a kit's rack (none to go
+ * back to, it just goes), Minmei's record store. Down, it lies there for good.
  */
-function kitsGoHome(run: Run, rules: RunRules): Run {
+export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
+	if (item.kind === 'kit')
+		return item.rack == null || !(run.repair?.gone ?? []).includes(item.rack);
+	const store = rules.cassette?.sites.store.building;
+	return store !== undefined && !(run.hand?.homesDown ?? []).includes(store);
+}
+
+/**
+ * The step's items left lying `homeMs` gone home (#924, #925): a kit to its
+ * rack (fresh, its repair progress lost), the tape back on its shelf. Each
+ * only while its home stands.
+ */
+function itemsGoHome(run: Run, rules: RunRules): Run {
 	const h = rules.hand;
 	if (!h || !run.hand || !run.hand.dropped.length) return run;
-	const hand = kitsHome(run.hand, run.clock, h.tuning);
-	return hand === run.hand ? run : { ...run, hand };
+	const { hand, home } = itemsHome(
+		run.hand,
+		run.clock,
+		(item) => homeStands(run, rules, item),
+		h.tuning
+	);
+	if (hand === run.hand) return run;
+	const shelved =
+		home.includes('tape') && run.cassette?.phase === 'dropped'
+			? { cassette: { ...run.cassette, phase: 'shelf' as const } }
+			: {};
+	return { ...run, hand, ...shelved };
 }
 
 /** What the pilot holds now (#918); null with the hand empty, or without its rules. */

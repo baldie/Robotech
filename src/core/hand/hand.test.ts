@@ -9,7 +9,8 @@ import {
 	HAND,
 	handEnabled,
 	heldOf,
-	kitsHome,
+	itemsHome,
+	shownAt,
 	nearestDropped,
 	pickUp
 } from './hand';
@@ -113,12 +114,42 @@ describe('a dropped kit and its rack (#925)', () => {
 		expect(droppedKitRacks(h)).toEqual([7]);
 		expect(h.dropped[0]!.downAt).toBe(1000);
 	});
-	it('goes home kitHomeMs after it was put down; the tape stays', () => {
+	it('goes home homeMs after it was put down, each while its home stands (#924)', () => {
 		let h = drop(createHand(), { kind: 'kit', heldMs: 0, rack: 7 }, at, 0, 1000);
 		h = drop(h, { kind: 'tape' }, at, 0, 1000);
-		expect(kitsHome(h, 1000 + HAND.kitHomeMs - 1)).toBe(h);
-		const home = kitsHome(h, 1000 + HAND.kitHomeMs);
-		expect(home.dropped.map((d) => d.item.kind)).toEqual(['tape']);
-		expect(droppedKitRacks(home)).toEqual([]);
+		const all = () => true;
+		expect(itemsHome(h, 1000 + HAND.homeMs - 1, all)).toEqual({ hand: h, home: [] });
+		const home = itemsHome(h, 1000 + HAND.homeMs, all);
+		expect(home.home).toEqual(['kit', 'tape']);
+		expect(home.hand.dropped).toEqual([]);
+		expect(droppedKitRacks(home.hand)).toEqual([]);
+		// The tape's home down: it stays, however long.
+		const kitOnly = itemsHome(h, 1000 + HAND.homeMs * 5, (item) => item.kind === 'kit');
+		expect(kitOnly.home).toEqual(['kit']);
+		expect(kitOnly.hand.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+	});
+	it('blinks only in its last 10 s, slowly at first and faster at the end (#924)', () => {
+		const d = drop(createHand(), { kind: 'tape' }, at, 0, 0).dropped[0]!;
+		const start = HAND.homeMs - HAND.blinkMs;
+		for (let t = 0; t < start; t += 250) expect(shownAt(d, t, true)).toBe(true);
+		// Flips in a second at the start, and in the last second about five times as often.
+		const flips = (from: number, to: number) => {
+			let n = 0;
+			let was = shownAt(d, from, true);
+			for (let t = from + 5; t < to; t += 5) {
+				const now = shownAt(d, t, true);
+				if (now !== was) n++;
+				was = now;
+			}
+			return n;
+		};
+		const first = flips(start, start + 1000);
+		const last = flips(HAND.homeMs - 1000, HAND.homeMs);
+		expect(first).toBeGreaterThanOrEqual(1);
+		expect(first).toBeLessThanOrEqual(3);
+		expect(last).toBeGreaterThanOrEqual(8);
+		expect(last).toBeLessThanOrEqual(11);
+		// Never going home (its home down): never blinks.
+		for (let t = start; t < HAND.homeMs * 2; t += 50) expect(shownAt(d, t, false)).toBe(true);
 	});
 });

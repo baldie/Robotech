@@ -38,10 +38,16 @@ export const HAND = {
 	/** ...down as far as this under them (m): dropped from a jump, it falls to the street. */
 	fall: 200,
 	/**
-	 * A repair kit left lying this long (ms) goes home to its rack (#925, #924's
-	 * comment: 90 s), and the rack offers it again.
+	 * An item left lying this long (ms) goes home (#924, #925: 90 s): the kit
+	 * to its rack, which offers it again, Minmei's tape to its record-store
+	 * shelf. Not while its home is down: then it lies there for good.
 	 */
-	kitHomeMs: 90_000
+	homeMs: 90_000,
+	/** ...and blinks for this long before it goes (ms, #924: "the last 10 seconds"). */
+	blinkMs: 10_000,
+	/** The blink's rate (per s) as it starts, rising evenly to `blinkLastHz` as it goes (#924's guess). */
+	blinkFirstHz: 1,
+	blinkLastHz: 5
 } as const;
 
 export type HandTuning = typeof HAND;
@@ -64,7 +70,7 @@ export interface Dropped {
 	readonly item: Item;
 	readonly at: Vec3;
 	readonly yaw: number;
-	/** The run's clock (ms) when it was put down: a kit goes home `kitHomeMs` later (#925). */
+	/** The run's clock (ms) when it was put down: it goes home `homeMs` later (#924, #925). */
 	readonly downAt?: number;
 }
 
@@ -73,6 +79,11 @@ export interface Hand {
 	readonly dropped: readonly Dropped[];
 	/** The next drop's id. */
 	readonly next: number;
+	/**
+	 * Buildings fallen this run that were an item's home (#924): Minmei's
+	 * record store. A tape whose shop is down stays where it lies.
+	 */
+	readonly homesDown?: readonly number[];
 }
 
 export function createHand(): Hand {
@@ -184,14 +195,45 @@ export function droppedKitRacks(hand: Hand | null | undefined): number[] {
 }
 
 /**
- * Every kit left lying `kitHomeMs` or longer by `clock` gone home to its rack
- * (#925). The same hand when none has.
+ * Whether `d` may go home (#924): its home is still standing. `standing`
+ * says so for the item; with it false the item lies there for good.
  */
-export function kitsHome(hand: Hand, clock: number, t: HandTuning = HAND): Hand {
-	const home = (d: Dropped) => d.item.kind === 'kit' && clock - (d.downAt ?? 0) >= t.kitHomeMs;
-	return hand.dropped.some(home)
-		? { ...hand, dropped: hand.dropped.filter((d) => !home(d)) }
-		: hand;
+export type HomeStanding = (item: Item) => boolean;
+
+/**
+ * Every item left lying `homeMs` or longer by `clock` whose home stands gone
+ * home (#924, #925): `home` lists their kinds, for the run to put each back.
+ * The same hand when none has.
+ */
+export function itemsHome(
+	hand: Hand,
+	clock: number,
+	standing: HomeStanding,
+	t: HandTuning = HAND
+): { hand: Hand; home: ItemKind[] } {
+	const due = (d: Dropped) => clock - (d.downAt ?? 0) >= t.homeMs && standing(d.item);
+	if (!hand.dropped.some(due)) return { hand, home: [] };
+	return {
+		hand: { ...hand, dropped: hand.dropped.filter((d) => !due(d)) },
+		home: hand.dropped.filter(due).map((d) => d.item.kind)
+	};
+}
+
+/**
+ * Whether `d` is drawn at `clock` (#924): always, but for its last `blinkMs`
+ * before it goes home, when it blinks, slowly at first and faster toward the
+ * end (`blinkFirstHz` rising to `blinkLastHz`). `goes` false (its home is
+ * down, so it never goes): never blinks.
+ */
+export function shownAt(d: Dropped, clock: number, goes: boolean, t: HandTuning = HAND): boolean {
+	if (!goes) return true;
+	const into = (clock - (d.downAt ?? 0) - (t.homeMs - t.blinkMs)) / 1000;
+	if (into < 0) return true;
+	const span = t.blinkMs / 1000;
+	const s = Math.min(into, span);
+	// Cycles so far: the rate's integral, rising evenly over the span.
+	const cycles = t.blinkFirstHz * s + ((t.blinkLastHz - t.blinkFirstHz) * s * s) / (2 * span);
+	return cycles - Math.floor(cycles) < 0.5;
 }
 
 /**

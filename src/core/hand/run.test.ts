@@ -360,18 +360,48 @@ describe('a rack holds one kit at a time (#925)', () => {
 		const downAt = run.hand!.dropped[0]!.downAt!;
 		run = at(run, { ...rack.at, x: rack.at.x + 30 });
 		// Not yet: a step short of the time.
-		run = step({ ...run, clock: downAt + HAND.kitHomeMs - 40 }).run;
+		run = step({ ...run, clock: downAt + HAND.homeMs - 40 }).run;
 		expect(run.hand!.dropped).toHaveLength(1);
-		run = step({ ...run, clock: downAt + HAND.kitHomeMs }).run;
+		run = step({ ...run, clock: downAt + HAND.homeMs }).run;
 		expect(run.hand!.dropped).toHaveLength(0);
 		expect(racksOut(run)).toEqual([]);
 		expect(repairNow(at(run, rack.at), r)).toBe('kit');
 	});
 
-	it('the tape lying dropped never goes home: only a kit does', () => {
+	it('a dropped kit goes home fresh: its repair progress is lost', () => {
+		const held = kitHeld();
+		let run = step({ ...held, repair: { ...held.repair!, heldMs: 1200 } }, { drop: true }).run;
+		run = at(run, { ...rack.at, x: rack.at.x + 30 });
+		run = step({ ...run, clock: run.clock + HAND.homeMs }).run;
+		run = step(at(run, rack.at), { press: true }).run;
+		expect(run.repair).toMatchObject({ toolkit: true, heldMs: 0 });
+	});
+
+	it('a kit whose depot has fallen stays where it was dropped, for good', () => {
+		let run = step(kitHeld(), { drop: true }).run;
+		run = buildingFell(run, r, rack.building);
+		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
+		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['kit']);
+	});
+
+	it('the tape lying dropped goes back to its shelf after 90 s (#924)', () => {
 		let run = step(standing(sites.store.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
-		run = step({ ...run, clock: run.clock + HAND.kitHomeMs * 2 }).run;
+		expect(run.cassette!.phase).toBe('dropped');
+		const downAt = run.hand!.dropped[0]!.downAt!;
+		run = step({ ...run, clock: downAt + HAND.homeMs - 40 }).run;
+		expect(run.cassette!.phase).toBe('dropped');
+		run = step({ ...run, clock: downAt + HAND.homeMs }).run;
+		expect(run.hand!.dropped).toEqual([]);
+		expect(run.cassette!.phase).toBe('shelf');
+	});
+
+	it('with the record store fallen, a dropped tape stays where it lies, for good', () => {
+		let run = step(standing(sites.store.at), { press: true }).run;
+		run = step(run, { drop: true }).run;
+		run = buildingFell(run, r, sites.store.building);
+		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
 		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+		expect(run.cassette!.phase).toBe('dropped');
 	});
 });
