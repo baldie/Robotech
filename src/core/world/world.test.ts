@@ -26,7 +26,7 @@ import {
 import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
-import { GOLDEN } from './golden';
+import { AFTER_1016, GOLDEN } from './golden';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
 import { entries, view } from './world';
@@ -46,13 +46,17 @@ const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLa
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
-	const golden = GOLDEN[name as keyof typeof LAYOUTS];
+	const golden = {
+		...GOLDEN[name as keyof typeof LAYOUTS],
+		...AFTER_1016[name as keyof typeof LAYOUTS]
+	} as (typeof GOLDEN)[keyof typeof LAYOUTS];
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
 	const jam = evacuate(layout, { lowPower: false }, placed).cars;
 	// As render/city/biome builds it: the jams, the hold dressed, the props' posts. The
 	// roads' closed doors (#863) came after the golden: off here, checked on their own below.
-	const shut = { endDoors: false, tramStairs: false } as const;
+	// The tram's two tracks (#1016) too: off here, as the line was.
+	const shut = { endDoors: false, tramStairs: false, twinTracks: false } as const;
 	const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
 
 	it('gives the machines the same solids: proxies, with and without cars or dressing', () => {
@@ -110,8 +114,8 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 
 	it('gives fire and sight the same decks (#934)', () => {
 		expect(f(view(world, LAYER.DECK))).toBe(golden.decks);
-		expect(f(deckBoxes(layout))).toBe(golden.decks);
-		expect(f(cityDecks(layout).boxes)).toBe(golden.decks);
+		expect(f(deckBoxes(layout, shut))).toBe(golden.decks);
+		expect(f(cityDecks(layout, shut).boxes)).toBe(golden.decks);
 		expect(f(decksOfWorld(world).boxes)).toBe(golden.decks);
 	});
 

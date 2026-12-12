@@ -11,6 +11,7 @@ import { BATTLOID_PARTS, expandParts, GUARDIAN_PARTS, type Part } from '../onfoo
 import { pushClear } from '../onfoot/pilot';
 import { LAYER } from './layers';
 import { boxesNear, type Occluders } from './occlusion';
+import { boxesOfMovers, NO_MOVERS, type MoverFrame } from './movers';
 import { SUPPLY_PARTS, supplyBody, type SupplyBody } from './pickups';
 import { SUPPLY_KINDS } from '../meters/supplies';
 
@@ -635,6 +636,11 @@ export interface ResolveOptions {
 	readonly dtMs?: number;
 	/** The ram's bounce (#903): its restitution. */
 	readonly restitution?: number;
+	/**
+	 * The moving solids this step (#1016, core/world/movers): the trams'
+	 * cars, met as the world's own boxes are, walls and floors.
+	 */
+	readonly movers?: MoverFrame;
 }
 
 /** What stands in the street that a walker is stopped by (not the hold's slabs: bounds keeps it in). */
@@ -825,10 +831,19 @@ function topOver(b: Box, x: number, z: number): number | null {
  * The floor under (x, z) for soles at `soles`: the highest top of a floor box
  * there no more than STEP_UP over them, or the world's own floor.
  */
-export function floorUnder(world: Occluders, x: number, z: number, soles: number): number {
+export function floorUnder(
+	world: Occluders,
+	x: number,
+	z: number,
+	soles: number,
+	movers: MoverFrame = NO_MOVERS
+): number {
 	let floor = world.world.bounds.floorAt(x, z);
-	for (const e of boxesNear(world, x, z, 1, FLOORS)) {
-		const top = topOver(e.box, x, z);
+	for (const b of [
+		...boxesNear(world, x, z, 1, FLOORS).map((e) => e.box),
+		...boxesOfMovers(movers, x, z, 1, FLOORS)
+	]) {
+		const top = topOver(b, x, z);
 		if (top !== null && top <= soles + STEP_UP && top > floor) floor = top;
 	}
 	return floor;
@@ -843,8 +858,18 @@ export function floorUnder(world: Occluders, x: number, z: number, soles: number
 export function resolve(
 	bodies: readonly Body[],
 	world: Occluders | null,
-	{ table: t = CONTACT, dtMs = STEP_MS, restitution = RAM.restitution }: ResolveOptions = {}
+	{
+		table: t = CONTACT,
+		dtMs = STEP_MS,
+		restitution = RAM.restitution,
+		movers = NO_MOVERS
+	}: ResolveOptions = {}
 ): Resolution {
+	// The world's boxes near (x, z) with any bit of `mask`, and the moving solids' (#1016).
+	const wallsNear = (w: Occluders, x: number, z: number, r: number, mask: number): Box[] => [
+		...boxesNear(w, x, z, r, mask).map((e) => e.box),
+		...boxesOfMovers(movers, x, z, r, mask)
+	];
 	const n = bodies.length;
 	const at = bodies.map((b) => ({ ...b.at }));
 	const boxes = bodies.map((b) => b.boxes);
@@ -870,9 +895,7 @@ export function resolve(
 		const spec = BODY_KINDS[body.kind];
 		const base = baseOf(i);
 		const p = at[i]!;
-		const near = boxesNear(world, p.x, p.z, spec.wall.radius + 2, wallsOf(body.kind, t)).map(
-			(e) => e.box
-		);
+		const near = wallsNear(world, p.x, p.z, spec.wall.radius + 2, wallsOf(body.kind, t));
 		const q = { x: p.x, z: p.z };
 		pushClear(near, q, base + spec.wall.from, base + spec.wall.to, spec.wall.radius);
 		const r = spec.wall.radius;
@@ -895,7 +918,7 @@ export function resolve(
 			}
 		}
 		if (move === 'stand' && spec.base === 'soles')
-			floor[i] = floorUnder(world, at[i]!.x, at[i]!.z, baseOf(i));
+			floor[i] = floorUnder(world, at[i]!.x, at[i]!.z, baseOf(i), movers);
 		return moved;
 	};
 
@@ -908,7 +931,7 @@ export function resolve(
 		const spec = BODY_KINDS[body.kind];
 		const p = add(at[i]!, by);
 		const base = baseOf(i) + by.y;
-		const near = boxesNear(world, p.x, p.z, spec.wall.radius + 2, mask).map((e) => e.box);
+		const near = wallsNear(world, p.x, p.z, spec.wall.radius + 2, mask);
 		return walled(near, p, base + spec.wall.from, base + spec.wall.to, spec.wall.radius);
 	};
 

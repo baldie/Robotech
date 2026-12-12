@@ -35,7 +35,14 @@ export const LAYER = {
 	 * STRUCTURE too, so every old view keeps it; fire and sight pass it
 	 * (core/world/occlusion MASKS), or a pilot on the bridge would be inside a wall.
 	 */
-	RAILS: 1 << 11
+	RAILS: 1 << 11,
+	/**
+	 * A moving solid (#1016, core/world/movers): a tram car's floor, walls,
+	 * ends, roof and doors, placed each step from the run's clock, never in
+	 * the world's own box set. It carries STRUCTURE too (DECK for a floor), so
+	 * whatever meets the street's solids meets it.
+	 */
+	MOVING: 1 << 12
 } as const;
 
 export type LayerName = keyof typeof LAYER;

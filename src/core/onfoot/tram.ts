@@ -1,33 +1,36 @@
 /**
- * Riding the tram (#932): the pilot on foot boards the train at a station
- * while it waits there, rides it along the beam standing in a car, and gets
- * off at any stop, each on the Use key, as the Veritech is boarded. Riding,
- * the pilot is carried with the car every fixed step: their place in it is
- * kept as an offset from the train's middle, so nothing slides and nothing
- * falls through, and the camera, following the pilot, follows the car.
+ * Riding the tram the classic way (#932), behind `?tramride=classic` since
+ * #1016: the pilot on foot boards a train at a station while it waits there,
+ * on the Use key, rides it along its track standing in a car, and gets off at
+ * any stop the same way. Riding, the pilot is carried with the car every
+ * fixed step: their place in it is kept as an offset from the train's middle.
  *
- * The train's time is the run's clock (`trainState`, levels.ts), and the
- * city's draw takes the same clock while the run is live, so the car the
- * pilot stands in is the car drawn. Engine-free, on the run's fixed steps.
- * Standard; `?tramride=off` is the kill switch: the train runs, nobody rides.
+ * The standard tram (#1016) needs none of this: its cars are moving solids
+ * (core/city/trams, core/world/movers), walked into and out of like any other
+ * geometry. Engine-free, on the run's fixed steps.
  */
 import {
 	PLATFORM_EDGE,
 	platformTop,
 	TRAIN_LENGTH,
-	TRAM,
-	trainState,
+	TRACKS,
+	trackSide,
+	trackZ,
 	type Station,
+	type Track,
 	type Tram
 } from '../city/levels';
+import { carSpans, tramState } from '../city/trams';
 import { clamp } from '../math';
 import { ridePilot, type FootIntent, type Pilot, type PilotTuning } from './pilot';
 
 /** The pilot in the train (#932): where in it they stand. */
 export interface TramRide {
+	/** The track of the train ridden (#1016); absent reads as 0. */
+	readonly track?: Track;
 	/** Along x from the train's middle, inside one car. */
 	readonly dx: number;
-	/** Across from the beam's crown: inside the car, toward the side boarded from. */
+	/** Across from the track's middle: inside the car, toward the island boarded from. */
 	readonly dz: number;
 }
 
@@ -38,67 +41,63 @@ export const TRAM_RIDE = {
 	endRoom: 1.4,
 	/** Where in the car the pilot stands, across from its middle (m), and the car's own half width. */
 	inCar: 0.7,
-	/** Off the car, set down this far (m) out from the platform's inner edge. */
-	stepOff: 1.6
+	/** Off the car, set down this far (m) in from the island's edge. */
+	stepOff: 1
 } as const;
 
-/** The train's middle and the stop it waits at, `ms` into the run. */
-const stateAt = (tram: Tram, ms: number) => trainState(tram, ms / 1000);
+/** The train on `track`'s middle and the stop it waits at, `ms` into the run. */
+const stateAt = (tram: Tram, track: Track, ms: number) => tramState(tram, track, ms / 1000);
 
-/** Whether the pilot stands on one of `station`'s platforms. */
+/** Whether the pilot stands on `station`'s island platform. */
 function onPlatform(tram: Tram, station: Station, pilot: Pilot): boolean {
 	const { x, y, z } = pilot.position;
-	const off = Math.abs(z - tram.z);
 	return (
 		pilot.grounded &&
 		x >= station.x0 &&
 		x <= station.x1 &&
-		off >= PLATFORM_EDGE - 0.01 &&
-		off <= PLATFORM_EDGE + TRAM.platform + 0.01 &&
+		Math.abs(z - tram.z) <= PLATFORM_EDGE + 0.01 &&
 		Math.abs(y - platformTop(tram)) <= TRAM_RIDE.standing
 	);
 }
 
-/** Each car's span along x from the train's middle. */
-function cars(): { a: number; b: number }[] {
-	const out: { a: number; b: number }[] = [];
-	let a = -TRAIN_LENGTH / 2;
-	for (let i = 0; i < TRAM.cars; i++) {
-		out.push({ a, b: a + TRAM.car.length });
-		a += TRAM.car.length + TRAM.car.gap;
-	}
-	return out;
-}
-
 /**
- * Where the pilot would stand in the train boarding now, or null when they
- * cannot: not on a platform of the station the train waits at, or beyond its
- * ends. They step into the car beside them, as far along as they stood.
+ * Where the pilot would stand in a train boarding now, or null when they
+ * cannot: not on the island of a station a train waits at, or beyond its
+ * ends. Of two trains waiting, the one on the pilot's side of the island.
+ * They step into the car beside them, as far along as they stood.
  */
 export function tramBoarding(tram: Tram, pilot: Pilot, ms: number): TramRide | null {
-	const { x, stop } = stateAt(tram, ms);
-	const station = tram.stations[stop];
-	if (!station || !onPlatform(tram, station, pilot)) return null;
-	const along = pilot.position.x - x;
-	if (Math.abs(along) > TRAIN_LENGTH / 2) return null;
-	const room = TRAM_RIDE.endRoom;
-	const car = cars().reduce((best, c) => {
-		const d = (c: { a: number; b: number }) => Math.max(c.a - along, along - c.b, 0);
-		return d(c) < d(best) ? c : best;
-	});
-	const side = Math.sign(pilot.position.z - tram.z) || 1;
-	return { dx: clamp(along, car.a + room, car.b - room), dz: side * TRAM_RIDE.inCar };
+	const near: Track = pilot.position.z >= tram.z ? 1 : 0;
+	for (const track of [near, near === 1 ? 0 : 1] as Track[]) {
+		const { x, stop } = stateAt(tram, track, ms);
+		const station = tram.stations[stop];
+		if (!station || !onPlatform(tram, station, pilot)) continue;
+		const along = pilot.position.x - x;
+		if (Math.abs(along) > TRAIN_LENGTH / 2) continue;
+		const room = TRAM_RIDE.endRoom;
+		const car = carSpans().reduce((best, c) => {
+			const d = (c: { a: number; b: number }) => Math.max(c.a - along, along - c.b, 0);
+			return d(c) < d(best) ? c : best;
+		});
+		return {
+			track,
+			dx: clamp(along, car.a + room, car.b - room),
+			dz: -trackSide(track) * TRAM_RIDE.inCar
+		};
+	}
+	return null;
 }
 
-/** Whether the train waits at a station now, so a rider may get off. */
-export function tramStopped(tram: Tram, ms: number): boolean {
-	return stateAt(tram, ms).stop >= 0;
+/** Whether the ridden train waits at a station now, so a rider may get off. */
+export function tramStopped(tram: Tram, ms: number, ride?: TramRide): boolean {
+	return stateAt(tram, ride?.track ?? 0, ms).stop >= 0;
 }
 
 /** Where a rider stands `ms` into the run: carried with the car. */
 export function tramSpot(tram: Tram, ride: TramRide, ms: number) {
-	const { x } = stateAt(tram, ms);
-	return { x: x + ride.dx, y: platformTop(tram), z: tram.z + ride.dz };
+	const track = ride.track ?? 0;
+	const { x } = stateAt(tram, track, ms);
+	return { x: x + ride.dx, y: platformTop(tram), z: trackZ(tram, track) + ride.dz };
 }
 
 /**
@@ -120,22 +119,22 @@ export function ridingPilot(
 }
 
 /**
- * Getting off (#932): at the station the train waits at, onto the platform on
- * the side its stair is, so the pilot can always walk down; as far along as
- * they stood in the car, inside the platform's ends. Null while it runs.
+ * Getting off (#932): at the station the train waits at, onto its island, as
+ * far along as they stood in the car, inside the platform's ends. Null while
+ * it runs.
  */
 export function tramAlighting(tram: Tram, ride: TramRide, pilot: Pilot, ms: number): Pilot | null {
-	const { x, stop } = stateAt(tram, ms);
+	const track = ride.track ?? 0;
+	const { x, stop } = stateAt(tram, track, ms);
 	const station = tram.stations[stop];
 	if (!station) return null;
-	const side = station.stair.side;
 	const along = clamp(x + ride.dx, station.x0 + 1, station.x1 - 1);
 	return {
 		...pilot,
 		position: {
 			x: along,
 			y: platformTop(tram),
-			z: tram.z + side * (PLATFORM_EDGE + TRAM_RIDE.stepOff)
+			z: tram.z + trackSide(track) * (PLATFORM_EDGE - TRAM_RIDE.stepOff)
 		},
 		vx: 0,
 		vy: 0,
@@ -143,3 +142,6 @@ export function tramAlighting(tram: Tram, ride: TramRide, pilot: Pilot, ms: numb
 		grounded: true
 	};
 }
+
+/** Every track (#1016), for the tests. */
+export const TRAM_TRACKS = TRACKS;

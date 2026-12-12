@@ -1,7 +1,8 @@
 /**
  * The tram stations' stairs (#932), checked for one city: every station has
- * one, it stays in the platform's own strip of the street and clear of the
- * pylons, the beam, the train's path, the buildings and the parked cars, and
+ * one, it stays between the two tracks (#1016) under the island's own strip
+ * and clear of the pylons, the beams, the trains' paths, the buildings and
+ * the parked cars, and
  * the pilot on foot walks up it from the street to the platform on the fixed
  * tick. Shared by tramStair.test.ts (a sample) and its sweep (every seed).
  */
@@ -19,8 +20,12 @@ import {
 	levelsOf,
 	PLATFORM_EDGE,
 	platformTop,
+	PYLON_HEAD,
 	stairOf,
+	TRACKS,
+	trackZ,
 	TRAM,
+	tramPylons,
 	type Station,
 	type Tram
 } from './levels';
@@ -74,7 +79,7 @@ export function climbRoute(tram: Tram, s: Station): [number, number][] {
 	const zSecond = (parts.steps[n]!.z0 + parts.steps[n]!.z1) / 2;
 	const midX = (midL.x0 + midL.x1) / 2;
 	const topX = (topL.x0 + topL.x1) / 2;
-	const platformZ = tram.z + s.stair.side * (PLATFORM_EDGE + TRAM.platform / 2);
+	const platformZ = tram.z;
 	return [
 		[midX, zFirst],
 		[midX, zSecond],
@@ -88,31 +93,34 @@ export function tramStairChecks(city: CityLayout): void {
 	if (!tram) return;
 	const proxies = [...cityProxies(city, [], { holdDress: false }), ...footGround(city)];
 	const cars = parkedCars(city);
-	const reach = PLATFORM_EDGE + TRAM.platform;
+	const reach = PLATFORM_EDGE;
 	for (const [i, s] of tram.stations.entries()) {
 		const parts = stairOf(tram, s);
 		const r = parts.rect;
 		const what = `seed ${city.seed} station ${i}`;
-		// In the platform's own strip of the street: the lanes beyond and the pavement stay clear.
+		// In the island's own strip of the street, between the tracks: the lanes either side stay clear.
 		expect(r.z0, what).toBeGreaterThanOrEqual(tram.z - reach - 1e-6);
 		expect(r.z1, what).toBeLessThanOrEqual(tram.z + reach + 1e-6);
-		expect(Math.min(r.z1 - tram.z, tram.z - r.z0), what).toBeLessThanOrEqual(1e-6);
 		expect(r.x0, what).toBeGreaterThanOrEqual(tram.x0);
 		expect(r.x1, what).toBeLessThanOrEqual(tram.x1);
-		// Off the station's end, and clear of the train: nothing under the beam's own width plus the cars'.
+		// Off the station's end, and clear of the trains: nothing under a beam's width or a car's.
 		expect(r.x1 <= s.x0 + 1e-6 || r.x0 >= s.x1 - 1e-6, what).toBe(true);
 		const slabs = [...parts.steps, ...parts.landings, ...parts.posts];
 		for (const p of slabs)
-			expect(Math.abs((p.z0 + p.z1) / 2 - tram.z), what).toBeGreaterThan(TRAM.car.width / 2);
-		// Clear of the pylons, their heads and the beam, by the pilot's width.
-		for (const x of tram.pylons) {
+			for (const k of TRACKS) {
+				const c = trackZ(tram, k);
+				const off = Math.max(TRAM.car.width, TRAM.beam) / 2;
+				expect(p.z1 <= c - off || p.z0 >= c + off, `${what}: a slab under track ${k}`).toBe(true);
+			}
+		// Clear of the pylons, their heads and the beams, by the pilot's width.
+		for (const { x } of tramPylons(tram)) {
 			const pylon = {
 				x0: x - TRAM.pylon,
 				x1: x + TRAM.pylon,
 				z0: tram.z - TRAM.pylon,
 				z1: tram.z + TRAM.pylon
 			};
-			const head = { x0: x - 1, x1: x + 1, z0: tram.z - 3, z1: tram.z + 3 };
+			const head = { x0: x - 1, x1: x + 1, z0: tram.z - PYLON_HEAD, z1: tram.z + PYLON_HEAD };
 			const headY0 = tram.y - TRAM.depth - 1.4;
 			for (const p of slabs) {
 				const gap = PILOT.radius;

@@ -25,7 +25,7 @@ import {
 } from './dressing';
 import { itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
-import { groundAt, levelsOf } from './levels';
+import { groundAt, levelsOf, tramPylons } from './levels';
 import { openRoad, pointAt, wayLength } from './ways';
 
 /** The pavement's top (the kerb, render/city/build.ts ground). */
@@ -214,7 +214,7 @@ class Obstacles {
 		for (const g of layout.gantries)
 			for (const z of g.posts) this.circles.push({ x: (g.x0 + g.x1) / 2, z, r: 1.4 });
 		const tram = levelsOf(layout).tram;
-		if (tram) for (const x of tram.pylons) this.circles.push({ x, z: tram.z, r: 2.2 });
+		if (tram) for (const p of tramPylons(tram)) this.circles.push({ x: p.x, z: p.z, r: 2.2 });
 		for (const p of placed) this.add(p);
 	}
 	/** A placement now stands here. */

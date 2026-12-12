@@ -1,7 +1,19 @@
 import { box, type Box } from '../collision/proxy';
 import { decksOf, FOOTBRIDGE_DECK, highwaySlab, type Decks } from '../city/decks';
 import type { CityLayout, Part } from '../city/layout';
-import { levelsOf, OVERPASS, stairOf, TRAM, TRAM_STAIR, type Ramp } from '../city/levels';
+import {
+	levelsOf,
+	OVERPASS,
+	PLATFORM_EDGE,
+	PYLON_HEAD,
+	stairOf,
+	TRACKS,
+	trackZ,
+	TRAM,
+	TRAM_STAIR,
+	tramPylons,
+	type Ramp
+} from '../city/levels';
 import { LAYER } from './layers';
 import type { WorldBox } from './world';
 
@@ -119,11 +131,15 @@ export function gantryBoxes(layout: CityLayout): WorldBox[] {
  * The levels (#297): each terrace and deck solid from the street up, each road
  * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
  * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations,
- * each station with its stair (#932). The train itself is no box: see `Tram` (levels.ts). A road bridge's slab,
+ * legs' reach stays under its step), and the tram's two beams, pylons and island
+ * stations (#1016), each station with its stair (#932). The trains are no static
+ * boxes: they are moving solids (core/city/trams tramSolids, core/world/movers). A road bridge's slab,
  * the tram's beam and its stations' platforms and canopies are decks too.
  */
-export function levelBoxes(layout: CityLayout, { tramStairs = true } = {}): WorldBox[] {
+export function levelBoxes(
+	layout: CityLayout,
+	{ tramStairs = true, twinTracks = true } = {}
+): WorldBox[] {
 	const lv = levelsOf(layout);
 	const out: WorldBox[] = [];
 	const solid = (b: Box) => out.push({ box: b, layers: LAYER.STRUCTURE });
@@ -136,17 +152,37 @@ export function levelBoxes(layout: CityLayout, { tramStairs = true } = {}): Worl
 		const { y, z } = tram;
 		const half = TRAM.beam / 2;
 		const under = y - TRAM.depth;
-		deck(span(tram.x0, tram.x1, under, y, z - half, z + half));
-		for (const x of tram.pylons) {
-			solid(span(x - TRAM.pylon, x + TRAM.pylon, 0, under, z - TRAM.pylon, z + TRAM.pylon));
-			solid(span(x - 1, x + 1, under - 1.4, under, z - 3, z + 3));
+		if (!twinTracks) {
+			// The line before #1016, only to compare with the world as it was: one beam, side platforms.
+			deck(span(tram.x0, tram.x1, under, y, z - half, z + half));
+			for (const x of tram.pylons) {
+				solid(span(x - TRAM.pylon, x + TRAM.pylon, 0, under, z - TRAM.pylon, z + TRAM.pylon));
+				solid(span(x - 1, x + 1, under - 1.4, under, z - 3, z + 3));
+			}
+			const edge = half + 0.3;
+			for (const s of tram.stations) {
+				deck(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
+				deck(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
+				const roof = y + TRAM.canopy;
+				const across = edge + TRAM.platform;
+				deck(span(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - across, z + across));
+			}
+			return out;
 		}
-		const edge = half + 0.3;
+		// Two beams (#1016), one under each track, each on its own pylons.
+		for (const k of TRACKS) {
+			const c = trackZ(tram, k);
+			deck(span(tram.x0, tram.x1, under, y, c - half, c + half));
+		}
+		for (const p of tramPylons(tram)) {
+			solid(span(p.x - TRAM.pylon, p.x + TRAM.pylon, 0, under, p.z - TRAM.pylon, p.z + TRAM.pylon));
+			solid(span(p.x - 1, p.x + 1, under - 1.4, under, p.z - PYLON_HEAD, p.z + PYLON_HEAD));
+		}
+		const across = TRAM.track + TRAM.car.width / 2 + 0.6;
 		for (const s of tram.stations) {
-			deck(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
-			deck(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
+			// The island platform between the tracks (#1016).
+			deck(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - PLATFORM_EDGE, z + PLATFORM_EDGE));
 			const roof = y + TRAM.canopy;
-			const across = edge + TRAM.platform;
 			deck(span(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - across, z + across));
 			// Its stair from the street (#932): each step and landing a slab, the posts under them.
 			if (!tramStairs) continue;
@@ -187,14 +223,18 @@ export function steps(r: Ramp): Box[] {
  * canopies. Read from the same builders as the world's DECK layer, without
  * the cars, posts and ground the decks never need.
  */
-export function deckBoxes(layout: CityLayout): Box[] {
+export function deckBoxes(layout: CityLayout, { twinTracks = true } = {}): Box[] {
 	const out: Box[] = [];
-	for (const list of [bridgeBoxes(layout), highwayBoxes(layout), levelBoxes(layout)])
+	for (const list of [
+		bridgeBoxes(layout),
+		highwayBoxes(layout),
+		levelBoxes(layout, { twinTracks })
+	])
 		for (const e of list) if (e.layers & LAYER.DECK) out.push(e.box);
 	return out;
 }
 
 /** The decks of `layout`, indexed. */
-export function cityDecks(layout: CityLayout): Decks {
-	return decksOf(deckBoxes(layout));
+export function cityDecks(layout: CityLayout, options: { twinTracks?: boolean } = {}): Decks {
+	return decksOf(deckBoxes(layout, options));
 }

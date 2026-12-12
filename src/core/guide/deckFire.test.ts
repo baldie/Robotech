@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cityWorld } from '../world/city';
 import { decksClear, decksOf, FOOTBRIDGE_DECK } from '../city/decks';
 import { cityLayout } from '../city/layout';
-import { levelsOf, OVERPASS, TRAM, withLevels } from '../city/levels';
+import { levelsOf, OVERPASS, trackZ, TRAM, withLevels } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { DEATH, fireOnMachine, pilotKiller } from '../death/death';
 import { LAYER } from '../world/layers';
@@ -79,9 +79,10 @@ const DECKS: readonly Deck[] = [
 		under: road.y - OVERPASS.depth
 	},
 	{
+		// One of its two (#1016): the -z track's.
 		name: 'the tram beam',
 		x: (tram.pylons[pylon]! + tram.pylons[pylon + 1]!) / 2,
-		z: tram.z,
+		z: trackZ(tram, 0),
 		top: tram.y,
 		under: tram.y - TRAM.depth
 	}

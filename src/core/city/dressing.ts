@@ -27,7 +27,7 @@ import {
 	type Rect,
 	type Street
 } from './layout';
-import { groundAt, levelsOf, OVERPASS, tramStairRects } from './levels';
+import { groundAt, levelsOf, OVERPASS, tramPylons, tramStairRects } from './levels';
 import { locate, openRoad } from './ways';
 import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
@@ -521,7 +521,7 @@ function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placemen
 		...layout.gantries.flatMap((g) => g.posts.map((z): [number, number] => [(g.x0 + g.x1) / 2, z]))
 	];
 	const tram = levelsOf(layout).tram;
-	if (tram) posts.push(...tram.pylons.map((x): [number, number] => [x, tram.z]));
+	if (tram) posts.push(...tramPylons(tram).map((p): [number, number] => [p.x, p.z]));
 	const clear = (x: number, z: number) =>
 		[...others, ...out].every((c) => c.y > 1 || Math.hypot(c.x - x, c.z - z) >= STOPPED_CLEAR) &&
 		posts.every(([px, pz]) => Math.hypot(px - x, pz - z) >= STOPPED_CLEAR);
