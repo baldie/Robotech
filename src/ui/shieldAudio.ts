@@ -36,7 +36,11 @@ export interface ShieldAudio extends Sfx {
 	dry(): void;
 	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
 	emptyMissiles(): void;
-	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
+	/**
+	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
+	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
+	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+	 */
 	sting(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;

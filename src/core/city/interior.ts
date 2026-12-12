@@ -4,7 +4,8 @@ import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
 import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
-import { edgeRails, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from './roofs';
+import { edgeRails, PARAPET, RAIL_HEIGHT } from './roofs';
+import { PROP_SOLIDS } from './solids';
 import {
 	accessFor,
 	chooseFrame,
@@ -1533,26 +1534,20 @@ export function streetDoorsOf(layout: CityLayout, id: number): readonly StreetDo
 	}
 }
 
-/** The boxes of what roofs.ts stood on a building's top roof: its machinery, not the rails or the headhouse. */
+/**
+ * The boxes of what roofs.ts stood on a building's top roof: every kind
+ * core/city/solids gives the roof exit (`by: 'roof'`), its machinery, dome,
+ * skylight, bushes and beacon posts. Not the rails or the headhouse, which
+ * the roof exit builds itself.
+ */
 function roofKit(layout: CityLayout, b: Building): Box[] {
 	const top = b.parts.at(-1)!;
 	const out: Box[] = [];
 	for (const p of layout.props) {
 		if (Math.abs(p.y - top.y1) > 1e-6) continue;
 		if (p.x < top.x0 || p.x > top.x1 || p.z < top.z0 || p.z > top.z1) continue;
-		const dims = (ROOF_DIMS as Record<string, { hx: number; hz: number; h: number }>)[p.kind];
-		if (!dims) continue;
-		// Masts and aerials: their pole, not the crossbar overhead.
-		const thin = p.kind === 'mast' || p.kind === 'aerial';
-		const hx = thin ? 0.2 : dims.hx * p.size,
-			hz = thin ? 0.2 : dims.hz * p.size;
-		const turned = Math.abs(Math.sin(p.yaw)) > 0.5;
-		out.push(
-			box(
-				{ x: p.x, y: p.y + p.height / 2, z: p.z },
-				{ x: turned ? hz : hx, y: p.height / 2, z: turned ? hx : hz }
-			)
-		);
+		const rule = PROP_SOLIDS[p.kind];
+		if (rule.by === 'roof') out.push(...rule.shape(p));
 	}
 	return out;
 }

@@ -6,6 +6,7 @@ import {
 	capAllows,
 	checksGreen,
 	decide,
+	deploysAdded,
 	deploysInLastDay,
 	runSweep,
 	type CheckRun,
@@ -123,6 +124,15 @@ describe('capAllows', () => {
 	});
 });
 
+describe('deploysAdded', () => {
+	it('one per merge without batching', () => {
+		expect([0, 1, 2].map((n) => deploysAdded(n, 0))).toEqual([1, 1, 1]);
+	});
+	it("two for a run's first merge with batching, then none", () => {
+		expect([0, 1, 2].map((n) => deploysAdded(n, 15))).toEqual([2, 0, 0]);
+	});
+});
+
 describe('decide', () => {
 	const base = { mergeableState: 'clean', headSha: 'a', checkedSha: 'a', deploys: 0 };
 	it('merges a clean, green PR under the cap', () => {
@@ -186,9 +196,47 @@ describe('runSweep', () => {
 	});
 	it('counts its own merges toward the cap and stops there', async () => {
 		const commits = chain(Array.from({ length: DEPLOY_CAP - 2 }, () => '2026-07-15T19:00:00Z'));
-		const f = fake({ mainCommits: async () => ({ headSha: 'm0', commits }) });
+		const f = fake({ batchMinutes: 0, mainCommits: async () => ({ headSha: 'm0', commits }) });
 		expect(await runSweep(f.deps)).toEqual([1]);
 		expect(f.lines.some((l) => l.startsWith('#2: skip, deploy cap'))).toBe(true);
+	});
+	it('counts Vercel production builds, not merges, when it can (#1014)', async () => {
+		// 120 merges today, but batching made only 40 builds: the sweep goes on.
+		const commits = chain(Array.from({ length: 120 }, () => '2026-07-15T19:00:00Z'));
+		let sinceAsked: Date | null = null;
+		const f = fake({
+			mainCommits: async () => ({ headSha: 'm0', commits }),
+			vercelDeploys: async (since) => {
+				sinceAsked = since;
+				return 40;
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([1, 2]);
+		expect(sinceAsked).toEqual(new Date('2026-07-14T20:00:00Z'));
+		expect(f.lines[0]).toBe('40 production builds on Vercel in the last 24 h (cap 90)');
+	});
+	it('stops at the cap counted in Vercel builds', async () => {
+		const f = fake({ vercelDeploys: async () => DEPLOY_CAP - 1 });
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines.some((l) => l.startsWith('#1: skip, deploy cap: 89 deploys'))).toBe(true);
+	});
+	it('with batching, a run reserves two builds for its first merge and none after', async () => {
+		// 87 + 2 = 89 after #1; #2 checks 89 + 1 < 90 and stops.
+		const f = fake({ vercelDeploys: async () => DEPLOY_CAP - 3 });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		const g = fake({ vercelDeploys: async () => DEPLOY_CAP - 4 });
+		expect(await runSweep(g.deps)).toEqual([1, 2]);
+	});
+	it('falls back to counting merges when Vercel cannot be read', async () => {
+		const commits = chain(Array.from({ length: DEPLOY_CAP }, () => '2026-07-15T19:00:00Z'));
+		const f = fake({
+			mainCommits: async () => ({ headSha: 'm0', commits }),
+			vercelDeploys: async () => {
+				throw new Error('Vercel GET /v6/deployments failed: 500');
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines[0]).toMatch(/could not count Vercel deploys .*counting merges instead/);
 	});
 	it('carries on when GitHub refuses a merge', async () => {
 		const f = fake({

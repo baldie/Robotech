@@ -98,6 +98,7 @@ import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import {
+	ALWAYS_SHOWN,
 	pickLootBeams,
 	pickSharpBeam,
 	pickRadarLoot,
@@ -564,9 +565,11 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 		show(now: readonly LootPoint[]) {
 			if (now === points) return;
 			points = now;
-			forRadar = marked
-				? now.filter((p) => p.kind !== 'protoculture' && p.kind !== 'cassette')
-				: [];
+			// With the kinds' colours off (`?radarloot=off`), still the kinds always shown (#998).
+			forRadar = now.filter(
+				(p) =>
+					p.kind !== 'protoculture' && p.kind !== 'cassette' && (marked || ALWAYS_SHOWN[p.kind])
+			);
 		},
 		radar: () => forRadar,
 		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower, sharpBeam)) : null)

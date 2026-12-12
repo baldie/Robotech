@@ -11,6 +11,7 @@ import { hullDepth, hullFaces, type Hull } from '../city/hull';
 import { boxBounds, unionBounds, type WorldBounds } from './bounds';
 import { tunnelAir, tunnelFloor, tunnelSolids, walkways, type Tunnel } from '../city/tunnel';
 import { LAYER, SOLID, WALK } from './layers';
+import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
 
@@ -24,7 +25,7 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  * deck alone) · the highway · gantries · the levels and the tram · cars ·
  * the pilasters · the hold's dressing · the roads' closed doors (#863) · the
  * tunnel's street, roof, ramps and parapets (#671) · the hold's six slabs ·
- * posts · the raised ground (and the tunnel's walkways).
+ * posts · the street dressing (#1012) · the raised ground (and the tunnel's walkways).
  *
  * That order is fixed: the old lists relied on it (a building's parts first,
  * the slabs last among the solids), and every view keeps it.
@@ -120,6 +121,10 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const b of holdSlabs(tunnel?.road ?? 0)) out.push({ box: b, layers: LAYER.HOLD });
 	for (const [b, placement] of postsByBox(placements))
 		out.push({ box: b, layers: LAYER.POST, placement });
+	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
+	// layout's planters, and the street furniture among the placements.
+	for (const b of [...streetPropBoxes(layout.props), ...furnitureBoxes(placements)])
+		out.push({ box: b, layers: LAYER.DRESSING });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return { biome: 'city', layout, boxes: out, bounds: cityBounds(tunnel) };
@@ -136,12 +141,13 @@ export function solidBoxes(world: CityWorld, { cars = true }: { cars?: boolean }
 }
 
 /**
- * What the pilot walks into (#412): every solid, then the posts. Not the raised
- * ground: the foot world adds it. The footbridges walkable (#996): their decks
- * and rails, not the machines' block over them.
+ * What the pilot walks into (#412): every solid, then the posts, then the
+ * street dressing (#1012). Not the raised ground: the foot world adds it. The
+ * footbridges walkable (#996): their decks and rails, not the machines' block
+ * over them.
  */
 export function footBoxes(world: CityWorld): Box[] {
-	return view(world, WALK | LAYER.POST, LAYER.RAILS);
+	return view(world, WALK | LAYER.POST | LAYER.DRESSING, LAYER.RAILS);
 }
 
 /**

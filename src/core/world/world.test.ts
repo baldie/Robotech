@@ -28,6 +28,7 @@ import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
 import { GOLDEN } from './golden';
+import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
 import { entries, view } from './world';
@@ -124,9 +125,16 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		expect(view(world, LAYER.POST)).toEqual(postBoxes([...placed, ...jam]));
 		const proxies = solidBoxes(world);
 		const posts = view(world, LAYER.POST);
-		// render/city/biome's footProxies and standSolids, as they were composed.
-		// The footbridges walkable (#996): their decks and rails for the machines' block.
-		expect(footBoxes(world)).toEqual([...walkBoxes(world), ...posts]);
+		// render/city/biome's footProxies and standSolids, as they were composed; the
+		// pilot's then gained the street dressing (#1012), after the posts, and the
+		// footbridges walkable (#996): their decks and rails for the machines' block.
+		const dressing = view(world, LAYER.DRESSING);
+		expect(dressing.length).toBeGreaterThan(0);
+		expect(dressing).toEqual([
+			...streetPropBoxes(layout.props),
+			...furnitureBoxes([...placed, ...jam])
+		]);
+		expect(footBoxes(world)).toEqual([...walkBoxes(world), ...posts, ...dressing]);
 		const rails = new Set(view(world, LAYER.RAILS));
 		const ways = view(world, LAYER.FOOTWAY);
 		expect(walkBoxes(world)).toEqual(
@@ -208,7 +216,9 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		'HOLD',
 		'GROUND',
 		'RAILS',
-		'FOOTWAY'
+		'FOOTWAY',
+		// The planters (#1012): on every city's street, placements or none.
+		'DRESSING'
 	]
 };
 

@@ -125,6 +125,8 @@ export interface GameScene {
 	 * brings them back as they were.
 	 */
 	showSpace(on: boolean): void;
+	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
+	tiltBattle(radians: number): void;
 	/**
 	 * Fetches another variant of the player's craft, out of the scene: Guardian's
 	 * (#302), for a run that arrives in the city after booting in space. The
@@ -513,6 +515,7 @@ export async function createScene(
 			return muzzleAt;
 		},
 		reticle,
+		tiltBattle: (radians) => battle.tilt(radians),
 		jets(into, burst) {
 			burner?.jets(into, burst);
 			for (const b of footBurners) b.jets(into, burst);

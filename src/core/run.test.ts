@@ -999,8 +999,8 @@ describe('on foot in the run (#222)', () => {
 		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
 		expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
 		const parked = run.craft.position;
-		// G: out, beside it, and a second of running.
-		const out = go(run, player({ g: [0], walk: [10, 70] }), 100, r);
+		// G: out, beside it, and most of a second of running (Quake's start, #1008, is quicker off the line).
+		const out = go(run, player({ g: [0], walk: [10, 64] }), 100, r);
 		expect(out.events.exited).toBe(1);
 		run = out.run;
 		expect(run.foot).not.toBeNull();
