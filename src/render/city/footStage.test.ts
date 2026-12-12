@@ -15,6 +15,7 @@ import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { createFootStage } from './footStage';
+import { pilotCaster } from '../casters';
 import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
@@ -543,6 +544,63 @@ describe('the foot stage, streaming insides (#410)', () => {
 			expect(stage.sounds).toEqual([]);
 		}
 		expect(scene.getMeshByName('Shutters')).toBeNull();
+		stage.dispose();
+	});
+});
+
+describe("the pilot's shadow (#935)", () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	function stageWith(pilotShadow?: boolean) {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
+		return createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {
+			stream: false,
+			shutters: false,
+			lifts: false,
+			...(pilotShadow === undefined ? {} : { pilotShadow })
+		});
+	}
+
+	it('is cast whenever the pilot is on foot, from where they stand, and not once they board', () => {
+		const stage = stageWith();
+		expect(pilotCaster(scene)).toBeNull();
+		const { door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 6;
+		const z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 6;
+		stage.frame(createPilot({ x, y: door.y0, z }, 0), 16);
+		const on = pilotCaster(scene);
+		expect(on).not.toBeNull();
+		expect([on!.x, on!.y, on!.z]).toEqual([x, door.y0, z]);
+		// Walking on: the pose counts up, so the pilot's map knows to draw again.
+		stage.frame(createPilot({ x: x + 0.5, y: door.y0, z }, 0), 16);
+		expect(pilotCaster(scene)!.pose).toBeGreaterThan(on!.pose);
+		// Boarding: the stage is given no pilot, and the caster goes.
+		stage.frame(null, 16);
+		expect(pilotCaster(scene)).toBeNull();
+		// Out again, and back.
+		stage.frame(createPilot({ x, y: door.y0, z }, 0), 16);
+		expect(pilotCaster(scene)).not.toBeNull();
+		stage.dispose();
+		expect(pilotCaster(scene)).toBeNull();
+	});
+
+	it('is never cast with ?pilotshadow=off', () => {
+		const stage = stageWith(false);
+		const { door } = busyDoor();
+		stage.frame(createPilot({ x: door.a[0], y: door.y0, z: door.a[1] }, 0), 16);
+		expect(pilotCaster(scene)).toBeNull();
+		expect(scene.meshes.some((m) => m.name === 'Pilot contact shadow')).toBe(false);
 		stage.dispose();
 	});
 });

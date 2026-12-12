@@ -34,7 +34,7 @@ import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
 import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
-import { SHADOW_UNIFORMS } from './shadowShader';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 
 /** One item, ready to instance: a mesh per texture, disabled, never drawn itself. */
 export interface ItemSource {
@@ -253,7 +253,7 @@ export function propMaterial(
 				'bands',
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
 			],
-			samplers: mode === 'full' ? ['map', 'shadowMap0', 'shadowMap1'] : ['map']
+			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map']
 		}
 	);
 	rig?.receive(m, 'prop');

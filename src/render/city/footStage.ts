@@ -62,6 +62,7 @@ import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import { easeMoving, easePace, easeTravel } from '../../core/onfoot/pilotRig';
+import { floorUnder } from '../../core/onfoot/shadow';
 import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -98,6 +99,8 @@ export interface FootStageOptions {
 	readonly liftRide?: boolean;
 	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
 	readonly pilotLean?: boolean;
+	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
+	readonly pilotShadow?: boolean;
 	readonly lowPower?: boolean;
 	/**
 	 * Triangles kept back from the lobbies' cap for what else draws only near
@@ -188,6 +191,7 @@ export function createFootStage(
 		lifts = true,
 		liftRide = true,
 		pilotLean = true,
+		pilotShadow = true,
 		lowPower = false,
 		reserve = 0,
 		wrecks = false,
@@ -198,7 +202,9 @@ export function createFootStage(
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
-	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel);
+	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel, {
+		shadow: pilotShadow
+	});
 	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
 	let air = 0;
 	/** 0 still .. 1 moving on the ground (#521), eased so a kneel never pops into the crouch-walk. */
@@ -210,6 +216,8 @@ export function createFootStage(
 	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
 	let carryK = 0;
 	let carrying = false;
+	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
+	let floor: number | null = null;
 
 	const views =
 		all?.views ??
@@ -293,6 +301,7 @@ export function createFootStage(
 		travel = 0;
 		pace = 0;
 		carryK = carrying ? 1 : 0;
+		floor = null;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -403,7 +412,7 @@ export function createFootStage(
 				near = cam.minZ;
 				cam.minZ = NEAR;
 			}
-			pilotView ??= createPilotView(scene, look, pilotModel);
+			pilotView ??= createPilotView(scene, look, pilotModel, { shadow: pilotShadow });
 			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
 			const r = liftDoors ? ride.step(dtMs) : null;
 			if (r && r.car !== null) rideY = r.car;
@@ -411,6 +420,8 @@ export function createFootStage(
 				rideY !== null ? { ...pilot, position: { ...pilot.position, y: rideY } } : pilot;
 			const { x, y, z } = body.position;
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
+			// Riding a car (#634), its floor is under the feet.
+			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
@@ -562,7 +573,8 @@ export function createFootStage(
 							moving,
 							travel,
 							pace: pilotLean ? pace : 0,
-							carry: carryK
+							carry: carryK,
+							floor
 						}
 			);
 			// The camera, against the walls and the doors' leaves.

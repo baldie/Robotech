@@ -29,6 +29,8 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Vec3 } from '../../core/math';
+import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
+import { setPilotCaster } from '../casters';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
@@ -58,6 +60,16 @@ export interface PilotPose {
 	readonly pace?: number;
 	/** 0 empty-handed .. 1 the repair kit in the right fist (#862, pilotRig CARRY_ARM). */
 	readonly carry?: number;
+	/**
+	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
+	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
+	 */
+	readonly floor?: number | null;
+}
+
+export interface PilotViewOptions {
+	/** The pilot casts (#935): the city's sun shadow and the contact shadow. `?pilotshadow=off` is false. */
+	readonly shadow?: boolean;
 }
 
 export interface PilotView {
@@ -104,6 +116,63 @@ void main() {
 	vFade = vec2(1.0);
 	gl_Position = viewProjection * p;
 }`;
+
+/** The contact shadow (#935): a flat disc, darkest in the middle, gone at its rim. */
+const CONTACT_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 worldViewProjection;
+varying vec2 vUV;
+void main() {
+	vUV = uv * 2.0 - 1.0;
+	gl_Position = worldViewProjection * vec4(position, 1.0);
+}`;
+
+const CONTACT_FRAGMENT = /* glsl */ `
+precision highp float;
+uniform float alpha;
+varying vec2 vUV;
+void main() {
+	float r = length(vUV);
+	float a = alpha * (1.0 - smoothstep(0.15, 1.0, r));
+	gl_FragColor = vec4(0.0, 0.0, 0.0, a);
+}`;
+
+/** The disc's lift off its floor (m): clear of the slab, never seen floating. */
+const CONTACT_LIFT = 0.015;
+
+function contactDisc(scene: Scene): { mesh: Mesh; material: ShaderMaterial } {
+	const mesh = new Mesh('Pilot contact shadow', scene);
+	const data = new VertexData();
+	const r = FOOT_CONTACT.radius;
+	data.positions = [-r, 0, -r, r, 0, -r, r, 0, r, -r, 0, r];
+	data.uvs = [0, 0, 1, 0, 1, 1, 0, 1];
+	data.indices = [0, 2, 1, 0, 3, 2];
+	data.applyToMesh(mesh, false);
+	const material = new ShaderMaterial(
+		'Pilot contact shadow',
+		scene,
+		{ vertexSource: CONTACT_VERTEX, fragmentSource: CONTACT_FRAGMENT },
+		{
+			attributes: ['position', 'uv'],
+			uniforms: ['worldViewProjection', 'alpha'],
+			needAlphaBlending: true
+		}
+	);
+	material.backFaceCulling = false;
+	material.disableDepthWrite = true;
+	material.alphaMode = Constants.ALPHA_COMBINE;
+	// Drawn over the floor it lies on, wherever the depth buffer's precision runs out.
+	material.zOffset = -2;
+	material.setFloat('alpha', FOOT_CONTACT.alpha);
+	mesh.material = material;
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.setEnabled(false);
+	return { mesh, material };
+}
 
 function pilotMaterial(
 	scene: Scene,
@@ -206,7 +275,8 @@ const GRIP = { x: -0.05, y: -0.025, z: 0.01 } as const;
 export function createPilotView(
 	scene: Scene,
 	look: CityLook,
-	model: PilotModel = 'trellis'
+	model: PilotModel = 'trellis',
+	{ shadow = true }: PilotViewOptions = {}
 ): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -221,6 +291,10 @@ export function createPilotView(
 	let fist: Vec3 | null = null;
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
+	const contact = shadow ? contactDisc(scene) : null;
+	/** Counts the poses shown, each one that differs from the last (#935): the shadow map redraws on a change. */
+	let poseStamp = 0;
+	let lastPose: PilotPose | null = null;
 
 	function build(loaded: AssetContainer) {
 		container = loaded;
@@ -308,9 +382,36 @@ export function createPilotView(
 		return { x: gripAt.x, y: gripAt.y, z: gripAt.z };
 	}
 
+	/** The contact shadow under the feet and the cast one's registration (#935). */
+	function shade(pose: PilotPose | null) {
+		if (!shadow) return;
+		const drawn = !!pose && meshes.length > 0;
+		const under =
+			drawn && pose.floor !== undefined && pose.floor !== null
+				? contactShadow(pose.y - pose.floor)
+				: null;
+		if (contact) {
+			contact.mesh.setEnabled(!!under);
+			if (under && pose && pose.floor !== undefined && pose.floor !== null) {
+				contact.mesh.position.set(pose.x, pose.floor + CONTACT_LIFT, pose.z);
+				contact.mesh.scaling.set(under.scale, 1, under.scale);
+				contact.material.setFloat('alpha', under.alpha);
+			}
+		}
+		if (!pose) {
+			lastPose = null;
+			setPilotCaster(scene, null);
+			return;
+		}
+		if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
+		lastPose = pose;
+		setPilotCaster(scene, { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp });
+	}
+
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
 		fist = null;
+		shade(pose);
 		if (!pose || !meshes.length) return;
 		root.position.set(pose.x, pose.y, pose.z);
 		root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
@@ -351,6 +452,9 @@ export function createPilotView(
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);
+			setPilotCaster(scene, null);
+			contact?.mesh.dispose();
+			contact?.material.dispose();
 			for (const m of meshes) m.dispose();
 			for (const m of materials.values()) m.dispose();
 			white?.dispose();
@@ -360,4 +464,11 @@ export function createPilotView(
 			root.dispose();
 		}
 	};
+}
+
+/** Whether two poses draw the same body in the same place: every field the same. */
+function samePose(a: PilotPose, b: PilotPose): boolean {
+	const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof PilotPose>;
+	for (const k of keys) if (a[k] !== b[k]) return false;
+	return true;
 }

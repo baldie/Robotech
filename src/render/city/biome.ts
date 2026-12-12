@@ -99,6 +99,7 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -759,6 +760,7 @@ function footKit(
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
+				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
