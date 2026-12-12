@@ -10,8 +10,10 @@
 // two speakers, in the supplies' cel look (render/city/supplyView).
 //
 // The boombox's green PLAYING display lights only while the tape plays
-// (David, #539): dark on the shelf and in the pilot's hand, gone with the
-// stereo once it is destroyed (`stereoShows`).
+// (David, #539): dark on the shelf and in the pilot's hand. Destroyed, the
+// stereo stays on its desk, its display dark and a thin plume of smoke rising
+// out of it, unless its building came down with it (#787, core/cassette/
+// deadRadio; `?deadradio=off` the kill switch, the stereo gone as before).
 //
 // IP rule (#450): no likeness of anyone, anywhere. The tape's label is
 // lettering; the signs are lettering and an abstract disc, drawn in code.
@@ -42,6 +44,19 @@ import type { CityLook } from './looks';
 import { SIMPLE_VERTEX } from './shader';
 import { geometry, material, type Geometry } from './supplyView';
 import { InstanceSet, loadKit } from './kitView';
+import { seeded } from '../../core/breach/random';
+import {
+	crackedLevel,
+	crackPattern,
+	createRadioSmoke,
+	DEAD_RADIO,
+	stereoLook,
+	type StereoLook
+} from '../../core/cassette/deadRadio';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { OVERDRAW_BUDGET } from '../../core/smoke/system';
+import { createSmokeView } from '../smokeView';
+import { CAR_SMOKE_LOOK } from './carFireView';
 
 /** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
 export const CASSETTE_LOOK = {
@@ -76,9 +91,15 @@ const DISPLAY: ItemRef = 'boombox/display';
 /** Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks). */
 export const CASSETTE_TRIANGLES = 700;
 
-/** The stereo's two parts, by the tape's phase: the boombox stands till destroyed; its display lights only while it plays. */
-export function stereoShows(phase: CassettePhase): { stereo: boolean; display: boolean } {
-	return { stereo: phase !== 'silent', display: phase === 'playing' };
+/** What the stereo shows (core/cassette/deadRadio stereoLook): its display lit only while it plays; destroyed, dark and smoking (#787). */
+export const stereoShows = stereoLook;
+
+/** How the stereo stands this frame, besides the tape's phase (#787). */
+export interface StereoState {
+	/** The tape was put on this run: a silent stereo that played was destroyed. */
+	readonly played?: boolean;
+	/** False is `?deadradio=off`: destroyed, it is gone. */
+	readonly dead?: boolean;
 }
 
 /**
@@ -90,7 +111,9 @@ export function cassetteTriangles(): number {
 	const desk = ITEM_TRIANGLES[OWN_DESK]!;
 	return Math.max(
 		desk + ITEM_TRIANGLES[TAPE]! + 4,
-		desk + ITEM_TRIANGLES[BOOMBOX]! + ITEM_TRIANGLES[DISPLAY]!
+		desk +
+			ITEM_TRIANGLES[BOOMBOX]! +
+			Math.max(ITEM_TRIANGLES[DISPLAY]!, 2 * DEAD_RADIO.puffs + CRACKED_TRIANGLES)
 	);
 }
 
@@ -284,9 +307,17 @@ export interface CassetteView {
 	/**
 	 * This frame: where the tape is (the shelf shows it), and the eye.
 	 * `fallen`: whether a building has come down (#531): a shop's fittings and
-	 * signs go with it.
+	 * signs go with it. `played`: the tape was put on this run, so a silent
+	 * stereo was destroyed and smokes (#787); `clockMs`, the run's clock, times
+	 * the smoke.
 	 */
-	frame(phase: CassettePhase, eye: Vec3, fallen?: (building: number) => boolean): void;
+	frame(
+		phase: CassettePhase,
+		eye: Vec3,
+		fallen?: (building: number) => boolean,
+		played?: boolean,
+		clockMs?: number
+	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
@@ -297,18 +328,21 @@ const near = (eye: Vec3, at: Vec3, r: number) =>
 
 /**
  * The models standing this frame, by the tape's phase and the eye: the tape
- * on its desk till it is taken, the boombox till it is destroyed, and its
- * display only while the tape plays (`stereoShows`).
+ * on its desk till it is taken, the boombox till its building falls (or, with
+ * `?deadradio=off`, till it is destroyed), and its display only while the
+ * tape plays (`stereoShows`).
  */
 export function cassettePlacements(
 	sites: CassetteSites,
 	phase: CassettePhase,
-	eye: Vec3
+	eye: Vec3,
+	fallen: (building: number) => boolean = () => false,
+	state: StereoState = {}
 ): Placement[] {
 	const out: Placement[] = [];
 	const { store, stereo } = sites;
 	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
-	const shows = stereoShows(phase);
+	const shows = stereoShows(phase, { ...state, fallen: fallen(stereo.building) });
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
 		out.push(place(BOOMBOX, stereo, CASSETTE_LOOK.boombox));
 		if (shows.display) out.push(place(DISPLAY, stereo, CASSETTE_LOOK.boombox));
@@ -339,6 +373,113 @@ export function deskPlacements(
 		}));
 }
 
+/** The cracked display's quad (#819): two triangles. */
+const CRACKED_TRIANGLES = 2;
+
+const CRACKED_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+varying vec3 vColor;
+uniform sampler2D art;
+uniform float lit;
+uniform vec3 eye;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+void main() {
+	vec4 a = texture2D(art, vUV);
+	// The art's red is the cracks, its green the letters.
+	vec3 glass = vec3(0.025, 0.04, 0.03);
+	vec3 green = vec3(0.38, 1.0, 0.42);
+	vec3 c = glass + green * a.g * lit;
+	c = mix(c, vec3(0.62, 0.68, 0.66), a.r * 0.75);
+	float far = length(vPos - eye);
+	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	gl_FragColor = vec4(mix(c, haze, h), 1.0);
+}`;
+
+/**
+ * The cracked display's art (#819 C): PLAYING in the green channel, the crack
+ * pattern (core/cassette/deadRadio crackPattern) in the red, on black. Our own
+ * lettering; nothing copied.
+ */
+export function drawCrackedDisplay(ctx: CanvasRenderingContext2D, w = 256, h = 64): void {
+	ctx.globalCompositeOperation = 'source-over';
+	ctx.fillStyle = '#000';
+	ctx.fillRect(0, 0, w, h);
+	ctx.globalCompositeOperation = 'lighter';
+	ctx.fillStyle = '#00ff00';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.font = `bold ${Math.round(h * 0.72)}px "Courier New", monospace`;
+	ctx.fillText('PLAYING', w / 2, h / 2 + 1, w * 0.92);
+	ctx.strokeStyle = '#ff0000';
+	ctx.lineCap = 'round';
+	crackPattern().forEach((c, i) => {
+		ctx.lineWidth = i % 3 === 0 ? 1.6 : 1;
+		ctx.beginPath();
+		// The crack's y runs up; the canvas's runs down.
+		ctx.moveTo(c.x0 * w, (1 - c.y0) * h);
+		ctx.lineTo(c.x1 * w, (1 - c.y1) * h);
+		ctx.stroke();
+	});
+	ctx.globalCompositeOperation = 'source-over';
+}
+
+/**
+ * The cracked display over the boombox's glass (#819): a quad under `parent`
+ * (the stereo's spot on its desk), one unit square at its origin facing +z,
+ * placed and sized onto the glass by its owner. Null without a canvas (the
+ * engine-free tests).
+ */
+function crackedMesh(scene: Scene, look: CityLook, parent: TransformNode): Mesh | null {
+	if (typeof document === 'undefined' && typeof OffscreenCanvas === 'undefined') return null;
+	const mesh = new Mesh('Cassette: cracked display', scene);
+	const data = new VertexData();
+	data.positions = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0];
+	// Seen from the front (+z), -x is the viewer's right; DynamicTexture's v runs up.
+	data.uvs = [1, 0, 0, 0, 0, 1, 1, 1];
+	data.colors = Array.from({ length: 16 }, () => 1);
+	data.indices = [0, 1, 2, 0, 2, 3];
+	data.applyToMesh(mesh, false);
+	const texture = new DynamicTexture(
+		'Cassette: cracked display',
+		{ width: 256, height: 64 },
+		scene,
+		true
+	);
+	drawCrackedDisplay(texture.getContext() as unknown as CanvasRenderingContext2D);
+	texture.update(true);
+	const m = new ShaderMaterial(
+		'Cassette: cracked display',
+		scene,
+		{ vertexSource: SIMPLE_VERTEX, fragmentSource: CRACKED_FRAGMENT },
+		{
+			attributes: ['position', 'uv', 'color'],
+			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange', 'lit'],
+			samplers: ['art']
+		}
+	);
+	m.setTexture('art', texture);
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setFloat('lit', 0);
+	m.backFaceCulling = false;
+	m.zOffset = -2;
+	mesh.material = m;
+	mesh.parent = parent;
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	mesh.setEnabled(false);
+	return mesh;
+}
+
+/** Where the glass is on the stand-in deck (stereoDeckGeometry), in its units before the boombox's scale: centre, half size. */
+const DECK_GLASS = { at: [0, 0.15, 0.176], half: [0.12, 0.04] } as const;
+
+/** The boombox's height on its desk (m), at its scale (#748): the smoke leaves it just under its top. */
+const STEREO_HEIGHT = itemSize(BOOMBOX)[1] * CASSETTE_LOOK.boombox;
+
 /** A model on its shop's desk: `top` over the floor, square to the desk, at `scale`. */
 function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 	const { x, y, z } = shop.at;
@@ -355,7 +496,9 @@ export function createCassetteView(
 	/** Load the tape's and boombox's kits (false in the engine-free tests: the stand-ins stay). */
 	kits = true,
 	/** The record store's signs (core/cassette/signs storeSigns); none in the engine-free tests. */
-	storeSigns: readonly StoreSign[] = []
+	storeSigns: readonly StoreSign[] = [],
+	/** The dead radio (#787): false is `?deadradio=off`, a destroyed stereo gone. */
+	dead = true
 ): CassetteView {
 	const mat = material(scene, look, 'Cassette');
 	// On the floor (a desk's stand-in), or `top` over it (what rests on the desk).
@@ -380,7 +523,37 @@ export function createCassetteView(
 	const signMat = signs?.material as ShaderMaterial | undefined;
 	const { door } = sites.store;
 	const signAt = { x: (door.a[0] + door.b[0]) / 2, y: door.y1, z: (door.a[1] + door.b[1]) / 2 };
-	const meshes = [stand, counter, shell, deck, ...(signs ? [signs] : [])];
+	// The cracked display (#819), on the stereo's spot, turned as its desk.
+	const stereoSpot = new TransformNode('Cassette: stereo spot', scene);
+	stereoSpot.position.set(
+		sites.stereo.at.x,
+		sites.stereo.at.y + sites.stereo.top,
+		sites.stereo.at.z
+	);
+	stereoSpot.rotation.y = sites.stereo.yaw;
+	const cracked = dead ? crackedMesh(scene, look, stereoSpot) : null;
+	const crackedMat = cracked?.material as ShaderMaterial | undefined;
+	// Onto the glass, in the boombox's units at its scale: the stand-in's till the model's is in.
+	const onGlass = (cx: number, cy: number, z: number, w: number, h: number) => {
+		const k = CASSETTE_LOOK.boombox;
+		cracked?.position.set(cx * k, cy * k, z * k);
+		cracked?.scaling.set(w * k, h * k, 1);
+	};
+	onGlass(
+		DECK_GLASS.at[0],
+		DECK_GLASS.at[1],
+		DECK_GLASS.at[2],
+		DECK_GLASS.half[0] * 2,
+		DECK_GLASS.half[1] * 2
+	);
+	const meshes = [
+		stand,
+		counter,
+		shell,
+		deck,
+		...(signs ? [signs] : []),
+		...(cracked ? [cracked] : [])
+	];
 	// David's models (#539), once their kits are in; till then the stand-ins.
 	let set: InstanceSet | null = null;
 	// The desks brought in (#655), from the office pack's kit, once it is in.
@@ -423,27 +596,68 @@ export function createCassetteView(
 				);
 				set.replace([]);
 				shown = '';
+				// The model's glass: where its lit display sits, a hair in front of it.
+				const glass = items.get(DISPLAY)!.parts[0]?.mesh;
+				if (glass) {
+					const { minimum: lo, maximum: hi } = glass.getBoundingInfo().boundingBox;
+					onGlass(
+						(lo.x + hi.x) / 2,
+						(lo.y + hi.y) / 2,
+						hi.z + 0.004,
+						(hi.x - lo.x) * 1.04,
+						(hi.y - lo.y) * 1.25
+					);
+				}
 			})
 			.catch((e: unknown) => console.warn("Minmei's cassette: its models did not load", e));
+	// The dead radio's plume (#787): one draw call while it smokes, none else.
+	const plume = dead ? createRadioSmoke(seeded(787)) : null;
+	const smoke = plume
+		? createSmokeView(scene, 'Cassette: dead radio smoke', plume.capacity, {
+				...CAR_SMOKE_LOOK,
+				key: look.key,
+				haze: look.haze,
+				hazeRange: look.hazeRange
+			})
+		: null;
+	// Out of the deck, just under the boombox's top, at its scale on the desk.
+	const smokeAt = {
+		x: sites.stereo.at.x,
+		y: sites.stereo.at.y + sites.stereo.top + STEREO_HEIGHT - DEAD_RADIO.sink,
+		z: sites.stereo.at.z
+	};
 	const at = new Vector3();
 	return {
-		frame(phase, eye, fallen) {
+		frame(phase, eye, fallen, played = false, clockMs = 0) {
 			const storeDown = fallen?.(sites.store.building) ?? false;
 			const stereoDown = fallen?.(sites.stereo.building) ?? false;
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
 			const nearStereo = near(eye, sites.stereo.at, CASSETTE_LOOK.near);
-			const shows = stereoShows(phase);
+			const state: StereoState = { played, dead };
+			const shows: StereoLook = stereoShows(phase, { ...state, fallen: stereoDown });
 			// The desks' stand-ins till the office kit's desk is in.
 			stand.setEnabled(!desks && !storeDown && nearStore);
 			counter.setEnabled(!desks && !stereoDown && nearStereo);
 			shell.setEnabled(!set && phase === 'shelf' && nearStore);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
+			// The cracked display (#819): dim, stuttering in brief bursts, on the run's clock.
+			cracked?.setEnabled(shows.cracked && nearStereo);
+			if (crackedMat && shows.cracked && nearStereo) {
+				crackedMat.setFloat('lit', crackedLevel(clockMs));
+				crackedMat.setVector3('eye', at.set(eye.x, eye.y, eye.z));
+			}
+			if (plume && smoke) {
+				// Smoking only near: the plume is the shop's, seen from inside or its door.
+				plume.frame(shows.smoke && nearStereo, smokeAt, clockMs / 1000);
+				if (plume.busy || smoke.drawn)
+					smoke.frame(plume.system, clockMs / 1000, OVERDRAW_BUDGET.desktop);
+			}
 			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));
 			at.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', at);
 			signMat?.setVector3('eye', at);
 			if (set) {
-				const placed = cassettePlacements(sites, phase, eye);
+				const placed = cassettePlacements(sites, phase, eye, fallen, state);
 				const key = keyOf(placed);
 				if (key !== shown) {
 					shown = key;
@@ -471,6 +685,10 @@ export function createCassetteView(
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
 				}
+			if (smoke?.mesh.isVisible) {
+				drawCalls++;
+				triangles += 2 * smoke.drawn;
+			}
 			for (const kit of [set?.stats(), desks?.stats()]) {
 				drawCalls += kit?.drawCalls ?? 0;
 				triangles += kit?.triangles ?? 0;
@@ -482,6 +700,9 @@ export function createCassetteView(
 			for (const m of meshes) m.dispose();
 			set?.dispose();
 			desks?.dispose();
+			smoke?.dispose();
+			cracked?.dispose(false, true);
+			stereoSpot.dispose();
 			mat.dispose();
 			signMat?.dispose();
 		}
