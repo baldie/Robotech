@@ -4,6 +4,7 @@ import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { CITY_FLOOR } from './core/guardian/floor';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
 import { pickSpawn } from './core/sdf1';
@@ -698,6 +699,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				? {
 						tuning: guardianTuning,
 						ground: city.solid,
+						// The street (#902): nothing that stands ends up under it.
+						floor: CITY_FLOOR,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim,
 						fighterAim: fighterGun ? fighterAim : null,
