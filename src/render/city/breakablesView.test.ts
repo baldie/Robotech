@@ -25,7 +25,10 @@ function rampage(hazards: boolean) {
 	const props = fakeProps();
 	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, hazards });
 	kit.hit('stomp', { x: 0, y: 0, z: 0 });
-	for (let i = 0; i < 90; i++) kit.frame(16);
+	for (let i = 0; i < 90; i++) {
+		kit.step(16);
+		kit.frame();
+	}
 	return { props, kit };
 }
 
