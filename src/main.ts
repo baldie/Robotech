@@ -287,6 +287,7 @@ import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
+import { pickTiltAll } from './core/input/touch';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -540,6 +541,8 @@ const lookTilt = pickLookTilt(search);
 const strafe = pickStrafe(search);
 /** The fighter's keys (#908): the arrows roll and A/D yaw; `?fighterkeys=old`, a debug kill switch, swaps them back. */
 const fighterKeys = pickFighterKeys(search);
+/** Tilt steers only the fighter (#931); `?tiltall=on`, a debug kill switch, brings it back to Guardian and Battloid. */
+const tiltAll = pickTiltAll(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
@@ -549,6 +552,7 @@ const input = createFlightInput(canvas, {
 	mouseFire,
 	strafe,
 	fighterKeys,
+	tiltAll,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
