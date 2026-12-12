@@ -644,11 +644,14 @@ const STANDS = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.HOLD_DRESS;
 const FLOORS = LAYER.GROUND | LAYER.STRUCTURE | LAYER.DECK | LAYER.BUILDING;
 /** What a body with its own sweep must never be pushed into. */
 const OWN_WALLS: { readonly [K in BodyKind]?: number } = {
-	pilot: STANDS | LAYER.CAR | LAYER.POST | LAYER.DRESSING,
+	// The footbridges as the pilot walks them (#996): their rails, not the machines' block.
+	pilot: STANDS | LAYER.CAR | LAYER.POST | LAYER.FOOTWAY | LAYER.DRESSING,
 	fighter: STANDS | LAYER.CAR | LAYER.HULL,
 	guardian: STANDS | LAYER.HULL,
 	battloid: STANDS | LAYER.HULL
 };
+/** What a body's own walls leave out: the pilot stands inside a footbridge's RAILS block (#996). */
+const OWN_WALLS_WITHOUT: { readonly [K in BodyKind]?: number } = { pilot: LAYER.RAILS };
 /** Passes over every pair a step: a jam of several bodies settles over a few. */
 const PASSES = 6;
 /** Pushes per pair a pass, its deepest pair of boxes first. */
@@ -909,7 +912,10 @@ export function resolve(
 		const spec = BODY_KINDS[body.kind];
 		const p = add(at[i]!, by);
 		const base = baseOf(i) + by.y;
-		const near = boxesNear(world, p.x, p.z, spec.wall.radius + 2, mask).map((e) => e.box);
+		const without = OWN_WALLS_WITHOUT[body.kind] ?? 0;
+		const near = boxesNear(world, p.x, p.z, spec.wall.radius + 2, mask)
+			.filter((e) => !(e.layers & without))
+			.map((e) => e.box);
 		return walled(near, p, base + spec.wall.from, base + spec.wall.to, spec.wall.radius);
 	};
 

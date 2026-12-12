@@ -42,7 +42,13 @@ export const LAYER = {
 	 * these: a machine steps over them as over a kerb, and fire passes, as it
 	 * passes a post.
 	 */
-	DRESSING: 1 << 12
+	DRESSING: 1 << 12,
+	/**
+	 * A footbridge as the pilot on foot meets it (#996): its deck to walk on
+	 * and the rail along each edge. Only the pilot's view (`WALK`) reads it,
+	 * in place of the RAILS block the machines graze.
+	 */
+	FOOTWAY: 1 << 13
 } as const;
 
 export type LayerName = keyof typeof LAYER;
@@ -59,3 +65,10 @@ export const SOLID = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.HOLD_D
 
 /** What the pilot on foot walks into and on: the solids, the posts, the street dressing and the raised ground. */
 export const FOOT = SOLID | LAYER.POST | LAYER.DRESSING | LAYER.GROUND;
+
+/**
+ * The solids as the pilot on foot meets them (#996): the footbridges walkable,
+ * their decks and rails (FOOTWAY) in place of the machines' RAILS block. Read
+ * with RAILS left out: `view(world, WALK, LAYER.RAILS)`.
+ */
+export const WALK = SOLID | LAYER.FOOTWAY;

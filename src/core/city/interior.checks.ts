@@ -205,7 +205,8 @@ export function interiorChecks({ city, ids, other, squareFloors, minProbes }: In
 	it('gives every building a door onto a street', () => {
 		for (const inside of all) {
 			expect(inside.doors.length, `building ${inside.id}`).toBeGreaterThan(0);
-			for (const d of inside.doors) {
+			// Its doors onto the street: not those up a storey onto a footbridge (#996).
+			for (const d of inside.doors.filter((d) => !d.onto)) {
 				expect(d.street).toBe(true);
 				expect(d.y0).toBe(GROUND);
 				expect(d.y1 - d.y0).toBeGreaterThanOrEqual(2.2);
