@@ -816,7 +816,7 @@ function perimeterWall(
 		) -
 			r.y0 >
 			MIN_PANE;
-	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby)
+	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby, f.uEnd)
 		.map((r) => ({ u0: toM(r.u0), u1: toM(r.u1), y0: r.y0, y1: r.y1 }))
 		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05 && under(r));
 	const holes: Span[] = [];
@@ -2037,10 +2037,12 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
 /**
  * `well`, `above`: an open well from its lower floor, and looking down into it from
  * the upper; `roof`: in the headhouse, looking out of its door; `vista`: at the
- * roof's edge, looking out over the city (#409). Capture poses, for the checks.
+ * roof's edge, looking out over the city (#409); `corner`: out in the street at
+ * an outer corner, looking at the last bay of glass before it (#933). Capture
+ * poses, for the checks.
  */
 export type InteriorAim =
-	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista';
+	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',
@@ -2049,7 +2051,8 @@ const AIMS: readonly InteriorAim[] = [
 	'well',
 	'above',
 	'roof',
-	'vista'
+	'vista',
+	'corner'
 ];
 
 export interface InteriorView {
@@ -2174,6 +2177,27 @@ export function interiorViewpoint(
 		const eye = { x: head[0] - u[0] * 0.9, y: f1.y1 + 1.65, z: head[1] - u[1] * 0.9 };
 		const target = { x: landing[0] + u[0] * 0.65, y: f0.y1, z: landing[1] + u[1] * 0.65 };
 		return { eye, target };
+	}
+	if (aim === 'corner') {
+		// Out in the street before the wall that ends at the floor's first outline
+		// corner (#933): 7 m out, 6 m short of the corner, looking at its edge, the
+		// last bay's glass between. Where a face's glass met the corner, open.
+		const o = floor.outline;
+		const c = o[0]!,
+			prev = o[o.length - 1]!;
+		const d = sub(c, prev);
+		const l = len(d);
+		const along: XZ = [d[0] / l, d[1] / l];
+		// Out of the building: the wall's normal, away from the outline's middle.
+		const mid = o.reduce<XZ>((m, p) => [m[0] + p[0] / o.length, m[1] + p[1] / o.length], [0, 0]);
+		let out: XZ = [along[1], -along[0]];
+		if (out[0] * (c[0] - mid[0]) + out[1] * (c[1] - mid[1]) < 0) out = [-out[0], -out[1]];
+		const eye = {
+			x: c[0] + out[0] * 7 - along[0] * 6,
+			y: floor.y + 2.6,
+			z: c[1] + out[1] * 7 - along[1] * 6
+		};
+		return { eye, target: { x: c[0], y: floor.y + 1.6, z: c[1] } };
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {

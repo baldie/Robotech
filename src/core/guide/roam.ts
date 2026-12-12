@@ -483,8 +483,6 @@ export interface Quarry {
 	readonly parked?: Vec3 | null;
 	/** This quarry is the parked machine itself, spotted (#451): it charges it, whatever its mood. */
 	readonly wreck?: boolean;
-	/** Kneeling behind cars it flipped (#704): their shelters (guardian/flipCar). Absent: none. */
-	readonly behind?: readonly Box[];
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */

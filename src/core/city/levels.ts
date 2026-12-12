@@ -3,6 +3,7 @@ import { withShopSigns } from '../cassette/shopSigns';
 import { withFlatShopRoofs } from '../cassette/shopRoofs';
 import { hitsWay, onWay } from './ways';
 import { hullCut, inBand } from './hull';
+import { wallTopAt } from './stairFrame';
 import {
 	AIRSPACE,
 	avenueClear,
@@ -558,6 +559,17 @@ function footbridges(
 			if (y > top) continue;
 			const mid = (Math.max(pa[a0], pb[a0]) + Math.min(pa[a1], pb[a1])) / 2;
 			const half = s.width > 30 ? 4 : 3;
+			// A wedge's wall drops with its roof (#866): the door each end needs
+			// (bridgeDoor.ts) stands under the wall's top where the bridge meets it,
+			// not only under the part's highest corner. Checked after the draws, so
+			// the stream stays as it was.
+			const reach = (p: Part, at: number) =>
+				Math.min(
+					...[mid - half - 1, mid + half + 1].map((c) =>
+						s.axis === 'x' ? wallTopAt(p, c, at) : wallTopAt(p, at, c)
+					)
+				);
+			if (y > reach(pa, pa[lo]) - 3 || y > reach(pb, pb[hi]) - 3) continue;
 			out.push(
 				s.axis === 'x'
 					? { axis: 'z', x0: mid - half, x1: mid + half, z0: pa.z1, z1: pb.z0, y }

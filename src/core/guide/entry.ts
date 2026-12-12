@@ -75,9 +75,11 @@ export function entryLead(
 	rules: RoamRules,
 	from: Vec3,
 	tier: Tier = LEAD_TIER,
-	t: EntryTuning = ENTRY
+	t: EntryTuning = ENTRY,
+	spot: Vec3 | null = null
 ): Lead {
-	const position = entrySpot(rules.world, from, t);
+	// A raid's run (#834) picks its own spot; else the rules here.
+	const position = spot ?? entrySpot(rules.world, from, t);
 	const away = sub(position, from);
 	const flat = Math.hypot(away.x, away.z) || 1;
 	const orientation = lookRotation({ x: away.x / flat, y: 0, z: away.z / flat });

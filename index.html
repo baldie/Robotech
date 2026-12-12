@@ -122,6 +122,9 @@
 		<button id="exit" type="button" aria-keyshortcuts="G" hidden>Get out</button>
 		<!-- The ride's dip to black (#465): never takes a touch. -->
 		<div id="lift-fade" aria-hidden="true"></div>
+		<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
+		     body[data-scene='raid'], set by src/ui/hud/letterbox.ts. -->
+		<div id="letterbox" aria-hidden="true"></div>
 		<!-- The settings menu (#128): Esc, Start or the Menu button opens it and
 		     pauses the run. src/ui/settings/menu.ts drives it. -->
 		<dialog id="settings" aria-labelledby="settings-title">
@@ -255,7 +258,7 @@
 				</svg>
 				<span class="name">Minmei's disc</span>
 			</div>
-			<!-- The repair kit (#446, #620, Options > Experimental > Repair): while the
+			<!-- The repair kit (#446, #620, standard since #605 A): while the
 			     pilot carries one, a flat drawing of it (render/city/depotView's red steel
 			     box and its handle, in their colours) and its name. Shown by
 			     src/ui/hud/kitMark.ts; one at a time, so it is the only inventory. -->

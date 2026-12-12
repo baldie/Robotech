@@ -46,6 +46,8 @@ export function doorsWanted(
 	return foes.some(
 		(foe) =>
 			!!foe?.drop &&
+			// A raid's foe (#834) comes through its own hole, not the doors.
+			foe.drop.hole === undefined &&
 			!isDown(foe.health) &&
 			(foe.drop.delayMs > 0 || into(breach, foe.position) < DOORS.clear)
 	);
@@ -54,4 +56,10 @@ export function doorsWanted(
 /** The doors `dtMs` on, from `open` (0 shut, 1 open) toward what is wanted. */
 export function stepDoors(open: number, want: boolean, dtMs: number): number {
 	return want ? Math.min(1, open + dtMs / DOORS.openMs) : Math.max(0, open - dtMs / DOORS.closeMs);
+}
+
+/** Space through the doors (#834, render/arrival/space): standard; `?doorspace=off` brings back the black. */
+export function pickDoorSpace(search: string): boolean {
+	const raw = new URLSearchParams(search).get('doorspace')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
