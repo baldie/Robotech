@@ -9,6 +9,7 @@ describe('the battle seen from the city, every sampled seed (#1013)', () => {
 			const city = macrossCity(seed);
 			const r = sightReport(city, eyesOf(city));
 			expect(r.worse).toEqual([]);
+			expect(r.needless).toEqual([]);
 			for (const what of ['on foot', 'battloid', 'guardian', 'fighter'])
 				expect(r.high[what], what).toBeGreaterThan(0.25);
 			expect(r.high['footbridge'], 'footbridge').toBeGreaterThan(0.15);

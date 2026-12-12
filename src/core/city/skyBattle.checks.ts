@@ -2,7 +2,7 @@
 // has in a city, how much of the battle's centre line is in sight through the
 // window wall, its placement before #1013 (on the horizon) against today's.
 import { CITY, WINDOW_DEPTH, type CityLayout, type Part } from './layout';
-import { battleTilt } from './skyBattle';
+import { battleTilt, skylineOf } from './skyBattle';
 
 export interface Eye {
 	readonly x: number;
@@ -89,12 +89,25 @@ export interface SightReport {
 	readonly low: Record<string, number>;
 	readonly high: Record<string, number>;
 	/**
-	 * Every eye where the raised battle is mostly hidden (under half in sight)
-	 * and shows less of itself than the old one did, beyond a ray. Close to the
+	 * Every eye where the old battle showed a fair share (over a third) and the
+	 * raised one is mostly hidden (under half in sight), less than before by
+	 * more than a ray. Close to the
 	 * glass, flying, the raised one can show a little less and still most of it.
 	 */
 	readonly worse: string[];
+	/**
+	 * Every eye whose view of the old battle was already open (nine tenths
+	 * in sight) where it is tipped past OPEN_TILT anyway: toward the top of a
+	 * level view for nothing (the first cut of #1013 did that to `city-window`).
+	 */
+	readonly needless: string[];
 }
+
+/**
+ * Tilt allowed where the view was already open: two thirds of the way up a
+ * level chase view (CAMERA_FOV 0.83 rad, 24 degrees to its top edge).
+ */
+export const OPEN_TILT = (15 * Math.PI) / 180;
 
 /** The battle in sight from every pose `eyes` gives, low against high. */
 export function sightReport(layout: CityLayout, eyes: readonly Eye[]): SightReport {
@@ -103,21 +116,26 @@ export function sightReport(layout: CityLayout, eyes: readonly Eye[]): SightRepo
 	const low: Record<string, number[]> = {},
 		high: Record<string, number[]> = {};
 	const worse: string[] = [];
+	const needless: string[] = [];
+	const sky = skylineOf(layout);
+	const at = (eye: Eye) =>
+		`${eye.what} (${eye.x.toFixed(0)}, ${eye.y.toFixed(0)}, ${eye.z.toFixed(0)})`;
 	for (const eye of eyes) {
+		const tilt = battleTilt(sky, eye);
 		const l = inSight(eye, 0, parts);
-		const h = inSight(eye, battleTilt(eye), parts);
+		const h = inSight(eye, tilt, parts);
+		if (l >= 0.9 && tilt > OPEN_TILT)
+			needless.push(`${at(eye)}: ${((tilt * 180) / Math.PI).toFixed(1)} deg`);
 		sum(low, eye.what, l);
 		sum(high, eye.what, h);
-		if (h < 0.5 && h < l - 1.5 / (1 + (2 * FRONT_HALF_WIDTH) / STEP))
-			worse.push(
-				`${eye.what} (${eye.x.toFixed(0)}, ${eye.y.toFixed(0)}, ${eye.z.toFixed(0)}): ${l.toFixed(2)} -> ${h.toFixed(2)}`
-			);
+		if (l >= 0.35 && h < 0.5 && h < l - 1.5 / (1 + (2 * FRONT_HALF_WIDTH) / STEP))
+			worse.push(`${at(eye)}: ${l.toFixed(2)} -> ${h.toFixed(2)}`);
 	}
 	const mean = (r: Record<string, number[]>) =>
 		Object.fromEntries(
 			Object.entries(r).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length])
 		);
-	return { low: mean(low), high: mean(high), worse };
+	return { low: mean(low), high: mean(high), worse, needless };
 }
 
 /**
@@ -150,6 +168,15 @@ export function eyesOf(layout: CityLayout): Eye[] {
 		.slice(0, 12);
 	for (const p of tops)
 		eyes.push({ x: p.x1 - 2, y: p.y1 + 1.7, z: (p.z0 + p.z1) / 2, what: 'rooftop' });
+	// The esplanade and the air over it, the `city-window` shot's kind of view: open to the glass.
+	for (let z = CITY.z0 + 100; z < CITY.z1 - 100; z += 150)
+		for (const [what, x, y] of [
+			['esplanade', CITY.x1 - 70, 1.7],
+			['esplanade', CITY.x1 - 70, 16],
+			['near the glass', CITY.x1 - 150, 120],
+			['near the glass', CITY.x1 - 300, 230]
+		] as const)
+			eyes.push({ x, y, z, what });
 	for (const b of layout.bridges)
 		eyes.push({ x: (b.x0 + b.x1) / 2, y: b.y + 1.7, z: (b.z0 + b.z1) / 2, what: 'footbridge' });
 	return eyes;

@@ -5,16 +5,21 @@
  * The battle is a camera-relative shell (render/battle), its bow front centred
  * on the horizon at +x, which is where the city's window wall faces. From the
  * street that puts it behind the skyline. Inside the city the whole battle is
- * tilted up about the world's z axis, so its centre line aims at a band of the
- * window wall above every roof (`AIM_Y`) as seen from the eye this frame: the
- * street, each Veritech mode, the rooftops, the footbridges. A fixed lift could
- * not do that: from the far end of the hold the window is a thin strip low in
- * the view; from the esplanade it fills it.
+ * tilted up about the world's z axis by what the skyline ahead of the eye
+ * demands, this frame, from wherever the eye is: the street, each Veritech
+ * mode, a rooftop, a footbridge. Rays across the front's width are marched
+ * over the city's roof heights to the glass, and the tilt is the one that
+ * shows most of them over the roofs and under the girders, as near as it can
+ * to a lift over the median skyline ahead (battleTilt). Where nothing stands
+ * between the eye and the glass (the esplanade, high near the window) the
+ * battle stays where it was, in frame. A fixed lift could not do both: it
+ * either stays behind the roofs mid-city or leaves the top of the view at the
+ * window (the first cut of #1013 did that to the `city-window` shot).
  *
- * Taste call (taste:silhouettes): the aim height and the clamp are guesses,
- * not yet seen by David. `?skybattle=low` is the placement before #1013.
+ * Taste call (taste:silhouettes): the lift and the clamp are guesses, not yet
+ * seen by David. `?skybattle=low` is the placement before #1013.
  */
-import { AIRSPACE, CITY, WINDOW_DEPTH } from './layout';
+import { CITY, WINDOW_DEPTH, type CityLayout } from './layout';
 
 export type SkyBattle = 'high' | 'low';
 
@@ -26,39 +31,167 @@ export function pickSkyBattle(search: string): SkyBattle {
 
 const DEG = Math.PI / 180;
 
-/** The tallest roof any city may have, clutter included (layout MAX_TOP). */
-export const SKYLINE_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
-
 export const SKY_BATTLE = {
 	/**
-	 * Where on the window wall the battle's centre line aims, metres above the
-	 * street: a third of the way up the clear band between the tallest roof
-	 * (SKYLINE_TOP, 202 m) and the girders (422 m). The front's ships and fire
-	 * reach about 8 degrees below its centre, so aiming lower sinks them into
-	 * the roofs from the street; higher loses the top under the ceiling.
+	 * Above the skyline the median ray is hidden up to, where the tilt aims
+	 * when several show as much: the front's ships and fire reach about 8
+	 * degrees under its centre line, so this keeps most of it clear.
 	 */
-	aimY: 290,
-	/** Never tipped further than this: close to the glass it would go overhead, out of a level view. */
-	max: 30 * DEG,
-	/** Nor down further than this, from up under the ceiling (the arrival's way in). */
-	min: -10 * DEG,
-	/** Seconds for the tilt to close most of a gap (a cut, a respawn), so it never jumps. */
+	lift: 10 * DEG,
+	/**
+	 * What a degree away from `lift` over the skyline costs, in share of the
+	 * front's middle shown: one ray more in sight (a ninth) is worth about
+	 * seven degrees, so a tall building at the eye's side cannot tip the
+	 * whole front for one ray.
+	 */
+	straying: 0.015,
+	/** Never tipped further than this: a chase camera's view tops out not far above it. */
+	max: 22 * DEG,
+	/** The rays, degrees either side of +x, the middle of the front (plan.ts: spread 36, hero 12 off). */
+	halfWidth: 24,
+	raysStep: 6,
+	/** Seconds for the tilt to close most of a gap (a cut, a turn of the street), so it never jumps. */
 	ease: 0.5
 } as const;
 
 /** The window's glass face: where a line of sight leaves the hold. */
-const GLASS_X = CITY.x1 - WINDOW_DEPTH;
-/** Nearer the glass than this, the aim stops steepening. */
-const NEAREST = 20;
+export const GLASS_X = CITY.x1 - WINDOW_DEPTH;
+/** Grid cell for the roof heights, metres. */
+const CELL = 5;
+/** Roofs nearer the eye than this are ignored: it is in or against that building. */
+const NEAR = 12;
+
+/** The city's roof heights on a grid: what a line of sight toward the window passes over. */
+export interface Skyline {
+	readonly nx: number;
+	readonly nz: number;
+	readonly tops: Float32Array;
+}
+
+/** Each cell's highest roof (0 for open ground), from every building part over it. */
+export function skylineOf(layout: CityLayout): Skyline {
+	const nx = Math.ceil((CITY.x1 - CITY.x0) / CELL);
+	const nz = Math.ceil((CITY.z1 - CITY.z0) / CELL);
+	const tops = new Float32Array(nx * nz);
+	for (const b of layout.buildings)
+		for (const p of b.parts) {
+			const i0 = Math.max(0, Math.floor((p.x0 - CITY.x0) / CELL));
+			const i1 = Math.min(nx - 1, Math.floor((p.x1 - CITY.x0) / CELL));
+			const k0 = Math.max(0, Math.floor((p.z0 - CITY.z0) / CELL));
+			const k1 = Math.min(nz - 1, Math.floor((p.z1 - CITY.z0) / CELL));
+			for (let i = i0; i <= i1; i++)
+				for (let k = k0; k <= k1; k++) {
+					const at = i * nz + k;
+					if (p.y1 > tops[at]!) tops[at] = p.y1;
+				}
+		}
+	return { nx, nz, tops };
+}
+
+const built = new WeakMap<CityLayout, Skyline>();
+
+/** skylineOf, made once per layout: the frame asks every time. */
+export function skylineFor(layout: CityLayout): Skyline {
+	let sky = built.get(layout);
+	if (!sky) built.set(layout, (sky = skylineOf(layout)));
+	return sky;
+}
+
+function topAt(sky: Skyline, x: number, z: number): number {
+	const i = Math.floor((x - CITY.x0) / CELL),
+		k = Math.floor((z - CITY.z0) / CELL);
+	if (i < 0 || k < 0 || i >= sky.nx || k >= sky.nz) return 0;
+	return sky.tops[i * sky.nz + k]!;
+}
+
+type Eye = { readonly x: number; readonly y: number; readonly z: number };
+
+/**
+ * One ray across the front, along yaw (radians off +x, toward +z): the
+ * elevation it is hidden up to on its way to the glass, -Infinity if nothing
+ * rises over the eye, or null when it meets a side wall before the glass.
+ */
+function hiddenUpTo(sky: Skyline, eye: Eye, yaw: number): number | null {
+	const dx = Math.cos(yaw),
+		dz = Math.sin(yaw);
+	const run = (GLASS_X - eye.x) / dx;
+	if (!(run > 0)) return null;
+	const zEnd = eye.z + dz * run;
+	if (zEnd <= CITY.z0 || zEnd >= CITY.z1) return null;
+	let worst = -Infinity;
+	for (let t = NEAR; t < run; t += CELL / 2) {
+		const h = topAt(sky, eye.x + dx * t, eye.z + dz * t);
+		if (h > eye.y) worst = Math.max(worst, Math.atan2(h - eye.y, t));
+	}
+	return worst;
+}
+
+/** The window's open band, metres up: the sill, and under the girders with room for the front's top. */
+const SILL = 14;
+const WINDOW_TOP = CITY.ceiling - CITY.girderDepth - 30;
+/** Tilts tried, from level to `max`. */
+const TRY_STEP = 1 * DEG;
+
+interface Ray {
+	readonly yaw: number;
+	/** Elevation it is hidden up to; -Infinity for none. */
+	readonly hidden: number;
+	/** Distance to the glass along the ground. */
+	readonly run: number;
+}
+
+function raysFrom(sky: Skyline, eye: Eye): Ray[] {
+	const rays: Ray[] = [];
+	for (let deg = -SKY_BATTLE.halfWidth; deg <= SKY_BATTLE.halfWidth; deg += SKY_BATTLE.raysStep) {
+		const yaw = deg * DEG;
+		const hidden = hiddenUpTo(sky, eye, yaw);
+		if (hidden !== null) rays.push({ yaw, hidden, run: (GLASS_X - eye.x) / Math.cos(yaw) });
+	}
+	return rays;
+}
+
+/** The median elevation the front's middle is hidden up to from `eye`; -Infinity when its view is open. */
+export function skylineAngle(sky: Skyline, eye: Eye): number {
+	const hidden = raysFrom(sky, eye).map((r) => r.hidden);
+	// Facing away from the window, or along a side wall: nothing to clear.
+	if (hidden.length === 0) return -Infinity;
+	hidden.sort((a, b) => a - b);
+	return hidden[Math.floor(hidden.length / 2)]!;
+}
 
 /**
  * How far to tilt the battle up, radians about +z (+x toward +y), for an eye
- * in the city's frame: its centre line then meets the window wall at `aimY`.
+ * in the city's frame. Of the tilts from level to `max`, the one that shows
+ * the most of the front's middle: rays that clear the roofs and meet the
+ * glass between the sill and the girders. Among tilts that show as much, the
+ * nearest `lift` over the median skyline ahead, so an open view stays level
+ * and a street's view climbs over the roofs rather than down a gap.
  */
-export function battleTilt(eye: { readonly x: number; readonly y: number }): number {
-	const run = Math.max(GLASS_X - eye.x, NEAREST);
-	const angle = Math.atan2(SKY_BATTLE.aimY - eye.y, run);
-	return Math.min(SKY_BATTLE.max, Math.max(SKY_BATTLE.min, angle));
+export function battleTilt(sky: Skyline, eye: Eye): number {
+	const rays = raysFrom(sky, eye);
+	if (rays.length === 0) return 0;
+	const sorted = rays.map((r) => r.hidden).sort((a, b) => a - b);
+	const target = Math.min(
+		SKY_BATTLE.max,
+		Math.max(0, sorted[Math.floor(sorted.length / 2)]! + SKY_BATTLE.lift)
+	);
+	let best = 0,
+		bestScore = -Infinity;
+	for (let tilt = 0; tilt <= SKY_BATTLE.max + 1e-9; tilt += TRY_STEP) {
+		let seen = 0;
+		for (const r of rays) {
+			// The ray's own elevation once the front tips: (cos yaw cos t, cos yaw sin t, sin yaw).
+			const e = Math.asin(Math.cos(r.yaw) * Math.sin(tilt));
+			const y = eye.y + Math.tan(e) * r.run;
+			if (r.hidden < e && y > SILL && y < WINDOW_TOP) seen++;
+		}
+		const score = seen / rays.length - (SKY_BATTLE.straying * Math.abs(tilt - target)) / DEG;
+		if (score > bestScore + 1e-9) {
+			best = tilt;
+			bestScore = score;
+		}
+	}
+	return best;
 }
 
 /** The tilt eased toward `target` over `dt` seconds; a first frame (`current` null) takes it at once. */
