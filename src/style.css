@@ -451,7 +451,7 @@ body[data-usekey='old'] #drop {
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
 /* The build's panel (#936): the last builds, each PR a link a finger can hit. */
-#builds[hidden] {
+#build-info[hidden] {
 	display: none;
 }
 #builds-list {
@@ -495,6 +495,14 @@ body[data-usekey='old'] #drop {
 	align-items: center;
 	justify-content: center;
 	flex: 1 1 8rem;
+}
+/* The build button (#943) sits between Credits and Resume; its long label
+   (`Build 412 · a5a0887 · Dec 12 02:41`) gets the widest cell and stays on
+   one line; where it cannot fit, the row wraps, keeping the order. */
+#settings .settings-actions > #build {
+	flex: 3 1 auto;
+	gap: var(--ui-space-3);
+	white-space: nowrap;
 }
 /* A phone: each control row stacks, every cell naming its device. */
 @media (max-width: 600px) {
