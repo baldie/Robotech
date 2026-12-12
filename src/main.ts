@@ -166,6 +166,7 @@ import {
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
+import { pickPrecompile, precompile } from './render/precompile';
 import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
@@ -633,6 +634,8 @@ const city =
 				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
+// Every shader not yet compiled starts compiling under the load screen (#795).
+if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
 // Protoculture (#361), standard with On foot: the
@@ -709,9 +712,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		lead: breach ? route : null,
 		// ...and loose in it once that is over (#411); ?roam=off keeps it on its route.
 		get roam() {
-			const roam = breach && route ? roamFor(city) : null;
-			// With death on (#441) its hunt walks all the way onto a pilot in the open.
-			return roam && death ? deadlyRoam(roam) : roam;
+			return breach && route ? roamFor(city) : null;
 		},
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
@@ -882,13 +883,32 @@ function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
 	return world;
 }
+const whim = roamWhim(search);
+/** The last rules made, and what they were made from: asked for by every foe every step (#795). */
+let roamMade: {
+	city: CityBiome;
+	behaviour: typeof liveCityBehaviour;
+	learned: LearnedRules | null;
+	rules: RoamRules;
+} | null = null;
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
-	const world = roamWorldOf(city);
-	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
-	return learned ? { ...rules, learned } : rules;
+	const made = roamMade;
+	if (
+		made &&
+		made.city === city &&
+		made.behaviour === liveCityBehaviour &&
+		made.learned === learned
+	)
+		return made.rules;
+	const base = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
+	const rules = learned ? { ...base, learned } : base;
+	// With death on (#441) its hunt walks all the way onto a pilot in the open.
+	const final = death ? deadlyRoam(rules) : rules;
+	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };
+	return final;
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
