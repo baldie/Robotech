@@ -3814,7 +3814,7 @@ function aimed(
 	guardian: NonNullable<RunRules['guardian']>
 ): InputIntent {
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
-	const turn = edgeTurn(sight.point, sight.limits, sight.cone);
+	const turn = edgeTurn(sight.point, sight.reach ?? sight.limits, sight.cone);
 	if (turn === 0) return intent;
 	const g = intent.ground;
 	return {
@@ -3841,7 +3841,8 @@ function looked(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | 
 	let next: number;
 	if (run.mode.form === 'fighter') next = relaxLook(now, STEP_MS, tuning);
 	else {
-		const edge = sight && gunReady(run.mode) ? edgeTilt(sight.point, sight.limits, tuning) : 0;
+		const edge =
+			sight && gunReady(run.mode) ? edgeTilt(sight.point, sight.reach ?? sight.limits, tuning) : 0;
 		next = stepLook(now, clamp(stick + edge, -1, 1), STEP_MS, tuning);
 	}
 	return next === now ? step : { ...step, run: { ...run, look: next } };

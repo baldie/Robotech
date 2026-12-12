@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { box } from '../core/collision/proxy';
 import { scorchSurfaces } from '../core/exhaust/scorch';
 import { clearCracks, crackFeet, createCrackPool, dropCracks } from '../core/guardian/hopCracks';
-import { DECAL_STEPS } from './decalDepth';
+import { overlayKindOf, overlayPull } from './coplanar';
 import { WORLD_GROUP } from './groups';
 import { createCrackView, CRACK_LOOK } from './crackView';
 
@@ -34,14 +34,15 @@ const land = (pool: ReturnType<typeof createCrackPool>, x: number, now = 0) =>
 		() => 'concrete'
 	);
 
-it('lays over the surface: blended, depth tested, never written, pulled forward by decalDepth (#804)', () => {
+it('lays over the surface: blended, depth tested, never written, pulled forward by the coplanar rule (#1028) (#804)', () => {
 	const view = createCrackView(scene, 8, look);
 	const m = view.material;
 	expect(m.needAlphaBlending()).toBe(true);
 	expect(m.alphaMode).toBe(Constants.ALPHA_PREMULTIPLIED);
 	expect(m.disableDepthWrite).toBe(true);
 	expect(m.zOffset).toBeLessThan(0);
-	expect(m.zOffsetUnits).toBe(-DECAL_STEPS);
+	expect(m.zOffsetUnits).toBe(overlayPull('hopCrack').zOffsetUnits);
+	expect(overlayKindOf(m)).toBe('hopCrack');
 	expect(view.mesh.renderingGroupId).toBe(WORLD_GROUP);
 	expect(view.triangles).toBe(16);
 });

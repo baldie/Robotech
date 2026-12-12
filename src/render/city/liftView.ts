@@ -13,7 +13,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { CORE_WALL } from '../../core/city/interior';
 import type { DrawnShutter } from '../../core/city/shutters';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_PROUD } from './shutterView';
 
@@ -141,7 +141,7 @@ export function createLiftView(scene: Scene, slots: number): LiftView {
 	const atlas = atlasTexture(scene);
 	if (atlas) material.diffuseTexture = atlas;
 	// A few centimetres off its wall: past a kilometre that is under a depth step (#486).
-	decalDepth(material);
+	coplanar(material, 'liftGlyph');
 	mesh.material = material;
 	let shown: number[] = [];
 
