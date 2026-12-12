@@ -48,7 +48,8 @@ describe('cars blow up under fire (#479)', () => {
 	it('a heavy hit counts for more: two missiles on a car blow it', () => {
 		const d = new CarDamage<string>();
 		d.shoot('a', 0, CAR_BLAST.missileDamage);
-		expect(d.frame(0)[0]!.kind).toBe('hit');
+		// The first dents it (#890).
+		expect(d.frame(0)[0]!.kind).toBe('dent');
 		d.shoot('a', 10, CAR_BLAST.missileDamage);
 		expect(d.frame(10)[0]!.kind).toBe('blast');
 		// Nothing for nothing.
@@ -62,6 +63,25 @@ describe('cars blow up under fire (#479)', () => {
 		expect(CAR_BLAST.hp / 20).toBeLessThanOrEqual(1);
 		expect(CAR_BLAST.missileDamage).toBeLessThan(CAR_BLAST.hp);
 		expect(2 * CAR_BLAST.missileDamage).toBeGreaterThanOrEqual(CAR_BLAST.hp);
+	});
+
+	it('dents once, on the hit that takes it to dentAt, and says where it struck (#890)', () => {
+		const d = new CarDamage<string>(5, 2);
+		const at = { x: 1, y: 0.5, z: 2 };
+		for (let i = 0; i < 5; i++) d.shoot('a', i * 50, 1, at);
+		expect(d.frame(1000).map((h) => h.kind)).toEqual(['hit', 'dent', 'hit', 'hit', 'blast']);
+		d.reset();
+		d.shoot('a', 0, 1, at);
+		expect(d.frame(0)).toEqual([{ key: 'a', kind: 'hit', at: 0, point: at }]);
+		// One heavy hit past it dents; one past hp blows, never both.
+		d.shoot('b', 0, 3);
+		d.shoot('c', 0, 9);
+		expect(d.frame(1).map((h) => h.kind)).toEqual(['dent', 'blast']);
+	});
+
+	it('dents before it blows', () => {
+		expect(CAR_BLAST.dentAt).toBeGreaterThan(0);
+		expect(CAR_BLAST.dentAt).toBeLessThan(CAR_BLAST.hp);
 	});
 
 	it('a new run makes every car whole and drops the rounds in the air', () => {
