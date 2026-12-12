@@ -111,6 +111,8 @@ diff images in its `visual-diff` artifact: look at them, then
 fake clock frame by frame (`tools/visual/capture.ts`), so the game needs no
 capture switch.
 
+**How PRs merge** (David, 2026-12-12). Tower merges green PRs back to back, 6 AM to 10 PM Pacific, keeping the rolling 24 h under 90 deploys (Vercel Hobby allows 100). A PR that falls behind `main` is brought up to date by the merge runner: it merges `main`, keeps both sides of the append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs `ci:fast` and pushes. Only a conflict that needs judgement comes back to its author. So builders should not refresh PRs themselves, and should accept visual baselines once, to show the intended look. If a later refresh changes the shots, they are re-accepted just before the merge.
+
 **A red `visual` job blocks the merge**, the same as a red `ci`, unless the same
 PR commits accepted baselines and the PR shows the expected | actual | diff images
 for the change. Every shot failing at once on HUD text, with no change to the
