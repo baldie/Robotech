@@ -97,29 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?skybattle=low` (core/city/skyBattle pickSkyBattle): the space battle seen through the
-	// window wall, raised over the skyline since #1013; Low brings back the horizon to compare.
-	choice({
-		param: 'skybattle',
-		label: 'Battle outside',
-		about:
-			'The space battle through the city window: raised over the roofs, or on the horizon as before',
-		issue: 1013,
-		options: [
-			{ value: 'high', label: 'Raised' },
-			{ value: 'low', label: 'Low (before)' }
-		]
-	}),
-	// `?tunnel=on` (core/city/pick pickTunnel, core/city/tunnel): a road tunnel under the
-	// boulevard, a mouth near each end of town. Off until David has walked it.
-	toggle({
-		param: 'tunnel',
-		on: 'on',
-		label: 'Tunnel',
-		about:
-			'A road tunnel under Macross City, end to end beneath the boulevard: a ramp down near each end, roomy enough for a Guardian',
-		issue: 671
-	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.
@@ -161,20 +138,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
-	}),
-	// `?tactics=off` (core/guide/tactics tacticsEnabled): on by default, so the first option
-	// is On. The officer waits by the door you went in and calls its grunts; the boss brings
-	// down the building it saw you enter, smashes the cars you hide among, leads a sweep.
-	choice({
-		param: 'tactics',
-		label: 'Officer and boss tactics',
-		about:
-			'The officer waits by the door you went in and calls its grunts over; the boss brings your building down, wrecks the cars you hide among and sweeps the streets with its escorts',
-		issue: 910,
-		options: [
-			{ value: 'on', label: 'On' },
-			{ value: 'off', label: 'Off' }
-		]
 	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.

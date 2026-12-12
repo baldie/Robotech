@@ -1039,7 +1039,7 @@ const roaming = roamEnabled(search);
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 const skillOn = skillEnabled(search);
-// Officer and boss tactics (#910, Options > Experimental, on by default; `?tactics=off`):
+// Officer and boss tactics (#910, standard since #1027; `?tactics=off` the kill switch):
 // the officer's ambush and callout, the boss's siege, cars and sweep.
 const tacticsOn = tacticsEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,

@@ -74,6 +74,22 @@ describe('switches David has decided (#302)', () => {
 		// Nothing reaches the link: the stray salvo is gone, the rest need no word.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the entries David kept on 2026-12-12 (#1027): tunnel, battle outside, tactics', () => {
+		for (const stale of [
+			{ tunnel: 'on' },
+			{ skybattle: 'low' },
+			{ skybattle: 'high' },
+			{ tactics: 'off' },
+			{ tactics: 'on' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['tunnel', 'skybattle', 'tactics']) expect(params).not.toContain(gone);
+	});
 	it('drops the switches made standard in #919 (muffle, ship hits, every inside), harmlessly', () => {
 		const stored = loadExperiments(
 			memory(JSON.stringify({ muffle: 'on', shiphits: 'on', interiors: 'all' }))

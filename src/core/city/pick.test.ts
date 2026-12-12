@@ -14,6 +14,7 @@ import {
 	pickLiftRide,
 	pickShutters,
 	pickOffices,
+	pickTunnel,
 	wantsChase,
 	wantsSong,
 	wantsInterior
@@ -110,7 +111,7 @@ describe('pickCityShadows (#334)', () => {
 	});
 });
 
-describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pickLiftRide (David, 2026-12-09, 2026-12-10)', () => {
+describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts, pickLiftRide and pickTunnel (David, 2026-12-09 to 2026-12-12)', () => {
 	it('are on unless the debug kill switch says off', () => {
 		for (const [pick, param] of [
 			[pickFoot, 'foot'],
@@ -118,7 +119,8 @@ describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pick
 			[pickInteriors, 'interiors'],
 			[pickShutters, 'shutters'],
 			[pickLifts, 'elevators'],
-			[pickLiftRide, 'liftride']
+			[pickLiftRide, 'liftride'],
+			[pickTunnel, 'tunnel']
 		] as const) {
 			expect(pick('')).toBe(true);
 			expect(pick(`?${param}=on`)).toBe(true);
