@@ -162,8 +162,8 @@ export function pickTallLobbies(search: string): boolean {
 /**
  * The hull at the city's edges (#672, core/city/hull): rounded corners and
  * bulges, the perimeter street bent round them. Standard: David agreed to the
- * curved streets (2026-12-10). `?hulledge=off` is the kill switch, and
- * Options > Experimental > Straight hold walls its toggle: the walls of before.
+ * curved streets (2026-12-10) and kept the shapes (2026-12-12, #984).
+ * `?hulledge=off` stays as the debug kill switch: the walls of before.
  */
 export function pickHullEdge(search: string): boolean {
 	const raw = new URLSearchParams(search).get('hulledge')?.trim().toLowerCase();
