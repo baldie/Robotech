@@ -150,6 +150,16 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
 }
 
 /**
+ * No dead-end buildings on foot (#1065, core/city/interior): back and side
+ * doors and party-wall doorways, standard. `?deadends=on` is the debug kill
+ * switch: street doors only, as before.
+ */
+export function pickDeadEnds(search: string): boolean {
+	const raw = new URLSearchParams(search).get('deadends')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

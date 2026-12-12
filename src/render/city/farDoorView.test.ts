@@ -5,7 +5,7 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { streetDoorsOf, type StreetDoor } from '../../core/city/interior';
+import { streetDoorsOf, walkDoor, type StreetDoor } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
 import { shutterKey } from '../../core/city/shutters';
 import { WORLD_GROUP } from '../groups';
@@ -129,7 +129,7 @@ describe('every building’s street doors from the Veritech (#923)', () => {
 const cache = new Map<number, StreetDoor[]>();
 function layoutDoorsOf(id: number): StreetDoor[] {
 	let d = cache.get(id);
-	if (!d) cache.set(id, (d = streetDoorsOf(layout, id).filter((x) => x.street)));
+	if (!d) cache.set(id, (d = streetDoorsOf(layout, id).filter(walkDoor)));
 	return d;
 }
 let every: StreetDoor[] | null = null;

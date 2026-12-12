@@ -44,7 +44,8 @@ import {
 	OPENING_APPROACH,
 	type StoreyOpening
 } from './openings';
-import { inBand } from './hull';
+import { inBand, inHull } from './hull';
+import { groundAt, levelsOf, tramStairRects } from './levels';
 
 export {
 	cellsAround,
@@ -88,6 +89,8 @@ export const PARTITION = 0.15;
 export const CORE_WALL = 0.2;
 export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
+/** A party-wall doorway (#1065): an open doorway through to the neighbour's ground floor. */
+export const PARTY_DOOR = { width: 1.8, height: 2.4 } as const;
 /** The lift's doorway (#465), centred in its shaft's inner end: cut through, into the car (#571). */
 export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
 /**
@@ -316,6 +319,19 @@ export interface StreetDoor {
 	/** A shop unit's own door, in a shopfront bay. */
 	readonly shop: boolean;
 	readonly street: boolean;
+	/**
+	 * A back or side door (#1065): a plain service door on a wall that fronts
+	 * no street, onto the walkable ground behind (an alley, a lot gap, a plaza),
+	 * so no building is a dead end. A street door in every other way (`street`
+	 * is set: it opens at the ground, shows from the Veritech, opens for the pilot).
+	 */
+	readonly back?: true;
+	/**
+	 * A doorway through a party wall (#1065): the neighbour it opens into,
+	 * where the two stand wall to wall. An open doorway at the ground floor,
+	 * no leaves; the same opening is in both buildings' walls.
+	 */
+	readonly party?: number;
 	/**
 	 * Up a storey, not onto the street: an opening in the wall at a storey
 	 * (#996, core/city/openings), and what it opens onto. Absent on a street door.
@@ -644,6 +660,10 @@ interface DoorPlan {
 	readonly facet: number;
 	readonly span: Span;
 	readonly shop: boolean;
+	/** A back or side door (#1065), on a wall that fronts no street. */
+	readonly back?: true;
+	/** A doorway through a party wall into this building (#1065). */
+	readonly party?: number;
 }
 
 /** Facade metres along a facet to a world point on the facade plane. */
@@ -771,6 +791,330 @@ function groundFloor(
 	}
 	// Street doors on the diagonals and round walls are left for later: every lot fronts a straight street.
 	return { plan, doors };
+}
+
+/** How far a back door's ground outside must stay clear of a ground prop, by kind (m, beyond its size). */
+const PROP_CLEAR: Partial<Record<string, number>> = {
+	car: 3,
+	sedan: 3,
+	van: 3.4,
+	tree: 1.6,
+	planter: 1.6
+};
+
+/**
+ * Is the ground outside a doorway walkable (#1065)? Each point a step, a
+ * stride and two strides out, across the doorway and a hand past each side:
+ * inside the hold, off the hull, on ground level with the building's own,
+ * not in another building (nor a part of its own), a ramp or the tram's
+ * stairs, and clear of the cars, trees and planters laid there.
+ */
+export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Span): boolean {
+	const base = layout.buildings[id]!.parts[0]!.y0;
+	const near = outsideIndex(layout);
+	for (const m of [span.u0 - 0.4, (span.u0 + span.u1) / 2, span.u1 + 0.4])
+		for (const d of [0.3, 1.2, 2.4]) {
+			const p = along(f, m);
+			const x = p[0] + f.out[0] * d,
+				z = p[1] + f.out[1] * d;
+			if (x < CITY.x0 + 2 || x > CITY.x1 - 2 || z < CITY.z0 + 2 || z > CITY.z1 - 2) return false;
+			if (layout.hull && inHull(layout.hull, x, z, 1)) return false;
+			if (Math.abs(groundAt(layout, x, z) - base) > 0.05) return false;
+			if (near.blocked.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return false;
+			for (const q of near.parts(x, z))
+				if (
+					q.y0 < base + 3 &&
+					x > q.x0 - 0.05 &&
+					x < q.x1 + 0.05 &&
+					z > q.z0 - 0.05 &&
+					z < q.z1 + 0.05
+				)
+					return false;
+			for (const q of near.props(x, z)) {
+				if (Math.abs(q.y - base) > 1) continue;
+				const r = (PROP_CLEAR[q.kind] ?? 1) * Math.max(1, q.size);
+				if (Math.hypot(q.x - x, q.z - z) < r) return false;
+			}
+		}
+	return true;
+}
+
+/** What `outsideClear` looks through, bucketed on a grid once per city. */
+interface OutsideIndex {
+	readonly blocked: readonly Rect[];
+	parts(x: number, z: number): readonly Part[];
+	props(x: number, z: number): readonly CityLayout['props'][number][];
+}
+
+const OUTSIDE_CELL = 16;
+const outsideIndexes = new WeakMap<CityLayout, OutsideIndex>();
+
+function outsideIndex(layout: CityLayout): OutsideIndex {
+	const got = outsideIndexes.get(layout);
+	if (got) return got;
+	const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+	const cell = (v: number) => Math.floor(v / OUTSIDE_CELL);
+	const parts = new Map<number, Part[]>();
+	const props = new Map<number, CityLayout['props'][number][]>();
+	const put = <T>(m: Map<number, T[]>, x0: number, x1: number, z0: number, z1: number, v: T) => {
+		for (let cx = cell(x0); cx <= cell(x1); cx++)
+			for (let cz = cell(z0); cz <= cell(z1); cz++) {
+				const k = key(cx, cz);
+				let list = m.get(k);
+				if (!list) m.set(k, (list = []));
+				list.push(v);
+			}
+	};
+	for (const b of layout.buildings)
+		for (const q of b.parts) put(parts, q.x0 - 1, q.x1 + 1, q.z0 - 1, q.z1 + 1, q);
+	for (const q of layout.props ?? []) {
+		const r = (PROP_CLEAR[q.kind] ?? 1) * Math.max(1, q.size);
+		put(props, q.x - r, q.x + r, q.z - r, q.z + r, q);
+	}
+	const lv = levelsOf(layout);
+	const none: never[] = [];
+	const index: OutsideIndex = {
+		blocked: [...lv.ramps, ...tramStairRects(lv.tram, 0.5)],
+		parts: (x, z) => parts.get(key(cell(x), cell(z))) ?? none,
+		props: (x, z) => props.get(key(cell(x), cell(z))) ?? none
+	};
+	outsideIndexes.set(layout, index);
+	return index;
+}
+
+/** Is the way in from a doorway, 3 m deep, clear of the walls already on the floor (the shop units)? */
+function clearOfWalls(walls: readonly Partition[], f: Facet, span: Span): boolean {
+	for (const m of [span.u0, (span.u0 + span.u1) / 2, span.u1])
+		for (const d of [0.5, 1.5, 3]) {
+			const p = along(f, m);
+			const q: XZ = [p[0] - f.out[0] * d, p[1] - f.out[1] * d];
+			for (const w of walls) {
+				const ab = sub(w.b, w.a);
+				const l2 = ab[0] * ab[0] + ab[1] * ab[1] || 1;
+				const t = Math.max(
+					0,
+					Math.min(1, ((q[0] - w.a[0]) * ab[0] + (q[1] - w.a[1]) * ab[1]) / l2)
+				);
+				const dx = q[0] - (w.a[0] + ab[0] * t),
+					dz = q[1] - (w.a[1] + ab[1] * t);
+				if (Math.hypot(dx, dz) < 0.6) return false;
+			}
+		}
+	return true;
+}
+
+/** The salt of the back doors' own stream (#1065), so every other draw stays as it was. */
+const BACK_SALT = 0x1065b0d5;
+
+/**
+ * Back and side doors (#1065): where the street doors leave a building only
+ * one side to leave by, a plain service door on another wall with walkable
+ * ground outside, the far side first, then the sides. Two where it has no
+ * street door at all. From its own stream; none with `deadEnds` (the kill switch).
+ */
+function backDoors(
+	layout: CityLayout,
+	id: number,
+	seed: number,
+	frame: Frame,
+	facets: readonly Facet[],
+	doors: readonly DoorPlan[],
+	walls: readonly Partition[],
+	shops: boolean
+): DoorPlan[] {
+	// A depot (#446) is its own prefab, roll-up doors and all.
+	if (layout.deadEnds || layout.buildings[id]!.depot) return [];
+	const sides = new Set(doors.map((d) => d.facet));
+	const want = 2 - sides.size;
+	if (want <= 0) return [];
+	const rnd = seeded((seed ^ BACK_SALT) >>> 0);
+	const front = doors.length ? facets[doors[0]!.facet]!.out : null;
+	const candidates = facets
+		.map((f, i) => ({ f, i, l: len(sub(f.b, f.a)) }))
+		.filter(
+			(x) =>
+				!sides.has(x.i) &&
+				!x.f.street &&
+				(Math.abs(x.f.out[0]) > 0.999 || Math.abs(x.f.out[1]) > 0.999) &&
+				x.l >= STREET_DOOR.width + 2
+		)
+		// The far side first (a back door), then the sides; the longer wall first.
+		.sort((p, q) => {
+			const back = (x: typeof p) => (front ? -(x.f.out[0] * front[0] + x.f.out[1] * front[1]) : 0);
+			return back(q) - back(p) || q.l - p.l;
+		});
+	const out: DoorPlan[] = [];
+	const ts = rnd() < 0.5 ? [0.5, 0.3, 0.7, 0.2, 0.8] : [0.5, 0.7, 0.3, 0.8, 0.2];
+	for (const { f, i, l } of candidates) {
+		if (out.length >= want) break;
+		// On a shop part every wall's street storey is shopfront: the door in a bay, as the lobby's is.
+		const spans: Span[] = shops
+			? Array.from({ length: Math.floor(l / SHOP_BAY) }, (_, k) => doorSpanInBay(k)).sort(
+					(p, q) => Math.abs(p.u0 + p.u1 - l) - Math.abs(q.u0 + q.u1 - l)
+				)
+			: ts.map((t) => ({
+					u0: l * t - STREET_DOOR.width / 2,
+					u1: l * t + STREET_DOOR.width / 2,
+					y0: GROUND,
+					y1: GROUND + STREET_DOOR.height
+				}));
+		for (const span of spans) {
+			if (span.u0 < 1 || span.u1 > l - 1) continue;
+			if (!approachClear(frame, f, span) || !clearOfWalls(walls, f, span)) continue;
+			if (!outsideClear(layout, id, f, span)) continue;
+			out.push({ facet: i, span, shop: false, back: true });
+			break;
+		}
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------- party walls (#1065)
+
+/** What a building's ground floor is, for a neighbour's party-wall doorway: its frame, walls and own doors. */
+interface GroundInfo {
+	readonly frame: Frame;
+	readonly facets: readonly Facet[];
+	/** The ground floor's walls when its doors are chosen (the shop units'). */
+	readonly walls: readonly Partition[];
+	/** Its own doors to the outside: street and back doors, not party ones. */
+	readonly doors: readonly DoorPlan[];
+}
+
+const groundInfos = new WeakMap<CityLayout, Map<number, GroundInfo>>();
+
+function groundInfoMap(layout: CityLayout): Map<number, GroundInfo> {
+	let m = groundInfos.get(layout);
+	if (!m) groundInfos.set(layout, (m = new Map()));
+	return m;
+}
+
+/** Building `id`'s ground floor, planned as its inside plans it (its first slice), without party doors. */
+function groundInfo(layout: CityLayout, id: number): GroundInfo {
+	const m = groundInfoMap(layout);
+	const got = m.get(id);
+	if (got) return got;
+	interiorOf(layout, lowered(layout.buildings[id]!), id, false).next();
+	return m.get(id)!;
+}
+
+/** A wall two buildings share (#1065): my facet, theirs, and the stretch they share along the axis. */
+interface Shared {
+	readonly j: number;
+	readonly mine: number;
+	readonly theirs: number;
+	readonly lo: number;
+	readonly hi: number;
+}
+
+/** The facet's along-axis coordinate: x for a wall facing z, z for one facing x. */
+const axisOf = (f: Facet): 0 | 1 => (Math.abs(f.out[0]) > 0.999 ? 1 : 0);
+
+/** The buildings standing wall to wall with `id` at its ground floor, on the same ground. */
+function sharedWalls(layout: CityLayout, id: number, me: GroundInfo): Shared[] {
+	const b = layout.buildings[id]!;
+	if (b.depot) return [];
+	const lot = b.lot;
+	const base = b.parts[0]!.y0;
+	const out: Shared[] = [];
+	layout.buildings.forEach((q, j) => {
+		if (j === id || q.depot || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
+		const l = q.lot;
+		if (l.x0 > lot.x1 + 0.1 || l.x1 < lot.x0 - 0.1 || l.z0 > lot.z1 + 0.1 || l.z1 < lot.z0 - 0.1)
+			return;
+		const them = groundInfo(layout, j);
+		me.facets.forEach((f, mi) => {
+			if (f.street || !(Math.abs(f.out[0]) > 0.999 || Math.abs(f.out[1]) > 0.999)) return;
+			const ax = axisOf(f);
+			const across = (1 - ax) as 0 | 1;
+			them.facets.forEach((g, ti) => {
+				if (f.out[0] * g.out[0] + f.out[1] * g.out[1] > -0.999) return;
+				if (Math.abs(f.a[across] - g.a[across]) > 0.05) return;
+				const lo = Math.max(Math.min(f.a[ax], f.b[ax]), Math.min(g.a[ax], g.b[ax]));
+				const hi = Math.min(Math.max(f.a[ax], f.b[ax]), Math.max(g.a[ax], g.b[ax]));
+				if (hi - lo >= PARTY_DOOR.width + 2) out.push({ j, mine: mi, theirs: ti, lo, hi });
+			});
+		});
+	});
+	return out;
+}
+
+/** A world stretch along a facet's axis as metres along the facet from its `a`. */
+function spanOn(f: Facet, w0: number, w1: number): Span {
+	const ax = axisOf(f);
+	const dir = Math.sign(f.b[ax] - f.a[ax]) || 1;
+	const m0 = (w0 - f.a[ax]) * dir,
+		m1 = (w1 - f.a[ax]) * dir;
+	return {
+		u0: Math.min(m0, m1),
+		u1: Math.max(m0, m1),
+		y0: GROUND,
+		y1: GROUND + PARTY_DOOR.height
+	};
+}
+
+/** Is a doorway on this side of a party wall clear: its way in, and of the doors already in that wall? */
+function partySideClear(g: GroundInfo, fi: number, span: Span): boolean {
+	const f = g.facets[fi]!;
+	if (!approachClear(g.frame, f, span) || !clearOfWalls(g.walls, f, span)) return false;
+	return g.doors.every((d) => d.facet !== fi || d.span.u1 + 1 < span.u0 || span.u1 + 1 < d.span.u0);
+}
+
+/**
+ * Where building `id` cuts its own party-wall doorway, if it needs one: when
+ * its own doors are fewer than two, through the wall it shares with the
+ * neighbour that has the most doors of its own (the longer wall on a tie),
+ * the doorway as near the wall's middle as both sides keep clear. The same
+ * from either side, so both buildings cut the one opening.
+ */
+function partyPick(
+	layout: CityLayout,
+	id: number,
+	me: GroundInfo
+): { readonly j: number; readonly w0: number; readonly w1: number } | null {
+	if (me.doors.length >= 2) return null;
+	const walls = sharedWalls(layout, id, me)
+		.map((s) => ({ s, n: groundInfo(layout, s.j).doors.length }))
+		.filter((x) => x.n > 0)
+		.sort((p, q) => q.n - p.n || q.s.hi - q.s.lo - (p.s.hi - p.s.lo) || p.s.j - q.s.j);
+	for (const { s } of walls) {
+		const them = groundInfo(layout, s.j);
+		for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+			const c = s.lo + (s.hi - s.lo) * t;
+			const w0 = c - PARTY_DOOR.width / 2,
+				w1 = c + PARTY_DOOR.width / 2;
+			if (w0 < s.lo + 1 || w1 > s.hi - 1) continue;
+			if (!partySideClear(me, s.mine, spanOn(me.facets[s.mine]!, w0, w1))) continue;
+			if (!partySideClear(them, s.theirs, spanOn(them.facets[s.theirs]!, w0, w1))) continue;
+			return { j: s.j, w0, w1 };
+		}
+	}
+	return null;
+}
+
+/**
+ * Building `id`'s party-wall doorways (#1065): its own, if it needs one, and
+ * each neighbour's that opens into it. None with `deadEnds` (the kill switch).
+ */
+function partyDoors(layout: CityLayout, id: number, me: GroundInfo): DoorPlan[] {
+	if (layout.deadEnds) return [];
+	const out: DoorPlan[] = [];
+	const shared = sharedWalls(layout, id, me);
+	const add = (j: number, w0: number, w1: number) => {
+		const s = shared.find((x) => x.j === j && x.lo <= w0 + 1e-6 && x.hi >= w1 - 1e-6);
+		if (!s) return;
+		const span = spanOn(me.facets[s.mine]!, w0, w1);
+		if (out.some((d) => d.facet === s.mine && Math.abs(d.span.u0 - span.u0) < 1e-6)) return;
+		out.push({ facet: s.mine, span, shop: false, party: j });
+	};
+	const mine = partyPick(layout, id, me);
+	if (mine) add(mine.j, mine.w0, mine.w1);
+	for (const j of new Set(shared.map((s) => s.j))) {
+		const them = groundInfo(layout, j);
+		const theirs = partyPick(layout, j, them);
+		if (theirs && theirs.j === id) add(j, theirs.w0, theirs.w1);
+	}
+	return out;
 }
 
 /** A door up a storey on one floor (#996): its opening, the span it cuts in a facet, and the door. */
@@ -1519,10 +1863,7 @@ export function* interiorBuild(
 	// raised onto the terrace, so its street doors open at the terrace's level
 	// and its windows stay where the facade (measured from that ground) paints them.
 	const base = b.parts[0]!.y0;
-	const ground: Building = base
-		? { ...b, parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base })) }
-		: b;
-	const steps = interiorOf(layout, ground, id);
+	const steps = interiorOf(layout, lowered(b), id);
 	let r = steps.next();
 	while (!r.done) {
 		yield r.value && base
@@ -1630,10 +1971,20 @@ function raised(inside: Interior, dy: number): Interior {
 	};
 }
 
+/** A building on its own ground (#297): its parts lowered by its base, as its inside is laid out. */
+function lowered(b: Building): Building {
+	const base = b.parts[0]!.y0;
+	return base
+		? { ...b, parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base })) }
+		: b;
+}
+
 function* interiorOf(
 	layout: CityLayout,
 	b: Building,
-	id: number
+	id: number,
+	/** Its party-wall doorways (#1065): off only to plan its ground floor for a neighbour's. */
+	party = true
 ): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
@@ -1678,7 +2029,7 @@ function* interiorOf(
 	const lift = liftIn(b) && slots.length >= 2;
 	// Plans, ground first: its street doors shape what fits behind them.
 	const plans: Plan[] = [];
-	let doors: { facet: number; span: Span; shop: boolean }[] = [];
+	let doors: DoorPlan[] = [];
 	const built: Omit<Floor, 'boxes'>[] = [];
 	// A double-height lobby (#633): the first storey's floor left out, where the
 	// city chose one (core/city/tallLobby), so its facade, glass and lift agree.
@@ -1729,7 +2080,14 @@ function* interiorOf(
 		let plan: Plan;
 		if (i === 0) {
 			const g = groundFloor(rnd, frame, b.parts[slot.part]!, facets, ctx);
-			doors = g.doors;
+			doors = [
+				...g.doors,
+				...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)
+			];
+			// What a neighbour needs of this floor for a party-wall doorway (#1065).
+			const info: GroundInfo = { frame, facets, walls: [...walls], doors };
+			groundInfoMap(layout).set(id, info);
+			if (party) doors = [...doors, ...partyDoors(layout, id, info)];
 			plan = g.plan;
 			for (const d of doors) {
 				const f = facets[d.facet]!;
@@ -1797,7 +2155,10 @@ function* interiorOf(
 					y0: d.span.y0,
 					y1: d.span.y1,
 					shop: d.shop,
-					street: f.street
+					// A back door (#1065) opens at the ground as a street door does.
+					street: f.street || !!d.back,
+					...(d.back ? { back: true as const } : {}),
+					...(d.party !== undefined ? { street: false, party: d.party } : {})
 				};
 			});
 			// And every door up a storey (#996): known from the layout, before its floor is planned.
