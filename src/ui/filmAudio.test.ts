@@ -439,6 +439,17 @@ describe('createFilmAudio (#310)', () => {
 			expect(film.plays().exit).toBe(1);
 		});
 
+		it('hops on the two jumps in turn, each from its first sound (#742)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.hop();
+			film.hop();
+			film.hop();
+			expect(played()).toEqual(['mech_jump_1', 'mech_jump_2', 'mech_jump_1']);
+			expect(ctx.sources[0]!.started).toEqual([0, clipStart('mech_jump_1')]);
+			expect(film.plays().hop).toBe(3);
+		});
+
 		it('blows a building up with its own explosion, by its distance and side', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();
@@ -451,6 +462,27 @@ describe('createFilmAudio (#310)', () => {
 				9
 			);
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
+		});
+
+		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.liftChime(0.5, 0.3);
+			film.liftChime(0, 0);
+			expect(played()).toEqual(['elevator_has_arrived']);
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('elevator_has_arrived', FILM_USES.liftChime.lufs) * 0.5,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.3);
+			expect(film.plays().liftChime).toBe(1);
+			// ?newsfx=off: no chime.
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.liftChime(1, 0);
+			expect(off.played()).toEqual([]);
 		});
 
 		it('with ?newsfx=off: no takeoff, no exit, and a building’s fall is the car’s explosion', async () => {

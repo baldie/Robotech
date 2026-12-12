@@ -27,7 +27,7 @@
 | `npm run dev` | Dev server, **always** `http://localhost:5173` |
 | `npm run preview` | Serves `dist/`, **always** `http://localhost:4173` |
 | `npm run build` | Typecheck, then Vite build into `dist/` |
-| `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models. `npm run test:sweep` runs only the `*.sweep.test.ts` files, the exhaustive cases behind a fast test's sample (#472) |
+| `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models or read raw (LFS) sources. `npm run test:sweep` runs only the `*.sweep.test.ts` files, the exhaustive cases behind a fast test's sample (#472) |
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
@@ -39,6 +39,11 @@
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
 | `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
+
+**Chromium for the Playwright tools** (#873). Every tool launches it through
+`launchChromium()` in `tools/release/chromium.ts`: set `CHROMIUM_PATH` to use
+another browser binary; with it unset, a container's newest
+`/opt/pw-browsers/chromium*` is used only when Playwright's own is missing.
 
 **What a PR re-checks** (#287). `tools/ci/scope.ts` reads the PR's diff. The
 asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only when the
@@ -65,6 +70,19 @@ add `--experimental.importDurations.print`. Transformed modules are cached on
 disk between runs (`experimental.fsModuleCache`, in
 `node_modules/.experimental-vitest-cache`). The cache is keyed by file
 content; if it ever seems stale, run `npx vitest --clearCache`.
+
+**Git LFS** (#814). The raw sources (binaries under `assets/source/`, the
+`assets/audio/**/*.wav` masters) are LFS files; `.gitattributes` lists them.
+The free tier allows 10 GiB of download a month and one full pull costs about
+180 MB, so **skip LFS by default**: clone with `GIT_LFS_SKIP_SMUDGE=1 git clone …`
+(and `GIT_LFS_SKIP_SMUDGE=1 git worktree add …` in a clone without the
+objects). `npm run build`, `npm run ci:fast` and the visual check read no LFS
+file. Before a bake, `npm run assets`, `npm test` or `npm run ci`, pull what
+it reads: `git lfs pull --include="assets/source/<model>/**"`, or `git lfs pull`
+for all. A test that reads an LFS file is a `*.bake.test.ts`, wherever it
+lives. Worktrees share their clone's LFS store (`.git/lfs`), so a pull in
+David's checkout serves every worktree made from it with no download. Never
+turn on Vercel's Git LFS setting: the build does not need it.
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
 `vite.config.ts`, so a run either gets its own port or fails. That is
@@ -201,7 +219,8 @@ the pinned issue labelled `autonomy-control`. The daily nudge posts there too.
 `gh` with a one-hour app token that never leaves the child process. Do not use
 plain `gh`, which is David's own login, and never post anything that reads as
 his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
-works.
+works. In a cloud session the app key comes from the `ROBOTECH_APP_PEM` env var
+(the full PEM, literal `\n` allowed) instead of `~/.robotech-runner/app.pem` (#877).
 
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no

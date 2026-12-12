@@ -66,6 +66,8 @@ import {
 } from '../core/sdf1';
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
+import { pickDeckDetail } from '../core/deckDetail';
+import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = 0.83;
@@ -384,6 +386,8 @@ export async function createScene(
 		tagWorld(meshes);
 		lighting.shade(meshes);
 		meshes[0]!.parent = aircraftHeading;
+		// Its shadow cast through one stand-in while it holds a pose (#795).
+		lighting.standIn(meshes, fighter);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
@@ -436,6 +440,8 @@ export async function createScene(
 				}
 			}
 		}
+		// The deck the game starts on, plated at the fighter's scale (#636; `?deckdetail=off`).
+		if (pickDeckDetail(search)) applyDeckDetail(scene, newCarrier.materials);
 	}
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
