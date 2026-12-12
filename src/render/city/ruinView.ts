@@ -102,6 +102,7 @@ export function createRuinKit(
 		shells,
 		footBoxes,
 		shadows,
+		doors,
 		protoculture
 	}: {
 		lowPower: boolean;
@@ -118,6 +119,8 @@ export function createRuinKit(
 		footBoxes: readonly Box[];
 		/** The city's cast shadows (#334): a fallen building's hull casts no more. */
 		shadows?: { fell(id: number): void; stand(): void } | null;
+		/** Every building's street doors from afar (#923): a fallen building's go with it. */
+		doors?: { fell(id: number): void; stand(): void } | null;
 		/** The protoculture on foot (#361), null with on foot off: some of a fallen building's is thrown onto its rubble (#531). */
 		protoculture?: () => Protoculture | null;
 	}
@@ -222,6 +225,7 @@ export function createRuinKit(
 		const mesh = city.sink(id);
 		if (!mesh) city.fell(id);
 		shadows?.fell(id);
+		doors?.fell(id);
 		glass?.fell(id);
 		for (const list of boxes) moved.push(...saveBoxes(layout, list, id));
 		terraces.set(id, terraceBoxes(shape));
@@ -301,6 +305,7 @@ export function createRuinKit(
 			ruins.reset();
 			city.reset();
 			shadows?.stand();
+			doors?.stand();
 			restoreBoxes(moved);
 			moved.length = 0;
 			sinking.clear();

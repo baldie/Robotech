@@ -439,6 +439,39 @@ nav,
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
+/* The build's panel (#936): the last builds, each PR a link a finger can hit. */
+#builds[hidden] {
+	display: none;
+}
+#builds-list {
+	list-style: none;
+	margin: var(--ui-space-2) 0 0;
+	padding: 0;
+}
+#builds-list li {
+	padding: var(--ui-space-2) 0;
+}
+#builds-list .build-head {
+	margin: 0;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+}
+/* The build reads as David wrote it: `Build 412 · a5a0887 · Dec 12 02:41`. */
+#build-label {
+	text-transform: none;
+}
+#builds-list a {
+	display: flex;
+	align-items: center;
+	margin-top: var(--ui-space-1);
+	padding: var(--ui-space-1) var(--ui-space-3);
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	overflow-wrap: anywhere;
+}
 #settings .settings-actions {
 	display: flex;
 	justify-content: space-between;
@@ -686,6 +719,31 @@ body.ended #repair-ring {
 }
 body.ended #repair-radial {
 	visibility: hidden;
+}
+/* The Use prompt (#920): the same cap, the action's words just to its right,
+   the cap staying in the centre. On touch it is the button: it takes the
+   finger, as the side box did. */
+#repair-radial .say {
+	position: absolute;
+	left: calc(100% + 0.5rem);
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+#repair-radial .say[hidden] {
+	display: none;
+}
+#repair-radial.tap {
+	pointer-events: auto;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
+:is(#transform, #fire, #missile, #hop)[data-key]::after {
+	content: ' (' attr(data-key) ')';
 }
 
 /* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
