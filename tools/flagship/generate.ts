@@ -7,7 +7,7 @@
 // The output is committed; this script is how it was made and how to change it.
 //
 // The committed assets/source/flagship is the truth, not this script. The
-// geometry is checked against it (generate.test.ts), but the maps go through
+// geometry is checked against it (generate.bake.test.ts), but the maps go through
 // sharp's JPEG and PNG encoders, so a regeneration on another libvips version
 // can differ by a few bytes: `npm run assets:verify` guards the pipeline from
 // the committed source onward, not this step.

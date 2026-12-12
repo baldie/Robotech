@@ -28,6 +28,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
+import type { Vec3 } from '../../core/math';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
@@ -55,10 +56,17 @@ export interface PilotPose {
 	readonly travel?: number;
 	/** The ground speed (m/s), eased: the lean in from the hips (#659, pilotRig leanAt). 0 upright. */
 	readonly pace?: number;
+	/** 0 empty-handed .. 1 the repair kit in the right fist (#862, pilotRig CARRY_ARM). */
+	readonly carry?: number;
 }
 
 export interface PilotView {
 	show(pose: PilotPose | null): void;
+	/**
+	 * The right fist's centre in the scene (m) as last shown (#862): where a
+	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
+	 */
+	grip(): Vec3 | null;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -192,6 +200,9 @@ export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void 
 	preloads.set(scene, { model, load });
 }
 
+/** The fist's centre in the right hand joint's frame (m): toward the knuckles, under the palm. */
+const GRIP = { x: -0.05, y: -0.025, z: 0.01 } as const;
+
 export function createPilotView(
 	scene: Scene,
 	look: CityLook,
@@ -207,6 +218,9 @@ export function createPilotView(
 	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
 	let disposed = false;
 	let wanted: PilotPose | null = null;
+	let fist: Vec3 | null = null;
+	const gripAt = new Vector3();
+	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
 
 	function build(loaded: AssetContainer) {
 		container = loaded;
@@ -283,8 +297,20 @@ export function createPilotView(
 		for (const m of materials.values()) m.setVector3('eye', camera.globalPosition);
 	});
 
+	/** The right fist in the scene, the rig's chain worked down from the pilot's root. */
+	function findGrip(): Vec3 | null {
+		const hand = joints.hand_R;
+		if (!hand) return null;
+		const chain: TransformNode[] = [];
+		for (let n: TransformNode | null = hand; n; n = n.parent as TransformNode | null) chain.push(n);
+		for (let i = chain.length - 1; i >= 0; i--) chain[i]!.computeWorldMatrix(true);
+		Vector3.TransformCoordinatesToRef(gripLocal, hand.getWorldMatrix(), gripAt);
+		return { x: gripAt.x, y: gripAt.y, z: gripAt.z };
+	}
+
 	function apply(pose: PilotPose | null) {
 		root.setEnabled(!!pose && meshes.length > 0);
+		fist = null;
 		if (!pose || !meshes.length) return;
 		root.position.set(pose.x, pose.y, pose.z);
 		root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
@@ -296,7 +322,8 @@ export function createPilotView(
 			vy: pose.vy ?? 0,
 			...(pose.moving === undefined ? {} : { moving: pose.moving }),
 			travel: pose.travel ?? 0,
-			pace: pose.pace ?? 0
+			pace: pose.pace ?? 0,
+			carry: pose.carry ?? 0
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];
@@ -310,6 +337,7 @@ export function createPilotView(
 			const rest = PILOT_REST.hips.at;
 			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
 		}
+		fist = findGrip();
 	}
 
 	return {
@@ -319,6 +347,7 @@ export function createPilotView(
 			wanted = pose;
 			apply(pose);
 		},
+		grip: () => fist,
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);

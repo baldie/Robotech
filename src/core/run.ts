@@ -320,6 +320,14 @@ export interface RunRules {
 		 */
 		readonly look?: LookTuning | null;
 	} | null;
+	/**
+	 * The gun pod in space (#855, core/gun fighterAim): with no Guardian, the
+	 * Fighter's pod fires straight down the nose, and its rounds wear the
+	 * space intruder down as the missiles do, never below 1. Only where
+	 * `guardian` is absent; the city's gun is Guardian's. Absent or null
+	 * (`?mousefire=off`): no gun in space, as before.
+	 */
+	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
 	/**
@@ -776,7 +784,7 @@ export function createRun(
 						rules.pods
 					)
 				: null,
-		gun: rules.guardian?.aim ? createGun() : null,
+		gun: rules.guardian?.aim || spaceGunOf(rules) ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
 		foot: null,
@@ -2182,11 +2190,24 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 
 /**
  * The space intruder has taken its first damaging hit (#390): its health is
- * below full. Only the missiles reach it (the gun pod's rounds only ever hit
- * the city's lead), and they never take it below 1, so it cannot die.
+ * below full. The missiles and the Fighter's gun in space (#855) reach it,
+ * and they never take it below 1, so it cannot die.
  */
 export function intruderWounded(run: Run): boolean {
 	return !run.lead && run.intruderHealth.left < run.intruderHealth.max;
+}
+
+/** Space's gun (#855): its line, where there is no Guardian; else null. */
+function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
+	return rules.guardian ? null : (rules.spaceGun ?? null);
+}
+
+/**
+ * The gun may fire in space (#855): the rules give it, and the fighter is
+ * the player's to fly, when the missiles may fire. main.ts arms the trigger by it.
+ */
+export function spaceGunReady(run: Run, rules: RunRules): boolean {
+	return !!run.gun && !!spaceGunOf(rules) && missileReady(run);
 }
 
 /** The missiles may fire (#221): a fighter the player flies, the run going on. */
@@ -2230,6 +2251,36 @@ export function missileTarget(run: Run): Vec3 | null {
 }
 
 /**
+ * The gun pod in space (#855): the Fighter's line down the nose, nothing to
+ * strike but the space intruder, whose health its rounds wear as the
+ * missiles' do (#390), never below 1.
+ */
+function fireInSpace(
+	step: RunStep,
+	trigger: boolean,
+	aimOf: (craft: FlightState) => Aim,
+	rules: RunRules
+): RunStep {
+	const { run } = step;
+	if (!run.gun) return step;
+	const ready = spaceGunReady(run, rules);
+	const shot = stepGun(
+		run.gun,
+		trigger,
+		ready,
+		ready ? aimOf(run.craft) : null,
+		{ boxes: [], target: missileTarget(run) },
+		STEP_MS
+	);
+	const worn = shot.hits ? hitMany(run.intruderHealth, shot.hits, DAMAGE.round, 1) : null;
+	return {
+		...step,
+		run: { ...run, gun: shot.gun, ...(worn ? { intruderHealth: worn.health } : {}) },
+		gun: { shots: shot.shots, events: worn?.events ?? [] }
+	};
+}
+
+/**
  * The gun pod (#220), after the craft and the intruder have moved: the
  * trigger, read every step so a held one never banks up, fires in Guardian
  * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
@@ -2238,6 +2289,8 @@ export function missileTarget(run: Run): Vec3 | null {
 function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
+	const spaceAim = spaceGunOf(rules);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules);
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
 	// With the meters (#442) it fires while it has charge.

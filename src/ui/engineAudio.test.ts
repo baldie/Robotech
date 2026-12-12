@@ -7,6 +7,7 @@ import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import { ALARM_PLAYS } from '../core/audio/film';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
+import { MUFFLE, MUFFLE_TAU, muffleMix } from '../core/audio/muffle';
 import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
@@ -88,6 +89,8 @@ class FakeOscillator extends FakeNode {
 class FakeFilter extends FakeNode {
 	type = '';
 	frequency = new FakeParam();
+	Q = new FakeParam();
+	gain = new FakeParam();
 }
 class FakeAnalyser extends FakeNode {
 	fftSize = 2048;
@@ -1100,6 +1103,83 @@ describe('the MIA hush (#637)', () => {
 		expect(own.gain.target).toBeNull();
 		audio.setMuted(true);
 		expect(own.gain.target).toBe(0);
+	});
+});
+
+describe('muffled indoors (#719)', () => {
+	/** The outside bus's nodes, found by what they connect to: input → dry → master, input → walls → wet → master. */
+	function walls(ctx: FakeContext, master: FakeGain) {
+		const lowpass = ctx.filters.find(
+			(f) => f.type === 'lowpass' && f.frequency.value === MUFFLE.cutoffHz
+		)!;
+		const shelf = ctx.filters.find((f) => f.type === 'lowshelf')!;
+		const input = ctx.gains.find((g) => g.connected.includes(lowpass))!;
+		const dry = input.connected.find((n) => n !== lowpass) as FakeGain;
+		const wet = lowpass.connected[0] as FakeGain;
+		expect(dry.connected).toEqual([master]);
+		expect(wet.connected).toEqual([master]);
+		expect(shelf.connected).toEqual([master]);
+		return { input, dry, wet, shelf };
+	}
+
+	it('off (the default), builds no outside bus and plays the world into the master', async () => {
+		const { audio, ctx } = setup('', {}, true);
+		audio.resume();
+		await settle();
+		const master = ctx().gains[0]!;
+		expect(audio.bus()).toEqual({ ctx: ctx(), out: master });
+		expect(ctx().filters.some((f) => f.type === 'lowshelf')).toBe(false);
+		audio.muffle(true);
+		expect(ctx().gains.every((g) => g.gain.tau !== MUFFLE_TAU)).toBe(true);
+	});
+
+	it('on, plays the world through the outside bus: the engine, the intruder, the battle, the whoosh', async () => {
+		const { audio, ctx } = setup('?muffle=on', {}, true);
+		audio.resume();
+		await settle();
+		const master = ctx().gains[0]!;
+		const { input, shelf } = walls(ctx(), master);
+		expect(audio.bus()).toMatchObject({ out: master, outside: input, thump: shelf });
+		// Everything the engine plays that is not a cue goes into it; nothing else of its goes to the master.
+		const intoMaster = ctx().gains.filter((g) => g.connected.includes(master));
+		expect(intoMaster).toHaveLength(2); // the dry and wet paths
+		expect(ctx().panners[0]!.connected).toEqual([input]);
+		expect(ctx().gains.filter((g) => g.connected.includes(input)).length).toBeGreaterThanOrEqual(5);
+	});
+
+	it('glides behind the walls with the pilot indoors, and back to the open street', async () => {
+		const { audio, ctx } = setup('?muffle=on', {}, true);
+		audio.resume();
+		await settle();
+		const { dry, wet } = walls(ctx(), ctx().gains[0]!);
+		expect([dry.gain.value, wet.gain.value]).toEqual([1, 0]);
+		audio.muffle(true);
+		expect(dry.gain.target).toBe(0);
+		expect(wet.gain.target).toBeCloseTo(muffleMix(true).wet);
+		expect(wet.gain.tau).toBeCloseTo(MUFFLE_TAU);
+		audio.muffle(false);
+		expect(dry.gain.target).toBe(1);
+		expect(wet.gain.target).toBe(0);
+	});
+
+	it('remembers indoors from before the launch press builds the graph', async () => {
+		const { audio, ctx } = setup('?muffle=on', {}, true);
+		audio.muffle(true);
+		audio.resume();
+		await settle();
+		const { dry, wet } = walls(ctx(), ctx().gains[0]!);
+		expect(dry.gain.value).toBe(0);
+		expect(wet.gain.value).toBeCloseTo(muffleMix(true).wet);
+	});
+
+	it('leaves the lock tone, a cue, on the master', async () => {
+		const { audio, ctx } = setup('?muffle=on', {}, true);
+		audio.resume();
+		await settle();
+		ctx().state = 'running';
+		audio.lockTone('locked', 1000);
+		const tone = ctx().oscillators.at(-1)!;
+		expect((tone.connected[0] as FakeGain).connected).toEqual([ctx().gains[0]]);
 	});
 });
 

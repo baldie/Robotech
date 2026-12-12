@@ -21,7 +21,7 @@ import {
 	footCamera,
 	type FootView
 } from '../../core/onfoot/camera';
-import { approach } from '../../core/math';
+import { approach, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
@@ -34,6 +34,7 @@ import {
 	type ShutterNear,
 	type ShutterSound
 } from '../../core/city/shutters';
+import { liftChimes, type LiftChime } from '../../core/audio/liftChime';
 import { createShutterView } from './shutterView';
 import {
 	carStop,
@@ -68,6 +69,8 @@ const DOOR_REACH = 14;
 const NEAR = 0.1;
 /** Seconds for the body to go into or out of its jump (#421): quick, but no pop. */
 const AIR_EASE = 0.08;
+/** The arm takes up the kit's weight, or lets it go, over about three of these (s, #862). */
+const CARRY_EASE = 0.06;
 
 /**
  * Milliseconds a frame the insides may take to stream in (#410): the stream's
@@ -125,6 +128,11 @@ export interface FootStage {
 	readonly building: number;
 	/** The shutters that started up or down this frame (#420), for their sounds. */
 	readonly sounds: readonly ShutterSound[];
+	/**
+	 * The lift doors that started opening on the pilot's floor this frame
+	 * (#867), for the arrival chime: never on a floor the car only passes.
+	 */
+	readonly chimes: readonly LiftChime[];
 	/** How many shutters drew this frame: for a headless check. */
 	readonly shutters: number;
 	/**
@@ -140,6 +148,13 @@ export interface FootStage {
 	readonly fade: number;
 	/** The pilot is in a lift car, hidden, the camera at their eyes (#634): for a headless check. */
 	readonly aboard: boolean;
+	/**
+	 * Carrying the repair kit (#862): the right arm takes the carry from the
+	 * next frame, eased in and out. Off by default and with `?carrypose=off`.
+	 */
+	carry(on: boolean): void;
+	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
+	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
 	readonly riding: number | null;
 	/**
@@ -185,6 +200,9 @@ export function createFootStage(
 	let travel = 0;
 	/** The ground speed (m/s), eased: how far the body leans in from the hips (#659). */
 	let pace = 0;
+	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
+	let carryK = 0;
+	let carrying = false;
 
 	const views =
 		all?.views ??
@@ -208,6 +226,8 @@ export function createFootStage(
 	const doors = shutters ? createShutters() : null;
 	const shutterView = shutters ? createShutterView(scene, shutterMax) : null;
 	let sounds: readonly ShutterSound[] = [];
+	/** The lift doors that started opening on the pilot's floor this frame (#867): the arrival chime. */
+	let chimes: readonly LiftChime[] = [];
 	// The lifts (#465): their doors are shutters with a nearer reach, drawn with the car and lamp.
 	const liftDoors = lifts ? createShutters({ open: LIFTS.open, close: LIFTS.close }) : null;
 	const liftLeaves = lifts ? createShutterView(scene, LIFTS.slots, 'Lift doors') : null;
@@ -265,6 +285,7 @@ export function createFootStage(
 		moving = 0;
 		travel = 0;
 		pace = 0;
+		carryK = carrying ? 1 : 0;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -278,6 +299,7 @@ export function createFootStage(
 		doors?.reset();
 		shutterView?.frame([]);
 		sounds = [];
+		chimes = [];
 		ride.reset();
 		riding = null;
 		car = null;
@@ -303,6 +325,9 @@ export function createFootStage(
 		get sounds() {
 			return sounds;
 		},
+		get chimes() {
+			return chimes;
+		},
 		get shutters() {
 			return shutterView?.drawn ?? 0;
 		},
@@ -323,6 +348,12 @@ export function createFootStage(
 		},
 		get riding() {
 			return rideY;
+		},
+		carry(on) {
+			carrying = on;
+		},
+		get grip() {
+			return pilotView?.grip() ?? null;
 		},
 		intent(intent) {
 			/** Standing in the moving car (#634): on its floor, looking round, going nowhere. */
@@ -372,6 +403,7 @@ export function createFootStage(
 				rideY !== null ? { ...pilot, position: { ...pilot.position, y: rideY } } : pilot;
 			const { x, y, z } = body.position;
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
+			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
@@ -441,6 +473,7 @@ export function createFootStage(
 			}
 			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.
 			let liftHere: { lift: Lift; floor: number } | null = null;
+			chimes = [];
 			car = null;
 			let travelling = false;
 			aboard = false;
@@ -477,6 +510,8 @@ export function createFootStage(
 				indicator = drawn.length ? (here?.stops[floor]?.label ?? '') : '';
 				liftView.frame(drawn, indicator);
 				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
+				// Its doors opening on the pilot's floor (#867): called, or the car arrived where it was sent.
+				chimes = liftChimes(step.sounds);
 				// In the car, stopped (#571): the buttons take the reticle.
 				const at = here && !ride.riding ? carStop(here, x, y, z) : -1;
 				car = here && at >= 0 ? { lift: here, at } : null;
@@ -515,7 +550,8 @@ export function createFootStage(
 							vy: pilot.vy,
 							moving,
 							travel,
-							pace: pilotLean ? pace : 0
+							pace: pilotLean ? pace : 0,
+							carry: carryK
 						}
 			);
 			// The camera, against the walls and the doors' leaves.
