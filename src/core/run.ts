@@ -203,7 +203,17 @@ import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { command } from './guide/tactics';
-import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
+import {
+	createGun,
+	crosses,
+	GUN,
+	gunReady,
+	stepGun,
+	type Aim,
+	type GunState,
+	type GunTuning,
+	type Shot
+} from './gun/gun';
 import {
 	createHealth,
 	DAMAGE,
@@ -414,6 +424,12 @@ export interface RunRules {
 	 * (`?mousefire=off`): no gun in space, as before.
 	 */
 	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
+	/**
+	 * The gun pod's tuning (#1032): absent, GUN, with no aim help, so a round
+	 * hits only what its line passes through. `?aimhelp=on` passes
+	 * `withAimHelp(GUN)`, the old cones (debug only).
+	 */
+	readonly gun?: GunTuning;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
 	/**
@@ -2291,6 +2307,25 @@ function pickFoe(
 	return best;
 }
 
+/**
+ * The foe the gun's line passes through (#1032): of those whose hit sphere
+ * it crosses, the nearest along it, so a round aimed at one foe never lands
+ * on another it was not pointed at. A building between is the round's own
+ * business (core/gun aimAt). An index into foesOf, or null for none.
+ */
+function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
+	let best: number | null = null;
+	let bestAlong = Infinity;
+	foesOf(run).forEach((foe, i) => {
+		if (!foe || !crosses(origin, direction, foe.position, t)) return;
+		const along = dot(sub(foe.position, origin), direction);
+		if (along >= bestAlong) return;
+		bestAlong = along;
+		best = i;
+	});
+	return best;
+}
+
 /** How far short of a foe's middle a look may meet something and still see it, m: its own bulk. */
 const FOE_SHORT = 4;
 
@@ -3297,7 +3332,8 @@ function fireInSpace(
 		ready,
 		line,
 		{ occluders, target: missileTarget(run, occluders) },
-		STEP_MS
+		STEP_MS,
+		rules.gun ?? GUN
 	);
 	const worn = shot.hits
 		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
@@ -3334,15 +3370,16 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		: run.mode!.form === 'fighter'
 			? fighterAim!(run.craft)
 			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe nearest the gun's line it can see (#447: a wave has several; #971 S2); without waves, the lead.
+	// The foe its line passes through (#1032), nearest first; else, as before, the
+	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
+	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
 	const occluders = occludersOf(rules);
+	const tuning = rules.gun ?? GUN;
+	const origin = line?.origin ?? run.craft.position;
+	const direction = line?.direction ?? forwardOf(run.craft);
 	const foe = run.lead
-		? pickFoe(
-				run,
-				line?.origin ?? run.craft.position,
-				line?.direction ?? forwardOf(run.craft),
-				occluders
-			)
+		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
+			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	const shot = stepGun(
@@ -3351,7 +3388,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		ready,
 		line,
 		{ occluders, target, tag: foe ?? -1 },
-		STEP_MS
+		STEP_MS,
+		tuning
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
