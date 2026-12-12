@@ -139,7 +139,7 @@ import {
 	type CeilingBreach
 } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { pickRaids, raidView, shutterWanted } from './core/waves/raid';
+import { pickRaids, pickTouchdown, raidView, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -195,8 +195,10 @@ import {
 	clearPuffs,
 	createPuffs,
 	emitPuff,
-	smoking
+	smoking,
+	type SmokeTuning
 } from './core/smoke/puffs';
+import { standOf } from './core/foes/bodies';
 import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import {
@@ -512,6 +514,8 @@ const supplySeed = supplySeeds(search);
 // Raids (#834, Options > Experimental > Wave cutscenes): later waves blast new
 // holes and land somewhere new, in a cutscene; the first lands somewhere new too.
 const raidsOn = pickRaids(search);
+// Touchdown (#1033): the wave cutscene ends with its foes standing on the street; `?landing=off` hovers.
+const touchdownOn = pickTouchdown(search);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
@@ -856,7 +860,10 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
-		raid: raidsOn && breach && arrivalCity ? { hall: arrivalCity.hall, seed: supplySeed } : null,
+		raid:
+			raidsOn && breach && arrivalCity
+				? { hall: arrivalCity.hall, seed: supplySeed, landing: touchdownOn }
+				: null,
 		pods,
 		lookAround,
 		// The foes' shields (#796).
@@ -1414,6 +1421,34 @@ function woundPuff(model: FoeModelId, at: Vec3, index = -1) {
 	}
 	woundPuffs.last = null;
 	emitPuff(woundPuffs, { x: at.x, y: at.y + rise, z: at.z }, run.clock);
+}
+/**
+ * A wave's touchdown (#1033): a ring of dust kicked up round its feet as it
+ * comes down onto the street, the wounded smoke's puffs, wider and quicker.
+ * Taste call (colour-lighting, pacing): a guess, not yet seen by David.
+ */
+const TOUCHDOWN_DUST: SmokeTuning = {
+	lifeMs: 1500,
+	spacing: 0,
+	capacity: isLowPower() ? 12 : 24,
+	radius: [3, 10],
+	rise: 2
+};
+const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
+const touchdownView = createSmokeView(game.scene, touchdownPuffs);
+/** Its ring: this many puffs, this far out from its centre on plan, metres. */
+const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
+function touchdownDust(feet: Vec3) {
+	const { puffs, radius } = TOUCHDOWN_RING;
+	for (let i = 0; i < puffs; i++) {
+		const a = (i / puffs) * Math.PI * 2;
+		touchdownPuffs.last = null;
+		emitPuff(
+			touchdownPuffs,
+			{ x: feet.x + Math.cos(a) * radius, y: feet.y + 1.5, z: feet.z + Math.sin(a) * radius },
+			run.clock
+		);
+	}
 }
 /** Ms since the damaged hull's last alarm and last spark (#441). */
 let alarmMs = 0;
@@ -2749,6 +2784,7 @@ function reset(again = false) {
 	intruderGunView.reset();
 	missileView.reset();
 	clearPuffs(smokePuffs);
+	clearPuffs(touchdownPuffs);
 	if (bigBoom) clearBooms(bigBoom.booms);
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	alarmMs = 0;
@@ -3182,6 +3218,9 @@ engine.runRenderLoop(() => {
 				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
 				stomps.push(e);
 				const feet = { ...e.at, y: e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1 };
+				// A wave's touchdown (#1033): dust kicked up round its feet on the street.
+				if (allFoes(run)[e.who.foe]?.drop?.stage === 'landed')
+					touchdownDust({ ...e.at, y: e.at.y - standOf(e.who.model) });
 				const glass = stompGlass(e);
 				if (glass > 0) streetHit?.('landing', feet, glass);
 				if (stompCracks(e)) foeCracks(feet, e.speed);
@@ -3823,6 +3862,7 @@ engine.runRenderLoop(() => {
 			woundPuff(foeModel(foe.role, pods), between(foe.before, foe.position, alpha), k);
 		});
 	woundView.frame(fxClock);
+	touchdownView.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too, and the cockpit alarm repeats. Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {

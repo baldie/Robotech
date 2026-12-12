@@ -147,6 +147,18 @@ export interface Drop {
 	readonly hole?: number;
 	/** Its flight in, m/s, in place of the waves' `fall` (#834). Absent: `fall`. */
 	readonly pace?: number;
+	/**
+	 * Its touchdown (#1033, core/waves LANDING): the height its body's centre
+	 * stands at on the street under `to`. Set, it does not level out at `to`:
+	 * it comes on down onto the street, stands there while the cutscene holds
+	 * it, and lifts off when control returns. Absent or null: it levels out
+	 * at `to` and roams from there (the doors' waves, `?landing=off`).
+	 */
+	readonly land?: number | null;
+	/** Its landing (#1033): coming down onto the street, standing on it, or lifting off. Absent: still flying in. */
+	readonly stage?: 'down' | 'landed' | 'lift';
+	/** Ms it has stood on the street (#1033). */
+	readonly landedMs?: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */

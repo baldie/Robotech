@@ -184,7 +184,7 @@ import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { allFoes, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { fireEvent, reportBodies, type BodyEvent } from './body/report';
-import { foeBodiesNear, foeBody } from './foes/bodies';
+import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
 import {
 	BODY_KINDS,
@@ -297,6 +297,7 @@ import {
 import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
 import {
 	createRaid,
+	landingGround,
 	pickHole,
 	pickLanding,
 	raidBlast,
@@ -2105,12 +2106,10 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  */
 function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const still = frozen(run, input);
+	// Touched down (#1033), each stands on the street until the cutscene lets it go.
 	const fly = (foe: Lead | null, salt: number): Lead | null => {
 		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
-		const lead = stepDrop(foe, STEP_MS, rules.waves!);
-		return !lead.drop && rules.roam
-			? asWalker(startRoam(lead, rules.roam, salt), rules.pods)
-			: lead;
+		return dropStep(foe, rules, salt, true);
 	};
 	const index = run.waves?.index ?? 0;
 	const lead = fly(run.lead, index * 8);
@@ -2118,7 +2117,28 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 		...still.waves,
 		escorts: run.waves!.escorts.map((e, k) => fly(e, index * 8 + k + 1)!)
 	};
-	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+	// Its touchdowns are heard and felt (#1033): every foe reports, as in play.
+	const step = reported(run, { run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+	return advanceWaves(step, rules);
+}
+
+/**
+ * One step of a foe breaking in (core/waves stepDrop), `hold` while the
+ * cutscene runs (#1033): touched down, a battle pod is on its legs on the
+ * street; arrived, or lifted off, it takes to the streets.
+ */
+function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead {
+	let lead = stepDrop(foe, STEP_MS, rules.waves!, hold);
+	if (lead.drop?.stage === 'landed' && !lead.walker) {
+		const pod = asWalker(lead, rules.pods);
+		const w = pod.walker;
+		// On its feet as a landing leaves it: its first hop a while off (guide/roam `stride`).
+		const hopMs = rules.roam?.tuning.legs.hopMs[0] ?? 0;
+		lead = w
+			? { ...pod, walker: { ...w, grounded: true, hopMs, ground: lead.position.y - w.stand } }
+			: pod;
+	}
+	return !lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
 }
 
 /**
@@ -2153,11 +2173,8 @@ function stepFoe(
 	jumped?: boolean;
 } {
 	if (foe.drop) {
-		const lead = stepDrop(foe, STEP_MS, rules.waves!);
-		// Levelled out under the hole: it takes to the streets.
-		const loose =
-			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
-		return { lead: loose, shots: [], blasts: [] };
+		// Levelled out under the hole, or lifted off the street (#1033): it takes to the streets.
+		return { lead: dropStep(foe, rules, salt, false), shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
 		const lead = held(foe, rules, quarry);
@@ -2233,6 +2250,11 @@ function raidStep(run: Run, rules: RunRules) {
 		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
 		const player = bodyAt(run);
 		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
+		const settle = rules.waves!.settle;
+		// Touching down (#1033): clear street under every spot, from a kerb up past its way down.
+		const occ = rules.raid!.landing ? occludersOf(rules) : null;
+		const street = (x: number, z: number) =>
+			occ ? landingGround(occ, x, z, settle + t.headroom, t) : null;
 		const to = rules.roam
 			? pickLanding(
 					rules.roam.world,
@@ -2242,14 +2264,24 @@ function raidStep(run: Run, rules: RunRules) {
 					raid.seed,
 					index,
 					count,
-					rules.waves!.settle,
-					t
+					settle,
+					t,
+					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
+		const slots = rules.waves!.lineup[index] ?? [];
+		// Each stands its body's centre over the street as its model does.
+		const land = occ
+			? to.map((p, k) => {
+					const ground = street(p.x, p.z);
+					const model = foeModel(slots[k]?.role, rules.pods);
+					return ground === null ? null : ground + standOf(model);
+				})
+			: undefined;
 		blasted = raidBlast(raid, hole, to[0] ?? hole.hole);
 		return {
 			breach: hole,
-			entry: { hole: raid.holes.length, to, pace: t.pace },
+			entry: { hole: raid.holes.length, to, pace: t.pace, ...(land ? { land } : {}) },
 			delayMs: t.blastMs
 		};
 	};

@@ -31,12 +31,15 @@
  * seen by David.
  */
 import type { CeilingBreach } from '../arrival/arrival';
+import type { Box } from '../collision/proxy';
 import { seeded } from '../breach/random';
 import { isDown } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import type { RoamWorld } from '../guide/roam';
-import { clamp, dot, smoothstep, sub, type Vec3 } from '../math';
+import { clamp, dot, rotateVector, smoothstep, sub, type Vec3 } from '../math';
+import { floorUnder, STEP_UP } from '../world/contact';
+import { boxesNear, type Occluders } from '../world/occlusion';
 
 export const RAID = {
 	/** Half a blasted hole's height and width, metres: smaller than the doors' frame (22 by 40). */
@@ -56,6 +59,14 @@ export const RAID = {
 	keepOff: 70,
 	/** The wave's foes land this far apart, along the streets from the crossing. */
 	spread: 26,
+	/**
+	 * Touching down (#1033), each needs this much clear street round its spot,
+	 * metres: a Glaug's hull is 15 m long. Nothing may stand in that circle
+	 * from a kerb's height up to over its roam height, its way down.
+	 */
+	footprint: 10,
+	/** ...above `settle` by this much, metres: its body's top as it starts down. */
+	headroom: 20,
 	/** From the blast to the first foe through the hole, ms: the smoke clears enough to see. */
 	blastMs: 1100,
 	/** Their flight in, m/s: quicker than the doors' wave, so the cutscene stays short. */
@@ -64,10 +75,10 @@ export const RAID = {
 	clear: 45,
 	/** Open to shut, ms: it slams. */
 	shutMs: 650,
-	/** The cutscene holds this long after the last foe lands, ms. */
-	tailMs: 700,
-	/** ...and never runs longer than this, whatever happens, ms. */
-	maxMs: 12000,
+	/** The cutscene holds this long after the last foe lands (touches down, #1033), ms. */
+	tailMs: 900,
+	/** ...and never runs longer than this, whatever happens, ms: room for the last one's way down. */
+	maxMs: 15000,
 	/** The camera's first stand: down the hold from the hole, off to one side, below it. */
 	vantage: { ahead: 380, side: 140, below: 150 },
 	/** Following the lead: behind it on its line, over it, metres. */
@@ -93,6 +104,12 @@ export interface RaidRules {
 	readonly hall: RaidHall;
 	readonly seed: () => number;
 	readonly tuning?: RaidTuning;
+	/**
+	 * Its foes touch down on the street to end the cutscene (#1033), then lift
+	 * off into play. Absent or false (`?landing=off`): they level out over the
+	 * roofs, as before.
+	 */
+	readonly landing?: boolean;
 }
 
 /** The cutscene: which hole the wave came through, ms since the blast, where its lead lands. */
@@ -192,6 +209,50 @@ export function pickHole(
 	return best!.breach;
 }
 
+/** A box's reach in the world, axis-aligned. */
+function extent(b: Box) {
+	const c = b.center;
+	const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
+	const ay = rotateVector(b.orientation, { x: 0, y: b.half.y, z: 0 });
+	const az = rotateVector(b.orientation, { x: 0, y: 0, z: b.half.z });
+	const r = (k: 'x' | 'y' | 'z') => Math.abs(ax[k]) + Math.abs(ay[k]) + Math.abs(az[k]);
+	return {
+		x0: c.x - r('x'),
+		x1: c.x + r('x'),
+		y0: c.y - r('y'),
+		y1: c.y + r('y'),
+		z0: c.z - r('z'),
+		z1: c.z + r('z')
+	};
+}
+
+/**
+ * The street a foe touches down on at (x, z) (#1033): the height of the
+ * surface under it there (the street, a kerb, the sidewalk, a raised plaza's
+ * top within a step of it), or null when the spot is no place to land: within
+ * `footprint` metres on plan something rises more than a step over that
+ * surface and below `top` (a car, a planter, a tram beam, a footbridge, a
+ * building, a deck overhead), so its feet or its way down would meet it.
+ */
+export function landingGround(
+	o: Occluders,
+	x: number,
+	z: number,
+	top: number,
+	t: RaidTuning = RAID
+): number | null {
+	const floor = floorUnder(o, x, z, o.world.bounds.floorAt(x, z));
+	const r = t.footprint;
+	for (const e of boxesNear(o, x, z, r, ~0)) {
+		const b = extent(e.box);
+		if (b.y1 <= floor + STEP_UP || b.y0 >= top) continue;
+		const dx = Math.max(b.x0 - x, 0, x - b.x1);
+		const dz = Math.max(b.z0 - z, 0, z - b.z1);
+		if (dx * dx + dz * dz < r * r) return null;
+	}
+	return floor;
+}
+
 /** The street crossings of the city, on plan. */
 function crossings(w: RoamWorld): { x: number; z: number }[] {
 	const out: { x: number; z: number }[] = [];
@@ -199,12 +260,32 @@ function crossings(w: RoamWorld): { x: number; z: number }[] {
 	return out;
 }
 
+/** Out of a crossing along its streets, alternating sides, then further out, in `spread`s. */
+const OUT = [
+	{ x: 0, z: 0 },
+	{ x: 1, z: 0 },
+	{ x: -1, z: 0 },
+	{ x: 0, z: 1 },
+	{ x: 0, z: -1 },
+	{ x: 2, z: 0 },
+	{ x: -2, z: 0 },
+	{ x: 0, z: 2 },
+	{ x: 0, z: -2 },
+	{ x: 3, z: 0 },
+	{ x: -3, z: 0 },
+	{ x: 0, z: 3 },
+	{ x: 0, z: -3 }
+];
+
 /**
  * Where wave `wave`'s `count` foes land, at `height`: a random street crossing
  * `near` to `far` metres on plan from the hole, `player` from the player, and
  * clear of every depot and bay in `avoid`; the lead on the crossing and the
  * rest `spread` apart along the streets out of it. With no crossing that
  * fits, the rules loosen in turn (the far limit first), so a wave always lands.
+ * With `landable` (#1033), every spot must pass it (clear street to touch
+ * down on, `landingGround`): a crossing without `count` such spots, the
+ * crossing first, does not fit until the last resort.
  */
 export function pickLanding(
 	w: RoamWorld,
@@ -215,18 +296,35 @@ export function pickLanding(
 	wave: number,
 	count: number,
 	height: number,
-	t: RaidTuning = RAID
+	t: RaidTuning = RAID,
+	landable: ((x: number, z: number) => boolean) | null = null
 ): Vec3[] {
 	const all = crossings(w);
 	const clearOf = (p: { x: number; z: number }) =>
 		avoid.every((a) => Math.hypot(a.x - p.x, a.z - p.z) >= t.keepOff);
+	// The spots out of a crossing a wave lands on: the first `count` landable ones, the crossing first.
+	const spots = (p: { x: number; z: number }) => {
+		const out: { x: number; z: number }[] = [];
+		for (const o of OUT) {
+			const q = { x: p.x + o.x * t.spread, z: p.z + o.z * t.spread };
+			if (landable && !landable(q.x, q.z)) {
+				if (!out.length) return null;
+				continue;
+			}
+			out.push(q);
+			if (out.length >= count) return out;
+		}
+		return null;
+	};
+	const room = (p: { x: number; z: number }) => !landable || spots(p) !== null;
 	const tiers: ((p: { x: number; z: number }) => boolean)[] = [
 		(p) => {
 			const d = flat(hole, p);
-			return d >= t.near && d <= t.far && flat(player, p) >= t.player && clearOf(p);
+			return d >= t.near && d <= t.far && flat(player, p) >= t.player && clearOf(p) && room(p);
 		},
-		(p) => flat(hole, p) >= t.near && flat(player, p) >= t.player && clearOf(p),
-		(p) => flat(hole, p) >= t.near && clearOf(p),
+		(p) => flat(hole, p) >= t.near && flat(player, p) >= t.player && clearOf(p) && room(p),
+		(p) => flat(hole, p) >= t.near && clearOf(p) && room(p),
+		room,
 		() => true
 	];
 	const rnd = draw(seed, wave, 2);
@@ -239,18 +337,11 @@ export function pickLanding(
 		}
 	}
 	const at = spot ?? { x: hole.x, z: hole.z };
-	// Out of the crossing along its streets, alternating sides, then further out.
-	const out = [
-		{ x: 0, z: 0 },
-		{ x: 1, z: 0 },
-		{ x: -1, z: 0 },
-		{ x: 0, z: 1 },
-		{ x: 0, z: -1 },
-		{ x: 2, z: 0 },
-		{ x: -2, z: 0 }
-	];
+	const clear = landable ? spots(at) : null;
 	return Array.from({ length: count }, (_, k) => {
-		const o = out[k % out.length]!;
+		const q = clear?.[k];
+		if (q) return { x: q.x, y: height, z: q.z };
+		const o = OUT[k % 7]!;
 		return { x: at.x + o.x * t.spread, y: height, z: at.z + o.z * t.spread };
 	});
 }
@@ -314,7 +405,8 @@ export function raidWatching(raid: Raid | null | undefined): boolean {
 
 /**
  * The cutscene `dtMs` on: it ends `tailMs` after the last of the wave's foes
- * (those coming through its hole) has landed, or at `maxMs` whatever happens.
+ * (those coming through its hole) has landed (touched down on the street,
+ * #1033, or levelled out with `?landing=off`), or at `maxMs` whatever happens.
  */
 export function stepRaid(
 	raid: Raid,
@@ -325,8 +417,13 @@ export function stepRaid(
 	const scene = raid.scene;
 	if (!scene) return raid;
 	const ms = scene.ms + dtMs;
+	// Touched down (#1033), a foe has landed: it stands on the street till the cutscene ends.
 	const coming = foes.some(
-		(foe) => !!foe?.drop && foe.drop.hole === scene.hole && !isDown(foe.health)
+		(foe) =>
+			!!foe?.drop &&
+			foe.drop.hole === scene.hole &&
+			!isDown(foe.health) &&
+			foe.drop.stage !== 'landed'
 	);
 	const landedMs = coming ? null : (scene.landedMs ?? -dtMs) + dtMs;
 	if (ms >= t.maxMs || (landedMs !== null && landedMs >= t.tailMs)) return { ...raid, scene: null };
@@ -390,4 +487,10 @@ export function raidView(
 export function pickRaids(search: string): boolean {
 	const raw = new URLSearchParams(search).get('raids')?.trim().toLowerCase();
 	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/** Touchdown (#1033): on with the wave cutscenes; `?landing=off` keeps their hover end. */
+export function pickTouchdown(search: string): boolean {
+	const raw = new URLSearchParams(search).get('landing')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
