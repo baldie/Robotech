@@ -108,6 +108,36 @@ export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape }
 	shape: 'boombox'
 };
 
+/**
+ * Always shown on the radar (#998): the kinds the pilot must always be able to
+ * find in a city this size, whatever the distance. On the scope each is held
+ * on its edge in its direction however far off, its pip solid, and within
+ * range is on the scope like any contact; steady (always lit, never blinking
+ * with the ping) and never a blip. From the cockpit, where there is no scope,
+ * each has a flight mark on screen (ui/hud/shopMark). The spare Veritech
+ * (#676), Minmei's disc and the stereo (#690), the targeting beacon (#998).
+ *
+ * One property a kind, so a new kind is a decision here, not a special case
+ * in the radar: every RadarKind must say yes or no.
+ */
+export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
+	protoculture: false,
+	fuel: false,
+	ordnance: false,
+	shield: false,
+	toolkit: false,
+	foe: false,
+	cassette: true,
+	stereo: true,
+	spare: true,
+	beacon: true
+};
+
+/** The kinds always shown on the radar (#998), in one list. */
+export const ALWAYS_SHOWN_KINDS: readonly RadarKind[] = (
+	Object.keys(ALWAYS_SHOWN) as RadarKind[]
+).filter((k) => ALWAYS_SHOWN[k]);
+
 /** How the radar draws a kind (#556, #654, #676, #690). */
 export const radarLook = (
 	kind: RadarKind

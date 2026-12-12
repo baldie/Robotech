@@ -210,6 +210,8 @@ import {
 	formChanged,
 	gearTurned,
 	pickFilmSet,
+	pickFilmLevel,
+	alertSound,
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
@@ -268,7 +270,7 @@ import {
 	type Stomp
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
-import { pickJumpSfx } from './core/audio/steps';
+import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
@@ -276,6 +278,7 @@ import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import { windowSightEnabled } from './core/city/windowSight';
+import { battleTilt, easeTilt, pickSkyBattle, skylineFor } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -755,6 +758,11 @@ let arrivalCity: ArrivalCity | null = startArriving
 			.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 	: null;
 arrivalCity?.show(true);
+/** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
+const skyBattle = pickSkyBattle(search);
+/** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
+let skyTilt: number | null = null;
+let skyInCity = false;
 const city =
 	arrivalCity?.city ??
 	(biome === 'city'
@@ -884,7 +892,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
 				? {
-						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
+						// The feel (#1008): Quake III's, `?footfeel=off` the movement before it.
+						tuning: {
+							...guardianCode.foot.footTuning(guardianCode.foot.pickFootFeel(search)),
+							faceLook: strafe
+						},
 						world: city.foot.world,
 						code: guardianCode.foot,
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
@@ -1628,6 +1640,9 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 			points.push({ id: 'beacon', kind: 'beacon', ...rules.beacon.site.at });
 		for (const d of bk?.phase === 'dropped' ? lyingOf('beacon') : [])
 			points.push({ id: 'beacon', kind: 'beacon', x: d.x, y: d.y, z: d.z });
+		// Planted, still marked where it stands until the strike is over (#998): used in place, no beam.
+		if (bk?.phase === 'planted' && bk.planted)
+			points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
 		// The stereo is used in place, so it gets no beam (#896).
 		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
 		const key = points.map((p) => p.id).join(' ');
@@ -1947,6 +1962,34 @@ function pilotStep(at: Vec3, landed?: number) {
 		: groundSurface(kit.layout, at);
 	stepAudio.step(surface, landed);
 }
+/**
+ * A landing's speed as the footstep reads it (#1008): scaled so the feel's
+ * heaviest landing (`landFull`: 12 m/s in Quake's, 8 in the classic) sounds
+ * as LANDING_FULL does. Quake's gravity lands every hop harder; a plain hop
+ * should still sound like one.
+ */
+function landingHeard(landed: number | null | undefined): number | undefined {
+	if (landed == null) return undefined;
+	const full = rules.foot?.tuning.landFull ?? LANDING_FULL;
+	return (landed * LANDING_FULL) / full;
+}
+/**
+ * The view turned every rendered frame (#1008, as Quake does): the mouse's and
+ * the look thumb's travel since the last step, on top of the step's look. The
+ * step takes the same travel when it runs, so nothing is counted twice; the
+ * body, the reticle's ray and the run still read the stepped look.
+ */
+function lookNow(pilot: Pilot): Pilot {
+	const tuning = rules.foot?.tuning;
+	if (!tuning) return pilot;
+	const look = input.pendingLook();
+	if (look.turn === 0 && look.tilt === 0) return pilot;
+	return {
+		...pilot,
+		yaw: pilot.yaw + look.turn,
+		pitch: Math.min(tuning.pitchMax, Math.max(tuning.pitchMin, pilot.pitch + look.tilt))
+	};
+}
 function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
 	const kit = arrivalCity?.city ?? city;
@@ -2023,6 +2066,16 @@ const foeSoundLevel = pickFoeSound(search);
 const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
+/**
+ * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
+ * here, whatever spotted you, wherever, on foot or flying. David's clip, or
+ * the synthesised sting under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+ */
+const alertBy = alertSound(filmSet, pickFilmLevel(search));
+function soundAlert(): void {
+	if (alertBy === 'clip') engineSound.film.alert();
+	else shieldSound.sting();
+}
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -2535,8 +2588,29 @@ function createStrikeViewNow(): StrikeView | null {
 let strikeViewMod: typeof import('./render/city/strikeView') | null = null;
 let strikeViewAsked = false;
 let cassetteView: CassetteView | null = null;
+/**
+ * Where the targeting beacon's mark sits while flying (#998): a little over
+ * it on its shelf, lying where it was dropped, or planted on its roof; null
+ * carried, spent, or with no beacon.
+ */
+function beaconPoint(): Vec3 | null {
+	const b = run.beacon;
+	const at =
+		b?.phase === 'shelf'
+			? (rules.beacon?.site.at ?? null)
+			: b?.phase === 'dropped'
+				? (lyingOf('beacon')[0] ?? null)
+				: b?.phase === 'planted'
+					? (b.planted?.at ?? null)
+					: null;
+	return at ? { x: at.x, y: at.y + 6, z: at.z } : null;
+}
 /** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
-function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly ShopBoard[]): Vec3 {
+function shopPoint(
+	kind: Exclude<ShopMarkKind, 'beacon'>,
+	sites: CassetteSites,
+	boards: readonly ShopBoard[]
+): Vec3 {
 	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
 	// Just over its top edge, clear of its lettering.
 	if (b) return { x: b.x, y: b.y + b.height + 4, z: b.z };
@@ -3130,7 +3204,7 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
-			pilotStep(run.foot.position, step.foot.landed);
+			pilotStep(run.foot.position, landingHeard(step.foot.landed));
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
@@ -3189,11 +3263,11 @@ engine.runRenderLoop(() => {
 				intruderDown(e.at);
 				wrecksDown.push(e.at);
 			},
-			// It heard or spotted you (#449): the sting, once a step, as its model says.
+			// It heard or spotted you (#449): the alert (#1007), once a step, as its model says.
 			alert: (e) => {
 				if (stung || !stings(FOE_LOOKS[e.who.model].sting, e.level)) return;
 				stung = true;
-				shieldSound.sting();
+				soundAlert();
 			},
 			// Its guns (#482 plays their sound from the rounds): counted, for a headless check.
 			fire: () => {
@@ -3574,7 +3648,8 @@ engine.runRenderLoop(() => {
 	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
-	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
+	const pilotNow =
+		run.foot && run.footBefore ? lookNow(lerpPilot(run.footBefore, run.foot, alpha)) : null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
 	footStage?.carry(
 		carryPose &&
@@ -4132,6 +4207,17 @@ engine.runRenderLoop(() => {
 	}
 	// The city's sounds (#225): its bed under the run, and the breaks heard.
 	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
+	// The battle over the skyline (#1013): in the city, tipped up over the roofs
+	// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the horizon.
+	// Into or out of the city is a cut (under the arrival's black): it snaps; inside, it eases.
+	if (inCity !== skyInCity) skyTilt = null;
+	skyInCity = inCity;
+	skyTilt = easeTilt(
+		skyTilt,
+		inCity && cityNow && skyBattle === 'high' ? battleTilt(skylineFor(cityNow.layout), eyeNow) : 0,
+		(frozen || paused ? 0 : fxDt) / 1000
+	);
+	game.tiltBattle(skyTilt);
 	earAt = eyeNow;
 	if (inCity && !cityAudioAsked) {
 		cityAudioAsked = true;
@@ -4392,22 +4478,19 @@ engine.runRenderLoop(() => {
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
+	// The targeting beacon too (#998), over where it lies or stands: every kind the radar always shows.
 	const shopKit = (arrivalCity?.city ?? city)?.cassette ?? null;
 	const shopSites = rules.cassette?.sites ?? null;
-	const shopsShown =
-		shopKit && shopSites
-			? shopMarks(run.cassette?.phase, {
-					flying: caps.body === 'machine' && !run.autopilot,
-					ended: ended !== null
-				})
-			: [];
-	shopMarker.update(
-		shopsShown.map((kind) => ({
-			kind,
-			at: game.project(shopPoint(kind, shopSites!, shopKit!.boards()))
-		}))
-	);
-	const shopsSaid = shopsShown.join(' ');
+	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
+		flying: caps.body === 'machine' && !run.autopilot,
+		ended: ended !== null,
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+	}).flatMap((kind) => {
+		const at = kind === 'beacon' ? beaconPoint() : shopPoint(kind, shopSites!, shopKit!.boards());
+		return at ? [{ kind, at: game.project(at) }] : [];
+	});
+	shopMarker.update(shopsShown);
+	const shopsSaid = shopsShown.map((m) => m.kind).join(' ');
 	if ((document.body.dataset['shopMarks'] ?? '') !== shopsSaid)
 		document.body.dataset['shopMarks'] = shopsSaid;
 	// The lock (#221) round the intruder, where it is drawn.

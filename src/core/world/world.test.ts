@@ -27,6 +27,7 @@ import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
 import { AFTER_1016, GOLDEN } from './golden';
+import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
 import { entries, view } from './world';
@@ -126,8 +127,15 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		expect(view(world, LAYER.POST)).toEqual(postBoxes([...placed, ...jam]));
 		const proxies = solidBoxes(world);
 		const posts = view(world, LAYER.POST);
-		// render/city/biome's footProxies and standSolids, as they were composed.
-		expect(footBoxes(world)).toEqual([...proxies, ...posts]);
+		// render/city/biome's footProxies and standSolids, as they were composed; the
+		// pilot's then gained the street dressing (#1012), after the posts.
+		const dressing = view(world, LAYER.DRESSING);
+		expect(dressing.length).toBeGreaterThan(0);
+		expect(dressing).toEqual([
+			...streetPropBoxes(layout.props),
+			...furnitureBoxes([...placed, ...jam])
+		]);
+		expect(footBoxes(world)).toEqual([...proxies, ...posts, ...dressing]);
 		expect(standBoxes(world)).toEqual([...proxies.slice(0, -6), ...posts]);
 		const map = postsOf(world);
 		expect([...map.keys()]).toEqual(posts);
@@ -191,7 +199,19 @@ describe('the space world', () => {
  */
 const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 	space: ['HULL', 'HULL_OPEN'],
-	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND', 'RAILS']
+	city: [
+		'BUILDING',
+		'GLASS',
+		'DECK',
+		'STRUCTURE',
+		'CAR',
+		'HOLD_DRESS',
+		'HOLD',
+		'GROUND',
+		'RAILS',
+		// The planters (#1012): on every city's street, placements or none.
+		'DRESSING'
+	]
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {

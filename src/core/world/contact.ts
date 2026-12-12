@@ -432,6 +432,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		// The supplies lie in the street under the beam (#987).
 		...toSupplies(RIDING),
 		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
@@ -649,7 +650,7 @@ const STANDS = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.HOLD_DRESS;
 const FLOORS = LAYER.GROUND | LAYER.STRUCTURE | LAYER.DECK | LAYER.BUILDING;
 /** What a body with its own sweep must never be pushed into. */
 const OWN_WALLS: { readonly [K in BodyKind]?: number } = {
-	pilot: STANDS | LAYER.CAR | LAYER.POST,
+	pilot: STANDS | LAYER.CAR | LAYER.POST | LAYER.DRESSING,
 	fighter: STANDS | LAYER.CAR | LAYER.HULL,
 	guardian: STANDS | LAYER.HULL,
 	battloid: STANDS | LAYER.HULL

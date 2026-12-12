@@ -6,17 +6,22 @@
 //      this repo (a fork's head is never merged unattended);
 //   2. mergeable_state `clean`, and the check runs `ci` and `visual` on the
 //      head SHA both `success`;
-//   3. under Vercel's daily deploy cap: main's first-parent commits in the last
-//      24 h made 06:00-21:59 Pacific (overnight merges do not deploy, #944),
-//      plus this one, stay under 90;
+//   3. under Vercel's daily deploy cap: the production builds Vercel actually
+//      made in the last 24 h (#1014; skipped builds do not count), plus what
+//      this run's merges may add, stay under 90. Without Vercel credentials it
+//      falls back to main's first-parent commits in the last 24 h made
+//      06:00-21:59 Pacific (overnight merges do not deploy, #944);
 //   4. a merge commit, pinned to the head SHA we checked, 30 s between merges.
 //
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
-// tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO. The token is only
+// tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
+// VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
 // ever sent in a request header, never printed.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
+import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
 export const DEPLOY_CAP = 90;
@@ -90,6 +95,18 @@ export function deploysInLastDay(commits: MainCommit[], headSha: string, now: Da
 	return count;
 }
 
+/**
+ * How many deploys this run's merge may add. Without batching every daytime
+ * merge builds. With batching (#1014) a run's merges land within one batch
+ * window, so they cost at most two builds between them: one at once if the
+ * window is clear, and the catch-up of main's head. The first merge reserves
+ * both; the rest add nothing.
+ */
+export function deploysAdded(mergedBefore: number, batchMinutes: number = BATCH_MINUTES): number {
+	if (batchMinutes <= 0) return 1;
+	return mergedBefore === 0 ? 2 : 0;
+}
+
 /** Merge only while this merge, too, stays under the cap. */
 export function capAllows(deploys: number): boolean {
 	return deploys + 1 < DEPLOY_CAP;
@@ -133,6 +150,10 @@ export interface SweepDeps {
 	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	mainCommits(since: Date): Promise<{ headSha: string; commits: MainCommit[] }>;
+	/** Production builds Vercel made since then; absent without Vercel credentials. */
+	vercelDeploys?(since: Date): Promise<number>;
+	/** Defaults to BATCH_MINUTES. */
+	batchMinutes?: number;
 	merge(n: number, sha: string): Promise<void>;
 }
 
@@ -143,9 +164,22 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 		return [];
 	}
 	const start = deps.now();
-	const main = await deps.mainCommits(new Date(start.getTime() - DAY_MS));
-	let deploys = deploysInLastDay(main.commits, main.headSha, start);
-	deps.log(`${deploys} deploying merges on main in the last 24 h (cap ${DEPLOY_CAP})`);
+	const since = new Date(start.getTime() - DAY_MS);
+	const batchMinutes = deps.batchMinutes ?? BATCH_MINUTES;
+	let deploys: number | null = null;
+	if (deps.vercelDeploys) {
+		try {
+			deploys = await deps.vercelDeploys(since);
+			deps.log(`${deploys} production builds on Vercel in the last 24 h (cap ${DEPLOY_CAP})`);
+		} catch (e) {
+			deps.log(`could not count Vercel deploys (${(e as Error).message}); counting merges instead`);
+		}
+	}
+	if (deploys === null) {
+		const main = await deps.mainCommits(since);
+		deploys = deploysInLastDay(main.commits, main.headSha, start);
+		deps.log(`${deploys} deploying merges on main in the last 24 h (cap ${DEPLOY_CAP})`);
+	}
 
 	const merged: number[] = [];
 	for (const pr of list) {
@@ -175,7 +209,9 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			continue;
 		}
 		merged.push(pr.number);
-		if (!isQuietHour(pacificHour(deps.now()))) deploys++;
+		if (!isQuietHour(pacificHour(deps.now()))) {
+			deploys += deploysAdded(merged.length - 1, batchMinutes);
+		}
 		deps.log(`#${pr.number}: merged ${pr.headSha.slice(0, 7)} (${verdict.reason})`);
 	}
 	return merged;
@@ -183,7 +219,11 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 
 // --- GitHub REST, for the workflow ------------------------------------------
 
-export function githubDeps(repo: string, token: string): SweepDeps {
+export function githubDeps(
+	repo: string,
+	token: string,
+	vercel?: { token: string; teamId: string; projectId: string }
+): SweepDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -288,6 +328,18 @@ export function githubDeps(repo: string, token: string): SweepDeps {
 			}
 			return { headSha: head.sha, commits };
 		},
+		...(vercel
+			? {
+					async vercelDeploys(since: Date) {
+						const client = vercelClient({ token: vercel.token, teamId: vercel.teamId });
+						const rows = await client.listProductionDeploymentsSince(
+							vercel.projectId,
+							since.getTime()
+						);
+						return countBuiltSince(rows, since.getTime());
+					}
+				}
+			: {}),
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
 		}
@@ -298,6 +350,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const repo = process.env['GH_REPO'];
 	const token = process.env['GH_TOKEN'];
 	if (!repo || !token) throw new Error('GH_REPO and GH_TOKEN must be set');
-	const merged = await runSweep(githubDeps(repo, token));
+	const vToken = process.env['VERCEL_TOKEN'];
+	const vTeam = process.env['VERCEL_ORG_ID'];
+	const vProject = process.env['VERCEL_PROJECT_ID'];
+	const vercel =
+		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
+	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
+	const merged = await runSweep(githubDeps(repo, token, vercel));
 	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
 }

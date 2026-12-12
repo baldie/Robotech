@@ -4,7 +4,7 @@
 // answer the throttle, a file that will not decode. Mix balance is David's
 // (constitution §6, §7); nothing here is a target for it.
 
-import { ALARM_PLAYS } from '../../src/core/audio/film';
+import { ALARM_PLAYS, FILM_CLIPS, FILM_USES, pickFilmSet } from '../../src/core/audio/film';
 import { pickShieldSfx } from '../../src/core/audio/shield';
 
 /** One stretch of the master bus, linear full scale (1 = 0 dBFS). */
@@ -128,6 +128,38 @@ export interface AudioMeasurements {
 	readonly whooshes?: { readonly count: number; readonly gain: number };
 	/** The shield's hit (#241): null if the build exposes no probe, absent with ?shield=off. */
 	readonly shield?: ShieldMeasurements | null;
+	/**
+	 * The disc going into the boombox (#993), on foot indoors at the stereo:
+	 * null if the press never played the click, absent if not listened for.
+	 */
+	readonly insert?: InsertMeasurements | null;
+}
+
+/** The disc's insert click (#993) at the ear: the master bus round one real Use press at the boombox. */
+export interface InsertMeasurements {
+	/** The master's analyser windows over a second before the press: the shop's own bed. */
+	readonly before: Level;
+	/** The master's peak held on the audio thread from just before the press through the click's loud part. */
+	readonly click: Level;
+	/** The pilot was under a roof (the muffle's indoors) when the disc went in; null with the muffle off. */
+	readonly indoors: boolean | null;
+}
+
+/**
+ * How far under its own level (dB) the click's peak may reach the ear: the
+ * stereo panner and the codec move a peak a little, never this far. The
+ * indoor muffle's low-pass took 12 dB off it before #993.
+ */
+export const INSERT_SLACK_DB = 3;
+
+/**
+ * The peak (dBFS) the disc's insert click reaches the ear at, from beside the
+ * boombox, at FILM_USES.discInsert's level: its clip's peak, turned to that
+ * level, at full scale (core/audio/cassetteSong INSERT_NEAR).
+ */
+export function insertPeakDb(): number {
+	const clip = FILM_CLIPS.boombox_disc_insert;
+	return FILM_USES.discInsert.lufs + (clip.peakDb - clip.lufs);
 }
 
 export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
@@ -208,6 +240,22 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 				);
 			}
 		}
+	}
+	if (m.insert === null) problems.push('The disc went into the boombox and its click never played');
+	if (m.insert) {
+		const { click, before, indoors } = m.insert;
+		const want = insertPeakDb() - INSERT_SLACK_DB;
+		if (indoors === false) problems.push('insert: the pilot was not indoors at the boombox');
+		if (!click.finite) problems.push('insert: the master bus carries NaN or infinite samples');
+		if (!(click.peak < CLIP)) problems.push(`insert: clips (peak ${fmt(click.peak)})`);
+		if (!(dB(click.peak) >= want)) {
+			problems.push(
+				`insert: the click reaches the ear at ${fmt(click.peak)} peak, under ${want.toFixed(1)} dBFS: swallowed on its way`
+			);
+		}
+		notes.push(
+			`insert: click peak ${fmt(click.peak)} at the ear (its level says ${insertPeakDb().toFixed(1)} dBFS), the shop's bed ${fmt(before.peak)} peak`
+		);
 	}
 	if (m.intruder === null) problems.push("The intruder's flight sound never started");
 	if (m.intruder) {
@@ -403,6 +451,24 @@ export function shieldUrl(url: string): string | null {
  * so the intruder is the only sound on the bus. Null when the query turns the
  * intruder off, which is then not judged at all.
  */
+/**
+ * Where the disc's insert click (#993) is listened to: the same build started
+ * on the chase with the pilot on foot in the stereo's shop, the disc in hand a
+ * step from the boombox (`?repairpose=stereo`). Null when the query has no
+ * click to hear: the film clips off, the cassette off, or the previous sounds.
+ */
+export function insertUrl(url: string): string | null {
+	const u = new URL(url);
+	const off = (key: string) => {
+		const v = u.searchParams.get(key)?.trim().toLowerCase();
+		return v === 'off' || v === '0' || v === 'false';
+	};
+	if (off('film') || off('cassette') || !pickFilmSet(u.search).fresh) return null;
+	u.searchParams.set('at', 'chase');
+	u.searchParams.set('repairpose', 'stereo');
+	return u.href;
+}
+
 export function intruderUrl(url: string): string | null {
 	const u = new URL(url);
 	if (u.searchParams.get('intruder')?.trim().toLowerCase() === 'off') return null;

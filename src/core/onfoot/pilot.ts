@@ -14,13 +14,27 @@
  *
  * Engine-free and on the run's fixed steps. Every number in `PILOT` is a taste
  * guess (pacing, ship-and-log, Taste.md): quick and light after the machine.
+ *
+ * The feel (#1008, David: "the feel of GoldSrc / Quake III"): Quake's
+ * friction and capped acceleration on the ground, its momentum and small air
+ * acceleration in the air (strafe-jumping and chained hops gain speed, as
+ * there, by David's word), gravity 20 and a jump buffer. Scale: 1 Quake unit
+ * = 1 inch = 0.0254 m, so 320 u/s is 8.13 m/s, 800 u/s² is 20.3 m/s².
+ * `?footfeel=off` (`PILOT_CLASSIC`) is the movement before it. At speed the
+ * move is cut into substeps no longer than half the radius, so a fast pilot
+ * never skips through a thin wall (`pushClear` is an overlap test).
  */
 import { G } from '../arrival/debris';
 import { localTop, type Box } from '../collision/proxy';
 import { heightAbove } from '../gear/gear';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 
+/** The on-foot feel (#1008): Quake's friction and acceleration, or the ease before it. */
+export type FootFeel = 'quake' | 'classic';
+
 export interface PilotTuning {
+	/** Quake's model (#1008), or `classic`: the exponential ease toward the stick, `?footfeel=off`. */
+	feel: FootFeel;
 	/** Metres, feet to the top of the helmet. */
 	height: number;
 	/**
@@ -35,8 +49,18 @@ export interface PilotTuning {
 	jog: number;
 	/** Shift, the pad's A, the thumb pushed past its gate. */
 	sprint: number;
-	/** Seconds to reach a new speed on the ground. */
+	/** Classic only: seconds to reach a new speed on the ground (six times it in the air). */
 	response: number;
+	/** Quake (#1008): the push toward the stick, per second, times the wished speed (pm_accelerate). */
+	accelerate: number;
+	/** Quake (#1008): the air's push, the same way (pm_airaccelerate). */
+	airAccelerate: number;
+	/** Quake (#1008): ground friction, per second (pm_friction). */
+	friction: number;
+	/** Quake (#1008): under this speed (m/s) friction takes off a fixed amount, so it stops dead (pm_stopspeed). */
+	stopSpeed: number;
+	/** Seconds a jump pressed in the air is kept for the landing (#1008); 0 for none. */
+	jumpBuffer: number;
 	/** Radians a second the body turns to face the way it runs (or the look, `faceLook`). */
 	turnRate: number;
 	/**
@@ -83,32 +107,73 @@ export interface PilotTuning {
 	crouchStrideLength: number;
 	/** A landing this fast (m/s down) or harder is heard as one (#416 footsteps). */
 	landSpeed: number;
+	/** A landing this fast (m/s down) is heard at its heaviest (core/audio/steps LANDING_FULL is classic's). */
+	landFull: number;
 }
 
 export const PILOT: PilotTuning = {
+	feel: 'quake',
 	height: 1.75,
 	headroom: 1.6,
 	radius: 0.3,
 	jog: 5.2,
 	sprint: 8.5,
 	response: 0.1,
+	accelerate: 10,
+	airAccelerate: 1,
+	friction: 6,
+	stopSpeed: 2.5,
+	jumpBuffer: 0.1,
 	turnRate: 12,
 	faceLook: true,
 	stepUp: 0.45,
 	stepDown: 0.5,
 	ledge: 2,
-	gravity: G,
+	gravity: 20,
 	pitchMin: -1.38,
 	pitchMax: 1.38,
 	strideLength: 1.5,
 	walkStrideLength: 0.6,
-	jumpSpeed: 4.6,
+	jumpSpeed: 6.8,
 	crouchHeight: 1.15,
 	crouchSpeed: 2.2,
 	crouchTime: 0.12,
 	crouchStrideLength: 0.6,
-	landSpeed: 3
+	landSpeed: 4.4,
+	landFull: 12
 };
+
+/** The classic jump's push (m/s): the rig's air pose is drawn for it (render/city/footStage). */
+export const CLASSIC_JUMP = 4.6;
+
+/**
+ * The movement before #1008, `?footfeel=off`: the ease toward the stick on
+ * the ground and in the air, real gravity, a metre's float, no jump buffer.
+ */
+export const PILOT_CLASSIC: PilotTuning = {
+	...PILOT,
+	feel: 'classic',
+	gravity: G,
+	jumpSpeed: CLASSIC_JUMP,
+	jumpBuffer: 0,
+	landSpeed: 3,
+	landFull: 8
+};
+
+/** `?footfeel=off` (or `classic`) is the movement before #1008; anything else is Quake's. */
+export function pickFootFeel(search: string): FootFeel {
+	const raw = new URLSearchParams(search).get('footfeel')?.trim().toLowerCase();
+	return raw === 'off' || raw === 'classic' || raw === '0' || raw === 'false' ? 'classic' : 'quake';
+}
+
+/** The tuning for a feel. */
+export const footTuning = (feel: FootFeel): PilotTuning =>
+	feel === 'classic' ? PILOT_CLASSIC : PILOT;
+
+/** No substep moves the pilot further than this share of its radius (#1008). */
+export const SUBSTEP_RADII = 0.5;
+/** Substeps in one step at most: a hundred times a sprint is still safe. */
+const MAX_SUBSTEPS = 128;
 
 /** What a step of on-foot input asks for (input/foot). */
 export interface FootIntent {
@@ -161,6 +226,8 @@ export interface Pilot {
 	readonly gait: number;
 	/** 0 standing .. 1 crouched (#416), eased; absent reads as standing. */
 	readonly crouch?: number;
+	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
+	readonly jumpBuffer?: number;
 }
 
 export function createPilot(position: Vec3, facing: number): Pilot {
@@ -233,9 +300,36 @@ export function stepPilot(
 	const r = rightOf(yaw);
 	const wantX = (f.x * fwd + r.x * side) * speed;
 	const wantZ = (f.z * fwd + r.z * side) * speed;
-	const response = pilot.grounded ? tuning.response : tuning.response * 6;
-	let vx = approach(pilot.vx, wantX, dtMs, response);
-	let vz = approach(pilot.vz, wantZ, dtMs, response);
+	const quake = tuning.feel !== 'classic';
+
+	// The jump (#416): only from its feet, one push. Pressed in the air, it is
+	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
+	const pressed = !!intent.jump;
+	const kept = pressed ? tuning.jumpBuffer : (pilot.jumpBuffer ?? 0);
+	const jumped = pilot.grounded && (pressed || kept > 1e-9);
+	const jumpBuffer = jumped ? 0 : pressed ? kept : Math.max(0, kept - dt);
+
+	let vx: number;
+	let vz: number;
+	if (quake) {
+		// Quake's (#1008): friction on the ground, then a capped push toward the
+		// stick. Jumping this step counts as the air, so a hop keeps its speed.
+		vx = pilot.vx;
+		vz = pilot.vz;
+		const air = !pilot.grounded || jumped;
+		if (!air) ({ vx, vz } = friction(vx, vz, dt, tuning));
+		({ vx, vz } = accelerate(
+			vx,
+			vz,
+			wantX,
+			wantZ,
+			(air ? tuning.airAccelerate : tuning.accelerate) * dt
+		));
+	} else {
+		const response = pilot.grounded ? tuning.response : tuning.response * 6;
+		vx = approach(pilot.vx, wantX, dtMs, response);
+		vz = approach(pilot.vz, wantZ, dtMs, response);
+	}
 
 	// The body turns to face the look as it moves (#657), or with `?strafe=off`
 	// the way it is told to run.
@@ -247,12 +341,127 @@ export function stepPilot(
 		facing += clamp(gap, -most, most);
 	}
 
-	let vy = pilot.vy - tuning.gravity * dt;
-	// The jump (#416): only from its feet, one push.
-	const jumped = !!intent.jump && pilot.grounded;
+	// The move, cut so no piece goes further than half the radius on plan, or
+	// half a step up or down (#1008): a fast pilot meets a thin wall in some
+	// piece rather than passing it, and a hard fall finds the floor as ground
+	// before it is deep enough in to be taken for a wall.
+	const reach = Math.hypot(vx, vz) * dt;
+	const vy0 = jumped ? tuning.jumpSpeed : pilot.vy;
+	const drop = (Math.abs(vy0) + tuning.gravity * dt) * dt;
+	const pieces = Math.min(
+		MAX_SUBSTEPS,
+		Math.max(
+			1,
+			Math.ceil(reach / (tuning.radius * SUBSTEP_RADII) - 1e-9),
+			Math.ceil(drop / (tuning.stepUp * SUBSTEP_RADII) - 1e-9)
+		)
+	);
+	const h = dt / pieces;
+	const start = pilot.position;
+	const body = { position: { ...start }, vy: pilot.vy, grounded: pilot.grounded };
+	let landed: number | null = null;
+	for (let i = 0; i < pieces; i++) {
+		const fell = moveBody(body, vx, vz, h, i === 0 && jumped, quake, crouch, tuning, boxes);
+		landed ??= fell;
+	}
+	const { position, grounded } = body;
+	const vy = body.vy;
+	// What the walls took off the run is gone from the speed too, so it never pushes on.
+	if (dt > 0) {
+		vx = (position.x - start.x) / dt;
+		vz = (position.z - start.z) / dt;
+	}
+
+	const pace = Math.hypot(vx, vz);
+	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
+	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
+	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
+	// Quake's start (#1008) is at speed before the gait has eased up: the
+	// cycle counts the stride of the pace it is at, or the feet would spin.
+	const strideGait = quake ? Math.max(gait, gaitTarget) : gait;
+	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, strideGait) : 0;
+	const stride = pilot.stride + cadence * dt;
+	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
+	return {
+		pilot: {
+			position,
+			facing: wrap(facing),
+			yaw: wrap(yaw),
+			pitch,
+			vx,
+			vz,
+			vy,
+			grounded,
+			stride,
+			gait,
+			crouch,
+			...(jumpBuffer > 0 ? { jumpBuffer } : {})
+		},
+		footfall,
+		landed,
+		jumped
+	};
+}
+
+/**
+ * Quake's ground friction (#1008, PM_Friction): above `stopSpeed` the speed
+ * decays at `friction` a second; under it a fixed amount goes, so it stops dead.
+ */
+function friction(vx: number, vz: number, dt: number, t: PilotTuning) {
+	const speed = Math.hypot(vx, vz);
+	if (speed < 1e-9) return { vx: 0, vz: 0 };
+	const k = Math.max(0, speed - Math.max(speed, t.stopSpeed) * t.friction * dt) / speed;
+	return { vx: vx * k, vz: vz * k };
+}
+
+/**
+ * Quake's accelerate (#1008, PM_Accelerate): push along the wished direction
+ * by `rate` times the wished speed, never past the wished speed *along that
+ * direction*. Only the projection is capped, not the length: held across the
+ * velocity, it gains speed (the strafe-jump, kept by David's word).
+ */
+function accelerate(vx: number, vz: number, wantX: number, wantZ: number, rate: number) {
+	const wish = Math.hypot(wantX, wantZ);
+	if (wish < 1e-9) return { vx, vz };
+	const dx = wantX / wish;
+	const dz = wantZ / wish;
+	const add = wish - (vx * dx + vz * dz);
+	if (add <= 0) return { vx, vz };
+	const push = Math.min(add, rate * wish);
+	return { vx: vx + dx * push, vz: vz + dz * push };
+}
+
+/**
+ * One piece of a step's move (#1008): gravity, the walls, the ground, the
+ * edge and the landing, over `h` seconds at (vx, vz). `body` is moved in
+ * place; returns the landing speed if it came down in this piece.
+ */
+function moveBody(
+	body: { position: { x: number; y: number; z: number }; vy: number; grounded: boolean },
+	vx: number,
+	vz: number,
+	h: number,
+	jumped: boolean,
+	quake: boolean,
+	crouch: number,
+	tuning: PilotTuning,
+	boxes: readonly Box[]
+): number | null {
+	const was = { ...body.position };
+	let vy = body.vy;
+	let dy: number;
 	if (jumped) vy = tuning.jumpSpeed;
-	const was = pilot.position;
-	const position = { x: was.x + vx * dt, y: was.y + vy * dt, z: was.z + vz * dt };
+	else if (!quake) vy -= tuning.gravity * h;
+	if (quake) {
+		// Half the step's gravity before the move and half after: the arc is
+		// the same at any step rate (#1008, as both references).
+		dy = vy * h - 0.5 * tuning.gravity * h * h;
+		vy -= tuning.gravity * h;
+	} else dy = vy * h;
+	const position = body.position;
+	position.x = was.x + vx * h;
+	position.y = was.y + dy;
+	position.z = was.z + vz * h;
 
 	// Walls: anything between a step's height and the head, pushed out sideways.
 	pushClear(
@@ -271,7 +480,7 @@ export function stepPilot(
 	let top = groundAt(position.x, position.z);
 	// An edge: on its feet, it goes no further than a drop it would not jump
 	// down. It slides along the edge on whichever axis keeps it up, or stops.
-	if (pilot.grounded && !jumped && was.y - top > tuning.ledge) {
+	if (body.grounded && !jumped && was.y - top > tuning.ledge) {
 		const along = [
 			{ x: position.x, z: was.z },
 			{ x: was.x, z: position.z }
@@ -282,45 +491,17 @@ export function stepPilot(
 		vy = 0;
 		top = groundAt(position.x, position.z);
 	}
-	let grounded = false;
 	let landed: number | null = null;
-	if (vy <= 0 && (position.y <= top || (pilot.grounded && was.y - top <= tuning.stepDown))) {
-		if (!pilot.grounded && -vy >= tuning.landSpeed) landed = -vy;
+	const wasGrounded = body.grounded;
+	body.grounded = false;
+	if (vy <= 0 && (position.y <= top || (wasGrounded && was.y - top <= tuning.stepDown))) {
+		if (!wasGrounded && -vy >= tuning.landSpeed) landed = -vy;
 		position.y = top;
 		vy = 0;
-		grounded = true;
+		body.grounded = true;
 	}
-	// What the walls took off the run is gone from the speed too, so it never pushes on.
-	if (dt > 0) {
-		vx = (position.x - was.x) / dt;
-		vz = (position.z - was.z) / dt;
-	}
-
-	const pace = Math.hypot(vx, vz);
-	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
-	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
-	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
-	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, gait) : 0;
-	const stride = pilot.stride + cadence * dt;
-	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
-	return {
-		pilot: {
-			position,
-			facing: wrap(facing),
-			yaw: wrap(yaw),
-			pitch,
-			vx,
-			vz,
-			vy,
-			grounded,
-			stride,
-			gait,
-			crouch
-		},
-		footfall,
-		landed,
-		jumped
-	};
+	body.vy = vy;
+	return landed;
 }
 
 /**

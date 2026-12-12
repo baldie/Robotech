@@ -4,7 +4,15 @@ import { cityLayout } from '../city/layout';
 import type { Pickup } from '../city/protoculture';
 import { pickupFloors, pickupGuess } from '../city/protoculture';
 import {
+	ALWAYS_SHOWN,
+	ALWAYS_SHOWN_KINDS,
+	LOOT_KINDS,
+	type LootKind,
+	type RadarKind
+} from './loot';
+import {
 	createRadar as create,
+	heldKind,
 	pickNearRadar,
 	pickRadarFoes,
 	pickSpareRadar,
@@ -581,5 +589,96 @@ describe('only the nearest protoculture, the disc and the stereo always (#690)',
 		expect(pickNearRadar('?nearradar=off')).toBe(false);
 		expect(pickNearRadar('?nearradar=0')).toBe(false);
 		expect(pickNearRadar('?nearradar=on')).toBe(true);
+	});
+});
+
+describe('every kind always shown, held on the edge at any distance (#998)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+	const target = (kind: RadarKind, x: number, z: number, y = 0) => ({
+		id: `held.${kind}`,
+		building: -1,
+		kind,
+		x,
+		y,
+		z,
+		guess: false
+	});
+
+	it('names the spare, the disc, the stereo and the targeting beacon, and nothing else', () => {
+		expect([...ALWAYS_SHOWN_KINDS].sort()).toEqual(['beacon', 'cassette', 'spare', 'stereo']);
+	});
+
+	it('holds each on the edge in its direction, solid and steady, however far off', () => {
+		for (const kind of ALWAYS_SHOWN_KINDS)
+			for (const d of [RADAR.range + 1, RADAR.rim + 1, RADAR.foeRim + 1, 900, 3000]) {
+				const radar = create(nothing, world, guess, () => [target(kind, c.x + d, c.z, -20)]);
+				const k = radar.foot(at, 0, 16).contacts.find((m) => m.kind === kind);
+				expect(k, `${kind} at ${d} m`).toMatchObject({ rim: true, held: true, lit: 1 });
+				expect(k!.right, `${kind} at ${d} m`).toBeCloseTo(1);
+				expect(k!.ahead).toBeCloseTo(0);
+			}
+	});
+
+	it('holds each the same whichever way it reaches the radar: a placed target, a pickup, the spare', () => {
+		const far = 2000;
+		const lootKinds = ALWAYS_SHOWN_KINDS.filter((k): k is LootKind =>
+			(LOOT_KINDS as readonly string[]).includes(k)
+		);
+		expect(lootKinds).toContain('beacon');
+		for (const kind of lootKinds) {
+			const radar = create(
+				nothing,
+				world,
+				guess,
+				() => [],
+				() => [{ id: kind, kind, x: c.x, y: 0, z: c.z - far }]
+			);
+			const k = radar.foot(at, 0, 16).contacts.find((m) => m.kind === kind);
+			expect(k, kind).toMatchObject({ rim: true, held: true, lit: 1 });
+			expect(k!.ahead).toBeCloseTo(-1);
+		}
+		const radar = create(nothing, world, guess);
+		const spare = radar
+			.foot(at, 0, 16, [], { x: c.x - far, y: 0, z: c.z })
+			.contacts.find((m) => m.kind === 'spare');
+		expect(spare).toMatchObject({ rim: true, held: true, lit: 1 });
+	});
+
+	it('shows each on the scope within range, always lit, and never blips for one, on foot or flying', () => {
+		for (const kind of ALWAYS_SHOWN_KINDS) {
+			const radar = create(nothing, world, guess, () => [target(kind, c.x, c.z + 25)]);
+			const frames = run(radar, at, 0, RADAR.period * 6);
+			expect(
+				frames.some((f) => f.blip),
+				kind
+			).toBe(false);
+			for (const f of frames)
+				expect(
+					f.contacts.find((m) => m.kind === kind),
+					kind
+				).toMatchObject({ rim: false, held: true, lit: 1 });
+			let blips = 0;
+			for (let t = 0; t < RADAR.quiet * 3; t += 16) if (radar.craft({ ...at, y: 10 }, 16)) blips++;
+			expect(blips, kind).toBe(0);
+		}
+	});
+
+	it('holds no other kind: far off, each is gone from the scope', () => {
+		const kinds = (Object.keys(ALWAYS_SHOWN) as RadarKind[]).filter((k) => !ALWAYS_SHOWN[k]);
+		expect(kinds.length).toBeGreaterThan(0);
+		for (const kind of kinds) {
+			const radar = create(nothing, world, guess, () => [target(kind, c.x + 3000, c.z)]);
+			expect(
+				radar.foot(at, 0, 16).contacts.filter((m) => m.kind === kind),
+				kind
+			).toHaveLength(0);
+			expect(heldKind(kind)).toBe(false);
+		}
+	});
+
+	it('with the old radar (?nearradar=off) holds only the spare, as #654 did', () => {
+		for (const kind of ALWAYS_SHOWN_KINDS)
+			expect(heldKind(kind, false), kind).toBe(kind === 'spare');
 	});
 });

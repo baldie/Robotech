@@ -5,10 +5,15 @@
 // workflow builds main's head once at 06:xx. The hour comes from Intl, not
 // `TZ=... date`, which falls back to UTC silently when tzdata is missing.
 //
+// Outside quiet hours, deploy batching (#1014, batch.mjs) may still skip a
+// build of main when another production build started inside the batch
+// window; the catch-up workflow then builds main's head when it ends.
+//
 // Plain .mjs on purpose: Vercel's build image may run a Node without type
 // stripping, and this runs before `npm ci`, so node: and globals only.
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { batchCheck } from './batch.mjs';
 
 export const QUIET_TIME_ZONE = 'America/Los_Angeles';
 /** First quiet hour and first hour that builds again, Pacific, 24 h clock. */
@@ -61,8 +66,26 @@ export function shouldBuild(ref, now) {
 	return { build: true, reason: `build: main at ${String(hour).padStart(2, '0')}:xx Pacific` };
 }
 
+/**
+ * The whole Ignored Build Step: quiet hours first (no network), then batching.
+ * @param {{ ref: string | undefined, sha: string | undefined, repo: string | undefined, now: Date, batch?: typeof batchCheck }} input
+ * @returns {Promise<{ build: boolean, reason: string }>}
+ */
+export async function decideBuild({ ref, sha, repo, now, batch = batchCheck }) {
+	const hours = shouldBuild(ref, now);
+	if (!hours.build) return hours;
+	return batch({ sha, repo, now });
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-	const { build, reason } = shouldBuild(process.env['VERCEL_GIT_COMMIT_REF'], new Date());
+	const owner = process.env['VERCEL_GIT_REPO_OWNER'];
+	const slug = process.env['VERCEL_GIT_REPO_SLUG'];
+	const { build, reason } = await decideBuild({
+		ref: process.env['VERCEL_GIT_COMMIT_REF'],
+		sha: process.env['VERCEL_GIT_COMMIT_SHA'],
+		repo: owner && slug ? `${owner}/${slug}` : undefined,
+		now: new Date()
+	});
 	console.log(reason);
 	process.exit(build ? 1 : 0);
 }

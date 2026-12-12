@@ -59,12 +59,15 @@ export const FILM_CLIPS = {
 	/*
 	 * The disc going into the boombox (#881), supplied by David as a 48 kHz
 	 * stereo WAV (assets/audio/sfx/boombox_disc_insert.wav), so unlike the
-	 * clips above its .ogg and .m4a are both encoded from it, as supplied
-	 * (tools/audio/sfx-loops SFX_ONESHOTS). Measured on the WAV the same way.
-	 * It clicks from its first sample; its tail is under -50 dB after 0.36 s.
-	 * Its length is the wait before the song (core/cassette CASSETTE.insertMs).
+	 * clips above its .ogg and .m4a are both encoded from it (tools/audio/
+	 * sfx-loops SFX_ONESHOTS), raised and its first spike limited
+	 * (DISC_INSERT_LIMIT, #993; the WAV is -29.7 LUFS, peak -8.0). Measured on
+	 * the files as shipped, the peak the louder codec's (the AAC). It clicks
+	 * from its first sample, twice (0.04 s and 0.22 s in); its tail is under
+	 * -36 dB after 0.36 s. Its length is the wait before the song
+	 * (core/cassette CASSETTE.insertMs).
 	 */
-	boombox_disc_insert: { lufs: -29.7, peakDb: -8.0, seconds: 0.687 },
+	boombox_disc_insert: { lufs: -19.7, peakDb: -1.9, seconds: 0.687 },
 	/*
 	 * David's airlock close (#850 C), supplied as a 48 kHz stereo WAV
 	 * (assets/audio/sfx/airlock_close.wav), so unlike the clips above its .ogg
@@ -89,7 +92,14 @@ export const FILM_CLIPS = {
 	 * SFX_ONESHOTS). Measured on the WAV the same way: quiet as supplied, it
 	 * rings from its first moments and dies away to silence by its end.
 	 */
-	arrival_and_departure_chime: { lufs: -33.1, peakDb: -17.6, seconds: 5.0 }
+	arrival_and_departure_chime: { lufs: -33.1, peakDb: -17.6, seconds: 5.0 },
+	/*
+	 * David's intruder alert (#1007), his own file, supplied as Ogg Opus (48 kHz
+	 * stereo) rather than Vorbis: the .ogg is its master and ships untouched,
+	 * like the film's, and only its AAC copy is encoded (tools/audio/sfx-loops
+	 * SFX_FILM). Measured the same way. It opens on 0.1 s of near silence.
+	 */
+	intruder_alerted: { lufs: -11.4, peakDb: -0.5, seconds: 2.014, start: 0.1 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -191,14 +201,16 @@ export const FILM_USES = {
 	 */
 	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
 	/**
-	 * The disc going into the boombox (#881): David's click, at the stereo.
-	 * A click is nearly all peak: -28 integrated over its whole file is about
-	 * -24 over its loudest 0.4 s, a shade under the song it leads into
-	 * (core/audio/cassetteSong, about -22 at the stereo), and peaks 6.3 dB
-	 * under full scale alone, inside the headroom every use keeps. The song
-	 * starts when it ends (core/cassette CASSETTE.insertMs).
+	 * The disc going into the boombox (#881): David's click, at the stereo,
+	 * heard where the pilot stands (HEARD_NEAR, #993). A click is nearly all
+	 * peak: -24 integrated over its whole file is about -20 over its loudest
+	 * 0.4 s, just over the song it leads into (core/audio/cassetteSong, about
+	 * -22 at the stereo), and peaks 6.2 dB under full scale alone, inside the
+	 * headroom every use keeps. Raised 4 LU from #884's -28 when David still
+	 * could not hear it (#993), on top of the 8 dB the walls took. The song
+	 * starts when it ends (core/cassette CASSETTE.insertMs). Guess (Taste.md).
 	 */
-	discInsert: { clips: ['boombox_disc_insert'], lufs: -28 },
+	discInsert: { clips: ['boombox_disc_insert'], lufs: -24 },
 	/**
 	 * A raid's emergency shutter slamming shut behind the last of a wave
 	 * (#834, card #850 C, core/audio/raidShutter): David's airlock close, at
@@ -219,10 +231,34 @@ export const FILM_USES = {
 	 * lift's (-27) as it calls the whole platform, falling off past
 	 * TRAM_SOUND.chimeNear. Taste call (taste:audio).
 	 */
-	tramChime: { clips: ['arrival_and_departure_chime'], lufs: -25 }
+	tramChime: { clips: ['arrival_and_departure_chime'], lufs: -25 },
+	/**
+	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, at the
+	 * ear, whatever spotted you and wherever you are, at the breach blast's
+	 * level, so it cuts through the battle and the guns. Taste call
+	 * (taste:audio). `?alertsfx=off`, or `?newsfx=off`, plays the synthesised
+	 * sting it replaced instead (ui/sting, alertSound).
+	 */
+	alert: { clips: ['intruder_alerted'], lufs: -18 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
+
+/**
+ * The uses heard where the pilot stands (#993): sounds the pilot sets off by
+ * hand, at arm's length or in their own building. They play straight onto the
+ * master, never through the outside bus (core/audio/muffle), whose walls are
+ * for the world beyond them: a click at the boombox the pilot is touching, or
+ * the lift opening on their floor, is not behind a wall. Indoors, the walls'
+ * low-pass took 8 dB off the disc's click at the ear, measured in the real
+ * insert flow. Everything else is the world outside: the machines, the foes,
+ * the explosions, the raid shutters in the hold.
+ */
+export const HEARD_NEAR: ReadonlySet<FilmUseName> = new Set<FilmUseName>([
+	'discInsert',
+	'liftChime',
+	'exit'
+]);
 
 /**
  * The sounds before #728, for `?newsfx=off`: each replaced use's film clips
@@ -247,10 +283,11 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
 	foeJump: { clips: [], lufs: -22 },
 	hop: { clips: [], lufs: -22 },
-	discInsert: { clips: [], lufs: -28 },
+	discInsert: { clips: [], lufs: -24 },
 	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 },
-	tramChime: { clips: [], lufs: -25 }
+	tramChime: { clips: [], lufs: -25 },
+	alert: { clips: [], lufs: -18 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
@@ -339,11 +376,26 @@ export const PREVIOUS_SFX: FilmSet = {
 	footstep: { clip: 'mech_footstep', from: FOOTSTEP_OFFSET }
 };
 
-/** Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything else, David's new set. */
+/**
+ * Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything
+ * else, David's new set. `alertsfx=off` (#1007, a kill switch) takes only the
+ * intruder alert back to the synthesised sting.
+ */
 export function pickFilmSet(search: string): FilmSet {
-	return new URLSearchParams(search).get('newsfx')?.trim().toLowerCase() === 'off'
-		? PREVIOUS_SFX
-		: NEW_SFX;
+	const params = new URLSearchParams(search);
+	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
+	const set = off('newsfx') ? PREVIOUS_SFX : NEW_SFX;
+	if (!off('alertsfx') || set.uses.alert.clips.length === 0) return set;
+	return { ...set, uses: { ...set.uses, alert: { ...set.uses.alert, clips: [] } } };
+}
+
+/**
+ * What sounds when a Zentraedi hears or spots you (#449, #1007): David's clip
+ * (FILM_USES.alert) when the set plays one and the film's sound is on, else
+ * the synthesised sting (ui/sting) it replaced. The one place this is chosen.
+ */
+export function alertSound(set: FilmSet, filmLevel: number | null): 'clip' | 'sting' {
+	return filmLevel !== null && set.uses.alert.clips.length > 0 ? 'clip' : 'sting';
 }
 
 /** Every clip a set plays: what the film's sound fetches. */

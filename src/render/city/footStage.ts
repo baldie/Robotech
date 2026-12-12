@@ -47,7 +47,7 @@ import {
 	type Lift,
 	type LiftWarp
 } from '../../core/city/lifts';
-import { STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import { CLASSIC_JUMP, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
 import { createLiftView } from './liftView';
 import { createLiftCarView } from './liftCarView';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
@@ -61,7 +61,15 @@ import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
-import { easeMoving, easePace, easeTravel } from '../../core/onfoot/pilotRig';
+import {
+	BREATH_START,
+	easeMoving,
+	easePace,
+	easeTravel,
+	isStill,
+	stepBreath,
+	type BreathState
+} from '../../core/onfoot/pilotRig';
 import { floorUnder } from '../../core/onfoot/shadow';
 import { warmAround } from '../../core/onfoot/warm';
 
@@ -99,6 +107,8 @@ export interface FootStageOptions {
 	readonly liftRide?: boolean;
 	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
 	readonly pilotLean?: boolean;
+	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
+	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
 	readonly pilotShadow?: boolean;
 	readonly lowPower?: boolean;
@@ -151,6 +161,8 @@ export interface FootStage {
 	readonly inCar: number;
 	/** The button on the car's wall the reticle rests on (#577): its stop, or -1. */
 	readonly aimed: number;
+	/** 0 .. 1: how much the pilot breathes standing still (#1001), wherever it stands. 0 with `?breath=off`. */
+	readonly breathing: number;
 	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
 	readonly indicator: string;
 	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465, `?liftride=off`). */
@@ -201,6 +213,7 @@ export function createFootStage(
 		lifts = true,
 		liftRide = true,
 		pilotLean = true,
+		breath: breathing = true,
 		pilotShadow = true,
 		lowPower = false,
 		reserve = 0,
@@ -225,6 +238,8 @@ export function createFootStage(
 	let pace = 0;
 	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
 	let carryK = 0;
+	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
+	let breath: BreathState = BREATH_START;
 	let carrying = false;
 	let inTram = false;
 	/** The trams' cars near the pilot (#1016), for the camera. */
@@ -313,6 +328,7 @@ export function createFootStage(
 		moving = 0;
 		travel = 0;
 		pace = 0;
+		breath = BREATH_START;
 		carryK = carrying ? 1 : 0;
 		floor = null;
 		pickupView?.frame([], 0, eye, right, up);
@@ -366,6 +382,9 @@ export function createFootStage(
 		},
 		get aimed() {
 			return aimed;
+		},
+		get breathing() {
+			return breathing ? breath.idle : 0;
 		},
 		get fade() {
 			return fade;
@@ -445,6 +464,11 @@ export function createFootStage(
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
+			breath = stepBreath(
+				breath,
+				isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
+				dtMs
+			);
 			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
@@ -590,11 +614,13 @@ export function createFootStage(
 							gait: pilot.gait,
 							crouch: pilot.crouch ?? 0,
 							air,
-							vy: pilot.vy,
+							// The air pose reads the rise as the classic jump's (#1008).
+							vy: (pilot.vy * CLASSIC_JUMP) / tuning.jumpSpeed,
 							moving,
 							travel,
 							pace: pilotLean ? pace : 0,
 							carry: carryK,
+							...(breathing && breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 							floor
 						}
 			);

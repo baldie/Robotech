@@ -394,7 +394,7 @@ export function withLevels(layout: CityLayout): CityLayout {
 		(!!layout.square && inside(r, layout.square.x, layout.square.z, layout.square.radius + 40)) ||
 		// Off the hull and its bent road (#672), as off the avenue.
 		(!!layout.hull && hullCut(layout.hull, grow(r, 50)) !== 'keep');
-	const tram = tramLine(rnd, layout, grid);
+	const line = tramLine(rnd, layout, grid);
 	const districts = pickDistricts(rnd, grid, (r, by) => nearHighway(r, by) || shaped(r));
 	const terraces: Terrace[] = [];
 	const ramps: Ramp[] = [];
@@ -430,6 +430,7 @@ export function withLevels(layout: CityLayout): CityLayout {
 		ramps.push(...deckStairs(rnd, block));
 	}
 	terraces.push(...decks);
+	const tram = line && stairsClearOf(line, ramps);
 
 	const lift = (x: number, z: number) => {
 		for (const b of raised) if (inside(b, x, z, 0.01)) return TERRACE_RISE;
@@ -830,6 +831,24 @@ function tramLine(rnd: Rnd, layout: CityLayout, grid: Grid): Tram | null {
 		return { ...x, stair: { dir, side } };
 	});
 	return { ...line, stations };
+}
+
+/**
+ * The stations' stairs clear of the levels' flights and ramps (#992): the line
+ * is laid before them, so a stair whose end stands on one goes off the
+ * station's other end, if that one is clear and on the line. No draw on
+ * `rnd`: nothing else moves.
+ */
+function stairsClearOf(tram: Tram, ramps: readonly Ramp[]): Tram {
+	const rect = (s: Station) => stairOf(tram, s).rect;
+	const hits = (s: Station) => ramps.some((r) => overlaps(grow(rect(s), 1), r));
+	const onLine = (s: Station) => rect(s).x0 >= tram.x0 + 2 && rect(s).x1 <= tram.x1 - 2;
+	const stations = tram.stations.map((s) => {
+		if (!hits(s)) return s;
+		const other: Station = { ...s, stair: { ...s.stair, dir: s.stair.dir === 1 ? -1 : 1 } };
+		return onLine(other) && !hits(other) ? other : s;
+	});
+	return { ...tram, stations };
 }
 
 /** The train's length: its cars and the gaps between them. */

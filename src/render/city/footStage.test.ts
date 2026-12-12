@@ -604,3 +604,62 @@ describe("the pilot's shadow (#935)", () => {
 		stage.dispose();
 	});
 });
+
+describe('the pilot breathes standing still wherever it stands (#1001)', () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('in the street, inside, on the roof and in the lift car, and never moves the view or the aim', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const on = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const off = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { breath: false });
+		let lift: Lift | null = null;
+		for (let id = 0; id < layout.buildings.length && !lift; id++)
+			if (hasLift(layout.buildings[id]!)) {
+				const l = liftFor(layout, world.interior(id));
+				if (l?.stops.at(-1)?.label === 'R') lift = l;
+			}
+		const ground = lift!.stops[0]!;
+		const roof = lift!.stops.at(-1)!;
+		const { door } = busyDoor();
+		const mid = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
+		const out = (s: typeof ground, d: number) => {
+			const m = [(s.door.a[0] + s.door.b[0]) / 2, (s.door.a[1] + s.door.b[1]) / 2];
+			return { x: m[0]! + s.door.out[0] * d, z: m[1]! + s.door.out[1] * d };
+		};
+		const places = {
+			street: { x: mid[0] + door.out[0] * 4, y: door.y0, z: mid[1] + door.out[1] * 4 },
+			inside: { ...out(ground, 2), y: ground.y },
+			roof: { ...out(roof, 2), y: roof.y },
+			car: { x: ground.stand[0], y: ground.y, z: ground.stand[1] }
+		};
+		for (const [name, at] of Object.entries(places)) {
+			const pilot = createPilot(at, 0.3);
+			on.frame(null, 16);
+			off.frame(null, 16);
+			for (let i = 0; i < 180; i++) {
+				const a = on.frame(pilot, 16)!;
+				const b = off.frame(pilot, 16)!;
+				// The camera, so the reticle and the aim, follow the body, never the breath.
+				expect(a.eye, name).toEqual(b.eye);
+				expect(a.target, name).toEqual(b.target);
+			}
+			expect(on.breathing, name).toBeGreaterThan(0.9);
+			expect(off.breathing, name).toBe(0);
+			// Walking off, it stops at once.
+			const walking = { ...pilot, vx: 1.4 };
+			for (let i = 0; i < 20; i++) on.frame(walking, 16);
+			expect(on.breathing, name).toBeLessThan(0.01);
+		}
+	});
+});

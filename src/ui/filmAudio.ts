@@ -52,6 +52,8 @@ import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?
 import elevatorArrivedAac from '../../assets/audio/sfx/elevator_has_arrived.m4a?url';
 import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
 import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
+import intruderAlertedOgg from '../../assets/audio/sfx/intruder_alerted.ogg?url';
+import intruderAlertedAac from '../../assets/audio/sfx/intruder_alerted.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import {
 	FOE_SOUND,
@@ -70,6 +72,7 @@ import {
 	FILM_FADE_IN_S,
 	FILM_FADE_OUT_S,
 	FILM_USES,
+	HEARD_NEAR,
 	NEW_SFX,
 	PLAYER_GUN,
 	LANDING_RATE,
@@ -114,7 +117,8 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
-		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac }
+		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac },
+		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -211,6 +215,12 @@ export interface FilmControls {
 	 */
 	tramChime(scale: number, pan: number): void;
 	/**
+	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, once,
+	 * at the ear. main.ts calls it only where core/audio/film alertSound says
+	 * 'clip'; elsewhere the synthesised sting (ui/shieldAudio) plays.
+	 */
+	alert(): void;
+	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
 	 * PLAYER_GUN); let go, it falls away.
@@ -228,11 +238,20 @@ export interface FilmControls {
 export interface FilmAudio extends FilmControls {
 	/**
 	 * Inside the engine's graph build: from here clips play into `out` (the
+	 * world: the outside bus, muffled with the pilot indoors, #719, or the
 	 * engine's master, after which the mute sits), the battle's distant fire
 	 * into `far` (the ambience's low-pass, so it is as far off as the bed),
-	 * the killing blow into `own` (#637: past the MIA hush), else into `out`.
+	 * the killing blow into `own` (#637: past the MIA hush), else into `out`;
+	 * the uses heard where the pilot stands (HEARD_NEAR, #993) into `near`
+	 * (the master itself, never behind the walls), else into `out`.
 	 */
-	attach(ctx: AudioContext, out: AudioNode, far: AudioNode, own?: AudioNode): void;
+	attach(
+		ctx: AudioContext,
+		out: AudioNode,
+		far: AudioNode,
+		own?: AudioNode,
+		near?: AudioNode
+	): void;
 	/** How many times each use has started a clip, for the audio check. */
 	plays(): Readonly<Record<FilmUseName, number>>;
 }
@@ -276,6 +295,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let out: AudioNode | null = null;
 	let far: AudioNode | null = null;
 	let own: AudioNode | null = null;
+	let near: AudioNode | null = null;
 	let burner = BURNER_IDLE;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
@@ -379,7 +399,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			rate = 1,
 			offset: from,
 			pan = 0,
-			to = out,
+			to = HEARD_NEAR.has(use) ? (near ?? out) : out,
 			clip: given,
 			gain: fixed,
 			at,
@@ -482,11 +502,12 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	}
 
 	return {
-		attach(c, master, ambience, blow) {
+		attach(c, world, ambience, blow, master) {
 			ctx = c;
-			out = master;
+			out = world;
 			far = ambience;
 			own = blow ?? null;
+			near = master ?? null;
 			for (const clip of setClips(set)) {
 				if (clip === footstep) continue;
 				decodeClip(c, clip).catch((error: unknown) =>
@@ -595,6 +616,9 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		tramChime(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('tramChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		alert() {
+			playUse('alert');
 		},
 		gun(firing) {
 			if (!firing) {

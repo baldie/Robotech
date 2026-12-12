@@ -49,6 +49,12 @@
  * from the start, not only once the tape is carried. `?nearradar=off` (and
  * Options > Experimental > Old radar) brings back the #654 radar.
  *
+ * Always shown is one property of a kind (#998, loot ALWAYS_SHOWN): the
+ * spare, the disc, the stereo and the targeting beacon (#927) are each held
+ * on the edge at any distance, steady and silent, by the same rule. The
+ * beacon is marked on its shelf, lying where it was dropped, and planted on
+ * its roof until the strike is over; carried, it is with the pilot.
+ *
  * Placing a building's pickups exactly takes hundreds of milliseconds
  * (city/protoculture pickupsFor), so the radar never asks for it: it uses the
  * building's own once on foot has placed them (the building at hand), and
@@ -58,7 +64,7 @@
  * city's code, so the HUD can import it without pulling the city into the boot.
  */
 import type { CityLayout } from '../city/layout';
-import type { LootPoint, RadarKind } from './loot';
+import { ALWAYS_SHOWN, type LootPoint, type RadarKind } from './loot';
 import type { Protoculture } from './protoculture';
 
 /*
@@ -114,7 +120,7 @@ export interface Contact {
 	readonly kind: RadarKind;
 	/**
 	 * Held on the edge in its direction at any distance, solid where the other
-	 * pips are dim: the spare (#676), and the disc and the stereo (#690).
+	 * pips are dim, and steady: a kind always shown (#998, loot ALWAYS_SHOWN).
 	 */
 	readonly held: boolean;
 }
@@ -213,8 +219,13 @@ export function pickNearRadar(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
-/** The kinds held steady on the near radar (#690): the disc and the stereo. */
-const steadyKind = (kind: RadarKind) => kind === 'cassette' || kind === 'stereo';
+/**
+ * The kinds held on the edge at any distance, steady and silent (#998): every
+ * kind loot ALWAYS_SHOWN names. With the near radar off (`?nearradar=off`,
+ * #654's radar) only the spare, as before #690.
+ */
+export const heldKind = (kind: RadarKind, nearOnly = true) =>
+	nearOnly ? ALWAYS_SHOWN[kind] : kind === 'spare';
 
 /** Only the targets of the `n` buildings hiding protoculture nearest (x, z); every other kind kept (#690). */
 function nearestHolders<T extends Target>(ts: readonly T[], x: number, z: number, n: number): T[] {
@@ -258,6 +269,7 @@ export function createRadar(
 	 */
 	nearOnly = true
 ): Radar {
+	const held = (kind: RadarKind) => heldKind(kind, nearOnly);
 	const guesses = new Map<number, Target[]>();
 	/** Milliseconds since each contact was last pinged. */
 	const since = new Map<string, number>();
@@ -314,13 +326,9 @@ export function createRadar(
 				next = id;
 			}
 		}
-		// The disc and the stereo are held at any distance on the near radar (#690).
+		// The kinds always shown are held at any distance (#690, #998).
 		for (const t of extra())
-			if (
-				(nearOnly && steadyKind(t.kind ?? 'protoculture')) ||
-				Math.hypot(t.x - x, t.z - z) <= reach + 60
-			)
-				out.push(t);
+			if (held(t.kind ?? 'protoculture') || Math.hypot(t.x - x, t.z - z) <= reach + 60) out.push(t);
 		for (let n = 0; n < RADAR.budget && next >= 0; n++) {
 			const g = guess(next);
 			guesses.set(next, g);
@@ -356,7 +364,7 @@ export function createRadar(
 				fwdZ = Math.cos(yaw);
 			const ts = targets(at.x, at.z, RADAR.rim);
 			for (const p of loot())
-				if (Math.hypot(p.x - at.x, p.z - at.z) <= RADAR.rim)
+				if (held(p.kind) || Math.hypot(p.x - at.x, p.z - at.z) <= RADAR.rim)
 					ts.push({ ...p, building: -1, guess: false });
 			// One contact per guessed building: the floor nearest the pilot's.
 			const best = new Map<number, Target>();
@@ -405,13 +413,12 @@ export function createRadar(
 				const kind = t.kind ?? 'protoculture';
 				const foe = kind === 'foe';
 				const spareIt = kind === 'spare';
-				// The disc and the stereo, steady on the near radar (#690).
-				const still = nearOnly && steadyKind(kind);
-				const held = spareIt || still;
+				// Always shown (#998): the spare (#676), the disc and the stereo (#690), the beacon.
+				const still = held(kind);
 				const dx = t.x - at.x,
 					dz = t.z - at.z;
-				// The spare is held on the edge however far (#676), and so are the disc and the stereo (#690).
-				if (!held && d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
+				// Held on the edge however far.
+				if (!still && d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
 				let right = (dx * fwdZ - dz * fwdX) / RADAR.range;
 				let ahead = (dx * fwdX + dz * fwdZ) / RADAR.range;
 				const rim = d > RADAR.range;
@@ -431,9 +438,9 @@ export function createRadar(
 					if (key && announce(key)) blip = true;
 				}
 				since.set(id, ms);
-				// Steady (#690): always lit, never blinking with the ping.
+				// Steady (#690, #998): always lit, never blinking with the ping.
 				const lit = still ? 1 : rim ? 0 : Math.max(0, 1 - ms / RADAR.period);
-				contacts.push({ id, right, ahead, level, rim, lit, kind, held });
+				contacts.push({ id, right, ahead, level, rim, lit, kind, held: still });
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);
 			for (const key of [...heard]) if (!near.has(key)) heard.delete(key);
@@ -448,9 +455,7 @@ export function createRadar(
 			let fresh: string | null = null,
 				freshD = Infinity;
 			const near = new Set<string>();
-			const found = targets(at.x, at.z, reach).filter(
-				(t) => !(nearOnly && steadyKind(t.kind ?? 'protoculture'))
-			);
+			const found = targets(at.x, at.z, reach).filter((t) => !held(t.kind ?? 'protoculture'));
 			// Only the nearest few buildings are heard on the near radar (#690).
 			for (const t of nearOnly ? nearestHolders(found, at.x, at.z, RADAR.nearest) : found) {
 				const l = world.layout.buildings[t.building]!.lot;

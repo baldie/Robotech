@@ -1239,6 +1239,60 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).use).toBe(false);
 	});
 
+	it('shows the frame the look’s travel before the step takes it, counted once (#1008)', () => {
+		guardianInput();
+		input.setFoot(true);
+		Object.assign(page, { pointerLockElement: canvas });
+		emit(canvas, 'pointermove', {
+			pointerType: 'mouse',
+			pointerId: 9,
+			clientX: 100,
+			clientY: 50,
+			movementX: 40,
+			movementY: -10
+		});
+		const seen = input.pendingLook();
+		expect(seen.turn).toBeGreaterThan(0);
+		expect(seen.tilt).toBeGreaterThan(0);
+		// Looking does not take it: the next frame sees the same, and more travel adds on.
+		expect(input.pendingLook()).toEqual(seen);
+		const step = input.sampleFoot(16);
+		expect(step.turn).toBeCloseTo(seen.turn, 12);
+		expect(step.tilt).toBeCloseTo(seen.tilt, 12);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+		// The arrows are a rate: the step's alone.
+		emit(canvas, 'keydown', { code: 'ArrowRight' });
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+		Object.assign(page, { pointerLockElement: null });
+		input.setFoot(false);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+	});
+
+	it('asks for raw mouse travel on getting out, and the plain lock where that is not supported (#1008)', async () => {
+		const asked: unknown[] = [];
+		let supported = true;
+		Object.assign(canvas, {
+			requestPointerLock(options?: unknown) {
+				asked.push(options);
+				return options && !supported
+					? Promise.reject(Object.assign(new Error('no'), { name: 'NotSupportedError' }))
+					: Promise.resolve();
+			}
+		});
+		guardianInput();
+		input.setFoot(true);
+		expect(asked).toEqual([{ unadjustedMovement: true }]);
+		input.setFoot(false);
+		supported = false;
+		asked.length = 0;
+		input.setFoot(true);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(asked).toEqual([{ unadjustedMovement: true }, undefined]);
+		input.setFoot(false);
+		delete (canvas as { requestPointerLock?: unknown }).requestPointerLock;
+	});
+
 	it('stands still off foot, whatever is held', () => {
 		guardianInput();
 		emit(canvas, 'keydown', { code: 'KeyW' });

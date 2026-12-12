@@ -3980,7 +3980,7 @@ function foot(
 	const out = run.foot;
 	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
 	const start = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
-	const at = start.position;
+	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
 	// shoulder them aside, but the parts that stand clear of the street once
@@ -3990,17 +3990,19 @@ function foot(
 		const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
 		solids = solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
 	}
+	// Out as far as a step can carry it: a strafe-jump chain has no top speed (#1008).
+	const reach = 2.5 + (Math.hypot(vx, vz) * STEP_MS) / 1000;
 	const boxes = [
-		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
+		...world.near(at.x, at.z, reach, at.y - 3, at.y + tuning.height + 3),
 		...solids,
 		// The intruders' bodies, where the contact table leaves them to this step (#953, `own`).
-		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, 2.5),
+		...foeBodiesNear(foesOf(run).map(ownsFoes('pilot', rules)), rules.pods, at.x, at.z, reach),
 		...(trains
 			? code.boxesOfMovers(
 					trains.now,
 					at.x,
 					at.z,
-					2.5,
+					reach,
 					LAYER.MOVING,
 					at.y - 3,
 					at.y + tuning.height + 3
