@@ -160,9 +160,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			const pitch = Math.atan2(height - 1, from);
 			// Looking along +x or -x, whichever has the room behind.
 			// A touch off to one side, so the fighter is not in front of it.
-			const front = thing?.kind === 'shutter' ? thing.yaw + Math.PI : null;
 			const yaw =
-				(front ?? (target.x < 0 ? Math.PI / 2 : -Math.PI / 2)) +
+				(target.x < 0 ? Math.PI / 2 : -Math.PI / 2) +
 				(at === 'smoke' ? 0 : at === 'fire' ? 0.42 : 0.2);
 			const [cy, sy, cx, sx] = [
 				Math.cos(yaw / 2),
@@ -173,9 +172,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			return {
 				position: {
 					// Behind it along the way it looks.
-					x: target.x - (front === null ? Math.sign(Math.sin(yaw)) : Math.sin(yaw)) * from,
+					x: target.x - Math.sign(Math.sin(yaw)) * from,
 					y: height,
-					z: target.z - (front === null ? 0 : Math.cos(yaw)) * from
+					z: target.z
 				},
 				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
 			};
