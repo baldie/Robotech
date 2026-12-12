@@ -22,9 +22,10 @@
  * Engine-free and deterministic. Standard since David kept it (#545); with
  * `?hear=off`, guide/roam steps none of this and the intruder is #411's.
  */
-import { raycast, type Box } from '../collision/proxy';
-import { dot, length, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
+import { raycast } from '../collision/proxy';
+import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
 import { holds, intoWindow } from '../city/windowSight';
+import { decksClear } from '../city/decks';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
 
 export const ALERT = {
@@ -164,11 +165,13 @@ export function heard(ear: Vec3, all: readonly Noise[] | undefined): Noise | nul
 	return best;
 }
 
-/** Whether nothing of the city stands between `from` and `to`. */
+/** Whether nothing of the city, building or deck (#934), stands between `from` and `to`. */
 export function clearLine(w: RoamWorld, from: Vec3, to: Vec3): boolean {
 	const line = sub(to, from);
 	const reach = length(line);
 	if (reach < 1e-6) return true;
+	// A deck in the way (#934): a bridge hides what is on it from under it, and under it from above.
+	if (!decksClear(w.decks, from, to, 0.5)) return false;
 	const dir = { x: line.x / reach, y: line.y / reach, z: line.z / reach };
 	// The buildings near the line: a sample every half cell, each building once.
 	const seen = new Set<number>();
@@ -210,6 +213,8 @@ export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clea
 	for (const b of buildingsNear(w, to.x, to.z))
 		for (const g of glazing[b] ?? []) if (holds(g, to.x, to.y, to.z)) home = b;
 	if (home < 0) return clearLine(w, from, to) ? 'clear' : 'blocked';
+	// A deck in the way (#934), as clearLine reads it.
+	if (!decksClear(w.decks, from, to, 0.5)) return 'blocked';
 	let through = false;
 	const seen = new Set<number>();
 	const samples = Math.ceil(reach / 32);
@@ -245,8 +250,6 @@ export interface Seen {
 	readonly position: Vec3;
 	readonly afoot: boolean;
 	readonly noise?: readonly Noise[];
-	/** The shelters of the cars it kneels behind (#704, guardian/flipCar): a line across one is blocked. */
-	readonly behind?: readonly Box[];
 }
 
 /** Whether, from `eye` facing `orientation`, it sees the player. */
@@ -277,13 +280,6 @@ export function sees(
 			if (cos < Math.cos((t.cone * Math.PI) / 180)) return false;
 		} else if (dot(forward, toward) < 0) return false;
 	}
-	// Behind a car it flipped (#704): the car's shelter, crossed on the way in, hides it.
-	if (
-		quarry.behind?.length &&
-		d > 1e-6 &&
-		raycast(quarry.behind, eye, scale(toward, 1 / d), d) !== null
-	)
-		return false;
 	const line = sightLine(w, eye, target);
 	return under ? line === 'window' : line !== 'blocked';
 }

@@ -19,10 +19,11 @@ import {
 const layout = macrossCity(7);
 
 describe('pickRepair (#446)', () => {
-	it('is on only for ?repair=on', () => {
-		expect(pickRepair('')).toBe(false);
+	it('is on by default (#605 A); ?repair=off is the kill switch', () => {
+		expect(pickRepair('')).toBe(true);
 		expect(pickRepair('?repair=on')).toBe(true);
 		expect(pickRepair('?repair=off')).toBe(false);
+		expect(pickRepair('?repair=0')).toBe(false);
 	});
 });
 

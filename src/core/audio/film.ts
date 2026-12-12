@@ -66,6 +66,15 @@ export const FILM_CLIPS = {
 	 */
 	boombox_disc_insert: { lufs: -29.7, peakDb: -8.0, seconds: 0.687 },
 	/*
+	 * David's airlock close (#850 C), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/airlock_close.wav), so unlike the clips above its .ogg
+	 * and .m4a are both encoded from it (tools/audio/sfx-loops SFX_ONESHOTS),
+	 * cut to core/audio/raidShutter AIRLOCK_TRIM: the last of the rush, the
+	 * clang 0.65 s in, the hiss dying away. Measured on the files as shipped,
+	 * the peak the louder codec's (the AAC).
+	 */
+	airlock_close: { lufs: -16.4, peakDb: -0.9, seconds: 2.37 },
+	/*
 	 * David's lift arrival chime (#867), supplied as a 48 kHz stereo WAV
 	 * (assets/audio/sfx/elevator_has_arrived.wav), so unlike the clips above
 	 * its .ogg and .m4a are both encoded from it, as supplied (tools/audio/
@@ -183,6 +192,13 @@ export const FILM_USES = {
 	 */
 	discInsert: { clips: ['boombox_disc_insert'], lufs: -28 },
 	/**
+	 * A raid's emergency shutter slamming shut behind the last of a wave
+	 * (#834, card #850 C, core/audio/raidShutter): David's airlock close, at
+	 * the hole, 4 LU under the wall blast that opened it (breachBlast -18),
+	 * falling off past SHUTTER_SLAM.near. Taste call (taste:audio).
+	 */
+	shutterSlam: { clips: ['airlock_close'], lufs: -22 },
+	/**
 	 * A building lift opening on the pilot's floor (#867, core/audio/liftChime):
 	 * David's chime, at the doors, a shade under their rush (core/audio/doors
 	 * DOOR_LUFS open -25) and over the pilot's footsteps (-31), falling off
@@ -217,6 +233,7 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeJump: { clips: [], lufs: -22 },
 	hop: { clips: [], lufs: -22 },
 	discInsert: { clips: [], lufs: -28 },
+	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 }
 };
 

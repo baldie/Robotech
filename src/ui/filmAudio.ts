@@ -46,6 +46,8 @@ import veritechTransformOgg from '../../assets/audio/sfx/veritech_transform.ogg?
 import veritechTransformAac from '../../assets/audio/sfx/veritech_transform.m4a?url';
 import discInsertOgg from '../../assets/audio/sfx/boombox_disc_insert.ogg?url';
 import discInsertAac from '../../assets/audio/sfx/boombox_disc_insert.m4a?url';
+import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
+import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
 import elevatorArrivedAac from '../../assets/audio/sfx/elevator_has_arrived.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
@@ -108,6 +110,7 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		veritech_gunfire: { ogg: veritechGunfireOgg, aac: veritechGunfireAac },
 		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac },
 		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
+		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac }
 	};
 
@@ -188,6 +191,12 @@ export interface FilmControls {
 	 * `scale` (0..1, the stereo's distance off) and `pan`. The song follows it.
 	 */
 	discInsert(scale: number, pan: number): void;
+	/**
+	 * A raid's shutter slams shut behind the last of a wave (#834, #850 C,
+	 * core/audio/raidShutter): David's airlock close at `scale` (0..1, the
+	 * hole's distance off) and `pan`.
+	 */
+	shutterSlam(scale: number, pan: number): void;
 	/**
 	 * A building lift opens on the pilot's floor (#867, core/audio/liftChime):
 	 * David's chime at `scale` (0..1, the doors' distance off) and `pan`.
@@ -545,6 +554,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		carBlast(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('carBlast', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		shutterSlam(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('shutterSlam', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
 		buildingBlast(scale, pan) {
 			if (!(scale > 0)) return;

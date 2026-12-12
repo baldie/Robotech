@@ -160,6 +160,12 @@ export interface Facet {
 	/** The facade's own u at `a`, and its u per metre toward `b` (1 but on round walls). */
 	readonly u0: number;
 	readonly uScale: number;
+	/**
+	 * The facade's u at `b` when the wall ends at a corner there: its glass
+	 * closes short of it (#933, core/city/facade glassEnd). Null on a round
+	 * wall, whose u runs on round it.
+	 */
+	readonly uEnd: number | null;
 	/** The facade face's top, for the shader's last-half-storey rule. */
 	readonly faceTop: number;
 	/** Faces a street across the sidewalk. */
@@ -188,7 +194,14 @@ export function wallTopAt(p: Part, x: number, z: number): number {
 
 /** The part's walls in the order and with the u the city's geometry gives them (render/city/geometry). */
 export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): Facet[] {
-	const raw: { a: XZ; b: XZ; u0: number; uScale: number; faceTop: number }[] = [];
+	const raw: {
+		a: XZ;
+		b: XZ;
+		u0: number;
+		uScale: number;
+		uEnd: number | null;
+		faceTop: number;
+	}[] = [];
 	if (p.shape === 'cylinder') {
 		const sides = 16;
 		const cx = (p.x0 + p.x1) / 2,
@@ -212,6 +225,7 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 				b,
 				u0: (i / sides) * around,
 				uScale: around / sides / len(sub(b, a)),
+				uEnd: null,
 				faceTop: p.y1
 			});
 		}
@@ -229,8 +243,11 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 			[x0, z1 - cut]
 		];
 		// Each wall quad runs from ring[i + 1] to ring[i].
-		for (let i = 7; i >= 0; i--)
-			raw.push({ a: ring[(i + 1) % 8]!, b: ring[i]!, u0: 0, uScale: 1, faceTop: p.y1 });
+		for (let i = 7; i >= 0; i--) {
+			const a = ring[(i + 1) % 8]!,
+				b = ring[i]!;
+			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 });
+		}
 	} else {
 		const { x0, x1, z0, z1 } = p;
 		const corners: XZ[] = [
@@ -250,8 +267,9 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 			return hit ? drop : 0;
 		};
 		for (let i = 0; i < 4; i++) {
-			const a = corners[i]!;
-			raw.push({ a, b: corners[(i + 1) % 4]!, u0: 0, uScale: 1, faceTop: p.y1 - dropAt(a) });
+			const a = corners[i]!,
+				b = corners[(i + 1) % 4]!;
+			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 - dropAt(a) });
 		}
 	}
 	const mid = centroid(raw.map((r) => r.a));

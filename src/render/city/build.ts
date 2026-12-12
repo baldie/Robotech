@@ -26,11 +26,13 @@ import {
 	P,
 	rgb,
 	scaleRGB,
+	type BoxFaces,
 	type FaceStyle,
 	type Pattern,
 	type RGB
 } from './geometry';
 import { BARRIER, FOOTBRIDGE_DECK, PYLON } from '../../core/city/biome';
+import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble } from './rubble';
@@ -67,6 +69,8 @@ export interface BuildOptions {
 	readonly ruins?: boolean;
 	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
+	readonly bridgeDoors?: boolean;
 }
 
 /** A run of a tile's index buffer: `start` and `count` are indices, three a triangle. */
@@ -151,7 +155,9 @@ const C = {
 	amber: rgb('#8a6a2a'),
 	green: rgb('#2f5a44'),
 	canvas: rgb('#f6f1e4'),
-	dome: rgb('#e9e4d6')
+	dome: rgb('#e9e4d6'),
+	/** A bridge door's leaves (#866): dark, so the opening reads at range. */
+	door: rgb('#4a5561')
 } as const;
 
 /** Awning stripes, each against the canvas white (core AWNING_STYLES): teal as in the reference still, then red, blue, ochre, violet. */
@@ -188,7 +194,8 @@ export function buildCity(
 		lowPower,
 		palette: colours = PALETTE,
 		ruins: withRuins = false,
-		holdDress: dressed = true
+		holdDress: dressed = true,
+		bridgeDoors: bridgeDoorsOn = true
 	}: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
@@ -250,10 +257,19 @@ export function buildCity(
 		if (lowPower && p.kind === 'lamp' && lamps++ % 2) continue;
 		owned(p.x, p.z, mine, (g) => prop(g, p, lowPower));
 	}
-	for (const b of layout.bridges)
-		owned((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, owners ? owners.against(b, b.y, 1.5) : NONE, (g) =>
-			bridge(g, b)
-		);
+	// Each bridge's doors (#866) go with it: in its tile, and with whichever building takes it down.
+	const doors = bridgeDoorsOn ? bridgeDoors(layout) : [];
+	layout.bridges.forEach((b, i) =>
+		owned(
+			(b.x0 + b.x1) / 2,
+			(b.z0 + b.z1) / 2,
+			owners ? owners.against(b, b.y, 1.5) : NONE,
+			(g) => {
+				bridge(g, b);
+				for (const d of doors) if (d.bridge === i) bridgeDoor(g, d);
+			}
+		)
+	);
 	if (layout.highway) highway(tile, layout.highway);
 	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
 	levels(layout, tile, hold);
@@ -1071,6 +1087,45 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 		}
 	}
 	g.place = IDENTITY;
+}
+
+/**
+ * A bridge door (#866, core/city/bridgeDoor): a jamb either side of the
+ * opening and a lintel over it, standing proud of the wall, and two dark
+ * leaves set back between them, split by a seam. Proud of the wall, it covers
+ * the windows the shader paints behind it. Built into the bridge's own tile:
+ * no draw call of its own.
+ */
+function bridgeDoor(g: Geo, d: BridgeDoor) {
+	const { jamb, frameDepth, leafDepth, seam } = BRIDGE_DOOR;
+	const frame = face(C.frame, P.plain);
+	const leaf = face(C.door, P.plain);
+	const alongZ = d.axis === 'z';
+	// The face against the wall is never seen; nor the leaves' ends inside the jambs.
+	type Side = 'x0' | 'x1' | 'z0' | 'z1';
+	const wall: Side = alongZ ? (d.out > 0 ? 'z0' : 'z1') : d.out > 0 ? 'x0' : 'x1';
+	const ends: Side[] = alongZ ? ['x0', 'x1'] : ['z0', 'z1'];
+	/** A box from a0 to a1 along the wall, y0 to y1, `depth` out from it. */
+	const piece = (
+		a0: number,
+		a1: number,
+		y0: number,
+		y1: number,
+		depth: number,
+		style: FaceStyle,
+		faces: BoxFaces
+	) => {
+		const [d0, d1] = d.out > 0 ? [d.at, d.at + depth] : [d.at - depth, d.at];
+		const opts: BoxFaces = { ...faces, skip: [wall, ...(faces.skip ?? [])] };
+		if (alongZ) g.box(a0, a1, y0, y1, d0, d1, style, style, opts);
+		else g.box(d0, d1, y0, y1, a0, a1, style, style, opts);
+	};
+	piece(d.a0 - jamb, d.a0, d.y0, d.y1, frameDepth, frame, { top: false, bottom: true });
+	piece(d.a1, d.a1 + jamb, d.y0, d.y1, frameDepth, frame, { top: false, bottom: true });
+	piece(d.a0 - jamb, d.a1 + jamb, d.y1, d.top, frameDepth, frame, { bottom: true });
+	piece(d.a0, d.a1, d.y0, d.y1, leafDepth, leaf, { top: false, skip: ends });
+	const mid = (d.a0 + d.a1) / 2;
+	piece(mid - seam / 2, mid + seam / 2, d.y0, d.y1, leafDepth + 0.04, frame, { top: false });
 }
 
 function bridge(g: Geo, b: CityLayout['bridges'][number]) {

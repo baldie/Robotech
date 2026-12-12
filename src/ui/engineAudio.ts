@@ -270,6 +270,7 @@ const silentFilm: FilmControls = {
 	carBlast() {},
 	buildingBlast() {},
 	discInsert() {},
+	shutterSlam() {},
 	liftChime() {},
 	gun() {},
 	foes() {},
