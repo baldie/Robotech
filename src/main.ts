@@ -82,6 +82,7 @@ import {
 	transfix
 } from './core/cassette/cassette';
 import { musicDuck } from './core/audio/cassetteSong';
+import { pickRadioShow } from './core/cassette/deadRadio';
 import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
@@ -1912,6 +1913,7 @@ function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly Sh
 	const at = (kind === 'disc' ? sites.store : sites.stereo).at;
 	return { x: at.x, y: at.y + 6, z: at.z };
 }
+const radioShow = pickRadioShow(search);
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
 // Minmei's disc (#548, #555): while it is carried, its drawing and name just
@@ -1945,7 +1947,15 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	cassetteView ??= kit.view();
 	// A shop's building fallen (#531): its fittings and signs go with it.
 	const ruins = ruinsNow();
-	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
+	// Destroyed, the stereo stays, dark and smoking (#787): `played` tells a destroyed one from one never played.
+	// `?radioshow=` (capture only) draws it destroyed or playing whatever the tape does.
+	cassetteView?.frame(
+		radioShow?.phase ?? c.phase,
+		eye,
+		ruins ? (id) => ruins.ruins.fallen(id) : undefined,
+		radioShow?.played ?? c.playedAt !== null,
+		run.clock
+	);
 	// The shops' rooftop billboards (#690), each gone with its building.
 	const boards = kit.boardView();
 	boards?.frame(ruins ? (id) => ruins.ruins.fallen(id) : undefined);
