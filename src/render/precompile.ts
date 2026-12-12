@@ -11,12 +11,11 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
 /**
- * Whether to precompile at load: `?precompile=on`, the Options > Experimental
- * switch. Off by default, because it lengthens the wait before the first frame
- * and that is David's call (#795).
+ * Whether to precompile at load: the standard since David's phone test on
+ * 2026-12-12 ("excellent frame rate", #795). `?precompile=off` is the kill switch.
  */
 export function pickPrecompile(search: string): boolean {
-	return new URLSearchParams(search).get('precompile') === 'on';
+	return new URLSearchParams(search).get('precompile') !== 'off';
 }
 
 /** Whether a mesh draws its material instanced: thin instances or instances of it. */

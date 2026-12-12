@@ -37,9 +37,10 @@ describe('precompile (#795)', () => {
 });
 
 describe('pickPrecompile (#795)', () => {
-	it('is off unless the link or the Experimental switch says on', () => {
-		expect(pickPrecompile('')).toBe(false);
-		expect(pickPrecompile('?precompile=off')).toBe(false);
+	it('is on unless the link says off', () => {
+		expect(pickPrecompile('')).toBe(true);
 		expect(pickPrecompile('?biome=city&precompile=on')).toBe(true);
+		expect(pickPrecompile('?precompile=off')).toBe(false);
+		expect(pickPrecompile('?biome=city&precompile=off')).toBe(false);
 	});
 });
