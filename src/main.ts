@@ -1,5 +1,6 @@
 import { removeCdnDependencies } from './render/decoders';
 import { Engine } from '@babylonjs/core/Engines/engine';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
@@ -307,7 +308,14 @@ import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/reticleSize';
-import { clearOfCraft, pickClearAim, type AimRect } from './core/gun/clearCraft';
+import {
+	inPlay,
+	pickReticleDepth,
+	playArea,
+	reticleDepth,
+	reticleDraw,
+	type PlayArea
+} from './core/gun/reticleDepth';
 import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
@@ -427,7 +435,7 @@ import {
 import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
-import { occluders, pickOcclusion } from './core/world/occlusion';
+import { occluders, pickOcclusion, rayDistance } from './core/world/occlusion';
 import { pickContact } from './core/world/contact';
 import { spaceWorld } from './core/world/space';
 import { menuMayOpen } from './ui/settings/controller';
@@ -534,11 +542,11 @@ const mouseTurn = pickMouseTurn(search);
  */
 const aimArc = pickAimArc(search);
 /**
- * The mouse's reticle kept off the player's own Veritech (#891, core/gun/clearCraft):
- * aimed onto the craft, it rides just over it. Standard; `?clearaim=off` is the kill switch.
+ * The reticle in the world (#983, core/gun/reticleDepth): anywhere in the play
+ * area, hidden by the player's own Veritech where the Veritech is nearer.
+ * Standard; `?reticledepth=off` is the kill switch, the 2D mark over everything.
  */
-const clearAim = pickClearAim(search);
-const craftRects: AimRect[] = [];
+const reticleDepthOn = pickReticleDepth(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -2766,12 +2774,12 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	const point = arced(clampAim(screenToAim(at, l), limits), limits);
-	if (!clearAim) return { point, limits, cone: mouseTurn };
-	game.craftRects(craftRects);
-	// Off the craft, then back inside the arc should that have pushed it out.
-	const clear = arced(clearOfCraft(point, craftRects, reticlePad(l), limits), limits);
-	return { point: clear, limits, cone: mouseTurn };
+	// Inside the play area (#983), then inside the gun's arc (#929).
+	const held = screenToAim(
+		inPlay(aimToScreen(clampAim(screenToAim(at, l), limits), l), playNow()),
+		l
+	);
+	return { point: arced(held, limits), limits, cone: mouseTurn };
 }
 /** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
 function arced(point: AimPoint, limits: AimPoint): AimPoint {
@@ -2781,18 +2789,79 @@ function arced(point: AimPoint, limits: AimPoint): AimPoint {
 	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
 	return arcAim(point, limits, g);
 }
-/**
- * The reticle's half width and height as aim tangents (#891), and a little
- * more: its brackets clear the craft, not only its centre.
- */
+/** The reticle's half size, CSS pixels (#837's size). */
 let rootRem = 0;
-function reticlePad(l: Lens): { x: number; y: number } {
+function reticleHalf(): number {
 	rootRem ||= parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-	const half = (OLD_RETICLE_REM * reticleScale * rootRem) / 2 + 4;
-	const w = canvas.clientWidth || 1;
+	return (OLD_RETICLE_REM * reticleScale * rootRem) / 2;
+}
+/**
+ * The play area (#983, David's green box): the canvas between the HUD's top
+ * bar and its bottom band. The HUD's edges are measured twice a second, not
+ * every frame: reading them forces a layout.
+ */
+const HUD_TOP = ['nav', '#fps'];
+const HUD_BOTTOM = [
+	'#instruments',
+	'#fire',
+	'#transform',
+	'#battloid',
+	'#missile',
+	'#hop',
+	'#exit',
+	'#drop'
+];
+let play: PlayArea | null = null;
+let playAt = -Infinity;
+function playNow(): PlayArea {
+	const now = performance.now();
+	if (play && now - playAt < 500) return play;
+	playAt = now;
+	const box = canvas.getBoundingClientRect();
+	let top = 0;
+	let bottom = box.height;
+	const shown = (selector: string) => {
+		const r = document.querySelector(selector)?.getBoundingClientRect();
+		return r && r.width > 0 && r.height > 0 ? r : null;
+	};
+	for (const selector of HUD_TOP) {
+		const r = shown(selector);
+		if (r && r.top - box.top < box.height / 2) top = Math.max(top, r.bottom - box.top);
+	}
+	for (const selector of HUD_BOTTOM) {
+		const r = shown(selector);
+		if (r && r.top - box.top > box.height / 2) bottom = Math.min(bottom, r.top - box.top);
+	}
+	play = playArea(box, { top, bottom }, reticleHalf());
+	return play;
+}
+/** The HUD's reticle is hidden through the title, the deck and the launch (intro.css): so is the world's. */
+function reticleVisible(): boolean {
+	return !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '');
+}
+const worldReticle = reticleDepthOn ? game.reticle : null;
+const reticleInverse = new Matrix();
+const reticleRay = new Vector3();
+/**
+ * The reticle in the world (#983): at the screen point `at` (-1..1, y down),
+ * where the camera's ray through it meets what the gun's rounds stop on,
+ * else far out. Drawn on this frame's render.
+ */
+function placeReticle(at: { x: number; y: number }) {
+	const camera = game.scene.activeCamera;
+	if (!worldReticle || !camera) return;
+	const l = lens();
+	const aim = screenToAim(at, l);
 	const h = canvas.clientHeight || 1;
-	const pad = screenToAim({ x: (2 * half) / w, y: (2 * half) / h }, l);
-	return { x: Math.abs(pad.x), y: Math.abs(pad.y) };
+	const half = Math.abs(screenToAim({ x: 0, y: (2 * reticleHalf()) / h }, l).y);
+	camera.getViewMatrix().invertToRef(reticleInverse);
+	Vector3.TransformNormalFromFloatsToRef(aim.x, aim.y, 1, reticleInverse, reticleRay);
+	reticleRay.normalize();
+	const world = rules.occluders ?? rules.roam?.world.occluders ?? null;
+	const far = Math.min(GUN.range, camera.maxZ * 0.5);
+	const eye = camera.globalPosition;
+	const hit = world ? rayDistance(world, eye, reticleRay, far, 'playerRound') : null;
+	worldReticle.place(aim, half, reticleDepth(aim, hit, far));
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -3652,6 +3721,18 @@ engine.runRenderLoop(() => {
 	const cursorStyle = sight ? 'none' : '';
 	if (canvas.style.cursor !== cursorStyle) canvas.style.cursor = cursorStyle;
 	bodyYaw = bodyYawToward(bodyYaw, sight?.point ?? null, dt);
+	// The reticle (#983): where the HUD would put it, inside the play area, in
+	// the world behind the craft where the craft is nearer, in every form.
+	const reticleAt = inPlay(sight ? aimToScreen(sight.point, lens()) : input.reticle, playNow());
+	const reticleHow = reticleDraw({
+		form: run.mode?.form ?? 'fighter',
+		foot: !!run.foot,
+		device: input.device,
+		depth: !!worldReticle
+	});
+	const reticleShown = reticleHow === 'world' && reticleVisible();
+	if (reticleShown) placeReticle(reticleAt);
+	else worldReticle?.hide();
 	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
@@ -4136,7 +4217,8 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
-		reticle: sight ? aimToScreen(sight.point, lens()) : input.reticle,
+		reticle: reticleAt,
+		worldReticle: reticleHow === 'world',
 		guardian: !!rules.guardian,
 		foot: !!run.foot,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,

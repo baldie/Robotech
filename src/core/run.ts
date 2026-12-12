@@ -928,7 +928,9 @@ export function createRun(
 		clock: 0,
 		mode: rules.guardian
 			? stood
-				? { ...createMode(), form: 'battloid', progress: 1, stand: 1, grounded: true }
+				? rules.spawn?.stood === 'guardian'
+					? { ...createMode(), form: 'guardian', progress: 1, stand: 0, grounded: true }
+					: { ...createMode(), form: 'battloid', progress: 1, stand: 1, grounded: true }
 				: createMode()
 			: null,
 		lead:

@@ -45,7 +45,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -59,11 +59,15 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	// +90 degrees about +Y: the nose (+Z) points down +X.
 	const half = Math.SQRT1_2;
 	const orientation = { x: 0, y: half, z: 0, w: half };
-	if (at === 'street') {
+	if (at === 'street' || at === 'guardianstreet') {
 		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
 		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
 		let x = CITY.x0 + 260;
 		while (layout.gantries.some((g) => g.x0 > x - 70 && g.x0 < x + 31)) x += 10;
+		// Capture pose (#983): Guardian stood in the same lane, the pivot its
+		// foot height (guardian/mode, 6.47 m) over the street, still.
+		if (at === 'guardianstreet')
+			return { position: { x, y: 6.47, z: lane }, orientation, stood: 'guardian' };
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
