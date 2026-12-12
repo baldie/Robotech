@@ -6,7 +6,7 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
+import { Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
@@ -405,6 +405,58 @@ export const HULL_FAR = STAR_RADIUS - STAR_MARGIN;
 export interface LoadingBattle {
 	/** Settles once the battle has its final ships: true for the 3D hulls, false if the silhouettes stay. Never rejects. */
 	readonly hulls: Promise<boolean>;
+	/**
+	 * Tips the whole battle up by `radians` about world +z, so its bow front
+	 * (+x) climbs (#1013, core/city/skyBattle): the city raises it over its
+	 * skyline. 0 is the battle as planned, which space keeps.
+	 */
+	tilt(radians: number): void;
+}
+
+const TILT_AXIS = new Vector3(0, 0, 1);
+
+/** The battle's meshes about the eye: turned as one, the hulls from their planned poses. */
+class BattleTilt {
+	private angle = 0;
+	private readonly turn = Quaternion.Identity();
+	private readonly flat: Mesh[] = [];
+	private readonly hulls: { mesh: Mesh; position: Vector3; rotation: Quaternion }[] = [];
+
+	addFlat(meshes: readonly Mesh[]): void {
+		for (const mesh of meshes) {
+			this.flat.push(mesh);
+			this.place(mesh);
+		}
+	}
+
+	addHulls(meshes: readonly Mesh[]): void {
+		for (const mesh of meshes) {
+			const rotation = (mesh.rotationQuaternion ?? Quaternion.Identity()).clone();
+			this.hulls.push({ mesh, position: mesh.position.clone(), rotation });
+		}
+		for (const mesh of meshes) this.place(mesh);
+	}
+
+	set(radians: number): void {
+		if (radians === this.angle) return;
+		this.angle = radians;
+		Quaternion.RotationAxisToRef(TILT_AXIS, radians, this.turn);
+		for (const mesh of this.flat) this.place(mesh);
+		for (const { mesh } of this.hulls) this.place(mesh);
+	}
+
+	private place(mesh: Mesh): void {
+		if (mesh.isDisposed()) return;
+		const hull = this.hulls.find((h) => h.mesh === mesh);
+		mesh.rotationQuaternion ??= new Quaternion();
+		if (!hull) {
+			mesh.rotationQuaternion.copyFrom(this.turn);
+			return;
+		}
+		// The turn after the ship's own attitude: turn * attitude.
+		this.turn.multiplyToRef(hull.rotation, mesh.rotationQuaternion);
+		hull.position.rotateByQuaternionToRef(this.turn, mesh.position);
+	}
 }
 
 /**
@@ -419,10 +471,16 @@ export function loadBattle(
 	options: BattleOptions = {}
 ): LoadingBattle {
 	const hulls = options.hulls ?? HULLS.flat;
-	createBattle(scene, look, { ...options, hulls: HULLS.flat });
+	const tilt = new BattleTilt();
+	tilt.addFlat(createBattle(scene, look, { ...options, hulls: HULLS.flat }));
 	const plan = generateBattle(look);
-	if (!hulls.model || plan.ships.length === 0) return { hulls: Promise.resolve(false) };
-	return { hulls: loadHulls(scene, plan, hulls, options.lowPower ?? false) };
+	const set = (radians: number) => tilt.set(radians);
+	if (!hulls.model || plan.ships.length === 0) return { hulls: Promise.resolve(false), tilt: set };
+	const lowPower = options.lowPower ?? false;
+	return {
+		hulls: loadHulls(scene, plan, hulls, lowPower, (ships) => tilt.addHulls(ships)),
+		tilt: set
+	};
 }
 
 /**
@@ -466,7 +524,8 @@ async function loadHulls(
 	scene: Scene,
 	plan: BattlePlan,
 	look: HullsLook,
-	lowPower: boolean
+	lowPower: boolean,
+	built: (ships: readonly Mesh[]) => void
 ): Promise<boolean> {
 	// The downloaded model draws the heroes (#212), so it is fetched only when
 	// there are heroes to draw; its low-power form on a low-power device.
@@ -522,6 +581,7 @@ async function loadHulls(
 			free();
 			return false;
 		}
+		built(ships);
 		scene.getMeshByName(FLAT_SHIPS)?.dispose(false, true);
 		return true;
 	} catch (error) {
