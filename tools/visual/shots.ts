@@ -92,6 +92,15 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-guardian',
+		seconds: 15,
+		about:
+			"A Guardian stood in the boulevard, the mouse's reticle on its backpack (#983): the brackets the craft is nearer than are hidden, the rest show over the street",
+		query: `biome=city&cityseed=${CITY_SEED}&at=guardianstreet`,
+		steps: [{ frame: 8, mouse: { x: 0.53, y: 0.6 } }],
+		frame: 14
+	},
+	{
 		name: 'city-hullseat',
 		seconds: 14,
 		about:

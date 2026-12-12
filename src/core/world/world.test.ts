@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout, type CityLayout } from '../city/layout';
-import { macrossCity } from '../city/levels';
+import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
 import { dressCity, parkedCars } from '../city/dressing';
@@ -23,7 +23,9 @@ import {
 	solidBoxes,
 	standBoxes
 } from './city';
+import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
+import { occluders, ray } from './occlusion';
 import { GOLDEN } from './golden';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
@@ -50,7 +52,7 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	const jam = evacuate(layout, { lowPower: false }, placed).cars;
 	// As render/city/biome builds it: the jams, the hold dressed, the props' posts. The
 	// roads' closed doors (#863) came after the golden: off here, checked on their own below.
-	const shut = { endDoors: false } as const;
+	const shut = { endDoors: false, tramStairs: false } as const;
 	const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
 
 	it('gives the machines the same solids: proxies, with and without cars or dressing', () => {
@@ -64,11 +66,37 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		expect(f(cityProxies(layout, [], { cars: false, ...shut }))).toBe(golden.scorch);
 	});
 
+	it('adds each tram station’s stair (#932) as solid structure: its steps, landings and posts', () => {
+		const tram = levelsOf(layout).tram;
+		const stairs = tram
+			? tram.stations
+					.map((s) => stairOf(tram, s))
+					.reduce((n, st) => n + st.steps.length + st.landings.length + st.posts.length, 0)
+			: 0;
+		expect(view(cityWorld(layout), LAYER.STRUCTURE)).toHaveLength(
+			view(cityWorld(layout, { tramStairs: false }), LAYER.STRUCTURE).length + stairs
+		);
+	});
+
+	it('makes each tram stair landing (#932) stop fire and sight, and floor a walker (#971)', () => {
+		const tram = levelsOf(layout).tram;
+		if (!tram) return;
+		const o = occluders(cityWorld(layout));
+		for (const s of tram.stations)
+			for (const p of stairOf(tram, s).landings) {
+				const x = (p.x0 + p.x1) / 2;
+				const z = (p.z0 + p.z1) / 2;
+				for (const use of ['playerRound', 'enemyRound', 'enemySight', 'lock'] as const)
+					expect(ray(o, { x, y: p.y + 4, z }, { x, y: p.y - 4, z }, use), use).not.toBeNull();
+				expect(floorUnder(o, x, z, p.y)).toBeCloseTo(p.y, 6);
+			}
+	});
+
 	it('adds the roads’ closed doors (#863) as solid structure, just before the hold’s slabs', () => {
 		const walls = holdWalls();
 		const doors = endDoorSolids(walls, endDoors(layout, walls));
 		expect(doors.length).toBeGreaterThan(0);
-		const open = cityWorld(layout, shut);
+		const open = cityWorld(layout, { endDoors: false });
 		const sealed = cityWorld(layout);
 		expect(view(sealed, LAYER.STRUCTURE)).toHaveLength(
 			view(open, LAYER.STRUCTURE).length + doors.length

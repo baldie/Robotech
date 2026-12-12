@@ -51,12 +51,54 @@ export interface FoeModel {
 	readonly walk?: PodWalk;
 	/** Its own boosters (#770, core/mind/boosters), if it hops further or hovers; else a Regult's hop. */
 	readonly boosters?: Boosters;
+	/**
+	 * How heavy it is on its feet (#971 S4), the Regult 1: its footfalls' and
+	 * landings' loudness, how far they shake the view, whether a landing
+	 * cracks the street (core/body/stomp). Taste call (pacing): a guess.
+	 */
+	readonly weight: number;
+	/** Its burners glow when it flies (render/mission): the power armour's; the pods' kits have none. */
+	readonly thrusters: boolean;
+	/**
+	 * Its engine's loop (#147, ui/engineAudio `intruder`): its gain, and how
+	 * much of it is left on its feet, thrusters at rest. Taste call (audio).
+	 */
+	readonly voice: { readonly engine: number; readonly walking: number };
+	/** The alert that plays the sting (#449), heard from any foe of this model; null, none. */
+	readonly sting: 'heard' | 'spotted' | null;
+	/**
+	 * Wounded to half (#971 S4): it trails smoke from this high over its
+	 * body's centre, metres, as the space intruder does (#390); null, none.
+	 */
+	readonly woundSmoke: number | null;
 }
 
+/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
+export const WALKING_VOICE = 0.2;
+
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
-	queadluun: { source: { kind: 'craft' }, stand: null, rig: null },
+	// Taste calls (#971 S4; pacing, audio): every weight, voice and smoke height is a guess.
+	queadluun: {
+		source: { kind: 'craft' },
+		stand: null,
+		rig: null,
+		weight: 0.6,
+		thrusters: true,
+		voice: { engine: 1, walking: 1 },
+		sting: 'spotted',
+		woundSmoke: 1.5
+	},
 	// 18.67 m to the top of its launchers (Canon.md): the egg rides about 13 m up.
-	regult: { source: { kind: 'kit', item: 'regult' }, stand: 13, rig: REGULT_RIG },
+	regult: {
+		source: { kind: 'kit', item: 'regult' },
+		stand: 13,
+		rig: REGULT_RIG,
+		weight: 1,
+		thrusters: false,
+		voice: { engine: 1, walking: WALKING_VOICE },
+		sting: 'spotted',
+		woundSmoke: 3
+	},
 	// 16.55 m: its hull sits lower on the same legs, walked heavier (#663).
 	// Its boosters (#770): a longer hop than a Regult's, and a hover over cars and low walls.
 	glaug: {
@@ -64,7 +106,13 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		stand: 10.5,
 		rig: GLAUG_RIG,
 		walk: GLAUG_WALK,
-		boosters: GLAUG_BOOSTERS
+		boosters: GLAUG_BOOSTERS,
+		// Heavier on the same legs (#663): louder, felt further, and its landings crack the street.
+		weight: 1.3,
+		thrusters: false,
+		voice: { engine: 1.1, walking: WALKING_VOICE },
+		sting: 'spotted',
+		woundSmoke: 2.5
 	}
 };
 
@@ -148,33 +196,12 @@ export const GAIT = {
 	sway: 0.05
 } as const;
 
-/**
- * A walker's foot came down between `was` and `now` (#960): a whole stride
- * crossed on its feet (`'step'`), or its soles back on the street after a hop
- * or a drop (`'land'`). Read off its legs' own state, so it holds for every
- * walker, whatever its kind or whatever mind moved it; `null` for none, or for
- * a foe that does not walk.
- */
-export function footfall(
-	was: Walker | null | undefined,
-	now: Walker | null | undefined
-): 'step' | 'land' | null {
-	if (!was || !now?.grounded) return null;
-	if (!was.grounded) return 'land';
-	return Math.floor(now.stride / GAIT.stride) > Math.floor(was.stride / GAIT.stride)
-		? 'step'
-		: null;
-}
-
 /** Its body's lift (m) and roll (rad) at `stride` metres walked; still in the air. */
 export function gaitPose(walker: Walker | null | undefined): { lift: number; roll: number } {
 	if (!walker || !walker.grounded) return { lift: 0, roll: 0 };
 	const k = (walker.stride / GAIT.stride) * Math.PI;
 	return { lift: Math.abs(Math.sin(k)) * GAIT.bob, roll: Math.cos(k) * GAIT.sway };
 }
-
-/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
-export const WALKING_VOICE = 0.2;
 
 /**
  * A foe's model and its stride, as drawn (#448): which it wears, and a
@@ -232,10 +259,16 @@ export function foeLook(
 	return { model, lift, roll, walking };
 }
 
-/** The intruder's flight loop (#147) for a walker: hushed on its feet, full in a jump or a drop. */
+/**
+ * A foe's flight loop (#147), as its model's `voice` says: its engine's gain,
+ * hushed on its feet to its `walking` share, full in a jump or a drop.
+ */
 export function podVoice<V extends { readonly gain: number }>(
 	voice: V,
-	walker: Walker | null | undefined
+	walker: Walker | null | undefined,
+	model: FoeModelId = 'regult'
 ): V {
-	return walker?.grounded ? { ...voice, gain: voice.gain * WALKING_VOICE } : voice;
+	const { engine, walking } = FOE_LOOKS[model].voice;
+	const gain = voice.gain * engine * (walker?.grounded ? walking : 1);
+	return gain === voice.gain ? voice : { ...voice, gain };
 }

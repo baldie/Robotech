@@ -55,9 +55,10 @@ export interface SpawnPose {
 	/**
 	 * A capture pose's machine already stood up as a Battloid on its feet
 	 * (#701, `?at=reach`), the pivot at `position`, still: with Guardian on,
-	 * the run starts so. Absent: a fighter in flight, as ever.
+	 * the run starts so. `'guardian'` (#983, `?at=guardianstreet`): stood as
+	 * Guardian instead. Absent: a fighter in flight, as ever.
 	 */
-	stood?: boolean;
+	stood?: boolean | 'guardian';
 }
 
 /**

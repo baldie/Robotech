@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { strideFall } from '../body/gait';
 import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
@@ -76,8 +77,9 @@ function hopRange(role: Role, pods: PodTuning | null): number {
 		if (out.jumped) flying = true;
 		if (flying)
 			covered += Math.hypot(out.lead.position.x - l.position.x, out.lead.position.z - l.position.z);
+		const fell = strideFall(l.walker, out.lead.walker);
 		l = out.lead;
-		if (flying && out.stepped === 'land') return covered;
+		if (flying && fell === 'land') return covered;
 	}
 	throw new Error('it never landed');
 }

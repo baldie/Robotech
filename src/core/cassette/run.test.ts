@@ -505,7 +505,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 			const was = run.lead!.position;
 			s = stepRun(run, press([]), rp);
 			run = s.run;
-			feet += s.foeSteps?.length ?? 0;
+			feet += s.events?.filter((e) => e.kind === 'step' || e.kind === 'land').length ?? 0;
 			const now = run.lead!.position;
 			// Its route is the one worked out when it heard the song.
 			expect(run.lead!.transfix!.route).toBe(way);
