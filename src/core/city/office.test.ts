@@ -12,7 +12,9 @@ import {
 	furnishOfficeFloor,
 	furnishOffices,
 	overlaps,
+	officePlanned,
 	planOfficeFloor,
+	planOfficeWithin,
 	siteOf
 } from './office';
 import { MAX_BOX_SPOTS } from './furnish';
@@ -469,3 +471,26 @@ function segDistance(p: XZ, a: XZ, b: XZ): number {
 	const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2)) : 0;
 	return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t);
 }
+
+describe('a floor planned a slice at a time (#795)', () => {
+	it('is the plan made at once, whether it finishes in slices or is finished at once', () => {
+		const at = interiors.interiorFor(373);
+		const k = Math.min(1, at.floors.length - 1);
+		const once = planOfficeFloor(at, k).placements;
+
+		// One slice a call: a clock that has always run out.
+		const sliced = createInteriors(city, 64).interiorFor(373);
+		let calls = 0;
+		while (!planOfficeWithin(sliced, k, 0, () => 1)) calls++;
+		expect(calls).toBeGreaterThan(3);
+		expect(officePlanned(sliced, k)).toBe(true);
+		expect(furnishOfficeFloor(sliced, k)).toEqual(once);
+
+		// Begun in slices, then asked for whole.
+		const begun = createInteriors(city, 64).interiorFor(373);
+		expect(planOfficeWithin(begun, k, 0, () => 1)).toBe(false);
+		expect(planOfficeWithin(begun, k, 0, () => 1)).toBe(false);
+		expect(furnishOfficeFloor(begun, k)).toEqual(once);
+		expect(planOfficeWithin(begun, k, 0, () => 1)).toBe(true);
+	});
+});

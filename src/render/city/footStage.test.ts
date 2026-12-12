@@ -8,7 +8,7 @@ import { cityProxies } from '../../core/city/biome';
 import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
 import { ALL_INTERIORS, drawnAround, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
-import { SHUTTERS } from '../../core/city/shutters';
+import { SHUTTERS, shutterKey } from '../../core/city/shutters';
 import { createPilot, lookFrom, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
@@ -217,6 +217,33 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect([...interiors()]).toEqual([id]);
 		expect(cuts.at(-1)).toEqual([door]);
 		expect(world.interiors.pending).toBe(0);
+		stage.dispose();
+	});
+
+	it('takes each doorway it draws a shutter in over from the far doors, whole, and gives it back (#923)', () => {
+		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
+		const told: ReadonlySet<string>[] = [];
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {
+			farDoors: { near: (keys) => told.push(keys) }
+		});
+		const { door } = busyDoor();
+		const mx = (door.a[0] + door.b[0]) / 2,
+			mz = (door.a[1] + door.b[1]) / 2;
+		const at = (d: number) =>
+			createPilot({ x: mx + door.out[0] * d, y: door.y0, z: mz + door.out[1] * d }, 0);
+		for (let d = 20; d >= 1; d -= 0.1) {
+			stage.frame(at(d), 16);
+			// The far doors leave out exactly the doorways the shutters draw.
+			expect(told.at(-1)!.size).toBe(stage.shutters);
+		}
+		expect(told.at(-1)!.has(shutterKey(door))).toBe(true);
+		// Drawn whole, never faded in: the far door was already there.
+		const colors = scene.getMeshByName('Shutters')!.getVerticesData('color')!;
+		for (let v = 0; v < stage.shutters * 8; v++) expect(colors[v * 4 + 3]).toBe(1);
+		// Back in the machine: every far door again.
+		stage.frame(null, 16);
+		expect(told.at(-1)!.size).toBe(0);
 		stage.dispose();
 	});
 

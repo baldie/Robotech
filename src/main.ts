@@ -8,7 +8,15 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
 import { pickSpawn } from './core/sdf1';
-import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
+import {
+	interpolatePose,
+	boxCaster,
+	chaseCamera,
+	clipBoom,
+	pickCamClip,
+	type BoomCast,
+	type ChaseView
+} from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
@@ -68,7 +76,7 @@ import {
 	type LearnedRules,
 	type RoamRules
 } from './core/guide/roam';
-import { learnedEnabled } from './core/mind/enabled';
+import { learnedDrives } from './core/mind/enabled';
 import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
@@ -87,6 +95,7 @@ import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
+import { songRunEnabled } from './core/cassette/songRun';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import {
@@ -166,6 +175,7 @@ import {
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
+import { pickPrecompile, precompile } from './render/precompile';
 import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
@@ -228,16 +238,20 @@ import {
 } from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
+import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
+	arcAim,
 	bodyYawToward,
 	clampAim,
+	pickAimArc,
 	pickMouseAim,
 	pickMouseFire,
 	pickMouseTurn,
 	screenToAim,
+	type AimPoint,
 	type Lens,
 	type Sight
 } from './core/gun/aim';
@@ -261,7 +275,9 @@ import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
 	pickAnnounce,
+	pickFullMsg,
 	pickPickupWord,
+	FULL_WORD,
 	KIT_WORD,
 	SUPPLY_WORD,
 	supplyBar
@@ -278,6 +294,7 @@ import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import {
@@ -301,7 +318,7 @@ import {
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
-import { pickGuardian } from './core/guardian/mode';
+import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guardian/flipCar';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
@@ -459,6 +476,11 @@ const mouseAim = pickMouseAim(search);
 const mouseFire = pickMouseFire(search);
 const mouseTurn = pickMouseTurn(search);
 /**
+ * The gun's arc (#929): the reticle reaches only where the gun pod can point,
+ * measured from the machine, never behind it. Standard; `?aimarc=off` is the kill switch.
+ */
+const aimArc = pickAimArc(search);
+/**
  * The mouse's reticle kept off the player's own Veritech (#891, core/gun/clearCraft):
  * aimed onto the craft, it rides just over it. Standard; `?clearaim=off` is the kill switch.
  */
@@ -514,6 +536,8 @@ let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
+// The chase camera pulls in at walls (#864, standard): `?camclip=off` is its kill switch.
+const camClipOn = pickCamClip(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -524,6 +548,8 @@ const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the doors high on the end wall (#594), a boss on the third, victory after it.
 const waves = pickWaves(search);
+// The spare's takeoff line (#769, standard): `?takeoffhint=off` is its kill switch.
+const takeoffHintOn = pickTakeoffHint(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
@@ -625,6 +651,8 @@ const city =
 				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
+// Every shader not yet compiled starts compiling under the load screen (#795).
+if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
 // Protoculture (#361), standard with On foot: the
@@ -666,6 +694,13 @@ function saySupply(kind: SupplyKind) {
 	if (lands !== null) meterHud.holdGrowth(lands);
 }
 /**
+ * A supply left lying because its bar is full says so (#868): SHIELDS FULL,
+ * once on contact (core/meters/fullNotice). Standard; `?fullmsg=off` is its
+ * kill switch.
+ */
+const fullMsg = pickFullMsg(search) && !!pickupWord;
+let notice = quietNotice();
+/**
  * The disc's or the repair kit's word onto its mark (#548, #620); with every
  * pickup announced (#840), where it is when the mark is not shown.
  */
@@ -701,9 +736,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		lead: breach ? route : null,
 		// ...and loose in it once that is over (#411); ?roam=off keeps it on its route.
 		get roam() {
-			const roam = breach && route ? roamFor(city) : null;
-			// With death on (#441) its hunt walks all the way onto a pilot in the open.
-			return roam && death ? deadlyRoam(roam) : roam;
+			return breach && route ? roamFor(city) : null;
 		},
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
@@ -790,7 +823,9 @@ function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['c
 				sites,
 				tops: city.cassette.tops,
 				spots: city.cassette.spots(),
-				tuning: cassetteTuning(search)
+				tuning: cassetteTuning(search),
+				// Pods run down the streets to it (#892, standard, `?songrun=off` the kill switch).
+				streets: songRunOn ? roamWorldOf(city) : null
 			}
 		: null;
 }
@@ -806,6 +841,9 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Drawn by the song, a pod runs down the streets to the store (#892, standard; `?songrun=off`
+// the kill switch): off, it drifts over the roofs as before (#786).
+const songRunOn = songRunEnabled(search);
 // Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
 const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
@@ -837,10 +875,11 @@ function drawFlips(breakables: BreakablesKit, eye: Vec3) {
 			]);
 	}
 }
-// Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
+// Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
-// as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
-const learnedOn = learnedEnabled(search);
+// as their own chunk only then (and not with ?learned=off); till they have, and for every other foe, the rules roam.
+// Standard since #898: the Regult runs the Glaug's mind, the rules roam (guide/roam), on its own legs.
+const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
 // AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
 const windowSight = windowSightEnabled(search);
@@ -852,7 +891,7 @@ if (learnedOn)
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
 const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null with ?learned=off or till then. */
+/** The learned minds for `city`, once loaded; null unless ?regultai=off (#898), or till then. */
 function learnedFor(city: CityBiome): LearnedRules | null {
 	if (!learnedKit) return null;
 	let minds = learnedMinds.get(city);
@@ -874,13 +913,32 @@ function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
 	return world;
 }
+const whim = roamWhim(search);
+/** The last rules made, and what they were made from: asked for by every foe every step (#795). */
+let roamMade: {
+	city: CityBiome;
+	behaviour: typeof liveCityBehaviour;
+	learned: LearnedRules | null;
+	rules: RoamRules;
+} | null = null;
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
-	const world = roamWorldOf(city);
-	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
-	return learned ? { ...rules, learned } : rules;
+	const made = roamMade;
+	if (
+		made &&
+		made.city === city &&
+		made.behaviour === liveCityBehaviour &&
+		made.learned === learned
+	)
+		return made.rules;
+	const base = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
+	const rules = learned ? { ...base, learned } : base;
+	// With death on (#441) its hunt walks all the way onto a pilot in the open.
+	const final = death ? deadlyRoam(rules) : rules;
+	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };
+	return final;
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
@@ -1206,6 +1264,10 @@ let run = createRun(rules, 'title');
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
 run = stageRepair(stageSpare(run));
 let camera: ChaseView | null = null;
+/** The boom's reach last frame, craft to eye (#864); null after a cut. */
+let boomReach: number | null = null;
+/** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
+let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
 let lean = 0;
@@ -1921,13 +1983,17 @@ let cassetteAudioAsked = false;
 // switch; `?discshow=1` shows it for a capture.
 const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
 const discMark = createDiscMark(discEl);
-// A headless capture's hand (tools only, #840): a pickup's word, raised as its pickup raises it.
-(globalThis as { __robotechSay?: (what: SupplyKind | 'disc' | 'kit') => void }).__robotechSay = (
-	what
-) => {
+// A headless capture's hand (tools only, #840): a pickup's word, raised as its pickup raises it;
+// `full:<kind>` a full supply's word (#868).
+(
+	globalThis as {
+		__robotechSay?: (what: SupplyKind | 'disc' | 'kit' | `full:${SupplyKind}`) => void;
+	}
+).__robotechSay = (what) => {
 	if (what === 'disc') sayMarked(DISC_NAME, discMark, discEl);
 	else if (what === 'kit') sayMarked(KIT_WORD, kitMark, kitEl);
-	else if (announce) saySupply(what);
+	else if (what.startsWith('full:')) pickupWord?.full(FULL_WORD[what.slice(5) as SupplyKind]);
+	else if (announce) saySupply(what as SupplyKind);
 };
 const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
@@ -2057,6 +2123,7 @@ function reset(again = false) {
 	lean = 0;
 	accumulator = createAccumulator();
 	hitStop = createHitStop();
+	notice = quietNotice();
 	input.reset();
 	graze.reset();
 	shield?.reset();
@@ -2255,10 +2322,20 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	const point = clampAim(screenToAim(at, l), limits);
+	const point = arced(clampAim(screenToAim(at, l), limits), limits);
 	if (!clearAim) return { point, limits, cone: mouseTurn };
 	game.craftRects(craftRects);
-	return { point: clearOfCraft(point, craftRects, reticlePad(l), limits), limits, cone: mouseTurn };
+	// Off the craft, then back inside the arc should that have pushed it out.
+	const clear = arced(clearOfCraft(point, craftRects, reticlePad(l), limits), limits);
+	return { point: clear, limits, cone: mouseTurn };
+}
+/** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
+function arced(point: AimPoint, limits: AimPoint): AimPoint {
+	const mode = run.mode;
+	if (!aimArc || !guardianCode || !guardianTuning || !mode) return point;
+	const foot = tuningAt(guardianTuning, mode.stand).footHeight;
+	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
+	return arcAim(point, limits, g);
 }
 /**
  * The reticle's half width and height as aim tangents (#891), and a little
@@ -2358,6 +2435,15 @@ engine.runRenderLoop(() => {
 			shieldSound.chime();
 			if (announce) saySupply(step.supplied[step.supplied.length - 1]!.kind);
 			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
+		}
+		// One left lying, its bar full (#868): FUEL FULL, once on contact; never over a pickup's word.
+		if (fullMsg) {
+			const next = fullNotice(notice, step.full, run.clock);
+			notice = next.state;
+			if (next.say && !step.supplied?.length) {
+				pickupWord?.full(FULL_WORD[next.say]);
+				document.body.dataset['full'] = `${next.say}:${run.clock}`;
+			}
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
@@ -2676,6 +2762,8 @@ engine.runRenderLoop(() => {
 	);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(fxDt, camera === null);
+	// ...and the boom's pull-in (#864) takes it as a cut.
+	if (camera === null) boomReach = null;
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
@@ -3077,10 +3165,20 @@ engine.runRenderLoop(() => {
 			down === null,
 		frozen || paused ? 0 : fxDt
 	);
-	const view = graze.frame(
+	const shaken = graze.frame(
 		shipShiver(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye), shipHitS),
 		fxDt
 	);
+	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
+	// every form; not on the arrival's way down through the ceiling, nor on foot.
+	let view = shaken;
+	if (camClipOn && cityNow && !run.arrival && !run.intro && !run.foot) {
+		if (boomCast?.solid !== cityNow.solid)
+			boomCast = { solid: cityNow.solid, cast: boxCaster(cityNow.solid) };
+		const clip = clipBoom(shaken, pose.position, boomCast.cast, boomReach, fxDt);
+		view = clip.view;
+		boomReach = clip.reach;
+	} else boomReach = null;
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	bigBoom?.view.frame(fxClock, view.eye);
@@ -3445,6 +3543,7 @@ engine.runRenderLoop(() => {
 		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
 		repair: !!run.foot && repairOffered,
 		form: run.mode?.form,
+		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels),
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
 			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')

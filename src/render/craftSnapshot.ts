@@ -139,6 +139,18 @@ export function createCraftSnapshot(
 		craftStandIns(scene).add(mesh);
 		groups.push({ mesh, parts, kinds, out });
 	}
+	// Its shaders compiled ahead (#795): the first time it held a pose, compiling
+	// them took a 45-110 ms frame mid-flight. After the first frame drawn, once
+	// the sun's shadows and the lights are as the snapshot will draw under them
+	// (compiled before, they were other shaders). It stands in only once they
+	// are ready either way.
+	scene.onAfterRenderObservable.addOnce(() => {
+		for (const g of groups)
+			if (!g.mesh.isDisposed())
+				g.mesh.material?.forceCompilationAsync(g.mesh).catch((error: unknown) => {
+					console.warn('A craft snapshot shader did not compile ahead.', error);
+				});
+	});
 	const merged = groups.flatMap((g) => g.parts.map((p) => p.mesh));
 	const pose = watchPose(scene, pivot, merged);
 	// A part part-faded draws blended: the snapshot cannot stand in for it.
