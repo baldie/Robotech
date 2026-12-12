@@ -239,6 +239,80 @@ describe("Minmei's cassette (#450)", () => {
 		expect(held.walker!.stride).toBeGreaterThan(50);
 	});
 
+	// #892 (David): "instead of the intruders floating over to the store when they hear the music, have them run down the streets".
+	it('runs a pod down its route on its feet, turning at the corners, to its spot (#892)', () => {
+		const start = pod({ x: 0, y: 13, z: 200 });
+		const feet = holdPoint(sites, 0);
+		const hold = standAt(start, feet);
+		const corner = { x: 0, y: hold.y, z: hold.z };
+		let held = transfix(start, hold, () => 0, CASSETTE, [corner, hold]);
+		expect(held.transfix!.route).toHaveLength(3);
+		let top = 0;
+		let steps = 0;
+		for (let t = 0; t < 60_000; t += STEP_MS) {
+			const was = held;
+			held = stepHeld(held, sites.stereo.at, STEP_MS);
+			// On the street the whole way: never up into the air.
+			expect(held.position.y).toBeCloseTo(13, 3);
+			// On its route: down x = 0 first, then along z = hold.z, never across the corner.
+			const onFirst = Math.abs(held.position.x) < 1e-6;
+			const onSecond = Math.abs(held.position.z - hold.z) < 1e-6;
+			expect(onFirst || onSecond).toBe(true);
+			top = Math.max(
+				top,
+				Math.hypot(held.position.x - was.position.x, held.position.z - was.position.z) /
+					(STEP_MS / 1000)
+			);
+			if (held.moving) steps++;
+		}
+		// Running, no faster than its run.
+		expect(top).toBeLessThanOrEqual(CASSETTE.run + 1e-6);
+		expect(top).toBeGreaterThan(CASSETTE.run - 1e-6);
+		expect(steps).toBeGreaterThan(0);
+		// There, on its feet, facing the shop.
+		expect(held.position.x).toBeCloseTo(hold.x, 6);
+		expect(held.position.z).toBeCloseTo(hold.z, 6);
+		expect(held.walker!.grounded).toBe(true);
+		expect(held.moving).toBe(false);
+		const { out } = sites.stereo;
+		const f = rotateVector(held.orientation, { x: 0, y: 0, z: 1 });
+		expect(f.x * -out.x + f.z * -out.z).toBeGreaterThan(0.9);
+		// Its stride covered the run: its legs ran it.
+		expect(held.walker!.stride).toBeCloseTo(Math.abs(200 - hold.z) + Math.abs(hold.x), 0);
+	});
+
+	it('keeps the beat: a running pod turns and looks up first, where it heard the song (#892)', () => {
+		const start = pod({ x: 0, y: 13, z: 200 });
+		const hold = standAt(start, holdPoint(sites, 0));
+		const held = run(
+			transfix(start, hold, () => 0, CASSETTE, [hold]),
+			CASSETTE.turnMs + CASSETTE.lookMs - STEP_MS
+		);
+		expect(held.position).toEqual(start.position);
+	});
+
+	it('drops a pod caught mid-jump onto the street before it runs (#892)', () => {
+		const start = pod({ x: 0, y: 40, z: 200 });
+		const hold = standAt(start, holdPoint(sites, 0));
+		let held = transfix(start, hold, () => 0, CASSETTE, [hold]);
+		held = run(held, CASSETTE.turnMs + CASSETTE.lookMs + 200);
+		expect(held.position.x).toBe(0);
+		expect(held.position.z).toBe(200);
+		expect(held.walker!.grounded).toBe(false);
+		held = run(held, 60_000);
+		expect(held.position.y).toBeCloseTo(13, 3);
+		expect(held.position.x).toBeCloseTo(hold.x, 6);
+	});
+
+	it('runs only a pod on its legs: the power armour and the boss take no route (#892)', () => {
+		const hold = holdPoint(sites, 0);
+		expect(
+			transfix(foe({ x: 0, y: 40, z: 0 }), hold, () => 0, CASSETTE, [hold]).transfix!.route
+		).toBeUndefined();
+		const boss = { ...pod({ x: 0, y: 13, z: 0 }), role: 'boss' as const };
+		expect(transfix(boss, hold, () => 0, CASSETTE, [hold]).transfix!.route).toBeUndefined();
+	});
+
 	it('stands the power armour (pods off) upright on its feet too, never chest-down in the air (#786)', () => {
 		const start = foe({ x: 650, y: 120, z: 60 });
 		let held = transfix(start, standAt(start, holdPoint(sites, 0)), () => 0);

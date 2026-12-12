@@ -290,3 +290,13 @@ export function gearRules(
 	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies();
 	return { tuning, ground };
 }
+
+/**
+ * Every building's street doors seen from the Veritech (#923, core/city/farDoors):
+ * standard, David asked for it (2026-12-11). `?fardoors=off` is the debug kill
+ * switch: doors drawn only near a pilot on foot, as #420 left them.
+ */
+export function pickFarDoors(search: string): boolean {
+	const raw = new URLSearchParams(search).get('fardoors')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}

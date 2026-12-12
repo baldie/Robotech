@@ -390,6 +390,18 @@ describe('the supplies (#443)', () => {
 		const step = stepRun({ ...run, supplies: [tank] }, stand(), r);
 		expect(step.supplied).toBeUndefined();
 		expect(step.run.supplies).toEqual([tank]);
+		// ...and says it is in reach, for its "full" word (#868).
+		expect(step.full).toEqual([tank]);
+	});
+
+	it('reports no full supply when the one in reach is taken, or none is in reach (#868)', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		expect(stepRun({ ...run, supplies: [near(run, 'fuel')] }, stand(), r).full).toBeUndefined();
+		const full = { ...run, meters: baseMeters(METERS) };
+		expect(
+			stepRun({ ...full, supplies: [near(full, 'fuel', 40)] }, stand(), r).full
+		).toBeUndefined();
 	});
 
 	it('is out of reach a street away', () => {
@@ -406,6 +418,9 @@ describe('the supplies (#443)', () => {
 		const under = { ...near(low, 'fuel', 0), y: low.craft.position.y - 1 };
 		const step = stepRun({ ...low, supplies: [under] }, pilot({}), r);
 		expect(step.run.supplies).toHaveLength(1);
+		// Nor is a full one reported to it (#868).
+		const full = { ...run, meters: baseMeters(METERS) };
+		expect(stepRun({ ...full, supplies: [under] }, pilot({}), r).full).toBeUndefined();
 	});
 });
 

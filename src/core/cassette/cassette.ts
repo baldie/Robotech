@@ -13,7 +13,9 @@
  *   starts when that ends. It plays **alone for a beat** first (#748, `leadMs`). Then every
  *   Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
  *   looks up, drifts slowly to the music and holds there, guns quiet, until
- *   attacked. A quick cutscene watches the nearest from behind.
+ *   attacked. A battle pod on its legs runs there down the streets instead
+ *   (#892, core/cassette/songRun, `?songrun=off`). A quick cutscene watches
+ *   the nearest from behind.
  * - **A hit wakes only the one hit** (the note's open question 3; its
  *   recommendation, shipped as a logged guess).
  * - **The boss only staggers** (David): it reels for a few seconds, then
@@ -36,6 +38,7 @@ import { CRAFTS } from '../craft';
 import { lookRotation } from '../mission/sequencer';
 import type { CassetteSites } from './sites';
 import { FILM_CLIPS, pickFilmSet } from '../audio/film';
+import { alongRoute, routeLength } from './songRun';
 
 export const CASSETTE = {
 	/** The record store keeps this much clear ground from the stereo's lot (m): a walk across the city. */
@@ -75,6 +78,16 @@ export const CASSETTE = {
 	turnMs: 1200,
 	lookMs: 900,
 	walk: 9,
+	/**
+	 * A pod on its legs runs down the streets to it instead (#892, David: "have
+	 * them run down the streets"; core/cassette/songRun): this fast (m/s), up
+	 * to it at `runAccel` (m/s²), after dropping to the street at `drop` (m/s)
+	 * if the song caught it mid-jump. Its stride, and so its legs' cadence,
+	 * follows the ground it covers (core/foes/podGait).
+	 */
+	run: 30,
+	runAccel: 20,
+	drop: 30,
 	/** Rising over the roofs between, m/s, and the margin over them (m). */
 	climb: 10,
 	overRoofs: 12,
@@ -234,6 +247,15 @@ export interface Transfix {
 	readonly cruise: number;
 	/** Where it faced when it heard it: it turns from here. */
 	readonly from: Quat;
+	/**
+	 * A pod's run down the streets (#892, core/cassette/songRun): where it
+	 * starts, at its standing height, then each corner, then `hold`. Absent
+	 * or null: it drifts over the roofs (#786).
+	 */
+	readonly route?: readonly Vec3[] | null;
+	/** Metres run along `route`, and its pace now (m/s). */
+	readonly along?: number;
+	readonly speed?: number;
 }
 
 /** Still in the song's hold: held, or the boss reeling. */
@@ -321,9 +343,15 @@ export function transfix(
 	lead: Lead,
 	hold: Vec3,
 	tops: (x: number, z: number) => number,
-	t: CassetteTuning = CASSETTE
+	t: CassetteTuning = CASSETTE,
+	/** Its run down the streets to `hold` (#892, songRun songRoute), corners then `hold`: a pod on its legs only. */
+	route: readonly Vec3[] | null = null
 ): Lead {
 	if (lead.transfix) return lead;
+	const run =
+		route && lead.walker && lead.role !== 'boss'
+			? [{ x: lead.position.x, y: hold.y, z: lead.position.z }, ...route]
+			: null;
 	// Over a roof, its soles clear it by `overRoofs`; over the street it keeps its height.
 	const roofs = highestBetween(lead.position, hold, tops);
 	const cruise = Math.max(
@@ -340,7 +368,8 @@ export function transfix(
 			ms: 0,
 			hold,
 			cruise,
-			from: lead.orientation
+			from: lead.orientation,
+			...(run ? { route: run, along: 0, speed: 0 } : {})
 		}
 	};
 }
@@ -403,6 +432,7 @@ export function stepHeld(
 		const up = Math.sin(k * Math.PI) * 0.45;
 		return { ...base, moving: false, orientation: lookRotation({ ...toSong, y: up }) };
 	}
+	if (tf.route) return runHeld(lead, base, stereo, dtMs, t);
 	// Then slowly to the music: over the roofs if they stand between, across
 	// to its spot, then down onto its feet there (#786): never held in the air.
 	const step = (t.walk * dtMs) / 1000;
@@ -443,6 +473,59 @@ export function stepHeld(
 		position: next,
 		moving,
 		orientation: slerp(lead.orientation, upright, Math.min(1, dtMs / 250)),
+		...(walker ? { walker } : {}),
+		...(roam ? { roam } : {})
+	};
+}
+
+/**
+ * A pod's run to the music (#892): down onto the street if the song caught it
+ * in the air, then along its route on its feet, picking up to `run`, turning
+ * at the corners, till it stands at its spot facing the shop.
+ */
+function runHeld(lead: Lead, base: Lead, stereo: Vec3, dtMs: number, t: CassetteTuning): Lead {
+	const tf = base.transfix!;
+	const route = tf.route!;
+	const p = lead.position;
+	const dt = dtMs / 1000;
+	const start = route[0]!;
+	const floor = start.y;
+	let next: Vec3;
+	let along = tf.along ?? 0;
+	let speed = tf.speed ?? 0;
+	let heading: Vec3 | null = null;
+	const airborne = p.y > floor + 1e-3;
+	const total = routeLength(start, route);
+	if (airborne) {
+		next = { ...p, y: Math.max(floor, p.y - t.drop * dt) };
+	} else if (along < total) {
+		speed = Math.min(t.run, speed + t.runAccel * dt);
+		along = Math.min(total, along + speed * dt);
+		const on = alongRoute(start, route, along);
+		next = on.at;
+		heading = on.heading;
+	} else {
+		speed = 0;
+		next = { ...route[route.length - 1]! };
+	}
+	const there = !airborne && along >= total;
+	const onFeet = Math.abs(next.y - floor) < 1e-3;
+	const facing = there || !heading ? flat(sub(stereo, next)) : heading;
+	const walker = lead.walker && {
+		...lead.walker,
+		grounded: onFeet,
+		stride: lead.walker.stride + (onFeet ? Math.hypot(next.x - p.x, next.z - p.z) : 0)
+	};
+	const roam = lead.roam && {
+		...lead.roam,
+		velocity: { x: (next.x - p.x) / dt, y: (next.y - p.y) / dt, z: (next.z - p.z) / dt }
+	};
+	return {
+		...base,
+		position: next,
+		moving: length(sub(next, p)) > 1e-4,
+		orientation: slerp(lead.orientation, lookRotation(facing), Math.min(1, dtMs / 150)),
+		transfix: { ...tf, along, speed },
 		...(walker ? { walker } : {}),
 		...(roam ? { roam } : {})
 	};

@@ -2,6 +2,7 @@
 // `?biome=city`, so its code (layout, collision, geometry, shaders) is a
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
+import { roofTops, type Tops } from '../../core/cassette/songRun';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import {
 	cityCollider,
@@ -12,6 +13,7 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
@@ -30,6 +32,7 @@ import {
 	pickLifts,
 	pickLiftRide,
 	pickShutters,
+	pickFarDoors,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -102,6 +105,7 @@ import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../c
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { pickDeadRadio } from '../../core/cassette/deadRadio';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
@@ -290,6 +294,7 @@ export function loadCityBiome(
 		look,
 		pickNearRadar(search),
 		pickShopBoards(search),
+		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
 		() => standSolids
 	);
@@ -391,6 +396,10 @@ export function loadCityBiome(
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
+	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
+	const farDoors = pickFarDoors(search)
+		? createFarDoorView(scene, layout, look, { lowPower })
+		: null;
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -403,6 +412,7 @@ export function loadCityBiome(
 					shells,
 					footBoxes: footProxies,
 					shadows: rig,
+					doors: farDoors,
 					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
@@ -416,7 +426,8 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
-			...(ruins?.meshes ?? [])
+			...(ruins?.meshes ?? []),
+			...(farDoors ? [farDoors.mesh] : [])
 		]
 	};
 	console.info(
@@ -436,7 +447,8 @@ export function loadCityBiome(
 				ruinsOn,
 				loot.radar,
 				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
-				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null
+				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null,
+				farDoors
 			)
 		: null;
 	return {
@@ -541,6 +553,8 @@ function cassetteKit(
 	near: boolean,
 	/** The shops' rooftop billboards (#690). */
 	boardsOn: boolean,
+	/** The dead radio (#787): false is `?deadradio=off`. */
+	deadRadio: boolean,
 	/** The city's solid boxes, the hold's slabs left out: what held Zentraedi stand clear of (#786). */
 	solids: () => readonly Box[]
 ): CityBiome['cassette'] {
@@ -557,6 +571,7 @@ function cassetteKit(
 		return boards;
 	};
 	let phase: CassettePhase | null = null;
+	let roofs: Tops | undefined;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
 	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
@@ -592,18 +607,16 @@ function cassetteKit(
 			];
 		},
 		tops(x, z) {
-			let top = 0;
-			for (const b of layout.buildings) {
-				const l = b.lot;
-				if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
-				for (const p of b.parts) top = Math.max(top, p.y1);
-			}
-			return top;
+			// Looked up by cell (#892): a song run's route asks it hundreds of times.
+			roofs ??= roofTops(layout.buildings);
+			return roofs(x, z);
 		},
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look, true, storeSigns(layout, s.store)) : null;
+				view = s
+					? createCassetteView(scene, s, look, true, storeSigns(layout, s.store), deadRadio)
+					: null;
 			}
 			return view;
 		},
@@ -661,7 +674,9 @@ function footKit(
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
 	loot: () => readonly LootPoint[] = () => [],
 	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
-	lights: CeilingLights | null = null
+	lights: CeilingLights | null = null,
+	/** Every building's street doors from afar (#923): the near shutters take theirs over. */
+	farDoors: FarDoorView | null = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -723,7 +738,8 @@ function footKit(
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
 				wrecks,
 				lights,
-				all
+				all,
+				farDoors
 			}),
 		...(all
 			? {

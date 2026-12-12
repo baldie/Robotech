@@ -34,6 +34,7 @@ import { beatOver, CASSETTE, cutsceneOn, holdPoint, songOn } from './cassette';
 import { PODS } from '../foes/pods';
 import { WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
+import { clearLine } from './songRun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -459,5 +460,63 @@ describe("Minmei's cassette in a run (#450)", () => {
 						stood[i]!.position.z - stood[j]!.position.z
 					)
 				).toBeGreaterThanOrEqual(CASSETTE.holdSpread - 0.01);
+	});
+	it('runs a pod down the streets to its spot, round the buildings, its feet landing as it goes (#892)', () => {
+		const tops = (x: number, z: number) => {
+			let top = 0;
+			for (const b of layout.buildings) {
+				const l = b.lot;
+				if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1)
+					for (const part of b.parts) top = Math.max(top, part.y1);
+			}
+			return top;
+		};
+		const rp: RunRules = {
+			...r,
+			pods: PODS,
+			waves: WAVES,
+			cassette: { sites, tops, tuning: { ...CASSETTE, leadMs: 0 }, streets: world }
+		};
+		const start = createRun(rp, 'chase', 150);
+		// On its feet at an intersection blocks off, buildings between it and the shop.
+		const hold = holdPoint(sites, 0);
+		const corners = world.xs.flatMap((x) => world.zs.map((z) => ({ x, y: 13, z })));
+		const at = corners.find(
+			(c) =>
+				Math.hypot(c.x - hold.x, c.z - hold.z) > 250 &&
+				Math.hypot(c.x - hold.x, c.z - hold.z) < 600 &&
+				!clearLine(c, hold, tops)
+		)!;
+		const pod = {
+			...startRoam({ ...start.lead!, position: at, before: at, travelled: route.total }, rp.roam!),
+			walker: { stand: 13, grounded: true, stride: 0, hopMs: 9000 }
+		};
+		let run: Run = {
+			...standing(sites.stereo.at),
+			lead: pod,
+			cassette: { phase: 'playing', playedAt: 0, shot: null }
+		};
+		let s = stepRun(run, press([]), rp);
+		run = s.run;
+		const way = run.lead!.transfix!.route!;
+		expect(way.length).toBeGreaterThan(2);
+		let feet = 0;
+		for (let k = 0; k < Math.floor(60_000 / STEP_MS); k++) {
+			const was = run.lead!.position;
+			s = stepRun(run, press([]), rp);
+			run = s.run;
+			feet += s.foeSteps?.length ?? 0;
+			const now = run.lead!.position;
+			// Its route is the one worked out when it heard the song.
+			expect(run.lead!.transfix!.route).toBe(way);
+			// On the street, never over a building's lot.
+			expect(now.y).toBeCloseTo(13, 3);
+			expect(tops((was.x + now.x) / 2, (was.z + now.z) / 2)).toBe(0);
+		}
+		expect(run.lead!.position.x).toBeCloseTo(hold.x, 1);
+		expect(run.lead!.position.z).toBeCloseTo(hold.z, 1);
+		// A footfall every stride it ran.
+		expect(feet).toBeGreaterThan(Math.floor(run.lead!.walker!.stride / 9) - 2);
+		expect(feet).toBeGreaterThan(10);
 	});
 });
