@@ -304,6 +304,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
+import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/space';
 import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guardian/flipCar';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
@@ -425,7 +426,12 @@ const biome = pickBiome(search);
 // Battloid (#219, standard since David's call of 2026-12-09) rides on Guardian's
 // tuning: tap E (the pad's Y, the Transform button) for Guardian, hold it for
 // the full robot (#315), wherever Guardian is, after an arrival too.
-let guardianTuning = pickGuardian(search, biome);
+// In space too (#905, standard; `?spacetransform=off` the kill switch): the same
+// transform with no gravity (core/guardian/space). The space run loads the
+// transformable hero and Guardian's code at boot, as the city does.
+const spaceTransform = biome !== 'city' && pickSpaceTransform(search);
+let guardianTuning =
+	pickGuardian(search, biome) ?? (spaceTransform ? pickGuardian(search, 'city') : null);
 // The hero's lite transformable form (#258): a low-power device's.
 const heroLite = isLowPower();
 // Guardian's movement, camera and transform are their own chunks, fetched
@@ -483,7 +489,8 @@ const intro = introEnabled(search);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
 // A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
 const engineSound = createEngineAudio(search, undefined, {
-	footsteps: !!guardianTuning,
+	// Space's Guardian (#905) never walks: the footsteps wait for the city.
+	footsteps: !!guardianTuning && biome === 'city',
 	now: () => run.clock
 });
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
@@ -908,7 +915,20 @@ const spaceRules: RunRules = {
 	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
 	spaceGun: mouseFire ? fighterAim : null,
 	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
-	slipstream: SLIPSTREAM
+	slipstream: SLIPSTREAM,
+	// Transforming in space (#905): Guardian and Battloid with no gravity and
+	// no ground, their own gun and aim; `?spacetransform=off` has none.
+	guardian:
+		spaceTransform && guardianTuning && guardianCode
+			? {
+					tuning: spaceTuning(guardianTuning),
+					ground: [],
+					step: guardianCode.core.stepGuardian,
+					aim: guardianCode.view.gunAim,
+					look: lookTilt ? LOOK : null,
+					space: SPACE_THRUST
+				}
+			: null
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -1009,7 +1029,7 @@ const arrivalFlow = createArrivalFlow({
 		// Every building inside (#629): none drawn over the deck.
 		built.city.city.foot?.around?.clear();
 		rules = spaceRules;
-		offerGuardian(false);
+		offerGuardian(!!spaceRules.guardian);
 		built.city.show(false);
 		game.showSpace(true);
 	},
@@ -2169,8 +2189,10 @@ function lens(): Lens {
  * drawn bone is a frame behind, metres back along the line.
  */
 function muzzleOf(now: Run): Vec3 | null {
-	return (now.mode?.form === 'fighter' && rules.guardian?.fighterAim) ||
-		(!rules.guardian && rules.spaceGun)
+	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
+	const fighterLine =
+		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
+	return (!now.mode || now.mode.form === 'fighter') && fighterLine
 		? fighterMuzzle(now.craft)
 		: game.muzzle();
 }
@@ -2856,8 +2878,11 @@ engine.runRenderLoop(() => {
 	// Fighter it stays the throttle, and B fires), its button shows, and the
 	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	// In space (#855) the Fighter's gun, while the missiles may fire.
+	// Guardian in space (#905) arms by space's rules, so the deck's first screen stays as it was.
 	const armed =
-		((gunReady(run.mode, !!rules.guardian?.fighterAim) && !!rules.guardian?.aim) ||
+		((!rules.guardian?.space &&
+			gunReady(run.mode, !!rules.guardian?.fighterAim) &&
+			!!rules.guardian?.aim) ||
 			spaceGunReady(run, rules)) &&
 		ended === null &&
 		down === null &&
@@ -2882,7 +2907,11 @@ engine.runRenderLoop(() => {
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
-	fire.show(armed && (!!rules.guardian || ((isPhone() || input.device === 'touch') && contact)));
+	fire.show(
+		armed &&
+			((!!rules.guardian && (!rules.guardian.space || run.mode?.form !== 'fighter')) ||
+				((isPhone() || input.device === 'touch') && contact))
+	);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
 	const sight = armed ? sightNow() : null;
