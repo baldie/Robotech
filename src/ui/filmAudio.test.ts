@@ -13,6 +13,7 @@ import {
 	PREVIOUS_GUN_TAKES,
 	PREVIOUS_SFX,
 	clipStart,
+	pickFilmSet,
 	filmGain,
 	setClips,
 	type FilmClip,
@@ -560,6 +561,26 @@ describe('createFilmAudio (#310)', () => {
 			await off.attach();
 			off.film.shutterSlam(1, 0);
 			expect(off.played()).toEqual([]);
+		});
+
+		it('sounds the intruder alert at the ear, at its level, and none with the clip off (#1007)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.alert();
+			expect(played()).toEqual(['intruder_alerted']);
+			expect(ctx.sources[0]!.started).toEqual([0, clipStart('intruder_alerted')]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('intruder_alerted', FILM_USES.alert.lufs),
+				9
+			);
+			expect(film.plays().alert).toBe(1);
+			for (const set of [PREVIOUS_SFX, pickFilmSet('?alertsfx=off')]) {
+				const off = setup({ ambience: null, set });
+				await off.attach();
+				off.film.alert();
+				expect(off.played()).toEqual([]);
+			}
 		});
 
 		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {

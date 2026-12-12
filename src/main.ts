@@ -205,6 +205,8 @@ import {
 	formChanged,
 	gearTurned,
 	pickFilmSet,
+	pickFilmLevel,
+	alertSound,
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
@@ -2046,6 +2048,16 @@ const foeSoundLevel = pickFoeSound(search);
 const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
+/**
+ * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
+ * here, whatever spotted you, wherever, on foot or flying. David's clip, or
+ * the synthesised sting under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+ */
+const alertBy = alertSound(filmSet, pickFilmLevel(search));
+function soundAlert(): void {
+	if (alertBy === 'clip') engineSound.film.alert();
+	else shieldSound.sting();
+}
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -3188,11 +3200,11 @@ engine.runRenderLoop(() => {
 				intruderDown(e.at);
 				wrecksDown.push(e.at);
 			},
-			// It heard or spotted you (#449): the sting, once a step, as its model says.
+			// It heard or spotted you (#449): the alert (#1007), once a step, as its model says.
 			alert: (e) => {
 				if (stung || !stings(FOE_LOOKS[e.who.model].sting, e.level)) return;
 				stung = true;
-				shieldSound.sting();
+				soundAlert();
 			},
 			// Its guns (#482 plays their sound from the rounds): counted, for a headless check.
 			fire: () => {
