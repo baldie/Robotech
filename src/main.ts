@@ -205,6 +205,8 @@ import type { HoleKit } from './render/city/holeKit';
 import type { WreckScorchKit } from './render/city/wreckScorchKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
 import { dropWreckScorch } from './core/combat/wreckScorch';
+import type { CrackKit } from './render/city/crackKit';
+import { dropCracks, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { RuinKit } from './render/city/ruinView';
@@ -1538,6 +1540,52 @@ function holesFrame(inCity: boolean, dtMs: number) {
 		(globalThis as { __robotechHoles?: HoleKit }).__robotechHoles = holes;
 }
 /**
+ * Hop cracks (#804): a Battloid landing a thruster hop cracks the street or
+ * roof under its feet, and the cracks stay. Behind Options > Experimental
+ * ("Hop cracks", `?hopcracks=on`); fetched the first time the run is in the
+ * city with it on. `hopAloft` carries a hop from its push off to its landing.
+ * Its clock is seconds of play.
+ */
+let cracks: CrackKit | null = null;
+let cracksAsked = false;
+let cracksClock = 0;
+let hopAloft = false;
+const cracksOn = pickHopCracks(search);
+function cracksFrame(inCity: boolean, dtMs: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!cracksOn || !kit) return;
+	if (!cracksAsked && inCity) {
+		cracksAsked = true;
+		void import('./render/city/crackKit')
+			.then(({ createCrackKit }) => {
+				cracks = createCrackKit(game.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Hop cracks could not load', error));
+	}
+	if (!cracks) return;
+	cracksClock += dtMs / 1000;
+	cracks.frame(cracksClock);
+	// A headless check's hand on the cracks (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechCracks?: CrackKit }).__robotechCracks = cracks;
+}
+/** This step's Battloid hop landed (#804): the ground under its feet cracks. */
+function hopCracks(step: { readonly hopped?: true; readonly landed: number | null }) {
+	const landing = hopLanding(hopAloft, step, run.mode?.form === 'battloid');
+	hopAloft = landing.airborne;
+	if (!landing.cracks || !cracks || !rules.guardian || rules === spaceRules) return;
+	const r = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
+	const l = Math.hypot(r.x, r.z) || 1;
+	const n = cracks.land(
+		run.craft.position,
+		rules.guardian.tuning.battloid.footHeight,
+		{ x: r.x / l, y: 0, z: r.z / l },
+		step.landed ?? 0,
+		cracksClock
+	);
+	document.body.dataset['hopcracks'] = String(Number(document.body.dataset['hopcracks'] ?? 0) + n);
+}
+/**
  * The rounds of this step that land on the city lay their holes when they get
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
@@ -1838,6 +1886,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
 	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);
+	if (cracks) dropCracks(cracks.pool, on);
 	// The pilot inside killed, and what stood in it gone, was the step's (core/worldStep buildingDown).
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
@@ -2193,6 +2242,8 @@ function reset(again = false) {
 	holes?.clear();
 	wreckScorch?.clear();
 	wrecksDown.length = 0;
+	cracks?.clear();
+	hopAloft = false;
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -2672,6 +2723,8 @@ engine.runRenderLoop(() => {
 			}
 			// Battloid's thruster hop (#705): the push off, on David's jump (#742);
 			// the landing's thud is above.
+			// Hop cracks (#804): the hop's landing cracks the ground under its feet.
+			if (cracksOn) hopCracks(step.guardian);
 			if (step.guardian.hopped) {
 				thud = kick(thud, footfallThud.shake);
 				engineSound.film.hop();
@@ -3486,6 +3539,8 @@ engine.runRenderLoop(() => {
 	wreckScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	holesFrame(inCity, frozen || paused ? 0 : fxDt);
+	// Hop cracks (#804): on the same clock.
+	cracksFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
 			ended === null &&

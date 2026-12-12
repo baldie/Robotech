@@ -162,6 +162,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'lines', label: 'Panel lines' },
 			{ value: 'tiles', label: 'Old tiles' }
 		]
+	}),
+	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
+	// Battloid landing a thruster hop cracks the street or roof under its feet.
+	toggle({
+		param: 'hopcracks',
+		on: 'on',
+		label: 'Hop cracks',
+		about:
+			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
+		issue: 804
 	})
 ];
 
