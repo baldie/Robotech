@@ -290,7 +290,15 @@ import {
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
-import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
+import {
+	fighterAim,
+	fighterMuzzle,
+	GUN,
+	gunReady,
+	pickAimHelp,
+	withAimHelp,
+	type Shot
+} from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -1119,6 +1127,8 @@ const spaceRules: RunRules = {
 	occluders: occluders(spaceWorld(), { legacy: !occlusionOn }),
 	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
 	spaceGun: mouseFire ? fighterAim : null,
+	// No aim help (#1032): a round hits only what its line crosses; `?aimhelp=on` (debug) the old cones.
+	...(pickAimHelp(search) ? { gun: withAimHelp(GUN) } : {}),
 	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
 	slipstream: SLIPSTREAM,
 	// Transforming in space (#905): Guardian and Battloid with no gravity and
