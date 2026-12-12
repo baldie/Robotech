@@ -37,6 +37,7 @@ import {
 import { passIntro, waitForFrames } from './frames.ts';
 import { SFX_FILM, SFX_ONESHOTS } from '../audio/sfx-loops.ts';
 import { OVERHEAT_CLIP_NAMES } from '../../src/core/audio/overheat.ts';
+import { EMPTY_MISSILES_CLIP } from '../../src/core/audio/emptyMissiles.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -93,10 +94,11 @@ setInterval(() => {
 `;
 /** The probe's level window: 32768 samples, 0.74 s at 44.1 kHz, with room. */
 const SHIELD_WINDOW_MS = 800;
-/** The one-shots the shield's own context plays (#720, #799): with ?shield=off they load nothing. */
+/** The one-shots the shield's own context plays (#720, #799, #989): with ?shield=off they load nothing. */
 const SHIELD_BUS_SOUNDS: ReadonlySet<string> = new Set<string>([
 	'shield_hit',
-	...OVERHEAT_CLIP_NAMES
+	...OVERHEAT_CLIP_NAMES,
+	EMPTY_MISSILES_CLIP.name
 ]);
 
 /** Windows read before a phase of the shield's bus is taken: well over 0.2 s. */

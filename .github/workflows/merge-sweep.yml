@@ -12,6 +12,14 @@
 name: Merge sweep
 
 on:
+  # A sweep is wanted exactly when a CI run finishes, so that is the trigger.
+  # The cron stays as a backstop: on 2026-12-12 GitHub fired no scheduled run
+  # of this workflow, or of morning-deploy, for over an hour after it landed.
+  # workflow_run always runs main's copy of this file and of the script, never
+  # a PR's, so a PR cannot change what the sweep does to it.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:

@@ -6,6 +6,9 @@ import overheatOgg from '../../assets/audio/sfx/gun_barrel_overheat.ogg?url';
 import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
 import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
 import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
+import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
+import emptyAac from '../../assets/audio/sfx/empty_missiles.m4a?url';
+import { emptyMissilesGain } from '../core/audio/emptyMissiles';
 import { overheatGain } from '../core/audio/overheat';
 import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
@@ -31,6 +34,8 @@ export interface ShieldAudio extends Sfx {
 	overheat(): void;
 	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
 	dry(): void;
+	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
+	emptyMissiles(): void;
 	/**
 	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
 	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
@@ -124,6 +129,7 @@ const silent: ShieldAudio = {
 	blip() {},
 	overheat() {},
 	dry() {},
+	emptyMissiles() {},
 	sting() {},
 	stop() {},
 	hush() {}
@@ -155,6 +161,10 @@ export function createShieldAudio(
 	dryFile.catch(() => {});
 	let overheatBuffer: AudioBuffer | null = null;
 	let dryBuffer: AudioBuffer | null = null;
+	// David's out-of-missiles click (#989): loaded with the hit, decoded the same way.
+	const emptyFile = load(ogg ? emptyOgg : emptyAac);
+	emptyFile.catch(() => {});
+	let emptyBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -211,9 +221,16 @@ export function createShieldAudio(
 				dryBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Trigger-click sound unavailable:', error));
+		void emptyFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? emptyAac : emptyOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				emptyBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Empty-missiles sound unavailable:', error));
 	}
 
-	/** One of David's gun-lock files, once, at its level (#799); not ready, or muted, nothing. */
+	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
 	function once(buffer: AudioBuffer | null, gain: number) {
 		if (!ctx || !master || !buffer || muted || hushed) return;
 		const voice = ctx.createGain();
@@ -243,7 +260,9 @@ export function createShieldAudio(
 			'gun_barrel_overheat.ogg': overheatOgg,
 			'gun_barrel_overheat.m4a': overheatAac,
 			'trigger_pulled_but_not_cooled.ogg': dryOgg,
-			'trigger_pulled_but_not_cooled.m4a': dryAac
+			'trigger_pulled_but_not_cooled.m4a': dryAac,
+			'empty_missiles.ogg': emptyOgg,
+			'empty_missiles.m4a': emptyAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -370,6 +389,9 @@ export function createShieldAudio(
 		},
 		dry() {
 			once(dryBuffer, overheatGain('trigger_pulled_but_not_cooled'));
+		},
+		emptyMissiles() {
+			once(emptyBuffer, emptyMissilesGain());
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.
