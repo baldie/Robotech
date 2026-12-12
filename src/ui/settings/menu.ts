@@ -48,6 +48,8 @@ export interface SettingsMenuOptions {
 	foot?: () => boolean;
 	/** Repair is on (#446, Options > Experimental > Repair): with on foot, the list gains its row (#754). */
 	repair?: () => boolean;
+	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the list names the old ones. */
+	fighterKeys?: boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -122,7 +124,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				prefs.invertPitch,
 				options.guardian?.(),
 				options.foot?.(),
-				options.repair?.()
+				options.repair?.(),
+				options.fighterKeys ?? true
 			)
 		);
 	}

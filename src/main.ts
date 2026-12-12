@@ -246,6 +246,7 @@ import {
 import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
+import { pickFighterKeys } from './core/input/fighterKeys';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -464,6 +465,8 @@ const lookTilt = pickLookTilt(search);
  * kill switch, brings back the old turning.
  */
 const strafe = pickStrafe(search);
+/** The fighter's keys (#908): the arrows roll and A/D yaw; `?fighterkeys=old`, a debug kill switch, swaps them back. */
+const fighterKeys = pickFighterKeys(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
@@ -472,6 +475,7 @@ const input = createFlightInput(canvas, {
 	mouseLook: mouseAim,
 	mouseFire,
 	strafe,
+	fighterKeys,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -2109,6 +2113,7 @@ const menu = createSettingsMenu({
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
 	repair: () => !!rules.repair,
+	fighterKeys,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -2880,6 +2885,7 @@ engine.runRenderLoop(() => {
 	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
+	input.setFighter(!run.foot && (!run.mode || run.mode.form === 'fighter'));
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
 	fire.show(armed && (!!rules.guardian || ((isPhone() || input.device === 'touch') && contact)));
@@ -3335,6 +3341,7 @@ engine.runRenderLoop(() => {
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
 		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
 		repair: !!run.foot && repairOffered,
+		fighterKeys,
 		form: run.mode?.form,
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:

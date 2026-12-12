@@ -2,6 +2,7 @@ import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/inp
 import { createTapHold } from '../../core/input/tapHold';
 import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
+import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
@@ -119,6 +120,11 @@ export interface FlightInputOptions {
 	 */
 	strafe?: boolean;
 	/**
+	 * The fighter's keys (#908, core/input/fighterKeys): in Fighter the arrows
+	 * roll and A/D yaw. False with `?fighterkeys=old`. Default on.
+	 */
+	fighterKeys?: boolean;
+	/**
 	 * The trigger outside Guardian too (#855): the left button and Q fire the
 	 * Fighter's gun in space, as they do in the city. False with
 	 * `?mousefire=off` (a debug kill switch): only where Guardian is, as before.
@@ -135,6 +141,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** The gun's trigger is taken (#220): where Guardian is, or everywhere (#855). */
 	const triggerLive = () => guardian || triggerEverywhere;
 	const strafe = opts.strafe ?? true;
+	const fighterKeys = opts.fighterKeys ?? true;
+	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
+	let fighterForm = true;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
@@ -781,12 +790,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function sampleStep(dtMs: number): InputIntent {
 		tapHold.step(dtMs);
 		const steer = pointer === 'touch' && !foot ? touchNow() : null;
+		const turnRoll = keyYawRoll(held, fighterForm, fighterKeys);
 		const commands = padCommands ?? {
 			pitch: clampAxis(
 				(steer?.pitch ?? 0) + keyPitch(down('pitchForward'), down('pitchBack'), invertPitch)
 			),
-			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('yawRight') - held('yawLeft')),
-			roll: held('rollRight') - held('rollLeft'),
+			yaw: clampAxis((steer ? steer.yaw : reticle.x) + turnRoll.yaw),
+			roll: turnRoll.roll,
 			boost: !!steer?.boost || down('boost'),
 			// R/F hold the throttle at the old W/S rate, for players without a wheel.
 			throttleRate: clampAxis(
@@ -841,6 +851,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		setArmed(on: boolean, fighter = false) {
 			armed = on;
 			armedFighter = fighter;
+		},
+		/** The Veritech is a fighter now (#908): the arrows roll and A/D yaw. Guardian, Battloid and on foot keep the table's reading. */
+		setFighter(on: boolean) {
+			fighterForm = on;
 		},
 		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
 		pressFire(down: boolean) {

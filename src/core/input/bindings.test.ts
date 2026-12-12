@@ -49,10 +49,22 @@ describe('controlRows (#128)', () => {
 		]);
 		const pitch = rows[1]!;
 		expect(pitch.keys).toBe('W / S · ↑ ↓');
-		expect(rows[2]).toMatchObject({ keys: 'A / D', pad: 'LB / RB' });
+		// The fighter (#908): A/D turn, the arrows roll.
+		expect(rows[0]).toMatchObject({ keys: 'A / D', pad: 'Left stick' });
+		expect(rows[2]).toMatchObject({ keys: '← / →', pad: 'LB / RB' });
 		expect(rows[5]).toMatchObject({ keys: 'Right click · Z', pad: 'X', touch: 'Missiles button' });
 		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
+	});
+	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
+		const rows = controlRows('drag', false, false, false, false, false);
+		expect(rows[0]!.keys).toBe('← / →');
+		expect(rows[2]!.keys).toBe('A / D');
+	});
+	it("keeps Guardian's strafe on A/D and its turn on the arrows (#657, #908)", () => {
+		const rows = controlRows('drag', false, true);
+		expect(rows.find((r) => r.action === 'Guardian / Battloid: strafe')!.keys).toBe('A / D');
+		expect(rows.find((r) => r.action === 'Guardian / Battloid: turn')!.keys).toMatch(/^← →/);
 	});
 	it('follows the invert toggle and the touch scheme', () => {
 		expect(controlRows('drag', true)[1]!.keys).toBe('S / W · ↓ ↑');
