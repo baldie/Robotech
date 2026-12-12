@@ -7,14 +7,7 @@
 // falls. main.ts only calls these inside the step loop and reacts to what
 // they return, so a second machine stepping the same run gets the same city.
 import { STEP_MS } from './loop';
-import {
-	breakThroughAll,
-	FIGHTER_BODY,
-	INTRUDER_BODY,
-	legsBody,
-	slowLead,
-	type Body
-} from './city/breakThrough';
+import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
 import type { CityLayout } from './city/layout';
 import { miaFxScale, msSinceMia, pilotKilled } from './death/death';
@@ -23,7 +16,7 @@ import { buildingFell, type Run, type RunRules } from './run';
 import { CONTACT } from './world/contact';
 import { foeModel } from './foes/pods';
 import { engaged } from './waves/waves';
-import { TAKEOFF } from './spare/takeoff';
+import { capsOf } from './playerMode';
 
 /**
  * Game time (ms) the destructible world moves on one fixed step: a step's,
@@ -52,14 +45,12 @@ export function breakThroughStreet(
 ): { run: Run; lost: number } {
 	let next = now;
 	let lost = 0;
-	if (!now.foot && !now.autopilot) {
-		const legs = now.mode && now.mode.progress > 0.5 && rules.guardian;
-		// On its wheels (#674) the fighter reaches down to the street.
-		const body = legs
-			? legsBody(rules.guardian!.tuning.footHeight)
-			: now.wheels
-				? { ...FIGHTER_BODY, below: TAKEOFF.rideHeight }
-				: FIGHTER_BODY;
+	// The player's body against the street (#971 S5, core/playerMode): the
+	// machine's in every form, its own legs' height (Battloid's are longer than
+	// Guardian's, #966 §2.4); on foot none, cars being solid.
+	const breaks = capsOf(now).breaks;
+	if (breaks && !now.autopilot) {
+		const body = breaks(now, rules.guardian?.tuning ?? null);
 		const masses = through(prev.craft.position, now.craft.position, body);
 		if (masses.length) {
 			const speed = now.craft.speed;

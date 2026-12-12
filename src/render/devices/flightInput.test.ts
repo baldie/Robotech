@@ -1162,6 +1162,32 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
 	});
 
+	it('jumps on the Jump button and crouches while Crouch is held, on foot only (#416, #971 S5)', () => {
+		guardianInput();
+		input.setMode('foot');
+		expect(input.onFoot).toBe(true);
+		input.pressHop();
+		expect(input.sampleFoot(16).jump).toBe(true);
+		expect(input.sampleFoot(16).jump).toBe(false);
+		input.pressCrouch(true);
+		expect(input.sampleFoot(16).crouch).toBe(true);
+		input.pressCrouch(false);
+		expect(input.sampleFoot(16).crouch).toBe(false);
+		// Back in Battloid the button is the thruster hop again, and a held crouch is let go.
+		input.pressCrouch(true);
+		input.setMode('battloid');
+		expect(input.onFoot).toBe(false);
+		input.pressHop();
+		expect(input.sampleStep(16).hop).toBe(true);
+		input.setMode('foot');
+		expect(input.sampleFoot(16).crouch).toBe(false);
+		input.pressCrouch(true);
+		input.setMode('guardian');
+		input.pressCrouch(true);
+		input.setMode('foot');
+		expect(input.sampleFoot(16).crouch).toBe(false);
+	});
+
 	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {
 		guardianInput();
 		input.setFoot(true);

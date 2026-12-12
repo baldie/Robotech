@@ -4,6 +4,7 @@ import {
 	crossfadeLoop,
 	mono,
 	grainLoop,
+	limit,
 	parseWav,
 	seamScore,
 	withGuards,
@@ -87,6 +88,49 @@ describe('compress', () => {
 		const x = sine(0.5, 100);
 		const before = [...x];
 		compress({ rate, channels: [x] }, options);
+		expect([...x]).toEqual(before);
+	});
+});
+
+describe('limit (#993)', () => {
+	const rate = 8000;
+	const options = { ceilingDb: -6, lookaheadS: 0.002, releaseS: 0.01 };
+	const ceiling = 10 ** (-6 / 20);
+	/** A quiet bed with one sharp spike in it, as a click is. */
+	const click = () => {
+		const x = Float32Array.from({ length: rate / 4 }, (_, i) => 0.1 * Math.sin(i / 3));
+		x[1000] = 0.95;
+		x[1001] = -0.9;
+		return x;
+	};
+
+	it('lets no sample past the ceiling, on either channel', () => {
+		const [l, r] = limit(
+			{ rate, channels: [click(), click().map((v) => v * 0.5)] },
+			options
+		).channels;
+		for (const ch of [l!, r!])
+			for (const v of ch) expect(Math.abs(v)).toBeLessThanOrEqual(ceiling + 1e-9);
+	});
+
+	it('leaves what is far from a peak as it was, and never steps the gain', () => {
+		const x = click();
+		const out = limit({ rate, channels: [x] }, options).channels[0]!;
+		// Before the lookahead and well after the release, untouched.
+		for (let i = 0; i < 1000 - 0.002 * rate - 1; i++) expect(out[i]).toBe(x[i]);
+		expect(out[1900]! / x[1900]!).toBeCloseTo(1, 3);
+		// The gain eases down over the lookahead: no jump between two samples' gains.
+		const gains = Array.from({ length: 40 }, (_, k) => 980 + k)
+			.filter((i) => Math.abs(x[i]!) > 0.01)
+			.map((i) => out[i]! / x[i]!);
+		for (let k = 1; k < gains.length; k++)
+			expect(Math.abs(gains[k]! - gains[k - 1]!)).toBeLessThan(0.2);
+	});
+
+	it('makes a copy, never writing the master', () => {
+		const x = click();
+		const before = [...x];
+		limit({ rate, channels: [x] }, options);
 		expect([...x]).toEqual(before);
 	});
 });

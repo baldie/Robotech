@@ -68,6 +68,7 @@ import {
 	FILM_FADE_IN_S,
 	FILM_FADE_OUT_S,
 	FILM_USES,
+	HEARD_NEAR,
 	NEW_SFX,
 	PLAYER_GUN,
 	LANDING_RATE,
@@ -220,11 +221,20 @@ export interface FilmControls {
 export interface FilmAudio extends FilmControls {
 	/**
 	 * Inside the engine's graph build: from here clips play into `out` (the
+	 * world: the outside bus, muffled with the pilot indoors, #719, or the
 	 * engine's master, after which the mute sits), the battle's distant fire
 	 * into `far` (the ambience's low-pass, so it is as far off as the bed),
-	 * the killing blow into `own` (#637: past the MIA hush), else into `out`.
+	 * the killing blow into `own` (#637: past the MIA hush), else into `out`;
+	 * the uses heard where the pilot stands (HEARD_NEAR, #993) into `near`
+	 * (the master itself, never behind the walls), else into `out`.
 	 */
-	attach(ctx: AudioContext, out: AudioNode, far: AudioNode, own?: AudioNode): void;
+	attach(
+		ctx: AudioContext,
+		out: AudioNode,
+		far: AudioNode,
+		own?: AudioNode,
+		near?: AudioNode
+	): void;
 	/** How many times each use has started a clip, for the audio check. */
 	plays(): Readonly<Record<FilmUseName, number>>;
 }
@@ -268,6 +278,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let out: AudioNode | null = null;
 	let far: AudioNode | null = null;
 	let own: AudioNode | null = null;
+	let near: AudioNode | null = null;
 	let burner = BURNER_IDLE;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
@@ -371,7 +382,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			rate = 1,
 			offset: from,
 			pan = 0,
-			to = out,
+			to = HEARD_NEAR.has(use) ? (near ?? out) : out,
 			clip: given,
 			gain: fixed,
 			at,
@@ -474,11 +485,12 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	}
 
 	return {
-		attach(c, master, ambience, blow) {
+		attach(c, world, ambience, blow, master) {
 			ctx = c;
-			out = master;
+			out = world;
 			far = ambience;
 			own = blow ?? null;
+			near = master ?? null;
 			for (const clip of setClips(set)) {
 				if (clip === footstep) continue;
 				decodeClip(c, clip).catch((error: unknown) =>
