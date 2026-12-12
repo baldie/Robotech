@@ -107,6 +107,7 @@ import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look'
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
 import { decksClear } from './city/decks';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorSpot, LEG_REACH, underFloor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
@@ -355,12 +356,18 @@ export interface RunRules {
 		 * Absent or null (`?looktilt=off`): the view stays level.
 		 */
 		readonly look?: LookTuning | null;
+		/**
+		 * Space (#905, guardian/space): Guardian and Battloid drift on their
+		 * thrusters with no gravity and no ground, fire at the space intruder,
+		 * and fold back to Fighter in the breach's cone. Absent or null: the city's.
+		 */
+		readonly space?: SpaceThrustTuning | null;
 	} | null;
 	/**
 	 * The gun pod in space (#855, core/gun fighterAim): with no Guardian, the
 	 * Fighter's pod fires straight down the nose, and its rounds wear the
 	 * space intruder down as the missiles do, never below 1. Only where
-	 * `guardian` is absent; the city's gun is Guardian's. Absent or null
+	 * `guardian` is absent or in space (#905); the city's gun is Guardian's. Absent or null
 	 * (`?mousefire=off`): no gun in space, as before.
 	 */
 	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
@@ -2652,9 +2659,9 @@ export function intruderWounded(run: Run): boolean {
 	return !run.lead && run.intruderHealth.left < run.intruderHealth.max;
 }
 
-/** Space's gun (#855): its line, where there is no Guardian; else null. */
+/** Space's gun (#855): its line, where there is no Guardian or it is in space (#905); else null. */
 function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
-	return rules.guardian ? null : (rules.spaceGun ?? null);
+	return rules.guardian && !rules.guardian.space ? null : (rules.spaceGun ?? null);
 }
 
 /**
@@ -2662,19 +2669,26 @@ function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
  * the player's to fly, when the missiles may fire. main.ts arms the trigger by it.
  */
 export function spaceGunReady(run: Run, rules: RunRules): boolean {
-	return !!run.gun && !!spaceGunOf(rules) && missileReady(run);
+	if (!run.gun || !spaceGunOf(rules)) return false;
+	// Guardian or Battloid in space (#905): its own gun, legs down, as in the city.
+	if (rules.guardian?.space && grounded(run.mode)) return playerArmed(run) && gunReady(run.mode);
+	return missileReady(run);
 }
 
 /** The missiles may fire (#221): a fighter the player flies, the run going on. */
 export function missileReady(run: Run): boolean {
+	return playerArmed(run) && missilesReady(run.mode);
+}
+
+/** The player has the craft and the run is going on: nothing scripted, nobody out. */
+function playerArmed(run: Run): boolean {
 	return (
 		!onRails(run) &&
 		!onRoute(run.arrival) &&
 		!run.autopilot &&
 		// Never from the pilot on foot beside the spare on its wheels (#674).
 		!run.foot &&
-		flying(run.mission) &&
-		missilesReady(run.mode)
+		flying(run.mission)
 	);
 }
 
@@ -2714,16 +2728,24 @@ function fireInSpace(
 	step: RunStep,
 	trigger: boolean,
 	aimOf: (craft: FlightState) => Aim,
-	rules: RunRules
+	rules: RunRules,
+	sight: Sight | null
 ): RunStep {
 	const { run } = step;
 	if (!run.gun) return step;
 	const ready = spaceGunReady(run, rules);
+	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
+	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
+	const line = !ready
+		? null
+		: walker
+			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
+			: aimOf(run.craft);
 	const shot = stepGun(
 		run.gun,
 		trigger,
 		ready,
-		ready ? aimOf(run.craft) : null,
+		line,
 		{ boxes: [], target: missileTarget(run) },
 		STEP_MS
 	);
@@ -2745,7 +2767,9 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
 	const spaceAim = spaceGunOf(rules);
-	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
+	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
+	if (rules.guardian?.space) return step;
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
 	// With the meters (#442) it fires while it has charge.
@@ -2825,6 +2849,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 
 function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	if (onRails(run)) {
+		// A transform press on the deck (#905) is spent, never banked for free flight.
+		if (rules.guardian) input.transform?.();
 		// The mission (free flight onward) starts the step after the craft clears the bow.
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
 		return {
@@ -2908,6 +2934,18 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// falls, and no press takes it back into the air until it has fuel.
 	if (mode && guardian && live && run.meters && fuelEmpty(run.meters) && mode.form === 'fighter')
 		mode = { ...mode, form: 'guardian' };
+	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
+	// cone folds back to Fighter, and the autopilot takes the fighter in.
+	if (
+		mode &&
+		guardian?.space &&
+		live &&
+		mode.form !== 'fighter' &&
+		rules.autopilot &&
+		breachOpen(run.mission) &&
+		nearBreach(craft.position, run.mission.ship.breach, rules.autopilot)
+	)
+		mode = { ...mode, form: 'fighter' };
 	// The spare on its wheels (#674): a press to Guardian (or the tank run dry)
 	// stands it up off them, its soles on the street, and it is Guardian's.
 	let wheels = run.wheels ?? null;
@@ -2957,11 +2995,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 						STEP_MS,
 						guardian.tuning,
 						{
-							graze: rules.hull.sealed,
+							graze:
+								guardian.space && breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed,
 							grazeRadius: rules.graze.radius,
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
-							...(guardian.floor !== undefined ? { floor: guardian.floor } : {})
+							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
+							// Space (#905): no gravity, no ground; the thrusters follow the view's tilt.
+							...(guardian.space ? { zeroG: { look: run.look ?? 0, tuning: guardian.space } } : {})
 						},
 						out
 					);
