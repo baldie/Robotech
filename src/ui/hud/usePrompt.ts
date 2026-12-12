@@ -86,9 +86,17 @@ export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): strin
  * Where this frame's Use shows (#942): `centre`, the prompt in front of you,
  * for what the thing you are near offers; `side`, the Get out button among the
  * thumb buttons, for what your state always allows. One of them, or neither.
+ * What the state always allows is the player mode's `side` row (#971 S5,
+ * core/playerMode MODE_CAPS): Get out, and in Battloid Leave cover (#966 §2.5).
+ * Absent, Get out alone.
  */
-export function pickUse(offer: ExitOffer): { centre: ExitOffer; side: ExitOffer } {
-	return offer === 'out' ? { centre: null, side: offer } : { centre: offer, side: null };
+export function pickUse(
+	offer: ExitOffer,
+	side: readonly NonNullable<ExitOffer>[] = ['out']
+): { centre: ExitOffer; side: ExitOffer } {
+	return offer && side.includes(offer)
+		? { centre: null, side: offer }
+		: { centre: offer, side: null };
 }
 
 /** The offers whose hold does something (the repair, #446): the ring is theirs. */

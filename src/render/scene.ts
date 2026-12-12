@@ -30,6 +30,7 @@ import { createEarth } from './earth';
 import { pickEarthRes } from './earth/files';
 import { pickEarth } from './earth/looks';
 import { announceSettled, BREACH_SETTLED } from './settle';
+import { loadSignFonts } from './city/signText';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { pickCanopy, tuneCanopy } from './canopy';
@@ -343,8 +344,11 @@ export async function createScene(
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
+	// The city signs' faces (#995): loading from boot, so they are in before
+	// the city letters its signs; a sign drawn first is drawn again (signText.ts).
+	const signFonts = loadSignFonts();
 	// Decorative loads the capture waits for, and play never does (settle.ts).
-	void announceSettled([earth?.ready, battle.hulls]);
+	void announceSettled([earth?.ready, battle.hulls, signFonts]);
 	// The breach's city paints a few frames in, so it has its own flag (settle.ts).
 	void announceSettled([mission.breachReady], undefined, BREACH_SETTLED);
 	// Speed motes (#154; `?motes=a|b|off`).

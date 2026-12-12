@@ -13,6 +13,7 @@ import {
 	useView,
 	type KeyedElement
 } from './usePrompt';
+import { MODE_CAPS } from '../../core/playerMode';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 
@@ -214,6 +215,12 @@ describe('the centre is for what is in front of you, not what is always there (#
 			key: 'F',
 			label: 'Get in'
 		});
+	});
+
+	it("Battloid's Leave cover is always open in cover, so it is a side button (#966 §2.5, #971 S5)", () => {
+		expect(pickUse('rise', MODE_CAPS.battloid.side)).toEqual({ centre: null, side: 'rise' });
+		expect(pickUse('out', MODE_CAPS.battloid.side)).toEqual({ centre: null, side: 'out' });
+		expect(pickUse('cover', MODE_CAPS.battloid.side)).toEqual({ centre: 'cover', side: null });
 	});
 
 	it('keeps the proximity actions centred: the repair, pickups, cover, reaching in', () => {
