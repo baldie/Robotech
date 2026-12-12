@@ -1,6 +1,7 @@
 // Mints short-lived installation tokens for the Robotech Runner GitHub App, the
 // identity agents use instead of David's login (spec §2). Tokens last one hour
-// and are never written to disk or printed.
+// and are never written to disk or printed. The key comes from the
+// ROBOTECH_APP_PEM env var in a cloud session, else ~/.robotech-runner/app.pem.
 //
 //   npx tsx tools/autonomy/app-token.ts --check        # prove the app works, print no token
 //   npm run gh:app -- issue list                       # run gh as the app; the token stays
@@ -18,6 +19,23 @@ export const APP = {
 	repo: 'baldie/Robotech',
 	keyPath: join(homedir(), '.robotech-runner', 'app.pem')
 } as const;
+
+export interface AppKeySource {
+	/** `process.env.ROBOTECH_APP_PEM`: how a cloud session gets the key (#877). */
+	envPem: string | undefined;
+	readFile: (path: string) => string;
+}
+
+/**
+ * The app's private key: the full PEM from ROBOTECH_APP_PEM when it is set
+ * (literal `\n` accepted in place of newlines, as secret stores often flatten
+ * it), otherwise the file at APP.keyPath. Never log or write what it returns.
+ */
+export function appKey(source: AppKeySource): string {
+	const env = source.envPem?.trim();
+	if (env) return env.replace(/\\n/g, '\n');
+	return source.readFile(APP.keyPath);
+}
 
 const b64url = (value: object): string => Buffer.from(JSON.stringify(value)).toString('base64url');
 
@@ -55,7 +73,10 @@ export interface InstallationToken {
 export async function mintInstallationToken(): Promise<InstallationToken> {
 	const jwt = buildAppJwt(
 		APP.clientId,
-		readFileSync(APP.keyPath, 'utf8'),
+		appKey({
+			envPem: process.env['ROBOTECH_APP_PEM'],
+			readFile: (path) => readFileSync(path, 'utf8')
+		}),
 		Math.floor(Date.now() / 1000)
 	);
 	const install = await github<{ id: number }>(`/repos/${APP.repo}/installation`, `Bearer ${jwt}`);

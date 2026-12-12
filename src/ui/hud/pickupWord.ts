@@ -9,7 +9,14 @@
  * 1.2 s in all. Under reduced motion it fades in and out where it is: no
  * flight, no flash. Never takes a touch. Standard; `?pickupword=off` turns it
  * off. The look is in src/ui/theme.css, the place in src/style.css.
+ *
+ * Every pickup announces itself this way (#840, David: "this will help
+ * players know what it is they're getting"): protoculture, each supply into
+ * the bar it fills, the repair kit and Minmei's disc onto their marks, or
+ * where they are when the mark is not on screen.
  */
+import type { SupplyKind } from '../../core/meters/supplies';
+import type { MeterKey } from './meterBars';
 
 /** The timings, ms. A taste guess (ui). */
 export const PICKUP_WORD = {
@@ -37,6 +44,32 @@ export const PICKUP_WORD = {
 export function pickPickupWord(search: string): boolean {
 	return new URLSearchParams(search).get('pickupword')?.trim().toLowerCase() !== 'off';
 }
+
+/**
+ * Whether every pickup announces itself (#840): standard; `?announce=off` is
+ * the kill switch, and only protoculture, and the disc and the kit onto their
+ * marks, say anything, as before.
+ */
+export function pickAnnounce(search: string): boolean {
+	return new URLSearchParams(search).get('announce')?.trim().toLowerCase() !== 'off';
+}
+
+/**
+ * What each supply's word says (#840): what it refills, "+" for a top-up
+ * (David, card #853 B). Capitals come from the word's style.
+ */
+export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
+	fuel: '+Fuel',
+	missiles: '+Missiles',
+	dumbfire: '+1 Dumbfire',
+	shield: '+Shield'
+};
+
+/** The repair kit's word (#840, card #853 B): what it is and what it is for. */
+export const KIT_WORD = 'Repair kit: mend the hull';
+
+/** The bar a supply's word flies into: a dumbfire is the bay, the missiles' row. */
+export const supplyBar = (kind: SupplyKind): MeterKey => (kind === 'dumbfire' ? 'missiles' : kind);
 
 /** A box on screen, px: what getBoundingClientRect gives. */
 export interface Box {

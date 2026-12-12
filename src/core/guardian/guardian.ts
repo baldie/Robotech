@@ -21,13 +21,14 @@
  * city): the run reaches it through `rules.guardian.step`.
  */
 import type { Graze } from '../collision/graze';
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
 import { stepKneel } from './cover';
+import { bodyHeight, buriedTop, insideAny, openSpot, roofOver } from './headroom';
 import { canHop } from './hop';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
@@ -230,7 +231,12 @@ export function stepGuardian(
 	const sole = position.y - t.footHeight;
 	const from = Math.max(sole, craft.position.y - was.footHeight);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
-	const top = probe.y - heightAbove(world.ground, probe);
+	let top = probe.y - heightAbove(world.ground, probe);
+	// Buried legs (#865, ./headroom): a press low over a roof puts the soles
+	// under it, and a probe inside a box finds nothing of it. They stand on
+	// what they are in, while its top is under the pivot, never fall through.
+	const buried = buriedTop(world.ground, probe, position.y);
+	if (buried !== null && buried > top) top = buried;
 	let isGrounded = false;
 	let landed: number | null = null;
 	if (sole <= top && vy <= 0) {
@@ -240,6 +246,34 @@ export function stepGuardian(
 		isGrounded = true;
 		// Down on something, the burn is over: it never lifts off again on its own.
 		burn = 0;
+	}
+	// Room for the whole machine (#865): a landing under anything lower than
+	// its height, or a machine found inside a solid however it got there, is
+	// put on the nearest open ground outside, the street as a rule.
+	const height = bodyHeight(t.footHeight);
+	const cramped =
+		isGrounded &&
+		!mode.grounded &&
+		roofOver(world.ground, position.x, position.z, top + t.stepUp, top + height) !== null;
+	if (cramped || insideAny(world.ground, position)) {
+		const floor = isGrounded ? top : position.y - t.footHeight;
+		const spot = openSpot(
+			world.ground,
+			position.x,
+			position.z,
+			floor,
+			t.stepUp,
+			height,
+			FOOT_RADIUS
+		);
+		if (spot) {
+			position.x = spot.x;
+			position.z = spot.z;
+			position.y = spot.ground + t.footHeight;
+			vy = 0;
+			isGrounded = true;
+			burn = 0;
+		}
 	}
 
 	// The walk cycle: stride from distance and from turning on the spot.
@@ -366,7 +400,11 @@ function footWalls(
 ) {
 	for (const b of boxes) {
 		const r = reach(b);
-		if (b.center.y + r.y <= above || b.center.y - r.y >= below) continue;
+		// A slanted roof (#793, upright): its top where the legs meet it, not its box's.
+		const top = b.slope
+			? b.center.y + localTop(b, p.x - b.center.x, p.z - b.center.z)
+			: b.center.y + r.y;
+		if (top <= above || b.center.y - r.y >= below) continue;
 		const dx = p.x - b.center.x;
 		const dz = p.z - b.center.z;
 		const ox = r.x + FOOT_RADIUS - Math.abs(dx);
