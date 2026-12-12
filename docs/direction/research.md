@@ -29,3 +29,20 @@ Add to this each run; do not redo it. Link sources.
 ## Open questions
 - Canon check: does the SDF-1's city sound an alarm when attacked (#269)?
 - Miss Macross: recheck the episode guide at robotech.com before building (#271).
+
+## The EH98 Low Poly Everything Bundle (2026-12-12)
+- **On disk** (`assets/private/eh98/`): City Mega Kit, Japanese Street, River City, the Godot VFX kit, and two generator add-ons. Full inventory: `docs/superpowers/specs/2026-12-12-city-upgrade-audit.md` section B.
+- **What a part is made of matters for play.** Read from the GLB JSON (`python -I`, nothing copied out): River City car wheels and doors are separate pivoted nodes (#1054). `utility_pole_transformer` has its own lamp and yellow drum (#1055). `vending_machine` has a lit `JS_SignLight` front (#1057). `tv_unit` has a `TVScreen` material (#1059). `lantern_paper`, `bicycle` and `ac_unit` are single meshes, so they move as whole instances (#1056, #1058, #1060). Both `playground` models are single meshes, so there are no swings to animate.
+- **Not downloaded yet, from the itch page** (https://eh98.itch.io, read 2026-12-12; it returned 522 once, so retry): Destructible Props (27 pre-fractured props), Utilities & Grime (109 pipes, ducts, cables, trash, decals), Supermarket (walk-in store, 30 products; #1061), Work Vehicles (14 machines with moving parts), Hard-Surface Kitbash (164 sci-fi parts, for the hold walls), Highway Service Station, Tactical City (enterable buildings), Motorcycles, Amusement Park, Armor (army base), Zombies and Military Checkpoint (the checkpoint kit only; an evacuation checkpoint), Cable & Pipe Studio (Blender add-on). Off-theme: dinosaurs, pirates, Viking, Wild West, medieval, dungeon, horror, farm, underwater, Chinese town, cyberpunk (neon is off the day-lit hold), flying cars (off canon).
+- **Licence:** raw files never enter git, so every kit bake is machine-only (a local builder on David's PC). The game code can be built anywhere.
+- **The FX budget is spent** (`fxBudget.ts`), so effect ideas borrow pools (sparks, missile trails) and never add one (#1055, #1062).
+
+## Canon moments (2026-12-12)
+- **The Miss Macross pageant was broadcast.** The Zentraedi send a reconnaissance craft to tap the broadcast (ep. 9). The three who watched it volunteer to be micronized in ep. 12, "The Big Escape". https://robotech.com/roboverse/episode/miss-macross , https://robotech.com/roboverse/episode/the-big-escape (#1059, #1062)
+- No source found for fireworks at the pageant, or for power poles in the hold. Both are marked invented (#1062, #1055; audit E7).
+
+## Game-feel techniques (2026-12-12)
+- **The second beat:** a small, delayed consequence after a big hit (a runaway wheel, falling AC units, a lamp ripple) keeps destruction readable after the flash. Nijman's "permanence": https://www.youtube.com/watch?v=AJdEqssNZ-U (#1054, #1055, #1060)
+- **Chain reactions:** dominoes and lamp ripples. One input, then a sequence the player watches finish (*Juice it or lose it*, https://www.youtube.com/watch?v=Fy0aCDmgnxg). (#1055, #1058)
+- **Environmental storytelling** (Half-Life 2, BioShock, Gone Home): an object left running tells who was here (#1059).
+- **A hanging lamp swinging after a hit** says "you are inside a vessel" (#1056).
