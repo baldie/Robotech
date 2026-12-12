@@ -21,7 +21,8 @@ import {
 	groundBoxes,
 	postsOf,
 	solidBoxes,
-	standBoxes
+	standBoxes,
+	walkBoxes
 } from './city';
 import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
@@ -42,8 +43,9 @@ import type { Biome } from '../city/pick';
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
 	'cityLayout(7)': () => cityLayout(7, { hull: false }),
-	'macrossCity(7)': () => macrossCity(7, { hull: false }),
-	'macrossCity(31)': () => macrossCity(31, { hull: false })
+	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
+	'macrossCity(7)': () => macrossCity(7, { hull: false, landings: false }),
+	'macrossCity(31)': () => macrossCity(31, { hull: false, landings: false })
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
@@ -124,14 +126,23 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		const proxies = solidBoxes(world);
 		const posts = view(world, LAYER.POST);
 		// render/city/biome's footProxies and standSolids, as they were composed; the
-		// pilot's then gained the street dressing (#1012), after the posts.
+		// pilot's then gained the street dressing (#1012), after the posts, and the
+		// footbridges walkable (#996): their decks and rails for the machines' block.
 		const dressing = view(world, LAYER.DRESSING);
 		expect(dressing.length).toBeGreaterThan(0);
 		expect(dressing).toEqual([
 			...streetPropBoxes(layout.props),
 			...furnitureBoxes([...placed, ...jam])
 		]);
-		expect(footBoxes(world)).toEqual([...proxies, ...posts, ...dressing]);
+		expect(footBoxes(world)).toEqual([...walkBoxes(world), ...posts, ...dressing]);
+		const rails = new Set(view(world, LAYER.RAILS));
+		const ways = view(world, LAYER.FOOTWAY);
+		expect(walkBoxes(world)).toEqual(
+			world.boxes
+				.map((e) => e.box)
+				.filter((b) => (proxies.includes(b) && !rails.has(b)) || ways.includes(b))
+		);
+		expect(ways.length).toBe(layout.bridges.length * 3);
 		expect(standBoxes(world)).toEqual([...proxies.slice(0, -6), ...posts]);
 		const map = postsOf(world);
 		expect([...map.keys()]).toEqual(posts);
@@ -205,6 +216,7 @@ const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 		'HOLD',
 		'GROUND',
 		'RAILS',
+		'FOOTWAY',
 		// The planters (#1012): on every city's street, placements or none.
 		'DRESSING'
 	]

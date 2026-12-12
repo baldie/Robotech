@@ -51,6 +51,11 @@ export const LABELS: readonly LabelDef[] = [
 		color: 'f9d0c4',
 		description: 'The runner could not merge this; see findings'
 	},
+	{
+		name: 'stuck',
+		color: 'e4e669',
+		description: 'Agent PR conflicting or red, idle 30 min; wants a follow-up builder'
+	},
 	{ name: 'verdict-followup', color: 'd4c5f9', description: 'Switch the game to David’s verdict' },
 	{ name: 'decided-by-critic', color: 'cccccc', description: 'Applied by the critic, not David' },
 	{

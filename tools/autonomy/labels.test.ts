@@ -16,6 +16,7 @@ const REQUIRED = [
 	'agent-proposed',
 	'in-progress',
 	'needs-attention',
+	'stuck',
 	'verdict-followup',
 	'decided-by-critic',
 	'release-blocked',

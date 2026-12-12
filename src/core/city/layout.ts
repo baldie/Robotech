@@ -432,6 +432,13 @@ export interface CityOptions {
 	readonly hull?: boolean;
 	/** The road tunnel (#671), placed after the levels (core/city/levels macrossCity): off by default. */
 	readonly tunnel?: boolean;
+	/**
+	 * Footbridges only where both ends land on a floor (#996): standard. False
+	 * keeps every footbridge #866 laid, a few of them ending on a wall with no
+	 * floor behind it (a wedge's attic, a chamfer's corner): the city the world's
+	 * goldens (core/world/golden) were captured from.
+	 */
+	readonly landings?: boolean;
 }
 
 /**
