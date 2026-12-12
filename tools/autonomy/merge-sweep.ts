@@ -13,6 +13,12 @@
 //      06:00-21:59 Pacific (overnight merges do not deploy, #944);
 //   4. a merge commit, pinned to the head SHA we checked, 30 s between merges.
 //
+// Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
+// main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
+// label and one comment, so Tower's queue sweep starts a follow-up builder
+// with tools/autonomy/follow-up-brief.md. The label comes off when the PR is
+// green and clean or gets a new commit.
+//
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
 // tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
 // VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
@@ -22,6 +28,7 @@ import { pathToFileURL } from 'node:url';
 import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
+import { LABELS } from './labels.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
 export const DEPLOY_CAP = 90;
@@ -35,6 +42,9 @@ export interface OpenPr {
 	headSha: string;
 	/** `owner/name` of the head branch's repo; null when the fork was deleted. */
 	headRepo: string | null;
+	/** Head branch name, e.g. `issue-1024`. */
+	headRef?: string;
+	labels?: string[];
 }
 
 export interface CheckRun {
@@ -42,6 +52,8 @@ export interface CheckRun {
 	name: string;
 	status: string;
 	conclusion: string | null;
+	/** Link to the run; for an Actions job, `.../actions/runs/<run>/job/<job>`. */
+	detailsUrl?: string | null;
 }
 
 export interface MainCommit {
@@ -56,15 +68,20 @@ export function candidates(prs: OpenPr[], repo: string): OpenPr[] {
 	return prs.filter((pr) => !pr.draft && pr.headRepo === repo).sort((a, b) => a.number - b.number);
 }
 
+/** A check's latest run (a re-run has a higher id). */
+function latestRun(runs: CheckRun[], name: string): CheckRun | null {
+	return runs
+		.filter((r) => r.name === name)
+		.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+}
+
 /**
  * Whether each required check passed. A check that ran more than once (a
  * re-run) counts by its latest run, the one with the highest id.
  */
 export function checksGreen(runs: CheckRun[]): { green: boolean; reason: string } {
 	for (const name of REQUIRED_CHECKS) {
-		const latest = runs
-			.filter((r) => r.name === name)
-			.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+		const latest = latestRun(runs, name);
 		if (!latest) return { green: false, reason: `no ${name} check` };
 		if (latest.status !== 'completed') return { green: false, reason: `${name} ${latest.status}` };
 		if (latest.conclusion !== 'success') {
@@ -139,6 +156,202 @@ export function decide(input: {
 		};
 	}
 	return { merge: true, reason: checks.reason };
+}
+
+// --- Stuck agent PRs (#1024) -----------------------------------------------
+
+export const STUCK_LABEL = 'stuck';
+export const STUCK_IDLE_MS = 30 * 60_000;
+/** Conclusions that leave a check red until someone pushes. */
+const RED = new Set(['failure', 'timed_out']);
+
+export interface StuckCause {
+	/** `conflict`, `ci red` or `visual red`. */
+	cause: string;
+	/** The failing Actions run id (or check run id) for a red check. */
+	runId?: number;
+	url?: string;
+}
+
+/** The Actions run id in a check run's details URL, else the check run's own id. */
+export function runIdOf(run: CheckRun): number {
+	const m = /\/actions\/runs\/(\d+)/.exec(run.detailsUrl ?? '');
+	return m ? Number(m[1]) : run.id;
+}
+
+/** Agent branches: the ones a builder can be sent back to. */
+export function isAgentPr(pr: OpenPr, repo: string): boolean {
+	return !pr.draft && pr.headRepo === repo && /^issue-/.test(pr.headRef ?? '');
+}
+
+/**
+ * Why this PR cannot merge without someone pushing to it: a conflict with
+ * main, or the latest `ci` / `visual` run red. Empty when nothing is wrong
+ * that a wait would not fix (behind, checks still running, green).
+ */
+export function stuckCauses(mergeableState: string, runs: CheckRun[]): StuckCause[] {
+	const out: StuckCause[] = [];
+	if (mergeableState === 'dirty') out.push({ cause: 'conflict' });
+	for (const name of REQUIRED_CHECKS) {
+		const latest = latestRun(runs, name);
+		if (latest && latest.status === 'completed' && RED.has(latest.conclusion ?? '')) {
+			out.push({
+				cause: `${name} red`,
+				runId: runIdOf(latest),
+				...(latest.detailsUrl ? { url: latest.detailsUrl } : {})
+			});
+		}
+	}
+	return out;
+}
+
+/** No new commit and no PR comment for 30 minutes. */
+export function isIdle(
+	lastCommitAt: string,
+	comments: { createdAt: string }[],
+	now: Date
+): boolean {
+	const times = [lastCommitAt, ...comments.map((c) => c.createdAt)].map((t) => Date.parse(t));
+	if (times.some((t) => Number.isNaN(t))) return false;
+	return now.getTime() - Math.max(...times) >= STUCK_IDLE_MS;
+}
+
+/** The key a stuck comment carries: one comment per head SHA and set of causes. */
+export function stuckKey(sha: string, causes: StuckCause[]): string {
+	return `${sha} ${causes.map((c) => c.cause.replace(' ', '-')).join(',')}`;
+}
+
+const MARKER = /<!-- stuck: (\S+) (\S+) -->/;
+
+/** The keys of the stuck comments already on the PR, oldest first. */
+export function flaggedKeys(comments: { body: string }[]): string[] {
+	const out: string[] = [];
+	for (const c of comments) {
+		const m = MARKER.exec(c.body);
+		if (m) out.push(`${m[1]} ${m[2]}`);
+	}
+	return out;
+}
+
+export function stuckComment(sha: string, causes: StuckCause[]): string {
+	const lines = causes.map((c) => {
+		if (c.cause === 'conflict') return '- **conflict**: the branch conflicts with `main`.';
+		const run = c.url ? `[run ${c.runId}](${c.url})` : `run ${c.runId}`;
+		return `- **${c.cause}**: ${run}.`;
+	});
+	return [
+		`<!-- stuck: ${stuckKey(sha, causes)} -->`,
+		`Stuck: no commit or comment for 30 minutes at \`${sha.slice(0, 7)}\`, and it cannot merge:`,
+		'',
+		...lines,
+		'',
+		'Labelled `stuck` so Tower starts a follow-up builder with `tools/autonomy/follow-up-brief.md`. ' +
+			'The label comes off on the next commit, or when the PR is green and clean.',
+		'',
+		'---',
+		'_Merge sweep (#1024)_'
+	].join('\n');
+}
+
+export type StuckAction =
+	| { kind: 'none'; reason: string }
+	| { kind: 'flag'; causes: StuckCause[]; key: string }
+	| { kind: 'unflag'; reason: string };
+
+/** What to do about one agent PR's `stuck` label, given its state now. */
+export function decideStuck(input: {
+	labelled: boolean;
+	headSha: string;
+	mergeableState: string;
+	runs: CheckRun[];
+	/** Only needed when the PR is labelled or has a cause. */
+	activity?: { lastCommitAt: string; comments: { createdAt: string; body: string }[] };
+	now: Date;
+}): StuckAction {
+	const causes = stuckCauses(input.mergeableState, input.runs);
+	const keys = flaggedKeys(input.activity?.comments ?? []);
+	if (input.labelled) {
+		if (input.mergeableState === 'clean' && checksGreen(input.runs).green) {
+			return { kind: 'unflag', reason: 'green and clean' };
+		}
+		const last = keys.at(-1);
+		if (last && last.split(' ')[0] !== input.headSha) {
+			return { kind: 'unflag', reason: 'new commit since it was flagged' };
+		}
+		return { kind: 'none', reason: 'still flagged' };
+	}
+	if (causes.length === 0) return { kind: 'none', reason: 'not stuck' };
+	if (!input.activity) return { kind: 'none', reason: 'no activity read' };
+	if (!isIdle(input.activity.lastCommitAt, input.activity.comments, input.now)) {
+		return { kind: 'none', reason: 'active in the last 30 min' };
+	}
+	const key = stuckKey(input.headSha, causes);
+	// Flagged before for this very state and the label taken off by hand:
+	// leave it be until something changes.
+	if (keys.includes(key)) return { kind: 'none', reason: 'flagged before; label removed by hand' };
+	return { kind: 'flag', causes, key };
+}
+
+export interface StuckDeps {
+	repo: string;
+	now(): Date;
+	log(line: string): void;
+	listOpenPrs(): Promise<OpenPr[]>;
+	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	checkRuns(sha: string): Promise<CheckRun[]>;
+	/** The head commit's committer date and the PR's comments, oldest first. */
+	prActivity(
+		n: number,
+		sha: string
+	): Promise<{ lastCommitAt: string; comments: { createdAt: string; body: string }[] }>;
+	ensureLabel(): Promise<void>;
+	addLabel(n: number): Promise<void>;
+	removeLabel(n: number): Promise<void>;
+	comment(n: number, body: string): Promise<void>;
+}
+
+/** Flags and unflags stuck agent PRs. Never throws: a failure only skips that PR. */
+export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promise<StuckAction[]> {
+	const now = deps.now();
+	const out: StuckAction[] = [];
+	let labelReady = false;
+	const prs = (await deps.listOpenPrs())
+		.filter((pr) => isAgentPr(pr, deps.repo) && !skip.includes(pr.number))
+		.sort((a, b) => a.number - b.number);
+	for (const pr of prs) {
+		try {
+			const fresh = await deps.getPr(pr.number);
+			if (fresh.draft) continue;
+			const runs = await deps.checkRuns(fresh.headSha);
+			const labelled = (pr.labels ?? []).includes(STUCK_LABEL);
+			const needsActivity = labelled || stuckCauses(fresh.mergeableState, runs).length > 0;
+			const activity = needsActivity ? await deps.prActivity(pr.number, fresh.headSha) : undefined;
+			const action = decideStuck({
+				labelled,
+				headSha: fresh.headSha,
+				mergeableState: fresh.mergeableState,
+				runs,
+				...(activity ? { activity } : {}),
+				now
+			});
+			out.push(action);
+			if (action.kind === 'flag') {
+				if (!labelReady) {
+					await deps.ensureLabel();
+					labelReady = true;
+				}
+				await deps.addLabel(pr.number);
+				await deps.comment(pr.number, stuckComment(fresh.headSha, action.causes));
+				deps.log(`#${pr.number}: stuck (${action.causes.map((c) => c.cause).join(', ')})`);
+			} else if (action.kind === 'unflag') {
+				await deps.removeLabel(pr.number);
+				deps.log(`#${pr.number}: unstuck, ${action.reason}`);
+			}
+		} catch (e) {
+			deps.log(`#${pr.number}: stuck check failed, ${(e as Error).message}`);
+		}
+	}
+	return out;
 }
 
 export interface SweepDeps {
@@ -223,7 +436,7 @@ export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps {
+): SweepDeps & StuckDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -246,7 +459,8 @@ export function githubDeps(
 	type RawPr = {
 		number: number;
 		draft: boolean;
-		head: { sha: string; repo: { full_name: string } | null };
+		head: { sha: string; ref: string; repo: { full_name: string } | null };
+		labels?: { name: string }[];
 		mergeable_state?: string;
 	};
 
@@ -264,7 +478,9 @@ export function githubDeps(
 						number: r.number,
 						draft: r.draft,
 						headSha: r.head.sha,
-						headRepo: r.head.repo?.full_name ?? null
+						headRepo: r.head.repo?.full_name ?? null,
+						headRef: r.head.ref,
+						labels: (r.labels ?? []).map((l) => l.name)
 					});
 				}
 				if (rows.length < 100) break;
@@ -288,7 +504,8 @@ export function githubDeps(
 		async checkRuns(sha) {
 			const out: CheckRun[] = [];
 			for (let page = 1; page <= 5; page++) {
-				const body = await api<{ check_runs: CheckRun[] }>(
+				type RawRun = CheckRun & { details_url?: string | null };
+				const body = await api<{ check_runs: RawRun[] }>(
 					`/commits/${sha}/check-runs?per_page=100&page=${page}`
 				);
 				out.push(
@@ -296,7 +513,8 @@ export function githubDeps(
 						id: r.id,
 						name: r.name,
 						status: r.status,
-						conclusion: r.conclusion
+						conclusion: r.conclusion,
+						detailsUrl: r.details_url ?? null
 					}))
 				);
 				if (body.check_runs.length < 100) break;
@@ -340,6 +558,43 @@ export function githubDeps(
 					}
 				}
 			: {}),
+		async prActivity(n, sha) {
+			const commit = await api<{ commit: { committer: { date: string } | null } }>(
+				`/commits/${sha}`
+			);
+			type RawComment = { created_at: string; body?: string };
+			const comments: { createdAt: string; body: string }[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
+				for (const r of rows) comments.push({ createdAt: r.created_at, body: r.body ?? '' });
+				if (rows.length < 100) break;
+			}
+			return { lastCommitAt: commit.commit.committer?.date ?? '', comments };
+		},
+		async ensureLabel() {
+			const def = LABELS.find((l) => l.name === STUCK_LABEL);
+			if (!def) return;
+			try {
+				await api('/labels', { method: 'POST', body: def });
+			} catch (e) {
+				// 422: it exists already.
+				if (!/: 422 /.test((e as Error).message)) throw e;
+			}
+		},
+		async addLabel(n) {
+			await api(`/issues/${n}/labels`, { method: 'POST', body: { labels: [STUCK_LABEL] } });
+		},
+		async removeLabel(n) {
+			try {
+				await api(`/issues/${n}/labels/${STUCK_LABEL}`, { method: 'DELETE' });
+			} catch (e) {
+				// 404: already gone.
+				if (!/: 404 /.test((e as Error).message)) throw e;
+			}
+		},
+		async comment(n, body) {
+			await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
 		}
@@ -356,6 +611,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const vercel =
 		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
 	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
-	const merged = await runSweep(githubDeps(repo, token, vercel));
+	const deps = githubDeps(repo, token, vercel);
+	const merged = await runSweep(deps);
 	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
+	try {
+		await runStuckPass(deps, merged);
+	} catch (e) {
+		console.log(`stuck pass failed: ${(e as Error).message}`);
+	}
 }
