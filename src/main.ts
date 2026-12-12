@@ -232,12 +232,15 @@ import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/
 import {
 	aimLimits,
 	aimToScreen,
+	arcAim,
 	bodyYawToward,
 	clampAim,
+	pickAimArc,
 	pickMouseAim,
 	pickMouseFire,
 	pickMouseTurn,
 	screenToAim,
+	type AimPoint,
 	type Lens,
 	type Sight
 } from './core/gun/aim';
@@ -301,7 +304,7 @@ import {
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
-import { pickGuardian } from './core/guardian/mode';
+import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guardian/flipCar';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
@@ -458,6 +461,11 @@ const mouseAim = pickMouseAim(search);
  */
 const mouseFire = pickMouseFire(search);
 const mouseTurn = pickMouseTurn(search);
+/**
+ * The gun's arc (#929): the reticle reaches only where the gun pod can point,
+ * measured from the machine, never behind it. Standard; `?aimarc=off` is the kill switch.
+ */
+const aimArc = pickAimArc(search);
 /**
  * The mouse's reticle kept off the player's own Veritech (#891, core/gun/clearCraft):
  * aimed onto the craft, it rides just over it. Standard; `?clearaim=off` is the kill switch.
@@ -2255,10 +2263,20 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	const point = clampAim(screenToAim(at, l), limits);
+	const point = arced(clampAim(screenToAim(at, l), limits), limits);
 	if (!clearAim) return { point, limits, cone: mouseTurn };
 	game.craftRects(craftRects);
-	return { point: clearOfCraft(point, craftRects, reticlePad(l), limits), limits, cone: mouseTurn };
+	// Off the craft, then back inside the arc should that have pushed it out.
+	const clear = arced(clearOfCraft(point, craftRects, reticlePad(l), limits), limits);
+	return { point: clear, limits, cone: mouseTurn };
+}
+/** The aim held inside the gun's arc (#929), on the seat and tilt the gun fires from. */
+function arced(point: AimPoint, limits: AimPoint): AimPoint {
+	const mode = run.mode;
+	if (!aimArc || !guardianCode || !guardianTuning || !mode) return point;
+	const foot = tuningAt(guardianTuning, mode.stand).footHeight;
+	const g = guardianCode.view.gunner(run.craft, mode.stand, run.look ?? 0, foot);
+	return arcAim(point, limits, g);
 }
 /**
  * The reticle's half width and height as aim tangents (#891), and a little
