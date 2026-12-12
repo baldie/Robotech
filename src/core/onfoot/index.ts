@@ -33,3 +33,5 @@ export {
 	TRAM_RIDE,
 	type TramRide
 } from './tram';
+export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';
+export { boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';
