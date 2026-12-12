@@ -15,7 +15,8 @@ const row = (
 	id: `dpl_${sha}_${state}`,
 	target,
 	state,
-	sha
+	sha,
+	createdAt: null
 });
 
 describe('hasProductionBuild', () => {
