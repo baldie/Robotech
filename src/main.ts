@@ -3218,6 +3218,8 @@ engine.runRenderLoop(() => {
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
 			if (step.missiles.salvo) engineSound.missileLaunch();
+			// Out of missiles (#989): the press met an empty bay.
+			if (step.missiles.empty) shieldSound.emptyMissiles();
 			if (step.missiles.bursts.length) {
 				missileView.burst(step.missiles.bursts);
 				engineSound.film.missileBurst();

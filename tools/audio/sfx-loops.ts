@@ -8,6 +8,10 @@
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
 import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
+import {
+	EMPTY_MISSILES_CLIP,
+	EMPTY_MISSILES_HEADROOM_DB
+} from '../../src/core/audio/emptyMissiles';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
@@ -240,7 +244,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's targeting beacon (#927), his own file: 3.4 s, 48 kHz stereo, peak
 	// -0.5 dBFS, near silent at both ends. Encoded BEACON_HEADROOM_DB down; the
 	// game loops it whole from the beacon (core/audio/beacon).
-	{ name: BEACON_CLIP.name, master: `${BEACON_CLIP.name}.wav`, gainDb: -BEACON_HEADROOM_DB }
+	{ name: BEACON_CLIP.name, master: `${BEACON_CLIP.name}.wav`, gainDb: -BEACON_HEADROOM_DB },
+	// David's out-of-missiles click (#989), his own file: 1 s, 48 kHz stereo,
+	// -23 LUFS, true peak -0.4 dBFS. Encoded EMPTY_MISSILES_HEADROOM_DB down;
+	// core/audio/emptyMissiles gives it back.
+	{
+		name: EMPTY_MISSILES_CLIP.name,
+		master: `${EMPTY_MISSILES_CLIP.name}.wav`,
+		gainDb: -EMPTY_MISSILES_HEADROOM_DB
+	}
 ];
 
 /**
