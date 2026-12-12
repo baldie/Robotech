@@ -496,13 +496,15 @@ body[data-usekey='old'] #drop {
 	justify-content: center;
 	flex: 1 1 8rem;
 }
-/* The build button (#943) sits between Credits and Resume; its long label
-   (`Build 412 · a5a0887 · Dec 12 02:41`) gets the widest cell and stays on
-   one line; where it cannot fit, the row wraps, keeping the order. */
+/* The build button (#943) sits between Credits and Resume. Its long label
+   (`Build 412 · a5a0887 · Dec 12 02:41`) gets the widest cell and wraps to two
+   even lines, so the three share one row; on a phone the row stacks in order. */
 #settings .settings-actions > #build {
-	flex: 3 1 auto;
+	flex: 3 1 14rem;
 	gap: var(--ui-space-3);
-	white-space: nowrap;
+}
+#settings .settings-actions > #build > #build-label {
+	text-wrap: balance;
 }
 /* A phone: each control row stacks, every cell naming its device. */
 @media (max-width: 600px) {
