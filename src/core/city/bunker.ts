@@ -195,6 +195,32 @@ export function bunkerPlan(
 	};
 }
 
+/** The roundel painted on a bunker's apron (#1074), as a share of the apron's shorter side past the blockhouse. */
+export const APRON_MARK = 0.4;
+
+/**
+ * Where the roundel on a bunker's apron is painted (#1074, render/city/depotView):
+ * its middle on plan, past the blockhouse halfway to the lot's back and across
+ * from the blockhouse's middle, and its radius. What the depot's stores keep
+ * clear of (#1213, core/city/depotStores).
+ */
+export function apronRoundel(b: Bunker): { x: number; z: number; r: number } {
+	const f = b.foot,
+		h = b.house;
+	const onZ = b.out[0] === 0;
+	const back = onZ ? (b.out[1] > 0 ? f.z0 : f.z1) : b.out[0] > 0 ? f.x0 : f.x1;
+	const houseBack = onZ ? (b.out[1] > 0 ? h.z0 : h.z1) : b.out[0] > 0 ? h.x0 : h.x1;
+	const deep = Math.abs(houseBack - back);
+	const wide = onZ ? f.x1 - f.x0 : f.z1 - f.z0;
+	const cu = (houseBack + back) / 2;
+	const across = onZ ? (h.x0 + h.x1) / 2 : (h.z0 + h.z1) / 2;
+	return {
+		x: onZ ? across : cu,
+		z: onZ ? cu : across,
+		r: Math.min(deep, wide) * APRON_MARK * 0.5
+	};
+}
+
 /** The bunkers of a city, by building. */
 export function bunkersOf(layout: CityLayout): { building: number; bunker: Bunker }[] {
 	const out: { building: number; bunker: Bunker }[] = [];

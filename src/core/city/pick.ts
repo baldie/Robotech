@@ -192,6 +192,17 @@ export function pickRelief(search: string): 'kit' | 'old' {
 }
 
 /**
+ * The UN Spacy depots' stores on their aprons (#1213, the city upgrade's N4,
+ * core/city/depotStores): standard; `?depotstores=off` (Options >
+ * Experimental) the bare aprons, until David decides. `sim`: the big ones are
+ * solid to the pilot on foot.
+ */
+export function pickDepotStores(search: string): boolean {
+	const raw = new URLSearchParams(search).get('depotstores')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Relief on the towers and downtown (#1052, the city upgrade's slice 5,
  * core/city/towerRelief): standard; `old` their walls as they were
  * (`?towers=old`, Options > Experimental), until David decides. View: it

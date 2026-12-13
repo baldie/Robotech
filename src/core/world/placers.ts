@@ -22,6 +22,7 @@ import {
 import { furnishInterior } from '../city/furnish';
 import { beaconSite } from '../beacon/site';
 import { depotsOf } from '../depot/depots';
+import { depotStores, type StorePiece } from '../city/depotStores';
 import { evacuate as evacuation, THING_REACH } from '../city/evacuation';
 import { doorLeaves, SHUTTER_PROUD } from '../city/shutters';
 import { missMacross, type WallBoard } from '../city/billboard';
@@ -73,6 +74,8 @@ export interface PlacementCity {
 	readonly layout: CityLayout;
 	readonly dressing: readonly Placement[];
 	readonly evacuationCars: readonly Placement[];
+	/** The UN Spacy stores on the depots' aprons (#1213). */
+	readonly stores: readonly StorePiece[];
 	readonly world: CityWorld;
 	/** What things stand on: the solids' tops, the decks, the raised ground. */
 	readonly ground: readonly Box[];
@@ -86,7 +89,8 @@ export function placementCity(seed: number): PlacementCity {
 	const layout = withDepots(macrossCity(seed, { hull: pickHullEdge('') }));
 	const dressing = dressCity(layout, { lowPower: false });
 	const evac = evacuation(layout, { lowPower: false }, dressing);
-	const world = cityWorld(layout, { extraCars: evac.cars, placements: dressing });
+	const stores = depotStores(layout);
+	const world = cityWorld(layout, { extraCars: evac.cars, placements: dressing, stores });
 	const byBuilding = new Map<number, Box[]>();
 	for (const e of world.boxes)
 		if (e.building !== undefined && e.layers & LAYER.BUILDING) {
@@ -99,6 +103,7 @@ export function placementCity(seed: number): PlacementCity {
 		layout,
 		dressing,
 		evacuationCars: evac.cars,
+		stores,
 		world,
 		ground: view(world, SOLID | LAYER.GROUND | LAYER.DECK, LAYER.RAILS | LAYER.CAR),
 		built: view(world, LAYER.BUILDING | LAYER.STRUCTURE | LAYER.HOLD_DRESS, LAYER.RAILS),
@@ -787,6 +792,23 @@ export const PLACERS = {
 					box: standingBox(d.rack.x, d.rack.y, d.rack.z, 0.3, 1, 0.3),
 					rules: ['grounded', 'noOverlap'] as const
 				}))
+			)
+		]
+	},
+	/** The UN Spacy stores on the depots' aprons (#1213): on the apron, in nothing built, nor in each other. */
+	depotStores: {
+		issue: 1213,
+		covers: ['city/depotStores.ts#depotStores', 'city/depotStores.ts#apronStores'],
+		sites: (c) => [
+			streetSite(
+				c,
+				'depot stores',
+				c.stores.map((s, i) => ({
+					what: `store ${i} ${s.placement.item} (depot ${s.building})`,
+					box: placementBox(s.placement),
+					rules: ['grounded', 'noOverlap', 'insideVolume'] as const
+				})),
+				true
 			)
 		]
 	},

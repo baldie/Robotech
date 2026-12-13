@@ -157,6 +157,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?depotstores=off` (core/city/pick pickDepotStores, core/city/depotStores): the UN Spacy
+	// stores round each depot's blockhouse are the standard (#1213, the city upgrade's N4); this
+	// takes them off, to compare. `sim`: the big ones are solid to the pilot on foot.
+	choice({
+		param: 'depotstores',
+		label: 'Depot stores',
+		about:
+			"Stores: containers, a generator, a radio mast, a floodlight, a truck, pallets and a UN-blue flag round each depot's blockhouse, its roundel and landing room clear. Off: the bare apron",
+		issue: 1213,
+		options: [
+			{ value: 'on', label: 'Stores' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
 	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.

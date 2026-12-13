@@ -34,7 +34,10 @@ const REACH: Readonly<Record<string, number>> = {
 	rcprops: 60,
 	// The facade relief (#1051): near the eye only; past it the painted wall is all
 	// there is, and the prop shader's dissolve hands it over (render/city/propShader).
-	relief: 120
+	relief: 120,
+	// The UN Spacy depots' stores (#1213, core/city/depotStores): a few dozen on an apron, at
+	// most two aprons in reach (DEPOT.spacing 260 m); past it the apron's roundel is all there is.
+	depotstores: 150
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -166,6 +169,14 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'rcprops/ring': 200,
 	'rcprops/statue': 400,
 	// The small things on the pavement, with no coarser copy: drawn whole out to 100 m.
+	// The depot stores' big pieces (#1213): a Guardian coming in over an apron sees the
+	// office, containers, masts and truck from the air; the crates and drums stay at the kit's 150.
+	'depotstores/office': 220,
+	'depotstores/container': 220,
+	'depotstores/mast': 220,
+	'depotstores/floodlight': 220,
+	'depotstores/truck': 220,
+	'depotstores/flag': 220,
 	'megaprops/bench': 100,
 	'megaprops/bin': 100,
 	'jsprops/bench': 100,
