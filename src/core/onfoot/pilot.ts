@@ -196,6 +196,12 @@ export interface Pilot {
 	readonly crouch?: number;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
+	/**
+	 * In the air (#1127): the highest the soles have been since they last
+	 * stood on something, so a landing knows how far it fell. Absent on its
+	 * feet, and absent reads as where the soles are now.
+	 */
+	readonly fallFrom?: number;
 }
 
 export function createPilot(position: Vec3, facing: number): Pilot {
@@ -234,6 +240,13 @@ export interface PilotStep {
 	readonly landed?: number | null;
 	/** It jumped this step (#416). */
 	readonly jumped?: boolean;
+	/**
+	 * It came down onto something this step from the air (#1127): metres from
+	 * the highest point since it last stood on something down to where it
+	 * stands now, however softly. Null otherwise. Walking down a stair or a
+	 * ramp keeps its feet and is never a fall.
+	 */
+	readonly fell?: number | null;
 }
 
 /**
@@ -319,9 +332,18 @@ export function stepPilot(
 	const start = pilot.position;
 	const body = { position: { ...start }, vy: pilot.vy, grounded: pilot.grounded };
 	let landed: number | null = null;
+	// The fall (#1127): the highest point since it last stood on something,
+	// to where it comes down. Something it lands on part way breaks the fall.
+	let peak = pilot.grounded ? start.y : Math.max(start.y, pilot.fallFrom ?? start.y);
+	let fell: number | null = null;
 	for (let i = 0; i < pieces; i++) {
-		const fell = moveBody(body, vx, vz, h, i === 0 && jumped, crouch, tuning, boxes);
-		landed ??= fell;
+		const air = !body.grounded;
+		const hard = moveBody(body, vx, vz, h, i === 0 && jumped, crouch, tuning, boxes);
+		landed ??= hard;
+		if (body.grounded) {
+			if (air) fell = Math.max(fell ?? 0, peak - body.position.y);
+			peak = body.position.y;
+		} else peak = Math.max(peak, body.position.y);
 	}
 	const { position, grounded } = body;
 	const vy = body.vy;
@@ -354,11 +376,13 @@ export function stepPilot(
 			stride,
 			gait,
 			crouch,
-			...(jumpBuffer > 0 ? { jumpBuffer } : {})
+			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
+			...(grounded ? {} : { fallFrom: peak })
 		},
 		footfall,
 		landed,
-		jumped
+		jumped,
+		fell
 	};
 }
 

@@ -19,6 +19,7 @@ import {
 	type ChaseView
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
+import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
 	HOLD_CLEARANCE,
@@ -260,6 +261,7 @@ import type { CrackKit } from './render/city/crackKit';
 import { dropCracks, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
+import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
 import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
@@ -418,7 +420,7 @@ import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/s
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
-import { footShakeOf, pickFootShake } from './core/onfoot/footShake';
+import { fallShake, footShakeOf, pickFootShake } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -928,7 +930,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						code: guardianCode.foot,
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
-						tramRide: tramRide === 'classic' ? 'classic' : 'walk'
+						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
+						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,
 		death,
@@ -1746,6 +1750,13 @@ function breakablesNow(): BreakablesKit | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
 }
+/** The city's air conditioners (#1060) while the run is in the city, else null: they take fire (#1124). */
+function acUnitsNow(): AcUnitView | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.acUnits ?? null;
+}
+/** The rounds of this step an air conditioner stopped (#1124): they hit nothing behind it. */
+let acStopped: ReadonlySet<Shot> = new Set();
 /**
  * Building destruction (#454, standard since #619): the city's buildings'
  * damage and fall while the run is in the city, else null (`?buildings=off`).
@@ -2080,10 +2091,13 @@ function cityHit(): CityHit | null {
 	const glass = glassNow();
 	const props = breakablesNow();
 	const ruins = ruinsNow();
+	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
 	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs, weight);
+		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
+		ac?.hit(cause, at, strength, delayMs);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
 		ruins?.hit(cause, at, strength, delayMs, weight, spare);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
@@ -2191,8 +2205,9 @@ function breakGlass(
 	if (now.boost) hit('burner', now.craft.position);
 	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
 	const fired = step.gun?.shots ?? [];
+	// A round an air conditioner stopped (#1124) clanks on it and harms nothing behind it.
 	shots.forEach((shot, i) => {
-		if (shot.lands === 'world')
+		if (shot.lands === 'world' && !acStopped.has(shot))
 			hit('round', shot.to, 1, shot.travelMs, shot !== fired[i], VERITECH.round);
 	});
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
@@ -2457,7 +2472,8 @@ const carryPose = pickCarryPose(search);
 function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
 	if (!pilot || !toolkit) return null;
 	const at = { ...pilot.position, facing: pilot.facing };
-	if (!carryPose || !footStage) return at;
+	// In the MIA guard (#1102) the fists are up before the helmet: what was held is let fall beside the pilot.
+	if (!carryPose || !footStage || footStage.guard > 0) return at;
 	const grip = footStage.grip;
 	return grip ? { ...at, grip } : null;
 }
@@ -3336,16 +3352,32 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
-		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
-			pilotStep(run.foot.position, landingHeard(step.foot.landed));
+		// A fatal fall (#1127) lands at the heaviest, whatever its speed.
+		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed || step.foot.fatal))
+			pilotStep(
+				run.foot.position,
+				landingHeard(
+					step.foot.fatal
+						? Math.max(step.foot.landed ?? 0, rules.foot?.tuning.landFull ?? LANDING_FULL)
+						: step.foot.landed
+				)
+			);
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
-		const gunShots =
+		const treeShots =
 			step.gun?.shots.length && street
 				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
 				: (step.gun?.shots ?? []);
+		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
+		const ac = acUnitsNow();
+		const gunShots =
+			ac && treeShots.length
+				? ac.shoot(muzzleOf(step.run) ?? step.run.craft.position, treeShots)
+				: treeShots;
+		acStopped =
+			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
@@ -3425,7 +3457,9 @@ engine.runRenderLoop(() => {
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
 				}),
 				// Every foe's footfall and landing, by its weight (#971 S4).
-				...stomps.map((e) => stompShake(run.foot!.position, e))
+				...stomps.map((e) => stompShake(run.foot!.position, e)),
+				// A fatal fall (#1127): the ground knocks as a close blast does.
+				step.foot?.fatal ? fallShake() : 0
 			);
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
@@ -3811,6 +3845,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
+	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
@@ -3833,12 +3869,18 @@ engine.runRenderLoop(() => {
 		const said = String(muffleHome?.building ?? -1);
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
 	}
+	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
+	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
+	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
+		shot && camClipOn && cityNow
+			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
+			: shot;
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
-	const tapeShot = cassetteShot(alpha);
+	const tapeShot = inHold(cassetteShot(alpha));
 	// A raid's cutscene (#834): its eye, wherever the player is.
-	const raidEye = raidShot(alpha);
+	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
-	const cutEye = raidEye ?? destroidShot(alpha);
+	const cutEye = raidEye ?? inHold(destroidShot(alpha));
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
 	letterbox.frame(cutPlaying);
@@ -4427,6 +4469,8 @@ engine.runRenderLoop(() => {
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
+		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
+		for (const at of acUnitsNow()?.takeSparks() ?? []) graze.spark(at, CAR_BLAST.sparkSize);
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = (arrivalCity?.city ?? city)?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
@@ -4500,7 +4544,22 @@ engine.runRenderLoop(() => {
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
-	frameClock.scaled(miaFxScale(down), () =>
+	frameClock.scaled(miaFxScale(down), () => {
+		// ?interior= (#217): a free eye inside one building instead of the chase seat.
+		// On foot (#222), the shoulder camera.
+		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
+		// ?kit= (#436): a free eye on a kit's items.
+		const footDrawn =
+			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
+		const seen =
+			city?.interior?.view(dt) ??
+			city?.kitViewer?.view(dt) ??
+			cutEye ??
+			(seat === null ? (tapeShot ?? footDrawn) : null) ??
+			view;
+		const drawn = miaView(seen);
+		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
+		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		game.render(
 			{
 				...pose,
@@ -4509,19 +4568,7 @@ engine.runRenderLoop(() => {
 					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 				)
 			},
-			// ?interior= (#217): a free eye inside one building instead of the chase seat.
-			// On foot (#222), the shoulder camera.
-			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-			// ?kit= (#436): a free eye on a kit's items.
-			miaView(
-				city?.interior?.view(dt) ??
-					city?.kitViewer?.view(dt) ??
-					cutEye ??
-					(seat === null
-						? (tapeShot ?? shipShiver(footView && graze.shake(footView), shipHitS))
-						: null) ??
-					view
-			),
+			drawn,
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&
@@ -4557,9 +4604,14 @@ engine.runRenderLoop(() => {
 					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 					turn: bodyYaw
 				},
-			enginesLit
-		)
-	);
+			enginesLit,
+			// Not on the launch's deck move nor the way down into the city: their shots are composed.
+			seen === view && !run.intro && !run.arrival
+		);
+		// How much of the pilot and of the machine drew (#1090), for a headless check.
+		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
+		if (document.body.dataset['bodyShown'] !== shown) document.body.dataset['bodyShown'] = shown;
+	});
 	frame();
 	{
 		// Where Battloid's left fist is while it reaches in (#701), for a headless check.

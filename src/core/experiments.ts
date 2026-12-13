@@ -163,6 +163,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Fall' },
 			{ value: 'off', label: 'Off' }
 		]
+	}),
+	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
+	// more than two storeys is MIA (David, #1127). It ships on; this is its kill switch.
+	// `?death=off` takes it with every other death.
+	choice({
+		param: 'falldeath',
+		label: 'Fall damage',
+		about:
+			'On foot, a fall of more than two storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
+		issue: 1127,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
 	})
 ];
 

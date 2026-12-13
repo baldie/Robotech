@@ -117,14 +117,8 @@ import {
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import { tunnelFloor } from '../../core/city/tunnel';
 import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
-import {
-	bunkerVolume,
-	cityHold,
-	holdVolume,
-	tunnelVolume,
-	type HullVolume
-} from '../../core/camera/hull';
-import { bunkersOf, pickDepotKind } from '../../core/city/bunker';
+import { cityVolume, type HullVolume } from '../../core/camera/hull';
+import { pickDepotKind } from '../../core/city/bunker';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -568,10 +562,7 @@ export function loadCityBiome(
 		world,
 		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
 		// And the depots' bunkers' rooms (#1074).
-		holdVolume: bunkerVolume(
-			tunnelVolume(holdVolume(cityHold()), tunnel),
-			bunkersOf(layout).map((e) => e.bunker)
-		),
+		holdVolume: cityVolume(layout),
 		proxies,
 		solid,
 		view,
