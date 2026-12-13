@@ -12,7 +12,11 @@
  * - Not the spare's bay (#451) or the Destroid's hatch (#1030): a dark plate on
  *   the street with no shaft drawn under it, nothing lit down there.
  * - Not the building interiors: their own unshadowed material, lit as by day (#217).
- * A new covered space (the depots' bunker, #1074) adds its box here.
+ * - Not the depots' bunkers (#1074): each room is an interior, drawn and lit
+ *   as a building's inside is, never with the street's maps or contact field,
+ *   so nothing over it reaches in. Covering them here would darken the pilot
+ *   and the pickups in a room whose walls stay lit as by day.
+ * A new covered space drawn with the street's material adds its box here.
  *
  * Engine-free: the boxes are tested in node and handed to the shaders as is.
  */

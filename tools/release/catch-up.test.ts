@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchCheck, type CommitStatus } from './batch.mjs';
+import { BATCH_MINUTES, batchCheck, type CommitStatus } from './batch.mjs';
 import {
 	MARGIN_MS,
 	MAX_ROUNDS,
@@ -14,6 +14,8 @@ import type { DeploymentSummary } from './vercel.ts';
 
 const T0 = Date.parse('2026-07-15T18:00:00Z'); // 11:00 PDT
 const MIN = 60_000;
+/** The batch window, in minutes. */
+const W = BATCH_MINUTES;
 const at = (min: number) => new Date(T0 + min * MIN);
 const row = (sha: string, state: string, min: number): DeploymentSummary => ({
 	id: `dpl_${sha}_${min}`,
@@ -45,7 +47,7 @@ describe('planCatchUp', () => {
 				headSha: 'h',
 				deployments: [row('old', 'READY', 0), row('h', 'CANCELED', 4)]
 			})
-		).toEqual({ plan: 'wait', ms: 10 * MIN + MARGIN_MS });
+		).toEqual({ plan: 'wait', ms: (W - 5) * MIN + MARGIN_MS });
 	});
 	it('deploys once the window has passed', () => {
 		expect(
@@ -113,7 +115,7 @@ describe('runCatchUp', () => {
 	it('waits until the window has passed, then builds main head once', async () => {
 		const f = fakeDeps([row('old', 'READY', 0), row('h', 'CANCELED', 4)]);
 		const r = await runCatchUp(f.deps);
-		expect(f.sleeps).toEqual([10 * MIN + MARGIN_MS]);
+		expect(f.sleeps).toEqual([(W - 5) * MIN + MARGIN_MS]);
 		expect(r.plan).toBe('deploy');
 		expect(f.created).toEqual([
 			{ project: { id: 'prj_1', name: 'robotech' }, source: { repoId: 42, ref: 'main', sha: 'h' } }
@@ -277,35 +279,36 @@ function simulate(opts: { mergesAt: number[]; earlierBuildAt?: number; ciMinutes
 	})();
 }
 
-describe('a simulated burst of 8 merges in 10 minutes', () => {
-	const burst = Array.from({ length: 8 }, (_, i) => (i * 10) / 7); // 0 … 10 min
+describe('a simulated burst of 8 merges inside one window', () => {
+	const span = W - 2; // the burst's length in minutes, inside one window
+	const burst = Array.from({ length: 8 }, (_, i) => (i * span) / 7); // 0 … span min
 
 	it('inside a batch window: exactly one production build, of the last merge', async () => {
-		const { builds, head } = await simulate({ mergesAt: burst, earlierBuildAt: -5 });
+		const { builds, head } = await simulate({ mergesAt: burst, earlierBuildAt: -1 });
 		expect(builds.map((b) => b.sha)).toEqual([head]);
 	});
 
 	it('after a quiet spell: the first merge builds at once, then the last merge once, and nothing between', async () => {
 		const { builds, head } = await simulate({ mergesAt: burst });
 		expect(builds.map((b) => b.sha)).toEqual(['m1', head]);
-		expect(builds[1]!.createdAt - builds[0]!.createdAt).toBeGreaterThanOrEqual(15 * MIN);
+		expect(builds[1]!.createdAt - builds[0]!.createdAt).toBeGreaterThanOrEqual(W * MIN);
 	});
 
-	it('the head deploys within the window (plus margin) of its merge, whenever CI finishes', async () => {
-		for (const ciMinutes of [2, 8, 14]) {
-			const { builds } = await simulate({ mergesAt: burst, earlierBuildAt: -5, ciMinutes });
+	it('the head deploys within the window (plus margin) of its merge, whenever CI finishes inside it', async () => {
+		for (const ciMinutes of [2, W / 2, W - 1]) {
+			const { builds } = await simulate({ mergesAt: burst, earlierBuildAt: -1, ciMinutes });
 			const last = builds[builds.length - 1]!;
 			expect(last.sha).toBe('m8');
-			expect(last.createdAt - (T0 + 10 * MIN)).toBeLessThanOrEqual(15 * MIN + MARGIN_MS);
+			expect(last.createdAt - (T0 + span * MIN)).toBeLessThanOrEqual(W * MIN + MARGIN_MS);
 		}
 	});
 
-	it('a steady merge every 4 minutes for an hour: at most one build per window, ending on the head', async () => {
-		const steady = Array.from({ length: 16 }, (_, i) => i * 4);
+	it('a steady merge every quarter window for an hour: at most one build per window, ending on the head', async () => {
+		const steady = Array.from({ length: (4 * 60) / W }, (_, i) => (i * W) / 4);
 		const { builds, head } = await simulate({ mergesAt: steady });
 		expect(builds[builds.length - 1]!.sha).toBe(head);
 		for (let i = 1; i < builds.length; i++) {
-			expect(builds[i]!.createdAt - builds[i - 1]!.createdAt).toBeGreaterThanOrEqual(15 * MIN);
+			expect(builds[i]!.createdAt - builds[i - 1]!.createdAt).toBeGreaterThanOrEqual(W * MIN);
 		}
 		expect(builds.length).toBeLessThan(steady.length / 2);
 	});
