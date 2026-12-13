@@ -66,7 +66,9 @@ const FURNISHINGS: Readonly<Record<Plan, readonly (readonly [ItemRef | 'boxes', 
 		['furniture/plant', 2],
 		['street/bin', 1],
 		['boxes', 1]
-	]
+	],
+	// A depot's bunker (#1074): bare, the rack its one fitting (render/city/depotView).
+	bunker: []
 };
 
 /**
@@ -162,6 +164,7 @@ function crosses(a: XZ, b: XZ, c: XZ, u: XZ, n: XZ, hw: number, hd: number): boo
 
 export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number): Placement[] {
 	const out: Placement[] = [];
+	if (!FURNISHINGS[floor.plan].length) return out;
 	const taken: { c: XZ; r: number }[] = [];
 	let boxSpots = 0;
 	// Every wall as a thick centre line: the outer walls' line is their outside face.

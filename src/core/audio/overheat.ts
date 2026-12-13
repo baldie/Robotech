@@ -13,10 +13,12 @@
 
 /**
  * The files as supplied (assets/audio/sfx/<name>.wav; 48 kHz stereo), measured
- * with ffmpeg's ebur128: integrated loudness, true peak, length.
+ * with ffmpeg's ebur128: integrated loudness, true peak, length. The overheat
+ * master was replaced on 2026-12-12 (#1092), about 10 dB hotter than the
+ * first; these stats keep it at the same level in the game.
  */
 export const OVERHEAT_CLIPS = {
-	gun_barrel_overheat: { lufs: -16.5, peakDb: -1.6, seconds: 2 },
+	gun_barrel_overheat: { lufs: -6, peakDb: 0.6, seconds: 2 },
 	trigger_pulled_but_not_cooled: { lufs: -18.9, peakDb: -0.6, seconds: 0.4865 }
 } as const;
 
