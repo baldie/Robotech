@@ -182,6 +182,17 @@ export function pickProps(search: string): 'packs' | 'old' {
 }
 
 /**
+ * The depot bunker's room dressed as a room inside a warship (#1214, the city
+ * upgrade's slice N5, core/city/bunkerDress): standard; `off` the bare room
+ * #1074 built (`?bunkerdress=off`, Options > Experimental), until David
+ * decides. Sim: its rack and power gear are solid to the pilot.
+ */
+export function pickBunkerDress(search: string): 'kit' | 'off' {
+	const raw = new URLSearchParams(search).get('bunkerdress')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'kit';
+}
+
+/**
  * What the evacuation left on the pavements (#1212, the city upgrade's slice
  * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
  * boxes outside the shops, standard; `old` the five kinds of before

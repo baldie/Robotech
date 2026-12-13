@@ -207,7 +207,8 @@ describe('the prop kits (#318)', () => {
 		// Fetched when a building's inside is first built, never at boot: its
 		// palette sheet is lossless at full size, the decals (keyboards, charts) intact.
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods']);
+		// And the bunker's dressing (#1214), when a depot's bunker is first built.
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 

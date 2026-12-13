@@ -274,6 +274,284 @@
 		"sealed": true
 	},
 	{
+		"id": "bunkerdress",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "509026454afbcd3f",
+		"configHash": "76f688cd751036ca",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 535,
+		"sourceTriangles": 8088,
+		"triangles": 8064,
+		"primitives": 29,
+		"items": [
+			{
+				"id": "pipe-m-050",
+				"triangles": 108,
+				"size": [
+					0.5,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-100",
+				"triangles": 108,
+				"size": [
+					1,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-200",
+				"triangles": 108,
+				"size": [
+					2,
+					0.238,
+					0.25
+				]
+			},
+			{
+				"id": "pipe-m-elbow",
+				"triangles": 208,
+				"size": [
+					0.375,
+					0.238,
+					0.375
+				]
+			},
+			{
+				"id": "pipe-m-tee",
+				"triangles": 216,
+				"size": [
+					0.5,
+					0.238,
+					0.375
+				]
+			},
+			{
+				"id": "pipe-m-clamp",
+				"triangles": 160,
+				"size": [
+					0.14,
+					0.237,
+					0.368
+				]
+			},
+			{
+				"id": "pipe-m-hanger",
+				"triangles": 144,
+				"size": [
+					0.092,
+					0.618,
+					0.237
+				]
+			},
+			{
+				"id": "valve-m-gate",
+				"triangles": 412,
+				"size": [
+					0.5,
+					0.57,
+					0.297
+				]
+			},
+			{
+				"id": "pipe-l-200",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			},
+			{
+				"id": "pipe-l-elbow",
+				"triangles": 444,
+				"size": [
+					0.755,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-l-tee",
+				"triangles": 480,
+				"size": [
+					1,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-l-clamp",
+				"triangles": 160,
+				"size": [
+					0.2,
+					0.437,
+					0.718
+				]
+			},
+			{
+				"id": "tray",
+				"triangles": 144,
+				"size": [
+					2,
+					0.08,
+					0.34
+				]
+			},
+			{
+				"id": "tray-cables",
+				"triangles": 516,
+				"size": [
+					2.001,
+					0.037,
+					0.252
+				]
+			},
+			{
+				"id": "tray-hanger",
+				"triangles": 92,
+				"size": [
+					0.061,
+					0.54,
+					0.49
+				]
+			},
+			{
+				"id": "breaker-panel",
+				"triangles": 854,
+				"size": [
+					0.615,
+					0.9,
+					0.195
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 506,
+				"size": [
+					0.515,
+					0.7,
+					0.245
+				]
+			},
+			{
+				"id": "meter-box",
+				"triangles": 192,
+				"size": [
+					0.24,
+					0.42,
+					0.133
+				]
+			},
+			{
+				"id": "wall-lamp",
+				"triangles": 276,
+				"size": [
+					0.31,
+					0.359,
+					0.375
+				]
+			},
+			{
+				"id": "beacon",
+				"triangles": 136,
+				"size": [
+					0.114,
+					0.18,
+					0.16
+				]
+			},
+			{
+				"id": "panel-access",
+				"triangles": 308,
+				"size": [
+					1,
+					0.07,
+					0.7
+				]
+			},
+			{
+				"id": "panel-vented",
+				"triangles": 128,
+				"size": [
+					1,
+					0.043,
+					1
+				]
+			},
+			{
+				"id": "panel-hatch",
+				"triangles": 704,
+				"size": [
+					1,
+					0.1,
+					1
+				]
+			},
+			{
+				"id": "ladder-rungs",
+				"triangles": 204,
+				"size": [
+					0.321,
+					0.064,
+					0.524
+				]
+			},
+			{
+				"id": "kick-plate",
+				"triangles": 152,
+				"size": [
+					1,
+					0.016,
+					0.15
+				]
+			},
+			{
+				"id": "pallet-rack",
+				"triangles": 384,
+				"size": [
+					2.9,
+					3.713,
+					1.08
+				]
+			},
+			{
+				"id": "pallet-boxes",
+				"triangles": 456,
+				"size": [
+					1.2,
+					1.214,
+					0.8
+				]
+			},
+			{
+				"id": "oil-stain",
+				"triangles": 58,
+				"size": [
+					1.632,
+					0,
+					1.873
+				]
+			},
+			{
+				"id": "crack",
+				"triangles": 130,
+				"size": [
+					1.514,
+					0,
+					0.842
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "checkposts",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
 		"private": true,

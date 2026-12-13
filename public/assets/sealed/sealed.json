@@ -54,6 +54,33 @@
 		}
 	},
 	{
+		"id": "bunkerdress",
+		"title": "Bunker pipes, power gear and plating, from three EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "509026454afbcd3f",
+		"file": "model.bin",
+		"bytes": 39600,
+		"hash": "1740151a3b892761",
+		"plainBytes": 39564,
+		"plainHash": "661fecc85873215a",
+		"kit": true,
+		"runtime": {
+			"nodes": 29,
+			"meshes": 29,
+			"primitives": 29,
+			"triangles": 8064,
+			"vertices": 4810,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.45,
+				4.02,
+				1.87
+			]
+		}
+	},
+	{
 		"id": "checkposts",
 		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",

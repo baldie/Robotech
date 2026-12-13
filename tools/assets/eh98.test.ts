@@ -62,6 +62,21 @@ const EXPECTED: Readonly<
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
 	},
+	// Utilities & Grime (#1214): the alpha-blended four dropped, the rest their own.
+	utilities: {
+		UT_Glass: 'drop',
+		UT_Grime: 'drop',
+		UT_RustStain: 'drop',
+		UT_DampStain: 'drop',
+		UT_Pipe: null,
+		UT_Oil: null,
+		UT_LampWarm: null
+	},
+	// Kitbash (#1214): five opaque materials, every one its own.
+	kitbash: {
+		KB_Base: null,
+		KB_Light: null
+	},
 	// The Checkpoint pack (#1213): no rules, every colour its own.
 	checkpoint: {
 		CK_Olive: null,
@@ -78,6 +93,9 @@ const EXPECTED: Readonly<
 		DP_StripeYellow: null
 	}
 };
+
+/** Materials each pack names at least: Kitbash's whole palette is five (#1214). */
+const LEAST_MATERIALS: Partial<Record<Eh98Pack, number>> = { kitbash: 5, utilities: 45 };
 
 const roleOf = (pack: Eh98Pack, name: string) => {
 	const s = eh98Style(pack, name);
@@ -128,6 +146,7 @@ describe('the EH98 material table (#1043)', () => {
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
 		// The Supermarket (#1061) and Checkpoint (#1213) packs have no rules: their colours are their own, untinted.
 		// The Destructible Props pack (#1210) only recolours its cut faces: no slot either.
+		// Utilities & Grime (#1214) only drops its see-through materials: no slot either.
 		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);
 			// A kit's own entry outranks a rule.
@@ -155,8 +174,8 @@ describe('the EH98 material table (#1043)', () => {
 		() => {
 			for (const pack of present) {
 				const materials = packMaterials(join(REPO_ROOT, EH98_PACKS[pack]));
-				// The Destructible Props pack (#1210) has the fewest: 39; the Checkpoint pack's half (#1211) 47.
-				expect(materials.size, pack).toBeGreaterThan(30);
+				// The Destructible Props pack (#1210) has 39; the Checkpoint pack's half (#1211) 47; Kitbash (#1214) 5.
+				expect(materials.size, pack).toBeGreaterThanOrEqual(LEAST_MATERIALS[pack] ?? 31);
 				for (const rule of EH98_RULES[pack])
 					expect(
 						[...materials.keys()].some((n) => rule.match.test(n)),
