@@ -74,7 +74,7 @@ export function checkpointCity(seed: number, lowPower: boolean, full = false): C
 		extraCars: evacuation.cars,
 		placements: [...dressing, ...evacuation.cars]
 	});
-	const list = checkpointsIn(world, { lowPower });
+	const list = checkpointsIn(world, { lowPower, driving: false });
 	const pieces = checkpointPlacements(list);
 	const off = { layout, dressing, evacuation, checkpoints: [], checkpointPieces: [], world };
 	return {
