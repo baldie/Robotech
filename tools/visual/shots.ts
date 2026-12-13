@@ -117,6 +117,14 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-roofplant',
+		seconds: 14,
+		about:
+			'A Guardian stood on the roof with the most rooftop plant (#1215): duct runs, turbine vents, power cabinets and pipes where boxes stood',
+		query: `biome=city&cityseed=${CITY_SEED}&at=roofplant`,
+		frame: 12
+	},
+	{
 		name: 'city-hullseat',
 		seconds: 14,
 		about:

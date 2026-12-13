@@ -18,6 +18,7 @@ import { levelsOf, stairOf } from './levels';
 import { streetCharacters } from './streets';
 import { cityRelief } from './relief';
 import { cityTowers } from './towerRelief';
+import { roofPlant } from './roofPlant';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -56,7 +57,8 @@ import type { WorldBounds } from '../world/bounds';
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
- * wear the most of theirs (#1052).
+ * wear the most of theirs (#1052). `roofplant` a Guardian stood on the roof that
+ * carries the most rooftop plant (#1215).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -294,6 +296,27 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			return s.axis === 'x'
 				? { position: { x: s.from + 10, y: 7, z: lane }, orientation }
 				: { position: { x: lane, y: 7, z: s.from + 10 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+		}
+	}
+	if (at === 'roofplant') {
+		// Capture pose (#1215): a Guardian stood on the roof with the most rooftop plant on it,
+		// for its ducts, turbines and cabinets (`?roofplant=old` to compare).
+		const count = new Map<number, number>();
+		for (const p of roofPlant(layout).pieces)
+			count.set(p.building, (count.get(p.building) ?? 0) + 1);
+		let best = -1;
+		for (const [id, n] of count)
+			if (layout.buildings[id]!.parts.at(-1)!.y1 < 60 && (best < 0 || n > count.get(best)!))
+				best = id;
+		const top = layout.buildings[best]?.parts.at(-1);
+		if (top) {
+			const cz = (top.z0 + top.z1) / 2;
+			// A Guardian stood still at the roof's -x edge (as `towers`), looking across it.
+			return {
+				position: { x: top.x0 + 4, y: top.y1 + 6.47, z: cz },
+				orientation,
+				stood: 'guardian'
+			};
 		}
 	}
 	if (at === 'shotengai' || at === 'shotengaiover') {
