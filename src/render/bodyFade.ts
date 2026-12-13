@@ -6,75 +6,28 @@
  * casts while it is hidden. At 1, the shader's branch is never taken: the
  * pixels are the same as without it.
  *
- * Each craft material gets the plugin as the craft is fitted (scene.ts fit),
- * so the shaders are compiled with it from the start, never on the first pull-in.
+ * The plugin is its own chunk (bodyFadePlugin), fetched as the craft is
+ * fitted, and each craft material takes it the first time the craft fades:
+ * in the first screen's bundle it moved the visual check's deck shot (#1111).
+ * The shaders then compile once, on that first pull-in.
  */
 import type { Material } from '@babylonjs/core/Materials/material';
-import { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
-import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
-import { PBRBaseMaterial } from '@babylonjs/core/Materials/PBR/pbrBaseMaterial';
-import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { BODY_FADE, bodyFade, boxGap, easeFade } from '../core/camera/bodyFade';
 import type { Vec3 } from '../core/math';
+import type { BodyFadePlugin } from './bodyFadePlugin';
 
-/** The 4x4 Bayer screen door, as render/city/propShader's dissolve. */
-const FRAGMENT_BEGIN = /* glsl */ `
-#ifdef BODYFADE
-	if (bodyFade < 1.0) {
-		vec2 bfC = mod(floor(gl_FragCoord.xy), 4.0);
-		vec2 bfLo = mod(bfC, 2.0);
-		vec2 bfHi = floor(bfC * 0.5);
-		float bfT = (8.0 * abs(bfLo.x - bfLo.y) + 4.0 * bfLo.y + 2.0 * abs(bfHi.x - bfHi.y) + bfHi.x + 0.5) / 16.0;
-		if (bodyFade <= bfT) discard;
-	}
-#endif
-`;
+/** The materials the plugin takes, by class name (no import of the classes: see bodyFadePlugin). */
+const FADES = new Set([
+	'PBRMaterial',
+	'PBRMetallicRoughnessMaterial',
+	'PBRSpecularGlossinessMaterial',
+	'StandardMaterial'
+]);
 
-class BodyFadeDefines extends MaterialDefines {
-	BODYFADE = false;
-}
-
-export class BodyFadePlugin extends MaterialPluginBase {
-	/** 1 whole .. 0 gone. */
-	fade = 1;
-
-	constructor(material: Material) {
-		super(material, 'BodyFade', 320, { BODYFADE: false });
-		this._enable(true);
-	}
-
-	override isCompatible(language: ShaderLanguage): boolean {
-		return language === ShaderLanguage.GLSL;
-	}
-
-	override prepareDefines(defines: BodyFadeDefines): void {
-		defines.BODYFADE = true;
-	}
-
-	override getClassName(): string {
-		return 'BodyFadePlugin';
-	}
-
-	override getUniforms() {
-		return {
-			ubo: [{ name: 'bodyFade', size: 1, type: 'float' }],
-			fragment: '#ifdef BODYFADE\nuniform float bodyFade;\n#endif'
-		};
-	}
-
-	override bindForSubMesh(uniformBuffer: UniformBuffer): void {
-		uniformBuffer.updateFloat('bodyFade', this.fade);
-	}
-
-	override getCustomCode(shaderType: string): { [point: string]: string } | null {
-		return shaderType === 'fragment' ? { CUSTOM_FRAGMENT_MAIN_BEGIN: FRAGMENT_BEGIN } : null;
-	}
-}
+type PluginModule = typeof import('./bodyFadePlugin');
 
 /** Beyond this many metres from the pivot the eye is never near the craft: no bounds are read. */
 const CRAFT_REACH = 30;
@@ -94,7 +47,10 @@ export interface CraftFade {
 
 export function createCraftFade(pivot: TransformNode): CraftFade {
 	let parts = new Set<AbstractMesh>();
-	let plugins: BodyFadePlugin[] = [];
+	let materials: Material[] = [];
+	let plugins: BodyFadePlugin[] | null = null;
+	let load: Promise<unknown> | null = null;
+	let code: PluginModule | null = null;
 	let shown: number | null = null;
 	let set = 1;
 	const lo = new Vector3();
@@ -123,26 +79,34 @@ export function createCraftFade(pivot: TransformNode): CraftFade {
 		fit(meshes) {
 			parts = new Set(meshes);
 			const seen = new Set<Material>();
-			plugins = [];
+			materials = [];
 			for (const m of meshes) {
 				const material = m.material;
 				if (!material || seen.has(material)) continue;
 				seen.add(material);
-				if (!(material instanceof PBRBaseMaterial || material instanceof StandardMaterial))
-					continue;
-				const plugin =
-					(material.pluginManager?.getPlugin('BodyFade') as BodyFadePlugin | null) ??
-					new BodyFadePlugin(material);
-				plugin.fade = set;
-				plugins.push(plugin);
+				if (FADES.has(material.getClassName())) materials.push(material);
 			}
+			plugins = null;
+			// Fetched now, attached only on the first fade.
+			load ??= import('./bodyFadePlugin')
+				.then((m) => (code = m))
+				.catch((error: unknown) => console.error('The craft fade could not load', error));
 			shown = null;
+			set = 1;
 		},
 		frame(eye, near, fov, dtMs) {
 			shown = eye ? easeFade(shown, want(eye, near, fov), dtMs, BODY_FADE.craft) : null;
 			const k = shown ?? 1;
-			if (k === set) return;
+			if (k === set || !code) return;
 			set = k;
+			// Attached the first time the craft fades, never before: a craft never pulled in
+			// draws with its materials as they were (the visual baselines).
+			const { BodyFadePlugin } = code;
+			plugins ??= materials.map(
+				(material) =>
+					(material.pluginManager?.getPlugin('BodyFade') as BodyFadePlugin | null) ??
+					new BodyFadePlugin(material)
+			);
 			for (const p of plugins) p.fade = k;
 		},
 		get shown() {
