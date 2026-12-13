@@ -80,6 +80,7 @@ import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
 import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
+import { HIGHGROUND, createPerch, highOf, stepPerch, type Highs, type Perch } from './highground';
 import { streetField, streetsTo } from './wayfind';
 import {
 	FOOTWORK,
@@ -475,6 +476,12 @@ export interface RoamRules {
 	 */
 	readonly routes?: boolean;
 	/**
+	 * High ground (#1150, guide/highground): its line of fire blocked on a hunt,
+	 * the boss climbs for one and the Glaug pops up on its boosters. Absent or
+	 * null (`?highground=off`): no foe takes height for a shot.
+	 */
+	readonly highground?: Highs | null;
+	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
 	 */
@@ -529,6 +536,7 @@ export function roamRules(
 		alert,
 		skill: SKILLS,
 		tactics: TACTICS,
+		highground: HIGHGROUND,
 		footwork: FOOTWORK,
 		fallback: FALLBACK,
 		routes: true,
@@ -592,6 +600,8 @@ export interface Roam {
 	readonly footing?: Footing;
 	/** Its retreat (#1150, guide/fallback): shield beaten down, getting away or waiting for it. */
 	readonly retreat?: Retreat;
+	/** Its perch (#1150, guide/highground): risen, or rising, for a line of fire. */
+	readonly perch?: Perch;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1245,6 +1255,42 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
+	// Where a flyer flies on this action, before any climb for a line.
+	const cruise =
+		action === 'hunt' && charging
+			? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
+			: t.height[action];
+	// High ground (#1150, guide/highground): its line blocked on a hunt, the
+	// body that can goes up for one. A flyer climbs; a walker with a
+	// boost-hover pops up; a walker without keeps the street.
+	const body = lead.walker;
+	const highs = rules.highground && !plan ? highOf(rules.highground, lead.role) : null;
+	const high = highs && (highs.style === 'climb' ? !body : !!body?.boosters?.hover) ? highs : null;
+	const perchBase = body ? body.stand + (body.ground ?? 0) : cruise;
+	const perch = high
+		? stepPerch(roam0.perch ?? createPerch(), {
+				high,
+				active:
+					action === 'hunt' &&
+					roamNow.joined &&
+					!fled &&
+					!withdrawn &&
+					!hidden &&
+					(!roamNow.alert || roamNow.alert.state === 'spotted' || !!prey.wreck) &&
+					!(prey.afoot && !prey.wreck && sheltered(w, prey.position)),
+				clear: (lift) =>
+					inLine(
+						w,
+						muzzleOf(
+							{ x: lead.position.x, y: perchBase + lift, z: lead.position.z },
+							lead.orientation
+						),
+						prey
+					),
+				dtMs
+			})
+		: undefined;
+	const lift = perch?.lift ?? 0;
 
 	// Where it goes: along the streets, intersection to intersection.
 	let { node, from, joined } = roamNow;
@@ -1381,7 +1427,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			t,
 			dt,
 			r,
-			walker.boosters ? ahead(w, lead.position, vx, vz, walker.boosters) : null
+			walker.boosters ? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift) : null
 		);
 		vy = legs.vy;
 	} else {
@@ -1389,11 +1435,13 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			? t.clear + 10
 			: walker
 				? Math.max(lead.position.y, t.clear + 10)
-				: action === 'hunt' && charging
-					? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
-					: plan?.height !== undefined
-						? clamp(plan.height, t.height[action], t.clear)
-						: t.height[action];
+				: lift > 0
+					? Math.min(t.clear, cruise + lift)
+					: action === 'hunt' && charging
+						? cruise
+						: plan?.height !== undefined
+							? clamp(plan.height, t.height[action], t.clear)
+							: t.height[action];
 		vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
 	}
 	// In the air on its own boosters it goes faster over the ground (#770).
@@ -1479,7 +1527,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		creak: creak.creak,
 		...(tactic ? { tactic } : {}),
 		...(footing ? { footing } : {}),
-		...(retreat ? { retreat, acted: action } : {})
+		...(retreat ? { retreat, acted: action } : {}),
+		...(perch ? { perch } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
@@ -1509,6 +1558,18 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 interface Ahead {
 	readonly under: number;
 	readonly ahead: number;
+	/** A pop-up for a line of fire (#1150, guide/highground): it takes off from a stand. */
+	readonly pop?: true;
+}
+
+/**
+ * `low` with a pop-up to `lift` metres (#1150, guide/highground): its hover
+ * holds its soles there as it would over something that tall, while its
+ * hover time lasts. No lift, or no hover: `low` as it was.
+ */
+function popUp(low: Ahead | null, lift: number): Ahead | null {
+	if (!low || lift <= 0) return low;
+	return { under: Math.max(low.under, lift), ahead: Math.max(low.ahead, lift), pop: true };
 }
 
 /** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
@@ -1620,7 +1681,7 @@ function boosted(
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
 		const filled = refill(hover, b, dt);
 		// Something low on its way, and hover time for it: up on its boosters.
-		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
+		if (h && low && low.ahead > 0 && (ground > 2 || low.pop) && filled >= h.ready) {
 			const lift = airStep({ feet: 0, vy: 0, hover: filled }, low.ahead, b, dt);
 			return {
 				y: floor + lift.feet,
