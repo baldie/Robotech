@@ -39,6 +39,23 @@ import {
 	type RadarFrame
 } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import { approach } from '../../core/math';
+import {
+	easeRadarZoom,
+	radarFit,
+	radarScale,
+	type Rect,
+	type SuitRadar
+} from '../../core/onfoot/suitRadar';
+
+/**
+ * What the enlarged radar (#1158) stops short of: the thumb buttons, the
+ * instruments' panel, the menu's buttons, the pickup's word and the Use
+ * prompt in the centre. Read off the page while
+ * it is enlarged, so it fits whatever shows, a phone either way up.
+ */
+const KEEP_CLEAR =
+	'nav > *, #instruments, #transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #pickup-word, #repair-radial';
 
 /**
  * Each kind always shown (#998) and the body's data key a headless check reads
@@ -364,7 +381,12 @@ export interface RadarHud {
 			readonly protoculture: Protoculture | null;
 			radar(): Radar | null;
 		} | null,
-		pilot: { readonly position: { x: number; y: number; z: number }; readonly yaw: number } | null,
+		pilot: {
+			readonly position: { x: number; y: number; z: number };
+			readonly yaw: number;
+			/** The suit's radar button (#1158): on, the scope grows (`RADAR_ZOOM`). */
+			readonly radar?: SuitRadar;
+		} | null,
 		craft: { x: number; y: number; z: number } | null,
 		dtMs: number,
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
@@ -387,6 +409,10 @@ export function createRadarHud(
 	let owner: Protoculture | null = null;
 	let shown = '';
 	let blips = 0;
+	/** 0 small .. 1 enlarged (#1158), eased; and the most it may grow on this screen. */
+	let zoom = 0;
+	let most = 1;
+	let drawnScale = '';
 
 	function mount() {
 		canvas = doc.createElement('canvas');
@@ -401,6 +427,45 @@ export function createRadarHud(
 	function hide() {
 		if (canvas && !canvas.hidden) canvas.hidden = true;
 		shown = '';
+		zoom = 0;
+		scaleTo(1);
+	}
+
+	/** The most the scope may grow here (#1158): the screen and the controls on it. */
+	function fit(c: HTMLCanvasElement): number {
+		const view = doc.defaultView;
+		if (!view) return 1;
+		const at: Rect = {
+			left: c.offsetLeft,
+			top: c.offsetTop,
+			right: c.offsetLeft + c.offsetWidth,
+			bottom: c.offsetTop + c.offsetHeight
+		};
+		const keep: Rect[] = [];
+		for (const el of doc.querySelectorAll(KEEP_CLEAR)) {
+			const r = el.getBoundingClientRect();
+			if (r.width > 0 && r.height > 0) keep.push(r);
+		}
+		return radarFit(at, keep, view.innerWidth, view.innerHeight);
+	}
+
+	function scaleTo(scale: number) {
+		const said = scale.toFixed(2);
+		if (said === drawnScale) return;
+		drawnScale = said;
+		if (canvas) canvas.style.transform = scale > 1 ? `scale(${said})` : '';
+		doc.body.dataset['radarZoom'] = said;
+	}
+
+	/** The scope's size this frame (#1158): grown toward the fit while the suit's button has it on. */
+	function enlarge(on: boolean, dtMs: number) {
+		if (!canvas) return;
+		const was = zoom;
+		zoom = easeRadarZoom(zoom, on, dtMs);
+		// What it may grow to follows the controls as they come and go, eased, never a jump.
+		if (zoom > 0) most = was > 0 ? approach(most, fit(canvas), dtMs, 0.06) : fit(canvas);
+		if (zoom === 0 && was === 0) return;
+		scaleTo(radarScale(zoom, most));
 	}
 
 	function draw(frame: RadarFrame) {
@@ -409,7 +474,8 @@ export function createRadarHud(
 		if (canvas.hidden) canvas.hidden = false;
 		if (!g || !colours) return;
 		const size = canvas.clientWidth || 120;
-		const dpr = Math.min(2, doc.defaultView?.devicePixelRatio ?? 1);
+		// Enlarged (#1158), drawn at the size it is shown, so it stays sharp.
+		const dpr = Math.min(2, doc.defaultView?.devicePixelRatio ?? 1) * (zoom > 0 ? most : 1);
 		const px = Math.round(size * dpr);
 		const phase = Math.floor(frame.phase * STEPS * 2) / (STEPS * 2);
 		const key =
@@ -447,6 +513,7 @@ export function createRadarHud(
 			if (pilot) {
 				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare);
 				sound = f.blip;
+				enlarge(!!pilot.radar?.on, dtMs);
 				draw(f);
 				const said = String(f.contacts.length);
 				if (doc.body.dataset['radar'] !== said) doc.body.dataset['radar'] = said;

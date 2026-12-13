@@ -59,7 +59,6 @@ const POLES: ReadonlySet<string> = new Set([
 	'jsprops/vending',
 	'jsprops/mailbox',
 	'jsprops/phone',
-	'jsprops/lantern',
 	'jsprops/bicycle',
 	'rcprops/lamp'
 ]);
@@ -78,6 +77,7 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	'street/cafe': 'tables and chairs, low: stepped over',
 	'megaprops/bench': 'bolted down, low: a Valkyrie steps over it',
 	'jsprops/bench': 'bolted down, low: a Valkyrie steps over it',
+	'jsprops/lantern': 'hung under an awning, out of reach: it swings (#1056), it does not topple',
 	'rcprops/bench': 'bolted down, low: a Valkyrie steps over it',
 	'megaprops/shelter': 'a bus shelter: a roofed frame, dented in place, not felled',
 	'jsprops/plants': 'a row of pots on the pavement, knee high',

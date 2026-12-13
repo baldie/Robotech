@@ -151,6 +151,14 @@ export interface PilotBodyInput {
 	 * Absent reads as 0.
 	 */
 	readonly guard?: number;
+	/**
+	 * 0 .. 1 into the suit's radar button (#1158, `BUTTON_POSE`), from the
+	 * press's beats (./suitRadar suitPressAt): the right hand on the left
+	 * cuff, the head down to it. An upper-body layer: the legs, the hips and
+	 * the spine go on as they were, so it walks, runs and kneels with it.
+	 * Absent reads as 0.
+	 */
+	readonly press?: number;
 }
 
 /**
@@ -289,6 +297,65 @@ function guardArms(): Partial<Record<PilotJoint, Quat>> {
 		lower_arm_R: about('y', g.elbow.R),
 		hand_L: about('z', -0.15),
 		hand_R: about('z', 0.15)
+	};
+}
+
+/**
+ * The suit's radar button (#1158, David's reference: the right index finger
+ * on a red button at the left forearm's cuff, that forearm across the body,
+ * the helmet down to it). Each arm is posed as the guard's are: rolled `roll`
+ * about its own length, down `drop` from the T-pose, lifted forward `swing`,
+ * turned `turn` about the up axis, the forearm folded by `elbow`, the hand
+ * turned `wrist` (about y, then z). The left hangs from the shoulder, its
+ * forearm forward and in at the belly, the cuff's face up toward the helmet;
+ * the right forearm comes across the chest and the fist's knuckles meet the
+ * button. Fitted to David's TRELLIS pilot's bones and skin (`BUTTON_AT`, its
+ * forearm and fist), not eyeballed; the forearms clear each other and the
+ * chest. The head nods `nod` and turns `look` (toward the left) to it, and
+ * the chest bends `hunch` over it, all on top of whatever the body is doing.
+ */
+export const BUTTON_POSE = {
+	L: { turn: 0.38, swing: 0.36, drop: 1.645, roll: 0.88, elbow: 1.02, wrist: [0, 0] },
+	R: { turn: 0.51, swing: 0.97, drop: 1.99, roll: 1.71, elbow: 1.16, wrist: [0.25, 0.59] },
+	nod: 0.5,
+	look: 0.28,
+	hunch: 0.08,
+	/** The left fist closed; the right's fingers out, the knuckles on the button. */
+	curl: { L: 1.3, R: 0.15 }
+} as const;
+
+/**
+ * The red button on David's TRELLIS pilot (#1158), in the left forearm's
+ * frame (m): 0.21 m down it from the elbow, on its front face in the T-pose,
+ * found from the texture's red on the skin bound to that bone. And how far the
+ * right fist reaches past its wrist joint (m), the knuckles' end of the skin.
+ */
+export const BUTTON_AT = { button: { x: 0.21, y: 0.0125, z: 0.06 }, fist: 0.09 } as const;
+
+/** The button's arms (#1158): the joints the layer turns, as rotations from rest. */
+function buttonArms(): Partial<Record<PilotJoint, Quat>> {
+	const { L, R, curl } = BUTTON_POSE;
+	const armL = multiply(
+		about('y', L.turn),
+		multiply(about('x', -L.swing), multiply(about('z', -L.drop), about('x', L.roll)))
+	);
+	const armR = multiply(
+		about('y', -R.turn),
+		multiply(about('x', -R.swing), multiply(about('z', R.drop), about('x', R.roll)))
+	);
+	return {
+		upper_arm_L: armL,
+		lower_arm_L: about('y', -L.elbow),
+		hand_L: multiply(about('y', L.wrist[0]), about('z', L.wrist[1])),
+		upper_arm_R: armR,
+		lower_arm_R: about('y', R.elbow),
+		hand_R: multiply(about('y', R.wrist[0]), about('z', R.wrist[1])),
+		fingers_1_L: about('z', -curl.L),
+		fingers_2_L: about('z', -curl.L * 1.2),
+		thumb_L: about('y', -curl.L * 0.6),
+		fingers_1_R: about('z', curl.R),
+		fingers_2_R: about('z', curl.R * 1.2),
+		thumb_R: about('y', curl.R * 0.6)
 	};
 }
 
@@ -909,6 +976,20 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	if (guard > 0)
 		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
 			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
+	// The suit's radar button (#1158), over the rest: not over the guard, which is the whole pose.
+	const press = clamp(input.press ?? 0, 0, 1) * (1 - guard);
+	if (press > 0) {
+		// The arms the layer's own; nothing the body does shows through them at 1.
+		for (const [name, q] of Object.entries(buttonArms()) as [PilotJoint, Quat][])
+			joints[name] = press >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, press);
+		// The chest bends over it and the head goes down to it, on top of the body's own.
+		const b = BUTTON_POSE;
+		const on = (name: PilotJoint, q: Quat) =>
+			(joints[name] = multiply(joints[name] ?? IDENTITY, slerp(IDENTITY, q, press)));
+		on('chest', about('x', b.hunch));
+		on('neck', multiply(about('y', b.look / 2), about('x', b.nod / 2 - b.hunch)));
+		on('head', multiply(about('y', b.look / 2), about('x', b.nod / 2)));
+	}
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
 	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.

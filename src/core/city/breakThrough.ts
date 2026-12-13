@@ -58,8 +58,7 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/phone': 250,
 	'jsprops/mailbox': 60,
 	'megaprops/bin': 30,
-	'jsprops/bicycle': 15,
-	'jsprops/lantern': 8
+	'jsprops/bicycle': 15
 };
 
 const KIND_MASS = { car: 1300, pole: 100, tree: 600 } as const;

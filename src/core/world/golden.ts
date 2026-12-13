@@ -128,6 +128,8 @@ export const RIVER_CARS_1044: Record<
  * The EH98 street props (#1045, the city upgrade's slice 2), with River City's
  * cars: the posts and the street dressing they make. GOLDEN, AFTER_1016 and
  * RIVER_CARS_1044 still hold under `?props=old` (world.test reads them so).
+ * Re-pinned for #1056: the shotengai's pavement lanterns became pot plants,
+ * the lanterns hung under the awnings, out of the world's boxes.
  *
  * One deliberate change since (#1155): `dressing` taken again once the benches
  * and the bus shelter were turned to face their street, and a shelter, machine
@@ -139,18 +141,18 @@ export const PROPS_1045: Record<
 	Record<'posts' | 'dressing' | 'proxiesJam', string>
 > = {
 	'cityLayout(7)': {
-		posts: 'f069d9a6:703130',
-		dressing: '0d90a4c5:127732',
+		posts: '0168989c:701322',
+		dressing: '1b6ea895:129778',
 		proxiesJam: 'a3834503:287636'
 	},
 	'macrossCity(7)': {
-		posts: 'a424d06a:699150',
-		dressing: '7de84cb5:126625',
+		posts: '4f82ed10:698635',
+		dressing: '3e01a12d:127200',
 		proxiesJam: '9ec67fb8:337586'
 	},
 	'macrossCity(31)': {
-		posts: 'c872b5ca:690774',
-		dressing: 'd5ad3701:117055',
+		posts: '07d9583c:685991',
+		dressing: '07aaa54a:122414',
 		proxiesJam: '523cebe8:333711'
 	}
 };
