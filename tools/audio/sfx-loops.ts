@@ -1,6 +1,6 @@
 /**
  * The engine loops (#92), the intruder's (#145) and the battle ambience (#228): which master each is cut from and how;
- * and the one-shots (#168, the whoosh #228), encoded whole. Shared by
+ * and the one-shots (#168, the whoosh #228), silence trimmed (#1187). Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
  * sfx-loops.test.ts and sfx-loops.bake.test.ts, which check the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
@@ -23,6 +23,8 @@ import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import { compress, crossfadeLoop, grainLoop, mono, type LimitOptions, type Pcm } from './loops';
+import type { EncodeSettings } from './encode-settings';
+import type { ManualTrim } from './trim';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
 export const GUARD_S = 0.1;
@@ -36,6 +38,8 @@ export interface SfxLoop {
 	 * game must give it back in its gain constant, or the mix changes.
 	 */
 	readonly gainDb?: number;
+	/** Its own encode settings over ENCODE_DEFAULT (tools/audio/encode-settings, #1187). */
+	readonly encode?: Partial<EncodeSettings>;
 }
 
 export const SFX_LOOPS: readonly SfxLoop[] = [
@@ -169,14 +173,18 @@ export interface SfxOneShot {
 	/**
 	 * Ship only this stretch of the master, seconds in: `from` to `to`, faded
 	 * in over `fadeInS` and out over `fadeOutS`. The master is never edited
-	 * (#850).
+	 * (#850). It wins over the automatic trim.
 	 */
-	readonly trim?: {
-		readonly from: number;
-		readonly to: number;
-		readonly fadeInS: number;
-		readonly fadeOutS: number;
-	};
+	readonly trim?: ManualTrim;
+	/**
+	 * `false` ships the master whole, as it was before #1187: for a clip the
+	 * game seeks into at a measured offset, or loops whole, where cutting its
+	 * silence would move what it measured. Otherwise the silence at both ends
+	 * is cut automatically (tools/audio/trim, #1187).
+	 */
+	readonly autoTrim?: false;
+	/** Its own encode settings over ENCODE_DEFAULT (tools/audio/encode-settings, #1187). */
+	readonly encode?: Partial<EncodeSettings>;
 	/**
 	 * A peak limiter after the gain (#993, tools/audio/loops limit): brings a
 	 * click's peaks in so it plays louder inside the headroom every film use
@@ -201,8 +209,9 @@ export const DISC_INSERT_LIMIT = {
 
 export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
-	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded.
-	{ name: 'catapult', master: 'catapult.wav' },
+	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded, whole: the game
+	// starts it CATAPULT_OFFSET in, measured on the master (#1187).
+	{ name: 'catapult', master: 'catapult.wav', autoTrim: false },
 	// The banking whoosh (#228): "Whoosh Fast Pass-By" by Qvantor (Freesound
 	// 877978, CC0), 1.31 s, an airy rush left to right, loudest 0.2-0.4 s in,
 	// peaking at -2.1 dBFS. Encoded as recorded.
@@ -240,12 +249,19 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		gainDb: -DOOR_HEADROOM_DB
 	})),
 	// David's blast doors (#658, decision #610), his own file: 3 s, true peak
-	// -0.9 dBFS. Encoded with the doors' headroom.
-	{ name: BLAST_CLIP.name, master: `${BLAST_CLIP.name}.wav`, gainDb: -BLAST_HEADROOM_DB },
+	// -0.9 dBFS. Encoded with the doors' headroom, whole: the game starts it
+	// BLAST_DOORS.offsetS in, measured on the master (#1187).
+	{
+		name: BLAST_CLIP.name,
+		master: `${BLAST_CLIP.name}.wav`,
+		gainDb: -BLAST_HEADROOM_DB,
+		autoTrim: false
+	},
 	// David's repair (#754), his own file: 3.28 s, 48 kHz stereo, true peak
 	// -3.2 dBFS, near silent at both ends. Encoded as supplied; the game loops
-	// it whole while the hold repairs (core/audio/repair).
-	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` },
+	// it whole while the hold repairs (core/audio/repair), so it is never
+	// trimmed: the loop's length is REPAIR_CLIP.seconds (#1187).
+	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav`, autoTrim: false },
 	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
 	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092) and the
 	// trigger pulled while it cools (0.49 s, true peak -0.6 dBFS). Encoded
@@ -280,8 +296,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	{ name: 'arrival_and_departure_chime', master: 'arrival_and_departure_chime.wav' },
 	// David's targeting beacon (#927), his own file: 3.4 s, 48 kHz stereo, peak
 	// -0.5 dBFS, near silent at both ends. Encoded BEACON_HEADROOM_DB down; the
-	// game loops it whole from the beacon (core/audio/beacon).
-	{ name: BEACON_CLIP.name, master: `${BEACON_CLIP.name}.wav`, gainDb: -BEACON_HEADROOM_DB },
+	// game loops it whole from the beacon (core/audio/beacon), so it is never
+	// trimmed (#1187).
+	{
+		name: BEACON_CLIP.name,
+		master: `${BEACON_CLIP.name}.wav`,
+		gainDb: -BEACON_HEADROOM_DB,
+		autoTrim: false
+	},
 	// David's out-of-missiles click (#989), his own file: 1 s, 48 kHz stereo,
 	// -23 LUFS, true peak -0.4 dBFS. Encoded EMPTY_MISSILES_HEADROOM_DB down;
 	// core/audio/emptyMissiles gives it back.
@@ -298,6 +320,7 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${SUIT_BUTTON_CLIP.name}.wav`,
 		gainDb: -SUIT_BUTTON_HEADROOM_DB
 	}
+	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
 /**

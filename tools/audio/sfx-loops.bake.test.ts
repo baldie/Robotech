@@ -9,6 +9,7 @@ import { parseWav, withGuards } from './loops';
 import { CATAPULT_OFFSET } from '../../src/core/audio/catapult';
 import { GUARD_S, SFX_EXTENSIONS, SFX_LOOPS, SFX_ONESHOTS } from './sfx-loops';
 import { CITY_CLIPS, CITY_CLIP_NAMES } from '../../src/core/audio/city';
+import { cutOneShot } from './trim';
 import { LOOP_POINTS as points, oggSeconds, SFX_DIR as dir } from './sfx.checks';
 
 describe('committed engine loops', () => {
@@ -51,10 +52,10 @@ describe('committed one-shots (#168)', () => {
 	for (const shot of SFX_ONESHOTS) {
 		describe(shot.name, () => {
 			const master = parseWav(readFileSync(join(dir, shot.master)));
-			// A trimmed one-shot (#850) ships only its stretch of the master.
-			const seconds = shot.trim
-				? Math.min(shot.trim.to, master.channels[0]!.length / master.rate) - shot.trim.from
-				: master.channels[0]!.length / master.rate;
+			// A trimmed one-shot (#850, or its silence cut, #1187) ships only its
+			// stretch of the master.
+			const { from, to } = cutOneShot(master, shot);
+			const seconds = to - from;
 
 			it.each(SFX_EXTENSIONS)('ships a non-empty .%s', (ext) => {
 				const file = join(dir, `${shot.name}.${ext}`);
@@ -62,7 +63,7 @@ describe('committed one-shots (#168)', () => {
 				expect(statSync(file).size).toBeGreaterThan(1024);
 			});
 
-			it('the .ogg is Ogg, and as long as its master (or its trim)', () => {
+			it('the .ogg is Ogg, and as long as its master (or its trim, #850 and #1187)', () => {
 				const bytes = readFileSync(join(dir, `${shot.name}.ogg`));
 				expect(bytes.subarray(0, 4).toString('latin1')).toBe('OggS');
 				expect(Math.abs(oggSeconds(bytes) - seconds)).toBeLessThan(GUARD_S);
@@ -92,13 +93,16 @@ describe('committed one-shots (#168)', () => {
 
 describe("David's city destruction sounds (#225)", () => {
 	for (const name of CITY_CLIP_NAMES) {
-		it(`${name} ships as encoded, as long as core/audio/city measured it`, () => {
+		it(`${name} is as long as core/audio/city measured it, and ships at most that`, () => {
 			const master = parseWav(readFileSync(join(dir, `${name}.wav`)));
 			expect(master.channels[0]!.length / master.rate).toBeCloseTo(CITY_CLIPS[name].seconds, 2);
-			expect(SFX_ONESHOTS.find((s) => s.name === name)).toBeDefined();
-			expect(
-				Math.abs(oggSeconds(readFileSync(join(dir, `${name}.ogg`))) - CITY_CLIPS[name].seconds)
-			).toBeLessThan(GUARD_S);
+			const shot = SFX_ONESHOTS.find((s) => s.name === name)!;
+			expect(shot).toBeDefined();
+			// The silence at its ends is cut (#1187), so the file ships shorter.
+			const { from, to } = cutOneShot(master, shot);
+			const shipped = oggSeconds(readFileSync(join(dir, `${name}.ogg`)));
+			expect(Math.abs(shipped - (to - from))).toBeLessThan(GUARD_S);
+			expect(shipped).toBeLessThan(CITY_CLIPS[name].seconds + GUARD_S);
 		});
 	}
 });
