@@ -252,11 +252,11 @@ function mark(
 
 /**
  * The map under the enlarged scope (#1236): the carriageways a faint
- * phosphor wash, the buildings' footprints darker blocks over them with a dim
- * outline, so the streets read as the gaps between. A `ui` guess, not yet
+ * phosphor wash, the buildings' footprints darker blocks over them with a
+ * faint frame-green outline, so the streets read as the gaps between. A `ui` guess, not yet
  * seen by David (Taste.md): faint enough that every mark stays on top.
  */
-export const RADAR_MAP = { street: 0.16, building: 0.55, outline: 0.5 } as const;
+export const RADAR_MAP = { street: 0.16, building: 0.55, outline: 0.45 } as const;
 
 function drawPlan(
 	g: CanvasRenderingContext2D,
@@ -288,7 +288,7 @@ function drawPlan(
 	g.fillStyle = p.ink;
 	g.fill();
 	g.globalAlpha = RADAR_MAP.outline * alpha;
-	g.strokeStyle = p.frameDim;
+	g.strokeStyle = p.frame;
 	g.lineWidth = 1 * u;
 	g.stroke();
 	g.restore();
@@ -352,10 +352,10 @@ export function drawRadar(
 	g.strokeStyle = p.frameDim;
 	g.lineWidth = 1 * u;
 	g.beginPath();
-	// The range rings: halfway on the default scope, as many more as the enlarged one reaches.
+	// The range rings: halfway on the default scope; enlarged, one a default range (#1236).
 	const rings = Math.max(1, wide.rings ?? 1);
-	for (let i = 1; i < 2 * rings; i++) {
-		const ring = (r / (2 * rings)) * i;
+	const apart = rings > 1 ? r / rings : r / 2;
+	for (let ring = apart; ring < r - 1e-6; ring += apart) {
 		g.moveTo(c + ring, c);
 		g.arc(c, c, ring, 0, Math.PI * 2);
 	}
