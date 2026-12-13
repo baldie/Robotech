@@ -2,10 +2,14 @@
  * How each sound is encoded (#1187 step 2): Vorbis quality, AAC bitrate and
  * channel count, one default and a per-file override in sfx-loops.ts.
  *
- * ENCODE_DEFAULT reproduces the encodes that shipped before #1187 exactly:
- * nothing lossy changes until David answers the listening card, and then only
- * ENCODE_DEFAULT moves (to one of CARD_PRESETS). Encodes are always made from
- * the WAV masters, never from a shipped file, so the loss never compounds.
+ * ENCODE_DEFAULT is David's pick on the listening card (#1221, verdict C):
+ * Vorbis q2 and AAC 96k, folded to mono where the width adds nothing. The
+ * three files C breaks carry their own `encode` in sfx-loops.ts, back at
+ * today's setting for the codec that broke. Encodes are always made from the
+ * WAV masters, never from a shipped file, so the loss never compounds.
+ *
+ * The music (MUSIC_ENCODE, about 128 kb/s) is encoded by
+ * tools/audio/encode-music.ts, from a lossless master only.
  */
 import { mono, type Pcm } from './loops';
 
@@ -21,18 +25,31 @@ export interface EncodeSettings {
 	readonly channels: 'keep' | 'mono' | 'auto';
 }
 
-/** Today's encodes, byte for byte: Vorbis q5 (about 160 kb/s), AAC 160k, channels as supplied. */
-export const ENCODE_DEFAULT: EncodeSettings = { vorbisQ: 5, aacKbps: 160, channels: 'keep' };
+/** The encodes before #1187: Vorbis q5 (about 160 kb/s), AAC 160k, channels as supplied. */
+export const TODAY_BEFORE_1187: EncodeSettings = { vorbisQ: 5, aacKbps: 160, channels: 'keep' };
 
-/**
- * The listening card's options (#1187): A is today. Music has no setting
- * here: it is not encoded by this pipeline (see the card).
- */
+/** The listening card's options (#1221): A was today, C is David's pick. */
 export const CARD_PRESETS = {
-	a: ENCODE_DEFAULT,
+	a: TODAY_BEFORE_1187,
 	b: { vorbisQ: 3, aacKbps: 112, channels: 'auto' },
 	c: { vorbisQ: 2, aacKbps: 96, channels: 'auto' }
 } as const satisfies Record<string, EncodeSettings>;
+
+/** Every sound's setting unless it carries its own: David's C (#1221). */
+export const ENCODE_DEFAULT: EncodeSettings = CARD_PRESETS.c;
+
+/**
+ * The songs, at about 128 kb/s (#1221 C): Vorbis q4 (nominally 128 kb/s) and
+ * AAC 128k, channels as mixed.
+ */
+export const MUSIC_ENCODE: EncodeSettings = { vorbisQ: 4, aacKbps: 128, channels: 'keep' };
+
+/**
+ * A song's master must be lossless, beside the shipped files as
+ * `<song>.<ext>`: re-encoding a shipped .ogg or .m4a would stack one lossy
+ * pass on another (the card's note).
+ */
+export const MUSIC_MASTER_EXTS = ['wav', 'flac'] as const;
 
 /** ffmpeg's codec arguments for the two files every sound ships as. */
 export function encodings(
@@ -91,4 +108,16 @@ export function settingsFor(
 	base: EncodeSettings = ENCODE_DEFAULT
 ): EncodeSettings {
 	return { ...base, ...override };
+}
+
+/**
+ * The lossless master of `song` among `files` (a directory listing), or null:
+ * a song with none keeps its shipped files as they are.
+ */
+export function musicMasterFor(song: string, files: readonly string[]): string | null {
+	for (const ext of MUSIC_MASTER_EXTS) {
+		const name = `${song}.${ext}`;
+		if (files.includes(name)) return name;
+	}
+	return null;
 }

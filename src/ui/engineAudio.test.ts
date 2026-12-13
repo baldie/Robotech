@@ -1224,6 +1224,10 @@ describe('the film clips on the engine’s bus (#310)', () => {
 		expect(Object.keys(probe().files)).toContain('mech_footstep.ogg');
 		// The sounds loaded only where needed, on request (#570).
 		expect(Object.keys(await probe().lazyFiles())).toContain('city_ambiance_loop.m4a');
+		// The trams' run (#1016), or the check finds no file for its loop points.
+		expect(Object.keys(await probe().lazyFiles())).toEqual(
+			expect.arrayContaining(['monorail_movement_loop.ogg', 'monorail_movement_loop.m4a'])
+		);
 		audio.resume();
 		await settle();
 		expect(probe().film?.().footfall).toBe(0);
