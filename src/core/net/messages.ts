@@ -1,0 +1,82 @@
+/**
+ * The messages between the client and the local server (#835, Decision 0017).
+ *
+ * Single player is a client talking to a server that happens to run in the
+ * same browser; multiplayer will only move the server. These are the one
+ * protocol for both, so everything on the wire is plain data: no closures, no
+ * references into render objects, safe through `structuredClone` (a Web
+ * Worker) and JSON (a WebSocket). #813's input records and core events are
+ * these messages.
+ */
+import type { FootIntent } from '../onfoot';
+import type { InputIntent } from '../input/intent';
+import type { Sight } from '../gun/aim';
+import type { Run, RunRules, RunStep } from '../run';
+
+/** The protocol's version: bumped when a message changes shape. */
+export const NET_VERSION = 1;
+
+/**
+ * The presses a record carries as edges: each true at most once per press on
+ * the device. The server latches them until the step reads them, as the device
+ * latch does in the direct loop, so a press is never lost or counted twice.
+ */
+export const PRESSES = [
+	'launch',
+	'transform',
+	'hold',
+	'battloid',
+	'missile',
+	'exit',
+	'drop',
+	'exitTap',
+	'skip'
+] as const;
+export type Press = (typeof PRESSES)[number];
+
+/** What the player did over one fixed tick: the input to one `stepRun`. */
+export interface InputRecord {
+	readonly v: typeof NET_VERSION;
+	/** The client's tick: one record per fixed step. */
+	readonly tick: number;
+	/** The press edges since the last record, in `PRESSES` order. */
+	readonly presses: readonly Press[];
+	/**
+	 * The stick, sampled once: the flight intent and the on-foot intent (whose
+	 * hop, jump and use are edges already; null for a client with no feet). Null on a step that reads neither,
+	 * the deck's rails (core/run `stepReads`).
+	 */
+	readonly stick: { readonly intent: InputIntent; readonly foot: FootIntent | null } | null;
+	/** Levels, read as often as the step likes. */
+	readonly held: {
+		readonly fire: boolean;
+		readonly exitHeld: boolean;
+		readonly look: number;
+		readonly aim: Sight | null;
+	};
+}
+
+/** Client to server, on the wire. */
+export type ClientMessage =
+	| { readonly kind: 'input'; readonly input: InputRecord }
+	/** The device was cleared (a new run, a suspend): drop the latched presses. */
+	| { readonly kind: 'clear' };
+
+/** Server to client, on the wire: the step's snapshot (`step.run`) and its events (the rest). */
+export type ServerMessage = {
+	readonly kind: 'tick';
+	readonly tick: number;
+	readonly step: RunStep;
+};
+
+/**
+ * Same thread only (slice 1), never on the wire: main.ts replaced the run
+ * between steps (`amend`: the street's breakables, the arrival's handoff, a
+ * reset) or swapped the rules (the arrival's city). Each amend is authority
+ * the client still holds; #813 moves it into core, and the worker cannot
+ * start until none is left. Rules are code (the flight model, the proxies),
+ * so the worker will build them from data on its own side.
+ */
+export type LocalSync =
+	| { readonly kind: 'amend'; readonly run: Run }
+	| { readonly kind: 'rules'; readonly rules: RunRules };

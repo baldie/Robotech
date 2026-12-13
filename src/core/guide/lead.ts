@@ -118,8 +118,10 @@ export interface Walker {
 	readonly ground?: number;
 	/** On its feet; false in a jump or a drop. */
 	readonly grounded: boolean;
-	/** Metres walked, for its stride: the footfalls and the bob. */
+	/** Metres walked, for its stride: the footfalls and the bob. Walking backwards (#1150) runs it down. */
 	readonly stride: number;
+	/** It walked backwards this step (#1150, guide/footwork): its legs run in reverse. */
+	readonly reverse?: boolean;
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
 	/**
