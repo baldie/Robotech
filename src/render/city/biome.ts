@@ -49,11 +49,13 @@ import {
 	pickBillboard,
 	pickRelief,
 	pickTowers,
+	pickRoofPlant,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
+import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
 import { goodsPlacements } from '../../core/city/evacuationGoods';
 import { alleyPlacements, alleysIn, pickAlleys } from '../../core/city/alleys';
@@ -92,6 +94,7 @@ import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { createDepotStoresView } from './depotStoresView';
 import { isStore } from '../../core/city/depotStores';
+import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
 import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
 import type { Supply } from '../../core/meters/supplies';
@@ -240,6 +243,8 @@ export interface CityBiome {
 	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
 	 */
 	readonly relief: ReliefView | null;
+	/** The rooftop plant (#1215, standard): ducts, turbines and cabinets on the roofs. Null with `?roofplant=old`. */
+	readonly roofPlant: RoofPlantView | null;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -380,17 +385,24 @@ export function loadCityBiome(
 	const holdDressOn = pickHoldDress(search);
 	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
 	const endDoorsOn = pickEndDoors(search);
-	const shell = createCity(scene, shellLayout(layout), {
-		lowPower,
-		look,
-		ruins: ruinsOn,
-		holdDress: holdDressOn,
-		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
-		bridgeDoors: pickBridgeDoors(search),
-		endDoors: endDoorsOn,
-		// Every building inside (#629): windows that show the rooms behind them.
-		see: pickAllInteriors(search)
-	});
+	// The rooftop plant (#1215, the city upgrade's slice N6): standard, `?roofplant=old` the
+	// boxes. Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
+	const plant = pickRoofPlant(search) === 'kit' ? roofPlant(layout) : null;
+	const shell = createCity(
+		scene,
+		plant ? withoutReplaced(shellLayout(layout), plant) : shellLayout(layout),
+		{
+			lowPower,
+			look,
+			ruins: ruinsOn,
+			holdDress: holdDressOn,
+			// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+			bridgeDoors: pickBridgeDoors(search),
+			endDoors: endDoorsOn,
+			// Every building inside (#629): windows that show the rooms behind them.
+			see: pickAllInteriors(search)
+		}
+	);
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
 	// Alleys and building backs (#1216): standard, `?alleys=off` the kill switch (`view`: drawn
@@ -452,6 +464,9 @@ export function loadCityBiome(
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
+	// A fallen building's plant goes with it.
+	const plantView = plant ? createRoofPlantView(scene, plant.pieces, look, { lowPower }) : null;
+	if (plantView) props.holdSettle?.(plantView.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -553,7 +568,8 @@ export function loadCityBiome(
 					protoculture: () => foot?.protoculture ?? null,
 					acUnits,
 					relief,
-					stores
+					stores,
+					roofPlant: plantView
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -594,6 +610,7 @@ export function loadCityBiome(
 			...(acUnits ? [acUnits.root] : []),
 			...(relief ? [relief.root] : []),
 			...(stores ? [stores.root] : []),
+			...(plantView ? [plantView.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
@@ -659,6 +676,7 @@ export function loadCityBiome(
 		ruins,
 		acUnits,
 		relief,
+		roofPlant: plantView,
 		ceilingDust,
 		lanterns,
 		shelfGoods,

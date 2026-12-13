@@ -197,6 +197,11 @@ export function withOldProps(layout: CityLayout): CityLayout {
 	return layout.oldProps ? layout : { ...layout, oldProps: true };
 }
 
+/** The depots' bunker rooms left bare (#1214's switch, `?bunkerdress=off`): no pipes, gear or rack. */
+export function withPlainBunkers(layout: CityLayout): CityLayout {
+	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
+}
+
 /** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
 export function withOldBreakProps(layout: CityLayout): CityLayout {
 	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
@@ -474,6 +479,12 @@ export interface CityLayout {
 	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
 	 */
 	readonly oldProps?: true;
+	/**
+	 * The depots' bunker rooms bare (#1214, `?bunkerdress=off`, Options >
+	 * Experimental), as #1074 built them: no pipes, power gear, plating or
+	 * pallet rack (core/city/bunkerDress). Absent in the standard city.
+	 */
+	readonly plainBunkers?: true;
 	/**
 	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
 	 * Experimental) in place of the crates, cartons and pallets that break into

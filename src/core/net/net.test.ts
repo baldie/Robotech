@@ -10,6 +10,8 @@ import { gunAim } from '../guardian/view';
 import { defaultIntroTuning } from '../intro/launch';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
+import { defaultShieldTuning } from '../collision/shield';
+import { pickDeath } from '../death/death';
 import {
 	createRun,
 	stepReads,
@@ -39,7 +41,13 @@ import {
 	type InputRecord,
 	type Press,
 	type ServerMessage,
-	type RunAct
+	type RunAct,
+	type RunStart,
+	isRunStart,
+	startRun,
+	isRunAct,
+	PROBE_ACTS,
+	applyAct
 } from '.';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -65,6 +73,10 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 		...over
 	};
 }
+
+/** The starts the scripts play from (core/net/start): a run is never handed to the server whole. */
+const TITLE: RunStart = { from: 'title', speed: 0, stages: [] };
+const DECK: RunStart = { from: 'deck', speed: 0, stages: [] };
 
 /** What the player does before step `tick`: presses land on the device, a trigger is held. */
 interface Beat {
@@ -166,10 +178,10 @@ function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	return { runs, reads: d.reads };
 }
 
-function viaLoopback(start: Run, r: RunRules, beats: readonly Beat[]) {
+function viaLoopback(start: RunStart, r: RunRules, beats: readonly Beat[]) {
 	const d = device();
 	const client = createNetClient(createLoopback());
-	let run = start;
+	let run = client.start(start, r);
 	const runs: Run[] = [];
 	for (const b of beats) {
 		d.beat(b);
@@ -177,7 +189,7 @@ function viaLoopback(start: Run, r: RunRules, beats: readonly Beat[]) {
 		if (b.act) run = client.act(run, b.act, r);
 		runs.push(run);
 	}
-	return { runs, reads: d.reads, amends: client.amends };
+	return { runs, reads: d.reads };
 }
 
 const record: InputRecord = {
@@ -215,10 +227,9 @@ describe('the messages (#835) are plain data', () => {
 
 	it("a step's reply survives structuredClone: the snapshot and its events cross a worker", () => {
 		const r = rules();
-		let run = createRun(r, 'title');
 		const server = createLocalServer();
 		server.receive({ kind: 'rules', rules: r });
-		server.receive({ kind: 'amend', run });
+		server.receive({ kind: 'start', start: TITLE });
 		let reply: ServerMessage | null = null;
 		for (let t = 0; t < 120; t++) {
 			reply = server.receive({
@@ -226,7 +237,7 @@ describe('the messages (#835) are plain data', () => {
 				input: { ...record, tick: t, presses: t === 60 ? ['missile'] : [] }
 			});
 		}
-		run = server.run!;
+		const run = server.run!;
 		expect(reply!.step.run).toBe(run);
 		expect(structuredClone(reply)).toEqual(reply);
 	});
@@ -262,42 +273,31 @@ describe('the press latch (#835, #813: press edges from the input record)', () =
 });
 
 describe('the loopback and the direct loop (#835): same seed, same inputs, same run', () => {
-	const cases: [string, () => { r: RunRules; start: Run }][] = [
+	const cases: [string, () => { r: RunRules; start: RunStart }][] = [
 		[
 			'from the deck, through the launch',
-			() => {
-				const r = rules({ intro: { ...defaultIntroTuning } });
-				return { r, start: createRun(r, 'deck') };
-			}
+			() => ({ r: rules({ intro: { ...defaultIntroTuning } }), start: DECK })
 		],
-		[
-			'in free flight, Guardian and missiles',
-			() => {
-				const r = rules();
-				return { r, start: createRun(r, 'title') };
-			}
-		]
+		['in free flight, Guardian and missiles', () => ({ r: rules(), start: TITLE })]
 	];
 	for (const [name, make] of cases)
 		it(name, () => {
 			const { r, start } = make();
 			const beats = script(835, 600);
-			const a = direct(start, r, beats);
+			const a = direct(startRun(r, start), r, beats);
 			const b = viaLoopback(start, r, beats);
-			expect(b.amends).toBe(0);
 			// The device was read the same: every stateful stick sample, no more.
 			expect(b.reads).toBe(a.reads);
 			for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
 			expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		});
 
-	it('acts between steps reach the server as acts, never amends, and the runs stay the same', () => {
+	it('acts between steps reach the server as acts, and the runs stay the same', () => {
 		const r = rules();
 		const start = createRun(r, 'title');
 		const beats = withActs(script(1835, 400));
 		const a = direct(start, r, beats);
-		const b = viaLoopback(start, r, beats);
-		expect(b.amends).toBe(0);
+		const b = viaLoopback(TITLE, r, beats);
 		expect(b.reads).toBe(a.reads);
 		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		// The acts did something: without them the run ends elsewhere.
@@ -314,15 +314,16 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		expect(a.reads).toBeGreaterThan(100);
 	});
 
-	it('a run changed between steps reaches the server as an amend, counted', () => {
+	it('a run changed between steps without a start or an act is refused, never sent (no amends)', () => {
 		const r = rules();
 		const d = device();
 		const client = createNetClient(createLoopback());
-		let run = client.step(createRun(r, 'title'), d.input, r).run;
+		// A run the client did not start: the page made it itself.
+		expect(() => client.step(createRun(r, 'title'), d.input, r)).toThrow(/without a start/);
+		let run = client.step(client.start(TITLE, r), d.input, r).run;
 		run = { ...run, clock: run.clock + 1000 };
-		const next = client.step(run, d.input, r).run;
-		expect(client.amends).toBe(1);
-		expect(next.clock).toBeGreaterThan(run.clock);
+		expect(() => client.step(run, d.input, r)).toThrow(/without a start or an act/);
+		expect(() => client.act(run, { kind: 'suspend' }, r)).toThrow(/without a start or an act/);
 	});
 
 	it('clear drops the presses the server still holds, as the device clear does', () => {
@@ -332,7 +333,7 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		const d = device();
 		// On the deck's rails a drop press is drained but never read: the server holds it.
 		d.beat({ press: ['drop'] });
-		client.step(createRun(r, 'deck'), d.input, r);
+		client.step(client.start(DECK, r), d.input, r);
 		expect(server.latched).toEqual(['drop']);
 		client.clear();
 		expect(server.latched).toEqual([]);
@@ -347,11 +348,12 @@ const asPort = (p: unknown) => p as Port;
  * end, waiting for each reply as the channel delivers it. The server is handed
  * its run and rules on its own side, as the worker will build them from data.
  */
-async function viaPort(start: Run, r: RunRules, beats: readonly Beat[]) {
+async function viaPort(from: RunStart, r: RunRules, beats: readonly Beat[]) {
 	const { port1, port2 } = new MessageChannel();
 	const server = createLocalServer();
 	server.receive({ kind: 'rules', rules: r });
-	server.receive({ kind: 'amend', run: start });
+	server.receive({ kind: 'start', start: from });
+	const start = server.run!;
 	const stop = servePort(asPort(port2), server);
 	const transport = createPortTransport(asPort(port1));
 	const d = device();
@@ -389,20 +391,17 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 		const start = createRun(r, 'deck');
 		const beats = withActs(script(835, 400));
 		const a = direct(start, r, beats);
-		const b = await viaPort(start, r, beats);
+		const b = await viaPort(DECK, r, beats);
 		expect(b.reads).toBe(a.reads);
 		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
 		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		expect(b.runs.at(-1)).not.toBe(a.runs.at(-1));
 	});
 
-	it('refuses to put either same-thread message on the wire', () => {
+	it('refuses to put the same-thread message on the wire', () => {
 		const { port1, port2 } = new MessageChannel();
 		const transport = createPortTransport(asPort(port1));
 		const r = rules();
-		expect(() => transport.send({ kind: 'amend', run: createRun(r, 'title') })).toThrow(
-			/same-thread only/
-		);
 		expect(() => transport.send({ kind: 'rules', rules: r })).toThrow(/same-thread only/);
 		transport.close();
 		port2.close();
@@ -411,14 +410,14 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 	it("the server's end drops what is not a wire message, and still steps what is", async () => {
 		const { port1, port2 } = new MessageChannel();
 		const r = rules();
-		const start = createRun(r, 'title');
 		const server = createLocalServer();
 		server.receive({ kind: 'rules', rules: r });
-		server.receive({ kind: 'amend', run: start });
+		server.receive({ kind: 'start', start: TITLE });
+		const start = server.run!;
 		servePort(asPort(port2), server);
 		const replies: unknown[] = [];
 		asPort(port1).addEventListener('message', (e) => replies.push(e.data));
-		// Posted past the transport: a run copy that would replace the server's.
+		// Posted past the transport: slice 1's amend, a run copy that would replace the server's.
 		port1.postMessage({ kind: 'amend', run: { ...start, clock: 99_000 } });
 		port1.postMessage({ kind: 'input', input: { ...record, tick: 0, presses: [] } });
 		await new Promise<void>((done) => setTimeout(done, 20));
@@ -474,5 +473,138 @@ describe('the wire check (#835): only client messages reach the server', () => {
 		expect(isServerMessage({ kind: 'tick', tick: 3, step: { run: {} } })).toBe(true);
 		for (const x of [{ kind: 'clear' }, { kind: 'tick', tick: 3 }, null, 'tick'])
 			expect(isServerMessage(x)).toBe(false);
+	});
+});
+
+describe('a new run is a start the server builds (#835, no-amends 2)', () => {
+	const every: RunStart = {
+		from: 'chase',
+		speed: 150,
+		stages: [
+			{ kind: 'song' },
+			{ kind: 'doors' },
+			{ kind: 'spare' },
+			{ kind: 'repair', pose: 'rack', out: { x: 0, z: 1 } },
+			{ kind: 'repair', pose: 'craft', out: null },
+			{ kind: 'beacon', pose: 'strike', fireIn: 1200, shot: 'hatch' },
+			{ kind: 'tram', pose: 'inside' }
+		]
+	};
+
+	it('a start is plain data: it survives structuredClone and JSON, and the wire check takes it', () => {
+		expect(structuredClone(every)).toEqual(every);
+		const wire = JSON.parse(JSON.stringify({ kind: 'start', start: every }));
+		expect(wire).toEqual({ kind: 'start', start: every });
+		expect(isClientMessage(wire)).toBe(true);
+		expect(isRunStart(every)).toBe(true);
+	});
+
+	it('refuses a start of the wrong shape', () => {
+		const bad: unknown[] = [
+			{ ...TITLE, from: 'moon' },
+			{ ...TITLE, speed: Infinity },
+			{ ...TITLE, speed: '0' },
+			{ from: 'title', speed: 0 },
+			{ ...TITLE, stages: [{ kind: 'warp' }] },
+			{ ...TITLE, stages: [{ kind: 'repair', pose: 'nap', out: null }] },
+			{ ...TITLE, stages: [{ kind: 'repair', pose: 'rack' }] },
+			{ ...TITLE, stages: [{ kind: 'beacon', pose: 'cut', fireIn: 1, shot: 'nowhere' }] },
+			{ ...TITLE, stages: [{ kind: 'tram', pose: 'roof' }] },
+			null
+		];
+		for (const x of bad) {
+			expect(isRunStart(x)).toBe(false);
+			expect(isClientMessage({ kind: 'start', start: x })).toBe(false);
+		}
+	});
+
+	it('the server builds the same run the client does, on its own side', () => {
+		const r = rules({ intro: { ...defaultIntroTuning } });
+		const server = createLocalServer();
+		const client = createNetClient(createLoopback(server));
+		for (const start of [TITLE, DECK, { ...every, from: 'arrival' as const }]) {
+			const run = client.start(start, r);
+			expect(server.run).toEqual(run);
+			expect(server.run).not.toBe(run);
+			expect(run).toEqual(startRun(r, start));
+		}
+	});
+
+	it('a start needs the rules first, and a stage the run cannot take leaves it as it was', () => {
+		expect(() => createLocalServer().receive({ kind: 'start', start: TITLE })).toThrow(/rules/);
+		const r = rules();
+		// No arrival, spare, foot, beacon or tram in these rules: every stage is a no-op.
+		expect(startRun(r, { ...every, from: 'title', speed: 0 })).toEqual(startRun(r, TITLE));
+	});
+
+	it('a replay is a new start: the client steps on from it and the server agrees', () => {
+		const r = rules();
+		const server = createLocalServer();
+		const client = createNetClient(createLoopback(server));
+		const d = device();
+		let run = client.start(TITLE, r);
+		for (let t = 0; t < 30; t++) run = client.step(run, d.input, r).run;
+		run = client.start(TITLE, r);
+		expect(run.clock).toBe(0);
+		run = client.step(run, d.input, r).run;
+		expect(server.run).toBe(run);
+		// One step into the new run, not thirty-one into the old.
+		expect(run.clock).toBeLessThan(30);
+	});
+});
+
+describe('the capture and test probes are acts (#835, no-amends 2)', () => {
+	const probes: RunAct[] = [
+		{ kind: 'shieldProbe', hits: 3 },
+		{ kind: 'ramCourse', back: 120 },
+		{ kind: 'transfix', ahead: 40 },
+		{ kind: 'transfix', ahead: null },
+		{ kind: 'kill', from: { x: 0, y: 0, z: 50 } },
+		{ kind: 'strand' }
+	];
+
+	it('each crosses the wire as plain data, and the server makes the same change', () => {
+		const r = rules({ shield: { ...defaultShieldTuning }, death: pickDeath('') });
+		for (const act of probes) {
+			expect(isRunAct(JSON.parse(JSON.stringify(act)))).toBe(true);
+			const server = createLocalServer();
+			const client = createNetClient(createLoopback(server));
+			const d = device();
+			let run = client.start(TITLE, r);
+			for (let t = 0; t < 10; t++) run = client.step(run, d.input, r).run;
+			const before = run;
+			run = client.act(run, act, r);
+			expect(server.run).toEqual(run);
+			expect(run).toEqual(applyAct(before, r, act));
+			// And the next step carries on from the probed run, no amend.
+			run = client.step(run, d.input, r).run;
+			expect(server.run).toBe(run);
+		}
+	});
+
+	it('the probes change what they say, and nothing without what they need', () => {
+		const r = rules({ shield: { ...defaultShieldTuning }, death: pickDeath('') });
+		const run = startRun(r, TITLE);
+		expect(applyAct(run, r, { kind: 'shieldProbe', hits: 2 }).shield).not.toEqual(run.shield);
+		expect(applyAct(run, rules({ shield: null }), { kind: 'shieldProbe', hits: 2 })).toEqual(run);
+		expect(applyAct(run, r, { kind: 'kill', from: { x: 0, y: 0, z: 50 } }).death.mia).toBeTruthy();
+		expect(
+			applyAct(run, rules({ death: null }), { kind: 'kill', from: { x: 0, y: 0, z: 50 } })
+		).toBe(run);
+		expect(applyAct(run, r, { kind: 'strand' }).arrives).toBe(false);
+		// No intruder in view: the line-up leaves the craft where it is.
+		expect(applyAct(run, r, { kind: 'ramCourse', back: 120 })).toBe(run);
+	});
+
+	it('the probes are listed for a hosted server to refuse, and a shape off the wire is checked', () => {
+		for (const k of PROBE_ACTS) expect(probes.some((p) => p.kind === k)).toBe(true);
+		const bad: unknown[] = [
+			{ kind: 'shieldProbe', hits: 1e9 },
+			{ kind: 'shieldProbe', hits: 1.5 },
+			{ kind: 'ramCourse' },
+			{ kind: 'transfix' },
+			{ kind: 'kill', from: { x: 0, y: 0 } }
+		];
+		for (const x of bad) expect(isRunAct(x)).toBe(false);
 	});
 });

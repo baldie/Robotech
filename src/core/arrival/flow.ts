@@ -17,6 +17,7 @@
  */
 import { arrivalStalled } from '../mission/sequencer';
 import { arrivalDue, msSinceEnd, type Run } from '../run';
+import { strandRun } from '../net/acts';
 
 export interface ArrivalFlowDeps<Module, City> {
 	/** Fetches the city's code (a lazy chunk). */
@@ -27,6 +28,11 @@ export interface ArrivalFlowDeps<Module, City> {
 	enter(city: City, from: Run): Run;
 	/** Puts space back and hides the city: a replay after an arrival. */
 	leave(city: City): void;
+	/**
+	 * The run with its arrival dropped, when the city cannot come (#835: an
+	 * act, so the server drops it too). Absent: core/net/acts `strandRun`.
+	 */
+	strand?(run: Run): Run;
 	log(message: string, error: unknown): void;
 }
 
@@ -43,7 +49,10 @@ export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, Ci
 	let city: City | null = null;
 	let failed = false;
 	let arrived = false;
-	const giveUp = (run: Run): ArrivalFlowFrame => ({ run: { ...run, arrives: false }, slow: false });
+	const giveUp = (run: Run): ArrivalFlowFrame => ({
+		run: (deps.strand ?? strandRun)(run),
+		slow: false
+	});
 	return {
 		/** Whether the run went into the city, so a replay must come back out. */
 		get arrived() {

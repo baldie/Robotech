@@ -182,6 +182,17 @@ export function pickProps(search: string): 'packs' | 'old' {
 }
 
 /**
+ * The depot bunker's room dressed as a room inside a warship (#1214, the city
+ * upgrade's slice N5, core/city/bunkerDress): standard; `off` the bare room
+ * #1074 built (`?bunkerdress=off`, Options > Experimental), until David
+ * decides. Sim: its rack and power gear are solid to the pilot.
+ */
+export function pickBunkerDress(search: string): 'kit' | 'off' {
+	const raw = new URLSearchParams(search).get('bunkerdress')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'kit';
+}
+
+/**
  * What the evacuation left on the pavements (#1212, the city upgrade's slice
  * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
  * boxes outside the shops, standard; `old` the five kinds of before
@@ -234,6 +245,18 @@ export function pickDepotStores(search: string): boolean {
  */
 export function pickTowers(search: string): 'kit' | 'old' {
 	const raw = new URLSearchParams(search).get('towers')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
+ * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+ * standard, duct runs, turbine vents and cabinets from the Utilities & Grime
+ * pack; `old` the roofs' boxes as they were (`?roofplant=old`, Options >
+ * Experimental), until David decides. View: the roof props keep their places
+ * and their boxes in the world, only what is drawn changes.
+ */
+export function pickRoofPlant(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('roofplant')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'kit';
 }
 

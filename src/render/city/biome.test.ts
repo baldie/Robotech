@@ -41,16 +41,20 @@ describe('loadCityBiome', () => {
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		// The facade relief off (#1052): it builds its boxes in its own time, not the interior's.
-		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old', {
+		// The facade relief (#1052) and the rooftop plant (#1215) off: they build in their own time, not the interior's.
+		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old&roofplant=old', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
 		const cityMeshes = scene.meshes.length - before;
-		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1&relief=old&towers=old', {
-			lowPower: true,
-			graze: defaultGrazeTuning
-		});
+		const city = loadCityBiome(
+			scene,
+			'?cityseed=3&interior=4&floor=1&relief=old&towers=old&roofplant=old',
+			{
+				lowPower: true,
+				graze: defaultGrazeTuning
+			}
+		);
 		expect(plain.interior).toBeNull();
 		// Until its chunk arrives the chase seat carries on.
 		expect(city.interior!.view(16)).toBeNull();

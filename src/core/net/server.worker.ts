@@ -5,10 +5,10 @@
  * so a phone pays for no engine twice.
  *
  * Not started by the game yet: it builds the space run's or the city's rules
- * from the client's `world` data (core/net/rules, slices 3 and 4), but holds no run until
- * main.ts stops amending it between steps (the plan's slice 2 prerequisites).
- * Until then single player steps through the same-thread loopback
- * (core/net/transport).
+ * from the client's `world` data (core/net/rules, slices 3 and 4) and each new
+ * run from a `start` (core/net/start), but the client still waits for each
+ * step's reply (the plan's slice 2). Until then single player steps through
+ * the same-thread loopback (core/net/transport).
  */
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';

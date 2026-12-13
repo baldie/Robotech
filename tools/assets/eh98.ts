@@ -27,9 +27,10 @@ export type Eh98Pack =
 	| 'japanese'
 	| 'river'
 	| 'market'
+	| 'utilities'
+	| 'kitbash'
 	| 'checkpoint'
 	| 'destructible'
-	| 'utilities'
 	| 'tactical';
 
 /** The git-ignored folder every EH98 file lives under. */
@@ -41,10 +42,11 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	japanese: `${EH98_ROOT}LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/`,
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
 	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
+	utilities: `${EH98_ROOT}LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/`,
+	kitbash: `${EH98_ROOT}LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`,
 	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
 	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
 	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`,
-	utilities: `${EH98_ROOT}LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/`,
 	// Only its `street/` props are cut: its whole buildings are our generator's (#1179, section G).
 	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`
 };
@@ -86,6 +88,18 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	// Low Poly Supermarket (#1061): every name prefixed MK_. Its shelves and goods
 	// keep their own colours, pastel-lifted by their kit; nothing glows.
 	market: [],
+	// Low Poly Utilities & Grime (#1214): every name prefixed UT_. Its four
+	// alpha-blended materials are dropped, since our bake draws every material
+	// opaque (the spec, A13 and G1): the meter's glass (its dial shows), and the
+	// grime, rust and damp stains that would cover our painted walls (G3). Its
+	// lamps and the beacon glow in the pack and stay lit (kit.ts); every other
+	// colour is its own, pastel-lifted.
+	// The rooftop plant's ducts, vents, cabinets and pipes (#1215) and the alleys' clutter
+	// (#1216) take the same rules.
+	utilities: [{ match: /^UT_(Glass|Grime|RustStain|DampStain)$/, style: { drop: true } }],
+	// Low Poly Hard-Surface Kitbash (#1214): five materials, KB_Base, KB_Dark,
+	// KB_Accent, KB_Light (glowing: stays lit) and KB_Lens. All opaque; all their own.
+	kitbash: [],
 	// Zombies & Military Checkpoint (#1213): every name prefixed CK_. Olive, steel and
 	// wood keep their colours, pastel-lifted by their kit; its lamps glow (kit.ts).
 	checkpoint: [],
@@ -100,11 +114,6 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
 		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
 	],
-	// Low Poly Utilities & Grime (#1216): every name prefixed UT_. Its blended
-	// materials (`UT_Glass`, `UT_Grime`, `UT_RustStain`, `UT_DampStain`) are drawn
-	// opaque by every bake (the spec, A13): the glass a grey-blue pane. The wall
-	// grime is never cut (the spec, G: it fights the pastel, inked look, #242).
-	utilities: [{ match: /^UT_Glass$/, style: { color: '#6d8796' } }],
 	// Low Poly Tactical City (#1216): every name prefixed TC_. Its street props
 	// keep their own colours, pastel-lifted by their kit.
 	tactical: []

@@ -47,6 +47,7 @@ import {
 import { inBand, inHull } from './hull';
 import { groundAt, levelsOf, tramStairRects } from './levels';
 import { bunkerInterior } from './bunker';
+import type { Placement } from './dressing';
 
 export {
 	cellsAround,
@@ -178,6 +179,13 @@ export interface Floor {
 	readonly lights: readonly Rect[];
 	/** Collision for an on-foot mover: this floor's slab, walls, columns (and ceiling where it is a roof). */
 	readonly boxes: readonly Box[];
+	/**
+	 * Kit pieces fixed to its walls and ceiling, drawn as they are
+	 * (render/city/bunkerDressView): a depot bunker's room (#1214,
+	 * core/city/bunkerDress). The ones that stand in the way are in `boxes`.
+	 * Absent on every other floor.
+	 */
+	readonly dress?: readonly Placement[];
 }
 
 /**
