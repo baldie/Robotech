@@ -80,6 +80,7 @@ import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
 import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
+import { streetField, streetsTo } from './wayfind';
 import {
 	FOOTWORK,
 	createFooting,
@@ -467,6 +468,12 @@ export interface RoamRules {
 	 */
 	readonly tactics?: TacticsTuning | null;
 	/**
+	 * Street routes (#1150, guide/wayfind): it ranks its next intersection by
+	 * the metres of street on to its goal. Absent or false (`?foepath=off`): as
+	 * the crow flies.
+	 */
+	readonly routes?: boolean;
+	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
 	 */
@@ -516,7 +523,8 @@ export function roamRules(
 		skill: SKILLS,
 		tactics: TACTICS,
 		footwork: FOOTWORK,
-		fallback: FALLBACK
+		fallback: FALLBACK,
+		routes: true
 	};
 }
 
@@ -878,7 +886,7 @@ function choose(
 	w: RoamWorld,
 	node: Node2,
 	from: Node2,
-	score: ((n: Node2) => number) | null,
+	score: Ranker | null,
 	rnd: () => number
 ): Node2 {
 	const all = neighbours(w, node);
@@ -888,12 +896,14 @@ function choose(
 	let best = pool[0]!;
 	let top = -Infinity;
 	for (const n of pool) {
-		const s = score(n) + rnd() * 1e-3;
+		const s = score(n, node) + rnd() * 1e-3;
 		if (s > top) {
 			top = s;
 			best = n;
 		}
 	}
+	// No street on leads to its goal (#1150, street routes): this once, it must turn back.
+	if (top <= NO_WAY && all.some((n) => same(n, from))) return from;
 	return best;
 }
 
@@ -904,18 +914,56 @@ function ranker(
 	quarry: Quarry,
 	gap: number,
 	t: RoamTuning,
-	alert: Alert | undefined
-): ((n: Node2) => number) | null {
+	alert: Alert | undefined,
+	routes = false
+): Ranker | null {
 	const q = quarry.position;
+	const to = routes
+		? (p: Vec3) => byStreet(w, p)
+		: (p: Vec3): Ranker =>
+				(n) =>
+					-flat(at(w, n), p);
 	// It heard you, or had you and lost you (#449): it makes for where.
 	const lead = alert?.at;
-	if (lead && action === 'wander') return (n) => -flat(at(w, n), lead);
-	if (action === 'hunt') return (n) => -flat(at(w, n), q);
+	if (lead && action === 'wander') return to(lead);
+	if (action === 'hunt') return to(q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
-	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
-		return (n) => -flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed)) return to(q);
 	return null;
 }
+
+/**
+ * How near an intersection is to `p` by the streets (#1150, guide/wayfind):
+ * the metres of street on to the intersection nearest `p`, then straight to
+ * `p`. Higher is nearer. Asked from an intersection it stands at (`here`,
+ * `choose`), by the way that does not come back through it, the street there
+ * counted. An intersection no street leads on from ranks under `NO_WAY`, by
+ * the crow. The fields are found on the first asking: a foe ranks only when
+ * it decides or arrives.
+ */
+function byStreet(w: RoamWorld, p: Vec3): Ranker {
+	let goal: Node2 | null = null;
+	let last = 0;
+	return (n, here) => {
+		if (!goal) {
+			goal = nearestNode(w, p);
+			last = flat(at(w, goal), p);
+		}
+		// At its goal's own intersection every street leads away: the one nearest `p`, as before.
+		if (here && same(here, goal)) return -flat(at(w, n), p);
+		const field = streetField(w, goal.i, goal.j, here);
+		const d = streetsTo(w, field, n.i, n.j) + (here ? flat(at(w, here), at(w, n)) : 0);
+		// Of two as near by street, the one nearer as the crow flies: the last steps to `p`.
+		const crow = flat(at(w, n), p);
+		return d === Infinity ? NO_WAY - crow : -(d + last) - crow * 1e-3;
+	};
+}
+
+/** A rank at or under this: no street leads on to the goal (#1150). */
+const NO_WAY = -1e9;
+
+/** How an action ranks an intersection, higher first; from `here`, when it stands at one. */
+type Ranker = (n: Node2, here?: Node2) => number;
 
 /** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
 function street(
@@ -1222,11 +1270,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const goalOf = plan?.goal;
 	// The way that leads away from the machine, not the far end past it.
 	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
-	const rank = goalOf
-		? (n: Node2) => -flat(at(w, n), goalOf)
+	const rank: Ranker | null = goalOf
+		? // A plan's post, lane or mark (#910): by the streets too (#1150).
+			rules.routes
+			? byStreet(w, goalOf)
+			: (n: Node2) => -flat(at(w, n), goalOf)
 		: backing
 			? away
-			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
+			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert, rules.routes);
 	// It turns its path the step it starts to back up or stops (its body stays
 	// on the machine), and the step it breaks and runs (#1150).
 	const pivots =
