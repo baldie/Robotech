@@ -1,7 +1,8 @@
 /**
- * The pilot's Crouch button (#416, #971 S5), touch only, on foot: held down,
+ * The Crouch button (#416, #971 S5), touch only, on foot: held down,
  * the pilot ducks, as C and the pad's LB do; let go, they stand. It sits over
- * the Jump button in the thumb column, which on foot is the pilot's jump.
+ * the Jump button in the thumb column, which on foot is the pilot's jump. In
+ * Battloid (#1108) it kneels the machine, over its Jump the same way.
  * Like the column's other buttons (#324) it never takes focus and brings up
  * no callout; it keeps its pointer, and lets go when hidden.
  */
@@ -28,7 +29,7 @@ export function bindCrouchButton(button: HTMLElement | null, input: CrouchPresse
 	button.addEventListener('lostpointercapture', up);
 	let shown = false;
 	return {
-		/** Shows it on foot on touch; hiding it lets go of the crouch. */
+		/** Shows it on touch, on foot or in Battloid; hiding it lets go of the crouch. */
 		show(on: boolean) {
 			if (on === shown) return;
 			shown = on;

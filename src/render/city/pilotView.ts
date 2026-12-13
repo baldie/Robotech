@@ -66,6 +66,8 @@ export interface PilotPose {
 	readonly breath?: number;
 	/** 0 moving .. 1 stood still a moment (#1001): how much it breathes. Absent: not at all. */
 	readonly idle?: number;
+	/** 0 .. 1 into the MIA guard (#1102, pilotRig GUARD): arms up before the helmet. Absent: none. */
+	readonly guard?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
 	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
@@ -85,6 +87,11 @@ export interface PilotView {
 	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
 	 */
 	grip(): Vec3 | null;
+	/**
+	 * How much of the model draws (#1090), 1 all .. 0 none, dissolved by the
+	 * screen door: the camera pulled in to it. The cast and contact shadows stay.
+	 */
+	fade(k: number): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -104,6 +111,7 @@ attribute vec3 bary;
 uniform mat4 world;
 uniform mat4 viewProjection;
 uniform vec3 tint;
+uniform float fade;
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec2 vUV;
@@ -119,7 +127,8 @@ void main() {
 	vUV = uv;
 	vColor = vec4(color.rgb * tint, color.a);
 	vBary = bary;
-	vFade = vec2(1.0);
+	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
+	vFade = vec2(fade, 1.0);
 	gl_Position = viewProjection * p;
 }`;
 
@@ -199,6 +208,7 @@ function pilotMaterial(
 				'world',
 				'viewProjection',
 				'tint',
+				'fade',
 				'eye',
 				'key',
 				'haze',
@@ -214,6 +224,7 @@ function pilotMaterial(
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
+	m.setFloat('fade', 1);
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
@@ -300,6 +311,8 @@ export function createPilotView(
 	let disposed = false;
 	let wanted: PilotPose | null = null;
 	let fist: Vec3 | null = null;
+	/** How much of the model draws (#1090): materials made later take it too. */
+	let faded = 1;
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
 	const contact = shadow ? contactDisc(scene) : null;
@@ -341,6 +354,7 @@ export function createPilotView(
 			// Skinned, its bounds are the bind pose's: never culled by them.
 			mesh.alwaysSelectAsActiveMesh = true;
 			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture);
+			material.setFloat('fade', faded);
 			mesh.material = material;
 			materials.set(part.slot, material);
 			meshes.push(mesh);
@@ -436,7 +450,8 @@ export function createPilotView(
 			travel: pose.travel ?? 0,
 			pace: pose.pace ?? 0,
 			carry: pose.carry ?? 0,
-			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {})
+			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
+			...(pose.guard ? { guard: pose.guard } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];
@@ -461,6 +476,11 @@ export function createPilotView(
 			apply(pose);
 		},
 		grip: () => fist,
+		fade(k) {
+			if (k === faded) return;
+			faded = k;
+			for (const m of materials.values()) m.setFloat('fade', k);
+		},
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);

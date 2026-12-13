@@ -105,7 +105,7 @@ import { ENTRY, entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
@@ -498,6 +498,12 @@ export interface RunRules {
 		 * left on the Use key (onfoot/tram). Absent: walked, as standard.
 		 */
 		readonly tramRide?: 'walk' | 'classic';
+		/**
+		 * Fall damage (#1127, standard, `?falldeath=off`): a fall further than
+		 * this (m, onfoot/fall FALL_DEATH: two storeys) is MIA, with `death`'s
+		 * rules on. Absent or null: no fall hurts.
+		 */
+		readonly fall?: number | null;
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -872,6 +878,10 @@ export interface RunStep {
 		readonly landed?: number;
 		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
 		readonly jumped?: true;
+		/** It came down from a fall this far (m) (#1127); absent for none. */
+		readonly fell?: number;
+		/** That fall was further than two storeys: MIA, the heavy landing (#1127); absent for not. */
+		readonly fatal?: true;
 	};
 	/**
 	 * The craft hit the space intruder this step (#903): where they touched,
@@ -3123,26 +3133,6 @@ export function leadInOver(run: Run, path: Path): boolean {
 }
 
 /**
- * What the context button does about cover now (#689, guardian/cover): take
- * it, with a wall in front of a Battloid on its feet; stand up out of it; or
- * nothing. main.ts shows it on the button; the step acts on the press.
- */
-export function coverNow(run: Run, rules: RunRules): CoverOffer {
-	const guardian = rules.guardian;
-	if (!guardian?.tuning.cover || !run.mode || run.foot) return null;
-	const mode = run.mode;
-	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
-	return coverOffer(
-		mode,
-		run.craft.position,
-		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
-		guardian.ground,
-		t.footHeight,
-		guardian.tuning.cover
-	);
-}
-
-/**
  * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
  * through the record store's door, the hand at the doorway's head.
  */
@@ -3649,25 +3639,13 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const signal = offer || fix || grab === 'pick' ? null : beaconNow(run, rules);
 	const signalling = signal === 'take' || signal === 'plant';
 	const tapped = input.exitTap?.() ?? false;
-	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
-	const covering = offer || fix ? null : coverNow(run, rules);
-	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
-	// in front wins over the wall it is behind. While it reaches, the button rests.
+	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
-	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
-	const cover = reach || reaching ? null : covering;
+	const reach = offer || fix || reaching ? null : reachNow(run, rules);
 	// Hand full beside the Veritech (#918): the press still gets in.
 	const handPress = grab === 'pick' || (grab === 'full' && !boardable(run, rules));
 	const exitPress =
-		(pressed &&
-			!offer &&
-			!fix &&
-			!handPress &&
-			!signalling &&
-			!cover &&
-			!reach &&
-			!reaching &&
-			!watching) ||
+		(pressed && !offer && !fix && !handPress && !signalling && !reach && !reaching && !watching) ||
 		(tapped && fix === 'repair' && !watching);
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
@@ -3728,11 +3706,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		mode = { ...mode, grounded: true, vy: 0 };
 		wheels = null;
 	}
-	// Into cover or out of it (#689): the press, moving, and firing up out of it.
+	// Down on its knee or up (#689, #1108): the crouch held, moving, and firing up out of it.
 	if (mode && guardian?.tuning.cover && live && !out)
 		mode = stepCover(
 			mode,
-			{ press: pressed ? cover : null, firing, intent },
+			{ crouch: !!read.crouch, firing, intent },
 			STEP_MS,
 			guardian.tuning.cover
 		);
@@ -3800,9 +3778,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
+		// Fell more than two storeys (#1127): MIA where they landed, as a fatal hit on foot.
+		const fellDead =
+			onFoot.event?.fatal && onFoot.pilot
+				? { death: pilotKilled(run.death, clock, onFoot.pilot.position) }
+				: {};
 		const stepped: RunStep = {
 			run: {
 				...run,
+				...fellDead,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
@@ -3843,7 +3827,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				landed: step.landed,
 				...('hopped' in step && step.hopped ? { hopped: true as const } : {})
 			},
-			...(onFoot.event ? { foot: onFoot.event } : {})
+			...(onFoot.event ? { foot: onFoot.event } : {}),
+			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
 		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
 		const taped =
@@ -4119,7 +4104,12 @@ function foot(
 	// are met as the street's are.
 	const out = run.foot;
 	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
-	const start = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	const carried = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	// Carried mid-jump (#1127), the fall's top goes with the car: riding is never a fall.
+	const start =
+		carried.fallFrom !== undefined && carried !== out
+			? { ...carried, fallFrom: carried.fallFrom + carried.position.y - out.position.y }
+			: carried;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
@@ -4163,18 +4153,22 @@ function foot(
 			event: { exited: false, boarded: true, footfall: false },
 			...holds
 		};
+	// A fall of more than two storeys (#1127) is MIA, with death's rules on.
+	const fatal = !!rules.death && code.fatalFall(step.fell, kit.fall ?? null);
 	return {
 		pilot: step.pilot,
 		before: run.foot,
 		...holds,
 		event:
-			step.footfall || step.landed || step.jumped
+			step.footfall || step.landed || step.jumped || fatal
 				? {
 						exited: false,
 						boarded: false,
 						footfall: step.footfall,
 						...(step.landed ? { landed: step.landed } : {}),
-						...(step.jumped ? { jumped: true as const } : {})
+						...(step.jumped ? { jumped: true as const } : {}),
+						...(step.fell && step.landed ? { fell: step.fell } : {}),
+						...(fatal ? { fell: step.fell!, fatal: true as const } : {})
 					}
 				: null
 	};
