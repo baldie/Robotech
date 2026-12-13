@@ -27,6 +27,33 @@
 		}
 	},
 	{
+		"id": "alleyprops",
+		"title": "Alley clutter, from Low Poly Utilities & Grime and Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "71781efe4dc5e989",
+		"file": "model.bin",
+		"bytes": 15740,
+		"hash": "2cafe26887c3abad",
+		"plainBytes": 15704,
+		"plainHash": "3c50a2b07eec9254",
+		"kit": true,
+		"runtime": {
+			"nodes": 12,
+			"meshes": 12,
+			"primitives": 12,
+			"triangles": 2312,
+			"vertices": 1516,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.27,
+				1.38,
+				1.87
+			]
+		}
+	},
+	{
 		"id": "breakprops",
 		"title": "Breakable crates and barrier, from Low Poly Destructible Props (EH98)",
 		"source": "assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/",
@@ -320,6 +347,33 @@
 				6,
 				1.6,
 				1.33
+			]
+		}
+	},
+	{
+		"id": "roofplant",
+		"title": "Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"sourceHash": "b76b0ad59d552bfd",
+		"file": "model.bin",
+		"bytes": 14800,
+		"hash": "0f0ee13d47fc7e06",
+		"plainBytes": 14764,
+		"plainHash": "936e51d8cf18ac7e",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 2572,
+			"vertices": 1538,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.66,
+				2.06,
+				0.86
 			]
 		}
 	},

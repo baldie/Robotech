@@ -226,6 +226,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?roofplant=old` (core/city/pick pickRoofPlant): the rooftop plant from the Utilities &
+	// Grime pack is the standard (#1215, the city upgrade's slice N6); this brings back the boxes.
+	choice({
+		param: 'roofplant',
+		label: 'Rooftop plant',
+		about:
+			'Kit: duct runs, turbine vents, power cabinets and pipes on the roofs, where boxes stood. Old: the boxes',
+		issue: 1215,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
 	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.
@@ -287,6 +300,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"On: a UN Spacy checkpoint across each road at the hold's sealed doors and the tunnel's mouths, a way past on foot by its booth. Off: the roads end bare",
 		issue: 1211,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?alleys=off` (core/city/alleys pickAlleys, render/city/biome): the alleys and building
+	// backs' bins, bags, meter boxes and floor stains ship on (#1216, the city upgrade's N7);
+	// this takes them away, to compare. `view`: drawn only, walked through.
+	choice({
+		param: 'alleys',
+		label: 'Alleys and building backs',
+		about:
+			'On: dumpsters, bin bags, cartons, meter boxes and oil stains, cracks and puddles behind the buildings and in the gaps between them. Off: the backs bare',
+		issue: 1216,
 		options: [
 			{ value: 'on', label: 'On' },
 			{ value: 'off', label: 'Off' }

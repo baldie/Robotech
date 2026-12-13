@@ -147,7 +147,7 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(server.rules).not.toBeNull();
 		expect(server.rules).not.toBe(page);
 		expect(server.rules?.arrival).toEqual(page.arrival);
-		server.receive({ kind: 'amend', run: start });
+		server.receive({ kind: 'start', start: { from: 'chase', speed: 150, stages: [] } });
 		let tick = 0;
 		const viaServer = play(start, (_, input) => {
 			const reply = server.receive({

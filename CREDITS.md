@@ -239,7 +239,7 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Destructible Props, Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash, Low Poly Tactical City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
@@ -298,6 +298,16 @@ in its inked cel shader. The packs are kept out of git
   and long piston, and Low Poly Utilities & Grime's flanged pipe, recoloured
   and shipped sealed (`public/assets/sealed/holdjoin/`), never as a readable
   model.
+- The rooftop plant (#1215): Low Poly Utilities & Grime Kit's duct straight,
+  elbow and grille end, its louvre, turbine vent, transformer and electrical
+  cabinets, and its large pipe straight, elbow, stand and cap, recoloured and
+  shipped sealed (`public/assets/sealed/roofplant/`), never as a readable model.
+- The alleys' clutter behind the buildings (#1216): Low Poly Utilities &
+  Grime's black and green bin bags, a pile of bags, a flat stack of cartons,
+  an open carton, paper litter, a meter box, a junction box and three floor
+  stains (an oil stain, a crack, a puddle), and Low Poly Tactical City's
+  dumpster, the stains recoloured, shipped sealed
+  (`public/assets/sealed/alleyprops/`), never as a readable model.
 
 ## Textures
 

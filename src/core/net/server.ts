@@ -7,6 +7,7 @@
  */
 import { stepRun, type Run, type RunRules } from '../run';
 import { applyAct } from './acts';
+import { startRun } from './start';
 import { createLatch, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
@@ -21,7 +22,7 @@ import {
 export interface LocalServer {
 	/** One message in; a step's reply out for an input, nothing for the rest. */
 	receive(message: ClientMessage | LocalSync): ServerMessage | null;
-	/** The run as the server holds it, null until the first `amend`. */
+	/** The run as the server holds it, null until the first `start`. */
 	readonly run: Run | null;
 	readonly rules: RunRules | null;
 	/** The presses latched that no step has read yet. */
@@ -52,9 +53,6 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 	return {
 		receive(message) {
 			switch (message.kind) {
-				case 'amend':
-					run = message.run;
-					return null;
 				case 'rules':
 					rules = message.rules;
 					return null;
@@ -63,6 +61,10 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 						if (!options.city) throw new Error('local server: no city rules builder');
 						rules = options.city(message.world, options.guardian ?? null);
 					} else rules = buildSpaceRules(message.world, options.guardian ?? null);
+					return null;
+				case 'start':
+					if (!rules) throw new Error('local server: a start before the rules');
+					run = startRun(rules, message.start);
 					return null;
 				case 'clear':
 					pending.pending.clear();

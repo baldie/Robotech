@@ -115,7 +115,8 @@ export function createRuinKit(
 		protoculture,
 		acUnits,
 		relief,
-		stores
+		stores,
+		roofPlant
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -141,6 +142,8 @@ export function createRuinKit(
 		relief?: { fell(id: number): void; reset(): void } | null;
 		/** The stores on the depots' aprons (#1213): a fallen depot's go with it. */
 		stores?: { fell(id: number): void; reset(): void } | null;
+		/** The rooftop plant (#1215): a fallen building's goes with it. */
+		roofPlant?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -306,6 +309,7 @@ export function createRuinKit(
 					acUnits?.fell(e.building);
 					relief?.fell(e.building);
 					stores?.fell(e.building);
+					roofPlant?.fell(e.building);
 				} else settle(e.building);
 			}
 			if (sinking.size) sink();
@@ -341,6 +345,7 @@ export function createRuinKit(
 			acUnits?.reset();
 			relief?.reset();
 			stores?.reset();
+			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;
 			drawn = seconds;

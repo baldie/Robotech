@@ -30,6 +30,8 @@ import {
 	HOLD_JOIN_ITEMS,
 	BREAK_PROPS,
 	heapBudgetOf,
+	ROOF_PLANT_ITEMS,
+	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -421,6 +423,29 @@ const DEPOT_STORE_FILES: Readonly<Record<(typeof DEPOT_STORES)[number], Partial<
 	}
 };
 
+/**
+ * The alleys' props (#1216, the city upgrade's N7): each item's file, under the
+ * bundle's folder. The Utilities pack's bags, cartons, litter, meters and floor
+ * stains, and Tactical City's dumpster. One of each kind of stain: every item
+ * is a draw call wherever one is in reach, so near copies (the second oil
+ * stain, the other cracks and puddles, the grey bag) stay out (cut variety, not
+ * volume). Never the wall grime: rust streaks, damp, grime patches, wall cracks.
+ */
+export const ALLEY_PROP_FILES: Readonly<Record<string, string>> = {
+	dumpster: `${EH98_PACKS.tactical.slice(EH98_ROOT.length)}street/dumpster.glb`,
+	bags: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bags_pile.glb`,
+	bag: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_black.glb`,
+	baggreen: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_green.glb`,
+	cardboard: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_flat_stack.glb`,
+	box: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_box_open.glb`,
+	litter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/paper_litter.glb`,
+	meter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/meter_box.glb`,
+	junction: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/junction_box.glb`,
+	oil: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/oil_stain_large.glb`,
+	crack: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/crack_floor_b.glb`,
+	puddle: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/puddle_medium.glb`
+};
+
 /** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
 const EH98_LICENCE = (pack: string, what: string) => `Model Information:
 * title:	${pack}, from the Low Poly Everything Bundle (${what})
@@ -497,6 +522,30 @@ const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> =
 	carton: 'misc/cardboard_box',
 	pallet: 'wood/pallet',
 	barrier: 'stone/concrete_barrier'
+};
+
+/** The rooftop plant's files (#1215), by our name, under the Utilities & Grime pack. */
+const ROOF_PLANT_FILES: Readonly<Record<RoofPlantItem, string>> = {
+	'duct-2': 'ducts/duct_200',
+	'duct-up': 'ducts/duct_elbow_up',
+	'duct-end': 'ducts/duct_grille_end',
+	louvre: 'ducts/vent_louvre_large',
+	ventilator: 'ducts/roof_ventilator',
+	transformer: 'electrical/transformer_cabinet',
+	cabinet: 'electrical/electrical_cabinet',
+	'pipe-2': 'pipes/pipe_l_200',
+	'pipe-elbow': 'pipes/pipe_l_elbow',
+	'pipe-stand': 'pipes/pipe_l_stand',
+	'pipe-cap': 'pipes/pipe_l_cap'
+};
+
+/**
+ * What stands inside a cabinet behind its shut doors (#1215): the breakers,
+ * labels and cable ends no one sees, left out. Each material named only inside.
+ */
+const ROOF_PLANT_INSIDES: Partial<Record<RoofPlantItem, RegExp>> = {
+	transformer: /^UT_(BoxDark|White)$/,
+	cabinet: /^UT_(BoxDark|White|Cable|CableRed|CableOrange)$/
 };
 
 /** The products' files (#1061), by our name. */
@@ -1458,6 +1507,64 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.destructible
+	},
+	// The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+	// the Utilities & Grime pack's ducts, turbine vent, cabinets and L pipes, each
+	// at the pack's own size and origin (its run starts at the origin and goes
+	// along +x, every open end on a 0.25 m grid), so a duct run is a list of
+	// snapped placements. Moving parts (the vent's head, the cabinets' doors) baked
+	// still, shut. Past their reach the long and tall pieces are boxes the game
+	// builds (core/city/roofPlant PLANT_BOXES): the simplifier crushed a cabinet to
+	// a sliver. Sealed, as the bundle's other kits are.
+	{
+		id: 'roofplant',
+		source: EH98_PACKS.utilities,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime Kit',
+			'duct pieces, a turbine vent, a louvre, two cabinets and pipe pieces, recoloured'
+		),
+		sealed: { title: 'Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: ROOF_PLANT_ITEMS.map((id) => ({
+			id,
+			file: `${ROOF_PLANT_FILES[id]}.glb`,
+			...(ROOF_PLANT_INSIDES[id] ? { skip: ROOF_PLANT_INSIDES[id] } : {})
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.utilities
+	},
+	// Alleys and building backs (#1216, the city upgrade's slice N7,
+	// core/city/alleys): bin bags, a dumpster, cartons, litter, meter and
+	// junction boxes on the walls, and flat floor stains, from the Utilities &
+	// Grime and Tactical City packs. The pack's own sizes, every triangle (40 to
+	// 960 each), no stand-ins: drawn only near the eye. The stains are opaque,
+	// as the pack draws them, a shade lifted off black so they read as wet or
+	// worn ground and not as holes (a colour-lighting guess, Taste.md). Sealed,
+	// as the bundle's other kits are.
+	{
+		id: 'alleyprops',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime and Low Poly Tactical City',
+			'bin bags, cartons, litter, meter and junction boxes, floor stains and a dumpster, recoloured'
+		),
+		sealed: {
+			title: 'Alley clutter, from Low Poly Utilities & Grime and Low Poly Tactical City (EH98)'
+		},
+		scale: 1,
+		items: Object.entries(ALLEY_PROP_FILES).map(([id, file]): KitItem => ({ id, file })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.tactical],
+		materials: {
+			UT_Oil: { color: '#4b4741' },
+			UT_Crack: { color: '#57524d' },
+			UT_Puddle: { color: '#5f6b76' }
+		}
 	}
 ];
 

@@ -185,8 +185,10 @@ describe('the prop kits (#318)', () => {
 		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
 		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
 		// 505 KB with the evacuation's shop things (#1212, the `marketprops` kit): about 8 KB.
-		// 515 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
-		expect(total).toBeLessThan(515_000);
+		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
+		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
+		// 550 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
+		expect(total).toBeLessThan(550_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
@@ -499,6 +501,25 @@ describe('the depot stores kit (#1213)', () => {
 			const name = item.file!.split('/').pop()!;
 			expect(off.test(name), item.file).toBe(false);
 			expect(item.file!.includes('/zombies/'), item.file).toBe(false);
+		}
+	});
+});
+
+describe('the rooftop plant kit (#1215)', () => {
+	const plant = KITS.find((k) => k.id === 'roofplant')!;
+	it('is private and sealed, every item one file of the Utilities & Grime pack at its own size and origin', () => {
+		expect(plant.private).toBe(true);
+		expect(plant.sealed).toBeDefined();
+		expect(plant.source).toBe(EH98_PACKS.utilities);
+		expect(plant.origin).toBe('pack');
+		expect(plant.scale).toBe(1);
+		const ids = plant.items.map((i) => i.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const item of plant.items) {
+			expect(item.file, item.id).toMatch(/^(ducts|electrical|pipes)\/[a-z0-9_]+\.glb$/);
+			// Every triangle the pack's (#330), but what a shut cabinet hides.
+			expect(item.maxTriangles, item.id).toBeUndefined();
+			if (item.skip) expect(['transformer', 'cabinet'], item.id).toContain(item.id);
 		}
 	});
 });
