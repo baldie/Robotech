@@ -10,7 +10,16 @@ import { gunAim } from '../guardian/view';
 import { defaultIntroTuning } from '../intro/launch';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepReads, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import {
+	createRun,
+	stepReads,
+	stepRun,
+	suspendRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
+import { knockedThrough } from '../worldStep';
 import {
 	createLatch,
 	createLocalServer,
@@ -29,7 +38,8 @@ import {
 	sampleInput,
 	type InputRecord,
 	type Press,
-	type ServerMessage
+	type ServerMessage,
+	type RunAct
 } from '.';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -60,6 +70,8 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 interface Beat {
 	readonly press?: readonly Press[];
 	readonly fire?: boolean;
+	/** What happened after the step (core/net/acts): the street, a pause. */
+	readonly act?: RunAct;
 }
 
 /** A seeded little player: a few presses, the trigger now and then, the stick wandering. */
@@ -120,6 +132,27 @@ function device() {
 	};
 }
 
+/**
+ * The script with an act now and then, as main.ts sends them: something run
+ * over, a pause. Written as the direct loop applied them before the acts.
+ */
+function withActs(beats: readonly Beat[]): Beat[] {
+	return beats.map((b, t) =>
+		t % 41 === 40
+			? { ...b, act: { kind: 'through', craft: [1400], lead: [] } }
+			: t % 97 === 96
+				? { ...b, act: { kind: 'suspend' } }
+				: b
+	);
+}
+
+/** An act as main.ts applied it before this slice: the run written by the call itself. */
+function written(run: Run, r: RunRules, act: RunAct): Run {
+	if (act.kind === 'suspend') return suspendRun(run);
+	if (act.kind === 'through') return knockedThrough(run, r, act);
+	throw new Error('not scripted: ' + act.kind);
+}
+
 function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	const d = device();
 	let run = start;
@@ -127,6 +160,7 @@ function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
 	for (const b of beats) {
 		d.beat(b);
 		run = stepRun(run, d.input, r).run;
+		if (b.act) run = written(run, r, b.act);
 		runs.push(run);
 	}
 	return { runs, reads: d.reads };
@@ -140,6 +174,7 @@ function viaLoopback(start: Run, r: RunRules, beats: readonly Beat[]) {
 	for (const b of beats) {
 		d.beat(b);
 		run = client.step(run, d.input, r).run;
+		if (b.act) run = client.act(run, b.act, r);
 		runs.push(run);
 	}
 	return { runs, reads: d.reads, amends: client.amends };
@@ -256,6 +291,19 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 			expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		});
 
+	it('acts between steps reach the server as acts, never amends, and the runs stay the same', () => {
+		const r = rules();
+		const start = createRun(r, 'title');
+		const beats = withActs(script(1835, 400));
+		const a = direct(start, r, beats);
+		const b = viaLoopback(start, r, beats);
+		expect(b.amends).toBe(0);
+		expect(b.reads).toBe(a.reads);
+		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		// The acts did something: without them the run ends elsewhere.
+		expect(direct(start, r, script(1835, 400)).runs.at(-1)).not.toEqual(a.runs.at(-1));
+	});
+
 	it('the scripts reach past the rails and into play, so the comparison means something', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
 		const a = direct(createRun(r, 'deck'), r, script(835, 600));
@@ -322,6 +370,11 @@ async function viaPort(start: Run, r: RunRules, beats: readonly Beat[]) {
 		const got = await reply;
 		expect(got.tick).toBe(t);
 		run = got.step.run;
+		// An act crosses the wire; the client keeps the same rule's run as the server.
+		if (b.act) {
+			transport.send({ kind: 'act', act: b.act });
+			run = written(run, r, b.act);
+		}
 		runs.push(run);
 	}
 	stop();
@@ -331,10 +384,10 @@ async function viaPort(start: Run, r: RunRules, beats: readonly Beat[]) {
 }
 
 describe('the server across a message channel (#835 slice 2: the worker pipe)', () => {
-	it('the same seed and inputs give the same run as the direct loop, every reply a copy', async () => {
+	it('the same seed, inputs and acts give the same run as the direct loop, every reply a copy', async () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
 		const start = createRun(r, 'deck');
-		const beats = script(835, 400);
+		const beats = withActs(script(835, 400));
 		const a = direct(start, r, beats);
 		const b = await viaPort(start, r, beats);
 		expect(b.reads).toBe(a.reads);
@@ -389,6 +442,14 @@ describe('the wire check (#835): only client messages reach the server', () => {
 		expect(isClientMessage(input({ presses: [...PRESSES] }))).toBe(true);
 		expect(isClientMessage(input({ stick: null }))).toBe(true);
 		expect(isClientMessage(JSON.parse(JSON.stringify(input({}))))).toBe(true);
+	});
+
+	it('takes an act of the right shape, and refuses one of the wrong', () => {
+		expect(isClientMessage({ kind: 'act', act: { kind: 'suspend' } })).toBe(true);
+		const through = { kind: 'act', act: { kind: 'through', craft: [1400], lead: [] } };
+		expect(isClientMessage(JSON.parse(JSON.stringify(through)))).toBe(true);
+		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
+		expect(isClientMessage({ kind: 'act' })).toBe(false);
 	});
 
 	it('refuses the same-thread messages, other versions, unknown presses and junk', () => {
