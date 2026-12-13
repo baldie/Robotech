@@ -268,6 +268,17 @@ export function carFittings(index: number): Fitting[] {
 	return out;
 }
 
+/** Car `index`'s solid fittings, worked out once: every fixed step asks for them twice a car. */
+const solidCache = new Map<number, readonly Fitting[]>();
+function solidFittings(index: number): readonly Fitting[] {
+	let fits = solidCache.get(index);
+	if (!fits) {
+		fits = carFittings(index).filter((f) => SOLID_FITTINGS.has(f.kind));
+		solidCache.set(index, fits);
+	}
+	return fits;
+}
+
 /** A train `seconds` into its time (#1016). */
 export interface TramState {
 	/** Its middle along the line. */
@@ -496,8 +507,7 @@ export function trainSolids(tram: Tram, track: Track, x: number, doors: number):
 		const mid = (a + b) / 2;
 		// The benches, poles and console (#1088): the benches and console carry
 		// what stands on them, as the floor does; the poles are only in the way.
-		for (const f of carFittings(index)) {
-			if (!SOLID_FITTINGS.has(f.kind)) continue;
+		for (const f of solidFittings(index)) {
 			const box = span(mid + f.x0, mid + f.x1, floor + f.y0, floor + f.y1, c + f.z0, c + f.z1);
 			if (f.kind === 'pole') add(box, SOLID, false);
 			else add(box, FLOOR, true);
