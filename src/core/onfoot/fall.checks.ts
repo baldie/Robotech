@@ -9,7 +9,7 @@
 // into the air and falls through the foot world (onfoot/world: the street,
 // the sidewalks, the setbacks, the awnings) to wherever it lands. The fall
 // the step reports is the height it dropped, and it is MIA exactly when that
-// is more than two storeys. A setback or a lower roof part way down breaks the
+// is more than three storeys. A setback or a lower roof part way down breaks the
 // fall, and is where it is measured to.
 //
 // Not a test file itself: it only registers tests when one of those calls it.
@@ -92,7 +92,7 @@ export interface FallChecks {
 /** Registers the checks. */
 export function fallChecks({ city, ids, sides, parts, timeout }: FallChecks) {
 	it(
-		'stepping off a real roof or ledge: the fall is the drop, and MIA exactly past two storeys',
+		'stepping off a real roof or ledge: the fall is the drop, and MIA exactly past three storeys',
 		() => {
 			const world = createFootWorld(city, cityProxies(city));
 			const bad: string[] = [];

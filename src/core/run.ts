@@ -507,7 +507,7 @@ export interface RunRules {
 		readonly tramRide?: 'walk' | 'classic';
 		/**
 		 * Fall damage (#1127, standard, `?falldeath=off`): a fall further than
-		 * this (m, onfoot/fall FALL_DEATH: two storeys) is MIA, with `death`'s
+		 * this (m, onfoot/fall FALL_DEATH: three storeys) is MIA, with `death`'s
 		 * rules on. Absent or null: no fall hurts.
 		 */
 		readonly fall?: number | null;
@@ -901,7 +901,7 @@ export interface RunStep {
 		readonly jumped?: true;
 		/** It came down from a fall this far (m) (#1127); absent for none. */
 		readonly fell?: number;
-		/** That fall was further than two storeys: MIA, the heavy landing (#1127); absent for not. */
+		/** That fall was further than three storeys: MIA, the heavy landing (#1127); absent for not. */
 		readonly fatal?: true;
 	};
 	/**
@@ -3901,7 +3901,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
-		// Fell more than two storeys (#1127): MIA where they landed, as a fatal hit on foot.
+		// Fell more than three storeys (#1127): MIA where they landed, as a fatal hit on foot.
 		const fellDead =
 			onFoot.event?.fatal && onFoot.pilot
 				? { death: pilotKilled(run.death, clock, onFoot.pilot.position) }
@@ -4278,7 +4278,7 @@ function foot(
 			event: { exited: false, boarded: true, footfall: false },
 			...holds
 		};
-	// A fall of more than two storeys (#1127) is MIA, with death's rules on.
+	// A fall of more than three storeys (#1127) is MIA, with death's rules on.
 	const fatal = !!rules.death && code.fatalFall(step.fell, kit.fall ?? null);
 	return {
 		pilot: step.pilot,

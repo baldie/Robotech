@@ -14,9 +14,7 @@ import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
 import { pickDoorSpace, stepDoors } from '../../core/arrival/doors';
 import { stepShutter, type RaidHall } from '../../core/waves/raid';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { cityEntry, pickEntry, raidHall } from '../../core/arrival/wall';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
-import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
@@ -198,9 +196,8 @@ export function loadArrivalCity(
 	const lightsBefore = new Set(scene.lights);
 	const city = loadCityBiome(scene, search, options);
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
-	// Where the ceiling's bays are, over the city as built.
-	const layout = city.layout;
-	const breach = cityEntry(layout, pickEntry(search));
+	// Where it comes in, and the route on (#835 slice 4): the sim's, as a server builds it.
+	const { breach } = city.sim;
 	const wall = breach.kind === 'wall';
 	const hole = wall
 		? coloured(scene, 'Wall breach', wallGeometry(breach), 'breachWound')
@@ -242,8 +239,8 @@ export function loadArrivalCity(
 	return {
 		city,
 		breach,
-		hall: raidHall(layout),
-		route: leadRoute(breach, boulevardZ(layout, breach)),
+		hall: city.sim.hall,
+		route: city.sim.route,
 		show,
 		frame(arrival) {
 			const t = arrival && debrisClock(arrival);
