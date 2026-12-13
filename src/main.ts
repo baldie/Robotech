@@ -418,7 +418,7 @@ import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/s
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
-import { footShakeOf, pickFootShake } from './core/onfoot/footShake';
+import { fallShake, footShakeOf, pickFootShake } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -931,7 +931,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						code: guardianCode.foot,
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
-						tramRide: tramRide === 'classic' ? 'classic' : 'walk'
+						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
+						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,
 		death,
@@ -3339,8 +3341,16 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
-		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
-			pilotStep(run.foot.position, landingHeard(step.foot.landed));
+		// A fatal fall (#1127) lands at the heaviest, whatever its speed.
+		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed || step.foot.fatal))
+			pilotStep(
+				run.foot.position,
+				landingHeard(
+					step.foot.fatal
+						? Math.max(step.foot.landed ?? 0, rules.foot?.tuning.landFull ?? LANDING_FULL)
+						: step.foot.landed
+				)
+			);
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
@@ -3428,7 +3438,9 @@ engine.runRenderLoop(() => {
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
 				}),
 				// Every foe's footfall and landing, by its weight (#971 S4).
-				...stomps.map((e) => stompShake(run.foot!.position, e))
+				...stomps.map((e) => stompShake(run.foot!.position, e)),
+				// A fatal fall (#1127): the ground knocks as a close blast does.
+				step.foot?.fatal ? fallShake() : 0
 			);
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.

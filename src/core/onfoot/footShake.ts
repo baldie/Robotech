@@ -90,6 +90,14 @@ export function footfallShake(
 	return tuning.heavy * left * left;
 }
 
+/**
+ * A fall of more than two storeys landing (#1127): the knock of an
+ * impact-cannon shell bursting at the pilot's feet, the closest hit there is.
+ */
+export function fallShake(tuning: FootShakeTuning = defaultFootShake): number {
+	return tuning.hit * tuning.blastWeight;
+}
+
 /** One step's strongest shake for a pilot on foot, before the reduced-motion scale. */
 export function footShakeOf(
 	pilot: Vec3,
