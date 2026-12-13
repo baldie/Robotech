@@ -19,6 +19,7 @@ import {
 	type ChaseView
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
+import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
 	HOLD_CLEARANCE,
@@ -3836,12 +3837,18 @@ engine.runRenderLoop(() => {
 		const said = String(muffleHome?.building ?? -1);
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
 	}
+	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
+	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
+	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
+		shot && camClipOn && cityNow
+			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
+			: shot;
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
-	const tapeShot = cassetteShot(alpha);
+	const tapeShot = inHold(cassetteShot(alpha));
 	// A raid's cutscene (#834): its eye, wherever the player is.
-	const raidEye = raidShot(alpha);
+	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
-	const cutEye = raidEye ?? destroidShot(alpha);
+	const cutEye = raidEye ?? inHold(destroidShot(alpha));
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
 	letterbox.frame(cutPlaying);
