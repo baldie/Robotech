@@ -4,10 +4,11 @@ import { countTvs, type TvSample } from './tvs.checks';
 /**
  * tvs.test.ts's commonness check over many cities (#1139, #472): twelve seeds,
  * every twelfth building, all its floors. Its TVs before #1139, all in break
- * rooms, measured once with the extras off.
+ * rooms, measured once with the extras off. 3707 until every high-rise took a
+ * double-height lobby (#1095): the storey it leaves out had break rooms.
  */
 const MANY: TvSample = { seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], stride: 12 };
-const MANY_BEFORE = 3707;
+const MANY_BEFORE = 3505;
 
 describe('TVs left on, how common (#1139), over many cities', () => {
 	it(
