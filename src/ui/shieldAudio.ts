@@ -8,7 +8,10 @@ import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url
 import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
 import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
 import emptyAac from '../../assets/audio/sfx/empty_missiles.m4a?url';
+import suitOgg from '../../assets/audio/sfx/suit_button.ogg?url';
+import suitAac from '../../assets/audio/sfx/suit_button.m4a?url';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
+import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
 import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
@@ -36,6 +39,8 @@ export interface ShieldAudio extends Sfx {
 	dry(): void;
 	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
 	emptyMissiles(): void;
+	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
+	suitButton(): void;
 	/**
 	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
 	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
@@ -130,6 +135,7 @@ const silent: ShieldAudio = {
 	overheat() {},
 	dry() {},
 	emptyMissiles() {},
+	suitButton() {},
 	sting() {},
 	stop() {},
 	hush() {}
@@ -165,6 +171,10 @@ export function createShieldAudio(
 	const emptyFile = load(ogg ? emptyOgg : emptyAac);
 	emptyFile.catch(() => {});
 	let emptyBuffer: AudioBuffer | null = null;
+	// David's suit radar button (#1158): loaded with the hit, decoded the same way.
+	const suitFile = load(ogg ? suitOgg : suitAac);
+	suitFile.catch(() => {});
+	let suitBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -228,6 +238,13 @@ export function createShieldAudio(
 				emptyBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Empty-missiles sound unavailable:', error));
+		void suitFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? suitAac : suitOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				suitBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Suit button sound unavailable:', error));
 	}
 
 	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
@@ -262,7 +279,9 @@ export function createShieldAudio(
 			'trigger_pulled_but_not_cooled.ogg': dryOgg,
 			'trigger_pulled_but_not_cooled.m4a': dryAac,
 			'empty_missiles.ogg': emptyOgg,
-			'empty_missiles.m4a': emptyAac
+			'empty_missiles.m4a': emptyAac,
+			'suit_button.ogg': suitOgg,
+			'suit_button.m4a': suitAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -392,6 +411,9 @@ export function createShieldAudio(
 		},
 		emptyMissiles() {
 			once(emptyBuffer, emptyMissilesGain());
+		},
+		suitButton() {
+			once(suitBuffer, suitButtonGain());
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.

@@ -133,7 +133,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		param: 'roads',
 		label: 'Road surfaces',
 		about:
-			'Kerb drops at the crossings, crossings and stop words as the Japanese street kit paints them, green kerb strips, grates, manholes and small pavers on the shopping streets. Old: the road before',
+			'Crossings and stop words as the Japanese street kit paints them, green kerb strips, grates, manholes and small pavers on the shopping streets. Old: the road before',
 		issue: 1046,
 		options: [
 			{ value: 'new', label: 'Japanese street' },

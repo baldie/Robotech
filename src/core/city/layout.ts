@@ -469,7 +469,7 @@ export interface CityLayout {
 	readonly deadEnds?: true;
 	/**
 	 * The kill switch for #1046 (`?roads=old`): the road as before the city
-	 * upgrade's slice 3, no kerb drops, crossings in bars, no stop words,
+	 * upgrade's slice 3: crossings in bars, no stop words,
 	 * kerb strips, grates, manholes or pavers (core/city/roadMarks). Absent
 	 * in the standard city.
 	 */

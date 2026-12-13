@@ -63,7 +63,6 @@ export function pickAnnounce(search: string): boolean {
  * (David, card #853 B). Capitals come from the word's style.
  */
 export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
-	fuel: '+Fuel',
 	missiles: '+Missiles',
 	dumbfire: '+1 Dumbfire',
 	shield: '+Shield'
@@ -105,7 +104,6 @@ export function pickFullMsg(search: string): boolean {
  * guess (Taste.md).
  */
 export const FULL_WORD: Readonly<Record<SupplyKind, string>> = {
-	fuel: 'Fuel full',
 	missiles: 'Missile bays full',
 	dumbfire: 'Missile bays full',
 	shield: 'Shields full'

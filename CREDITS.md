@@ -177,12 +177,12 @@ in the city's inked cel shader. Committing that baked kit is David's call
 
 ### The city's pickups (#539)
 
-Five models David downloaded from Sketchfab for the pickups: Minmei's tape and
-the stereo it plays on (#450), and the run's fuel, guided-salvo and dumbfire
+Four models David downloaded from Sketchfab for the pickups: Minmei's tape and
+the stereo it plays on (#450), and the run's guided-salvo and dumbfire
 supplies (#443, #445). **CC-BY-4.0.** Their sources are kept out of git
 (`assets/private/`, `assets/private.md`), their textures alone being about
 50 MB; the game ships a **modified version** of each, in
-`public/assets/kits/<tape|boombox|fuel|missiles|dumbfire>/`: rescaled,
+`public/assets/kits/<tape|boombox|missiles|dumbfire>/`: rescaled,
 decimated, the boombox's outline shell dropped and its display cut out to
 light only while the tape plays, textures shrunk and nudged toward the city's
 pastels, stored as WebP and Draco, and drawn in the city's inked cel shader.
@@ -193,8 +193,6 @@ lines, verbatim:
 > This work is based on "Holotape" (https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca) by C.U.V (https://sketchfab.com/C.U.V) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 > This work is based on "Boombox" (https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e) by vaedskalw (https://sketchfab.com/vaedskalw) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-> This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f) by nikita_panchenko (https://sketchfab.com/nikita_panchenko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 > This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c) by danbanana (https://sketchfab.com/danbanana) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
@@ -311,6 +309,7 @@ and the copyright lines stay in each file's name table.
 | The gun's overheat, `gun_barrel_overheat.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799), replaced on 2026-12-12 with a new file of his own (#1092); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once when the gun's charge runs out |
 | The trigger pulled while the gun cools, `trigger_pulled_but_not_cooled.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per trigger press while the gun is locked |
 | The out-of-missiles click, `empty_missiles.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#989); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per missile press with the bay empty |
+| The suit's radar button, `suit_button.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#1158); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per press of the suit's radar button on foot |
 | The disc going into the boombox, `boombox_disc_insert.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#881) | User-supplied WAV master (#881); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays once when Minmei's disc goes into the boombox, before her song starts; `?newsfx=off` silences it |
 | Raid shutter slam, `airlock_close.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#850) | User-supplied WAV master (#850, his C); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, cut to 1.23-3.6 s so the clang lands as the shutter hits the bottom. Plays when a raid's emergency shutter slams shut behind a wave; `?newsfx=off` silences it |
 | Lift arrival chime, `elevator_has_arrived.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#867) | User-supplied WAV master (#867); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays when a building lift opens on the pilot's floor; `?newsfx=off` silences it |

@@ -75,16 +75,14 @@ describe('#439 rules 4 and 7: the spare’s bay', () => {
 });
 
 describe('#439 rule 5: supplies spread evenly', () => {
-	it('leaves no intersection far from a top-up of any kind, nor from fuel', () => {
+	it('leaves no intersection far from a top-up of any kind', () => {
 		for (const c of cities)
 			for (const run of runs) {
 				const list = placeSupplies(c, open, run);
-				const fuel = list.filter((s) => s.kind === 'fuel');
 				for (const p of intersections(c)) {
 					const near = (l: typeof list) =>
 						Math.min(...l.map((s) => Math.hypot(s.x - p.x, s.z - p.z)));
 					expect(near(list), `${name(c)} run ${run}`).toBeLessThan(SPREAD.anyWithin);
-					expect(near(fuel), `${name(c)} run ${run}`).toBeLessThan(SPREAD.fuelWithin);
 				}
 			}
 	});
@@ -102,7 +100,8 @@ describe('#439 rule 5: supplies spread evenly', () => {
 					).toBeLessThanOrEqual(SUPPLIES.nearFight + 1e-6);
 				const n = (k: string) => list.filter((s) => s.kind === k).length;
 				expect(n('missiles')).toBe(SUPPLIES.count.missiles);
-				expect(n('fuel')).toBe(SUPPLIES.count.fuel);
+				expect(n('shield')).toBe(SUPPLIES.count.shield);
+				expect(n('dumbfire')).toBe(SUPPLIES.count.dumbfire);
 			}
 		}
 	});
@@ -208,5 +207,5 @@ describe('spread’s rules for #439', () => {
 	});
 });
 
-/** Rule 5's evenness, in metres: the farthest any intersection may be from a supply, and from fuel. */
-const SPREAD = { anyWithin: 500, fuelWithin: 1000 };
+/** Rule 5's evenness, in metres: the farthest any intersection may be from a supply. */
+const SPREAD = { anyWithin: 500 };

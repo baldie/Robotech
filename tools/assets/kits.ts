@@ -857,30 +857,6 @@ export const KITS: readonly KitConfig[] = [
 		pastel: 0,
 		saturation: 1
 	},
-	// The fuel supply (#443): "Ammo Box" by nikita_panchenko, the stand-in tank's length.
-	{
-		id: 'fuel',
-		source: 'assets/private/fuel_tank/scene.gltf',
-		private: true,
-		scale: 1,
-		items: [
-			{
-				id: 'fuel',
-				nodes: [
-					'pPlane2_1001_0',
-					'pCube6_1001_0',
-					'pCube7_1001_0',
-					'polySurface5_1001_0',
-					'polySurface3 polySurface1 pCube1_1001_0'
-				],
-				length: 3.2,
-				maxTriangles: 360,
-				whole: true
-			}
-		],
-		maxTextureSize: 512,
-		...SOFT
-	},
 	// The guided salvo's crate (#443): "Ammo Box" by danbanana, the stand-in crate's length.
 	{
 		id: 'missiles',

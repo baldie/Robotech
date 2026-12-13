@@ -104,7 +104,7 @@ export const SHOTS: VisualShot[] = [
 		name: 'city-shotengai',
 		seconds: 15,
 		about:
-			'A Guardian stood down a shopping street toward a crossing (#1046): the kerb strips, the stop word, the stop line, the zebra, the kerb drops, the small pavers',
+			'A Guardian stood down a shopping street toward a crossing (#1046): the kerb strips, the stop word, the stop line, the zebra, the small pavers',
 		query: `biome=city&cityseed=${CITY_SEED}&at=shotengai`,
 		frame: 12
 	},

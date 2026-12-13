@@ -1,10 +1,10 @@
 /**
  * The road's own surfaces (#1046, the city upgrade's slice 3,
- * docs/superpowers/specs/2026-12-12-city-upgrade-audit.md): where the paint,
- * the decals and the kerb drops go, engine-free, so the tests can hold every
- * one to the road it lies on. render/city/roadPaint draws them on the lane
- * paint; the kerb drops are raised ground (core/city/ground), so the pilot
- * walks down them and a bullet hole lies on them.
+ * docs/superpowers/specs/2026-12-12-city-upgrade-audit.md): where the paint
+ * and the decals go, engine-free, so the tests can hold every one to the road
+ * it lies on. render/city/roadPaint draws them on the lane paint. They add no
+ * ground: the kerb drops #1046 built were cut (#1093, CutList.md), so the
+ * pilot steps up the kerb at a crossing as anywhere else.
  *
  * The asphalt stays ours (#331) and no kit road tile is used (the audit's
  * B4: wrong scale, and their joints are squares on the asphalt). What the
@@ -17,7 +17,6 @@
  * layout then carries `oldRoads` and none of this is laid.
  */
 import { seeded } from '../breach/random';
-import type { BoxSlope } from '../collision/proxy';
 import type { GroundSlab } from './ground';
 import { hullGaps } from './hull';
 import type { CityLayout, Street } from './layout';
@@ -163,9 +162,7 @@ export const ROAD = {
 	/** A drain grate at the kerb: long along it, deep across, this far behind the stop line. */
 	grate: { length: 0.8, depth: 0.4, behind: 1.5 },
 	/** A manhole cover's square (the kit's lid is 0.63 m across). */
-	manhole: 0.7,
-	/** A kerb drop's ramp, built out over the gutter: as deep as the paint stands off. */
-	ramp: { depth: 1, lip: 0 }
+	manhole: 0.7
 } as const;
 
 /** The stop word's length along the street. */
@@ -186,30 +183,25 @@ interface End {
 
 export interface RoadSurface {
 	readonly marks: readonly RoadMark[];
-	/** Kerb drops at the crossings, as raised ground sloped down to the road (ground.ts groundSlabs). */
-	readonly ramps: readonly GroundSlab[];
 }
 
 const surfaces = new WeakMap<CityLayout, RoadSurface>();
 
 /**
- * Every mark and kerb drop of the new road surfaces, or none with
- * `?roads=old`. `paving` is the raised ground without the drops
- * (ground.ts): a drop is only built against a kerb with paving behind it.
+ * Every mark of the new road surfaces, or none with `?roads=old`. `paving`
+ * is the raised ground (ground.ts): no mark lies on it.
  */
 export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): RoadSurface {
-	if (layout.oldRoads) return { marks: [], ramps: [] };
+	if (layout.oldRoads) return { marks: [] };
 	const got = surfaces.get(layout);
 	if (got) return got;
 	const marks: RoadMark[] = [];
-	const ramps: GroundSlab[] = [];
 	// Its own stream (#1046), so nothing else the city places moves.
 	const rnd = seeded(layout.seed * 53 + 1046);
 	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);
 	const across = layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
 	const signals = layout.props.filter((p) => p.kind === 'signal');
 	const onRoad = roadTest(layout, paving);
-	const kerbed = kerbTest(layout, paving);
 	for (const s of layout.streets) {
 		const character = streetCharacter(layout, s);
 		const half = s.width / 2;
@@ -257,10 +249,6 @@ export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): 
 							]
 						: [[-k, k]];
 					for (const [o0, o1] of pieces) add({ kind: 'zebra', a0: z0, a1: z1, o0, o1, dir: 0 });
-					for (const kerb of [-1, 1] as const) {
-						const ramp = rampAt(s, z0, z1, kerb);
-						if (ramp && kerbed(ramp, s, kerb)) ramps.push(ramp);
-					}
 				}
 				// The boulevard keeps its own stop lines, arrows and dashes (build.ts lanes).
 				if (boulevard) {
@@ -345,7 +333,7 @@ export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): 
 			}
 		}
 	}
-	const out = { marks, ramps };
+	const out = { marks };
 	surfaces.set(layout, out);
 	return out;
 }
@@ -359,32 +347,6 @@ export function markCorners(m: MarkRect): [number, number][] {
 	const pt = (a: number, o: number): [number, number] =>
 		s.axis === 'x' ? [a, s.at + o] : [s.at + o, a];
 	return [pt(m.a0, m.o0), pt(m.a1, m.o0), pt(m.a1, m.o1), pt(m.a0, m.o1)];
-}
-
-/** The kerb drop at a crossing a0..a1 along `s`, against its `kerb` side: on the road, sloped down from the kerb. */
-function rampAt(s: Street, a0: number, a1: number, kerb: -1 | 1): GroundSlab | null {
-	const half = s.width / 2;
-	const [lo, hi] = a0 < a1 ? [a0, a1] : [a1, a0];
-	const o0 = kerb * (half - ROAD.ramp.depth),
-		o1 = kerb * half;
-	const [oa, ob] = o0 < o1 ? [o0, o1] : [o1, o0];
-	// Falls from the kerb's top to the road away from the kerb: along local x or z, as the street runs.
-	const slope: BoxSlope =
-		s.axis === 'x'
-			? { axis: 'z', sign: kerb > 0 ? -1 : 1, drop: 0.25 - ROAD.ramp.lip }
-			: { axis: 'x', sign: kerb > 0 ? -1 : 1, drop: 0.25 - ROAD.ramp.lip };
-	const rect =
-		s.axis === 'x'
-			? { x0: lo, x1: hi, z0: s.at + oa, z1: s.at + ob }
-			: { x0: s.at + oa, x1: s.at + ob, z0: lo, z1: hi };
-	return {
-		kind: 'paving',
-		...rect,
-		y0: 0,
-		y1: 0.25,
-		at: [(rect.x0 + rect.x1) / 2, (rect.z0 + rect.z1) / 2],
-		slope
-	};
 }
 
 /** Whether a point on plan is inside a slab's footprint (its polygon, or its turned box). */
@@ -465,37 +427,12 @@ export function roadTest(
 	};
 }
 
-/** Whether a kerb drop stands against paving at the kerb's height, all along it. */
-function kerbTest(
-	layout: CityLayout,
-	paving: readonly GroundSlab[]
-): (r: GroundSlab, s: Street, kerb: -1 | 1) => boolean {
-	const near = slabsNear(paving);
-	return (r, s, kerb) => {
-		const half = s.width / 2;
-		const [lo, hi] = s.axis === 'x' ? [r.x0, r.x1] : [r.z0, r.z1];
-		for (const t of [0, 0.5, 1]) {
-			const a = lo + (hi - lo) * t;
-			// Just behind the kerb: paving at the kerb's top. Just in front: the road.
-			const back = s.at + kerb * (half + 0.3),
-				front = s.at + kerb * (half - ROAD.ramp.depth - 0.1);
-			const [bx, bz] = s.axis === 'x' ? [a, back] : [back, a];
-			const [fx, fz] = s.axis === 'x' ? [a, front] : [front, a];
-			if (groundAt(layout, bx, bz) !== 0 || groundAt(layout, fx, fz) !== 0) return false;
-			const under = near(bx, bz).filter((g) => inSlab(g, bx, bz, -0.01));
-			if (!under.length || under.some((g) => g.kind !== 'paving' || g.y1 !== 0.25)) return false;
-			if (near(fx, fz).some((g) => inSlab(g, fx, fz, 0))) return false;
-		}
-		return true;
-	};
-}
-
 /**
  * Whether a block's paving is a shopping street's (#1046, P.pavers): most of
  * its frontage, by length, on shotengai streets. Its kerbs are the streets'.
  */
 export function shotengaiPaving(layout: CityLayout, g: GroundSlab): boolean {
-	if (layout.oldRoads || layout.gridPaving || g.kind !== 'paving' || g.slope) return false;
+	if (layout.oldRoads || layout.gridPaving || g.kind !== 'paving') return false;
 	let on = 0,
 		all = 0;
 	for (const s of layout.streets) {

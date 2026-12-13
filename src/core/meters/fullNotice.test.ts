@@ -17,7 +17,7 @@ function run(frames: [clock: number, touching: Supply[]][], from: NoticeState = 
 }
 
 describe('fullNotice (#868)', () => {
-	const tank = crate(3, 'fuel');
+	const box = crate(3, 'missiles');
 	const pack = crate(5, 'shield');
 
 	it('says nothing while nothing full is touched', () => {
@@ -31,34 +31,34 @@ describe('fullNotice (#868)', () => {
 
 	it('says it once on contact, never again while the contact lasts', () => {
 		const frames: [number, Supply[]][] = [];
-		for (let t = 0; t <= 20_000; t += 100) frames.push([t, [tank]]);
-		expect(run(frames).said).toEqual([[0, 'fuel']]);
+		for (let t = 0; t <= 20_000; t += 100) frames.push([t, [box]]);
+		expect(run(frames).said).toEqual([[0, 'missiles']]);
 	});
 
 	it('says it again on coming back once the cooldown is over', () => {
 		const back = FULL_NOTICE.cooldownMs + 500;
 		expect(
 			run([
-				[0, [tank]],
+				[0, [box]],
 				[100, []],
-				[back, [tank]]
+				[back, [box]]
 			]).said
 		).toEqual([
-			[0, 'fuel'],
-			[back, 'fuel']
+			[0, 'missiles'],
+			[back, 'missiles']
 		]);
 	});
 
 	it('does not repeat when the contact flickers at the edge of reach', () => {
 		expect(
 			run([
-				[0, [tank]],
+				[0, [box]],
 				[100, []],
-				[200, [tank]],
+				[200, [box]],
 				[300, []],
-				[400, [tank]]
+				[400, [box]]
 			]).said
-		).toEqual([[0, 'fuel']]);
+		).toEqual([[0, 'missiles']]);
 	});
 
 	it('the cooldown is a few seconds', () => {
@@ -70,11 +70,11 @@ describe('fullNotice (#868)', () => {
 		const later = FULL_NOTICE.gapMs + 100;
 		expect(
 			run([
-				[0, [tank]],
-				[later, [tank, pack]]
+				[0, [box]],
+				[later, [box, pack]]
 			]).said
 		).toEqual([
-			[0, 'fuel'],
+			[0, 'missiles'],
 			[later, 'shield']
 		]);
 	});
@@ -83,29 +83,29 @@ describe('fullNotice (#868)', () => {
 		const gap = FULL_NOTICE.gapMs;
 		expect(
 			run([
-				[0, [tank, pack]],
-				[100, [tank, pack]],
-				[gap, [tank, pack]],
-				[gap + 100, [tank, pack]]
+				[0, [box, pack]],
+				[100, [box, pack]],
+				[gap, [box, pack]],
+				[gap + 100, [box, pack]]
 			]).said
 		).toEqual([
-			[0, 'fuel'],
+			[0, 'missiles'],
 			[gap, 'shield']
 		]);
 	});
 
 	it('touched again inside the cooldown, it stays quiet for that whole contact', () => {
 		const frames: [number, Supply[]][] = [
-			[0, [tank]],
+			[0, [box]],
 			[100, []]
 		];
-		for (let t = 200; t <= 20_000; t += 100) frames.push([t, [tank]]);
-		expect(run(frames).said).toEqual([[0, 'fuel']]);
+		for (let t = 200; t <= 20_000; t += 100) frames.push([t, [box]]);
+		expect(run(frames).said).toEqual([[0, 'missiles']]);
 	});
 
 	it('forgets an item it last spoke for long ago, and keeps its state small', () => {
 		const { state } = run([
-			[0, [tank]],
+			[0, [box]],
 			[100, []],
 			[FULL_NOTICE.cooldownMs + 200, []]
 		]);
@@ -119,13 +119,13 @@ describe('fullNotice (#868)', () => {
 		expect(gap).toBeGreaterThan(0);
 		expect(
 			run([
-				[0, [tank]],
+				[0, [box]],
 				[100, []],
 				[200, [pack]],
 				[gap + 100, [pack]]
 			]).said
 		).toEqual([
-			[0, 'fuel'],
+			[0, 'missiles'],
 			[gap + 100, 'shield']
 		]);
 	});
