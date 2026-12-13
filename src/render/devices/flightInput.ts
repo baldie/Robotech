@@ -258,6 +258,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
 	let usePending = false;
 	const padUseHeld = new Set<number>();
+	// The suit's radar button (#1158): the same press, read as held for the step's
+	// edge (core/onfoot/suitRadar). The left button held since its use click, and
+	// a latch so a click or a tap between steps still reads as held for one.
+	let mouseUse = false;
+	let radarLatch = false;
 	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
 	let dropPending = false;
 	const padDropHeld = new Set<number>();
@@ -361,6 +366,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		lookY = 0;
 		padTilt = 0;
 		mouseFire = false;
+		mouseUse = false;
+		radarLatch = false;
 		buttonFire = false;
 		padFire = false;
 		tapHold.clear();
@@ -385,8 +392,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.button === 0 &&
 				foot &&
 				!lockOnClick(foot, mouseLook, locked())
-			)
+			) {
 				usePending = true;
+				mouseUse = true;
+				radarLatch = true;
+			}
 			// The mouse's left button holds the gun's trigger (#220): in the city, and
 			// in space too (#855), where the Fighter's gun fires down the nose.
 			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
@@ -433,14 +443,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const lift = (event: PointerEvent) => {
 		const finger = fingers.get(event.pointerId);
 		// On foot, a tap on the look half presses what the reticle is on (#577).
-		if (finger && foot && finger.role === 'look' && isTap(finger, performance.now()))
+		if (finger && foot && finger.role === 'look' && isTap(finger, performance.now())) {
 			usePending = true;
+			radarLatch = true;
+		}
 		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
 	};
 	canvas.addEventListener('pointerup', lift, options);
 	// Let go anywhere: a drag off the canvas must not leave the gun firing.
 	const releaseMouse = (event: PointerEvent) => {
-		if (event.pointerType === 'mouse' && event.button === 0) mouseFire = false;
+		if (event.pointerType === 'mouse' && event.button === 0) {
+			mouseFire = false;
+			mouseUse = false;
+		}
 	};
 	window.addEventListener('pointerup', releaseMouse, options);
 	window.addEventListener('pointercancel', releaseMouse, options);
@@ -605,7 +620,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!event.repeat) {
 				keys.add(event.code);
 				if (foot && (KEYS.jump as readonly string[]).includes(event.code)) jumpPending = true;
-				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) usePending = true;
+				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) {
+					usePending = true;
+					radarLatch = true;
+				}
 				if (foot && (KEYS.drop as readonly string[]).includes(event.code)) dropPending = true;
 				if (exitKey(event.code)) useDown();
 				if (transformKey(event.code)) pressDown('key');
@@ -762,6 +780,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const use = PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 			if (use && !padUseHeld.has(pad.index)) {
 				usePending = true;
+				radarLatch = true;
 				padUseHeld.add(pad.index);
 			} else if (!use) padUseHeld.delete(pad.index);
 		} else {
@@ -835,6 +854,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		usePending = false;
 		return pressed;
 	}
+	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
+	function readRadar() {
+		const held = radarLatch || mouseUse || down('fire') || padUseHeld.size > 0;
+		radarLatch = false;
+		return held;
+	}
 	/**
 	 * The look's travel gathered since the last step, not consumed (#1008):
 	 * the mouse's and the look thumb's, so the frame can turn the view every
@@ -861,6 +886,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			mouseX = mouseY = 0;
 			jumpPending = false;
 			usePending = false;
+			radarLatch = false;
 			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
 		}
 		const box = canvas.getBoundingClientRect();
@@ -893,6 +919,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
 			jump: consumeJump(),
 			use: consumeUse(),
+			radar: readRadar(),
 			crouch: down('crouch') || padCrouch || buttonCrouch
 		};
 	}
@@ -1118,6 +1145,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;
+			mouseUse = false;
+			radarLatch = false;
 		},
 		get onFoot() {
 			return foot;

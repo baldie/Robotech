@@ -28,6 +28,7 @@ import { G } from '../arrival/debris';
 import { localTop, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
+import { stepSuitRadar, type SuitRadar } from './suitRadar';
 
 /** The on-foot feel (#1008): Quake's friction and acceleration, or the ease before it. */
 export type FootFeel = 'quake' | 'classic';
@@ -193,6 +194,15 @@ export interface FootIntent {
 	/** A use press this step (#577), consumed: a lift's button under the reticle. Absent reads as none. */
 	use?: boolean;
 	/**
+	 * The suit's radar button held this step (#1158, ./suitRadar): the use
+	 * press's keys and buttons, latched so a click between steps counts. The
+	 * press edge is found in the step against the pilot's record. Absent reads
+	 * as not held.
+	 */
+	radar?: boolean;
+	/** The press went to something else this step (a lift's button, #577): not the radar's. */
+	taken?: boolean;
+	/**
 	 * A lift's ride (#465), consumed: the pilot is set down here, standing,
 	 * facing `facing`, instead of stepping. Absent: no ride.
 	 */
@@ -234,6 +244,8 @@ export interface Pilot {
 	 * feet, and absent reads as where the soles are now.
 	 */
 	readonly fallFrom?: number;
+	/** The suit's radar button (#1158, ./suitRadar): absent until first pressed. */
+	readonly radar?: SuitRadar;
 }
 
 export function createPilot(position: Vec3, facing: number): Pilot {
@@ -418,7 +430,8 @@ export function stepPilot(
 			gait,
 			crouch,
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
-			...(grounded ? {} : { fallFrom: peak })
+			...(grounded ? {} : { fallFrom: peak }),
+			...withRadar(pilot, intent, dtMs)
 		},
 		footfall,
 		landed,
@@ -562,8 +575,15 @@ export function ridePilot(
 		grounded: true,
 		stride: pilot.stride,
 		gait: approach(pilot.gait, 0, dtMs, 0.12),
-		crouch: approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3)
+		crouch: approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3),
+		...withRadar(pilot, intent, dtMs)
 	};
+}
+
+/** The suit radar's record a step on (#1158), as a field to spread: none until first pressed. */
+function withRadar(pilot: Pilot, intent: FootIntent, dtMs: number): { radar?: SuitRadar } {
+	const radar = stepSuitRadar(pilot.radar, !!intent.radar, !!intent.taken, dtMs);
+	return radar ? { radar } : {};
 }
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));

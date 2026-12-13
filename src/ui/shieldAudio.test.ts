@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain, WARNING } from '../core/audio/shield';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
+import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
@@ -210,7 +211,8 @@ describe('the shield hit sound (#190)', () => {
 			expect.stringContaining('radar_blip'),
 			expect.stringContaining('gun_barrel_overheat'),
 			expect.stringContaining('trigger_pulled_but_not_cooled'),
-			expect.stringContaining('empty_missiles')
+			expect.stringContaining('empty_missiles'),
+			expect.stringContaining('suit_button')
 		]);
 		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
 		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
@@ -367,6 +369,8 @@ describe('the shield probe for the audio check (#241)', () => {
 			'radar_blip.ogg',
 			'shield_hit.m4a',
 			'shield_hit.ogg',
+			'suit_button.m4a',
+			'suit_button.ogg',
 			'trigger_pulled_but_not_cooled.m4a',
 			'trigger_pulled_but_not_cooled.ogg'
 		]);
@@ -548,6 +552,34 @@ describe('the out-of-missiles click (#989)', () => {
 		audio.setMuted(false);
 		audio.hush(true);
 		audio.emptyMissiles();
+		expect(ctx().sources).toHaveLength(0);
+	});
+});
+
+describe('the suit radar button (#1158)', () => {
+	it("plays David's suit_button once, at its level, through the master", async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.suitButton();
+		const [voice, more] = voices(ctx());
+		expect(more).toBeUndefined();
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(/suit_button/);
+		expect(voice!.gain.gain.value).toBeCloseTo(suitButtonGain(), 9);
+		expect(voice!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('makes nothing before the press, while muted, or while hushed', async () => {
+		const { audio, made, ctx } = setup();
+		audio.suitButton();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.suitButton();
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.suitButton();
 		expect(ctx().sources).toHaveLength(0);
 	});
 });

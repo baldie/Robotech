@@ -68,6 +68,8 @@ export interface PilotPose {
 	readonly idle?: number;
 	/** 0 .. 1 into the MIA guard (#1102, pilotRig GUARD): arms up before the helmet. Absent: none. */
 	readonly guard?: number;
+	/** 0 .. 1 into the suit's radar button (#1158, pilotRig BUTTON_POSE): the hand on the cuff. Absent: none. */
+	readonly press?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
 	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
@@ -451,7 +453,8 @@ export function createPilotView(
 			pace: pose.pace ?? 0,
 			carry: pose.carry ?? 0,
 			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
-			...(pose.guard ? { guard: pose.guard } : {})
+			...(pose.guard ? { guard: pose.guard } : {}),
+			...(pose.press ? { press: pose.press } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];

@@ -708,6 +708,8 @@ const foeShields = pickFoeShields(search);
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 // Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
 const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
+/** The suit's radar button's presses already sounded (#1158): the pilot's count, last frame. */
+let suitPressesHeard = 0;
 // The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch.
 const radarFoes = pickRadarFoes(search);
 // The spare Veritech on the scope until the pilot is in (#676): standard; `?spareradar=off` is the debug kill switch.
@@ -3933,6 +3935,10 @@ engine.runRenderLoop(() => {
 	// The lift car the pilot stands in, stopped, and the button the reticle is on (#577): for a headless check.
 	const liftSaid = pilotNow && footStage ? `${footStage.inCar},${footStage.aimed}` : '';
 	if (document.body.dataset['lift'] !== liftSaid) document.body.dataset['lift'] = liftSaid;
+	// The suit's radar button (#1158): its sound on each press the step counted.
+	const suitPresses = pilotNow?.radar?.presses ?? 0;
+	if (suitPresses > suitPressesHeard) shieldSound.suitButton();
+	suitPressesHeard = suitPresses;
 	radarHud.frame(
 		cityNow?.foot ?? null,
 		pilotNow,
