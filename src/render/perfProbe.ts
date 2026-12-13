@@ -64,6 +64,8 @@ export interface PerfSample {
 	/** Frames of the sample that drew any render target, and the most `scene.render` calls one frame made (1 unless the loop renders twice). */
 	readonly targetFrames: number;
 	readonly rendersPerFrame: number;
+	/** Each render target that drew in the sample: on how many frames, and its median draws when it did. */
+	readonly targets: Readonly<Record<string, { frames: number; draws: number }>>;
 }
 
 export interface PerfGroup {
@@ -81,6 +83,13 @@ export interface PerfProbe {
 	breakdown(): PerfGroup[];
 	hold(on: boolean): void;
 	readonly held: boolean;
+}
+
+/** A render target as the probe hooks it (a face of RenderTargetTexture, kept loose). */
+interface TargetLike {
+	readonly name: string;
+	readonly onBeforeRenderObservable?: { add(f: () => void): unknown };
+	readonly onAfterRenderObservable?: { add(f: () => void): unknown };
 }
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -130,7 +139,27 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 	let frameTargetDraws = 0;
 	let frameTargetTris = 0;
 	scene.onBeforeAnimationsObservable.add(() => scenePasses++);
+	// Each target by name: hooked the first time it is seen in the scene's textures.
+	let perTarget = new Map<string, number[]>();
+	const hooked = new WeakSet<object>();
+	const hookTargets = () => {
+		for (const t of scene.textures as unknown as TargetLike[]) {
+			if (hooked.has(t) || !t.onBeforeRenderObservable || !t.onAfterRenderObservable) continue;
+			if (!('renderList' in t)) continue;
+			hooked.add(t);
+			let at = 0;
+			t.onBeforeRenderObservable.add(() => {
+				at = engine._drawCalls.current;
+			});
+			t.onAfterRenderObservable.add(() => {
+				const list = perTarget.get(t.name) ?? [];
+				list.push(engine._drawCalls.current - at);
+				perTarget.set(t.name, list);
+			});
+		}
+	};
 	scene.onBeforeRenderTargetsRenderObservable.add(() => {
+		hookTargets();
 		drawsAt = engine._drawCalls.current;
 		trisAt = scene.getActiveIndices();
 	});
@@ -172,6 +201,7 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 			targetDraws = [];
 			targetTris = [];
 			targetFrames = rendersMax = 0;
+			perTarget = new Map();
 		},
 		sample() {
 			const active = scene.getActiveMeshes();
@@ -219,7 +249,13 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 				targetDraws: Math.round(quantile(targetDraws, 0.5)),
 				targetTriangles: Math.round(quantile(targetTris, 0.5)),
 				targetFrames,
-				rendersPerFrame: rendersMax
+				rendersPerFrame: rendersMax,
+				targets: Object.fromEntries(
+					[...perTarget].map(([name, d]) => [
+						name,
+						{ frames: d.length, draws: Math.round(quantile(d, 0.5)) }
+					])
+				)
 			};
 		},
 		breakdown() {

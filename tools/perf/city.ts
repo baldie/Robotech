@@ -116,6 +116,7 @@ interface PerfSample {
 	targetTriangles?: number;
 	targetFrames?: number;
 	rendersPerFrame?: number;
+	targets?: Record<string, { frames: number; draws: number }>;
 }
 
 interface PerfGroup {
@@ -323,7 +324,10 @@ export async function benchCity(opts: Options): Promise<{ gpu: string; results: 
 							? ` (frames ${x.drawCallsMin}–${x.drawCallsMax})` +
 								`  camera ${x.cameraDraws} draws ${x.cameraTriangles} tris` +
 								`  targets ${x.targetDraws} draws ${x.targetTriangles} tris on ${x.targetFrames}/${x.frames} frames` +
-								(x.rendersPerFrame! > 1 ? `  renders/frame ${x.rendersPerFrame}` : '')
+								(x.rendersPerFrame! > 1 ? `  renders/frame ${x.rendersPerFrame}` : '') +
+								Object.entries(x.targets ?? {})
+									.map(([n, t]) => `\n      ${n}: ${t.draws} draws on ${t.frames} frames`)
+									.join('')
 							: '')
 				);
 			if (r.breakdown)
