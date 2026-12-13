@@ -865,6 +865,8 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
+	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
 	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',

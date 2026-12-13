@@ -12,6 +12,7 @@ import {
 	EMPTY_MISSILES_CLIP,
 	EMPTY_MISSILES_HEADROOM_DB
 } from '../../src/core/audio/emptyMissiles';
+import { SUIT_BUTTON_CLIP, SUIT_BUTTON_HEADROOM_DB } from '../../src/core/audio/suitButton';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
@@ -288,6 +289,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name: EMPTY_MISSILES_CLIP.name,
 		master: `${EMPTY_MISSILES_CLIP.name}.wav`,
 		gainDb: -EMPTY_MISSILES_HEADROOM_DB
+	},
+	// David's suit radar button (#1158), his own file: 1 s, 48 kHz stereo,
+	// -23.4 LUFS, true peak -2.7 dBFS. Encoded SUIT_BUTTON_HEADROOM_DB down;
+	// core/audio/suitButton gives it back.
+	{
+		name: SUIT_BUTTON_CLIP.name,
+		master: `${SUIT_BUTTON_CLIP.name}.wav`,
+		gainDb: -SUIT_BUTTON_HEADROOM_DB
 	}
 ];
 

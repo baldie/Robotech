@@ -94,6 +94,9 @@ import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
 import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
+import { isLantern, pickLanterns } from '../../core/city/lanterns';
+import { createLanternView, type LanternView } from './lanternView';
+import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
@@ -121,6 +124,7 @@ import {
 	type RadarKind
 } from '../../core/onfoot/loot';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickRadarZoom } from '../../core/onfoot/suitRadar';
 import { tunnelFloor } from '../../core/city/tunnel';
 import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
@@ -247,6 +251,12 @@ export interface CityBiome {
 	 * or when the pilot cannot walk.
 	 */
 	readonly ceilingDust: CeilingDustView | null;
+	/**
+	 * The shotengai's paper lanterns (#1056, standard): every shake that
+	 * reaches the street swings them. Null on low power, where none hang;
+	 * with `?lanterns=off` or reduced motion they hang still.
+	 */
+	readonly lanterns: LanternView | null;
 	/**
 	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -416,7 +426,8 @@ export function loadCityBiome(
 		`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
-	rig?.setPlacements(props.placements);
+	// Not the lanterns (#1056): they hang over the pavement, touching nothing.
+	rig?.setPlacements(props.placements.filter((p) => !isLantern(p)));
 	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
@@ -426,7 +437,7 @@ export function loadCityBiome(
 		extraCars: evacuation.cars,
 		holdDress: holdDressOn,
 		endDoors: endDoorsOn,
-		placements: props.placements
+		placements: props.placements.filter((p) => !isLantern(p))
 	});
 	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
 	const land = floorIndex(landBoxes(world));
@@ -542,6 +553,13 @@ export function loadCityBiome(
 					inside: (id) => foot?.world.interiors?.peek(id) ?? null
 				})
 			: null;
+	// The paper lanterns (#1056): swung by every shake that reaches the street, gone with their building.
+	const lanterns = props.placements.some(isLantern)
+		? createLanternView(props, layout, {
+				on: pickLanterns(search, prefersReducedMotion()),
+				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+			})
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -602,6 +620,7 @@ export function loadCityBiome(
 		acUnits,
 		relief,
 		ceilingDust,
+		lanterns,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
 		depots,
@@ -859,6 +878,7 @@ function footKit(
 				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
 				breath: pickBreath(search),
+				radarZoom: pickRadarZoom(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.

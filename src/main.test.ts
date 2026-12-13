@@ -150,8 +150,11 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		expect(source).toContain('if (step.contact) graze.contact(step.contact);');
 		const step = source.slice(source.indexOf('if (step.hit)'));
 		expect(step.slice(0, step.indexOf('const handoff'))).toMatch(
-			/shieldSound\.hit\(step\.hit\.strength\);[\s\S]*if \(step\.hit\.down\) \{[\s\S]*graze\.jolt\(shieldTuning\.downShake\);\s*shieldSound\.warn\(\);/
+			/shieldSound\.hit\(step\.hit\.strength\);[\s\S]*if \(step\.hit\.down\) graze\.jolt\(shieldTuning\.downShake\);/
 		);
+		// Its warning, like every warning beep, is the run's one alarm (#1173, core/death/alarm).
+		expect(source).toContain('if (step.alarm) shieldSound.warn();');
+		expect(source.match(/shieldSound\.warn\(\)/g)).toHaveLength(1);
 		// The run owns the shield; the bubble draws it at the run's clock.
 		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
 		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');

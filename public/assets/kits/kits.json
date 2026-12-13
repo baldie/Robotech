@@ -643,13 +643,13 @@
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"private": true,
 		"sourceHash": "00216f329a016e0f",
-		"configHash": "23db187b0a3d111d",
+		"configHash": "b47aa965620040f1",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 556,
 		"sourceTriangles": 6791,
-		"triangles": 7011,
+		"triangles": 6475,
 		"primitives": 18,
 		"items": [
 			{
@@ -717,9 +717,9 @@
 			},
 			{
 				"id": "lantern",
-				"triangles": 728,
+				"triangles": 192,
 				"size": [
-					0.5,
+					0.475,
 					1.14,
 					0.505
 				]

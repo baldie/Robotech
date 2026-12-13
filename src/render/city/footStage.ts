@@ -81,6 +81,7 @@ import {
 	type BreathState
 } from '../../core/onfoot/pilotRig';
 import { floorUnder } from '../../core/onfoot/shadow';
+import { suitPressOf } from '../../core/onfoot/suitRadar';
 import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -145,6 +146,11 @@ export interface FootStageOptions {
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
 	readonly pilot?: PilotModel;
+	/**
+	 * The use press presses the suit's radar button (#1158, core/onfoot/suitRadar)
+	 * when no lift's button takes it: `?radarzoom=off` is false, the press as #577 left it.
+	 */
+	readonly radarZoom?: boolean;
 }
 
 export interface FootStage {
@@ -175,6 +181,8 @@ export interface FootStage {
 	readonly breathing: number;
 	/** 0 .. 1 into the MIA guard (#1102), eased: 1 is the held pose. For a headless check. */
 	readonly guard: number;
+	/** 0 .. 1 into the suit's radar button's pose (#1158, core/onfoot/suitRadar): for a headless check. */
+	readonly press: number;
 	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
 	readonly indicator: string;
 	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465, `?liftride=off`). */
@@ -247,7 +255,8 @@ export function createFootStage(
 		all = null,
 		farDoors = null,
 		lights = null,
-		pilot: pilotModel = 'trellis'
+		pilot: pilotModel = 'trellis',
+		radarZoom = true
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -267,6 +276,8 @@ export function createFootStage(
 	/** Downed on foot (#1102), and how far into the guard, 0 .. 1, linear: eased as it is drawn. */
 	let isDowned = false;
 	let guardT = 0;
+	/** 0 .. 1 into the suit's radar button's pose (#1158), read off the pilot's record. */
+	let press = 0;
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
@@ -402,6 +413,42 @@ export function createFootStage(
 		near = null;
 	}
 
+	/** The use press went to a lift's button this step (#577), not the suit's radar's (#1158). */
+	let took = false;
+	/** The pilot's intent this step through the lift (#465): see FootStage `intent`. */
+	function liftIntent(intent: FootIntent): FootIntent {
+		took = false;
+		/** Standing in the moving car (#634): on its floor, looking round, going nowhere. */
+		const held = (y: number): FootIntent => ({
+			...STAND_STILL,
+			turn: intent.turn,
+			tilt: intent.tilt,
+			ride: y
+		});
+		// A press on a button (#577): ride to its floor. Not the car's own.
+		if (intent.use && car && aimed >= 0 && ride.go(car.lift, car.at, aimed)) {
+			riding = car.lift;
+			took = true;
+			if (liftRide) rideY = car.lift.stops[car.at]!.y;
+			car = null;
+			aimed = -1;
+			return rideY !== null ? held(rideY) : STAND_STILL;
+		}
+		// The ride's last step lands the pilot on the floor picked, then lets go.
+		if (rideY !== null) {
+			const y = rideY;
+			if (!ride.riding) rideY = null;
+			return held(y);
+		}
+		if (warp) {
+			const to = warp;
+			warp = null;
+			warped = true;
+			return { ...STAND_STILL, warp: to };
+		}
+		return ride.riding ? STAND_STILL : intent;
+	}
+
 	return {
 		get building() {
 			return building;
@@ -423,6 +470,9 @@ export function createFootStage(
 		},
 		get guard() {
 			return smoothstep(0, 1, guardT);
+		},
+		get press() {
+			return press;
 		},
 		get breathing() {
 			return breathing && guardT === 0 ? breath.idle : 0;
@@ -464,34 +514,12 @@ export function createFootStage(
 			return pilotView?.grip() ?? null;
 		},
 		intent(intent) {
-			/** Standing in the moving car (#634): on its floor, looking round, going nowhere. */
-			const held = (y: number): FootIntent => ({
-				...STAND_STILL,
-				turn: intent.turn,
-				tilt: intent.tilt,
-				ride: y
-			});
-			// A press on a button (#577): ride to its floor. Not the car's own.
-			if (intent.use && car && aimed >= 0 && ride.go(car.lift, car.at, aimed)) {
-				riding = car.lift;
-				if (liftRide) rideY = car.lift.stops[car.at]!.y;
-				car = null;
-				aimed = -1;
-				return rideY !== null ? held(rideY) : STAND_STILL;
-			}
-			// The ride's last step lands the pilot on the floor picked, then lets go.
-			if (rideY !== null) {
-				const y = rideY;
-				if (!ride.riding) rideY = null;
-				return held(y);
-			}
-			if (warp) {
-				const to = warp;
-				warp = null;
-				warped = true;
-				return { ...STAND_STILL, warp: to };
-			}
-			return ride.riding ? STAND_STILL : intent;
+			// The suit's radar button (#1158) rides every intent the lift hands on, held
+			// or not, so its press edge is the input's; a lift's button press is not its.
+			const radar = radarZoom && !!intent.radar;
+			const next = liftIntent(intent);
+			if (!radar && !next.radar) return next;
+			return { ...next, radar, ...(took ? { taken: true } : {}) };
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
@@ -519,6 +547,7 @@ export function createFootStage(
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
 			// Downed (#1102), the breath holds where it was: the guard covers it, then nothing moves.
 			guardT = isDowned ? Math.min(1, guardT + dtMs / GUARD.blendMs) : 0;
+			press = suitPressOf(pilot.radar);
 			if (!isDowned)
 				breath = stepBreath(
 					breath,
@@ -684,6 +713,7 @@ export function createFootStage(
 							carry: carryK,
 							...(breathing && breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 							...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
+							...(press > 0 ? { press } : {}),
 							floor
 						}
 			);

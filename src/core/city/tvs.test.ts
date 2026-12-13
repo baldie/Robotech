@@ -28,10 +28,12 @@ const FLOORS = 6;
 /**
  * How common TVs are (#1139): a small seeded sample, and its TVs before
  * #1139, all in break rooms (measured once, with the extras off). The sweep
- * (tvs.sweep.test.ts) holds the same over many cities.
+ * (tvs.sweep.test.ts) holds the same over many cities. 231 until every
+ * high-rise took a double-height lobby (#1095): the storey it leaves out had
+ * break rooms.
  */
 const COMMON: TvSample = { seeds: [2, 4, 6, 8], stride: 60 };
-const COMMON_BEFORE = 231;
+const COMMON_BEFORE = 217;
 
 describe('TVs left on (#1059)', () => {
 	it('is on, standard (#1139), unless the link says `?tvs=off`', () => {

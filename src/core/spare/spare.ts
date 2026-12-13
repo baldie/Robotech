@@ -6,7 +6,7 @@
  *   parked Veritech makes no noise, so it only draws them by being seen
  *   (guide/roam: the intruder's eyes, the same spotting as #449);
  * - you are alerted when it is under attack, so you can get back to it
- *   (`underAttack`: main.ts sounds it and marks the machine);
+ *   (`underAttack`: core/death/alarm sounds it, main.ts marks the machine);
  * - if it is destroyed, bay doors open in the ground on the far side of the
  *   city and a spare Veritech is pushed up (`placeBay`, `riseOf`); you make
  *   it all the way there on foot;
