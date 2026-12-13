@@ -16,13 +16,18 @@ import { interiorSeed } from './stairFrame';
  * (glass.ts) breaks those panes, and the lift (lifts.ts) skips the floor.
  * Standard; `?atrium=off` is the kill switch (core/city/pick pickTallLobbies).
  *
- * Taste call (silhouettes): which buildings and how many are guesses, not yet
- * seen by David (Taste.md). The kinds a real city puts a tall lobby in, office
- * towers, hotels on their podiums, the round glass lobbies (#243), are likelier;
- * a low or narrow building never has one.
+ * Every high-rise has one (#1095). David, 2026-12-12: "the higher story
+ * buildings should all have the expanded ceiling 1st floors". Above
+ * `lowStoreys`, a building that can hold one always does, narrow or not: a
+ * slender tower's lobby is still two storeys tall (Taste.md).
+ *
+ * Under that, which buildings and how many are guesses, not yet seen by David
+ * (Taste.md). The kinds a real city puts a tall lobby in, office towers, hotels
+ * on their podiums, the round glass lobbies (#243), are likelier; a low or
+ * narrow mid-rise never has one.
  */
 export const TALL_LOBBY = {
-	/** The chance by archetype, for a building that can have one. */
+	/** The chance by archetype, for a mid-rise (up to `lowStoreys`) that can have one: a high-rise always does (#1095). */
 	share: {
 		lobby: 0.75,
 		podium: 0.5,
@@ -37,7 +42,12 @@ export const TALL_LOBBY = {
 	/** Up to this many storeys, the chance is scaled by `lowScale`: a mid-rise is less likely to spend a floor on one. */
 	lowStoreys: 5,
 	lowScale: 0.6,
-	/** Never with the ground part narrower than this (m): a slender building's lobby is a corridor. */
+	/**
+	 * Never in a mid-rise with the ground part narrower than this (m): a
+	 * slender low building's lobby is a corridor. A high-rise is exempt (#1095):
+	 * a slender tower's lobby still rises two storeys, and its narrowest
+	 * ground part (about 13 m) holds the stair, lift and landing as a wide one does.
+	 */
 	minWidth: 20
 } as const;
 
@@ -49,28 +59,45 @@ const SALT = 0x633a7e1d;
 const partTop = (p: Building['parts'][number]) =>
 	p.shape === 'wedge' && p.slope ? p.y1 - p.slope.drop : p.y1;
 
-/**
- * Could this building have a double-height ground floor? Its ground part must
- * hold two whole storeys (the lobby stands in one part), and the building be
- * tall and wide enough.
- */
-export function canHaveTallLobby(b: Building): boolean {
-	if (b.depot) return false;
+/** Its storeys in all, street to roof (a wedge to its eaves, #664). */
+export function storeysOf(b: Building): number {
 	const g = b.parts[0];
-	if (!g) return false;
-	if (partTop(g) - g.y0 < 2 * STOREY_HEIGHT - 1e-6) return false;
-	const storeys = Math.floor((partTop(b.parts.at(-1)!) - g.y0) / STOREY_HEIGHT + 1e-9);
-	if (storeys < TALL_LOBBY.minStoreys) return false;
-	return Math.min(g.x1 - g.x0, g.z1 - g.z0) >= TALL_LOBBY.minWidth;
+	if (!g) return 0;
+	return Math.floor((partTop(b.parts.at(-1)!) - g.y0) / STOREY_HEIGHT + 1e-9);
 }
 
-/** The chance building `b` has one, before its draw: 0 where it cannot. */
+/** A high-rise (#1095): more storeys than `lowStoreys`, so it always has a tall lobby if it can hold one. */
+export function isHighRise(b: Building): boolean {
+	return storeysOf(b) > TALL_LOBBY.lowStoreys;
+}
+
+/**
+ * Could this building have a double-height ground floor? Its ground part must
+ * hold two whole storeys (the lobby stands in one part), the building be tall
+ * enough, and a mid-rise wide enough. Never a depot.
+ */
+export function canHaveTallLobby(b: Building): boolean {
+	return !whyNoTallLobby(b);
+}
+
+/** Why building `b` cannot have one, or undefined if it can. */
+export function whyNoTallLobby(
+	b: Building
+): 'depot' | 'no ground part' | 'ground part under two storeys' | 'too low' | 'narrow' | undefined {
+	if (b.depot) return 'depot';
+	const g = b.parts[0];
+	if (!g) return 'no ground part';
+	if (partTop(g) - g.y0 < 2 * STOREY_HEIGHT - 1e-6) return 'ground part under two storeys';
+	if (storeysOf(b) < TALL_LOBBY.minStoreys) return 'too low';
+	if (isHighRise(b)) return undefined;
+	return Math.min(g.x1 - g.x0, g.z1 - g.z0) >= TALL_LOBBY.minWidth ? undefined : 'narrow';
+}
+
+/** The chance building `b` has one, before its draw: 0 where it cannot, 1 for a high-rise that can (#1095). */
 export function tallLobbyChance(b: Building): number {
 	if (!canHaveTallLobby(b)) return 0;
-	const g = b.parts[0]!;
-	const storeys = Math.floor((partTop(b.parts.at(-1)!) - g.y0) / STOREY_HEIGHT + 1e-9);
-	const share = TALL_LOBBY.share[b.archetype];
-	return storeys <= TALL_LOBBY.lowStoreys ? share * TALL_LOBBY.lowScale : share;
+	if (isHighRise(b)) return 1;
+	return TALL_LOBBY.share[b.archetype] * TALL_LOBBY.lowScale;
 }
 
 /** Does building `b` have a double-height ground floor (#633)? */
