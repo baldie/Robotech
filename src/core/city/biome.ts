@@ -9,6 +9,7 @@ import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { roadSurfaceOf } from './ground';
 import { depotsOf } from '../depot/depots';
+import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
@@ -126,8 +127,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// from 9 m up the street and a little above, a touch off to one side of the fighter.
 		const d = depotsOf(layout)[0];
 		if (d) {
-			const from = 9,
-				height = d.rack.y + 3.2;
+			// In a bunker (#1074) the rack is in its room: from closer, under its ceiling.
+			const from = d.bunker ? 4.5 : 9,
+				height = d.rack.y + (d.bunker ? 2.2 : 3.2);
 			const yaw = Math.atan2(-d.out.x, -d.out.z) + 0.35;
 			const pitch = Math.atan2(height - (d.rack.y + 0.8), from);
 			return {
@@ -151,9 +153,11 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			const from = air ? 70 : 24;
 			const height = d.ground + (air ? 85 : 9);
 			const front = d.doors[Math.floor(d.doors.length / 2)]!;
-			const tx = air ? cx : front.x,
-				tz = air ? cz : front.z;
-			const yaw = Math.atan2(-d.out.x, -d.out.z);
+			// A bunker (#1074): its blockhouse, looked at a touch off to one side of the fighter.
+			const house = d.bunker?.house;
+			const tx = air ? (house ? (house.x0 + house.x1) / 2 : cx) : front.x,
+				tz = air ? (house ? (house.z0 + house.z1) / 2 : cz) : front.z;
+			const yaw = Math.atan2(-d.out.x, -d.out.z) + (house ? 0.4 : 0);
 			const pitch = Math.atan2(height - (air ? d.ground + 9 : d.ground + 4), from);
 			return {
 				position: { x: tx + d.out.x * from, y: height, z: tz + d.out.z * from },
@@ -731,7 +735,14 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	return colliderOver(cityProxies(layout, extraCars, solid), tuning, cityBounds(layout.tunnel));
+	return colliderOver(
+		cityProxies(layout, extraCars, solid),
+		tuning,
+		cityBounds(
+			layout.tunnel,
+			bunkersOf(layout).map((e) => e.bunker)
+		)
+	);
 }
 
 /**

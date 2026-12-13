@@ -109,6 +109,22 @@ export interface RoofPart {
 	readonly z1: number;
 	readonly y0: number;
 	readonly y1: number;
+	/**
+	 * The roofed rooms standing on this top (#1096, core/city/roofRooms): the
+	 * headhouse over the stair and the lift. Inside one the pilot is under a
+	 * ceiling, not out on the roof.
+	 */
+	readonly rooms?: readonly Room[];
+}
+
+/** A roofed room on a roof: its walls on plan, and from under its floor to its roof (m). */
+interface Room {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly y0: number;
+	readonly y1: number;
 }
 
 /**
@@ -179,7 +195,10 @@ export type BeaconOffer = 'take' | 'plant' | 'roof' | null;
 
 /**
  * The roof part the soles at `p` stand on, or null: its footprint holds them,
- * its top is within `roofSlack` of them and `roofMin` or more over the street.
+ * its top is within `roofSlack` of them and `roofMin` or more over the street,
+ * and the sky is open over them (#1096): no part stands over their head (a
+ * tower's lowest storey on its podium, the top floor under the roof) and no
+ * roofed room on the roof holds them (a stairwell's headhouse, the lift's R).
  */
 export function roofUnder(
 	parts: readonly RoofPart[],
@@ -192,18 +211,18 @@ export function roofUnder(
 		if (r.y1 < t.roofMin || Math.abs(p.y - r.y1) > t.roofSlack) continue;
 		if (!best || r.y1 > best.y1) best = r;
 	}
-	// Inside another part standing on this one (a tower's lowest storey on its podium): not on a roof.
-	const inside = parts.some(
-		(r) =>
-			p.x >= r.x0 &&
-			p.x <= r.x1 &&
-			p.z >= r.z0 &&
-			p.z <= r.z1 &&
-			p.y + 0.5 > r.y0 &&
-			p.y + 0.5 < r.y1
+	if (!best) return null;
+	const head = p.y + 0.5;
+	// A part over the pilot's head: they are inside it, or under it.
+	const over = parts.some(
+		(r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1 && r.y1 > head
 	);
-	return inside ? null : best;
+	return over || parts.some((r) => r.rooms?.some((m) => inRoom(m, p))) ? null : best;
 }
+
+/** Inside the room's walls on plan, between its floor and roof (as core/city/roofRooms inRoofRoom). */
+const inRoom = (m: Room, p: Vec3) =>
+	p.x > m.x0 && p.x < m.x1 && p.z > m.z0 && p.z < m.z1 && p.y >= m.y0 && p.y < m.y1;
 
 /** The pilot's feet at `pilot` (null in the machine): what a Use does about the beacon. */
 export function beaconOffer(
