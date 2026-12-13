@@ -79,8 +79,26 @@ export const P = {
 	 */
 	holdCeiling: 23,
 	/** Black and yellow hazard stripes, diagonal, in the face's metres (#670). */
-	hazard: 24
+	hazard: 24,
+	/**
+	 * The road's own surfaces (#1046), all on the lane paint: a zebra crossing as
+	 * one quad, its bars along u (0.5 m on, 0.5 off) and the road's asphalt between.
+	 */
+	zebra: 25,
+	/** A narrow street's kerb strip (#1046): v metres out from the kerb, the gutter, a green walk, a white line; grates along u. */
+	kerbStrip: 26,
+	/** A drain grate at the kerb (#1046): dark iron, bars along u. */
+	grate: 27,
+	/** A manhole cover (#1046): a round iron lid in its square of asphalt. */
+	manhole: 28,
+	/** A shopping street's paving (#1046): small square pavers, world metres, no texture. */
+	pavers: 29,
+	/** The painted stop word, 止まれ (#1046, stopWord.ts): u metres to the reader's right, v metres toward the stop line. */
+	word: 30
 } as const;
+
+/** The road's grey (build.ts C.road): the zebra's gaps (P.zebra) are asphalt of this colour. */
+export const ROAD_HEX = '#8e9398';
 export type Pattern = (typeof P)[keyof typeof P];
 
 export type RGB = readonly [number, number, number];
