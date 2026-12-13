@@ -241,6 +241,7 @@ import {
 	createHealth,
 	DAMAGE,
 	hitMany,
+	INCOMING,
 	type Health,
 	type HitEvent,
 	type Tier
@@ -2858,7 +2859,13 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				const { strength, direction, range } = hit.flare;
 				const struck = strikeShield(
 					run.shield,
-					{ strength, direction, damage: hit.damage, ...(range !== undefined ? { range } : {}) },
+					{
+						strength,
+						direction,
+						// Everything the player takes, a share off (#1241, combat/damage INCOMING).
+						damage: hit.damage * INCOMING,
+						...(range !== undefined ? { range } : {})
+					},
 					run.clock,
 					rules.shield
 				);

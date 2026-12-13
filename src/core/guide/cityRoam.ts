@@ -14,6 +14,7 @@ import { flankEnabled } from './flank';
 import { footworkEnabled } from './footwork';
 import { highGroundEnabled } from './highground';
 import {
+	faceFireEnabled,
 	roamEnabled,
 	roamRules,
 	roamWhim,
@@ -60,7 +61,9 @@ export function cityRoam(
 	// The corner (#1150, standard; `?corners=off`, sim): a Glaug fires from a corner, steps behind it.
 	const cornered = cornersEnabled(search) ? flanked : { ...flanked, corners: null };
 	// The second look (#1150, standard; `?retell=off`, sim): a foe that fired lately stands a telegraph share.
-	const base = retellEnabled(search) ? cornered : { ...cornered, retell: null };
+	const told = retellEnabled(search) ? cornered : { ...cornered, retell: null };
+	// Fire only when faced (#1241, standard; `?facefire=off`, sim): no round while its torso still turns.
+	const base = faceFireEnabled(search) ? told : { ...told, faceFire: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;

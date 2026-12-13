@@ -30,6 +30,7 @@ import { createAlert, stepAlert, type Noise } from '../guide/alert';
 import { CREAK_IDLE, stepCreak, turnRate } from '../guide/creak';
 import type { Lead } from '../guide/lead';
 import {
+	faces,
 	startRoam,
 	stepRoam,
 	through,
@@ -239,8 +240,12 @@ export function stepLearned(
 	if (moved.fired) {
 		const muzzle = muzzleOf(body);
 		const on = actors.find((a) => onTarget(body, world, a));
-		const aim = on
-			? { x: on.x, y: on.y + on.height * 0.5, z: on.z }
+		const at = on && { x: on.x, y: on.y + on.height * 0.5, z: on.z };
+		// Fire only when faced (#1241): a target off its torso's line gets the round straight ahead.
+		const faced =
+			at && (rules.faceFire == null || faces(position, orientation, at, rules.faceFire));
+		const aim = faced
+			? at
 			: { x: muzzle.x + Math.sin(heading) * AHEAD, y: 1, z: muzzle.z + Math.cos(heading) * AHEAD };
 		const to = through(rules.world, muzzle, aim, PAST);
 		shots.push({
