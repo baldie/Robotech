@@ -283,6 +283,7 @@ import {
 	stompCracks,
 	stompGlass,
 	stompLoud,
+	stompScale,
 	stompShake,
 	type Stomp
 } from './core/body/stomp';
@@ -453,6 +454,7 @@ import {
 	type ShipHitState
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
+import type { LanternView } from './render/city/lanternView';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -1785,6 +1787,11 @@ function acUnitsNow(): AcUnitView | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.acUnits ?? null;
 }
+/** The shotengai's paper lanterns (#1056) while the run is in the city, else null: every shake swings them. */
+function lanternsNow(): LanternView | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.lanterns ?? null;
+}
 /** The rounds of this step an air conditioner stopped (#1124): they hit nothing behind it. */
 let acStopped: ReadonlySet<Shot> = new Set();
 /**
@@ -2123,8 +2130,11 @@ function cityHit(): CityHit | null {
 	const ruins = ruinsNow();
 	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
+	const lanterns = lanternsNow();
 	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
 		glass?.hit(cause, at, strength, delayMs);
+		// Every shake that reaches the street swings the shotengai's lanterns (#1056).
+		lanterns?.kick(cause, at, strength ?? 1, delayMs);
 		props?.hit(cause, at, strength, delayMs, weight);
 		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
 		ac?.hit(cause, at, strength, delayMs);
@@ -2262,6 +2272,8 @@ const ruinEvents: RuinEvent[] = [];
  */
 function stepCity(ms: number) {
 	glassNow()?.step(ms);
+	// The lanterns swing on (#1056), view-only, on the step's clock.
+	lanternsNow()?.step(ms);
 	const street = breakablesNow();
 	if (street) {
 		const blasts = street.step(ms);
@@ -2308,6 +2320,8 @@ function shipHitsFrame(armed: boolean, dtMs: number): number | null {
 	}
 	if (step.fired) {
 		shipHitAudio?.boom();
+		// Every lantern on the shop streets swings, all together (#1056).
+		if (shipHits.hit) lanternsNow()?.shipHit(shipHits.hit.x, shipHits.hit.z);
 		// A light sprinkle from the ceiling, indoors on foot (#806).
 		siftCeiling(CEILING_DUST.shipHit);
 		shipHitsFired++;
@@ -3015,6 +3029,8 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.ruins?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
+	// The lanterns (#1056): every one still, and hung again.
+	(arrivalCity?.city ?? city)?.lanterns?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -3474,6 +3490,9 @@ engine.runRenderLoop(() => {
 				);
 			}
 		});
+		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
+		const lanterns = lanternsNow();
+		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
 		// On foot (#791): the ground shakes under the pilot for a building near them hit
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
@@ -3597,6 +3616,8 @@ engine.runRenderLoop(() => {
 			const b = step.beacon;
 			if (b.taken) shieldSound.chime();
 			if (b.footfall) foeHeard.push({ kind: 'step', at: b.footfall });
+			// The Destroid's feet (#927) swing the lanterns blocks away (#1056).
+			if (b.footfall) lanternsNow()?.kick('giant', b.footfall);
 			if (b.launched?.length) {
 				engineSound.missileLaunch();
 				missileView.burst(b.launched.slice(0, 1).map((at) => ({ at, onTarget: false })));
