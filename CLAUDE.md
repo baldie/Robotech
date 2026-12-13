@@ -226,6 +226,21 @@ the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
 oldest first). A ticket David files mid-session is filed and reported with its
 queue position, never started in the same turn unless it is Next.
 
+**Hold a ticket** (#1178) that waits on David's word or a download (deleting his
+files, an asset pack not yet downloaded): post a comment on the issue with
+`<!-- hold: <reason> -->`, e.g. `<!-- hold: deletes David's files: waiting on his OK -->`.
+The dispatcher lists it under Skipped as `held: <reason>` and never under Next.
+Lift it with a comment holding `<!-- unhold -->`. The latest hold or unhold
+marker wins, reading the issue body first, then trusted comments (David's or
+the app's) in order; never edit an old comment to lift a hold.
+
+**Mark a running follow-up** (#1182). When Tower starts a follow-up builder on a
+PR, it first posts `<!-- follow-up: tower-cloud run=<id> until=<ISO-8601 UTC> -->`
+on the PR. While that lease is live the dispatcher counts the PR as in flight
+(`follow-up running`) and never lists it under Next. The builder renews it with
+a new marker while it works and ends it with `<!-- follow-up-done: tower-cloud run=<id> -->`
+in its final comment; an expired lease frees the PR too.
+
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
 already shipped as your guess. File it as the app with labels `decision` (plus

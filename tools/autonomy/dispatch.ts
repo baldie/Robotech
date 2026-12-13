@@ -8,14 +8,17 @@
 // Read-only on GitHub: it lists issues, comments, PRs and check runs as the
 // Robotech Runner app and writes nothing. Exit 0 always.
 //
-// 1. In flight: open issues with `in-progress` and a live claim, plus open
-//    agent PRs (`issue-*` heads) that are stuck, red or conflicting with no
-//    live claim on their issue (a follow-up builder will need a slot).
+// 1. In flight: open issues with `in-progress` and a live claim, open agent
+//    PRs (`issue-*` heads) with a live follow-up marker (a follow-up builder
+//    is running on them, #1182), plus open agent PRs that are stuck, red or
+//    conflicting with neither (a follow-up builder will need a slot).
 // 2. Free slots = CAP - in flight.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then `critical`, then `high` issues, then `bug`, then every other
-//    `task`, each oldest (lowest number) first.
+//    `task`, each oldest (lowest number) first. An issue with a hold marker
+//    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
+//    under Skipped with its reason.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
@@ -50,6 +53,8 @@ export interface AgentPr {
 	labels: string[];
 	mergeableState: string;
 	runs: CheckRun[];
+	/** Comments on the PR, oldest first; read for follow-up markers (#1182). */
+	comments?: IssueComment[];
 }
 
 export interface Claim {
@@ -60,6 +65,31 @@ export interface Claim {
 
 const CLAIM = /<!--\s*claim:\s*(\S+)\s+run=(\S+)\s+until=(\S+?)\s*-->/g;
 const RELEASE = /<!--\s*release:\s*(\S+)\s+run=(\S+?)\s*-->/g;
+const FOLLOW_UP = /<!--\s*follow-up:\s*(\S+)\s+run=(\S+)\s+until=(\S+?)\s*-->/g;
+const FOLLOW_UP_DONE = /<!--\s*follow-up-done:\s*(\S+)\s+run=(\S+?)\s*-->/g;
+const HOLD = /<!--\s*hold:\s*([\s\S]*?)\s*-->/g;
+const UNHOLD = /<!--\s*unhold\s*-->/g;
+
+/**
+ * The lease still live at `now` among trusted comments: the last `open` or
+ * `close` marker decides, and an open lease is live until it runs out. Null
+ * when there is none, it was closed, or it expired.
+ */
+function liveLease(comments: IssueComment[], now: Date, open: RegExp, close: RegExp): Claim | null {
+	let last: Claim | null = null;
+	for (const c of comments) {
+		if (!TRUSTED_AUTHORS.includes(c.author)) continue;
+		const marks: { at: number; claim: Claim | null }[] = [];
+		for (const m of c.body.matchAll(open)) {
+			marks.push({ at: m.index, claim: { who: m[1]!, run: m[2]!, until: m[3]! } });
+		}
+		for (const m of c.body.matchAll(close)) marks.push({ at: m.index, claim: null });
+		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.claim;
+	}
+	if (!last) return null;
+	const until = Date.parse(last.until);
+	return Number.isNaN(until) || until <= now.getTime() ? null : last;
+}
 
 /**
  * The claim on an issue that is still live at `now`: the last claim or release
@@ -67,19 +97,40 @@ const RELEASE = /<!--\s*release:\s*(\S+)\s+run=(\S+?)\s*-->/g;
  * runs out. Null when unclaimed, released or expired.
  */
 export function liveClaim(comments: IssueComment[], now: Date): Claim | null {
-	let last: Claim | null = null;
-	for (const c of comments) {
-		if (!TRUSTED_AUTHORS.includes(c.author)) continue;
-		const marks: { at: number; claim: Claim | null }[] = [];
-		for (const m of c.body.matchAll(CLAIM)) {
-			marks.push({ at: m.index, claim: { who: m[1]!, run: m[2]!, until: m[3]! } });
+	return liveLease(comments, now, CLAIM, RELEASE);
+}
+
+/**
+ * The follow-up builder running on a PR (#1182): Tower posts
+ * `<!-- follow-up: <who> run=<id> until=<ISO> -->` on the PR when it starts
+ * one, the builder renews it while it works and ends it with
+ * `<!-- follow-up-done: <who> run=<id> -->` in its final comment. Live until
+ * the last marker is a done marker or the lease runs out.
+ */
+export function liveFollowUp(comments: IssueComment[], now: Date): Claim | null {
+	return liveLease(comments, now, FOLLOW_UP, FOLLOW_UP_DONE);
+}
+
+/**
+ * Why Tower holds an issue back (#1178), or null: the last `<!-- hold: <reason> -->`
+ * or `<!-- unhold -->` marker in the body, then trusted comments in order,
+ * wins. For tickets waiting on David's word or a download.
+ */
+export function hold(issue: Issue): string | null {
+	const texts = [
+		...(TRUSTED_AUTHORS.includes(issue.author) ? [issue.body] : []),
+		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
+	];
+	let last: string | null = null;
+	for (const t of texts) {
+		const marks: { at: number; reason: string | null }[] = [];
+		for (const m of t.matchAll(HOLD)) {
+			marks.push({ at: m.index, reason: m[1]!.replace(/\s+/g, ' ') || 'held' });
 		}
-		for (const m of c.body.matchAll(RELEASE)) marks.push({ at: m.index, claim: null });
-		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.claim;
+		for (const m of t.matchAll(UNHOLD)) marks.push({ at: m.index, reason: null });
+		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.reason;
 	}
-	if (!last) return null;
-	const until = Date.parse(last.until);
-	return Number.isNaN(until) || until <= now.getTime() ? null : last;
+	return last;
 }
 
 /** Any claim marker at all, live or not, from a trusted author. */
@@ -149,7 +200,8 @@ export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
 }
 
 export interface Slot {
-	kind: 'claim' | 'follow-up';
+	/** `follow-up`: needs a builder; `running`: a follow-up builder holds a live marker. */
+	kind: 'claim' | 'follow-up' | 'running';
 	/** The PR for a follow-up, else the issue. */
 	number: number;
 	issue: number | null;
@@ -215,9 +267,19 @@ export function plan(input: {
 	for (const pr of [...input.prs].sort((a, b) => a.number - b.number)) {
 		const issue = issueOfBranch(pr.headRef);
 		if (issue !== null) withPr.add(issue);
+		if (issue !== null && claims.has(issue)) continue;
+		const running = liveFollowUp(pr.comments ?? [], input.now);
+		if (running) {
+			inFlight.push({
+				kind: 'running',
+				number: pr.number,
+				issue,
+				detail: `${running.who} run=${running.run} until ${running.until}`
+			});
+			continue;
+		}
 		const trouble = pr.draft ? [] : prTrouble(pr);
 		if (trouble.length === 0) continue;
-		if (issue !== null && claims.has(issue)) continue;
 		const detail = trouble.join(', ');
 		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail });
 		followUps.push({
@@ -241,13 +303,15 @@ export function plan(input: {
 					? 'decision card'
 					: tier === null
 						? 'not a task or bug'
-						: claims.has(i.number)
-							? `claimed by ${claims.get(i.number)!.who}`
-							: i.labels.includes('in-progress') && !everClaimed(i.comments)
-								? 'in-progress with no claim comment'
-								: withPr.has(i.number)
-									? 'has an open PR'
-									: heldBack(i, input.open);
+						: hold(i) !== null
+							? `held: ${hold(i)}`
+							: claims.has(i.number)
+								? `claimed by ${claims.get(i.number)!.who}`
+								: i.labels.includes('in-progress') && !everClaimed(i.comments)
+									? 'in-progress with no claim comment'
+									: withPr.has(i.number)
+										? 'has an open PR'
+										: heldBack(i, input.open);
 		if (reason) {
 			skipped.push({ number: i.number, reason });
 			continue;
@@ -287,10 +351,13 @@ function line(item: Item): string {
 export function render(p: Plan): string {
 	const out = [`Dispatch at ${p.at}, CAP ${p.cap}`, '', `In flight: ${p.inFlight.length}`];
 	for (const s of p.inFlight) {
+		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}`;
 		out.push(
 			s.kind === 'claim'
 				? `  #${s.number} claimed: ${s.detail}`
-				: `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`} needs a follow-up: ${s.detail}`
+				: s.kind === 'running'
+					? `${pr} follow-up running: ${s.detail}`
+					: `${pr} needs a follow-up: ${s.detail}`
 		);
 	}
 	out.push('', `Free slots: ${p.free}`, '', 'Next (start these, nothing else):');
@@ -367,7 +434,17 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 	for (const pr of await sweep.listOpenPrs()) {
 		if (pr.headRepo !== repo || issueOfBranch(pr.headRef ?? '') === null) continue;
 		const title = titles.get(pr.number);
-		const base = { number: pr.number, headRef: pr.headRef ?? '', labels: pr.labels ?? [] };
+		const comments = (
+			await pages<{ user: { login: string } | null; body?: string }>(
+				`/issues/${pr.number}/comments`
+			)
+		).map((c) => ({ author: c.user?.login ?? '', body: c.body ?? '' }));
+		const base = {
+			number: pr.number,
+			headRef: pr.headRef ?? '',
+			labels: pr.labels ?? [],
+			comments
+		};
 		const fresh = isAgentPr(pr, repo) ? await sweep.getPr(pr.number) : null;
 		if (!fresh || fresh.draft) {
 			prs.push({ ...base, draft: true, mergeableState: 'draft', runs: [] });
