@@ -7,7 +7,7 @@
  */
 import { stepRun, type Run, type RunRules } from '../run';
 import { createLatch, latch, replayInput } from './input';
-import { buildSpaceRules, type GuardianCode } from './rules';
+import { buildRules, type GuardianCode } from './rules';
 import {
 	PRESSES,
 	type ClientMessage,
@@ -51,7 +51,7 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					rules = message.rules;
 					return null;
 				case 'world':
-					rules = buildSpaceRules(message.world, options.guardian ?? null);
+					rules = buildRules(message.world, options.guardian ?? null);
 					return null;
 				case 'clear':
 					pending.pending.clear();

@@ -1,0 +1,168 @@
+import { MessageChannel } from 'node:worker_threads';
+import { describe, expect, it } from 'vitest';
+import { citySim, type CitySim } from '../city/simCity';
+import { stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import type { InputIntent } from '../input/intent';
+import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import {
+	buildCityRules,
+	cityRulesData,
+	createLocalServer,
+	isClientMessage,
+	isRulesData,
+	servePort,
+	type GuardianCode,
+	type Port,
+	type Press
+} from '.';
+
+const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
+const SEED = 4242;
+const SEARCH = `?cityseed=${SEED}`;
+const city = { seed: SEED, lowPower: false, arrival: true };
+
+/** A device the shape of today's: press latches a read clears, a stick that wanders. */
+function device() {
+	const pending = new Set<Press>();
+	let fire = false;
+	let reads = 0;
+	const take = (key: Press) => () => pending.delete(key);
+	const input: RunInput = {
+		launch: take('launch'),
+		intent(): InputIntent {
+			reads++;
+			return {
+				pitch: Math.sin(reads / 37) * 0.3,
+				yaw: Math.cos(reads / 23) * 0.4,
+				roll: 0,
+				throttle: Math.min(1, 0.5 + reads * 0.001),
+				boost: reads % 90 < 20
+			};
+		},
+		transform: take('transform'),
+		hold: take('hold'),
+		battloid: take('battloid'),
+		fire: () => fire,
+		missile: take('missile'),
+		exit: take('exit'),
+		drop: take('drop'),
+		skip: take('skip')
+	};
+	return {
+		input,
+		/** Before step `t`: a transform now and then (Guardian on the city's boxes), a missile, the trigger in bursts. */
+		beat(t: number) {
+			if (t % 97 === 40) pending.add('transform');
+			if (t % 61 === 30) pending.add('missile');
+			fire = t % 50 < 12;
+		}
+	};
+}
+
+const TICKS = 240;
+
+function play(start: Run, step: (run: Run, input: RunInput) => Run): Run {
+	const d = device();
+	let run = start;
+	for (let t = 0; t < TICKS; t++) {
+		d.beat(t);
+		run = step(run, d.input);
+	}
+	return run;
+}
+
+const direct = (rules: RunRules) => (run: Run, input: RunInput) => stepRun(run, input, rules).run;
+
+describe('city rules from data (#835 slice 4)', () => {
+	it('is plain data: the same through structuredClone and JSON, and checked at the wire', () => {
+		for (const search of [SEARCH, `${SEARCH}&guardian=off`, `${SEARCH}&enemy=off`]) {
+			const data = cityRulesData(search, city);
+			expect(structuredClone(data)).toEqual(data);
+			expect(JSON.parse(JSON.stringify(data))).toEqual(data);
+			expect(isRulesData(data)).toBe(true);
+			expect(isClientMessage({ kind: 'world', world: data })).toBe(true);
+		}
+		const data = cityRulesData(SEARCH, city);
+		expect(isRulesData({ ...data, seed: 'x' })).toBe(false);
+		expect(isRulesData({ ...data, seed: Number.NaN })).toBe(false);
+		expect(isRulesData({ ...data, arrival: undefined })).toBe(false);
+		expect(isRulesData({ ...data, guardian: 3 })).toBe(false);
+		expect(cityRulesData(`${SEARCH}&guardian=off`, city).guardian).toBeNull();
+	});
+
+	it('lays out the same city, box for box, every time it is built from the same seed', () => {
+		const a = sim();
+		const b = citySim(SEARCH, SEED, { lowPower: false, graze: data().graze });
+		expect(b.proxies).toEqual(a.proxies);
+		expect(b.solid.length).toBe(a.solid.length);
+		expect(b.spawn).toEqual(a.spawn);
+		expect(b.breach).toEqual(a.breach);
+		expect(b.route).toEqual(a.route);
+		expect(b.hall).toEqual(a.hall);
+	});
+
+	it('builds the city on its own boxes: the arrival, the lead, Guardian standing on the city', () => {
+		const built = { sim: sim() };
+		const rules = buildCityRules(data(), code, built);
+		expect(rules.arrival).not.toBeNull();
+		expect(rules.lead).not.toBeNull();
+		expect(rules.intro).toBeNull();
+		expect(rules.spaceGun).toBeNull();
+		expect(rules.guardian?.ground).toBe(built.sim.solid);
+		expect(rules.occluders).toBe(built.sim.roam.occluders);
+		// A city visit with no arrival (`?biome=city`) has neither.
+		const visit = buildCityRules(cityRulesData(SEARCH, { ...city, arrival: false }), code, built);
+		expect(visit.arrival).toBeNull();
+		expect(visit.lead).toBeNull();
+		// Guardian's code not loaded yet: the fighter only.
+		expect(buildCityRules(data(), null, built).guardian).toBeNull();
+	});
+
+	it('the server builds the city from `world` off a real message channel, and steps a run in it as the page does', async () => {
+		const page = buildCityRules(data(), code, { sim: sim() });
+		const start = createRun(page, 'chase', 150);
+		const channel = new MessageChannel();
+		const server = createLocalServer({ guardian: code });
+		const stop = servePort(channel.port2 as unknown as Port, server);
+		channel.port1.postMessage({ kind: 'world', world: data() });
+		for (let i = 0; i < 200 && !server.rules; i++) await new Promise((done) => setTimeout(done, 10));
+		stop();
+		channel.port1.close();
+		channel.port2.close();
+		expect(server.rules).not.toBeNull();
+		expect(server.rules).not.toBe(page);
+		expect(server.rules?.arrival).toEqual(page.arrival);
+		server.receive({ kind: 'amend', run: start });
+		let tick = 0;
+		const viaServer = play(start, (_, input) => {
+			const reply = server.receive({
+				kind: 'input',
+				input: {
+					v: 1,
+					tick: tick++,
+					presses: (['transform', 'missile'] as const).filter((p) => input[p]?.()),
+					stick: { intent: input.intent(), foot: null },
+					held: { fire: !!input.fire?.(), exitHeld: false, look: 0, aim: null }
+				}
+			});
+			return reply!.step.run;
+		});
+		const here = play(start, direct(page));
+		expect(viaServer).toEqual(here);
+		// The run went somewhere in the city.
+		expect(here.clock).toBeGreaterThan(start.clock);
+		expect(here.craft.position).not.toEqual(start.craft.position);
+	});
+});
+
+/** The city's data for the test seed. */
+function data() {
+	return cityRulesData(SEARCH, city);
+}
+
+let shared: CitySim | null = null;
+/** The test seed's city, built once (each build is most of a second). */
+function sim(): CitySim {
+	return (shared ??= citySim(SEARCH, SEED, { lowPower: false, graze: data().graze }));
+}

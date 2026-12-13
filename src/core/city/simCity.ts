@@ -1,0 +1,169 @@
+/**
+ * The city's sim side (#835 slice 4, the plan's 2c): everything of Macross City
+ * the sim stands on, from the query string and the seed alone. Its layout, its
+ * one box set (#971 S1) and the views of it the rules read (the craft's solid
+ * boxes, its graze, the floor, the roam brain's world and its occluders), the
+ * spawn, and the arrival's breach and route.
+ *
+ * Engine-free (Decision 0002), so the page's city (render/city/biome) and a
+ * server built from the same data (core/net/rules `buildCityRules`) lay out the
+ * same city box for box. What draws it, and what breaks in it while a run
+ * plays (the street's breakables, the ruins), stays the page's for now.
+ */
+import type { CeilingBreach } from '../arrival/arrival';
+import { cityEntry, pickEntry, raidHall } from '../arrival/wall';
+import type { GrazeTuning } from '../collision/graze';
+import type { Box } from '../collision/proxy';
+import { pickDepotKind, pickRepair, withDepots } from '../depot/depots';
+import { CITY_FLOOR, type Floor } from '../guardian/floor';
+import { boulevardZ, leadRoute } from '../guide/route';
+import { roamWorld, type RoamWorld } from '../guide/roam';
+import type { Path } from '../mission/path';
+import type { SpawnPose } from '../sdf1';
+import type { RaidHall } from '../waves/raid';
+import { pickOcclusion } from '../world/occlusion';
+import { cityWorld, solidBoxes, type CityWorld } from '../world/city';
+import { citySpawn, colliderOver, type CityCollider } from './biome';
+import { dressCity } from './dressing';
+import { evacuate, type Evacuation } from './evacuation';
+import { setOpenEnds } from './facade';
+import { pickEndDoors } from './endDoors';
+import { pickHoldDress } from './holdDress';
+import {
+	withDeadEnds,
+	withGridPaving,
+	withHollowSlantRoofs,
+	withOldProps,
+	withOldRoads,
+	type CityLayout
+} from './layout';
+import { macrossCity } from './levels';
+import type { Placement } from './dressing';
+import {
+	pickBreakables,
+	pickDeadEnds,
+	pickGlassFix,
+	pickHullEdge,
+	pickProps,
+	pickRoads,
+	pickSlantRoof,
+	pickTallLobbies,
+	pickTunnel
+} from './pick';
+import { withoutTallLobbies } from './tallLobby';
+import { tunnelFloor } from './tunnel';
+import { pickTvs, setTvsLeftOn } from './tvs';
+import { windowSightEnabled } from './windowSight';
+
+/**
+ * The module switches a city's plan reads (#933's glass ends, #1059's TVs):
+ * set before anything reads a facade's panes or plans an office floor, on
+ * whichever side builds the city.
+ */
+export function setCitySwitches(search: string): void {
+	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
+	setOpenEnds(!pickGlassFix(search));
+	// TVs left on (#1059): Options > Experimental, off by default.
+	setTvsLeftOn(pickTvs(search));
+}
+
+/** The city as laid out for `seed`, every layout switch in `search` applied. */
+export function cityLayout(search: string, seed: number): CityLayout {
+	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
+	// The diagonal avenue and the superblocks (#664) are the city's own.
+	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
+	// The road tunnel (#671): standard since #1027; `?tunnel=off` the kill switch.
+	const laid = macrossCity(seed, { hull: pickHullEdge(search), tunnel: pickTunnel(search) });
+	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
+	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
+	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
+	// Repair (#446): a few buildings become UN Spacy depots; underground bunkers since #1074, `?depot=shed` the sheds.
+	const repaired = pickRepair(search)
+		? withDepots(city, undefined, undefined, pickDepotKind(search))
+		: city;
+	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
+	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
+	const roads = pickRoads(search);
+	const roaded =
+		roads === 'old' ? withOldRoads(ended) : roads === 'grid' ? withGridPaving(ended) : ended;
+	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
+	return pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
+}
+
+export interface CitySim {
+	readonly seed: number;
+	readonly layout: CityLayout;
+	/** The street's dressing (#318): the props the kits draw, the boxes the world takes from them. */
+	readonly dressing: readonly Placement[];
+	/** Signs of the evacuation (#336): its jam cars stand in the world too. */
+	readonly evacuation: Evacuation;
+	/** The city's one box set (#971 S1). */
+	readonly world: CityWorld;
+	/** Every box, cars among them: what missiles burst on. */
+	readonly proxies: readonly Box[];
+	/** What stops the craft: `proxies` less the cars while the street breaks (#413). */
+	readonly solid: readonly Box[];
+	/** The craft's graze against `solid` (#215). */
+	readonly collider: CityCollider;
+	/** The floor a standing machine is kept on (#902), the tunnel's road and ramps with it (#671). */
+	readonly floor: Floor;
+	/** `world` as the roam brain reads it (#411): streets, buildings, and every ray's occluders (#971 S2). */
+	readonly roam: RoamWorld;
+	readonly spawn: SpawnPose;
+	/** Where the arrival comes in (#215, through the wall since #594): the run may not arrive. */
+	readonly breach: CeilingBreach;
+	/** The intruder's route on from the breach (#226). */
+	readonly route: Path;
+	/** Where the raids' waves come in (#834). */
+	readonly hall: RaidHall;
+}
+
+export interface CitySimOptions {
+	/** Low power leaves the pavement's small things out (#318): fewer boxes in the world. */
+	readonly lowPower: boolean;
+	readonly graze: GrazeTuning;
+}
+
+/** The city's sim side for `seed`: the same boxes on every side that builds it from the same data. */
+export function citySim(
+	search: string,
+	seed: number,
+	{ lowPower, graze }: CitySimOptions
+): CitySim {
+	setCitySwitches(search);
+	const layout = cityLayout(search, seed);
+	const dressing = dressCity(layout, { lowPower });
+	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
+	const world = cityWorld(layout, {
+		extraCars: evacuation.cars,
+		// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
+		holdDress: pickHoldDress(search),
+		// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off`.
+		endDoors: pickEndDoors(search),
+		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing
+	});
+	const proxies = solidBoxes(world);
+	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
+	const solid = pickBreakables(search) ? solidBoxes(world, { cars: false }) : proxies;
+	const tunnel = layout.tunnel ?? null;
+	const breach = cityEntry(layout, pickEntry(search));
+	return {
+		seed,
+		layout,
+		dressing,
+		evacuation,
+		world,
+		proxies,
+		solid,
+		collider: colliderOver(solid, graze, world.bounds),
+		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
+		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
+		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
+		spawn: citySpawn(layout, search),
+		breach,
+		route: leadRoute(breach, boulevardZ(layout, breach)),
+		hall: raidHall(layout)
+	};
+}
