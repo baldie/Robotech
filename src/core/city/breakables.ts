@@ -66,7 +66,11 @@ const POLES: ReadonlySet<string> = new Set([
 	'jsprops/mailbox',
 	'jsprops/phone',
 	'jsprops/bicycle',
-	'rcprops/lamp'
+	'rcprops/lamp',
+	// What the shops left in the evacuation (#1212): a cart or a hand truck goes
+	// over as the bicycle does. One already on its side stays as it lies.
+	'marketprops/cart',
+	'marketprops/handtruck'
 ]);
 
 /**
@@ -91,6 +95,10 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	'rcprops/rotunda': 'a landmark: a building of its own, not a prop',
 	'rcprops/statue': 'a landmark on a stone plinth',
 	'rcprops/ring': 'a landmark: a sculpture on its own footings',
+	// The evacuation's shop things (#1212): litter at a Valkyrie's ankle, walked through.
+	'marketprops/basket': 'a shopping basket on the pavement, knee high: kicked through',
+	'marketprops/box': 'a cardboard box on the pavement, knee high: kicked through',
+	'marketprops/boxopen': 'an open cardboard box on the pavement, knee high: kicked through',
 	// The heaps the breaking props leave (#1210): broken already, flat on the street.
 	...Object.fromEntries(
 		BREAK_PROPS.map((id) => [
@@ -344,7 +352,8 @@ export class Breakables {
 			top = -Infinity;
 		for (const p of placements) {
 			const kind = breakKindOf(p.item);
-			if (!kind) continue;
+			// Already knocked over (Placement.tip: #1212's cart on its side): nothing left to topple.
+			if (!kind || p.tip) continue;
 			total[kind]++;
 			if (kind === 'car') {
 				bottom = Math.min(bottom, p.y);

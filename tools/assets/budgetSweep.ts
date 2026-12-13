@@ -7,6 +7,7 @@ import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
 import { checkpointPlacements, checkpointsIn } from '../../src/core/city/checkpoints';
 import { dressCity, shellLayout, type Placement } from '../../src/core/city/dressing';
 import { evacuate } from '../../src/core/city/evacuation';
+import { goodsPlacements } from '../../src/core/city/evacuationGoods';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
 import { cityWorld } from '../../src/core/world/city';
@@ -49,6 +50,9 @@ export function worstFrame(
 	// The checkpoints at the road exits (#1211), standard: laid round the street as it stands.
 	const world = cityWorld(layout, { extraCars: cars, placements: placed });
 	placed = [...placed, ...checkpointPlacements(checkpointsIn(world, { lowPower }))];
+	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.
+	if (evacuation)
+		placed = [...placed, ...goodsPlacements(evacuate(layout, { lowPower }, dressing).things)];
 	placed = [...placed, ...plantFor(plant.pieces, lowPower).map((p) => p.placement)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {

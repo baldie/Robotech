@@ -42,14 +42,17 @@ import {
 	withHollowSlantRoofs,
 	withOldBreakProps,
 	withOldProps,
+	withPlainBunkers,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
+	pickBunkerDress,
 	pickBreakProps,
 	pickDeadEnds,
+	pickEvacThings,
 	pickDepotStores,
 	pickGlassFix,
 	pickHullEdge,
@@ -90,8 +93,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const repaired = pickRepair(search)
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
+	// The bunker's room dressed as a room inside a warship (#1214): standard; `?bunkerdress=off` bare.
+	const dressed = pickBunkerDress(search) === 'off' ? withPlainBunkers(repaired) : repaired;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(dressed) : dressed;
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
 	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
 	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
@@ -149,7 +154,8 @@ export function citySim(
 	setCitySwitches(search);
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
-	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// What was left on the pavements (#1212): `?evacthings=old` the five kinds of before.
+	const evacuation = evacuate(layout, { lowPower, things: pickEvacThings(search) }, dressing);
 	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
 	const stores = pickDepotStores(search) ? depotStores(layout) : [];
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.

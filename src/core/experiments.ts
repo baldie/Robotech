@@ -131,6 +131,34 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?bunkerdress=off` (core/city/pick pickBunkerDress): the depot bunker's room dressed as a
+	// room inside a warship is the standard (#1214, the city upgrade's slice N5); this leaves it
+	// bare, as #1074 built it. `sim`: the pallet rack and the power gear are solid to the pilot.
+	choice({
+		param: 'bunkerdress',
+		label: 'Bunker room',
+		about:
+			"Kit: the depot bunker's room has pipes, a cable tray, power gear, wall plating, a hatch and a pallet rack, a room inside the SDF-1. Off: the bare concrete room",
+		issue: 1214,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
+	// baskets, hand trucks and boxes outside the shops join what the evacuation left
+	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.
+	choice({
+		param: 'evacthings',
+		label: 'Evacuation: things left',
+		about:
+			'Shops: carts, baskets, hand trucks and boxes on the pavements outside the shops (a market most), some carts on their side. Old: suitcases, bags, bikes, papers and signs only',
+		issue: 1212,
+		options: [
+			{ value: 'shops', label: 'Shops' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
 	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
 	choice({

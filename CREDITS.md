@@ -239,7 +239,7 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Utilities & Grime Kit | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
@@ -265,6 +265,9 @@ in its inked cel shader. The packs are kept out of git
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
   sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- What the shops left in the evacuation (#1212): Low Poly Supermarket's
+  shopping cart, basket, hand truck and two cardboard boxes, shipped sealed
+  (`public/assets/sealed/marketprops/`), never as a readable model.
 - The evacuation checkpoints (#1211): eleven pieces of Low Poly Zombies &
   Military Checkpoint's checkpoint half (a jersey barrier, a water barrier, a
   concrete block, a traffic barrel and cone, a boom gate, a guard booth, a
@@ -284,6 +287,12 @@ in its inked cel shader. The packs are kept out of git
   and as its pre-fractured pieces laid on the ground, their cut faces
   recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
   readable model.
+- The depot bunker's room (#1214): Low Poly Utilities & Grime's pipes,
+  valve, cable tray, breaker panel, cabinet, meter, lamp, beacon and two floor
+  marks, Low Poly Hard-Surface Kitbash's access, vented and round-hatch panels,
+  ladder rungs and kick plate, and Low Poly Supermarket's pallet rack and
+  boxes, recoloured and shipped sealed (`public/assets/sealed/bunkerdress/`),
+  never as a readable model.
 - The rooftop plant (#1215): Low Poly Utilities & Grime Kit's duct straight,
   elbow and grille end, its louvre, turbine vent, transformer and electrical
   cabinets, and its large pipe straight, elbow, stand and cap, recoloured and

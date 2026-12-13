@@ -7,6 +7,7 @@ import { CITY, overhangs, pilasters, type CityLayout } from './layout';
 import { breakKindOf } from './breakables';
 import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
+import { pickEvacThings } from './pick';
 import { roadSurfaceOf } from './ground';
 import { endDoors } from './endDoors';
 import { holdWalls } from './holdDress';
@@ -193,7 +194,11 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
 		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;
 		// the first queue of jammed cars from 55 m; the first thing left behind from 18 m. The last two look down.
-		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
+		const e = evacuate(
+			layout,
+			{ lowPower: false, things: pickEvacThings(search) },
+			dressCity(layout, { lowPower: false })
+		);
 		// `&thing=<kind>` picks which left-behind thing, for a capture.
 		const kind = new URLSearchParams(search).get('thing');
 		const burning = e.smokes.filter((s) => s.kind === 'car').length;

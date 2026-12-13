@@ -26,6 +26,7 @@ import {
 	DEPOT_STORES,
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
+	BUNKER_DRESS,
 	BREAK_PROPS,
 	heapBudgetOf,
 	ROOF_PLANT_ITEMS,
@@ -432,6 +433,45 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
+const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
+	const under = (pack: keyof typeof EH98_PACKS, file: string) =>
+		`${EH98_PACKS[pack].slice(EH98_ROOT.length)}${file}.glb`;
+	const ut = (file: string) => under('utilities', file);
+	const kb = (file: string) => under('kitbash', file);
+	return {
+		'pipe-m-050': ut('pipes/pipe_m_050'),
+		'pipe-m-100': ut('pipes/pipe_m_100'),
+		'pipe-m-200': ut('pipes/pipe_m_200'),
+		'pipe-m-elbow': ut('pipes/pipe_m_elbow'),
+		'pipe-m-tee': ut('pipes/pipe_m_tee'),
+		'pipe-m-clamp': ut('pipes/pipe_m_clamp'),
+		'pipe-m-hanger': ut('pipes/pipe_m_hanger'),
+		'valve-m-gate': ut('pipes/valve_m_gate'),
+		'pipe-l-200': ut('pipes/pipe_l_200'),
+		'pipe-l-elbow': ut('pipes/pipe_l_elbow'),
+		'pipe-l-tee': ut('pipes/pipe_l_tee'),
+		'pipe-l-clamp': ut('pipes/pipe_l_clamp'),
+		tray: ut('electrical/cable_tray_200'),
+		'tray-cables': ut('electrical/tray_cables_200'),
+		'tray-hanger': ut('electrical/tray_hanger'),
+		'breaker-panel': ut('electrical/breaker_panel'),
+		cabinet: ut('electrical/electrical_cabinet'),
+		'meter-box': ut('electrical/meter_box'),
+		'wall-lamp': ut('electrical/wall_lamp'),
+		beacon: ut('electrical/warning_beacon'),
+		'panel-access': kb('Panels/kb_panel_access'),
+		'panel-vented': kb('Panels/kb_panel_vented'),
+		'panel-hatch': kb('Panels/kb_panel_hatch_round'),
+		'ladder-rungs': kb('Trims/kb_ladder_rungs'),
+		'kick-plate': kb('Trims/kb_kick_plate'),
+		'pallet-rack': under('market', 'props/pallet_rack'),
+		'pallet-boxes': under('market', 'props/pallet_boxes'),
+		'oil-stain': ut('decals/oil_stain_large'),
+		crack: ut('decals/crack_floor_a')
+	};
+})();
 
 /** The Destructible Props pack's files (#1210), by our name: each whole, and `<file>_fractured` its pieces. */
 const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> = {
@@ -1230,6 +1270,59 @@ export const KITS: readonly KitConfig[] = [
 		items: [
 			{ id: 'shelf', file: 'fixtures/shelf_wall.glb' },
 			...SHOP_GOODS.map((id) => ({ id, file: `products/${SHOP_GOOD_FILES[id]}.glb` }))
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.market
+	},
+	// The depot bunker's room as a room inside a warship (#1214, the city
+	// upgrade's slice N5): pipes, cable trays, power gear and lamps from
+	// Utilities & Grime, plating, rungs and a kick plate from Kitbash, and the
+	// Supermarket's pallet rack and boxes, placed by core/city/bunkerDress. One
+	// kit across three of the bundle's packs, so its source is the bundle's
+	// folder and each file is under its pack's. The packs' own sizes and pivots,
+	// so the pipes snap on their 0.25 m grid. The boxes' stretch wrap is
+	// see-through in the pack, and our bake draws everything opaque: dropped.
+	// Sealed, as the bundle's other kits are.
+	{
+		id: 'bunkerdress',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash and Low Poly Supermarket',
+			'pipes, cable trays, power gear, lamps, wall plating and a pallet rack for the depot bunker, recoloured'
+		),
+		sealed: { title: 'Bunker pipes, power gear and plating, from three EH98 packs' },
+		scale: 1,
+		origin: 'pack',
+		items: BUNKER_DRESS.map((id) => ({ id, file: BUNKER_DRESS_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
+		materials: { MK_StretchWrap: { drop: true } }
+	},
+	// What a shopping street left in the evacuation (#1212, the city upgrade's
+	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
+	// hand truck and two cardboard boxes, on the pavements outside the shops.
+	// The pack's own sizes and pivots, every triangle (180 to 684 each), no
+	// stand-ins: they are drawn only near the eye. Sealed, as the other EH98 cuts.
+	{
+		id: 'marketprops',
+		source: `${EH98_PACKS.market}props/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket',
+			'a shopping cart, a basket, a hand truck and two cardboard boxes, recoloured'
+		),
+		sealed: { title: 'Carts, baskets and boxes, from Low Poly Supermarket (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'cart', file: 'shopping_cart.glb' },
+			{ id: 'basket', file: 'shopping_basket.glb' },
+			{ id: 'handtruck', file: 'hand_truck.glb' },
+			{ id: 'box', file: 'cardboard_box.glb' },
+			{ id: 'boxopen', file: 'box_open.glb' }
 		],
 		maxTextureSize: 64,
 		...SOFT,

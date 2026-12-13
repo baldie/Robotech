@@ -164,7 +164,7 @@ describe('the prop kits (#318)', () => {
 		}
 	});
 
-	it('ship small: no texture over its kit size, and 300 KB for them all', () => {
+	it('ship small: no texture over its kit size, and 505 KB for them all', () => {
 		// The viewer's kits (#436) are drawn in no run, and indoors only the office.
 		const street = committed.filter(
 			(e) =>
@@ -184,8 +184,9 @@ describe('the prop kits (#318)', () => {
 		// shell as every street kit is.
 		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
 		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
-		// 515 KB with the rooftop plant (#1215): one sealed kit, 17 KB.
-		expect(total).toBeLessThan(515_000);
+		// 505 KB with the evacuation's shop things (#1212, the `marketprops` kit): about 8 KB.
+		// 525 KB with the rooftop plant (#1215): one sealed kit, 17 KB.
+		expect(total).toBeLessThan(525_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
@@ -207,7 +208,8 @@ describe('the prop kits (#318)', () => {
 		// Fetched when a building's inside is first built, never at boot: its
 		// palette sheet is lossless at full size, the decals (keyboards, charts) intact.
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods']);
+		// And the bunker's dressing (#1214), when a depot's bunker is first built.
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 
