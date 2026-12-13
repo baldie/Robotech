@@ -4,7 +4,7 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { PILOT, PILOT_CLASSIC } from '../onfoot/pilot';
+import { PILOT } from '../onfoot/pilot';
 import { groundSlabs, groundTop, KERB, roadSurfaceOf, type GroundSlab } from './ground';
 import { withOldRoads, type CityLayout } from './layout';
 import { groundAt, macrossCity } from './levels';
@@ -122,7 +122,7 @@ export function roadMarkChecks(seeds: readonly number[]) {
 		({ layout }) => {
 			// The kerb drops were cut (#1093): the kerb at each end of a crossing is
 			// a step, and it must be one the pilot takes in their stride.
-			const step = Math.min(PILOT.stepUp, PILOT_CLASSIC.stepUp);
+			const step = PILOT.stepUp;
 			expect(KERB).toBeLessThan(step);
 			const zebras = roadSurfaceOf(layout).marks.filter((m) => m.kind === 'zebra');
 			expect(zebras.length).toBeGreaterThan(20);

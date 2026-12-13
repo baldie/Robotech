@@ -177,10 +177,11 @@ describe('raids (#834): through the hole, and the cutscene', () => {
 });
 
 describe('raids (#834): the switch', () => {
-	it('is off unless asked for', () => {
-		expect(pickRaids('')).toBe(false);
+	it('is on with no word in the link (#1082); `?raids=off` is the kill switch', () => {
+		expect(pickRaids('')).toBe(true);
 		expect(pickRaids('?raids=on')).toBe(true);
 		expect(pickRaids('?raids=off')).toBe(false);
+		expect(pickRaids('?raids=0')).toBe(false);
 	});
 
 	it('the doors’ wave is as it was', () => {
