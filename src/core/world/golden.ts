@@ -128,6 +128,11 @@ export const RIVER_CARS_1044: Record<
  * The EH98 street props (#1045, the city upgrade's slice 2), with River City's
  * cars: the posts and the street dressing they make. GOLDEN, AFTER_1016 and
  * RIVER_CARS_1044 still hold under `?props=old` (world.test reads them so).
+ *
+ * One deliberate change since (#1155): `dressing` taken again once the benches
+ * and the bus shelter were turned to face their street, and a shelter, machine
+ * or post box round an avenue's corner left out rather than turned from the
+ * street beside it.
  */
 export const PROPS_1045: Record<
 	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
@@ -135,17 +140,17 @@ export const PROPS_1045: Record<
 > = {
 	'cityLayout(7)': {
 		posts: 'f069d9a6:703130',
-		dressing: '05572186:127701',
+		dressing: '0d90a4c5:127732',
 		proxiesJam: 'a3834503:287636'
 	},
 	'macrossCity(7)': {
 		posts: 'a424d06a:699150',
-		dressing: '29de7332:126596',
+		dressing: '7de84cb5:126625',
 		proxiesJam: '9ec67fb8:337586'
 	},
 	'macrossCity(31)': {
 		posts: 'c872b5ca:690774',
-		dressing: '46262e4d:117299',
+		dressing: 'd5ad3701:117055',
 		proxiesJam: '523cebe8:333711'
 	}
 };

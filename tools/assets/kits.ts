@@ -613,7 +613,7 @@ export const KITS: readonly KitConfig[] = [
 		// Past 60 m (budget.ts), each at most 120 triangles: a few pixels high.
 		items: withStandIns(
 			[
-				{ id: 'bench', nodes: ['Object_80'], yaw: 90 },
+				{ id: 'bench', nodes: ['Object_80'], yaw: 90 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
 				{ id: 'bin', nodes: ['Object_12'] },
 				{ id: 'basket', nodes: ['Object_16'] },
 				{ id: 'shelter', nodes: ['Object_25'], yaw: 90 },
@@ -1089,8 +1089,9 @@ export const KITS: readonly KitConfig[] = [
 				{ '.far': 24 }
 			),
 			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
-			{ id: 'bench', file: megaProp('bench'), yaw: 180 },
+			{ id: 'bench', file: megaProp('bench'), yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
 			{ id: 'bin', file: megaProp('trash_bin') },
+			// The bus stop too: its back wall is on +z as baked (#1155, core/city/kits ITEM_FRONTS).
 			...withStandIns([{ id: 'shelter', file: megaProp('bus_stop'), yaw: 180 }], { '.far': 40 })
 		],
 		maxTextureSize: 64,
@@ -1134,7 +1135,7 @@ export const KITS: readonly KitConfig[] = [
 			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
 			// The paper lantern, its red shade lit (the ideas that build on it: #1056).
 			{ id: 'lantern', file: 'props/lantern_paper.glb' },
-			{ id: 'bench', file: 'props/bench.glb', yaw: 180 },
+			{ id: 'bench', file: 'props/bench.glb', yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
 			{ id: 'mailbox', file: 'props/mailbox.glb' },
 			{ id: 'bicycle', file: 'props/bicycle.glb', yaw: 90 },
 			{ id: 'plants', file: 'props/potted_plants.glb' },
@@ -1167,7 +1168,8 @@ export const KITS: readonly KitConfig[] = [
 		sealed: { title: 'Street props and landmarks, from River City (EH98)' },
 		scale: 1,
 		items: [
-			// Two-armed: turned so its arms run along z, one over the road.
+			// One arm, not two (#1155): baked, its head hangs over -z and its post stands 1.1 m
+			// out on +z, so it is turned at placement (core/city/kits ITEM_FRONTS).
 			{
 				id: 'lamp',
 				file: 'street_props/lamp_future/lamp_future.glb',
@@ -1176,7 +1178,7 @@ export const KITS: readonly KitConfig[] = [
 				yaw: 90
 			},
 			// 40 triangles: no lighter copy past its reach.
-			{ id: 'bench', file: 'street_props/bench_future/bench_future.glb', yaw: 180 },
+			{ id: 'bench', file: 'street_props/bench_future/bench_future.glb', yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
 			// One landmark each in the plazas, the parks and the square (core/city/landmarks).
 			// The statue is 158 triangles, drawn whole as far as the others' stand-ins.
 			...RC_LANDMARKS.flatMap((id) => {
