@@ -65,6 +65,209 @@ export const TRAM_CAR = {
 	sill: 0.4
 } as const;
 
+/**
+ * A car's furnishings (#1088), in metres: longitudinal benches along both
+ * walls, as on a Japanese city tram, broken at the doorways; grab poles at
+ * each bench's end by a doorway and one mid-bench; two overhead rails along
+ * the aisle, with straps hanging over the benches; two rows of lights in the
+ * ceiling; a strip of ad cards over the windows and a route map over each
+ * door; and at the train's two outer ends, the driver's console across the
+ * cab. Across from the track's middle, up from the floor. Silhouette guesses
+ * (Taste.md).
+ */
+export const TRAM_FIT = {
+	/**
+	 * The benches' seat top, depth out from the wall's inner face, and their
+	 * back's top and thickness. The top is over the pilot's step (0.45 m), so a
+	 * bench is a bench brushed past in the aisle, not a ledge to step onto.
+	 */
+	seat: { top: 0.47, depth: 0.48, back: 0.9, backDepth: 0.1 },
+	/** How far a bench stops short of a doorway's edge or an end wall. */
+	clear: 0.15,
+	/** A pole's square section, and its middle's distance out from a doorway's edge. */
+	pole: { size: 0.05, inset: 0.1 },
+	/** The rails' height and offset across from the middle; their section. */
+	rail: { y: 1.95, z: 0.85, size: 0.035 },
+	/** A strap: its band's length under the rail, its handle's size, the spacing between straps. */
+	strap: { band: 0.22, handle: 0.09, every: 0.45 },
+	/** The console's depth in from the end wall, height and half width across. */
+	console: { depth: 0.55, height: 1.0, half: 0.9 },
+	/** The ceiling's lights: offset across from the middle, width, each panel's length and the gap between. */
+	light: { z: 0.55, width: 0.12, length: 1.1, gap: 0.7 },
+	/** The ad strip over the windows: from and to, up from the floor. */
+	ads: { y0: 2.18, y1: 2.52 }
+} as const;
+
+/** What a fitting is: solid (benches, poles, the console) or only drawn. */
+export type FittingKind =
+	| 'seat'
+	| 'back'
+	| 'pole'
+	| 'rail'
+	| 'hanger'
+	| 'band'
+	| 'handle'
+	| 'console'
+	| 'light'
+	| 'ad'
+	| 'map';
+
+/** One fitting (#1088): a box in its car's frame, x along from the car's middle, y up from the floor, z across from the track's middle. */
+export interface Fitting {
+	readonly kind: FittingKind;
+	readonly x0: number;
+	readonly x1: number;
+	readonly y0: number;
+	readonly y1: number;
+	readonly z0: number;
+	readonly z1: number;
+}
+
+/** The fittings a pilot meets: the benches, the poles and the console. */
+export const SOLID_FITTINGS: ReadonlySet<FittingKind> = new Set(['seat', 'pole', 'console']);
+
+/**
+ * The cabin as drawn (#1088), across from the track's middle and up from the
+ * floor: the side walls' inner face, and the ceiling. The fittings stand
+ * against these, so the draw and the solids agree.
+ */
+export const CABIN = {
+	inner: TRAM.car.width / 2 - 0.16,
+	ceiling: TRAM.car.height - 0.3 - TRAM.floor
+} as const;
+
+/**
+ * Car `index`'s fittings (#1088), in its own frame (see `Fitting`). The first
+ * car has its cab at its -x end, the last at its +x end; between them the
+ * cars are the same.
+ */
+export function carFittings(index: number): Fitting[] {
+	const { inner, ceiling } = CABIN;
+	const out: Fitting[] = [];
+	const add = (
+		kind: FittingKind,
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number
+	) => out.push({ kind, x0, x1, y0, y1, z0, z1 });
+	const { seat, clear, pole, rail, strap } = TRAM_FIT;
+	const half = TRAM.car.length / 2 - TRAM_CAR.end;
+	const door = TRAM_CAR.door.width / 2;
+	const doors = TRAM_CAR.doors
+		.map((d) => [d - door, d + door] as const)
+		.sort((p, q) => p[0] - q[0]);
+	// The stretches of wall between the end walls and the doorways, each a bench.
+	const benches: [number, number][] = [];
+	let from = -half;
+	for (const [d0, d1] of doors) {
+		benches.push([from + clear, d0 - clear]);
+		from = d1;
+	}
+	benches.push([from + clear, half - clear]);
+	const front = inner - seat.depth;
+	const p = pole.size / 2;
+	for (const s of [-1, 1] as const) {
+		const lo = (a: number, b: number) => Math.min(s * a, s * b);
+		const hi = (a: number, b: number) => Math.max(s * a, s * b);
+		for (const [b0, b1] of benches) {
+			add('seat', b0, b1, 0, seat.top, lo(front, inner), hi(front, inner));
+			add(
+				'back',
+				b0,
+				b1,
+				seat.top,
+				seat.back,
+				lo(inner - seat.backDepth, inner),
+				hi(inner - seat.backDepth, inner)
+			);
+		}
+		// A pole either side of each doorway, floor to ceiling, at the seats' front edge;
+		// one more mid-bench, in the long stretch between the doors.
+		const zp = front - p;
+		const poles = [...doors.flatMap(([d0, d1]) => [d0 - pole.inset, d1 + pole.inset]), 0];
+		for (const x of poles)
+			add('pole', x - p, x + p, 0, ceiling, lo(zp - p, zp + p), hi(zp - p, zp + p));
+		// The rail along the aisle, its hangers to the ceiling, and its straps over the benches.
+		const r = rail.size / 2;
+		const zr = rail.z;
+		add(
+			'rail',
+			-half + 0.2,
+			half - 0.2,
+			rail.y - r,
+			rail.y + r,
+			lo(zr - r, zr + r),
+			hi(zr - r, zr + r)
+		);
+		for (const x of [-half + 0.6, 0, half - 0.6])
+			add('hanger', x - r, x + r, rail.y + r, ceiling, lo(zr - r, zr + r), hi(zr - r, zr + r));
+		for (const [b0, b1] of benches) {
+			const n = Math.max(1, Math.floor((b1 - b0) / strap.every));
+			const step = (b1 - b0) / n;
+			for (let i = 0; i < n; i++) {
+				const x = b0 + step * (i + 0.5);
+				const top = rail.y - r;
+				const t = 0.012;
+				add('band', x - t, x + t, top - strap.band, top, lo(zr - t, zr + t), hi(zr - t, zr + t));
+				const h = strap.handle / 2;
+				add(
+					'handle',
+					x - h,
+					x + h,
+					top - strap.band - strap.handle,
+					top - strap.band,
+					lo(zr - t, zr + t),
+					hi(zr - t, zr + t)
+				);
+			}
+		}
+		// The ceiling's lights on this side of the middle: a row of tube panels.
+		const { light } = TRAM_FIT;
+		const lz0 = lo(light.z - light.width / 2, light.z + light.width / 2),
+			lz1 = hi(light.z - light.width / 2, light.z + light.width / 2);
+		const run = 2 * half - 0.6;
+		const lamps = Math.max(1, Math.floor((run + light.gap) / (light.length + light.gap)));
+		const lead = -half + 0.3 + (run - lamps * light.length - (lamps - 1) * light.gap) / 2;
+		for (let i = 0; i < lamps; i++) {
+			const x = lead + i * (light.length + light.gap);
+			add('light', x, x + light.length, ceiling - 0.03, ceiling, lz0, lz1);
+		}
+		// Ad cards over each bench's windows, a route map over each door: flat on the wall.
+		const { ads } = TRAM_FIT;
+		const face = inner - 0.01;
+		for (const [b0, b1] of benches) {
+			const n = Math.max(1, Math.round((b1 - b0) / 0.9));
+			const w = (b1 - b0) / n;
+			for (let i = 0; i < n; i++)
+				add(
+					'ad',
+					b0 + w * i + 0.04,
+					b0 + w * (i + 1) - 0.04,
+					ads.y0,
+					ads.y1,
+					lo(face, inner),
+					hi(face, inner)
+				);
+		}
+		for (const [d0, d1] of doors)
+			add('map', d0 + 0.1, d1 - 0.1, ads.y0, ads.y1, lo(face, inner), hi(face, inner));
+	}
+	// The driver's console across the cab, at the train's outer ends.
+	const { console: desk } = TRAM_FIT;
+	const cabs: number[] = [];
+	if (index === 0) cabs.push(-1);
+	if (index === TRAM.cars - 1) cabs.push(1);
+	for (const e of cabs) {
+		const x0 = e * half,
+			x1 = e * (half - desk.depth);
+		add('console', Math.min(x0, x1), Math.max(x0, x1), 0, desk.height, -desk.half, desk.half);
+	}
+	return out;
+}
+
 /** A train `seconds` into its time (#1016). */
 export interface TramState {
 	/** Its middle along the line. */
@@ -287,10 +490,18 @@ export function trainSolids(tram: Tram, track: Track, x: number, doors: number):
 	const head = floor + door.height;
 	const side = doorSide(track);
 	const half = door.width / 2;
-	for (const car of carSpans()) {
+	for (const [index, car] of carSpans().entries()) {
 		const a = x + car.a,
 			b = x + car.b;
 		const mid = (a + b) / 2;
+		// The benches, poles and console (#1088): the benches and console carry
+		// what stands on them, as the floor does; the poles are only in the way.
+		for (const f of carFittings(index)) {
+			if (!SOLID_FITTINGS.has(f.kind)) continue;
+			const box = span(mid + f.x0, mid + f.x1, floor + f.y0, floor + f.y1, c + f.z0, c + f.z1);
+			if (f.kind === 'pole') add(box, SOLID, false);
+			else add(box, FLOOR, true);
+		}
 		// The floor, out under the walls; the roof, standing on which carries too.
 		add(span(a + end - wall, b - end + wall, floor - 0.4, floor, c - w, c + w), FLOOR, true);
 		add(span(a + end - wall, b - end + wall, ceiling, top, c - w, c + w), FLOOR, true);
