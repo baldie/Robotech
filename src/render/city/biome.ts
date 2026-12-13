@@ -125,7 +125,8 @@ import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
-import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
+import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
+import type { LearnedRules } from '../../core/guide/roam';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -134,9 +135,21 @@ export interface CityBiome {
 	/**
 	 * The city's rules from their data (#835 slice 4, core/net/cityRules), on
 	 * this city's own sim and the space rules `base`: here, in the city's
-	 * chunk, so the space boot never loads them.
+	 * chunk, so the space boot never loads them. `learned`: the learned minds'
+	 * code (#627), if its chunk is in yet.
 	 */
-	rules(data: CityRulesData, code: GuardianCode | null, base: RunRules): RunRules;
+	rules(
+		data: CityRulesData,
+		code: GuardianCode | null,
+		base: RunRules,
+		learned?: LearnedCode | null
+	): RunRules;
+	/**
+	 * The learned minds in this city (#627, core/mind/cityLearned), hearing
+	 * its street's car alarms: the same ones its rules carry. Null without
+	 * `code`, or unless `?regultai=off`.
+	 */
+	learned(code: LearnedCode | null): LearnedRules | null;
 	/** The city as laid out, its levels (#297) included when they are on. */
 	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
@@ -181,13 +194,6 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
-		/**
-		 * What a Battloid can reach in for (#701, core/guardian/reachTargets):
-		 * the protoculture behind the windows and doors of the buildings still
-		 * standing (`fallen` says which are not), and out on the rubble. Null
-		 * with `?protoculture=off`.
-		 */
-		reach(fallen: (building: number) => boolean): ReachFinder | null;
 		stage(tuning: PilotTuning): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
@@ -580,19 +586,28 @@ export function loadCityBiome(
 				farDoors
 			)
 		: null;
+	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
+	const alarms = () => breakables?.alarms?.list() ?? [];
 	return {
 		seed,
 		layout,
 		sim,
 		// On foot (#835 slice 6): its rules stand on the page's foot world, which the street's
 		// breakables and ruins change, and a hatch's cars come off the page's breakables.
-		rules: (data, code, base) =>
+		// Reach (#835 slice 7) reads the protoculture the pilot collects and skips the fallen;
+		// the learned minds hear the street's car alarms.
+		rules: (data, code, base, learned) =>
 			buildCityRules(data, code, {
 				sim,
 				base,
 				foot: foot?.world ?? null,
-				clearHatch: (site) => breakables?.clear((all) => carsOnHatch(all, site))
+				clearHatch: (site) => breakables?.clear((all) => carsOnHatch(all, site)),
+				protoculture: foot?.protoculture ?? null,
+				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
+				learned: learned ?? null,
+				alarms
 			}),
+		learned: (code) => cityLearned(sim, code, search, alarms),
 		spawn: sim.spawn,
 		graze: collider.graze,
 		world,
@@ -809,8 +824,6 @@ function footKit(
 			protoculture
 				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
 				: null,
-		reach: (fallen) =>
-			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),

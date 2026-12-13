@@ -4,8 +4,9 @@
  * rule that is the query's alone, and (#835 slice 5) the roam brain, the raids,
  * the supplies and the spare, from the run's supply seed and the city
  * intruder's table in the data, and (#835 slice 6) on foot with the cassette,
- * repair, the hand and the beacon. What the page still holds of the city (the
- * learned minds and reach) it adds on top; those move here next.
+ * repair, the hand and the beacon, and (#835 slice 7) reach and the learned
+ * minds with their alarm list. The page adds only the AI editor's live table
+ * on top.
  *
  * Its own module, never imported by the boot: the page reaches it through the
  * city's chunk (render/city/biome `rules`), the server is handed it
@@ -18,11 +19,14 @@ import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
-import { pickFoot, pickTramRide } from '../city/pick';
-import { simFootWorld, simHatches, simHoldSpots, simTops } from '../city/simFoot';
+import { pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
 import { CITY_FLOOR } from '../guardian/floor';
+import { createReachFinder, type ReachFinder } from '../guardian/reachTargets';
+import { cityLearned, type AlarmList, type LearnedCode } from '../mind/cityLearned';
+import type { Protoculture } from '../onfoot/protoculture';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
 import type { Vec3 } from '../math';
@@ -76,6 +80,28 @@ export interface CityBuilt {
 	 * no-amends work's (#813); absent, nothing is cleared.
 	 */
 	readonly clearHatch?: (site: HatchSite) => void;
+	/**
+	 * The page's protoculture (#361), the one the pilot collects
+	 * (render/city/biome `foot.protoculture`), which reach (#701) reads; null
+	 * with none. Absent, the rules make their own (core/city/simFoot).
+	 */
+	readonly protoculture?: Protoculture | null;
+	/**
+	 * Which buildings have fallen (#454): reach skips them, their protoculture
+	 * on the rubble or buried. The page's ruin kit, a render kit still (#813);
+	 * absent, none has.
+	 */
+	readonly fallen?: (building: number) => boolean;
+	/**
+	 * The learned minds' code (#627), once its chunk is in; only with
+	 * `?regultai=off`. Absent or null, the rules roam alone.
+	 */
+	readonly learned?: LearnedCode | null;
+	/**
+	 * The street's alarm list (#430), which the learned minds hear: the
+	 * page's breakables kit (#813). Absent, none sounds.
+	 */
+	readonly alarms?: AlarmList;
 }
 
 /**
@@ -94,10 +120,11 @@ export interface CityBuilt {
  * query, with Guardian's on-foot code. The page hands in its own foot world,
  * which the street's breakables and ruins change as it breaks.
  *
- * Not yet (the page adds them on top, main.ts `cityRules`): the learned
- * minds and their alarm list (the street's breakables), and reach (the
- * page's protoculture and ruins). Null here, so a server built from this
- * data plays the city's rules without them.
+ * Reach (#701) and the learned minds (#627) with their alarm list (#835
+ * slice 7): the page hands in its protoculture, its fallen buildings, the
+ * minds' code and the street's alarms; a server built from the data reads
+ * its own protoculture in a city that stands, with no alarm sounding, and
+ * roams by the rules (it does not load the minds' chunk).
  */
 export function buildCityRules(
 	data: CityRulesData,
@@ -140,8 +167,15 @@ export function buildCityRules(
 		// The intruder leading the arrival on through the city (#226), every run.
 		lead: breach ? sim.route : null,
 		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
-		// The page adds its learned minds (#627) on top: a chunk the server does not load.
-		roam: breach ? cityRoam(sim.roam, data.cityBehaviour, search) : null,
+		// The learned minds (#627) on top, once their chunk is in, hearing the street's alarms.
+		roam: breach
+			? cityRoam(
+					sim.roam,
+					data.cityBehaviour,
+					search,
+					cityLearned(sim, built.learned ?? null, search, built.alarms)
+				)
+			: null,
 		// The waves (#447): the intruder you followed in is the first.
 		waves: pickWaves(search),
 		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers.
@@ -177,8 +211,9 @@ export function buildCityRules(
 		supplies: pickMeters(search) ? { place: () => place(draw()) } : null,
 		...footRules(data, code, sim, built),
 		death,
-		// Reach (#701) reads the page's protoculture and ruins: the page's for now.
-		reach: null,
+		// Battloid reaches in (#701): the city's protoculture, through its windows
+		// and doors and off its rubble. Minmei's tape is the run's own.
+		reach: reachRules(data, sim, built),
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {
@@ -190,6 +225,31 @@ export function buildCityRules(
 				}
 			: null
 	};
+}
+
+type CityReach = NonNullable<RunRules['reach']> | null;
+
+const finders = new WeakMap<Protoculture, ReachFinder>();
+
+/**
+ * Reaching in (#701), in `sim`: a finder over the protoculture, one a
+ * protoculture, kept. Null without Guardian's reach, on foot (no buildings
+ * to walk into, no protoculture) or protoculture (`?protoculture=off`).
+ */
+function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityReach {
+	const { search } = data;
+	if (!data.guardian?.reach || !pickFoot(search) || !pickProtoculture(search)) return null;
+	const source =
+		built.protoculture !== undefined
+			? built.protoculture
+			: simProtoculture(sim, search, data.lowPower);
+	if (!source) return null;
+	let targets = finders.get(source);
+	if (!targets) {
+		const fallen = built.fallen ?? (() => false);
+		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
+	}
+	return { targets };
 }
 
 type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon'>;
