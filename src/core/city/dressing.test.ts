@@ -12,6 +12,7 @@ import {
 	WALL_BANDS,
 	type Placement
 } from './dressing';
+import { dressingClearChecks } from './dressing.checks';
 import { groundTop } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
@@ -278,4 +279,8 @@ describe('parkedCars keep the way up clear (#322)', () => {
 				for (const a of aprons) expect(carOverlaps(c, a), `seed ${seed}`).toBe(false);
 		}
 	});
+});
+
+describe('the ways in stay open, one city (#1045)', () => {
+	dressingClearChecks({ cities: [raised], minProps: 3_000 });
 });

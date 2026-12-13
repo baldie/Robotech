@@ -140,6 +140,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?props=old` (core/city/pick pickProps): the EH98 packs' street props are the
+	// standard (#1045, the city upgrade's slice 2); this brings back the old kits, to compare.
+	choice({
+		param: 'props',
+		label: 'Street props',
+		about:
+			"Packs: lamps, benches, signals and clutter by the street's character (downtown, shotengai, plain), accent trees and park landmarks. Old: the kits before",
+		issue: 1045,
+		options: [
+			{ value: 'packs', label: 'Packs' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.

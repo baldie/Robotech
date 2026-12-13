@@ -26,7 +26,14 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
-import { kitUrl, SEALED_KITS, type ItemRef, type KitId } from '../../core/city/kits';
+import {
+	kitUrl,
+	LAMP_HEAD,
+	LAMP_ITEM,
+	SEALED_KITS,
+	type ItemRef,
+	type KitId
+} from '../../core/city/kits';
 import { openSealedModel } from '../sealedModel';
 import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
@@ -506,10 +513,12 @@ export class InstanceSet {
 		for (const [item, fixed] of byItem) {
 			const reach = rig.castReach(item.split('/')[0]!);
 			if (reach <= 0) continue;
-			// A shadow is a silhouette: the coarsest model the kit has will do.
+			// A shadow is a silhouette: the coarsest model the kit has will do. Its own
+			// copy only: a pack lamp's far T-lamp and lit head (#1045) are no lamp's shadow.
 			const drawn =
 				(options.standIns?.(item) ?? [])
 					.map((s) => s.item)
+					.filter((i) => i !== LAMP_ITEM && i !== LAMP_HEAD)
 					.reverse()
 					.find((i) => sources.has(i)) ?? item;
 			const source = sources.get(drawn);

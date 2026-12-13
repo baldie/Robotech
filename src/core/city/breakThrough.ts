@@ -46,7 +46,20 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'street/basket': 15,
 	'street/sawhorse': 15,
 	'street/aboard': 10,
-	'street/cone': 3
+	'street/cone': 3,
+	// The EH98 street props (#1045): as the old item in their place, by what they are.
+	'megaprops/lamp': 200,
+	'jsprops/light': 200,
+	'rcprops/lamp': 200,
+	'jsprops/pole': 900,
+	'megaprops/signal': 250,
+	'megaprops/crossing': 120,
+	'jsprops/vending': 300,
+	'jsprops/phone': 250,
+	'jsprops/mailbox': 60,
+	'megaprops/bin': 30,
+	'jsprops/bicycle': 15,
+	'jsprops/lantern': 8
 };
 
 const KIND_MASS = { car: 1300, pole: 100, tree: 600 } as const;

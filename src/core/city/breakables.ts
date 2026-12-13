@@ -2,7 +2,7 @@ import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
-import { isCar, itemSize, type ItemRef } from './kits';
+import { isCar, isTreeItem, itemSize, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars crumple underfoot and its
@@ -47,14 +47,51 @@ const POLES: ReadonlySet<string> = new Set([
 	'street/cone',
 	'street/barrel',
 	'street/sawhorse',
-	'vending/vending'
+	'vending/vending',
+	// The EH98 street props (#1045): lamps, the utility pole, signals, and what
+	// stands light on the pavement topple as the old ones did.
+	'megaprops/lamp',
+	'megaprops/signal',
+	'megaprops/crossing',
+	'megaprops/bin',
+	'jsprops/light',
+	'jsprops/pole',
+	'jsprops/vending',
+	'jsprops/mailbox',
+	'jsprops/phone',
+	'jsprops/lantern',
+	'jsprops/bicycle',
+	'rcprops/lamp'
 ]);
+
+/**
+ * Street items that stand whatever hits them, on purpose, each with why
+ * (#1045): `breakables.test` holds every street item to a break kind or a
+ * line here. A breakable that is a wall to walk round, or a monument, is not
+ * a prop the game knocks over (#387: poles and signs lean, cars dent, trees fall).
+ */
+export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
+	'street/bench': 'bolted down, low: a Valkyrie steps over it',
+	'street/shelter': 'a bus shelter: a roofed frame, dented in place, not felled',
+	'street/jersey': 'a concrete barrier: it stops, it does not topple',
+	'street/fence': 'a site fence panel, flat on the street plan',
+	'street/cafe': 'tables and chairs, low: stepped over',
+	'megaprops/bench': 'bolted down, low: a Valkyrie steps over it',
+	'jsprops/bench': 'bolted down, low: a Valkyrie steps over it',
+	'rcprops/bench': 'bolted down, low: a Valkyrie steps over it',
+	'megaprops/shelter': 'a bus shelter: a roofed frame, dented in place, not felled',
+	'jsprops/plants': 'a row of pots on the pavement, knee high',
+	'rcprops/bandstand': 'a landmark: a building of its own, not a prop',
+	'rcprops/rotunda': 'a landmark: a building of its own, not a prop',
+	'rcprops/statue': 'a landmark on a stone plinth',
+	'rcprops/ring': 'a landmark: a sculpture on its own footings'
+};
 
 /** How an item breaks, or null if it stands whatever hits it. */
 export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;
 	if (isCar(item)) return 'car';
-	if (kit === 'trees' || kit === 'grove') return 'tree';
+	if (kit === 'trees' || kit === 'grove' || isTreeItem(item)) return 'tree';
 	return POLES.has(item) ? 'pole' : null;
 }
 

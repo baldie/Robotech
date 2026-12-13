@@ -665,6 +665,185 @@
 		"sealed": true
 	},
 	{
+		"id": "jsprops",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"private": true,
+		"sourceHash": "00216f329a016e0f",
+		"configHash": "23db187b0a3d111d",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 556,
+		"sourceTriangles": 6791,
+		"triangles": 7011,
+		"primitives": 18,
+		"items": [
+			{
+				"id": "light",
+				"triangles": 124,
+				"size": [
+					0.361,
+					7.5,
+					2.291
+				]
+			},
+			{
+				"id": "pole",
+				"triangles": 1102,
+				"size": [
+					1.8,
+					10.5,
+					1.563
+				]
+			},
+			{
+				"id": "pole.far",
+				"triangles": 50,
+				"size": [
+					1.8,
+					9.56,
+					1.555
+				]
+			},
+			{
+				"id": "phone",
+				"triangles": 1622,
+				"size": [
+					1.1,
+					2.42,
+					1.119
+				]
+			},
+			{
+				"id": "phone.far",
+				"triangles": 50,
+				"size": [
+					1.1,
+					2.34,
+					1.119
+				]
+			},
+			{
+				"id": "vending",
+				"triangles": 1563,
+				"size": [
+					1,
+					1.83,
+					0.745
+				]
+			},
+			{
+				"id": "vending.far",
+				"triangles": 70,
+				"size": [
+					1,
+					1.83,
+					0.74
+				]
+			},
+			{
+				"id": "lantern",
+				"triangles": 728,
+				"size": [
+					0.5,
+					1.14,
+					0.505
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 132,
+				"size": [
+					2,
+					0.85,
+					0.47
+				]
+			},
+			{
+				"id": "mailbox",
+				"triangles": 140,
+				"size": [
+					0.5,
+					1.39,
+					0.42
+				]
+			},
+			{
+				"id": "bicycle",
+				"triangles": 468,
+				"size": [
+					0.577,
+					1.094,
+					1.795
+				]
+			},
+			{
+				"id": "plants",
+				"triangles": 272,
+				"size": [
+					1.895,
+					0.705,
+					0.417
+				]
+			},
+			{
+				"id": "sakura",
+				"triangles": 288,
+				"size": [
+					6.656,
+					5.825,
+					6.379
+				]
+			},
+			{
+				"id": "sakura.far",
+				"triangles": 18,
+				"size": [
+					4.382,
+					5.381,
+					5.19
+				]
+			},
+			{
+				"id": "maple",
+				"triangles": 132,
+				"size": [
+					3.625,
+					4.834,
+					3.34
+				]
+			},
+			{
+				"id": "maple.far",
+				"triangles": 18,
+				"size": [
+					2.787,
+					4.469,
+					3.127
+				]
+			},
+			{
+				"id": "niwaki",
+				"triangles": 220,
+				"size": [
+					3.204,
+					4.295,
+					1.646
+				]
+			},
+			{
+				"id": "niwaki.far",
+				"triangles": 14,
+				"size": [
+					2.145,
+					4.124,
+					1.556
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "lights",
 		"source": "assets/private/3d_traffic_lights_low_poy/scene.gltf",
 		"private": true,
@@ -716,6 +895,104 @@
 				]
 			}
 		]
+	},
+	{
+		"id": "megaprops",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"private": true,
+		"sourceHash": "11b67de7bbf07847",
+		"configHash": "19f8e8a9bcfb2e3e",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 444,
+		"sourceTriangles": 1196,
+		"triangles": 1606,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "lamp",
+				"triangles": 108,
+				"size": [
+					0.559,
+					7.5,
+					2.326
+				]
+			},
+			{
+				"id": "signal",
+				"triangles": 276,
+				"size": [
+					1.077,
+					6.5,
+					0.962
+				]
+			},
+			{
+				"id": "signal.far",
+				"triangles": 18,
+				"size": [
+					1.077,
+					6.5,
+					0.635
+				]
+			},
+			{
+				"id": "crossing",
+				"triangles": 276,
+				"size": [
+					0.635,
+					3.83,
+					0.567
+				]
+			},
+			{
+				"id": "crossing.far",
+				"triangles": 18,
+				"size": [
+					0.635,
+					3.83,
+					0.374
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 132,
+				"size": [
+					1.8,
+					0.95,
+					0.57
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 156,
+				"size": [
+					0.556,
+					0.93,
+					0.57
+				]
+			},
+			{
+				"id": "shelter",
+				"triangles": 524,
+				"size": [
+					3.48,
+					2.9,
+					1.6
+				]
+			},
+			{
+				"id": "shelter.far",
+				"triangles": 98,
+				"size": [
+					3.47,
+					2.9,
+					1.6
+				]
+			}
+		],
+		"sealed": true
 	},
 	{
 		"id": "missiles",
@@ -1389,6 +1666,104 @@
 				]
 			}
 		]
+	},
+	{
+		"id": "rcprops",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "7e6f1f936f20763f",
+		"configHash": "2edbaebfb6cee793",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 443,
+		"sourceTriangles": 2766,
+		"triangles": 3084,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "lamp",
+				"triangles": 128,
+				"size": [
+					0.559,
+					7.5,
+					2.772
+				]
+			},
+			{
+				"id": "bench",
+				"triangles": 40,
+				"size": [
+					2.517,
+					0.864,
+					0.6
+				]
+			},
+			{
+				"id": "bandstand",
+				"triangles": 314,
+				"size": [
+					11.6,
+					6.6,
+					11.6
+				]
+			},
+			{
+				"id": "bandstand.far",
+				"triangles": 104,
+				"size": [
+					11.6,
+					6.6,
+					11.6
+				]
+			},
+			{
+				"id": "rotunda",
+				"triangles": 1416,
+				"size": [
+					10.4,
+					9,
+					10.4
+				]
+			},
+			{
+				"id": "rotunda.far",
+				"triangles": 102,
+				"size": [
+					10.046,
+					9,
+					10.046
+				]
+			},
+			{
+				"id": "statue",
+				"triangles": 158,
+				"size": [
+					1.6,
+					3.79,
+					1.6
+				]
+			},
+			{
+				"id": "ring",
+				"triangles": 710,
+				"size": [
+					17.859,
+					18.935,
+					9.892
+				]
+			},
+			{
+				"id": "ring.far",
+				"triangles": 112,
+				"size": [
+					17.81,
+					18.021,
+					9.711
+				]
+			}
+		],
+		"sealed": true
 	},
 	{
 		"id": "repairkit",

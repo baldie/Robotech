@@ -252,6 +252,13 @@ in its inked cel shader. The packs are kept out of git
 - The air conditioners on the low blocks' walls (#1060): Low Poly Japanese
   Street's `ac_unit`, baked at 4/3 scale and shipped sealed
   (`public/assets/sealed/acunit/`), never as a readable model.
+- The street props (#1045), each kit shipped sealed, never as a readable model:
+  Low Poly City Mega Kit's street lamp, traffic light, bench, bin and bus stop
+  (`public/assets/sealed/megaprops/`); Low Poly Japanese Street's street light,
+  utility pole, vending machine, phone booth, paper lantern, bench, mailbox,
+  bicycle, potted plants, and its sakura, maple and garden pine
+  (`public/assets/sealed/jsprops/`); River City's lamp and bench, and its
+  bandstand, rotunda, statue and ring sculpture (`public/assets/sealed/rcprops/`).
 
 ## Textures
 

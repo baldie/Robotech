@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, withOldRoads, type CityLayout } from '../city/layout';
+import { cityLayout, withOldProps, withOldRoads, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
@@ -28,7 +28,7 @@ import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
 import { barrierBoxes } from './barriers';
-import { AFTER_1016, GOLDEN, RIVER_CARS_1044 } from './golden';
+import { AFTER_1016, GOLDEN, PROPS_1045, RIVER_CARS_1044 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
 import { spaceWorld } from './space';
@@ -41,14 +41,16 @@ import type { Biome } from '../city/pick';
  * (golden.ts, main ba92434), so a view that drifts by one box, one order or
  * one millimetre fails here.
  */
+const old = (layout: CityLayout) => withOldProps(withOldRoads(layout));
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
-	// The kerb drops at crossings (#1046) came after the golden: `?roads=old` here, as the
-	// kerbs were; roadMarks.checks proves the drops are the only ground they add.
-	'cityLayout(7)': () => withOldRoads(cityLayout(7, { hull: false })),
+	// The old street props (#1045's `?props=old`): the golden was taken with them, and is
+	// never retaken. The kerb drops at crossings (#1046) came after it too: `?roads=old` here,
+	// as the kerbs were; roadMarks.checks proves the drops are the only ground they add.
+	'cityLayout(7)': () => old(cityLayout(7, { hull: false })),
 	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
-	'macrossCity(7)': () => withOldRoads(macrossCity(7, { hull: false, landings: false })),
-	'macrossCity(31)': () => withOldRoads(macrossCity(31, { hull: false, landings: false }))
+	'macrossCity(7)': () => old(macrossCity(7, { hull: false, landings: false })),
+	'macrossCity(31)': () => old(macrossCity(31, { hull: false, landings: false }))
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
@@ -198,6 +200,28 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		expect(cars.filter((e) => e.jam).map((e) => e.placement)).toEqual(jam);
 	});
 });
+
+describe.each(Object.entries(LAYOUTS))(
+	'the city world of %s with the EH98 street props (#1045)',
+	(name, make) => {
+		const pinned = PROPS_1045[name as keyof typeof LAYOUTS];
+		const layout: CityLayout = { ...make() };
+		delete (layout as { oldProps?: true }).oldProps;
+		const placed = dressCity(layout, { lowPower: false });
+		const jam = evacuate(layout, { lowPower: false }, placed).cars;
+		const shut = { endDoors: false, tramStairs: false, twinTracks: false } as const;
+		const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
+
+		it('pins the posts and the street dressing the new props make, each the boxes of what is placed', () => {
+			expect(view(world, LAYER.POST)).toEqual(postBoxes([...placed, ...jam]));
+			expect({
+				posts: f(view(world, LAYER.POST)),
+				dressing: f(view(world, LAYER.DRESSING)),
+				proxiesJam: f(solidBoxes(world))
+			}).toEqual(pinned);
+		});
+	}
+);
 
 describe('the space world', () => {
 	it('is the SDF-1 hull, sealed and open, the same boxes the run grazes', () => {
