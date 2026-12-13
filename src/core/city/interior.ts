@@ -442,7 +442,7 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 }
 
 /** Does the side a->b, facing `out`, front a street across the sidewalk? */
-function streetTest(layout: CityLayout) {
+export function streetTest(layout: CityLayout) {
 	const closed = (layout.superblocks ?? []).flatMap((m) => m.closed);
 	return (a: XZ, b: XZ, out: XZ): boolean => {
 		const alongX = Math.abs(a[1] - b[1]) < 1e-6;

@@ -263,6 +263,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'On' },
 			{ value: 'off', label: 'Off' }
 		]
+	}),
+	// `?alleys=off` (core/city/alleys pickAlleys, render/city/biome): the alleys and building
+	// backs' bins, bags, meter boxes and floor stains ship on (#1216, the city upgrade's N7);
+	// this takes them away, to compare. `view`: drawn only, walked through.
+	choice({
+		param: 'alleys',
+		label: 'Alleys and building backs',
+		about:
+			'On: dumpsters, bin bags, cartons, meter boxes and oil stains, cracks and puddles behind the buildings and in the gaps between them. Off: the backs bare',
+		issue: 1216,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
 	})
 ];
 
