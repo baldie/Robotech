@@ -533,7 +533,7 @@ export interface RunRules {
 	 */
 	readonly waves?: WaveTuning | null;
 	/**
-	 * Raids (#834, Options > Experimental > Wave cutscenes, core/waves/raid),
+	 * Raids (#834, on since #1082, `?raids=off`, core/waves/raid),
 	 * with the waves through the wall's doors: the first wave's intruder gone
 	 * to a random spot, every later wave blasting a new hole in a wall and
 	 * landing somewhere new, in a cutscene. Absent or null: as before.
@@ -632,7 +632,7 @@ export interface RunRules {
 	 */
 	readonly hand?: { readonly tuning: HandTuning } | null;
 	/**
-	 * The targeting beacon (#927, Options > Experimental > Targeting beacon;
+	 * The targeting beacon (#927, on since #1082, `?beacon=off`;
 	 * the city, on foot, with the hand): its shelf, the roofs it plants on,
 	 * where the Destroid comes from for a beacon planted at a spot, and the
 	 * tuning (core/beacon). Absent or null: no beacon.
@@ -1140,6 +1140,23 @@ const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight'
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
+
+/**
+ * Which of the player's samples the next `stepRun` reads (#835): the stick
+ * (`intent` and `foot`, each read once, and stateful on the device) only off
+ * the deck's rails; the cutscene skip only under a cutscene. The client of the
+ * local server (core/net) samples by this, so the toggled loop reads the
+ * devices exactly as the direct loop does. Mirrors `stepRun`'s branches: a
+ * branch that reads input differently changes this too.
+ */
+export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
+	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: false };
+	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
+	const cut = rules.beacon?.cut;
+	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
+		return { stick: true, skip: true };
+	return { stick: !onRails(run), skip: false };
+}
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.

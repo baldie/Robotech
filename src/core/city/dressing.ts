@@ -19,8 +19,8 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import {
-	carSet,
 	frontYaw,
+	RIVER_CARS,
 	GROVE_TREES,
 	isCar,
 	itemSize,
@@ -591,7 +591,7 @@ export function plantedTrees(layout: CityLayout): Placement[] {
  */
 export function parkedCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
-	const cars = carSet(layout.oldCars);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'car' && p.kind !== 'sedan' && p.kind !== 'van') return;
@@ -675,7 +675,7 @@ export function tunnelCars(layout: CityLayout): Placement[] {
 	const t = layout.tunnel;
 	if (!t) return [];
 	const rnd = seeded(layout.seed * 23 + 671);
-	const cars = carSet(layout.oldCars);
+	const cars = RIVER_CARS;
 	return tunnelCarSpots(t).map((s) => ({
 		item: pick(rnd, cars[rnd() < 0.2 ? 'van' : rnd() < 0.5 ? 'sedan' : 'car']),
 		x: s.x,
@@ -753,7 +753,7 @@ function lastStreetsOut(layout: CityLayout): Street[] {
  */
 function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placement[] {
 	const rnd = seeded(layout.seed * 23 + 331);
-	const cars = carSet(layout.oldCars);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	const posts: [number, number][] = [
 		...(layout.highway?.pylons.map((p): [number, number] => [p.x, p.z]) ?? []),
@@ -815,7 +815,7 @@ const DECK_GAP = 14;
  */
 export function deckCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 19 + 322);
-	const cars = carSet(layout.oldCars);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	const hw = layout.highway;
 	if (hw) {

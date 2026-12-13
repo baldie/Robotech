@@ -35,7 +35,7 @@ const at = (item: Placement['item'], x = 0, z = 0, yaw = 0, scale = 1): Placemen
 
 describe('breakThrough (#413): slowed, never stopped', () => {
 	it('costs more the heavier the object, and more speed the faster you go', () => {
-		const car = massOf('car2/boxy');
+		const car = massOf('rivercars/hatch');
 		const bin = massOf('street/bin');
 		expect(breakThrough(car, 100)).toBeLessThan(breakThrough(bin, 100));
 		const lostSlow = 20 - breakThrough(car, 20);
@@ -47,7 +47,7 @@ describe('breakThrough (#413): slowed, never stopped', () => {
 	});
 
 	it('never stops: at least minKept of the speed, however much is in the way', () => {
-		const truck = massOf('car1/truck');
+		const truck = massOf('rivercars/van');
 		expect(breakThrough(truck * 100, 50)).toBeCloseTo(50 * BREAK_THROUGH.minKept);
 		expect(breakThroughAll([truck, truck, truck, truck, truck], 50)).toBeGreaterThanOrEqual(
 			50 * BREAK_THROUGH.minKept
@@ -71,7 +71,7 @@ describe('breakThrough (#413): slowed, never stopped', () => {
 
 describe('Breakables.crossed and knock (#413)', () => {
 	it('finds a car driven through, not one passed by or flown over', () => {
-		const car = at('car2/boxy', 0, 0, Math.PI / 2);
+		const car = at('rivercars/hatch', 0, 0, Math.PI / 2);
 		const b = new Breakables([car], { lowPower: false });
 		const legs = legsBody(4);
 		expect(b.crossed({ x: -10, y: 4, z: 0 }, { x: 10, y: 4, z: 0 }, legs)).toEqual([car]);

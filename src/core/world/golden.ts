@@ -94,8 +94,8 @@ export const AFTER_1016: Partial<Record<keyof typeof GOLDEN, Record<string, stri
 
 /**
  * River City's cars (#1044, David's answer 7): the lists with cars in them,
- * taken with the standard cars. GOLDEN and AFTER_1016 still hold under
- * `?cars=old` (world.test reads them with the old cars); these pin the new.
+ * taken with the standard cars, over GOLDEN's and AFTER_1016's (taken with
+ * the old kits, removed in #1082). The lists without cars are the golden's.
  */
 export const RIVER_CARS_1044: Record<
 	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
