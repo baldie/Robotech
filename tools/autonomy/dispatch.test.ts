@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	CAP,
 	heldBack,
+	hold,
 	issueOfBranch,
 	liveClaim,
+	liveFollowUp,
 	plan,
 	render,
 	waitsOn,
@@ -247,6 +249,104 @@ describe('skip rules', () => {
 		expect(issueOfBranch('issue-1161')).toBe(1161);
 		expect(issueOfBranch('issue-1150-footwork')).toBe(1150);
 		expect(issueOfBranch('claude/x')).toBeNull();
+	});
+});
+
+describe('hold markers (#1178)', () => {
+	const held = (reason: string, author = APP): IssueComment => ({
+		author,
+		body: `Waiting on David.\n<!-- hold: ${reason} -->`
+	});
+	const unhold = (author = APP): IssueComment => ({ author, body: '<!-- unhold -->\nGo.' });
+
+	it('skips a held issue with its reason, from the body or a trusted comment', () => {
+		const p = run([
+			issue(800, ['task'], { body: "Clean Downloads.\n<!-- hold: waiting on David's OK -->" }),
+			issue(1061, ['bug'], { comments: [held('needs the Supermarket pack downloaded')] }),
+			issue(1070)
+		]);
+		expect(p.skipped).toEqual([
+			{ number: 800, reason: "held: waiting on David's OK" },
+			{ number: 1061, reason: 'held: needs the Supermarket pack downloaded' }
+		]);
+		expect(nums(p.next)).toEqual([1070]);
+	});
+
+	it('unhold restores it, and the latest marker wins', () => {
+		expect(hold(issue(1, ['task'], { comments: [held('a'), unhold()] }))).toBeNull();
+		expect(hold(issue(1, ['task'], { comments: [held('a'), unhold(), held('b')] }))).toBe('b');
+		expect(hold(issue(1, ['task'], { body: '<!-- hold: a -->', comments: [unhold()] }))).toBeNull();
+		expect(
+			hold(
+				issue(1, ['task'], {
+					comments: [{ author: APP, body: '<!-- hold: a --> <!-- unhold -->' }]
+				})
+			)
+		).toBeNull();
+		const p = run([issue(9, ['task'], { comments: [held('wait'), unhold()] })]);
+		expect(nums(p.next)).toEqual([9]);
+	});
+
+	it('ignores holds and unholds from untrusted authors', () => {
+		expect(hold(issue(1, ['task'], { comments: [held('x', 'stranger')] }))).toBeNull();
+		expect(hold(issue(1, ['task'], { comments: [held('x'), unhold('stranger')] }))).toBe('x');
+		expect(hold(issue(1, ['task'], { comments: [held('x', 'baldie')] }))).toBe('x');
+	});
+
+	it('render lists a held issue under Skipped', () => {
+		const text = render(run([issue(800, ['task'], { body: '<!-- hold: waiting on David -->' })]));
+		expect(text).toContain('Skipped:\n  #800: held: waiting on David');
+	});
+});
+
+describe('follow-up markers (#1182)', () => {
+	const follow = (until: string, author = APP): IssueComment => ({
+		author,
+		body: `<!-- follow-up: tower-cloud run=fu-1 until=${until} -->`
+	});
+	const done: IssueComment = {
+		author: APP,
+		body: 'Fixed it.\n<!-- follow-up-done: tower-cloud run=fu-1 -->'
+	};
+
+	it('a follow-up lease is live until it runs out or the builder is done', () => {
+		expect(liveFollowUp([follow(LATER)], NOW)?.run).toBe('fu-1');
+		expect(liveFollowUp([follow(EARLIER)], NOW)).toBeNull();
+		expect(liveFollowUp([follow(LATER), done], NOW)).toBeNull();
+		expect(liveFollowUp([follow(EARLIER), follow(LATER)], NOW)?.until).toBe(LATER);
+		expect(liveFollowUp([follow(LATER, 'stranger')], NOW)).toBeNull();
+		expect(liveFollowUp([claim(LATER)], NOW)).toBeNull();
+	});
+
+	it('counts a PR with a live marker as in flight and never lists it under Next', () => {
+		const p = run(
+			[issue(70), issue(80), ...[10, 11, 12, 13, 14, 15].map((n) => issue(n))],
+			[
+				pr(101, 70, { labels: ['stuck'], comments: [follow(LATER)] }),
+				pr(102, 80, { comments: [follow(LATER)] })
+			]
+		);
+		expect(p.inFlight.map((s) => [s.kind, s.number])).toEqual([
+			['running', 101],
+			['running', 102]
+		]);
+		expect(p.free).toBe(4);
+		expect(nums(p.next)).toEqual([10, 11, 12, 13]);
+		expect(nums(p.queue)).toEqual([14, 15]);
+		expect(render(p)).toContain('PR #101 (#70) follow-up running: tower-cloud run=fu-1');
+	});
+
+	it('an expired or finished marker frees the PR for a new follow-up if it is still broken', () => {
+		const p = run(
+			[issue(70), issue(80), issue(90)],
+			[
+				red(101, 70),
+				pr(102, 80, { labels: ['stuck'], comments: [follow(EARLIER)] }),
+				pr(103, 90, { comments: [follow(LATER), done] })
+			]
+		);
+		p.inFlight.forEach((s) => expect(s.kind).toBe('follow-up'));
+		expect(nums(p.next)).toEqual([101, 102]);
 	});
 });
 
