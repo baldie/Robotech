@@ -31,16 +31,32 @@ export const AGENT_MARKERS = [
 	'posted by a Tower cloud builder'
 ] as const;
 
+/**
+ * Any agent's #1064 signature on a line of its own (#1223): a dash of any kind,
+ * `posted by` whoever it is, ending `(shows as baldie: #1064)`. The builder's
+ * footer is one; the nightly pipeline review signs `— posted by Tower’s
+ * nightly pipeline review (shows as baldie: #1064)`.
+ */
+const AGENT_FOOTER = /^[ \t]*[-‐‑‒–—―−][ \t]*posted by .*\(shows as baldie: #1064\)[ \t]*$/im;
+
+/** What `agentMarkerIn` names when the only marker is an agent's footer. */
+export const AGENT_FOOTER_MARKER = '— posted by … (shows as baldie: #1064)';
+
 /** The first agent marker in the body, or null when it carries none. */
 export function agentMarkerIn(body: string): string | null {
 	const lower = body.toLowerCase();
-	return AGENT_MARKERS.find((m) => lower.includes(m.toLowerCase())) ?? null;
+	const marker = AGENT_MARKERS.find((m) => lower.includes(m.toLowerCase()));
+	if (marker) return marker;
+	return hasAgentFooter(body) ? AGENT_FOOTER_MARKER : null;
 }
 
-/** A cloud builder's own comment, signed with the #1064 footer. */
-export function hasCloudFooter(body: string): boolean {
-	return /posted by a Tower cloud builder \(shows as baldie: #1064\)/i.test(body);
+/** Signed by an agent with a #1064 footer, the builder's or any other (#1223). */
+export function hasAgentFooter(body: string): boolean {
+	return AGENT_FOOTER.test(body);
 }
+
+/** Kept for callers that predate #1223: any agent footer counts. */
+export const hasCloudFooter = hasAgentFooter;
 
 export interface AuthoredComment {
 	/** The author's numeric id; GitHub Actions hands it over as a string. */
