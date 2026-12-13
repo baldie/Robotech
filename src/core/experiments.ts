@@ -145,6 +145,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?holdjoin=off` (core/city/pick pickHoldJoin): the hold's wall base and end doors plated,
+	// vented and piped from the Kitbash pack is the standard (#1217, the city upgrade's slice N8);
+	// this leaves the wall as #670 and #863 built it. `view`: nothing of it is solid.
+	choice({
+		param: 'holdjoin',
+		label: 'Hold wall base',
+		about:
+			"Kit: the hold's walls wear a plated skirt at street level, and every closed end door is framed in armour plates, vents, a radiator, pistons over its lintel and a pipe. Off: the plain wall",
+		issue: 1217,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
 	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
 	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.

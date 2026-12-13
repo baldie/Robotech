@@ -469,3 +469,14 @@ export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
 	return raw === 'classic' ? 'classic' : 'walk';
 }
+
+/**
+ * The hold's wall base and its end doors in plated, vented, piped detail
+ * (#1217, the city upgrade's slice N8, core/city/holdJoin): standard; `off`
+ * the plain wall #670 and #863 built (`?holdjoin=off`, Options >
+ * Experimental), until David decides. View: nothing of it is solid.
+ */
+export function pickHoldJoin(search: string): 'kit' | 'off' {
+	const raw = new URLSearchParams(search).get('holdjoin')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'kit';
+}

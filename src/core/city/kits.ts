@@ -32,6 +32,7 @@ export const KIT_IDS = [
 	'checkposts',
 	'depotstores',
 	'breakprops',
+	'holdjoin',
 	'roofplant',
 	'alleyprops',
 	'shopfit'
@@ -89,6 +90,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'checkposts',
 	'depotstores',
 	'breakprops',
+	'holdjoin',
 	'roofplant',
 	'alleyprops',
 	'shopfit'
@@ -199,6 +201,27 @@ export const BUNKER_DRESS = [
 	'crack'
 ] as const;
 export type BunkerDressItem = (typeof BUNKER_DRESS)[number];
+
+/**
+ * The hold's wall base and its end doors in plated, vented, piped detail
+ * (#1217, the city upgrade's slice N8, core/city/holdJoin): the `holdjoin`
+ * kit's items, cut from EH98's Hard-Surface Kitbash (armour plates, a vented
+ * panel, a louvre, a radiator, a greeble block, a long piston) and Utilities &
+ * Grime (the flanged 0.4 m pipe). Each keeps the pack's own pivot: a Kitbash
+ * part lies on y = 0 facing +y, the pipe runs from its origin along +x. Hand
+ * sized in the packs, so they are placed 3 to 8 times over.
+ */
+export const HOLD_JOIN_ITEMS = [
+	'plate',
+	'plate-b',
+	'plate-vented',
+	'louvre',
+	'radiator',
+	'greeble',
+	'piston',
+	'pipe'
+] as const;
+export type HoldJoinItem = (typeof HOLD_JOIN_ITEMS)[number];
 
 /**
  * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
@@ -605,6 +628,15 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'checkposts/gate.far': [6.271, 2.3, 0.071],
 	'checkposts/sign': [1.6, 2.1, 0.084],
 	'checkposts/sign.far': [1.6, 2.1, 0.067],
+	// The hold's join (#1217): the packs' own sizes, as baked; placed 3 to 8 times over.
+	'holdjoin/plate': [1, 0.12, 1],
+	'holdjoin/plate-b': [1, 0.151, 0.9],
+	'holdjoin/plate-vented': [1, 0.043, 1],
+	'holdjoin/louvre': [0.6, 0.06, 0.5],
+	'holdjoin/radiator': [0.7, 0.12, 0.4],
+	'holdjoin/greeble': [0.4, 0.14, 0.3],
+	'holdjoin/piston': [0.96, 0.123, 0.097],
+	'holdjoin/pipe': [2, 0.51, 0.51],
 	'depotstores/office': [6.43, 4.39, 3.13],
 	'depotstores/container': [6.17, 2.602, 2.58],
 	'depotstores/generator': [2.1, 1.819, 1],
@@ -964,6 +996,15 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'checkposts/gate.far': 394,
 	'checkposts/sign': 1496,
 	'checkposts/sign.far': 100,
+	// The hold's join (#1217).
+	'holdjoin/plate': 24,
+	'holdjoin/plate-b': 148,
+	'holdjoin/plate-vented': 128,
+	'holdjoin/louvre': 260,
+	'holdjoin/radiator': 220,
+	'holdjoin/greeble': 220,
+	'holdjoin/piston': 300,
+	'holdjoin/pipe': 276,
 	'depotstores/office': 644,
 	'depotstores/container': 748,
 	'depotstores/generator': 492,

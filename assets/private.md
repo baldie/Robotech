@@ -168,6 +168,7 @@ build.
 | Low Poly Destructible Props | `assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/` | The crates, carton, pallet and barrier that break into heaps (the `breakprops` kit, #1210) |
 | Low Poly Utilities & Grime | `assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/` | The alleys' bin bags, cartons, litter, meter and junction boxes and floor stains (the `alleyprops` kit, #1216, from `clutter/`, `electrical/` and `decals/`). Never its wall grime |
 | Low Poly Tactical City | `assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/` | The alleys' dumpster (the `alleyprops` kit, #1216, from `street/`); the shop units' coffee bar, cafe table, barber chair and counter (the `shopfit` kit, #1218, from `interior/`). Never its buildings, signs or vehicles |
+| Low Poly Hard-Surface Kitbash, Low Poly Utilities & Grime | `assets/private/eh98/LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`, `assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/` | The depot bunker's room (the `bunkerdress` kit, #1214); the hold's wall base and end doors (the `holdjoin` kit, #1217: Kitbash's `Panels/`, `Vents_Exhausts/`, `Greebles/` and `Hydraulics/`, Utilities' `pipes/pipe_l_200`). The Kitbash `.blend` is never opened |
 | Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
 
 What each pack's materials become (a tint slot, unlit, dropped) is one table,

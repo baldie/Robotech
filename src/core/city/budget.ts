@@ -51,6 +51,9 @@ const REACH: Readonly<Record<string, number>> = {
 	// The UN Spacy depots' stores (#1213, core/city/depotStores): a few dozen on an apron, at
 	// most two aprons in reach (DEPOT.spacing 260 m); past it the apron's roundel is all there is.
 	depotstores: 150,
+	// The hold's wall base and end doors (#1217, core/city/holdJoin): the end wall's doors stand
+	// 100 to 130 m apart, so at most three are in reach; past it the hold's own wall is all there is.
+	holdjoin: 120,
 	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.

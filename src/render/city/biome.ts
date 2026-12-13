@@ -25,7 +25,8 @@ import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
-import { pickHoldDress } from '../../core/city/holdDress';
+import { holdDress, pickHoldDress } from '../../core/city/holdDress';
+import { holdJoin, holdJoinPlacements } from '../../core/city/holdJoin';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
@@ -49,6 +50,7 @@ import {
 	pickBillboard,
 	pickRelief,
 	pickTowers,
+	pickHoldJoin,
 	pickRoofPlant,
 	wantsInterior
 } from '../../core/city/pick';
@@ -93,6 +95,7 @@ import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { createDepotStoresView } from './depotStoresView';
+import { createHoldJoinView } from './holdJoinView';
 import { isStore } from '../../core/city/depotStores';
 import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
 import { pickAcUnits } from '../../core/city/acUnits';
@@ -464,6 +467,24 @@ export function loadCityBiome(
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
+	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
+	// standard, `?holdjoin=off` the plain wall. `view`: nothing of it is solid. Round #670's
+	// dressing as the shell drew it, so nothing stands in it.
+	const join =
+		pickHoldJoin(search) === 'kit'
+			? createHoldJoinView(
+					scene,
+					holdJoinPlacements(
+						holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
+							lowPower,
+							endDoors: endDoorsOn
+						})
+					),
+					look,
+					{ lowPower }
+				)
+			: null;
+	if (join) props.holdSettle?.(join.ready);
 	// A fallen building's plant goes with it.
 	const plantView = plant ? createRoofPlantView(scene, plant.pieces, look, { lowPower }) : null;
 	if (plantView) props.holdSettle?.(plantView.ready);
@@ -610,6 +631,7 @@ export function loadCityBiome(
 			...(acUnits ? [acUnits.root] : []),
 			...(relief ? [relief.root] : []),
 			...(stores ? [stores.root] : []),
+			...(join ? [join.root] : []),
 			...(plantView ? [plantView.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])

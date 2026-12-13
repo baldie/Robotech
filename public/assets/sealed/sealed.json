@@ -189,6 +189,33 @@
 		}
 	},
 	{
+		"id": "holdjoin",
+		"title": "The hold's wall plating, vents and pistons, from two EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "9aff633260d21727",
+		"file": "model.bin",
+		"bytes": 9392,
+		"hash": "be3e05b613e102ae",
+		"plainBytes": 9356,
+		"plainHash": "4d8beea8c477d6cb",
+		"kit": true,
+		"runtime": {
+			"nodes": 8,
+			"meshes": 8,
+			"primitives": 8,
+			"triangles": 1576,
+			"vertices": 918,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.5,
+				0.51,
+				1
+			]
+		}
+	},
+	{
 		"id": "jsprops",
 		"title": "Street props and trees, from Low Poly Japanese Street (EH98)",
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
