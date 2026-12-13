@@ -9,6 +9,7 @@ import type { Placement } from '../city/dressing';
 import type { Floor } from '../city/interior';
 import { itemSize } from '../city/kits';
 import { officeFloor } from '../city/wreck';
+import { shopFitOf } from '../city/shopFit';
 import type { Interior } from '../city/interior';
 
 /** Pieces up on a desk or hung on a wall start higher than this over the floor (m). */
@@ -50,7 +51,8 @@ export function boxOf(p: Placement, floor: Floor): Box | null {
 export function furnitureBoxes(inside: Interior, k: number, wrecked = false): Box[] {
 	const floor = inside.floors[k]!;
 	const out: Box[] = [];
-	for (const p of officeFloor(inside, k, wrecked)) {
+	// The shop units' fixtures (#1218) stand as they are, wrecked or not.
+	for (const p of [...officeFloor(inside, k, wrecked), ...shopFitOf(inside, k)]) {
 		const b = boxOf(p, floor);
 		if (b) out.push(b);
 	}

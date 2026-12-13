@@ -41,6 +41,7 @@ import {
 	withGridPaving,
 	withHollowSlantRoofs,
 	withOldBreakProps,
+	withPlainShops,
 	withOldProps,
 	withPlainBunkers,
 	type CityLayout
@@ -50,6 +51,7 @@ import type { Placement } from './dressing';
 import {
 	pickBreakables,
 	pickBunkerDress,
+	pickShopFit,
 	pickBreakProps,
 	pickDeadEnds,
 	pickEvacThings,
@@ -102,7 +104,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
 	const propped = pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
 	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
-	return pickBreakProps(search) === 'old' ? withOldBreakProps(propped) : propped;
+	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(propped) : propped;
+	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
+	return pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
 }
 
 export interface CitySim {
