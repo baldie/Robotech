@@ -53,18 +53,19 @@ const offEdge = (h: number): Pilot => ({
 });
 
 describe('fall damage on foot (#1127)', () => {
-	it('is two storeys, read from the city’s storey', () => {
-		expect(FALL_DEATH).toBe(2 * STOREY);
-		expect(FALL_DEATH).toBe(8);
+	it('is three storeys, read from the city’s storey (#1174)', () => {
+		expect(FALL_DEATH).toBe(3 * STOREY);
+		expect(FALL_DEATH).toBe(12);
 	});
 
-	it('8 m or less walks on; more than 8 m is MIA', () => {
+	it('12 m or less walks on; more than 12 m is MIA (#1174)', () => {
 		for (const [h, dead] of [
 			[4, false],
-			[7.9, false],
 			[8, false],
-			[8.2, true],
-			[12, true],
+			[11.9, false],
+			[12, false],
+			[12.2, true],
+			[16, true],
 			[40, true]
 		] as const) {
 			const { falls } = fallFrom(offEdge(h), [street, block(h)]);
@@ -76,7 +77,7 @@ describe('fall damage on foot (#1127)', () => {
 
 	it('a jump off the edge is measured from the top of the jump', () => {
 		// Jumped from the roof's edge, it comes down from about a metre over it.
-		const h = 7.5;
+		const h = 11.5;
 		const start = createPilot({ x: -0.1, y: h, z: 0 }, Math.PI / 2);
 		const run = { ...start, vx: 4 };
 		const { falls } = fallFrom(run, [street, block(h)], { ...STAND_STILL, jump: true });
@@ -86,7 +87,7 @@ describe('fall damage on foot (#1127)', () => {
 		expect(fatalFall(falls[0], FALL_DEATH)).toBe(true);
 	});
 
-	it('a jump on the spot is a fall of its own height, nothing like two storeys', () => {
+	it('a jump on the spot is a fall of its own height, nothing like three storeys', () => {
 		const { falls } = fallFrom(createPilot({ x: 50, y: 0, z: 0 }, 0), [street], {
 			...STAND_STILL,
 			jump: true
@@ -96,24 +97,24 @@ describe('fall damage on foot (#1127)', () => {
 	});
 
 	it('a fall broken part way by a surface is measured from that surface', () => {
-		// A 14 m block with a 7 m awning out from its east face: two falls of 7 m.
-		const awning = box({ x: 2, y: 6.9, z: 0 }, { x: 2, y: 0.1, z: 3 });
-		const boxes = [street, block(14), awning];
-		const first = fallFrom(offEdge(14), boxes);
+		// A 20 m block with a 10 m awning out from its east face: two falls of 10 m.
+		const awning = box({ x: 2, y: 9.9, z: 0 }, { x: 2, y: 0.1, z: 3 });
+		const boxes = [street, block(20), awning];
+		const first = fallFrom(offEdge(20), boxes);
 		expect(first.falls.length).toBe(1);
-		expect(first.falls[0]!).toBeCloseTo(7, 2);
+		expect(first.falls[0]!).toBeCloseTo(10, 2);
 		expect(fatalFall(first.falls[0], FALL_DEATH)).toBe(false);
-		// Off the awning's far edge to the street: 7 m again, from the awning.
+		// Off the awning's far edge to the street: 10 m again, from the awning.
 		const off: Pilot = {
-			...createPilot({ x: 4 + PILOT.radius + 0.05, y: 7, z: 0 }, Math.PI / 2),
+			...createPilot({ x: 4 + PILOT.radius + 0.05, y: 10, z: 0 }, Math.PI / 2),
 			vx: 1.5,
 			grounded: false
 		};
 		const second = fallFrom(off, boxes);
-		expect(second.falls[0]!).toBeCloseTo(7, 2);
+		expect(second.falls[0]!).toBeCloseTo(10, 2);
 		expect(fatalFall(second.falls[0], FALL_DEATH)).toBe(false);
 		// Without the awning, the same step off is MIA.
-		const straight = fallFrom(offEdge(14), [street, block(14)]);
+		const straight = fallFrom(offEdge(20), [street, block(20)]);
 		expect(fatalFall(straight.falls[0], FALL_DEATH)).toBe(true);
 	});
 
@@ -191,9 +192,10 @@ describe('fall damage on foot (#1127)', () => {
 	});
 });
 
-// The run (core/run): a landing past two storeys is MIA on foot at the landing point.
+// The run (core/run): a landing past three storeys is MIA on foot at the landing point.
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
-const tower = block(12);
+const tower = block(16);
+const threeStoreys = block(12);
 const ledge = block(4);
 const world = (boxes: readonly Box[]) => ({ near: () => boxes });
 
@@ -252,12 +254,19 @@ function steppedOff(r: RunRules, h: number) {
 }
 
 describe('fall damage in the run (#1127)', () => {
-	it('a pilot who steps off a three-storey roof lands MIA, on foot, where they landed', () => {
-		const { run, fatal } = steppedOff(rules(FALL_DEATH, true, [street, tower]), 12);
+	it('a pilot who steps off a four-storey roof lands MIA, on foot, where they landed', () => {
+		const { run, fatal } = steppedOff(rules(FALL_DEATH, true, [street, tower]), 16);
 		expect(fatal).toBe(true);
 		expect(run.death.mia).toMatchObject({ afoot: true, from: null });
 		expect(run.death.mia!.at.y).toBeCloseTo(0, 3);
 		expect(run.death.mia!.at.x).toBeGreaterThan(0);
+	});
+
+	it('one who drops off a three-storey roof walks on (#1174)', () => {
+		const { run, fatal } = steppedOff(rules(FALL_DEATH, true, [street, threeStoreys]), 12);
+		expect(fatal).toBe(false);
+		expect(run.death.mia).toBeNull();
+		expect(run.foot?.grounded).toBe(true);
 	});
 
 	it('one who drops off a one-storey ledge walks on', () => {
@@ -267,8 +276,8 @@ describe('fall damage in the run (#1127)', () => {
 	});
 
 	it('nothing kills with `?falldeath=off` or `?death=off`', () => {
-		expect(steppedOff(rules(null, true, [street, tower]), 12).run.death.mia).toBeNull();
-		expect(steppedOff(rules(FALL_DEATH, false, [street, tower]), 12).run.death.mia).toBeNull();
+		expect(steppedOff(rules(null, true, [street, tower]), 16).run.death.mia).toBeNull();
+		expect(steppedOff(rules(FALL_DEATH, false, [street, tower]), 16).run.death.mia).toBeNull();
 	});
 });
 
