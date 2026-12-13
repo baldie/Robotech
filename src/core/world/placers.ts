@@ -867,6 +867,10 @@ export type PlacerName = keyof typeof PLACERS;
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
 	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
+	// The sim side's wrappers (#835 slice 5) over placeSupplies and bayCandidates, PLACERS entries
+	// both: the same spots on the page and the server, checked where the rules are built.
+	'city/simSupplies.ts#supplyPlacer': 'net/cityRules.test.ts',
+	'city/simSupplies.ts#spareBays': 'net/cityRules.test.ts',
 	// Against the shop units' walls, clear of the floor's furniture and doors (#1061).
 	'onfoot/shelfGoods.ts#shelvesOf': 'onfoot/shelfGoods.test.ts',
 	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',

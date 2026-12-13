@@ -5,8 +5,9 @@ import type { Scene } from '@babylonjs/core/scene';
 import { roofTops, type Tops } from '../../core/cassette/songRun';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { citySpawn, standingPosts } from '../../core/city/biome';
+import { standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
+import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
 import { buildCityRules } from '../../core/net/cityRules';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -89,16 +90,7 @@ import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
-import {
-	clearOf,
-	lineUp,
-	placeSupplies,
-	likelyFights,
-	wantsLineUp,
-	type Blocked
-} from '../../core/city/supplies';
-import { SUPPLIES, type Supply } from '../../core/meters/supplies';
-import { cityEntry, pickEntry } from '../../core/arrival/wall';
+import type { Supply } from '../../core/meters/supplies';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import {
@@ -115,7 +107,6 @@ import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
-import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
@@ -612,22 +603,13 @@ export function loadCityBiome(
 		ceilingDust,
 		lanterns,
 		shelfGoods,
-		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
+		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
+		// asked of the sim side, as a server's rules ask it.
+		supplies: suppliesKit(scene, look, supplyPlacer(sim, search)),
 		cassette,
 		depots,
 		loot: { show: loot.show, beams: loot.beams },
-		spare: spareKit(
-			scene,
-			layout,
-			[
-				...evacuation.cars,
-				...evacuation.things,
-				...evacuation.debris,
-				...evacuation.smokes,
-				...props.placements
-			],
-			look
-		)
+		spare: spareKit(scene, () => spareBays(sim, lowPower), look)
 	};
 }
 
@@ -659,16 +641,10 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 }
 
 /** The spare's bays and their doors (#451): nothing is worked out until a run asks. */
-function spareKit(
-	scene: Scene,
-	layout: CityLayout,
-	clutter: readonly { readonly x: number; readonly z: number }[],
-	look: CityLook
-): CityBiome['spare'] {
-	let bays: readonly Vec3[] | null = null;
+function spareKit(scene: Scene, bays: () => readonly Vec3[], look: CityLook): CityBiome['spare'] {
 	let view: BayView | null = null;
 	return {
-		bays: () => (bays ??= bayCandidates(layout, clutter)),
+		bays,
 		view: () => (view ??= createBayView(scene, look))
 	};
 }
@@ -773,30 +749,12 @@ function cassetteKit(
 /** The supplies' placement and view (#443): nothing is built until a run asks. */
 function suppliesKit(
 	scene: Scene,
-	layout: CityLayout,
-	proxies: readonly Box[],
 	look: CityLook,
-	search: string,
-	sites: () => CassetteSites | null,
-	depots: readonly Depot[] = []
+	place: (seed: number) => readonly Supply[]
 ): CityBiome['supplies'] {
-	let blocked: Blocked | null = null;
 	let view: SupplyView | null = null;
-	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
-	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
-		place: (seed) =>
-			lined ??
-			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
-				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
-				fights: likelyFights(
-					layout,
-					cassetteEnabled(search) ? sites() : null,
-					cityEntry(layout, pickEntry(search))
-				),
-				// ...and a missile crate by each UN Spacy depot's rack (#446), with Repair on.
-				caches: depots.map((d) => ({ x: d.rack.x, z: d.rack.z }))
-			}),
+		place,
 		view: () => (view ??= createSupplyView(scene, look))
 	};
 }
