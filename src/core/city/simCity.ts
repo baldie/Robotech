@@ -22,8 +22,14 @@ import type { Path } from '../mission/path';
 import type { SpawnPose } from '../sdf1';
 import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
-import { cityWorld, solidBoxes, type CityWorld } from '../world/city';
+import { cityWorld, solidBoxes, withFurniture, type CityWorld } from '../world/city';
 import { citySpawn, colliderOver, type CityCollider } from './biome';
+import {
+	checkpointPlacements,
+	checkpointsIn,
+	pickCheckpoints,
+	type Checkpoint
+} from './checkpoints';
 import { depotStores, type StorePiece } from './depotStores';
 import { dressCity } from './dressing';
 import { evacuate, type Evacuation } from './evacuation';
@@ -101,6 +107,10 @@ export interface CitySim {
 	readonly dressing: readonly Placement[];
 	/** Signs of the evacuation (#336): its jam cars stand in the world too. */
 	readonly evacuation: Evacuation;
+	/** The UN Spacy's checkpoints at the city's road exits (#1211): none with `?checkpoints=off`. */
+	readonly checkpoints: readonly Checkpoint[];
+	/** Their pieces, as the kits draw them and the world stands them. */
+	readonly checkpointPieces: readonly Placement[];
 	/** The UN Spacy stores on the depots' aprons (#1213): the big ones are solid to the pilot. None with `?depotstores=off`. */
 	readonly stores: readonly StorePiece[];
 	/** The city's one box set (#971 S1). */
@@ -143,7 +153,7 @@ export function citySim(
 	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
 	const stores = pickDepotStores(search) ? depotStores(layout) : [];
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
-	const world = cityWorld(layout, {
+	const base = cityWorld(layout, {
 		extraCars: evacuation.cars,
 		// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
 		holdDress: pickHoldDress(search),
@@ -152,6 +162,11 @@ export function citySim(
 		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
 		stores
 	});
+	// The UN Spacy's checkpoints at the road exits (#1211): standard, `?checkpoints=off` the
+	// kill switch (`sim`: solid to the pilot). Laid round everything the pilot meets already.
+	const posts = pickCheckpoints(search) ? checkpointsIn(base, { lowPower }) : [];
+	const checkpointPieces = checkpointPlacements(posts);
+	const world = withFurniture(base, checkpointPieces);
 	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solid = pickBreakables(search) ? solidBoxes(world, { cars: false }) : proxies;
@@ -162,6 +177,8 @@ export function citySim(
 		layout,
 		dressing,
 		evacuation,
+		checkpoints: posts,
+		checkpointPieces,
 		stores,
 		world,
 		proxies,

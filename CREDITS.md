@@ -265,6 +265,12 @@ in its inked cel shader. The packs are kept out of git
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
   sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- The evacuation checkpoints (#1211): eleven pieces of Low Poly Zombies &
+  Military Checkpoint's checkpoint half (a jersey barrier, a water barrier, a
+  concrete block, a traffic barrel and cone, a boom gate, a guard booth, a
+  floodlight tower, a T-wall, a chain-link gate and the CHECKPOINT sign),
+  recoloured and shipped sealed (`public/assets/sealed/checkposts/`), never as
+  a readable model. None of its zombies, quarantine or warning pieces ships.
 - The UN Spacy stores on the depots' aprons (#1213): Zombies & Military
   Checkpoint's site office, blue container, generator, radio mast, floodlight,
   flag pole (its cloth recoloured UN blue), supply crate and pallet, ammo box,

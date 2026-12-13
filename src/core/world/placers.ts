@@ -31,6 +31,7 @@ import { placeSupplies, clearOf } from '../city/supplies';
 import { SUPPLIES } from '../meters/supplies';
 import { supplyBox } from './pickups';
 import { kitBoxes, kitSolidity } from '../city/solids';
+import { checkpointPlacements, checkpointsIn } from '../city/checkpoints';
 import { bayCandidates } from '../spare/bays';
 import { bayWithRunway } from '../spare/spare';
 import { blockedOver, runway, TAKEOFF } from '../spare/takeoff';
@@ -440,6 +441,27 @@ export const PLACERS = {
 				c,
 				'car',
 				[...parkedCars(c.layout), ...c.evacuationCars],
+				['grounded', 'noOverlap'],
+				true
+			)
+		]
+	},
+	/**
+	 * The UN Spacy's checkpoints at the road exits (#1211): every piece on its floor
+	 * (the street, the highway's deck), in nothing built, nor in another piece.
+	 */
+	checkpoints: {
+		issue: 1211,
+		covers: [
+			'city/checkpoints.ts#checkpointSites',
+			'city/checkpoints.ts#checkpointPlacements',
+			'city/checkpoints.ts#checkpointsIn'
+		],
+		sites: (c) => [
+			standing(
+				c,
+				'checkposts',
+				checkpointPlacements(checkpointsIn(c.world, { lowPower: false })),
 				['grounded', 'noOverlap'],
 				true
 			)

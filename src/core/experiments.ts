@@ -234,6 +234,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
 		issue: 1061
+	}),
+	// `?checkpoints=off` (core/city/checkpoints pickCheckpoints, core/city/simCity): the UN
+	// Spacy's checkpoints in front of the sealed end doors and the tunnel's mouths ship on
+	// (#1211, the city upgrade's N2); this takes them away, to compare. `sim`: their pieces are
+	// solid to the pilot.
+	choice({
+		param: 'checkpoints',
+		label: 'Evacuation checkpoints',
+		about:
+			"On: a UN Spacy checkpoint across each road at the hold's sealed doors and the tunnel's mouths, a way past on foot by its booth. Off: the roads end bare",
+		issue: 1211,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
 	})
 ];
 

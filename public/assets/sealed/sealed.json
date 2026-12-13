@@ -54,6 +54,33 @@
 		}
 	},
 	{
+		"id": "checkposts",
+		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"sourceHash": "f290b62e92f0290b",
+		"file": "model.bin",
+		"bytes": 30032,
+		"hash": "a8c9c908b242e7d0",
+		"plainBytes": 29996,
+		"plainHash": "093d0ee04e21ad39",
+		"kit": true,
+		"runtime": {
+			"nodes": 15,
+			"meshes": 15,
+			"primitives": 15,
+			"triangles": 7434,
+			"vertices": 4777,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.29,
+				7.08,
+				2.64
+			]
+		}
+	},
+	{
 		"id": "depotstores",
 		"title": "UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)",
 		"source": "assets/private/eh98/",

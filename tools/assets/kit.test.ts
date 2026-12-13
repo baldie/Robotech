@@ -183,7 +183,8 @@ describe('the prop kits (#318)', () => {
 		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
 		// shell as every street kit is.
 		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
-		expect(total).toBeLessThan(460_000);
+		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
+		expect(total).toBeLessThan(495_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,

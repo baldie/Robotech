@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SLOTS, type Slot } from '../../src/core/city/slots';
-import { EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
+import { CHECKPOST_RULES, EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
 import { isSlotted, styleOf } from './kit';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -137,6 +137,16 @@ describe('the EH98 material table (#1043)', () => {
 		}
 	});
 
+	it('recolours only the checkpoints (#1211), with set colours: olive, dark olive and glass; lamps left lit', () => {
+		const style = (name: string) => CHECKPOST_RULES.find((r) => r.match.test(name))?.style;
+		expect(style('CK_Olive')).toEqual({ color: '#626b3f' });
+		expect(style('CK_OliveDark')).toEqual({ color: '#474d2e' });
+		expect(style('CK_Glass')).toEqual({ color: '#6d8796' });
+		for (const name of ['CK_Lamp', 'CK_LampRed', 'CK_Concrete', 'CK_ContainerBlue'])
+			expect(style(name), name).toBeUndefined();
+		expect(EH98_RULES.checkpoint).toEqual([]);
+	});
+
 	const present = (Object.keys(EH98_PACKS) as Eh98Pack[]).filter((p) =>
 		existsSync(join(REPO_ROOT, EH98_PACKS[p]))
 	);
@@ -145,7 +155,7 @@ describe('the EH98 material table (#1043)', () => {
 		() => {
 			for (const pack of present) {
 				const materials = packMaterials(join(REPO_ROOT, EH98_PACKS[pack]));
-				// The Destructible Props pack (#1210) has the fewest: 39.
+				// The Destructible Props pack (#1210) has the fewest: 39; the Checkpoint pack's half (#1211) 47.
 				expect(materials.size, pack).toBeGreaterThan(30);
 				for (const rule of EH98_RULES[pack])
 					expect(

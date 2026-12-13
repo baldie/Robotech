@@ -394,7 +394,10 @@ export function loadCityBiome(
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		extra: evacuation.cars,
+		// The evacuation's jam cars (#336), and the UN Spacy's checkpoints at the road exits (#1211).
+		extra: sim.checkpointPieces.length
+			? [...evacuation.cars, ...sim.checkpointPieces]
+			: evacuation.cars,
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing
 	});
