@@ -2036,9 +2036,11 @@ function strike(
 				t
 			);
 	if (!rounds.length && (clock >= s.fireAt || skip)) {
+		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
-			return { x: f.position.x, y: s.post.y, z: f.position.z };
+			const y = f.walker ? f.position.y - f.walker.stand : f.position.y;
+			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
 		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
@@ -2274,7 +2276,14 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
 	const still = frozen(run, input);
-	return strike({ run: still, contact: null, hit: null }, rules.beacon!, occludersOf(rules), skip);
+	const step = strike(
+		{ run: still, contact: null, hit: null },
+		rules.beacon!,
+		occludersOf(rules),
+		skip
+	);
+	// Each foe the rounds hit or bring down reports it (#1098), as under any weapon: its sparks, its fall.
+	return reported(still, step, rules);
 }
 
 /**
