@@ -3,11 +3,6 @@
 // per item. Engine-free: the names only, so core and the pipeline agree on them.
 
 export const KIT_IDS = [
-	'car1',
-	'car2',
-	'car3',
-	'car4',
-	'suv',
 	'rivercars',
 	'lights',
 	'street',
@@ -132,18 +127,8 @@ export const RIVER_CARS = {
 	van: ['rivercars/van']
 } as const satisfies CarSet;
 
-/** The five old kits' cars (`?cars=old`, #1044): kept until David decides. */
-export const OLD_CARS = {
-	car: ['car3/puma', 'car2/boxy'],
-	sedan: ['car4/coupe', 'car3/puma'],
-	van: ['suv/suv', 'car1/truck']
-} as const satisfies CarSet;
-
-/** The cars that stand in for the city's wedges, sedans and vans: River City's, or the old with `old`. */
-export const carSet = (old = false): CarSet => (old ? OLD_CARS : RIVER_CARS);
-
 /** The kits whose items are cars. */
-export const CAR_KITS: readonly KitId[] = ['car1', 'car2', 'car3', 'car4', 'suv', 'rivercars'];
+export const CAR_KITS: readonly KitId[] = ['rivercars'];
 
 /**
  * What a blown River City car leaves (#1044, answer 7: scorch and rubble,
@@ -187,14 +172,6 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'boxes/crate': [0.589, 0.455, 0.723],
 	'boxes/cube': [0.337, 0.307, 0.337],
 	'boxes/tote': [0.614, 0.282, 0.319],
-	'car1/truck': [2.488, 3.055, 5.5],
-	'car1/truck.far': [2.488, 3.055, 5.5],
-	'car2/boxy': [1.968, 1.637, 3.9],
-	'car2/boxy.far': [1.968, 1.637, 3.9],
-	'car3/puma': [1.752, 1.244, 4.2],
-	'car3/puma.far': [1.752, 1.244, 4.2],
-	'car4/coupe': [1.898, 1.508, 4.3],
-	'car4/coupe.far': [1.898, 1.508, 4.3],
 	'furniture/sofa': [2.102, 0.836, 0.874],
 	'furniture/armchair': [1.005, 0.836, 0.874],
 	'furniture/table': [1.394, 0.426, 0.9],
@@ -233,8 +210,6 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'street/sawhorse.far': [1.716, 0.75, 0.331],
 	'street/cafe': [2.12, 1.132, 2.013],
 	'street/cafe.far': [2.12, 1.132, 2.013],
-	'suv/suv': [2.065, 1.888, 4.7],
-	'suv/suv.far': [2.065, 1.888, 4.7],
 	'rivercars/hatch': [2.081, 1.5, 4.044],
 	'rivercars/hatch.open': [2.709, 1.5, 4.044],
 	'rivercars/hatch.far': [2.081, 1.5, 4.044],
@@ -426,14 +401,6 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'boxes/crate': 76,
 	'boxes/cube': 168,
 	'boxes/tote': 282,
-	'car1/truck': 7791,
-	'car1/truck.far': 36,
-	'car2/boxy': 2034,
-	'car2/boxy.far': 36,
-	'car3/puma': 3092,
-	'car3/puma.far': 36,
-	'car4/coupe': 5420,
-	'car4/coupe.far': 36,
 	'furniture/sofa': 756,
 	'furniture/armchair': 452,
 	'furniture/table': 76,
@@ -472,8 +439,6 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'street/sawhorse.far': 214,
 	'street/cafe': 1352,
 	'street/cafe.far': 532,
-	'suv/suv': 2980,
-	'suv/suv.far': 36,
 	'rivercars/hatch': 1996,
 	'rivercars/hatch.open': 2322,
 	'rivercars/hatch.far': 36,

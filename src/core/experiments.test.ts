@@ -98,6 +98,24 @@ describe('switches David has decided (#302)', () => {
 		// No word reaches the link: each is on by default now.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the five entries David kept on 2026-12-12 (#1082), harmlessly', () => {
+		for (const stale of [
+			{ footfeel: 'off' },
+			{ cars: 'old' },
+			{ raids: 'on' },
+			{ beacon: 'on' },
+			{ nearradar: 'off' },
+			{ footfeel: 'off', cars: 'old', raids: 'on', beacon: 'on', nearradar: 'off' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard: raids and the beacon on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['footfeel', 'cars', 'raids', 'beacon', 'nearradar'])
+			expect(params).not.toContain(gone);
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});

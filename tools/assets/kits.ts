@@ -272,9 +272,6 @@ const withStandIns = (
 		}))
 	]);
 
-const range = (prefix: string, ids: readonly (string | number)[], suffix: string) =>
-	ids.map((i) => `${prefix}${i}${suffix}`);
-
 /** Office items, one prop file each: id to its file's name under Prop/. */
 const officeProps = (props: Readonly<Record<string, string>>): KitItem[] =>
 	Object.entries(props).map(([id, name]) => ({
@@ -388,124 +385,6 @@ const RC_LANDMARK_FILES: Readonly<Record<(typeof RC_LANDMARKS)[number], string>>
 };
 
 export const KITS: readonly KitConfig[] = [
-	// Traffic (#318): parked and moving cars. Real car lengths.
-	{
-		id: 'car1',
-		source: 'assets/private/low_poly_car_1/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'truck',
-					nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
-					length: 5.5,
-					yaw: -90
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 256,
-		...SOFT,
-		materials: { Collider: { drop: true } }
-	},
-	{
-		id: 'car2',
-		source: 'assets/private/low_poly_car_2/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'boxy',
-					nodes: [
-						'Cube_Material.001_0',
-						'Cube.001_Materiais_0',
-						'Cube.002_Materiais_0',
-						'Cube.003_Materiais_0',
-						'Cube.004_Materiais_0',
-						'Cube.005_farois 3_0',
-						'Cube.006_farois f_0',
-						'Cube.007_Materiais_0'
-					],
-					length: 3.9
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
-	},
-	{
-		id: 'car3',
-		source: 'assets/source/props/low_poly_car_3/scene.gltf',
-		private: false,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'puma',
-					nodes: [
-						'carroceria_vidros_0',
-						'carroceria.001_Materiais.001_0',
-						'carroceria.002_Materiais.001_0',
-						'carroceria.003_carroceria_0'
-					],
-					length: 4.2
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
-	},
-	{
-		id: 'car4',
-		source: 'assets/private/low_poly_car_4/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'coupe',
-					nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
-					length: 4.3,
-					yaw: -90
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 256,
-		...SOFT,
-		materials: { Collider: { drop: true } }
-	},
-	{
-		id: 'suv',
-		source: 'assets/private/low_poly_suv/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'suv',
-					nodes: [
-						...range(
-							'car_Material',
-							['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
-							'_0'
-						),
-						...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
-							range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
-						)
-					],
-					length: 4.7
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
-	},
 	// River City's six cars (#1044, David's answer 7 on the city upgrade: every car
 	// is one of these). Real size, as the pack made them. Each is cut three ways:
 	//  - `<car>`: doors shut, the interior left out (the glass bakes opaque), its
