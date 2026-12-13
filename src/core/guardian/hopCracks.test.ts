@@ -15,12 +15,17 @@ import {
 	createCrackPool,
 	dropCracks,
 	FOOT_SPREAD,
+	guardianLanding,
+	GUARDIAN_HARD_SPEED,
 	hopLanding,
 	liveCracks,
 	pickHopCracks,
 	SPREAD_SECONDS,
 	writeCracks
 } from './hopCracks';
+
+import { STEP_MS } from '../loop';
+import { createMode, defaultGuardianTuning, stepGuardian, tapForm } from './guardian';
 
 const concrete = () => 'concrete' as const;
 const grass = () => 'grass' as const;
@@ -32,6 +37,75 @@ const surfaces = scorchSurfaces([street, roof]);
 const right = { x: 1, y: 0, z: 0 };
 const FOOT = 11.37;
 const standing = (x: number, sole: number) => ({ x, y: sole + FOOT, z: 0 });
+
+/**
+ * Guardian, legs down, its soles `drop` m over the street (y 0), let fall:
+ * the core's "landed at" speed, the step it lands on (core/guardian/guardian).
+ */
+function guardianDrop(drop: number): number {
+	const t = defaultGuardianTuning;
+	let mode = { ...tapForm(createMode()), progress: 1, grounded: false };
+	let craft = {
+		position: { x: 0, y: drop + t.footHeight, z: 0 },
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		speed: 0
+	};
+	const w = {
+		graze: (_: unknown, after: typeof craft) => ({ state: after, contact: null }),
+		grazeRadius: 6,
+		ground: [street],
+		minSpeed: 40
+	};
+	const still = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+	for (let i = 0; i < 600; i++) {
+		const step = stepGuardian(mode, craft, still, STEP_MS, t, w);
+		({ mode, craft } = step);
+		if (step.landed !== null) return step.landed;
+	}
+	throw new Error('never landed');
+}
+
+describe("Guardian's hard landing cracks the concrete (#1243)", () => {
+	it('a hard landing cracks; a soft one, a step down, does not', () => {
+		const soft = guardianDrop(1.5);
+		const hard = guardianDrop(15);
+		expect(soft).toBeLessThan(GUARDIAN_HARD_SPEED);
+		expect(hard).toBeGreaterThanOrEqual(GUARDIAN_HARD_SPEED);
+		expect(guardianLanding({ landed: soft }, 'guardian')).toBeNull();
+		expect(guardianLanding({ landed: hard }, 'guardian')).not.toBeNull();
+	});
+
+	it('bigger the harder, never past full size', () => {
+		const at = (v: number) => guardianLanding({ landed: v }, 'guardian')!;
+		expect(at(GUARDIAN_HARD_SPEED)).toBeGreaterThan(0);
+		expect(at(GUARDIAN_HARD_SPEED)).toBeLessThan(at(18));
+		expect(at(18)).toBeLessThan(at(25));
+		expect(at(25)).toBe(1);
+		expect(at(60)).toBe(1);
+	});
+
+	it('only Guardian, and only on a landing', () => {
+		expect(guardianLanding({ landed: null }, 'guardian')).toBeNull();
+		expect(guardianLanding({ landed: 20 }, 'battloid')).toBeNull();
+		expect(guardianLanding({ landed: 20 }, 'fighter')).toBeNull();
+		expect(guardianLanding({ landed: 20 }, null)).toBeNull();
+	});
+
+	it('lays its marks under both feet on concrete, sized by the impact; none on grass', () => {
+		const scale = guardianLanding({ landed: guardianDrop(15) }, 'guardian')!;
+		const foot = defaultGuardianTuning.footHeight;
+		const at = { x: 0, y: foot, z: 0 };
+		const pool = createCrackPool(CRACK_CAP);
+		expect(crackFeet(pool, surfaces, at, foot, right, 0, 1, concrete, scale)).toBe(2);
+		for (const m of pool.marks) {
+			expect(m.y).toBeCloseTo(0, 5);
+			expect(m.size).toBeCloseTo(CRACK_SIZE * scale, 5);
+		}
+		expect(
+			crackFeet(createCrackPool(CRACK_CAP), surfaces, at, foot, right, 0, 1, grass, scale)
+		).toBe(0);
+	});
+});
 
 describe('which landings crack the ground (#804)', () => {
 	it('the hop only: from the push off to the next landing', () => {
