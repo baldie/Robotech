@@ -4501,7 +4501,22 @@ engine.runRenderLoop(() => {
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
-	frameClock.scaled(miaFxScale(down), () =>
+	frameClock.scaled(miaFxScale(down), () => {
+		// ?interior= (#217): a free eye inside one building instead of the chase seat.
+		// On foot (#222), the shoulder camera.
+		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
+		// ?kit= (#436): a free eye on a kit's items.
+		const footDrawn =
+			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
+		const seen =
+			city?.interior?.view(dt) ??
+			city?.kitViewer?.view(dt) ??
+			cutEye ??
+			(seat === null ? (tapeShot ?? footDrawn) : null) ??
+			view;
+		const drawn = miaView(seen);
+		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
+		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		game.render(
 			{
 				...pose,
@@ -4510,19 +4525,7 @@ engine.runRenderLoop(() => {
 					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 				)
 			},
-			// ?interior= (#217): a free eye inside one building instead of the chase seat.
-			// On foot (#222), the shoulder camera.
-			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-			// ?kit= (#436): a free eye on a kit's items.
-			miaView(
-				city?.interior?.view(dt) ??
-					city?.kitViewer?.view(dt) ??
-					cutEye ??
-					(seat === null
-						? (tapeShot ?? shipShiver(footView && graze.shake(footView), shipHitS))
-						: null) ??
-					view
-			),
+			drawn,
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&
@@ -4558,9 +4561,14 @@ engine.runRenderLoop(() => {
 					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 					turn: bodyYaw
 				},
-			enginesLit
-		)
-	);
+			enginesLit,
+			// Not on the launch's deck move nor the way down into the city: their shots are composed.
+			seen === view && !run.intro && !run.arrival
+		);
+		// How much of the pilot and of the machine drew (#1090), for a headless check.
+		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
+		if (document.body.dataset['bodyShown'] !== shown) document.body.dataset['bodyShown'] = shown;
+	});
 	frame();
 	{
 		// Where Battloid's left fist is while it reaches in (#701), for a headless check.
