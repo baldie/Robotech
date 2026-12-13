@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import source from './main.ts?raw';
+import spaceRulesSource from './core/net/rules.ts?raw';
 
 /**
  * `src/main.ts`'s wiring, asserted on its source text.
@@ -53,10 +54,12 @@ describe('collision wiring', () => {
 		// sdf1.test.ts pins both proxy sets.
 		// The hull is the SDF-1's (#282): core/collision/sdf1b.ts hullProxies,
 		// and the mission's breach and way in are the same ship's (#589).
-		expect(source).toContain('const hull = hullProxies();');
-		expect(source).toContain('ship: NEW_SDF1_LAYOUT,');
-		expect(source).toContain('sealed: createGraze(hull.sealed, grazeTuning)');
-		expect(source).toContain('open: createGraze(hull.open, grazeTuning)');
+		// The space rules are built from data (#835 slice 3, core/net/rules.ts).
+		expect(spaceRulesSource).toContain('const hull = hullProxies();');
+		expect(spaceRulesSource).toContain('ship: NEW_SDF1_LAYOUT,');
+		expect(spaceRulesSource).toContain('sealed: createGraze(hull.sealed, data.graze)');
+		expect(spaceRulesSource).toContain('open: createGraze(hull.open, data.graze)');
+		expect(source).toContain('graze: grazeTuning,');
 		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
 	});
 });
@@ -70,7 +73,9 @@ describe('the launch intro (beats 1-3)', () => {
 		expect(source).toContain('markSkipIntroOnce(sessionStore());');
 		expect(source).toContain('const intro = introEnabled(search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
-		expect(source).toContain('intro: intro ? pickIntroTuning(search) : null');
+		expect(spaceRulesSource).toContain(
+			'intro: introEnabled(search) ? pickIntroTuning(search) : null'
+		);
 		expect(source).toContain("let run = createRun(rules, 'title');");
 		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
 	});
@@ -157,7 +162,8 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		expect(source.match(/shieldSound\.warn\(\)/g)).toHaveLength(1);
 		// The run owns the shield; the bubble draws it at the run's clock.
 		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
-		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');
+		expect(spaceRulesSource).toContain('shield: pickShield(search) ? data.shield : null,');
+		expect(source).toContain('shield: shieldTuning,');
 		expect(source).toMatch(
 			/createShieldBubble\(game\.scene, shieldTuning, grazeTuning\.radius[,)]/
 		);
