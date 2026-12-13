@@ -5,16 +5,17 @@
  * same small shape: post a message, hear messages. `createPortTransport` is the
  * client's end of such a channel and `servePort` the server's. Everything that
  * crosses is copied (`structuredClone` for a worker), so only the wire messages
- * may: a `LocalSync` (`amend`, `rules`) carries the page's own objects and code,
+ * may: a `LocalSync` (`rules`) carries the page's own code,
  * and is refused at both ends rather than half-copied.
  *
- * Not used by the game yet. The worker can step a run only once its rules are
- * built on its own side from data and main.ts no longer amends the run between
- * steps (the plan's slice 2 prerequisites); until then the same-thread loopback
- * (core/net/transport) is single player's pipe.
+ * Not used by the game yet: the client still waits for each step's reply
+ * (the plan's slice 2, send-now and draw the latest snapshot, comes first).
+ * Until then the same-thread loopback (core/net/transport) is single player's
+ * pipe.
  */
 import { NET_VERSION, PRESSES, type ClientMessage, type ServerMessage } from './messages';
 import { isRunAct } from './acts';
+import { isRunStart } from './start';
 import { isRulesData } from './rules';
 import type { LocalServer } from './server';
 import type { Transport } from './transport';
@@ -42,7 +43,7 @@ const isPress = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
 /**
  * True when `x` is a message the server takes off the wire: an input record
- * of the right shape, the rules' data, an act, or a clear. Anything else (a `LocalSync`, a stranger's
+ * of the right shape, the rules' data, a start, an act, or a clear. Anything else (a `LocalSync`, a stranger's
  * post, a record from another protocol version) is not.
  */
 export function isClientMessage(x: unknown): x is ClientMessage {
@@ -50,6 +51,7 @@ export function isClientMessage(x: unknown): x is ClientMessage {
 	if (x['kind'] === 'clear') return true;
 	if (x['kind'] === 'world') return isRulesData(x['world']);
 	if (x['kind'] === 'act') return isRunAct(x['act']);
+	if (x['kind'] === 'start') return isRunStart(x['start']);
 	if (x['kind'] !== 'input' || !isRecord(x['input'])) return false;
 	const r = x['input'];
 	return (
@@ -87,7 +89,7 @@ export function createPortTransport(port: Port): Transport {
 	return {
 		send(message) {
 			if (!open) throw new Error('port transport: closed');
-			if (message.kind === 'amend' || message.kind === 'rules')
+			if (message.kind === 'rules')
 				throw new Error(`port transport: '${message.kind}' is same-thread only, never on the wire`);
 			port.postMessage(message);
 		},

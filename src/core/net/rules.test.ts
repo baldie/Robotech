@@ -125,7 +125,7 @@ describe('space rules from data (#835 slice 3)', () => {
 		const start = createRun(rules, 'title');
 		const server = createLocalServer({ guardian: code });
 		server.receive({ kind: 'world', world: structuredClone(data) });
-		server.receive({ kind: 'amend', run: start });
+		server.receive({ kind: 'start', start: { from: 'title', speed: 0, stages: [] } });
 		expect(server.rules).not.toBe(rules);
 		let tick = 0;
 		const viaServer = play(start, (_, input) => {

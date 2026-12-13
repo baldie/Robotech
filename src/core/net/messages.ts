@@ -11,9 +11,10 @@
 import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
-import type { Run, RunRules, RunStep } from '../run';
+import type { RunRules, RunStep } from '../run';
 import type { RulesData } from './rules';
 import type { RunAct } from './acts';
+import type { RunStart } from './start';
 
 /** The protocol's version: bumped when a message changes shape. */
 export const NET_VERSION = 1;
@@ -66,6 +67,11 @@ export type ClientMessage =
 	 * builds its own rules from it, since rules are code and never cross.
 	 */
 	| { readonly kind: 'world'; readonly world: RulesData }
+	/**
+	 * A new run (core/net/start): the boot, a replay, the arrival's handoff.
+	 * The server builds it itself from the rules it holds.
+	 */
+	| { readonly kind: 'start'; readonly start: RunStart }
 	/** The device was cleared (a new run, a suspend): drop the latched presses. */
 	| { readonly kind: 'clear' }
 	/**
@@ -83,13 +89,10 @@ export type ServerMessage = {
 };
 
 /**
- * Same thread only (slice 1), never on the wire: main.ts replaced the run
- * between steps (`amend`: the arrival's handoff, a reset, a capture's probe)
- * or swapped the rules (the arrival's city). Each amend is authority
- * the client still holds; #813 moves it into core, and the worker cannot
- * start until none is left. Rules are code (the flight model, the proxies):
- * across the wire the client sends `world`, their data, instead.
+ * Same thread only, never on the wire: main.ts swapped the rules (the
+ * arrival's city). Rules are code (the flight model, the proxies): across the
+ * wire the client sends `world`, their data, instead. (Slice 1's `amend`, the
+ * run replaced between steps, is gone: every change the page makes to the run
+ * is a `start` or an `act` now, #835's no-amends slices.)
  */
-export type LocalSync =
-	| { readonly kind: 'amend'; readonly run: Run }
-	| { readonly kind: 'rules'; readonly rules: RunRules };
+export type LocalSync = { readonly kind: 'rules'; readonly rules: RunRules };
