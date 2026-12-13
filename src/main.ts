@@ -61,8 +61,6 @@ import {
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import {
-	gearRules,
-	missionRules,
 	pickBiome,
 	pickFoot,
 	pickTramRide,
@@ -86,7 +84,6 @@ import {
 	roamEnabled,
 	roamRules,
 	roamWhim,
-	roamWorld,
 	shelterOf,
 	type LearnedRules,
 	type RoamRules
@@ -97,6 +94,7 @@ import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
+import { highGroundEnabled } from './core/guide/highground';
 import { footworkEnabled } from './core/guide/footwork';
 import { fallbackEnabled } from './core/guide/fallback';
 import { routesEnabled } from './core/guide/wayfind';
@@ -148,12 +146,7 @@ import {
 	songNoted
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import {
-	arrivalCamera,
-	arrivalCover,
-	throughWall,
-	type CeilingBreach
-} from './core/arrival/arrival';
+import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { pickRaids, pickTouchdown, raidView, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
@@ -214,7 +207,6 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import {
 	alarmDue,
@@ -309,7 +301,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
-import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
+import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -325,7 +317,6 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive, type Lead } from './core/guide/lead';
-import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
@@ -444,17 +435,16 @@ import type { LanternView } from './render/city/lanternView';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
-import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
-import { pickLookAround } from './core/foes/lookAround';
 import {
 	buildSpaceRules,
+	cityRulesData,
 	createLoopback,
 	createNetClient,
 	pickNetLoop,
 	spaceRulesData
 } from './core/net';
-import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
 	foeLook,
@@ -495,7 +485,7 @@ import {
 import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
-import { pickOcclusion, rayDistance } from './core/world/occlusion';
+import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
@@ -613,10 +603,6 @@ const aimArc = pickAimArc(search);
  * Standard; `?reticledepth=off` is the kill switch, the 2D mark over everything.
  */
 const reticleDepthOn = pickReticleDepth(search);
-/** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
-const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
-/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
-const lookTilt = pickLookTilt(search);
 /**
  * Strafing on the ground (#657): A/D, the left stick's x and the first thumb
  * move Guardian, Battloid and the pilot sideways. On; `?strafe=off`, a debug
@@ -679,17 +665,12 @@ const shieldSfxOn = pickShieldSfx(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
-// through the doors high on the end wall (#594), a boss on the third, victory after it.
-const waves = pickWaves(search);
 // The spare's takeoff line (#769, standard): `?takeoffhint=off` is its kill switch.
 const takeoffHintOn = pickTakeoffHint(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
-// ...and look around on them (#805, Options > Experimental, off by default): the body turns on its hips.
-const lookAround = pickLookAround(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -864,68 +845,36 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
 /**
  * The rules inside Macross City, however the fighter got there (#215): the
  * city's collision, its ground under the gear, gravity, and the ceiling it
- * comes in through when it arrives.
+ * comes in through when it arrives. What follows from the seed and the query
+ * is built from data (#835 slice 4, core/net/cityRules `buildCityRules`), as a
+ * server builds it; the page adds what it still holds on top.
  */
-function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | null): RunRules {
+function cityRules(city: CityBiome, arrival: boolean): RunRules {
+	const data = cityRulesData(
+		search,
+		{ seed: city.seed, lowPower: cityOptions.lowPower, arrival },
+		{
+			flight: flightTuning,
+			graze: grazeTuning,
+			shield: shieldTuning,
+			intruderAi: liveIntruderAi,
+			guardian: guardianTuning
+		}
+	);
+	const breach = arrival ? city.sim.breach : null;
+	const route = arrival ? city.sim.route : null;
 	return {
-		...spaceRules,
-		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
-		// So does the kit viewer (#436, ?kit=).
-		// So does `?at=doors` (#594), to watch the doors.
-		fly: city.interior || city.kitViewer || startDoors ? (state) => state : spaceRules.fly,
-		hull: { sealed: city.graze, open: city.graze },
-		intro: null,
-		spawn: city.spawn,
-		...missionRules('city', search),
-		// The waiting fighter must not sink while the eye looks round (#217).
-		...(city.interior || city.kitViewer || startDoors ? { gravity: null } : {}),
-		gear: gearRules(search, city.solid),
-		// The missiles (#221) burst on the city's boxes, and every round, blast,
-		// lock and look stops on them (#971 S2): the one index the roam brain reads too.
-		missiles: true,
-		occluders: roamWorldOf(city).occluders,
-		// The city's gun is Guardian's (#220), which knows its boxes; never space's (#855).
-		spaceGun: null,
-		arrival: breach,
-		// The intruder leading the arrival on through the city (#226), every run.
-		lead: breach ? route : null,
-		// ...and loose in it once that is over (#411); ?roam=off keeps it on its route.
+		...city.rules(data, guardianCode, spaceRules),
+		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		get roam() {
 			return breach && route ? roamFor(city) : null;
 		},
-		// The waves (#447): the intruder you followed in is the first.
-		waves,
 		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
 		raid:
 			raidsOn && breach && arrivalCity
 				? { hall: arrivalCity.hall, seed: supplySeed, landing: touchdownOn }
 				: null,
-		pods,
-		lookAround,
-		// The foes' shields (#796).
-		foeShields,
-		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
-		unstick: pickUnstick(search),
-		// Guardian mode (#218) stands on the city's boxes.
-		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
-		// down the nose, unless `?fightergun=off` (a kill switch).
-		guardian:
-			guardianTuning && guardianCode
-				? {
-						tuning: guardianTuning,
-						ground: city.solid,
-						// The street (#902): nothing that stands ends up under it; the tunnel's road and ramps (#671).
-						floor: city.floor,
-						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim,
-						fighterAim: fighterGun ? fighterAim : null,
-						// Looking up and down (#546): the view and the gun's line tilt.
-						look: lookTilt ? LOOK : null
-					}
-				: null,
-		// The run's meters (#442): the loop lives in the city; the space run is as it was.
-		meters: meterTuning,
-		// ...and the supplies that fill them (#443), new spots every run.
+		// The supplies that fill them (#443), new spots every run.
 		supplies: meterTuning ? { place: () => city.supplies.place(supplySeed()) } : null,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
@@ -938,11 +887,10 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
 						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
 						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,
-		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
 		// Battloid reaches in (#701): the city's protoculture, through its windows
@@ -1055,6 +1003,9 @@ const tacticsOn = tacticsEnabled(search);
 // Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
 // Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
 const footworkOn = footworkEnabled(search);
+// High ground (#1150, standard; `?highground=off` the kill switch, sim): its line of fire blocked on
+// a hunt, the boss climbs for one and the Glaug pops up on its boosters; the Regult keeps the street.
+const highGroundOn = highGroundEnabled(search);
 // Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
 // down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
 const fallbackOn = fallbackEnabled(search);
@@ -1086,8 +1037,6 @@ const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
 // AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
 const windowSight = windowSightEnabled(search);
-/** One ray, one hit (#971 S2), standard: `?occlusion=off` is the old reach, through the same calls. */
-const occlusionOn = pickOcclusion(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -1111,16 +1060,9 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 	}
 	return minds;
 }
-const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
-/** `city` as the roam brain reads it: its streets and buildings, made once. */
+/** `city` as the roam brain reads it: its streets and buildings (core/city/simCity), made once. */
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
-	let world = roamWorlds.get(city);
-	if (!world)
-		roamWorlds.set(
-			city,
-			(world = roamWorld(city.layout, city.world, windowSight, { legacy: !occlusionOn }))
-		);
-	return world;
+	return city.sim.roam;
 }
 const whim = roamWhim(search);
 /** The last rules made, and what they were made from: asked for by every foe every step (#795). */
@@ -1144,7 +1086,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 		return made.rules;
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
+	const grounded = highGroundOn ? made0 : { ...made0, highground: null };
+	const skilledRules = skillOn ? grounded : { ...grounded, skill: null };
 	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
 	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
@@ -1175,9 +1118,7 @@ const spaceRules: RunRules = {
 	}
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
-let rules: RunRules = city
-	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
-	: spaceRules;
+let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
 // transformable variant (battloid, #219), fetched once as the autopilot takes the craft in (or at the
 // crossing, whichever comes first), swapped in under the arrival's black. A
@@ -1259,7 +1200,7 @@ const arrivalFlow = createArrivalFlow({
 			guardianTuning = pickGuardian(search, 'city');
 			seat = guardianCode.view.pickSeat(search);
 		}
-		rules = cityRules(built.city.city, built.city.breach, built.city.route);
+		rules = cityRules(built.city.city, true);
 		footStage?.dispose();
 		footStage = null;
 		offerGuardian(!!rules.guardian);
