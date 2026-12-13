@@ -107,7 +107,8 @@ export function onCut(mesh: Mesh, box: CutBox, tris: Iterable<number>): { at: V3
 				const [i, j] = [0, 1, 2].filter((k) => k !== axis) as [number, number];
 				const flat = l.map((q) => [q[i]!, q[j]!] as [number, number]);
 				const a = area(clipRect(flat, half[i]!, half[j]!));
-				if (a > SPECK) out.push({ at: v[0]!.map((x) => Math.round(x * 100) / 100) as V3, area: a });
+				if (a > SPECK)
+					out.push({ at: v[0]!.map((x) => Math.round(x * 100) / 100) as unknown as V3, area: a });
 			}
 	}
 	return out;
@@ -158,7 +159,9 @@ export function bridgeJoinChecks(seeds: readonly number[], limit = Infinity) {
 				const [x, z] = middle(o);
 				city.tiles.forEach((tile, k) => {
 					for (const f of onCut(tile, box, near[k]!(x, z, 10)))
-						found.push(`door of bridge ${o.onto.index} at ${f.at.join(', ')}: ${f.area.toFixed(3)} m²`);
+						found.push(
+							`door of bridge ${o.onto.index} at ${f.at.join(', ')}: ${f.area.toFixed(3)} m²`
+						);
 				});
 			}
 			expect(found).toEqual([]);
@@ -206,7 +209,10 @@ export function bridgeJoinChecks(seeds: readonly number[], limit = Infinity) {
 				};
 				city.tiles.forEach((tile, k) => add(tile, near[k]!(x, z, 10)));
 				for (const mesh of [inside.solid, inside.glass])
-					add(mesh, Array.from({ length: mesh.indices.length / 3 }, (_, t) => t));
+					add(
+						mesh,
+						Array.from({ length: mesh.indices.length / 3 }, (_, t) => t)
+					);
 				for (const f of coplanarOverlaps(pos, idx, { limit: 5 }))
 					found.push(
 						`door of bridge ${o.onto.index} at ${f.at.map((v) => Math.round(v * 100) / 100).join(', ')}: ${f.area.toFixed(3)} m²`
