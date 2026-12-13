@@ -91,6 +91,19 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	]
 };
 
+/**
+ * The evacuation checkpoints' own recolour (#1211), for that kit alone: the
+ * depots' stores (#1213) keep the pack's colours. Their olive is the UN Spacy
+ * depots' (#446: `#626b3f`, dark `#474d2e`), so a checkpoint and a depot are one
+ * army's; the booth's glass, blended in the pack, an opaque grey-blue pane. The
+ * lamps (`CK_Lamp`, `CK_LampRed`) keep their glow.
+ */
+export const CHECKPOST_RULES: readonly MaterialRule[] = [
+	{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
+	{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
+	{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
+];
+
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */
 export function eh98Style(pack: Eh98Pack, name: string): MaterialStyle | undefined {
 	return EH98_RULES[pack].find((r) => r.match.test(name))?.style;

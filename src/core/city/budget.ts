@@ -31,6 +31,9 @@ const REACH: Readonly<Record<string, number>> = {
 	shopgoods: 40,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
+	// The checkpoints at the road exits (#1211): near the eye only, as the street's
+	// clutter; the booth, floodlight, gate and sign by ITEM_REACH, then their copies.
+	checkposts: 70,
 	// The EH98 street props (#1045): the old street kit's reach; their lamps,
 	// signals, vending machines, trees and landmarks have their own (ITEM_REACH).
 	megaprops: 60,
@@ -106,7 +109,13 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'jsprops/niwaki': [{ suffix: '.far', reach: 1100 }],
 	'rcprops/bandstand': [{ suffix: '.far', reach: 900 }],
 	'rcprops/rotunda': [{ suffix: '.far', reach: 900 }],
-	'rcprops/ring': [{ suffix: '.far', reach: 900 }]
+	'rcprops/ring': [{ suffix: '.far', reach: 900 }],
+	// A checkpoint's heavy pieces (#1211): the booth, the floodlight, the gate and the sign seen
+	// down the street, their coarse copies out to where the lamps' own copies go.
+	'checkposts/booth': [{ suffix: '.far', reach: 200 }],
+	'checkposts/floodlight': [{ suffix: '.far', reach: 200 }],
+	'checkposts/gate': [{ suffix: '.far', reach: 160 }],
+	'checkposts/sign': [{ suffix: '.far', reach: 160 }]
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
@@ -196,7 +205,12 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'relief/fin': 240,
 	'relief/band': 240,
 	'relief/canopy': 240,
-	'relief/crown': 1100
+	'relief/crown': 1100,
+	// A checkpoint's heavy pieces (#1211) whole this far, then their coarse copies (ITEM_STAND_INS).
+	'checkposts/booth': 80,
+	'checkposts/floodlight': 80,
+	'checkposts/gate': 60,
+	'checkposts/sign': 60
 };
 
 /** Whether a kit item exists, baked or built. */

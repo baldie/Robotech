@@ -274,6 +274,191 @@
 		"sealed": true
 	},
 	{
+		"id": "checkposts",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"private": true,
+		"sourceHash": "f290b62e92f0290b",
+		"configHash": "8cfdbcc8fb5a960a",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 453,
+		"sourceTriangles": 6676,
+		"triangles": 7434,
+		"primitives": 15,
+		"items": [
+			{
+				"id": "jersey",
+				"triangles": 88,
+				"size": [
+					3,
+					0.81,
+					0.626
+				]
+			},
+			{
+				"id": "water",
+				"triangles": 100,
+				"size": [
+					2.04,
+					1.01,
+					0.5
+				]
+			},
+			{
+				"id": "block",
+				"triangles": 160,
+				"size": [
+					1.24,
+					0.668,
+					0.64
+				]
+			},
+			{
+				"id": "barrel",
+				"triangles": 276,
+				"size": [
+					0.72,
+					1.02,
+					0.702
+				]
+			},
+			{
+				"id": "cone",
+				"triangles": 152,
+				"size": [
+					0.4,
+					0.72,
+					0.4
+				]
+			},
+			{
+				"id": "boom",
+				"triangles": 332,
+				"size": [
+					5.1,
+					1,
+					0.5
+				]
+			},
+			{
+				"id": "twall",
+				"triangles": 448,
+				"size": [
+					1.5,
+					3.68,
+					1.2
+				]
+			},
+			{
+				"id": "booth",
+				"triangles": 932,
+				"size": [
+					2.4,
+					2.96,
+					2.478
+				]
+			},
+			{
+				"id": "booth.far",
+				"triangles": 124,
+				"size": [
+					2.4,
+					2.96,
+					2.478
+				]
+			},
+			{
+				"id": "floodlight",
+				"triangles": 556,
+				"size": [
+					3.75,
+					7.08,
+					2.64
+				]
+			},
+			{
+				"id": "floodlight.far",
+				"triangles": 140,
+				"size": [
+					3.75,
+					7.08,
+					2.64
+				]
+			},
+			{
+				"id": "gate",
+				"triangles": 2136,
+				"size": [
+					6.289,
+					2.34,
+					0.129
+				]
+			},
+			{
+				"id": "gate.far",
+				"triangles": 394,
+				"size": [
+					6.271,
+					2.3,
+					0.071
+				]
+			},
+			{
+				"id": "sign",
+				"triangles": 1496,
+				"size": [
+					1.6,
+					2.1,
+					0.084
+				]
+			},
+			{
+				"id": "sign.far",
+				"triangles": 100,
+				"size": [
+					1.6,
+					2.1,
+					0.067
+				]
+			}
+		],
+		"sealed": true,
+		"pivots": {
+			"boom": {
+				"boom_gate_arm": [
+					-2.05,
+					0.92,
+					0
+				]
+			},
+			"gate": {
+				"chainlink_gate_leaf_left": [
+					-3,
+					0,
+					0
+				],
+				"chainlink_gate_leaf_right": [
+					3,
+					0,
+					0
+				]
+			},
+			"gate.far": {
+				"chainlink_gate_leaf_left": [
+					-3,
+					0,
+					0
+				],
+				"chainlink_gate_leaf_right": [
+					3,
+					0,
+					0
+				]
+			}
+		}
+	},
+	{
 		"id": "depotstores",
 		"source": "assets/private/eh98/",
 		"private": true,

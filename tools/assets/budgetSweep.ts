@@ -4,11 +4,13 @@
 // would upload from an eye. Nothing moves in the city (#331).
 // Held to the city's own lines (render/city/build.test.ts).
 import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
-import { dressCity, shellLayout } from '../../src/core/city/dressing';
+import { checkpointPlacements, checkpointsIn } from '../../src/core/city/checkpoints';
+import { dressCity, shellLayout, type Placement } from '../../src/core/city/dressing';
 import { evacuate } from '../../src/core/city/evacuation';
 import { goodsPlacements } from '../../src/core/city/evacuationGoods';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
+import { cityWorld } from '../../src/core/world/city';
 import { buildCity, triangleCounts } from '../../src/render/city/build';
 import { evacuationTriangles } from '../../src/render/city/evacuationGeometry';
 
@@ -33,14 +35,22 @@ export function worstFrame(
 		(a, b) => a + b,
 		0
 	);
-	let placed = dressCity(layout, { lowPower });
+	const dressing = dressCity(layout, { lowPower });
+	let placed: readonly Placement[] = dressing;
+	let cars: readonly Placement[] = [];
 	let signs = 0;
 	if (evacuation) {
 		const e = evacuate(layout, { lowPower }, placed);
-		// The jam cars and the shops' things (#1212): kit instances, counted with the kits.
-		placed = [...placed, ...e.cars, ...goodsPlacements(e.things)];
+		cars = e.cars;
+		placed = [...placed, ...cars];
 		signs = evacuationTriangles(e, lowPower);
 	}
+	// The checkpoints at the road exits (#1211), standard: laid round the street as it stands.
+	const world = cityWorld(layout, { extraCars: cars, placements: placed });
+	placed = [...placed, ...checkpointPlacements(checkpointsIn(world, { lowPower }))];
+	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.
+	if (evacuation)
+		placed = [...placed, ...goodsPlacements(evacuate(layout, { lowPower }, dressing).things)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {
 		for (let x = CITY.x0; x <= CITY.x1; x += step)

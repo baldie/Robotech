@@ -192,6 +192,21 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	};
 }
 
+/**
+ * The world with more street furniture in it (#1211: the evacuation
+ * checkpoints, placed round what the world already holds): each piece's boxes
+ * on LAYER.DRESSING, after the street's own dressing and before the raised
+ * ground, as `cityWorld` lays them. Poles, trees and cars are not furniture
+ * and take no box here.
+ */
+export function withFurniture(world: CityWorld, placements: readonly Placement[]): CityWorld {
+	const add = furnitureBoxes(placements).map((b): WorldBox => ({ box: b, layers: LAYER.DRESSING }));
+	if (!add.length) return world;
+	const at = world.boxes.findIndex((e) => e.layers === LAYER.GROUND);
+	const i = at < 0 ? world.boxes.length : at;
+	return { ...world, boxes: [...world.boxes.slice(0, i), ...add, ...world.boxes.slice(i)] };
+}
+
 // ---- Views: each an old copy of the city, now read from its one box set ----
 
 /**

@@ -117,6 +117,14 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-checkpoint',
+		seconds: 14,
+		about:
+			"Low toward a UN Spacy checkpoint in front of a street's closed door in the end wall (#1211): the booth, boom gate, chain-link gate, barriers, sign and floodlight",
+		query: `biome=city&cityseed=${CITY_SEED}&at=checkpoint`,
+		frame: 12
+	},
+	{
 		name: 'city-depot',
 		seconds: 15,
 		about:
