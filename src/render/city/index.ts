@@ -45,6 +45,7 @@ import {
 	TRAIN_GLASS_FRAGMENT
 } from './shader';
 import { rigOf } from './shadowRig';
+import { coverMaterial, coverOptions } from './cover';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
@@ -198,6 +199,8 @@ export function cityMaterial(
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
+	// The street's takes the covered spaces (#1085, cover.ts); an interior's never.
+	const cover = shaded ? coverOptions(scene) : { defines: [], uniforms: [] };
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -207,6 +210,7 @@ export function cityMaterial(
 			uniforms: [
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
+				...cover.uniforms,
 				...(see ? ['seeRect'] : [])
 			],
 			samplers: [
@@ -218,6 +222,7 @@ export function cityMaterial(
 				...(see ? ['seeMask'] : [])
 			],
 			defines: [
+				...cover.defines,
 				...(hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
@@ -230,6 +235,7 @@ export function cityMaterial(
 		m.setVector4('seeRect', see.rect);
 	}
 	rig?.receive(m, 'city');
+	if (shaded) coverMaterial(scene, m);
 	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));

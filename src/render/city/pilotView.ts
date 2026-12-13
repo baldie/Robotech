@@ -38,6 +38,7 @@ import type { CityLook } from './looks';
 import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
 import { PROP_BANDS } from './kitView';
 import { propFragment } from './propShader';
+import { coverMaterial, coverOptions } from './cover';
 
 export interface PilotPose {
 	readonly x: number;
@@ -186,6 +187,8 @@ function pilotMaterial(
 	tint: readonly [number, number, number],
 	map: BaseTexture
 ): ShaderMaterial {
+	// On foot in the tunnel, under its roof (#1085, cover.ts).
+	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -201,11 +204,14 @@ function pilotMaterial(
 				'haze',
 				'hazeRange',
 				'ink',
-				'bands'
+				'bands',
+				...cover.uniforms
 			],
-			samplers: ['map']
+			samplers: ['map'],
+			defines: cover.defines
 		}
 	);
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
 	m.setVector3('key', new Vector3(...look.key).normalize());

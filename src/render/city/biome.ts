@@ -74,6 +74,8 @@ import { missMacross } from '../../core/city/billboard';
 import { pickTvs, setTvsLeftOn } from '../../core/city/tvs';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
+import { dimUnderCover, setCover } from './cover';
+import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
 import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
@@ -357,6 +359,11 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
+	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
+	const covered = coveredSpaces(layout);
+	setCover(scene, covered);
+	// The PBR fighter and foes, lit by Babylon's lights: dimmed while the eye is under a roof. Lives as long as the scene.
+	dimUnderCover(scene, covered);
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
 	const cassette = cassetteKit(
 		scene,
