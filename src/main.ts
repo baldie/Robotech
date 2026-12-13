@@ -4482,6 +4482,8 @@ engine.runRenderLoop(() => {
 		cityAudio?.hear(breakables.frame(eyeNow));
 		// A round striking a car (#890): its spark, so every hit reads as one.
 		for (const at of breakables.takeSparks()) graze.spark(at, CAR_BLAST.sparkSize);
+		// A utility pole's transformer popping (#1055): its blue-white arc, from the spark pool.
+		for (const at of breakables.takePops()) graze.arc(at);
 		// A car going up (#479): the star and the bang from where it stood. Its blast on the street was the step's.
 		if (carBlasts.length) {
 			missileView.burst(carBlasts.map((at) => ({ at, onTarget: false })));

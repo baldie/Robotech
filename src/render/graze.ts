@@ -17,6 +17,12 @@ export interface GrazeFeedback {
 	jolt(amplitude: number): void;
 	/** A hot flash at `at`, `size` metres, and no shake: a damaged hull's sparks (#441). */
 	spark(at: { x: number; y: number; z: number }, size: number): void;
+	/**
+	 * An electrical arc at `at` (#1055: a transformer popping): a white core
+	 * and a ring of blue-white sparks thrown up round it, from the same pool,
+	 * and no shake.
+	 */
+	arc(at: { x: number; y: number; z: number }): void;
 	/** Advances the effects by a display frame and returns the view to render. */
 	frame(view: ChaseView, dtMs: number): ChaseView;
 	/**
@@ -34,6 +40,20 @@ const SPARK_MS = 260;
 /** A continuous scrape lays a flash this often, so it reads as a trail. */
 const SPARK_INTERVAL_MS = 45;
 
+/**
+ * A transformer's pop (#1055): its core's size (m), and its ring of sparks,
+ * each this size, thrown this far out and up. The blue-white is the card's
+ * #cfe8ff. Colour-lighting guesses, logged in Taste.md.
+ */
+export const ARC = {
+	core: 3.2,
+	ring: 6,
+	spark: 1.6,
+	out: 1.4,
+	up: [0.4, 1.6],
+	blue: [0xcf / 255, 0xe8 / 255, 1]
+} as const;
+
 export function createGrazeFeedback(
 	scene: Scene,
 	proxies: readonly Box[],
@@ -47,6 +67,17 @@ export function createGrazeFeedback(
 	hot.emissiveColor = new Color3(1, 0.72, 0.38);
 	hot.diffuseColor = Color3.Black();
 	hot.specularColor = Color3.Black();
+	// The arc's two colours (#1055): its white core and its blue-white sparks.
+	const flat = (name: string, color: Color3) => {
+		const m = new StandardMaterial(name, scene);
+		m.disableLighting = true;
+		m.emissiveColor = color;
+		m.diffuseColor = Color3.Black();
+		m.specularColor = Color3.Black();
+		return m;
+	};
+	const white = flat('Arc core', new Color3(1, 1, 1));
+	const blue = flat('Arc spark', new Color3(...ARC.blue));
 	const sparks = Array.from({ length: SPARKS }, (_, i) => {
 		const mesh = CreateSphere('Graze spark ' + i, { diameter: 1, segments: 6 }, scene);
 		mesh.material = hot;
@@ -58,10 +89,22 @@ export function createGrazeFeedback(
 	// Compile the spark shader once the first frame is out, so the first hit
 	// does not stall on it (#57 review) and the first frame does not wait for it.
 	scene.onAfterRenderObservable.addOnce(() => {
+		// The arc's two (#1055) are the same shader, their colour a uniform: one compile serves all three.
 		void hot.forceCompilationAsync(sparks[0]!.mesh).catch(() => undefined);
 	});
 	let next = 0;
 	let outlines: Mesh[] | null = null;
+
+	/** The next spark of the pool, lit at `at` in `material`. */
+	function light(at: { x: number; y: number; z: number }, size: number, material = hot) {
+		const spark = sparks[next]!;
+		next = (next + 1) % SPARKS;
+		spark.born = clock;
+		spark.size = size;
+		spark.mesh.material = material;
+		spark.mesh.position.set(at.x, at.y, at.z);
+		spark.mesh.setEnabled(true);
+	}
 
 	function hide() {
 		for (const spark of sparks) spark.mesh.setEnabled(false);
@@ -73,23 +116,18 @@ export function createGrazeFeedback(
 			const hard = contact.impactSpeed > 40;
 			if (!hard && clock - lastSpark < SPARK_INTERVAL_MS) return;
 			lastSpark = clock;
-			const spark = sparks[next]!;
-			next = (next + 1) % SPARKS;
-			spark.born = clock;
-			spark.size = 2.5 + Math.min(6, contact.impactSpeed * 0.03);
-			spark.mesh.position.set(contact.point.x, contact.point.y, contact.point.z);
-			spark.mesh.setEnabled(true);
+			light(contact.point, 2.5 + Math.min(6, contact.impactSpeed * 0.03));
 		},
 		jolt(amplitude) {
 			shake = kick(shake, amplitude);
 		},
 		spark(at, size) {
-			const spark = sparks[next]!;
-			next = (next + 1) % SPARKS;
-			spark.born = clock;
-			spark.size = size;
-			spark.mesh.position.set(at.x, at.y, at.z);
-			spark.mesh.setEnabled(true);
+			light(at, size);
+		},
+		arc(at) {
+			for (const p of arcSparks(at)) light(p, ARC.spark, blue);
+			// The core last, so the ring never takes its slot.
+			light(at, ARC.core, white);
 		},
 		frame(view, dtMs) {
 			clock += dtMs;
@@ -138,4 +176,20 @@ export function createGrazeFeedback(
 			hide();
 		}
 	};
+}
+
+/**
+ * Where an arc's ring of sparks sits round `at` (#1055): evenly round it,
+ * thrown out and up by turns. Fixed, not random: render never draws on chance.
+ */
+export function arcSparks(at: {
+	x: number;
+	y: number;
+	z: number;
+}): { x: number; y: number; z: number }[] {
+	return Array.from({ length: ARC.ring }, (_, i) => {
+		const a = (i / ARC.ring) * Math.PI * 2 + 0.4;
+		const up = i % 2 ? ARC.up[1] : ARC.up[0];
+		return { x: at.x + Math.cos(a) * ARC.out, y: at.y + up, z: at.z + Math.sin(a) * ARC.out };
+	});
 }

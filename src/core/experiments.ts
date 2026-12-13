@@ -117,6 +117,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?transformers=on` (core/city/blackout pickTransformers, render/city/breakablesView): a
+	// felled utility pole's transformer pops in blue sparks and its street's lamps die one by one.
+	// A `view` switch: it only looks and sounds. `?transformers=off` is the default, by link too.
+	toggle({
+		param: 'transformers',
+		on: 'on',
+		label: 'Transformer pops',
+		about:
+			'Knock over a utility pole and its transformer pops in blue sparks, then the street lamps along its block flicker and go dark one by one, for the run',
+		issue: 1055
+	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.
 	toggle({

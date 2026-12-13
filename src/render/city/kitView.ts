@@ -386,7 +386,7 @@ export function placementMatrix(out: Float32Array, at: number, p: Placement): vo
  */
 export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
-/** Burnt trees (#480): how charred a placement is, 0 to 1. */
+/** Burnt trees (#480): how charred a placement is, 0 to 1; -1, a street lamp out (#1055). */
 export type Charrer = (p: Placement) => number;
 /** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
 export type Hazard = (p: Placement) => number;

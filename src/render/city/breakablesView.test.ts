@@ -214,3 +214,57 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 		expect(isCleared(kerb)).toBe(false);
 	});
 });
+
+describe('transformer pops in the breakables kit (#1055)', () => {
+	const at = (item: Placement['item'], x: number, z: number) =>
+		({ item, x, y: 0, z, yaw: 0, scale: 1, prop: -1 }) as Placement;
+	const pole = at('jsprops/pole', 0, 0);
+	const lamp = at('jsprops/light', 40, 0);
+	const far = at('jsprops/light', 200, 0);
+
+	function felled(transformers: boolean) {
+		const props = fakeProps([pole, lamp, far]);
+		const kit = createBreakablesKit(props, { lowPower: false, transformers });
+		kit.hit('stomp', { x: 0, y: 0, z: 0 });
+		const eye = { x: 0, y: 2, z: 0 };
+		const heard: string[] = [];
+		const pops = [];
+		for (let i = 0; i < 60; i++) {
+			kit.step(16);
+			heard.push(...kit.frame(eye).map((h) => h.event));
+			pops.push(...kit.takePops());
+		}
+		const charrer = props.setCharrer.mock.calls.at(-1)?.[0] as
+			((p: Placement) => number) | undefined;
+		return { props, kit, heard, pops, charrer };
+	}
+
+	it('off: no pop, no fizz, and no lamp is ever dimmed', () => {
+		const { heard, pops, props } = felled(false);
+		expect(pops).toEqual([]);
+		expect(heard).not.toContain('transformerPop');
+		expect(heard).not.toContain('lampFizz');
+		expect(props.setCharrer).not.toHaveBeenCalled();
+	});
+
+	it('on: the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {
+		const { heard, pops, charrer, props } = felled(true);
+		expect(pops).toHaveLength(1);
+		expect(pops[0]!.y).toBeGreaterThan(5);
+		expect(heard.filter((e) => e === 'transformerPop')).toHaveLength(1);
+		expect(heard.filter((e) => e === 'lampFizz')).toHaveLength(1);
+		expect(charrer!(pole)).toBe(-1);
+		expect(charrer!(lamp)).toBe(-1);
+		expect(charrer!(far)).toBe(0);
+		const written = props.refresh.mock.calls.flatMap(([items]) => [...(items as Set<string>)]);
+		expect(written).toContain('jsprops/light');
+	});
+
+	it('a new run lights the street again', () => {
+		const { kit, charrer, props } = felled(true);
+		props.refresh.mockClear();
+		kit.reset();
+		expect(charrer!(lamp)).toBe(0);
+		expect([...(props.refresh.mock.calls[0]![0] as Set<string>)]).toContain('jsprops/light');
+	});
+});
