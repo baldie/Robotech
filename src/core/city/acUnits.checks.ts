@@ -3,7 +3,8 @@
 // unit, on every kind of building it can hang on (each archetype, part shape
 // and punched-window facade): under a real pane, flush on its wall, clear of
 // every story place and every building, with clear air down to where it lands;
-// and when its building is badly hurt, it falls from its wall to the floor
+// only on short, squarish buildings (#1083: no high rise, nothing round or cut,
+// no slender slab); and when its building is badly hurt, it falls from its wall to the floor
 // under it, lies there crushed, and goes with the building when it comes down.
 import { expect } from 'vitest';
 import { floorIndex, type FloorIndex } from '../collision/floor';
@@ -259,4 +260,29 @@ export function expectFalls(city: AcCity): void {
 	// Every kind that holds units fell somewhere.
 	for (const kind of new Set(city.desktop.map((u) => kindOf(layout, u))))
 		expect(done.has(kind), kind).toBe(true);
+}
+
+/**
+ * No unit on a building that is not short and squarish (#1083), over every
+ * building of the city, whatever its kind: none with a cylinder or chamfered
+ * part (a round or many-sided plan), none taller than `maxHeight` over its
+ * ground, none on a footprint longer than `maxAspect` times its width.
+ * Measured from the layout itself, not through `holdsUnits`.
+ */
+export function expectShortAndSquare(city: AcCity, units: readonly AcUnit[]): void {
+	const { layout } = city;
+	const held = new Set(units.map((u) => u.building));
+	layout.buildings.forEach((b, building) => {
+		if (!held.has(building)) return;
+		const at = `${b.archetype} building ${building}`;
+		for (const p of b.parts) expect(p.shape, `${at}: a round or cut part`).toMatch(/^(box|wedge)$/);
+		const ground = Math.min(...b.parts.map((q) => q.y0));
+		const top = Math.max(...b.parts.map((q) => q.y1));
+		expect(top - ground, `${at}: too tall`).toBeLessThanOrEqual(AC_UNITS.maxHeight + 1e-6);
+		const w = Math.max(...b.parts.map((q) => q.x1)) - Math.min(...b.parts.map((q) => q.x0));
+		const d = Math.max(...b.parts.map((q) => q.z1)) - Math.min(...b.parts.map((q) => q.z0));
+		expect(Math.max(w, d) / Math.min(w, d), `${at}: a slender slab`).toBeLessThanOrEqual(
+			AC_UNITS.maxAspect + 1e-6
+		);
+	});
 }
