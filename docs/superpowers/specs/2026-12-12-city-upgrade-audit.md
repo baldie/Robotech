@@ -832,7 +832,202 @@ I would ship A's first street and show him two screenshots.
 - **Mega Kit gas station set** (on disk, 18 models, 10,720 triangles): a corner petrol station as a new small lot type. A layout change; its own idea card.
 - **Mega Kit industrial props** (on disk): containers, forklifts, floodlight masts and fences for the UN Spacy depots (#446) and the esplanade. Folded into slice 2 where cheap.
 - **River City park pieces** (on disk): gate, fence, footbridge, playground and bandstand for the superblock parks. In slice 2.
-- **The other packs of the 44-pack bundle are not on this disk** (only these five zips are in `Downloads/`), so I cannot inventory them and will not guess their contents. When David downloads more, the ones to check first for the city are any food and shop goods, signage and neon, rooftop and industrial greebles, interior props (kitchen, cafe, office, arcade), military or sci-fi crates and hangar props (depots, the hold's edges), and debris or ruins (building rubble, which nothing we own covers).
+- **The other packs of the 44-pack bundle were not on this disk** when this was written (only these five zips were in `Downloads/`). The ones to check first for the city were food and shop goods, signage and neon, rooftop and industrial greebles, interior props (kitchen, cafe, office, arcade), military or sci-fi crates and hangar props (depots, the hold's edges), and debris or ruins. David downloaded six of them on 2026-12-13: they are audited in section G.
+
+---
+
+## G. Six more packs (2026-12-13, #1179)
+
+Date: 2026-12-13. Repo at `fd03eaff` (main). David downloaded six more packs of the bundle, and Tower extracted them into the git-ignored `assets/private/eh98/`. I measured every GLB in them the way section B did (see the appendix). Every number in this section is **measured** unless it says **estimate**. Sizes are width by height by depth in metres, glTF axes (y up). The packs' own `ASSETS.txt` lists sizes in Blender's order (width, depth, height), so its numbers read in a different order from these.
+
+Slices 0 to 5 of section C have shipped (#1043 to #1046, #1051, #1052). Slices 6 to 9 were never filed. Nothing here changes them.
+
+### G0. Read this first
+
+**The short version.** The six packs hold 523 GLBs and 545,545 triangles. The part worth taking is small, light set dressing. **None of it replaces our buildings.** Tactical City's ten buildings are whole furnished lots of 7,380 to 55,820 triangles each, with 3.3 to 5 m floors. That is section B4's verdict on the Mega Kit's whole lots again.
+
+**What they fill**, against the gaps section F named:
+
+| Gap (section F, #1179) | Pack that fills it | Slice below |
+|---|---|---|
+| Debris that breaks, pre-fractured props | Destructible Props | N1 |
+| Evacuation checkpoints | Military Checkpoint | N2, N3 |
+| UN Spacy depots (#446, #1074) | Military Checkpoint, Supermarket | N4 |
+| The SDF-1's own rooms (the bunker) | Utilities & Grime, Kitbash | N5 |
+| Rooftop greebles | Utilities & Grime | N6 |
+| Alley grime | Utilities & Grime, Tactical City | N7 |
+| The hold's walls and the city-to-ship join | Kitbash, Utilities & Grime | N8 |
+| Shop goods | Supermarket. #1061 already took the wall shelf and eight goods; this adds the floor fixtures | N9 |
+
+**What stays out**, in short: every person (14 rigged figures), every zombie, the quarantine and decontamination pieces, the 8x8 APC, the fantasy props (crystals, urns, gravestone, pumpkin), the whole buildings, and the kit road tiles. G3 says why for each.
+
+### G1. Inventory
+
+| Pack | Folder under `assets/private/eh98/` | GLBs | Triangles | Raw GLB | Not usable |
+|---|---|---|---|---|---|
+| Supermarket | `LowPolySupermarket_FBX_GLB_OBJ/` | 80 | 61,125 | 8.1 MB | 6 rigged people (8,764 triangles, 4.6 MB) |
+| Destructible Props | `LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/` | 54 (27 props, each intact and fractured) | 21,338 (5,674 intact, 15,664 in pieces) | 1.4 MB | |
+| Utilities & Grime | `LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/` | 111 (109 modules, 2 demo scenes) | 87,248 (modules 28,506, scenes 58,742) | 3.9 MB | The two scenes are demos made of the modules |
+| Hard-Surface Kitbash | `LowPolyKitbashKit_Blender_GLB_FBX_OBJ/` | 166 (164 parts, the all-parts sheet, the example hauler) | 107,348 (parts 40,750) | 6.7 MB | The sheet and the hauler (66,598) repeat the parts |
+| Zombies & Military Checkpoint | `LowPolyZombiesCheckpoint_FBX_GLB_OBJ/` | 63 (55 checkpoint models, 8 zombies) | 64,936 (checkpoint 51,732, zombies 13,204) | 8.5 MB | The 8 zombies. **Nothing zombie ships** |
+| Tactical City | `LowPolyTacticalCity_Models_FBX_GLB_OBJ/` | 49 (10 buildings, 18 interior, 16 street, 5 vehicles) | 203,550 (buildings 191,538) | 13.8 MB | The README's whole-district file and demo scene are not in the extraction |
+
+What the files hold (measured from the JSON):
+
+- **No textures anywhere.** Flat colour materials, each pack under its own prefix: `MK_` (Supermarket, 149 materials), `DP_` (Destructible, 39), `UT_` (Utilities, 60), `KB_` (Kitbash, only 5: `KB_Base`, `KB_Dark`, `KB_Accent`, `KB_Light`, `KB_Lens`), `CK_` (Checkpoint), `TC_` (Tactical City). The names are by role, so `tools/assets/eh98.ts` takes one rule list per pack, as it does for the first four (#1043).
+- **Moving parts** are separate nodes pivoted on their hinge, with the axis and travel in glTF extras: the Supermarket's doors, fridge doors and freezer lids (`{"axis": "rot_z", "open": -100}`), the Utilities cabinets, fans and valve wheels, the Checkpoint's boom gate arm and gate leaves.
+- **Glass and glow**: `MK_ClearGlass` (alpha 0.22), `UT_Glass`, `UT_Grime`, `UT_RustStain`, `UT_DampStain` and `DP_Glass` are alpha-blended. `UT_LampWarm`, `UT_LedGreen`, `KB_Light`, `CK_Lamp`, `TC_Lamp` and the TC neon glow. Our bake turns every material into vertex colour and draws it opaque (section A13), so every blended material needs a rule: an opaque tint, or dropped.
+- **Scale**: real size, metres, every model standing on y = 0. The Kitbash parts are hand-sized (a medium bolt 5.7 cm, a panel 1 by 1 m), so at the hold's scale they must be baked large (N8).
+
+### G2. Mapping to our city
+
+#### Supermarket (80)
+
+| Models (triangles, size) | Where | What it replaces or adds |
+|---|---|---|
+| `checkout_counter` (424; 3.1 x 2.4 x 1.58), `self_checkout` (752), `entrance_gate` (156), `basket_stack` (700) | Shop units on the ground floor, the `shops` plan (`interior.ts:90`) | **Adds** floor fixtures. Today a shop unit has #1061's wall shelves and nothing on the floor (N9) |
+| `shelf_gondola` (636; 2.46 x 1.84 x 1.0), `shelf_end_cap` (900) | MARKET shops | Adds an aisle. The empty gondola, stocked with #1061's goods by code. The stocked variants are 3,732 to 5,724 each: too heavy (N9) |
+| `bakery_case` (652), `deli_counter` (228), `produce_stand` (6,360), `freezer_chest` (1,428), `fridge_glass` (4,512) | BAKERY, MARKET, NOODLES shops | Adds counters by shop kind. **`produce_stand` and `fridge_glass` must be cut down** to 1,500 or fewer (the fruit and bottles are most of it), and their glass baked opaque (N9) |
+| `shelf_wall`, 8 products | Shop walls | **Already in** as the `shopgoods` kit (#1061). Not repeated |
+| The other 22 products (8 to 228 each) | Shop shelves | Candidates to widen #1061's goods. Not a slice on their own |
+| `shopping_cart` (684), `shopping_basket` (204), `hand_truck` (180), `cardboard_box` (60), `box_open` (84) | Pavements by shops, in the evacuation (`evacuation.ts`) | **Adds** what people dropped as they ran: today's left-behind kinds are suitcase, bag, bike, papers and sign (`evacuation.ts:55`). Rides with N3 |
+| `pallet` (240), `pallet_boxes` (468), `pallet_rack` (384; 2.9 x 3.71 x 1.08), `pallet_jack` (228) | The depot bunker's room, depot aprons | Adds stores to the bunker room the toolkit rack stands in (N4, N5) |
+| `vending_machine` (844; 1.0 x 1.9 x 0.85) | Pavements | Lighter than the JS one (1,563) slice 2 shipped. A swap, not a slice: note for the next props pass |
+| `bike_rack` (272), `bollard` (130), `bench` (120), `parking_lamp` (126; 8 m), `cart_corral` (848) | Car parks, plazas | Minor. The bike rack suits the shotengai streets (#1058's bicycles). No slice |
+| `supermarket` (4,032; 30 x 6.25 x 25.4), `mini_mart` (1,944; 12 x 5 x 10) | | **Out.** Whole lots with their own walls, 3.2 to 4.2 m ceilings. Their shopfront and awnings are reference for slice 4's shopfronts only |
+| `sign_pylon` (2,000; 7 m) | | **Out.** The pack's invented "MAPLE MARKET" brand in 3D lettering. Our shop names are ours (`layout.ts:458`) |
+| `parking_tile` (108; 8 x 8 m) | | **Out.** A ground tile: squares on the asphalt (#331) |
+| `delivery_truck` (1,884; 7.2 m), `car_compact` (692) | | **Out.** Answer 7: every car is River City's. The truck could be a rare evacuation set piece; offered under E4, no slice |
+| 6 rigged people | | **Out.** The city is evacuated (#331, `Canon.md`) |
+
+#### Destructible Props (27 props, 54 files)
+
+Each prop comes intact and as a `_fractured` empty holding 5 to 7 closed pieces that fit the intact shape exactly, each pivoted at its own centre. Cut faces have their own `*Inner` materials.
+
+Our rule is that damage is drawn, not simulated (#804), so these are not rigid bodies. **The use is a bake**: at design time each prop's pieces are pushed apart and laid on the ground as one static `<prop>.broken` item, and a hit swaps the intact instance for it, as a blown car swaps for its rubble (slice 1). That is N1.
+
+| Models (intact / fractured triangles, size) | Where | What it replaces or adds |
+|---|---|---|
+| `crate_small` (192 / 466), `crate_large` (192 / 626; 1 m), `crate_long` (72 / 296; olive drab, a military crate) | Evacuation heaps, depot aprons, roadworks | **Replaces** the PolyOne `boxes` kit's crate where a crate stands in the street, and gives it a broken state. Today the boxes kit does not break |
+| `cardboard_box` (36 / 164), `pallet` (132 / 460) | Evacuation heaps, shop backs | Same, for the carton and the pallet |
+| `concrete_barrier` (28 / 232; 2 x 0.8 x 0.6) | Roadworks, checkpoints (N2) | **Replaces** `street/jersey` (200), which is unbreakable on purpose (`breakables.ts`: "it stops, it does not topple"). It still does not topple, but a stomp or a missile leaves it in chunks |
+| `cinder_block` (60 / 246), `stone_wall` (396 / 880; 2 x 1.5 m) | Building sites, low garden walls | Optional. The JS `block_wall` (216) is in already and does not break |
+| `flower_pot` (300 / 1,006), `clay_pot` (304 / 686) | Shopfronts, beside doors | Optional: the JS `potted_plants` (272) have no broken state |
+| `chair_wood` (132 / 306), `table_wood` (108 / 276) | Cafe terraces | Optional: `street/cafe` is one unbreakable item today |
+| `column_round` (188 / 570; 2.1 m), `stone_pillar` (36 / 164) | | No place: our colonnades are the shell's |
+| `glass_pane` (12 / 108), `bottle`, `jar_glass` | | **Out.** Glass breaking is ours (#363, #565). Bottles and jars are too small to see from a cockpit |
+| `vase_amphora`, `urn_ornate`, `jar_lidded`, `statue_bust`, `gravestone` | | **Off-theme.** Dungeon and graveyard props. A bust has no home in a 1980s futurist city |
+| `crystal_cluster`, `ice_block`, `pumpkin` | | **Off-theme**, and a glowing crystal would be confused with the protoculture pickups |
+
+#### Utilities & Grime (109 modules, 2 scenes)
+
+| Models (triangles, size) | Where | What it replaces or adds |
+|---|---|---|
+| Ducts (13 modules, 36 to 724), `roof_ventilator` (288, spinning head), `vent_louvre_large` (156), `wall_fan` (432) | Roofs, the `plant` recipe (`roofs.ts:112`) | **Replaces** some of the plant recipe's boxes with duct runs and turbine vents (N6) |
+| `transformer_cabinet` (536; 1.32 x 1.56 x 0.72), `electrical_cabinet` (506), `breaker_panel` (854), `meter_box` (204), `junction_box` (144), `disconnect_switch` (136) | Roofs, building backs, the bunker room | Adds power gear: rooftop and alley (N6, N7), and the bunker's walls (N5). #670 asked for power gear on the hold's walls: N8 |
+| Pipes, three sizes on a 0.25 m grid: S 0.1 m (84 to 168), M 0.2 m (108 to 376), L 0.4 m flanged (160 to 640); valves, gauge, meter, hangers, stands | Roofs, the bunker room, the hold's wall base (scaled) | Adds pipe runs. They snap together, so a run is a list of placements, no modelling (N5, N6, N8) |
+| `cable_tray_200` (144), `tray_cables_200` (516), `tray_hanger` (92), `wall_lamp` (276), `warning_beacon` (136) | The bunker room, the hold's wall base | Adds the service look a room inside a warship should have (N5) |
+| Cable spans 2 / 4 / 6 m with sag (200 to 392), sloped span, `power_cable_400` | Between roofs, low-rise streets | **Not now.** E7 settled poles without wires. A wire between roofs is the same question; it stays with E7 |
+| Chains (1,504 and 1,984), rope span | | Out: chains are the heaviest thing in the kit for their size |
+| `trash_bag_*` (160 each), `trash_bags_pile` (960), `garbage_heap` (936), `cardboard_*` (24 to 140), `cans_scatter` (184), `paper_litter` (84) | Alleys, building backs, beside bins | **Adds** alley clutter (N7) and a few to the evacuation heaps |
+| `rubble_small` (300), `rubble_slab` (384, with rebar), `brick_pile` (276), `plank_pile` (96), `rebar_bundle` (336), `sand_pile` (100), `junk_pile` (468), `tyre_stack` (784) | Building rubble heaps, a building site | Candidates for section C's slice 6 (rubble gains kit debris), which is not filed. Noted there, no slice now |
+| Decals: `puddle_*`, `oil_stain_*`, `crack_floor_*`, `crack_wall_*`, `grime_patch_*`, `rust_streak_*`, `damp_stain_wall` (24 to 212, flat, 3 to 6 mm off the surface) | Alleys and building backs only | **Taste-sensitive.** Our look is pastel and inked (#242); grime is a new note in it. Floor stains, cracks and puddles only, opaque, in alleys and on the bunker floor, behind a switch. No rust streaks or damp on our painted walls, which slice 4's rule keeps clear for glass and signs (N7) |
+| `ac_unit` (724) | | Out: the JS unit (72) is in and falls (#1060) |
+| `back_alley` (31,172), `boiler_room` (27,570) | | Reference: what the modules make together. Not loaded |
+
+#### Hard-Surface Kitbash (164 parts)
+
+Every part has its origin where it touches its surface and points out of it along +y, so it can be stood on any face by a normal. The parts are hand-sized: panels are 1 by 1 m and 1 to 15 cm thick, vents and fans 0.25 to 0.7 m, bolts 2 to 8 cm.
+
+| Category (count, triangles each) | Where | Use |
+|---|---|---|
+| Panels (22; 24 to 704): armour plates, access panel, vented, grid, ribbed, round hatch, double door, frame | The hold's walls at street level, scaled 4 to 8 times (a 4 to 8 m plate); the bunker room's walls at 1 to 2 times | **Adds** plating detail where the pilot and a Guardian see the wall up close: the join (N8) and the bunker (N5) |
+| Vents and exhausts (18; 24 to 884), radiator (220), heat sink (440) | The same, and the hold's end doors (#863) | Adds intakes and grilles at the wall base (N8) |
+| Pipes and cables (16; 160 to 600), `kb_cable_tray` (160) | The same | Where the Utilities pipes are too plain |
+| Greebles (27; 20 to 740), Hydraulics (14; 140 to 982) | The hold's end doors, gantries | Detail on the bulkheads' jambs and lintels (N8). Pistons by a door read as the door's machinery |
+| Antennas and sensors (16; 56 to 520): dishes, mast, light bar, strobe, camera box | Rooftops of tall buildings; the depot blockhouse's roof | A dish or a mast on a tower roof; a camera over the bunker door. Minor, rides with N4 and N6 |
+| Fasteners (20; 56 to 264), Mechanical (20), Trims (11) | | Too small to see at the hold's scale. Out, except `kb_ladder_rungs`, `kb_handrail` and `kb_kick_plate` in the bunker |
+| `KitbashKit_AllParts`, `Example_Hauler` (25,848) | | Out: repeats; the hauler is a drone, not ours |
+
+The kit's four Geometry Nodes tools (scatter, curve array, panel lines, cable) live in `Blender/KitbashKit.blend`. They could plate a wall at design time, but opening the file runs a downloaded .blend: only with `--disable-autoexec --factory-startup`, as `tools/assets/blender/grove.py` does. N8 places parts from code instead, so no Blender is needed.
+
+#### Military Checkpoint (55 models)
+
+Canon (`Canon.md`): the city was evacuated in a rush before the fight reached the hold, and nothing moves in it. A barricade the UN Spacy left at the city's sealed exits fits that story. The depots are already olive and grey under a UN-blue band (#446, #1074, `Taste.md`), and the pack's olive (`CK_Olive`, `CK_OliveDark`) matches them.
+
+| Models (triangles, size) | Where | What it replaces or adds |
+|---|---|---|
+| `jersey_barrier` (88; 3 x 0.81 x 0.63), `water_barrier` (100), `concrete_block` (160), `traffic_barrel` (276), `traffic_cone` (152) | Checkpoints; roadworks | Lighter than our `street/cone` (182), `street/barrel` (454) and `street/jersey` (200). Swaps for those three, and the checkpoint's blocks (N2) |
+| `boom_gate` (332; 5.1 m, arm pivoted), `guard_booth` (932; 2.4 x 2.96 x 2.48), `floodlight_tower` (556; 7 m), `sign_checkpoint` (1,496), `chainlink_gate` (2,136; two 3 m leaves), `chainlink_fence` (1,372 a 3 m panel) | In front of the sealed end doors (#863), the tunnel mouths (#671) | **Adds** evacuation checkpoints: the city's road exits closed by the UN Spacy (N2). The sign's lettering must be checked at bake; it is 3D text. If it is not a plain word like CHECKPOINT or STOP, it is re-lettered in our sign atlas |
+| `t_wall` (448; 3.7 m), `hesco_wall` (1,368), `sandbag_wall` (2,376), `sandbag_corner` (1,584) | A checkpoint's flanks | T-walls in. Sandbags and hesco are heavy for their size: at most two pieces a checkpoint, or cut down |
+| `container_office` (1,008; 6.4 x 4.4 x 3.1), `container_blue` / `container_red` (1,404), `generator` (1,060), `radio_mast` (780; 10 m), `tent_large` (1,220), `flag_pole` (284; 6 m) | Depot aprons (#1074) | **Adds** UN Spacy stores round the bunker's blockhouse, which stands alone on an open apron today (N4). The flag pole's cloth is olive and tan: retint it UN blue, no emblem |
+| `supply_crate` (524), `supply_pallet` (396), `ammo_crate` (276), `fuel_drum` (556), `jerry_can` (128), `hazard_barrel` (384), `field_radio_table` (264), `searchlight` (232), `camp_cot` (128) | Depot aprons, the bunker room | Adds stores (N4, N5). Hazard barrels sparingly: a toxic-waste barrel reads as the outbreak theme |
+| `military_truck` (2,160; 7.4 m), `utility_4x4` (1,628; 5.1 m) | Parked on depot aprons and at checkpoints, one or two | Adds parked UN Spacy vehicles, under answer 7's spirit that civilian cars are River City's. Static only: drivable cars are #810 |
+| `apc_8x8` (2,644) | | **Off-theme.** A modern wheeled APC reads as a present-day army, and the UN Spacy's ground force in this game is its Destroids |
+| `barbed_wire_coil` (1,506), `barbed_wire_fence`, `czech_hedgehog`, `spike_strip`, `sandbag_bunker` (4,664), `watchtower` (1,800) | | **Out.** A fortified line against something coming in: wrong for an evacuation, and close to the zombie theme |
+| `quarantine_fence` (2,528), `sign_quarantine`, `sign_warning` (2,060), `decon_tent` (812) | | **Off-theme.** Quarantine and decontamination belong to the outbreak story. Nothing zombie ships |
+| `barracks`, `camo_net`, `tent_small`, `portable_toilet`, `water_tank` | | Field-camp pieces with no source inside the ship. Out |
+| `road_straight`, `road_checkpoint`, `ground_tile`, `helipad` (12 x 12 m) | | **Out.** Ground tiles put squares on the asphalt (#331); our helipads are the shell's |
+| 8 zombies (1,558 to 1,794 each, rigged, 8 animations) | | **Out**, by the ticket: nothing zombie ships |
+
+#### Tactical City (49)
+
+| Models (triangles, size) | Where | What it replaces or adds |
+|---|---|---|
+| 10 buildings: `shops_row` (55,820; 55 x 11 x 14), `apartments` (36,416), `bus_terminal` (17,992), `city_hall` (13,896), `parking_garage` (13,194), `metro_station` (13,060; 80 m long), `construction_site` (12,180; 34 m crane), `bank` (11,320), `warehouse` (10,280), `cafe_pavilion` (7,380) | | **Out as models.** Whole lots, furnished, 3.3 to 5 m floors, 1.2 m doors, each one mesh. Our buildings are the generator's (section A2). `city_hall` is a superblock-hall candidate beside River City's `town_hall`, which is E2's question, not a new one. `construction_site` would need a new lot type (an idea card, appendix F's rule) |
+| Interior (18; 12 to 1,636): `office_desk` (188), `office_chair` (104), `filing_cabinet` (12), `bookshelf` (696), `sofa` (84), `tv_unit` (48), `bed` (192), `wardrobe` (48), `kitchen` (156; 4.2 m run), `dining_set` (376), `plant` (100) | Homes and offices | **Very light**: a furnished room for a few hundred triangles, where the LAYERLAB office pack spends up to 63,000 a floor. Section C slice 7's home furniture could take these as well as the Mega Kit's. No slice now: slice 7 is not filed, and E3 keeps the LAYERLAB pack for offices |
+| `coffee_bar` (196), `cafe_table` (244), `barber_chair` (112), `shop_counter` (48), `shop_shelf` (1,188), `drinks_fridge` (1,636), `waiting_bench` (48) | Shop units by kind | Rides with N9: the CAFE, BARBER and generic counters the Supermarket pack does not have |
+| `dumpster` (104; 2.1 x 1.38 x 1.5) | Alleys, building backs | **Adds** what no kit of ours has (N7) |
+| `news_kiosk` (332; 2.7 x 2.83 x 2.45), `market_stall` (592) | Tram stations, shotengai streets | Cheap, new; for the next street-props pass. No slice |
+| `traffic_light` (76), `street_lamp` (112), `stop_sign` (288), `bus_stop` (200), `trash_bin` (72), `park_bench` (108), `crate` (36), `crate_stack` (72), `container` (12), `jersey_barrier` (60), `tree` (80), `tree_planter` (104) | | Slice 2 already chose these props from the first three packs. The TC traffic light is lighter than the one it took (276) but plainer. No change |
+| `boundary_wall_24m` (72) | | Out: its murals are another city's |
+| `car_hatch`, `car_sedan`, `car_suv`, `car_pickup` (492 to 524), `city_bus` (2,216; 12.2 m) | | **Out** by answer 7. The bus is lighter than the Mega Kit bus offered in E4 (8,000 to 10,000); if David ever wants an abandoned bus in the evacuation, this is the one |
+
+### G3. Excluded, and why
+
+| Excluded | Why |
+|---|---|
+| Every person: the Supermarket's 6 shoppers and staff, the 8 zombies | The city is evacuated, no civilians (#331, `Canon.md`). The ticket: nothing zombie ships |
+| Quarantine fence and sign, warning sign, decon tent, hazmat anything | The outbreak story, not ours |
+| Barbed wire, hedgehogs, spike strips, sandbag bunker, watchtower | A defended line facing out reads as a war zone or a quarantine; the evacuation is people leaving |
+| `apc_8x8` | A present-day army vehicle; the UN Spacy fights with Destroids |
+| Dungeon and fantasy props (amphora, urn, bust, gravestone, crystal, pumpkin, ice) | No place in a 1980s futurist city; a crystal reads as a pickup |
+| Whole buildings (Tactical City 10, Supermarket 2) | Wrong storey and lot size; our generator owns buildings (section B4, E1) |
+| Ground and road tiles (Checkpoint 4, Supermarket parking tile) | Squares on the asphalt (#331) |
+| Branded signs (MAPLE MARKET pylon, Tactical City's shop and bank signs, murals, flags) | Our shop names are ours; invented brands from another city do not belong |
+| Cars and trucks (Supermarket 2, Tactical City 5) | Answer 7: all civilian cars from River City |
+| Cable spans between buildings | E7 settled poles without wires |
+| Alpha-blended grime on painted walls | Covers the facade the glass table owns (slice 4's rule) and fights the pastel, inked look (#242) |
+
+### G4. Licence
+
+I read the licence text in each pack's `README.txt`. All six say the same in substance:
+
+> Royalty-free for commercial and non-commercial projects, including games you sell. You may modify the models. You may not resell or redistribute the assets themselves, as-is or repacked, as an asset pack.
+
+(Supermarket and Checkpoint say "the models themselves", the other four "the assets themselves"; Kitbash adds "and the tools".) Tactical City adds: "All names, brands and flags are made up." No pack asks for attribution. Each README says the models were made by Python scripts written with AI assistance, and that no image or 3D generator was used.
+
+That matches the first four packs, so section E9's call holds: **raw files stay under `assets/private/eh98/`, only baked kits are committed, and each kit is `private: true` and sealed**, as every EH98 cut already is (`tools/assets/kits.ts`, `EH98_LICENCE`). Each new pack needs an `Eh98Pack` entry, a folder in `EH98_PACKS` and a rule list in `tools/assets/eh98.ts`, so the tracked-file test in `tools/assets/kit.test.ts` covers its folder. A credit line goes in `CREDITS.md`.
+
+### G5. Slices
+
+Every slice follows section C's rules: a switch (an Options > Experimental entry, first option the new look, plus a URL word), its own seeded stream, the licence rules above, a seeded sample test and a sweep, accepted visual baselines, and a `Taste.md` line for each guess. All of them read `assets/private/eh98/`, so **each is machine-only**: a cloud builder cannot bake them.
+
+**Budgets.** Slices 1 to 5 have shipped since section D was written, so the headroom is not D's. Each slice that adds to the street measures the worst frame first (`npm run perf:city`, the kit budget test in `tools/assets/kit.test.ts`) and fits under the line it finds. The caps below are **estimates** from the measured triangle counts.
+
+| Slice | Packs | What | Cap (estimate) | Ticket |
+|---|---|---|---|---|
+| N1 | Destructible | Crates, cartons, pallets and the concrete barrier get a drawn broken state, baked from the fractured pieces | Intact props at or under today's; broken items at or under 2.5 times their intact item | #1210 |
+| N2 | Checkpoint | UN Spacy checkpoints in front of the sealed end doors and the tunnel mouths | 6,000 triangles a checkpoint; at most 2 in reach | #1211 |
+| N3 | Supermarket | Shopping carts, baskets, hand trucks and boxes join what the evacuation left on the pavements | 700 triangles a thing; the evacuation's existing caps on count | #1212 |
+| N4 | Checkpoint, Supermarket, Kitbash | UN Spacy stores round each depot's blockhouse | 8,000 triangles an apron; at most 2 aprons in reach | #1213 |
+| N5 | Utilities, Kitbash, Checkpoint | The bunker room dressed as a room inside a warship | 10,000 triangles a room, indoor only | #1214 |
+| N6 | Utilities, Kitbash | Rooftop plant from kit ducts, turbine vents, cabinets and pipe runs | Inside the roof recipes' share; must not raise the worst frame by more than 8,000 | #1215 |
+| N7 | Utilities, Tactical City | Alleys and building backs: dumpsters, bags, meters, flat stains | 8,000 in the worst frame | #1216 |
+| N8 | Kitbash, Utilities | The hold's wall base and the end doors in plated, vented, piped detail | 10,000 desktop, 5,000 low power, in the hold mesh (no new draw call) | #1217 |
+| N9 | Supermarket, Tactical City | Shop floor fixtures by shop kind | Inside today's furnished-floor line (`FLOOR_TRIANGLES`, 63,000) | #1218 |
+
+**Not slices**, noted for later passes: the rubble pieces (section C slice 6, unfiled), Tactical City's home furniture (slice 7, unfiled), the news kiosk, market stall and lighter vending machine (the next street-props pass), the delivery truck and city bus (E4), and the Kitbash antennas on tower roofs (folded into N6). Kitbash's panels and greebles would also serve the SDF-1's outer hull in the space biome: that is #1023's audit, not this one.
 
 ---
 
@@ -841,4 +1036,5 @@ I would ship A's first street and show him two screenshots.
 - Shell and kit triangles: a script over `macrossCity(seed)`, `buildCity(shellLayout(layout), { lowPower, ruins: true })`, `triangleCounts`, `dressCity` and `trianglesFrom` with a 60 to 100 m grid of eyes at y = 2. Seeds 3, 7, 29 and 42.
 - The line: `cityLine(false)` and `cityLine(true)` from `src/core/city/fxBudget.ts`.
 - GLB inventory: the JSON chunk of each `.glb` read with Python run with `-I` (node names, primitive counts, triangles from index accessors, material names and colours, bounds from accessor min and max). No file was copied out of `assets/private/`.
+- Section G: the same method, extended to walk the node tree, so a bound is the accessor's min and max through every parent transform, and a file's triangles are the sum over every node that draws a mesh. The script lived in the session's scratch area, outside the repo, and read only the JSON chunk; no file was opened in Blender.
 - Facade cell counts by reach: every part face cut into 4 by 4 m cells, counted within a radius of the eye. Seed 3, worst of a 100 m grid: 1,715 cells at 60 m; 3,281 at 90 m; 6,098 at 120 m; 10,152 at 150 m. Halve for faces turned away.
