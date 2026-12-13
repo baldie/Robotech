@@ -145,10 +145,12 @@ function checkClear(run: Run) {
 		if (b.center.y + b.half.y <= p.y + PILOT.stepUp || b.center.y - b.half.y >= p.y + 1.6) continue;
 		const dx = Math.max(0, Math.abs(p.x - b.center.x) - b.half.x);
 		const dz = Math.max(0, Math.abs(p.z - b.center.z) - b.half.z);
-		expect(
-			Math.hypot(dx, dz),
-			`the pilot in a car's solid at ${JSON.stringify(p)}`
-		).toBeGreaterThan(PILOT.radius - 0.03);
+		// Asked only when it fails: an expect per solid per step was most of the sweep's time.
+		const d = Math.hypot(dx, dz);
+		if (d <= PILOT.radius - 0.03)
+			expect(d, `the pilot in a car's solid at ${JSON.stringify(p)}`).toBeGreaterThan(
+				PILOT.radius - 0.03
+			);
 	}
 }
 
