@@ -8,6 +8,7 @@ import { CITY_LOOK } from './looks';
 import { SUPPLIES, SUPPLY_KINDS } from '../../core/meters/supplies';
 import { ITEM_TRIANGLES, type ItemRef } from '../../core/city/kits';
 import { createSupplyView, SUPPLY_KITS } from './supplyView';
+import { FOE_LOOK, LOOT_LOOK, radarLook, supplyLoot } from '../../core/onfoot/loot';
 
 describe('the supplies, drawn (#443)', () => {
 	const eye = new Vector3(0, 10, 0);
@@ -46,5 +47,39 @@ describe('the supplies, drawn (#443)', () => {
 			all += each * SUPPLIES.count[kind];
 		}
 		expect(all).toBeLessThan(6500);
+	});
+});
+
+describe('each supply kind, from spawn to radar (#1138)', () => {
+	const list = placeSupplies(cityLayout(1234), () => false, 1);
+
+	it('spawns each kind as itself, as many as the run asks for', () => {
+		for (const kind of SUPPLY_KINDS)
+			expect(list.filter((s) => s.kind === kind).length, kind).toBe(SUPPLIES.count[kind]);
+	});
+
+	for (const kind of SUPPLY_KINDS)
+		it(`draws a ${kind} crate with its own kit and marks it in its own look`, () => {
+			const kit = SUPPLY_KITS[kind];
+			// David's model named for the kind, or the code model (the shield): never another kind's.
+			if (kit !== undefined) expect(kit).toBe(kind);
+			for (const s of list.filter((s) => s.kind === kind)) {
+				const p = supplyLoot(s);
+				expect(p).toMatchObject({ id: `supply.${s.id}`, x: s.x, y: s.y, z: s.z });
+				const look = radarLook(p.kind);
+				// Both missile crates are ordnance, the yellow diamond; every other kind is itself.
+				const want = kind === 'missiles' || kind === 'dumbfire' ? 'ordnance' : kind;
+				expect(p.kind).toBe(want);
+				expect(look).toBe(LOOT_LOOK[want as keyof typeof LOOT_LOOK]);
+				expect(look.colour).not.toBe(FOE_LOOK.colour);
+				expect(look.shape).not.toBe(FOE_LOOK.shape);
+			}
+		});
+
+	it('marks a dumbfire crate as ordnance, never as anything else', () => {
+		const dumbfire = list.filter((s) => s.kind === 'dumbfire');
+		expect(dumbfire.length).toBeGreaterThan(0);
+		for (const s of dumbfire)
+			expect(radarLook(supplyLoot(s).kind)).toEqual({ colour: '#fff76b', shape: 'diamond' });
 	});
 });

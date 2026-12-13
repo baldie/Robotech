@@ -139,6 +139,11 @@ export class CarDamage<K> {
 		return out;
 	}
 
+	/** A car taken off the street whole (#1129): the rounds still in the air for it land on nothing. */
+	drop(key: K): void {
+		this.pending = this.pending.filter((p) => p.key !== key);
+	}
+
 	/** A new run: every car whole, nothing in the air. */
 	reset(): void {
 		this.taken.clear();

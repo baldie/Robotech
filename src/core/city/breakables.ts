@@ -289,6 +289,8 @@ export class Breakables {
 	private readonly cars: { bottom: number; top: number } | null;
 
 	private readonly gone: ReadonlySet<Placement> | null;
+	/** Cars taken off the street whole, silently (#1129: the Destroid's hatch): out like `gone`, until reset. */
+	private readonly cleared = new Set<Placement>();
 
 	constructor(
 		placements: readonly Placement[],
@@ -357,7 +359,7 @@ export class Breakables {
 				cz++
 			)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (this.states.has(p) || this.gone?.has(p)) continue;
+					if (this.states.has(p) || this.out(p)) continue;
 					const kind = breakKindOf(p.item)!;
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
@@ -401,7 +403,7 @@ export class Breakables {
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
 					if (
 						this.states.has(p) !== dented ||
-						this.gone?.has(p) ||
+						this.out(p) ||
 						p.x < x0 ||
 						p.x > x1 ||
 						p.z < z0 ||
@@ -465,7 +467,7 @@ export class Breakables {
 		for (let cx = Math.floor((at.x - pad) / CELL); cx <= Math.floor((at.x + pad) / CELL); cx++)
 			for (let cz = Math.floor((at.z - pad) / CELL); cz <= Math.floor((at.z + pad) / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car' || this.gone?.has(p))
+					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car' || this.out(p))
 						continue;
 					const [w, h, d] = itemSize(p.item);
 					const edge = Math.min(w, d) * 0.5 * p.scale;
@@ -515,7 +517,7 @@ export class Breakables {
 					if (seen.has(key)) continue;
 					seen.add(key);
 					for (const p of this.grid.get(key) ?? []) {
-						if (breakKindOf(p.item) !== 'car' || this.gone?.has(p)) continue;
+						if (breakKindOf(p.item) !== 'car' || this.out(p)) continue;
 						const enter = this.enters(p, from, to, pad);
 						if (enter !== null && (!best || enter < best.t)) best = { placement: p, t: enter };
 					}
@@ -798,8 +800,31 @@ export class Breakables {
 		return items;
 	}
 
+	/** Whether car `p` has left the street: blown to rubble (`gone`) or cleared. */
+	private out(p: Placement): boolean {
+		return this.cleared.has(p) || !!this.gone?.has(p);
+	}
+
+	/**
+	 * Takes car `p` off the street whole (#1129): nothing hits, runs into or
+	 * finishes it off from now on, and whatever it was doing stops where it is.
+	 * Not a break: nothing is heard or counted.
+	 */
+	clear(p: Placement): void {
+		this.cleared.add(p);
+		this.states.delete(p);
+		this.live = this.live.filter((q) => q.placement !== p);
+		this.unheard = this.unheard.filter((q) => q.placement !== p);
+	}
+
+	/** Whether car `p` was taken off the street (`clear`) this run. */
+	isCleared(p: Placement): boolean {
+		return this.cleared.has(p);
+	}
+
 	/** A new run: every prop standing again. */
 	reset(): void {
+		this.cleared.clear();
 		this.states.clear();
 		this.wounds.clear();
 		this.lying.clear();
