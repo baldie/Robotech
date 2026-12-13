@@ -156,7 +156,7 @@ describe('deploysAdded', () => {
 		expect([0, 1, 2].map((n) => deploysAdded(n, 0))).toEqual([1, 1, 1]);
 	});
 	it("two for a run's first merge with batching, then none", () => {
-		expect([0, 1, 2].map((n) => deploysAdded(n, 15))).toEqual([2, 0, 0]);
+		expect([0, 1, 2].map((n) => deploysAdded(n, 8))).toEqual([2, 0, 0]);
 	});
 });
 

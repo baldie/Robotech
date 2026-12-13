@@ -3,19 +3,22 @@
 # `ci` checks what `npm run ci` runs, split into parts that run side by side
 # (#1116): `ci fast` (`npm run ci:fast`: typecheck, format, lint, every test
 # but the bakes and the sweeps), `ci sweep 1/3..3/3` (the `*.sweep.test.ts`
-# files, every PR: they read only the game's own code, #472), `ci assets` (the
-# asset tier: `*.bake.test.ts`, the bake and the drift check) and `ci build`
-# (the build and credits:verify). The job named `ci` is green only when every
-# part is. Only the asset tier fetches Git LFS (#814).
-# `visual` screenshots the built game against tools/visual/baselines (#107),
-# split across three runners beside the gate.
+# files, #472, split by Vitest's sharding), `ci assets` (the asset tier:
+# `*.bake.test.ts`, the bake and the drift check) and `ci build` (the build and
+# credits:verify). The job named `ci` is green only when every part is. Only
+# the asset tier fetches Git LFS (#814). `visual` screenshots the built game
+# against tools/visual/baselines (#107), split across three runners beside the
+# gate.
 #
-# tools/ci/scope.ts decides, per pull request, whether the asset tier and the
-# visual shots can be reached by the change at all; a docs-only or tests-only PR
-# skips them. A push to main always runs everything. A skipped tier skips its
-# steps, never its job, so `ci` and `visual` always report: a required check
-# that never runs counts as missing; the `ci` and `visual` aggregators run
-# `if: always()`, so they report red when a part fails or is cancelled. Never put a `paths:` filter on this file.
+# tools/ci/scope.ts decides, per pull request, what the change can reach
+# (#287, #1118): the visual shots (never for sound, prose or agent tooling:
+# the shots are silent), the asset tier, which sweeps (those whose imports
+# hold a changed file), and whether it is code at all (a docs-only PR runs
+# format and lint only). Every part runs it for itself. A push to main always
+# runs everything. A skipped tier skips its steps, never its job, so `ci` and
+# `visual` always report: a required check that never runs counts as missing;
+# the `ci` and `visual` aggregators run `if: always()`, so they report red when
+# a part fails or is cancelled. Never put a `paths:` filter on this file.
 name: CI
 
 on:
@@ -36,21 +39,33 @@ jobs:
   # name exactly, so a part never counts as `ci`.
   #
   # ci:fast (typecheck, format, lint, every test but the bakes and the sweeps).
+  # A docs-only PR runs format and lint only.
   ci-fast:
     name: ci fast
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Depth 2: a PR checks out its merge commit, whose first parent is the base.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
       - run: npm ci
-      - run: npm run ci:fast
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run ci:fast
+      - name: Docs only (format and lint)
+        if: steps.scope.outputs.code != 'true'
+        run: npm run lint
 
-  # The sweeps (`*.sweep.test.ts`, every PR: they read only the game's own
-  # code, #472), split by file over three runners with Vitest's own sharding.
+  # The sweeps (`*.sweep.test.ts`, #472), split by file over three runners
+  # with Vitest's own sharding: every one on main, or for a change to the deps,
+  # the compiler or the Vitest config; on a PR otherwise only those whose
+  # imports hold a changed file (#1118). A shard the subset leaves empty passes.
   ci-sweep:
     name: ci sweep ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
@@ -61,12 +76,27 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
-      - run: npm run test:sweep -- --shard ${{ matrix.shard }}/3
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
+      - if: steps.scope.outputs.sweeps != 'none'
+        run: npm ci
+      - name: Sweeps (every one)
+        if: steps.scope.outputs.sweeps == 'all'
+        run: npm run test:sweep -- --shard ${{ matrix.shard }}/3
+      - name: Sweeps (the ones this change reaches)
+        if: steps.scope.outputs.sweeps != 'all' && steps.scope.outputs.sweeps != 'none'
+        run: node tools/vitest.mjs run $SWEEPS --shard ${{ matrix.shard }}/3 --passWithNoTests
+        env:
+          SWEEPS: ${{ steps.scope.outputs.sweeps }}
+      - name: Sweeps skipped (no sweep imports a changed file)
+        if: steps.scope.outputs.sweeps == 'none'
+        run: echo "tools/ci/scope.ts found no sweep that imports a changed file"
 
   # The asset tier: `*.bake.test.ts`, the bake and the drift check.
   ci-assets:
@@ -111,20 +141,30 @@ jobs:
         if: steps.scope.outputs.assets != 'true'
         run: echo "tools/ci/scope.ts found no change the asset pipeline can see"
 
-  # The build and credits:verify.
+  # The build and credits:verify; skipped for a docs-only PR.
   ci-build:
     name: ci build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm run credits:verify
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
+      - if: steps.scope.outputs.code == 'true'
+        run: npm ci
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run build
+      - if: steps.scope.outputs.code == 'true'
+        run: npm run credits:verify
+      - name: Build skipped (docs only)
+        if: steps.scope.outputs.code != 'true'
+        run: echo "tools/ci/scope.ts found a docs-only change"
 
   # The required check: green only when every part is.
   ci:

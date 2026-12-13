@@ -43,7 +43,7 @@ export function playerModeOf(run: ModeSource): PlayerMode {
 
 /**
  * The thumb buttons a mode may show (ui/hud/usePrompt `ThumbButton`, plus the
- * on-foot crouch). Each still waits on its own conditions (armed, standing,
+ * crouch, on foot and in Battloid). Each still waits on its own conditions (armed, standing,
  * touch); outside its mode's list it never shows.
  */
 export type ModeButton =
@@ -74,10 +74,9 @@ export interface ModeCaps {
 	/**
 	 * The offers always open in this state, which go on the side button, never
 	 * the centre (#942: "reserved for those moments where its not an 'always on'
-	 * kind of interaction"). Get out whenever the Veritech stands; Leave cover
-	 * the whole time Battloid is in it.
+	 * kind of interaction"). Get out whenever the Veritech stands.
 	 */
-	readonly side: readonly ('out' | 'rise')[];
+	readonly side: readonly 'out'[];
 	/** The thumb buttons it may show. */
 	readonly buttons: readonly ModeButton[];
 	/** How the input reads (render/devices/flightInput). */
@@ -86,7 +85,7 @@ export interface ModeCaps {
 		readonly map: 'flight' | 'walker' | 'foot';
 		/** The thumb's Jump button jumps (#705 Battloid's hop, #416 the pilot's). */
 		readonly touchJump: boolean;
-		/** The thumb's Crouch button, held, crouches (#416). */
+		/** The thumb's Crouch button, held, crouches (#416): the pilot, or kneels a Battloid (#1108). */
 		readonly touchCrouch: boolean;
 	};
 }
@@ -128,9 +127,9 @@ export const MODE_CAPS: Record<PlayerMode, ModeCaps> = {
 	},
 	battloid: {
 		...MACHINE,
-		side: ['out', 'rise'],
-		buttons: ['transform', 'battloid', 'fire', 'missile', 'hop', 'exit'],
-		input: { map: 'walker', touchJump: true, touchCrouch: false }
+		side: ['out'],
+		buttons: ['transform', 'battloid', 'fire', 'missile', 'hop', 'crouch', 'exit'],
+		input: { map: 'walker', touchJump: true, touchCrouch: true }
 	},
 	foot: {
 		observer: 'shoulder',
