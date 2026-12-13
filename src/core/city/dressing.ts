@@ -19,6 +19,7 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import {
+	frontYaw,
 	RIVER_CARS,
 	GROVE_TREES,
 	isCar,
@@ -269,7 +270,10 @@ export function towardStreet(
 	return dir;
 }
 
-/** The yaw that turns an item's front (+z) to face `dir`. */
+/**
+ * The yaw that turns an item's front (+z) to face `dir`. An item baked facing
+ * another way is turned once more, at the end of `dressCity` (#1155, kits.ts `ITEM_FRONTS`).
+ */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
 export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
@@ -412,6 +416,13 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				const old = OLD_PROPS[role];
 				const r = footprint(old) * 0.8;
 				if (!clear.free(x, z, r) || !standable(x, z, p.y, r)) return;
+				// Round an avenue's corner the spot is beside another street than the
+				// lamp's (#1155): a shelter, a machine or a post box faced the lamp's way
+				// would turn its back on that one. The rest have no front to turn.
+				if (FACED.has(role)) {
+					const [sx, sz] = towardStreet(layout, { x, z, yaw: facing(dir) });
+					if (sx * dir[0] + sz * dir[1] < 0.7) return;
+				}
 				put({ item: swap(role, x, z), x, y: p.y, z, yaw, scale: 1, prop: -1 }, old);
 			};
 			if (roll < 0.2) tryPut(rnd() < 0.6 ? 'bin' : 'basket', 1.5, 1.2, facing(dir));
@@ -488,7 +499,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// level, and the paving (#483) is a kerb over it, so every one stood a kerb
 	// deep in it. Not the cars, which keep to the road, nor the planters' trees,
 	// which stand on the shell's planter where it stands.
-	const kept = layout.oldProps ? out : offTheDoorways(layout, out);
+	// Each item turned so its real front is where its yaw points (#1155, kits.ts ITEM_FRONTS).
+	const fronted = out.map((p) => (frontYaw(p.item) ? { ...p, yaw: p.yaw + frontYaw(p.item) } : p));
+	const kept = layout.oldProps ? fronted : offTheDoorways(layout, fronted);
 	const lifted = kept.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
 	lifted.push(...plantedTrees(layout));
 	return lifted;
@@ -532,6 +545,9 @@ export function doorRadius(p: Placement): number {
 
 /** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */
 const STACK = 2;
+
+/** The kerb props with a front to face their street (#1155): the rest are kept wherever they fit. */
+const FACED: ReadonlySet<PropRole> = new Set(['shelter', 'vending', 'postbox']);
 
 /**
  * `p` raised onto the paving, lawn or median under it (core/city/ground

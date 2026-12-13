@@ -117,6 +117,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?transformers=on` (core/city/blackout pickTransformers, render/city/breakablesView): a
+	// felled utility pole's transformer pops in blue sparks and its street's lamps die one by one.
+	// A `view` switch: it only looks and sounds. `?transformers=off` is the default, by link too.
+	toggle({
+		param: 'transformers',
+		on: 'on',
+		label: 'Transformer pops',
+		about:
+			'Knock over a utility pole and its transformer pops in blue sparks, then the street lamps along its block flicker and go dark one by one, for the run',
+		issue: 1055
+	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.
 	toggle({
@@ -153,6 +164,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
+	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'relief',
+		label: 'Facade relief',
+		about:
+			'Kit: window heads and sills, ledges, balconies and shopfronts on the low-rise streets, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1051,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.
@@ -168,13 +192,13 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		]
 	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
-	// more than two storeys is MIA (David, #1127). It ships on; this is its kill switch.
+	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.
 	choice({
 		param: 'falldeath',
 		label: 'Fall damage',
 		about:
-			'On foot, a fall of more than two storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
+			'On foot, a fall of more than three storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
 		issue: 1127,
 		options: [
 			{ value: 'on', label: 'On' },

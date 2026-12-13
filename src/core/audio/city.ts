@@ -65,6 +65,10 @@ export type CityEvent =
 	| 'grass'
 	| 'treeHit'
 	| 'collapse'
+	/** A utility pole's transformer bursting as the pole goes over (#1055). */
+	| 'transformerPop'
+	/** A street lamp dying after its transformer popped (#1055). */
+	| 'lampFizz'
 	| 'goodsFall';
 
 /**
@@ -117,6 +121,15 @@ export const CITY_USES = {
 	 */
 	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 },
 	/**
+	 * Transformer pops (#1055): a sharp crack as the transformer bursts, then a
+	 * small fizz from each lamp as it dies. STAND-INS until David's own arrive
+	 * (#1186: `transformer_pop_1..2`, `lamp_fizz_out_1..2`): the small crunch
+	 * pitched up, a crack, and further up and quieter, a fizz. When his land,
+	 * add them to CITY_CLIPS and CITY_URLS and name them here; nothing else changes.
+	 */
+	transformerPop: { clips: ['small_generic_damage'], lufs: -22, rate: 1.6, vary: 0.1 },
+	lampFizz: { clips: ['small_generic_damage'], lufs: -29, rate: 2.4, vary: 0.2, halfAt: 30 },
+	/**
 	 * Goods knocked off a shop's shelves hitting the floor (#1061): a tin or a
 	 * box, near the pilot. A stand-in until David's own "goods fall" (#1186):
 	 * the small knock, pitched up and quieter. When that file is in, give it a
@@ -149,6 +162,8 @@ export type CityClass =
 	| 'ground'
 	| 'treeHit'
 	| 'collapse'
+	| 'transformer'
+	| 'fizz'
 	| 'goods';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
@@ -163,6 +178,8 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	grass: 'ground',
 	treeHit: 'treeHit',
 	collapse: 'collapse',
+	transformerPop: 'transformer',
+	lampFizz: 'fizz',
 	goodsFall: 'goods'
 };
 export const CITY_LIMITS: Readonly<
@@ -182,6 +199,10 @@ export const CITY_LIMITS: Readonly<
 	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
 	// Two buildings coming down at once are both heard; one sound a building.
 	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } },
+	// A missile felling two poles at once: both pops heard.
+	transformer: { gapMs: 120, voices: { desktop: 2, lowPower: 1 } },
+	// The lamps die 120 ms apart: every other one fizzes, never a buzz.
+	fizz: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
 	// A handful of goods landing at once (#1061): a patter, never a wash.
 	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } }
 };

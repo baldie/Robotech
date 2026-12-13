@@ -31,7 +31,10 @@ const REACH: Readonly<Record<string, number>> = {
 	// signals, vending machines, trees and landmarks have their own (ITEM_REACH).
 	megaprops: 60,
 	jsprops: 60,
-	rcprops: 60
+	rcprops: 60,
+	// The facade relief (#1051): near the eye only; past it the painted wall is all
+	// there is, and the prop shader's dissolve hands it over (render/city/propShader).
+	relief: 120
 };
 
 /** Low power draws every item over a shorter reach. */

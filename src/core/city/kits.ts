@@ -25,6 +25,7 @@ export const KIT_IDS = [
 	'megaprops',
 	'jsprops',
 	'rcprops',
+	'relief',
 	'shopgoods'
 ] as const;
 
@@ -73,6 +74,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'megaprops',
 	'jsprops',
 	'rcprops',
+	'relief',
 	'shopgoods'
 ];
 
@@ -87,6 +89,25 @@ export const LAMP_HEIGHT = 7.5;
 
 /** The Japanese Street pack's accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
 export const JS_TREES = ['sakura', 'maple', 'niwaki'] as const;
+
+/**
+ * The Japanese Street pack's shops whose street storeys the facade relief
+ * cuts into shopfronts (#1051, core/city/relief): one item each, `relief/shop-<kind>`.
+ */
+export const JS_SHOPFRONTS = [
+	'ramen',
+	'cafe',
+	'bakery',
+	'greengrocer',
+	'flowers',
+	'books',
+	'barber',
+	'laundromat'
+] as const;
+export type Shopfront = (typeof JS_SHOPFRONTS)[number];
+
+/** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
+export const RELIEF_SHOP_TRIANGLES = 200;
 
 /** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
 export const SHOP_GOODS = [
@@ -414,7 +435,17 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'rcprops/rotunda.far': [10.046, 9, 10.046],
 	'rcprops/statue': [1.6, 3.79, 1.6],
 	'rcprops/ring': [17.859, 18.935, 9.892],
-	'rcprops/ring.far': [17.81, 18.021, 9.711]
+	'rcprops/ring.far': [17.81, 18.021, 9.711],
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': [5.72, 1.602, 0.37],
+	'relief/shop-cafe': [5.7, 1.54, 1.334],
+	'relief/shop-bakery': [5.7, 1.54, 1.334],
+	'relief/shop-greengrocer': [6, 1.16, 0.22],
+	'relief/shop-flowers': [5.7, 1.54, 1.334],
+	'relief/shop-books': [5.7, 1.54, 1.328],
+	'relief/shop-barber': [5.6, 1.16, 0.22],
+	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/balcony': [2, 0.95, 0.928]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -652,7 +683,17 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'rcprops/rotunda.far': 102,
 	'rcprops/statue': 158,
 	'rcprops/ring': 710,
-	'rcprops/ring.far': 112
+	'rcprops/ring.far': 112,
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': 198,
+	'relief/shop-cafe': 217,
+	'relief/shop-bakery': 164,
+	'relief/shop-greengrocer': 192,
+	'relief/shop-flowers': 162,
+	'relief/shop-books': 174,
+	'relief/shop-barber': 180,
+	'relief/shop-laundromat': 188,
+	'relief/balcony': 24
 };
 
 /**
@@ -668,7 +709,10 @@ export const PROCEDURAL_ITEMS = {
 	// A blown car's rubble (#1044, core/city/carRubble): carRubble.test holds these to the geometry.
 	'rivercars/rubble-a': { size: [2.026, 0.577, 3.601], triangles: 32 },
 	'rivercars/rubble-b': { size: [2.302, 0.49, 3.957], triangles: 38 },
-	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 }
+	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 },
+	// The facade relief's head and sill (#1051, core/city/relief RELIEF_BOXES): relief.test holds these to the geometry.
+	'relief/head': { size: [1, 0.2, 0.16], triangles: 10 },
+	'relief/sill': { size: [1, 0.12, 0.22], triangles: 10 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;
@@ -678,6 +722,31 @@ export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
 
 /** The T-lamp's lit head alone (#1045): a pack lamp's farthest copy (core/city/budget). */
 export const LAMP_HEAD = 'street/lamp-head' as const satisfies ItemRef;
+
+/**
+ * Where each item's front really is in its baked model, as a yaw from +z
+ * (#1155): the one place an item's facing is set. Every item is meant to be
+ * baked facing +z (tools/assets/kit.ts), and the dressing turns that +z to
+ * where the front belongs (dressing.ts `facing`). These were baked the other
+ * way round: the packs' benches and bus stop already faced +z, and the bake's
+ * `yaw: 180` turned them away (the old pack's bench by its `yaw: 90`, River
+ * City's lamp by its `yaw: 90`, its head over the pavement and its post out
+ * toward the road). Measured from the baked geometry, and held to it, by
+ * fronts.test.ts: the back of a bench or a shelter, the lit head of a lamp.
+ * At the next bake with the packs' sources, fold each into its bake `yaw`
+ * and drop it here; that test then says so.
+ */
+export const ITEM_FRONTS: Partial<Record<ItemRef, number>> = {
+	'street/bench': Math.PI,
+	'megaprops/bench': Math.PI,
+	'jsprops/bench': Math.PI,
+	'rcprops/bench': Math.PI,
+	'megaprops/shelter': Math.PI,
+	'rcprops/lamp': Math.PI
+};
+
+/** The turn from an item's baked +z to its front (#1155): 0 for all but `ITEM_FRONTS`. */
+export const frontYaw = (item: ItemRef): number => ITEM_FRONTS[item] ?? 0;
 
 /**
  * An item's size, or a throw for a name no kit has. A car with its door open

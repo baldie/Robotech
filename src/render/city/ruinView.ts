@@ -113,7 +113,8 @@ export function createRuinKit(
 		shadows,
 		doors,
 		protoculture,
-		acUnits
+		acUnits,
+		relief
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -135,6 +136,8 @@ export function createRuinKit(
 		protoculture?: () => Protoculture | null;
 		/** The air conditioners on the walls (#1060): a badly hurt building's come loose, a fallen one's go with it. */
 		acUnits?: AcUnitView | null;
+		/** The facade relief (#1051): a fallen building's goes with it. */
+		relief?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -298,6 +301,7 @@ export function createRuinKit(
 				} else if (e.kind === 'fall') {
 					fall(e.building, pilot);
 					acUnits?.fell(e.building);
+					relief?.fell(e.building);
 				} else settle(e.building);
 			}
 			if (sinking.size) sink();
@@ -331,6 +335,7 @@ export function createRuinKit(
 			stream()?.reopen();
 			smoke.reset();
 			acUnits?.reset();
+			relief?.reset();
 			hazed = -1;
 			hazeAt = null;
 			drawn = seconds;

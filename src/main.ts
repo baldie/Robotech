@@ -3,12 +3,9 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
-import { createArcadeModel } from './core/flight/arcade';
-import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { defaultGrazeTuning } from './core/collision/graze';
 import { CITY_FLOOR } from './core/guardian/floor';
-import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
-import { pickSpawn } from './core/sdf1';
 import {
 	interpolatePose,
 	boxCaster,
@@ -64,8 +61,6 @@ import {
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import {
-	gearRules,
-	missionRules,
 	pickBiome,
 	pickFoot,
 	pickTramRide,
@@ -89,7 +84,6 @@ import {
 	roamEnabled,
 	roamRules,
 	roamWhim,
-	roamWorld,
 	shelterOf,
 	type LearnedRules,
 	type RoamRules
@@ -151,12 +145,7 @@ import {
 	songNoted
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import {
-	arrivalCamera,
-	arrivalCover,
-	throughWall,
-	type CeilingBreach
-} from './core/arrival/arrival';
+import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { pickRaids, pickTouchdown, raidView, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
@@ -181,7 +170,6 @@ import {
 	strikeShield,
 	shieldFraction
 } from './core/collision/shield';
-import { RAM } from './core/collision/ram';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -218,7 +206,6 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import {
 	alarmDue,
@@ -232,7 +219,6 @@ import {
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
-import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -314,15 +300,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
-import {
-	fighterAim,
-	fighterMuzzle,
-	GUN,
-	gunReady,
-	pickAimHelp,
-	withAimHelp,
-	type Shot
-} from './core/gun/gun';
+import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -338,7 +316,6 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive, type Lead } from './core/guide/lead';
-import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { pickFighterKeys } from './core/input/fighterKeys';
 import { pickTiltAll } from './core/input/touch';
@@ -415,14 +392,13 @@ import {
 	introCamera,
 	introEnabled,
 	markSkipIntroOnce,
-	pickIntroTuning,
 	sessionStore,
 	withSkipIntro
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian, tuningAt } from './core/guardian/mode';
-import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/space';
+import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
@@ -459,11 +435,16 @@ import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
-import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
-import { pickLookAround } from './core/foes/lookAround';
-import { createLoopback, createNetClient, pickNetLoop } from './core/net';
-import { pickUnstick } from './core/foes/unstick';
+import {
+	buildSpaceRules,
+	cityRulesData,
+	createLoopback,
+	createNetClient,
+	pickNetLoop,
+	spaceRulesData
+} from './core/net';
 import {
 	FOE_LOOKS,
 	foeLook,
@@ -490,7 +471,7 @@ import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
 import { length, rotateVector, scale, sub } from './core/math';
 import { lookRotation } from './core/mission/sequencer';
-import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
+import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -504,9 +485,7 @@ import {
 import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
-import { occluders, pickOcclusion, rayDistance } from './core/world/occlusion';
-import { pickContact } from './core/world/contact';
-import { spaceWorld } from './core/world/space';
+import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
@@ -624,10 +603,6 @@ const aimArc = pickAimArc(search);
  * Standard; `?reticledepth=off` is the kill switch, the 2D mark over everything.
  */
 const reticleDepthOn = pickReticleDepth(search);
-/** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
-const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
-/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
-const lookTilt = pickLookTilt(search);
 /**
  * Strafing on the ground (#657): A/D, the left stick's x and the first thumb
  * move Guardian, Battloid and the pilot sideways. On; `?strafe=off`, a debug
@@ -690,17 +665,12 @@ const shieldSfxOn = pickShieldSfx(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
-// through the doors high on the end wall (#594), a boss on the third, victory after it.
-const waves = pickWaves(search);
 // The spare's takeoff line (#769, standard): `?takeoffhint=off` is its kill switch.
 const takeoffHintOn = pickTakeoffHint(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
-// ...and look around on them (#805, Options > Experimental, off by default): the body turns on its hips.
-const lookAround = pickLookAround(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -875,68 +845,36 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
 /**
  * The rules inside Macross City, however the fighter got there (#215): the
  * city's collision, its ground under the gear, gravity, and the ceiling it
- * comes in through when it arrives.
+ * comes in through when it arrives. What follows from the seed and the query
+ * is built from data (#835 slice 4, core/net/cityRules `buildCityRules`), as a
+ * server builds it; the page adds what it still holds on top.
  */
-function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | null): RunRules {
+function cityRules(city: CityBiome, arrival: boolean): RunRules {
+	const data = cityRulesData(
+		search,
+		{ seed: city.seed, lowPower: cityOptions.lowPower, arrival },
+		{
+			flight: flightTuning,
+			graze: grazeTuning,
+			shield: shieldTuning,
+			intruderAi: liveIntruderAi,
+			guardian: guardianTuning
+		}
+	);
+	const breach = arrival ? city.sim.breach : null;
+	const route = arrival ? city.sim.route : null;
 	return {
-		...spaceRules,
-		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
-		// So does the kit viewer (#436, ?kit=).
-		// So does `?at=doors` (#594), to watch the doors.
-		fly: city.interior || city.kitViewer || startDoors ? (state) => state : spaceRules.fly,
-		hull: { sealed: city.graze, open: city.graze },
-		intro: null,
-		spawn: city.spawn,
-		...missionRules('city', search),
-		// The waiting fighter must not sink while the eye looks round (#217).
-		...(city.interior || city.kitViewer || startDoors ? { gravity: null } : {}),
-		gear: gearRules(search, city.solid),
-		// The missiles (#221) burst on the city's boxes, and every round, blast,
-		// lock and look stops on them (#971 S2): the one index the roam brain reads too.
-		missiles: true,
-		occluders: roamWorldOf(city).occluders,
-		// The city's gun is Guardian's (#220), which knows its boxes; never space's (#855).
-		spaceGun: null,
-		arrival: breach,
-		// The intruder leading the arrival on through the city (#226), every run.
-		lead: breach ? route : null,
-		// ...and loose in it once that is over (#411); ?roam=off keeps it on its route.
+		...city.rules(data, guardianCode, spaceRules),
+		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		get roam() {
 			return breach && route ? roamFor(city) : null;
 		},
-		// The waves (#447): the intruder you followed in is the first.
-		waves,
 		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
 		raid:
 			raidsOn && breach && arrivalCity
 				? { hall: arrivalCity.hall, seed: supplySeed, landing: touchdownOn }
 				: null,
-		pods,
-		lookAround,
-		// The foes' shields (#796).
-		foeShields,
-		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
-		unstick: pickUnstick(search),
-		// Guardian mode (#218) stands on the city's boxes.
-		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
-		// down the nose, unless `?fightergun=off` (a kill switch).
-		guardian:
-			guardianTuning && guardianCode
-				? {
-						tuning: guardianTuning,
-						ground: city.solid,
-						// The street (#902): nothing that stands ends up under it; the tunnel's road and ramps (#671).
-						floor: city.floor,
-						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim,
-						fighterAim: fighterGun ? fighterAim : null,
-						// Looking up and down (#546): the view and the gun's line tilt.
-						look: lookTilt ? LOOK : null
-					}
-				: null,
-		// The run's meters (#442): the loop lives in the city; the space run is as it was.
-		meters: meterTuning,
-		// ...and the supplies that fill them (#443), new spots every run.
+		// The supplies that fill them (#443), new spots every run.
 		supplies: meterTuning ? { place: () => city.supplies.place(supplySeed()) } : null,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
@@ -949,11 +887,10 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
 						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
 						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,
-		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
 		// Battloid reaches in (#701): the city's protoculture, through its windows
@@ -1097,8 +1034,6 @@ const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
 // AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
 const windowSight = windowSightEnabled(search);
-/** One ray, one hit (#971 S2), standard: `?occlusion=off` is the old reach, through the same calls. */
-const occlusionOn = pickOcclusion(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -1122,16 +1057,9 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 	}
 	return minds;
 }
-const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
-/** `city` as the roam brain reads it: its streets and buildings, made once. */
+/** `city` as the roam brain reads it: its streets and buildings (core/city/simCity), made once. */
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
-	let world = roamWorlds.get(city);
-	if (!world)
-		roamWorlds.set(
-			city,
-			(world = roamWorld(city.layout, city.world, windowSight, { legacy: !occlusionOn }))
-		);
-	return world;
+	return city.sim.roam;
 }
 const whim = roamWhim(search);
 /** The last rules made, and what they were made from: asked for by every foe every step (#795). */
@@ -1170,67 +1098,23 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// The SDF-1 (#282, standard since #595): its hull, breach and way in go together.
-const hull = hullProxies();
-const spaceRules: RunRules = {
-	fly: createArcadeModel(flightTuning),
-	ship: NEW_SDF1_LAYOUT,
-	hull: {
-		sealed: createGraze(hull.sealed, grazeTuning),
-		open: createGraze(hull.open, grazeTuning)
-	},
+// The space run's rules, built from their data (#835 slice 3, core/net/rules): the
+// query string and the tunings, so a server given the same data plays by the same rules.
+const spaceRulesSource = spaceRulesData(search, {
 	flight: flightTuning,
 	graze: grazeTuning,
-	// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.
-	fighterShape: pickFighterShape(search),
-	shield: shieldOn ? shieldTuning : null,
-	// ?run=<metres> moves the start along the Prometheus deck (#93).
-	intro: intro ? pickIntroTuning(search) : null,
-	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: pickSpawn(search),
-	// The mission, the autopilot and arrival (#200, #215; the default since #302,
-	// ?arrival=off and ?autopilot=off for debug) and ?mission=entry; the city has none (pick.ts).
-	...missionRules('space', search),
-	// The tactical intruder (#192; the default since #302, ?enemy=off for the old
-	// route-running one). It flies the space run's chase; the city has no chase.
+	shield: shieldTuning,
+	intruderAi: liveIntruderAi
+});
+const spaceRules: RunRules = {
+	...buildSpaceRules(spaceRulesSource, guardianCode),
+	// The AI editor swaps the intruder's behaviour live (#192): read it each step.
 	get intruderAi() {
 		return liveIntruderAi;
-	},
-	// The landing gear comes and goes on its own (#229), over the city's boxes in
-	// the city; ?gear=off leaves it as modelled.
-	gear: gearRules(search, null),
-	// The fighter's missiles (#221), and the gun: in space the SDF-1's hull stops them (#971 S2).
-	missiles: true,
-	occluders: occluders(spaceWorld(), { legacy: !occlusionOn }),
-	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
-	spaceGun: mouseFire ? fighterAim : null,
-	// No aim help (#1032): a round hits only what its line crosses; `?aimhelp=on` (debug) the old cones.
-	...(pickAimHelp(search) ? { gun: withAimHelp(GUN) } : {}),
-	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
-	slipstream: SLIPSTREAM,
-	// Transforming in space (#905): Guardian and Battloid with no gravity and
-	// no ground, their own gun and aim; `?spacetransform=off` has none.
-	guardian:
-		spaceTransform && guardianTuning && guardianCode
-			? {
-					tuning: spaceTuning(guardianTuning),
-					ground: [],
-					step: guardianCode.core.stepGuardian,
-					aim: guardianCode.view.gunAim,
-					look: lookTilt ? LOOK : null,
-					space: SPACE_THRUST
-				}
-			: null,
-	// The craft and the intruder hit and bounce off each other (#903).
-	ram: RAM,
-	// Every body meets the world and every other body by one table (#971 S3);
-	// `?contact=off` is the kill switch: the pairs as they met before.
-	contact: pickContact(search)
+	}
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
-let rules: RunRules = city
-	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
-	: spaceRules;
+let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
 // transformable variant (battloid, #219), fetched once as the autopilot takes the craft in (or at the
 // crossing, whichever comes first), swapped in under the arrival's black. A
@@ -1312,7 +1196,7 @@ const arrivalFlow = createArrivalFlow({
 			guardianTuning = pickGuardian(search, 'city');
 			seat = guardianCode.view.pickSeat(search);
 		}
-		rules = cityRules(built.city.city, built.city.breach, built.city.route);
+		rules = cityRules(built.city.city, true);
 		footStage?.dispose();
 		footStage = null;
 		offerGuardian(!!rules.guardian);
@@ -1384,7 +1268,11 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
+const graze = createGrazeFeedback(
+	game.scene,
+	city ? city.proxies : hullProxies().open,
+	grazeTuning
+);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
 const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
@@ -4546,6 +4434,8 @@ engine.runRenderLoop(() => {
 		cityAudio?.hear(breakables.frame(eyeNow));
 		// A round striking a car (#890): its spark, so every hit reads as one.
 		for (const at of breakables.takeSparks()) graze.spark(at, CAR_BLAST.sparkSize);
+		// A utility pole's transformer popping (#1055): its blue-white arc, from the spark pool.
+		for (const at of breakables.takePops()) graze.arc(at);
 		// A car going up (#479): the star and the bang from where it stood. Its blast on the street was the step's.
 		if (carBlasts.length) {
 			missileView.burst(carBlasts.map((at) => ({ at, onTarget: false })));

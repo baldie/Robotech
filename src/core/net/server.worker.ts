@@ -4,12 +4,22 @@
  * Babylon or the page (`server.worker.test.ts` walks its imports to prove it),
  * so a phone pays for no engine twice.
  *
- * Not started by the game yet: a worker's server holds no run or rules until
- * it can build them from data on its own side (the plan's slice 2
- * prerequisites). Until then single player steps through the same-thread
- * loopback (core/net/transport).
+ * Not started by the game yet: it builds the space run's or the city's rules
+ * from the client's `world` data (core/net/rules, slices 3 and 4), but holds no run until
+ * main.ts stops amending it between steps (the plan's slice 2 prerequisites).
+ * Until then single player steps through the same-thread loopback
+ * (core/net/transport).
  */
+import { stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import { buildCityRules } from './cityRules';
 import { servePort, type Port } from './port';
 import { createLocalServer } from './server';
 
-servePort(self as unknown as Port, createLocalServer());
+servePort(
+	self as unknown as Port,
+	createLocalServer({
+		guardian: { core: { stepGuardian }, view: { gunAim } },
+		city: buildCityRules
+	})
+);

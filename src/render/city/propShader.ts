@@ -7,7 +7,8 @@
 // of the instance's own tint, a per-instance attribute, replaces its colour: a
 // car's body vertices (core/city/carPaint, #358), or any kit's vertices whose
 // baked slot its kit tints (core/city/slots).
-// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
+// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black; a
+// street lamp takes -1 in it once its power is cut (#1055): its lit parts go dull.
 // A car's lamps (paint -1, core/city/carPaint paintTags) blink amber while
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 // See-through glass (#1081, GLASS): shaded as any part, then drawn at
@@ -104,6 +105,13 @@ export const GLASS_ALPHA = 0.45;
  */
 export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
 
+/**
+ * A street lamp out (#1055): the instance's char channel at -1 (render/city
+ * kitView `Charrer`), its lit parts drawn as any surface, at this share of
+ * their colour: a dead bulb, grey glass. Taste call (colour-lighting): a guess.
+ */
+export const LAMP_OUT = 0.45;
+
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -160,7 +168,12 @@ void main() {
 #endif
 #ifdef CHAR
 	// A burnt tree (#480): charred, a little of the bark's own shading left in it.
-	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
+	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
+	// A street lamp out (#1055, a char below zero): its lit parts dull and banded, a dead bulb.
+	if (vChar < -0.5 && banded < 0.5) {
+		albedo *= ${LAMP_OUT.toFixed(2)};
+		banded = 1.0;
+	}
 #endif
 	vec3 color = albedo;
 	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.

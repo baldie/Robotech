@@ -12,6 +12,7 @@ import type { FootIntent } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
 import type { Run, RunRules, RunStep } from '../run';
+import type { RulesData } from './rules';
 
 /** The protocol's version: bumped when a message changes shape. */
 export const NET_VERSION = 1;
@@ -59,6 +60,11 @@ export interface InputRecord {
 /** Client to server, on the wire. */
 export type ClientMessage =
 	| { readonly kind: 'input'; readonly input: InputRecord }
+	/**
+	 * What the rules are made of (#835 slice 3, core/net/rules): the server
+	 * builds its own rules from it, since rules are code and never cross.
+	 */
+	| { readonly kind: 'world'; readonly world: RulesData }
 	/** The device was cleared (a new run, a suspend): drop the latched presses. */
 	| { readonly kind: 'clear' };
 
@@ -74,8 +80,8 @@ export type ServerMessage = {
  * between steps (`amend`: the street's breakables, the arrival's handoff, a
  * reset) or swapped the rules (the arrival's city). Each amend is authority
  * the client still holds; #813 moves it into core, and the worker cannot
- * start until none is left. Rules are code (the flight model, the proxies),
- * so the worker will build them from data on its own side.
+ * start until none is left. Rules are code (the flight model, the proxies):
+ * across the wire the client sends `world`, their data, instead.
  */
 export type LocalSync =
 	| { readonly kind: 'amend'; readonly run: Run }

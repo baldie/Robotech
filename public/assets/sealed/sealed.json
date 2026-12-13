@@ -135,6 +135,33 @@
 		}
 	},
 	{
+		"id": "relief",
+		"title": "Shopfronts and balconies, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"sourceHash": "43902c0d08132f81",
+		"file": "model.bin",
+		"bytes": 16176,
+		"hash": "85d97cc89eeb6db6",
+		"plainBytes": 16140,
+		"plainHash": "7b3805e1049d97ad",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 1499,
+			"vertices": 1027,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6,
+				1.6,
+				1.33
+			]
+		}
+	},
+	{
 		"id": "sdf1b",
 		"title": "Macross SDF-1 Low-poly (CGTrader)",
 		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",

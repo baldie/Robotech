@@ -257,6 +257,10 @@ in its inked cel shader. The packs are kept out of git
   bicycle, potted plants, and its sakura, maple and garden pine
   (`public/assets/sealed/jsprops/`); River City's lamp and bench, and its
   bandstand, rotunda, statue and ring sculpture (`public/assets/sealed/rcprops/`).
+- The facade relief on the low-rise streets (#1051): Low Poly Japanese
+  Street's eight shops cut to their awnings, fascias and signs, and its
+  apartment's balcony, recoloured and shipped sealed
+  (`public/assets/sealed/relief/`), never as a readable model.
 - The shop shelves and their goods (#1061): Low Poly Supermarket's empty wall
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped

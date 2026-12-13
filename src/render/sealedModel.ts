@@ -26,6 +26,7 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	megaprops: 17_052,
 	jsprops: 32_184,
 	rcprops: 17_276,
+	relief: 16176,
 	shopgoods: 8_492
 };
 

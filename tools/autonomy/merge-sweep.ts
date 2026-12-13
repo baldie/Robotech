@@ -17,7 +17,9 @@
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
 // label and one comment, so Tower's queue sweep starts a follow-up builder
 // with tools/autonomy/follow-up-brief.md. The label comes off when the PR is
-// green and clean or gets a new commit.
+// green and clean or gets a new commit. A conflict whose clashing files are all
+// baseline PNGs or append-only files is marked refreshable (#1189): its comment
+// says `npm run pr:refresh -- <pr>` clears it without a builder round.
 //
 // Last it looks for agent comments under David's name (#1064): a comment from
 // the last day by `baldie` that was posted through an app or carries an agent
@@ -36,6 +38,7 @@ import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasCloudFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
+import { refreshable } from './refresh.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
 export const DEPLOY_CAP = 90;
@@ -178,6 +181,8 @@ export interface StuckCause {
 	/** The failing Actions run id (or check run id) for a red check. */
 	runId?: number;
 	url?: string;
+	/** A conflict only in baseline PNGs and append-only files (#1189). */
+	refreshable?: boolean;
 }
 
 /** The Actions run id in a check run's details URL, else the check run's own id. */
@@ -242,7 +247,12 @@ export function flaggedKeys(comments: { body: string }[]): string[] {
 
 export function stuckComment(sha: string, causes: StuckCause[]): string {
 	const lines = causes.map((c) => {
-		if (c.cause === 'conflict') return '- **conflict**: the branch conflicts with `main`.';
+		if (c.cause === 'conflict') {
+			return c.refreshable
+				? '- **conflict**: the branch conflicts with `main`, only in baseline PNGs and append-only files: ' +
+						'`npm run pr:refresh -- <this PR>` resolves it and re-accepts its own shots (#1189).'
+				: '- **conflict**: the branch conflicts with `main`.';
+		}
 		const run = c.url ? `[run ${c.runId}](${c.url})` : `run ${c.runId}`;
 		return `- **${c.cause}**: ${run}.`;
 	});
@@ -315,6 +325,28 @@ export interface StuckDeps {
 	addLabel(n: number): Promise<void>;
 	removeLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
+	/**
+	 * The paths the PR changed since its merge base with main, and the paths
+	 * main changed since then (#1189). Absent: no refreshable hint.
+	 */
+	clashPaths?(sha: string): Promise<{ pr: string[]; main: string[] }>;
+}
+
+/** Marks a conflict cause refreshable when only PNGs and append-only files clash. Never throws. */
+async function markRefreshable(
+	deps: StuckDeps,
+	sha: string,
+	causes: StuckCause[]
+): Promise<StuckCause[]> {
+	if (!deps.clashPaths || !causes.some((c) => c.cause === 'conflict')) return causes;
+	try {
+		const paths = await deps.clashPaths(sha);
+		if (!refreshable(paths.pr, paths.main)) return causes;
+		return causes.map((c) => (c.cause === 'conflict' ? { ...c, refreshable: true } : c));
+	} catch (e) {
+		deps.log(`clash check failed, ${(e as Error).message}`);
+		return causes;
+	}
 }
 
 /** Flags and unflags stuck agent PRs. Never throws: a failure only skips that PR. */
@@ -348,7 +380,8 @@ export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promis
 					labelReady = true;
 				}
 				await deps.addLabel(pr.number);
-				await deps.comment(pr.number, stuckComment(fresh.headSha, action.causes));
+				const causes = await markRefreshable(deps, fresh.headSha, action.causes);
+				await deps.comment(pr.number, stuckComment(fresh.headSha, causes));
 				deps.log(`#${pr.number}: stuck (${action.causes.map((c) => c.cause).join(', ')})`);
 			} else if (action.kind === 'unflag') {
 				await deps.removeLabel(pr.number);
@@ -737,6 +770,13 @@ export function githubDeps(
 		},
 		async comment(n, body) {
 			await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+		},
+		async clashPaths(sha) {
+			type Compare = { merge_base_commit: { sha: string }; files?: { filename: string }[] };
+			const names = (c: Compare) => (c.files ?? []).map((f) => f.filename);
+			const pr = await api<Compare>(`/compare/main...${sha}`);
+			const main = await api<Compare>(`/compare/${pr.merge_base_commit.sha}...main`);
+			return { pr: names(pr), main: names(main) };
 		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
