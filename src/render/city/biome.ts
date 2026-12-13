@@ -2,7 +2,8 @@
 // `?biome=city`, so its code (layout, collision, geometry, shaders) is a
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
-import { roofTops, type Tops } from '../../core/cassette/songRun';
+import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/simFoot';
+import { carsOnHatch } from '../../core/beacon/hatch';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
@@ -16,8 +17,8 @@ import {
 	groundBoxes,
 	landBoxes,
 	carsOf,
+	heapsOf,
 	postsOf,
-	standBoxes,
 	type CityWorld
 } from '../../core/world/city';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
@@ -67,8 +68,7 @@ import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
-import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
-import { allInteriors, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
@@ -81,7 +81,7 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
-import { pickShelves, shelvesOf } from '../../core/onfoot/shelfGoods';
+import { pickShelves } from '../../core/onfoot/shelfGoods';
 import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
@@ -117,7 +117,7 @@ import { pickCarBlast } from '../../core/city/carBlast';
 import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
-import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../core/cassette/sites';
+import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
@@ -127,7 +127,8 @@ import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
-import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
+import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
+import type { LearnedRules } from '../../core/guide/roam';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -136,9 +137,21 @@ export interface CityBiome {
 	/**
 	 * The city's rules from their data (#835 slice 4, core/net/cityRules), on
 	 * this city's own sim and the space rules `base`: here, in the city's
-	 * chunk, so the space boot never loads them.
+	 * chunk, so the space boot never loads them. `learned`: the learned minds'
+	 * code (#627), if its chunk is in yet.
 	 */
-	rules(data: CityRulesData, code: GuardianCode | null, base: RunRules): RunRules;
+	rules(
+		data: CityRulesData,
+		code: GuardianCode | null,
+		base: RunRules,
+		learned?: LearnedCode | null
+	): RunRules;
+	/**
+	 * The learned minds in this city (#627, core/mind/cityLearned), hearing
+	 * its street's car alarms: the same ones its rules carry. Null without
+	 * `code`, or unless `?regultai=off`.
+	 */
+	learned(code: LearnedCode | null): LearnedRules | null;
 	/** The city as laid out, its levels (#297) included when they are on. */
 	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
@@ -183,13 +196,6 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
-		/**
-		 * What a Battloid can reach in for (#701, core/guardian/reachTargets):
-		 * the protoculture behind the windows and doors of the buildings still
-		 * standing (`fallen` says which are not), and out on the rubble. Null
-		 * with `?protoculture=off`.
-		 */
-		reach(fallen: (building: number) => boolean): ReachFinder | null;
 		stage(tuning: PilotTuning): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
@@ -357,8 +363,8 @@ export function loadCityBiome(
 		look,
 		pickShopBoards(search),
 		pickDeadRadio(search),
-		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
-		() => standSolids
+		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
+		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look, pickRepairKit(search));
@@ -481,11 +487,10 @@ export function loadCityBiome(
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
 	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
-	const posts = new Map([...postsOf(world), ...carsOf(world)]);
+	// A crate or the barrier broken into a heap (#1210) leaves it the same way.
+	const posts = new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]);
 	const gone = world.gone!;
 	const footProxies = footBoxes(world);
-	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
-	const standSolids: readonly Box[] = standBoxes(world);
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
 	const shells = new Set<Box>();
@@ -505,7 +510,10 @@ export function loadCityBiome(
 			? standingPosts(
 					kept,
 					posts,
-					(p) => (breakKindOf(p.item) === 'car' ? gone.has(p) : breakables.isDown(p)),
+					(p) => {
+						const kind = breakKindOf(p.item);
+						return kind === 'car' || kind === 'heap' ? gone.has(p) : breakables.isDown(p);
+					},
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
 			: kept;
@@ -599,11 +607,28 @@ export function loadCityBiome(
 				farDoors
 			)
 		: null;
+	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
+	const alarms = () => breakables?.alarms?.list() ?? [];
 	return {
 		seed,
 		layout,
 		sim,
-		rules: (data, code, base) => buildCityRules(data, code, { sim, base }),
+		// On foot (#835 slice 6): its rules stand on the page's foot world, which the street's
+		// breakables and ruins change, and a hatch's cars come off the page's breakables.
+		// Reach (#835 slice 7) reads the protoculture the pilot collects and skips the fallen;
+		// the learned minds hear the street's car alarms.
+		rules: (data, code, base, learned) =>
+			buildCityRules(data, code, {
+				sim,
+				base,
+				foot: foot?.world ?? null,
+				clearHatch: (site) => breakables?.clear((all) => carsOnHatch(all, site)),
+				protoculture: foot?.protoculture ?? null,
+				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
+				learned: learned ?? null,
+				alarms
+			}),
+		learned: (code) => cityLearned(sim, code, search, alarms),
 		spawn: sim.spawn,
 		graze: collider.graze,
 		world,
@@ -699,11 +724,10 @@ function cassetteKit(
 	boardsOn: boolean,
 	/** The dead radio (#787): false is `?deadradio=off`. */
 	deadRadio: boolean,
-	/** The city's solid boxes, the hold's slabs left out: what held Zentraedi stand clear of (#786). */
-	solids: () => readonly Box[]
+	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
+	sim: CitySim
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
-	let spots: readonly Vec3[] | undefined;
 	let view: CassetteView | null | undefined;
 	let boards: readonly ShopBoard[] | undefined;
 	let boardView: ShopBoardsView | null | undefined;
@@ -715,7 +739,6 @@ function cassetteKit(
 		return boards;
 	};
 	let phase: CassettePhase | null = null;
-	let roofs: Tops | undefined;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
 	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
@@ -728,13 +751,7 @@ function cassetteKit(
 	});
 	return {
 		sites: placed,
-		spots() {
-			if (spots === undefined) {
-				const s = placed();
-				spots = s ? holdSpots(s, solids()) : [];
-			}
-			return spots;
-		},
+		spots: () => simHoldSpots(sim),
 		show(now) {
 			phase = now;
 		},
@@ -745,11 +762,8 @@ function cassetteKit(
 			const stereo = target('cassette.stereo', s.stereo, 'stereo');
 			return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
 		},
-		tops(x, z) {
-			// Looked up by cell (#892): a song run's route asks it hundreds of times.
-			roofs ??= roofTops(layout.buildings);
-			return roofs(x, z);
-		},
+		// Looked up by cell (#892), the one table the rules' song run reads (core/city/simFoot).
+		tops: (x, z) => simTops(sim)(x, z),
 		view() {
 			if (view === undefined) {
 				const s = placed();
@@ -806,16 +820,9 @@ function footKit(
 	const stream = pickInteriors(search);
 	// Every building inside (#629): streamed far wider, and drawn whole round the Veritech too.
 	const allOn = stream && pickAllInteriors(search);
-	const tuning = allOn ? allInteriors(lowPower) : stream ? INTERIOR_STREAM : NO_STREAM;
-	const world = standing(
-		createFootWorld(layout, proxies, {
-			ground,
-			offices: pickOffices(search),
-			stream: tuning,
-			// The shop shelves (#1061) stand in the pilot's way.
-			shelves: pickShelves(search) ? shelvesOf : undefined
-		})
-	);
+	const tuning = footStream(search, lowPower);
+	// The city at human scale as a server builds it (core/city/simFoot), the street's breakables and ruins on top.
+	const world = standing(footWorldOf(layout, proxies, ground, search, lowPower));
 	const all = allOn
 		? createAllInsides(scene, world, view, CITY_LOOK, tuning, {
 				offices: pickOffices(search),
@@ -838,8 +845,6 @@ function footKit(
 			protoculture
 				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
 				: null,
-		reach: (fallen) =>
-			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),

@@ -54,6 +54,7 @@ import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
 import { GLASS_SLOT, SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
+import { restingFree, scatterPlan } from './scatter';
 
 /** See-through glass's material (#1081): never the plain one a hull or an atlas takes. */
 const glassName = (kit: KitConfig): string => `${kit.id} glass`;
@@ -343,6 +344,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 		const wheels = new Set(item.wheels?.nodes.map(named) ?? []);
 		const swung = item.swing ? named(item.swing.node) : null;
 		const pivotNodes = new Map<string, readonly number[]>();
+		// A pre-fractured prop's pieces (#1210, KitItem.scatter): each node's primitives, to lay out as a heap.
+		const pieces = item.scatter ? new Map<string, Primitive[]>() : null;
 		for (const name of itemNodes(item, byName, kit, scene.listChildren())) {
 			const node = byName.get(name);
 			if (!node) throw new Error(`${kit.id}/${item.id}: no mesh node named '${name}'`);
@@ -428,8 +431,10 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 					style?.slot === GLASS_SLOT && !texture ? glassMaterial() : materialFor(texture)
 				);
 				prims.push(p);
+				if (pieces) pieces.set(name, [...(pieces.get(name) ?? []), p]);
 			}
 		}
+		if (pieces) layHeap([...pieces.values()], item.scatter!);
 		if (prims.length === 0) throw new Error(`${kit.id}/${item.id}: nothing left to draw`);
 		const { min, max } = item.frameAll
 			? frameBounds({ ...item, frame: [...byName.keys()] }, byName)
@@ -465,12 +470,36 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 		}
 	}
 	for (const child of scene.listChildren()) scene.removeChild(child);
+	// Every node of the pack's goes, children too: prune takes a detached root but not
+	// the meshes under it, so a file of pieces under an empty (#1210) kept its materials.
+	for (const n of root.listNodes()) if (!made.includes(n)) n.dispose();
 	for (const n of made) scene.addChild(n);
 	for (const s of root.listScenes()) if (s !== scene) s.dispose();
 	for (const a of root.listAnimations()) a.dispose();
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
+}
+
+/**
+ * A pre-fractured prop's pieces laid out as a heap (#1210, KitItem.scatter,
+ * tools/assets/scatter.ts): each piece, its primitives already in the prop's
+ * frame, pushed out and laid on the ground, and the faces it lies on left out.
+ */
+function layHeap(pieces: readonly Primitive[][], scatter: NonNullable<KitItem['scatter']>): void {
+	const shapes = pieces.map((prims) =>
+		prims.flatMap((p) => [...(p.getAttribute('POSITION')!.getArray() as Float32Array)])
+	);
+	const plan = scatterPlan(shapes, scatter.seed, scatter.spread);
+	pieces.forEach((prims, i) => {
+		for (const p of prims) {
+			transformPrimitive(p, plan[i]!);
+			const indices = p.getIndices();
+			if (!indices) continue;
+			const positions = p.getAttribute('POSITION')!.getArray()!;
+			indices.setArray(restingFree(positions, indices.getArray()!));
+		}
+	});
 }
 
 /**

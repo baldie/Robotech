@@ -272,6 +272,12 @@ in its inked cel shader. The packs are kept out of git
   Poly Supermarket's boxed pallet, shipped sealed
   (`public/assets/sealed/depotstores/`), never as a readable model. Nothing
   of the pack's zombies ships.
+- The crates, carton, pallet and concrete barrier that break into a heap
+  (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
+  `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole
+  and as its pre-fractured pieces laid on the ground, their cut faces
+  recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
+  readable model.
 
 ## Textures
 

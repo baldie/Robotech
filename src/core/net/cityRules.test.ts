@@ -9,6 +9,14 @@ import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../r
 import { buildCityRules } from './cityRules';
 import { supplyDraws, supplySeedStart, supplySeeds, supplyVisit } from '../city/supplies';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
+import * as onFoot from '../onfoot';
+import { simFootWorld, simProtoculture } from '../city/simFoot';
+import { protocultureCounts } from '../city/protoculture';
+import { createProtoculture } from '../onfoot/protoculture';
+import type { LearnedRules } from '../guide/roam';
+import { cityLearned, type LearnedCode } from '../mind/cityLearned';
+import type { Vec3 } from '../math';
+import { cassetteSites } from '../cassette/sites';
 import {
 	cityRulesData,
 	createLocalServer,
@@ -21,6 +29,8 @@ import {
 } from '.';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim } };
+/** Guardian's code with on foot's (#222), as the page loads it and the worker imports it. */
+const afoot: GuardianCode = { ...code, foot: onFoot };
 const SEED = 4242;
 const SEARCH = `?cityseed=${SEED}`;
 const city = { seed: SEED, lowPower: false, arrival: true };
@@ -212,6 +222,210 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('spare=off').spare).toBeNull();
 		expect(off('death=off').spare).toBeNull();
 		expect(off('landing=off').raid?.landing).toBe(false);
+	});
+
+	it('builds on foot, the cassette, repair, the hand and the beacon from data alone (#835 slice 6)', () => {
+		const built = { sim: sim() };
+		const rules = buildCityRules(data(), afoot, built);
+		expect(rules.foot?.code).toBe(onFoot);
+		expect(rules.foot?.tuning.faceLook).toBe(true);
+		expect(rules.foot?.tramRide).toBe('walk');
+		expect(rules.cassette?.sites).toBe(cassetteSites(built.sim.layout));
+		expect(rules.cassette?.streets).toBe(built.sim.roam);
+		expect(rules.cassette?.spots?.length).toBeGreaterThan(0);
+		expect(rules.repair?.racks.length).toBeGreaterThan(0);
+		expect(rules.hand).not.toBeNull();
+		expect(rules.beacon?.site).not.toBeNull();
+		expect(rules.beacon?.cut).not.toBeNull();
+		// Reach (#835 slice 7), from the city's own protoculture.
+		expect(rules.reach).not.toBeNull();
+		// Another sim from the same seed: the same shops, racks, shelf and roofs.
+		const other = buildCityRules(data(), afoot, {
+			sim: citySim(SEARCH, SEED, { lowPower: false, graze: data().graze })
+		});
+		expect(other.cassette?.sites).toEqual(rules.cassette?.sites);
+		expect(other.cassette?.spots).toEqual(rules.cassette?.spots);
+		expect(other.repair?.racks).toEqual(rules.repair?.racks);
+		expect(other.beacon?.site).toEqual(rules.beacon?.site);
+		expect(other.beacon?.roofs).toEqual(rules.beacon?.roofs);
+		// Without on foot's code, Guardian, or with `?foot=off`: none of it.
+		const none = (r: RunRules) =>
+			[r.foot, r.cassette, r.repair, r.hand, r.beacon].every((x) => x === null);
+		expect(none(buildCityRules(data(), code, built))).toBe(true);
+		expect(none(buildCityRules(data(), null, built))).toBe(true);
+		const off = (q: string) => buildCityRules(cityRulesData(`${SEARCH}&${q}`, city), afoot, built);
+		expect(none(off('foot=off'))).toBe(true);
+		expect(none(off('guardian=off'))).toBe(true);
+		// Each one's kill switch.
+		expect(off('cassette=off').cassette).toBeNull();
+		expect(off('songrun=off').cassette?.streets).toBeNull();
+		expect(off('repair=off').repair).toBeNull();
+		expect(off('hand=off').hand).toBeNull();
+		expect(off('hand=off').beacon).toBeNull();
+		expect(off('beacon=off').beacon).toBeNull();
+		expect(off('destroidcut=off').beacon?.cut).toBeNull();
+		expect(off('tramride=classic').foot?.tramRide).toBe('classic');
+		expect(off('strafe=off').foot?.tuning.faceLook).toBe(false);
+	});
+
+	it("stands on the page's own foot world when handed it, and asks the page to clear a hatch's cars", () => {
+		const s = sim();
+		const world = simFootWorld(s, SEARCH, false);
+		const cleared: unknown[] = [];
+		const rules = buildCityRules(data(), afoot, {
+			sim: s,
+			foot: world,
+			clearHatch: (site) => cleared.push(site)
+		});
+		expect(rules.foot?.world).toBe(world);
+		const shelf = rules.beacon!.site.at;
+		const hatch = rules.beacon!.cut!.hatch(shelf, []);
+		expect(hatch).not.toBeNull();
+		expect(cleared).toEqual([hatch]);
+		// Built with no foot world, the rules build their own from the sim.
+		expect(buildCityRules(data(), afoot, { sim: s }).foot?.world).not.toBe(world);
+	});
+
+	it("walks the pilot the same on the page's foot world and on one a server built from the seed", () => {
+		const page = buildCityRules(data(), afoot, {
+			sim: sim(),
+			foot: simFootWorld(sim(), SEARCH, false)
+		});
+		const server = buildCityRules(data(), afoot, {
+			sim: citySim(SEARCH, SEED, { lowPower: false, graze: data().graze })
+		});
+		// The pilot out on the street before the record store, walking about it.
+		const store = page.cassette!.sites.store.at;
+		const run = createRun(page, 'chase', 150);
+		// Guardian parked on the street beside it, the pilot just out.
+		const craft = {
+			position: { x: store.x, y: page.guardian!.tuning.parkFootHeight, z: store.z + 6 },
+			orientation: run.craft.orientation,
+			speed: 0
+		};
+		const start = {
+			...run,
+			arrival: run.arrival && { ...run.arrival, phase: 'flight' },
+			craft,
+			craftBefore: craft,
+			mode: {
+				form: 'guardian',
+				progress: 1,
+				stand: 0,
+				vy: 0,
+				grounded: true,
+				stride: 0,
+				gait: 0,
+				park: 1,
+				canopy: 1
+			},
+			foot: onFoot.createPilot({ x: store.x, y: 0, z: store.z + 2 }, 0),
+			footBefore: null,
+			lead: null
+		} as Run;
+		const walk = (rules: RunRules) => {
+			let run = start;
+			for (let t = 0; t < TICKS; t++) {
+				const input: RunInput = {
+					launch: () => false,
+					intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+					exit: () => t % 70 === 35,
+					exitHeld: () => false,
+					exitTap: () => false,
+					drop: () => false,
+					foot: () => ({
+						forward: Math.sin(t / 19),
+						right: Math.cos(t / 31) * 0.5,
+						turn: 0.02,
+						tilt: 0,
+						sprint: t % 80 < 30,
+						jump: t % 55 === 10
+					})
+				};
+				run = stepRun(run, input, rules).run;
+			}
+			return run;
+		};
+		const here = walk(page);
+		expect(walk(server)).toEqual(here);
+		expect(here.foot?.position).not.toEqual(start.foot?.position);
+	});
+
+	it("builds reach from data alone, and reads the page's protoculture and fallen buildings when handed them (#835 slice 7)", () => {
+		const s = sim();
+		const server = buildCityRules(data(), afoot, { sim: s });
+		// Beside a building that holds protoculture, at a Battloid's reach.
+		const id = [...protocultureCounts(s.layout).keys()][0]!;
+		const lot = s.layout.buildings[id]!.lot;
+		const at = { x: lot.x0 - 4, y: 0, z: (lot.z0 + lot.z1) / 2 };
+		const found = server.reach!.targets(at, 12);
+		expect(found.some((t) => t.building === id)).toBe(true);
+		// The server's own protoculture, made once a city: the finder kept with it.
+		expect(buildCityRules(data(), afoot, { sim: s }).reach!.targets).toBe(server.reach!.targets);
+		expect(simProtoculture(s, SEARCH, false)).toBe(simProtoculture(s, SEARCH, false));
+		// The page's protoculture, the one its pilot collects, from the same city: the same targets.
+		const world = simFootWorld(s, SEARCH, false);
+		const mine = createProtoculture(world, { offices: true });
+		const page = buildCityRules(data(), afoot, { sim: s, foot: world, protoculture: mine });
+		expect(page.reach!.targets).not.toBe(server.reach!.targets);
+		expect(page.reach!.targets(at, 12)).toEqual(found);
+		// Its fallen buildings hold nothing to reach in for.
+		const ruined = buildCityRules(data(), afoot, {
+			sim: s,
+			protoculture: createProtoculture(world, { offices: true }),
+			fallen: (b) => b === id
+		});
+		expect(ruined.reach!.targets(at, 12).some((t) => t.building === id)).toBe(false);
+		// No protoculture handed in (the page's foot off), or the switches: no reach.
+		expect(buildCityRules(data(), afoot, { sim: s, protoculture: null }).reach).toBeNull();
+		const off = (q: string) =>
+			buildCityRules(cityRulesData(`${SEARCH}&${q}`, city), afoot, { sim: s });
+		expect(off('protoculture=off').reach).toBeNull();
+		expect(off('foot=off').reach).toBeNull();
+		expect(off('reach=off').reach).toBeNull();
+		expect(off('guardian=off').reach).toBeNull();
+	});
+
+	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {
+		// The minds are made once a city, and kept: no other test hands the shared city any.
+		const s = sim();
+		const made: { layout: unknown; alarms: () => readonly { at: Vec3 }[]; windows: boolean }[] = [];
+		const minds: LearnedRules = { step: () => null };
+		const learned = {
+			net: {},
+			create: (
+				_net: unknown,
+				layout: unknown,
+				alarms: () => readonly { at: Vec3 }[],
+				windows = true
+			) => {
+				made.push({ layout, alarms, windows });
+				return minds;
+			}
+		} as unknown as LearnedCode;
+		const sounding = [{ at: { x: 1, y: 0, z: 2 } }];
+		const q = `${SEARCH}&regultai=off`;
+		const d = cityRulesData(q, city);
+		const rules = buildCityRules(d, code, { sim: s, learned, alarms: () => sounding });
+		expect(rules.roam?.learned).toBe(minds);
+		expect(made).toHaveLength(1);
+		expect(made[0]!.layout).toBe(s.layout);
+		expect(made[0]!.alarms()).toBe(sounding);
+		expect(made[0]!.windows).toBe(true);
+		// Built again: the same minds, made once.
+		expect(buildCityRules(d, code, { sim: s, learned }).roam?.learned).toBe(minds);
+		expect(made).toHaveLength(1);
+		// No code (the server, or the page before the chunk is in): the rules roam alone.
+		expect(buildCityRules(d, code, { sim: s }).roam?.learned).toBeUndefined();
+		// The Regult on the Glaug's mind (standard), or learned enemies off: no minds either.
+		expect(buildCityRules(data(), code, { sim: s, learned }).roam?.learned).toBeUndefined();
+		const off = cityRulesData(`${q}&learned=off`, city);
+		expect(buildCityRules(off, code, { sim: s, learned }).roam?.learned).toBeUndefined();
+		// Window sight's kill switch reaches the minds' eyes; another city, its own set, no alarm handed in.
+		const blind = { layout: s.layout } as CitySim;
+		expect(cityLearned(blind, learned, `${q}&windowsight=off`)).toBe(minds);
+		expect(made[1]!.windows).toBe(false);
+		expect(made[1]!.alarms()).toEqual([]);
 	});
 
 	it('a server not handed the city builder refuses city data, never building half a city', () => {

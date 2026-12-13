@@ -24,6 +24,8 @@ const REACH: Readonly<Record<string, number>> = {
 	// The air conditioners on the walls (#1060): near the eye only, as the facade relief.
 	acunit: 90,
 	boxes: 110,
+	// The street's heaps that break (#1210): as far as the boxes they stand for.
+	breakprops: 110,
 	furniture: 80,
 	// The shop shelves and their goods (#1061): indoors, near the pilot only.
 	shopgoods: 40,

@@ -3,7 +3,9 @@ import {
 	AGENT_MARKERS,
 	agentMarkerIn,
 	CLOUD_FOOTER,
+	AGENT_FOOTER_MARKER,
 	DAVID_ID,
+	hasAgentFooter,
 	hasCloudFooter,
 	isDavidsOwnWords,
 	notDavidsOwn
@@ -58,6 +60,35 @@ describe('hasCloudFooter', () => {
 	});
 });
 
+/** The nightly pipeline review's signature (#1223): another agent, same proxy. */
+const NIGHTLY_FOOTER = '— posted by Tower’s nightly pipeline review (shows as baldie: #1064)';
+
+describe('hasAgentFooter (#1223)', () => {
+	it('knows the builder footer', () => {
+		expect(hasAgentFooter(`Refreshed and green.\n\n${CLOUD_FOOTER}`)).toBe(true);
+	});
+	it('knows the nightly pipeline review footer', () => {
+		expect(hasAgentFooter(`Report.\n\n${NIGHTLY_FOOTER}`)).toBe(true);
+	});
+	it.each(['—', '–', '-', '‒', '―', '−'])('knows any agent’s footer with the dash %j', (dash) => {
+		expect(hasAgentFooter(`ok\n${dash} posted by Lark (shows as baldie: #1064)`)).toBe(true);
+		expect(hasAgentFooter(`ok\n${dash}posted by Lark (shows as baldie: #1064)  `)).toBe(true);
+	});
+	it('is false for David’s own words', () => {
+		expect(hasAgentFooter('A')).toBe(false);
+		expect(hasAgentFooter('A\nlooks the same to me')).toBe(false);
+	});
+	it('is false for a footer that is not its own line', () => {
+		expect(hasAgentFooter('posted by Lark (shows as baldie: #1064)')).toBe(false);
+		expect(hasAgentFooter('I see — posted by Lark (shows as baldie: #1064)')).toBe(false);
+		expect(hasAgentFooter('— posted by Lark (shows as baldie: #1064) or not')).toBe(false);
+		expect(hasAgentFooter('— posted by Lark')).toBe(false);
+	});
+	it('hasCloudFooter is the same check', () => {
+		expect(hasCloudFooter(`x\n${NIGHTLY_FOOTER}`)).toBe(true);
+	});
+});
+
 describe('notDavidsOwn', () => {
 	const david = String(DAVID_ID);
 
@@ -75,6 +106,14 @@ describe('notDavidsOwn', () => {
 		expect(notDavidsOwn({ userId: david, body: 'A', viaApp: 'claude' })).toBe(
 			'posted through the claude app'
 		);
+	});
+
+	it('turns away a comment signed by any agent (#1223)', () => {
+		expect(agentMarkerIn(`Report\n\n${NIGHTLY_FOOTER}`)).toBe(AGENT_FOOTER_MARKER);
+		expect(notDavidsOwn({ userId: david, body: `A\nnightly\n${NIGHTLY_FOOTER}` })).toContain(
+			AGENT_FOOTER_MARKER
+		);
+		expect(isDavidsOwnWords({ userId: david, body: 'A\nlooks right' })).toBe(true);
 	});
 
 	it.each(AGENT_MARKERS.map((m) => [m, SAMPLES[m]] as const))(

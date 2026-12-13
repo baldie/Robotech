@@ -2,7 +2,7 @@ import { box, type Box } from '../collision/proxy';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../city/layout';
 import { breakKindOf, TRUNK } from '../city/breakables';
 import { parkedCars, type Placement } from '../city/dressing';
-import { itemSize } from '../city/kits';
+import { brokenOf, itemSize } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
@@ -172,8 +172,11 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		out.push({ box: b, layers: LAYER.POST, placement });
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
 	// layout's planters, and the street furniture among the placements.
-	for (const b of [...streetPropBoxes(layout.props), ...furnitureBoxes(placements)])
-		out.push({ box: b, layers: LAYER.DRESSING });
+	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
+	// A prop that breaks into a heap (#1210) keeps its own placement, so its box leaves with it (`gone`).
+	for (const p of placements)
+		for (const b of furnitureBoxes([p]))
+			out.push({ box: b, layers: LAYER.DRESSING, ...(brokenOf(p.item) ? { placement: p } : {}) });
 	for (const s of stores)
 		for (const b of storeBoxes(s))
 			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
@@ -253,6 +256,18 @@ export function postsOf(world: CityWorld): Map<Box, Placement> {
 export function carsOf(world: CityWorld): Map<Box, Placement> {
 	const out = new Map<Box, Placement>();
 	for (const e of world.boxes) if (e.layers & LAYER.CAR && e.placement) out.set(e.box, e.placement);
+	return out;
+}
+
+/**
+ * Each breaking prop's box to its prop (#1210), so the foot world drops a
+ * crate or the barrier broken into a heap (`World.gone`) as it drops a car.
+ */
+export function heapsOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes)
+		if (e.layers & LAYER.DRESSING && e.placement && breakKindOf(e.placement.item) === 'heap')
+			out.set(e.box, e.placement);
 	return out;
 }
 

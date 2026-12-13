@@ -887,6 +887,8 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
+	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
 	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
 	// The sim side's wrappers (#835 slice 5) over placeSupplies and bayCandidates, PLACERS entries
@@ -901,6 +903,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'cassette/signs.ts#storeSigns': 'cassette/signs.checks.ts',
 	'cassette/sites.ts#cassetteSites': 'cassette/sites.checks.ts',
 	'cassette/sites.ts#holdSpots': 'cassette/sites.checks.ts',
+	// The same spots, remembered per city (#835 slice 6): holdSpots over the sim's stand boxes.
+	'city/simFoot.ts#simHoldSpots': 'cassette/sites.checks.ts',
 	'cassette/cassette.ts#freeSpot': 'cassette/cassette.test.ts',
 	'foes/unstick.ts#safeSpot': 'foes/unstick.test.ts',
 	'cassette/shopRoofs.ts#withFlatShopRoofs': 'cassette/shopRoofs.checks.ts',
@@ -927,6 +931,10 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'world/city.ts#heapsOf':
+		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
+	'city/breakables.ts#heapStacks':
+		'groups the heaps already placed by the spot they stand on (#1210): reads, places nothing',
 	'city/dressing.ts#leftOpen':
 		'swaps a placed car for itself with its door open (#1044): the same spot, the same box',
 	'world/city.ts#carsOf': "the world's car boxes to their cars (#1044): reads, places nothing",
