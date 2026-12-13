@@ -30,6 +30,7 @@ import {
 	type CrackPool
 } from '../core/guardian/hopCracks';
 import { coplanar } from './coplanar';
+import { glslSteadySeed, steadySeed } from './steadySeed';
 import { WORLD_GROUP } from './groups';
 
 type RGB = readonly [number, number, number];
@@ -63,6 +64,8 @@ const KINKS = 7;
 const JAG = 0.06;
 
 const f = (x: number) => x.toFixed(3);
+/** Where a mark's seed sits in its CRACK_STRIDE floats (core/guardian/hopCracks writeCracks: world1.w). */
+const SEED_SLOT = 7;
 
 const VERTEX = /* glsl */ `
 precision highp float;
@@ -134,7 +137,11 @@ float crack(float r, float a, float th, float r0, float len, float bend, float w
 void main(void) {
 	// Before any discard: the quad's derivatives.
 	vec2 dx = dFdx(vCorner), dy = dFdy(vCorner);
-	float seed = vMark.x, age = time - vMark.y, ring = vMark.z, h = vMark.w;
+	// Back on its whole step before any hash (render/steadySeed, #1107): the
+	// interpolated seed is off by a different hair at every pixel, and the
+	// hashes below turned that hair into a different crack at every pixel.
+	float seed = ${glslSteadySeed('vMark.x')};
+	float age = time - vMark.y, ring = vMark.z, h = vMark.w;
 	if (age < 0.0) discard;
 	float fade = ring * (1.0 - h);
 	if (fade <= 0.0) discard;
@@ -179,6 +186,8 @@ export interface CrackView {
 	readonly material: ShaderMaterial;
 	/** Marks drawn last frame. */
 	readonly drawn: number;
+	/** The marks' instance buffer, CRACK_STRIDE floats a mark, as the shader reads it. */
+	readonly buffer: Float32Array;
 	/** Two a mark, at the cap: what the pool can cost at most. */
 	readonly triangles: number;
 	/** Draws `pool`'s marks at `now`, seconds on the cracks' clock. */
@@ -229,6 +238,7 @@ export function createCrackView(scene: Scene, capacity: number, look: CrackLook)
 	return {
 		mesh,
 		material,
+		buffer,
 		triangles: 2 * capacity,
 		get drawn() {
 			return drawn;
@@ -237,6 +247,9 @@ export function createCrackView(scene: Scene, capacity: number, look: CrackLook)
 			drawn = writeCracks(pool, buffer);
 			mesh.isVisible = drawn > 0;
 			if (drawn === 0) return;
+			// Each seed on a whole step, so the shader's rounding gives it back exactly (#1107).
+			for (let i = 0; i < drawn; i++)
+				buffer[i * CRACK_STRIDE + SEED_SLOT] = steadySeed(buffer[i * CRACK_STRIDE + SEED_SLOT]!);
 			mesh.thinInstanceCount = drawn;
 			mesh.thinInstanceBufferUpdated('matrix');
 			const camera = scene.activeCamera;
