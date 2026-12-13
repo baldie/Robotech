@@ -748,7 +748,7 @@ function signMesh(
 			[-w / 2, y + h / 2, z],
 			[w / 2, y + h / 2, z],
 			{
-				color: rgb(SIGN_INKS[s.style] ?? '#ffffff'),
+				color: rgb(SIGN_INKS[s.style] ?? '#dde1e6'),
 				pattern: 0
 			},
 			[
