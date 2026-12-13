@@ -47,7 +47,16 @@ import {
 	type Lift,
 	type LiftWarp
 } from '../../core/city/lifts';
-import { CLASSIC_JUMP, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import { CLASSIC_JUMP, heightAt, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import {
+	BODY_FADE,
+	bodyFade,
+	cylinderGap,
+	easeFade,
+	pilotBounds,
+	type CylinderBounds
+} from '../../core/camera/bodyFade';
+import { CAMERA_FOV } from '../../core/sdf1';
 import { createLiftView } from './liftView';
 import { createLiftCarView } from './liftCarView';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
@@ -193,6 +202,14 @@ export interface FootStage {
 	 * the trams' cars, which the camera keeps inside as it does the walls.
 	 */
 	movers(boxes: readonly Box[]): void;
+	/**
+	 * The eye drawn this frame, after the hold and the shake (#1090), or null
+	 * with another eye drawing: the pilot fades as it comes close and is gone
+	 * before the near plane reaches them. Their shadow stays.
+	 */
+	see(eye: Vec3 | null, dtMs: number): void;
+	/** 1 .. 0: how much of the pilot draws (#1090), for a headless check. */
+	readonly shown: number;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
@@ -293,6 +310,10 @@ export function createFootStage(
 	let rideY: number | null = null;
 	/** 0 over the shoulder .. 1 at the pilot's eyes, in a car (#634). */
 	let swing = 0;
+	/** The pilot's bounds as drawn this frame, null with the model put away (#1090). */
+	let bounds: CylinderBounds | null = null;
+	/** How much of the pilot draws, null after a cut (#1090). */
+	let shown: number | null = null;
 	let aboard = false;
 	const liftOf = new Map<number, Lift | null>();
 	let riding: Lift | null = null;
@@ -336,6 +357,9 @@ export function createFootStage(
 		carView?.frame(null);
 		rideY = null;
 		swing = 0;
+		bounds = null;
+		shown = null;
+		pilotView?.fade(1);
 		aboard = false;
 		air = 0;
 		moving = 0;
@@ -426,6 +450,15 @@ export function createFootStage(
 		},
 		downed(on) {
 			isDowned = on;
+		},
+		get shown() {
+			return shown ?? 1;
+		},
+		see(eye, dtMs) {
+			const want =
+				eye && bounds ? bodyFade(cylinderGap(eye, bounds), NEAR, CAMERA_FOV, BODY_FADE.pilot) : 1;
+			shown = eye && bounds ? easeFade(shown, want, dtMs, BODY_FADE.pilot) : null;
+			pilotView?.fade(shown ?? 1);
 		},
 		get grip() {
 			return pilotView?.grip() ?? null;
@@ -629,6 +662,8 @@ export function createFootStage(
 			if (inTram) aboard = true;
 			// Aboard, the model is put away and the camera swings in to the eyes (#634).
 			swing = Math.max(0, Math.min(1, swing + ((aboard ? 1 : -1) * dtMs) / 1000 / CAR_SWING));
+			bounds =
+				swing >= 0.5 ? null : pilotBounds(body.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
 				swing >= 0.5
 					? null

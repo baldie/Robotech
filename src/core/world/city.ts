@@ -10,6 +10,7 @@ import { footGround } from '../city/ground';
 import { hullDepth, hullFaces, type Hull } from '../city/hull';
 import { boxBounds, unionBounds, type WorldBounds } from './bounds';
 import { tunnelAir, tunnelFloor, tunnelSolids, walkways, type Tunnel } from '../city/tunnel';
+import { barrierBoxes } from './barriers';
 import {
 	bunkerAir,
 	bunkerFloor,
@@ -112,6 +113,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	);
 	out.push(...bridgeBoxes(layout), ...highwayBoxes(layout), ...gantryBoxes(layout));
 	out.push(...levelBoxes(layout, { tramStairs, twinTracks }));
+	// The guard rails the pilot walks against (#1089): its view only, as the footbridges' rails.
+	out.push(...barrierBoxes(layout, { tramStairs }));
 	for (const c of parkedCars(layout)) out.push(carEntry(c, false));
 	for (const c of extraCars) out.push(carEntry(c, true));
 	const { z0, z1, ceiling } = CITY;
