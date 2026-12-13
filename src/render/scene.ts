@@ -8,6 +8,7 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
 import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
+import { createCraftFade } from './bodyFade';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -117,8 +118,12 @@ export interface GameScene {
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
 		} | null,
-		engines?: boolean
+		engines?: boolean,
+		/** The eye follows the craft (#1090): it fades as the camera comes in on it. False on foot or in a cutscene. */
+		follows?: boolean
 	): void;
+	/** 1 .. 0: how much of the craft drew last frame (#1090), for a headless check. */
+	readonly craftShown: number;
 	/**
 	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
@@ -254,6 +259,8 @@ export async function createScene(
 	});
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
+	// The craft dissolves when the camera is pulled in on it (#1090).
+	const craftFade = createCraftFade(fighter);
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const autopilot = pickAutopilot(search) !== null;
@@ -400,6 +407,7 @@ export async function createScene(
 	) {
 		heroMeshes = meshes;
 		setCraftMeshes(scene, meshes);
+		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
 		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
@@ -534,7 +542,10 @@ export async function createScene(
 				hidden = null;
 			}
 		},
-		render(pose, chase, thrust, gear, form, engines = true) {
+		get craftShown() {
+			return craftFade.shown;
+		},
+		render(pose, chase, thrust, gear, form, engines = true, follows = true) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			// The gear first: the clip then takes back the parts it holds (the main
 			// gear doors ride on the legs), so its pose wins while it transforms.
@@ -589,6 +600,8 @@ export async function createScene(
 					? Camera.FOVMODE_VERTICAL_FIXED
 					: Camera.FOVMODE_HORIZONTAL_FIXED;
 			camera.getViewMatrix(true);
+			// The camera pulled in on the craft (#1090): it dissolves, its shadow stays.
+			craftFade.frame(follows ? chase.eye : null, camera.minZ, camera.fov, engine.getDeltaTime());
 			scene.render();
 		}
 	};

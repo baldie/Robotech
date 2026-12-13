@@ -106,7 +106,8 @@ describe('one player mode (#971 S5)', () => {
 		for (const mode of PLAYER_MODES)
 			for (const offer of MODE_CAPS[mode].side)
 				expect(pickUse(offer, MODE_CAPS[mode].side)).toEqual({ centre: null, side: offer });
-		expect(MODE_CAPS.battloid.side).toContain('rise');
+		// No Leave cover any more (#1108): the crouch is held, not offered.
+		expect(MODE_CAPS.battloid.side).toEqual(['out']);
 	});
 
 	it('shows only the thumb buttons a mode has, and gives touch every control the keys have', () => {
@@ -124,6 +125,10 @@ describe('one player mode (#971 S5)', () => {
 		}
 		// On foot (#416): jump and crouch on touch, as Space and C and the pad's X and LB.
 		expect(MODE_CAPS.foot.input).toMatchObject({ touchJump: true, touchCrouch: true });
+		// Battloid crouches as on foot (#1108); Fighter and Guardian have no crouch button.
+		expect(MODE_CAPS.battloid.input.touchCrouch).toBe(true);
+		expect(MODE_CAPS.guardian.input.touchCrouch).toBe(false);
+		expect(MODE_CAPS.fighter.input.touchCrouch).toBe(false);
 		expect(modeShows('foot', 'transform')).toBe(false);
 	});
 
