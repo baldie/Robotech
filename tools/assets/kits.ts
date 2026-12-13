@@ -19,9 +19,11 @@
 // have its source, as every other asset must.
 import {
 	GROVE_TREES,
+	JS_SHOPFRONTS,
 	JS_TREES,
 	LAMP_HEIGHT,
 	RC_LANDMARKS,
+	RELIEF_SHOP_TRIANGLES,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -83,7 +85,9 @@ export interface KitItem {
 	 * the same nodes, that the city draws past the item's reach (budget.ts). It
 	 * is simplified toward this many triangles: part by part, or whole under 100.
 	 * Every other item is the pack's own, every triangle of it (#330: the
-	 * simplifier crushed the cars' wheels and folded away their lights).
+	 * simplifier crushed the cars' wheels and folded away their lights), but
+	 * for a cut slice of a building that is itself the simplified bake (#1051:
+	 * a shopfront's 3D lettering, a thousand triangles of it, drawn by the dozen).
 	 */
 	readonly maxTriangles?: number;
 	/**
@@ -117,6 +121,17 @@ export interface KitItem {
 	readonly whole?: boolean;
 	/** Source materials this item leaves out, by name: a car shut, its interior (#1044). */
 	readonly skip?: RegExp;
+	/**
+	 * Only the parts of its nodes that lie wholly inside this box (the pack's
+	 * metres, the file's own frame, before `yaw`): a slice of a whole building
+	 * (#1051: a shop's awning and sign, an apartment's balcony), each part a run
+	 * of triangles sharing corners. A part that crosses the box (the wall it
+	 * hangs on, a frame running the building's height) is left out whole.
+	 */
+	readonly crop?: {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
 	/**
 	 * Wheels rebuilt, not simplified (#1044; #330 found a simplified car lost
 	 * its wheels): each of these nodes is drawn as a `WHEEL_SIDES`-sided tyre
@@ -1056,6 +1071,50 @@ export const KITS: readonly KitConfig[] = [
 		materials: {
 			// The lamp's LEDs, lit as a lamp (EH98_RULES.river holds RC_led unlit for the towers' night glow).
 			RC_led: { lit: true }
+		}
+	},
+	// Slice 4 of the city upgrade (#1051, David's A on #1041): kit relief on the
+	// low-rise streets' painted walls, cut from the Japanese Street pack's
+	// buildings. Our walls, glass and rooms stay; these stand on them
+	// (core/city/relief). Sealed, as the bundle's other kits.
+	//  - `shop-<kind>`: a shop's street storey above its glass (awning, fascia,
+	//    signs, lanterns), its walls, glass and the storey over it left out. The
+	//    pack's lettering is a thousand triangles a shop, and the street draws
+	//    them by the dozen (the E1 mockup's 230,000 near the eye): simplified.
+	//  - `balcony`: the apartment's slab and rail, turned to face +z.
+	{
+		id: 'relief',
+		source: EH98_PACKS.japanese,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Japanese Street',
+			'shopfront awnings and signs, and a balcony, cut from its buildings and recoloured'
+		),
+		sealed: { title: 'Shopfronts and balconies, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [
+			...JS_SHOPFRONTS.map((kind): KitItem => ({
+				id: `shop-${kind}`,
+				file: `buildings/shop_${kind}.glb`,
+				// The front 1.6 m of the shop, from its glass's head to under the storey above.
+				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.78, 5.6] },
+				maxTriangles: RELIEF_SHOP_TRIANGLES
+			})),
+			{
+				id: 'balcony',
+				file: 'buildings/apartment.glb',
+				// Its west bay's first-floor balcony; the air conditioner on it left out.
+				crop: { min: [-4.5, 0.15, -4.95], max: [-2.45, 1.2, -3.95] },
+				skip: /^JS_(Glass|PlasticWhite|Steel|SteelDark)$/,
+				yaw: 180
+			}
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese,
+		materials: {
+			JS_SignLight: { lit: true },
+			JS_LanternRed: { lit: true }
 		}
 	}
 ];

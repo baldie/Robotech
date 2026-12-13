@@ -388,6 +388,8 @@ export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
 /** Burnt trees (#480): how charred a placement is, 0 to 1. */
 export type Charrer = (p: Placement) => number;
+/** A slot tint of its own (#1051): the facade relief's trim, per building; null keeps the car paint. */
+export type Tinter = (p: Placement) => readonly number[] | null;
 /** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
 export type Hazard = (p: Placement) => number;
 
@@ -463,6 +465,7 @@ export class InstanceSet {
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
 	private charrer: Charrer | null = null;
+	private tinter: Tinter | null = null;
 	private hazard: Hazard | null = null;
 	private hider: Hider | null = null;
 
@@ -599,6 +602,11 @@ export class InstanceSet {
 	}
 
 	/** Burnt trees (#480): a charrable placement is drawn as charred as this says. None set, none is. */
+	/** Each placement's own slot tint (#1051); none set, the car paint. */
+	setTinter(tinter: Tinter | null): void {
+		this.tinter = tinter;
+	}
+
 	setCharrer(charrer: Charrer | null): void {
 		this.charrer = charrer;
 	}
@@ -635,7 +643,7 @@ export class InstanceSet {
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2 || hider?.(p)) continue;
 				if (g.tints) {
-					g.tints.set(carTint(p), n * 4);
+					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
 					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
 				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;

@@ -54,6 +54,7 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickProps,
+	pickRelief,
 	pickDeadEnds,
 	pickRoads,
 	pickGlassFix,
@@ -99,6 +100,7 @@ import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
+import { createReliefView, type ReliefView } from './reliefView';
 import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
 import {
@@ -238,6 +240,11 @@ export interface CityBiome {
 	 * the buildings' destruction off.
 	 */
 	readonly acUnits: AcUnitView | null;
+	/**
+	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
+	 * ledges, balconies and shopfronts. Null with `?relief=old`.
+	 */
+	readonly relief: ReliefView | null;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -441,6 +448,11 @@ export function loadCityBiome(
 			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
 			: null;
 	if (acUnits) props.holdSettle?.(acUnits.ready);
+	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4): standard,
+	// `?relief=old` the walls as they were. A fallen building's goes with it.
+	const relief =
+		pickRelief(search) === 'kit' ? createReliefView(scene, layout, look, { lowPower }) : null;
+	if (relief) props.holdSettle?.(relief.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -529,7 +541,8 @@ export function loadCityBiome(
 					shadows: rig,
 					doors: farDoors,
 					protoculture: () => foot?.protoculture ?? null,
-					acUnits
+					acUnits,
+					relief
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -559,6 +572,7 @@ export function loadCityBiome(
 			...(carFires?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
+			...(relief ? [relief.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
@@ -604,6 +618,7 @@ export function loadCityBiome(
 		breakables,
 		ruins,
 		acUnits,
+		relief,
 		ceilingDust,
 		lanterns,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
