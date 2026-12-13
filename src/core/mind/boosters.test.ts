@@ -170,17 +170,17 @@ describe("the Glaug's boosters (#770)", () => {
 		}
 	});
 
-	it('hover only while there is fuel, and settle when there is nothing under', () => {
+	it('hover only while there is hover time, and settle when there is nothing under', () => {
 		const h = GLAUG_BOOSTERS.hover!;
-		let lift = { feet: 0, vy: 0, fuel: 1 };
+		let lift = { feet: 0, vy: 0, hover: 1 };
 		for (let k = 0; k < 120; k++) lift = airStep(lift, 2, GLAUG_BOOSTERS, STEP_MS / 1000);
 		expect(lift.feet).toBeCloseTo(2 + h.clear, 1);
-		expect(lift.fuel).toBeCloseTo(1 - 2000 / h.ms, 2);
-		// Out of fuel: it falls.
-		const empty = airStep({ ...lift, fuel: 0 }, 2, GLAUG_BOOSTERS, 0.1);
+		expect(lift.hover).toBeCloseTo(1 - 2000 / h.ms, 2);
+		// Out of hover time: it falls.
+		const empty = airStep({ ...lift, hover: 0 }, 2, GLAUG_BOOSTERS, 0.1);
 		expect(empty.vy).toBeLessThan(0);
 		// A Regult's boosters never hover.
-		expect(airStep({ feet: 5, vy: 0, fuel: 1 }, 2, REGULT_BOOSTERS, 0.1).vy).toBeLessThan(0);
+		expect(airStep({ feet: 5, vy: 0, hover: 1 }, 2, REGULT_BOOSTERS, 0.1).vy).toBeLessThan(0);
 		// Its line: what is low on it, out to the look.
 		const at = (x: number, z: number) => (Math.abs(x - 15) < 2 && Math.abs(z) < 2 ? 1.8 : 0);
 		expect(lowAhead(at, 0, 0, 1, 0, 20, 2)).toBe(1.8);

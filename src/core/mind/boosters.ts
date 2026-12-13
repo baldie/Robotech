@@ -10,7 +10,7 @@
  * - **A boost-hover** (the Glaug): held over something low, a parked car or
  *   a low wall, its thrusters lift its soles `clear` metres over the top of
  *   it and hold them there, legs tucked, while there is something under it or
- *   just ahead, till its fuel runs out (`ms` of it, back over `refillMs` on
+ *   just ahead, till its hover time runs out (`ms` of it, back over `refillMs` on
  *   its feet). Off it, it drops back to the street.
  *
  * The Glaug's thrust "surpasses Regult" (Canon.md), so it hops higher and
@@ -25,10 +25,10 @@ export interface Hover {
 	readonly look: number;
 	/** Only things lower than this (their top, metres) are flown over; a building is walked round. */
 	readonly low: number;
-	/** Its fuel: ms of hover, and ms on its feet to fill it again. */
+	/** Its hover time: ms of it, and ms on its feet to fill it again. */
 	readonly ms: number;
 	readonly refillMs: number;
-	/** It takes off for a hover with at least this much fuel (0-1). */
+	/** It takes off for a hover with at least this much hover time left (0-1). */
 	readonly ready: number;
 	/** Its fastest rise and settle while it hovers, m/s. */
 	readonly climb: number;
@@ -87,35 +87,35 @@ export function lowAhead(
 	return top;
 }
 
-/** Its soles' height and rise, and its hover's fuel (0-1). */
+/** Its soles' height and rise, and its hover time left (0-1). */
 export interface Lift {
 	readonly feet: number;
 	readonly vy: number;
-	readonly fuel: number;
+	readonly hover: number;
 }
 
 /**
  * One step of its soles in the air on its boosters. `over`: the top of what
  * it hovers over now (lowAhead), or null to let it fall. It holds its soles
- * `clear` over that while fuel lasts; with none, or nothing under, it falls
+ * `clear` over that while its hover time lasts; with none, or nothing under, it falls
  * as a hop does.
  */
 export function airStep(was: Lift, over: number | null, b: Boosters, dt: number): Lift {
 	const h = b.hover;
-	if (h && over !== null && over > 0 && was.fuel > 0) {
+	if (h && over !== null && over > 0 && was.hover > 0) {
 		const want = over + h.clear;
 		const vy = Math.max(-h.climb, Math.min(h.climb, (want - was.feet) / 0.25));
 		return {
 			feet: was.feet + vy * dt,
 			vy,
-			fuel: Math.max(0, was.fuel - (dt * 1000) / h.ms)
+			hover: Math.max(0, was.hover - (dt * 1000) / h.ms)
 		};
 	}
 	const vy = Math.max(-b.fall, was.vy - b.gravity * dt);
-	return { feet: was.feet + vy * dt, vy, fuel: was.fuel };
+	return { feet: was.feet + vy * dt, vy, hover: was.hover };
 }
 
-/** Its hover's fuel after `dt` seconds on its feet. */
-export function refuel(fuel: number, b: Boosters, dt: number): number {
-	return b.hover ? Math.min(1, fuel + (dt * 1000) / b.hover.refillMs) : fuel;
+/** Its hover time left after `dt` seconds on its feet. */
+export function refill(hover: number, b: Boosters, dt: number): number {
+	return b.hover ? Math.min(1, hover + (dt * 1000) / b.hover.refillMs) : hover;
 }

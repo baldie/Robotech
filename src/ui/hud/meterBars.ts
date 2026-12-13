@@ -1,5 +1,5 @@
 /**
- * The run's meters as small tick bars (#442): fuel, missiles, shield and the
+ * The run's meters as small tick bars (#442): missiles, shield and the
  * gun pod's charge, in the instruments' panel at the bottom left, in the Cel
  * cockpit style (Decisions/0011). Clear of the thumb column on a phone: the
  * panel already keeps its width off it (style.css #instruments). Never takes
@@ -26,7 +26,6 @@ export const METER_ROWS: readonly {
 	readonly label: string;
 	readonly name: string;
 }[] = [
-	{ key: 'fuel', label: 'Fuel', name: 'Fuel' },
 	{ key: 'missiles', label: 'Msl', name: 'Missiles' },
 	{ key: 'shield', label: 'Shld', name: 'Shield' },
 	{ key: 'gun', label: 'Gun', name: 'Gun pod' }

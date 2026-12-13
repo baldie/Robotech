@@ -1544,8 +1544,7 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(far).toBeLessThanOrEqual(SPARE.far);
 		expect(run.craft.position.x).toBeCloseTo(bay.at.x, 6);
 		expect(run.craft.position.y).toBeLessThan(0);
-		// Nearly empty: base fuel, no missiles, the gun charged.
-		expect(run.meters!.fuel.level).toBe(METERS.fuel.base);
+		// Nearly empty: no missiles, the gun charged.
 		expect(run.meters!.missiles.level).toBe(0);
 		expect(run.meters!.gun.level).toBe(run.meters!.gun.max);
 		// A full shield, as big as it had grown.

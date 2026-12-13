@@ -169,10 +169,7 @@ function mark(
 		inked(g, p, 2.6 * s, colour);
 		return;
 	}
-	if (shape === 'square') {
-		const a = 3.2 * s;
-		g.rect(x - a, y - a, 2 * a, 2 * a);
-	} else if (shape === 'diamond') {
+	if (shape === 'diamond') {
 		const a = 4.4 * s;
 		g.moveTo(x, y - a);
 		g.lineTo(x + a, y);

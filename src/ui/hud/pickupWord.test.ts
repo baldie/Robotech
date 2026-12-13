@@ -82,13 +82,11 @@ describe('every pickup announces itself (#840)', () => {
 	it('says what each supply refills (card #853 B), and flies it to the bar it fills', async () => {
 		const { KIT_WORD, SUPPLY_WORD, supplyBar } = await import('./pickupWord');
 		expect(SUPPLY_WORD).toEqual({
-			fuel: '+Fuel',
 			missiles: '+Missiles',
 			dumbfire: '+1 Dumbfire',
 			shield: '+Shield'
 		});
 		expect(KIT_WORD).toBe('Repair kit: mend the hull');
-		expect(supplyBar('fuel')).toBe('fuel');
 		expect(supplyBar('missiles')).toBe('missiles');
 		// The bay is the missiles' row: a dumbfire lands there.
 		expect(supplyBar('dumbfire')).toBe('missiles');
@@ -107,7 +105,6 @@ describe('a full supply says so (#868)', () => {
 	it('says what is full, in the pickup words’ style (card #853 B)', async () => {
 		const { FULL_WORD } = await import('./pickupWord');
 		expect(FULL_WORD).toEqual({
-			fuel: 'Fuel full',
 			missiles: 'Missile bays full',
 			dumbfire: 'Missile bays full',
 			shield: 'Shields full'
