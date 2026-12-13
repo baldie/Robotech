@@ -1,3 +1,4 @@
+import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
@@ -15,7 +16,14 @@ import {
 	createLocalServer,
 	createLoopback,
 	createNetClient,
+	createPortTransport,
+	isClientMessage,
+	isServerMessage,
 	latch,
+	PRESSES,
+	servePort,
+	type ClientMessage,
+	type Port,
 	NET_VERSION,
 	replayInput,
 	sampleInput,
@@ -280,5 +288,130 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		expect(server.latched).toEqual(['drop']);
 		client.clear();
 		expect(server.latched).toEqual([]);
+	});
+});
+
+/** Node's ports are the browser's: an EventTarget whose messages cross by structured clone. */
+const asPort = (p: unknown) => p as Port;
+
+/**
+ * The scripted player through a real message channel to a server on the far
+ * end, waiting for each reply as the channel delivers it. The server is handed
+ * its run and rules on its own side, as the worker will build them from data.
+ */
+async function viaPort(start: Run, r: RunRules, beats: readonly Beat[]) {
+	const { port1, port2 } = new MessageChannel();
+	const server = createLocalServer();
+	server.receive({ kind: 'rules', rules: r });
+	server.receive({ kind: 'amend', run: start });
+	const stop = servePort(asPort(port2), server);
+	const transport = createPortTransport(asPort(port1));
+	const d = device();
+	let run = start;
+	const runs: Run[] = [];
+	for (const [t, b] of beats.entries()) {
+		d.beat(b);
+		const record = sampleInput(d.input, t, stepReads(run, r));
+		const reply = new Promise<ServerMessage>((done) => {
+			const off = transport.onMessage((m) => {
+				off();
+				done(m);
+			});
+		});
+		transport.send({ kind: 'input', input: record });
+		const got = await reply;
+		expect(got.tick).toBe(t);
+		run = got.step.run;
+		runs.push(run);
+	}
+	stop();
+	transport.close();
+	port2.close();
+	return { runs, reads: d.reads };
+}
+
+describe('the server across a message channel (#835 slice 2: the worker pipe)', () => {
+	it('the same seed and inputs give the same run as the direct loop, every reply a copy', async () => {
+		const r = rules({ intro: { ...defaultIntroTuning } });
+		const start = createRun(r, 'deck');
+		const beats = script(835, 400);
+		const a = direct(start, r, beats);
+		const b = await viaPort(start, r, beats);
+		expect(b.reads).toBe(a.reads);
+		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
+		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		expect(b.runs.at(-1)).not.toBe(a.runs.at(-1));
+	});
+
+	it('refuses to put either same-thread message on the wire', () => {
+		const { port1, port2 } = new MessageChannel();
+		const transport = createPortTransport(asPort(port1));
+		const r = rules();
+		expect(() => transport.send({ kind: 'amend', run: createRun(r, 'title') })).toThrow(
+			/same-thread only/
+		);
+		expect(() => transport.send({ kind: 'rules', rules: r })).toThrow(/same-thread only/);
+		transport.close();
+		port2.close();
+	});
+
+	it("the server's end drops what is not a wire message, and still steps what is", async () => {
+		const { port1, port2 } = new MessageChannel();
+		const r = rules();
+		const start = createRun(r, 'title');
+		const server = createLocalServer();
+		server.receive({ kind: 'rules', rules: r });
+		server.receive({ kind: 'amend', run: start });
+		servePort(asPort(port2), server);
+		const replies: unknown[] = [];
+		port1.addEventListener('message', (e) => replies.push(e.data));
+		// Posted past the transport: a run copy that would replace the server's.
+		port1.postMessage({ kind: 'amend', run: { ...start, clock: 99_000 } });
+		port1.postMessage({ kind: 'input', input: { ...record, tick: 0, presses: [] } });
+		await new Promise<void>((done) => setTimeout(done, 20));
+		expect(replies).toHaveLength(1);
+		expect(isServerMessage(replies[0])).toBe(true);
+		expect(server.tick).toBe(1);
+		expect(server.run!.clock).toBeLessThan(99_000);
+		port1.close();
+	});
+});
+
+describe('the wire check (#835): only client messages reach the server', () => {
+	const input = (over: Partial<InputRecord>): ClientMessage => ({
+		kind: 'input',
+		input: { ...record, ...over }
+	});
+
+	it('takes a clear and an input record carrying any press', () => {
+		expect(isClientMessage({ kind: 'clear' })).toBe(true);
+		for (const p of PRESSES) expect(isClientMessage(input({ presses: [p] }))).toBe(true);
+		expect(isClientMessage(input({ presses: [...PRESSES] }))).toBe(true);
+		expect(isClientMessage(input({ stick: null }))).toBe(true);
+		expect(isClientMessage(JSON.parse(JSON.stringify(input({}))))).toBe(true);
+	});
+
+	it('refuses the same-thread messages, other versions, unknown presses and junk', () => {
+		const r = rules();
+		const refused: unknown[] = [
+			{ kind: 'amend', run: createRun(r, 'title') },
+			{ kind: 'rules', rules: r },
+			{ kind: 'tick', tick: 0, step: {} },
+			input({ v: 2 as never }),
+			input({ presses: ['warp' as Press] }),
+			input({ tick: '3' as never }),
+			{ kind: 'input' },
+			{ kind: 'input', input: null },
+			null,
+			'clear',
+			42
+		];
+		for (const x of refused) expect(isClientMessage(x)).toBe(false);
+	});
+
+	it("tells a server's reply from anything else", () => {
+		expect(isServerMessage({ kind: 'tick', tick: 3, step: { run: {} } })).toBe(true);
+		for (const x of [{ kind: 'clear' }, { kind: 'tick', tick: 3 }, null, 'tick'])
+			expect(isServerMessage(x)).toBe(false);
 	});
 });
