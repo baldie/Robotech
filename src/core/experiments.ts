@@ -314,7 +314,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'What the canopy glass refracts in the city. Fighter only: its own parts. Whole scene: the city behind it too, drawn again every other frame',
 		issue: 1264,
 		options: [
-			{ value: null, label: 'Fighter only' },
+			{ value: 'fighter', label: 'Fighter only' },
 			{ value: 'soft', label: 'Whole scene' }
 		]
 	})
