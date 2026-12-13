@@ -132,9 +132,3 @@ export function createNetClient(transport: Transport): NetClient {
 		}
 	};
 }
-
-/** `?netloop=on` (#835, Options > Experimental): step through the local server. Off is today's loop. */
-export function pickNetLoop(search: string): boolean {
-	const raw = new URLSearchParams(search).get('netloop')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}

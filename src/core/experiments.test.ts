@@ -134,6 +134,15 @@ describe('switches David has decided (#302)', () => {
 		for (const gone of ['lookaround', 'hopcracks', 'roads', 'acunits'])
 			expect(params).not.toContain(gone);
 	});
+	it('drops the local-server switch made standard in #1176, harmlessly', () => {
+		for (const stale of [{ netloop: 'on' }, { netloop: 'off' }, { netloop: 42 }]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link: every run goes through the local server now.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('netloop');
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});
