@@ -27,6 +27,33 @@
 		}
 	},
 	{
+		"id": "checkpoint",
+		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"sourceHash": "f290b62e92f0290b",
+		"file": "model.bin",
+		"bytes": 31972,
+		"hash": "0b3254015308d3f3",
+		"plainBytes": 31936,
+		"plainHash": "26ba9c95ba158850",
+		"kit": true,
+		"runtime": {
+			"nodes": 15,
+			"meshes": 15,
+			"primitives": 15,
+			"triangles": 7434,
+			"vertices": 4777,
+			"materials": 10,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.29,
+				7.08,
+				2.64
+			]
+		}
+	},
+	{
 		"id": "grove",
 		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
 		"source": "assets/private/lux_vegetation/grove.glb",

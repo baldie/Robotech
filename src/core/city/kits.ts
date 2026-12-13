@@ -26,7 +26,8 @@ export const KIT_IDS = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'checkpoint'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -75,7 +76,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'checkpoint'
 ];
 
 /**
@@ -400,6 +402,21 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopgoods/pasta': [0.18, 0.24, 0.062],
 	'shopgoods/chips': [0.2, 0.27, 0.082],
 	'shopgoods/jam': [0.084, 0.1, 0.084],
+	'checkpoint/jersey': [3, 0.81, 0.626],
+	'checkpoint/water': [2.04, 1.01, 0.5],
+	'checkpoint/block': [1.24, 0.668, 0.64],
+	'checkpoint/barrel': [0.72, 1.02, 0.702],
+	'checkpoint/cone': [0.4, 0.72, 0.4],
+	'checkpoint/boom': [5.1, 1, 0.5],
+	'checkpoint/twall': [1.5, 3.68, 1.2],
+	'checkpoint/booth': [2.4, 2.96, 2.478],
+	'checkpoint/booth.far': [2.4, 2.96, 2.478],
+	'checkpoint/floodlight': [3.75, 7.08, 2.64],
+	'checkpoint/floodlight.far': [3.75, 7.08, 2.64],
+	'checkpoint/gate': [6.289, 2.34, 0.129],
+	'checkpoint/gate.far': [6.271, 2.3, 0.071],
+	'checkpoint/sign': [1.6, 2.1, 0.084],
+	'checkpoint/sign.far': [1.6, 2.1, 0.067],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -648,6 +665,21 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopgoods/pasta': 24,
 	'shopgoods/chips': 56,
 	'shopgoods/jam': 80,
+	'checkpoint/jersey': 88,
+	'checkpoint/water': 100,
+	'checkpoint/block': 160,
+	'checkpoint/barrel': 276,
+	'checkpoint/cone': 152,
+	'checkpoint/boom': 332,
+	'checkpoint/twall': 448,
+	'checkpoint/booth': 932,
+	'checkpoint/booth.far': 124,
+	'checkpoint/floodlight': 556,
+	'checkpoint/floodlight.far': 140,
+	'checkpoint/gate': 2136,
+	'checkpoint/gate.far': 394,
+	'checkpoint/sign': 1496,
+	'checkpoint/sign.far': 100,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,

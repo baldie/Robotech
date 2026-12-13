@@ -22,7 +22,7 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market';
+export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'checkpoint';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -32,7 +32,9 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	mega: `${EH98_ROOT}LowPolyCityMegaKit_v1/LowPolyCityMegaKit/`,
 	japanese: `${EH98_ROOT}LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/`,
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
-	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`
+	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
+	// Its checkpoint half only (#1211): the pack's zombies sit beside it and never ship.
+	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -71,7 +73,16 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	],
 	// Low Poly Supermarket (#1061): every name prefixed MK_. Its shelves and goods
 	// keep their own colours, pastel-lifted by their kit; nothing glows.
-	market: []
+	market: [],
+	// Military Checkpoint (#1211): every name prefixed CK_. Its olive is the UN Spacy
+	// depots' (#446: `#626b3f`, dark `#474d2e`), so a checkpoint and a depot are one
+	// army's. The booth's glass is blended in the pack: opaque here, a grey-blue pane.
+	// Its lamps (`CK_Lamp`, `CK_LampRed`) keep their glow.
+	checkpoint: [
+		{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
+		{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
+		{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
+	]
 };
 
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */

@@ -76,7 +76,9 @@ export function spareBays(sim: CitySim, lowPower: boolean): readonly Vec3[] {
 		...evacuation.smokes,
 		...dressing,
 		...evacuation.cars,
-		...lanterns
+		...lanterns,
+		// The checkpoints at the road exits (#1211).
+		...sim.checkpointPieces
 	]);
 	bays.set(sim, out);
 	return out;

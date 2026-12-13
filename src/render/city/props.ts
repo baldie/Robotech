@@ -101,7 +101,7 @@ export function createCityProps(
 	}: {
 		lowPower: boolean;
 		look: CityLook;
-		/** Cars standing beside the layout's: the evacuation's jams (#336). */
+		/** Placed beside the dressing: the evacuation's jam cars (#336), the checkpoints (#1211). */
 		extra?: readonly Placement[];
 		/**
 		 * The street's dressing, if already made (core/city/simCity, #835): the

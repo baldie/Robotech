@@ -1153,6 +1153,55 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.market
+	},
+	// Evacuation checkpoints (#1211): the Military Checkpoint pack's checkpoint
+	// half, never its zombies, its quarantine, warning or decontamination
+	// pieces, its barbed wire, hedgehogs, spike strips, sandbag bunker,
+	// watchtower or APC. The UN Spacy closed the city's road exits as it
+	// emptied (core/city/checkpoints). Sealed, as every EH98 cut is. The pack's
+	// own sizes; each faces +z as baked (the booth's window, the sign's words,
+	// the floodlight's lamps), its length along x. The boom gate's arm is down
+	// and the gate's two leaves shut, as the pack draws them; their hinges are
+	// written to kits.json for a later opening, not read yet. The sign reads
+	// CHECKPOINT, STOP and SHOW ID - ENGINE OFF, the booth CHECKPOINT, a T-wall
+	// ZONE B: plain words, kept (the spec, G2).
+	{
+		id: 'checkpoint',
+		source: EH98_PACKS.checkpoint,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Zombies & Military Checkpoint',
+			'eleven of its checkpoint pieces, recoloured; none of its zombies'
+		),
+		sealed: { title: 'Checkpoint pieces, from Low Poly Military Checkpoint (EH98)' },
+		scale: 1,
+		items: [
+			{ id: 'jersey', file: 'barriers/jersey_barrier.glb' },
+			{ id: 'water', file: 'barriers/water_barrier.glb' },
+			{ id: 'block', file: 'barriers/concrete_block.glb' },
+			{ id: 'barrel', file: 'barriers/traffic_barrel.glb' },
+			{ id: 'cone', file: 'barriers/traffic_cone.glb' },
+			{ id: 'boom', file: 'barriers/boom_gate.glb', pivots: ['boom_gate_arm'] },
+			{ id: 'twall', file: 'barriers/t_wall.glb' },
+			// The heavy four, each with a coarse copy for past their reach (core/city/budget):
+			// the sign's words and the gate's mesh are lost on it, its shape kept.
+			...withStandIns(
+				[
+					{ id: 'booth', file: 'structures/guard_booth.glb' },
+					{ id: 'floodlight', file: 'structures/floodlight_tower.glb' },
+					{
+						id: 'gate',
+						file: 'fences/chainlink_gate.glb',
+						pivots: ['chainlink_gate_leaf_left', 'chainlink_gate_leaf_right']
+					},
+					{ id: 'sign', file: 'props/sign_checkpoint.glb' }
+				],
+				{ '.far': 160 }
+			)
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.checkpoint
 	}
 ];
 

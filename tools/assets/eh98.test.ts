@@ -61,6 +61,15 @@ const EXPECTED: Readonly<
 	market: {
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
+	},
+	// The Checkpoint pack (#1211): its olive the depots', its glass opaque, its lamps lit.
+	checkpoint: {
+		CK_Olive: 'lit',
+		CK_OliveDark: 'lit',
+		CK_Glass: 'lit',
+		CK_Lamp: null,
+		CK_LampRed: null,
+		CK_Concrete: null
 	}
 };
 
@@ -111,7 +120,8 @@ describe('the EH98 material table (#1043)', () => {
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
 		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
-		for (const rules of Object.values(EH98_RULES).filter((r) => r.length)) {
+		// The Checkpoint pack's (#1211) set colours, no slot: nothing at a checkpoint is tinted per instance.
+		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);
 			// A kit's own entry outranks a rule.
 			expect(styleOf({ rules, materials: { X: { color: '#ffffff' } } }, 'X')).toEqual({
@@ -128,7 +138,8 @@ describe('the EH98 material table (#1043)', () => {
 		() => {
 			for (const pack of present) {
 				const materials = packMaterials(join(REPO_ROOT, EH98_PACKS[pack]));
-				expect(materials.size, pack).toBeGreaterThan(50);
+				// The Checkpoint pack's half (#1211) names 47; the others well over 50.
+				expect(materials.size, pack).toBeGreaterThan(pack === 'checkpoint' ? 40 : 50);
 				for (const rule of EH98_RULES[pack])
 					expect(
 						[...materials.keys()].some((n) => rule.match.test(n)),
