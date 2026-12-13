@@ -25,8 +25,8 @@ const done = (min: number) => st(min, 'success', 'Deployment has completed');
 const ignored = (min: number) => st(min, 'success', 'Canceled by Ignored Build Step');
 
 describe('BATCH_MINUTES', () => {
-	it('starts at 15, as the issue asks', () => {
-		expect(BATCH_MINUTES).toBe(15);
+	it('is 8, as #1115 asks (was 15, #1014)', () => {
+		expect(BATCH_MINUTES).toBe(8);
 	});
 });
 
@@ -69,10 +69,10 @@ describe('lastBuildStart', () => {
 
 describe('batchDecision', () => {
 	it('skips inside the window and builds at its edge or later', () => {
-		for (const ago of [0, 1, 5, 14.9]) {
+		for (const ago of [0, 1, 5, 7.9]) {
 			expect(batchDecision({ now: at(ago), lastStart: T0 }).build).toBe(false);
 		}
-		for (const ago of [15, 15.1, 60, 600]) {
+		for (const ago of [8, 8.1, 60, 600]) {
 			expect(batchDecision({ now: at(ago), lastStart: T0 }).build).toBe(true);
 		}
 	});
@@ -87,7 +87,7 @@ describe('batchDecision', () => {
 	});
 	it('says why it skipped', () => {
 		expect(batchDecision({ now: at(4), lastStart: T0 }).reason).toMatch(
-			/started 4\.0 min ago \(batch window 15 min\).*catch-up/
+			/started 4\.0 min ago \(batch window 8 min\).*catch-up/
 		);
 	});
 });

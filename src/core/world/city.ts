@@ -10,6 +10,15 @@ import { footGround } from '../city/ground';
 import { hullDepth, hullFaces, type Hull } from '../city/hull';
 import { boxBounds, unionBounds, type WorldBounds } from './bounds';
 import { tunnelAir, tunnelFloor, tunnelSolids, walkways, type Tunnel } from '../city/tunnel';
+import {
+	bunkerAir,
+	bunkerFloor,
+	bunkerHoles,
+	bunkersOf,
+	bunkerSolids,
+	carveBoxes,
+	type Bunker
+} from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
@@ -60,14 +69,30 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
 /**
  * The hold's bounds with the tunnel's air (#671): the hold, or the tunnel and
  * its trenches from their road up, so the safety net (#295) never lifts a
- * craft in the tunnel up through the street. `CITY_BOUNDS` without one.
+ * craft in the tunnel up through the street. With the depots' bunkers
+ * (#1074), each room's air too, its floor under it. `CITY_BOUNDS` without either.
  */
-export function cityBounds(tunnel: Tunnel | null | undefined): WorldBounds {
-	if (!tunnel) return CITY_BOUNDS;
-	const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
-	return unionBounds(CITY_BOUNDS, boxBounds(air.min, air.max), (x, z, y = -Infinity) =>
-		tunnelFloor(tunnel, x, z, y)
-	);
+export function cityBounds(
+	tunnel: Tunnel | null | undefined,
+	bunkers: readonly Bunker[] = []
+): WorldBounds {
+	if (!tunnel && !bunkers.length) return CITY_BOUNDS;
+	const floor = bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y));
+	let out = CITY_BOUNDS;
+	if (tunnel) {
+		const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
+		out = unionBounds(out, boxBounds(air.min, air.max), floor);
+	}
+	for (const b of bunkers) {
+		const air = bunkerAir(b);
+		out = unionBounds(out, boxBounds(air.min, air.max), floor);
+	}
+	return out;
+}
+
+/** The bunkers' boxes (#1074): the floor's top dug out where each room's air is, and the apron's lid over each. */
+function dug(boxes: readonly Box[], layout: CityLayout): Box[] {
+	return carveBoxes(boxes, bunkerHoles(layout));
 }
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
@@ -118,10 +143,20 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	const tunnel = layout.tunnel;
 	if (tunnel) {
 		const [street, built] = tunnelParts(tunnel);
-		for (const b of street) out.push({ box: b, layers: LAYER.HOLD });
+		for (const b of dug(street, layout)) out.push({ box: b, layers: LAYER.HOLD });
 		for (const b of built) out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
-	for (const b of holdSlabs(tunnel?.road ?? 0)) out.push({ box: b, layers: LAYER.HOLD });
+	// The depots' bunkers (#1074): each room dug out of the floor, the apron's lid over it.
+	const bunkers = bunkersOf(layout).map((e) => e.bunker);
+	for (const b of bunkers.flatMap((k) => bunkerSolids(k))) out.push({ box: b, layers: LAYER.HOLD });
+	// The floor's top dug out too: what the digging cut off it goes before the slabs,
+	// its largest piece stays the floor, so the six slabs stay last (core/city/biome colliderOver).
+	const [floor, ...rest] = holdSlabs(tunnel?.road ?? 0);
+	const pieces = dug([floor!], layout).sort(
+		(p, q) => q.half.x * q.half.y * q.half.z - p.half.x * p.half.y * p.half.z
+	);
+	for (const b of pieces.slice(1)) out.push({ box: b, layers: LAYER.HOLD });
+	for (const b of [pieces[0]!, ...rest]) out.push({ box: b, layers: LAYER.HOLD });
 	for (const [b, placement] of postsByBox(placements))
 		out.push({ box: b, layers: LAYER.POST, placement });
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
@@ -134,7 +169,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		biome: 'city',
 		layout,
 		boxes: out,
-		bounds: cityBounds(tunnel),
+		bounds: cityBounds(tunnel, bunkers),
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};

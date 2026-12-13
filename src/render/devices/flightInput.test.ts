@@ -1188,6 +1188,21 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).crouch).toBe(false);
 	});
 
+	it('crouches a Battloid while C or the Crouch button is held, in the machine (#1108)', () => {
+		guardianInput();
+		input.setMode('battloid');
+		expect(input.sampleStep(16).crouch).toBeUndefined();
+		emit(canvas, 'keydown', { code: 'KeyC' });
+		expect(input.sampleStep(16).crouch).toBe(true);
+		expect(input.sampleStep(16).crouch).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyC' });
+		expect(input.sampleStep(16).crouch).toBeUndefined();
+		input.pressCrouch(true);
+		expect(input.sampleStep(16).crouch).toBe(true);
+		input.pressCrouch(false);
+		expect(input.sampleStep(16).crouch).toBeUndefined();
+	});
+
 	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {
 		guardianInput();
 		input.setFoot(true);

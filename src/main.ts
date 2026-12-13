@@ -43,7 +43,6 @@ import {
 	createRun,
 	doorsShut,
 	contactMade,
-	coverNow,
 	reachNow,
 	intruderWounded,
 	spaceGunReady,
@@ -2901,12 +2900,8 @@ function exitOffer(): ExitOffer {
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
-	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
-	const cover = coverNow(run, rules);
-	if (cover === 'rise') return cover;
-	// A pickup in front (#701) wins over the wall it is behind: facing picks.
+	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
-	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 /**
@@ -4147,6 +4142,7 @@ engine.runRenderLoop(() => {
 	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
+	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	const thumbs =
 		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
 	hopButton.show(
@@ -4155,12 +4151,18 @@ engine.runRenderLoop(() => {
 			(caps.body === 'pilot' ||
 				(guardianOffered && !!rules.guardian?.tuning.hop && (run.mode?.stand ?? 0) >= 1))
 	);
-	crouchButton.show(thumbs && caps.input.touchCrouch && modeShows(playerMode, 'crouch'));
+	// Battloid's Crouch (#1108): held, it kneels, standing up with the pilot in, unless `?crouch=off`.
+	crouchButton.show(
+		thumbs &&
+			caps.input.touchCrouch &&
+			modeShows(playerMode, 'crouch') &&
+			(caps.body === 'pilot' ||
+				(guardianOffered && !!rules.guardian?.tuning.cover && (run.mode?.stand ?? 0) >= 1))
+	);
 	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
 	if (useScheme === 'old') exitButton.show(useOffer);
 	else {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
-		// And Leave cover (#966 §2.5): the mode's always-open offers go on the side.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
 		useFrame(use.centre, caps.input.map === 'flight');
