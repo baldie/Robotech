@@ -13,6 +13,7 @@ import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
 import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
+import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
 import { furnishView } from './furnishView';
@@ -60,6 +61,11 @@ export function visiblePlacements(
 	return out;
 }
 
+/** A floor's offices and its shop fixtures (#1218), as one list: the offices' own when there are none. */
+function withFit(office: readonly Placement[], fit: readonly Placement[]): readonly Placement[] {
+	return fit.length ? [...office, ...fit] : office;
+}
+
 /** Milliseconds a frame for planning the floors two off the eye's (#795). */
 const AHEAD_MS = 2;
 
@@ -91,10 +97,21 @@ export function officeView(
 	const floorOf = (k: number) => floors.get(k);
 	let wreck = wrecked?.() ?? false;
 	const furnish = (k: number) => {
-		if (!floors.has(k)) floors.set(k, officeFloor(inside, k, wreck));
+		// The shop units' fixtures (#1218) with the floor's offices: none off a shop floor.
+		if (!floors.has(k)) floors.set(k, withFit(officeFloor(inside, k, wreck), shopFitOf(inside, k)));
 		return floors.get(k)!;
 	};
-	const ready = Promise.all(officeKits().map((id) => loadKit(scene, id)))
+	const ready = Promise.all(
+		officeKits(inside).map((id) =>
+			id === 'shopfit'
+				? // The shop fixtures (#1218): if they do not load, the offices are drawn without them.
+					loadKit(scene, id).catch((error: unknown) => {
+						console.warn('The shop fixtures kit did not load: shops drawn without them.', error);
+						return new Map() as Awaited<ReturnType<typeof loadKit>>;
+					})
+				: loadKit(scene, id)
+		)
+	)
 		.then((loaded) => {
 			if (disposed) return;
 			if (tvs) {

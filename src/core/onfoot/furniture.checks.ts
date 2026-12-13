@@ -5,7 +5,8 @@
 //   furniture.sweep.test.ts    every building of two cities, intact and wrecked.
 //
 // A collider is a placement core/onfoot/furniture boxes (the office floor's,
-// core/city/wreck officeFloor, and the shop shelves', core/onfoot/shelfGoods).
+// core/city/wreck officeFloor; the shop units' fixtures, core/city/shopFit;
+// and the shop shelves', core/onfoot/shelfGoods).
 // It is drawn only if its item comes from a kit its view loads
 // (core/city/office officeKits; the shelves' `shopgoods`) and the kit has a
 // model of it with triangles. The render side of the same promise, that one
@@ -19,6 +20,7 @@ import type { Interior } from '../city/interior';
 import { ITEM_TRIANGLES, type KitId } from '../city/kits';
 import type { CityLayout } from '../city/layout';
 import { officeKits } from '../city/office';
+import { shopFitOf } from '../city/shopFit';
 import { officeFloor } from '../city/wreck';
 import { boxOf } from './furniture';
 import { shelvesOf } from './shelfGoods';
@@ -40,7 +42,7 @@ export function undrawnColliders(inside: Interior, k: number, wrecked: boolean):
 			else if (!(p.scale > 0)) out.push(`${where}: drawn at scale ${p.scale}`);
 		}
 	};
-	check(officeFloor(inside, k, wrecked), officeKits());
+	check([...officeFloor(inside, k, wrecked), ...shopFitOf(inside, k)], officeKits(inside));
 	check(shelvesOf(inside, k), SHELF_KITS);
 	return out;
 }
@@ -70,7 +72,8 @@ export function registerDrawnChecks({
 				const inside = interiorFor(id);
 				inside.floors.forEach((floor, k) => {
 					for (const wrecked of [false, true]) {
-						for (const p of officeFloor(inside, k, wrecked)) if (boxOf(p, floor)) colliders++;
+						for (const p of [...officeFloor(inside, k, wrecked), ...shopFitOf(inside, k)])
+							if (boxOf(p, floor)) colliders++;
 						offenders.push(...undrawnColliders(inside, k, wrecked));
 					}
 				});

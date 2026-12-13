@@ -47,7 +47,8 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
 	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
 	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`,
-	// Only its `street/` props are cut: its whole buildings are our generator's (#1179, section G).
+	// Only its `street/` props and `interior/` shop pieces (#1218) are cut: its whole
+	// buildings are our generator's (#1179, section G).
 	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`
 };
 

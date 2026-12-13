@@ -193,6 +193,17 @@ export function pickBunkerDress(search: string): 'kit' | 'off' {
 }
 
 /**
+ * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
+ * N9, core/city/shopFit): standard; `off` the units with the office pack's
+ * pieces only (`?shopfit=off`, Options > Experimental), until David decides.
+ * Sim: the fixtures are solid to the pilot.
+ */
+export function pickShopFit(search: string): 'kit' | 'off' {
+	const raw = new URLSearchParams(search).get('shopfit')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'kit';
+}
+
+/**
  * What the evacuation left on the pavements (#1212, the city upgrade's slice
  * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
  * boxes outside the shops, standard; `old` the five kinds of before

@@ -367,6 +367,13 @@ export interface Interior {
 	readonly wells: readonly OpenWell[];
 	/** The way out onto the roof, or null where the stair stops at the top floor. */
 	readonly roof: RoofExit | null;
+	/**
+	 * What its shop units sell (#1218): its shopfront sign's words (`SIGN_LABELS`),
+	 * `''` for shop units under no sign. Absent where the street floor has no
+	 * shop units, or with `?shopfit=off` (layout `plainShops`): core/city/shopFit
+	 * furnishes nothing then.
+	 */
+	readonly shop?: string;
 }
 
 type Rnd = () => number;
@@ -2227,8 +2234,29 @@ function* interiorOf(
 		if (k % 4 === 3) yield null;
 	}
 	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
-	return { id, seed, floors, stair, doors: streetDoors, wells, roof };
+	const shop = floors[0]?.plan === 'shops' && !layout.plainShops ? shopLabel(layout, id) : null;
+	return {
+		id,
+		seed,
+		floors,
+		stair,
+		doors: streetDoors,
+		wells,
+		roof,
+		...(shop !== null ? { shop } : {})
+	};
 }
+
+/** A building's shop kind (#1218): its first shopfront sign's words, as they read; `''` with none. */
+function shopLabel(layout: CityLayout, id: number): string {
+	const signs = layout.signs.filter((s) => !s.roof && s.building === id);
+	// The cassette's shops are picked by the drawn words (cassette/sites): they keep their own dressing.
+	const own = signs.find((s) => OWN_DRESSING.has(s.label) || OWN_DRESSING.has(s.drawn ?? ''));
+	if (own) return OWN_DRESSING.has(own.label) ? own.label : own.drawn!;
+	return signs[0]?.label ?? '';
+}
+/** The record store and the radio shop (#655): their desk and its tape or stereo, nothing else. */
+const OWN_DRESSING: ReadonlySet<string> = new Set(['RECORDS', 'RADIO']);
 
 const grow = (r: Rect, d: number): Rect => ({
 	x0: r.x0 - d,

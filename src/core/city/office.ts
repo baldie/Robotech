@@ -86,12 +86,18 @@ export const OFFICE_REACH_SMALL = 12;
 
 /**
  * The kits an office floor's pieces come from, which the view loads
- * (render/city/officeView): the pack's, the vending machines, and with TVs
- * left on (#1059) the living-room kit's TVs and their stands. A piece from
- * any other kit would stand solid in the pilot's way and never be drawn (#1251).
+ * (render/city/officeView): the pack's, the vending machines, with TVs left
+ * on (#1059) the living-room kit's TVs and their stands, and where the
+ * building has shop units (#1218) their floor fixtures. A piece from any other
+ * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
-export function officeKits(): readonly KitId[] {
-	return tvsLeftOn() ? ['office', 'vending', 'furniture'] : ['office', 'vending'];
+export function officeKits(inside: Pick<Interior, 'shop'>): readonly KitId[] {
+	return [
+		'office',
+		'vending',
+		...(tvsLeftOn() ? (['furniture'] as const) : []),
+		...(inside.shop !== undefined ? (['shopfit'] as const) : [])
+	];
 }
 
 /** Metres past its reach an item is still uploaded (the view regathers as the eye moves): counted in the budget too. */

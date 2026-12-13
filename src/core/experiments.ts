@@ -145,6 +145,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
+	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
+	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
+	choice({
+		param: 'shopfit',
+		label: 'Shop fixtures',
+		about:
+			'Kit: shop units have fixtures by their sign: aisles and a checkout in a market, a bakery case, a coffee bar and tables, a counter. Off: none',
+		issue: 1218,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
 	// baskets, hand trucks and boxes outside the shops join what the evacuation left
 	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.
