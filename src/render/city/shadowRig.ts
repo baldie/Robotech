@@ -57,6 +57,7 @@ import {
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
+import { gatherFoeCasters } from './foeCasters';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
 	boxInSquare,
@@ -65,6 +66,8 @@ import {
 	CRAFT_BUDGET_LOW_POWER,
 	CRAFT_PART_MAX,
 	DEPTH_RANGE,
+	FOE_BUDGET,
+	FOE_BUDGET_LOW_POWER,
 	lightMatrix,
 	PILOT_MAP,
 	pilotMapFor
@@ -82,10 +85,11 @@ export interface RigStats {
 	readonly passes: readonly {
 		drawCalls: number;
 		triangles: number;
-		/** Of the triangles: the hulls', the props' and the craft's. */
+		/** Of the triangles: the hulls', the props', the craft's and the enemies' (#1131). */
 		hull: number;
 		props: number;
 		craft: number;
+		foes: number;
 	}[];
 	readonly hullTriangles: number;
 	/** The pilot's map (#935): passes drawn since the rig was made, and whether it is in use now. */
@@ -120,6 +124,9 @@ export function rigOf(scene: Scene): ShadowRig | null {
 }
 
 const HIDDEN_FROM_CAMERAS = 0x10000000;
+/** The mesh an instance draws through, or the mesh itself. */
+const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
+	(mesh as { sourceMesh?: AbstractMesh }).sourceMesh ?? mesh;
 /** The shadow's tone: a cool multiplier, and the most light a shadowed face keeps. */
 const TONE: readonly [number, number, number] = [0.88, 0.91, 1.06];
 
@@ -132,6 +139,7 @@ export function createShadowRig(
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
+	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
@@ -167,7 +175,14 @@ export function createShadowRig(
 	const infos = cascades.map(
 		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / DEPTH_RANGE, 1)
 	);
-	const passes = cascades.map(() => ({ drawCalls: 0, triangles: 0, hull: 0, props: 0, craft: 0 }));
+	const passes = cascades.map(() => ({
+		drawCalls: 0,
+		triangles: 0,
+		hull: 0,
+		props: 0,
+		craft: 0,
+		foes: 0
+	}));
 	// Per cascade: what went into its map last, gathered once a frame, and whether its last pass left a caster out.
 	const states = cascades.map(() => new MapState());
 	const gathers: (() => readonly Drawn[])[] = [];
@@ -259,6 +274,37 @@ export function createShadowRig(
 		return craftList;
 	}
 
+	/**
+	 * The enemies (#1131, foeCasters.ts): a skinned pod casts through the
+	 * pilot's skinning shader, so its shadow walks with its legs; anything
+	 * else through the props' instanced one, so an escort's instances each cast.
+	 */
+	const foeCasting = new Set<AbstractMesh>();
+	const foeMaterial = (mesh: AbstractMesh): ShaderMaterial =>
+		sourceOf(mesh).skeleton ? skinCaster : propCaster;
+	function castFoe(mesh: AbstractMesh) {
+		const source = sourceOf(mesh);
+		if (foeCasting.has(source)) return;
+		foeCasting.add(source);
+		source.onDisposeObservable.addOnce(() => foeCasting.delete(source));
+		for (const map of maps) map.setMaterialForRendering(source, foeMaterial(source));
+	}
+	const foeBox = new Float32Array(16);
+	const foeBounds: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+	const inSquare = (mesh: AbstractMesh) => {
+		const box = mesh.getBoundingInfo().boundingBox;
+		const lo = box.minimumWorld;
+		const hi = box.maximumWorld;
+		foeBounds[0] = lo.x;
+		foeBounds[1] = lo.y;
+		foeBounds[2] = lo.z;
+		foeBounds[3] = hi.x;
+		foeBounds[4] = hi.y;
+		foeBounds[5] = hi.z;
+		return boxInSquare(foeBox, foeBounds);
+	};
+	const foeList: AbstractMesh[] = [];
+
 	cascades.forEach((cascade, i) => {
 		const map = new RenderTargetTexture(`City shadow ${i}`, cascade.size, scene, {
 			generateMipMaps: false,
@@ -283,6 +329,12 @@ export function createShadowRig(
 			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
 			const fixed = list.length;
 			if (cascade.craft) list.push(...craftCasters());
+			// The enemies whose box reaches this cascade's square.
+			foeBox.set(raw[i]!);
+			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
+				castFoe(m);
+				list.push(m);
+			}
 			list.forEach((mesh, k) =>
 				drawn.push({ mesh, world: k < fixed ? null : mesh.computeWorldMatrix().m })
 			);
@@ -298,7 +350,7 @@ export function createShadowRig(
 		});
 		map.onAfterRenderObservable.add(() => {
 			const stat = passes[i]!;
-			stat.drawCalls = stat.triangles = stat.hull = stat.props = stat.craft = 0;
+			stat.drawCalls = stat.triangles = stat.hull = stat.props = stat.craft = stat.foes = 0;
 			for (const m of list) {
 				if (!m.isEnabled()) continue;
 				stat.drawCalls++;
@@ -307,6 +359,7 @@ export function createShadowRig(
 				stat.triangles += tris;
 				if (tiles.some((t) => t.mesh === m)) stat.hull += tris;
 				else if (propMeshes.includes(m as Mesh)) stat.props += tris;
+				else if (foeCasting.has(sourceOf(m))) stat.foes += tris;
 				else stat.craft += tris;
 			}
 		});
@@ -400,6 +453,12 @@ export function createShadowRig(
 	 */
 	function casterReady(mesh: AbstractMesh): boolean {
 		// The props draw with their own caster; the hulls and the craft with the hulls'.
+		if (foeCasting.has(sourceOf(mesh))) {
+			const source = sourceOf(mesh);
+			const material = foeMaterial(source);
+			const instanced = material === propCaster && (source as Mesh).hasInstances === true;
+			return mesh.isReady(false) && material.isReady(source, instanced);
+		}
 		const prop = propMeshes.includes(mesh as Mesh);
 		const material = prop ? propCaster : hullMaterial;
 		return mesh.isReady(false) && material.isReady(mesh, prop);
