@@ -1547,7 +1547,8 @@ function railBoxes(r: Rail): Box[] {
  * shares (core/world/flight, #533, #992): a ramp of slices a few centimetres
  * high, so a pilot climbs it smoothly, not a riser at a jolt. On an open
  * flight, a rail's worth of wall over each tread along the sides `rails` names
- * (-1 and 1: either edge).
+ * (-1 and 1: either edge), where its rail is drawn: RAIL_OFF in from the edge
+ * (#1089; it stood on the edge, so the body went that far into the rail).
  */
 function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 	const d = sub(f.to, f.from);
@@ -1566,8 +1567,8 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 		for (const s of rails)
 			out.push(
 				wallBox(
-					at(i * tread, (s * f.width) / 2),
-					at((i + 1) * tread, (s * f.width) / 2),
+					at(i * tread, s * (f.width / 2 - RAIL_OFF)),
+					at((i + 1) * tread, s * (f.width / 2 - RAIL_OFF)),
 					RAIL_THICK,
 					top,
 					top + RAIL
