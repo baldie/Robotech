@@ -55,20 +55,29 @@ export interface DrawnChecks {
 	readonly timeout?: number;
 }
 
-export function registerDrawnChecks({ interiorFor, ids, minColliders, timeout }: DrawnChecks): void {
-	it('every furniture collider has a drawn piece, intact and wrecked (#1251)', () => {
-		const offenders: string[] = [];
-		let colliders = 0;
-		for (const id of ids) {
-			const inside = interiorFor(id);
-			inside.floors.forEach((floor, k) => {
-				for (const wrecked of [false, true]) {
-					for (const p of officeFloor(inside, k, wrecked)) if (boxOf(p, floor)) colliders++;
-					offenders.push(...undrawnColliders(inside, k, wrecked));
-				}
-			});
-		}
-		expect(offenders).toEqual([]);
-		expect(colliders).toBeGreaterThan(minColliders);
-	}, timeout);
+export function registerDrawnChecks({
+	interiorFor,
+	ids,
+	minColliders,
+	timeout
+}: DrawnChecks): void {
+	it(
+		'every furniture collider has a drawn piece, intact and wrecked (#1251)',
+		() => {
+			const offenders: string[] = [];
+			let colliders = 0;
+			for (const id of ids) {
+				const inside = interiorFor(id);
+				inside.floors.forEach((floor, k) => {
+					for (const wrecked of [false, true]) {
+						for (const p of officeFloor(inside, k, wrecked)) if (boxOf(p, floor)) colliders++;
+						offenders.push(...undrawnColliders(inside, k, wrecked));
+					}
+				});
+			}
+			expect(offenders).toEqual([]);
+			expect(colliders).toBeGreaterThan(minColliders);
+		},
+		timeout
+	);
 }

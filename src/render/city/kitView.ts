@@ -726,7 +726,8 @@ export class InstanceSet {
 	}
 
 	dispose(): void {
-		for (const geometry of this.claims) if (claimed.get(geometry) === this) claimed.delete(geometry);
+		for (const geometry of this.claims)
+			if (claimed.get(geometry) === this) claimed.delete(geometry);
 		this.claims.length = 0;
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
 		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);

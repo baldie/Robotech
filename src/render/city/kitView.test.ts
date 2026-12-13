@@ -187,7 +187,15 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect(drawsOwn(inA!)).toBe(true);
 		expect(drawsOwn(inB!)).toBe(true);
 		// The first one's list outgrows its buffer: it must not take the second's place.
-		const two = [1, 2].map((x) => ({ item: 'office/desk' as ItemRef, x, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 }));
+		const two = [1, 2].map((x) => ({
+			item: 'office/desk' as ItemRef,
+			x,
+			y: 0,
+			z: 0,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		}));
 		a.replace(two);
 		a.updateFixed(eye);
 		expect(drawsOwn(inB!)).toBe(true);
