@@ -44,13 +44,15 @@ export interface PodRig {
 	readonly leg: LegRig;
 	/** Side B's leg (-x), where the figure does not stand mirrored (#663, the Glaug). */
 	readonly legB?: LegRig;
-	/** Closer to the centre line than this (|x|), it is the body. */
-	readonly core: number;
 	/** At or above this height, the body (the hip ball and its axle; the thigh turns inside the ball). */
 	readonly hipCut: number;
 	/** At or above this, under the hip: the thigh. */
 	readonly kneeCut: number;
-	/** Further forward than this above the foot: the body (the guns under its front). */
+	/**
+	 * Further forward than this, between the knee cut and the hip cut: the
+	 * body (the guns under its front). Never under the knee cut, where only a
+	 * leg reaches (#1154: the Glaug's left shin knob stands 2.06 m forward).
+	 */
 	readonly front: number;
 	/** The foot: under `sole`, or forward of `toeZ` and under `toeY`. */
 	readonly sole: number;
@@ -96,7 +98,6 @@ export const REGULT_RIG: PodRig = {
 		knee: { y: 6.5, z: -1.7 },
 		ankle: { y: 1.9, z: 0.5 }
 	},
-	core: 0.8,
 	hipCut: 7.45,
 	kneeCut: 6.45,
 	front: 1.5,
@@ -127,7 +128,6 @@ export const GLAUG_RIG: PodRig = {
 		knee: { y: 6.05, z: -2.65 },
 		ankle: { y: 2.05, z: 0.2 }
 	},
-	core: 0,
 	hipCut: 10,
 	kneeCut: 7.3,
 	front: 2,
@@ -150,17 +150,19 @@ export const BONES = ['body', 'thighA', 'shankA', 'footA', 'thighB', 'shankB', '
 
 /**
  * Which part a vertex at (x, y, z) belongs to (an index into BONES). Side A is
- * +x, side B -x in the model's own space.
+ * +x, side B -x in the model's own space. Under the hip cut, the body is only
+ * what the rig names: its `keep` boxes and, above the knee cut, its `front`
+ * (#1154: the body once also took a centre-line band and anything forward
+ * under the knee, which caught a Glaug shin knob and the Regult's left knee,
+ * so they floated off the leg as it stepped).
  */
 export function boneOf(rig: PodRig, x: number, y: number, z: number): number {
-	const ax = Math.abs(x);
-	if (ax < rig.core || y >= rig.hipCut) return 0;
+	if (y >= rig.hipCut) return 0;
 	if (rig.keep?.some((b) => inBox(b, x, y, z))) return 0;
 	const side = x > 0 ? 1 : 4;
 	if (y < rig.sole || (z > rig.toeZ && y < rig.toeY)) return side + 2;
-	if (z > rig.front) return 0;
-	if (y >= rig.kneeCut) return side;
-	return side + 1;
+	if (y < rig.kneeCut) return side + 1;
+	return z > rig.front ? 0 : side;
 }
 
 /**
