@@ -7,6 +7,7 @@
  */
 import { stepRun, type Run, type RunRules } from '../run';
 import { createLatch, latch, replayInput } from './input';
+import { buildSpaceRules, type GuardianCode } from './rules';
 import {
 	PRESSES,
 	type ClientMessage,
@@ -27,7 +28,15 @@ export interface LocalServer {
 	readonly tick: number;
 }
 
-export function createLocalServer(): LocalServer {
+export interface ServerOptions {
+	/**
+	 * Guardian's code, for rules built from `world` data whose run transforms
+	 * (#905). Absent or null: the craft built from data is a fighter only.
+	 */
+	readonly guardian?: GuardianCode | null;
+}
+
+export function createLocalServer(options: ServerOptions = {}): LocalServer {
 	let run: Run | null = null;
 	let rules: RunRules | null = null;
 	let tick = 0;
@@ -40,6 +49,9 @@ export function createLocalServer(): LocalServer {
 					return null;
 				case 'rules':
 					rules = message.rules;
+					return null;
+				case 'world':
+					rules = buildSpaceRules(message.world, options.guardian ?? null);
 					return null;
 				case 'clear':
 					pending.pending.clear();
