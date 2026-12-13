@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Breakables, breakKindOf, progress, writeBroken } from '../../core/city/breakables';
 import { dressCity } from '../../core/city/dressing';
-import { itemSize, itemTriangles, LAMP_ITEM, PROCEDURAL_ITEMS } from '../../core/city/kits';
+import {
+	itemSize,
+	itemTriangles,
+	LAMP_HEAD,
+	LAMP_ITEM,
+	PROCEDURAL_ITEMS
+} from '../../core/city/kits';
+import { isLampItem, LAMP_ITEMS } from '../../core/city/streetProps';
 import { macrossCity } from '../../core/city/levels';
-import { lampGeometry } from './build';
+import { lampGeometry, lampHeadGeometry } from './build';
 import { lampChecks } from './lamps.checks';
 
 describe('street lamps as instances (#386)', () => {
@@ -26,13 +33,34 @@ describe('street lamps as instances (#386)', () => {
 		expect(breakKindOf(LAMP_ITEM)).toBe('pole');
 	});
 
+	it("a pack lamp's farthest copy is the T-lamp's head, its triangles and size as core holds (#1045)", () => {
+		const g = lampHeadGeometry();
+		expect(g.triangleCount).toBe(PROCEDURAL_ITEMS[LAMP_HEAD].triangles);
+		const lo = [Infinity, Infinity, Infinity],
+			hi = [-Infinity, -Infinity, -Infinity];
+		for (let i = 0; i < g.positions.length; i++) {
+			lo[i % 3] = Math.min(lo[i % 3]!, g.positions[i]!);
+			hi[i % 3] = Math.max(hi[i % 3]!, g.positions[i]!);
+		}
+		const size = itemSize(LAMP_HEAD);
+		for (let k = 0; k < 3; k++) expect(hi[k]! - lo[k]!, `axis ${k}`).toBeCloseTo(size[k]!, 2);
+	});
+
+	it('every lamp of every pack breaks as a pole and stands as tall as the T-lamp (#1045)', () => {
+		for (const item of LAMP_ITEMS) {
+			expect(breakKindOf(item), item).toBe('pole');
+			// The utility pole is taller: it carries its lamp on a 10.5 m pole.
+			if (item !== 'jsprops/pole') expect(itemSize(item)[1], item).toBeCloseTo(7.5, 2);
+		}
+	});
+
 	// Seed 29, the heaviest desktop city: its line is the tightest. Every seed and
 	// power mode is in lamps.sweep.test.ts, which `npm run ci` and CI run (#472).
 	lampChecks({ seeds: [29], budgets: [[29, false]] });
 
 	it('topple away from the hit, the head and its arm with them', () => {
 		const layout = macrossCity(5);
-		const lamp = dressCity(layout, { lowPower: false }).find((p) => p.item === LAMP_ITEM)!;
+		const lamp = dressCity(layout, { lowPower: false }).find((p) => isLampItem(p.item))!;
 		const b = new Breakables([lamp], { lowPower: false });
 		const hit = { x: lamp.x - 3, y: lamp.y, z: lamp.z };
 		expect(b.hit('stomp', hit, 0)).toBe(1);

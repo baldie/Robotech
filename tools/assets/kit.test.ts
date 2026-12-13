@@ -10,6 +10,7 @@ import {
 	VIEWER_KITS,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
+	itemTriangles,
 	KIT_IDS,
 	SEALED_KITS,
 	type ItemRef,
@@ -181,8 +182,10 @@ describe('the prop kits (#318)', () => {
 		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
 		// 300 KB until River City's cars (#1044): the spec budgeted them about 120 KB, the
 		// old cars' 67 KB no longer fetched. Every car the city draws is in the one kit.
-		// 360 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
-		expect(total).toBeLessThan(360_000);
+		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
+		// shell as every street kit is.
+		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
+		expect(total).toBeLessThan(460_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
@@ -251,7 +254,8 @@ describe('the prop kits (#318)', () => {
 				if (/\.(mid|far)$/.test(item.id)) continue;
 				for (const lowPower of [false, true])
 					for (const s of standInsOf(`${e.id}/${item.id}` as ItemRef, lowPower)) {
-						expect(ITEM_TRIANGLES[s.item], s.item).toBeGreaterThan(0);
+						// A pack lamp's (#1045) are the T-lamp and its head, built in code.
+						expect(itemTriangles(s.item), s.item).toBeGreaterThan(0);
 						expect(s.reach).toBeGreaterThan(s.near);
 					}
 			}
