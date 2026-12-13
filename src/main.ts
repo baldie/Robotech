@@ -1020,9 +1020,9 @@ function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['bea
 		// The strike as a cutscene (#1030), up through a floor hatch far off; `?destroidcut=off` the walk-out.
 		cut: destroidCutOn(search)
 			? {
-					hatch: (at) => {
+					hatch: (at, foes) => {
 						hatches ??= hatchSites(city.layout, CITY_FLOOR);
-						const site = pickHatch(hatches, at);
+						const site = pickHatch(hatches, at, foes);
 						// No car on its doors or down its shaft (#1129): taken away, silently.
 						if (site) city.breakables?.clear((all) => carsOnHatch(all, site));
 						return site;

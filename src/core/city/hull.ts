@@ -668,3 +668,38 @@ export function makeHull(seed: number, { avenue, highway }: HullAvoid): Hull {
 	}
 	return { corners, bulges };
 }
+
+/** A stretch of a wall, [from, to] metres along it: z for the end wall, x for a long wall. */
+export type WallSpan = readonly [number, number];
+
+/**
+ * The flat stretches of the hold's three walls a breach may open in (#1177),
+ * raw, before any margin: the -x end wall between its two rounded corners (z),
+ * and each long wall between its corners and bulges, along x, where its face is
+ * the wall's own plane (a bulge's plateau stands off the wall, between two
+ * shoulders: no breach opens there). The window wall is never breached.
+ *
+ * David, 2026-12-13: "when new waves breach the hull, make sure its on a flat
+ * part of the hull, not near the curves". Plain numbers, so the hold's walls
+ * can travel in a run's rules (core/waves/raid RaidHall) without the layout.
+ * With no hull (`?hulledge=off`) each wall is flat end to end.
+ */
+export interface WallFlats {
+	readonly end: readonly WallSpan[];
+	readonly south: readonly WallSpan[];
+	readonly north: readonly WallSpan[];
+}
+
+export function wallFlats(h: Hull | null | undefined): WallFlats {
+	if (!h)
+		return { end: [[CITY.z0, CITY.z1]], south: [[CITY.x0, CITY.x1]], north: [[CITY.x0, CITY.x1]] };
+	const long = (wall: HullWall): WallSpan[] =>
+		hullWallRuns(h, wall)
+			.filter(([, , depth]) => depth === 0)
+			.map(([a, b]) => [a, b] as const);
+	return {
+		end: [[CITY.z0 + h.corners.south, CITY.z1 - h.corners.north]],
+		south: long('south'),
+		north: long('north')
+	};
+}

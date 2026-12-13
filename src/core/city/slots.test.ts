@@ -1,6 +1,6 @@
 // Tint slots (#1043): every slot has a code the bake writes and the game reads back.
 import { describe, expect, it } from 'vitest';
-import { SLOTS, slotCode, slotOf, slotWeights } from './slots';
+import { GLASS_SLOT, isGlassPart, SLOTS, slotCode, slotOf, slotWeights } from './slots';
 
 describe('tint slots', () => {
 	it('round-trips every slot through its code, 0 being none', () => {
@@ -25,5 +25,15 @@ describe('tint slots', () => {
 		}
 		expect([...slotWeights(uv2, count, [])]).toEqual(new Array(count).fill(0));
 		expect([...slotWeights(null, count, ['wall'])]).toEqual(new Array(count).fill(0));
+	});
+
+	it('calls a part see-through glass only when every vertex of it is glass (#1081)', () => {
+		const glass = slotCode(GLASS_SLOT);
+		expect(isGlassPart([glass, 0, glass, 0, glass + 0.3, 0], 3)).toBe(true);
+		// One vertex of anything else, or none slotted at all: an opaque part.
+		expect(isGlassPart([glass, 0, slotCode('body'), 0, glass, 0], 3)).toBe(false);
+		expect(isGlassPart([glass, 0, 0, 0], 2)).toBe(false);
+		expect(isGlassPart(null, 3)).toBe(false);
+		expect(isGlassPart([], 0)).toBe(false);
 	});
 });

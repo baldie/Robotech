@@ -5,7 +5,7 @@
  * Shared by landing.test.ts (a seeded sample) and landing.sweep.test.ts
  * (every city seed, many runs).
  */
-import { wallBreach } from '../arrival/wall';
+import { raidHall, wallBreach } from '../arrival/wall';
 import { CITY, cityLayout } from '../city/layout';
 import { roamWorld } from '../guide/roam';
 import { cityWorld } from '../world/city';
@@ -30,7 +30,7 @@ export function unlandable(city: number, runs: readonly number[]): string[] {
 			[1, WAVES.lineup[1]!.length],
 			[2, WAVES.lineup[2]!.length]
 		] as const) {
-			const hole = pickHole(CITY, doors, [], seed, wave);
+			const hole = pickHole(raidHall(layout), doors, [], seed, wave);
 			for (const player of players) {
 				const spots = pickLanding(
 					world,

@@ -13,9 +13,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
 import { pickDoorSpace, stepDoors } from '../../core/arrival/doors';
 import { stepShutter, type RaidHall } from '../../core/waves/raid';
-import { CITY } from '../../core/city/layout';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { cityEntry, pickEntry } from '../../core/arrival/wall';
+import { cityEntry, pickEntry, raidHall } from '../../core/arrival/wall';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
 import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
@@ -243,7 +242,7 @@ export function loadArrivalCity(
 	return {
 		city,
 		breach,
-		hall: CITY,
+		hall: raidHall(layout),
 		route: leadRoute(breach, boulevardZ(layout, breach)),
 		show,
 		frame(arrival) {

@@ -40,13 +40,17 @@ import type { RoamWorld } from '../guide/roam';
 import { clamp, dot, rotateVector, smoothstep, sub, type Vec3 } from '../math';
 import { floorUnder, STEP_UP } from '../world/contact';
 import { boxesNear, type Occluders } from '../world/occlusion';
+import type { WallFlats, WallSpan } from '../city/hull';
 
 export const RAID = {
 	/** Half a blasted hole's height and width, metres: smaller than the doors' frame (22 by 40). */
 	half: { y: 18, z: 30 },
 	/** Its top this far under the ceiling plate, as the doors' (arrival/wall WALL_BREACH.under). */
 	under: 16,
-	/** A hole keeps this far off the hold's corners, metres. */
+	/**
+	 * A hole keeps this far off the hold's corners and off every curve of its
+	 * hull (#1177: a rounded corner, a bulge's shoulder), metres, along its wall.
+	 */
 	margin: 90,
 	/** ...and this far, on plan, from the doors and from every hole before it this run. */
 	apart: 300,
@@ -105,6 +109,11 @@ export interface RaidHall {
 	readonly z0: number;
 	readonly z1: number;
 	readonly ceiling: number;
+	/**
+	 * The walls' flat stretches (#1177, core/city/hull wallFlats): a hole opens
+	 * only on them, `margin` off their ends. Absent: every wall flat end to end.
+	 */
+	readonly flats?: WallFlats;
 }
 
 /** The raids' rules (core/run RunRules.raid): the hold, and the run's seed, fresh each run. */
@@ -146,7 +155,7 @@ const draw = (seed: number, wave: number, salt: number) =>
 
 const flat = (a: Vec3, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
-/** A wall a hole can open in: its face, its heading into the hold, and the span along it. */
+/** A stretch of wall a hole can open in: its face, its heading into the hold, and the span along it. */
 interface Face {
 	readonly heading: Vec3;
 	readonly at: (s: number, y: number) => Vec3;
@@ -154,35 +163,34 @@ interface Face {
 	readonly to: number;
 }
 
-function faces(hall: RaidHall, t: RaidTuning): Face[] {
+/**
+ * Every flat stretch of the three walls a hole may open in (#1177), each
+ * `margin` and half a hole in from its ends: the hold's corners and the hull's
+ * curves alike, so no hole is torn across a curve or beside one.
+ */
+function faces(hall: RaidHall, t: RaidTuning, useFlats = true): Face[] {
 	const pad = t.margin + t.half.z;
+	const flats = (useFlats && hall.flats) || {
+		end: [[hall.z0, hall.z1]],
+		south: [[hall.x0, hall.x1]],
+		north: [[hall.x0, hall.x1]]
+	};
+	const stretch = (spans: readonly WallSpan[], heading: Vec3, at: Face['at']): Face[] =>
+		spans
+			.map(([a, b]) => ({ heading, at, from: a + pad, to: b - pad }))
+			.filter((f) => f.to > f.from);
 	return [
 		// The far end wall, the doors' (-x): heading down the hold.
-		{
-			heading: { x: 1, y: 0, z: 0 },
-			at: (s, y) => ({ x: hall.x0, y, z: s }),
-			from: hall.z0 + pad,
-			to: hall.z1 - pad
-		},
+		...stretch(flats.end, { x: 1, y: 0, z: 0 }, (s, y) => ({ x: hall.x0, y, z: s })),
 		// The two long walls.
-		{
-			heading: { x: 0, y: 0, z: 1 },
-			at: (s, y) => ({ x: s, y, z: hall.z0 }),
-			from: hall.x0 + pad,
-			to: hall.x1 - pad
-		},
-		{
-			heading: { x: 0, y: 0, z: -1 },
-			at: (s, y) => ({ x: s, y, z: hall.z1 }),
-			from: hall.x0 + pad,
-			to: hall.x1 - pad
-		}
+		...stretch(flats.south, { x: 0, y: 0, z: 1 }, (s, y) => ({ x: s, y, z: hall.z0 })),
+		...stretch(flats.north, { x: 0, y: 0, z: -1 }, (s, y) => ({ x: s, y, z: hall.z1 }))
 	];
 }
 
 /**
- * Wave `wave`'s hole: high on a wall picked by its length, never the window
- * wall, `apart` metres on plan from the doors and every earlier hole. Failing
+ * Wave `wave`'s hole: high on a flat stretch of wall (#1177) picked by its
+ * length, never the window wall, `apart` metres on plan from the doors and every earlier hole. Failing
  * that after many tries, the try farthest from them all.
  */
 export function pickHole(
@@ -194,7 +202,9 @@ export function pickHole(
 	t: RaidTuning = RAID
 ): CeilingBreach {
 	const rnd = draw(seed, wave, 1);
-	const walls = faces(hall, t).filter((f) => f.to > f.from);
+	// No flat stretch long enough anywhere (a hull no city has): the plain walls.
+	const flats = faces(hall, t);
+	const walls = flats.length ? flats : faces(hall, t, false);
 	const total = walls.reduce((sum, f) => sum + (f.to - f.from), 0);
 	const y = hall.ceiling - t.under - t.half.y;
 	const away = [doors.hole, ...earlier.map((h) => h.hole)];

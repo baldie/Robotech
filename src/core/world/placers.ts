@@ -920,5 +920,6 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'onfoot/ceilingDust.ts#dustSpots': 'where dust falls: effect points',
 	'world/city.ts#postsOf': "the world's boxes for placed posts",
 	'world/city.ts#postsByBox': "the world's boxes for placed posts",
-	'world/placement.ts#checkSite': 'the validator itself'
+	'world/placement.ts#checkSite': 'the validator itself',
+	'body/foes.ts#foeSpots': 'where the live foes stand now (#1181): reads, places nothing'
 };

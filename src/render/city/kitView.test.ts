@@ -144,4 +144,38 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect(hulls.map((m) => m.thinInstanceCount).sort()).toEqual([1, 3]);
 		expect(hulls[0]!.geometry).not.toBe(hulls[1]!.geometry);
 	});
+
+	it('draws a glass part blended, writing no depth, and the rest of the item opaque (#1081)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const pane = CreateBox('pane', { size: 1 }, scene);
+		pane.setEnabled(false);
+		const car = 'rivercars/sedan' as ItemRef;
+		const sources: KitItems = new Map([
+			[
+				car,
+				{
+					parts: [
+						{ mesh: box as Mesh, map },
+						{ mesh: pane as Mesh, map, glass: true }
+					],
+					triangles: 24
+				}
+			]
+		]);
+		new InstanceSet(scene, sources, [{ item: car, x: 1, y: 0, z: 2, yaw: 0, scale: 1, prop: -1 }], {
+			name: 'Glass',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 100
+		}).updateFixed(new Vector3(0, 0, 0));
+		const drawn = scene.meshes.filter((m) => m.isEnabled() && m.name.startsWith('Glass'));
+		expect(drawn).toHaveLength(2);
+		const [body, glass] = drawn.map((m) => m.material!);
+		expect(body!.needAlphaBlending()).toBe(false);
+		expect(glass!.needAlphaBlending()).toBe(true);
+		expect(glass!.disableDepthWrite).toBe(true);
+		expect(body!.disableDepthWrite).toBe(false);
+		expect(glass).not.toBe(body);
+	});
 });

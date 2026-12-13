@@ -16,6 +16,21 @@ import type { KitId } from './kits';
 export const SLOTS = ['wall', 'trim', 'glass', 'body', 'accent'] as const;
 export type Slot = (typeof SLOTS)[number];
 
+/**
+ * See-through glass (#1081): a `glass` part with no texture is baked as a
+ * primitive of its own (tools/assets/kit.ts), and the game draws a part all of
+ * whose vertices are glass blended over what is behind it (render/city/kitView).
+ * A far hull's glass is a colour of its box, opaque.
+ */
+export const GLASS_SLOT: Slot = 'glass';
+
+/** Whether every vertex of a part is the glass slot (`uv2` as `slotWeights` reads it). */
+export function isGlassPart(uv2: ArrayLike<number> | null | undefined, count: number): boolean {
+	if (!uv2 || count === 0) return false;
+	for (let i = 0; i < count; i++) if (slotOf(uv2[i * 2] ?? 0) !== GLASS_SLOT) return false;
+	return true;
+}
+
 /** The glTF attribute a slot code is baked into: Babylon's `uv2`. */
 export const SLOT_ATTRIBUTE = 'TEXCOORD_1';
 
