@@ -51,7 +51,6 @@ import {
 	canReplay,
 	catapultFired,
 	controlHandedOver,
-	coverNow,
 	engineLit,
 	createRun,
 	leadInOver,
@@ -1865,7 +1864,7 @@ describe('slipstream in the run (#267)', () => {
 	});
 });
 
-describe('Battloid takes cover in the run (#689)', () => {
+describe('Battloid crouches in the run (#689, #1108)', () => {
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 	const coverRules = (ground: Box[]) =>
 		rules({
@@ -1880,8 +1879,17 @@ describe('Battloid takes cover in the run (#689)', () => {
 			},
 			foot: { tuning: PILOT, world: { near: () => ground }, code: onFootCode }
 		});
-	/** G on the `g` steps, the stick forward on the `walk` steps, Battloid's hold on step 0. */
-	function player(script: { g?: number[]; walk?: number[]; stand?: boolean; fire?: boolean }) {
+	/**
+	 * G on the `g` steps, the stick forward on the `walk` steps, C held on the
+	 * `crouch` steps, Battloid's hold on step 0.
+	 */
+	function player(script: {
+		g?: number[];
+		walk?: number[];
+		crouch?: (step: number) => boolean;
+		stand?: boolean;
+		fire?: boolean;
+	}) {
 		let step = -1;
 		let held = 0;
 		return {
@@ -1889,7 +1897,15 @@ describe('Battloid takes cover in the run (#689)', () => {
 			intent: () => {
 				step++;
 				const pitch = script.walk?.includes(step) ? -1 : 0;
-				return { pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+				const crouch = script.crouch?.(step) ?? false;
+				return {
+					pitch,
+					yaw: 0,
+					roll: 0,
+					throttle: 0.5,
+					boost: false,
+					...(crouch ? { crouch } : {})
+				};
 			},
 			transform: () => false,
 			hold: () => !!script.stand && held++ === 0,
@@ -1907,56 +1923,58 @@ describe('Battloid takes cover in the run (#689)', () => {
 		}
 		return { run, exited };
 	};
-	/** A Battloid stood on the street, and a 20 m wall 8 m in front of its nose. */
-	function stood() {
+	/** A Battloid stood on an open street, nothing near it. */
+	function stood(ground: (at: { x: number; z: number }) => Box[] = () => []) {
 		const landed = coverRules([street]);
 		const up = go(createRun(landed, 'deck'), player({ stand: true }), 60 * 8, landed).run;
 		expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
-		const p = up.craft.position;
-		const wall = box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 });
-		const r = coverRules([street, wall]);
+		const r = coverRules([street, ...ground(up.craft.position)]);
 		return { run: up, r };
 	}
+	const always = () => true;
 
-	it('facing a wall, G takes cover: it kneels instead of getting out', () => {
+	it('C held kneels it in the open, the pivot down to footHeight; let go, it stands', () => {
 		const { run, r } = stood();
-		expect(coverNow(run, r)).toBe('cover');
-		const out = go(run, player({ g: [0] }), 60, r);
-		expect(out.exited).toBe(0);
-		expect(out.run.foot).toBeNull();
-		expect(out.run.mode?.cover).toBe(true);
-		expect(out.run.craft.position.y).toBeCloseTo(defaultCoverTuning.footHeight, 3);
-		expect(runInCover(out.run)).toBe(true);
-		expect(coverNow(out.run, r)).toBe('rise');
-		// G again stands it up.
-		const up = go(out.run, player({ g: [0] }), 60, r).run;
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		expect(down.foot).toBeNull();
+		expect(down.mode?.cover).toBe(true);
+		expect(down.craft.position.y).toBeCloseTo(defaultCoverTuning.footHeight, 3);
+		expect(runInCover(down)).toBe(true);
+		const up = go(down, player({}), 60, r).run;
 		expect(up.mode?.cover).toBe(false);
 		expect(up.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 	});
 
-	it('moving stands it up out of cover', () => {
+	it('moving stands it up, held or not', () => {
 		const { run, r } = stood();
-		const down = go(run, player({ g: [0] }), 60, r).run;
-		const moved = go(down, player({ walk: [0, 1, 2] }), 40, r).run;
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		const moved = go(down, player({ crouch: always, walk: [0, 1, 2] }), 3, r).run;
 		expect(moved.mode?.cover).toBe(false);
 		expect(runInCover(moved)).toBe(false);
 	});
 
-	it('with no wall in front, G gets out as before', () => {
-		const r = coverRules([street]);
-		const up = go(createRun(r, 'deck'), player({ stand: true }), 60 * 8, r).run;
-		expect(coverNow(up, r)).toBeNull();
-		expect(go(up, player({ g: [0] }), 30, r).exited).toBe(1);
+	it('facing a wall, G gets out: there is no take-cover offer any more', () => {
+		const { run, r } = stood((p) => [box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 })]);
+		const out = go(run, player({ g: [0] }), 30, r);
+		expect(out.exited).toBe(1);
+		expect(out.run.mode?.cover).toBeFalsy();
 	});
 
-	it('with ?crouch=off, G gets out even facing a wall', () => {
+	it('on its knee, G does not get out: it stands first', () => {
+		const { run, r } = stood();
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		expect(go(down, player({ crouch: always, g: [0] }), 30, r).exited).toBe(0);
+	});
+
+	it('with ?crouch=off, C does nothing', () => {
 		const { run, r } = stood();
 		const off: RunRules = {
 			...r,
 			guardian: { ...r.guardian!, tuning: { ...r.guardian!.tuning, cover: null } }
 		};
-		expect(coverNow(run, off)).toBeNull();
-		expect(go(run, player({ g: [0] }), 30, off).exited).toBe(1);
+		const held = go(run, player({ crouch: always }), 60, off).run;
+		expect(held.mode?.cover).toBeFalsy();
+		expect(held.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 	});
 });
 

@@ -27,6 +27,7 @@ import {
 import { floorUnder } from './contact';
 import { fingerprint as f } from './fingerprint';
 import { occluders, ray } from './occlusion';
+import { barrierBoxes } from './barriers';
 import { AFTER_1016, GOLDEN, RIVER_CARS_1044 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { LAYER, LAYER_NAMES, type LayerName } from './layers';
@@ -151,7 +152,10 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 				.map((e) => e.box)
 				.filter((b) => (proxies.includes(b) && !rails.has(b)) || ways.includes(b))
 		);
-		expect(ways.length).toBe(layout.bridges.length * 3);
+		// Each footbridge's deck and two rails, and the rails the pilot walks against (#1089).
+		expect(ways.length).toBe(
+			layout.bridges.length * 3 + barrierBoxes(layout, { tramStairs: false }).length
+		);
 		expect(standBoxes(world)).toEqual([...proxies.slice(0, -6), ...posts]);
 		const map = postsOf(world);
 		expect([...map.keys()]).toEqual(posts);
