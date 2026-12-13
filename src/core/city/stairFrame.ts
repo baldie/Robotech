@@ -596,3 +596,32 @@ export function cellsAround(poly: readonly XZ[], holes: readonly Rect[]): XZ[][]
 		}
 	return out;
 }
+
+/**
+ * Where the stair passes through each part's roof (#1249), by part index: the
+ * city's shell leaves these open, so the stair's hole goes through the roof as
+ * well as the ceiling and the floor.
+ *
+ * - The top part, where the stair comes out on the roof: under the headhouse (#409).
+ * - A part the stair climbs on up from, into the part standing on it: the
+ *   stair's hole (STAIR_PLAN.hole), the flights' run across both lanes. The
+ *   roof face lies inside the slab between the lower part's top ceiling and
+ *   the upper part's bottom floor, so the lane the interior leaves closed
+ *   (the floor runs on there) keeps the shell's cut hidden: only the lane the
+ *   flight comes up, the interior's own ceiling hole, is seen through.
+ *   Both parts hold the whole core (chooseFrame), so the cut never opens to the sky.
+ *
+ * Everywhere else, null. From the city's seed and the building's index alone,
+ * as `roofAccess` is: the interior's frame, without laying the interior out.
+ */
+export function roofHoles(citySeed: number, id: number, b: Building): (Rect | null)[] {
+	const { frame, parts } = chooseFrame(b, seeded(interiorSeed(citySeed, id)));
+	const access = accessFor(b, frame, parts);
+	const H = STAIR_PLAN.hole;
+	const hole = rectToWorld(frame, H.a0, H.a1, H.b0, H.b1);
+	const last = parts.at(-1);
+	return b.parts.map((_, i) => {
+		if (access && i === b.parts.length - 1) return access.house;
+		return parts.includes(i) && i !== last ? hole : null;
+	});
+}
