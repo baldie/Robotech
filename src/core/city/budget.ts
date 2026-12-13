@@ -34,7 +34,11 @@ const REACH: Readonly<Record<string, number>> = {
 	rcprops: 60,
 	// The facade relief (#1051): near the eye only; past it the painted wall is all
 	// there is, and the prop shader's dissolve hands it over (render/city/propShader).
-	relief: 120
+	relief: 120,
+	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
+	// sees, so its pieces reach farther than the street's; past it, the long and tall
+	// ones are boxes (ITEM_STAND_INS) and the small ones go.
+	roofplant: 110
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -84,6 +88,9 @@ const LAMP_STAND_INS: readonly StandInRule[] = [
 	{ item: LAMP_HEAD, reach: 1300 }
 ];
 
+/** Metres out to which the rooftop plant's boxes are drawn (#1215), on a desktop. */
+export const PLANT_FAR = 500;
+
 /** Stand-ins by item, ahead of their kit's. */
 const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>> = {
 	'megaprops/lamp': LAMP_STAND_INS,
@@ -99,7 +106,13 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'jsprops/niwaki': [{ suffix: '.far', reach: 1100 }],
 	'rcprops/bandstand': [{ suffix: '.far', reach: 900 }],
 	'rcprops/rotunda': [{ suffix: '.far', reach: 900 }],
-	'rcprops/ring': [{ suffix: '.far', reach: 900 }]
+	'rcprops/ring': [{ suffix: '.far', reach: 900 }],
+	// The rooftop plant (#1215): its ducts, pipes, vents and cabinets as boxes, as the roofs' old plant was.
+	'roofplant/duct-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/pipe-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/ventilator': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/transformer': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/cabinet': [{ suffix: '.far', reach: PLANT_FAR }]
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */

@@ -457,3 +457,22 @@ describe('the relief kit (#1051)', () => {
 		}
 	});
 });
+
+describe('the rooftop plant kit (#1215)', () => {
+	const plant = KITS.find((k) => k.id === 'roofplant')!;
+	it('is private and sealed, every item one file of the Utilities & Grime pack at its own size and origin', () => {
+		expect(plant.private).toBe(true);
+		expect(plant.sealed).toBeDefined();
+		expect(plant.source).toBe(EH98_PACKS.utilities);
+		expect(plant.origin).toBe('pack');
+		expect(plant.scale).toBe(1);
+		const ids = plant.items.map((i) => i.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const item of plant.items) {
+			expect(item.file, item.id).toMatch(/^(ducts|electrical|pipes)\/[a-z0-9_]+\.glb$/);
+			// Every triangle the pack's (#330), but what a shut cabinet hides.
+			expect(item.maxTriangles, item.id).toBeUndefined();
+			if (item.skip) expect(['transformer', 'cabinet'], item.id).toContain(item.id);
+		}
+	});
+});

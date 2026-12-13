@@ -26,7 +26,8 @@ export const KIT_IDS = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'roofplant'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -75,7 +76,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'roofplant'
 ];
 
 /**
@@ -120,6 +122,27 @@ export const SHOP_GOODS = [
 	'chips',
 	'jam'
 ] as const;
+
+/**
+ * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+ * the Utilities & Grime pack's ducts, turbine vents, cabinets and L pipes, the
+ * `roofplant` kit's items. Each lies along +x from its origin where the pack
+ * put it, so a run is a list of snapped placements.
+ */
+export const ROOF_PLANT_ITEMS = [
+	'duct-2',
+	'duct-up',
+	'duct-end',
+	'louvre',
+	'ventilator',
+	'transformer',
+	'cabinet',
+	'pipe-2',
+	'pipe-elbow',
+	'pipe-stand',
+	'pipe-cap'
+] as const;
+export type RoofPlantItem = (typeof ROOF_PLANT_ITEMS)[number];
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -445,7 +468,19 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-books': [5.7, 1.54, 1.328],
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
-	'relief/balcony': [2, 0.95, 0.928]
+	'relief/balcony': [2, 0.95, 0.928],
+	// The rooftop plant (#1215): the pack's own sizes, each from its own origin.
+	'roofplant/duct-2': [2, 0.35, 0.55],
+	'roofplant/duct-up': [0.691, 0.691, 0.55],
+	'roofplant/duct-end': [0.255, 0.36, 0.56],
+	'roofplant/louvre': [1.04, 0.78, 0.118],
+	'roofplant/ventilator': [0.5, 0.72, 0.5],
+	'roofplant/transformer': [1.32, 1.56, 0.72],
+	'roofplant/cabinet': [0.515, 0.7, 0.245],
+	'roofplant/pipe-2': [2, 0.51, 0.51],
+	'roofplant/pipe-elbow': [0.755, 0.51, 0.755],
+	'roofplant/pipe-stand': [0.3, 0.714, 0.52],
+	'roofplant/pipe-cap': [0.175, 0.51, 0.51]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -693,7 +728,19 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-books': 174,
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
-	'relief/balcony': 24
+	'relief/balcony': 24,
+	// The rooftop plant (#1215).
+	'roofplant/duct-2': 48,
+	'roofplant/duct-up': 76,
+	'roofplant/duct-end': 144,
+	'roofplant/louvre': 156,
+	'roofplant/ventilator': 288,
+	'roofplant/transformer': 404,
+	'roofplant/cabinet': 296,
+	'roofplant/pipe-2': 276,
+	'roofplant/pipe-elbow': 444,
+	'roofplant/pipe-stand': 232,
+	'roofplant/pipe-cap': 208
 };
 
 /**
@@ -717,7 +764,13 @@ export const PROCEDURAL_ITEMS = {
 	'relief/fin': { size: [1, 1, 0.45], triangles: 10 },
 	'relief/band': { size: [1, 1, 0.2], triangles: 10 },
 	'relief/canopy': { size: [1, 0.3, 1.4], triangles: 10 },
-	'relief/crown': { size: [1, 1, 0.4], triangles: 12 }
+	'relief/crown': { size: [1, 1, 0.4], triangles: 12 },
+	// The rooftop plant's boxes past its reach (#1215, core/city/roofPlant PLANT_BOXES): roofPlant.test holds these to the geometry.
+	'roofplant/duct-2.far': { size: [2, 0.35, 0.55], triangles: 10 },
+	'roofplant/ventilator.far': { size: [0.5, 0.72, 0.5], triangles: 10 },
+	'roofplant/transformer.far': { size: [1.32, 1.56, 0.72], triangles: 10 },
+	'roofplant/cabinet.far': { size: [0.515, 0.7, 0.245], triangles: 10 },
+	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;

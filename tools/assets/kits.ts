@@ -25,6 +25,8 @@ import {
 	RC_LANDMARKS,
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
+	ROOF_PLANT_ITEMS,
+	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -385,6 +387,30 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The rooftop plant's files (#1215), by our name, under the Utilities & Grime pack. */
+const ROOF_PLANT_FILES: Readonly<Record<RoofPlantItem, string>> = {
+	'duct-2': 'ducts/duct_200',
+	'duct-up': 'ducts/duct_elbow_up',
+	'duct-end': 'ducts/duct_grille_end',
+	louvre: 'ducts/vent_louvre_large',
+	ventilator: 'ducts/roof_ventilator',
+	transformer: 'electrical/transformer_cabinet',
+	cabinet: 'electrical/electrical_cabinet',
+	'pipe-2': 'pipes/pipe_l_200',
+	'pipe-elbow': 'pipes/pipe_l_elbow',
+	'pipe-stand': 'pipes/pipe_l_stand',
+	'pipe-cap': 'pipes/pipe_l_cap'
+};
+
+/**
+ * What stands inside a cabinet behind its shut doors (#1215): the breakers,
+ * labels and cable ends no one sees, left out. Each material named only inside.
+ */
+const ROOF_PLANT_INSIDES: Partial<Record<RoofPlantItem, RegExp>> = {
+	transformer: /^UT_(BoxDark|White)$/,
+	cabinet: /^UT_(BoxDark|White|Cable|CableRed|CableOrange)$/
+};
 
 /** The products' files (#1061), by our name. */
 const SHOP_GOOD_FILES: Readonly<Record<(typeof SHOP_GOODS)[number], string>> = {
@@ -1153,6 +1179,34 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.market
+	},
+	// The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+	// the Utilities & Grime pack's ducts, turbine vent, cabinets and L pipes, each
+	// at the pack's own size and origin (its run starts at the origin and goes
+	// along +x, every open end on a 0.25 m grid), so a duct run is a list of
+	// snapped placements. Moving parts (the vent's head, the cabinets' doors) baked
+	// still, shut. Past their reach the long and tall pieces are boxes the game
+	// builds (core/city/roofPlant PLANT_BOXES): the simplifier crushed a cabinet to
+	// a sliver. Sealed, as the bundle's other kits are.
+	{
+		id: 'roofplant',
+		source: EH98_PACKS.utilities,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime Kit',
+			'duct pieces, a turbine vent, a louvre, two cabinets and pipe pieces, recoloured'
+		),
+		sealed: { title: 'Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: ROOF_PLANT_ITEMS.map((id) => ({
+			id,
+			file: `${ROOF_PLANT_FILES[id]}.glb`,
+			...(ROOF_PLANT_INSIDES[id] ? { skip: ROOF_PLANT_INSIDES[id] } : {})
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.utilities
 	}
 ];
 

@@ -203,6 +203,18 @@ export function pickTowers(search: string): 'kit' | 'old' {
 }
 
 /**
+ * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+ * standard, duct runs, turbine vents and cabinets from the Utilities & Grime
+ * pack; `old` the roofs' boxes as they were (`?roofplant=old`, Options >
+ * Experimental), until David decides. View: the roof props keep their places
+ * and their boxes in the world, only what is drawn changes.
+ */
+export function pickRoofPlant(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('roofplant')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

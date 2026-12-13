@@ -162,6 +162,33 @@
 		}
 	},
 	{
+		"id": "roofplant",
+		"title": "Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"sourceHash": "b76b0ad59d552bfd",
+		"file": "model.bin",
+		"bytes": 16848,
+		"hash": "f302a379ec306ff8",
+		"plainBytes": 16812,
+		"plainHash": "32dcf28fdf1e1565",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 2572,
+			"vertices": 1538,
+			"materials": 11,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.66,
+				2.06,
+				0.86
+			]
+		}
+	},
+	{
 		"id": "sdf1b",
 		"title": "Macross SDF-1 Low-poly (CGTrader)",
 		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",

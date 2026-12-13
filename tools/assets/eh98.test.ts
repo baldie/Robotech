@@ -61,6 +61,11 @@ const EXPECTED: Readonly<
 	market: {
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
+	},
+	// The Utilities & Grime pack (#1215): no rules, the rooftop plant's colours its own.
+	utilities: {
+		UT_Galvanized: null,
+		UT_CabinetGreen: null
 	}
 };
 

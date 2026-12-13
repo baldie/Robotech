@@ -8,6 +8,7 @@ import { dressCity, shellLayout } from '../../src/core/city/dressing';
 import { evacuate } from '../../src/core/city/evacuation';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
+import { plantFor, roofPlant, withoutReplaced } from '../../src/core/city/roofPlant';
 import { buildCity, triangleCounts } from '../../src/render/city/build';
 import { evacuationTriangles } from '../../src/render/city/evacuationGeometry';
 
@@ -28,10 +29,11 @@ export function worstFrame(
 	evacuation = false
 ): Frame {
 	const layout = macrossCity(seed);
-	const shell = Object.values(triangleCounts(buildCity(shellLayout(layout), { lowPower }))).reduce(
-		(a, b) => a + b,
-		0
-	);
+	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
+	const plant = roofPlant(layout);
+	const shell = Object.values(
+		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
+	).reduce((a, b) => a + b, 0);
 	let placed = dressCity(layout, { lowPower });
 	let signs = 0;
 	if (evacuation) {
@@ -39,6 +41,7 @@ export function worstFrame(
 		placed = [...placed, ...e.cars];
 		signs = evacuationTriangles(e, lowPower);
 	}
+	placed = [...placed, ...plantFor(plant.pieces, lowPower).map((p) => p.placement)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {
 		for (let x = CITY.x0; x <= CITY.x1; x += step)

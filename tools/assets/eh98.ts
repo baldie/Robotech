@@ -22,7 +22,7 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market';
+export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'utilities';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -32,7 +32,8 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	mega: `${EH98_ROOT}LowPolyCityMegaKit_v1/LowPolyCityMegaKit/`,
 	japanese: `${EH98_ROOT}LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/`,
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
-	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`
+	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
+	utilities: `${EH98_ROOT}LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -71,7 +72,11 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	],
 	// Low Poly Supermarket (#1061): every name prefixed MK_. Its shelves and goods
 	// keep their own colours, pastel-lifted by their kit; nothing glows.
-	market: []
+	market: [],
+	// Low Poly Utilities & Grime (#1215): every name prefixed UT_. The rooftop
+	// plant's ducts, vents, cabinets and pipes keep their own colours, pastel-lifted
+	// by their kit. None of them is a lamp, a glass or a blended stain.
+	utilities: []
 };
 
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */

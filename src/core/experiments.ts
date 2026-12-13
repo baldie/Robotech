@@ -157,6 +157,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?roofplant=old` (core/city/pick pickRoofPlant): the rooftop plant from the Utilities &
+	// Grime pack is the standard (#1215, the city upgrade's slice N6); this brings back the boxes.
+	choice({
+		param: 'roofplant',
+		label: 'Rooftop plant',
+		about:
+			'Kit: duct runs, turbine vents, power cabinets and pipes on the roofs, where boxes stood. Old: the boxes',
+		issue: 1215,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
 	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.
