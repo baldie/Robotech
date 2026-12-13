@@ -145,11 +145,7 @@ import {
 	songNoted
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import {
-	arrivalCamera,
-	arrivalCover,
-	throughWall
-} from './core/arrival/arrival';
+import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { pickRaids, pickTouchdown, raidView, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
@@ -1118,9 +1114,7 @@ const spaceRules: RunRules = {
 	}
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
-let rules: RunRules = city
-	? cityRules(city, !!arrivalCity)
-	: spaceRules;
+let rules: RunRules = city ? cityRules(city, !!arrivalCity) : spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
 // transformable variant (battloid, #219), fetched once as the autopilot takes the craft in (or at the
 // crossing, whichever comes first), swapped in under the arrival's black. A

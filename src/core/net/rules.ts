@@ -200,14 +200,17 @@ export function cityRulesData(
 	city: { readonly seed: number; readonly lowPower: boolean; readonly arrival: boolean },
 	given: Partial<Omit<CityRulesData, 'world' | 'search' | 'seed' | 'lowPower' | 'arrival'>> = {}
 ): CityRulesData {
-	const { world: _space, search: _search, ...space } = spaceRulesData(search, given);
+	const { flight, graze, shield, intruderAi } = spaceRulesData(search, given);
 	return {
 		world: 'city',
 		search,
 		seed: city.seed,
 		lowPower: city.lowPower,
 		arrival: city.arrival,
-		...space,
+		flight,
+		graze,
+		shield,
+		intruderAi,
 		guardian: given.guardian !== undefined ? given.guardian : pickGuardian(search, 'city')
 	};
 }

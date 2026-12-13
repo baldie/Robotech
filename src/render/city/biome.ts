@@ -24,9 +24,7 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import {
-	type CityLayout
-} from '../../core/city/layout';
+import { type CityLayout } from '../../core/city/layout';
 import {
 	pickBreakables,
 	pickTreeFire,

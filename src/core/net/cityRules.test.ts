@@ -126,7 +126,8 @@ describe('city rules from data (#835 slice 4)', () => {
 		const server = createLocalServer({ guardian: code });
 		const stop = servePort(channel.port2 as unknown as Port, server);
 		channel.port1.postMessage({ kind: 'world', world: data() });
-		for (let i = 0; i < 200 && !server.rules; i++) await new Promise((done) => setTimeout(done, 10));
+		for (let i = 0; i < 200 && !server.rules; i++)
+			await new Promise((done) => setTimeout(done, 10));
 		stop();
 		channel.port1.close();
 		channel.port2.close();
