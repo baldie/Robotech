@@ -17,6 +17,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { leafQuads, SHUTTER_PROUD, type DrawnShutter } from '../../core/city/shutters';
 import { coplanar } from '../coplanar';
+import { cityHaze } from './hazePlugin';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_TEXELS, shutterTexels } from './shutterTexture';
 
@@ -72,7 +73,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 	texture.name = 'Door leaf';
 	texture.hasAlpha = true;
 	texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-	const material = new StandardMaterial('Shutters', scene);
+	const material = cityHaze(new StandardMaterial('Shutters', scene));
 	material.diffuseTexture = texture;
 	material.useAlphaFromDiffuseTexture = true;
 	// Unlit: the face as painted (StandardMaterial then draws emissive times the texture).

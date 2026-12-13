@@ -51,8 +51,11 @@ export type LootShape =
  * colour and one shape a kind, so colour is never the only cue. Bright on
  * the scope's near-black face (CIELAB L* 49 to 100 against its 5) and on the
  * city's greys, each with the scope's black ink round it. The stencils lead:
- * protoculture keeps the scope's amber (#434), fuel its red band, ordnance its
- * yellow, the shield its UN blue; Minmei's tape is pink; a toolkit white.
+ * protoculture keeps the scope's amber (#434), ordnance its yellow, the shield
+ * its UN blue; Minmei's tape is pink; a toolkit white. Fuel was its stencil's
+ * red until #1138 (David: red on the radar "should only be for enemies"); it
+ * is a violet now, a hue no other mark has (taste:ui guess, not yet seen by
+ * David), and loot.test.ts holds every mark but the foe 30° of hue off its red.
  * Simulated for protanopia, deuteranopia and tritanopia (Machado 2009, full
  * severity), no two are closer than Î”E 13 (loot.test.ts holds it), and the
  * closest pairs (amber and yellow; yellow and white for tritanopes) differ in
@@ -60,7 +63,7 @@ export type LootShape =
  */
 export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootShape }>> = {
 	protoculture: { colour: '#ffb43c', shape: 'dot' },
-	fuel: { colour: '#ff4a3d', shape: 'square' },
+	fuel: { colour: '#a080d0', shape: 'square' },
 	ordnance: { colour: '#fff76b', shape: 'diamond' },
 	shield: { colour: '#3a8cff', shape: 'ring' },
 	cassette: { colour: '#ffa3e6', shape: 'star' },
@@ -159,6 +162,17 @@ export function lootRgb(kind: LootKind): [number, number, number] {
 /** What a supply is on the radar: the guided salvo's crate and the dumbfire's are both ordnance. */
 export function lootOfSupply(kind: SupplyKind): LootKind {
 	return kind === 'missiles' || kind === 'dumbfire' ? 'ordnance' : kind;
+}
+
+/** A run's supply as the radar and the beams see it (#1138: the one mapping, tested over every kind). */
+export function supplyLoot(s: {
+	readonly id: number;
+	readonly kind: SupplyKind;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+}): LootPoint {
+	return { id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z };
 }
 
 /**

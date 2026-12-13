@@ -22,6 +22,7 @@ import { rgb } from './geometry';
 import type { CityLook } from './looks';
 import { InstanceSet, instanceMatrix, loadKit } from './kitView';
 import type { Placement } from '../../core/city/dressing';
+import { COVER_AT, COVER_DECL, COVER_HAZE, coverMaterial, coverOptions } from './cover';
 
 /** The look, in one place (taste: colour-lighting, a guess not yet seen by David). Metres and ms. */
 export const PICKUP_LOOK = {
@@ -163,11 +164,14 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;
+uniform vec3 bands;${COVER_DECL}
 void main() {
 	vec3 n = normalize(vNormal);
 	float d = dot(n, key) * 0.5 + 0.5;
 	float k = floor(d * bands.x + 0.15) / bands.x;
+	// Under a roof (#1085, cover.ts): no sun picks out a side, and the haze is the roof's.
+${COVER_AT}
+	k *= 1.0 - cov;
 	// Never dark: a glowing thing, its shade side one band down from white.
 	vec3 color = vColor * mix(0.78, 1.0, clamp(k, 0.0, 1.0));
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
@@ -176,7 +180,8 @@ void main() {
 	edge *= 0.55 * ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
 	color = mix(color, vec3(0.2, 0.42, 0.42), edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+${COVER_HAZE}
+	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
 
 const STAR_VERTEX = /* glsl */ `
@@ -209,6 +214,7 @@ void main() {
 }`;
 
 function crystalMaterial(scene: Scene, look: CityLook): ShaderMaterial {
+	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		'Protoculture',
 		scene,
@@ -224,10 +230,13 @@ function crystalMaterial(scene: Scene, look: CityLook): ShaderMaterial {
 				'haze',
 				'hazeRange',
 				'ink',
-				'bands'
-			]
+				'bands',
+				...cover.uniforms
+			],
+			defines: cover.defines
 		}
 	);
+	coverMaterial(scene, m);
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
