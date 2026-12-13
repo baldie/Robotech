@@ -34,6 +34,7 @@ import {
 	wallGeometry
 } from './wall';
 import { spaceDiorama } from './space';
+import { cityHaze } from '../city/hazePlugin';
 
 export interface ArrivalCity {
 	readonly city: CityBiome;
@@ -61,8 +62,9 @@ export interface ArrivalCity {
 	holes(holes: readonly CeilingBreach[], open: readonly boolean[], dtMs: number): void;
 }
 
+/** Unlit, and hazed with the city (#1134): everything the arrival draws in the hold fades as its walls do. */
 function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
-	const m = new StandardMaterial(name, scene);
+	const m = cityHaze(new StandardMaterial(name, scene));
 	m.disableLighting = true;
 	m.diffuseColor = Color3.Black();
 	m.specularColor = Color3.Black();
