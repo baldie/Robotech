@@ -2,7 +2,7 @@ import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
-import { isCar, isTreeItem, itemSize, type ItemRef } from './kits';
+import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars crumple underfoot and its
@@ -33,8 +33,14 @@ export type BreakCause =
 	/** The dumbfire's blast (#445). */
 	| 'dumbfire';
 
-/** How a prop breaks. */
-export type BreakKind = 'car' | 'pole' | 'tree';
+/**
+ * How a prop breaks. A heap (#1210): a crate, carton, pallet or the concrete
+ * barrier goes, all at once, for its `.broken` heap (kits.ts `brokenOf`): the
+ * pack's own pieces laid on the ground at design time, swapped in where it
+ * stood as a blown car's rubble is (#1044). It never topples: the barrier
+ * stops, and is left in chunks. Its box goes with it (the world's `gone`).
+ */
+export type BreakKind = 'car' | 'pole' | 'tree' | 'heap';
 
 const POLES: ReadonlySet<string> = new Set([
 	'lights/signal',
@@ -84,7 +90,14 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	'rcprops/bandstand': 'a landmark: a building of its own, not a prop',
 	'rcprops/rotunda': 'a landmark: a building of its own, not a prop',
 	'rcprops/statue': 'a landmark on a stone plinth',
-	'rcprops/ring': 'a landmark: a sculpture on its own footings'
+	'rcprops/ring': 'a landmark: a sculpture on its own footings',
+	// The heaps the breaking props leave (#1210): broken already, flat on the street.
+	...Object.fromEntries(
+		BREAK_PROPS.map((id) => [
+			`breakprops/${id}.broken`,
+			'already broken: the heap it left, flat on the street'
+		])
+	)
 };
 
 /** How an item breaks, or null if it stands whatever hits it. */
@@ -92,6 +105,7 @@ export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;
 	if (isCar(item)) return 'car';
 	if (kit === 'trees' || kit === 'grove' || isTreeItem(item)) return 'tree';
+	if (brokenOf(item)) return 'heap';
 	return POLES.has(item) ? 'pole' : null;
 }
 
@@ -128,6 +142,17 @@ export const BREAKABLES = {
 			round: [0, 0],
 			missile: [8, 10],
 			dumbfire: [26, 30]
+		},
+		// A heap (#1210): crates and cartons go as easily as a cone; a round has to land on one.
+		heap: {
+			slam: [4, 8],
+			scrape: [2, 3],
+			burner: [3, 4],
+			stomp: [3.5, 5],
+			landing: [6, 12],
+			round: [0.8, 0.8],
+			missile: [8, 10],
+			dumbfire: [26, 32]
 		}
 	} satisfies Record<BreakKind, Record<BreakCause, readonly [number, number]>>,
 	/** The break runs outward from the hit at this speed, m/s. */
@@ -232,6 +257,12 @@ export interface BreakablesOptions {
 	 * into or finishes them off any more. Read live; the run adds to it.
 	 */
 	readonly gone?: ReadonlySet<Placement> | null;
+	/**
+	 * Where a heap (#1210) goes once it breaks: the world's `gone`, so its box
+	 * leaves and render/city/props draws its heap in its place. Null, it is
+	 * only counted broken.
+	 */
+	readonly heapsGone?: Set<Placement> | null;
 }
 
 /** Where a round struck a tree, and which. */
@@ -289,18 +320,26 @@ export class Breakables {
 	private readonly cars: { bottom: number; top: number } | null;
 
 	private readonly gone: ReadonlySet<Placement> | null;
+	private readonly heapsGone: Set<Placement> | null;
+	/** Heaps set going, not yet gone (#1210): `stepHeaps` sends each when its break starts. */
+	private heapsDue: Placement[] = [];
+	/** Each heap's stack (#1210): what stands on one spot, a carton on a crate, breaks as one. */
+	private readonly stacks = new Map<Placement, Placement[]>();
 	/** Cars taken off the street whole, silently (#1129: the Destroid's hatch): out like `gone`, until reset. */
 	private readonly cleared = new Set<Placement>();
 
 	constructor(
 		placements: readonly Placement[],
-		{ lowPower, treeFire = true, gone = null }: BreakablesOptions
+		{ lowPower, treeFire = true, gone = null, heapsGone = null }: BreakablesOptions
 	) {
 		this.treeFire = treeFire;
 		this.gone = gone;
+		this.heapsGone = heapsGone;
+		for (const stack of heapStacks(placements).values())
+			if (stack.length > 1) for (const p of stack) this.stacks.set(p, stack);
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
 		this.blastPerHit = lowPower ? BREAKABLES.blastPerHit.lowPower : BREAKABLES.blastPerHit.desktop;
-		const total = { car: 0, pole: 0, tree: 0 };
+		const total = { car: 0, pole: 0, tree: 0, heap: 0 };
 		let bottom = Infinity,
 			top = -Infinity;
 		for (const p of placements) {
@@ -348,7 +387,8 @@ export class Breakables {
 		const widest = Math.max(
 			reachOf('car', cause, strength),
 			reachOf('pole', cause, strength),
-			reachOf('tree', cause, strength)
+			reachOf('tree', cause, strength),
+			reachOf('heap', cause, strength)
 		);
 		if (widest <= 0) return out;
 		const reach = widest + 4;
@@ -569,6 +609,12 @@ export class Breakables {
 
 	private set(placement: Placement, state: BrokenState): void {
 		this.states.set(placement, state);
+		if (state.kind === 'heap') {
+			this.heapsDue.push(placement);
+			// What stands on it, or it on: one hit brings the stack down together.
+			for (const q of this.stacks.get(placement) ?? [])
+				if (!this.states.has(q) && !this.out(q)) this.set(q, { ...state });
+		}
 		this.wounds.delete(placement);
 		this.live.push({ placement, state });
 		this.unheard.push({ placement, state });
@@ -730,6 +776,8 @@ export class Breakables {
 				pitch: lerp(c.tilt, r()) * sign()
 			};
 		}
+		// A heap (#1210) goes at once: no pose, its heap is swapped in where it stood.
+		if (kind === 'heap') return { ...base, durMs: 1 };
 		const f = BREAKABLES[kind];
 		const swerve = (r() * 2 - 1) * f.wander;
 		const cos = Math.cos(swerve),
@@ -800,6 +848,21 @@ export class Breakables {
 		return items;
 	}
 
+	/**
+	 * Every fixed step (#1210): the heaps whose break starts by `now` leave
+	 * the street for their heaps (`heapsGone`), once each, in the order they
+	 * started: what the props draw again.
+	 */
+	stepHeaps(now: number): Placement[] {
+		if (!this.heapsDue.length) return [];
+		const due: Placement[] = [];
+		const keep: Placement[] = [];
+		for (const p of this.heapsDue) (now >= this.states.get(p)!.at ? due : keep).push(p);
+		this.heapsDue = keep;
+		for (const p of due) this.heapsGone?.add(p);
+		return due;
+	}
+
 	/** Whether car `p` has left the street: blown to rubble (`gone`) or cleared. */
 	private out(p: Placement): boolean {
 		return this.cleared.has(p) || !!this.gone?.has(p);
@@ -828,10 +891,49 @@ export class Breakables {
 		this.states.clear();
 		this.wounds.clear();
 		this.lying.clear();
+		this.heapsDue = [];
 		this.live = [];
 		this.unheard = [];
 		this.unlit = [];
 	}
+}
+
+/** Metres two placements may be apart and still stand on one spot: a stack. */
+const STACKED = 0.01;
+
+/**
+ * The heaps among `placements` (#1210) by the spot they stand on: a carton on
+ * a crate (dressing.ts's heaps) is one stack, lowest first.
+ */
+export function heapStacks(placements: readonly Placement[]): Map<string, Placement[]> {
+	const out = new Map<string, Placement[]>();
+	for (const p of placements) {
+		if (breakKindOf(p.item) !== 'heap') continue;
+		const key = `${Math.round(p.x / STACKED)},${Math.round(p.z / STACKED)}`;
+		const stack = out.get(key);
+		if (stack) stack.push(p);
+		else out.set(key, [p]);
+	}
+	for (const stack of out.values()) stack.sort((a, b) => a.y - b.y);
+	return out;
+}
+
+/**
+ * Each heap's broken heap (#1210), keyed by the placement it is drawn as, to
+ * the prop it stands for: where the stack stands, on its ground, the upper
+ * ones turned a quarter, so a fallen stack is one pile. Drawn once the prop
+ * is gone (render/city/props), as a blown car's rubble is.
+ */
+export function brokenHeaps(placements: readonly Placement[]): Map<Placement, Placement> {
+	const out = new Map<Placement, Placement>();
+	for (const stack of heapStacks(placements).values())
+		stack.forEach((p, i) =>
+			out.set(
+				{ ...p, item: brokenOf(p.item)!, y: stack[0]!.y, yaw: p.yaw + (i * Math.PI) / 2, prop: -1 },
+				p
+			)
+		);
+	return out;
 }
 
 /** Progress 0..1 of a state at `now`; below 0 it has not started. */
@@ -887,7 +989,8 @@ export function writeBroken(
 	now: number
 ): boolean {
 	const u = progress(s, now);
-	if (u < 0) return false;
+	// A heap (#1210) is never posed: it is gone, its heap drawn in its place (render/city/props).
+	if (u < 0 || s.kind === 'heap') return false;
 	const e: V3[] = [
 		[p.scale, 0, 0],
 		[0, p.scale, 0],

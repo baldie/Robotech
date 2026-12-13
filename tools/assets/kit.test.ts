@@ -17,6 +17,7 @@ import {
 	type KitId
 } from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
+import { DEPOT_STORES as DEPOT_STORE_TUNING } from '../../src/core/city/depotStores';
 import { LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
@@ -182,7 +183,8 @@ describe('the prop kits (#318)', () => {
 		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
 		// shell as every street kit is.
 		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
-		expect(total).toBeLessThan(460_000);
+		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
+		expect(total).toBeLessThan(495_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
@@ -364,6 +366,20 @@ describe('the frame budget with the kits', () => {
 	});
 });
 
+// The depots' stores (#1213), measured first: the pinned worst frames are 291,246 (desktop) and
+// 190,543 (low power). Two aprons in reach at most (core/city/depotStores.checks), each at its cap.
+describe('the frame budget with the depot stores (#1213)', () => {
+	it('holds the worst frames under their lines with two full aprons in reach', () => {
+		const desktop = worstFrame(29, false, [
+			[240, 80],
+			[-540, 140]
+		]);
+		expect(desktop.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.desktop);
+		const low = worstFrame(11, true, [[-480, 380]]);
+		expect(low.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.lowPower);
+	});
+});
+
 describe('uniqueTriangles (#330)', () => {
 	const key = (i: number) => String(i);
 	it('drops a face laid twice, in any rotation of the same winding', () => {
@@ -455,6 +471,32 @@ describe('the relief kit (#1051)', () => {
 			for (let k = 0; k < 3; k++)
 				expect(item.crop!.min[k]!, item.id).toBeLessThan(item.crop!.max[k]!);
 			if (item.id.startsWith('shop-')) expect(item.maxTriangles, item.id).toBeGreaterThan(0);
+		}
+	});
+});
+
+describe('the depot stores kit (#1213)', () => {
+	const stores = KITS.find((k) => k.id === 'depotstores')!;
+	it('is private and sealed, cut from the Checkpoint pack and the Supermarket pallet only', () => {
+		expect(stores.private).toBe(true);
+		expect(stores.sealed).toBeDefined();
+		for (const item of stores.items) {
+			const path = `${stores.source}${item.file}`;
+			expect(
+				path.startsWith(`${EH98_PACKS.checkpoint}checkpoint/`) ||
+					path.startsWith(EH98_PACKS.market),
+				item.id
+			).toBe(true);
+		}
+	});
+	it('ships nothing zombie, quarantine, decon, barbed wire, APC or hazard barrel', () => {
+		const off =
+			/zombie|quarantine|decon|barbed|hedgehog|spike|apc|hazard|watchtower|sandbag|sign_/i;
+		// The file's own name: the pack's folder is named for its zombies, which stay in their own folder.
+		for (const item of stores.items) {
+			const name = item.file!.split('/').pop()!;
+			expect(off.test(name), item.file).toBe(false);
+			expect(item.file!.includes('/zombies/'), item.file).toBe(false);
 		}
 	});
 });

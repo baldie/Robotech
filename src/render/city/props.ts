@@ -15,6 +15,7 @@ import { hungLanterns } from '../../core/city/lanterns';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
 import {
+	brokenOf,
 	CAR_RUBBLE,
 	isCar,
 	isTreeItem,
@@ -24,6 +25,7 @@ import {
 	type KitId
 } from '../../core/city/kits';
 import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
+import { brokenHeaps } from '../../core/city/breakables';
 import { isStreetLamp } from '../../core/city/blackout';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
@@ -75,7 +77,11 @@ export interface CityProps {
 	 * the car nor any rubble of it is drawn; `refresh` the car's item.
 	 */
 	setCleared(cleared: ((car: Placement) => boolean) | null): void;
-	/** The rubble item a River City car leaves when it blows (#1044); null for the old kits' cars. */
+	/**
+	 * What a prop leaves once it is gone: a River City car's rubble when it
+	 * blows (#1044), a crate's or the barrier's heap when it breaks (#1210);
+	 * null for anything else (the old kits' cars).
+	 */
 	rubbleOf(car: Placement): ItemRef | null;
 	refresh(items: ReadonlySet<ItemRef>): void;
 	/**
@@ -101,7 +107,7 @@ export function createCityProps(
 	}: {
 		lowPower: boolean;
 		look: CityLook;
-		/** Cars standing beside the layout's: the evacuation's jams (#336). */
+		/** Placed beside the dressing: the evacuation's jam cars (#336), the checkpoints (#1211). */
 		extra?: readonly Placement[];
 		/**
 		 * The street's dressing, if already made (core/city/simCity, #835): the
@@ -121,8 +127,9 @@ export function createCityProps(
 		extra.length || lanterns.length ? [...dressing, ...extra, ...lanterns] : dressing;
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
-	// Each River City car's rubble (#1044), where it stands, hidden until the car blows.
-	const carOf = new Map<Placement, Placement>();
+	// Each River City car's rubble (#1044), where it stands, hidden until the car blows;
+	// and each breaking prop's heap (#1210), hidden until it breaks. Keyed by what is drawn.
+	const carOf = new Map<Placement, Placement>(brokenHeaps(placements));
 	for (const p of placements)
 		if (p.item.startsWith('rivercars/') && isCar(p.item))
 			carOf.set({ ...p, item: rubbleFor(p.x, p.z) }, p);
@@ -227,6 +234,7 @@ export function createCityProps(
 			cleared = next;
 		},
 		rubbleOf(car) {
+			if (brokenOf(car.item)) return brokenOf(car.item);
 			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;
 		},
 		refresh(items) {

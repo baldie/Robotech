@@ -76,7 +76,11 @@ export function spareBays(sim: CitySim, lowPower: boolean): readonly Vec3[] {
 		...evacuation.smokes,
 		...dressing,
 		...evacuation.cars,
-		...lanterns
+		...lanterns,
+		// The checkpoints at the road exits (#1211).
+		...sim.checkpointPieces,
+		// The depots' stores (#1213): no spare comes up through a container.
+		...sim.stores.map((p) => p.placement)
 	]);
 	bays.set(sim, out);
 	return out;

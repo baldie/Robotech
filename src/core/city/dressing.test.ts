@@ -70,7 +70,12 @@ describe('dressCity (#318)', () => {
 		// The decks' cars (#322) stand on the highway and the bridges, over the ground.
 		const decked = new Set(deckCars(raised).map((p) => `${p.x} ${p.z}`));
 		const added = placed.filter(
-			(p) => p.prop === -1 && !p.item.startsWith('boxes/') && !decked.has(`${p.x} ${p.z}`)
+			(p) =>
+				p.prop === -1 &&
+				// A box stacked on a heap's (#1210: or the crate or carton that stands for it).
+				!p.item.startsWith('boxes/') &&
+				!p.item.startsWith('breakprops/') &&
+				!decked.has(`${p.x} ${p.z}`)
 		);
 		expect(added.length).toBeGreaterThan(50);
 		expect(added.some((p) => p.y > 0)).toBe(true);

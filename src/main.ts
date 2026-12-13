@@ -28,7 +28,6 @@ import {
 import {
 	canReplay,
 	catapultFired,
-	collectProtoculture,
 	racksOut,
 	repairNow,
 	heldBy,
@@ -47,7 +46,6 @@ import {
 	engineLit,
 	stageSong,
 	stepRun,
-	suspendRun,
 	useOffer,
 	type Run,
 	type RunInput,
@@ -70,8 +68,7 @@ import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
-import type { createLearned as createLearnedType } from './core/mind/learned';
-import type { Net } from './core/mind/net';
+import type { LearnedCode } from './core/mind/cityLearned';
 import { CASSETTE, cutsceneOn, songOn, shotView, transfix } from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
@@ -114,7 +111,6 @@ import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
-import type { ReachFinder } from './core/guardian/reachTargets';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -216,7 +212,7 @@ import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
 import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
-import { breakThroughStreet, buildingDown, worldStepMs } from './core/worldStep';
+import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
@@ -243,7 +239,6 @@ import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
-import { windowSightEnabled } from './core/city/windowSight';
 import { battleTilt, easeTilt, pickSkyBattle, skylineFor } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -401,12 +396,14 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
+	applyAct,
 	buildSpaceRules,
 	cityRulesData,
 	createLoopback,
 	createNetClient,
 	pickNetLoop,
-	spaceRulesData
+	spaceRulesData,
+	type RunAct
 } from './core/net';
 import {
 	FOE_LOOKS,
@@ -751,7 +748,7 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
 		const before = run;
-		run = collectProtoculture(run, rules);
+		actOn({ kind: 'collect', id: e.id });
 		// What it granted, for the pickup word's second line (#1157).
 		const gains = maxGains(before, run, rules.shield);
 		shieldSound.chime();
@@ -827,28 +824,14 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 	);
 	const breach = arrival ? city.sim.breach : null;
 	return {
-		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5).
-		...city.rules(data, guardianCode, spaceRules),
-		// The roam brain with the AI editor's live table and the learned minds (#627): the page's.
+		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5),
+		// and reach and the learned minds with their alarm list (#835 slice 7).
+		...city.rules(data, guardianCode, spaceRules, learnedKit),
+		// The roam brain with the AI editor's live table, and the learned minds once their chunk is in.
 		get roam() {
 			return breach ? roamFor(city) : null;
-		},
-		// Battloid reaches in (#701): the city's protoculture, through its windows
-		// and doors and off its rubble. Minmei's tape is the run's own.
-		reach: guardianTuning?.reach ? reachRules(city) : null
+		}
 	};
-}
-/** The city's half of reaching in (#701): its finder, or null with no protoculture. */
-function reachRules(city: CityBiome): NonNullable<RunRules['reach']> | null {
-	const targets = reachFinder(city);
-	return targets ? { targets } : null;
-}
-/** What a Battloid can reach in for in `city` (#701, core/guardian/reachTargets): one finder a city. */
-const reachFinders = new WeakMap<CityBiome, ReachFinder | null>();
-function reachFinder(city: CityBiome): ReachFinder | null {
-	if (!reachFinders.has(city))
-		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
-	return reachFinders.get(city) ?? null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -869,31 +852,14 @@ const songVerbOn = songVerbEnabled(search);
 // Standard since #898: the Regult runs the Glaug's mind, the rules roam (guide/roam), on its own legs.
 const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
-// AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
-const windowSight = windowSightEnabled(search);
-let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
+// AI's eyes and the learned mind's (read where each is made). `?windowsight=off` is the kill switch.
+let learnedKit: LearnedCode | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
 		.then(async (m) => {
 			learnedKit = { net: await m.loadRegultMind(), create: m.createLearned };
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
-const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null unless ?regultai=off (#898), or till then. */
-function learnedFor(city: CityBiome): LearnedRules | null {
-	if (!learnedKit) return null;
-	let minds = learnedMinds.get(city);
-	if (!minds) {
-		minds = learnedKit.create(
-			learnedKit.net,
-			city.layout,
-			() => city.breakables?.alarms?.list() ?? [],
-			windowSight
-		);
-		learnedMinds.set(city, minds);
-	}
-	return minds;
-}
 /** `city` as the roam brain reads it: its streets and buildings (core/city/simCity), made once. */
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	return city.sim.roam;
@@ -908,7 +874,8 @@ let roamMade: {
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
-	const learned = learnedFor(city);
+	// The learned minds for `city` (core/mind/cityLearned), once loaded; null unless ?regultai=off (#898).
+	const learned = city.learned(learnedKit);
 	const made = roamMade;
 	if (
 		made &&
@@ -1089,6 +1056,15 @@ const runInput: RunInput = {
 // the same steps, as input records through a server on this thread. Off is today's loop.
 const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
 if (netClient) document.body.dataset['netloop'] = 'on';
+/**
+ * What happened between steps that the page found (#835's no-amends slice,
+ * core/net/acts): the street knocked over, a building down, protoculture
+ * taken, a pause. Core applies it, here and on the server alike; the page
+ * never writes the run for these itself.
+ */
+function actOn(act: RunAct) {
+	run = netClient ? netClient.act(run, act, rules) : applyAct(run, rules, act);
+}
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
@@ -2068,7 +2044,10 @@ function stepCity(ms: number) {
 	if (!ruins) return;
 	const layout = (arrivalCity?.city ?? city)?.layout;
 	for (const e of ruins.step(ms, feet)) {
-		if (e.kind === 'fall' && layout) run = buildingDown(run, rules, layout, e.building);
+		if (e.kind === 'fall' && layout) {
+			const box = fallenBox(layout, e.building);
+			if (box) actOn({ kind: 'fell', building: e.building, box });
+		}
 		ruinEvents.push(e);
 	}
 	// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
@@ -2851,7 +2830,7 @@ if (aiEdit) {
 function suspend() {
 	input.clear();
 	netClient?.clear();
-	run = suspendRun(run);
+	actOn({ kind: 'suspend' });
 	accumulator = createAccumulator();
 	discardDelta = true;
 }
@@ -3176,11 +3155,15 @@ engine.runRenderLoop(() => {
 		holeShots(step, gunShots);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		if (street) {
-			const through = breakThroughStreet(prev, run, rules, (from, to, body) =>
+			const knocked = askStreet(streetCrossings(prev, run, rules), (from, to, body) =>
 				street.through(from, to, body)
 			);
-			run = through.run;
-			if (through.lost) thud = kick(thud, joltOf(through.lost));
+			if (knocked.craft.length || knocked.lead.length) {
+				const speed = run.craft.speed;
+				actOn({ kind: 'through', ...knocked });
+				const lost = Math.abs(speed - run.craft.speed);
+				if (lost) thud = kick(thud, joltOf(lost));
+			}
 		}
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)

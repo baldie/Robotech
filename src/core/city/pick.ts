@@ -193,6 +193,17 @@ export function pickBunkerDress(search: string): 'kit' | 'off' {
 }
 
 /**
+ * Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
+ * street's crates, cartons and pallets, standard; `old` the PolyOne boxes that
+ * stand whatever hits them (`?breakprops=old`, Options > Experimental), until
+ * David decides. Sim: it changes what breaks and what a mover runs into.
+ */
+export function pickBreakProps(search: string): 'pieces' | 'old' {
+	const raw = new URLSearchParams(search).get('breakprops')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'pieces';
+}
+
+/**
  * Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4,
  * core/city/relief): standard; `old` the walls as they were (`?relief=old`,
  * Options > Experimental), until David decides.
@@ -200,6 +211,17 @@ export function pickBunkerDress(search: string): 'kit' | 'off' {
 export function pickRelief(search: string): 'kit' | 'old' {
 	const raw = new URLSearchParams(search).get('relief')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
+ * The UN Spacy depots' stores on their aprons (#1213, the city upgrade's N4,
+ * core/city/depotStores): standard; `?depotstores=off` (Options >
+ * Experimental) the bare aprons, until David decides. `sim`: the big ones are
+ * solid to the pilot on foot.
+ */
+export function pickDepotStores(search: string): boolean {
+	const raw = new URLSearchParams(search).get('depotstores')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

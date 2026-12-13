@@ -6,6 +6,7 @@
  * to the hosted server later. Only the pipe changes; the messages do not.
  */
 import { stepReads, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import { applyAct, type RunAct } from './acts';
 import { sampleInput } from './input';
 import type { ClientMessage, LocalSync, ServerMessage } from './messages';
 import { createLocalServer, type LocalServer } from './server';
@@ -50,6 +51,12 @@ export interface NetClient {
 	 * and the rules when they are not the ones it holds.
 	 */
 	step(run: Run, input: RunInput, rules: RunRules): RunStep;
+	/**
+	 * What happened between steps (core/net/acts), in place of writing the run:
+	 * the server applies `act` to its run, and the run back is the client's
+	 * own, the same rule applied to `run`. Syncs first as `step` does.
+	 */
+	act(run: Run, act: RunAct, rules: RunRules): Run;
 	/** The device was cleared (a new run, a suspend): the server drops its latched presses. */
 	clear(): void;
 	/** Runs the client replaced between steps: the authority it still holds (#813). */
@@ -72,17 +79,26 @@ export function createNetClient(transport: Transport): NetClient {
 	let held: RunRules | null = null;
 	let amends = 0;
 	let tick = 0;
+	const sync = (run: Run, rules: RunRules) => {
+		if (rules !== held) {
+			transport.send({ kind: 'rules', rules });
+			held = rules;
+		}
+		if (run !== last) {
+			transport.send({ kind: 'amend', run });
+			// The first run is the start, not a correction.
+			if (last) amends++;
+		}
+	};
 	return {
+		act(run, act, rules) {
+			sync(run, rules);
+			transport.send({ kind: 'act', act });
+			last = applyAct(run, rules, act);
+			return last;
+		},
 		step(run, input, rules) {
-			if (rules !== held) {
-				transport.send({ kind: 'rules', rules });
-				held = rules;
-			}
-			if (run !== last) {
-				transport.send({ kind: 'amend', run });
-				// The first run is the start, not a correction.
-				if (last) amends++;
-			}
+			sync(run, rules);
 			const record = sampleInput(input, tick, stepReads(run, rules));
 			reply = null;
 			transport.send({ kind: 'input', input: record });

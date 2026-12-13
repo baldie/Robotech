@@ -27,15 +27,42 @@
 		}
 	},
 	{
+		"id": "breakprops",
+		"title": "Breakable crates and barrier, from Low Poly Destructible Props (EH98)",
+		"source": "assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/",
+		"sourceHash": "e6d89c63870d6d51",
+		"file": "model.bin",
+		"bytes": 18464,
+		"hash": "a4e43ba850d0fd69",
+		"plainBytes": 18428,
+		"plainHash": "e11b8ae8d94abd98",
+		"kit": true,
+		"runtime": {
+			"nodes": 12,
+			"meshes": 12,
+			"primitives": 12,
+			"triangles": 2325,
+			"vertices": 2221,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.04,
+				1.01,
+				2.01
+			]
+		}
+	},
+	{
 		"id": "bunkerdress",
 		"title": "Bunker pipes, power gear and plating, from three EH98 packs",
 		"source": "assets/private/eh98/",
 		"sourceHash": "509026454afbcd3f",
 		"file": "model.bin",
-		"bytes": 41400,
-		"hash": "4d54ed745d62ec9f",
-		"plainBytes": 41364,
-		"plainHash": "4cc7f74c39e0cdef",
+		"bytes": 39600,
+		"hash": "1740151a3b892761",
+		"plainBytes": 39564,
+		"plainHash": "661fecc85873215a",
 		"kit": true,
 		"runtime": {
 			"nodes": 29,
@@ -43,13 +70,67 @@
 			"primitives": 29,
 			"triangles": 8064,
 			"vertices": 4810,
-			"materials": 10,
+			"materials": 1,
 			"textures": [],
 			"animations": [],
 			"size": [
 				3.45,
 				4.02,
 				1.87
+			]
+		}
+	},
+	{
+		"id": "checkposts",
+		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"sourceHash": "f290b62e92f0290b",
+		"file": "model.bin",
+		"bytes": 30032,
+		"hash": "a8c9c908b242e7d0",
+		"plainBytes": 29996,
+		"plainHash": "093d0ee04e21ad39",
+		"kit": true,
+		"runtime": {
+			"nodes": 15,
+			"meshes": 15,
+			"primitives": 15,
+			"triangles": 7434,
+			"vertices": 4777,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.29,
+				7.08,
+				2.64
+			]
+		}
+	},
+	{
+		"id": "depotstores",
+		"title": "UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "5a35aedb9c8aad18",
+		"file": "model.bin",
+		"bytes": 24180,
+		"hash": "d4955e6e01533746",
+		"plainBytes": 24144,
+		"plainHash": "154d6fba1c502379",
+		"kit": true,
+		"runtime": {
+			"nodes": 13,
+			"meshes": 13,
+			"primitives": 13,
+			"triangles": 6816,
+			"vertices": 4386,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.43,
+				10.01,
+				7.38
 			]
 		}
 	},

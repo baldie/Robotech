@@ -2,7 +2,7 @@ import { box, type Box } from '../collision/proxy';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from '../city/layout';
 import { breakKindOf, TRUNK } from '../city/breakables';
 import { parkedCars, type Placement } from '../city/dressing';
-import { itemSize } from '../city/kits';
+import { brokenOf, itemSize } from '../city/kits';
 import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
+import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
 
@@ -59,6 +60,12 @@ export interface CityWorldOptions {
 	readonly twinTracks?: boolean;
 	/** The street's placed props, whose poles and trees become POST boxes (#412). None by default. */
 	readonly placements?: readonly Placement[];
+	/**
+	 * The UN Spacy stores on the depots' aprons (#1213, core/city/depotStores): the big
+	 * ones' boxes are street dressing, each tagged with its placement so the foot world
+	 * drops it with its depot. None by default.
+	 */
+	readonly stores?: readonly StorePiece[];
 }
 
 /** The hold: from the street to the girders' underside, its window end at the frame's face. */
@@ -103,7 +110,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		endDoors: sealed = true,
 		tramStairs = true,
 		twinTracks = true,
-		placements = []
+		placements = [],
+		stores = []
 	} = options;
 	const out: WorldBox[] = [];
 	layout.buildings.forEach((b, building) =>
@@ -164,8 +172,14 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		out.push({ box: b, layers: LAYER.POST, placement });
 	// The street dressing the pilot cannot walk through (#1012, core/city/solids): the
 	// layout's planters, and the street furniture among the placements.
-	for (const b of [...streetPropBoxes(layout.props), ...furnitureBoxes(placements)])
-		out.push({ box: b, layers: LAYER.DRESSING });
+	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
+	// A prop that breaks into a heap (#1210) keeps its own placement, so its box leaves with it (`gone`).
+	for (const p of placements)
+		for (const b of furnitureBoxes([p]))
+			out.push({ box: b, layers: LAYER.DRESSING, ...(brokenOf(p.item) ? { placement: p } : {}) });
+	for (const s of stores)
+		for (const b of storeBoxes(s))
+			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {
@@ -176,6 +190,21 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};
+}
+
+/**
+ * The world with more street furniture in it (#1211: the evacuation
+ * checkpoints, placed round what the world already holds): each piece's boxes
+ * on LAYER.DRESSING, after the street's own dressing and before the raised
+ * ground, as `cityWorld` lays them. Poles, trees and cars are not furniture
+ * and take no box here.
+ */
+export function withFurniture(world: CityWorld, placements: readonly Placement[]): CityWorld {
+	const add = furnitureBoxes(placements).map((b): WorldBox => ({ box: b, layers: LAYER.DRESSING }));
+	if (!add.length) return world;
+	const at = world.boxes.findIndex((e) => e.layers === LAYER.GROUND);
+	const i = at < 0 ? world.boxes.length : at;
+	return { ...world, boxes: [...world.boxes.slice(0, i), ...add, ...world.boxes.slice(i)] };
 }
 
 // ---- Views: each an old copy of the city, now read from its one box set ----
@@ -242,6 +271,18 @@ export function postsOf(world: CityWorld): Map<Box, Placement> {
 export function carsOf(world: CityWorld): Map<Box, Placement> {
 	const out = new Map<Box, Placement>();
 	for (const e of world.boxes) if (e.layers & LAYER.CAR && e.placement) out.set(e.box, e.placement);
+	return out;
+}
+
+/**
+ * Each breaking prop's box to its prop (#1210), so the foot world drops a
+ * crate or the barrier broken into a heap (`World.gone`) as it drops a car.
+ */
+export function heapsOf(world: CityWorld): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const e of world.boxes)
+		if (e.layers & LAYER.DRESSING && e.placement && breakKindOf(e.placement.item) === 'heap')
+			out.set(e.box, e.placement);
 	return out;
 }
 

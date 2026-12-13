@@ -29,7 +29,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
-import { BUNKER } from '../../core/city/bunker';
+import { apronRoundel, BUNKER } from '../../core/city/bunker';
 import { KERB } from '../../core/city/ground';
 import { rackKits } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
@@ -66,8 +66,7 @@ export const DEPOT_LOOK = {
 	/** The hazard band over the blast door: yellow, its depth. */
 	hazard: rgb('#d9a520'),
 	hazardDepth: 0.3,
-	/** The mark painted on a bunker's apron: as a share of the apron's shorter side past the blockhouse, and each coat's rise. */
-	apronMark: 0.4,
+	/** Each coat's rise of the mark painted on a bunker's apron (its size: core/city/bunker APRON_MARK). */
 	coat: 0.03
 } as const;
 
@@ -196,24 +195,9 @@ function bunkerFittings(g: G, d: Depot, top: number, kit: boolean): void {
 		L.over,
 		out
 	);
-	// The apron past the blockhouse, over the room: its middle, its shorter side.
-	const f = b.foot;
-	const onZ = out.x === 0;
-	const back = onZ ? (out.z > 0 ? f.z0 : f.z1) : out.x > 0 ? f.x0 : f.x1;
-	const houseBack = onZ ? (out.z > 0 ? h.z0 : h.z1) : out.x > 0 ? h.x0 : h.x1;
-	const deep = Math.abs(houseBack - back);
-	const wide = onZ ? f.x1 - f.x0 : f.z1 - f.z0;
-	const cu = (houseBack + back) / 2;
-	const across = onZ ? (h.x0 + h.x1) / 2 : (h.z0 + h.z1) / 2;
-	roundel(
-		g,
-		onZ ? across : cu,
-		onZ ? cu : across,
-		b.ground + KERB,
-		Math.min(deep, wide) * L.apronMark * 0.5,
-		L.coat,
-		out
-	);
+	// The apron past the blockhouse, over the room: its middle, its shorter side (core/city/bunker).
+	const mark = apronRoundel(b);
+	roundel(g, mark.x, mark.z, b.ground + KERB, mark.r, L.coat, out);
 }
 
 /** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */

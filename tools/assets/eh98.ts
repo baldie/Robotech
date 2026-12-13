@@ -22,7 +22,15 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'utilities' | 'kitbash';
+export type Eh98Pack =
+	| 'mega'
+	| 'japanese'
+	| 'river'
+	| 'market'
+	| 'utilities'
+	| 'kitbash'
+	| 'checkpoint'
+	| 'destructible';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -34,7 +42,10 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
 	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
 	utilities: `${EH98_ROOT}LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/`,
-	kitbash: `${EH98_ROOT}LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`
+	kitbash: `${EH98_ROOT}LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`,
+	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
+	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
+	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -83,8 +94,35 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	utilities: [{ match: /^UT_(Glass|Grime|RustStain|DampStain)$/, style: { drop: true } }],
 	// Low Poly Hard-Surface Kitbash (#1214): five materials, KB_Base, KB_Dark,
 	// KB_Accent, KB_Light (glowing: stays lit) and KB_Lens. All opaque; all their own.
-	kitbash: []
+	kitbash: [],
+	// Zombies & Military Checkpoint (#1213): every name prefixed CK_. Olive, steel and
+	// wood keep their colours, pastel-lifted by their kit; its lamps glow (kit.ts).
+	checkpoint: [],
+	// Low Poly Destructible Props (#1210): every name prefixed DP_. Each prop's
+	// pieces have their cut faces in a material of their own (`DP_WoodInner`),
+	// lighter than the outside in the pack: here a darker shade of the outside
+	// (0.7 of its display colour), so a broken heap reads as broken from a
+	// cockpit and not as new pale wood. Everything else keeps its own colour.
+	destructible: [
+		{ match: /^DP_WoodInner$/, style: { color: '#897156' } },
+		{ match: /^DP_MetalInner$/, style: { color: '#66686b' } },
+		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
+		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
+	]
 };
+
+/**
+ * The evacuation checkpoints' own recolour (#1211), for that kit alone: the
+ * depots' stores (#1213) keep the pack's colours. Their olive is the UN Spacy
+ * depots' (#446: `#626b3f`, dark `#474d2e`), so a checkpoint and a depot are one
+ * army's; the booth's glass, blended in the pack, an opaque grey-blue pane. The
+ * lamps (`CK_Lamp`, `CK_LampRed`) keep their glow.
+ */
+export const CHECKPOST_RULES: readonly MaterialRule[] = [
+	{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
+	{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
+	{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
+];
 
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */
 export function eh98Style(pack: Eh98Pack, name: string): MaterialStyle | undefined {
