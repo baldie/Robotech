@@ -440,6 +440,18 @@ function moveBody(
 	position.y = was.y + dy;
 	position.z = was.z + vz * h;
 
+	// A ceiling (#1137): rising, the head stops under anything it was below,
+	// rather than the walls' push taking it for a wall and shoving the body
+	// out sideways (through a tram car's side, at a jump's top).
+	if (dy > 0) {
+		const head = headroomAt(crouch, tuning);
+		const under = ceilingOver(boxes, position, was.y + head, position.y + head, tuning.radius);
+		if (under !== null) {
+			position.y = Math.max(was.y, under - head);
+			vy = Math.min(vy, 0);
+		}
+	}
+
 	// Walls: anything between a step's height and the head, pushed out sideways.
 	pushClear(
 		boxes,
@@ -523,6 +535,37 @@ function halfHeight(b: Box): number {
 		along({ x: 0, y: b.half.y, z: 0 }) +
 		along({ x: 0, y: 0, z: b.half.z })
 	);
+}
+
+/**
+ * The lowest underside (#1137) of an upright box over the circle at `p` (radius
+ * `radius`, on plan) that was at or over `from` and is under `to`: a ceiling
+ * a head rising from `from` to `to` meets. Null for none.
+ */
+export function ceilingOver(
+	boxes: readonly Box[],
+	p: { x: number; z: number },
+	from: number,
+	to: number,
+	radius: number
+): number | null {
+	let low: number | null = null;
+	for (const b of boxes) {
+		// Upright boxes only: a tilted one's underside is not one height.
+		if (Math.abs(b.orientation.x) > 1e-9 || Math.abs(b.orientation.z) > 1e-9) continue;
+		const under = b.center.y - b.half.y;
+		if (under < from - 1e-6 || under >= to) continue;
+		const local = rotateVector(conjugate(b.orientation), {
+			x: p.x - b.center.x,
+			y: 0,
+			z: p.z - b.center.z
+		});
+		const dx = local.x - clamp(local.x, -b.half.x, b.half.x);
+		const dz = local.z - clamp(local.z, -b.half.z, b.half.z);
+		if (Math.hypot(dx, dz) >= radius - 1e-9) continue;
+		if (low === null || under < low) low = under;
+	}
+	return low;
 }
 
 /**

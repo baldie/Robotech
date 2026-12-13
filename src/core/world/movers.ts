@@ -10,6 +10,11 @@
  * Anything standing on a solid that `carries` (a car's floor or roof) is
  * carried with its mover, step by step: the pilot, a supply, an item put
  * down (`carried`). Engine-free.
+ *
+ * A mover with a room inside (a tram car) says so with its `cabins` (#1137):
+ * anything inside one, on its feet or in the air, is carried with it, so a
+ * pilot mid-air in a car is never left behind for its rear wall to sweep
+ * into; and nobody aboard (in a cabin, or on a carrying top) may jump.
  */
 import type { Box } from '../collision/proxy';
 import { localTop } from '../collision/proxy';
@@ -24,10 +29,20 @@ export interface MovingSolid extends WorldBox {
 	readonly mover: number;
 }
 
-/** Every mover at one moment: where each is, and their solids placed there. */
+/**
+ * The room inside a mover (#1137): an upright box from its floor's top to its
+ * ceiling, between its walls' inner faces. Its mover as `MovingSolid.mover`.
+ */
+export interface Cabin {
+	readonly box: Box;
+	readonly mover: number;
+}
+
+/** Every mover at one moment: where each is, and their solids (and rooms, if any) placed there. */
 export interface MoverFrame {
 	readonly at: readonly Vec3[];
 	readonly solids: readonly MovingSolid[];
+	readonly cabins?: readonly Cabin[];
 }
 
 /** No movers. */
@@ -58,6 +73,9 @@ function topOver(b: Box, x: number, z: number): number | null {
  * keeps the car's way); else not at all.
  */
 export function carried(was: MoverFrame, now: MoverFrame, p: Vec3, reach = 0): Vec3 | null {
+	// Inside a cabin, at any height: its mover carries it (#1137).
+	const room = cabinAt(was, p);
+	if (room) return moved(was, now, room.mover);
 	let best: MovingSolid | null = null;
 	let gap = Infinity;
 	for (const s of was.solids) {
@@ -69,12 +87,39 @@ export function carried(was: MoverFrame, now: MoverFrame, p: Vec3, reach = 0): V
 		gap = Math.abs(over);
 		best = s;
 	}
-	if (!best) return null;
-	const a = was.at[best.mover],
-		b = now.at[best.mover];
+	return best ? moved(was, now, best.mover) : null;
+}
+
+/** How far `mover` went from `was` to `now`; null for not at all. */
+function moved(was: MoverFrame, now: MoverFrame, mover: number): Vec3 | null {
+	const a = was.at[mover],
+		b = now.at[mover];
 	if (!a || !b) return null;
 	const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
 	return d.x === 0 && d.y === 0 && d.z === 0 ? null : d;
+}
+
+/** The cabin `p` (a body's base) is inside, soles on its floor or over it, or null (#1137). */
+export function cabinAt(frame: MoverFrame, p: Vec3): Cabin | null {
+	for (const c of frame.cabins ?? []) {
+		const b = c.box;
+		if (p.y < b.center.y - b.half.y - STAND_ON || p.y > b.center.y + b.half.y) continue;
+		if (topOver(b, p.x, p.z) !== null) return c;
+	}
+	return null;
+}
+
+/**
+ * Whether a body at `p` is aboard a mover (#1137): inside one of its cabins,
+ * or standing on a top that carries. Aboard, the pilot does not jump.
+ */
+export function aboard(frame: MoverFrame, p: Vec3): boolean {
+	if (cabinAt(frame, p)) return true;
+	return frame.solids.some((s) => {
+		if (!s.carries) return false;
+		const top = topOver(s.box, p.x, p.z);
+		return top !== null && Math.abs(p.y - top) <= STAND_ON;
+	});
 }
 
 /** `p` carried from `was` to `now`, or `p` itself. */

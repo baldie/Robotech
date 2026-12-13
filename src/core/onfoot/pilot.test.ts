@@ -546,3 +546,36 @@ describe('Quake III feel on foot (#1008)', () => {
 		}
 	});
 });
+
+describe('a ceiling stops a rising head (#1137)', () => {
+	// A slab whose underside is 2.4 m up: a metre's jump puts the head (1.6) into it.
+	const slab: Box = box({ x: 0, y: 2.6, z: 0 }, { x: 1.8, y: 0.2, z: 1.8 });
+
+	it('jumping under it, the pilot stops under it and comes down where they jumped', () => {
+		let p = createPilot({ x: 0.4, y: 0, z: -0.3 }, 0);
+		p = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor, slab]).pilot;
+		let top = 0;
+		for (let n = 0; n < 120; n++) {
+			p = stepPilot(p, STAND_STILL, STEP_MS, PILOT, [floor, slab]).pilot;
+			top = Math.max(top, p.position.y);
+			// Never shoved sideways out from under it.
+			expect(Math.hypot(p.position.x - 0.4, p.position.z + 0.3)).toBeLessThan(1e-9);
+		}
+		expect(top).toBeLessThanOrEqual(2.4 - PILOT.headroom + 1e-9);
+		expect(top).toBeGreaterThan(0.6);
+		expect(p.grounded).toBe(true);
+		expect(p.position.y).toBe(0);
+	});
+
+	it('a ceiling the head starts above, or a wall beside, is not one', () => {
+		const wall: Box = box({ x: 1.5, y: 1.5, z: 0 }, { x: 0.1, y: 1.5, z: 2 });
+		let p = createPilot({ x: 1.15, y: 0, z: 0 }, 0);
+		p = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor, wall]).pilot;
+		let top = 0;
+		for (let n = 0; n < 30; n++) {
+			p = stepPilot(p, STAND_STILL, STEP_MS, PILOT, [floor, wall]).pilot;
+			top = Math.max(top, p.position.y);
+		}
+		expect(top).toBeGreaterThan(0.9);
+	});
+});

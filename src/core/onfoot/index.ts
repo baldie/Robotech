@@ -33,4 +33,4 @@ export {
 } from './tram';
 export { fatalFall, FALL_DEATH, pickFallDeath } from './fall';
 export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';
-export { boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';
+export { aboard, boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';
