@@ -112,6 +112,7 @@ import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
 import { notOwn, worldNoises } from './guide/worldNoise';
+import { flankOrders } from './guide/flank';
 import {
 	beatEnds,
 	beatOver,
@@ -2431,8 +2432,14 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 function commanded(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const tactics = rules.roam?.tactics;
-	if (!tactics || !run.waves?.escorts.length) return step;
-	const [lead, ...escorts] = command(allFoes(run), rules.roam!.world, tactics);
+	const flanks = rules.roam?.flank;
+	if ((!tactics && !flanks) || !run.waves?.escorts.length) return step;
+	const world = rules.roam!.world;
+	const ordered = tactics ? command(allFoes(run), world, tactics) : allFoes(run);
+	// The flank (#1150, guide/flank): the second foe down a street goes round.
+	const [lead, ...escorts] = flanks
+		? flankOrders(ordered, world, quarryOf(run, rules.spare?.tuning), flanks)
+		: ordered;
 	return {
 		...step,
 		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }

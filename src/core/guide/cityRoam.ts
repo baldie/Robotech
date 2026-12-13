@@ -9,6 +9,7 @@ import type { CityAction } from '../ai/behaviour';
 import type { Behaviour } from '../ai/utility';
 import { ALERT, alertEnabled } from './alert';
 import { fallbackEnabled } from './fallback';
+import { flankEnabled } from './flank';
 import { footworkEnabled } from './footwork';
 import { highGroundEnabled } from './highground';
 import {
@@ -51,7 +52,9 @@ export function cityRoam(
 	// Street routes (#1150, standard; `?foepath=off`, sim).
 	const routed = routesEnabled(search) ? fallen : { ...fallen, routes: false };
 	// World noise (#1150, standard; `?worldnoise=off`, sim): foes hear the other foes' fight too.
-	const base = worldNoiseEnabled(search) ? routed : { ...routed, worldNoise: null };
+	const heard = worldNoiseEnabled(search) ? routed : { ...routed, worldNoise: null };
+	// The flank (#1150, standard; `?flank=off`, sim): a Glaug behind another foe goes round.
+	const base = flankEnabled(search) ? heard : { ...heard, flank: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;

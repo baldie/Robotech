@@ -964,7 +964,7 @@ const aiEdit = aiEditEnabled(search);
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
 // The roam brain's switches (hearing, high ground, skill, tactics, footwork, falling back,
-// street routes, world noise) are read where it is made, on both sides (core/guide/cityRoam).
+// street routes, world noise, the flank) are read where it is made, on both sides (core/guide/cityRoam).
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
