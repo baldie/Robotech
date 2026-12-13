@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GATHER_SLACK, trianglesFrom } from './budget';
 import { LINE, worstFrame } from '../../../tools/assets/budgetSweep';
-import { acCity, expectFalls, expectHung, kindOf, kindsThatHold } from './acUnits.checks';
+import {
+	acCity,
+	expectFalls,
+	expectHung,
+	expectShortAndSquare,
+	kindOf,
+	kindsThatHold
+} from './acUnits.checks';
 
 // The exhaustive case behind acUnits.test.ts (#1060, #472): every unit of
 // every seed's city on both tiers, one building of every kind badly hurt in
@@ -17,6 +24,8 @@ describe('the air conditioners on every city (#1060)', () => {
 			for (const u of city.desktop) have.add(kindOf(city.layout, u));
 			expectHung(city, city.desktop, false);
 			expectHung(city, city.lowPower, true);
+			expectShortAndSquare(city, city.desktop);
+			expectShortAndSquare(city, city.lowPower);
 			expectFalls(city);
 		}, 180_000);
 	it('hang on every kind of building that can hold them, somewhere in the sweep', () => {
