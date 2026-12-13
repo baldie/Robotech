@@ -100,6 +100,8 @@ import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
+import { footworkEnabled } from './core/guide/footwork';
+import { fallbackEnabled } from './core/guide/fallback';
 import { routesEnabled } from './core/guide/wayfind';
 import {
 	CASSETTE,
@@ -310,6 +312,7 @@ import {
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
+import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
 import {
 	fighterAim,
 	fighterMuzzle,
@@ -375,6 +378,7 @@ import {
 	pickAnnounce,
 	pickFullMsg,
 	pickPickupWord,
+	gainsLine,
 	FULL_WORD,
 	KIT_WORD,
 	SUPPLY_WORD,
@@ -814,10 +818,13 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
+		const before = run;
 		run = collectProtoculture(run, rules);
+		// What it granted, for the pickup word's second line (#1157).
+		const gains = maxGains(before, run, rules.shield);
 		shieldSound.chime();
 		document.body.dataset['protoculture'] = e.id;
-		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
+		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: { ...e, gains } }));
 	});
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
@@ -830,8 +837,9 @@ const pickupWord = pickPickupWord(search)
 	: null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
-	document.addEventListener('robotech:collected', () => {
-		const lands = pickupWord.show('Protoculture', meters);
+	document.addEventListener('robotech:collected', (ev) => {
+		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
+		const lands = pickupWord.show('Protoculture', meters, gainsLine(gains));
 		if (lands !== null) meterHud.holdGrowth(lands);
 	});
 }
@@ -1050,6 +1058,12 @@ const skillOn = skillEnabled(search);
 // Officer and boss tactics (#910, standard since #1027; `?tactics=off` the kill switch):
 // the officer's ambush and callout, the boss's siege, cars and sweep.
 const tacticsOn = tacticsEnabled(search);
+// Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
+// Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
+const footworkOn = footworkEnabled(search);
+// Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
+// down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
+const fallbackOn = fallbackEnabled(search);
 // Street routes (#1150, standard; `?foepath=off` the kill switch, sim): a foe finds its way to a
 // sound, or to where it lost you, by the streets, not as the crow flies.
 const routesOn = routesEnabled(search);
@@ -1137,9 +1151,11 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
 	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
-	const base = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
-	const routed = routesOn ? base : { ...base, routes: false };
-	const rules = learned ? { ...routed, learned } : routed;
+	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
+	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
+	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
+	const base = routesOn ? fallen : { ...fallen, routes: false };
+	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
 	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chaseCamera, clipBoom, type ChaseView } from './chase';
 import {
+	bunkerVolume,
 	cityHold,
 	HOLD_CLEARANCE,
 	holdVolume,
@@ -11,6 +12,7 @@ import {
 } from './hull';
 import { checkHullCases, hullCases, nearCorners, SHAPES } from './hull.checks';
 import { CITY, WINDOW_DEPTH } from '../city/layout';
+import { bunkerPlan, roomAir } from '../city/bunker';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 import type { Vec3 } from '../math';
 
@@ -120,6 +122,24 @@ describe('keepInHull (#954)', () => {
 			}
 			last = solved.eye;
 		}
+	});
+
+	it('comes in from the pivot, not the target, when the view names one (#1152)', () => {
+		// A pit under the street, as a bunker's room: the eye just under its ceiling,
+		// the aim point through its wall and over the street, in the hold.
+		const pit = bunkerVolume(hold, [bunkerPlan({ x0: 0, x1: 30, z0: 0, z1: 30 }, 'z0', 0, 1)]);
+		const room = roomAir(bunkerPlan({ x0: 0, x1: 30, z0: 0, z1: 30 }, 'z0', 0, 1));
+		const mx = (room.x0 + room.x1) / 2;
+		const pivot = { x: mx, y: -2.4, z: room.z1 - 1.5 };
+		const target = { x: mx, y: 6, z: room.z1 + 8 };
+		const eye = { x: mx, y: -0.3, z: room.z1 - 4.5 };
+		const f = HOLD_CLEARANCE.foot;
+		// Without the pivot the march from the target leaves the eye over the street.
+		expect(keepInHull(view(eye, target), pit, f).eye.y).toBeGreaterThan(0);
+		const solved = keepInHull({ ...view(eye, target), pivot }, pit, f);
+		expect(solved.eye.y).toBeLessThan(0);
+		expect(pit.depth(solved.eye)).toBeGreaterThanOrEqual(f - 1e-6);
+		expect(solved.target).toBe(target);
 	});
 
 	it('a straight chase seat by the wall comes in too', () => {
