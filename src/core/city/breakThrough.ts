@@ -29,11 +29,6 @@ export const BREAK_THROUGH = {
 
 /** Mass (kg) by item at scale 1; a kit missing here takes its kind's. Guesses. */
 const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
-	'car1/truck': 3500,
-	'suv/suv': 2000,
-	'car2/boxy': 1300,
-	'car4/coupe': 1200,
-	'car3/puma': 1100,
 	// River City's (#1044): a car's kerb weight, its door left open or not (`shut`).
 	'rivercars/hatch': 1150,
 	'rivercars/ev': 1500,

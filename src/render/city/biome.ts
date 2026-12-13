@@ -25,12 +25,7 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import {
-	withDeadEnds,
-	withHollowSlantRoofs,
-	withOldCars,
-	type CityLayout
-} from '../../core/city/layout';
+import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -51,7 +46,6 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
-	pickCars,
 	pickDeadEnds,
 	pickGlassFix,
 	pickSlantRoof,
@@ -80,12 +74,7 @@ import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { allInteriors, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import {
-	createRadar,
-	pickNearRadar,
-	type Radar,
-	type Target as RadarTarget
-} from '../../core/onfoot/radar';
+import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
@@ -344,9 +333,7 @@ export function loadCityBiome(
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
 	const repaired = repairOn ? withDepots(city) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
-	// River City's cars (#1044): standard; `?cars=old` the five kits before them.
-	const layout = pickCars(search) === 'old' ? withOldCars(ended) : ended;
+	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -355,7 +342,6 @@ export function loadCityBiome(
 		scene,
 		layout,
 		look,
-		pickNearRadar(search),
 		pickShopBoards(search),
 		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
@@ -446,8 +432,7 @@ export function loadCityBiome(
 				hazards: pickHazards(search),
 				blast: carFires,
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
-				// The old cars (`?cars=old`) burn out to a charred wreck that stays (#479).
-				gone: layout.oldCars ? null : world.gone!,
+				gone: world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -661,8 +646,6 @@ function cassetteKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	/** The near radar (#690): the stereo marked from the start; false is #654's, the stereo only while the tape is carried. */
-	near: boolean,
 	/** The shops' rooftop billboards (#690). */
 	boardsOn: boolean,
 	/** The dead radio (#787): false is `?deadradio=off`. */
@@ -710,13 +693,8 @@ function cassetteKit(
 			const s = phase === 'shelf' || phase === 'carried' || phase === 'dropped' ? placed() : null;
 			if (!s) return [];
 			// The near radar (#690): the disc till it is taken, the stereo till it plays or falls.
-			if (near) {
-				const stereo = target('cassette.stereo', s.stereo, 'stereo');
-				return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
-			}
-			return [
-				phase === 'shelf' ? target('cassette.tape', s.store) : target('cassette.stereo', s.stereo)
-			];
+			const stereo = target('cassette.stereo', s.stereo, 'stereo');
+			return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
 		},
 		tops(x, z) {
 			// Looked up by cell (#892): a song run's route asks it hundreds of times.
@@ -825,14 +803,7 @@ function footKit(
 		protoculture,
 		radar: () =>
 			protoculture
-				? createRadar(
-						protoculture,
-						world,
-						(id) => pickupGuess(layout, id),
-						cassette,
-						loot,
-						pickNearRadar(search)
-					)
+				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
 				: null,
 		reach: (fallen) =>
 			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,

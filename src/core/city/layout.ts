@@ -186,11 +186,6 @@ export function withDeadEnds(layout: CityLayout): CityLayout {
 	return layout.deadEnds ? layout : { ...layout, deadEnds: true };
 }
 
-/** The city with the old cars (#1044's switch, `?cars=old`): the five kits before River City's. */
-export function withOldCars(layout: CityLayout): CityLayout {
-	return layout.oldCars ? layout : { ...layout, oldCars: true };
-}
-
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -434,11 +429,6 @@ export interface CityLayout {
 	 * no back or side doors. Absent in the standard city.
 	 */
 	readonly deadEnds?: true;
-	/**
-	 * The five old car kits (#1044, `?cars=old`, Options > Experimental) in
-	 * place of River City's: kept until David decides. Absent in the standard city.
-	 */
-	readonly oldCars?: true;
 }
 
 /**

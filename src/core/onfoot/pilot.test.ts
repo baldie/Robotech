@@ -3,11 +3,8 @@ import { box, type Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import {
 	createPilot,
-	footTuning,
 	lookFrom,
-	pickFootFeel,
 	PILOT,
-	PILOT_CLASSIC,
 	ridePilot,
 	STAND_STILL,
 	stepPilot,
@@ -361,15 +358,6 @@ describe('Quake III feel on foot (#1008)', () => {
 	}
 	const atSprint = () => until(at(), sprinting, (p) => speed(p) >= PILOT.sprint).pilot;
 
-	it('ships Quake’s feel; ?footfeel=off is the movement before it', () => {
-		expect(PILOT.feel).toBe('quake');
-		expect(pickFootFeel('')).toBe('quake');
-		expect(pickFootFeel('?footfeel=off')).toBe('classic');
-		expect(pickFootFeel('?footfeel=classic')).toBe('classic');
-		expect(footTuning('classic')).toBe(PILOT_CLASSIC);
-		expect(footTuning('quake')).toBe(PILOT);
-	});
-
 	it('sprints off the line: over half speed in 4 steps, exactly a sprint at step 9 (0.15 s), 0.81 m on', () => {
 		let p = at();
 		for (let i = 0; i < 4; i++) p = step(p, sprinting).pilot;
@@ -556,55 +544,5 @@ describe('Quake III feel on foot (#1008)', () => {
 			expect(out.pilot.position).toEqual({ x: 0, y: 0, z: 0 });
 			expect(out.pilot.grounded).toBe(true);
 		}
-	});
-});
-
-describe('the classic feel, ?footfeel=off (#1008): the movement before it, unchanged', () => {
-	const at = () => createPilot({ x: 0, y: 0, z: 0 }, 0);
-	const speed = (p: Pilot) => Math.hypot(p.vx, p.vz);
-
-	it('eases toward the stick: 90% of a jog in 0.23 s, never quite there', () => {
-		let p = at();
-		for (let i = 0; i < 14; i++) p = stepPilot(p, run(), STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-		expect(speed(p) / PILOT.jog).toBeGreaterThan(0.89);
-		expect(speed(p) / PILOT.jog).toBeLessThan(0.92);
-		const on = go(p, run(), 2, [floor], PILOT_CLASSIC).pilot;
-		expect(speed(on)).toBeLessThan(PILOT.jog);
-	});
-
-	it('floats a 1.12 m hop for 0.97 s, and brakes in the air with the stick let go', () => {
-		let p = stepPilot(at(), { ...STAND_STILL, jump: true }, STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-		let n = 1;
-		let top = 0;
-		while (!p.grounded) {
-			p = stepPilot(p, STAND_STILL, STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-			top = Math.max(top, p.position.y);
-			n++;
-		}
-		expect(top).toBeCloseTo(1.12, 2);
-		expect(n * STEP_MS).toBeGreaterThan(950);
-		expect(n * STEP_MS).toBeLessThan(980);
-		// A sprint jump let go keeps about a fifth of its speed.
-		let q = go(at(), run(1, 0, true), 2, [floor], PILOT_CLASSIC).pilot;
-		q = stepPilot(q, { ...STAND_STILL, jump: true }, STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-		while (!q.grounded) q = stepPilot(q, STAND_STILL, STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-		expect(speed(q) / PILOT.sprint).toBeLessThan(0.3);
-	});
-
-	it('loses a jump pressed in the air, as before', () => {
-		let p = stepPilot(at(), { ...STAND_STILL, jump: true }, STEP_MS, PILOT_CLASSIC, [floor]).pilot;
-		let jumped = false;
-		for (let i = 0; i < 120; i++) {
-			const s = stepPilot(
-				p,
-				{ ...STAND_STILL, jump: !p.grounded && i > 40 && i < 50 },
-				STEP_MS,
-				PILOT_CLASSIC,
-				[floor]
-			);
-			p = s.pilot;
-			if (s.jumped) jumped = true;
-		}
-		expect(jumped).toBe(false);
 	});
 });

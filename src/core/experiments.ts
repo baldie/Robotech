@@ -97,17 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
-	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
-	// the stereo always marked); this brings back the #654 radar to compare, until decided.
-	toggle({
-		param: 'nearradar',
-		on: 'off',
-		label: 'Old radar',
-		about:
-			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
-		issue: 690
-	}),
 	// `?lookaround=on` (core/foes/lookAround pickLookAround, render/podRig): a standing pod's
 	// body turns left and right on its hips, feet planted. `?lookaround=off` stays off.
 	toggle({
@@ -128,17 +117,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
-	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
-	// somewhere new too. Off, every wave comes through the doors as #594 has it.
-	toggle({
-		param: 'raids',
-		on: 'on',
-		label: 'Wave cutscenes',
-		about:
-			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
-		issue: 834
-	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.
 	toggle({
@@ -158,43 +136,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'In the offices, each break room has a TV someone left on, still showing the Miss Macross broadcast; wreck the building and the picture rolls, turns to static and dies',
 		issue: 1059
-	}),
-	// `?beacon=on` (core/beacon beaconEnabled, render/city/beaconView, render/city/destroidView):
-	// one targeting beacon a run, found on foot, planted on a roof; a Destroid shells the marked.
-	toggle({
-		param: 'beacon',
-		on: 'on',
-		label: 'Targeting beacon',
-		about:
-			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster rises from a floor hatch across the city and shells the Zentraedi it marks, as a cutscene',
-		issue: 927
-	}),
-	// `?cars=old` (core/city/pick pickCars): River City's six cars are the standard
-	// (#1044, David's answer 7); this brings back the five old kits, to compare.
-	choice({
-		param: 'cars',
-		label: 'Cars',
-		about:
-			'River City: six cars, some with a door left open; a blown one leaves scorch and rubble. Old: the five kits before, burning out to a wreck',
-		issue: 1044,
-		options: [
-			{ value: 'river', label: 'River City' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?footfeel=off` (core/onfoot/pilot pickFootFeel, footTuning): Quake III's on-foot
-	// movement is the standard (David asked for it by name, #1008); this brings back
-	// the ease, the real gravity and the float before it, to compare, until decided.
-	choice({
-		param: 'footfeel',
-		label: 'On-foot feel',
-		about:
-			'Quake III: quick to speed, a dead stop, momentum and strafe-jumping in the air, a snappy hop. Classic: the eased, floaty movement before it',
-		issue: 1008,
-		options: [
-			{ value: 'quake', label: 'Quake III' },
-			{ value: 'off', label: 'Classic' }
-		]
 	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the

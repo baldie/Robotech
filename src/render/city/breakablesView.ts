@@ -39,7 +39,6 @@ import { hazardsLit } from '../../core/city/hazards';
 import type { Vec3 } from '../../core/math';
 import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
-import { CHARRED } from './kitView';
 import type { CarFireView } from './carFireView';
 
 export interface BreakablesKit {
@@ -95,12 +94,6 @@ export interface BreakablesKit {
 	readonly alarms: CarAlarms<Placement> | null;
 	/** Cars blown up this run (#479); 0 with the blasts off. */
 	readonly wrecks: number;
-	/**
-	 * River City's cars (#1044, answer 7): a blown car leaves scorch and
-	 * rubble, nothing else. True when it does; false for the old kits'
-	 * charred wreck that stays (#479).
-	 */
-	readonly rubble: boolean;
 }
 
 /** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
@@ -117,7 +110,7 @@ export function createBreakablesKit(
 		hazards: hazardsOn = false,
 		fire = null,
 		blast = null,
-		gone = null
+		gone = new Set<Placement>()
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
@@ -129,17 +122,16 @@ export function createBreakablesKit(
 		blast?: CarFireView | null;
 		/**
 		 * River City's cars (#1044): the world's `gone`, where a blown car goes,
-		 * its box with it, and its rubble is drawn in its place. Null for the old
-		 * kits' cars (`?cars=old`): a charred wreck that stays (#479).
+		 * its box with it, and its rubble is drawn in its place (scorch and
+		 * rubble, nothing else: answer 7). Its own set when none is given.
 		 */
-		gone?: Set<Placement> | null;
+		gone?: Set<Placement>;
 	}
 ): BreakablesKit {
 	const core = new Breakables(props.placements, { lowPower, treeFire: !!fire, gone });
-	if (gone) props.setGone((p) => gone.has(p));
+	props.setGone((p) => gone.has(p));
 	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
 	const damage = blast ? new CarDamage<Placement>() : null;
-	const charred = new Set<Placement>();
 	let blasts: Vec3[] = [];
 	let sparks: Vec3[] = [];
 	let now = 0;
@@ -174,7 +166,6 @@ export function createBreakablesKit(
 		const s = core.stateOf(p);
 		return s ? trunkLine(p, s, now) : null;
 	};
-	if (blast && !gone) props.setTinter((p) => (charred.size && charred.has(p) ? CHARRED : null));
 	// Car hazard lights (#807): read off the alarms each frame (core/city/hazards);
 	// a car's item is written again only when its lamps go on or off.
 	let lit = new Set<Placement>();
@@ -191,24 +182,15 @@ export function createBreakablesKit(
 	}
 
 	/**
-	 * A car going up (#479): crumpled if it was whole, charred, burning, its
-	 * alarm choked. A River City car (#1044) instead goes, box and all, and
-	 * its rubble lies where it stood under the fire (the scorch is main's).
+	 * A car going up (#479), River City's (#1044): it goes, box and all, its
+	 * alarm choked, and its rubble lies where it stood under the fire (the
+	 * scorch is main's).
 	 */
 	function blowUp(p: Placement) {
 		alarms?.blow(p);
-		if (gone) {
-			gone.add(p);
-			const rubble = props.rubbleOf(p);
-			props.refresh(new Set(rubble ? [p.item, rubble] : [p.item]));
-			blast?.ignite(p);
-			blasts.push({ x: p.x, y: p.y + 1, z: p.z });
-			return;
-		}
-		// Knocked from below: it crumples where it stands, any way at all.
-		core.knock(p, { x: p.x, y: p.y - 1, z: p.z }, now);
-		charred.add(p);
-		props.refresh(new Set([p.item]));
+		gone.add(p);
+		const rubble = props.rubbleOf(p);
+		props.refresh(new Set(rubble ? [p.item, rubble] : [p.item]));
 		blast?.ignite(p);
 		blasts.push({ x: p.x, y: p.y + 1, z: p.z });
 	}
@@ -345,13 +327,12 @@ export function createBreakablesKit(
 		lyingNear: (x, z, reach) => core.lyingNear(x, z, reach, now),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
-			for (const p of charred) items.add(p.item);
-			for (const p of gone ?? []) {
+			for (const p of gone) {
 				items.add(p.item);
 				const rubble = props.rubbleOf(p);
 				if (rubble) items.add(rubble);
 			}
-			gone?.clear();
+			gone.clear();
 			core.reset();
 			alarms?.reset();
 			for (const p of lit) items.add(p.item);
@@ -359,7 +340,6 @@ export function createBreakablesKit(
 			fires?.clear();
 			charring.clear();
 			damage?.reset();
-			charred.clear();
 			blasts = [];
 			sparks = [];
 			rung = [];
@@ -376,7 +356,6 @@ export function createBreakablesKit(
 		alarms,
 		get wrecks() {
 			return damage?.wrecked ?? 0;
-		},
-		rubble: !!gone
+		}
 	};
 }

@@ -9,36 +9,29 @@ import { evacuate } from './evacuation';
 import { dressCity } from './dressing';
 import {
 	CAR_RUBBLE,
-	carSet,
 	isCar,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
 	itemSize,
-	OLD_CARS,
 	openDoor,
 	PROCEDURAL_ITEMS,
 	RIVER_CARS,
 	shut,
 	type ItemRef
 } from './kits';
-import { cityLayout, withOldCars } from './layout';
+import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { breakKindOf } from './breakables';
 import { massOf } from './breakThrough';
 import { seeded } from '../breach/random';
-import { pickCars } from './pick';
 
 const CARS: readonly ItemRef[] = [
 	...new Set([...RIVER_CARS.car, ...RIVER_CARS.sedan, ...RIVER_CARS.van])
 ];
 
 describe('River City’s six cars (#1044)', () => {
-	it('are every car the standard city has, and the old kits only with `?cars=old`', () => {
+	it('are every car the city has', () => {
 		expect(CARS).toHaveLength(6);
-		expect(pickCars('')).toBe('river');
-		expect(pickCars('?cars=old')).toBe('old');
-		expect(carSet()).toBe(RIVER_CARS);
-		expect(carSet(true)).toBe(OLD_CARS);
 		for (const seed of [3, 7])
 			for (const layout of [cityLayout(seed), macrossCity(seed)]) {
 				const all = [
@@ -50,8 +43,6 @@ describe('River City’s six cars (#1044)', () => {
 					all.every((c) => c.item.startsWith('rivercars/')),
 					`${seed}`
 				).toBe(true);
-				const old = withOldCars(layout);
-				expect(parkedCars(old).some((c) => c.item.startsWith('rivercars/'))).toBe(false);
 			}
 	});
 
@@ -87,8 +78,6 @@ describe('River City’s six cars (#1044)', () => {
 			for (const lowPower of [false, true])
 				expect(standInsOf(open, lowPower).map((s) => s.item)).toEqual([`${car}.far`]);
 		}
-		// The old kits have no open door.
-		for (const car of [...OLD_CARS.car, ...OLD_CARS.van]) expect(openDoor(car)).toBe(car);
 	});
 
 	it('leave about one door in six open on the streets, more in the jams, on a stream of their own', () => {

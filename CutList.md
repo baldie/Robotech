@@ -95,6 +95,10 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | Idea #1062: stray fire sets off the Miss Macross stage's unused fireworks over the park | David dropped it (B) on the idea card; it broke Taste #476 (motion in the city is the war's) on purpose. | No |
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
+| 2026-12-13 | The Classic on-foot movement (#1008's `?footfeel=off`): the eased, floaty run and real-gravity hop before Quake III's | Removed after David kept the new (#1082). `PILOT_CLASSIC` and its test are in git history. | No |
+| 2026-12-13 | The five old car kits (`car1`, `car2`, `car3`, `car4`, `suv`, #1044's `?cars=old`) and #479's charred wreck that stayed | Removed after David kept the new (#1082): River City's six cars are every car, and a blown one leaves scorch and rubble. The kits, their paint lookup and the car tinter are in git history. | No |
+| 2026-12-13 | Waves only through the doors (#834's off state) and no targeting beacon (#927's off state) as the default | Removed after David kept the new (#1082): both are on for everyone; `?raids=off` and `?beacon=off` stay as kill switches only. | No |
+| 2026-12-13 | The #654 radar (#690's `?nearradar=off`): every protoculture building blipping, the tape blipping, the stereo marked once the tape is carried | Removed after David kept the new (#1082). | No |
 
 ## Status key
 

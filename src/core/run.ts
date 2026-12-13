@@ -519,7 +519,7 @@ export interface RunRules {
 	 */
 	readonly waves?: WaveTuning | null;
 	/**
-	 * Raids (#834, Options > Experimental > Wave cutscenes, core/waves/raid),
+	 * Raids (#834, on since #1082, `?raids=off`, core/waves/raid),
 	 * with the waves through the wall's doors: the first wave's intruder gone
 	 * to a random spot, every later wave blasting a new hole in a wall and
 	 * landing somewhere new, in a cutscene. Absent or null: as before.
@@ -612,7 +612,7 @@ export interface RunRules {
 	 */
 	readonly hand?: { readonly tuning: HandTuning } | null;
 	/**
-	 * The targeting beacon (#927, Options > Experimental > Targeting beacon;
+	 * The targeting beacon (#927, on since #1082, `?beacon=off`;
 	 * the city, on foot, with the hand): its shelf, the roofs it plants on,
 	 * where the Destroid comes from for a beacon planted at a spot, and the
 	 * tuning (core/beacon). Absent or null: no beacon.

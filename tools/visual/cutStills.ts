@@ -16,7 +16,7 @@ const served = await serveDir('dist');
 const browser = await launchChromium();
 try {
 	for (const shot of shots) {
-		const query = `biome=city&cityseed=5&intro=0&at=chase&beacon=on&beaconpose=cut&beaconcut=${shot}`;
+		const query = `biome=city&cityseed=5&intro=0&at=chase&beaconpose=cut&beaconcut=${shot}`;
 		const { png, errors } = await capture(browser, served.url, {
 			name: shot,
 			about: shot,

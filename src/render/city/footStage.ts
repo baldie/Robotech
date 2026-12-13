@@ -47,7 +47,7 @@ import {
 	type Lift,
 	type LiftWarp
 } from '../../core/city/lifts';
-import { CLASSIC_JUMP, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import { POSE_JUMP, STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
 import { createLiftView } from './liftView';
 import { createLiftCarView } from './liftCarView';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
@@ -619,8 +619,8 @@ export function createFootStage(
 							gait: pilot.gait,
 							crouch: pilot.crouch ?? 0,
 							air,
-							// The air pose reads the rise as the classic jump's (#1008).
-							vy: (pilot.vy * CLASSIC_JUMP) / tuning.jumpSpeed,
+							// The air pose reads the rise on the scale it was drawn for (#1008).
+							vy: (pilot.vy * POSE_JUMP) / tuning.jumpSpeed,
 							moving,
 							travel,
 							pace: pilotLean ? pace : 0,

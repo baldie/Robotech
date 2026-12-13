@@ -1,15 +1,7 @@
 // Car colours (#358): the tint is seeded, the mix is a street's, and only the
-// body paint of the baked kits is ever tinted.
+// body paint of the baked kit is ever tinted.
 import { describe, expect, it } from 'vitest';
-import {
-	PAINTS,
-	carTint,
-	carVertexTags,
-	isCarItem,
-	isPaintedItem,
-	paintIndex,
-	paintTags
-} from './carPaint';
+import { PAINTS, carTint, isCarItem, isPaintedItem, paintIndex, paintTags } from './carPaint';
 import { KIT_IDS, type ItemRef } from './kits';
 import { TINTED_SLOTS } from './slots';
 
@@ -49,28 +41,11 @@ describe('carTint', () => {
 	});
 });
 
-describe('carVertexTags', () => {
-	it('tags body paint 1, a lamp -1 (#807) and the rest 0', () => {
-		// The SUV is tagged by vertex colour: body green, a front lamp, a tyre.
-		const colours = [0.66, 0.98, 0.16, 1, 0.91, 0.88, 0.16, 1, 0.1, 0.1, 0.1, 1];
-		expect([...carVertexTags('suv/suv', null, colours)]).toEqual([1, -1, 0]);
-		// The boxy car by palette cell (8 x 8): body (1, 7), a lamp (4, 5), glass (2, 6).
-		const uvs = [1.5 / 8, 7.5 / 8, 4.5 / 8, 5.5 / 8, 2.5 / 8, 6.5 / 8];
-		expect([...carVertexTags('car2/boxy', uvs, null)]).toEqual([1, -1, 0]);
-		// A far hull has no lamps of its own.
-		expect([...carVertexTags('suv/suv.far', null, colours)]).toEqual([1, 0, 0]);
-	});
-});
-
 describe('paintTags (#1043)', () => {
-	const uvs = [1.5 / 8, 7.5 / 8, 4.5 / 8, 5.5 / 8, 2.5 / 8, 6.5 / 8];
-	const colours = [0.66, 0.98, 0.16, 1, 0.91, 0.88, 0.16, 1, 0.1, 0.1, 0.1, 1];
-	it('gives a car exactly its carVertexTags, whatever slots it carries', () => {
-		for (const item of ['car2/boxy', 'suv/suv', 'suv/suv.far'] as ItemRef[]) {
-			const want = [...carVertexTags(item, uvs, colours)];
-			expect([...paintTags(item, uvs, colours, null, 3)!]).toEqual(want);
-			expect([...paintTags(item, uvs, colours, [4, 0, 4, 0, 4, 0], 3)!]).toEqual(want);
-		}
+	const colours = [0.66, 0.98, 0.16, 1, 0.91, 0.88, 0.16, 0.2, 0.1, 0.1, 0.1, 1];
+	it('tags a car’s lit lamps -1 (#807), and leaves the taxi’s body untinted (#1044)', () => {
+		expect([...paintTags('rivercars/taxi', colours, [1, 0, 1, 0, 1, 0], 3)!]).toEqual([0, -1, 0]);
+		expect(paintTags('rivercars/hatch', colours, null, 3)![1]).toBe(-1);
 	});
 
 	it('tints nothing of any kit that names no tinted slot: every kit today but the cars', () => {
@@ -79,7 +54,7 @@ describe('paintTags (#1043)', () => {
 			if (isCarItem(item)) continue;
 			expect(TINTED_SLOTS[kit], kit).toBeUndefined();
 			expect(isPaintedItem(item), kit).toBe(false);
-			expect(paintTags(item, uvs, colours, [1, 0, 2, 0, 3, 0], 3), kit).toBeNull();
+			expect(paintTags(item, colours, [1, 0, 2, 0, 3, 0], 3), kit).toBeNull();
 		}
 	});
 });

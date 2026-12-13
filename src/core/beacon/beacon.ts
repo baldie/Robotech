@@ -1,6 +1,6 @@
 /**
- * The targeting beacon and the Destroid strike (#927, Options > Experimental >
- * Targeting beacon, `?beacon=on`). David, 2026-12-11: "when you go up to the
+ * The targeting beacon and the Destroid strike (#927, on for everyone since
+ * #1082; `?beacon=off` the kill switch). David, 2026-12-11: "when you go up to the
  * rooftop ... you place the beacon and it will pinpoint the enemies and then
  * they can like step out from somewhere and fire mortars."
  *
@@ -85,10 +85,10 @@ export const BEACON = {
 
 export type BeaconTuning = { readonly [K in keyof typeof BEACON]: number };
 
-/** The beacon is in the city (#927, Options > Experimental > Targeting beacon): `?beacon=on`. */
+/** The beacon is in the city (#927): on for everyone (#1082); `?beacon=off` is the kill switch. */
 export function beaconEnabled(search: string): boolean {
 	const word = new URLSearchParams(search).get('beacon')?.trim().toLowerCase();
-	return word === 'on' || word === '1' || word === 'true';
+	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 /** Where the beacon lies this run: its shelf, its building, which way out of the door. */

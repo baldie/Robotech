@@ -32,8 +32,7 @@ import {
 	type Hazard,
 	type Hider,
 	type KitItems,
-	type Poser,
-	type Tinter
+	type Poser
 } from './kitView';
 import { lampGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
@@ -52,8 +51,6 @@ export interface CityProps {
 	setPoser(poser: Poser | null): void;
 	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
 	setCharrer(charrer: Charrer | null): void;
-	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
-	setTinter(tinter: Tinter | null): void;
 	/** Car hazard lights (#807): which cars' lamps are lit; `refresh` writes it again. */
 	setHazard(hazard: Hazard | null): void;
 	/**
@@ -114,7 +111,6 @@ export function createCityProps(
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
 	let charrer: Charrer | null = null;
-	let tinter: Tinter | null = null;
 	let hazard: Hazard | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
@@ -147,7 +143,6 @@ export function createCityProps(
 			);
 			set.setPoser(poser);
 			set.setCharrer(charrer);
-			set.setTinter(tinter);
 			set.setHazard(hazard);
 			set.setHider(hider);
 			const eye = new Vector3();
@@ -182,10 +177,6 @@ export function createCityProps(
 		setCharrer(next) {
 			charrer = next;
 			set?.setCharrer(next);
-		},
-		setTinter(next) {
-			tinter = next;
-			set?.setTinter(next);
 		},
 		setHazard(next) {
 			hazard = next;

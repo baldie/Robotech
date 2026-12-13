@@ -14,10 +14,6 @@ the backup's copy of the original download zip is the source.
 
 | Kit | Folder | Download (Sketchfab, glTF) |
 |---|---|---|
-| `car1` | `assets/private/low_poly_car_1/` | https://sketchfab.com/3d-models/low-poly-car-1-1632e7f111964c6f90ac99a66e51113f |
-| `car2` | `assets/private/low_poly_car_2/` | https://sketchfab.com/3d-models/gol-quadrado-low-poly-0c78e3afb5144218aade8864bccf92fa |
-| `car4` | `assets/private/low_poly_car_4/` | https://sketchfab.com/3d-models/low-poly-car-4-926bd3ccadfa4d04b7a69a0a127226b3 |
-| `suv` | `assets/private/low_poly_suv/` | https://sketchfab.com/3d-models/low-poly-suv-90045d08b56a46e595070bbd18438800 |
 | `lights` | `assets/private/3d_traffic_lights_low_poy/` | https://sketchfab.com/3d-models/3d-traffic-lights-low-poy-2efcb7a9c75d412da86ac2ae5ae24acc |
 | `street` | `assets/private/free_lowpoly_city_props_pack__by_maha/` | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | `vending` | `assets/private/pixel_vendine_machine/` | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |

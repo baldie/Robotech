@@ -131,8 +131,6 @@ lines, verbatim:
 
 > This work is based on "Free Pack – Cozy Living Room" (https://sketchfab.com/3d-models/free-pack-cozy-living-room-91d11e0501034a8d97c689c6668f9607) by PolyOne Studio (https://sketchfab.com/polyone) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-> This work is based on "PUMA GT" (https://sketchfab.com/3d-models/puma-gt-08bd2f663a4f46ca8851bd4e51d685e7) by HanabLS (https://sketchfab.com/HanabLS) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
 **Sketchfab Standard** (https://sketchfab.com/licenses): use in a game is
 allowed, redistribution of the raw asset is not, so their sources are never
 committed (`assets/private.md`); only the baked kits ship. No attribution is
@@ -140,10 +138,6 @@ required; they are credited anyway.
 
 | Model | Author | Source |
 |---|---|---|
-| Low poly car 1 | assetfactory (https://sketchfab.com/assetfactory) | https://sketchfab.com/3d-models/low-poly-car-1-1632e7f111964c6f90ac99a66e51113f |
-| gol quadrado - Low Poly | HanabLS (https://sketchfab.com/HanabLS) | https://sketchfab.com/3d-models/gol-quadrado-low-poly-0c78e3afb5144218aade8864bccf92fa |
-| Low poly car 4 | assetfactory (https://sketchfab.com/assetfactory) | https://sketchfab.com/3d-models/low-poly-car-4-926bd3ccadfa4d04b7a69a0a127226b3 |
-| low poly suv | FinnMatt (https://sketchfab.com/FinnMatt) | https://sketchfab.com/3d-models/low-poly-suv-90045d08b56a46e595070bbd18438800 |
 | 3D Traffic Lights Low Poy | Saif707 (https://sketchfab.com/saif193442) | https://sketchfab.com/3d-models/3d-traffic-lights-low-poy-2efcb7a9c75d412da86ac2ae5ae24acc |
 | Free Lowpoly City Props Pack \| By MaHa | Low Poly Models (https://sketchfab.com/LowPolyModelsWorld) | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | Pixel Vendine Machine | trashbinkr (https://sketchfab.com/ChristopherKR) | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |

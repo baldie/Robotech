@@ -4,7 +4,7 @@ import type { Placement } from '../../core/city/dressing';
 import { createBreakablesKit } from './breakablesView';
 import type { CityProps } from './props';
 
-const car = { item: 'car2/boxy', x: 0, y: 0, z: 0, yaw: 0, scale: 1 } as unknown as Placement;
+const car = { item: 'rivercars/hatch', x: 0, y: 0, z: 0, yaw: 0, scale: 1 } as unknown as Placement;
 
 function fakeProps(placements: Placement[] = [car]) {
 	return {
@@ -13,7 +13,6 @@ function fakeProps(placements: Placement[] = [car]) {
 		ready: Promise.resolve(),
 		setPoser: vi.fn(),
 		setCharrer: vi.fn(),
-		setTinter: vi.fn(),
 		setHazard: vi.fn(),
 		setGone: vi.fn(),
 		rubbleOf: vi.fn((p: Placement) =>
@@ -75,7 +74,7 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 		triangles: 0
 	};
 
-	function blow(gone: Set<Placement> | null, placements: Placement[]) {
+	function blow(gone: Set<Placement>, placements: Placement[]) {
 		const props = fakeProps(placements);
 		const kit = createBreakablesKit(props, { lowPower: false, alarms: true, blast: fire, gone });
 		kit.hit('dumbfire', { x: 0, y: 0.5, z: 0 });
@@ -84,13 +83,11 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 		return { props, kit, blasts };
 	}
 
-	it('takes the car out of the world, draws its rubble and lays no charred tint', () => {
+	it('takes the car out of the world and draws its rubble', () => {
 		const gone = new Set<Placement>();
 		const { props, kit, blasts } = blow(gone, [river]);
 		expect(blasts).toHaveLength(1);
 		expect(gone.has(river)).toBe(true);
-		expect(kit.rubble).toBe(true);
-		expect(props.setTinter).not.toHaveBeenCalled();
 		const hidden = props.setGone.mock.calls[0]![0] as (p: Placement) => boolean;
 		expect(hidden(river)).toBe(true);
 		const wrote = props.refresh.mock.calls.flatMap(([items]) => [...(items as Set<string>)]);
@@ -108,12 +105,5 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 		const { kit } = blow(gone, [river]);
 		kit.reset();
 		expect(gone.size).toBe(0);
-	});
-
-	it('the old cars (`?cars=old`) still burn out to a charred wreck that stays (#479)', () => {
-		const { props, kit } = blow(null, [car]);
-		expect(kit.rubble).toBe(false);
-		expect(props.setTinter).toHaveBeenCalledOnce();
-		expect(props.setGone).not.toHaveBeenCalled();
 	});
 });
