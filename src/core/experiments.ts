@@ -243,6 +243,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The game runs as a client of a small server in this page, as multiplayer will. Play should feel exactly the same',
 		issue: 835
+	}),
+	// `?shelves=on` (core/onfoot/shelfGoods pickShelves, render/city/shelfGoodsView): the shop
+	// units get stocked wall shelves, and every shake that sifts ceiling dust knocks goods
+	// off them. `sim`: the shelves are solid to the pilot (core/onfoot/world).
+	toggle({
+		param: 'shelves',
+		on: 'on',
+		label: 'Shelves shake',
+		about:
+			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
+		issue: 1061
 	})
 ];
 
