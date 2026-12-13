@@ -296,7 +296,9 @@ function rng(seed: number): () => number {
 
 /**
  * The volley, fired at `clock` from `post`: `perFoe` rounds on each of the
- * marked foes at `targets` (their soles on the street), within `scatter`, and
+ * marked foes at `targets` (where each stands: its soles, on the street or a
+ * roof, or its body if it flies), within `scatter` on plan at its height
+ * (#1098: a blast on the street never reached a foe high over it), and
  * `extra` on the street round them; with none marked, `empty` on the zone.
  * Cannon shells and arm missiles in turn, `spacingMs` apart. None lands
  * within `safe` of the beacon. `ground` is the street's height.
@@ -311,17 +313,18 @@ export function volley(
 	t: BeaconTuning = BEACON
 ): Round[] {
 	const r = rng(seed);
-	const around = (c: Vec3, radius: number): Vec3 => {
+	const around = (c: Vec3, radius: number, y: number): Vec3 => {
 		const a = r() * Math.PI * 2;
 		const d = Math.sqrt(r()) * radius;
-		return keepOff({ x: c.x + Math.cos(a) * d, y: ground, z: c.z + Math.sin(a) * d }, beacon, t);
+		return keepOff({ x: c.x + Math.cos(a) * d, y, z: c.z + Math.sin(a) * d }, beacon, t);
 	};
 	const aims: Vec3[] = [];
 	for (let k = 0; k < t.perFoe; k++)
-		for (const f of targets) aims.push(around(f, k ? t.scatter : 0));
+		for (const f of targets) aims.push(around(f, k ? t.scatter : 0, f.y));
 	if (targets.length)
-		for (let k = 0; k < t.extra; k++) aims.push(around(targets[k % targets.length]!, t.spread));
-	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6));
+		for (let k = 0; k < t.extra; k++)
+			aims.push(around(targets[k % targets.length]!, t.spread, ground));
+	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6, ground));
 	const muzzle = { x: post.x, y: post.y + t.muzzle, z: post.z };
 	return aims.slice(0, t.maxRounds).map((to, i): Round => {
 		const shell = i % 2 === 0;
