@@ -392,14 +392,11 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
-	applyAct,
 	buildSpaceRules,
 	cityRulesData,
 	createLoopback,
 	createNetClient,
-	pickNetLoop,
 	spaceRulesData,
-	startRun,
 	type RunAct,
 	type RunStart,
 	type StartStage
@@ -1052,10 +1049,9 @@ const runInput: RunInput = {
 		return footStage?.intent(intent) ?? intent;
 	}
 };
-// Single player through the local server (#835, Options > Experimental `?netloop=on`):
-// the same steps, as input records through a server on this thread. Off is today's loop.
-const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
-if (netClient) document.body.dataset['netloop'] = 'on';
+// Single player through the local server (#835, Decision 0017; standard, #1176): every
+// step goes as an input record through a server on this thread, as multiplayer will.
+const netClient = createNetClient(createLoopback());
 /**
  * What happened between steps that the page found (#835's no-amends slice,
  * core/net/acts): the street knocked over, a building down, protoculture
@@ -1066,7 +1062,7 @@ function actOn(act: RunAct) {
 	run = acted(run, act);
 }
 function acted(r: Run, act: RunAct): Run {
-	return netClient ? netClient.act(r, act, rules) : applyAct(r, rules, act);
+	return netClient.act(r, act, rules);
 }
 /**
  * A new run (#835's no-amends slice, core/net/start): the boot, a replay, the
@@ -1074,7 +1070,7 @@ function acted(r: Run, act: RunAct): Run {
  * alike; the page never makes the run itself.
  */
 function begin(start: RunStart): Run {
-	return netClient ? netClient.start(start, rules) : startRun(rules, start);
+	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -2668,7 +2664,7 @@ function reset(again = false) {
 	hitStop = createHitStop();
 	notice = quietNotice();
 	input.reset();
-	netClient?.clear();
+	netClient.clear();
 	graze.reset();
 	shield?.reset();
 	foeShieldView?.reset();
@@ -2785,7 +2781,7 @@ if (aiEdit) {
 }
 function suspend() {
 	input.clear();
-	netClient?.clear();
+	netClient.clear();
 	actOn({ kind: 'suspend' });
 	accumulator = createAccumulator();
 	discardDelta = true;
@@ -3012,7 +3008,7 @@ engine.runRenderLoop(() => {
 	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
-		const step = netClient ? netClient.step(run, runInput, rules) : stepRun(run, runInput, rules);
+		const step = netClient.step(run, runInput, rules);
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
