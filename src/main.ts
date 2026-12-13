@@ -298,7 +298,7 @@ import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
 import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
 import {
-	lootOfSupply,
+	supplyLoot,
 	pickEveryBeam,
 	cassetteLoot,
 	pickRadarLoot,
@@ -1710,8 +1710,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 					everyBeam
 				)
 			: [];
-		for (const s of run.supplies ?? [])
-			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
+		for (const s of run.supplies ?? []) points.push(supplyLoot(s));
 		if (r && !r.toolkit)
 			for (const k of rules.repair?.racks ?? [])
 				if (!r.gone.includes(k.building) && !out.includes(k.building))
