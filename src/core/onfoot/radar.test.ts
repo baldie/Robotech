@@ -385,7 +385,7 @@ describe('the spare Veritech on the scope (#676)', () => {
 describe('every pickup on the scope (#556)', () => {
 	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
 	const at = { x: c.x, y: 0, z: c.z };
-	const fuel = { id: 'supply.0', kind: 'fuel' as const, x: c.x, y: 0, z: c.z + 20 };
+	const ammo = { id: 'supply.0', kind: 'ordnance' as const, x: c.x, y: 0, z: c.z + 20 };
 	const kit = { id: 'rack.3', kind: 'toolkit' as const, x: c.x + 90, y: 0, z: c.z };
 
 	it('marks the supplies and the toolkits by kind, the near on the scope, the far on its edge', () => {
@@ -394,11 +394,11 @@ describe('every pickup on the scope (#556)', () => {
 			world,
 			guess,
 			() => [],
-			() => [fuel, kit]
+			() => [ammo, kit]
 		);
 		const f = radar.foot(at, 0, 16);
 		const byId = new Map(f.contacts.map((k) => [k.id, k]));
-		expect(byId.get('supply.0')).toMatchObject({ kind: 'fuel', rim: false, level: 0 });
+		expect(byId.get('supply.0')).toMatchObject({ kind: 'ordnance', rim: false, level: 0 });
 		expect(byId.get('supply.0')!.ahead).toBeCloseTo(20 / RADAR.range);
 		expect(byId.get('rack.3')).toMatchObject({ kind: 'toolkit', rim: true });
 	});
@@ -409,13 +409,13 @@ describe('every pickup on the scope (#556)', () => {
 			world,
 			guess,
 			() => [],
-			() => [fuel]
+			() => [ammo]
 		);
 		const frames = run(radar, at, 0, 3 * RADAR.period);
 		expect(frames.some((f) => f.blip)).toBe(false);
 		expect(Math.max(...frames.map((f) => f.contacts[0]?.lit ?? 0))).toBe(1);
 
-		const tape = { ...fuel, id: 'cassette.tape', building: hiding, kind: 'cassette' as const };
+		const tape = { ...ammo, id: 'cassette.tape', building: hiding, kind: 'cassette' as const };
 		const withTape = create(
 			nothing,
 			world,
@@ -432,7 +432,7 @@ describe('every pickup on the scope (#556)', () => {
 		expect(radar.foot(at, 0, 16).contacts.find((k) => k.id === `${hiding}.0`)?.kind).toBe(
 			'protoculture'
 		);
-		let list = [fuel];
+		let list = [ammo];
 		const taking = create(
 			nothing,
 			world,
@@ -451,7 +451,7 @@ describe('every pickup on the scope (#556)', () => {
 			world,
 			guess,
 			() => [],
-			() => [fuel]
+			() => [ammo]
 		);
 		expect(radar.craft(at, 16)).toBe(false);
 	});

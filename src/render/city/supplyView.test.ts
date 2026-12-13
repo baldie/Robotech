@@ -19,7 +19,7 @@ describe('the supplies, drawn (#443)', () => {
 		const list = placeSupplies(cityLayout(1234), () => false, 1);
 		view.frame(list, eye);
 		const { drawCalls, triangles } = view.stats();
-		expect(drawCalls).toBe(4);
+		expect(drawCalls).toBe(SUPPLY_KINDS.length);
 		expect(triangles).toBeGreaterThan(0);
 		expect(triangles).toBeLessThan(3000);
 	});
@@ -35,8 +35,8 @@ describe('the supplies, drawn (#443)', () => {
 		expect(view.stats().drawCalls).toBe(0);
 	});
 
-	it("draws fuel and both missile crates from David's models (#539), the shield from code", () => {
-		expect(Object.keys(SUPPLY_KITS).sort()).toEqual(['dumbfire', 'fuel', 'missiles']);
+	it("draws both missile crates from David's models (#539), the shield from code", () => {
+		expect(Object.keys(SUPPLY_KITS).sort()).toEqual(['dumbfire', 'missiles']);
 		// Every model in the city at once, each in reach: what a run's worst frame could hold.
 		let all = 0;
 		for (const kind of SUPPLY_KINDS) {

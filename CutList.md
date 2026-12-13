@@ -97,6 +97,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
 | 2026-12-13 | Battloid's Take cover / Leave cover prompt and the cover-finding behind it (#1108; built in #689): the context button facing a wall, podium, pylon or corner, its 11 m reach, 80 degree facing cone, 6 m by 2.5 m size test and the "a car is too small" rule (`coverAhead`, `coverOffer`, `coverNow`) | David, 2026-12-12: "remove the take cover option near buildings in battloid mode and just allow the [player] to 'c' crouch". C held kneels the Battloid anywhere, as on foot (#416); the kneel, its lower pivot, peek-to-fire and the stopped-round rule stay, and the cover is whatever really stands between it and the foe. | No |
+| 2026-12-12 | Fuel meter and fuel pickups: cut 2026-12-12, David, #1135. The Fighter's fuel bar and its burn, the forced drop to Guardian when dry, the HUD's fuel gauge and words, the nine fuel crates a run (shared to missile crates and shield packs), their radar mark and loot beam, and the baked fuel crate kit | David on #1135 reversed the fuel half of #442/#443 (kept in #619). Decisions/0017. | No |
 
 ## Status key
 

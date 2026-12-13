@@ -298,7 +298,7 @@ const toSupplies = (rule: Rule): { [K in SupplyBody]: Rule } =>
  * guess, pacing).
  */
 const SUPPLY_MEETS = {
-	fighter: { pass: 'it flies over a supply: a refuel is a landing (#443)' },
+	fighter: { pass: 'it flies over a supply: a resupply is a landing (#443)' },
 	walker: {
 		pass: 'it takes a supply from its legs, or stands in one it leaves full: run.ts scavenge (#443)'
 	},

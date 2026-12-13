@@ -3,6 +3,7 @@ import {
 	FOE_LOOK,
 	SPARE_LOOK,
 	STEREO_LOOK,
+	ALWAYS_SHOWN,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -14,6 +15,7 @@ import {
 	pickRadarLoot,
 	type LootPoint
 } from './loot';
+import { SUPPLY_KINDS } from '../meters/supplies';
 
 // Colour-vision deficiency, simulated (Machado, Oliveira and Fernandes 2009,
 // full severity, on linear RGB), and the CIELAB distance between two colours.
@@ -131,16 +133,21 @@ describe('the pickups by kind (#556)', () => {
 			}
 	});
 
+	it('has no fuel (#1135): no loot kind, and no supply, is fuel', () => {
+		expect(LOOT_KINDS as readonly string[]).not.toContain('fuel');
+		expect(Object.keys(ALWAYS_SHOWN)).not.toContain('fuel');
+		for (const kind of SUPPLY_KINDS) expect(lootOfSupply(kind) as string).not.toBe('fuel');
+	});
+
 	it('counts both missile crates as ordnance', () => {
 		expect(lootOfSupply('missiles')).toBe('ordnance');
 		expect(lootOfSupply('dumbfire')).toBe('ordnance');
-		expect(lootOfSupply('fuel')).toBe('fuel');
 		expect(lootOfSupply('shield')).toBe('shield');
 	});
 
 	it('hands a shader its colour 0 to 1', () => {
 		expect(lootRgb('toolkit')).toEqual([1, 1, 1]);
-		expect(lootRgb('fuel')[0]).toBe(1);
+		expect(lootRgb('protoculture')[0]).toBe(1);
 	});
 
 	it('is standard, with a kill switch each', () => {
@@ -152,7 +159,7 @@ describe('the pickups by kind (#556)', () => {
 	});
 
 	it('beams the nearest few within reach, nearest first', () => {
-		const at = (id: string, x: number): LootPoint => ({ id, kind: 'fuel', x, y: 0, z: 0 });
+		const at = (id: string, x: number): LootPoint => ({ id, kind: 'shield', x, y: 0, z: 0 });
 		const points = [at('far', 300), at('near', 5), at('mid', 50), at('gone', 900)];
 		expect(nearestLoot(points, { x: 0, y: 0, z: 0 }, 2, 500).map((p) => p.id)).toEqual([
 			'near',

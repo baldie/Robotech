@@ -14,12 +14,10 @@
  */
 import type { SupplyKind } from '../meters/supplies';
 
-export type LootKind =
-	'protoculture' | 'fuel' | 'ordnance' | 'shield' | 'cassette' | 'toolkit' | 'beacon';
+export type LootKind = 'protoculture' | 'ordnance' | 'shield' | 'cassette' | 'toolkit' | 'beacon';
 
 export const LOOT_KINDS: readonly LootKind[] = [
 	'protoculture',
-	'fuel',
 	'ordnance',
 	'shield',
 	'cassette',
@@ -35,23 +33,14 @@ export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
-	| 'dot'
-	| 'square'
-	| 'diamond'
-	| 'ring'
-	| 'star'
-	| 'plus'
-	| 'wedge'
-	| 'fighter'
-	| 'boombox'
-	| 'cross';
+	'dot' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter' | 'boombox' | 'cross';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
  * colour and one shape a kind, so colour is never the only cue. Bright on
  * the scope's near-black face (CIELAB L* 49 to 100 against its 5) and on the
  * city's greys, each with the scope's black ink round it. The stencils lead:
- * protoculture keeps the scope's amber (#434), fuel its red band, ordnance its
+ * protoculture keeps the scope's amber (#434), ordnance its
  * yellow, the shield its UN blue; Minmei's tape is pink; a toolkit white.
  * Simulated for protanopia, deuteranopia and tritanopia (Machado 2009, full
  * severity), no two are closer than Î”E 13 (loot.test.ts holds it), and the
@@ -60,7 +49,6 @@ export type LootShape =
  */
 export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootShape }>> = {
 	protoculture: { colour: '#ffb43c', shape: 'dot' },
-	fuel: { colour: '#ff4a3d', shape: 'square' },
 	ordnance: { colour: '#fff76b', shape: 'diamond' },
 	shield: { colour: '#3a8cff', shape: 'ring' },
 	cassette: { colour: '#ffa3e6', shape: 'star' },
@@ -122,7 +110,6 @@ export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape }
  */
 export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
 	protoculture: false,
-	fuel: false,
 	ordnance: false,
 	shield: false,
 	toolkit: false,

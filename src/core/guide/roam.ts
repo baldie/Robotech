@@ -78,7 +78,7 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
+import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
 import { parkedCars } from '../city/dressing';
 import {
@@ -1362,7 +1362,7 @@ function stride(
  * A walker on its own boosters (#770, core/mind/boosters): the Glaug. It
  * walks and hops as the Regult does, its hops higher and its flight faster;
  * and with something low on its way, a parked car or a low wall, it takes
- * off and boost-hovers over it, legs tucked, while its fuel lasts.
+ * off and boost-hovers over it, legs tucked, while its hover time lasts.
  */
 function boosted(
 	was: Walker,
@@ -1380,19 +1380,26 @@ function boosted(
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? t.legs.urgentHopMs : t.legs.hopMs;
-	const fuel = was.fuel ?? 1;
+	const hover = was.hover ?? 1;
 	const h = b.hover;
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const filled = refuel(fuel, b, dt);
-		// Something low on its way, and fuel for it: up on its boosters.
+		const filled = refill(hover, b, dt);
+		// Something low on its way, and hover time for it: up on its boosters.
 		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
-			const lift = airStep({ feet: 0, vy: 0, fuel: filled }, low.ahead, b, dt);
+			const lift = airStep({ feet: 0, vy: 0, hover: filled }, low.ahead, b, dt);
 			return {
 				y: floor + lift.feet,
 				vy: lift.vy,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: lift.fuel, hovering: true },
+				walker: {
+					...was,
+					grounded: false,
+					stride: walked,
+					hopMs,
+					hover: lift.hover,
+					hovering: true
+				},
 				jumped: true
 			};
 		}
@@ -1401,7 +1408,7 @@ function boosted(
 			return {
 				y: y0 + b.hop * dt,
 				vy: b.hop,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: filled, hovering: false },
+				walker: { ...was, grounded: false, stride: walked, hopMs, hover: filled, hovering: false },
 				jumped: true
 			};
 		}
@@ -1409,25 +1416,25 @@ function boosted(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false }
+			walker: { ...was, grounded: true, stride: walked, hopMs, hover: filled, hovering: false }
 		};
 	}
 	// In the air: a hover holds over what is low under it or just ahead; else it falls.
 	const over = was.hovering && low ? Math.max(low.under, low.ahead) : null;
-	const lift = airStep({ feet: y0 - floor, vy: vy0, fuel }, over, b, dt);
-	const hovering = over !== null && over > 0 && fuel > 0;
+	const lift = airStep({ feet: y0 - floor, vy: vy0, hover }, over, b, dt);
+	const hovering = over !== null && over > 0 && hover > 0;
 	if (lift.feet <= 0 && lift.vy <= 0) {
 		const hopMs = gap[0] + r() * (gap[1] - gap[0]);
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false }
+			walker: { ...was, grounded: true, hopMs, hover: lift.hover, hovering: false }
 		};
 	}
 	return {
 		y: floor + lift.feet,
 		vy: lift.vy,
-		walker: { ...was, grounded: false, fuel: lift.fuel, hovering }
+		walker: { ...was, grounded: false, hover: lift.hover, hovering }
 	};
 }
 

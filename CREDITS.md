@@ -183,12 +183,12 @@ in the city's inked cel shader. Committing that baked kit is David's call
 
 ### The city's pickups (#539)
 
-Five models David downloaded from Sketchfab for the pickups: Minmei's tape and
-the stereo it plays on (#450), and the run's fuel, guided-salvo and dumbfire
+Four models David downloaded from Sketchfab for the pickups: Minmei's tape and
+the stereo it plays on (#450), and the run's guided-salvo and dumbfire
 supplies (#443, #445). **CC-BY-4.0.** Their sources are kept out of git
 (`assets/private/`, `assets/private.md`), their textures alone being about
 50 MB; the game ships a **modified version** of each, in
-`public/assets/kits/<tape|boombox|fuel|missiles|dumbfire>/`: rescaled,
+`public/assets/kits/<tape|boombox|missiles|dumbfire>/`: rescaled,
 decimated, the boombox's outline shell dropped and its display cut out to
 light only while the tape plays, textures shrunk and nudged toward the city's
 pastels, stored as WebP and Draco, and drawn in the city's inked cel shader.
@@ -199,8 +199,6 @@ lines, verbatim:
 > This work is based on "Holotape" (https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca) by C.U.V (https://sketchfab.com/C.U.V) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 > This work is based on "Boombox" (https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e) by vaedskalw (https://sketchfab.com/vaedskalw) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-
-> This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f) by nikita_panchenko (https://sketchfab.com/nikita_panchenko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 > This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c) by danbanana (https://sketchfab.com/danbanana) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 

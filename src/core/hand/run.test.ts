@@ -217,9 +217,9 @@ describe("the pilot's hand in a run (#918)", () => {
 		const taken = step(base, { press: true }).run;
 		const dropped = step(taken, { drop: true }).run;
 		const again = step(dropped, { press: true }).run;
-		expect(taken.meters!.fuel.max).toBeGreaterThan(base.meters!.fuel.max);
-		expect(dropped.meters!.fuel.max).toBe(base.meters!.fuel.max);
-		expect(again.meters!.fuel.max).toBe(taken.meters!.fuel.max);
+		expect(taken.meters!.gun.max).toBeGreaterThan(base.meters!.gun.max);
+		expect(dropped.meters!.gun.max).toBe(base.meters!.gun.max);
+		expect(again.meters!.gun.max).toBe(taken.meters!.gun.max);
 	});
 
 	it('keeps a dropped kit’s repair progress, and carries on from there', () => {

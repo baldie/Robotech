@@ -2,10 +2,7 @@
  * The run's meters (#442, the roguelike loop, PR #429's design note): what a
  * run in Macross City has to manage, as bars of ticks.
  *
- * - **Fuel** burns only in Fighter, faster on the afterburner; Guardian and
- *   Battloid move free (David). It never refills by itself (Scout's call):
- *   pickups do (#443). Empty in the air, the fighter drops into Guardian on
- *   its own (core/run), and stays on its legs until it has fuel again.
+ * - **Fuel** is gone (#1135, David): every form flies and boosts without limit.
  * - **Missiles** are counted in salvos (David): a press spends one, and none
  *   come back by themselves. This replaces #221's endless reload; the gap
  *   between salvos stays (core/missile). The bay holds one kind at a time
@@ -28,21 +25,13 @@
  * against "base bars can win wave one if you fly well" (David).
  */
 
-/** One meter: how many ticks it holds now, and can hold. Fuel and the gun's run fractional. */
+/** One meter: how many ticks it holds now, and can hold. The gun's runs fractional. */
 export interface Bar {
 	readonly level: number;
 	readonly max: number;
 }
 
 export const METERS = {
-	fuel: {
-		/** Ticks a run starts with. */
-		base: 10,
-		/** Ticks a second in Fighter at any throttle: a full bar is 2.5 minutes of flying... */
-		cruisePerSecond: 1 / 15,
-		/** ...and this many times that on the afterburner: under 40 seconds of it. */
-		boostFactor: 4
-	},
 	missiles: {
 		/**
 		 * Salvos a run starts with: a tick is a salvo (core/missile MISSILE.salvo),
@@ -75,7 +64,6 @@ export type MeterTuning = typeof METERS;
 export type Bay = 'salvo' | 'dumbfire';
 
 export interface Meters {
-	readonly fuel: Bar;
 	/** Rounds of whatever the bay holds: salvos, or dumbfires. */
 	readonly missiles: Bar;
 	/** What the bay holds (#445). A run starts with salvos. */
@@ -95,7 +83,6 @@ const full = (ticks: number): Bar => ({ level: ticks, max: ticks });
 /** The base bars: every meter full at the ticks a run starts with (a retry starts here, #441). */
 export function baseMeters(t: MeterTuning = METERS): Meters {
 	return {
-		fuel: full(t.fuel.base),
 		missiles: full(t.missiles.base),
 		bay: t.missiles.start,
 		gun: full(t.gun.base),
@@ -120,7 +107,7 @@ export function raiseMax(bar: Bar, ticks: number): Bar {
 export const PROTOCULTURE_TICKS = 1;
 
 /**
- * Protoculture (#444): fuel, missiles and the gun pod each hold
+ * Protoculture (#444): missiles and the gun pod each hold
  * `PROTOCULTURE_TICKS` more for the rest of the run, the new tick filled
  * (Scout's call, a pacing guess): a bigger bar, not a refill. The shield's
  * tick is core/collision/shield raiseShield.
@@ -128,7 +115,6 @@ export const PROTOCULTURE_TICKS = 1;
 export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
 	return {
 		...m,
-		fuel: raiseMax(m.fuel, ticks),
 		missiles: raiseMax(m.missiles, ticks),
 		gun: raiseMax(m.gun, ticks)
 	};
@@ -146,7 +132,6 @@ export function lowerBars(m: Meters, ticks = PROTOCULTURE_TICKS, t: MeterTuning 
 	};
 	return {
 		...m,
-		fuel: lower(m.fuel, t.fuel.base),
 		missiles: lower(m.missiles, t.missiles.base),
 		gun: lower(m.gun, t.gun.base)
 	};
@@ -156,24 +141,6 @@ export function lowerBars(m: Meters, ticks = PROTOCULTURE_TICKS, t: MeterTuning 
 export function litTicks(bar: Bar): number {
 	return Math.max(0, Math.min(bar.max, Math.ceil(bar.level - 1e-6)));
 }
-
-/** How the craft is flying this step, as the fuel reads it. */
-export interface Burn {
-	/** A fighter the player flies (not Guardian, Battloid, mid-transform or on rails). */
-	readonly fighter: boolean;
-	/** The afterburner held. */
-	readonly boost: boolean;
-}
-
-/** The fuel after `dtMs` flown as `burn`. */
-export function burnFuel(m: Meters, burn: Burn, dtMs: number, t: MeterTuning = METERS): Meters {
-	if (!burn.fighter || m.fuel.level <= 0) return m;
-	const rate = t.fuel.cruisePerSecond * (burn.boost ? t.fuel.boostFactor : 1);
-	const level = Math.max(0, m.fuel.level - (rate * dtMs) / 1000);
-	return { ...m, fuel: { ...m.fuel, level } };
-}
-
-export const fuelEmpty = (m: Meters): boolean => m.fuel.level <= 0;
 
 /** A round is in the bay: a salvo, or a dumbfire, whichever it holds. */
 export const salvoLoaded = (m: Meters): boolean => m.missiles.level >= 1;
@@ -277,7 +244,6 @@ export function pickMeters(search: string): MeterTuning | null {
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	const dumb = params.get('bay')?.trim().toLowerCase() === 'dumbfire';
 	return {
-		fuel: { ...METERS.fuel },
 		missiles: { ...METERS.missiles, ...(dumb ? { start: 'dumbfire' as Bay } : {}) },
 		gun: { ...METERS.gun, locks: !pickOverheatOld(params) }
 	};
@@ -290,7 +256,6 @@ function pickOverheatOld(params: URLSearchParams): boolean {
 
 /** Every bar the HUD draws (#442), the shield's read from core/collision/shield. */
 export interface MeterBars {
-	readonly fuel: Bar;
 	readonly missiles: Bar;
 	/** What the missiles bar counts (#445): its ticks read differently for a dumbfire. */
 	readonly bay: Bay;
@@ -304,7 +269,6 @@ export interface MeterBars {
  */
 export function meterBars(m: Meters, charge: number, capacity: number): MeterBars {
 	return {
-		fuel: m.fuel,
 		// A dumbfire is the whole bay (#582): every tick while it is loaded, none once fired.
 		missiles:
 			m.bay === 'dumbfire'

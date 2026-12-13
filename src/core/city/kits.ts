@@ -21,7 +21,6 @@ export const KIT_IDS = [
 	'tape',
 	'doll',
 	'boombox',
-	'fuel',
 	'missiles',
 	'dumbfire',
 	'repairkit',
@@ -51,7 +50,6 @@ export const VIEWER_KITS: readonly KitId[] = ['sd_macross'];
 export const PICKUP_KITS: readonly KitId[] = [
 	'tape',
 	'boombox',
-	'fuel',
 	'missiles',
 	'dumbfire',
 	'doll',
@@ -349,7 +347,6 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'tape/tape': [0.15, 0.024, 0.124],
 	'boombox/boombox': [1.395, 1.014, 0.468],
 	'boombox/display': [0.892, 0.173, 0],
-	'fuel/fuel': [3.2, 2.936, 1.665],
 	'missiles/missiles': [2.8, 1.344, 2.454],
 	'dumbfire/dumbfire': [3.6, 3.202, 2.077],
 	'acunit/unit': [1.2, 0.933, 0.467]
@@ -553,7 +550,6 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'tape/tape': 153,
 	'boombox/boombox': 398,
 	'boombox/display': 105,
-	'fuel/fuel': 355,
 	'missiles/missiles': 92,
 	'dumbfire/dumbfire': 995,
 	'acunit/unit': 72
