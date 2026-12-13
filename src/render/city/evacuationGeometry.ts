@@ -8,6 +8,7 @@
 // Colours are RGBA: alpha 1 is lit in the shader's bands, alpha 0 is a light,
 // drawn unlit.
 import type { Debris, Evacuation, Smoke, Thing } from '../../core/city/evacuation';
+import { goodsItem } from '../../core/city/evacuationGoods';
 import { COLUMN_CAP, FIRE_CAP } from '../../core/smoke/column';
 
 export type RGB = readonly [number, number, number];
@@ -214,7 +215,8 @@ export function propGeometry(evac: Evacuation): Soup {
 	const g = new Soup();
 	for (const s of evac.smokes) addScorch(g, s);
 	for (const d of evac.debris) addDebris(g, d);
-	for (const t of evac.things) addThing(g, t);
+	// The shops' things (#1212) are kit instances (core/city/evacuationGoods), not shapes.
+	for (const t of evac.things) if (!goodsItem(t)) addThing(g, t);
 	return g;
 }
 

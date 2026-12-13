@@ -31,6 +31,8 @@ const REACH: Readonly<Record<string, number>> = {
 	shopgoods: 40,
 	// The bunker's dressing (#1214): one room underground, its far wall about 10 m off.
 	bunkerdress: 30,
+	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
+	marketprops: 60,
 	// The checkpoints at the road exits (#1211): near the eye only, as the street's
 	// clutter; the booth, floodlight, gate and sign by ITEM_REACH, then their copies.
 	checkposts: 70,

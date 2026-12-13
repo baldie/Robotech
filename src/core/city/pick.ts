@@ -193,6 +193,19 @@ export function pickBunkerDress(search: string): 'kit' | 'off' {
 }
 
 /**
+ * What the evacuation left on the pavements (#1212, the city upgrade's slice
+ * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
+ * boxes outside the shops, standard; `old` the five kinds of before
+ * (`?evacthings=old`, Options > Experimental), until David decides. Sim: a
+ * thing's kind is in the evacuation record and a cart topples as a street prop
+ * does.
+ */
+export function pickEvacThings(search: string): 'shops' | 'old' {
+	const raw = new URLSearchParams(search).get('evacthings')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'shops';
+}
+
+/**
  * Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
  * street's crates, cartons and pallets, standard; `old` the PolyOne boxes that
  * stand whatever hits them (`?breakprops=old`, Options > Experimental), until

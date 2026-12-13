@@ -1275,6 +1275,33 @@ export const KITS: readonly KitConfig[] = [
 		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
 		materials: { MK_StretchWrap: { drop: true } }
 	},
+	// What a shopping street left in the evacuation (#1212, the city upgrade's
+	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
+	// hand truck and two cardboard boxes, on the pavements outside the shops.
+	// The pack's own sizes and pivots, every triangle (180 to 684 each), no
+	// stand-ins: they are drawn only near the eye. Sealed, as the other EH98 cuts.
+	{
+		id: 'marketprops',
+		source: `${EH98_PACKS.market}props/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket',
+			'a shopping cart, a basket, a hand truck and two cardboard boxes, recoloured'
+		),
+		sealed: { title: 'Carts, baskets and boxes, from Low Poly Supermarket (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'cart', file: 'shopping_cart.glb' },
+			{ id: 'basket', file: 'shopping_basket.glb' },
+			{ id: 'handtruck', file: 'hand_truck.glb' },
+			{ id: 'box', file: 'cardboard_box.glb' },
+			{ id: 'boxopen', file: 'box_open.glb' }
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.market
+	},
 	// Evacuation checkpoints (#1211): the Military Checkpoint pack's checkpoint
 	// half, never its zombies, its quarantine, warning or decontamination
 	// pieces, its barbed wire, hedgehogs, spike strips, sandbag bunker,
