@@ -3,9 +3,9 @@
  * graze, floor and occluders from the seed (core/city/simCity), and every city
  * rule that is the query's alone, and (#835 slice 5) the roam brain, the raids,
  * the supplies and the spare, from the run's supply seed and the city
- * intruder's table in the data. What the page still holds of the city (the
- * learned minds, on foot and what it reaches) it adds on top; those move here
- * next.
+ * intruder's table in the data, and (#835 slice 6) on foot with the cassette,
+ * repair, the hand and the beacon. What the page still holds of the city (the
+ * learned minds and reach) it adds on top; those move here next.
  *
  * Its own module, never imported by the boot: the page reaches it through the
  * city's chunk (render/city/biome `rules`), the server is handed it
