@@ -117,6 +117,23 @@ describe('createArrivalFlow', () => {
 			expect(d.enter).not.toHaveBeenCalled();
 		});
 
+		it("drops the arrival through the page's strand, so the server drops it too (#835)", async () => {
+			const dropped: Run = { ...due, arrives: false };
+			const strand = vi.fn(() => dropped);
+			const flow = createArrivalFlow({
+				...deps({
+					build: vi.fn(() => {
+						throw new Error('no city');
+					})
+				}),
+				strand
+			});
+			flow.frame(due, false);
+			await settle();
+			expect(flow.frame(due, false).run).toBe(dropped);
+			expect(strand).toHaveBeenCalledWith(due);
+		});
+
 		it('offers it when the fetch fails, and fetches again next time (M1)', async () => {
 			const load = vi
 				.fn<() => Promise<string>>()

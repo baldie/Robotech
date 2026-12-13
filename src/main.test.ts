@@ -76,13 +76,18 @@ describe('the launch intro (beats 1-3)', () => {
 		expect(spaceRulesSource).toContain(
 			'intro: introEnabled(search) ? pickIntroTuning(search) : null'
 		);
-		expect(source).toContain("let run = createRun(rules, 'title');");
+		expect(source).toContain(
+			"{ from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }"
+		);
+		expect(source).toMatch(/let run = begin\(/);
 		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
 	});
 
 	it('restarts from the deck on instant replay', () => {
 		const reset = source.slice(source.indexOf('function reset('));
-		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createRun(rules, 'deck')");
+		expect(reset.slice(0, reset.indexOf('\n}'))).toContain('run = begin(replayStart(back));');
+		const start = source.slice(source.indexOf('function replayStart('));
+		expect(start.slice(0, start.indexOf('\n}'))).toContain("return { from: 'deck', speed: 0");
 	});
 });
 
@@ -225,7 +230,7 @@ describe('the arrival in the city (#215)', () => {
 	it('hands the loop to the arrival flow, which builds under the black and enters the city', () => {
 		const loop = source.slice(source.indexOf('runRenderLoop'));
 		expect(loop).toContain('arrivalFlow.frame(run, paused)');
-		expect(source).toContain("createRun(rules, 'arrival', from.craft.speed)");
+		expect(source).toContain("begin({ from: 'arrival', speed: from.craft.speed, stages: [] })");
 		expect(source).toMatch(/enter\([^)]*\) \{[\s\S]*game\.showSpace\(false\)/);
 	});
 

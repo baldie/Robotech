@@ -1,0 +1,173 @@
+/**
+ * A new run, as the server builds it (#835, the no-amends slice).
+ *
+ * Before this slice the page made every new run itself (`createRun` and the
+ * capture poses staged on it: the boot, `reset()`, the arrival's handoff) and
+ * the loopback sent the result whole as an `amend`, same thread only. Now the
+ * page says how the run starts, as plain data (`RunStart`), and core builds it
+ * with the rules it holds: `startRun` is the one place, run by the page and by
+ * the server (the wire's `start` message, checked by `isRunStart`).
+ *
+ * The stages are the capture and test poses (`?at=doors`, `?at=song`,
+ * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`), applied in the
+ * order the page lists them, each a no-op where the run cannot take it.
+ */
+import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
+import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
+import { tramPose, type TramPoseKind } from '../city/tramPose';
+import { repairPose, type RepairPoseKind } from '../depot/pose';
+import { length, sub } from '../math';
+import { lookRotation } from '../mission/sequencer';
+import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
+
+/** Where a run starts (core/run `createRun`). */
+export const START_FROM = ['title', 'deck', 'arrival', 'chase'] as const;
+export type StartFrom = (typeof START_FROM)[number];
+
+/** One capture or test pose staged on the new run. */
+export type StartStage =
+	/** `?at=song` (#761): Minmei's song's stage, every foe loose over the street. */
+	| { readonly kind: 'song' }
+	/** `?at=doors` (#594): the craft where the arrival ends, turned back to the way in. */
+	| { readonly kind: 'doors' }
+	/** `?spare=bay` (#451): the spare coming up at the bay ahead, the pilot watching from the street. */
+	| { readonly kind: 'spare' }
+	/** `?repairpose=` (#754, #920): parked, out, kit in hand; `out` the first depot's front for `rack`. */
+	| {
+			readonly kind: 'repair';
+			readonly pose: RepairPoseKind;
+			readonly out: { readonly x: number; readonly z: number } | null;
+	  }
+	/** `?beaconpose=` (#927, #1030): the beacon in hand or planted. */
+	| {
+			readonly kind: 'beacon';
+			readonly pose: BeaconPoseKind;
+			readonly fireIn: number;
+			readonly shot: CutShot;
+	  }
+	/** `?trampose=` (#1016): in a train at the first station, or on its island. */
+	| { readonly kind: 'tram'; readonly pose: TramPoseKind };
+
+/** How a new run starts: plain data, on the wire as the `start` message. */
+export interface RunStart {
+	readonly from: StartFrom;
+	/** The craft's speed at the start, m/s (the arrival's, through the breach). */
+	readonly speed: number;
+	/** The poses staged on it, in order. */
+	readonly stages: readonly StartStage[];
+}
+
+/** The run `start` describes, under `rules`: the same build wherever it runs. */
+export function startRun(rules: RunRules, start: RunStart): Run {
+	let run = createRun(rules, start.from, start.speed);
+	for (const stage of start.stages) run = staged(run, rules, stage);
+	return run;
+}
+
+function staged(r: Run, rules: RunRules, stage: StartStage): Run {
+	switch (stage.kind) {
+		case 'song':
+			return stageSong(r, rules);
+		case 'doors':
+			return facingDoors(r, rules);
+		case 'spare':
+			return spareAhead(r, rules);
+		case 'repair':
+			return repairPose(r, rules, stage.pose, stage.out ?? undefined) || r;
+		case 'beacon':
+			return beaconPose(r, rules, stage.pose, stage.fireIn, stage.shot) || r;
+		case 'tram':
+			return tramPose(r, rules, stage.pose) || r;
+	}
+}
+
+/** The craft turned back toward the arrival's hole (#594), where it stands. */
+function facingDoors(r: Run, rules: RunRules): Run {
+	const way = rules.arrival;
+	if (!way) return r;
+	const to = sub(way.hole, r.craft.position);
+	const n = length(to) || 1;
+	const craft = {
+		...r.craft,
+		orientation: lookRotation({ x: to.x / n, y: to.y / n, z: to.z / n })
+	};
+	return { ...r, craft, craftBefore: craft };
+}
+
+/**
+ * The spare already coming up at the bay nearest ahead of the start, and the
+ * pilot on foot 28 m down the street watching it (#451).
+ */
+function spareAhead(r: Run, rules: RunRules): Run {
+	const spare = rules.spare;
+	const g = rules.guardian;
+	if (!spare || !g || !rules.foot || !r.mode || !r.hangar) return r;
+	const ahead = { x: r.craft.position.x + 160, z: r.craft.position.z };
+	let at: { x: number; y: number; z: number } | null = null;
+	for (const b of spare.bays)
+		if (
+			b.x > ahead.x - 60 &&
+			(!at || Math.hypot(b.x - ahead.x, b.z - ahead.z) < Math.hypot(at.x - ahead.x, at.z - ahead.z))
+		)
+			at = b;
+	if (!at) return r;
+	const pilot = rules.foot.code.createPilot({ x: at.x - 28, y: at.y, z: at.z + 6 }, Math.PI / 2);
+	// As a lost machine's spare comes up (#451, #674), the doors opening in 4 s.
+	const up = raiseSpare(r, at, r.clock + 4000, null, rules);
+	return {
+		...up,
+		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
+		foot: pilot,
+		footBefore: pilot
+	};
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+const isFinite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const REPAIR: readonly unknown[] = ['craft', 'tape', 'rack', 'stereo'] satisfies RepairPoseKind[];
+const BEACON: readonly unknown[] = [
+	'carry',
+	'walk',
+	'strike',
+	'street',
+	'cut'
+] satisfies BeaconPoseKind[];
+const TRAM: readonly unknown[] = ['inside', 'outside'] satisfies TramPoseKind[];
+
+function isStage(x: unknown): x is StartStage {
+	if (!isRecord(x)) return false;
+	switch (x['kind']) {
+		case 'song':
+		case 'doors':
+		case 'spare':
+			return true;
+		case 'repair': {
+			const out = x['out'];
+			return (
+				REPAIR.includes(x['pose']) &&
+				(out === null || (isRecord(out) && isFinite(out['x']) && isFinite(out['z'])))
+			);
+		}
+		case 'beacon':
+			return (
+				BEACON.includes(x['pose']) &&
+				isFinite(x['fireIn']) &&
+				(CUT_SHOTS as readonly unknown[]).includes(x['shot'])
+			);
+		case 'tram':
+			return TRAM.includes(x['pose']);
+		default:
+			return false;
+	}
+}
+
+/** True when `x` is a run's start of the right shape, as it comes off the wire. */
+export function isRunStart(x: unknown): x is RunStart {
+	return (
+		isRecord(x) &&
+		(START_FROM as readonly unknown[]).includes(x['from']) &&
+		isFinite(x['speed']) &&
+		Array.isArray(x['stages']) &&
+		x['stages'].every(isStage)
+	);
+}
