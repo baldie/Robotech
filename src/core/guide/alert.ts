@@ -28,6 +28,7 @@ import { holds, intoWindow } from '../city/windowSight';
 import { overFloor, ray } from '../world/occlusion';
 import type { WorldBox } from '../world/world';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
+import { heardWorld } from './worldNoise';
 
 export const ALERT = {
 	/**
@@ -86,10 +87,18 @@ export type AlertTuning = Omit<
 
 export type Awareness = 'unaware' | 'heard' | 'spotted';
 
-/** A sound the player made: where, and how far it carries. */
+/** A sound the player did not make (#1150, guide/worldNoise). */
+export type WorldSound = 'guns' | 'blast' | 'death' | 'strike';
+
+/** A sound: where, and how far it carries. The player's, unless `world` says otherwise. */
 export interface Noise {
 	readonly at: Vec3;
 	readonly reach: number;
+	/**
+	 * A sound of the world (#1150, guide/worldNoise): what it was, and the foe
+	 * that made it (its slot in `allFoes`), who does not hear it. Absent: the player's.
+	 */
+	readonly world?: { readonly kind: WorldSound; readonly foe?: number };
 }
 
 export interface Alert {
@@ -106,6 +115,16 @@ export interface Alert {
 	readonly lookMs: number;
 	/** What its last look found. */
 	readonly sees: boolean;
+	/** Heard, and what it heard was a sound of the world, not the player (#1150, guide/worldNoise). */
+	readonly world?: true;
+}
+
+/** `alert` as a lead on the player (#1150): whatever it heard before, this is not a world sound. */
+export function onPlayer(alert: Alert): Alert {
+	if (!alert.world) return alert;
+	const out: { -readonly [K in keyof Alert]?: Alert[K] } = { ...alert };
+	delete out.world;
+	return out as Alert;
 }
 
 export function createAlert(): Alert {
@@ -168,14 +187,16 @@ export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
 }
 
 /**
- * The noise it hears from `ear`, the nearest of those whose earshot reaches
- * it; null for none. `share` of each earshot reaches it (#909: a grunt's ear).
+ * The player's noise it hears from `ear`, the nearest of those whose earshot
+ * reaches it; null for none. `share` of each earshot reaches it (#909: a
+ * grunt's ear). The world's sounds (#1150) are guide/worldNoise `heardWorld`'s.
  */
 export function heard(ear: Vec3, all: readonly Noise[] | undefined, share = 1): Noise | null {
 	if (!all) return null;
 	let best: Noise | null = null;
 	let gap = Infinity;
 	for (const n of all) {
+		if (n.world) continue;
 		const d = length(sub(n.at, ear));
 		if (d <= n.reach * share && d < gap) {
 			gap = d;
@@ -287,7 +308,11 @@ export interface AlertStep {
 	readonly raised: 'heard' | 'spotted' | null;
 }
 
-/** One fixed step of its awareness, from where it is and faces. */
+/**
+ * One fixed step of its awareness, from where it is and faces. `heeds`: the
+ * world's sounds it comes to look at (#1150, guide/worldNoise); absent or
+ * null, it hears only the player.
+ */
 export function stepAlert(
 	alert: Alert,
 	w: RoamWorld,
@@ -295,7 +320,8 @@ export function stepAlert(
 	orientation: Quat,
 	quarry: Seen,
 	dtMs: number,
-	t: AlertTuning = ALERT
+	t: AlertTuning = ALERT,
+	heeds: readonly WorldSound[] | null = null
 ): AlertStep {
 	let { lookMs, sees: seeing } = alert;
 	lookMs -= dtMs;
@@ -343,10 +369,24 @@ export function stepAlert(
 			raised: alert.state === 'unaware' ? 'heard' : null
 		};
 	}
+	// A sound of the world (#1150): it raises a foe that knows nothing, or moves
+	// a lead that was one too. A lead on the player it never takes.
+	const far =
+		heeds && (alert.state === 'unaware' || alert.world)
+			? heardWorld(eye, quarry.noise, t.ear, heeds)
+			: null;
+	if (far) {
+		return {
+			alert: { ...base, state: 'heard', at: far.at, ms: 0, unseenMs: 0, world: true },
+			raised: alert.state === 'unaware' ? 'heard' : null
+		};
+	}
 	if (alert.state === 'heard') {
 		const ms = alert.ms + dtMs;
-		if (ms < t.heardMs)
-			return { alert: { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 }, raised: null };
+		if (ms < t.heardMs) {
+			const held: Alert = { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 };
+			return { alert: alert.world ? { ...held, world: true } : held, raised: null };
+		}
 	}
 	return {
 		alert: {

@@ -72,14 +72,15 @@ export type RepairOffer = 'kit' | 'repair' | null;
 /**
  * The standing rack within reach of the pilot's feet that still holds its
  * kit, or null. `empty`: the racks (by building) whose kit is out, in a hand
- * or lying in the street (#925).
+ * or lying in the street (#925). `usable`: also faced (#1175, onfoot/facing).
  */
 export function rackAt(
 	r: Repair,
 	racks: readonly Rack[],
 	pilot: Vec3,
 	empty: readonly number[] = [],
-	t: RepairTuning = REPAIR
+	t: RepairTuning = REPAIR,
+	usable: (at: Vec3) => boolean = () => true
 ): Rack | null {
 	return (
 		racks.find(
@@ -87,7 +88,8 @@ export function rackAt(
 				!r.gone.includes(k.building) &&
 				!empty.includes(k.building) &&
 				Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= t.rackReach &&
-				Math.abs(pilot.y - k.at.y) <= t.sameFloor
+				Math.abs(pilot.y - k.at.y) <= t.sameFloor &&
+				usable(k.at)
 		) ?? null
 	);
 }
@@ -95,7 +97,8 @@ export function rackAt(
 /**
  * The pilot's feet at `pilot` (null in the machine), the Veritech at `craft`,
  * its hull hits `hits`: what the press, or the hold, does. A rack whose kit
- * is out (`empty`, #925) offers nothing.
+ * is out (`empty`, #925) offers nothing; nor does one not `usable` (#1175:
+ * not faced). The Veritech's facing is the caller's (core/run repairNow).
  */
 export function repairOffer(
 	r: Repair | null | undefined,
@@ -104,14 +107,15 @@ export function repairOffer(
 	craft: Vec3,
 	hits: number,
 	t: RepairTuning = REPAIR,
-	empty: readonly number[] = []
+	empty: readonly number[] = [],
+	usable: (at: Vec3) => boolean = () => true
 ): RepairOffer {
 	if (!r || !pilot) return null;
 	if (r.toolkit) {
 		if (hits <= 0) return null;
 		return Math.hypot(pilot.x - craft.x, pilot.z - craft.z) <= t.craftReach ? 'repair' : null;
 	}
-	return rackAt(r, racks, pilot, empty, t) ? 'kit' : null;
+	return rackAt(r, racks, pilot, empty, t, usable) ? 'kit' : null;
 }
 
 /** Took a toolkit from the rack at `rack` (its building; #925: that rack is now empty). */

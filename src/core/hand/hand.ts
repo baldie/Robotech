@@ -160,11 +160,12 @@ export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): 
 	};
 }
 
-/** The dropped item nearest the pilot's feet within reach, or null. */
+/** The dropped item nearest the pilot's feet within reach (and `usable`: faced, #1175), or null. */
 export function nearestDropped(
 	hand: Hand | null | undefined,
 	pilot: Vec3 | null,
-	t: HandTuning = HAND
+	t: HandTuning = HAND,
+	usable: (at: Vec3) => boolean = () => true
 ): Dropped | null {
 	if (!hand || !pilot) return null;
 	let best: Dropped | null = null;
@@ -172,6 +173,7 @@ export function nearestDropped(
 	for (const d of hand.dropped) {
 		const plan = Math.hypot(pilot.x - d.at.x, pilot.z - d.at.z);
 		if (plan > t.reach || Math.abs(pilot.y - d.at.y) > t.sameFloor || plan >= bestD) continue;
+		if (!usable(d.at)) continue;
 		best = d;
 		bestD = plan;
 	}

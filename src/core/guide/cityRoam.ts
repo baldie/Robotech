@@ -10,6 +10,7 @@ import type { Behaviour } from '../ai/utility';
 import { ALERT, alertEnabled } from './alert';
 import { fallbackEnabled } from './fallback';
 import { footworkEnabled } from './footwork';
+import { highGroundEnabled } from './highground';
 import {
 	roamEnabled,
 	roamRules,
@@ -21,6 +22,7 @@ import {
 import { skillEnabled } from './skill';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
+import { worldNoiseEnabled } from './worldNoise';
 
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
@@ -36,8 +38,10 @@ export function cityRoam(
 	if (!roamEnabled(search)) return null;
 	// The Zentraedi hear you (#449, standard since #545, `?hear=off`): off, #411's, who always knows.
 	const made = roamRules(world, behaviour, roamWhim(search), alertEnabled(search) ? ALERT : null);
+	// High ground (#1150, standard; `?highground=off`, sim): the boss climbs, the Glaug pops up.
+	const grounded = highGroundEnabled(search) ? made : { ...made, highground: null };
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const skilled = skillEnabled(search) ? made : { ...made, skill: null };
+	const skilled = skillEnabled(search) ? grounded : { ...grounded, skill: null };
 	// Officer and boss tactics (#910, standard since #1027; `?tactics=off`, sim).
 	const tactical = tacticsEnabled(search) ? skilled : { ...skilled, tactics: null };
 	// Footwork (#1150, standard; `?footwork=off`, sim).
@@ -45,7 +49,9 @@ export function cityRoam(
 	// Falling back on low shields (#1150, standard; `?fallback=off`, sim).
 	const fallen = fallbackEnabled(search) ? footed : { ...footed, fallback: null };
 	// Street routes (#1150, standard; `?foepath=off`, sim).
-	const base = routesEnabled(search) ? fallen : { ...fallen, routes: false };
+	const routed = routesEnabled(search) ? fallen : { ...fallen, routes: false };
+	// World noise (#1150, standard; `?worldnoise=off`, sim): foes hear the other foes' fight too.
+	const base = worldNoiseEnabled(search) ? routed : { ...routed, worldNoise: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;
