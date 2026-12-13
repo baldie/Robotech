@@ -23,7 +23,7 @@ import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
 import { compress, crossfadeLoop, grainLoop, mono, type LimitOptions, type Pcm } from './loops';
-import type { EncodeSettings } from './encode-settings';
+import { TODAY_BEFORE_1187, type EncodeSettings } from './encode-settings';
 import type { ManualTrim } from './trim';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
@@ -72,8 +72,11 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		// takes Vorbis to 0.3. AAC's rate control makes its seam a matter of
 		// luck (0.5 to 8.6 over nearby lengths); 0.3 s scores 0.5, and the
 		// encode step fails if a different ffmpeg moves it past MAX_SEAM.
+		// At C's AAC 96k its seam scored 5.7, so its AAC stays at today's 160k
+		// (#1221); Vorbis q2 is clean.
 		name: 'meltrandi_flight_loop',
 		master: 'meltrandi_flight.wav',
+		encode: { aacKbps: TODAY_BEFORE_1187.aacKbps },
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	},
 	{
@@ -85,8 +88,11 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		// folded to mono first (#228 review): a distant bed needs no width, and
 		// mono halves the decoded buffer. Then the whole recording loops, a long
 		// crossfade hiding the seam in the hiss.
+		// Vorbis q2's seam scored 2.1 (#1221), so its Vorbis stays at today's
+		// q5; AAC 96k is clean.
 		name: 'battle_ambience_loop',
 		master: 'battle_ambience.wav',
+		encode: { vorbisQ: TODAY_BEFORE_1187.vorbisQ },
 		make: (pcm) => {
 			const quiet = compress(mono(pcm), AMBIENCE_COMPRESSION);
 			return crossfadeLoop(quiet, blockAlignedFade(quiet.channels[0]!.length, 2 * pcm.rate));
@@ -275,7 +281,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// stereo, peak -8 dBFS. Raised and limited (DISC_INSERT_LIMIT, #993); it
 	// plays as a film clip (core/audio/film FILM_USES.discInsert), so it is
 	// kept out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'boombox_disc_insert', master: 'boombox_disc_insert.wav', ...DISC_INSERT_LIMIT },
+	// AAC 96k decoded it +0.9 dBFS past full scale (#1221): its AAC stays at
+	// today's 160k.
+	{
+		name: 'boombox_disc_insert',
+		master: 'boombox_disc_insert.wav',
+		...DISC_INSERT_LIMIT,
+		encode: { aacKbps: TODAY_BEFORE_1187.aacKbps }
+	},
 	// David's airlock close (#850 C), supplied by him: 4.08 s, 48 kHz stereo,
 	// true peak -0.9 dBFS. A pressure rush, then the clang 1.88 s in, then the
 	// hiss dying away by about 3.4 s. The raid shutter slams shut in RAID.shutMs
