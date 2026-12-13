@@ -23,8 +23,13 @@ export const TRAM_CLIP = {
 } as const;
 
 export const TRAM_SOUND = {
-	/** Where the loop lands at the ear right beside a train at its top speed, in LUFS: a shade under the jet at half throttle (-24). */
-	lufs: -25,
+	/**
+	 * Where the loop lands at the ear right beside a train at its top speed, in
+	 * LUFS. Was -25 (gain 0.84), a shade under the jet at half throttle (-24);
+	 * David asked for it louder in transit (#1242), so +6 dB: -19 (gain 1.68),
+	 * the loop's peak then at -3.5 dBFS, still clear of clipping.
+	 */
+	lufs: -19,
 	/** Under this speed (m/s) it is silent: a train standing makes no sound. */
 	still: 0.3,
 	/** The loop's rate at a crawl and at the top speed: it climbs as the train speeds up. */
