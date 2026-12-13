@@ -64,7 +64,8 @@ export type CityEvent =
 	| 'ground'
 	| 'grass'
 	| 'treeHit'
-	| 'collapse';
+	| 'collapse'
+	| 'goodsFall';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -114,7 +115,22 @@ export const CITY_USES = {
 	 * A building sinking into the ground (#581), from where it stands: the
 	 * loudest thing in the city, heard across it. Taste call (audio), a guess.
 	 */
-	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 }
+	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 },
+	/**
+	 * Goods knocked off a shop's shelves hitting the floor (#1061): a tin or a
+	 * box, near the pilot. A stand-in until David's own "goods fall" (#1186):
+	 * the small knock, pitched up and quieter. When that file is in, give it a
+	 * CityClip (`goods_fall`) and put it here in place of this one.
+	 * Taste call (audio), a guess.
+	 */
+	goodsFall: {
+		clips: ['small_generic_damage'],
+		lufs: -29,
+		rate: 1.6,
+		vary: 0.25,
+		halfAt: 6,
+		farthest: 30
+	}
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -132,7 +148,8 @@ export type CityClass =
 	| 'roof'
 	| 'ground'
 	| 'treeHit'
-	| 'collapse';
+	| 'collapse'
+	| 'goods';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -145,7 +162,8 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	ground: 'ground',
 	grass: 'ground',
 	treeHit: 'treeHit',
-	collapse: 'collapse'
+	collapse: 'collapse',
+	goodsFall: 'goods'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -163,7 +181,9 @@ export const CITY_LIMITS: Readonly<
 	ground: { gapMs: 110, voices: { desktop: 3, lowPower: 2 } },
 	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
 	// Two buildings coming down at once are both heard; one sound a building.
-	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } }
+	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } },
+	// A handful of goods landing at once (#1061): a patter, never a wash.
+	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;

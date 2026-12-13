@@ -95,6 +95,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
+import { pickShelves, shelvesOf } from '../../core/onfoot/shelfGoods';
+import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
@@ -250,6 +252,12 @@ export interface CityBiome {
 	 * with `?lanterns=off` or reduced motion they hang still.
 	 */
 	readonly lanterns: LanternView | null;
+	/**
+	 * Shelves that shake (#1061, Options > Experimental > Shelves shake): the
+	 * shop units' stocked shelves, whose goods every shake knocks off. Null
+	 * unless `?shelves=on` and the pilot can walk.
+	 */
+	readonly shelfGoods: ShelfGoodsView | null;
 	/**
 	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -540,6 +548,15 @@ export function loadCityBiome(
 					inside: (id) => foot?.world.interiors?.peek(id) ?? null
 				})
 			: null;
+	// The shop shelves (#1061): only where the pilot can walk indoors, and only when switched on.
+	const shelfGoods =
+		pickShelves(search) && pickFoot(search)
+			? createShelfGoodsView(scene, layout, look, {
+					lowPower,
+					inside: (id) => foot?.world.interiors?.peek(id) ?? null,
+					gone: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+				})
+			: null;
 	// The paper lanterns (#1056): swung by every shake that reaches the street, gone with their building.
 	const lanterns = props.placements.some(isLantern)
 		? createLanternView(props, layout, {
@@ -606,6 +623,7 @@ export function loadCityBiome(
 		acUnits,
 		ceilingDust,
 		lanterns,
+		shelfGoods,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
 		depots,
@@ -826,7 +844,9 @@ function footKit(
 		createFootWorld(layout, proxies, {
 			ground,
 			offices: pickOffices(search),
-			stream: tuning
+			stream: tuning,
+			// The shop shelves (#1061) stand in the pilot's way.
+			shelves: pickShelves(search) ? shelvesOf : undefined
 		})
 	);
 	const all = allOn

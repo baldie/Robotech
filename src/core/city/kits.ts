@@ -24,7 +24,8 @@ export const KIT_IDS = [
 	'acunit',
 	'megaprops',
 	'jsprops',
-	'rcprops'
+	'rcprops',
+	'shopgoods'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -33,7 +34,7 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office'];
+export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods'];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -66,7 +67,14 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  * player could extract, so the game fetches an encrypted blob and opens it in
  * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
  */
-export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit', 'megaprops', 'jsprops', 'rcprops'];
+export const SEALED_KITS: readonly KitId[] = [
+	'grove',
+	'acunit',
+	'megaprops',
+	'jsprops',
+	'rcprops',
+	'shopgoods'
+];
 
 /**
  * The street props of the city upgrade's slice 2 (#1045): one kit from each
@@ -79,6 +87,18 @@ export const LAMP_HEIGHT = 7.5;
 
 /** The Japanese Street pack's accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
 export const JS_TREES = ['sakura', 'maple', 'niwaki'] as const;
+
+/** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
+export const SHOP_GOODS = [
+	'can',
+	'soda',
+	'cereal',
+	'juice',
+	'milk',
+	'pasta',
+	'chips',
+	'jam'
+] as const;
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -350,6 +370,15 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'missiles/missiles': [2.8, 1.344, 2.454],
 	'dumbfire/dumbfire': [3.6, 3.202, 2.077],
 	'acunit/unit': [1.2, 0.933, 0.467],
+	'shopgoods/shelf': [2.46, 2.35, 0.532],
+	'shopgoods/can': [0.082, 0.11, 0.082],
+	'shopgoods/soda': [0.066, 0.123, 0.066],
+	'shopgoods/cereal': [0.2, 0.3, 0.072],
+	'shopgoods/juice': [0.084, 0.24, 0.073],
+	'shopgoods/milk': [0.092, 0.25, 0.092],
+	'shopgoods/pasta': [0.18, 0.24, 0.062],
+	'shopgoods/chips': [0.2, 0.27, 0.082],
+	'shopgoods/jam': [0.084, 0.1, 0.084],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -579,6 +608,15 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'missiles/missiles': 92,
 	'dumbfire/dumbfire': 995,
 	'acunit/unit': 72,
+	'shopgoods/shelf': 180,
+	'shopgoods/can': 96,
+	'shopgoods/soda': 48,
+	'shopgoods/cereal': 36,
+	'shopgoods/juice': 72,
+	'shopgoods/milk': 32,
+	'shopgoods/pasta': 24,
+	'shopgoods/chips': 56,
+	'shopgoods/jam': 80,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,

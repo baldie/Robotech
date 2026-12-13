@@ -25,6 +25,8 @@ const REACH: Readonly<Record<string, number>> = {
 	acunit: 90,
 	boxes: 110,
 	furniture: 80,
+	// The shop shelves and their goods (#1061): indoors, near the pilot only.
+	shopgoods: 40,
 	// The EH98 street props (#1045): the old street kit's reach; their lamps,
 	// signals, vending machines, trees and landmarks have their own (ITEM_REACH).
 	megaprops: 60,

@@ -28,7 +28,8 @@ import {
 import { rotateVector } from '../math';
 import { walkSurface } from '../world/flight';
 import { cityFlights, type CityFlight } from '../world/structure';
-import { furnitureBoxes } from './furniture';
+import { boxOf, furnitureBoxes } from './furniture';
+import type { Placement } from '../city/dressing';
 
 /** Grid cell (m) for the city's boxes. */
 const CELL = 16;
@@ -107,6 +108,11 @@ export function createFootWorld(
 		readonly ground?: readonly Box[];
 		/** The flights out of doors (#992): `cityFlights(layout)` when absent. */
 		readonly flights?: readonly CityFlight[];
+		/**
+		 * The shop shelves (#1061, Options > Experimental > Shelves shake): a
+		 * floor's shelves, solid as furniture. None when absent.
+		 */
+		readonly shelves?: ((inside: Interior, k: number) => readonly Placement[]) | undefined;
 	} = {}
 ): FootWorld {
 	const flights = options.flights ?? cityFlights(layout);
@@ -186,6 +192,18 @@ export function createFootWorld(
 		if (!floors) cache.set(inside, (floors = []));
 		return (floors[k] ??= furnitureBoxes(inside, k, wrecked));
 	};
+	// The shop shelves (#1061): each floor's, built the first time it is near.
+	const shelfBoxes = new WeakMap<Interior, (readonly Box[] | undefined)[]>();
+	const shelvesOf = options.shelves;
+	const shelvesAt = (inside: Interior, k: number): readonly Box[] => {
+		if (!shelvesOf) return [];
+		let floors = shelfBoxes.get(inside);
+		if (!floors) shelfBoxes.set(inside, (floors = []));
+		return (floors[k] ??= shelvesOf(inside, k).flatMap((p) => {
+			const b = boxOf(p, inside.floors[k]!);
+			return b ? [b] : [];
+		}));
+	};
 
 	const out: Box[] = [];
 	let stamp = 0;
@@ -215,6 +233,12 @@ export function createFootWorld(
 								Math.abs(b.center.z - z) < reach + b.half.x + b.half.z
 							)
 								out.push(b);
+					for (const b of shelvesAt(inside, k))
+						if (
+							Math.abs(b.center.x - x) < reach + b.half.x + b.half.z &&
+							Math.abs(b.center.z - z) < reach + b.half.x + b.half.z
+						)
+							out.push(b);
 				});
 				for (const b of inside.stair.boxes)
 					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);

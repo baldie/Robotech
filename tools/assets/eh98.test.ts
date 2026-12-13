@@ -56,6 +56,11 @@ const EXPECTED: Readonly<
 		Headlight: null,
 		RC_lamp_w: null,
 		RC_concrete: null
+	},
+	// The Supermarket pack (#1061): no rules, every colour its own.
+	market: {
+		MK_ShelfMetal: null,
+		MK_ProdRed: null
 	}
 };
 
@@ -105,7 +110,8 @@ describe('the EH98 material table (#1043)', () => {
 			Object.values(EH98_RULES).flatMap((rules) => rules.map((r) => r.style.slot))
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
-		for (const rules of Object.values(EH98_RULES)) {
+		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
+		for (const rules of Object.values(EH98_RULES).filter((r) => r.length)) {
 			expect(isSlotted({ rules })).toBe(true);
 			// A kit's own entry outranks a rule.
 			expect(styleOf({ rules, materials: { X: { color: '#ffffff' } } }, 'X')).toEqual({

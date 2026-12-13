@@ -239,7 +239,7 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
@@ -257,6 +257,10 @@ in its inked cel shader. The packs are kept out of git
   bicycle, potted plants, and its sakura, maple and garden pine
   (`public/assets/sealed/jsprops/`); River City's lamp and bench, and its
   bandstand, rotunda, statue and ring sculpture (`public/assets/sealed/rcprops/`).
+- The shop shelves and their goods (#1061): Low Poly Supermarket's empty wall
+  shelf and eight of its products (a tin, a soda can, a cereal box, a juice
+  bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
+  sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
 
 ## Textures
 

@@ -919,5 +919,32 @@
 				]
 			]
 		}
+	},
+	{
+		"id": "shopgoods",
+		"title": "Shop shelf and goods, from Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",
+		"sourceHash": "1943e1a1c89534de",
+		"file": "model.bin",
+		"bytes": 8492,
+		"hash": "dd0784cdc85a08cd",
+		"plainBytes": 8456,
+		"plainHash": "b4847d4991162bfe",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 624,
+			"vertices": 416,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.46,
+				2.35,
+				0.53
+			]
+		}
 	}
 ]
