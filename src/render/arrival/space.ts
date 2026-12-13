@@ -21,6 +21,7 @@ import { coplanar } from '../coplanar';
 import type { CeilingBreach } from '../../core/arrival/arrival';
 import { SPACE } from '../sky/backdrop';
 import { WORLD_GROUP } from '../groups';
+import { HAZE_GLSL, HAZE_UNIFORMS, setHaze } from '../city/haze';
 
 /** How far proud of the wall the quad lies: over the wound's soot (0.3), under the leaves (1.4). */
 export const SPACE_PROUD = 0.6;
@@ -50,6 +51,7 @@ uniform float time;
 uniform float pixelAngle;
 uniform float seed;
 uniform vec3 space;
+${HAZE_GLSL}
 
 float hash(vec3 p) {
 	p = fract((p + seed * 0.1373) * vec3(0.1031, 0.1030, 0.0973));
@@ -90,8 +92,8 @@ void main() {
 	vec3 out_ = -inward;
 	// Space: deep blue-black, a faint haze toward the battle below the opening's line.
 	vec3 col = space * 0.85;
-	float haze = pow(max(0.0, dot(d, normalize(out_ - axisV * 0.25))), 6.0);
-	col += vec3(0.05, 0.06, 0.11) * haze;
+	float toward = pow(max(0.0, dot(d, normalize(out_ - axisV * 0.25))), 6.0);
+	col += vec3(0.05, 0.06, 0.11) * toward;
 	col += stars(d, 140.0, 0.035);
 	col += stars(d, 320.0, 0.012) * 0.6;
 	// The distant battle: flashes off out there, each on its own beat.
@@ -131,7 +133,8 @@ void main() {
 			col = plate;
 		}
 	}
-	gl_FragColor = vec4(col, 1.0);
+	// Hazed as the wall around the opening is (#1134): a far hole is a faint dark patch.
+	gl_FragColor = vec4(cityHaze(col, length(vWorld - eye)), 1.0);
 }`;
 
 /**
@@ -178,7 +181,8 @@ export function spaceDiorama(
 				'time',
 				'pixelAngle',
 				'seed',
-				'space'
+				'space',
+				...HAZE_UNIFORMS
 			]
 		}
 	);
@@ -192,6 +196,7 @@ export function spaceDiorama(
 	material.setVector2('halfSize', new Vector2(u, v));
 	material.setFloat('seed', seed);
 	material.setVector3('space', new Vector3(SPACE[0], SPACE[1], SPACE[2]));
+	setHaze(material);
 	// The battle's clock: the engine's frame delta (render/frameClock), once a frame.
 	let time = 0;
 	const tick = scene.onBeforeRenderObservable.add(() => {

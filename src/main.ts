@@ -127,7 +127,7 @@ import {
 	hatchAt,
 	strikePose
 } from './core/beacon/cutscene';
-import { hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
+import { carsOnHatch, hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -299,7 +299,7 @@ import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
 import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
 import {
-	lootOfSupply,
+	supplyLoot,
 	pickEveryBeam,
 	cassetteLoot,
 	pickRadarLoot,
@@ -454,6 +454,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
 	foeLook,
@@ -899,6 +900,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		lookAround,
 		// The foes' shields (#796).
 		foeShields,
+		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
+		unstick: pickUnstick(search),
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).
@@ -1008,7 +1011,10 @@ function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['bea
 			? {
 					hatch: (at) => {
 						hatches ??= hatchSites(city.layout, CITY_FLOOR);
-						return pickHatch(hatches, at);
+						const site = pickHatch(hatches, at);
+						// No car on its doors or down its shaft (#1129): taken away, silently.
+						if (site) city.breakables?.clear((all) => carsOnHatch(all, site));
+						return site;
 					},
 					tuning: DESTROID_CUT
 				}
@@ -1711,8 +1717,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 					everyBeam
 				)
 			: [];
-		for (const s of run.supplies ?? [])
-			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
+		for (const s of run.supplies ?? []) points.push(supplyLoot(s));
 		if (r && !r.toolkit)
 			for (const k of rules.repair?.racks ?? [])
 				if (!r.gone.includes(k.building) && !out.includes(k.building))
