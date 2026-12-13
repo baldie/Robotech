@@ -34,7 +34,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes, pilotCaster } from '../casters';
+import { craftMeshes, pilotCaster, shadowFocus } from '../casters';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
@@ -61,6 +61,7 @@ import { gatherFoeCasters } from './foeCasters';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
 	boxInSquare,
+	cascadeCenter,
 	cascadesFor,
 	CRAFT_BUDGET,
 	CRAFT_BUDGET_LOW_POWER,
@@ -488,18 +489,18 @@ export function createShadowRig(
 			return;
 		}
 		eye.copyFrom(camera.globalPosition);
-		const pivot = scene.getTransformNodeByName('Flight pivot');
-		if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
+		// What a cutscene frames (#1244: a raid's wave lands far from the player), else the craft.
+		const cut = shadowFocus(scene);
+		const pivot = cut ? null : scene.getTransformNodeByName('Flight pivot');
+		if (cut) focus.set(cut.x, cut.y, cut.z);
+		else if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
 		else focus.copyFrom(eye);
 		camera.getDirectionToRef(Vector3.Forward(), forward);
 		forward.y = 0;
 		if (forward.lengthSquared() < 1e-6) forward.set(1, 0, 0);
 		forward.normalize();
 		cascades.forEach((c, i) => {
-			const off = c.half * c.ahead;
-			center[0] = focus.x + forward.x * off;
-			center[1] = focus.y;
-			center[2] = focus.z + forward.z * off;
+			cascadeCenter(center, focus, forward, c);
 			lightMatrix(raw[i]!, look.key, center, c);
 			Matrix.FromArrayToRef(raw[i]!, 0, matrices[i]!);
 		});

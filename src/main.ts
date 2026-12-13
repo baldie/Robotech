@@ -50,6 +50,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
+import { setShadowFocus } from './render/casters';
 import { pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
 import {
 	aiEditEnabled,
@@ -4278,6 +4279,9 @@ engine.runRenderLoop(() => {
 			(seat === null ? (tapeShot ?? footDrawn) : null) ??
 			view;
 		const drawn = miaView(seen);
+		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
+		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
+		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
 		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		game.render(

@@ -58,6 +58,24 @@ export const CRAFT_BUDGET = 45_000;
 export const CRAFT_BUDGET_LOW_POWER = 18_000;
 export const CRAFT_PART_MAX = 9_000;
 /**
+ * Where a cascade's square centres: on `focus`, slid `ahead` of its half
+ * toward where the camera looks on plan (`forward`, level and of unit
+ * length). The focus is what a cutscene frames, else the craft (#1244).
+ */
+export function cascadeCenter(
+	out: [number, number, number],
+	focus: { readonly x: number; readonly y: number; readonly z: number },
+	forward: { readonly x: number; readonly z: number },
+	cascade: Pick<Cascade, 'half' | 'ahead'>
+): [number, number, number] {
+	const off = cascade.half * cascade.ahead;
+	out[0] = focus.x + forward.x * off;
+	out[1] = focus.y;
+	out[2] = focus.z + forward.z * off;
+	return out;
+}
+
+/**
  * The light-space matrix of one cascade, row-vector as Babylon's: a world point
  * lands at x, y in 0-1 across the square and z in 0-1 along the light, 0
  * nearest the sun. `center` is snapped to whole texels across the light.
