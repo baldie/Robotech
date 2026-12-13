@@ -16,7 +16,7 @@
 //
 // Never skipped: the sweeps (`*.sweep.test.ts`, #472), the exhaustive cases
 // behind a ci:fast test's sample. They read only the game's own code, so they
-// run on every PR, right after ci:fast. A test that bakes real models is a
+// run on every PR, in the `ci sweep` shards beside ci:fast. A test that bakes real models is a
 // `.bake` test, never a `.sweep` one. The checks a test and its sweep share
 // (`*.checks.ts`) count as tests: no part of the game.
 //

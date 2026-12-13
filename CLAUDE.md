@@ -38,7 +38,7 @@
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
-| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
+| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main`, as parallel jobs named `ci <part>` (`ci fast`, `ci sweep 1/3..3/3`, `ci assets`, `ci build`) that the one required `ci` check waits on (#1116) |
 
 **Chromium for the Playwright tools** (#873). Every tool launches it through
 `launchChromium()` in `tools/release/chromium.ts`: set `CHROMIUM_PATH` to use
@@ -61,7 +61,7 @@ a few seconds. When a check must cover a whole city, every seed or every
 building, test a small, seeded, representative sample in the `*.test.ts` and
 put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test`,
-`npm run ci` and CI's `ci` job run them on every PR, whatever changed.
+`npm run ci` and CI's `ci sweep` shards run them on every PR, whatever changed.
 
 Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file

@@ -82,6 +82,15 @@ describe('checksGreen', () => {
 		const runs = [...GREEN(), run('visual 1/3', 'failure'), run('lock', 'skipped')];
 		expect(checksGreen(runs).green).toBe(true);
 	});
+	it('never counts a `ci <part>` job as ci (#1116)', () => {
+		const parts = ['ci fast', 'ci sweep 1/3', 'ci assets', 'ci build'].map((n) =>
+			run(n, 'success')
+		);
+		expect(checksGreen([...parts, run('visual', 'success')]).reason).toBe('no ci check');
+		const red = [...GREEN(), run('ci sweep 2/3', 'failure')];
+		expect(checksGreen(red).green).toBe(true);
+		expect(stuckCauses('clean', red)).toEqual([]);
+	});
 	it('judges a re-run check by its latest run', () => {
 		expect(
 			checksGreen([run('ci', 'failure'), run('visual', 'success'), run('ci', 'success')]).green
