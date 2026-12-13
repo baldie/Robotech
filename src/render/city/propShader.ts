@@ -10,6 +10,8 @@
 // A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
 // A car's lamps (paint -1, core/city/carPaint paintTags) blink amber while
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
+// See-through glass (#1081, GLASS): shaded as any part, then drawn at
+// GLASS_ALPHA over what is behind it (render/city/kitView propMaterial).
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -88,6 +90,13 @@ export const PROP_VERTEX = propVertex('off');
  * alpha 0) skip the bands, so they are not capped and still bloom.
  */
 export const PROP_LIT_CAP = 0.88;
+
+/**
+ * How much of a car's light-blue glass covers its cabin (#1081): enough to
+ * read as glass, little enough that the seats and wheel read through it.
+ * Taste call (materials): a guess.
+ */
+export const GLASS_ALPHA = 0.45;
 
 /**
  * A burnt tree's char (#480; first the burnt-out car's, #479). Taste call
@@ -180,7 +189,11 @@ ${COVER_AT}
 	color = mix(color, color * 0.32, edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
 ${COVER_HAZE}
+#ifdef GLASS
+	gl_FragColor = vec4(mix(color, hz, h), ${GLASS_ALPHA.toFixed(2)});
+#else
 	gl_FragColor = vec4(mix(color, hz, h), 1.0);
+#endif
 }`;
 
 export const PROP_FRAGMENT = propFragment('off');

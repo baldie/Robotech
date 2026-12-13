@@ -180,12 +180,13 @@ describe('the prop kits (#318)', () => {
 		// old cars' 67 KB gone (#1082). Every car the city draws is in the one kit.
 		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
 		// shell as every street kit is.
-		expect(total).toBeLessThan(440_000);
+		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
+		expect(total).toBeLessThan(460_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
 				e.id
-			).toBeLessThan(e.id === 'rivercars' ? 130_000 : 80_000);
+			).toBeLessThan(e.id === 'rivercars' ? 150_000 : 80_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
