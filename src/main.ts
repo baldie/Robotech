@@ -938,7 +938,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
 						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
 						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,

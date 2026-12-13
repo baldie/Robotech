@@ -91,7 +91,7 @@ export function footfallShake(
 }
 
 /**
- * A fall of more than two storeys landing (#1127): the knock of an
+ * A fall of more than three storeys landing (#1127): the knock of an
  * impact-cannon shell bursting at the pilot's feet, the closest hit there is.
  */
 export function fallShake(tuning: FootShakeTuning = defaultFootShake): number {
