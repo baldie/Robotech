@@ -30,6 +30,7 @@ import {
 	pickCheckpoints,
 	type Checkpoint
 } from './checkpoints';
+import { depotStores, type StorePiece } from './depotStores';
 import { dressCity } from './dressing';
 import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
@@ -49,6 +50,7 @@ import {
 	pickBreakables,
 	pickBreakProps,
 	pickDeadEnds,
+	pickDepotStores,
 	pickGlassFix,
 	pickHullEdge,
 	pickProps,
@@ -109,6 +111,8 @@ export interface CitySim {
 	readonly checkpoints: readonly Checkpoint[];
 	/** Their pieces, as the kits draw them and the world stands them. */
 	readonly checkpointPieces: readonly Placement[];
+	/** The UN Spacy stores on the depots' aprons (#1213): the big ones are solid to the pilot. None with `?depotstores=off`. */
+	readonly stores: readonly StorePiece[];
 	/** The city's one box set (#971 S1). */
 	readonly world: CityWorld;
 	/** Every box, cars among them: what missiles burst on. */
@@ -146,6 +150,8 @@ export function citySim(
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
 	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
+	const stores = pickDepotStores(search) ? depotStores(layout) : [];
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const base = cityWorld(layout, {
 		extraCars: evacuation.cars,
@@ -153,7 +159,8 @@ export function citySim(
 		holdDress: pickHoldDress(search),
 		// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off`.
 		endDoors: pickEndDoors(search),
-		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing
+		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
+		stores
 	});
 	// The UN Spacy's checkpoints at the road exits (#1211): standard, `?checkpoints=off` the
 	// kill switch (`sim`: solid to the pilot). Laid round everything the pilot meets already.
@@ -172,6 +179,7 @@ export function citySim(
 		evacuation,
 		checkpoints: posts,
 		checkpointPieces,
+		stores,
 		world,
 		proxies,
 		solid,

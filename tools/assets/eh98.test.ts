@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SLOTS, type Slot } from '../../src/core/city/slots';
-import { EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
+import { CHECKPOST_RULES, EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
 import { isSlotted, styleOf } from './kit';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -62,14 +62,10 @@ const EXPECTED: Readonly<
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
 	},
-	// The Checkpoint pack (#1211): its olive the depots', its glass opaque, its lamps lit.
+	// The Checkpoint pack (#1213): no rules, every colour its own.
 	checkpoint: {
-		CK_Olive: 'colour',
-		CK_OliveDark: 'colour',
-		CK_Glass: 'colour',
-		CK_Lamp: null,
-		CK_LampRed: null,
-		CK_Concrete: null
+		CK_Olive: null,
+		CK_ContainerBlue: null
 	},
 	// The Destructible Props pack (#1210): the cut faces take a darker colour, the rest their own.
 	destructible: {
@@ -130,8 +126,7 @@ describe('the EH98 material table (#1043)', () => {
 			Object.values(EH98_RULES).flatMap((rules) => rules.map((r) => r.style.slot))
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
-		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
-		// The Checkpoint pack's (#1211) set colours, no slot: nothing at a checkpoint is tinted per instance.
+		// The Supermarket (#1061) and Checkpoint (#1213) packs have no rules: their colours are their own, untinted.
 		// The Destructible Props pack (#1210) only recolours its cut faces: no slot either.
 		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);
@@ -140,6 +135,16 @@ describe('the EH98 material table (#1043)', () => {
 				color: '#ffffff'
 			});
 		}
+	});
+
+	it('recolours only the checkpoints (#1211), with set colours: olive, dark olive and glass; lamps left lit', () => {
+		const style = (name: string) => CHECKPOST_RULES.find((r) => r.match.test(name))?.style;
+		expect(style('CK_Olive')).toEqual({ color: '#626b3f' });
+		expect(style('CK_OliveDark')).toEqual({ color: '#474d2e' });
+		expect(style('CK_Glass')).toEqual({ color: '#6d8796' });
+		for (const name of ['CK_Lamp', 'CK_LampRed', 'CK_Concrete', 'CK_ContainerBlue'])
+			expect(style(name), name).toBeUndefined();
+		expect(EH98_RULES.checkpoint).toEqual([]);
 	});
 
 	const present = (Object.keys(EH98_PACKS) as Eh98Pack[]).filter((p) =>

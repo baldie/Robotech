@@ -33,8 +33,8 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	japanese: `${EH98_ROOT}LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/`,
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
 	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
-	// Its checkpoint half only (#1211): the pack's zombies sit beside it and never ship.
-	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/`,
+	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
+	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
 	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
 };
 
@@ -75,15 +75,9 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	// Low Poly Supermarket (#1061): every name prefixed MK_. Its shelves and goods
 	// keep their own colours, pastel-lifted by their kit; nothing glows.
 	market: [],
-	// Military Checkpoint (#1211): every name prefixed CK_. Its olive is the UN Spacy
-	// depots' (#446: `#626b3f`, dark `#474d2e`), so a checkpoint and a depot are one
-	// army's. The booth's glass is blended in the pack: opaque here, a grey-blue pane.
-	// Its lamps (`CK_Lamp`, `CK_LampRed`) keep their glow.
-	checkpoint: [
-		{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
-		{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
-		{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
-	],
+	// Zombies & Military Checkpoint (#1213): every name prefixed CK_. Olive, steel and
+	// wood keep their colours, pastel-lifted by their kit; its lamps glow (kit.ts).
+	checkpoint: [],
 	// Low Poly Destructible Props (#1210): every name prefixed DP_. Each prop's
 	// pieces have their cut faces in a material of their own (`DP_WoodInner`),
 	// lighter than the outside in the pack: here a darker shade of the outside
@@ -96,6 +90,19 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
 	]
 };
+
+/**
+ * The evacuation checkpoints' own recolour (#1211), for that kit alone: the
+ * depots' stores (#1213) keep the pack's colours. Their olive is the UN Spacy
+ * depots' (#446: `#626b3f`, dark `#474d2e`), so a checkpoint and a depot are one
+ * army's; the booth's glass, blended in the pack, an opaque grey-blue pane. The
+ * lamps (`CK_Lamp`, `CK_LampRed`) keep their glow.
+ */
+export const CHECKPOST_RULES: readonly MaterialRule[] = [
+	{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
+	{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
+	{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
+];
 
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */
 export function eh98Style(pack: Eh98Pack, name: string): MaterialStyle | undefined {
