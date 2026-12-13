@@ -172,7 +172,6 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const { run: after, seen } = go(run, press([0]), 2);
 		expect(seen.taken).toBe(1);
 		expect(after.cassette!.phase).toBe('carried');
-		expect(after.meters!.fuel.max).toBe(base.fuel.max + 1);
 		expect(after.meters!.missiles.max).toBe(base.missiles.max + 1);
 		expect(after.meters!.gun.max).toBe(base.gun.max + 1);
 		expect(shieldCapacity(after.shield, defaultShieldTuning)).toBe(
@@ -188,7 +187,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const { run: on, seen } = go(run, press([0]), 1);
 		expect(seen.played).toBe(1);
 		expect(on.cassette).toMatchObject({ phase: 'playing', playedAt: run.clock + STEP_MS });
-		expect(on.meters!.fuel.max).toBe(METERS.fuel.base);
+		expect(on.meters!.gun.max).toBe(METERS.gun.base);
 		expect(shieldCapacity(on.shield, defaultShieldTuning)).toBe(defaultShieldTuning.capacity);
 		expect(on.lead!.transfix!.state).toBe('held');
 		expect(on.cassette!.shot!.foe).toBe(0);

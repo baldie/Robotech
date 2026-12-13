@@ -205,7 +205,6 @@ export function placeSupplies(
 	const want = { ...t.count, missiles: t.count.missiles - cached.length };
 	const free = picks.slice();
 	const mine: Record<SupplyKind, Spot[]> = {
-		fuel: [],
 		missiles: [...cached],
 		dumbfire: [],
 		shield: []
@@ -215,20 +214,6 @@ export function placeSupplies(
 	for (let i = order.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[order[i], order[j]] = [order[j]!, order[i]!];
-	}
-	// Fuel takes all its picks first: the one a run cannot do without keeps
-	// its cover however the streets fall (#664's avenue and superblocks left
-	// a far corner past rule 5's reach when it took turns with the rest).
-	const first: SupplyKind = 'fuel';
-	while (free.length && want[first] > 0) {
-		const far = (s: Spot) =>
-			Math.min(Infinity, ...mine[first].map((o) => Math.hypot(o.x - s.x, o.z - s.z)));
-		let best = Math.floor(rnd() * free.length);
-		for (let i = 0; i < free.length; i++) if (far(free[i]!) > far(free[best]!)) best = i;
-		const [spot] = free.splice(best, 1);
-		mine[first].push(spot!);
-		all.push([spot!, first]);
-		want[first]--;
 	}
 	while (free.length && order.some((k) => want[k] > 0))
 		for (const k of order) {

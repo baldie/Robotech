@@ -245,32 +245,6 @@
 		]
 	},
 	{
-		"id": "fuel",
-		"source": "assets/private/fuel_tank/scene.gltf",
-		"private": true,
-		"sourceHash": "5c463f38020a52d5",
-		"configHash": "da829dc765f77dbb",
-		"outputs": [
-			"license.txt",
-			"scene.glb"
-		],
-		"bytes": 28956,
-		"sourceTriangles": 5586,
-		"triangles": 355,
-		"primitives": 1,
-		"items": [
-			{
-				"id": "fuel",
-				"triangles": 355,
-				"size": [
-					3.2,
-					2.936,
-					1.665
-				]
-			}
-		]
-	},
-	{
 		"id": "furniture",
 		"source": "assets/source/props/home_furniture/scene.gltf",
 		"private": false,

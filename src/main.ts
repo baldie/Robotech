@@ -3375,7 +3375,7 @@ engine.runRenderLoop(() => {
 			if (announce) saySupply(step.supplied[step.supplied.length - 1]!.kind);
 			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
 		}
-		// One left lying, its bar full (#868): FUEL FULL, once on contact; never over a pickup's word.
+		// One left lying, its bar full (#868): SHIELD FULL, once on contact; never over a pickup's word.
 		if (fullMsg) {
 			const next = fullNotice(notice, step.full, run.clock);
 			notice = next.state;
@@ -4773,8 +4773,8 @@ engine.runRenderLoop(() => {
 			: null
 	);
 	if (run.meters) {
-		const { fuel, missiles: bay, gun } = run.meters;
-		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
+		const { missiles: bay, gun } = run.meters;
+		const said = `${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
 		if (document.body.dataset['meters'] !== said) document.body.dataset['meters'] = said;
 	}
 	instruments.update({
