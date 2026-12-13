@@ -6,10 +6,17 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { box } from '../core/collision/proxy';
 import { scorchSurfaces } from '../core/exhaust/scorch';
-import { clearCracks, crackFeet, createCrackPool, dropCracks } from '../core/guardian/hopCracks';
+import {
+	clearCracks,
+	crackFeet,
+	createCrackPool,
+	CRACK_STRIDE,
+	dropCracks
+} from '../core/guardian/hopCracks';
 import { overlayKindOf, overlayPull } from './coplanar';
 import { WORLD_GROUP } from './groups';
 import { createCrackView, CRACK_LOOK } from './crackView';
+import { SEED_STEPS } from './steadySeed';
 
 let engine: NullEngine;
 let scene: Scene;
@@ -68,4 +75,24 @@ it('draws every mark in one mesh, and hides with none left', () => {
 	view.frame(pool, 3600);
 	expect(view.drawn).toBe(0);
 	expect(view.mesh.isVisible).toBe(false);
+});
+
+it('hands the shader seeds on whole steps, and rounds them back before any hash (#1107)', () => {
+	const view = createCrackView(scene, 8, look);
+	const pool = createCrackPool(8);
+	land(pool, 0);
+	land(pool, 30);
+	view.frame(pool, 1);
+	const { buffer } = view;
+	expect(view.drawn).toBe(4);
+	for (let i = 0; i < view.drawn; i++) {
+		const seed = buffer[i * CRACK_STRIDE + 7]!;
+		expect(Number.isInteger(seed * SEED_STEPS)).toBe(true);
+		// The pool's seeds are off the grid: the view is what puts them on it.
+		expect(Math.abs(seed - pool.marks[i]!.seed)).toBeLessThanOrEqual(0.5 / SEED_STEPS);
+	}
+	const source = (view.material.shaderPath as { fragmentSource: string }).fragmentSource;
+	const uses = source.split('\n').filter((line) => line.includes('vMark.x'));
+	expect(uses).toHaveLength(1);
+	expect(uses[0]).toContain(`floor(vMark.x * ${SEED_STEPS.toFixed(1)} + 0.5)`);
 });
