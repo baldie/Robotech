@@ -33,8 +33,8 @@ import {
 
 const layout = macrossCity(7);
 const world = roamWorld(layout, cityWorld(layout));
-/** #411's rules: it always knows where you are, so a Veritech is charged at once. */
-const standard: RoamRules = { ...roamRules(world), learned: null };
+/** #411's rules: it always knows where you are, so a Veritech is charged at once. Its footwork alone: the corner is guide/corner's. */
+const standard: RoamRules = { ...roamRules(world), learned: null, corners: null };
 const off: RoamRules = { ...standard, footwork: null };
 
 const I = 3;
