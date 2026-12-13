@@ -103,7 +103,8 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 						for (const g of w.glass) {
 							const q = paneQuad(w, g);
 							const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-							const where = `building ${id} level ${floor.level}: glass ${g.u0.toFixed(2)}-${g.u1.toFixed(2)} x ${g.y0.toFixed(2)}-${g.y1.toFixed(2)}`;
+							const where = () =>
+								`building ${id} level ${floor.level}: glass ${g.u0.toFixed(2)}-${g.u1.toFixed(2)} x ${g.y0.toFixed(2)}-${g.y1.toFixed(2)}`;
 							// Into the frame on every side: PANE_OVERLAP, or half the frame where it
 							// is narrower (between a lobby's tall panes and a door); none where the
 							// side meets a doorway or the next piece of the same opening.
@@ -128,7 +129,9 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 							];
 							for (const [side, got, want] of sides) {
 								if (want > 1e-3) seen[side as keyof typeof seen]++;
-								expect(got, `${where}: ${side}`).toBeGreaterThanOrEqual(want - 1e-9);
+								// expect() only on a miss: a sweep asks this of every pane (#1095).
+								if (!(got >= want - 1e-9))
+									expect(got, `${where()}: ${side}`).toBeGreaterThanOrEqual(want - 1e-9);
 							}
 							// Never into the next pane over: a frame keeps its two panes apart.
 							for (const o of w.glass) {
@@ -137,7 +140,7 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 								const overlap =
 									Math.min(p.u1, q.u1) - Math.max(p.u0, q.u0) > 1e-6 &&
 									Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 1e-6;
-								expect(overlap, `${where}: meets the pane beside it`).toBe(false);
+								if (overlap) expect(overlap, `${where()}: meets the pane beside it`).toBe(false);
 							}
 							panes++;
 						}
@@ -190,8 +193,10 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 								// neighbour along the same face (a face split, a slab's step) at its end.
 								const yy = top ? Math.min(y, w.y1 + SLAB) : y;
 								const uu = Math.min(Math.max(u, 0), l);
+								// expect() only on a miss: a sweep samples thousands of points a building (#1095).
+								if (quads.some((q) => inside(q, uu, yy))) continue;
 								expect(
-									quads.some((q) => inside(q, uu, yy)),
+									false,
 									`building ${id} level ${floor.level}: no glass at u ${uu.toFixed(2)} y ${yy.toFixed(2)} round opening ${r.u0.toFixed(2)}-${r.u1.toFixed(2)} x ${r.y0.toFixed(2)}-${r.y1.toFixed(2)}`
 								).toBe(true);
 							}
