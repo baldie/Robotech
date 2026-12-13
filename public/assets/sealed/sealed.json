@@ -302,10 +302,10 @@
 		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
 		"sourceHash": "b76b0ad59d552bfd",
 		"file": "model.bin",
-		"bytes": 16848,
-		"hash": "f302a379ec306ff8",
-		"plainBytes": 16812,
-		"plainHash": "32dcf28fdf1e1565",
+		"bytes": 14800,
+		"hash": "0f0ee13d47fc7e06",
+		"plainBytes": 14764,
+		"plainHash": "936e51d8cf18ac7e",
 		"kit": true,
 		"runtime": {
 			"nodes": 11,
@@ -313,7 +313,7 @@
 			"primitives": 11,
 			"triangles": 2572,
 			"vertices": 1538,
-			"materials": 11,
+			"materials": 1,
 			"textures": [],
 			"animations": [],
 			"size": [
