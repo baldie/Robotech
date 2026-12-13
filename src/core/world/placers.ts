@@ -455,7 +455,7 @@ export const PLACERS = {
 		sites: (c) => [
 			standing(
 				c,
-				'checkpoint',
+				'checkposts',
 				checkpointPlacements(checkpointsIn(c.world, { lowPower: false })),
 				['grounded', 'noOverlap'],
 				true

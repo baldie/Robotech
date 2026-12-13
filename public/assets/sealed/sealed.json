@@ -27,15 +27,15 @@
 		}
 	},
 	{
-		"id": "checkpoint",
+		"id": "checkposts",
 		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
 		"sourceHash": "f290b62e92f0290b",
 		"file": "model.bin",
 		"bytes": 31972,
-		"hash": "0b3254015308d3f3",
+		"hash": "358833010a8d0576",
 		"plainBytes": 31936,
-		"plainHash": "26ba9c95ba158850",
+		"plainHash": "11945cfe03b8a816",
 		"kit": true,
 		"runtime": {
 			"nodes": 15,

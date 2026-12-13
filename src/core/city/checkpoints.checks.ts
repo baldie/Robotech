@@ -111,16 +111,16 @@ export function missing(c: CheckpointCity): string[] {
 /** A booth and a boom each, only the named pieces, and no more triangles than the cap. */
 export function whole(c: CheckpointCity): string[] {
 	const out: string[] = [];
-	const allowed = new Set<string>(CHECKPOINT_PIECES.map((p) => `checkpoint/${p}`));
+	const allowed = new Set<string>(CHECKPOINT_PIECES.map((p) => `checkposts/${p}`));
 	for (const k of c.on.checkpoints) {
 		const items = k.pieces.map((p) => p.item);
-		if (!items.includes('checkpoint/booth') || !items.includes('checkpoint/boom'))
+		if (!items.includes('checkposts/booth') || !items.includes('checkposts/boom'))
 			out.push(`${name(c, k)}: no booth or no boom`);
 		for (const i of items)
 			if (!allowed.has(i)) out.push(`${name(c, k)}: ${i} is not a checkpoint piece`);
 		const n = checkpointTriangles(k.pieces);
 		if (n > CHECKPOINT.triangles) out.push(`${name(c, k)}: ${n} triangles`);
-		if (c.lowPower && items.some((i) => i === 'checkpoint/gate' || i === 'checkpoint/cone'))
+		if (c.lowPower && items.some((i) => i === 'checkposts/gate' || i === 'checkposts/cone'))
 			out.push(`${name(c, k)}: a gate or cones on low power`);
 	}
 	return out;

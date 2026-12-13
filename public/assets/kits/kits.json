@@ -149,11 +149,11 @@
 		]
 	},
 	{
-		"id": "checkpoint",
+		"id": "checkposts",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
 		"private": true,
 		"sourceHash": "f290b62e92f0290b",
-		"configHash": "0b3d86a60faa1fe9",
+		"configHash": "8cfdbcc8fb5a960a",
 		"outputs": [
 			"license.txt"
 		],

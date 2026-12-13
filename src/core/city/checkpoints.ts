@@ -69,17 +69,17 @@ export const CHECKPOINT = {
 } as const;
 
 const ITEM = {
-	jersey: 'checkpoint/jersey',
-	water: 'checkpoint/water',
-	block: 'checkpoint/block',
-	barrel: 'checkpoint/barrel',
-	cone: 'checkpoint/cone',
-	boom: 'checkpoint/boom',
-	booth: 'checkpoint/booth',
-	floodlight: 'checkpoint/floodlight',
-	twall: 'checkpoint/twall',
-	gate: 'checkpoint/gate',
-	sign: 'checkpoint/sign'
+	jersey: 'checkposts/jersey',
+	water: 'checkposts/water',
+	block: 'checkposts/block',
+	barrel: 'checkposts/barrel',
+	cone: 'checkposts/cone',
+	boom: 'checkposts/boom',
+	booth: 'checkposts/booth',
+	floodlight: 'checkposts/floodlight',
+	twall: 'checkposts/twall',
+	gate: 'checkposts/gate',
+	sign: 'checkposts/sign'
 } as const satisfies Record<string, ItemRef>;
 
 /** The highway's barriers stand this wide inside its deck's edges (core/world/structure). */

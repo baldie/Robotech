@@ -1166,7 +1166,7 @@ export const KITS: readonly KitConfig[] = [
 	// CHECKPOINT, STOP and SHOW ID - ENGINE OFF, the booth CHECKPOINT, a T-wall
 	// ZONE B: plain words, kept (the spec, G2).
 	{
-		id: 'checkpoint',
+		id: 'checkposts',
 		source: EH98_PACKS.checkpoint,
 		private: true,
 		licence: EH98_LICENCE(

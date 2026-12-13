@@ -48,7 +48,7 @@ describe('the evacuation checkpoints (#1211)', () => {
 		const layout = macrossCity(7);
 		const free = checkpoints(layout, [], { lowPower: false });
 		const k = free.find((c) => c.site === 'door')!;
-		const cone = k.pieces.find((p) => p.item === 'checkpoint/cone')!;
+		const cone = k.pieces.find((p) => p.item === 'checkposts/cone')!;
 		// A box where one cone stands: that cone goes, the rest stay.
 		const blocked = [box({ x: cone.x, y: cone.y + 0.3, z: cone.z }, { x: 0.1, y: 0.3, z: 0.1 })];
 		const again = checkpoints(layout, blocked, { lowPower: false }).find(
@@ -67,7 +67,7 @@ describe('the evacuation checkpoints (#1211)', () => {
 
 	it('draw their heavy pieces near the eye, then a coarse copy no heavier than 400 triangles', () => {
 		for (const id of ['booth', 'floodlight', 'gate', 'sign'] as const) {
-			const item = `checkpoint/${id}` as const;
+			const item = `checkposts/${id}` as const;
 			const [far] = standInsOf(item, false);
 			expect(far?.item).toBe(`${item}.far`);
 			expect(far!.near).toBe(reachOf(item, false));
@@ -75,6 +75,6 @@ describe('the evacuation checkpoints (#1211)', () => {
 			expect(itemTriangles(far!.item)).toBeLessThan(itemTriangles(item) / 3);
 		}
 		for (const id of ['jersey', 'cone', 'boom', 'twall'] as const)
-			expect(standInsOf(`checkpoint/${id}`, false)).toEqual([]);
+			expect(standInsOf(`checkposts/${id}`, false)).toEqual([]);
 	});
 });
