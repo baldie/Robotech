@@ -4080,6 +4080,13 @@ function trainsStep(
 	};
 }
 
+/** The pilot with no jump kept from the air (#1137). */
+function withoutBuffer(pilot: Pilot): Pilot {
+	const rest = { ...pilot };
+	delete (rest as { jumpBuffer?: number }).jumpBuffer;
+	return rest;
+}
+
 /** The parked machine's stick (#222): nobody at it. */
 const PARKED: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
@@ -4166,10 +4173,16 @@ function foot(
 	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
 	const carried = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
 	// Carried mid-jump (#1127), the fall's top goes with the car: riding is never a fall.
-	const start =
+	const lifted =
 		carried.fallFrom !== undefined && carried !== out
 			? { ...carried, fallFrom: carried.fallFrom + carried.position.y - out.position.y }
 			: carried;
+	// Aboard a car (#1137), in it or on anything it carries, a jump does
+	// nothing, and one kept from the air is dropped: no hop, no sound.
+	const onTram =
+		!!trains && (code.aboard(trains.was, out.position) || code.aboard(trains.now, lifted.position));
+	const start = onTram && lifted.jumpBuffer !== undefined ? withoutBuffer(lifted) : lifted;
+	const footIntent = onTram && intent?.jump ? { ...intent, jump: false } : intent;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
@@ -4199,7 +4212,7 @@ function foot(
 				)
 			: [])
 	];
-	const step = code.stepPilot(start, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const step = code.stepPilot(start, footIntent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	const holds = trains ? { holds: trains.holds } : {};
 	// Not while a spare is still on its lift (#451).
 	if (
