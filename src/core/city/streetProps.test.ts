@@ -105,9 +105,15 @@ describe('the street props by character (#1045)', () => {
 		expect(ALL.filter((i) => breakKindOf(i) !== null && UNBREAKABLE[i])).toEqual([]);
 	});
 
-	it('makes every lamp, the utility pole and the lanterns poles, findable by name (#1055, #1056)', () => {
-		for (const item of [...LAMP_ITEMS, UTILITY_POLE_ITEM, ...LANTERN_ITEMS]) {
+	it('makes every lamp and the utility pole poles, findable by name (#1055)', () => {
+		for (const item of [...LAMP_ITEMS, UTILITY_POLE_ITEM]) {
 			expect(breakKindOf(item), item).toBe('pole');
+			expect(itemSize(item), item).toBeDefined();
+		}
+		// The lanterns hang under the awnings, out of reach: they swing, never topple (#1056).
+		for (const item of LANTERN_ITEMS) {
+			expect(breakKindOf(item), item).toBeNull();
+			expect(UNBREAKABLE[item], item).toBeDefined();
 			expect(itemSize(item), item).toBeDefined();
 		}
 		expect(isLampItem(UTILITY_POLE_ITEM)).toBe(true);

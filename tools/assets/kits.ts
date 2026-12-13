@@ -1132,8 +1132,10 @@ export const KITS: readonly KitConfig[] = [
 				'.far': 80
 			}),
 			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
-			// The paper lantern, its red shade lit (the ideas that build on it: #1056).
-			{ id: 'lantern', file: 'props/lantern_paper.glb' },
+			// The paper lantern, its red shade lit, hung under the shotengai's awnings
+			// and swung by every shake that reaches the street (#1056): simplified from
+			// 728 triangles toward 200, as a hundred hang in a city.
+			{ id: 'lantern', file: 'props/lantern_paper.glb', maxTriangles: 200 },
 			{ id: 'bench', file: 'props/bench.glb', yaw: 180 },
 			{ id: 'mailbox', file: 'props/mailbox.glb' },
 			{ id: 'bicycle', file: 'props/bicycle.glb', yaw: 90 },

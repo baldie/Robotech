@@ -57,7 +57,8 @@ type Choices = readonly (readonly [ItemRef, number])[];
 
 /**
  * The new items per role and character. Pacing guess (Taste.md, #1045): a
- * shotengai is lived in (bicycles, pot plants, lanterns, a phone booth),
+ * shotengai is lived in (bicycles, pot plants, a phone booth, and lanterns
+ * hung under its awnings: core/city/lanterns),
  * downtown is River City's white street furniture, the rest the Mega Kit's
  * plain set. Few kinds, as each is a draw call (the spec's budget): one
  * vending machine and one post box everywhere, pot plants where a shop board stood.
@@ -99,8 +100,9 @@ const NEW_PROPS: Readonly<Record<PropRole, Readonly<Record<StreetCharacter, Choi
 	},
 	aboard: {
 		downtown: [['jsprops/plants', 1]],
+		// The lanterns hang under the awnings now (#1056, core/city/lanterns): pot plants in their place.
 		shotengai: [
-			['jsprops/lantern', 3],
+			['jsprops/plants', 3],
 			['jsprops/bicycle', 2]
 		],
 		plain: [['jsprops/plants', 1]]
@@ -139,7 +141,7 @@ export const isLampItem = (item: string): boolean =>
  */
 export const UTILITY_POLE_ITEM = 'jsprops/pole' as const satisfies ItemRef;
 
-/** The lanterns (#1045), named for the ideas that build on them (#1056): shotengai only. */
+/** The lanterns (#1045), hung under the shotengai's awnings and swung by its shakes (#1056, core/city/lanterns). */
 export const LANTERN_ITEMS: readonly ItemRef[] = ['jsprops/lantern'];
 
 /** Every item a role may take, of every character: for the tests. */

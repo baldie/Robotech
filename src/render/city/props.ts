@@ -11,6 +11,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
+import { hungLanterns } from '../../core/city/lanterns';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
 import {
@@ -51,6 +52,11 @@ export interface CityProps {
 	 * unless set; `refresh` writes the named items' instances again.
 	 */
 	setPoser(poser: Poser | null): void;
+	/**
+	 * The swinging lanterns (#1056, render/city/lanternView): a second poser,
+	 * asked after `setPoser`'s, for what that one leaves standing.
+	 */
+	setSwing(swing: Poser | null): void;
 	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
 	setCharrer(charrer: Charrer | null): void;
 	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
@@ -100,9 +106,14 @@ export function createCityProps(
 	const root = new Mesh('City props', scene);
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
-	const placements = extra.length
-		? [...dressCity(layout, { lowPower }), ...extra]
-		: dressCity(layout, { lowPower });
+	// The paper lanterns hung under the shotengai's awnings (#1056), off the
+	// ground and out of the dressing's rules: not on low power, where the
+	// pavement's small things are left out too.
+	const lanterns = lowPower || layout.oldProps ? [] : hungLanterns(layout);
+	const placements =
+		extra.length || lanterns.length
+			? [...dressCity(layout, { lowPower }), ...extra, ...lanterns]
+			: dressCity(layout, { lowPower });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 	// Each River City car's rubble (#1044), where it stands, hidden until the car blows.
@@ -121,6 +132,10 @@ export function createCityProps(
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
+	let swing: Poser | null = null;
+	// The breakables' pose first, then the lanterns' swing (#1056): one poser for the set.
+	const posing = (): Poser | null =>
+		poser && swing ? (p, out, at) => poser!(p, out, at) || swing!(p, out, at) : (poser ?? swing);
 	let charrer: Charrer | null = null;
 	let tinter: Tinter | null = null;
 	let hazard: Hazard | null = null;
@@ -155,7 +170,7 @@ export function createCityProps(
 					charrable: isTreeItem
 				}
 			);
-			set.setPoser(poser);
+			set.setPoser(posing());
 			set.setCharrer(charrer);
 			set.setTinter(tinter);
 			set.setHazard(hazard);
@@ -187,7 +202,11 @@ export function createCityProps(
 		ready,
 		setPoser(next) {
 			poser = next;
-			set?.setPoser(next);
+			set?.setPoser(posing());
+		},
+		setSwing(next) {
+			swing = next;
+			set?.setPoser(posing());
 		},
 		setCharrer(next) {
 			charrer = next;
