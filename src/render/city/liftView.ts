@@ -14,6 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { CORE_WALL } from '../../core/city/interior';
 import type { DrawnShutter } from '../../core/city/shutters';
 import { coplanar } from '../coplanar';
+import { cityHaze } from './hazePlugin';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_PROUD } from './shutterView';
 
@@ -132,7 +133,7 @@ export function createLiftView(scene: Scene, slots: number): LiftView {
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.setEnabled(false);
-	const material = new StandardMaterial('Lifts', scene);
+	const material = cityHaze(new StandardMaterial('Lifts', scene));
 	material.disableLighting = true;
 	material.emissiveColor = Color3.White();
 	material.diffuseColor = Color3.Black();
