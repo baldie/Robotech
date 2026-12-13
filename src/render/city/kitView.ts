@@ -34,6 +34,7 @@ import {
 	type ItemRef,
 	type KitId
 } from '../../core/city/kits';
+import { isGlassPart } from '../../core/city/slots';
 import { openSealedModel } from '../sealedModel';
 import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
@@ -44,9 +45,17 @@ import { rigOf } from './shadowRig';
 import { coverMaterial, coverOptions } from './cover';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 
-/** One item, ready to instance: a mesh per texture, disabled, never drawn itself. */
+/**
+ * One item, ready to instance: a mesh per texture, disabled, never drawn
+ * itself. `glass` (#1081): the part is see-through glass (core/city/slots
+ * isGlassPart), drawn blended over what is behind it.
+ */
 export interface ItemSource {
-	readonly parts: readonly { readonly mesh: Mesh; readonly map: BaseTexture }[];
+	readonly parts: readonly {
+		readonly mesh: Mesh;
+		readonly map: BaseTexture;
+		readonly glass?: boolean;
+	}[];
 	readonly triangles: number;
 }
 
@@ -181,7 +190,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 		const prims = [node as AbstractMesh, ...node.getChildMeshes(false)].filter(
 			(m) => typeof m.getTotalVertices === 'function' && m.getTotalVertices() > 0
 		);
-		const parts: { mesh: Mesh; map: BaseTexture }[] = [];
+		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
 		let triangles = 0;
 		prims.forEach((prim, k) => {
 			const g = vertexData(prim, CREASE[id] ?? 40);
@@ -207,7 +216,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 				?.albedoTexture;
 			if (albedo) kept.add(albedo);
 			const map = albedo ?? (white ??= whiteTexture(scene));
-			parts.push({ mesh, map });
+			parts.push(isGlassPart(g.uv2, g.indices.length) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
 		if (parts.length) items.set(`${id}/${node.name}`, { parts, triangles });
@@ -239,7 +248,8 @@ export function propMaterial(
 	near = 0,
 	slotTint = false,
 	shaded = false,
-	charred = false
+	charred = false,
+	glass = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -262,7 +272,8 @@ export function propMaterial(
 			defines: [
 				...cover.defines,
 				...(slotTint ? ['#define SLOT_TINT'] : []),
-				...(charred ? ['#define CHAR'] : [])
+				...(charred ? ['#define CHAR'] : []),
+				...(glass ? ['#define GLASS'] : [])
 			],
 			uniforms: [
 				'world',
@@ -278,7 +289,8 @@ export function propMaterial(
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
 				...cover.uniforms
 			],
-			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map']
+			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map'],
+			needAlphaBlending: glass
 		}
 	);
 	rig?.receive(m, 'prop');
@@ -295,6 +307,15 @@ export function propMaterial(
 	// Some packs' parts are single planes (a screen, a lamp's face): seen from both sides.
 	m.backFaceCulling = false;
 	m.alphaMode = Constants.ALPHA_DISABLE;
+	if (glass) {
+		// See-through glass (#1081): blended after the opaque props, writing no
+		// depth. Every pane is the one colour at the one alpha, so the order the
+		// panes blend in (within a car, or one car's behind another's) does not
+		// change the result, and nothing needs sorting; the body's depth still
+		// hides the glass behind it.
+		m.alphaMode = Constants.ALPHA_COMBINE;
+		m.disableDepthWrite = true;
+	}
 	return m;
 }
 
@@ -482,7 +503,7 @@ export class InstanceSet {
 			const paint = isPaintedItem(drawn);
 			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
-			const meshes = source.parts.map(({ mesh, map }, k) => {
+			const meshes = source.parts.map(({ mesh, map, glass }, k) => {
 				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
 				if (options.ownGeometry || again) m.makeGeometryUnique();
 				const material = sharedMaterial(
@@ -494,7 +515,8 @@ export class InstanceSet {
 					near,
 					paint,
 					!!options.shaded,
-					!!chars
+					!!chars,
+					!!glass
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -732,16 +754,28 @@ function sharedMaterial(
 	near: number,
 	slotTint: boolean,
 	shaded: boolean,
-	charred: boolean
+	charred: boolean,
+	glass: boolean
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
 	if (!shared || shared.material.getScene() !== scene) {
-		const material = propMaterial(scene, name, map, look, reach, near, slotTint, shaded, charred);
+		const material = propMaterial(
+			scene,
+			name,
+			map,
+			look,
+			reach,
+			near,
+			slotTint,
+			shaded,
+			charred,
+			glass
+		);
 		shared = { material, users: 0 };
 		byKey.set(key, shared);
 		sharedByMaterial.set(material, { key, shared });

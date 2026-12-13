@@ -25,8 +25,10 @@
  */
 import type { CeilingBreach } from './arrival';
 import { ceilingBreach } from './ceiling';
+import { wallFlats } from '../city/hull';
 import { CITY, type CityLayout } from '../city/layout';
 import { clamp } from '../math';
+import type { RaidHall } from '../waves/raid';
 import { WAVES } from '../waves/waves';
 
 export const WALL_BREACH = {
@@ -34,21 +36,36 @@ export const WALL_BREACH = {
 	under: 16,
 	/** Half its height and half its width, metres: the doors' frame. */
 	half: { y: 22, z: 40 },
-	/** It keeps this far off either long wall. */
+	/** It keeps this far off either long wall, and off the hull's rounded corners where they meet the end wall (#1177). */
 	margin: 80
 } as const;
 
-/** The opening high on the -x end wall: its centre on the wall's face, heading down the hold. */
+/**
+ * The opening high on the -x end wall: its centre on the wall's face, heading
+ * down the hold, on the flat of the wall between the hull's rounded corners
+ * (#1177), `margin` clear of either.
+ */
 export function wallBreach(layout: CityLayout): CeilingBreach {
 	const { half, under, margin } = WALL_BREACH;
 	const boulevard = layout.streets.find((s) => s.median > 0);
-	const z = clamp(boulevard?.at ?? 0, CITY.z0 + margin + half.z, CITY.z1 - margin - half.z);
+	const [from, to] = wallFlats(layout.hull).end[0]!;
+	const z = clamp(boulevard?.at ?? 0, from + margin + half.z, to - margin - half.z);
 	return {
 		kind: 'wall',
 		hole: { x: CITY.x0, y: CITY.ceiling - under - half.y, z },
 		half: { x: 0, y: half.y, z: half.z },
 		heading: { x: 1, y: 0, z: 0 }
 	};
+}
+
+/**
+ * The hold's walls as the raids see them (#834, #1177): its ends, its
+ * ceiling, and the flat stretches of its walls a later wave's hole may open
+ * in, off every curve of this city's hull.
+ */
+export function raidHall(layout: CityLayout): RaidHall {
+	const { x0, x1, z0, z1, ceiling } = CITY;
+	return { x0, x1, z0, z1, ceiling, flats: wallFlats(layout.hull) };
 }
 
 export type EntryKind = 'wall' | 'ceiling';

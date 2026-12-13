@@ -50,7 +50,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
@@ -322,6 +322,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return {
 			position: { x: spot.x - (at === 'cars' ? 45 : 100), y: 7, z: spot.z },
 			orientation: { x: 0, y: half, z: 0, w: half }
+		};
+	}
+	if (at === 'carside' || at === 'carpass') {
+		// Capture poses (#1081): that corner's car up close, to see into its cabin.
+		// `carside` a Guardian stood 10 m west of it, to get out on foot (F) beside it;
+		// `carpass` a fighter 6 m up, 16 m west and 6 m to its side, nosed down past it (with `perf=hold`, still).
+		const spot = breakablesSpot(layout);
+		if (at === 'carside')
+			return { position: { x: spot.x - 10, y: 6.47, z: spot.z }, orientation, stood: 'guardian' };
+		const pitch = Math.atan2(5, 16);
+		const [c, s] = [Math.cos(pitch / 2), Math.sin(pitch / 2)];
+		return {
+			position: { x: spot.x - 16, y: 6, z: spot.z + 6 },
+			orientation: { x: half * s, y: half * c, z: -half * s, w: half * c }
 		};
 	}
 	const hw = layout.highway;

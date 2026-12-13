@@ -1868,19 +1868,19 @@
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/vehicles_city/",
 		"private": true,
 		"sourceHash": "095ea378f27dfe54",
-		"configHash": "ccb9a4139b778ee2",
+		"configHash": "da2171708465860d",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 122450,
+		"bytes": 141826,
 		"sourceTriangles": 33046,
-		"triangles": 34456,
-		"primitives": 18,
+		"triangles": 36420,
+		"primitives": 30,
 		"items": [
 			{
 				"id": "hatch",
-				"triangles": 1996,
+				"triangles": 2322,
 				"size": [
 					2.081,
 					1.5,
@@ -1907,7 +1907,7 @@
 			},
 			{
 				"id": "ev",
-				"triangles": 2440,
+				"triangles": 2764,
 				"size": [
 					2.038,
 					1.52,
@@ -1934,7 +1934,7 @@
 			},
 			{
 				"id": "classic",
-				"triangles": 2928,
+				"triangles": 3212,
 				"size": [
 					1.99,
 					1.47,
@@ -1961,7 +1961,7 @@
 			},
 			{
 				"id": "sedan",
-				"triangles": 2904,
+				"triangles": 3246,
 				"size": [
 					2.082,
 					1.47,
@@ -1988,7 +1988,7 @@
 			},
 			{
 				"id": "taxi",
-				"triangles": 2888,
+				"triangles": 3230,
 				"size": [
 					2.082,
 					1.69,
@@ -2015,7 +2015,7 @@
 			},
 			{
 				"id": "van",
-				"triangles": 2982,
+				"triangles": 3328,
 				"size": [
 					2.388,
 					2.044,

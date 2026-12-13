@@ -370,7 +370,7 @@ const RIVER_CARS: readonly (readonly [string, string, string, readonly string[]]
 	['van', 'city_van', 'CityVan', ['Door_L_swing', 'Door_R_swing', 'Door_L2_slide', 'Door_R2_slide']]
 ];
 const RIVER_WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const;
-/** What a shut car leaves out: everything seen only through its glass. */
+/** What the far hull leaves out: everything seen only through the glass. */
 const RIVER_INTERIOR = /^(Interior|.*_Seat|DashScreen|DashGlow)$/;
 
 /** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
@@ -402,11 +402,14 @@ const RC_LANDMARK_FILES: Readonly<Record<(typeof RC_LANDMARKS)[number], string>>
 export const KITS: readonly KitConfig[] = [
 	// River City's six cars (#1044, David's answer 7 on the city upgrade: every car
 	// is one of these). Real size, as the pack made them. Each is cut three ways:
-	//  - `<car>`: doors shut, the interior left out (the glass bakes opaque), its
-	//    wheels rebuilt as tyres and flat rims (not simplified: #330);
-	//  - `<car>.open`: the driver's door swung 60 degrees on its hinge, the
-	//    interior kept to be seen through it (#336's "door left open");
-	//  - `<car>.far`: the box hull past the car's reach, as every car has.
+	//  - `<car>`: doors shut, its wheels rebuilt as tyres and flat rims (not
+	//    simplified: #330);
+	//  - `<car>.open`: the driver's door swung 60 degrees on its hinge (#336's
+	//    "door left open");
+	//  - `<car>.far`: the box hull past the car's reach, as every car has: no
+	//    interior, its glass an opaque colour of the box.
+	// Both near cuts keep the pack's interior (seats, dash, wheel) behind
+	// see-through light-blue glass (#1081, David's B on #1078).
 	// The pack's fronts are at -z (its README says +z): turned half round.
 	// Driver's seat on the pack's -x, kept: left-hand drive, as EH98 drew them.
 	{
@@ -426,7 +429,7 @@ export const KITS: readonly KitConfig[] = [
 				wheels: { nodes: RIVER_WHEELS, tyre: /^Tire$/, rim: /_Rim/ }
 			};
 			return [
-				{ ...car, skip: RIVER_INTERIOR, pivots: [...doors, ...RIVER_WHEELS] },
+				{ ...car, pivots: [...doors, ...RIVER_WHEELS] },
 				// Framed by the car shut, so its body stands where the shut car's does.
 				{
 					...car,
@@ -441,12 +444,13 @@ export const KITS: readonly KitConfig[] = [
 		...SOFT,
 		rules: EH98_RULES.river,
 		materials: {
-			// The glass bakes opaque (no blend in the prop shader): a dark tint.
-			FlyerGlass: { color: '#3d4a57', slot: 'glass' },
+			// Light blue, the old cars' (#1081): see-through on the near cars (its own
+			// primitive, drawn blended), an opaque colour of the far hull's box.
+			FlyerGlass: { color: '#9ccce3', slot: 'glass' },
 			// Lit for the hazards (#807): head, tail and the taxi's roof sign.
 			Headlight: { lit: true },
 			Taillight: { lit: true },
-			// The dash, seen through an open door: not a lamp.
+			// The dash, seen through the glass: not a lamp.
 			DashScreen: { lit: false },
 			DashGlow: { lit: false }
 		}

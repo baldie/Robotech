@@ -245,6 +245,33 @@ describe('the Destroid strike as a cutscene (#1030)', () => {
 		return { run, landed, shots, watched };
 	}
 
+	it('picks the hatch, on the step it plants, clear of the live foes where they stand (#1181)', () => {
+		const seen: (readonly Vec3[])[] = [];
+		const rules: RunRules = {
+			...r,
+			beacon: {
+				...r.beacon!,
+				cut: {
+					hatch: (_, foes) => {
+						seen.push(foes);
+						return hatch;
+					},
+					tuning: DESTROID_CUT
+				}
+			}
+		};
+		const carrying = { ...at(taken(), onRoof), lead: standing(onRoof, foe).lead };
+		const s = stepRun(carrying, inputOf({ press: true }), rules);
+		expect(s.beacon?.planted).toBe(true);
+		expect(seen.length).toBe(1);
+		expect(seen[0]).toHaveLength(1);
+		expect(Math.hypot(seen[0]![0]!.x - foe.x, seen[0]![0]!.z - foe.z)).toBeLessThan(5);
+		// None: none passed.
+		seen.length = 0;
+		stepRun(at(taken(), onRoof), inputOf({ press: true }), rules);
+		expect(seen).toEqual([[]]);
+	});
+
 	it('comes up through the hatch, far from the beacon, and plays its six shots in order', () => {
 		const run = planted(cutRules);
 		const s = run.beacon!.strike!;
