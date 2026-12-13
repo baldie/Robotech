@@ -127,7 +127,7 @@ import {
 	hatchAt,
 	strikePose
 } from './core/beacon/cutscene';
-import { hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
+import { carsOnHatch, hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -1011,7 +1011,10 @@ function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['bea
 			? {
 					hatch: (at) => {
 						hatches ??= hatchSites(city.layout, CITY_FLOOR);
-						return pickHatch(hatches, at);
+						const site = pickHatch(hatches, at);
+						// No car on its doors or down its shaft (#1129): taken away, silently.
+						if (site) city.breakables?.clear((all) => carsOnHatch(all, site));
+						return site;
 					},
 					tuning: DESTROID_CUT
 				}

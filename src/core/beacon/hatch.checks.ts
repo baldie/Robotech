@@ -3,11 +3,17 @@
 //   hatch.test.ts         a sample of seeds, in `npm run ci:fast`;
 //   hatch.sweep.test.ts   many seeds, with and without the tunnel, the exhaustive sweep.
 //
+// And the cars cleared off it (#1129, hatchCarChecks), the same way.
+//
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { macrossCity } from '../city/levels';
 import { BEACON } from './beacon';
-import { HATCH, hatchObstacles, hatchSites, pickHatch } from './hatch';
+import type { Box } from '../collision/proxy';
+import { rotateVector } from '../math';
+import { LAYER } from '../world/layers';
+import { placementCity } from '../world/placers';
+import { carsOnHatch, HATCH, hatchObstacles, hatchSites, pickHatch, type HatchSite } from './hatch';
 
 /** Beacon spots across the city: where a roof might be. */
 const SPOTS = [
@@ -59,4 +65,82 @@ export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[]
 				}
 			});
 		}
+}
+
+/** How far (x, z) is from a box on plan: 0 over it. The box turns about +y only. */
+function planGap(b: Box, x: number, z: number): number {
+	const q = b.orientation;
+	const local = rotateVector(
+		{ x: -q.x, y: -q.y, z: -q.z, w: q.w },
+		{
+			x: x - b.center.x,
+			y: 0,
+			z: z - b.center.z
+		}
+	);
+	return Math.hypot(
+		Math.max(Math.abs(local.x) - b.half.x, 0),
+		Math.max(Math.abs(local.z) - b.half.z, 0)
+	);
+}
+
+const spot = (p: { x: number; z: number }) => `${p.x.toFixed(3)},${p.z.toFixed(3)}`;
+
+/**
+ * The cars on the hatch (#1129), city by city: what `carsOnHatch` takes from
+ * every car the city draws (the parked ones and the evacuation's jams) is
+ * exactly the cars whose collision box (core/world/city) reaches onto the
+ * lift's footprint, so once they are cleared no car is left on it. For each
+ * beacon spot's picked hatch (with `picksHaveCars`, some of them with cars on
+ * it), and with `everySite`, at every site, where both kinds must turn up.
+ */
+export function hatchCarChecks(
+	seeds: readonly number[],
+	{ everySite = false, picksHaveCars = false } = {}
+) {
+	for (const seed of seeds) {
+		const c = placementCity(seed);
+		const sites = hatchSites(c.layout);
+		const drawn = [...c.dressing, ...c.evacuationCars];
+		const boxes = c.world.boxes.filter((e) => e.layers & LAYER.CAR);
+		/** Every car the world collides with on `site`'s footprint, parked and jammed apart. */
+		const onIt = (site: HatchSite) => {
+			const near = boxes.filter((e) => planGap(e.box, site.at.x, site.at.z) < HATCH.clear);
+			return {
+				all: near.map((e) => spot(e.placement!)).sort(),
+				jams: near.filter((e) => e.jam).length
+			};
+		};
+		const check = (list: readonly HatchSite[]) => {
+			let parked = 0,
+				jams = 0;
+			const bad: string[] = [];
+			for (const site of list) {
+				const want = onIt(site);
+				const taken = carsOnHatch(drawn, site);
+				const got = taken.map(spot).sort();
+				if (got.join(' ') !== want.all.join(' '))
+					bad.push(`${spot(site.at)}: took ${got.join(' ')}, on it ${want.all.join(' ')}`);
+				// Cleared: nothing left on it.
+				const left = drawn.filter((p) => !taken.includes(p));
+				if (carsOnHatch(left, site).length) bad.push(`${spot(site.at)}: a car left on it`);
+				parked += want.all.length - want.jams;
+				jams += want.jams;
+			}
+			expect(bad).toEqual([]);
+			return { parked, jams };
+		};
+		it(`city ${seed}: every car on a picked hatch is taken, and none is left`, () => {
+			const picks = SPOTS.map((at) => pickHatch(sites, at)).filter((h) => h !== null);
+			expect(picks.length).toBe(SPOTS.length);
+			const { parked, jams } = check(picks);
+			if (picksHaveCars) expect(parked + jams).toBeGreaterThan(0);
+		});
+		if (everySite)
+			it(`city ${seed}: at every site, parked and jammed cars alike`, () => {
+				const { parked, jams } = check(sites);
+				expect(parked).toBeGreaterThan(0);
+				expect(jams).toBeGreaterThan(0);
+			});
+	}
 }

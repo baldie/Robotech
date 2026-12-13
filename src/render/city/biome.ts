@@ -464,6 +464,8 @@ export function loadCityBiome(
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
 				// The old cars (`?cars=old`) burn out to a charred wreck that stays (#479).
 				gone: layout.oldCars ? null : world.gone!,
+				// A car the Destroid's hatch clears (#1129) leaves the world whatever the cars.
+				world: world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,

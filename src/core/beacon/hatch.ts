@@ -18,8 +18,17 @@
  *   fight and out of the player's line of fire. Failing that, the farthest
  *   from the beacon past `min`; null when no site is that far.
  *
+ * - **The cars on it** (`carsOnHatch`, #1129): every car of the city's,
+ *   parked, jammed or any other, whose box reaches onto that footprint. The
+ *   city takes them away, silently, once the hatch is picked (render/city
+ *   breakablesView `clear`): almost every site has a kerbside car near it,
+ *   so the sites keep them in and the pick clears them out.
+ *
  * Engine-free. The hatch and its lift are invented (Canon.md), as the beacon is.
  */
+import type { Placement } from '../city/dressing';
+import { obbDistance } from '../city/evacuation';
+import { isCar, itemSize } from '../city/kits';
 import type { CityLayout, Rect } from '../city/layout';
 import { mouthRects } from '../city/tunnel';
 import type { Vec3 } from '../math';
@@ -159,4 +168,22 @@ export function pickHatch(
 		}
 	}
 	return best ?? far;
+}
+
+/**
+ * Every car of `placements` whose box, turned to its heading, reaches onto
+ * `site`'s footprint (#1129): within `clear` m of its centre on plan, as the
+ * sites keep it clear of everything else. Anything not a car is left alone.
+ */
+export function carsOnHatch<P extends Placement>(
+	placements: readonly P[],
+	site: HatchSite,
+	t: HatchTuning = HATCH
+): P[] {
+	return placements.filter((p) => {
+		if (!isCar(p.item)) return false;
+		const [w, , d] = itemSize(p.item);
+		const box = { x: p.x, z: p.z, yaw: p.yaw, hw: (w * p.scale) / 2, hd: (d * p.scale) / 2 };
+		return obbDistance(box, site.at.x, site.at.z) < t.clear;
+	});
 }
