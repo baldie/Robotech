@@ -52,9 +52,13 @@ export const SHUTTER_FACE = {
 } as const;
 
 type RGB = readonly [number, number, number];
-const SHELL: RGB = [0.83, 0.85, 0.88];
-const RAISED: RGB = [0.93, 0.94, 0.95];
-const BEVEL_LIT: RGB = [0.99, 0.99, 1];
+// Unlit, so these are the displayed colours: the whole moulding stays under
+// bloom's threshold (bloom/looks.ts, 0.92 displayed luma), or a shut door
+// glows like a lamp (#1248: "doors too bright"). Only the light strips come
+// near it, and they stay under too. A guess (Taste.md, colour-lighting).
+const SHELL: RGB = [0.8, 0.82, 0.85];
+const RAISED: RGB = [0.85, 0.86, 0.875];
+const BEVEL_LIT: RGB = [0.87, 0.875, 0.885];
 const BEVEL_DARK: RGB = [0.66, 0.69, 0.73];
 /** The light strips, as bright as unlit gets: cyan-white. */
 export const DOOR_LIGHT: RGB = [0.6, 0.94, 1];

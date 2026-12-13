@@ -1301,12 +1301,15 @@ export const SIGN_BOARDS: readonly RGB[] = [
 	'#2f6fb2',
 	'#f2c94c'
 ].map(rgb);
+// The letters are unlit, so an ink is its displayed colour: each stays under
+// bloom's threshold (bloom/looks.ts), or the glow swallows the word (#1248:
+// pure white on the blue board bloomed into a smear). A guess (Taste.md).
 export const SIGN_INKS: readonly string[] = [
-	'#f7e7a8',
+	'#f0dfa0',
 	'#ff4a4a',
 	'#f07a2a',
 	'#24408e',
-	'#ffffff',
+	'#dde1e6',
 	'#5a3a1a'
 ];
 
