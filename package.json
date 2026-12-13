@@ -24,6 +24,7 @@
 		"ci:fast": "node tools/ci/fast.mjs",
 		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build && npm run credits:verify",
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
+		"dispatch": "tsx tools/autonomy/dispatch.ts",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
 		"visual": "tsx tools/visual/run.ts",
 		"visual:update": "tsx tools/visual/run.ts --update",

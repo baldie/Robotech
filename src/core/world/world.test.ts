@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, withOldProps, withOldRoads, type CityLayout } from '../city/layout';
+import { cityLayout, withOldProps, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
@@ -41,12 +41,12 @@ import type { Biome } from '../city/pick';
  * (golden.ts, main ba92434), so a view that drifts by one box, one order or
  * one millimetre fails here.
  */
-const old = (layout: CityLayout) => withOldProps(withOldRoads(layout));
+const old = (layout: CityLayout) => withOldProps(layout);
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
 	// The old street props (#1045's `?props=old`): the golden was taken with them, and is
-	// never retaken. The kerb drops at crossings (#1046) came after it too: `?roads=old` here,
-	// as the kerbs were; roadMarks.checks proves the drops are the only ground they add.
+	// never retaken. The new road surfaces (#1046) add no ground (roadMarks.checks), so
+	// they stay on.
 	'cityLayout(7)': () => old(cityLayout(7, { hull: false })),
 	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
 	'macrossCity(7)': () => old(macrossCity(7, { hull: false, landings: false })),

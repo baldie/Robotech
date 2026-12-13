@@ -4,6 +4,7 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
+import { PILOT } from '../onfoot/pilot';
 import { groundSlabs, groundTop, KERB, roadSurfaceOf, type GroundSlab } from './ground';
 import { withOldRoads, type CityLayout } from './layout';
 import { groundAt, macrossCity } from './levels';
@@ -83,9 +84,9 @@ export function roadMarkChecks(seeds: readonly number[]) {
 	it.each(cities)(
 		'$name: every mark lies on open road, on its own patch of it (#1046, #486)',
 		({ layout }) => {
-			const { marks, ramps } = roadSurfaceOf(layout);
+			const { marks } = roadSurfaceOf(layout);
 			expect(marks.length).toBeGreaterThan(100);
-			const raised = groundSlabs(layout).filter((g) => !g.slope);
+			const raised = groundSlabs(layout);
 			const bad: string[] = [];
 			for (const m of marks) {
 				const s = m.street;
@@ -103,8 +104,6 @@ export function roadMarkChecks(seeds: readonly number[]) {
 					if (raised.some((g) => slabCovers(g, x, z, 0.02)))
 						bad.push(`${where}: under raised ground`);
 				}
-				const r = rectOf(m);
-				if (ramps.some((g) => overlaps(r, g))) bad.push(`${where}: under a kerb drop`);
 			}
 			// No two marks on one patch (#486): sorted along x, each against those that reach it.
 			const rects = marks.map((m) => ({ m, r: rectOf(m) })).sort((a, b) => a.r.x0 - b.r.x0);
@@ -119,52 +118,38 @@ export function roadMarkChecks(seeds: readonly number[]) {
 	);
 
 	it.each(cities)(
-		'$name: every kerb drop stands against a kerb and is ground the pilot walks down (#1046, #592)',
+		'$name: at every crossing the pilot steps up the kerb, no ramp needed (#1093, #592)',
 		({ layout }) => {
-			const { ramps } = roadSurfaceOf(layout);
-			expect(ramps.length).toBeGreaterThan(50);
-			const raised = groundSlabs(layout).filter((g) => !g.slope);
+			// The kerb drops were cut (#1093): the kerb at each end of a crossing is
+			// a step, and it must be one the pilot takes in their stride.
+			const step = PILOT.stepUp;
+			expect(KERB).toBeLessThan(step);
+			const zebras = roadSurfaceOf(layout).marks.filter((m) => m.kind === 'zebra');
+			expect(zebras.length).toBeGreaterThan(20);
 			const bad: string[] = [];
-			for (const r of ramps) {
-				const where = `ramp at ${r.at.map((v) => v.toFixed(1)).join(',')}`;
-				const s = r.slope!;
-				// On the road: nothing raised under it, the street's own level.
-				for (const [x, z] of [
-					[r.x0, r.z0],
-					[r.x1, r.z1],
-					[(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]
-				] as const) {
-					if (groundAt(layout, x, z) !== 0) bad.push(`${where}: off the street's level`);
-					if (raised.some((g) => slabCovers(g, x, z, 0.02))) bad.push(`${where}: on raised ground`);
+			for (const m of zebras) {
+				const s = m.street;
+				const half = s.width / 2;
+				for (const kerb of [-1, 1] as const) {
+					// Only a piece that reaches this kerb (a boulevard's halves stop at the median).
+					if (Math.max(kerb * m.o0, kerb * m.o1) < half - ROAD.kerbClear - 1e-6) continue;
+					for (const t of [0, 0.5, 1]) {
+						const a = m.a0 + (m.a1 - m.a0) * t;
+						const at = (o: number): [number, number] =>
+							s.axis === 'x' ? [a, s.at + o] : [s.at + o, a];
+						const front = at(kerb * (half - 0.3)),
+							back = at(kerb * (half + 0.3));
+						// Where a terrace stands behind it, its wall is no kerb (the drops skipped those too).
+						if (groundAt(layout, ...back) !== 0) continue;
+						const road = groundTop(layout, ...front);
+						const walk = groundTop(layout, ...back);
+						if (walk - road > step + 1e-6)
+							bad.push(
+								`zebra on ${s.axis}@${s.at.toFixed(0)} at ${a.toFixed(1)}: a ${(walk - road).toFixed(2)} m kerb`
+							);
+					}
 				}
-				// Its high edge against paving at the kerb's height, its low edge at the road.
-				// Across the slope, its middle.
-				const mid = s.axis === 'x' ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2;
-				const [lo, hi] = s.axis === 'x' ? [r.x0, r.x1] : [r.z0, r.z1];
-				const high = s.sign > 0 ? lo : hi,
-					low = s.sign > 0 ? hi : lo;
-				const behind = high + (high - low) * 0.3;
-				const pt = (v: number): [number, number] => (s.axis === 'x' ? [v, mid] : [mid, v]);
-				const [bx, bz] = pt(behind);
-				if (!raised.some((g) => g.kind === 'paving' && g.y1 === KERB && slabCovers(g, bx, bz, 0)))
-					bad.push(`${where}: no paving behind its high edge`);
-				// The pilot's ground (#592): the kerb's top at the high edge, the road at the low, between them between.
-				const top = (v: number) => {
-					const [x, z] = pt(v);
-					return groundTop(layout, x, z);
-				};
-				const inset = (low - high) * 0.02;
-				if (Math.abs(top(high + inset) - KERB) > 0.02)
-					bad.push(`${where}: not the kerb's top at the kerb`);
-				if (top(low - inset) > 0.03) bad.push(`${where}: not down to the road`);
-				const half = top((high + low) / 2);
-				if (half < 0.08 || half > 0.17)
-					bad.push(`${where}: not a slope (${half.toFixed(3)} halfway)`);
 			}
-			for (let i = 0; i < ramps.length; i++)
-				for (let k = i + 1; k < ramps.length; k++)
-					if (overlaps(ramps[i]!, ramps[k]!))
-						bad.push(`ramps overlap at ${ramps[i]!.at.join(',')}`);
 			expect(bad.slice(0, 10)).toEqual([]);
 		}
 	);
@@ -200,11 +185,12 @@ export function roadMarkChecks(seeds: readonly number[]) {
 
 	it.each(cities)('$name: with `?roads=old`, none of it (#1046)', ({ layout }) => {
 		const old = withOldRoads(layout);
-		expect(roadSurfaceOf(old)).toEqual({ marks: [], ramps: [] });
-		expect(groundSlabs(old).some((g) => g.slope)).toBe(false);
-		expect(groundSlabs(old)).toHaveLength(
-			groundSlabs(layout).length - roadSurfaceOf(layout).ramps.length
-		);
+		expect(roadSurfaceOf(old)).toEqual({ marks: [] });
+	});
+
+	it.each(cities)('$name: the new roads add no ground (#1046, #1093)', ({ layout }) => {
+		// Paint and decals only: the ground is the same slab for slab as `?roads=old`'s.
+		expect(groundSlabs(layout)).toEqual(groundSlabs(withOldRoads(layout)));
 	});
 
 	it('lays every kind of mark, on every character of street, across the sample (#1046)', () => {
