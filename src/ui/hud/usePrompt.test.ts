@@ -31,8 +31,6 @@ describe('the Use prompt (#920)', () => {
 			['in', 'Get in'],
 			['out', 'Get out'],
 			['kit', 'Take repair kit'],
-			['cover', 'Take cover'],
-			['rise', 'Leave cover'],
 			['reach', 'Reach in'],
 			['take', 'Take disc'],
 			['play', 'Play disc']
@@ -217,14 +215,13 @@ describe('the centre is for what is in front of you, not what is always there (#
 		});
 	});
 
-	it("Battloid's Leave cover is always open in cover, so it is a side button (#966 §2.5, #971 S5)", () => {
-		expect(pickUse('rise', MODE_CAPS.battloid.side)).toEqual({ centre: null, side: 'rise' });
+	it('Battloid offers only Get out on the side: no cover offers (#1108)', () => {
+		expect(MODE_CAPS.battloid.side).toEqual(['out']);
 		expect(pickUse('out', MODE_CAPS.battloid.side)).toEqual({ centre: null, side: 'out' });
-		expect(pickUse('cover', MODE_CAPS.battloid.side)).toEqual({ centre: 'cover', side: null });
 	});
 
-	it('keeps the proximity actions centred: the repair, pickups, cover, reaching in', () => {
-		for (const offer of ['inRepair', 'repair', 'kit', 'pick', 'take', 'cover', 'reach'] as const)
+	it('keeps the proximity actions centred: the repair, pickups, reaching in', () => {
+		for (const offer of ['inRepair', 'repair', 'kit', 'pick', 'take', 'reach'] as const)
 			expect(pickUse(offer)).toEqual({ centre: offer, side: null });
 		expect(pickUse(null)).toEqual({ centre: null, side: null });
 	});

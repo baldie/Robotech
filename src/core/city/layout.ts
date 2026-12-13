@@ -351,6 +351,22 @@ export interface Sign {
 	 * RECORDS shop, the stereo in a RADIO one). Absent on a roof's billboard.
 	 */
 	readonly building?: number;
+	/**
+	 * What the seeded stream drew for it, set only where that is not what it
+	 * reads: a building is one business (#1094), so its later signs repeat its
+	 * first's name. The cassette shops are still picked by the drawn names
+	 * (cassette/sites), so they stand where they stood before.
+	 */
+	readonly drawn?: string;
+}
+
+/** The name the seeded stream drew for a sign, before its building was made one business (#1094). */
+export const drawnLabel = (s: Sign): string => s.drawn ?? s.label;
+
+function withoutDrawn(s: Sign): Sign {
+	const out: { -readonly [K in keyof Sign]: Sign[K] } = { ...s };
+	delete out.drawn;
+	return out;
 }
 
 /** A straight piece of the elevated highway's deck: its centre, heading and length. */
@@ -1201,7 +1217,14 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		.map((s, i) => ({ s, i }))
 		.filter(({ s }) => !s.roof && Math.abs(Math.abs(s.z - mid.at) - mid.width / 2 - SIDEWALK) < 2);
 	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
-	if (signs[dragon]) signs[dragon] = { ...signs[dragon], label: WHITE_DRAGON, style: 0 };
+	// Every shopfront sign on its building reads it (#1094): one business per building.
+	const dragonAt = signs[dragon]?.building;
+	signs.forEach((s, i) => {
+		// The dragon's own sign was always read as the White Dragon: it keeps no drawn name.
+		if (i === dragon) signs[i] = { ...withoutDrawn(s), label: WHITE_DRAGON, style: 0 };
+		else if (dragonAt !== undefined && dragonAt >= 0 && !s.roof && s.building === dragonAt)
+			signs[i] = { ...s, label: WHITE_DRAGON, style: 0, drawn: drawnLabel(s) };
+	});
 
 	signals(zLines, xLines, props);
 	const gantries = signalGantries(
@@ -2068,6 +2091,11 @@ function shopSigns(
 		sides.push({ yaw: -Math.PI / 2, x: base.x0, z: cz, span: base.z1 - base.z0 });
 	if (base.x1 >= ground.x1 - 0.01)
 		sides.push({ yaw: Math.PI / 2, x: base.x1, z: cz, span: base.z1 - base.z0 });
+	// One business per building (#1094): its first sign names it, and every
+	// later sign repeats that name and style. The later draws still happen and
+	// are thrown away, so the seeded stream, and every other part of the city,
+	// stays as it was.
+	let named: { label: string; style: number } | null = null;
 	for (const s of sides) {
 		// A striped awning over the shop windows, now and then (inside_sdf_1_4_large.jpg).
 		if (rnd() < 0.22) {
@@ -2100,6 +2128,16 @@ function shopSigns(
 			style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1)),
 			building
 		});
+		const sign = signs[signs.length - 1]!;
+		if (named && named.label !== sign.label)
+			signs[signs.length - 1] = {
+				...sign,
+				label: named.label,
+				style: named.style,
+				drawn: sign.label
+			};
+		else if (named) signs[signs.length - 1] = { ...sign, style: named.style };
+		else named = { label: sign.label, style: sign.style };
 	}
 }
 

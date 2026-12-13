@@ -59,6 +59,7 @@ import { segments, wayLength } from '../../core/city/ways';
 import { hullFaces } from '../../core/city/hull';
 import { PLANTER } from '../../core/city/solids';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
+import { BALUSTRADE, overpassRails, terraceRails, tramStairRails } from '../../core/world/barriers';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
 import { hasTallLobby } from '../../core/city/tallLobby';
 import {
@@ -74,7 +75,6 @@ import {
 	tramPylons,
 	type Overpass,
 	type Ramp,
-	type Side,
 	type Terrace,
 	type Tram
 } from '../../core/city/levels';
@@ -1808,7 +1808,7 @@ function levels(layout: CityLayout, tile: (x: number, z: number) => Geo) {
 	if (lv.tram) tram(tile, lv.tram);
 }
 
-const RAIL = { height: 1.1, thick: 0.3 } as const;
+const RAIL = BALUSTRADE;
 
 /**
  * A terrace or a deck: solid to its top, its walls plated, its top paved (a
@@ -1819,50 +1819,9 @@ function terrace(g: Geo, t: Terrace, ramps: readonly Ramp[], overpasses: readonl
 	const side = face(t.kind === 'district' ? L.wall : L.deck, P.plating);
 	g.box(t.x0, t.x1, 0, t.y, t.z0, t.z1, side, face(C.paving, P.paving));
 	const rail = face(L.rail, P.grille);
-	const y0 = t.y,
-		y1 = t.y + RAIL.height,
-		w = RAIL.thick;
-	for (const s of ['x0', 'x1', 'z0', 'z1'] as const) {
-		const alongX = s[0] === 'z';
-		const edge = t[s];
-		const lo = alongX ? t.x0 : t.z0;
-		const hi = alongX ? t.x1 : t.z1;
-		const gaps: [number, number][] = [];
-		for (const r of ramps) {
-			if (r.wall !== opposite(s) || Math.abs(r[opposite(s)] - edge) > 0.01) continue;
-			const a = alongX ? r.x0 : r.z0;
-			const b = alongX ? r.x1 : r.z1;
-			const open = (b - a) * 0.4;
-			gaps.push(r.high[1] === '1' ? [b - open, b + 0.5] : [a - 0.5, a + open]);
-		}
-		for (const o of overpasses) {
-			if (Math.abs(o[opposite(s)] - edge) > 0.01) continue;
-			gaps.push(alongX ? [o.x0, o.x1] : [o.z0, o.z1]);
-		}
-		gaps.sort((p, q) => p[0] - q[0]);
-		let at = lo;
-		const run = (from: number, to: number) => {
-			// The rails along z stop short of the corners, which the rails along x
-			// fill: overlapped, the two corner posts' faces lay in one plane (#486).
-			const a = alongX ? from : Math.max(from, t.z0 + w);
-			const b = alongX ? to : Math.min(to, t.z1 - w);
-			if (b - a < 0.5) return;
-			const inward = s[1] === '0' ? 1 : -1;
-			const c0 = Math.min(edge, edge + inward * w),
-				c1 = Math.max(edge, edge + inward * w);
-			if (alongX) g.box(a, b, y0, y1, c0, c1, rail);
-			else g.box(c0, c1, y0, y1, a, b, rail);
-		};
-		for (const [a, b] of gaps) {
-			if (a > at) run(at, Math.min(a, hi));
-			at = Math.max(at, b);
-		}
-		if (at < hi) run(at, hi);
-	}
+	for (const r of terraceRails(t, ramps, overpasses))
+		g.box(r.x0, r.x1, r.y0, r.y1, r.z0, r.z1, rail);
 }
-
-const opposite = (s: Side): Side =>
-	s === 'x0' ? 'x1' : s === 'x1' ? 'x0' : s === 'z0' ? 'z1' : 'z0';
 
 /**
  * A road ramp, smooth over its collision's staircase, its outer side walled
@@ -1950,16 +1909,7 @@ function overpass(g: Geo, o: Overpass) {
 		}
 	);
 	const rail = face(L.rail, P.grille);
-	const y0 = o.y,
-		y1 = o.y + RAIL.height,
-		w = RAIL.thick;
-	if (o.axis === 'x') {
-		g.box(o.x0, o.x1, y0, y1, o.z0, o.z0 + w, rail);
-		g.box(o.x0, o.x1, y0, y1, o.z1 - w, o.z1, rail);
-	} else {
-		g.box(o.x0, o.x0 + w, y0, y1, o.z0, o.z1, rail);
-		g.box(o.x1 - w, o.x1, y0, y1, o.z0, o.z1, rail);
-	}
+	for (const r of overpassRails(o)) g.box(r.x0, r.x1, r.y0, r.y1, r.z0, r.z1, rail);
 }
 
 /**
@@ -2051,53 +2001,11 @@ function tramStair(g: Geo, t: Tram, s: Tram['stations'][number]) {
 		g.box(p.x0, p.x1, Math.max(0, p.y - slab), p.y, p.z0, p.z1, side, tread, { bottom: true });
 	const post = face(C.pylon, P.plain);
 	for (const p of parts.posts) g.box(p.x0, p.x1, 0, p.y, p.z0, p.z1, post, post, { top: false });
-	// The rails: a thin panel along each open edge, from (xa, ya) to (xb, yb) at z, both faces.
+	// The rails (core/world/barriers, #1089): a thin panel along each open edge, both faces.
 	const rail = face(L.rail, P.grille);
 	const h = RAIL.height;
-	const panel = (xa: number, ya: number, xb: number, yb: number, zz: number) => {
-		g.quad([xa, ya, zz], [xb, yb, zz], [xb, yb + h, zz], [xa, ya + h, zz], rail);
-		g.quad([xb, yb, zz], [xa, ya, zz], [xa, ya + h, zz], [xb, yb + h, zz], rail);
-	};
-	const { side: sd, dir } = s.stair;
-	const zAt = (off: number) => t.z + sd * off;
-	const inner = -PLATFORM_EDGE,
-		outer = PLATFORM_EDGE,
-		mid = (inner + outer) / 2;
-	const n = parts.steps.length / 2;
-	const first = parts.steps.slice(0, n),
-		second = parts.steps.slice(n);
-	const [midLanding, topLanding] = parts.landings as [
-		(typeof parts.landings)[number],
-		(typeof parts.landings)[number]
-	];
-	const near = (p: { x0: number; x1: number }) => (dir > 0 ? p.x0 : p.x1);
-	const far = (p: { x0: number; x1: number }) => (dir > 0 ? p.x1 : p.x0);
-	// The first flight: by the beam and toward the second, up from the street.
-	const f0 = first[0]!,
-		f1 = first.at(-1)!;
-	for (const off of [inner + 0.02, mid - 0.02]) panel(near(f0), 0, far(f1), f1.y, zAt(off));
-	// The second: on both its edges, up back toward the station.
-	const s0 = second[0]!,
-		s1 = second.at(-1)!;
-	for (const off of [mid + 0.02, outer - 0.02])
-		panel(far(s0), midLanding.y, near(s1), s1.y, zAt(off));
-	// The landings: the mid one's three open sides, the top one's outer edge.
-	panel(near(midLanding), midLanding.y, far(midLanding), midLanding.y, zAt(outer - 0.02));
-	panel(near(midLanding), midLanding.y, far(midLanding), midLanding.y, zAt(inner + 0.02));
-	const xe = far(midLanding) - dir * 0.02;
-	g.quad(
-		[xe, midLanding.y, zAt(inner)],
-		[xe, midLanding.y, zAt(outer)],
-		[xe, midLanding.y + h, zAt(outer)],
-		[xe, midLanding.y + h, zAt(inner)],
-		rail
-	);
-	g.quad(
-		[xe, midLanding.y, zAt(outer)],
-		[xe, midLanding.y, zAt(inner)],
-		[xe, midLanding.y + h, zAt(inner)],
-		[xe, midLanding.y + h, zAt(outer)],
-		rail
-	);
-	panel(near(topLanding), topLanding.y, far(topLanding), topLanding.y, zAt(outer - 0.02));
+	for (const { a, b, ya, yb } of tramStairRails(t, s)) {
+		g.quad([a.x, ya, a.z], [b.x, yb, b.z], [b.x, yb + h, b.z], [a.x, ya + h, a.z], rail);
+		g.quad([b.x, yb, b.z], [a.x, ya, a.z], [a.x, ya + h, a.z], [b.x, yb + h, b.z], rail);
+	}
 }

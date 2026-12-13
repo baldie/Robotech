@@ -43,7 +43,6 @@ import {
 	createRun,
 	doorsShut,
 	contactMade,
-	coverNow,
 	reachNow,
 	intruderWounded,
 	spaceGunReady,
@@ -2901,12 +2900,8 @@ function exitOffer(): ExitOffer {
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
-	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
-	const cover = coverNow(run, rules);
-	if (cover === 'rise') return cover;
-	// A pickup in front (#701) wins over the wall it is behind: facing picks.
+	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
-	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 /**
@@ -4147,6 +4142,7 @@ engine.runRenderLoop(() => {
 	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
+	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	const thumbs =
 		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
 	hopButton.show(
@@ -4155,12 +4151,18 @@ engine.runRenderLoop(() => {
 			(caps.body === 'pilot' ||
 				(guardianOffered && !!rules.guardian?.tuning.hop && (run.mode?.stand ?? 0) >= 1))
 	);
-	crouchButton.show(thumbs && caps.input.touchCrouch && modeShows(playerMode, 'crouch'));
+	// Battloid's Crouch (#1108): held, it kneels, standing up with the pilot in, unless `?crouch=off`.
+	crouchButton.show(
+		thumbs &&
+			caps.input.touchCrouch &&
+			modeShows(playerMode, 'crouch') &&
+			(caps.body === 'pilot' ||
+				(guardianOffered && !!rules.guardian?.tuning.cover && (run.mode?.stand ?? 0) >= 1))
+	);
 	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
 	if (useScheme === 'old') exitButton.show(useOffer);
 	else {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
-		// And Leave cover (#966 §2.5): the mode's always-open offers go on the side.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
 		useFrame(use.centre, caps.input.map === 'flight');
@@ -4501,7 +4503,22 @@ engine.runRenderLoop(() => {
 		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
-	frameClock.scaled(miaFxScale(down), () =>
+	frameClock.scaled(miaFxScale(down), () => {
+		// ?interior= (#217): a free eye inside one building instead of the chase seat.
+		// On foot (#222), the shoulder camera.
+		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
+		// ?kit= (#436): a free eye on a kit's items.
+		const footDrawn =
+			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
+		const seen =
+			city?.interior?.view(dt) ??
+			city?.kitViewer?.view(dt) ??
+			cutEye ??
+			(seat === null ? (tapeShot ?? footDrawn) : null) ??
+			view;
+		const drawn = miaView(seen);
+		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
+		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		game.render(
 			{
 				...pose,
@@ -4510,19 +4527,7 @@ engine.runRenderLoop(() => {
 					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
 				)
 			},
-			// ?interior= (#217): a free eye inside one building instead of the chase seat.
-			// On foot (#222), the shoulder camera.
-			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-			// ?kit= (#436): a free eye on a kit's items.
-			miaView(
-				city?.interior?.view(dt) ??
-					city?.kitViewer?.view(dt) ??
-					cutEye ??
-					(seat === null
-						? (tapeShot ?? shipShiver(footView && graze.shake(footView), shipHitS))
-						: null) ??
-					view
-			),
+			drawn,
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&
@@ -4558,9 +4563,14 @@ engine.runRenderLoop(() => {
 					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 					turn: bodyYaw
 				},
-			enginesLit
-		)
-	);
+			enginesLit,
+			// Not on the launch's deck move nor the way down into the city: their shots are composed.
+			seen === view && !run.intro && !run.arrival
+		);
+		// How much of the pilot and of the machine drew (#1090), for a headless check.
+		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
+		if (document.body.dataset['bodyShown'] !== shown) document.body.dataset['bodyShown'] = shown;
+	});
 	frame();
 	{
 		// Where Battloid's left fist is while it reaches in (#701), for a headless check.

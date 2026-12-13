@@ -71,7 +71,7 @@ export interface GuardianTuning {
 	canopySeconds: number;
 	/** Battloid (#219): the third form, what changes as Guardian stands up into it. */
 	battloid: BattloidTuning;
-	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
+	/** Battloid's crouch (#689, #1108, ./cover); absent or null with `?crouch=off`. */
 	cover?: CoverTuning | null;
 	/** Battloid's thruster hop (#705, ./hop); absent or null with `?hop=off`. */
 	hop?: HopTuning | null;
