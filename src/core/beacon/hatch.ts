@@ -17,6 +17,10 @@
  *   outside the beacon's `markRadius`, so the lift comes up far from the
  *   fight and out of the player's line of fire. Failing that, the farthest
  *   from the beacon past `min`; null when no site is that far.
+ * - **Clear of foes** (#1181): given the live foes' positions, no site with
+ *   one within `foeClear` m of its footprint (`hatchBlocked`). With every
+ *   site in the band so blocked, the nearest clear one past `max`; with every
+ *   site far enough blocked, the pick as if there were no foes.
  *
  * - **The cars on it** (`carsOnHatch`, #1129): every car of the city's,
  *   parked, jammed or any other, whose box reaches onto that footprint. The
@@ -43,7 +47,13 @@ export const HATCH = {
 	/** ...at most this far... */
 	max: 900,
 	/** ...and the nearest to this. */
-	at: 480
+	at: 480,
+	/**
+	 * No live foe within this far of the lift's footprint on plan (m, past
+	 * `clear`, #1181): a Glaug's or a Regult's hull and legs (about 9 m from
+	 * its centre) and a few strides of margin, so none stands on the rim.
+	 */
+	foeClear: 21
 } as const;
 
 export type HatchTuning = typeof HATCH;
@@ -143,12 +153,8 @@ export function hatchSites(layout: CityLayout, ground = 0, t: HatchTuning = HATC
 	return out;
 }
 
-/** The hatch for a beacon planted at `beacon`, of `sites`: see the module's note. */
-export function pickHatch(
-	sites: readonly HatchSite[],
-	beacon: Vec3,
-	t: HatchTuning = HATCH
-): HatchSite | null {
+/** Today's pick (#1030) of `sites`: the nearest `at` of those `min` to `max` away; else the farthest past `min`. */
+function pickBand(sites: readonly HatchSite[], beacon: Vec3, t: HatchTuning): HatchSite | null {
 	let best: HatchSite | null = null;
 	let score = Infinity;
 	let far: HatchSite | null = null;
@@ -168,6 +174,46 @@ export function pickHatch(
 		}
 	}
 	return best ?? far;
+}
+
+/** Whether a foe stands within `foeClear` m of `site`'s lift footprint on plan (#1181). */
+export function hatchBlocked(
+	site: HatchSite,
+	foes: readonly Vec3[],
+	t: HatchTuning = HATCH
+): boolean {
+	const r = t.clear + t.foeClear;
+	return foes.some((f) => Math.hypot(f.x - site.at.x, f.z - site.at.z) < r);
+}
+
+/**
+ * The hatch for a beacon planted at `beacon`, of `sites`, with the live foes
+ * standing at `foes` (#1181): see the module's note.
+ */
+export function pickHatch(
+	sites: readonly HatchSite[],
+	beacon: Vec3,
+	foes: readonly Vec3[] = [],
+	t: HatchTuning = HATCH
+): HatchSite | null {
+	const open = foes.length ? sites.filter((s) => !hatchBlocked(s, foes, t)) : sites;
+	// No foe near any site: today's pick.
+	if (open.length === sites.length) return pickBand(sites, beacon, t);
+	let best: HatchSite | null = null;
+	let bestD = Infinity;
+	for (const s of open) {
+		const d = Math.hypot(s.at.x - beacon.x, s.at.z - beacon.z);
+		if (d < t.min) continue;
+		// In the band: the nearest `at`, as ever.
+		if (d <= t.max) return pickBand(open, beacon, t);
+		// Past it: the nearest one, should nothing in the band be clear.
+		if (d < bestD) {
+			bestD = d;
+			best = s;
+		}
+	}
+	// Every site far enough has a foe on it: today's pick, foes or not.
+	return best ?? pickBand(sites, beacon, t);
 }
 
 /**

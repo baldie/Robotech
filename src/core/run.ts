@@ -191,7 +191,7 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import { allFoes, mapFoes, withFoe, withFoes } from './body/foes';
+import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -642,11 +642,12 @@ export interface RunRules {
 		readonly tuning: BeaconTuning;
 		/**
 		 * The strike as a cutscene (#1030, core/beacon/cutscene): the floor
-		 * hatch it comes up through for a beacon planted at a spot, and the
-		 * cut's tuning. Absent or null (`?destroidcut=off`): the walk-out strike.
+		 * hatch it comes up through for a beacon planted at a spot, clear of
+		 * the live foes standing at `foes` (#1181), and the cut's tuning.
+		 * Absent or null (`?destroidcut=off`): the walk-out strike.
 		 */
 		readonly cut?: {
-			readonly hatch: (at: Vec3) => HatchSite | null;
+			readonly hatch: (at: Vec3, foes: readonly Vec3[]) => HatchSite | null;
 			readonly tuning: CutTuning;
 		} | null;
 	} | null;
@@ -2045,8 +2046,9 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 			beacon: { taken: true }
 		};
 	if (offer !== 'plant') return step;
-	// The cutscene's hatch (#1030), far off; else (or with none far enough) the walk-out's side street.
-	const hatch = b.cut?.hatch(pilot) ?? null;
+	// The cutscene's hatch (#1030), far off and clear of every live foe (#1181);
+	// else (or with none far enough) the walk-out's side street.
+	const hatch = b.cut?.hatch(pilot, foeSpots(run)) ?? null;
 	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
 	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);

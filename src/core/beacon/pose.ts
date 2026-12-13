@@ -19,6 +19,7 @@ import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
 import type { Run, RunRules } from '../run';
+import { foeSpots } from '../body/foes';
 import { BEACON, plant, roofUnder, volley, type RoofPart } from './beacon';
 import {
 	CUT_SHOTS,
@@ -189,7 +190,7 @@ function cutPose(
 	const b = rules.beacon;
 	const foot = rules.foot;
 	const cut = b?.cut;
-	const hatch = cut?.hatch(at);
+	const hatch = cut?.hatch(at, foeSpots(parked));
 	if (!b || !foot || !cut || !hatch || !parked.beacon) return null;
 	const t = b.tuning ?? BEACON;
 	const ct = cut.tuning ?? DESTROID_CUT;

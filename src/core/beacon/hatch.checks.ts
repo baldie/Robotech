@@ -13,7 +13,16 @@ import type { Box } from '../collision/proxy';
 import { rotateVector } from '../math';
 import { LAYER } from '../world/layers';
 import { placementCity } from '../world/placers';
-import { carsOnHatch, HATCH, hatchObstacles, hatchSites, pickHatch, type HatchSite } from './hatch';
+import { FOE_BODIES } from '../foes/bodies';
+import {
+	carsOnHatch,
+	HATCH,
+	hatchBlocked,
+	hatchObstacles,
+	hatchSites,
+	pickHatch,
+	type HatchSite
+} from './hatch';
 
 /** Beacon spots across the city: where a roof might be. */
 const SPOTS = [
@@ -64,7 +73,49 @@ export function hatchChecks(seeds: readonly number[], tunnel: readonly boolean[]
 					expect(pickHatch(hatchSites(city), at)).toEqual(h);
 				}
 			});
+			it(`city ${seed}${t ? ' (tunnel)' : ''}: a foe on the pick moves it to a site clear of foes (#1181)`, () => {
+				for (const at of SPOTS) {
+					const h = pickHatch(sites, at)!;
+					// A foe standing on the hatch's rim, then one either side of it as well.
+					const foes = [
+						{ x: h.at.x + HATCH.clear, y: 9, z: h.at.z },
+						{ x: h.at.x - HATCH.clear - HATCH.foeClear / 2, y: 9, z: h.at.z },
+						{ x: h.at.x, y: 9, z: h.at.z + HATCH.clear + HATCH.foeClear - 1 }
+					];
+					for (let n = 1; n <= foes.length; n++) {
+						const near = foes.slice(0, n);
+						const moved = pickHatch(sites, at, near);
+						expect(moved).not.toBeNull();
+						expect(moved).not.toEqual(h);
+						expect(hatchBlocked(moved!, near)).toBe(false);
+						for (const f of near)
+							expect(Math.hypot(f.x - moved!.at.x, f.z - moved!.at.z)).toBeGreaterThanOrEqual(
+								HATCH.clear + HATCH.foeClear
+							);
+						const d = Math.hypot(moved!.at.x - at.x, moved!.at.z - at.z);
+						expect(d).toBeGreaterThanOrEqual(HATCH.min);
+						expect(d).toBeLessThanOrEqual(HATCH.max);
+					}
+					// Foes far off from every site change nothing.
+					expect(pickHatch(sites, at, [{ x: 1e5, y: 0, z: 1e5 }])).toEqual(h);
+				}
+			});
 		}
+}
+
+/**
+ * The foe clear radius (#1181) keeps every kind of foe off the lift's rim:
+ * each model's body (the Regult, the Glaug, the power armour), turned any
+ * way, with a few metres to spare.
+ */
+export function hatchFoeClearChecks() {
+	for (const [model, parts] of Object.entries(FOE_BODIES))
+		it(`a ${model} at the clear radius stands well off the footprint`, () => {
+			const reach = Math.max(
+				...parts.map((p) => Math.hypot(p.center.x, p.center.z) + Math.hypot(p.half.x, p.half.z))
+			);
+			expect(HATCH.foeClear - reach).toBeGreaterThanOrEqual(8);
+		});
 }
 
 /** How far (x, z) is from a box on plan: 0 over it. The box turns about +y only. */
