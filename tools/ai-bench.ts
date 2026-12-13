@@ -19,6 +19,7 @@ import { createHealth } from '../src/core/combat/damage';
 import type { Lead } from '../src/core/guide/lead';
 import { roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
 import { ALERT } from '../src/core/guide/alert';
+import { nudged, UNSTICK, watchStuck } from '../src/core/foes/unstick';
 import { CASSETTE, stepHeld, transfix } from '../src/core/cassette/cassette';
 import { roofTops, songRoute } from '../src/core/cassette/songRun';
 
@@ -73,7 +74,12 @@ const loose = roamRules(roamed0);
 // Hearing and spotting (#449): the same, with their eyes and ears on, and the pilot loud.
 const hearing = roamRules(roamed0, undefined, null, ALERT);
 const boulevard = layout.streets.find((street) => street.median > 0)!.at;
-function roam(rules = loose, loud = false, machine = false): { perStep: number; shots: number } {
+function roam(
+	rules = loose,
+	loud = false,
+	machine = false,
+	watch = false
+): { perStep: number; shots: number } {
 	let shots = 0;
 	const all: Lead[] = Array.from({ length: ENEMIES }, (_, i) => {
 		const at = { x: -900 + i * 180, y: 50, z: boulevard };
@@ -93,19 +99,31 @@ function roam(rules = loose, loud = false, machine = false): { perStep: number; 
 	for (let s = 0; s < STEPS; s++) {
 		const pilot = { x: -600 + s * 0.05, y: 0, z: boulevard + 22 };
 		for (let i = 0; i < ENEMIES; i++) {
-			const step = stepRoam(
-				all[i]!,
-				rules,
-				{
-					// A Battloid striding down the boulevard instead (#585): they charge it.
-					position: machine ? { ...pilot, y: 9 } : pilot,
-					afoot: !machine,
-					forward: machine ? { x: 1, y: 0, z: 0 } : null,
-					...(loud ? { noise: [{ at: pilot, reach: 600 }] } : {})
-				},
-				STEP_MS
-			);
-			all[i] = step.lead;
+			const quarry = {
+				// A Battloid striding down the boulevard instead (#585): they charge it.
+				position: machine ? { ...pilot, y: 9 } : pilot,
+				afoot: !machine,
+				forward: machine ? { x: 1, y: 0, z: 0 } : null,
+				...(loud ? { noise: [{ at: pilot, reach: 600 }] } : {})
+			};
+			// The stuck watchdog (#1104), as run.ts wraps each roaming foe's step.
+			const lead = watch
+				? watchStuck(
+						all[i]!,
+						{
+							roam: rules.world,
+							world: rules.world.occluders,
+							kind: 'queadluun',
+							stand: 0,
+							quarry
+						},
+						UNSTICK,
+						STEP_MS,
+						i
+					).lead
+				: all[i]!;
+			const step = stepRoam(lead, rules, quarry, STEP_MS);
+			all[i] = watch ? nudged(step.lead, UNSTICK, STEP_MS) : step.lead;
 			shots += step.shots.length;
 		}
 	}
@@ -115,6 +133,15 @@ roam(); // warm the JIT
 const roamed = [roam(), roam(), roam()].sort((a, b) => a.perStep - b.perStep)[0]!;
 console.log(
 	`${ENEMIES} city intruders at large, every step: ${(roamed.perStep * 1000).toFixed(1)} µs per step (${roamed.shots} rounds a minute between them)`
+);
+roam(loose, false, false, true);
+const watched = [
+	roam(loose, false, false, true),
+	roam(loose, false, false, true),
+	roam(loose, false, false, true)
+].sort((a, b) => a.perStep - b.perStep)[0]!;
+console.log(
+	`${ENEMIES} city intruders at large, with the stuck watchdog (#1104): ${(watched.perStep * 1000).toFixed(1)} µs per step`
 );
 roam(hearing, true);
 const heard = [roam(hearing, true), roam(hearing, true), roam(hearing, true)].sort(

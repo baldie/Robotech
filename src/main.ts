@@ -454,6 +454,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
 	foeLook,
@@ -899,6 +900,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		lookAround,
 		// The foes' shields (#796).
 		foeShields,
+		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
+		unstick: pickUnstick(search),
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).
