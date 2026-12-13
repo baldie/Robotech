@@ -39,6 +39,7 @@ import {
 	type RadarFrame
 } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import { approach } from '../../core/math';
 import {
 	easeRadarZoom,
 	radarFit,
@@ -49,11 +50,12 @@ import {
 
 /**
  * What the enlarged radar (#1158) stops short of: the thumb buttons, the
- * instruments' panel, the menu and the pickup's word. Read off the page while
+ * instruments' panel, the menu's buttons, the pickup's word and the Use
+ * prompt in the centre. Read off the page while
  * it is enlarged, so it fits whatever shows, a phone either way up.
  */
 const KEEP_CLEAR =
-	'nav, #instruments, #transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #pickup-word';
+	'nav > *, #instruments, #transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #pickup-word, #repair-radial';
 
 /**
  * Each kind always shown (#998) and the body's data key a headless check reads
@@ -463,7 +465,8 @@ export function createRadarHud(
 		if (!canvas) return;
 		const was = zoom;
 		zoom = easeRadarZoom(zoom, on, dtMs);
-		if (zoom > 0) most = fit(canvas);
+		// What it may grow to follows the controls as they come and go, eased, never a jump.
+		if (zoom > 0) most = was > 0 ? approach(most, fit(canvas), dtMs, 0.06) : fit(canvas);
 		if (zoom === 0 && was === 0) return;
 		scaleTo(radarScale(zoom, most));
 	}
