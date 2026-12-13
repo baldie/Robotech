@@ -23,6 +23,7 @@ import {
 	JS_TREES,
 	LAMP_HEIGHT,
 	RC_LANDMARKS,
+	DEPOT_STORES,
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
 	BREAK_PROPS,
@@ -31,7 +32,7 @@ import {
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
-import { EH98_PACKS, EH98_RULES } from './eh98';
+import { EH98_PACKS, EH98_ROOT, EH98_RULES } from './eh98';
 
 /** What a source material becomes, by its name in the pack. */
 export interface MaterialStyle {
@@ -124,6 +125,12 @@ export interface KitItem {
 	readonly whole?: boolean;
 	/** Source materials this item leaves out, by name: a car shut, its interior (#1044). */
 	readonly skip?: RegExp;
+	/**
+	 * Styles for this item alone, by source material name, outranking the kit's
+	 * (#1213): a flag's cloth retinted where the same material elsewhere in the
+	 * pack keeps its colour.
+	 */
+	readonly materials?: Readonly<Record<string, MaterialStyle>>;
 	/**
 	 * Only the parts of its nodes that lie wholly inside this box (the pack's
 	 * metres, the file's own frame, before `yaw`): a slice of a whole building
@@ -384,6 +391,33 @@ const RIVER_CARS: readonly (readonly [string, string, string, readonly string[]]
 const RIVER_WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const;
 /** What the far hull leaves out: everything seen only through the glass. */
 const RIVER_INTERIOR = /^(Interior|.*_Seat|DashScreen|DashGlow)$/;
+
+/** The UN blue of the depots' band and roundel (#446, render/city/supplyView SUPPLY_LOOK.blue). */
+const UN_BLUE = '#3f6fae';
+
+/** The depot stores' files (#1213), under EH98_ROOT, and what each leaves out. */
+const CHECKPOINT = `${EH98_PACKS.checkpoint.slice(EH98_ROOT.length)}checkpoint/`;
+const DEPOT_STORE_FILES: Readonly<Record<(typeof DEPOT_STORES)[number], Partial<KitItem>>> = {
+	office: { file: `${CHECKPOINT}structures/container_office.glb`, skip: /^CK_White$/ },
+	container: { file: `${CHECKPOINT}structures/container_blue.glb`, skip: /^CK_White$/ },
+	generator: { file: `${CHECKPOINT}structures/generator.glb`, skip: /^CK_Yellow$/ },
+	mast: { file: `${CHECKPOINT}structures/radio_mast.glb` },
+	floodlight: { file: `${CHECKPOINT}structures/floodlight_tower.glb` },
+	flag: {
+		file: `${CHECKPOINT}props/flag_pole.glb`,
+		skip: /^CK_Yellow$/,
+		materials: { CK_Olive: { color: UN_BLUE }, CK_Tan: { color: UN_BLUE } }
+	},
+	crate: { file: `${CHECKPOINT}props/supply_crate.glb`, skip: /^CK_Black$/ },
+	pallet: { file: `${CHECKPOINT}props/supply_pallet.glb` },
+	ammo: { file: `${CHECKPOINT}props/ammo_crate.glb`, skip: /^CK_Yellow$/ },
+	drum: { file: `${CHECKPOINT}props/fuel_drum.glb`, skip: /^CK_Yellow$/ },
+	can: { file: `${CHECKPOINT}props/jerry_can.glb` },
+	truck: { file: `${CHECKPOINT}vehicles/military_truck.glb`, skip: /^CK_White$/ },
+	boxes: {
+		file: `${EH98_PACKS.market.slice(EH98_ROOT.length)}props/pallet_boxes.glb`
+	}
+};
 
 /** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
 const EH98_LICENCE = (pack: string, what: string) => `Model Information:
@@ -1201,6 +1235,39 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.market
+	},
+	// UN Spacy stores round each depot's blockhouse (#1213, the city upgrade's N4):
+	// the Military Checkpoint pack's containers, generator, mast, flag, floodlight,
+	// a parked truck and small stores, and the Supermarket pack's boxed pallet,
+	// laid on the apron by core/city/depotStores. Sealed, as the bundle's other
+	// cuts are. Nothing from the pack's zombies, quarantine, decon or barbed wire.
+	// The pack's own sizes, each centred on its footprint, its front on +z as the
+	// pack drew it. Its 3D stencils and lettering (the white on the containers and
+	// the truck's plate, the yellow on the generator, ammo box and drum, the black
+	// on the crate) are left out: unreadable at a street's range, and most of each
+	// item's triangles. The flag's cloth is UN blue, its emblem left out.
+	{
+		id: 'depotstores',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Zombies & Military Checkpoint and Low Poly Supermarket',
+			'containers, a generator, a radio mast, a flag pole, a floodlight, a truck and stores, recoloured; nothing zombie'
+		),
+		sealed: {
+			title: 'UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)'
+		},
+		scale: 1,
+		items: DEPOT_STORES.map((id): KitItem => ({ id, ...DEPOT_STORE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.checkpoint, ...EH98_RULES.market],
+		materials: {
+			// Blended in the pack: an opaque dark pane, as every bake draws glass (the spec, A13).
+			CK_Glass: { color: '#4d5c66' },
+			// The pallet's film, see-through in the pack: left off, its boxes bare.
+			MK_StretchWrap: { drop: true }
+		}
 	},
 	// Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
 	// Destructible Props pack's crates, carton, pallet and concrete barrier, each

@@ -163,7 +163,8 @@ build.
 | Low Poly Japanese Street | `assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/` | Low-rise shopfronts, street dressing and accent trees (the `jsprops` kit, #1045, from `structures/`, `props/` and `nature/`), the air conditioner (`acunit`, #1060), the facade relief's shopfronts and balcony (`relief`, #1051, cut from `buildings/`) |
 | River City | `assets/private/eh98/RiverCity_Models_v1.1/RiverCity/` | Cars (the `rivercars` kit, #1044, from `models/vehicles_city/`), towers, plaza props (the `rcprops` kit, #1045: a lamp, a bench and four landmarks) |
 | City Kit and Japanese Street add-ons | `assets/private/eh98/CityKitGenerator/`, `assets/private/eh98/JapaneseStreetKit/` | Read for their parameters only |
-| Low Poly Supermarket | `assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/` | The shop shelves and their goods (the `shopgoods` kit, #1061, from `fixtures/` and `products/`); the evacuation's carts, baskets, hand trucks and boxes (the `marketprops` kit, #1212, from `props/`) |
+| Low Poly Supermarket | `assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/` | The shop shelves and their goods (the `shopgoods` kit, #1061, from `fixtures/` and `products/`), the depots' boxed pallet (`depotstores`, #1213, from `props/`); the evacuation's carts, baskets, hand trucks and boxes (the `marketprops` kit, #1212, from `props/`) |
+| Zombies & Military Checkpoint | `assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/` | The UN Spacy stores on the depots' aprons (the `depotstores` kit, #1213, from `checkpoint/structures/`, `checkpoint/props/` and `checkpoint/vehicles/`). Nothing from `zombies/` is ever cut |
 | Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
 
 What each pack's materials become (a tint slot, unlit, dropped) is one table,

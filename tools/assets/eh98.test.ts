@@ -62,6 +62,11 @@ const EXPECTED: Readonly<
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
 	},
+	// The Checkpoint pack (#1213): no rules, every colour its own.
+	checkpoint: {
+		CK_Olive: null,
+		CK_ContainerBlue: null
+	},
 	// The Destructible Props pack (#1210): the cut faces take a darker colour, the rest their own.
 	destructible: {
 		DP_WoodInner: 'colour',
@@ -121,7 +126,7 @@ describe('the EH98 material table (#1043)', () => {
 			Object.values(EH98_RULES).flatMap((rules) => rules.map((r) => r.style.slot))
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
-		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
+		// The Supermarket (#1061) and Checkpoint (#1213) packs have no rules: their colours are their own, untinted.
 		// The Destructible Props pack (#1210) only recolours its cut faces: no slot either.
 		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);

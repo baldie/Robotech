@@ -22,6 +22,7 @@ import {
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
+import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
 
@@ -59,6 +60,12 @@ export interface CityWorldOptions {
 	readonly twinTracks?: boolean;
 	/** The street's placed props, whose poles and trees become POST boxes (#412). None by default. */
 	readonly placements?: readonly Placement[];
+	/**
+	 * The UN Spacy stores on the depots' aprons (#1213, core/city/depotStores): the big
+	 * ones' boxes are street dressing, each tagged with its placement so the foot world
+	 * drops it with its depot. None by default.
+	 */
+	readonly stores?: readonly StorePiece[];
 }
 
 /** The hold: from the street to the girders' underside, its window end at the frame's face. */
@@ -103,7 +110,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		endDoors: sealed = true,
 		tramStairs = true,
 		twinTracks = true,
-		placements = []
+		placements = [],
+		stores = []
 	} = options;
 	const out: WorldBox[] = [];
 	layout.buildings.forEach((b, building) =>
@@ -169,6 +177,9 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const p of placements)
 		for (const b of furnitureBoxes([p]))
 			out.push({ box: b, layers: LAYER.DRESSING, ...(brokenOf(p.item) ? { placement: p } : {}) });
+	for (const s of stores)
+		for (const b of storeBoxes(s))
+			out.push({ box: b, layers: LAYER.DRESSING, placement: s.placement });
 	for (const b of footGround(layout)) out.push({ box: b, layers: LAYER.GROUND });
 	if (tunnel) for (const b of walkways(tunnel)) out.push({ box: b, layers: LAYER.GROUND });
 	return {

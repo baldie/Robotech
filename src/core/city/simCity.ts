@@ -24,6 +24,7 @@ import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
 import { cityWorld, solidBoxes, type CityWorld } from '../world/city';
 import { citySpawn, colliderOver, type CityCollider } from './biome';
+import { depotStores, type StorePiece } from './depotStores';
 import { dressCity } from './dressing';
 import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
@@ -44,6 +45,7 @@ import {
 	pickBreakProps,
 	pickDeadEnds,
 	pickEvacThings,
+	pickDepotStores,
 	pickGlassFix,
 	pickHullEdge,
 	pickProps,
@@ -100,6 +102,8 @@ export interface CitySim {
 	readonly dressing: readonly Placement[];
 	/** Signs of the evacuation (#336): its jam cars stand in the world too. */
 	readonly evacuation: Evacuation;
+	/** The UN Spacy stores on the depots' aprons (#1213): the big ones are solid to the pilot. None with `?depotstores=off`. */
+	readonly stores: readonly StorePiece[];
 	/** The city's one box set (#971 S1). */
 	readonly world: CityWorld;
 	/** Every box, cars among them: what missiles burst on. */
@@ -138,6 +142,8 @@ export function citySim(
 	const dressing = dressCity(layout, { lowPower });
 	// What was left on the pavements (#1212): `?evacthings=old` the five kinds of before.
 	const evacuation = evacuate(layout, { lowPower, things: pickEvacThings(search) }, dressing);
+	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
+	const stores = pickDepotStores(search) ? depotStores(layout) : [];
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const world = cityWorld(layout, {
 		extraCars: evacuation.cars,
@@ -145,7 +151,8 @@ export function citySim(
 		holdDress: pickHoldDress(search),
 		// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off`.
 		endDoors: pickEndDoors(search),
-		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing
+		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
+		stores
 	});
 	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
@@ -157,6 +164,7 @@ export function citySim(
 		layout,
 		dressing,
 		evacuation,
+		stores,
 		world,
 		proxies,
 		solid,

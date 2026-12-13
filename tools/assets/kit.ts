@@ -364,7 +364,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				const world = open && !stays.has(source) ? open : fixed;
 				const material = source.getMaterial();
 				if (item.skip?.test(material?.getName() ?? '')) continue;
-				const style = styleOf(kit, material?.getName() ?? '');
+				const style =
+					item.materials?.[material?.getName() ?? ''] ?? styleOf(kit, material?.getName() ?? '');
 				if (style?.drop) continue;
 				const p = source.clone();
 				for (const semantic of p.listSemantics()) {

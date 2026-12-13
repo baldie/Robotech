@@ -89,6 +89,8 @@ import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
+import { createDepotStoresView } from './depotStoresView';
+import { isStore } from '../../core/city/depotStores';
 import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
 import type { Supply } from '../../core/meters/supplies';
@@ -433,6 +435,12 @@ export function loadCityBiome(
 			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
 			: null;
 	if (relief) props.holdSettle?.(relief.ready);
+	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard,
+	// `?depotstores=off` the bare aprons (core/city/simCity). A fallen depot's go with it.
+	const stores = sim.stores.length
+		? createDepotStoresView(scene, sim.stores, look, { lowPower })
+		: null;
+	if (stores) props.holdSettle?.(stores.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -488,10 +496,21 @@ export function loadCityBiome(
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
 	const shells = new Set<Box>();
+	// A fallen depot's stores (#1213) leave the foot world with it.
+	const storeBoxes = new Map(
+		world.boxes.flatMap((e) =>
+			e.placement && isStore(e.placement.item) ? [[e.box, e.placement] as const] : []
+		)
+	);
+	const storeOwner = new Map(sim.stores.map((p) => [p.placement, p.building]));
 	const standing = (world: FootWorld) => {
+		const kept =
+			ruinsOn && storeBoxes.size
+				? standingPosts(world, storeBoxes, (p) => !!ruins?.ruins.fallen(storeOwner.get(p) ?? -1))
+				: world;
 		const up = breakables
 			? standingPosts(
-					world,
+					kept,
 					posts,
 					(p) => {
 						const kind = breakKindOf(p.item);
@@ -499,7 +518,7 @@ export function loadCityBiome(
 					},
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
-			: world;
+			: kept;
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
@@ -522,7 +541,8 @@ export function loadCityBiome(
 					doors: farDoors,
 					protoculture: () => foot?.protoculture ?? null,
 					acUnits,
-					relief
+					relief,
+					stores
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -562,6 +582,7 @@ export function loadCityBiome(
 			...(ruins?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
 			...(relief ? [relief.root] : []),
+			...(stores ? [stores.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
