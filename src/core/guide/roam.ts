@@ -80,6 +80,7 @@ import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
 import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
+import { streetField, streetsTo } from './wayfind';
 import { parkedCars } from '../city/dressing';
 import {
 	TACTICS,
@@ -445,6 +446,12 @@ export interface RoamRules {
 	 */
 	readonly tactics?: TacticsTuning | null;
 	/**
+	 * Street routes (#1150, guide/wayfind): it ranks its next intersection by
+	 * the metres of street on to its goal. Absent or false (`?foepath=off`): as
+	 * the crow flies.
+	 */
+	readonly routes?: boolean;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -482,7 +489,8 @@ export function roamRules(
 		whim,
 		alert,
 		skill: SKILLS,
-		tactics: TACTICS
+		tactics: TACTICS,
+		routes: true
 	};
 }
 
@@ -839,17 +847,41 @@ function ranker(
 	quarry: Quarry,
 	gap: number,
 	t: RoamTuning,
-	alert: Alert | undefined
+	alert: Alert | undefined,
+	routes = false
 ): ((n: Node2) => number) | null {
 	const q = quarry.position;
+	const to = routes ? (p: Vec3) => toward(w, p) : (p: Vec3) => (n: Node2) => -flat(at(w, n), p);
 	// It heard you, or had you and lost you (#449): it makes for where.
 	const lead = alert?.at;
-	if (lead && action === 'wander') return (n) => -flat(at(w, n), lead);
-	if (action === 'hunt') return (n) => -flat(at(w, n), q);
+	if (lead && action === 'wander') return to(lead);
+	if (action === 'hunt') return to(q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
-	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
-		return (n) => -flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed)) return to(q);
 	return null;
+}
+
+/**
+ * How near an intersection is to `p` by the streets (#1150, guide/wayfind):
+ * the metres of street on to the intersection nearest `p`, then straight to
+ * `p`. Higher is nearer. An intersection no street leads on from ranks by the
+ * crow, under every one that does. The field is found on the first asking: a
+ * foe ranks only when it decides or arrives.
+ */
+function toward(w: RoamWorld, p: Vec3): (n: Node2) => number {
+	let field: Float64Array | null = null;
+	let last = 0;
+	return (n) => {
+		if (!field) {
+			const goal = nearestNode(w, p);
+			field = streetField(w, goal.i, goal.j);
+			last = flat(at(w, goal), p);
+		}
+		const d = streetsTo(w, field, n.i, n.j);
+		// Of two as near by street, the one nearer as the crow flies: the last steps to `p`.
+		const crow = flat(at(w, n), p);
+		return d === Infinity ? -1e9 - crow : -(d + last) - crow * 1e-3;
+	};
 }
 
 /** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
@@ -1094,7 +1126,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const goalOf = plan?.goal;
 	const rank = goalOf
 		? (n: Node2) => -flat(at(w, n), goalOf)
-		: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
+		: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert, rules.routes);
 	// On a decision, a hunt, a back-off or a sound to look into may turn it
 	// round mid-street. Its prowl back toward the player never does (#691):
 	// at the edge of the prowl, the intersection it was made to go on to from
