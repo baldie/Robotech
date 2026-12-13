@@ -364,7 +364,7 @@ describe('the server across a message channel (#835 slice 2: the worker pipe)', 
 		server.receive({ kind: 'amend', run: start });
 		servePort(asPort(port2), server);
 		const replies: unknown[] = [];
-		port1.addEventListener('message', (e) => replies.push(e.data));
+		asPort(port1).addEventListener('message', (e) => replies.push(e.data));
 		// Posted past the transport: a run copy that would replace the server's.
 		port1.postMessage({ kind: 'amend', run: { ...start, clock: 99_000 } });
 		port1.postMessage({ kind: 'input', input: { ...record, tick: 0, presses: [] } });
