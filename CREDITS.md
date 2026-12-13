@@ -239,7 +239,7 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint, Low Poly Destructible Props, Low Poly Utilities & Grime, Low Poly Tactical City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
@@ -287,6 +287,12 @@ in its inked cel shader. The packs are kept out of git
   and as its pre-fractured pieces laid on the ground, their cut faces
   recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
   readable model.
+- The alleys' clutter behind the buildings (#1216): Low Poly Utilities &
+  Grime's black and green bin bags, a pile of bags, a flat stack of cartons,
+  an open carton, paper litter, a meter box, a junction box and three floor
+  stains (an oil stain, a crack, a puddle), and Low Poly Tactical City's
+  dumpster, the stains recoloured, shipped sealed
+  (`public/assets/sealed/alleyprops/`), never as a readable model.
 
 ## Textures
 

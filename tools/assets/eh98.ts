@@ -22,7 +22,15 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'checkpoint' | 'destructible';
+export type Eh98Pack =
+	| 'mega'
+	| 'japanese'
+	| 'river'
+	| 'market'
+	| 'checkpoint'
+	| 'destructible'
+	| 'utilities'
+	| 'tactical';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -35,7 +43,10 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
 	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
 	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
-	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
+	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`,
+	utilities: `${EH98_ROOT}LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/`,
+	// Only its `street/` props are cut: its whole buildings are our generator's (#1179, section G).
+	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -88,7 +99,15 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 		{ match: /^DP_MetalInner$/, style: { color: '#66686b' } },
 		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
 		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
-	]
+	],
+	// Low Poly Utilities & Grime (#1216): every name prefixed UT_. Its blended
+	// materials (`UT_Glass`, `UT_Grime`, `UT_RustStain`, `UT_DampStain`) are drawn
+	// opaque by every bake (the spec, A13): the glass a grey-blue pane. The wall
+	// grime is never cut (the spec, G: it fights the pastel, inked look, #242).
+	utilities: [{ match: /^UT_Glass$/, style: { color: '#6d8796' } }],
+	// Low Poly Tactical City (#1216): every name prefixed TC_. Its street props
+	// keep their own colours, pastel-lifted by their kit.
+	tactical: []
 };
 
 /**

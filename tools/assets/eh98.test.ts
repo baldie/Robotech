@@ -76,6 +76,18 @@ const EXPECTED: Readonly<
 		DP_Wood: null,
 		DP_OliveDrab: null,
 		DP_StripeYellow: null
+	},
+	// The Utilities & Grime pack (#1216): its blended glass an opaque pane, the rest its own.
+	utilities: {
+		UT_Glass: 'colour',
+		UT_BagBlack: null,
+		UT_Oil: null,
+		UT_LampWarm: null
+	},
+	// The Tactical City pack (#1216): no rules, every colour its own.
+	tactical: {
+		TC_PaintG: null,
+		TC_Rubber: null
 	}
 };
 

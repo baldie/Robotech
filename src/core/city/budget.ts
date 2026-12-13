@@ -31,6 +31,8 @@ const REACH: Readonly<Record<string, number>> = {
 	shopgoods: 40,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
+	// The alleys' bags, dumpsters, meters and stains (#1216): small, behind the buildings, near the eye only.
+	alleyprops: 50,
 	// The checkpoints at the road exits (#1211): near the eye only, as the street's
 	// clutter; the booth, floodlight, gate and sign by ITEM_REACH, then their copies.
 	checkposts: 70,
