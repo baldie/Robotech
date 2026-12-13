@@ -20,6 +20,8 @@ describe('Guardian loads only when it is on (#252 review)', () => {
 		}
 		expect(source('../../main.ts')).toContain("import('./core/guardian/guardian')");
 		// And the city's rules hand the loaded step to the run (lost once in a merge).
-		expect(source('../../main.ts')).toMatch(/guardian:[^;]*guardianCode\.core\.stepGuardian/);
+		expect(source('../../main.ts')).toContain('step: guardianCode.core.stepGuardian,');
+		// And space's (#905), built from data (#835 slice 3) with the same loaded code.
+		expect(source('../../main.ts')).toContain('buildSpaceRules(spaceRulesSource, guardianCode)');
 	});
 });

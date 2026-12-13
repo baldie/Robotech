@@ -3,12 +3,9 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
-import { createArcadeModel } from './core/flight/arcade';
-import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { defaultGrazeTuning } from './core/collision/graze';
 import { CITY_FLOOR } from './core/guardian/floor';
-import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
-import { pickSpawn } from './core/sdf1';
 import {
 	interpolatePose,
 	boxCaster,
@@ -181,7 +178,6 @@ import {
 	strikeShield,
 	shieldFraction
 } from './core/collision/shield';
-import { RAM } from './core/collision/ram';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -232,7 +228,6 @@ import {
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
-import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -314,15 +309,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
-import {
-	fighterAim,
-	fighterMuzzle,
-	GUN,
-	gunReady,
-	pickAimHelp,
-	withAimHelp,
-	type Shot
-} from './core/gun/gun';
+import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -415,14 +402,13 @@ import {
 	introCamera,
 	introEnabled,
 	markSkipIntroOnce,
-	pickIntroTuning,
 	sessionStore,
 	withSkipIntro
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian, tuningAt } from './core/guardian/mode';
-import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/space';
+import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
@@ -461,7 +447,13 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
-import { createLoopback, createNetClient, pickNetLoop } from './core/net';
+import {
+	buildSpaceRules,
+	createLoopback,
+	createNetClient,
+	pickNetLoop,
+	spaceRulesData
+} from './core/net';
 import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
@@ -489,7 +481,7 @@ import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
 import { length, rotateVector, scale, sub } from './core/math';
 import { lookRotation } from './core/mission/sequencer';
-import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
+import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -503,9 +495,7 @@ import {
 import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
-import { occluders, pickOcclusion, rayDistance } from './core/world/occlusion';
-import { pickContact } from './core/world/contact';
-import { spaceWorld } from './core/world/space';
+import { pickOcclusion, rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
@@ -1169,62 +1159,20 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// The SDF-1 (#282, standard since #595): its hull, breach and way in go together.
-const hull = hullProxies();
-const spaceRules: RunRules = {
-	fly: createArcadeModel(flightTuning),
-	ship: NEW_SDF1_LAYOUT,
-	hull: {
-		sealed: createGraze(hull.sealed, grazeTuning),
-		open: createGraze(hull.open, grazeTuning)
-	},
+// The space run's rules, built from their data (#835 slice 3, core/net/rules): the
+// query string and the tunings, so a server given the same data plays by the same rules.
+const spaceRulesSource = spaceRulesData(search, {
 	flight: flightTuning,
 	graze: grazeTuning,
-	// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.
-	fighterShape: pickFighterShape(search),
-	shield: shieldOn ? shieldTuning : null,
-	// ?run=<metres> moves the start along the Prometheus deck (#93).
-	intro: intro ? pickIntroTuning(search) : null,
-	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: pickSpawn(search),
-	// The mission, the autopilot and arrival (#200, #215; the default since #302,
-	// ?arrival=off and ?autopilot=off for debug) and ?mission=entry; the city has none (pick.ts).
-	...missionRules('space', search),
-	// The tactical intruder (#192; the default since #302, ?enemy=off for the old
-	// route-running one). It flies the space run's chase; the city has no chase.
+	shield: shieldTuning,
+	intruderAi: liveIntruderAi
+});
+const spaceRules: RunRules = {
+	...buildSpaceRules(spaceRulesSource, guardianCode),
+	// The AI editor swaps the intruder's behaviour live (#192): read it each step.
 	get intruderAi() {
 		return liveIntruderAi;
-	},
-	// The landing gear comes and goes on its own (#229), over the city's boxes in
-	// the city; ?gear=off leaves it as modelled.
-	gear: gearRules(search, null),
-	// The fighter's missiles (#221), and the gun: in space the SDF-1's hull stops them (#971 S2).
-	missiles: true,
-	occluders: occluders(spaceWorld(), { legacy: !occlusionOn }),
-	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
-	spaceGun: mouseFire ? fighterAim : null,
-	// No aim help (#1032): a round hits only what its line crosses; `?aimhelp=on` (debug) the old cones.
-	...(pickAimHelp(search) ? { gun: withAimHelp(GUN) } : {}),
-	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
-	slipstream: SLIPSTREAM,
-	// Transforming in space (#905): Guardian and Battloid with no gravity and
-	// no ground, their own gun and aim; `?spacetransform=off` has none.
-	guardian:
-		spaceTransform && guardianTuning && guardianCode
-			? {
-					tuning: spaceTuning(guardianTuning),
-					ground: [],
-					step: guardianCode.core.stepGuardian,
-					aim: guardianCode.view.gunAim,
-					look: lookTilt ? LOOK : null,
-					space: SPACE_THRUST
-				}
-			: null,
-	// The craft and the intruder hit and bounce off each other (#903).
-	ram: RAM,
-	// Every body meets the world and every other body by one table (#971 S3);
-	// `?contact=off` is the kill switch: the pairs as they met before.
-	contact: pickContact(search)
+	}
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -1383,7 +1331,11 @@ const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
+const graze = createGrazeFeedback(
+	game.scene,
+	city ? city.proxies : hullProxies().open,
+	grazeTuning
+);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
 const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
