@@ -10,7 +10,12 @@ import { buildCityRules } from './cityRules';
 import { supplyDraws, supplySeedStart, supplySeeds, supplyVisit } from '../city/supplies';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import * as onFoot from '../onfoot';
-import { simFootWorld } from '../city/simFoot';
+import { simFootWorld, simProtoculture } from '../city/simFoot';
+import { protocultureCounts } from '../city/protoculture';
+import { createProtoculture } from '../onfoot/protoculture';
+import type { LearnedRules } from '../guide/roam';
+import { cityLearned, type LearnedCode } from '../mind/cityLearned';
+import type { Vec3 } from '../math';
 import { cassetteSites } from '../cassette/sites';
 import {
 	cityRulesData,
@@ -232,8 +237,8 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(rules.hand).not.toBeNull();
 		expect(rules.beacon?.site).not.toBeNull();
 		expect(rules.beacon?.cut).not.toBeNull();
-		// Reach reads the page's protoculture and ruins: not yet.
-		expect(rules.reach).toBeNull();
+		// Reach (#835 slice 7), from the city's own protoculture.
+		expect(rules.reach).not.toBeNull();
 		// Another sim from the same seed: the same shops, racks, shelf and roofs.
 		const other = buildCityRules(data(), afoot, {
 			sim: citySim(SEARCH, SEED, { lowPower: false, graze: data().graze })
@@ -344,6 +349,83 @@ describe('city rules from data (#835 slice 4)', () => {
 		const here = walk(page);
 		expect(walk(server)).toEqual(here);
 		expect(here.foot?.position).not.toEqual(start.foot?.position);
+	});
+
+	it("builds reach from data alone, and reads the page's protoculture and fallen buildings when handed them (#835 slice 7)", () => {
+		const s = sim();
+		const server = buildCityRules(data(), afoot, { sim: s });
+		// Beside a building that holds protoculture, at a Battloid's reach.
+		const id = [...protocultureCounts(s.layout).keys()][0]!;
+		const lot = s.layout.buildings[id]!.lot;
+		const at = { x: lot.x0 - 4, y: 0, z: (lot.z0 + lot.z1) / 2 };
+		const found = server.reach!.targets(at, 12);
+		expect(found.some((t) => t.building === id)).toBe(true);
+		// The server's own protoculture, made once a city: the finder kept with it.
+		expect(buildCityRules(data(), afoot, { sim: s }).reach!.targets).toBe(server.reach!.targets);
+		expect(simProtoculture(s, SEARCH, false)).toBe(simProtoculture(s, SEARCH, false));
+		// The page's protoculture, the one its pilot collects, from the same city: the same targets.
+		const world = simFootWorld(s, SEARCH, false);
+		const mine = createProtoculture(world, { offices: true });
+		const page = buildCityRules(data(), afoot, { sim: s, foot: world, protoculture: mine });
+		expect(page.reach!.targets).not.toBe(server.reach!.targets);
+		expect(page.reach!.targets(at, 12)).toEqual(found);
+		// Its fallen buildings hold nothing to reach in for.
+		const ruined = buildCityRules(data(), afoot, {
+			sim: s,
+			protoculture: createProtoculture(world, { offices: true }),
+			fallen: (b) => b === id
+		});
+		expect(ruined.reach!.targets(at, 12).some((t) => t.building === id)).toBe(false);
+		// No protoculture handed in (the page's foot off), or the switches: no reach.
+		expect(buildCityRules(data(), afoot, { sim: s, protoculture: null }).reach).toBeNull();
+		const off = (q: string) =>
+			buildCityRules(cityRulesData(`${SEARCH}&${q}`, city), afoot, { sim: s });
+		expect(off('protoculture=off').reach).toBeNull();
+		expect(off('foot=off').reach).toBeNull();
+		expect(off('reach=off').reach).toBeNull();
+		expect(off('guardian=off').reach).toBeNull();
+	});
+
+	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {
+		// The minds are made once a city, and kept: no other test hands the shared city any.
+		const s = sim();
+		const made: { layout: unknown; alarms: () => readonly { at: Vec3 }[]; windows: boolean }[] = [];
+		const minds: LearnedRules = { step: () => null };
+		const learned = {
+			net: {},
+			create: (
+				_net: unknown,
+				layout: unknown,
+				alarms: () => readonly { at: Vec3 }[],
+				windows = true
+			) => {
+				made.push({ layout, alarms, windows });
+				return minds;
+			}
+		} as unknown as LearnedCode;
+		const sounding = [{ at: { x: 1, y: 0, z: 2 } }];
+		const q = `${SEARCH}&regultai=off`;
+		const d = cityRulesData(q, city);
+		const rules = buildCityRules(d, code, { sim: s, learned, alarms: () => sounding });
+		expect(rules.roam?.learned).toBe(minds);
+		expect(made).toHaveLength(1);
+		expect(made[0]!.layout).toBe(s.layout);
+		expect(made[0]!.alarms()).toBe(sounding);
+		expect(made[0]!.windows).toBe(true);
+		// Built again: the same minds, made once.
+		expect(buildCityRules(d, code, { sim: s, learned }).roam?.learned).toBe(minds);
+		expect(made).toHaveLength(1);
+		// No code (the server, or the page before the chunk is in): the rules roam alone.
+		expect(buildCityRules(d, code, { sim: s }).roam?.learned).toBeUndefined();
+		// The Regult on the Glaug's mind (standard), or learned enemies off: no minds either.
+		expect(buildCityRules(data(), code, { sim: s, learned }).roam?.learned).toBeUndefined();
+		const off = cityRulesData(`${q}&learned=off`, city);
+		expect(buildCityRules(off, code, { sim: s, learned }).roam?.learned).toBeUndefined();
+		// Window sight's kill switch reaches the minds' eyes; another city, its own set, no alarm handed in.
+		const blind = { layout: s.layout } as CitySim;
+		expect(cityLearned(blind, learned, `${q}&windowsight=off`)).toBe(minds);
+		expect(made[1]!.windows).toBe(false);
+		expect(made[1]!.alarms()).toEqual([]);
 	});
 
 	it('a server not handed the city builder refuses city data, never building half a city', () => {

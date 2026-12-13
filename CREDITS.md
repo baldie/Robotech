@@ -268,6 +268,12 @@ in its inked cel shader. The packs are kept out of git
 - What the shops left in the evacuation (#1212): Low Poly Supermarket's
   shopping cart, basket, hand truck and two cardboard boxes, shipped sealed
   (`public/assets/sealed/marketprops/`), never as a readable model.
+- The crates, carton, pallet and concrete barrier that break into a heap
+  (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
+  `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole
+  and as its pre-fractured pieces laid on the ground, their cut faces
+  recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
+  readable model.
 
 ## Textures
 

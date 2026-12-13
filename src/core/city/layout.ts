@@ -197,6 +197,11 @@ export function withOldProps(layout: CityLayout): CityLayout {
 	return layout.oldProps ? layout : { ...layout, oldProps: true };
 }
 
+/** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
+export function withOldBreakProps(layout: CityLayout): CityLayout {
+	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
+}
+
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -469,6 +474,12 @@ export interface CityLayout {
 	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
 	 */
 	readonly oldProps?: true;
+	/**
+	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
+	 * Experimental) in place of the crates, cartons and pallets that break into
+	 * a heap: kept until David decides. Absent in the standard city.
+	 */
+	readonly oldBreakProps?: true;
 }
 
 /**

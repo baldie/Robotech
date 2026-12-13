@@ -135,6 +135,10 @@ export const RIVER_CARS_1044: Record<
  * and the bus shelter were turned to face their street, and a shelter, machine
  * or post box round an avenue's corner left out rather than turned from the
  * street beside it.
+ *
+ * And #1210: `dressing` taken again once the street's heaps became crates,
+ * cartons and pallets that break (each spaced as the box it stands for, so
+ * `posts` and the jams did not move).
  */
 export const PROPS_1045: Record<
 	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
@@ -142,17 +146,17 @@ export const PROPS_1045: Record<
 > = {
 	'cityLayout(7)': {
 		posts: '0168989c:701322',
-		dressing: '1b6ea895:129778',
+		dressing: '625dc068:129069',
 		proxiesJam: 'a3834503:287636'
 	},
 	'macrossCity(7)': {
 		posts: '4f82ed10:698635',
-		dressing: '3e01a12d:127200',
+		dressing: '841fa29a:126490',
 		proxiesJam: '9ec67fb8:337586'
 	},
 	'macrossCity(31)': {
 		posts: '07d9583c:685991',
-		dressing: '07aaa54a:122414',
+		dressing: '04be4dd9:121654',
 		proxiesJam: '523cebe8:333711'
 	}
 };

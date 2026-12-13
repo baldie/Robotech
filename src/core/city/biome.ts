@@ -710,7 +710,7 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	let best = { score: -1, x: 0, z: 0 };
 	for (const c of found) {
 		if (breakKindOf(c.item) !== 'car') continue;
-		const count = { car: 0, pole: 0, tree: 0 };
+		const count = { car: 0, pole: 0, tree: 0, heap: 0 };
 		for (const p of found) if (Math.hypot(p.x - c.x, p.z - c.z) < 10) count[breakKindOf(p.item)!]++;
 		const score = Math.min(count.car, 3) + 2 * Math.min(count.pole, 2) + Math.min(count.tree, 1);
 		if (score > best.score) best = { score, x: c.x, z: c.z };

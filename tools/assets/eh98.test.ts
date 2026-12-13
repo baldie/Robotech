@@ -12,7 +12,7 @@ const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
 /** Names read off the packs (their glb JSON), a few per role and pack. */
 const EXPECTED: Readonly<
-	Record<Eh98Pack, Readonly<Record<string, Slot | 'lit' | 'unlit' | 'drop' | null>>>
+	Record<Eh98Pack, Readonly<Record<string, Slot | 'lit' | 'unlit' | 'drop' | 'colour' | null>>>
 > = {
 	mega: {
 		WallSlate: 'wall',
@@ -61,6 +61,16 @@ const EXPECTED: Readonly<
 	market: {
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
+	},
+	// The Destructible Props pack (#1210): the cut faces take a darker colour, the rest their own.
+	destructible: {
+		DP_WoodInner: 'colour',
+		DP_MetalInner: 'colour',
+		DP_CardboardInner: 'colour',
+		DP_ConcreteInner: 'colour',
+		DP_Wood: null,
+		DP_OliveDrab: null,
+		DP_StripeYellow: null
 	}
 };
 
@@ -69,6 +79,7 @@ const roleOf = (pack: Eh98Pack, name: string) => {
 	if (!s) return null;
 	if (s.drop) return 'drop';
 	if (s.slot) return s.slot;
+	if (s.color) return 'colour';
 	return s.lit === false ? 'unlit' : 'lit';
 };
 
@@ -111,7 +122,8 @@ describe('the EH98 material table (#1043)', () => {
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
 		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
-		for (const rules of Object.values(EH98_RULES).filter((r) => r.length)) {
+		// The Destructible Props pack (#1210) only recolours its cut faces: no slot either.
+		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);
 			// A kit's own entry outranks a rule.
 			expect(styleOf({ rules, materials: { X: { color: '#ffffff' } } }, 'X')).toEqual({
@@ -128,7 +140,8 @@ describe('the EH98 material table (#1043)', () => {
 		() => {
 			for (const pack of present) {
 				const materials = packMaterials(join(REPO_ROOT, EH98_PACKS[pack]));
-				expect(materials.size, pack).toBeGreaterThan(50);
+				// The Destructible Props pack (#1210) has the fewest: 39.
+				expect(materials.size, pack).toBeGreaterThan(30);
 				for (const rule of EH98_RULES[pack])
 					expect(
 						[...materials.keys()].some((n) => rule.match.test(n)),
@@ -143,4 +156,28 @@ describe('the EH98 material table (#1043)', () => {
 			}
 		}
 	);
+});
+
+describe('the Destructible Props cut faces (#1210)', () => {
+	const luma = (hex: string) => {
+		const n = parseInt(hex.slice(1), 16);
+		return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+	};
+	// The pack's outer colours (its glb base colours, linear), in display space.
+	const OUTER: Readonly<Record<string, readonly number[]>> = {
+		DP_WoodInner: [0.55, 0.36, 0.2],
+		DP_MetalInner: [0.28, 0.29, 0.31],
+		DP_CardboardInner: [0.7, 0.53, 0.33],
+		DP_ConcreteInner: [0.56, 0.55, 0.53]
+	};
+	const display = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+	it('are each a darker shade of the outside they were cut from', () => {
+		for (const [name, outer] of Object.entries(OUTER)) {
+			const colour = eh98Style('destructible', name)?.color;
+			expect(colour, name).toMatch(/^#[0-9a-f]{6}$/);
+			const outside =
+				0.299 * display(outer[0]!) + 0.587 * display(outer[1]!) + 0.114 * display(outer[2]!);
+			expect(luma(colour!) / 255, name).toBeLessThan(outside);
+		}
+	});
 });

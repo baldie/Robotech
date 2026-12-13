@@ -1,7 +1,7 @@
 /**
  * The city intruder's roam brain as the rules carry it (#411, #835 slice 5):
  * the table it roams with and the query's switches, so the page (main.ts, with
- * the AI editor's live table and the learned minds) and a server's rules
+ * the AI editor's live table) and a server's rules
  * (core/net/cityRules, from the table in the data) make the same brain.
  */
 import { pickDeath, deadlyRoam } from '../death/death';
@@ -29,8 +29,8 @@ import { worldNoiseEnabled } from './worldNoise';
 
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
- * with `?roam=off`, which keeps the intruder on its route. `learned` (#627)
- * is the page's: the learned minds' net is a chunk the server does not load.
+ * with `?roam=off`, which keeps the intruder on its route. `learned` (#627):
+ * the learned minds (core/mind/cityLearned), once their chunk is in.
  */
 export function cityRoam(
 	world: RoamWorld,
