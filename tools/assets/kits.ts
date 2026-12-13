@@ -422,6 +422,29 @@ const DEPOT_STORE_FILES: Readonly<Record<(typeof DEPOT_STORES)[number], Partial<
 	}
 };
 
+/**
+ * The alleys' props (#1216, the city upgrade's N7): each item's file, under the
+ * bundle's folder. The Utilities pack's bags, cartons, litter, meters and floor
+ * stains, and Tactical City's dumpster. One of each kind of stain: every item
+ * is a draw call wherever one is in reach, so near copies (the second oil
+ * stain, the other cracks and puddles, the grey bag) stay out (cut variety, not
+ * volume). Never the wall grime: rust streaks, damp, grime patches, wall cracks.
+ */
+export const ALLEY_PROP_FILES: Readonly<Record<string, string>> = {
+	dumpster: `${EH98_PACKS.tactical.slice(EH98_ROOT.length)}street/dumpster.glb`,
+	bags: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bags_pile.glb`,
+	bag: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_black.glb`,
+	baggreen: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_green.glb`,
+	cardboard: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_flat_stack.glb`,
+	box: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_box_open.glb`,
+	litter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/paper_litter.glb`,
+	meter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/meter_box.glb`,
+	junction: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/junction_box.glb`,
+	oil: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/oil_stain_large.glb`,
+	crack: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/crack_floor_b.glb`,
+	puddle: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/puddle_medium.glb`
+};
+
 /** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
 const EH98_LICENCE = (pack: string, what: string) => `Model Information:
 * title:	${pack}, from the Low Poly Everything Bundle (${what})
@@ -1469,6 +1492,36 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.utilities
+	},
+	// Alleys and building backs (#1216, the city upgrade's slice N7,
+	// core/city/alleys): bin bags, a dumpster, cartons, litter, meter and
+	// junction boxes on the walls, and flat floor stains, from the Utilities &
+	// Grime and Tactical City packs. The pack's own sizes, every triangle (40 to
+	// 960 each), no stand-ins: drawn only near the eye. The stains are opaque,
+	// as the pack draws them, a shade lifted off black so they read as wet or
+	// worn ground and not as holes (a colour-lighting guess, Taste.md). Sealed,
+	// as the bundle's other kits are.
+	{
+		id: 'alleyprops',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime and Low Poly Tactical City',
+			'bin bags, cartons, litter, meter and junction boxes, floor stains and a dumpster, recoloured'
+		),
+		sealed: {
+			title: 'Alley clutter, from Low Poly Utilities & Grime and Low Poly Tactical City (EH98)'
+		},
+		scale: 1,
+		items: Object.entries(ALLEY_PROP_FILES).map(([id, file]): KitItem => ({ id, file })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.tactical],
+		materials: {
+			UT_Oil: { color: '#4b4741' },
+			UT_Crack: { color: '#57524d' },
+			UT_Puddle: { color: '#5f6b76' }
+		}
 	}
 ];
 

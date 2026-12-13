@@ -186,7 +186,8 @@ describe('the prop kits (#318)', () => {
 		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
 		// 505 KB with the evacuation's shop things (#1212, the `marketprops` kit): about 8 KB.
 		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
-		expect(total).toBeLessThan(520_000);
+		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
+		expect(total).toBeLessThan(540_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
