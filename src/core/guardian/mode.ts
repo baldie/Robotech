@@ -322,7 +322,11 @@ export function battloidForm(mode: ModeState): ModeState {
 	return { ...mode, form: mode.form === 'battloid' ? 'guardian' : 'battloid' };
 }
 
-/** Whether this module steps the craft: anything but a fighter at rest. */
+/**
+ * Whether this module steps the craft: anything but a fighter at rest. Not
+ * "on the ground": a Fighter on the spare's wheels is not grounded (#1140,
+ * run.ts `airborne`), and Guardian hovering is.
+ */
 export function grounded(mode: ModeState | null): boolean {
 	return !!mode && (mode.form !== 'fighter' || mode.progress > 0 || mode.stand > 0);
 }
