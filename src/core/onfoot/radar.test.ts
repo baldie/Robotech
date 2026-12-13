@@ -634,3 +634,48 @@ describe('every kind always shown, held on the edge at any distance (#998)', () 
 		}
 	});
 });
+
+describe('the enlarged scope reaches further (#1236)', () => {
+	const none = { known: () => null, collected: new Set<string>() } as unknown as Parameters<
+		typeof create
+	>[0];
+	const bare = { layout: city, at: () => [] };
+	const foeAhead = (d: number) => [{ x: 0, y: 0, z: d }];
+
+	it('puts a foe beyond the default range on the scope once the range covers it', () => {
+		const r = createRadar(none, bare);
+		const small = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(100));
+		expect(small.contacts[0]).toMatchObject({ rim: true, ahead: 1 });
+		const big = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(100), null, 200);
+		expect(big.contacts[0]!.rim).toBe(false);
+		expect(big.contacts[0]!.ahead).toBeCloseTo(0.5, 9);
+	});
+
+	it('keeps a contact within both ranges at the same metres, in radii of each', () => {
+		const r = createRadar(none, bare);
+		const small = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(30));
+		const big = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(30), null, 3 * RADAR.range);
+		expect(big.contacts[0]!.ahead * 3 * RADAR.range).toBeCloseTo(
+			small.contacts[0]!.ahead * RADAR.range,
+			9
+		);
+	});
+
+	it('pushes the edge out as far as the range grows', () => {
+		const r = createRadar(none, bare);
+		const d = RADAR.foeRim + 50;
+		expect(r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(d)).contacts).toHaveLength(0);
+		const big = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(d), null, RADAR.range + 100);
+		expect(big.contacts[0]).toMatchObject({ rim: true });
+	});
+
+	it('never reaches less than the default', () => {
+		const r = createRadar(none, bare);
+		const tiny = r.foot({ x: 0, y: 0, z: 0 }, 0, 16, foeAhead(30), null, 10);
+		expect(tiny.contacts[0]!.ahead).toBeCloseTo(30 / RADAR.range, 9);
+	});
+
+	it('has no map without a planner', () => {
+		expect(createRadar(none, bare).plan?.({ x: 0, z: 0 }, 0, 60) ?? null).toBeNull();
+	});
+});

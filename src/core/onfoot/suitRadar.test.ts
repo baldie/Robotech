@@ -28,22 +28,28 @@ describe('the suit radar button (#1158): the press edge from the input record', 
 		expect(run([false, false, false])).toBeUndefined();
 	});
 
-	it('toggles once per press, however long it is held', () => {
+	it('is on while held and off the step it is let go (#1236), one press however long', () => {
 		const once = run([true, true, true, true]);
 		expect(once).toMatchObject({ on: true, presses: 1, held: true });
-		const twice = run([true, true, false, false, true, false]);
-		expect(twice).toMatchObject({ on: false, presses: 2, held: false });
+		expect(run([false], once)).toMatchObject({ on: false, presses: 1, held: false });
+		const twice = run([true, true, false, false, true]);
+		expect(twice).toMatchObject({ on: true, presses: 2, held: true });
+		expect(run([true, true, false])).toMatchObject({ on: false, presses: 1 });
 	});
 
 	it('counts a press that was only ever one step long (a click latched between steps)', () => {
-		expect(run([false, true, false])).toMatchObject({ on: true, presses: 1 });
+		const click = run([false, true]);
+		expect(click).toMatchObject({ on: true, presses: 1 });
+		expect(run([false], click)).toMatchObject({ on: false, presses: 1 });
 	});
 
 	it('leaves a press a lift button took alone, and does not fire it a step later while still held', () => {
 		expect(run([true, true, true], undefined, [true])).toMatchObject({ on: false, presses: 0 });
-		const on = run([true, false]);
-		const after = run([true, true, false], on, [true]);
+		const held = run([true, true]);
+		const after = run([true, true], held, [true]);
 		expect(after).toMatchObject({ on: true, presses: 1 });
+		const released = run([false, true, true], held, [false, true]);
+		expect(released).toMatchObject({ on: false, presses: 1 });
 	});
 
 	it('counts the time since the press and settles, so a still record stops changing', () => {
@@ -63,9 +69,9 @@ describe('the press as the pilot steps (#1158)', () => {
 		pilot = stepPilot(pilot, { ...STAND_STILL, radar: true }, STEP, PILOT, ground).pilot;
 		expect(pilot.radar).toMatchObject({ on: true, presses: 1 });
 		pilot = stepPilot(pilot, { ...STAND_STILL, forward: 1 }, STEP, PILOT, ground).pilot;
-		expect(pilot.radar).toMatchObject({ on: true, presses: 1, held: false });
+		expect(pilot.radar).toMatchObject({ on: false, presses: 1, held: false });
 		pilot = ridePilot(pilot, { ...STAND_STILL, radar: true }, 3, STEP, PILOT);
-		expect(pilot.radar).toMatchObject({ on: false, presses: 2 });
+		expect(pilot.radar).toMatchObject({ on: true, presses: 2 });
 	});
 
 	it('adds nothing to a pilot who never presses it', () => {

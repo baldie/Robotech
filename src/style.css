@@ -713,7 +713,8 @@ body[data-scene='raid']
 
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear
    of the thumb buttons along the bottom of a phone. Never takes a touch. The
-   suit's radar button (#1158) scales it up to 3x (ui/hud/radar), never over a
+   suit's radar button (#1158), held (#1236), grows it up to 3x (ui/hud/radar
+   sets its width and height, so the marks keep their size), never over a
    control. */
 #radar {
 	position: fixed;
@@ -723,8 +724,6 @@ body[data-scene='raid']
 	height: clamp(104px, 9rem, 180px);
 	pointer-events: none;
 	z-index: 1;
-	/* The suit's radar button (#1158) grows it from this corner, clear of the thumbs. */
-	transform-origin: 0 0;
 }
 #radar[hidden] {
 	display: none;

@@ -334,6 +334,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'fighter', label: 'Fighter only' },
 			{ value: 'soft', label: 'Whole scene' }
 		]
+	}),
+	// `?radarmap=off` (core/onfoot/radarPlan pickRadarMap, ui/hud/radar): the streets and
+	// building footprints faint under the enlarged radar while its button is held (#1236).
+	// `view`: drawn only. A `ui` guess, not yet seen by David.
+	choice({
+		param: 'radarmap',
+		label: 'Radar map underlay',
+		about:
+			'Holding the radar button on foot. Streets and buildings: their outlines faint under the marks. Marks only: the enlarged scope bare',
+		issue: 1236,
+		options: [
+			{ value: 'on', label: 'Streets and buildings' },
+			{ value: 'off', label: 'Marks only' }
+		]
 	})
 ];
 

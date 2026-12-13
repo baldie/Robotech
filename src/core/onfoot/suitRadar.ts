@@ -7,8 +7,18 @@
  * On foot, the use press (the mouse's left button, Q, the pad's right trigger,
  * a tap on the look half) presses the button on the left forearm's cuff: the
  * radar (core/onfoot/radar, ui/hud/radar) grows to `RADAR_ZOOM.scale` times
- * its size, and the next press brings it back. A lift's floor button under the
- * reticle (#577) still takes the press first.
+ * its size. A lift's floor button under the reticle (#577) still takes the
+ * press first.
+ *
+ * Held, not toggled (#1236). David, 2026-12-13: "I want the radar to keep the
+ * current scale of icons, while increasing the range and size of the area
+ * being scanned ... the player can only slowly walk and turn (no jumping, no
+ * running, no crouching). they are holding the button the entire time the
+ * radar is enlarged". So the radar is enlarged from the press until the
+ * button is let go, and while it is the pilot walks at `SCOPE_WALK` (./pilot
+ * stepPilot): slow, turning slowly, never jumping, running or crouching. On a
+ * phone the hold is a finger held still on the look half (core/input/foot
+ * `isHold`): a tap is still the use press.
  *
  * The state is the pilot's (#813): `stepSuitRadar` runs inside the fixed step
  * (./pilot stepPilot, ridePilot) and finds the press edge from the input
@@ -19,14 +29,14 @@
  * Standard; `?radarzoom=off` is the kill switch. A `view` switch: it changes
  * only what the press shows, never the rules.
  *
- * Taste calls (ui, guesses not yet seen by David): a press toggles rather than
- * holds, as a click is too short to read a scope by; the radar eases in and
+ * Taste calls (ui, guesses not yet seen by David): the radar eases in and
  * out over `easeMs`; the hand comes to the cuff in `SUIT_PRESS.reachMs`.
+ * Pacing guesses (#1236): `SCOPE_WALK`'s speed and turn rate.
  */
 import { clamp, smoothstep } from '../math';
 
 export interface SuitRadar {
-	/** The radar enlarged: toggled by each press. */
+	/** The radar enlarged: from a press of the button (not one a lift took) until it is let go (#1236). */
 	readonly on: boolean;
 	/** The button held last step: the press edge is held now and not then. */
 	readonly held: boolean;
@@ -43,8 +53,26 @@ export interface SuitRadar {
  */
 export const SUIT_PRESS = { reachMs: 140, holdMs: 420, restMs: 720 } as const;
 
-/** The radar enlarged (#1158): `scale` times, eased over `easeMs`, never past what fits (`radarFit`). */
+/**
+ * The radar enlarged (#1158): `scale` times, eased over `easeMs`, never past
+ * what fits (`radarFit`). The marks keep their size and the scope reaches
+ * further (#1236): the same metres to a pixel, `scale` times the range.
+ */
 export const RADAR_ZOOM = { scale: 3, easeMs: 220 } as const;
+
+/**
+ * The pilot while the button is held (#1236, ./pilot stepPilot): a slow walk
+ * (m/s, under the 2.2 m/s crouch walk and the 5.2 m/s jog), the look turned no
+ * faster than `turnRate` (rad/s, either way and up or down), and no sprint,
+ * jump or crouch. A pacing guess (Taste.md): a careful walk with an eye on the
+ * wrist. Not under 1.5 m/s: Quake's ground friction (pilot PILOT.stopSpeed)
+ * takes more off a slower wished speed each step than the push gives it, and
+ * the pilot would barely creep.
+ */
+export const SCOPE_WALK = { speed: 1.8, turnRate: 1.6 } as const;
+
+/** The pilot's radar is enlarged this step (#1236): the button held since a press of it. */
+export const scoping = (s: SuitRadar | undefined): boolean => !!s?.on;
 
 /**
  * The suit radar a step on. `held` is the button held this step (the input
@@ -62,10 +90,12 @@ export function stepSuitRadar(
 	if (!s && !held) return s;
 	const was = s ?? { on: false, held: false, presses: 0, sinceMs: SUIT_PRESS.restMs };
 	const pressed = held && !was.held && !taken;
-	if (pressed) return { on: !was.on, held, presses: was.presses + 1, sinceMs: 0 };
+	if (pressed) return { on: true, held, presses: was.presses + 1, sinceMs: 0 };
+	// Held (#1236): on while the press is held, off the step it is let go.
+	const on = held && was.on;
 	const sinceMs = Math.min(SUIT_PRESS.restMs, was.sinceMs + Math.max(0, dtMs));
-	if (sinceMs === was.sinceMs && held === was.held) return was;
-	return { ...was, held, sinceMs };
+	if (sinceMs === was.sinceMs && held === was.held && on === was.on) return was;
+	return { ...was, on, held, sinceMs };
 }
 
 /** 0 .. 1 into the press's pose (pilotRig SUIT_PRESS), `sinceMs` after the press: in, held, out. */

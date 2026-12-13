@@ -26,6 +26,7 @@ import {
 	footLook,
 	footStick,
 	FOOT_INPUT,
+	isHold,
 	isTap,
 	lockOnClick,
 	lockOnFoot,
@@ -188,6 +189,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			role: 'steer' | 'lever' | 'extra' | 'move' | 'look';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
+			/** Held still past a tap on the look half (#1236, core/input/foot isHold): the suit's radar held. */
+			hold?: boolean;
 		}
 	>();
 	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
@@ -854,9 +857,24 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		usePending = false;
 		return pressed;
 	}
+	/**
+	 * A finger held still on the look half (#1236): the suit's radar button
+	 * held on a phone until it lifts, as the mouse's button is held.
+	 */
+	function touchRadarHeld(): boolean {
+		if (!foot) return false;
+		const now = performance.now();
+		let held = false;
+		for (const f of fingers.values()) {
+			if (f.role !== 'look') continue;
+			if (!f.hold && isHold(f, now)) f.hold = true;
+			held ||= !!f.hold;
+		}
+		return held;
+	}
 	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
 	function readRadar() {
-		const held = radarLatch || mouseUse || down('fire') || padUseHeld.size > 0;
+		const held = radarLatch || mouseUse || down('fire') || padUseHeld.size > 0 || touchRadarHeld();
 		radarLatch = false;
 		return held;
 	}

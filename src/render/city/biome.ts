@@ -78,6 +78,7 @@ import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
+import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
@@ -896,7 +897,15 @@ function footKit(
 		protoculture,
 		radar: () =>
 			protoculture
-				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
+				? createRadar(
+						protoculture,
+						world,
+						(id) => pickupGuess(layout, id),
+						cassette,
+						loot,
+						// The enlarged radar's map (#1236); `?radarmap=off` takes it away.
+						pickRadarMap(search) ? createRadarPlanner(layout, world.at) : null
+					)
 				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
