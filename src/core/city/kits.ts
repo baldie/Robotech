@@ -27,6 +27,9 @@ export const KIT_IDS = [
 	'rcprops',
 	'relief',
 	'shopgoods',
+	'checkposts',
+	'depotstores',
+	'breakprops',
 	'roofplant'
 ] as const;
 
@@ -77,6 +80,9 @@ export const SEALED_KITS: readonly KitId[] = [
 	'rcprops',
 	'relief',
 	'shopgoods',
+	'checkposts',
+	'depotstores',
+	'breakprops',
 	'roofplant'
 ];
 
@@ -122,6 +128,61 @@ export const SHOP_GOODS = [
 	'chips',
 	'jam'
 ] as const;
+
+/**
+ * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
+ * the `depotstores` kit's items, from the Military Checkpoint pack and the
+ * Supermarket's boxed pallet.
+ */
+export const DEPOT_STORES = [
+	'office',
+	'container',
+	'generator',
+	'mast',
+	'floodlight',
+	'flag',
+	'crate',
+	'pallet',
+	'ammo',
+	'drum',
+	'can',
+	'truck',
+	'boxes'
+] as const;
+export type DepotStore = (typeof DEPOT_STORES)[number];
+
+/**
+ * The props that break into a drawn heap (#1210, the city upgrade's slice N1):
+ * the `breakprops` kit's items, each with its `.broken` heap (`brokenOf`).
+ */
+export const BREAK_PROPS = [
+	'crate',
+	'crate-large',
+	'crate-long',
+	'carton',
+	'pallet',
+	'barrier'
+] as const;
+
+/** A heap's triangles at most, as a share of its prop's whole (#1210, the slice's budget). */
+export const BROKEN_PER_WHOLE = 2.5;
+
+/**
+ * The item a heap's budget is reckoned on (#1210): its own prop whole, but the
+ * concrete barrier's, which is 28 triangles: its seven chunks cut to 70 read as
+ * crumpled paper, so it is reckoned on the old `street/jersey` (200) it stands for.
+ */
+export function heapBudgetOf(item: ItemRef): number {
+	const whole = item.replace(/\.broken$/, '') as ItemRef;
+	const on = whole === 'breakprops/barrier' ? 'street/jersey' : whole;
+	return Math.floor(BROKEN_PER_WHOLE * ITEM_TRIANGLES[on]!);
+}
+
+/** The heap a breaking prop leaves (#1210), or null for any other item. */
+export function brokenOf(item: string): ItemRef | null {
+	if (!item.startsWith('breakprops/') || item.includes('.')) return null;
+	return `${item}.broken` as ItemRef;
+}
 
 /**
  * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
@@ -423,6 +484,34 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopgoods/pasta': [0.18, 0.24, 0.062],
 	'shopgoods/chips': [0.2, 0.27, 0.082],
 	'shopgoods/jam': [0.084, 0.1, 0.084],
+	'checkposts/jersey': [3, 0.81, 0.626],
+	'checkposts/water': [2.04, 1.01, 0.5],
+	'checkposts/block': [1.24, 0.668, 0.64],
+	'checkposts/barrel': [0.72, 1.02, 0.702],
+	'checkposts/cone': [0.4, 0.72, 0.4],
+	'checkposts/boom': [5.1, 1, 0.5],
+	'checkposts/twall': [1.5, 3.68, 1.2],
+	'checkposts/booth': [2.4, 2.96, 2.478],
+	'checkposts/booth.far': [2.4, 2.96, 2.478],
+	'checkposts/floodlight': [3.75, 7.08, 2.64],
+	'checkposts/floodlight.far': [3.75, 7.08, 2.64],
+	'checkposts/gate': [6.289, 2.34, 0.129],
+	'checkposts/gate.far': [6.271, 2.3, 0.071],
+	'checkposts/sign': [1.6, 2.1, 0.084],
+	'checkposts/sign.far': [1.6, 2.1, 0.067],
+	'depotstores/office': [6.43, 4.39, 3.13],
+	'depotstores/container': [6.17, 2.602, 2.58],
+	'depotstores/generator': [2.1, 1.819, 1],
+	'depotstores/mast': [6.189, 10.006, 5.4],
+	'depotstores/floodlight': [3.75, 7.08, 2.64],
+	'depotstores/flag': [1.8, 6.08, 0.5],
+	'depotstores/crate': [1.7, 0.57, 0.62],
+	'depotstores/pallet': [1.2, 1.032, 1],
+	'depotstores/ammo': [0.8, 0.32, 0.39],
+	'depotstores/drum': [0.6, 0.9, 0.585],
+	'depotstores/can': [0.359, 0.5, 0.194],
+	'depotstores/truck': [2.94, 3.208, 7.382],
+	'depotstores/boxes': [1.2, 1.214, 0.8],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -469,6 +558,19 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
 	'relief/balcony': [2, 0.95, 0.928],
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': [0.6, 0.612, 0.622],
+	'breakprops/crate.broken': [0.986, 0.43, 1.169],
+	'breakprops/crate-large': [1, 1.012, 1.022],
+	'breakprops/crate-large.broken': [1.741, 0.674, 1.972],
+	'breakprops/crate-long': [1.54, 0.4, 0.56],
+	'breakprops/crate-long.broken': [2.249, 0.402, 1.016],
+	'breakprops/carton': [0.51, 0.366, 0.41],
+	'breakprops/carton.broken': [0.952, 0.244, 0.799],
+	'breakprops/pallet': [1.2, 0.145, 1.2],
+	'breakprops/pallet.broken': [2.065, 0.145, 1.856],
+	'breakprops/barrier': [2, 0.8, 0.6],
+	'breakprops/barrier.broken': [3.043, 0.6, 1.08],
 	// The rooftop plant (#1215): the pack's own sizes, each from its own origin.
 	'roofplant/duct-2': [2, 0.35, 0.55],
 	'roofplant/duct-up': [0.691, 0.691, 0.55],
@@ -683,6 +785,34 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopgoods/pasta': 24,
 	'shopgoods/chips': 56,
 	'shopgoods/jam': 80,
+	'checkposts/jersey': 88,
+	'checkposts/water': 100,
+	'checkposts/block': 160,
+	'checkposts/barrel': 276,
+	'checkposts/cone': 152,
+	'checkposts/boom': 332,
+	'checkposts/twall': 448,
+	'checkposts/booth': 932,
+	'checkposts/booth.far': 124,
+	'checkposts/floodlight': 556,
+	'checkposts/floodlight.far': 140,
+	'checkposts/gate': 2136,
+	'checkposts/gate.far': 394,
+	'checkposts/sign': 1496,
+	'checkposts/sign.far': 100,
+	'depotstores/office': 644,
+	'depotstores/container': 748,
+	'depotstores/generator': 492,
+	'depotstores/mast': 780,
+	'depotstores/floodlight': 556,
+	'depotstores/flag': 212,
+	'depotstores/crate': 84,
+	'depotstores/pallet': 396,
+	'depotstores/ammo': 72,
+	'depotstores/drum': 296,
+	'depotstores/can': 128,
+	'depotstores/truck': 1952,
+	'depotstores/boxes': 456,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,
@@ -729,6 +859,19 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
 	'relief/balcony': 24,
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': 192,
+	'breakprops/crate.broken': 466,
+	'breakprops/crate-large': 192,
+	'breakprops/crate-large.broken': 435,
+	'breakprops/crate-long': 72,
+	'breakprops/crate-long.broken': 161,
+	'breakprops/carton': 36,
+	'breakprops/carton.broken': 82,
+	'breakprops/pallet': 132,
+	'breakprops/pallet.broken': 301,
+	'breakprops/barrier': 28,
+	'breakprops/barrier.broken': 228,
 	// The rooftop plant (#1215).
 	'roofplant/duct-2': 48,
 	'roofplant/duct-up': 76,

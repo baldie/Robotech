@@ -131,6 +131,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
+	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
+	choice({
+		param: 'breakprops',
+		label: 'Broken props',
+		about:
+			"Pieces: the street's crates, cartons and pallets break into a heap of their own pieces when hit or run through. Old: the boxes before, which stand whatever hits them",
+		issue: 1210,
+		options: [
+			{ value: 'pieces', label: 'Pieces' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
 	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
 	choice({
@@ -155,6 +168,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'kit', label: 'Kit' },
 			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?depotstores=off` (core/city/pick pickDepotStores, core/city/depotStores): the UN Spacy
+	// stores round each depot's blockhouse are the standard (#1213, the city upgrade's N4); this
+	// takes them off, to compare. `sim`: the big ones are solid to the pilot on foot.
+	choice({
+		param: 'depotstores',
+		label: 'Depot stores',
+		about:
+			"Stores: containers, a generator, a radio mast, a floodlight, a truck, pallets and a UN-blue flag round each depot's blockhouse, its roundel and landing room clear. Off: the bare apron",
+		issue: 1213,
+		options: [
+			{ value: 'on', label: 'Stores' },
+			{ value: 'off', label: 'Off' }
 		]
 	}),
 	// `?roofplant=old` (core/city/pick pickRoofPlant): the rooftop plant from the Utilities &
@@ -220,6 +247,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
 		issue: 1061
+	}),
+	// `?checkpoints=off` (core/city/checkpoints pickCheckpoints, core/city/simCity): the UN
+	// Spacy's checkpoints in front of the sealed end doors and the tunnel's mouths ship on
+	// (#1211, the city upgrade's N2); this takes them away, to compare. `sim`: their pieces are
+	// solid to the pilot.
+	choice({
+		param: 'checkpoints',
+		label: 'Evacuation checkpoints',
+		about:
+			"On: a UN Spacy checkpoint across each road at the hold's sealed doors and the tunnel's mouths, a way past on foot by its booth. Off: the roads end bare",
+		issue: 1211,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
 	})
 ];
 

@@ -13,6 +13,7 @@ import type { InputIntent } from '../input/intent';
 import type { Sight } from '../gun/aim';
 import type { Run, RunRules, RunStep } from '../run';
 import type { RulesData } from './rules';
+import type { RunAct } from './acts';
 
 /** The protocol's version: bumped when a message changes shape. */
 export const NET_VERSION = 1;
@@ -66,7 +67,13 @@ export type ClientMessage =
 	 */
 	| { readonly kind: 'world'; readonly world: RulesData }
 	/** The device was cleared (a new run, a suspend): drop the latched presses. */
-	| { readonly kind: 'clear' };
+	| { readonly kind: 'clear' }
+	/**
+	 * What happened between steps that the client found (core/net/acts): the
+	 * street knocked over, a building down, protoculture taken, a pause. The
+	 * server applies it to its run before the next record.
+	 */
+	| { readonly kind: 'act'; readonly act: RunAct };
 
 /** Server to client, on the wire: the step's snapshot (`step.run`) and its events (the rest). */
 export type ServerMessage = {
@@ -77,8 +84,8 @@ export type ServerMessage = {
 
 /**
  * Same thread only (slice 1), never on the wire: main.ts replaced the run
- * between steps (`amend`: the street's breakables, the arrival's handoff, a
- * reset) or swapped the rules (the arrival's city). Each amend is authority
+ * between steps (`amend`: the arrival's handoff, a reset, a capture's probe)
+ * or swapped the rules (the arrival's city). Each amend is authority
  * the client still holds; #813 moves it into core, and the worker cannot
  * start until none is left. Rules are code (the flight model, the proxies):
  * across the wire the client sends `world`, their data, instead.

@@ -58,10 +58,17 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/phone': 250,
 	'jsprops/mailbox': 60,
 	'megaprops/bin': 30,
-	'jsprops/bicycle': 15
+	'jsprops/bicycle': 15,
+	// The heaps (#1210): what a full crate or a pallet weighs; the barrier is concrete.
+	'breakprops/crate': 25,
+	'breakprops/crate-large': 60,
+	'breakprops/crate-long': 40,
+	'breakprops/carton': 5,
+	'breakprops/pallet': 20,
+	'breakprops/barrier': 900
 };
 
-const KIND_MASS = { car: 1300, pole: 100, tree: 600 } as const;
+const KIND_MASS = { car: 1300, pole: 100, tree: 600, heap: 25 } as const;
 
 /**
  * An item's mass, kg. A tree grows with its height (trees/fir at scale 1 is

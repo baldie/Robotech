@@ -8,6 +8,8 @@ import { breakKindOf } from './breakables';
 import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { roadSurfaceOf } from './ground';
+import { endDoors } from './endDoors';
+import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
 import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
@@ -52,7 +54,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
@@ -389,6 +391,39 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			position: { x: CITY.x0 + 200, y: hw.y + 8, z: first.z + 26 },
 			orientation: aim(-Math.PI / 2 + 0.08, 0.03)
 		};
+	}
+	if (at === 'checkpoint') {
+		// Capture pose (#1211): a Guardian stood in a street 30 m out from the end wall, toward the
+		// UN Spacy checkpoint in front of its closed door. The street door nearest 120 m north
+		// of the boulevard: a plain street, off its median.
+		const walls = holdWalls();
+		const want = boulevard.at + 120;
+		const door = endDoors(layout, walls)
+			.filter((d) => d.road === 'street')
+			.map((d) => ({ d, w: walls[d.wall]! }))
+			.sort(
+				(a, b) =>
+					Math.abs(a.w.a.z + a.w.along.z * a.d.s - want) -
+					Math.abs(b.w.a.z + b.w.along.z * b.d.s - want)
+			)[0];
+		if (door) {
+			// A Guardian stood off to one side of the road, turned a little past the line, so it
+			// stands beside the checkpoint in the chase camera's view, not in front of it.
+			const { d, w } = door;
+			const out = 30,
+				side = -d.half * 0.55;
+			const x = w.a.x + w.along.x * (d.s + side) + w.inward.x * out;
+			const z = w.a.z + w.along.z * (d.s + side) + w.inward.z * out;
+			const yaw = Math.atan2(
+				-w.inward.x * out - w.along.x * side,
+				-w.inward.z * out - w.along.z * side
+			);
+			return {
+				position: { x, y: d.y0 + 6.47, z },
+				orientation: aim(yaw - 0.5, 0),
+				stood: 'guardian'
+			};
+		}
 	}
 	if (at === 'deck' && hw) {
 		// Capture pose (#322): on a straight run, 60 m short of a car left on the road.
@@ -728,7 +763,7 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	let best = { score: -1, x: 0, z: 0 };
 	for (const c of found) {
 		if (breakKindOf(c.item) !== 'car') continue;
-		const count = { car: 0, pole: 0, tree: 0 };
+		const count = { car: 0, pole: 0, tree: 0, heap: 0 };
 		for (const p of found) if (Math.hypot(p.x - c.x, p.z - c.z) < 10) count[breakKindOf(p.item)!]++;
 		const score = Math.min(count.car, 3) + 2 * Math.min(count.pole, 2) + Math.min(count.tree, 1);
 		if (score > best.score) best = { score, x: c.x, z: c.z };

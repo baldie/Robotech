@@ -5,14 +5,14 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SLOTS, type Slot } from '../../src/core/city/slots';
-import { EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
+import { CHECKPOST_RULES, EH98_PACKS, EH98_RULES, eh98Style, type Eh98Pack } from './eh98';
 import { isSlotted, styleOf } from './kit';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
 /** Names read off the packs (their glb JSON), a few per role and pack. */
 const EXPECTED: Readonly<
-	Record<Eh98Pack, Readonly<Record<string, Slot | 'lit' | 'unlit' | 'drop' | null>>>
+	Record<Eh98Pack, Readonly<Record<string, Slot | 'lit' | 'unlit' | 'drop' | 'colour' | null>>>
 > = {
 	mega: {
 		WallSlate: 'wall',
@@ -62,6 +62,21 @@ const EXPECTED: Readonly<
 		MK_ShelfMetal: null,
 		MK_ProdRed: null
 	},
+	// The Checkpoint pack (#1213): no rules, every colour its own.
+	checkpoint: {
+		CK_Olive: null,
+		CK_ContainerBlue: null
+	},
+	// The Destructible Props pack (#1210): the cut faces take a darker colour, the rest their own.
+	destructible: {
+		DP_WoodInner: 'colour',
+		DP_MetalInner: 'colour',
+		DP_CardboardInner: 'colour',
+		DP_ConcreteInner: 'colour',
+		DP_Wood: null,
+		DP_OliveDrab: null,
+		DP_StripeYellow: null
+	},
 	// The Utilities & Grime pack (#1215): no rules, the rooftop plant's colours its own.
 	utilities: {
 		UT_Galvanized: null,
@@ -74,6 +89,7 @@ const roleOf = (pack: Eh98Pack, name: string) => {
 	if (!s) return null;
 	if (s.drop) return 'drop';
 	if (s.slot) return s.slot;
+	if (s.color) return 'colour';
 	return s.lit === false ? 'unlit' : 'lit';
 };
 
@@ -115,14 +131,25 @@ describe('the EH98 material table (#1043)', () => {
 			Object.values(EH98_RULES).flatMap((rules) => rules.map((r) => r.style.slot))
 		);
 		for (const slot of SLOTS) expect(used.has(slot), slot).toBe(true);
-		// The Supermarket pack (#1061) has no rules: its shelves and goods keep their colours, untinted.
-		for (const rules of Object.values(EH98_RULES).filter((r) => r.length)) {
+		// The Supermarket (#1061) and Checkpoint (#1213) packs have no rules: their colours are their own, untinted.
+		// The Destructible Props pack (#1210) only recolours its cut faces: no slot either.
+		for (const rules of Object.values(EH98_RULES).filter((r) => r.some((x) => x.style.slot))) {
 			expect(isSlotted({ rules })).toBe(true);
 			// A kit's own entry outranks a rule.
 			expect(styleOf({ rules, materials: { X: { color: '#ffffff' } } }, 'X')).toEqual({
 				color: '#ffffff'
 			});
 		}
+	});
+
+	it('recolours only the checkpoints (#1211), with set colours: olive, dark olive and glass; lamps left lit', () => {
+		const style = (name: string) => CHECKPOST_RULES.find((r) => r.match.test(name))?.style;
+		expect(style('CK_Olive')).toEqual({ color: '#626b3f' });
+		expect(style('CK_OliveDark')).toEqual({ color: '#474d2e' });
+		expect(style('CK_Glass')).toEqual({ color: '#6d8796' });
+		for (const name of ['CK_Lamp', 'CK_LampRed', 'CK_Concrete', 'CK_ContainerBlue'])
+			expect(style(name), name).toBeUndefined();
+		expect(EH98_RULES.checkpoint).toEqual([]);
 	});
 
 	const present = (Object.keys(EH98_PACKS) as Eh98Pack[]).filter((p) =>
@@ -133,7 +160,8 @@ describe('the EH98 material table (#1043)', () => {
 		() => {
 			for (const pack of present) {
 				const materials = packMaterials(join(REPO_ROOT, EH98_PACKS[pack]));
-				expect(materials.size, pack).toBeGreaterThan(50);
+				// The Destructible Props pack (#1210) has the fewest: 39; the Checkpoint pack's half (#1211) 47.
+				expect(materials.size, pack).toBeGreaterThan(30);
 				for (const rule of EH98_RULES[pack])
 					expect(
 						[...materials.keys()].some((n) => rule.match.test(n)),
@@ -148,4 +176,28 @@ describe('the EH98 material table (#1043)', () => {
 			}
 		}
 	);
+});
+
+describe('the Destructible Props cut faces (#1210)', () => {
+	const luma = (hex: string) => {
+		const n = parseInt(hex.slice(1), 16);
+		return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+	};
+	// The pack's outer colours (its glb base colours, linear), in display space.
+	const OUTER: Readonly<Record<string, readonly number[]>> = {
+		DP_WoodInner: [0.55, 0.36, 0.2],
+		DP_MetalInner: [0.28, 0.29, 0.31],
+		DP_CardboardInner: [0.7, 0.53, 0.33],
+		DP_ConcreteInner: [0.56, 0.55, 0.53]
+	};
+	const display = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+	it('are each a darker shade of the outside they were cut from', () => {
+		for (const [name, outer] of Object.entries(OUTER)) {
+			const colour = eh98Style('destructible', name)?.color;
+			expect(colour, name).toMatch(/^#[0-9a-f]{6}$/);
+			const outside =
+				0.299 * display(outer[0]!) + 0.587 * display(outer[1]!) + 0.114 * display(outer[2]!);
+			expect(luma(colour!) / 255, name).toBeLessThan(outside);
+		}
+	});
 });

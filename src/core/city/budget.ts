@@ -24,9 +24,14 @@ const REACH: Readonly<Record<string, number>> = {
 	// The air conditioners on the walls (#1060): near the eye only, as the facade relief.
 	acunit: 90,
 	boxes: 110,
+	// The street's heaps that break (#1210): as far as the boxes they stand for.
+	breakprops: 110,
 	furniture: 80,
 	// The shop shelves and their goods (#1061): indoors, near the pilot only.
 	shopgoods: 40,
+	// The checkpoints at the road exits (#1211): near the eye only, as the street's
+	// clutter; the booth, floodlight, gate and sign by ITEM_REACH, then their copies.
+	checkposts: 70,
 	// The EH98 street props (#1045): the old street kit's reach; their lamps,
 	// signals, vending machines, trees and landmarks have their own (ITEM_REACH).
 	megaprops: 60,
@@ -35,6 +40,9 @@ const REACH: Readonly<Record<string, number>> = {
 	// The facade relief (#1051): near the eye only; past it the painted wall is all
 	// there is, and the prop shader's dissolve hands it over (render/city/propShader).
 	relief: 120,
+	// The UN Spacy depots' stores (#1213, core/city/depotStores): a few dozen on an apron, at
+	// most two aprons in reach (DEPOT.spacing 260 m); past it the apron's roundel is all there is.
+	depotstores: 150,
 	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.
@@ -107,6 +115,12 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'rcprops/bandstand': [{ suffix: '.far', reach: 900 }],
 	'rcprops/rotunda': [{ suffix: '.far', reach: 900 }],
 	'rcprops/ring': [{ suffix: '.far', reach: 900 }],
+	// A checkpoint's heavy pieces (#1211): the booth, the floodlight, the gate and the sign seen
+	// down the street, their coarse copies out to where the lamps' own copies go.
+	'checkposts/booth': [{ suffix: '.far', reach: 200 }],
+	'checkposts/floodlight': [{ suffix: '.far', reach: 200 }],
+	'checkposts/gate': [{ suffix: '.far', reach: 160 }],
+	'checkposts/sign': [{ suffix: '.far', reach: 160 }],
 	// The rooftop plant (#1215): its ducts, pipes, vents and cabinets as boxes, as the roofs' old plant was.
 	'roofplant/duct-2': [{ suffix: '.far', reach: PLANT_FAR }],
 	'roofplant/pipe-2': [{ suffix: '.far', reach: PLANT_FAR }],
@@ -179,6 +193,14 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'rcprops/ring': 200,
 	'rcprops/statue': 400,
 	// The small things on the pavement, with no coarser copy: drawn whole out to 100 m.
+	// The depot stores' big pieces (#1213): a Guardian coming in over an apron sees the
+	// office, containers, masts and truck from the air; the crates and drums stay at the kit's 150.
+	'depotstores/office': 220,
+	'depotstores/container': 220,
+	'depotstores/mast': 220,
+	'depotstores/floodlight': 220,
+	'depotstores/truck': 220,
+	'depotstores/flag': 220,
 	'megaprops/bench': 100,
 	'megaprops/bin': 100,
 	'jsprops/bench': 100,
@@ -194,7 +216,12 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'relief/fin': 240,
 	'relief/band': 240,
 	'relief/canopy': 240,
-	'relief/crown': 1100
+	'relief/crown': 1100,
+	// A checkpoint's heavy pieces (#1211) whole this far, then their coarse copies (ITEM_STAND_INS).
+	'checkposts/booth': 80,
+	'checkposts/floodlight': 80,
+	'checkposts/gate': 60,
+	'checkposts/sign': 60
 };
 
 /** Whether a kit item exists, baked or built. */

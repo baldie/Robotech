@@ -115,6 +115,7 @@ export function createRuinKit(
 		protoculture,
 		acUnits,
 		relief,
+		stores,
 		roofPlant
 	}: {
 		lowPower: boolean;
@@ -139,6 +140,8 @@ export function createRuinKit(
 		acUnits?: AcUnitView | null;
 		/** The facade relief (#1051): a fallen building's goes with it. */
 		relief?: { fell(id: number): void; reset(): void } | null;
+		/** The stores on the depots' aprons (#1213): a fallen depot's go with it. */
+		stores?: { fell(id: number): void; reset(): void } | null;
 		/** The rooftop plant (#1215): a fallen building's goes with it. */
 		roofPlant?: { fell(id: number): void; reset(): void } | null;
 	}
@@ -305,6 +308,7 @@ export function createRuinKit(
 					fall(e.building, pilot);
 					acUnits?.fell(e.building);
 					relief?.fell(e.building);
+					stores?.fell(e.building);
 					roofPlant?.fell(e.building);
 				} else settle(e.building);
 			}
@@ -340,6 +344,7 @@ export function createRuinKit(
 			smoke.reset();
 			acUnits?.reset();
 			relief?.reset();
+			stores?.reset();
 			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;

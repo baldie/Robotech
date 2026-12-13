@@ -22,6 +22,7 @@ import {
 import { furnishInterior } from '../city/furnish';
 import { beaconSite } from '../beacon/site';
 import { depotsOf } from '../depot/depots';
+import { depotStores, type StorePiece } from '../city/depotStores';
 import { evacuate as evacuation, THING_REACH } from '../city/evacuation';
 import { doorLeaves, SHUTTER_PROUD } from '../city/shutters';
 import { missMacross, type WallBoard } from '../city/billboard';
@@ -30,6 +31,7 @@ import { placeSupplies, clearOf } from '../city/supplies';
 import { SUPPLIES } from '../meters/supplies';
 import { supplyBox } from './pickups';
 import { kitBoxes, kitSolidity } from '../city/solids';
+import { checkpointPlacements, checkpointsIn } from '../city/checkpoints';
 import { bayCandidates } from '../spare/bays';
 import { bayWithRunway } from '../spare/spare';
 import { blockedOver, runway, TAKEOFF } from '../spare/takeoff';
@@ -73,6 +75,8 @@ export interface PlacementCity {
 	readonly layout: CityLayout;
 	readonly dressing: readonly Placement[];
 	readonly evacuationCars: readonly Placement[];
+	/** The UN Spacy stores on the depots' aprons (#1213). */
+	readonly stores: readonly StorePiece[];
 	readonly world: CityWorld;
 	/** What things stand on: the solids' tops, the decks, the raised ground. */
 	readonly ground: readonly Box[];
@@ -86,7 +90,8 @@ export function placementCity(seed: number): PlacementCity {
 	const layout = withDepots(macrossCity(seed, { hull: pickHullEdge('') }));
 	const dressing = dressCity(layout, { lowPower: false });
 	const evac = evacuation(layout, { lowPower: false }, dressing);
-	const world = cityWorld(layout, { extraCars: evac.cars, placements: dressing });
+	const stores = depotStores(layout);
+	const world = cityWorld(layout, { extraCars: evac.cars, placements: dressing, stores });
 	const byBuilding = new Map<number, Box[]>();
 	for (const e of world.boxes)
 		if (e.building !== undefined && e.layers & LAYER.BUILDING) {
@@ -99,6 +104,7 @@ export function placementCity(seed: number): PlacementCity {
 		layout,
 		dressing,
 		evacuationCars: evac.cars,
+		stores,
 		world,
 		ground: view(world, SOLID | LAYER.GROUND | LAYER.DECK, LAYER.RAILS | LAYER.CAR),
 		built: view(world, LAYER.BUILDING | LAYER.STRUCTURE | LAYER.HOLD_DRESS, LAYER.RAILS),
@@ -435,6 +441,27 @@ export const PLACERS = {
 				c,
 				'car',
 				[...parkedCars(c.layout), ...c.evacuationCars],
+				['grounded', 'noOverlap'],
+				true
+			)
+		]
+	},
+	/**
+	 * The UN Spacy's checkpoints at the road exits (#1211): every piece on its floor
+	 * (the street, the highway's deck), in nothing built, nor in another piece.
+	 */
+	checkpoints: {
+		issue: 1211,
+		covers: [
+			'city/checkpoints.ts#checkpointSites',
+			'city/checkpoints.ts#checkpointPlacements',
+			'city/checkpoints.ts#checkpointsIn'
+		],
+		sites: (c) => [
+			standing(
+				c,
+				'checkposts',
+				checkpointPlacements(checkpointsIn(c.world, { lowPower: false })),
 				['grounded', 'noOverlap'],
 				true
 			)
@@ -790,6 +817,23 @@ export const PLACERS = {
 			)
 		]
 	},
+	/** The UN Spacy stores on the depots' aprons (#1213): on the apron, in nothing built, nor in each other. */
+	depotStores: {
+		issue: 1213,
+		covers: ['city/depotStores.ts#depotStores', 'city/depotStores.ts#apronStores'],
+		sites: (c) => [
+			streetSite(
+				c,
+				'depot stores',
+				c.stores.map((s, i) => ({
+					what: `store ${i} ${s.placement.item} (depot ${s.building})`,
+					box: placementBox(s.placement),
+					rules: ['grounded', 'noOverlap', 'insideVolume'] as const
+				})),
+				true
+			)
+		]
+	},
 	/** The targeting beacon's shelf (#927): on the shop's floor, a step in from the door. */
 	beacon: {
 		issue: 927,
@@ -865,6 +909,8 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
+	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
 	'city/lanterns.ts#hungLanterns': 'city/lanterns.test.ts',
 	// The sim side's wrappers (#835 slice 5) over placeSupplies and bayCandidates, PLACERS entries
@@ -907,6 +953,10 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'world/city.ts#heapsOf':
+		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
+	'city/breakables.ts#heapStacks':
+		'groups the heaps already placed by the spot they stand on (#1210): reads, places nothing',
 	'city/dressing.ts#leftOpen':
 		'swaps a placed car for itself with its door open (#1044): the same spot, the same box',
 	'world/city.ts#carsOf': "the world's car boxes to their cars (#1044): reads, places nothing",

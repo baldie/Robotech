@@ -162,7 +162,13 @@ export function createBreakablesKit(
 		world?: Set<Placement> | null;
 	}
 ): BreakablesKit {
-	const core = new Breakables(props.placements, { lowPower, treeFire: !!fire, gone });
+	// A heap (#1210) leaves the world for its heap as a blown car does: the same `gone`.
+	const core = new Breakables(props.placements, {
+		lowPower,
+		treeFire: !!fire,
+		gone,
+		heapsGone: gone
+	});
 	props.setGone((p) => gone.has(p));
 	/** The cars taken off the street whole this run (#1129). */
 	const cleared = new Set<Placement>();
@@ -181,6 +187,8 @@ export function createBreakablesKit(
 	/** Since the last frame: the cars a round or missile rang on, and the props that began to break. */
 	let rung: Placement[] = [];
 	let begun: { placement: Placement; kind: BreakKind }[] = [];
+	/** Heaps gone since the last frame (#1210): their props and heaps to draw again. */
+	let heaped: Placement[] = [];
 	let moving = 0;
 	props.setPoser((p: Placement, out, at) => {
 		if (!core.count) return false;
@@ -328,6 +336,7 @@ export function createBreakablesKit(
 				begun.push(b);
 			}
 			alarms?.frame(now);
+			heaped.push(...core.stepHeaps(now));
 			const out = blasts;
 			blasts = [];
 			return out;
@@ -361,6 +370,13 @@ export function createBreakablesKit(
 			}
 			// The lamps flickering out (#1055): written while they change, then never again.
 			if (blackout) for (const item of blackout.changed(now)) items.add(item);
+			// A heap gone (#1210): the prop out, its heap in.
+			for (const p of heaped) {
+				items.add(p.item);
+				const heap = props.rubbleOf(p);
+				if (heap) items.add(heap);
+			}
+			heaped = [];
 			if (items.size) props.refresh(items);
 			// What began to break, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
