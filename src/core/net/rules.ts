@@ -5,8 +5,9 @@
  * the data the rules are made of and each side builds the same rules from it.
  *
  * The space run first: everything in its rules follows from the page's query
- * string and four tunings, all plain data. The city's rules (its proxies and
- * occluders, from the seed) come next.
+ * string and four tunings, all plain data. The city's data is here too (#835
+ * slice 4); its rules are built in core/net/cityRules, its own module so the
+ * space boot never downloads the city.
  *
  * main.ts builds its space rules here too, so the page and a server built from
  * the same data play by the same rules.
@@ -35,7 +36,7 @@ import { spaceWorld } from '../world/space';
 import { pickContact } from '../world/contact';
 import { fighterAim, GUN, pickAimHelp, withAimHelp } from '../gun/gun';
 import { pickMouseFire } from '../gun/aim';
-import { pickGuardian } from '../guardian/mode';
+import { pickGuardian, type GuardianTuning } from '../guardian/mode';
 import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from '../guardian/space';
 import { LOOK, pickLookTilt } from '../guardian/look';
 import type { stepGuardian } from '../guardian/guardian';
@@ -150,20 +151,74 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 	};
 }
 
-/** The rules the server builds from data: the space run's, for now. */
-export type RulesData = SpaceRulesData;
+/**
+ * What the city's rules are made of (#835 slice 4): plain data, as the space
+ * run's. The seed is the city's (the page rolls one unless `?cityseed=` pins
+ * it), so both sides lay out the same city.
+ */
+export interface CityRulesData {
+	readonly world: 'city';
+	readonly search: string;
+	/** The city's seed: its layout, its dressing, its jams. */
+	readonly seed: number;
+	/** Low power leaves the pavement's small things out (#318), and with them their boxes. */
+	readonly lowPower: boolean;
+	/**
+	 * The run comes in through the breach and follows the intruder on (#215,
+	 * #226); false is a city visit with no arrival (`?biome=city`).
+	 */
+	readonly arrival: boolean;
+	readonly flight: FlightTuning;
+	readonly graze: GrazeTuning;
+	readonly shield: ShieldTuning;
+	readonly intruderAi: IntruderAi | null;
+	/** Guardian's tuning (#218), the city's own; null with `?guardian=off`. */
+	readonly guardian: GuardianTuning | null;
+}
+
+/** The city's rules' data, each tuning as the page starts with it unless given. */
+export function cityRulesData(
+	search: string,
+	city: { readonly seed: number; readonly lowPower: boolean; readonly arrival: boolean },
+	given: Partial<Omit<CityRulesData, 'world' | 'search' | 'seed' | 'lowPower' | 'arrival'>> = {}
+): CityRulesData {
+	const { flight, graze, shield, intruderAi } = spaceRulesData(search, given);
+	return {
+		world: 'city',
+		search,
+		seed: city.seed,
+		lowPower: city.lowPower,
+		arrival: city.arrival,
+		flight,
+		graze,
+		shield,
+		intruderAi,
+		guardian: given.guardian !== undefined ? given.guardian : pickGuardian(search, 'city')
+	};
+}
+
+/** The rules the server builds from data: the space run's or the city's. */
+export type RulesData = SpaceRulesData | CityRulesData;
 
 /** True when `x` looks like rules data the server can build from (checked at the wire). */
 export function isRulesData(x: unknown): x is RulesData {
 	if (typeof x !== 'object' || x === null) return false;
 	const d = x as Record<string, unknown>;
 	const isObject = (v: unknown) => typeof v === 'object' && v !== null;
-	return (
-		d['world'] === 'space' &&
+	const common =
 		typeof d['search'] === 'string' &&
 		isObject(d['flight']) &&
 		isObject(d['graze']) &&
 		isObject(d['shield']) &&
-		(d['intruderAi'] === null || isObject(d['intruderAi']))
+		(d['intruderAi'] === null || isObject(d['intruderAi']));
+	if (d['world'] === 'space') return common;
+	return (
+		d['world'] === 'city' &&
+		common &&
+		typeof d['seed'] === 'number' &&
+		Number.isFinite(d['seed']) &&
+		typeof d['lowPower'] === 'boolean' &&
+		typeof d['arrival'] === 'boolean' &&
+		(d['guardian'] === null || isObject(d['guardian']))
 	);
 }

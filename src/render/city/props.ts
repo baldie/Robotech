@@ -96,12 +96,18 @@ export function createCityProps(
 	{
 		lowPower,
 		look,
-		extra = []
+		extra = [],
+		dressing = dressCity(layout, { lowPower })
 	}: {
 		lowPower: boolean;
 		look: CityLook;
 		/** Cars standing beside the layout's: the evacuation's jams (#336). */
 		extra?: readonly Placement[];
+		/**
+		 * The street's dressing, if already made (core/city/simCity, #835): the
+		 * same objects the world's boxes came from, so a prop and its box are one.
+		 */
+		dressing?: readonly Placement[];
 	}
 ): CityProps {
 	const root = new Mesh('City props', scene);
@@ -112,9 +118,7 @@ export function createCityProps(
 	// pavement's small things are left out too.
 	const lanterns = lowPower || layout.oldProps ? [] : hungLanterns(layout);
 	const placements =
-		extra.length || lanterns.length
-			? [...dressCity(layout, { lowPower }), ...extra, ...lanterns]
-			: dressCity(layout, { lowPower });
+		extra.length || lanterns.length ? [...dressing, ...extra, ...lanterns] : dressing;
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 	// Each River City car's rubble (#1044), where it stands, hidden until the car blows.
