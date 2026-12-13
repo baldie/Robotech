@@ -309,6 +309,7 @@ import {
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
+import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
 import {
 	fighterAim,
 	fighterMuzzle,
@@ -374,6 +375,7 @@ import {
 	pickAnnounce,
 	pickFullMsg,
 	pickPickupWord,
+	gainsLine,
 	FULL_WORD,
 	KIT_WORD,
 	SUPPLY_WORD,
@@ -813,10 +815,13 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
+		const before = run;
 		run = collectProtoculture(run, rules);
+		// What it granted, for the pickup word's second line (#1157).
+		const gains = maxGains(before, run, rules.shield);
 		shieldSound.chime();
 		document.body.dataset['protoculture'] = e.id;
-		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
+		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: { ...e, gains } }));
 	});
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
@@ -829,8 +834,9 @@ const pickupWord = pickPickupWord(search)
 	: null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
-	document.addEventListener('robotech:collected', () => {
-		const lands = pickupWord.show('Protoculture', meters);
+	document.addEventListener('robotech:collected', (ev) => {
+		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
+		const lands = pickupWord.show('Protoculture', meters, gainsLine(gains));
 		if (lands !== null) meterHud.holdGrowth(lands);
 	});
 }
