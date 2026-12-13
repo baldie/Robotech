@@ -55,6 +55,7 @@ import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
 import type { Evacuation } from '../../core/city/evacuation';
+import { goodsPlacements } from '../../core/city/evacuationGoods';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
@@ -394,10 +395,9 @@ export function loadCityBiome(
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		// The evacuation's jam cars (#336), and the UN Spacy's checkpoints at the road exits (#1211).
-		extra: sim.checkpointPieces.length
-			? [...evacuation.cars, ...sim.checkpointPieces]
-			: evacuation.cars,
+		// The evacuation's jam cars (#336), what the shops left on the pavements (#1212), and
+		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
+		extra: [...evacuation.cars, ...goodsPlacements(evacuation.things), ...sim.checkpointPieces],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing
 	});

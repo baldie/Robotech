@@ -245,7 +245,12 @@ export const THING_SOLIDS: { readonly [K in ThingKind]: Solidity } = {
 	bag: { by: 'open', why: 'a soft bag on the ground, 0.3 m high' },
 	bike: { by: 'open', why: 'lying on its side: its wheels flat, 0.2 m high' },
 	papers: { by: 'open', why: 'sheets of paper flat on the pavement' },
-	sign: { by: 'open', why: 'a 0.1 m post leaning hard, its board overhead' }
+	sign: { by: 'open', why: 'a 0.1 m post leaning hard, its board overhead' },
+	// What the shops left (#1212).
+	cart: { by: 'open', why: 'a wire shopping cart on wheels, or on its side: shoved aside' },
+	basket: { by: 'open', why: 'a plastic basket on the ground, 0.5 m high' },
+	handtruck: { by: 'open', why: 'a hand truck, a frame of thin tubes: shoved aside' },
+	box: { by: 'open', why: 'an empty cardboard box, 0.5 m high: kicked aside' }
 };
 
 /** The street props' boxes (`by: 'street'`), for the world's DRESSING layer: each with the prop it stands for. */

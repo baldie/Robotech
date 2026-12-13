@@ -1315,6 +1315,68 @@
 		]
 	},
 	{
+		"id": "marketprops",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/props/",
+		"private": true,
+		"sourceHash": "a709f8d710cc96d3",
+		"configHash": "4ea76e3755e04ab7",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 446,
+		"sourceTriangles": 1212,
+		"triangles": 1212,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "cart",
+				"triangles": 684,
+				"size": [
+					0.58,
+					1.015,
+					1.057
+				]
+			},
+			{
+				"id": "basket",
+				"triangles": 204,
+				"size": [
+					0.492,
+					0.409,
+					0.357
+				]
+			},
+			{
+				"id": "handtruck",
+				"triangles": 180,
+				"size": [
+					0.56,
+					1.314,
+					0.45
+				]
+			},
+			{
+				"id": "box",
+				"triangles": 60,
+				"size": [
+					0.61,
+					0.405,
+					0.405
+				]
+			},
+			{
+				"id": "boxopen",
+				"triangles": 84,
+				"size": [
+					0.61,
+					0.423,
+					0.724
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "megaprops",
 		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
 		"private": true,

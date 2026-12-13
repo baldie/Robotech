@@ -50,6 +50,7 @@ import {
 	pickBreakables,
 	pickBreakProps,
 	pickDeadEnds,
+	pickEvacThings,
 	pickDepotStores,
 	pickGlassFix,
 	pickHullEdge,
@@ -149,7 +150,8 @@ export function citySim(
 	setCitySwitches(search);
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
-	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// What was left on the pavements (#1212): `?evacthings=old` the five kinds of before.
+	const evacuation = evacuate(layout, { lowPower, things: pickEvacThings(search) }, dressing);
 	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
 	const stores = pickDepotStores(search) ? depotStores(layout) : [];
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.

@@ -265,6 +265,9 @@ in its inked cel shader. The packs are kept out of git
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
   sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- What the shops left in the evacuation (#1212): Low Poly Supermarket's
+  shopping cart, basket, hand truck and two cardboard boxes, shipped sealed
+  (`public/assets/sealed/marketprops/`), never as a readable model.
 - The evacuation checkpoints (#1211): eleven pieces of Low Poly Zombies &
   Military Checkpoint's checkpoint half (a jersey barrier, a water barrier, a
   concrete block, a traffic barrel and cone, a boom gate, a guard booth, a
