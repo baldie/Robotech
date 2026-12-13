@@ -141,7 +141,7 @@ describe('engine sound (#92)', () => {
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop).toContain('const enginesLit = engineLit(run, spareTuning);');
 		const render = loop.slice(loop.indexOf('game.render('), loop.indexOf('frame();'));
-		expect(render).toContain('enginesLit\n');
+		expect(render).toMatch(/enginesLit,?\n/);
 	});
 });
 
