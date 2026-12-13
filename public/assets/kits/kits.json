@@ -1094,7 +1094,7 @@
 		"bytes": 556,
 		"sourceTriangles": 6791,
 		"triangles": 6475,
-		"primitives": 18,
+		"primitives": 20,
 		"items": [
 			{
 				"id": "light",
@@ -1388,7 +1388,7 @@
 		"bytes": 444,
 		"sourceTriangles": 1196,
 		"triangles": 1606,
-		"primitives": 9,
+		"primitives": 11,
 		"items": [
 			{
 				"id": "lamp",
