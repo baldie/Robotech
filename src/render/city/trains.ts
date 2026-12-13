@@ -16,7 +16,14 @@
  * Silhouette and colours are guesses (taste:silhouettes, Taste.md).
  */
 import { platformTop, trackZ, TRAM, type Track, type Tram } from '../../core/city/levels';
-import { carSpans, doorSide, TRAM_CAR } from '../../core/city/trams';
+import {
+	CABIN,
+	carFittings,
+	carSpans,
+	doorSide,
+	TRAM_CAR,
+	type FittingKind
+} from '../../core/city/trams';
 import { Geo, P, rgb, type FaceStyle, type V3 } from './geometry';
 
 const COLOURS = {
@@ -35,6 +42,27 @@ const COLOURS = {
 	floor: rgb('#8d8a84'),
 	ceiling: rgb('#ece9e0')
 } as const;
+
+/**
+ * The fittings' colours (#1088), guesses (taste:materials): wine-red moquette
+ * on the benches against the cream and teal, brushed-steel poles and rails,
+ * teal strap bands with pale handles, a dark console, warm ceiling light, and
+ * ad cards in muted print colours over the windows.
+ */
+const FITTING_COLOURS: Record<Exclude<FittingKind, 'ad'>, ReturnType<typeof rgb>> = {
+	seat: rgb('#8a3b40'),
+	back: rgb('#7a3338'),
+	pole: rgb('#c4c8cc'),
+	rail: rgb('#c4c8cc'),
+	hanger: rgb('#aeb3b8'),
+	band: rgb('#3f9c9a'),
+	handle: rgb('#f2efe6'),
+	console: rgb('#2d3a40'),
+	light: rgb('#fff4dc'),
+	map: rgb('#f7f5ee')
+};
+/** The ad cards, in turn along a wall. */
+const ADS = ['#e7c35a', '#7fb0c9', '#e29b7d', '#a9c48a', '#d9d4c6'].map(rgb);
 
 const style = (color: FaceStyle['color']): FaceStyle => ({ color, pattern: P.plain, ink: false });
 
@@ -166,7 +194,7 @@ export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 	const floor = platformTop(t);
 	const sill = prof[3]![1];
 	const head = prof[4]![1];
-	const ceiling = t.y + TRAM.car.height - 0.3;
+	const ceiling = floor + CABIN.ceiling;
 	const open = doorSide(track);
 	const bandStyle = (seg: number, kind: Kind): FaceStyle =>
 		seg <= 1
@@ -181,7 +209,7 @@ export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 	const glassStyle: FaceStyle = { color: [1, 1, 1], pattern: P.plain };
 	const inside = (col: FaceStyle['color']) => style(col);
 
-	for (const car of carSpans()) {
+	for (const [index, car] of carSpans().entries()) {
 		const a = car.a,
 			b = car.b;
 		// The sides and roof: the cross-section swept from one end to the other.
@@ -260,7 +288,7 @@ export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 		// Inside, all facing in.
 		const i0 = a + TRAM_CAR.end,
 			i1 = b - TRAM_CAR.end;
-		const zi = w - 0.16;
+		const zi = CABIN.inner;
 		quad(
 			body,
 			[i0, floor, c - zi],
@@ -382,6 +410,113 @@ export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 				}
 			}
 		}
+		furnish(body, carFittings(index), (a + b) / 2, floor, c);
 	}
 	return { body, leaves, glass };
+}
+
+/**
+ * A car's fittings (#1088) into its body: each a box, only the faces that
+ * can be seen (no undersides, no backs against a wall), in the car's middle
+ * `mid`, on its floor, across from the track's middle `c`. Part of the
+ * body's mesh, so they cost triangles and no draw call.
+ */
+export function furnish(
+	g: Geo,
+	fits: ReturnType<typeof carFittings>,
+	mid: number,
+	floor: number,
+	c: number
+) {
+	let ad = 0;
+	for (const f of fits) {
+		const x0 = mid + f.x0,
+			x1 = mid + f.x1,
+			y0 = floor + f.y0,
+			y1 = floor + f.y1,
+			z0 = c + f.z0,
+			z1 = c + f.z1;
+		// Which way the wall is, for the pieces flat on it or against it.
+		const out = f.z0 + f.z1 > 0 ? 1 : -1;
+		const wallSide = out > 0 ? 'z1' : 'z0';
+		const inward: V3 = [0, 0, -out];
+		switch (f.kind) {
+			case 'ad':
+			case 'map': {
+				const col = f.kind === 'ad' ? ADS[ad++ % ADS.length]! : FITTING_COLOURS.map;
+				const z = out > 0 ? z0 : z1;
+				quad(g, [x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], style(col), inward);
+				if (f.kind === 'map') {
+					// The line, teal, across the map with its stops.
+					const zl = z - out * 0.004;
+					const ym = (y0 + y1) / 2;
+					quad(
+						g,
+						[x0 + 0.06, ym - 0.015, zl],
+						[x1 - 0.06, ym - 0.015, zl],
+						[x1 - 0.06, ym + 0.015, zl],
+						[x0 + 0.06, ym + 0.015, zl],
+						style(COLOURS.skirt),
+						inward
+					);
+				}
+				break;
+			}
+			case 'light':
+				g.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], {
+					color: FITTING_COLOURS.light,
+					pattern: P.light,
+					ink: false
+				});
+				break;
+			case 'seat':
+			case 'back':
+				g.box(
+					x0,
+					x1,
+					y0,
+					y1,
+					z0,
+					z1,
+					style(FITTING_COLOURS[f.kind]),
+					style(FITTING_COLOURS[f.kind]),
+					{
+						skip: [wallSide]
+					}
+				);
+				break;
+			case 'console': {
+				// A desk sloping down from the end window toward the driver.
+				const toward = f.x0 + f.x1 > 0 ? 'x0' : 'x1';
+				g.wedge(
+					x0,
+					x1,
+					y0,
+					y1,
+					z0,
+					z1,
+					toward,
+					0.25,
+					style(FITTING_COLOURS.console),
+					style(COLOURS.pane)
+				);
+				break;
+			}
+			default:
+				// Poles, rails, hangers and straps: thin bars, their sides only.
+				g.box(
+					x0,
+					x1,
+					y0,
+					y1,
+					z0,
+					z1,
+					style(FITTING_COLOURS[f.kind]),
+					style(FITTING_COLOURS[f.kind]),
+					{
+						top: false
+					}
+				);
+		}
+	}
 }

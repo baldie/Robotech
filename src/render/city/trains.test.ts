@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { levelsOf, macrossCity, platformTop, TRACKS, trackZ, TRAM } from '../../core/city/levels';
-import { carSpans, doorSide, doorSpans, TRAM_CAR } from '../../core/city/trams';
-import type { Geo, V3 } from './geometry';
-import { LEAF_SLIDE, NOSE, sweepStations, trainGeometry } from './trains';
+import { carFittings, carSpans, doorSide, doorSpans, TRAM_CAR } from '../../core/city/trams';
+import { Geo, type V3 } from './geometry';
+import { furnish, LEAF_SLIDE, NOSE, sweepStations, trainGeometry } from './trains';
 
 /**
  * The trams' drawn doorways (#1087): with the doors open, nothing is drawn
@@ -114,6 +114,32 @@ describe('the trams’ doorways as drawn (#1087)', () => {
 				expect(trianglesIn(g.leaves[1], box, LEAF_SLIDE), `${where}: the + leaf`).toBe(0);
 				// Shut, they fill it: the box is where the doorway is.
 				expect(trianglesIn(g.leaves[0], box) + trianglesIn(g.leaves[1], box)).toBeGreaterThan(0);
+			}
+		}
+	);
+
+	it.each(TRACKS.map((k) => [k]))(
+		'track %i: every car’s fittings are drawn where they stand, for under 1,000 triangles a car (#1088)',
+		(k) => {
+			const g = trainGeometry(tram, k);
+			const c = trackZ(tram, k);
+			const floor = platformTop(tram);
+			for (const [index, car] of carSpans().entries()) {
+				const mid = (car.a + car.b) / 2;
+				const fits = carFittings(index);
+				for (const f of fits.filter(
+					(f) => f.kind === 'seat' || f.kind === 'pole' || f.kind === 'console'
+				)) {
+					const box: Box = {
+						min: [mid + f.x0 - 0.01, floor + f.y0 - 0.01, c + f.z0 - 0.01],
+						max: [mid + f.x1 + 0.01, floor + f.y1 + 0.01, c + f.z1 + 0.01]
+					};
+					expect(trianglesIn(g.body, box), `car ${index}: ${f.kind}`).toBeGreaterThan(0);
+				}
+				const alone = new Geo();
+				furnish(alone, fits, mid, floor, c);
+				expect(alone.triangleCount).toBeGreaterThan(0);
+				expect(alone.triangleCount).toBeLessThan(1000);
 			}
 		}
 	);
