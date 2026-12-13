@@ -30,6 +30,13 @@ export interface ChaseView {
 	 * divided by this. Absent is 1. Only the arrival's hold sets it (#343).
 	 */
 	zoom?: number;
+	/**
+	 * The point the boom hangs from, on the eye's side of every wall (#1152):
+	 * the hold's clip (core/camera/hull keepInHull) brings the eye in from
+	 * here. Absent, the target is. On foot the target is an aim point 12 m
+	 * ahead, which can be through a wall, so the foot camera sets the head.
+	 */
+	pivot?: Vec3;
 }
 
 /**

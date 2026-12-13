@@ -239,14 +239,20 @@ function pushIn(volume: HullVolume, p: Vec3, clearance: number): Vec3 {
  * The hard guarantee (#954): the eye with `clearance` inside the hold, every
  * frame, whatever the seat, the boom's easing or its nearest reach asked.
  * With the eye already clear it is untouched. Otherwise it comes in along
- * the boom, from the target toward the eye, to the first spot that keeps the
- * clearance; when the target itself stands closer to a face than that (a
- * machine against the wall), the eye is pushed square off the face instead.
- * The target and up are the seat's own.
+ * the boom, from its pivot (the target when the view names none) toward the
+ * eye, to the first spot that keeps the clearance; when the pivot itself
+ * stands closer to a face than that (a machine against the wall), the eye is
+ * pushed square off the face instead. The target and up are the seat's own.
+ *
+ * Why the pivot and not the target (#1152): on foot the target is an aim
+ * point 12 m ahead. In a bunker's room, looking up at its far wall, that point
+ * is through the wall and over the street, in the hold: marching in from
+ * there put the eye over the street too, and the frame showed space. The
+ * pivot (the pilot's head) is in the room, so the march never leaves it.
  */
 export function keepInHull(view: ChaseView, volume: HullVolume, clearance: number): ChaseView {
 	if (volume.depth(view.eye) >= clearance) return view;
-	const from = view.target;
+	const from = view.pivot ?? view.target;
 	const dx = view.eye.x - from.x;
 	const dy = view.eye.y - from.y;
 	const dz = view.eye.z - from.z;
