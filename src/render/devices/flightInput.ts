@@ -252,7 +252,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
 	let jumpPending = false;
 	let padCrouch = false;
-	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot.
+	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot and in Battloid (#1108).
 	let buttonCrouch = false;
 	const padJumpHeld = new Set<number>();
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
@@ -318,6 +318,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		guardian && !foot && (KEYS.jump as readonly string[]).includes(code);
 	let hopPending = false;
 	const padHopHeld = new Set<number>();
+	// Battloid's crouch (#1108): the pilot's C (#416), held, where Guardian is
+	// and the pilot is in the machine; the pad's left stick pressed in (its LB
+	// turns a Battloid); on a phone the thumb's Crouch button, held.
+	const machineCrouchKey = (code: string) =>
+		guardian && !foot && (KEYS.crouch as readonly string[]).includes(code);
+	let padMachineCrouch = false;
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -590,7 +596,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					missileKey(event.code) ||
 					exitKey(event.code) ||
 					footKey(event.code) ||
-					hopKey(event.code)
+					hopKey(event.code) ||
+					machineCrouchKey(event.code)
 				)
 			)
 				return;
@@ -644,6 +651,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			pads = [];
 		}
 		const connected = new Map<number, Commands>();
+		padMachineCrouch = false;
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch, armed && !armedFighter);
@@ -688,6 +696,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) hopPending = true;
 				padHopHeld.add(pad.index);
 			} else if (!hop) padHopHeld.delete(pad.index);
+			// The pad's left stick pressed in, held, kneels a Battloid (#1108).
+			if (
+				guardian &&
+				!foot &&
+				PAD.battloidCrouch.some((index) => pad.buttons[index]?.pressed ?? false)
+			)
+				padMachineCrouch = true;
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -935,7 +950,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		// The hop's press (#705), consumed here: the run reads it from the intent.
 		const hop = hopPending && guardian && !foot;
 		hopPending = false;
-		const pressed = hop ? { hop } : {};
+		// The crouch (#1108), held: the run reads it from the intent too.
+		const crouch = guardian && !foot && (down('crouch') || padMachineCrouch || buttonCrouch);
+		const pressed = { ...(hop ? { hop } : {}), ...(crouch ? { crouch } : {}) };
 		if (!strafe) return { pitch, yaw, roll, boost, throttle, ...pressed };
 		// Guardian and Battloid (#657): the same devices, read for the ground.
 		const keysGround = keyGround({
@@ -1020,9 +1037,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (foot) jumpPending = true;
 			else hopPending = true;
 		},
-		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot only. */
+		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot, and Battloid's (#1108). */
 		pressCrouch(down: boolean) {
-			buttonCrouch = down && foot;
+			buttonCrouch = down;
 		},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {

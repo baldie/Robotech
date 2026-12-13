@@ -380,6 +380,23 @@ body:not([data-foot='in']) #hop {
 #crouch {
 	--thumb-slot: 2;
 }
+/* In Battloid (#1108): Crouch over Jump, or over Fire with Jump off (?hop=off). */
+body[data-foot='in'] #crouch {
+	--thumb-slot: 1;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #crouch,
+body[data-foot='in'] #fire:not([hidden]) ~ #crouch,
+body[data-foot='in'] #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 2;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #crouch,
+body[data-foot='in'] #battloid:not([hidden]) ~ #hop:not([hidden]) ~ #crouch,
+body[data-foot='in'] #fire:not([hidden]) ~ #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 3;
+}
+body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop:not([hidden]) ~ #crouch {
+	--thumb-slot: 4;
+}
 /* The Drop button (#918, #924), on foot: the foot of the column, where nothing
    else of it shows on foot; under ?usekey=old always one slot over the Get out
    box, so the thumb finds it. */
