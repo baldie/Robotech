@@ -459,6 +459,33 @@ describe('runStuckPass', () => {
 		await runStuckPass(f.deps, [1]);
 		expect(f.calls).toEqual(['activity 4']);
 	});
+	it('marks a conflict only in baseline PNGs refreshable (#1189)', async () => {
+		const png = 'tools/visual/baselines/linux/city-street.png';
+		const bodies: string[] = [];
+		const f = fake({
+			comment: async (_n, body) => void bodies.push(body),
+			clashPaths: async (sha) =>
+				sha === 'sha1'
+					? { pr: [png, 'src/a.ts'], main: [png, 'src/b.ts'] }
+					: { pr: [png, 'src/a.ts'], main: [png, 'src/a.ts'] }
+		});
+		await runStuckPass(f.deps);
+		expect(bodies[0]).toContain('npm run pr:refresh');
+		// The marker the sweep reads back is unchanged.
+		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['sha1 conflict']);
+	});
+	it('leaves the plain conflict line when a code file clashes or the check fails', async () => {
+		const bodies: string[] = [];
+		const f = fake({
+			comment: async (_n, body) => void bodies.push(body),
+			clashPaths: async () => {
+				throw new Error('500');
+			}
+		});
+		await runStuckPass(f.deps);
+		expect(bodies[0]).toContain('**conflict**: the branch conflicts with `main`.');
+		expect(bodies[0]).not.toContain('pr:refresh');
+	});
 });
 
 describe('agent comments under David’s name (#1064)', () => {

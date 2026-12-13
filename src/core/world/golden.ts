@@ -130,6 +130,11 @@ export const RIVER_CARS_1044: Record<
  * RIVER_CARS_1044 still hold under `?props=old` (world.test reads them so).
  * Re-pinned for #1056: the shotengai's pavement lanterns became pot plants,
  * the lanterns hung under the awnings, out of the world's boxes.
+ *
+ * One deliberate change since (#1155): `dressing` taken again once the benches
+ * and the bus shelter were turned to face their street, and a shelter, machine
+ * or post box round an avenue's corner left out rather than turned from the
+ * street beside it.
  */
 export const PROPS_1045: Record<
 	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
@@ -137,17 +142,17 @@ export const PROPS_1045: Record<
 > = {
 	'cityLayout(7)': {
 		posts: '0168989c:701322',
-		dressing: '1b8f211c:129747',
+		dressing: '1b6ea895:129778',
 		proxiesJam: 'a3834503:287636'
 	},
 	'macrossCity(7)': {
 		posts: '4f82ed10:698635',
-		dressing: '913c9d90:127171',
+		dressing: '3e01a12d:127200',
 		proxiesJam: '9ec67fb8:337586'
 	},
 	'macrossCity(31)': {
 		posts: '07d9583c:685991',
-		dressing: '16edcf88:122658',
+		dressing: '07aaa54a:122414',
 		proxiesJam: '523cebe8:333711'
 	}
 };

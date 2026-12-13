@@ -697,6 +697,31 @@ export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
 export const LAMP_HEAD = 'street/lamp-head' as const satisfies ItemRef;
 
 /**
+ * Where each item's front really is in its baked model, as a yaw from +z
+ * (#1155): the one place an item's facing is set. Every item is meant to be
+ * baked facing +z (tools/assets/kit.ts), and the dressing turns that +z to
+ * where the front belongs (dressing.ts `facing`). These were baked the other
+ * way round: the packs' benches and bus stop already faced +z, and the bake's
+ * `yaw: 180` turned them away (the old pack's bench by its `yaw: 90`, River
+ * City's lamp by its `yaw: 90`, its head over the pavement and its post out
+ * toward the road). Measured from the baked geometry, and held to it, by
+ * fronts.test.ts: the back of a bench or a shelter, the lit head of a lamp.
+ * At the next bake with the packs' sources, fold each into its bake `yaw`
+ * and drop it here; that test then says so.
+ */
+export const ITEM_FRONTS: Partial<Record<ItemRef, number>> = {
+	'street/bench': Math.PI,
+	'megaprops/bench': Math.PI,
+	'jsprops/bench': Math.PI,
+	'rcprops/bench': Math.PI,
+	'megaprops/shelter': Math.PI,
+	'rcprops/lamp': Math.PI
+};
+
+/** The turn from an item's baked +z to its front (#1155): 0 for all but `ITEM_FRONTS`. */
+export const frontYaw = (item: ItemRef): number => ITEM_FRONTS[item] ?? 0;
+
+/**
  * An item's size, or a throw for a name no kit has. A car with its door open
  * (#1044) is the car shut: the door is no wall, and the car stands, is
  * spaced and collides as it would shut (ITEM_SIZES keeps its true bounds).

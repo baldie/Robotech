@@ -6,7 +6,7 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { dressCity, shellLayout } from '../../core/city/dressing';
-import { isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
+import { frontYaw, isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
 import { isLampItem } from '../../core/city/streetProps';
 import { groundAt, macrossCity } from '../../core/city/levels';
 import { groundTop } from '../../core/city/ground';
@@ -52,7 +52,8 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 						p.x !== s.x ||
 						p.y !== standY(layout, s) ||
 						p.z !== s.z ||
-						p.yaw !== s.yaw ||
+						// Turned by where its head really is (#1155, River City's lamp).
+						p.yaw !== s.yaw + frontYaw(p.item) ||
 						p.scale !== s.size
 					)
 						bad.push(`${seed}/${lowPower}: lamp ${i} differs`);
