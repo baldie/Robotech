@@ -5,11 +5,9 @@
  * the data the rules are made of and each side builds the same rules from it.
  *
  * The space run first: everything in its rules follows from the page's query
- * string and four tunings, all plain data. Then the city's (#835 slice 4): its
- * boxes, graze, floor and occluders from the seed (core/city/simCity), and every
- * city rule that is the query's alone. What the page still holds of the city
- * (the roam brain and its learned minds, the raids, supplies and spare, on foot
- * and what it reaches) it adds on top; those move here next.
+ * string and four tunings, all plain data. The city's data is here too (#835
+ * slice 4); its rules are built in core/net/cityRules, its own module so the
+ * space boot never downloads the city.
  *
  * main.ts builds its space rules here too, so the page and a server built from
  * the same data play by the same rules.
@@ -28,23 +26,7 @@ import {
 } from '../collision/shield';
 import { RAM } from '../collision/ram';
 import { pickSpawn } from '../sdf1';
-import {
-	gearRules,
-	missionRules,
-	pickBiome,
-	wantsDoors,
-	wantsInterior,
-	wantsSong
-} from '../city/pick';
-import { pickKitViewer } from '../city/kitViewer';
-import { citySim, type CitySim } from '../city/simCity';
-import { pickFoeShields } from '../combat/foeShield';
-import { pickDeath } from '../death/death';
-import { pickLookAround } from '../foes/lookAround';
-import { pickPods } from '../foes/pods';
-import { pickUnstick } from '../foes/unstick';
-import { pickMeters } from '../meters/meters';
-import { pickWaves } from '../waves/waves';
+import { gearRules, missionRules, pickBiome } from '../city/pick';
 import { introEnabled, pickIntroTuning } from '../intro/launch';
 import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { pickIntruderAi, type IntruderAi } from '../mission/tactics';
@@ -215,114 +197,8 @@ export function cityRulesData(
 	};
 }
 
-/** The space rules' data inside the city's: what the city's rules start from. */
-function spaceOf(data: CityRulesData): SpaceRulesData {
-	const { search, flight, graze, shield, intruderAi } = data;
-	return { world: 'space', search, flight, graze, shield, intruderAi };
-}
-
-/** What the page has built already, handed in so nothing is built twice. */
-export interface CityBuilt {
-	/** The city's sim side, the page's city's own (render/city/biome `sim`). */
-	readonly sim?: CitySim;
-	/** The space run's rules the city's start from. */
-	readonly base?: RunRules;
-}
-
-/**
- * The city's rules from their data alone (and Guardian's code, where it is
- * loaded): the city's ground, its graze and its occluders, the arrival and
- * the lead, the waves, the pods and Guardian on the city's boxes.
- *
- * Not yet (the page adds them on top, main.ts `cityRules`): the roam brain
- * (its live behaviour table and learned minds, and the alarm list it hears,
- * render state today), the raids, the supplies and the spare (the run's
- * supply seed), on foot and the cassette, reach, repair, hand and beacon
- * (the foot world and the street's breakables). Null here, so a server built
- * from this data plays the city's rules without them.
- */
-export function buildCityRules(
-	data: CityRulesData,
-	code: GuardianCode | null,
-	built: CityBuilt = {}
-): RunRules {
-	const { search } = data;
-	const sim =
-		built.sim ?? citySim(search, data.seed, { lowPower: data.lowPower, graze: data.graze });
-	const base = built.base ?? buildSpaceRules(spaceOf(data), code);
-	// Looking round a building's inside (#217), the kit viewer (#436) and `?at=doors` (#594):
-	// the fighter waits where it spawned, and must not sink while the eye looks round.
-	const still =
-		wantsInterior(search) || !!pickKitViewer(search) || wantsDoors(search) || wantsSong(search);
-	const breach = data.arrival ? sim.breach : null;
-	return {
-		...base,
-		fly: still ? (state) => state : base.fly,
-		hull: { sealed: sim.collider.graze, open: sim.collider.graze },
-		intro: null,
-		spawn: sim.spawn,
-		...missionRules('city', search),
-		...(still ? { gravity: null } : {}),
-		gear: gearRules(search, sim.solid),
-		// The missiles (#221) burst on the city's boxes, and every round, blast,
-		// lock and look stops on them (#971 S2): the one index the roam brain reads too.
-		missiles: true,
-		occluders: sim.roam.occluders,
-		// The city's gun is Guardian's (#220), which knows its boxes; never space's (#855).
-		spaceGun: null,
-		arrival: breach,
-		// The intruder leading the arrival on through the city (#226), every run.
-		lead: breach ? sim.route : null,
-		// The roam brain (#411): the page's for now.
-		roam: null,
-		// The waves (#447): the intruder you followed in is the first.
-		waves: pickWaves(search),
-		// Raids (#834): the page's for now (the run's supply seed).
-		raid: null,
-		pods: pickPods(search),
-		lookAround: pickLookAround(search),
-		// The foes' shields (#796).
-		foeShields: pickFoeShields(search),
-		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
-		unstick: pickUnstick(search),
-		// Guardian mode (#218) stands on the city's boxes. The gun pod (#220) fires
-		// down the street seat's line; in Fighter (#547) down the nose, unless `?fightergun=off`.
-		guardian:
-			data.guardian && code
-				? {
-						tuning: data.guardian,
-						ground: sim.solid,
-						// The street (#902): nothing that stands ends up under it; the tunnel's road and ramps (#671).
-						floor: sim.floor,
-						step: code.core.stepGuardian,
-						aim: code.view.gunAim,
-						fighterAim: new URLSearchParams(search).get('fightergun') !== 'off' ? fighterAim : null,
-						// Looking up and down (#546): the view and the gun's line tilt.
-						look: pickLookTilt(search) ? LOOK : null
-					}
-				: null,
-		// The run's meters (#442): the loop lives in the city.
-		meters: pickMeters(search),
-		// The supplies (#443), on foot (#222) and what hangs off it: the page's for now.
-		supplies: null,
-		foot: null,
-		death: pickDeath(search),
-		cassette: null,
-		reach: null,
-		repair: null,
-		hand: null,
-		beacon: null,
-		spare: null
-	};
-}
-
 /** The rules the server builds from data: the space run's or the city's. */
 export type RulesData = SpaceRulesData | CityRulesData;
-
-/** The rules `data` describes, built (core/net/server's `world`). */
-export function buildRules(data: RulesData, code: GuardianCode | null): RunRules {
-	return data.world === 'city' ? buildCityRules(data, code) : buildSpaceRules(data, code);
-}
 
 /** True when `x` looks like rules data the server can build from (checked at the wire). */
 export function isRulesData(x: unknown): x is RulesData {

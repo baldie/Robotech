@@ -437,7 +437,6 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
-	buildCityRules,
 	buildSpaceRules,
 	cityRulesData,
 	createLoopback,
@@ -846,7 +845,7 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
  * The rules inside Macross City, however the fighter got there (#215): the
  * city's collision, its ground under the gear, gravity, and the ceiling it
  * comes in through when it arrives. What follows from the seed and the query
- * is built from data (#835 slice 4, core/net/rules `buildCityRules`), as a
+ * is built from data (#835 slice 4, core/net/cityRules `buildCityRules`), as a
  * server builds it; the page adds what it still holds on top.
  */
 function cityRules(city: CityBiome, arrival: boolean): RunRules {
@@ -864,7 +863,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 	const breach = arrival ? city.sim.breach : null;
 	const route = arrival ? city.sim.route : null;
 	return {
-		...buildCityRules(data, guardianCode, { sim: city.sim, base: spaceRules }),
+		...city.rules(data, guardianCode, spaceRules),
 		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		get roam() {
 			return breach && route ? roamFor(city) : null;

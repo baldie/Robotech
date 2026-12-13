@@ -7,6 +7,9 @@ import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { citySpawn, standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
+import { buildCityRules } from '../../core/net/cityRules';
+import type { CityRulesData, GuardianCode } from '../../core/net/rules';
+import type { RunRules } from '../../core/run';
 import {
 	footBoxes,
 	groundBoxes,
@@ -134,6 +137,12 @@ export interface CityBiome {
 	readonly seed: number;
 	/** What the sim stands on (#835 slice 4): the rules are built from it, the page's and a server's alike. */
 	readonly sim: CitySim;
+	/**
+	 * The city's rules from their data (#835 slice 4, core/net/cityRules), on
+	 * this city's own sim and the space rules `base`: here, in the city's
+	 * chunk, so the space boot never loads them.
+	 */
+	rules(data: CityRulesData, code: GuardianCode | null, base: RunRules): RunRules;
 	/** The city as laid out, its levels (#297) included when they are on. */
 	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
@@ -558,6 +567,7 @@ export function loadCityBiome(
 		seed,
 		layout,
 		sim,
+		rules: (data, code, base) => buildCityRules(data, code, { sim, base }),
 		spawn: sim.spawn,
 		graze: collider.graze,
 		world,

@@ -12,10 +12,14 @@
  */
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
+import { buildCityRules } from './cityRules';
 import { servePort, type Port } from './port';
 import { createLocalServer } from './server';
 
 servePort(
 	self as unknown as Port,
-	createLocalServer({ guardian: { core: { stepGuardian }, view: { gunAim } } })
+	createLocalServer({
+		guardian: { core: { stepGuardian }, view: { gunAim } },
+		city: buildCityRules
+	})
 );

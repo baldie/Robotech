@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { MessageChannel } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import { citySim, type CitySim } from '../city/simCity';
@@ -5,8 +6,8 @@ import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { buildCityRules } from './cityRules';
 import {
-	buildCityRules,
 	cityRulesData,
 	createLocalServer,
 	isClientMessage,
@@ -123,7 +124,7 @@ describe('city rules from data (#835 slice 4)', () => {
 		const page = buildCityRules(data(), code, { sim: sim() });
 		const start = createRun(page, 'chase', 150);
 		const channel = new MessageChannel();
-		const server = createLocalServer({ guardian: code });
+		const server = createLocalServer({ guardian: code, city: buildCityRules });
 		const stop = servePort(channel.port2 as unknown as Port, server);
 		channel.port1.postMessage({ kind: 'world', world: data() });
 		for (let i = 0; i < 200 && !server.rules; i++)
@@ -154,6 +155,26 @@ describe('city rules from data (#835 slice 4)', () => {
 		// The run went somewhere in the city.
 		expect(here.clock).toBeGreaterThan(start.clock);
 		expect(here.craft.position).not.toEqual(start.craft.position);
+	});
+
+	it('a server not handed the city builder refuses city data, never building half a city', () => {
+		const server = createLocalServer({ guardian: code });
+		expect(() => server.receive({ kind: 'world', world: data() })).toThrow(/city/);
+		expect(server.rules).toBeNull();
+	});
+
+	it('stays out of the boot: the page reaches it through the city chunk, the server is handed it', () => {
+		const valueImports = (file: string) =>
+			[
+				...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(
+					/^import\s+(?!type\b)[^;]*?from\s+'([^']+)'/gms
+				)
+			].map((m) => m[1]);
+		for (const file of ['./index.ts', './server.ts', './rules.ts', '../../main.ts'])
+			expect(
+				valueImports(file).filter((s) => /cityRules|simCity/.test(s!)),
+				file
+			).toEqual([]);
 	});
 });
 
