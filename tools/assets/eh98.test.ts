@@ -64,9 +64,9 @@ const EXPECTED: Readonly<
 	},
 	// The Checkpoint pack (#1211): its olive the depots', its glass opaque, its lamps lit.
 	checkpoint: {
-		CK_Olive: 'lit',
-		CK_OliveDark: 'lit',
-		CK_Glass: 'lit',
+		CK_Olive: 'colour',
+		CK_OliveDark: 'colour',
+		CK_Glass: 'colour',
 		CK_Lamp: null,
 		CK_LampRed: null,
 		CK_Concrete: null
