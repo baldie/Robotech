@@ -10,6 +10,13 @@
  *   browser exposes a timer query, and the counts that do not depend on the
  *   machine's load: draw calls, active meshes, triangles, materials, render
  *   targets, post-processes.
+ * - Each frame's draws and triangles are split (#1240) between the camera's
+ *   pass and the render targets drawn before it (the city's shadow maps, the
+ *   canopy's refraction pass): Babylon's counters add every pass, so a frame
+ *   that also draws a target reads as more than the camera drew, and a target
+ *   that refreshes every other frame makes the counts alternate frame to frame.
+ *   The sample reports the camera's and the targets' apart, the most and least
+ *   any frame drew, and how many frames drew a target at all.
  * - `breakdown()` groups this frame's active meshes by material: draw calls
  *   (a mesh's sub-meshes), instances and triangles each, largest first.
  * - `hold(on)` freezes the run as a hit-stop does, so a flying pose holds still
@@ -46,6 +53,17 @@ export interface PerfSample {
 	readonly renderTargets: number;
 	readonly postProcesses: number;
 	readonly meshes: number;
+	/** The least and most draws any frame of the sample made: far apart when a target draws on some frames only (#1240). */
+	readonly drawCallsMin: number;
+	readonly drawCallsMax: number;
+	/** Median per frame: the camera's pass alone, and the render targets' (#1240). */
+	readonly cameraDraws: number;
+	readonly cameraTriangles: number;
+	readonly targetDraws: number;
+	readonly targetTriangles: number;
+	/** Frames of the sample that drew any render target, and the most `scene.render` calls one frame made (1 unless the loop renders twice). */
+	readonly targetFrames: number;
+	readonly rendersPerFrame: number;
 }
 
 export interface PerfGroup {
@@ -96,12 +114,35 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 	let targets: number[] = [];
 	let gpus: number[] = [];
 	let draws: number[] = [];
+	let tris: number[] = [];
+	let targetDraws: number[] = [];
+	let targetTris: number[] = [];
+	let targetFrames = 0;
+	let rendersMax = 0;
 	let last = 0;
 	let begin = 0;
+	// This frame's passes (#1240): Babylon notifies before and after each batch
+	// of render targets (the scene's, then each camera's), so what is drawn
+	// between the two is the targets'; the rest is the camera's.
+	let scenePasses = 0;
+	let drawsAt = 0;
+	let trisAt = 0;
+	let frameTargetDraws = 0;
+	let frameTargetTris = 0;
+	scene.onBeforeAnimationsObservable.add(() => scenePasses++);
+	scene.onBeforeRenderTargetsRenderObservable.add(() => {
+		drawsAt = engine._drawCalls.current;
+		trisAt = scene.getActiveIndices();
+	});
+	scene.onAfterRenderTargetsRenderObservable.add(() => {
+		frameTargetDraws += engine._drawCalls.current - drawsAt;
+		frameTargetTris += scene.getActiveIndices() - trisAt;
+	});
 	engine.onBeginFrameObservable.add(() => {
 		begin = performance.now();
 		if (last) intervals.push(begin - last);
 		last = begin;
+		scenePasses = frameTargetDraws = frameTargetTris = 0;
 	});
 	engine.onEndFrameObservable.add(() => {
 		loops.push(performance.now() - begin);
@@ -109,6 +150,11 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 		actives.push(sceneIns.activeMeshesEvaluationTimeCounter.current);
 		targets.push(sceneIns.renderTargetsRenderTimeCounter.current);
 		draws.push(sceneIns.drawCallsCounter.current);
+		tris.push(scene.getActiveIndices() / 3);
+		targetDraws.push(frameTargetDraws);
+		targetTris.push(frameTargetTris / 3);
+		if (frameTargetDraws > 0) targetFrames++;
+		rendersMax = Math.max(rendersMax, scenePasses);
 		const gpu = engineIns.gpuFrameTimeCounter.current;
 		if (gpu > 0) gpus.push(gpu * 1e-6);
 	});
@@ -122,6 +168,10 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 			targets = [];
 			gpus = [];
 			draws = [];
+			tris = [];
+			targetDraws = [];
+			targetTris = [];
+			targetFrames = rendersMax = 0;
 		},
 		sample() {
 			const active = scene.getActiveMeshes();
@@ -146,11 +196,30 @@ export function installPerfProbe(engine: AbstractEngine, scene: Scene, held: boo
 				gpuMs: gpus.length ? mean(gpus) : null,
 				drawCalls: Math.round(quantile(draws, 0.5)),
 				activeMeshes: active.length,
-				triangles: Math.round(scene.getActiveIndices() / 3),
+				// The median frame, not the last one: the counts alternate when a target draws every other frame (#1240).
+				triangles: Math.round(tris.length ? quantile(tris, 0.5) : scene.getActiveIndices() / 3),
 				materials: materials.size,
 				renderTargets: scene.customRenderTargets.length + (camera?.customRenderTargets.length ?? 0),
 				postProcesses: camera?._postProcesses.filter((p) => !!p).length ?? 0,
-				meshes: scene.meshes.length
+				meshes: scene.meshes.length,
+				drawCallsMin: draws.length ? Math.min(...draws) : 0,
+				drawCallsMax: draws.length ? Math.max(...draws) : 0,
+				cameraDraws: Math.round(
+					quantile(
+						draws.map((d, i) => d - targetDraws[i]!),
+						0.5
+					)
+				),
+				cameraTriangles: Math.round(
+					quantile(
+						tris.map((t, i) => t - targetTris[i]!),
+						0.5
+					)
+				),
+				targetDraws: Math.round(quantile(targetDraws, 0.5)),
+				targetTriangles: Math.round(quantile(targetTris, 0.5)),
+				targetFrames,
+				rendersPerFrame: rendersMax
 			};
 		},
 		breakdown() {
