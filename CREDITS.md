@@ -269,7 +269,7 @@ in its inked cel shader. The packs are kept out of git
   Military Checkpoint's checkpoint half (a jersey barrier, a water barrier, a
   concrete block, a traffic barrel and cone, a boom gate, a guard booth, a
   floodlight tower, a T-wall, a chain-link gate and the CHECKPOINT sign),
-  recoloured and shipped sealed (`public/assets/sealed/checkpoint/`), never as
+  recoloured and shipped sealed (`public/assets/sealed/checkposts/`), never as
   a readable model. None of its zombies, quarantine or warning pieces ships.
 
 ## Textures
