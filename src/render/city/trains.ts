@@ -137,6 +137,24 @@ function sideSpans(a: number, b: number): { x0: number; x1: number; kind: Kind }
 /** The nose's slices, from the car's end in: eased, so the curve is finest where it turns most. */
 const NOSE_SLICES = [0, 0.12, 0.35, 0.7, 1.05, NOSE];
 
+/**
+ * The x stations the cross-section is swept through along a car from `a` to
+ * `b`, each with how far it is in from the nearer end: the nose's slices at
+ * each end, ending at `a + NOSE` and `b - NOSE`. The step between those two is
+ * the car's middle, the only one whose sides are split into spans; without
+ * `b - NOSE` it reached a nose slice, was drawn as a nose and closed the
+ * doorways with body and glass (#1087).
+ */
+export function sweepStations(a: number, b: number): { x: number; e: number }[] {
+	return [
+		...NOSE_SLICES.map((e) => ({ x: a + e, e })),
+		...[...NOSE_SLICES].reverse().map((e) => ({ x: b - e, e }))
+	];
+}
+
+/** How far (m) each island-side leaf slides as the doors open fully: into its wall, its edge showing. */
+export const LEAF_SLIDE = TRAM_CAR.door.width / 2 - 0.05;
+
 /** One train's geometry (#1016), in its own frame. */
 export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 	const body = new Geo();
@@ -167,12 +185,9 @@ export function trainGeometry(t: Tram, track: Track): TrainGeometry {
 		const a = car.a,
 			b = car.b;
 		// The sides and roof: the cross-section swept from one end to the other.
-		const xs: { x: number; e: number }[] = [
-			...NOSE_SLICES.map((e) => ({ x: a + e, e })),
-			...NOSE_SLICES.slice(0, -1)
-				.reverse()
-				.map((e) => ({ x: b - e, e }))
-		];
+		// Both noses keep their last slice, so the stretch between them is
+		// its own step, cut into doorways, panes and pillars (#1087).
+		const xs = sweepStations(a, b);
 		const spans = sideSpans(a, b);
 		const strip = (x0: number, e0: number, x1: number, e1: number, kind: Kind) => {
 			const p0 = pulled(prof, e0),

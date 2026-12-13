@@ -1,3 +1,4 @@
+import type { Bunker } from './bunker';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
@@ -253,6 +254,12 @@ export interface Building {
 	 * > Repair on; absent on every ordinary building.
 	 */
 	readonly depot?: true;
+	/**
+	 * The depot as an underground bunker (#1074, core/city/bunker): its one
+	 * part is the blockhouse over the stair; the room is under the apron.
+	 * Absent on a shed (`?depot=shed`) and every ordinary building.
+	 */
+	readonly bunker?: Bunker;
 	/**
 	 * A double-height ground floor (#633, core/city/tallLobby): its lobby's
 	 * ceiling two storeys up, the floor between left out, the two storeys
