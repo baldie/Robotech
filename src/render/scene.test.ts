@@ -8,7 +8,10 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Animation } from '@babylonjs/core/Animations/animation';
 import { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
-import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { Quaternion, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { createTransformView, GUARDIAN_CLIP } from './transform';
 import { createScene } from './scene';
 import { createMission } from '../core/mission/sequencer';
@@ -333,6 +336,114 @@ describe('the battle hulls (#155 review)', () => {
 		// The capture's flag waits for the hulls too.
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		expect((globalThis as SettledTarget)[BACKDROP_SETTLED]).toBeFalsy();
+		game.scene.dispose();
+	});
+});
+
+describe('the backdrop at infinity (#1086)', () => {
+	/** Every view the game hands the camera, as an eye offset from the craft, a look and an up. */
+	const MODES = {
+		chase: { eye: [0, 8, -32], look: [0, -8, 32], up: [0, 1, 0], zoom: 1 },
+		cockpit: { eye: [0, 1.2, 2], look: [0.1, 0, 1], up: [0, 1, 0], zoom: 1 },
+		'on foot': { eye: [0, 1.7, -4], look: [0.4, 0.05, 1], up: [0, 1, 0], zoom: 1 },
+		'the hold cutscene': { eye: [-6, 3, 0], look: [1, 0.3, 0.2], up: [0, 1, 0], zoom: 2.5 },
+		'a rolled turn': { eye: [0, 8, -32], look: [0.6, -0.2, 1], up: [0.3, 1, 0], zoom: 1 }
+	} as const;
+	const at = (v: readonly number[], o: { x: number; y: number; z: number }) => ({
+		x: o.x + v[0]!,
+		y: o.y + v[1]!,
+		z: o.z + v[2]!
+	});
+
+	/** Where each backdrop mesh's sample vertices land on screen, after it renders. */
+	function onScreen(game: Awaited<ReturnType<typeof createScene>>) {
+		const camera = game.scene.activeCamera!;
+		const viewProjection = camera.getViewMatrix().multiply(camera.getProjectionMatrix());
+		const g = camera.globalPosition;
+		const out: number[] = [];
+		for (const mesh of game.scene.meshes) {
+			if (mesh.renderingGroupId !== BACKDROP_GROUP || !mesh.isEnabled()) continue;
+			expect(mesh.infiniteDistance, mesh.name).toBe(true);
+			// No lag: this frame's world matrix sits on this frame's eye.
+			const w = mesh.getWorldMatrix().m;
+			const tolerance = 1e-6 * Math.hypot(g.x, g.y, g.z) + 1e-3;
+			expect(Math.abs(w[12]! - mesh.position.x - g.x), mesh.name).toBeLessThan(tolerance);
+			expect(Math.abs(w[13]! - mesh.position.y - g.y), mesh.name).toBeLessThan(tolerance);
+			expect(Math.abs(w[14]! - mesh.position.z - g.z), mesh.name).toBeLessThan(tolerance);
+			const data = mesh.getVerticesData(VertexBuffer.PositionKind);
+			if (!data) continue;
+			const n = data.length / 3;
+			const m = mesh.getWorldMatrix().multiply(viewProjection);
+			for (const i of [0, Math.floor(n / 2), n - 1]) {
+				const c = Vector4.TransformCoordinates(
+					new Vector3(data[i * 3]!, data[i * 3 + 1]!, data[i * 3 + 2]!),
+					m
+				);
+				// The clip position's direction: the screen position, and well
+				// conditioned for a vertex beside or behind the eye.
+				const length = Math.hypot(c.x, c.y, c.w);
+				out.push(c.x / length, c.y / length, c.w / length);
+			}
+		}
+		return out;
+	}
+
+	it('keeps every layer where it was on screen as the camera moves without turning, in every mode', async () => {
+		let url = '';
+		loader.files = async (_scene, u) => {
+			url = u;
+		};
+		// The 3D hulls in too: a flagship with its light level of detail.
+		loader.fill = (container, scene) => {
+			if (!url.includes('/flagship/')) return;
+			const hull = CreateBox('flagship lod1', { width: 4024, height: 700, depth: 570 }, scene);
+			hull.material = new PBRMaterial('flagship hull', scene);
+			scene.removeMesh(hull);
+			container.meshes.push(hull);
+		};
+		const game = await createScene(engine);
+		await vi.waitFor(() =>
+			expect(game.scene.meshes.some((m) => m.name.startsWith('battle hull'))).toBe(true)
+		);
+		// The mocked cube (above) is no texture a PBR draw can read.
+		game.scene.environmentTexture = null;
+		const pose = {
+			position: { x: 0, y: 0, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 120
+		};
+		for (const tilt of [0, 0.35]) {
+			// The city tips the battle over its skyline (#1013); space keeps it level.
+			game.tiltBattle(tilt);
+			for (const [name, mode] of Object.entries(MODES)) {
+				const view = (craft: { x: number; y: number; z: number }) => {
+					const eye = at(mode.eye, craft);
+					return {
+						eye,
+						target: at(mode.look, eye),
+						up: { x: mode.up[0], y: mode.up[1], z: mode.up[2] },
+						boomOrientation: pose.orientation,
+						zoom: mode.zoom
+					};
+				};
+				const fly = (craft: { x: number; y: number; z: number }) => {
+					game.render({ ...pose, position: craft }, view(craft), 0.375);
+					return onScreen(game);
+				};
+				const still = fly({ x: 0, y: 0, z: 0 });
+				expect(still.length, name).toBeGreaterThan(0);
+				const close = (now: number[], label: string) => {
+					expect(now.length, label).toBe(still.length);
+					for (const [i, v] of now.entries()) expect(v, label).toBeCloseTo(still[i]!, 5);
+				};
+				// Within one frame: a long jump between two renders.
+				close(fly({ x: 1830, y: -412, z: 6517 }), `${name}, one frame`);
+				// Across many frames: a run of small steps, as flight makes them.
+				for (let k = 1; k <= 30; k++) {
+					close(fly({ x: 4 * k, y: 0.5 * k, z: 12 * k }), `${name}, frame ${k}`);
+				}
+			}
+		}
 		game.scene.dispose();
 	});
 });
