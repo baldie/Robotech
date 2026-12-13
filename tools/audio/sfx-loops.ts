@@ -246,9 +246,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// it whole while the hold repairs (core/audio/repair).
 	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` },
 	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
-	// true peak -1.6 dBFS) and the trigger pulled while it cools (0.49 s, true
-	// peak -0.6 dBFS). Encoded OVERHEAT_HEADROOM_DB down; core/audio/overheat
-	// gives it back.
+	// true peak +0.6 dBFS since its 2026-12-12 replacement, #1092) and the
+	// trigger pulled while it cools (0.49 s, true peak -0.6 dBFS). Encoded
+	// OVERHEAT_HEADROOM_DB down; core/audio/overheat gives it back.
 	...OVERHEAT_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,

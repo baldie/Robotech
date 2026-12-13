@@ -175,7 +175,9 @@ const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> =
 	open: { desks: 12, meeting: 1, break: 1 },
 	corridor: { private: 4, meeting: 2, desks: 1, storage: 2, break: 1, cleared: 2 },
 	offices: { private: 3, desks: 3, meeting: 2, storage: 1, break: 1, cleared: 1 },
-	hall: { meeting: 3, desks: 2, break: 1, storage: 1, cleared: 2 }
+	hall: { meeting: 3, desks: 2, break: 1, storage: 1, cleared: 2 },
+	// A depot's bunker (#1074): no offices in it, only its rack.
+	bunker: {}
 };
 
 /** What stands against a room's walls, by use: item (or a kind of item) and weight. */
@@ -845,6 +847,8 @@ export function planOfficeFloor(
 /** `planOfficeFloor`, yielding between slices: after the cladding, each wall, each section cell. */
 function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
 	const floor = inside.floors[k]!;
+	// A depot's bunker (#1074): bare, no office in it.
+	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [] };
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];
