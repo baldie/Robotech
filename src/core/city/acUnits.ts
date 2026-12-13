@@ -22,6 +22,8 @@
  *
  * They hurt nobody and stop nothing (the idea's risk: nothing may hurt the
  * pilot unseen): no collision, no damage, so no body in core/world/contact.
+ * Weapons are the one exception (#1124, core/city/acUnitHits): a round stops
+ * at a unit, and a few, a missile or a heavy foot shake it loose (`release`).
  *
  * Engine-free: render/city/acUnitView draws them and their dust.
  */
@@ -265,6 +267,8 @@ export function acUnits(
 		if (!b.parts.some((_, k) => holdsUnits(layout, building, k))) return;
 		const rnd = seeded(unitSeed(layout.seed, building));
 		const ground = Math.min(...b.parts.map((q) => q.y0));
+		// The building's units so far: a stepped block's parts share a wall plane, and two never overlap (#1124).
+		const hung: Extent[] = [];
 		// Only what stands near its walls can be in a unit's way.
 		const near = avoid.filter(
 			(e) =>
@@ -315,7 +319,7 @@ export function acUnits(
 						z0: Math.min(...c4.map((c) => c[1])),
 						z1: Math.max(...c4.map((c) => c[1]))
 					};
-					if (near.some((e) => overlaps(unit, e))) continue;
+					if (near.some((e) => overlaps(unit, e)) || hung.some((e) => overlaps(unit, e))) continue;
 					// Clear sky over it down to where it lands, a real fall below.
 					const under = highestUnder(floor, x, z, f.out, w, d);
 					if (!(under > -Infinity) || under > y - AC_UNITS.minDrop) continue;
@@ -342,6 +346,7 @@ export function acUnits(
 						out: f.out,
 						rest
 					});
+					hung.push(unit);
 					placed++;
 				}
 			});
@@ -453,6 +458,17 @@ export class AcUnits {
 			this.let(u, start, rnd);
 		});
 		return n;
+	}
+
+	/**
+	 * One unit shot loose (#1124, core/city/acUnitHits) at `at` (s): the same
+	 * fall as `wound`'s. False, and nothing, if it is already down or gone.
+	 */
+	release(u: AcUnit, at: number): boolean {
+		if (this.falls.has(u) || this.gone.has(u)) return false;
+		const i = this.units.indexOf(u);
+		this.let(u, at, seeded(unitSeed(this.layout.seed, u.building) + 1124 + i));
+		return true;
 	}
 
 	private let(u: AcUnit, at: number, rnd: () => number): void {
