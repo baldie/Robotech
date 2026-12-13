@@ -20,10 +20,10 @@
  * with the boom clip's kill switch, `?camclip=off`.
  */
 import type { BoomCast, ChaseView } from './chase';
-import { CITY, WINDOW_DEPTH } from '../city/layout';
+import { CITY, WINDOW_DEPTH, type CityLayout } from '../city/layout';
 import { TUNNEL, tunnelFloor, tunnelPlan, type Tunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
-import { roomAir, type Bunker } from '../city/bunker';
+import { bunkersOf, roomAir, type Bunker } from '../city/bunker';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
@@ -139,6 +139,18 @@ export function bunkerVolume(hold: HullVolume, bunkers: readonly Bunker[]): Hull
 			return best;
 		}
 	};
+}
+
+/**
+ * A city's whole hold as the camera meets it: the hold, its tunnel's air
+ * (#671) and its depots' bunkers' rooms (#1074). render/city/biome hands
+ * main.ts this; the cutscenes' checks (#1126) build the same.
+ */
+export function cityVolume(layout: CityLayout): HullVolume {
+	return bunkerVolume(
+		tunnelVolume(holdVolume(cityHold()), layout.tunnel),
+		bunkersOf(layout).map((e) => e.bunker)
+	);
 }
 
 /** The widest screen the clearance allows for, width over height (or height over width). */
