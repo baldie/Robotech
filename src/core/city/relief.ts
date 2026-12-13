@@ -98,8 +98,9 @@ const SILLS: Readonly<Record<Dress, boolean>> = {
 	bare: false
 };
 
-/** What each piece is. */
-export type ReliefKind = 'head' | 'sill' | 'ledge' | 'balcony' | 'shop';
+/** What each piece is: the low rise's, then the towers' (#1052, core/city/towerRelief). */
+export type ReliefKind =
+	'head' | 'sill' | 'ledge' | 'balcony' | 'shop' | 'fin' | 'band' | 'canopy' | 'crown';
 
 /** One piece on a wall. */
 export interface ReliefPiece {
@@ -151,21 +152,34 @@ export function trimOf(color: number): readonly [number, number, number] {
  * The procedural pieces (#1051), as built: a box of each, its back left open
  * against the wall, standing on y = 0, its back on z = 0, facing +z, 1 m wide
  * (stretched to its pane). core/city/kits PROCEDURAL_ITEMS says the same.
+ * The towers' (#1052, core/city/towerRelief): a fin and a band, 1 m tall and
+ * run up or down to their strip of wall (`Placement.tall`); a podium canopy;
+ * and a crown, closed all round, for it stands over the roof's edge with no
+ * wall behind it and is seen from above.
  */
 export const RELIEF_BOXES = {
 	'relief/head': { width: 1, height: 0.2, depth: 0.16 },
-	'relief/sill': { width: 1, height: 0.12, depth: 0.22 }
+	'relief/sill': { width: 1, height: 0.12, depth: 0.22 },
+	'relief/fin': { width: 1, height: 1, depth: 0.45 },
+	'relief/band': { width: 1, height: 1, depth: 0.2 },
+	'relief/canopy': { width: 1, height: 0.3, depth: 1.4 },
+	'relief/crown': { width: 1, height: 1, depth: 0.4, closed: true }
 } as const;
 
 /** A procedural piece's triangles, as `reliefGeometry` builds them: five faces of a box. */
 export const RELIEF_BOX_TRIANGLES = 10;
+
+/** A procedural piece's triangles: five faces of a box, six for a closed one. */
+export const boxTriangles = (item: keyof typeof RELIEF_BOXES): number =>
+	'closed' in RELIEF_BOXES[item] ? RELIEF_BOX_TRIANGLES + 2 : RELIEF_BOX_TRIANGLES;
 
 /** One procedural piece's geometry: positions (Babylon's frame), indices; every corner its own trim. */
 export function reliefGeometry(item: keyof typeof RELIEF_BOXES): {
 	positions: number[];
 	indices: number[];
 } {
-	const { width, height, depth } = RELIEF_BOXES[item];
+	const box = RELIEF_BOXES[item];
+	const { width, height, depth } = box;
 	const x0 = -width / 2,
 		x1 = width / 2;
 	const positions: number[] = [];
@@ -181,6 +195,7 @@ export function reliefGeometry(item: keyof typeof RELIEF_BOXES): {
 	quad([x0, 0, 0], [x1, 0, 0], [x1, 0, depth], [x0, 0, depth]); // bottom
 	quad([x1, 0, depth], [x1, 0, 0], [x1, height, 0], [x1, height, depth]); // +x end
 	quad([x0, 0, 0], [x0, 0, depth], [x0, height, depth], [x0, height, 0]); // -x end
+	if ('closed' in box) quad([x1, 0, 0], [x0, 0, 0], [x0, height, 0], [x1, height, 0]); // back
 	return { positions, indices };
 }
 
@@ -204,11 +219,11 @@ export function wearsRelief(layout: CityLayout, building: number): boolean {
 }
 
 /** Whether two lots touch (or nearly): neighbours, for the dress memory. */
-const touches = (a: CityLayout['buildings'][number]['lot'], b: typeof a) =>
+export const touches = (a: CityLayout['buildings'][number]['lot'], b: typeof a) =>
 	a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.z0 <= b.z1 + 1 && b.z0 <= a.z1 + 1;
 
 /** Whether a box meets another (open intervals: touching is clear). */
-const meets = (a: Extent, b: Extent, pad = 0) =>
+export const meets = (a: Extent, b: Extent, pad = 0) =>
 	a.x0 < b.x1 + pad &&
 	a.x1 > b.x0 - pad &&
 	a.y0 < b.y1 + pad &&
@@ -266,7 +281,7 @@ export function reliefKeepOuts(layout: CityLayout): Extent[] {
 }
 
 /** The buildings that never take a shopfront: the cassette shops' (#784) and the White Dragon's. */
-function signedBuildings(layout: CityLayout): Set<number> {
+export function signedBuildings(layout: CityLayout): Set<number> {
 	const out = new Set<number>();
 	const sites = cassetteSites(layout);
 	if (sites) {
@@ -279,7 +294,7 @@ function signedBuildings(layout: CityLayout): Set<number> {
 }
 
 /** The whole panes of one wall (world y), under its real top (#437: a gable's slant). */
-function panesOf(p: Part, f: Facet, ground: number, lobby: boolean): GlassRect[] {
+export function panesOf(p: Part, f: Facet, ground: number, lobby: boolean): GlassRect[] {
 	const length = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
 	const top = f.faceTop - ground;
 	const dir: [number, number] = [(f.b[0] - f.a[0]) / length, (f.b[1] - f.a[1]) / length];
@@ -308,7 +323,7 @@ function panesOf(p: Part, f: Facet, ground: number, lobby: boolean): GlassRect[]
 }
 
 /** Whether a stretch of wall (world y) is clear of every pane of it, but `own`, within 2 cm. */
-function clearOfPanes(
+export function clearOfPanes(
 	panes: readonly GlassRect[],
 	along: readonly [number, number],
 	up: readonly [number, number]
@@ -317,6 +332,34 @@ function clearOfPanes(
 	return !panes.some(
 		(r) => along[0] < r.u1 - e && along[1] > r.u0 + e && up[0] < r.y1 - e && up[1] > r.y0 + e
 	);
+}
+
+/**
+ * Whether a box stands inside any building's part (by more than a hair):
+ * every part bucketed on plan, so a piece never stands in another's wall.
+ */
+export function buildingTest(layout: CityLayout): (box: Extent) => boolean {
+	const CELL = 32;
+	const grid = new Map<string, Extent[]>();
+	const cellKey = (cx: number, cz: number) => `${cx},${cz}`;
+	layout.buildings.forEach((b) =>
+		b.parts.forEach((q) => {
+			const e: Extent = { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: q.z0, z1: q.z1 };
+			for (let cx = Math.floor(q.x0 / CELL); cx <= Math.floor(q.x1 / CELL); cx++)
+				for (let cz = Math.floor(q.z0 / CELL); cz <= Math.floor(q.z1 / CELL); cz++) {
+					const k = cellKey(cx, cz);
+					const list = grid.get(k);
+					if (list) list.push(e);
+					else grid.set(k, [e]);
+				}
+		})
+	);
+	return (box: Extent) => {
+		for (let cx = Math.floor(box.x0 / CELL); cx <= Math.floor(box.x1 / CELL); cx++)
+			for (let cz = Math.floor(box.z0 / CELL); cz <= Math.floor(box.z1 / CELL); cz++)
+				for (const e of grid.get(cellKey(cx, cz)) ?? []) if (meets(box, e, -0.01)) return true;
+		return false;
+	};
 }
 
 /**
@@ -347,28 +390,7 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 		dress: Dress;
 		shop: Shopfront | null;
 	}[] = [];
-	// Every building's parts, bucketed on plan: a piece never stands in another's wall.
-	const CELL = 32;
-	const grid = new Map<string, Extent[]>();
-	const cellKey = (cx: number, cz: number) => `${cx},${cz}`;
-	layout.buildings.forEach((b) =>
-		b.parts.forEach((q) => {
-			const e: Extent = { x0: q.x0, x1: q.x1, y0: q.y0, y1: q.y1, z0: q.z0, z1: q.z1 };
-			for (let cx = Math.floor(q.x0 / CELL); cx <= Math.floor(q.x1 / CELL); cx++)
-				for (let cz = Math.floor(q.z0 / CELL); cz <= Math.floor(q.z1 / CELL); cz++) {
-					const k = cellKey(cx, cz);
-					const list = grid.get(k);
-					if (list) list.push(e);
-					else grid.set(k, [e]);
-				}
-		})
-	);
-	const inABuilding = (box: Extent) => {
-		for (let cx = Math.floor(box.x0 / CELL); cx <= Math.floor(box.x1 / CELL); cx++)
-			for (let cz = Math.floor(box.z0 / CELL); cz <= Math.floor(box.z1 / CELL); cz++)
-				for (const e of grid.get(cellKey(cx, cz)) ?? []) if (meets(box, e, -0.01)) return true;
-		return false;
-	};
+	const inABuilding = buildingTest(layout);
 	for (let building = 0; building < layout.buildings.length; building++) {
 		yield;
 		const b = layout.buildings[building]!;
@@ -560,9 +582,9 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 }
 
 /** The shop storey's glass tops out here over the street (facade.ts SHOP up band: 0.3 to 3.3). */
-const SHOP_GLASS_TOP = 3.3;
+export const SHOP_GLASS_TOP = 3.3;
 /** A tall lobby's panes reach this high (facade.ts LOBBY_TOP). */
-const LOBBY_TOP = 8;
+export const LOBBY_TOP = 8;
 
 /**
  * Whether the eye stands in front of a piece's wall, or less than `slack` m

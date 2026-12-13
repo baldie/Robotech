@@ -47,6 +47,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickRelief,
+	pickTowers,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -80,6 +81,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
 import { createLanternView, type LanternView } from './lanternView';
+import { pickShelves, shelvesOf } from '../../core/onfoot/shelfGoods';
+import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
 import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
@@ -223,7 +226,8 @@ export interface CityBiome {
 	readonly acUnits: AcUnitView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
-	 * ledges, balconies and shopfronts. Null with `?relief=old`.
+	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
+	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
 	 */
 	readonly relief: ReliefView | null;
 	/**
@@ -238,6 +242,12 @@ export interface CityBiome {
 	 * with `?lanterns=off` or reduced motion they hang still.
 	 */
 	readonly lanterns: LanternView | null;
+	/**
+	 * Shelves that shake (#1061, Options > Experimental > Shelves shake): the
+	 * shop units' stocked shelves, whose goods every shake knocks off. Null
+	 * unless `?shelves=on` and the pilot can walk.
+	 */
+	readonly shelfGoods: ShelfGoodsView | null;
 	/**
 	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -405,10 +415,15 @@ export function loadCityBiome(
 			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
 			: null;
 	if (acUnits) props.holdSettle?.(acUnits.ready);
-	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4): standard,
-	// `?relief=old` the walls as they were. A fallen building's goes with it.
+	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
+	// towers and downtown (#1052, slice 5): standard, `?relief=old` and `?towers=old` the walls
+	// as they were. A fallen building's goes with it.
+	const lowRelief = pickRelief(search) === 'kit';
+	const towerRelief = pickTowers(search) === 'kit';
 	const relief =
-		pickRelief(search) === 'kit' ? createReliefView(scene, layout, look, { lowPower }) : null;
+		lowRelief || towerRelief
+			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
+			: null;
 	if (relief) props.holdSettle?.(relief.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
@@ -508,6 +523,15 @@ export function loadCityBiome(
 					inside: (id) => foot?.world.interiors?.peek(id) ?? null
 				})
 			: null;
+	// The shop shelves (#1061): only where the pilot can walk indoors, and only when switched on.
+	const shelfGoods =
+		pickShelves(search) && pickFoot(search)
+			? createShelfGoodsView(scene, layout, look, {
+					lowPower,
+					inside: (id) => foot?.world.interiors?.peek(id) ?? null,
+					gone: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+				})
+			: null;
 	// The paper lanterns (#1056): swung by every shake that reaches the street, gone with their building.
 	const lanterns = props.placements.some(isLantern)
 		? createLanternView(props, layout, {
@@ -578,6 +602,7 @@ export function loadCityBiome(
 		relief,
 		ceilingDust,
 		lanterns,
+		shelfGoods,
 		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
 		// asked of the sim side, as a server's rules ask it.
 		supplies: suppliesKit(scene, look, supplyPlacer(sim, search)),
@@ -765,7 +790,9 @@ function footKit(
 		createFootWorld(layout, proxies, {
 			ground,
 			offices: pickOffices(search),
-			stream: tuning
+			stream: tuning,
+			// The shop shelves (#1061) stand in the pilot's way.
+			shelves: pickShelves(search) ? shelvesOf : undefined
 		})
 	);
 	const all = allOn

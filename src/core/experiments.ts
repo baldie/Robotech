@@ -177,6 +177,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?towers=old` (core/city/pick pickTowers): relief on the towers and downtown is the
+	// standard (#1052, the city upgrade's slice 5, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'towers',
+		label: 'Tower relief',
+		about:
+			'Kit: fins, spandrel bands, a podium canopy and a crown on the towers and downtown, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1052,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.
@@ -230,6 +243,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The game runs as a client of a small server in this page, as multiplayer will. Play should feel exactly the same',
 		issue: 835
+	}),
+	// `?shelves=on` (core/onfoot/shelfGoods pickShelves, render/city/shelfGoodsView): the shop
+	// units get stocked wall shelves, and every shake that sifts ceiling dust knocks goods
+	// off them. `sim`: the shelves are solid to the pilot (core/onfoot/world).
+	toggle({
+		param: 'shelves',
+		on: 'on',
+		label: 'Shelves shake',
+		about:
+			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
+		issue: 1061
 	})
 ];
 

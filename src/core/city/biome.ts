@@ -17,6 +17,7 @@ import { shopBoard } from '../cassette/boards';
 import { levelsOf, stairOf } from './levels';
 import { streetCharacters } from './streets';
 import { cityRelief } from './relief';
+import { cityTowers } from './towerRelief';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -54,7 +55,8 @@ import type { WorldBounds } from '../world/bounds';
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
- * wear the most facade relief (#1051).
+ * wear the most facade relief (#1051), and `towers` the street whose towers
+ * wear the most of theirs (#1052).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -254,8 +256,10 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (look) return look;
 	// Capture pose (#1051): low down the street whose walls wear the most facade relief,
 	// for its window heads and sills, balconies and shopfronts (`?relief=old` to compare).
-	if (at === 'lowrise') {
-		const pieces = cityRelief(layout);
+	if (at === 'lowrise' || at === 'towers') {
+		// `towers` (#1052): the same, by the towers' fins, bands and canopies.
+		const pieces =
+			at === 'lowrise' ? cityRelief(layout) : cityTowers(layout).filter((p) => p.kind !== 'crown');
 		let best: { s: (typeof layout.streets)[number]; n: number } | null = null;
 		for (const s of layout.streets) {
 			if (s.median > 0) continue;
@@ -275,6 +279,18 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		if (best) {
 			const s = best.s;
 			const lane = s.at + s.width / 4;
+			if (at === 'towers') {
+				// A Guardian stood still in the lane (#1052), to look up the towers' walls.
+				const position =
+					s.axis === 'x'
+						? { x: s.from + 10, y: 6.47, z: lane }
+						: { x: lane, y: 6.47, z: s.from + 10 };
+				return {
+					position,
+					orientation: s.axis === 'x' ? orientation : { x: 0, y: 0, z: 0, w: 1 },
+					stood: 'guardian'
+				};
+			}
 			return s.axis === 'x'
 				? { position: { x: s.from + 10, y: 7, z: lane }, orientation }
 				: { position: { x: lane, y: 7, z: s.from + 10 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };

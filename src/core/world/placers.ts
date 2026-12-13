@@ -871,6 +871,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	// both: the same spots on the page and the server, checked where the rules are built.
 	'city/simSupplies.ts#supplyPlacer': 'net/cityRules.test.ts',
 	'city/simSupplies.ts#spareBays': 'net/cityRules.test.ts',
+	// Against the shop units' walls, clear of the floor's furniture and doors (#1061).
+	'onfoot/shelfGoods.ts#shelvesOf': 'onfoot/shelfGoods.test.ts',
 	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',

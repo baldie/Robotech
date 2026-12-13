@@ -72,6 +72,8 @@ export interface Placement {
 	readonly scale: number;
 	/** Its own x scaled by this as well, past `scale`: a wall panel cut to its run (#417). 1 if absent. */
 	readonly stretch?: number;
+	/** Its own y scaled by this as well, past `scale`: a tower's fin run up its storeys (#1052). 1 if absent. */
+	readonly tall?: number;
 	/** The layout prop it stands in for, or -1. */
 	readonly prop: number;
 	/**
