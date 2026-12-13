@@ -32,6 +32,7 @@ import type { Flight } from '../world/flight';
 import type { Floor, Interior, PerimeterWall, Span, StreetDoor } from './interior';
 import type { CityLayout, Part, Rect } from './layout';
 import { facetsOf, interiorSeed, SKIN, type Facet, type XZ } from './stairFrame';
+import { bunkerDress, bunkerDressSeed } from './bunkerDress';
 
 /** The bunker's sizes, metres. Taste guesses (silhouettes, pacing), not yet seen by David. */
 export const BUNKER = {
@@ -487,6 +488,8 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 	const roomMid = mid(past);
 	const reach = Math.abs(inward[0]) > 0.5 ? past.x1 - past.x0 : past.z1 - past.z0;
 	const gap = Math.min(3, reach / 3);
+	// Its pipes, power gear, plating and rack (#1214), unless `?bunkerdress=off` left it bare.
+	const dress = layout.plainBunkers ? null : bunkerDress(b, bunkerDressSeed(layout.seed, id));
 	const roomFloor: Floor = {
 		level: -1,
 		part: 0,
@@ -504,7 +507,8 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 			panel([roomMid[0] + inward[0] * gap, roomMid[1] + inward[1] * gap], inward),
 			panel([roomMid[0] - inward[0] * gap, roomMid[1] - inward[1] * gap], inward)
 		],
-		boxes: []
+		boxes: dress ? [...dress.solids] : [],
+		...(dress ? { dress: dress.placements } : {})
 	};
 	const houseFloor: Floor = {
 		level: 0,

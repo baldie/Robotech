@@ -26,7 +26,8 @@ export const KIT_IDS = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'bunkerdress'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -35,7 +36,7 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods'];
+export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress'];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -75,7 +76,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'bunkerdress'
 ];
 
 /**
@@ -120,6 +122,48 @@ export const SHOP_GOODS = [
 	'chips',
 	'jam'
 ] as const;
+
+/**
+ * The depot bunker's room dressed as a room inside a warship (#1214, the city
+ * upgrade's slice N5, core/city/bunkerDress): the `bunkerdress` kit's items, cut
+ * from EH98's Utilities & Grime (pipes on a 0.25 m grid, cable trays, power
+ * gear, lamps, two floor marks), Kitbash (panels, rungs, a kick plate) and the
+ * Supermarket (the pallet rack and its boxes). Each keeps the pack's own pivot:
+ * a pipe runs from its origin along +x, a wall item stands on the plane z = 0
+ * facing +z, a Kitbash part lies on y = 0 facing +y.
+ */
+export const BUNKER_DRESS = [
+	'pipe-m-050',
+	'pipe-m-100',
+	'pipe-m-200',
+	'pipe-m-elbow',
+	'pipe-m-tee',
+	'pipe-m-clamp',
+	'pipe-m-hanger',
+	'valve-m-gate',
+	'pipe-l-200',
+	'pipe-l-elbow',
+	'pipe-l-tee',
+	'pipe-l-clamp',
+	'tray',
+	'tray-cables',
+	'tray-hanger',
+	'breaker-panel',
+	'cabinet',
+	'meter-box',
+	'wall-lamp',
+	'beacon',
+	'panel-access',
+	'panel-vented',
+	'panel-hatch',
+	'ladder-rungs',
+	'kick-plate',
+	'pallet-rack',
+	'pallet-boxes',
+	'oil-stain',
+	'crack'
+] as const;
+export type BunkerDressItem = (typeof BUNKER_DRESS)[number];
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -400,6 +444,36 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopgoods/pasta': [0.18, 0.24, 0.062],
 	'shopgoods/chips': [0.2, 0.27, 0.082],
 	'shopgoods/jam': [0.084, 0.1, 0.084],
+	// The bunker's dressing (#1214): the packs' own sizes, as baked.
+	'bunkerdress/pipe-m-050': [0.5, 0.238, 0.25],
+	'bunkerdress/pipe-m-100': [1, 0.238, 0.25],
+	'bunkerdress/pipe-m-200': [2, 0.238, 0.25],
+	'bunkerdress/pipe-m-elbow': [0.375, 0.238, 0.375],
+	'bunkerdress/pipe-m-tee': [0.5, 0.238, 0.375],
+	'bunkerdress/pipe-m-clamp': [0.14, 0.237, 0.368],
+	'bunkerdress/pipe-m-hanger': [0.092, 0.618, 0.237],
+	'bunkerdress/valve-m-gate': [0.5, 0.57, 0.297],
+	'bunkerdress/pipe-l-200': [2, 0.51, 0.51],
+	'bunkerdress/pipe-l-elbow': [0.755, 0.51, 0.755],
+	'bunkerdress/pipe-l-tee': [1, 0.51, 0.755],
+	'bunkerdress/pipe-l-clamp': [0.2, 0.437, 0.718],
+	'bunkerdress/tray': [2, 0.08, 0.34],
+	'bunkerdress/tray-cables': [2.001, 0.037, 0.252],
+	'bunkerdress/tray-hanger': [0.061, 0.54, 0.49],
+	'bunkerdress/breaker-panel': [0.615, 0.9, 0.195],
+	'bunkerdress/cabinet': [0.515, 0.7, 0.245],
+	'bunkerdress/meter-box': [0.24, 0.42, 0.133],
+	'bunkerdress/wall-lamp': [0.31, 0.359, 0.375],
+	'bunkerdress/beacon': [0.114, 0.18, 0.16],
+	'bunkerdress/panel-access': [1, 0.07, 0.7],
+	'bunkerdress/panel-vented': [1, 0.043, 1],
+	'bunkerdress/panel-hatch': [1, 0.1, 1],
+	'bunkerdress/ladder-rungs': [0.321, 0.064, 0.524],
+	'bunkerdress/kick-plate': [1, 0.016, 0.15],
+	'bunkerdress/pallet-rack': [2.9, 3.713, 1.08],
+	'bunkerdress/pallet-boxes': [1.2, 1.214, 0.8],
+	'bunkerdress/oil-stain': [1.632, 0, 1.873],
+	'bunkerdress/crack': [1.514, 0, 0.842],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -648,6 +722,36 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopgoods/pasta': 24,
 	'shopgoods/chips': 56,
 	'shopgoods/jam': 80,
+	// The bunker's dressing (#1214).
+	'bunkerdress/pipe-m-050': 108,
+	'bunkerdress/pipe-m-100': 108,
+	'bunkerdress/pipe-m-200': 108,
+	'bunkerdress/pipe-m-elbow': 208,
+	'bunkerdress/pipe-m-tee': 216,
+	'bunkerdress/pipe-m-clamp': 160,
+	'bunkerdress/pipe-m-hanger': 144,
+	'bunkerdress/valve-m-gate': 412,
+	'bunkerdress/pipe-l-200': 276,
+	'bunkerdress/pipe-l-elbow': 444,
+	'bunkerdress/pipe-l-tee': 480,
+	'bunkerdress/pipe-l-clamp': 160,
+	'bunkerdress/tray': 144,
+	'bunkerdress/tray-cables': 516,
+	'bunkerdress/tray-hanger': 92,
+	'bunkerdress/breaker-panel': 854,
+	'bunkerdress/cabinet': 506,
+	'bunkerdress/meter-box': 192,
+	'bunkerdress/wall-lamp': 276,
+	'bunkerdress/beacon': 136,
+	'bunkerdress/panel-access': 308,
+	'bunkerdress/panel-vented': 128,
+	'bunkerdress/panel-hatch': 704,
+	'bunkerdress/ladder-rungs': 204,
+	'bunkerdress/kick-plate': 152,
+	'bunkerdress/pallet-rack': 384,
+	'bunkerdress/pallet-boxes': 456,
+	'bunkerdress/oil-stain': 58,
+	'bunkerdress/crack': 130,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,

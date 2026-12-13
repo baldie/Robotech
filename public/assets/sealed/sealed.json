@@ -27,6 +27,33 @@
 		}
 	},
 	{
+		"id": "bunkerdress",
+		"title": "Bunker pipes, power gear and plating, from three EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "509026454afbcd3f",
+		"file": "model.bin",
+		"bytes": 41400,
+		"hash": "4d54ed745d62ec9f",
+		"plainBytes": 41364,
+		"plainHash": "4cc7f74c39e0cdef",
+		"kit": true,
+		"runtime": {
+			"nodes": 29,
+			"meshes": 29,
+			"primitives": 29,
+			"triangles": 8064,
+			"vertices": 4810,
+			"materials": 10,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.45,
+				4.02,
+				1.87
+			]
+		}
+	},
+	{
 		"id": "grove",
 		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
 		"source": "assets/private/lux_vegetation/grove.glb",

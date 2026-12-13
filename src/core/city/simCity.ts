@@ -34,12 +34,14 @@ import {
 	withGridPaving,
 	withHollowSlantRoofs,
 	withOldProps,
+	withPlainBunkers,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
+	pickBunkerDress,
 	pickDeadEnds,
 	pickGlassFix,
 	pickHullEdge,
@@ -80,8 +82,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const repaired = pickRepair(search)
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
+	// The bunker's room dressed as a room inside a warship (#1214): standard; `?bunkerdress=off` bare.
+	const dressed = pickBunkerDress(search) === 'off' ? withPlainBunkers(repaired) : repaired;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(dressed) : dressed;
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
 	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
 	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.

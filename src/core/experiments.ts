@@ -131,6 +131,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?bunkerdress=off` (core/city/pick pickBunkerDress): the depot bunker's room dressed as a
+	// room inside a warship is the standard (#1214, the city upgrade's slice N5); this leaves it
+	// bare, as #1074 built it. `sim`: the pallet rack and the power gear are solid to the pilot.
+	choice({
+		param: 'bunkerdress',
+		label: 'Bunker room',
+		about:
+			"Kit: the depot bunker's room has pipes, a cable tray, power gear, wall plating, a hatch and a pallet rack, a room inside the SDF-1. Off: the bare concrete room",
+		issue: 1214,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
 	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
 	choice({

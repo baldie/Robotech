@@ -249,10 +249,14 @@ export function createInteriorView(
 	// Office interiors), or the living-room pieces, boxes and vending machines
 	// (#318), when the kits are in.
 	const furnish = options.furnish ?? true;
+	// A depot bunker's room (#1214, core/city/bunkerDress): its pipes, gear and rack, as they are given.
+	const dress = inside.floors.flatMap((f) => f.dress ?? []);
 	const office =
-		furnish && options.offices ? officeView(scene, inside, look, options.wrecked) : null;
+		furnish && options.offices && !dress.length
+			? officeView(scene, inside, look, options.wrecked)
+			: null;
 	const furniture = furnish
-		? (office ?? furnishView(scene, furnishInterior(inside), look))
+		? (office ?? furnishView(scene, dress.length ? dress : furnishInterior(inside), look))
 		: { ready: Promise.resolve(), dispose() {} };
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 	return {
