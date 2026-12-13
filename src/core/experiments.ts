@@ -153,6 +153,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
+	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'relief',
+		label: 'Facade relief',
+		about:
+			'Kit: window heads and sills, ledges, balconies and shopfronts on the low-rise streets, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1051,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.

@@ -24,7 +24,8 @@ export const KIT_IDS = [
 	'acunit',
 	'megaprops',
 	'jsprops',
-	'rcprops'
+	'rcprops',
+	'relief'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -66,7 +67,14 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  * player could extract, so the game fetches an encrypted blob and opens it in
  * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
  */
-export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit', 'megaprops', 'jsprops', 'rcprops'];
+export const SEALED_KITS: readonly KitId[] = [
+	'grove',
+	'acunit',
+	'megaprops',
+	'jsprops',
+	'rcprops',
+	'relief'
+];
 
 /**
  * The street props of the city upgrade's slice 2 (#1045): one kit from each
@@ -79,6 +87,25 @@ export const LAMP_HEIGHT = 7.5;
 
 /** The Japanese Street pack's accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
 export const JS_TREES = ['sakura', 'maple', 'niwaki'] as const;
+
+/**
+ * The Japanese Street pack's shops whose street storeys the facade relief
+ * cuts into shopfronts (#1051, core/city/relief): one item each, `relief/shop-<kind>`.
+ */
+export const JS_SHOPFRONTS = [
+	'ramen',
+	'cafe',
+	'bakery',
+	'greengrocer',
+	'flowers',
+	'books',
+	'barber',
+	'laundromat'
+] as const;
+export type Shopfront = (typeof JS_SHOPFRONTS)[number];
+
+/** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
+export const RELIEF_SHOP_TRIANGLES = 200;
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -385,7 +412,17 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'rcprops/rotunda.far': [10.046, 9, 10.046],
 	'rcprops/statue': [1.6, 3.79, 1.6],
 	'rcprops/ring': [17.859, 18.935, 9.892],
-	'rcprops/ring.far': [17.81, 18.021, 9.711]
+	'rcprops/ring.far': [17.81, 18.021, 9.711],
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': [5.72, 1.602, 0.37],
+	'relief/shop-cafe': [5.7, 1.54, 1.334],
+	'relief/shop-bakery': [5.7, 1.54, 1.334],
+	'relief/shop-greengrocer': [6, 1.16, 0.22],
+	'relief/shop-flowers': [5.7, 1.54, 1.334],
+	'relief/shop-books': [5.7, 1.54, 1.328],
+	'relief/shop-barber': [5.6, 1.16, 0.22],
+	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/balcony': [2, 0.95, 0.928]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -614,7 +651,17 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'rcprops/rotunda.far': 102,
 	'rcprops/statue': 158,
 	'rcprops/ring': 710,
-	'rcprops/ring.far': 112
+	'rcprops/ring.far': 112,
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': 198,
+	'relief/shop-cafe': 217,
+	'relief/shop-bakery': 164,
+	'relief/shop-greengrocer': 192,
+	'relief/shop-flowers': 162,
+	'relief/shop-books': 174,
+	'relief/shop-barber': 180,
+	'relief/shop-laundromat': 188,
+	'relief/balcony': 24
 };
 
 /**
@@ -630,7 +677,10 @@ export const PROCEDURAL_ITEMS = {
 	// A blown car's rubble (#1044, core/city/carRubble): carRubble.test holds these to the geometry.
 	'rivercars/rubble-a': { size: [2.026, 0.577, 3.601], triangles: 32 },
 	'rivercars/rubble-b': { size: [2.302, 0.49, 3.957], triangles: 38 },
-	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 }
+	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 },
+	// The facade relief's head and sill (#1051, core/city/relief RELIEF_BOXES): relief.test holds these to the geometry.
+	'relief/head': { size: [1, 0.2, 0.16], triangles: 10 },
+	'relief/sill': { size: [1, 0.12, 0.22], triangles: 10 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;

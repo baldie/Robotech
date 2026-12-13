@@ -57,6 +57,8 @@ export const POSES: readonly Pose[] = [
 	{ name: 'aerial', query: 'at=aerial' },
 	{ name: 'overview', query: 'at=overview' },
 	{ name: 'breakables', query: 'at=breakables' },
+	// Low down the street whose walls wear the most facade relief (#1051).
+	{ name: 'lowrise', query: 'at=lowrise' },
 	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false }
 ];
 

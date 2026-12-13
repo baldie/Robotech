@@ -28,6 +28,7 @@ import {
 	KITS_MANIFEST,
 	MIN_PART,
 	PART_FLOOR,
+	partsByPlace,
 	partsOf,
 	partTargets,
 	pastel,
@@ -422,6 +423,36 @@ describe('carHull (#330)', () => {
 		for (let v = 0; v < hull.colours.length / 4; v++) {
 			if (hull.colours.slice(v * 4, v * 4 + 3).join(',') !== black.join(',')) continue;
 			expect(Math.abs(Math.abs(hull.positions[v * 3 + 2]!) - 1.3)).toBeLessThan(0.5);
+		}
+	});
+});
+
+describe('partsByPlace (#1051, KitItem.crop)', () => {
+	it('joins triangles that share a corner by place, whatever their indices, and parts nothing else', () => {
+		// Two triangles of one flat-shaded face (corners split by index, shared by place),
+		// and a third standing apart.
+		const positions = [
+			0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 5, 5, 5, 6, 5, 5, 5, 6, 5
+		];
+		const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+		const parts = partsByPlace(positions, indices).map((p) => [...p].sort((a, b) => a - b));
+		expect(parts.sort((a, b) => a[0]! - b[0]!)).toEqual([[0, 3], [6]]);
+	});
+});
+
+describe('the relief kit (#1051)', () => {
+	const relief = KITS.find((k) => k.id === 'relief')!;
+	it('is private and sealed, every item cut from the Japanese Street pack', () => {
+		expect(relief.private).toBe(true);
+		expect(relief.sealed).toBeDefined();
+		expect(relief.source).toBe(EH98_PACKS.japanese);
+	});
+	it('crops every item to a slice of its building, and simplifies the shopfronts', () => {
+		for (const item of relief.items) {
+			expect(item.crop, item.id).toBeDefined();
+			for (let k = 0; k < 3; k++)
+				expect(item.crop!.min[k]!, item.id).toBeLessThan(item.crop!.max[k]!);
+			if (item.id.startsWith('shop-')) expect(item.maxTriangles, item.id).toBeGreaterThan(0);
 		}
 	});
 });

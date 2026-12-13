@@ -43,10 +43,13 @@ export function slotOf(code: number): Slot | null {
 }
 
 /**
- * The slots each kit's instances take their tint on. None yet: every slotted
- * kit arrives with a later city-upgrade slice, which names its own.
+ * The slots each kit's instances take their tint on, as each city-upgrade
+ * slice names its own. The facade relief (#1051): its trim takes its
+ * building's trim shade (core/city/relief trimOf).
  */
-export const TINTED_SLOTS: Readonly<Partial<Record<KitId, readonly Slot[]>>> = {};
+export const TINTED_SLOTS: Readonly<Partial<Record<KitId, readonly Slot[]>>> = {
+	relief: ['trim']
+};
 
 /**
  * 1 for each vertex whose baked slot is one of `tinted`, else 0. `uv2` is the

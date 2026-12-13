@@ -375,6 +375,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				const indices = p.getIndices();
 				if (indices) p.setIndices(indices.clone());
 				transformPrimitive(p, world);
+				// A slice of a whole building (#1051): only the parts wholly inside the box.
+				if (item.crop && !cropPrimitive(p, item.crop)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -468,6 +470,79 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
+}
+
+/**
+ * The triangles of `indices` as parts (#1051, KitItem.crop): runs of
+ * triangles that share a corner by place, not by index, as a flat-shaded
+ * pack splits every face's corners. Each part is its triangles' first index
+ * (a multiple of 3) in `indices`.
+ */
+export function partsByPlace(positions: ArrayLike<number>, indices: ArrayLike<number>): number[][] {
+	const key = (v: number) =>
+		`${Math.round(positions[v * 3]! * 1000)},${Math.round(positions[v * 3 + 1]! * 1000)},${Math.round(positions[v * 3 + 2]! * 1000)}`;
+	const parent = new Map<string, string>();
+	const find = (k: string): string => {
+		let r = k;
+		while (parent.get(r) !== undefined && parent.get(r) !== r) r = parent.get(r)!;
+		let c = k;
+		while (c !== r) {
+			const next = parent.get(c)!;
+			parent.set(c, r);
+			c = next;
+		}
+		return r;
+	};
+	for (let t = 0; t < indices.length; t += 3) {
+		const r0 = find(key(indices[t]!));
+		if (!parent.has(r0)) parent.set(r0, r0);
+		for (let c = 1; c < 3; c++) {
+			const r = find(key(indices[t + c]!));
+			if (r !== r0) parent.set(r, r0);
+		}
+	}
+	const parts = new Map<string, number[]>();
+	for (let t = 0; t < indices.length; t += 3) {
+		const r = find(key(indices[t]!));
+		const list = parts.get(r);
+		if (list) list.push(t);
+		else parts.set(r, [t]);
+	}
+	return [...parts.values()];
+}
+
+/**
+ * Keeps only the parts of `p` wholly inside `box` (#1051, KitItem.crop), its
+ * positions already in the file's frame. False if nothing is left.
+ */
+function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean {
+	const positions = p.getAttribute('POSITION')!.getArray()!;
+	const all = p.getIndices()?.getArray();
+	const indices = all ?? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i);
+	const kept: number[] = [];
+	const eps = 1e-3;
+	for (const part of partsByPlace(positions, indices)) {
+		let inside = true;
+		for (const t of part) {
+			for (let c = 0; c < 3 && inside; c++) {
+				const v = indices[t + c]!;
+				for (let k = 0; k < 3; k++) {
+					const x = positions[v * 3 + k]!;
+					if (x < box.min[k]! - eps || x > box.max[k]! + eps) inside = false;
+				}
+			}
+			if (!inside) break;
+		}
+		if (inside) for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
+	}
+	if (kept.length === 0) return false;
+	if (p.getIndices()) p.getIndices()!.setArray(Uint32Array.from(kept));
+	else
+		p.setIndices(
+			p.getAttribute('POSITION')!.clone().setType('SCALAR').setArray(Uint32Array.from(kept))
+		);
+	compactPrimitive(p);
+	return true;
 }
 
 /** Each item's named pivots (#1044, KitItem.pivots): node to its origin in the item's baked frame. */
