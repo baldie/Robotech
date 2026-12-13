@@ -3071,6 +3071,122 @@
 		}
 	},
 	{
+		"id": "roofplant",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"private": true,
+		"sourceHash": "b76b0ad59d552bfd",
+		"configHash": "4ec6c4ab196cb1f3",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 460,
+		"sourceTriangles": 2914,
+		"triangles": 2572,
+		"primitives": 11,
+		"items": [
+			{
+				"id": "duct-2",
+				"triangles": 48,
+				"size": [
+					2,
+					0.35,
+					0.55
+				]
+			},
+			{
+				"id": "duct-up",
+				"triangles": 76,
+				"size": [
+					0.691,
+					0.691,
+					0.55
+				]
+			},
+			{
+				"id": "duct-end",
+				"triangles": 144,
+				"size": [
+					0.255,
+					0.36,
+					0.56
+				]
+			},
+			{
+				"id": "louvre",
+				"triangles": 156,
+				"size": [
+					1.04,
+					0.78,
+					0.118
+				]
+			},
+			{
+				"id": "ventilator",
+				"triangles": 288,
+				"size": [
+					0.5,
+					0.72,
+					0.5
+				]
+			},
+			{
+				"id": "transformer",
+				"triangles": 404,
+				"size": [
+					1.32,
+					1.56,
+					0.72
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 296,
+				"size": [
+					0.515,
+					0.7,
+					0.245
+				]
+			},
+			{
+				"id": "pipe-2",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			},
+			{
+				"id": "pipe-elbow",
+				"triangles": 444,
+				"size": [
+					0.755,
+					0.51,
+					0.755
+				]
+			},
+			{
+				"id": "pipe-stand",
+				"triangles": 232,
+				"size": [
+					0.3,
+					0.714,
+					0.52
+				]
+			},
+			{
+				"id": "pipe-cap",
+				"triangles": 208,
+				"size": [
+					0.175,
+					0.51,
+					0.51
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,

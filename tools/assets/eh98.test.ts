@@ -70,7 +70,10 @@ const EXPECTED: Readonly<
 		UT_DampStain: 'drop',
 		UT_Pipe: null,
 		UT_Oil: null,
-		UT_LampWarm: null
+		UT_LampWarm: null,
+		// The rooftop plant's (#1215).
+		UT_Galvanized: null,
+		UT_CabinetGreen: null
 	},
 	// Kitbash (#1214): five opaque materials, every one its own.
 	kitbash: {

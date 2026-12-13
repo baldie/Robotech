@@ -293,6 +293,10 @@ in its inked cel shader. The packs are kept out of git
   ladder rungs and kick plate, and Low Poly Supermarket's pallet rack and
   boxes, recoloured and shipped sealed (`public/assets/sealed/bunkerdress/`),
   never as a readable model.
+- The rooftop plant (#1215): Low Poly Utilities & Grime Kit's duct straight,
+  elbow and grille end, its louvre, turbine vent, transformer and electrical
+  cabinets, and its large pipe straight, elbow, stand and cap, recoloured and
+  shipped sealed (`public/assets/sealed/roofplant/`), never as a readable model.
 
 ## Textures
 

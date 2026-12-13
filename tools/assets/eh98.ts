@@ -91,6 +91,7 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	// grime, rust and damp stains that would cover our painted walls (G3). Its
 	// lamps and the beacon glow in the pack and stay lit (kit.ts); every other
 	// colour is its own, pastel-lifted.
+	// The rooftop plant's ducts, vents, cabinets and pipes (#1215) take the same rules.
 	utilities: [{ match: /^UT_(Glass|Grime|RustStain|DampStain)$/, style: { drop: true } }],
 	// Low Poly Hard-Surface Kitbash (#1214): five materials, KB_Base, KB_Dark,
 	// KB_Accent, KB_Light (glowing: stays lit) and KB_Lens. All opaque; all their own.
