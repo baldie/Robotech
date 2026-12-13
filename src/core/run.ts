@@ -24,7 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
-import { alarmStep } from './audio/alarm';
+import { alarmStep } from './death/alarm';
 import { bodyAt, capsOf } from './playerMode';
 import {
 	ARRIVAL,
@@ -725,7 +725,7 @@ export interface Run {
 	 */
 	readonly noise?: readonly Noise[];
 	/**
-	 * When the machine's warning alarm last beeped (#1173, core/audio/alarm),
+	 * When the machine's warning alarm last beeped (#1173, core/death/alarm),
 	 * ms of the run: one clock for every reason it sounds. Absent: never.
 	 */
 	readonly alarmAt?: number;
@@ -919,7 +919,7 @@ export interface RunStep {
 	 * opens in `run.hangar` unless that was the last machine, and MIA).
 	 */
 	/**
-	 * The machine's warning alarm beeps this step (#1173, core/audio/alarm):
+	 * The machine's warning alarm beeps this step (#1173, core/death/alarm):
 	 * one cadence for a shield-down hit, the hull one hit from MIA and the
 	 * parked Veritech under fire, aboard or on foot.
 	 */
@@ -1202,7 +1202,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return alarmed(was, heard, rules);
 }
 
-/** The warning alarm (#1173, core/audio/alarm): one beep cadence for the craft, whoever raised it. */
+/** The warning alarm (#1173, core/death/alarm): one beep cadence for the craft, whoever raised it. */
 function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	if (!alarmStep(was, step.run, step, rules)) return step;
 	return { ...step, run: { ...step.run, alarmAt: step.run.clock }, alarm: true };

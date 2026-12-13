@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createDeath, DEATH } from '../death/death';
+import { createDeath, DEATH } from './death';
+import { WARNING } from '../audio/shield';
 import { createHangar, SPARE } from '../spare/spare';
 import { STEP_MS } from '../loop';
 import { ALARM, alarmSounding, alarmStep, type AlarmRun } from './alarm';
@@ -37,6 +38,10 @@ function play(
 const gaps = (beeps: number[]) => beeps.slice(1).map((at, i) => at - beeps[i]!);
 
 describe('the warning alarm (#1173)', () => {
+	it('waits out the two beeps the warning plays', () => {
+		expect(ALARM.beepMs).toBeCloseTo((2 * WARNING.beep + WARNING.gap) * 1000, 6);
+	});
+
 	const onFoot: AlarmRun = {
 		clock: 10_000,
 		death: critical,

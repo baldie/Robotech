@@ -25,7 +25,7 @@ export interface ShieldAudio extends Sfx {
 	 */
 	hit(strength: number): void;
 	/**
-	 * The machine's warning (#227, #1173 core/audio/alarm): two short beeps.
+	 * The machine's warning (#227, #1173 core/death/alarm): two short beeps.
 	 * Asked for while one still sounds, nothing: never two voices at once.
 	 */
 	warn(): void;

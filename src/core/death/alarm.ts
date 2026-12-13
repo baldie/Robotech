@@ -12,15 +12,18 @@
  * the last beep is over, and the repeat runs from the last beep whoever
  * raised it, aboard or on foot.
  */
-import { hullWarning, type DeathState, type DeathTuning } from '../death/death';
+import { hullWarning, type DeathState, type DeathTuning } from './death';
 import { underAttack, type Hangar, type SpareTuning } from '../spare/spare';
-import { WARNING } from './shield';
 
 export const ALARM = {
 	/** Ms between beeps while the alarm keeps sounding: the hull critical, or the parked machine under fire. */
 	repeatMs: 1500,
-	/** Ms the warning's two beeps take: no new one starts over the last. */
-	beepMs: (2 * WARNING.beep + WARNING.gap) * 1000
+	/**
+	 * Ms the warning's two beeps take (core/audio/shield WARNING: beep, gap,
+	 * beep): no new one starts over the last. Its own number, not WARNING's,
+	 * so the sound's file stays out of the rules (tools/ci/scope pixelInert).
+	 */
+	beepMs: 220
 } as const;
 
 /** What of the run the alarm reads. */

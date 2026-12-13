@@ -70,7 +70,7 @@ import {
 import { SLIPSTREAM } from './mission/slipstream';
 import { createMissiles } from './missile/missile';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
-import { ALARM } from './audio/alarm';
+import { ALARM } from './death/alarm';
 import { riseOf, SPARE } from './spare/spare';
 import { TAKEOFF } from './spare/takeoff';
 import { bayCandidates } from './spare/bays';

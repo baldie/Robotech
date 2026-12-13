@@ -3710,7 +3710,7 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
-		// The warning alarm (#1173, core/audio/alarm): one cadence for the craft, on the
+		// The warning alarm (#1173, core/death/alarm): one cadence for the craft, on the
 		// sim clock, for a shield-down hit, the hull one hit from MIA (#441) and the
 		// parked Veritech under fire with the pilot out (#451), never two at once.
 		if (step.alarm) shieldSound.warn();
