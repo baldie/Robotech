@@ -70,6 +70,7 @@ import {
 import { SLIPSTREAM } from './mission/slipstream';
 import { createMissiles } from './missile/missile';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
+import { ALARM } from './audio/alarm';
 import { riseOf, SPARE } from './spare/spare';
 import { TAKEOFF } from './spare/takeoff';
 import { bayCandidates } from './spare/bays';
@@ -1517,6 +1518,27 @@ describe('the parked Veritech and its spare (#451)', () => {
 		}
 		throw new Error('it never happened');
 	}
+
+	it('beeps its warning on one cadence on foot, one hit from MIA and under fire (#1173)', () => {
+		// The hull alarm (#441) and the under-attack alarm (#451) both sound here: one beep, not two.
+		const start = { ...parked(1), death: { ...createDeath(), hits: DEATH.hullHits - 1, hitAt: 0 } };
+		const beeps: number[] = [];
+		let attacked = -1;
+		const { step } = until(start, (s) => {
+			if (s.parked?.fired && attacked < 0) attacked = s.run.clock;
+			if (s.alarm) beeps.push(s.run.clock);
+			return !!s.parked?.lost;
+		});
+		expect(beeps.length).toBeGreaterThan(2);
+		expect(attacked).toBeGreaterThanOrEqual(0);
+		// The hull alarm from the first step, then never two inside one repeat.
+		beeps
+			.slice(1)
+			.forEach((at, i) => expect(at - beeps[i]!).toBeGreaterThanOrEqual(ALARM.repeatMs - 1e-6));
+		// As many beeps as one 1.5 s alarm makes over the time, not two alarms' worth.
+		const span = step.run.clock - beeps[0]!;
+		expect(beeps.length).toBeLessThanOrEqual(Math.floor(span / ALARM.repeatMs) + 1);
+	});
 
 	it('starts every run with one spare in the bays, and none without death', () => {
 		expect(createRun(r, 'chase', 150).hangar).toMatchObject({ spares: 1, bay: null });

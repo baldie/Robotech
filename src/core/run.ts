@@ -24,6 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
+import { alarmStep } from './audio/alarm';
 import { bodyAt, capsOf } from './playerMode';
 import {
 	ARRIVAL,
@@ -724,6 +725,11 @@ export interface Run {
 	 */
 	readonly noise?: readonly Noise[];
 	/**
+	 * When the machine's warning alarm last beeped (#1173, core/audio/alarm),
+	 * ms of the run: one clock for every reason it sounds. Absent: never.
+	 */
+	readonly alarmAt?: number;
+	/**
 	 * Hull hits and MIA (#441, core/death). Once `death.mia` is set the run
 	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
 	 */
@@ -912,6 +918,12 @@ export interface RunStep {
 	 * or shell hit it, or it was destroyed (`lost`: where; the spare's bay
 	 * opens in `run.hangar` unless that was the last machine, and MIA).
 	 */
+	/**
+	 * The machine's warning alarm beeps this step (#1173, core/audio/alarm):
+	 * one cadence for a shield-down hit, the hull one hit from MIA and the
+	 * parked Veritech under fire, aboard or on foot.
+	 */
+	readonly alarm?: true;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -1165,6 +1177,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return watchCut(run, input, rules);
+	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
@@ -1183,7 +1196,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const done = advanceWaves(reported(body.run, fought, rules), rules);
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
-	return rules.roam?.alert ? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } } : sung;
+	const heard = rules.roam?.alert
+		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
+		: sung;
+	return alarmed(was, heard, rules);
+}
+
+/** The warning alarm (#1173, core/audio/alarm): one beep cadence for the craft, whoever raised it. */
+function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
+	if (!alarmStep(was, step.run, step, rules)) return step;
+	return { ...step, run: { ...step.run, alarmAt: step.run.clock }, alarm: true };
 }
 
 /**

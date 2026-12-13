@@ -158,6 +158,19 @@ describe('the shield-down warning (#227)', () => {
 		audio.warn();
 		expect(ctx().oscillators).toHaveLength(0);
 	});
+
+	it('keeps one warning voice: a second asked for while one sounds is dropped (#1173)', () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		audio.warn();
+		ctx().currentTime = 0.1;
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(1);
+		// Once the two beeps are over, the next one plays.
+		ctx().currentTime = 2 * WARNING.beep + WARNING.gap + 0.03;
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(2);
+	});
 });
 
 describe('the protoculture chime (#361)', () => {
