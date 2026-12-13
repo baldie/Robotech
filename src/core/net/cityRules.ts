@@ -3,14 +3,30 @@
  * graze, floor and occluders from the seed (core/city/simCity), and every city
  * rule that is the query's alone, and (#835 slice 5) the roam brain, the raids,
  * the supplies and the spare, from the run's supply seed and the city
- * intruder's table in the data. What the page still holds of the city (the
- * learned minds, on foot and what it reaches) it adds on top; those move here
- * next.
+ * intruder's table in the data, and (#835 slice 6) on foot with the cassette,
+ * repair, the hand and the beacon. What the page still holds of the city (the
+ * learned minds and reach) it adds on top; those move here next.
  *
  * Its own module, never imported by the boot: the page reaches it through the
  * city's chunk (render/city/biome `rules`), the server is handed it
  * (core/net/server `city`), as Guardian's code is.
  */
+import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
+import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
+import { pickHatch, type HatchSite } from '../beacon/hatch';
+import { beaconSite, roofParts } from '../beacon/site';
+import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
+import { cassetteSites } from '../cassette/sites';
+import { clearLine, songRunEnabled } from '../cassette/songRun';
+import { pickFoot, pickTramRide } from '../city/pick';
+import { simFootWorld, simHatches, simHoldSpots, simTops } from '../city/simFoot';
+import { depotsOf, pickRepair } from '../depot/depots';
+import { REPAIR } from '../depot/repair';
+import { CITY_FLOOR } from '../guardian/floor';
+import { HAND, handEnabled } from '../hand/hand';
+import { pickStrafe } from '../input/strafe';
+import type { Vec3 } from '../math';
+import type { FootWorld } from '../onfoot/world';
 import { pickKitViewer } from '../city/kitViewer';
 import { spareBays, supplyPlacer } from '../city/simSupplies';
 import { supplyDraws } from '../city/supplies';
@@ -48,6 +64,18 @@ export interface CityBuilt {
 	readonly sim?: CitySim;
 	/** The space run's rules the city's start from. */
 	readonly base?: RunRules;
+	/**
+	 * The page's foot world (#222): the same city, with what the street's
+	 * breakables and ruins do to it on top (render/city/biome `standing`).
+	 * Absent, the rules build their own as the city stands (core/city/simFoot).
+	 */
+	readonly foot?: FootWorld | null;
+	/**
+	 * Takes the cars off a hatch the Destroid comes up through (#1129): the
+	 * page's breakables kit. A render kit written from the step, so the
+	 * no-amends work's (#813); absent, nothing is cleared.
+	 */
+	readonly clearHatch?: (site: HatchSite) => void;
 }
 
 /**
@@ -61,10 +89,15 @@ export interface CityBuilt {
  * the page's order: the spare's bay pick at the build, then each run's
  * supplies and each raid's holes as the run asks.
  *
- * Not yet (the page adds them on top, main.ts `cityRules`): on foot and the
- * cassette, reach, repair, hand and beacon (the foot world and the street's
- * breakables). Null here, so a server built from this data plays the city's
- * rules without them.
+ * On foot and what hangs off it (#835 slice 6): the pilot's world, the
+ * cassette, repair, the hand and the beacon, from the city's layout and the
+ * query, with Guardian's on-foot code. The page hands in its own foot world,
+ * which the street's breakables and ruins change as it breaks.
+ *
+ * Not yet (the page adds them on top, main.ts `cityRules`): the learned
+ * minds and their alarm list (the street's breakables), and reach (the
+ * page's protoculture and ruins). Null here, so a server built from this
+ * data plays the city's rules without them.
  */
 export function buildCityRules(
 	data: CityRulesData,
@@ -142,14 +175,10 @@ export function buildCityRules(
 		meters: pickMeters(search),
 		// The supplies that fill them (#443), new spots every run.
 		supplies: pickMeters(search) ? { place: () => place(draw()) } : null,
-		// On foot (#222) and what hangs off it: the page's for now.
-		foot: null,
+		...footRules(data, code, sim, built),
 		death,
-		cassette: null,
+		// Reach (#701) reads the page's protoculture and ruins: the page's for now.
 		reach: null,
-		repair: null,
-		hand: null,
-		beacon: null,
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {
@@ -158,6 +187,107 @@ export function buildCityRules(
 						return spareBays(sim, data.lowPower);
 					},
 					seed: spareSeed
+				}
+			: null
+	};
+}
+
+type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon'>;
+
+/**
+ * On foot (#222) and what hangs off it, in `sim`: the pilot out of Guardian
+ * or Battloid at human scale, Minmei's cassette (#450), repair (#446), the
+ * pilot's hand (#918) and the targeting beacon (#927). All null without
+ * Guardian, its on-foot code, or with `?foot=off`.
+ */
+function footRules(
+	data: CityRulesData,
+	code: GuardianCode | null,
+	sim: CitySim,
+	built: CityBuilt
+): FootRules {
+	const { search } = data;
+	const pilot = data.guardian && pickFoot(search) ? (code?.foot ?? null) : null;
+	if (!pilot) return { foot: null, cassette: null, repair: null, hand: null, beacon: null };
+	const world = built.foot ?? simFootWorld(sim, search, data.lowPower);
+	const tramRide = pickTramRide(search);
+	const hand = handEnabled(search);
+	const shops = cassetteSites(sim.layout);
+	const tops = simTops(sim);
+	const racks = depotsOf(sim.layout);
+	return {
+		foot: {
+			// The feel (#1008, standard since #1082): Quake III's.
+			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search) },
+			world,
+			code: pilot,
+			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
+			tram: tramRide !== 'off' ? (sim.layout.levels?.tram ?? null) : null,
+			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
+			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
+			fall: pilot.pickFallDeath(search),
+			// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
+			facing: pilot.pickUseFacing(search)
+		},
+		// Minmei's cassette (#450, `?cassette=off`): null with no two shops far enough apart.
+		cassette:
+			cassetteEnabled(search) && shops
+				? {
+						sites: shops,
+						tops,
+						spots: simHoldSpots(sim),
+						tuning: cassetteTuning(search),
+						// Pods run down the streets to it (#892, standard, `?songrun=off` the kill switch).
+						streets: songRunEnabled(search) ? sim.roam : null
+					}
+				: null,
+		// Repair (#446, `?repair=off`): a depot's toolkit, taken on foot, held to mend the hull.
+		repair:
+			pickRepair(search) && racks.length
+				? { racks: racks.map((d) => ({ building: d.building, at: d.rack })), tuning: REPAIR }
+				: null,
+		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up.
+		hand: hand ? { tuning: HAND } : null,
+		// The targeting beacon (#927, `?beacon=off`): in hand only.
+		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null
+	};
+}
+
+/**
+ * The targeting beacon's rules in `sim` (#927): its shelf in a shop away from
+ * Minmei's two, the roofs it plants on, and where the Destroid walks out to,
+ * a few blocks off with a building between. Null with no shop for it.
+ */
+function beaconRules(
+	data: CityRulesData,
+	sim: CitySim,
+	built: CityBuilt
+): NonNullable<RunRules['beacon']> | null {
+	const shops = cassetteSites(sim.layout);
+	const site = beaconSite(sim.layout, shops ? [shops.store.at, shops.stereo.at] : []);
+	if (!site) return null;
+	const tops = simTops(sim);
+	// A building between where it steps out and the beacon, short of the beacon's own block.
+	const hidden = (a: Vec3, b: Vec3) => {
+		const d = Math.hypot(b.x - a.x, b.z - a.z);
+		const k = Math.max(0, (d - 40) / Math.max(d, 1e-6));
+		return !clearLine(a, { x: a.x + (b.x - a.x) * k, y: b.y, z: a.z + (b.z - a.z) * k }, tops);
+	};
+	return {
+		site,
+		roofs: roofParts(sim.layout),
+		post: (at) => destroidPost(sim.roam, at, hidden, CITY_FLOOR),
+		tuning: BEACON,
+		// The strike as a cutscene (#1030), up through a floor hatch far off; `?destroidcut=off` the walk-out.
+		cut: destroidCutOn(data.search)
+			? {
+					hatch: (at, foes) => {
+						const site = pickHatch(simHatches(sim), at, foes);
+						// No car on its doors or down its shaft (#1129): taken away, silently.
+						if (site) built.clearHatch?.(site);
+						return site;
+					},
+					tuning: DESTROID_CUT
 				}
 			: null
 	};

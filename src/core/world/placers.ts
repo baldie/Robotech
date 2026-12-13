@@ -879,6 +879,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'cassette/signs.ts#storeSigns': 'cassette/signs.checks.ts',
 	'cassette/sites.ts#cassetteSites': 'cassette/sites.checks.ts',
 	'cassette/sites.ts#holdSpots': 'cassette/sites.checks.ts',
+	// The same spots, remembered per city (#835 slice 6): holdSpots over the sim's stand boxes.
+	'city/simFoot.ts#simHoldSpots': 'cassette/sites.checks.ts',
 	'cassette/cassette.ts#freeSpot': 'cassette/cassette.test.ts',
 	'foes/unstick.ts#safeSpot': 'foes/unstick.test.ts',
 	'cassette/shopRoofs.ts#withFlatShopRoofs': 'cassette/shopRoofs.checks.ts',
