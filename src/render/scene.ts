@@ -382,7 +382,7 @@ export async function createScene(
 	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
-	const canopyLook = pickCanopy(search, lowPower);
+	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;

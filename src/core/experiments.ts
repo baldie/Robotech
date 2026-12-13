@@ -318,6 +318,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'On' },
 			{ value: 'off', label: 'Off' }
 		]
+	}),
+	// `?canopy=soft` (render/canopy pickCanopy): what the canopy glass refracts in
+	// the city (#1240). Fighter only ships; the whole city cost a second city draw every other frame.
+	choice({
+		param: 'canopy',
+		label: 'City canopy',
+		about:
+			'What the canopy glass refracts in the city. Fighter only: its own parts. Whole scene: the city behind it too, drawn again every other frame',
+		issue: 1264,
+		options: [
+			{ value: 'fighter', label: 'Fighter only' },
+			{ value: 'soft', label: 'Whole scene' }
+		]
 	})
 ];
 

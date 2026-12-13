@@ -107,6 +107,16 @@ interface PerfSample {
 	renderTargets: number;
 	postProcesses: number;
 	meshes: number;
+	/** #1240's split (render/perfProbe): a build before it leaves these out. */
+	drawCallsMin?: number;
+	drawCallsMax?: number;
+	cameraDraws?: number;
+	cameraTriangles?: number;
+	targetDraws?: number;
+	targetTriangles?: number;
+	targetFrames?: number;
+	rendersPerFrame?: number;
+	targets?: Record<string, { frames: number; draws: number }>;
 }
 
 interface PerfGroup {
@@ -305,6 +315,21 @@ export async function benchCity(opts: Options): Promise<{ gpu: string; results: 
 					` mats ${s[0]!.materials} rtt ${s[0]!.renderTargets} pp ${s[0]!.postProcesses}` +
 					(r.errors.length ? `  errors: ${r.errors.length}` : '')
 			);
+			// Every sample's counts (#1240): a frame that also draws a render target
+			// (a shadow map, the canopy's pass) counts its draws on top of the camera's.
+			for (const x of s)
+				console.log(
+					`    sample draws ${x.drawCalls} tris ${x.triangles}` +
+						(x.cameraDraws !== undefined
+							? ` (frames ${x.drawCallsMin}–${x.drawCallsMax})` +
+								`  camera ${x.cameraDraws} draws ${x.cameraTriangles} tris` +
+								`  targets ${x.targetDraws} draws ${x.targetTriangles} tris on ${x.targetFrames}/${x.frames} frames` +
+								(x.rendersPerFrame! > 1 ? `  renders/frame ${x.rendersPerFrame}` : '') +
+								Object.entries(x.targets ?? {})
+									.map(([n, t]) => `\n      ${n}: ${t.draws} draws on ${t.frames} frames`)
+									.join('')
+							: '')
+				);
 			if (r.breakdown)
 				for (const g of r.breakdown.slice(0, 25))
 					console.log(
