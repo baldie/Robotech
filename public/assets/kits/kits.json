@@ -2331,6 +2331,104 @@
 		]
 	},
 	{
+		"id": "shopgoods",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",
+		"private": true,
+		"sourceHash": "1943e1a1c89534de",
+		"configHash": "3730c37980d0f0b6",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 422,
+		"sourceTriangles": 624,
+		"triangles": 624,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "shelf",
+				"triangles": 180,
+				"size": [
+					2.46,
+					2.35,
+					0.532
+				]
+			},
+			{
+				"id": "can",
+				"triangles": 96,
+				"size": [
+					0.082,
+					0.11,
+					0.082
+				]
+			},
+			{
+				"id": "soda",
+				"triangles": 48,
+				"size": [
+					0.066,
+					0.123,
+					0.066
+				]
+			},
+			{
+				"id": "cereal",
+				"triangles": 36,
+				"size": [
+					0.2,
+					0.3,
+					0.072
+				]
+			},
+			{
+				"id": "juice",
+				"triangles": 72,
+				"size": [
+					0.084,
+					0.24,
+					0.073
+				]
+			},
+			{
+				"id": "milk",
+				"triangles": 32,
+				"size": [
+					0.092,
+					0.25,
+					0.092
+				]
+			},
+			{
+				"id": "pasta",
+				"triangles": 24,
+				"size": [
+					0.18,
+					0.24,
+					0.062
+				]
+			},
+			{
+				"id": "chips",
+				"triangles": 56,
+				"size": [
+					0.2,
+					0.27,
+					0.082
+				]
+			},
+			{
+				"id": "jam",
+				"triangles": 80,
+				"size": [
+					0.084,
+					0.1,
+					0.084
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "street",
 		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
 		"private": true,

@@ -24,6 +24,7 @@ import {
 	LAMP_HEIGHT,
 	RC_LANDMARKS,
 	RELIEF_SHOP_TRIANGLES,
+	SHOP_GOODS,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -384,6 +385,18 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The products' files (#1061), by our name. */
+const SHOP_GOOD_FILES: Readonly<Record<(typeof SHOP_GOODS)[number], string>> = {
+	can: 'canned_food',
+	soda: 'soda_can',
+	cereal: 'cereal_box',
+	juice: 'juice_bottle',
+	milk: 'milk_carton',
+	pasta: 'pasta_box',
+	chips: 'chips_bag',
+	jam: 'jam_jar'
+};
 
 /** The accent trees' files (#1045), by our name. */
 const JS_TREE_FILES: Readonly<Record<(typeof JS_TREES)[number], string>> = {
@@ -1116,6 +1129,30 @@ export const KITS: readonly KitConfig[] = [
 			JS_SignLight: { lit: true },
 			JS_LanternRed: { lit: true }
 		}
+	},
+	// Shelves that shake (#1061): the Supermarket pack's empty wall shelf and
+	// eight of its products, stocked on the shop units' walls and knocked off by
+	// every shake that reaches the shop (core/onfoot/shelfGoods). Sealed, as the
+	// other EH98 cuts are. The pack's own sizes and pivots: the shelf's boards
+	// stand where core/onfoot/shelfGoods SHELF.boards says.
+	{
+		id: 'shopgoods',
+		source: EH98_PACKS.market,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket',
+			'the empty wall shelf and eight products, recoloured'
+		),
+		sealed: { title: 'Shop shelf and goods, from Low Poly Supermarket (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'shelf', file: 'fixtures/shelf_wall.glb' },
+			...SHOP_GOODS.map((id) => ({ id, file: `products/${SHOP_GOOD_FILES[id]}.glb` }))
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.market
 	}
 ];
 

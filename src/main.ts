@@ -431,6 +431,7 @@ import {
 } from './core/city/shipHits';
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
+import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -1698,6 +1699,11 @@ function lanternsNow(): LanternView | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.lanterns ?? null;
 }
+/** The shop shelves (#1061, Options > Experimental > Shelves shake) while the run is in the city, else null. */
+function shelvesNow(): ShelfGoodsView | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.shelfGoods ?? null;
+}
 /** The rounds of this step an air conditioner stopped (#1124): they hit nothing behind it. */
 let acStopped: ReadonlySet<Shot> = new Set();
 /**
@@ -1715,10 +1721,13 @@ function ruinsNow(): RuinKit | null {
  * machine, nothing.
  */
 function siftCeiling(amp: number) {
-	if (!run.foot || rules === spaceRules) return;
+	const feet = run.foot?.position;
+	if (!feet || rules === spaceRules) return;
+	// The same shake knocks goods off a shop's shelves round the pilot (#1061).
+	shelvesNow()?.shake(feet, amp);
 	const dust = (arrivalCity?.city ?? city)?.ceilingDust;
 	if (!dust) return;
-	dust.shake(run.foot.position, cameraFacing(), amp);
+	dust.shake(feet, cameraFacing(), amp);
 }
 /** Where the camera looks on the ground plane (radians, x toward z), from its view matrix: no Ray needed. */
 function cameraFacing(): number {
@@ -1764,6 +1773,56 @@ if (import.meta.env.MODE !== 'production')
 		const doors = (near ?? []).slice(0, 6).map((n) => ({ id: n.id, ...n.door }));
 		const drawn = dust.meshes[0]?.thinInstanceCount ?? 0;
 		return { spots, at, facing, drawn, foot: !!run.foot, doors };
+	};
+/**
+ * A headless check's hand on the shop shelves (#1061, tools): stocks the shops
+ * round `at` (the camera's feet by default) and shakes them by `amp`. Dev and
+ * test builds only.
+ */
+if (import.meta.env.MODE !== 'production')
+	(
+		globalThis as {
+			__robotechShelves?: (
+				amp?: number,
+				at?: Vec3
+			) => {
+				at: Vec3;
+				knocked: number;
+				drawn: { drawCalls: number; triangles: number };
+				stocks: {
+					building: number;
+					floor: number;
+					shelves: number;
+					goods: number;
+					down: number;
+					falling: number;
+					first: { x: number; y: number; z: number; yaw: number } | null;
+				}[];
+			} | null;
+		}
+	).__robotechShelves = (amp = 0, at) => {
+		const shelves = shelvesNow();
+		const camera = game.scene.activeCamera;
+		if (!shelves || !camera) return null;
+		// The interior view's eye (#217, `?at=inside`), else the camera's.
+		const p = (arrivalCity?.city ?? city)?.interior?.view(0)?.eye ?? camera.globalPosition;
+		const feet = at ?? { x: p.x, y: p.y - 1.6, z: p.z };
+		const world = (arrivalCity?.city ?? city)?.foot?.world;
+		shelves.goods.visit(feet, 3, (id) => world?.interior(id) ?? null);
+		shelves.step(0, feet);
+		const knocked = amp > 0 ? shelves.shake(feet, amp) : 0;
+		const stocks = [...shelves.goods.all()].map((s) => ({
+			building: s.building,
+			floor: s.floor,
+			shelves: s.shelves.length,
+			goods: s.goods.length,
+			down: s.goods.filter((g) => g.phase === 'down').length,
+			falling: s.goods.filter((g) => g.phase === 'judder' || g.phase === 'fall').length,
+			first: s.shelves[0]
+				? { x: s.shelves[0].x, y: s.shelves[0].y, z: s.shelves[0].z, yaw: s.shelves[0].yaw }
+				: null
+		}));
+		return { at: feet, knocked, stocks, drawn: shelves.stats() };
 	};
 /**
  * Scorch marks (#414): what the afterburners and the transform's burst reach
@@ -2177,9 +2236,12 @@ const ruinEvents: RuinEvent[] = [];
  * buildings, whose fall is the run's too. Nothing on frame time.
  */
 function stepCity(ms: number) {
+	const feet = run.foot?.position ?? null;
 	glassNow()?.step(ms);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
+	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
+	shelvesNow()?.step(ms, feet);
 	const street = breakablesNow();
 	if (street) {
 		const blasts = street.step(ms);
@@ -2193,7 +2255,7 @@ function stepCity(ms: number) {
 	const ruins = ruinsNow();
 	if (!ruins) return;
 	const layout = (arrivalCity?.city ?? city)?.layout;
-	for (const e of ruins.step(ms, run.foot?.position ?? null)) {
+	for (const e of ruins.step(ms, feet)) {
 		if (e.kind === 'fall' && layout) run = buildingDown(run, rules, layout, e.building);
 		ruinEvents.push(e);
 	}
@@ -2901,6 +2963,8 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
 	(arrivalCity?.city ?? city)?.lanterns?.reset();
+	// The shop shelves (#1061): every shop stocked again.
+	(arrivalCity?.city ?? city)?.shelfGoods?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -4372,6 +4436,8 @@ engine.runRenderLoop(() => {
 	// Ceiling dust (#806): what is sifting falls and fades.
 	if (rules !== spaceRules)
 		(arrivalCity?.city ?? city)?.ceilingDust?.frame(frozen || paused ? 0 : fxDt);
+	// Goods off a shop's shelves hitting the floor (#1061), in the building the pilot is in.
+	cityAudio?.hear(shelvesNow()?.heard(eyeNow) ?? []);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
