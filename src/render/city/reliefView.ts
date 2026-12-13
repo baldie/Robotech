@@ -15,6 +15,12 @@
 // sill are built here (core/city/relief reliefGeometry); the balcony and the
 // shopfronts are the sealed `relief` kit, loaded after the city is up: until
 // then, and if it fails, the walls go without them.
+//
+// The towers' relief (#1052, core/city/towerRelief; `?towers=old` without)
+// joins it: fins, bands and podium canopies gathered the same way over their
+// own reach, and the crowns, a few hundred in a city, always offered to the
+// set, which draws each within its 1,100 m (the skyline keeps them) and from
+// every side (seen from above, a crown's far walls show too).
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
@@ -30,8 +36,9 @@ import {
 	reliefSteps,
 	type ReliefPiece
 } from '../../core/city/relief';
+import { TOWER_RELIEF, towerSteps } from '../../core/city/towerRelief';
 import { WORLD_GROUP } from '../groups';
-import { InstanceSet, loadKit, proceduralSource, type ItemSource } from './kitView';
+import { InstanceSet, loadKit, proceduralSource, type ItemSource, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
 /** The gather's cells on plan (m). */
@@ -87,7 +94,17 @@ export function createReliefView(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower }: { lowPower: boolean }
+	{
+		lowPower,
+		low = true,
+		towers = true
+	}: {
+		lowPower: boolean;
+		/** The low rise's relief (#1051; `?relief=old` without). */
+		low?: boolean;
+		/** The towers' relief (#1052; `?towers=old` without). */
+		towers?: boolean;
+	}
 ): ReliefView {
 	const root = new Mesh('Facade relief', scene);
 	root.renderingGroupId = WORLD_GROUP;
@@ -98,6 +115,7 @@ export function createReliefView(
 	const fallen = new Set<number>();
 	const byPlacement = new Map<Placement, ReliefPiece>();
 	const cells = new Map<string, ReliefPiece[]>();
+	const crowns: Placement[] = [];
 	const gathered = new Vector3(Infinity, 0, 0);
 	const eye = new Vector3();
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
@@ -105,13 +123,20 @@ export function createReliefView(
 	const farthest = Math.max(
 		reachOf(RELIEF.head, lowPower),
 		reachOf(RELIEF.balcony, lowPower),
-		reachOf('relief/shop-ramen', lowPower)
+		reachOf('relief/shop-ramen', lowPower),
+		...(towers
+			? [
+					reachOf(TOWER_RELIEF.fin, lowPower),
+					reachOf(TOWER_RELIEF.band, lowPower),
+					reachOf(TOWER_RELIEF.canopy, lowPower)
+				]
+			: [])
 	);
 
 	/** The pieces in the cells round `at`, within reach and its slack. */
 	const nearby = (at: Vector3): Placement[] => {
 		const r = farthest + GATHER_SLACK;
-		const out: Placement[] = [];
+		const out: Placement[] = [...crowns];
 		for (let cx = Math.floor((at.x - r) / CELL); cx <= Math.floor((at.x + r) / CELL); cx++)
 			for (let cz = Math.floor((at.z - r) / CELL); cz <= Math.floor((at.z + r) / CELL); cz++)
 				for (const p of cells.get(key(cx, cz)) ?? []) out.push(p.placement);
@@ -124,29 +149,54 @@ export function createReliefView(
 		set.updateFixed(at);
 	};
 
-	const ready = loadKit(scene, 'relief')
+	// The balcony and shopfronts' kit, only for the low rise; the towers' pieces are all built here,
+	// so a kit that fails to load takes only its own pieces with it.
+	const kitLoad: Promise<KitItems> = low
+		? loadKit(scene, 'relief').catch((error: unknown) => {
+				console.warn(
+					'Macross City: the relief kit did not load; its balconies and shopfronts go.',
+					error
+				);
+				return new Map() as KitItems;
+			})
+		: Promise.resolve(new Map() as KitItems);
+	const ready = kitLoad
 		.then(async (kit) => {
 			if (disposed) return;
 			const sources = new Map<ItemRef, ItemSource>(kit);
 			sources.set(RELIEF.head, boxSource(scene, RELIEF.head));
 			sources.set(RELIEF.sill, boxSource(scene, RELIEF.sill));
+			for (const item of [
+				TOWER_RELIEF.fin,
+				TOWER_RELIEF.band,
+				TOWER_RELIEF.canopy,
+				TOWER_RELIEF.crown
+			])
+				sources.set(item, boxSource(scene, item));
 			// A slice of buildings a task (#675's rule): the frame is never held up for it.
-			const steps = reliefSteps(layout);
 			let since = performance.now();
-			for (;;) {
-				const r = steps.next();
-				if (r.done) {
-					all = r.value;
-					break;
+			for (const steps of [
+				...(low ? [reliefSteps(layout)] : []),
+				...(towers ? [towerSteps(layout)] : [])
+			])
+				for (;;) {
+					const r = steps.next();
+					if (r.done) {
+						all = all.concat(r.value);
+						break;
+					}
+					if (performance.now() - since > SLICE_MS) {
+						await yieldTask();
+						if (disposed) return;
+						since = performance.now();
+					}
 				}
-				if (performance.now() - since > SLICE_MS) {
-					await yieldTask();
-					if (disposed) return;
-					since = performance.now();
-				}
-			}
 			for (const p of all) {
 				byPlacement.set(p.placement, p);
+				if (p.kind === 'crown') {
+					crowns.push(p.placement);
+					continue;
+				}
 				const k = key(Math.floor(p.placement.x / CELL), Math.floor(p.placement.z / CELL));
 				const list = cells.get(k);
 				if (list) list.push(p);
@@ -168,7 +218,8 @@ export function createReliefView(
 			set.setHider((p) => {
 				const piece = byPlacement.get(p);
 				if (!piece) return true;
-				return fallen.has(piece.building) || !facesEye(piece, gathered, GATHER_SLACK);
+				if (fallen.has(piece.building)) return true;
+				return piece.kind !== 'crown' && !facesEye(piece, gathered, GATHER_SLACK);
 			});
 			set.replace([]);
 			observer = scene.onBeforeRenderObservable.add(() => {

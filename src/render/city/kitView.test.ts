@@ -28,6 +28,25 @@ describe('instanceMatrix', () => {
 		expect(z.z).toBeCloseTo(-2);
 	});
 
+	it('runs only the item’s own y up by its tall: a tower fin up its storeys (#1052)', () => {
+		const out = new Float32Array(16);
+		instanceMatrix(out, 0, 5, 1, -2, Math.PI / 2, 1, 2, 0, 30);
+		const m = Matrix.FromArray(out);
+		const y = Vector3.TransformCoordinates(new Vector3(0, 1, 0), m);
+		expect(y.x).toBeCloseTo(5);
+		expect(y.y).toBeCloseTo(31);
+		expect(y.z).toBeCloseTo(-2);
+		const x = Vector3.TransformCoordinates(new Vector3(1, 0, 0), m);
+		expect(x.z).toBeCloseTo(-4);
+		expect(x.y).toBeCloseTo(1);
+		const tipped = new Float32Array(16);
+		instanceMatrix(tipped, 0, 0, 0, 0, 0, 1, 1, Math.PI / 2, 3);
+		// On its face, its top toward its front: its own y, 3 m long, now along +z.
+		const t = Vector3.TransformCoordinates(new Vector3(0, 1, 0), Matrix.FromArray(tipped));
+		expect(t.z).toBeCloseTo(3);
+		expect(t.y).toBeCloseTo(0);
+	});
+
 	it('stretches only the item’s own x: a wall panel cut to its run (#417)', () => {
 		const m = place(Math.PI / 2, 1, 3);
 		const x = Vector3.TransformCoordinates(new Vector3(1, 0, 0), m);

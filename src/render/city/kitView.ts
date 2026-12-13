@@ -330,7 +330,7 @@ export const PROP_BANDS = [0.82, 1] as const;
 /**
  * Row-major, as Babylon's: the yaw about +y, a uniform scale, then the
  * position. `stretch` scales the item's own x on top (a wall panel cut to its
- * run, #417).
+ * run, #417), and `tall` its own y (a tower's fin run up its storeys, #1052).
  */
 export function instanceMatrix(
 	out: Float32Array,
@@ -341,12 +341,16 @@ export function instanceMatrix(
 	yaw: number,
 	scale: number,
 	stretch = 1,
-	tip = 0
+	tip = 0,
+	tall = 1
 ): void {
 	const c = Math.cos(yaw) * scale;
 	const s = Math.sin(yaw) * scale;
 	if (!tip) {
-		out.set([c * stretch, 0, -s * stretch, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
+		out.set(
+			[c * stretch, 0, -s * stretch, 0, 0, scale * tall, 0, 0, s, 0, c, 0, x, y, z, 1],
+			at * 16
+		);
 		return;
 	}
 	// Knocked over (#531): turned about its own x by `tip`, then by the yaw.
@@ -358,9 +362,9 @@ export function instanceMatrix(
 			0,
 			-s * stretch,
 			0,
-			s * st,
-			scale * ct,
-			c * st,
+			s * st * tall,
+			scale * ct * tall,
+			c * st * tall,
 			0,
 			s * ct,
 			-scale * st,
@@ -375,9 +379,9 @@ export function instanceMatrix(
 	);
 }
 
-/** A placement's matrix into `out` slot `at`: its yaw, scale and stretch, and (#531) its tip and rise. */
+/** A placement's matrix into `out` slot `at`: its yaw, scale, stretch and tall (#1052), and (#531) its tip and rise. */
 export function placementMatrix(out: Float32Array, at: number, p: Placement): void {
-	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip);
+	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip, p.tall);
 }
 
 /**

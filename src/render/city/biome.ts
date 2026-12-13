@@ -55,6 +55,7 @@ import {
 	pickTallLobbies,
 	pickProps,
 	pickRelief,
+	pickTowers,
 	pickDeadEnds,
 	pickRoads,
 	pickGlassFix,
@@ -242,7 +243,8 @@ export interface CityBiome {
 	readonly acUnits: AcUnitView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
-	 * ledges, balconies and shopfronts. Null with `?relief=old`.
+	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
+	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
 	 */
 	readonly relief: ReliefView | null;
 	/**
@@ -448,10 +450,15 @@ export function loadCityBiome(
 			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
 			: null;
 	if (acUnits) props.holdSettle?.(acUnits.ready);
-	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4): standard,
-	// `?relief=old` the walls as they were. A fallen building's goes with it.
+	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
+	// towers and downtown (#1052, slice 5): standard, `?relief=old` and `?towers=old` the walls
+	// as they were. A fallen building's goes with it.
+	const lowRelief = pickRelief(search) === 'kit';
+	const towerRelief = pickTowers(search) === 'kit';
 	const relief =
-		pickRelief(search) === 'kit' ? createReliefView(scene, layout, look, { lowPower }) : null;
+		lowRelief || towerRelief
+			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
+			: null;
 	if (relief) props.holdSettle?.(relief.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)

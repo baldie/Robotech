@@ -62,7 +62,7 @@ export function pilasters(): number[] {
 /** Clear air kept between the highest thing on any roof and the girders. */
 export const AIRSPACE = 220;
 /** The tallest roof, clutter included, stays under this. */
-const MAX_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
+export const MAX_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
 
 export const SIDEWALK = 6;
 const STREET = 26;

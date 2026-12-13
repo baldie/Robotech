@@ -172,7 +172,14 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'jsprops/plants': 100,
 	'jsprops/lantern': 100,
 	// River City's bench is 40 triangles, with no lighter copy: drawn whole as far as the others' copies.
-	'rcprops/bench': 180
+	'rcprops/bench': 180,
+	// The towers' relief (#1052, core/city/towerRelief): a tower is seen from farther than a
+	// shop's front, so its fins, bands and canopy reach twice the low rise's 120 m. Its crown,
+	// 12 triangles a wall and its own far copy, is drawn across the city with the skyline.
+	'relief/fin': 240,
+	'relief/band': 240,
+	'relief/canopy': 240,
+	'relief/crown': 1100
 };
 
 /** Whether a kit item exists, baked or built. */
