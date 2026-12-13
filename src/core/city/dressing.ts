@@ -85,6 +85,11 @@ export interface Placement {
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
 	readonly char?: number;
+	/**
+	 * The item whose room it keeps, if not its own (#1210): a heap's crate stands
+	 * where an old box stood and is spaced as that box, so nothing else moves.
+	 */
+	readonly clearAs?: ItemRef;
 }
 
 /**
@@ -205,6 +210,26 @@ const BOXES: readonly ItemRef[] = [
 const pick = <T>(rnd: () => number, list: readonly T[]): T =>
 	list[Math.floor(rnd() * list.length)]!;
 
+/**
+ * The street's heaps from the Destructible Props pack (#1210, the city
+ * upgrade's slice N1): what stands in each old box's place, no heavier than it
+ * and spaced as it was (its clearance kept), so nothing else in the city moves.
+ * A heap's open box is a pallet, its crate the olive military one, its carton
+ * and cube a taped carton, its tote a crate, small or large by `heapRnd`.
+ */
+export function heapItem(box: ItemRef, heapRnd: () => number): ItemRef {
+	switch (box) {
+		case 'boxes/open':
+			return 'breakprops/pallet';
+		case 'boxes/crate':
+			return 'breakprops/crate-long';
+		case 'boxes/tote':
+			return heapRnd() < 0.5 ? 'breakprops/crate' : 'breakprops/crate-large';
+		default:
+			return 'breakprops/carton';
+	}
+}
+
 /** Radius an item keeps clear of others: half its footprint's diagonal. */
 export function footprint(item: ItemRef, scale = 1): number {
 	const [w, , d] = itemSize(item);
@@ -297,6 +322,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
+	// The heaps' crates and cartons that break (#1210): their own stream, so nothing else moves.
+	const breaking = !layout.oldProps && !layout.oldBreakProps;
+	const heapRnd = seeded(layout.seed * 41 + 1210);
+	const heapOf = (box: ItemRef): ItemRef => (breaking ? heapItem(box, heapRnd) : box);
 	// The street's props by its character (#1045), each spaced as the old item in its place.
 	const props = propStream(layout);
 	const swap = (role: PropRole, x: number, z: number): ItemRef =>
@@ -344,12 +373,18 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			case 'crate': {
 				if (!heaps.has(i) || (lowPower && rnd() < 0.5)) return;
 				// A carton, often a second on top.
-				const base = pick(rnd, BOXES);
-				put({ ...at, item: base, yaw: p.yaw, scale: 1 });
+				const box = pick(rnd, BOXES);
+				const base = heapOf(box);
+				put(
+					{ ...at, item: base, yaw: p.yaw, scale: 1, ...(base !== box ? { clearAs: box } : {}) },
+					box
+				);
 				if (rnd() < 0.55) {
-					const top = pick(rnd, ['boxes/cube', 'boxes/tote', 'boxes/carton'] as const);
+					const was = pick(rnd, ['boxes/cube', 'boxes/tote', 'boxes/carton'] as const);
+					const top = heapOf(was);
 					out.push({
 						...at,
+						...(top !== was ? { clearAs: was } : {}),
 						item: top,
 						y: p.y + itemSize(base)[1],
 						yaw: p.yaw + (rnd() - 0.5) * 0.6,
@@ -542,7 +577,9 @@ function offTheDoorways(layout: CityLayout, out: readonly Placement[]): Placemen
 /** How wide a prop stands in a doorway: a tree or a pole by its trunk, else its footprint. */
 export function doorRadius(p: Placement): number {
 	const kind = breakKindOf(p.item);
-	return kind === 'tree' || kind === 'pole' ? 0.4 * p.scale : footprint(p.item, p.scale) * 0.8;
+	return kind === 'tree' || kind === 'pole'
+		? 0.4 * p.scale
+		: footprint(p.clearAs ?? p.item, p.scale) * 0.8;
 }
 
 /** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */

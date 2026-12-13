@@ -22,7 +22,7 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market';
+export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'destructible';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -32,7 +32,8 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	mega: `${EH98_ROOT}LowPolyCityMegaKit_v1/LowPolyCityMegaKit/`,
 	japanese: `${EH98_ROOT}LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/`,
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
-	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`
+	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
+	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -71,7 +72,18 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	],
 	// Low Poly Supermarket (#1061): every name prefixed MK_. Its shelves and goods
 	// keep their own colours, pastel-lifted by their kit; nothing glows.
-	market: []
+	market: [],
+	// Low Poly Destructible Props (#1210): every name prefixed DP_. Each prop's
+	// pieces have their cut faces in a material of their own (`DP_WoodInner`),
+	// lighter than the outside in the pack: here a darker shade of the outside
+	// (0.7 of its display colour), so a broken heap reads as broken from a
+	// cockpit and not as new pale wood. Everything else keeps its own colour.
+	destructible: [
+		{ match: /^DP_WoodInner$/, style: { color: '#897156' } },
+		{ match: /^DP_MetalInner$/, style: { color: '#66686b' } },
+		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
+		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
+	]
 };
 
 /** What the pack's material `name` becomes, or nothing: its own colour, pastel-lifted. */

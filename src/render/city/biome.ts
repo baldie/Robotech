@@ -17,6 +17,7 @@ import {
 	groundBoxes,
 	landBoxes,
 	carsOf,
+	heapsOf,
 	postsOf,
 	type CityWorld
 } from '../../core/world/city';
@@ -472,7 +473,8 @@ export function loadCityBiome(
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
 	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
-	const posts = new Map([...postsOf(world), ...carsOf(world)]);
+	// A crate or the barrier broken into a heap (#1210) leaves it the same way.
+	const posts = new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]);
 	const gone = world.gone!;
 	const footProxies = footBoxes(world);
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
@@ -483,7 +485,10 @@ export function loadCityBiome(
 			? standingPosts(
 					world,
 					posts,
-					(p) => (breakKindOf(p.item) === 'car' ? gone.has(p) : breakables.isDown(p)),
+					(p) => {
+						const kind = breakKindOf(p.item);
+						return kind === 'car' || kind === 'heap' ? gone.has(p) : breakables.isDown(p);
+					},
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
 			: world;

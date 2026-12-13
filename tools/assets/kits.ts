@@ -25,6 +25,8 @@ import {
 	RC_LANDMARKS,
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
+	BREAK_PROPS,
+	heapBudgetOf,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -152,6 +154,15 @@ export interface KitItem {
 	 * drivable car with no re-bake (#1044). Not read by the game yet.
 	 */
 	readonly pivots?: readonly string[];
+	/**
+	 * A pre-fractured prop's pieces laid out as one static heap (#1210,
+	 * tools/assets/scatter.ts): each mesh node of its file one piece, pushed out
+	 * from the prop's middle by `spread` of its half-diagonal (drawn from 0.4 to
+	 * 1 of that), laid on its broadest face on the ground and spun, all by a
+	 * draw from `seed`; the faces the pieces lie on are left out. Damage is
+	 * drawn, not simulated (#804): a hit swaps the whole prop for this.
+	 */
+	readonly scatter?: { readonly seed: number; readonly spread: number };
 }
 
 export interface KitConfig {
@@ -385,6 +396,16 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The Destructible Props pack's files (#1210), by our name: each whole, and `<file>_fractured` its pieces. */
+const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> = {
+	crate: 'wood/crate_small',
+	'crate-large': 'wood/crate_large',
+	'crate-long': 'wood/crate_long',
+	carton: 'misc/cardboard_box',
+	pallet: 'wood/pallet',
+	barrier: 'stone/concrete_barrier'
+};
 
 /** The products' files (#1061), by our name. */
 const SHOP_GOOD_FILES: Readonly<Record<(typeof SHOP_GOODS)[number], string>> = {
@@ -1153,6 +1174,38 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.market
+	},
+	// Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
+	// Destructible Props pack's crates, carton, pallet and concrete barrier, each
+	// whole (`<prop>`) and as its pre-fractured pieces laid out on the ground at
+	// design time (`<prop>.broken`, KitItem.scatter): one static item a hit swaps
+	// in, as a blown car swaps for its rubble (#1044). The pack's own sizes, and
+	// its pivots, so a heap lies where its prop stood. Sealed, as the bundle's
+	// other kits are.
+	{
+		id: 'breakprops',
+		source: EH98_PACKS.destructible,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Destructible Props',
+			'three crates, a carton, a pallet and a concrete barrier, whole and broken, recoloured'
+		),
+		sealed: { title: 'Breakable crates and barrier, from Low Poly Destructible Props (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: BREAK_PROPS.flatMap((id, i): KitItem[] => [
+			{ id, file: `${BREAK_PROP_FILES[id]}.glb` },
+			{
+				id: `${id}.broken`,
+				file: `${BREAK_PROP_FILES[id]}_fractured.glb`,
+				scatter: { seed: 1210 * 10 + i, spread: 0.5 },
+				// The slice's budget (core/city/kits heapBudgetOf): BROKEN_PER_WHOLE times its prop whole.
+				maxTriangles: heapBudgetOf(`breakprops/${id}`)
+			}
+		]),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.destructible
 	}
 ];
 

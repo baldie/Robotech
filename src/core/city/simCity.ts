@@ -33,6 +33,7 @@ import {
 	withDeadEnds,
 	withGridPaving,
 	withHollowSlantRoofs,
+	withOldBreakProps,
 	withOldProps,
 	type CityLayout
 } from './layout';
@@ -40,6 +41,7 @@ import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
+	pickBreakProps,
 	pickDeadEnds,
 	pickGlassFix,
 	pickHullEdge,
@@ -85,7 +87,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
 	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
 	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
-	return pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
+	const propped = pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
+	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
+	return pickBreakProps(search) === 'old' ? withOldBreakProps(propped) : propped;
 }
 
 export interface CitySim {
