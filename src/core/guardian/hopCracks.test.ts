@@ -1,3 +1,4 @@
+import { EXPERIMENTS } from '../experiments';
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { scorchSurfaces } from '../exhaust/scorch';
@@ -170,11 +171,16 @@ describe('the cracks to the GPU (#804)', () => {
 	});
 });
 
-describe('Options > Experimental, "Hop cracks" (#804)', () => {
-	it('is off unless the link says on', () => {
-		expect(pickHopCracks('')).toBe(false);
-		expect(pickHopCracks('?hopcracks=off')).toBe(false);
+describe('Hop cracks (#804), standard since #1176', () => {
+	it('is on unless the link says off', () => {
+		expect(pickHopCracks('')).toBe(true);
 		expect(pickHopCracks('?hopcracks=on')).toBe(true);
-		expect(pickHopCracks('?hopcracks=ON')).toBe(true);
+		expect(pickHopCracks('?hopcracks=off')).toBe(false);
+		expect(pickHopCracks('?hopcracks=OFF')).toBe(false);
+		expect(pickHopCracks('?hopcracks=0')).toBe(false);
+	});
+
+	it('is no longer an Experimental entry', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'hopcracks')).toBeUndefined();
 	});
 });

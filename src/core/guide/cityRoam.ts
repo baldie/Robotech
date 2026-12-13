@@ -8,6 +8,7 @@ import { pickDeath, deadlyRoam } from '../death/death';
 import type { CityAction } from '../ai/behaviour';
 import type { Behaviour } from '../ai/utility';
 import { ALERT, alertEnabled } from './alert';
+import { cornersEnabled } from './corner';
 import { fallbackEnabled } from './fallback';
 import { flankEnabled } from './flank';
 import { footworkEnabled } from './footwork';
@@ -20,6 +21,7 @@ import {
 	type RoamRules,
 	type RoamWorld
 } from './roam';
+import { retellEnabled } from './retell';
 import { skillEnabled } from './skill';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
@@ -54,7 +56,11 @@ export function cityRoam(
 	// World noise (#1150, standard; `?worldnoise=off`, sim): foes hear the other foes' fight too.
 	const heard = worldNoiseEnabled(search) ? routed : { ...routed, worldNoise: null };
 	// The flank (#1150, standard; `?flank=off`, sim): a Glaug behind another foe goes round.
-	const base = flankEnabled(search) ? heard : { ...heard, flank: null };
+	const flanked = flankEnabled(search) ? heard : { ...heard, flank: null };
+	// The corner (#1150, standard; `?corners=off`, sim): a Glaug fires from a corner, steps behind it.
+	const cornered = cornersEnabled(search) ? flanked : { ...flanked, corners: null };
+	// The second look (#1150, standard; `?retell=off`, sim): a foe that fired lately stands a telegraph share.
+	const base = retellEnabled(search) ? cornered : { ...cornered, retell: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;

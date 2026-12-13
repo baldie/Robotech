@@ -105,6 +105,20 @@ import {
 } from './fallback';
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
+import { RETELL, retellOf, tellOf, type Retells } from './retell';
+import {
+	CORNERS,
+	CORNER_DEPTH_STEP,
+	CORNER_THERE,
+	cornerOf,
+	createPeek,
+	peeking,
+	stepPeek,
+	type Corner,
+	type CornerAt,
+	type Corners,
+	type Peek
+} from './corner';
 import { FOE_SHIELDS } from '../combat/foeShield';
 import { parkedCars } from '../city/dressing';
 import {
@@ -506,6 +520,18 @@ export interface RoamRules {
 	 */
 	readonly flank?: Flanks | null;
 	/**
+	 * The corner (#1150, guide/corner): at its stand-off with a cross street at
+	 * hand, a unit type that does it fires from the corner and steps behind it
+	 * between bursts. Absent or null (`?corners=off`): it stands in its street.
+	 */
+	readonly corners?: Corners | null;
+	/**
+	 * The second look (#1150, guide/retell): a hunt begun soon after it last
+	 * fired on one stands a share of its telegraph, by unit type. Absent or
+	 * null (`?retell=off`): every hunt stands the whole of it.
+	 */
+	readonly retell?: Retells | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -549,7 +575,9 @@ export function roamRules(
 		fallback: FALLBACK,
 		routes: true,
 		worldNoise: WORLD_NOISE,
-		flank: FLANK
+		flank: FLANK,
+		corners: CORNERS,
+		retell: RETELL
 	};
 }
 
@@ -613,6 +641,15 @@ export interface Roam {
 	readonly perch?: Perch;
 	/** Its flank (#1150, guide/flank): the way round it was given, or its rest after one. */
 	readonly flank?: Flank;
+	/** Its corner (#1150, guide/corner): the one it fires from and steps behind, or none. */
+	readonly peek?: Peek;
+	/**
+	 * Its second look (#1150, guide/retell): sim ms since it last fired on a
+	 * hunt (absent: never), and how long this hunt stands before its first
+	 * burst (absent: its whole telegraph).
+	 */
+	readonly firedMs?: number;
+	readonly tell?: number;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1279,6 +1316,55 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
+	// Its second look (#1150, guide/retell): a hunt begun soon after it last
+	// fired on one stands a share of its telegraph; set as the hunt begins.
+	const retell = rules.retell ? retellOf(rules.retell, lead.role) : null;
+	const tell = !retell
+		? t.telegraphMs
+		: changed && action === 'hunt'
+			? tellOf(t.telegraphMs, retell, roam0.firedMs)
+			: (roam0.tell ?? t.telegraphMs);
+	// The street it is on, and how far across it something is from its centre line.
+	const lane = street(w, roamNow);
+	const across = (p: { x: number; z: number }) => (lane.axis === 'x' ? p.z : p.x) - lane.at;
+	// Its corner (#1150, guide/corner): at its stand-off from a machine it has
+	// spotted, a cross street at hand, it fires from the corner and steps behind
+	// it between bursts.
+	const cornering = rules.corners ? cornerOf(rules.corners, lead.role) : null;
+	const peekWas = roam0.peek;
+	const spots = peekWas?.at ? cornerSpots(w, lane, peekWas.at, lead.position) : null;
+	const peek = cornering
+		? stepPeek(peekWas ?? createPeek(), {
+				corner: cornering,
+				engaged:
+					action === 'hunt' &&
+					charging &&
+					!plan &&
+					roamNow.joined &&
+					(!roamNow.alert || roamNow.alert.state === 'spotted') &&
+					!fled &&
+					!withdrawn &&
+					!hidden &&
+					!(roam0.perch && roam0.perch.lift > 0),
+				held:
+					!!spots &&
+					flat(spots.centre, prey.position) >= cornering.near * t.charge.stalk - 6 &&
+					flat(spots.centre, prey.position) <= t.charge.stalk + cornering.slack + 15,
+				there:
+					!!spots &&
+					flat(lead.position, peekWas?.phase === 'in' ? spots.in : spots.out) < CORNER_THERE,
+				inStreet: Math.abs(across(lead.position)) <= freeHalf(lane.width) + 1,
+				bursts: roam0.bursts,
+				left: roam0.left,
+				find: () => findCorner(w, roamNow, lane, lead.position, prey, cornering, t.charge.stalk),
+				hidden: () => !!spots && !inLine(w, spots.in, prey),
+				dtMs,
+				r
+			})
+		: undefined;
+	// The corner it has this step, and its places there.
+	const corner = peeking(peek) ? peek.at : null;
+	const places = corner ? cornerSpots(w, lane, corner, lead.position) : null;
 	// Where a flyer flies on this action, before any climb for a line.
 	const cruise =
 		action === 'hunt' && charging
@@ -1300,6 +1386,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					!fled &&
 					!withdrawn &&
 					!hidden &&
+					// Behind a corner by its own choice (#1150, guide/corner): no line is the point.
+					!corner &&
 					(!roamNow.alert || roamNow.alert.state === 'spotted' || !!prey.wreck) &&
 					!(prey.afoot && !prey.wreck && sheltered(w, prey.position)),
 				clear: (lift) =>
@@ -1321,8 +1409,6 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// Its footwork (#1150, guide/footwork): at its stand-off from a machine it
 	// has charged, it backs up and side-steps rather than stand to be shot.
 	const foot = rules.footwork ? footOf(rules.footwork, lead.role) : null;
-	const lane = street(w, roamNow);
-	const across = (p: { x: number; z: number }) => (lane.axis === 'x' ? p.z : p.x) - lane.at;
 	const mark = markOf(lead.health.left, lead.shield?.hitAt);
 	const footing =
 		foot &&
@@ -1335,7 +1421,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				joined &&
 				gap < t.charge.stalk &&
 				!withdrawn &&
-				!hidden,
+				!hidden &&
+				!corner,
 			gap,
 			standoff: t.charge.stalk,
 			half: freeHalf(lane.width),
@@ -1363,7 +1450,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		backing !== (!!roam0.footing?.backing || withdrawing(fall, was)) ||
 		(fled && !running(fall, was));
 	const by = fled ? away : rank;
-	if (joined && by && pivots && by(from) > by(node)) [node, from] = [from, node];
+	// At a corner (#1150, guide/corner) it makes for that intersection, and stays by it.
+	if (corner && same(from, corner)) [node, from] = [from, node];
+	if (joined && by && pivots && !corner && by(from) > by(node)) [node, from] = [from, node];
 	// On a decision, a hunt, a back-off or a sound to look into may turn it
 	// round mid-street. Its prowl back toward the player never does (#691):
 	// at the edge of the prowl, the intersection it was made to go on to from
@@ -1374,6 +1463,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		decided &&
 		joined &&
 		turns &&
+		!corner &&
 		rank &&
 		rank(from) > rank(node) &&
 		(skill.tactics >= 1 || r() < skill.tactics)
@@ -1386,7 +1476,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		backing &&
 		Math.abs(lane.axis === 'x' ? lead.position.x - goal.x : lead.position.z - goal.z) < t.arrive &&
 		Math.abs(across(lead.position)) <= lane.width / 2;
-	if (flat(lead.position, goal) < t.arrive || abreast) {
+	if (!corner && (flat(lead.position, goal) < t.arrive || abreast)) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
@@ -1403,7 +1493,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	let speed = pace[action];
 	if (action === 'hunt' && charging)
 		speed = gap < t.charge.stalk ? 0 : lead.walker ? t.legs.charge : t.charge.speed;
-	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
+	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < tell)) speed = 0;
 	if (action === 'wary' && gap > t.standoff * 1.3) speed = pace.wander;
 	// Going round (#1150, guide/flank): at its charge, not its prowl.
 	if (round) speed = lead.walker ? t.legs.charge : t.charge.speed;
@@ -1434,6 +1524,25 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				: 0;
 		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
 	}
+	if (cornering && peek && places) {
+		// Its corner (#1150, guide/corner): to the mouth of the cross street, into
+		// it behind the corner, or back into its own street; past its kerb only
+		// abreast of the cross street, never through the corner building.
+		const free = freeHalf(lane.width);
+		const s = lane.axis === 'x' ? lead.position.x : lead.position.z;
+		const off = across(lead.position);
+		const leaving = peek.phase === 'leave';
+		const abreastOf = Math.abs(places.along - s) < places.mouth;
+		const to =
+			peek.phase === 'in' && abreastOf
+				? places.inAcross
+				: clamp(leaving ? off : places.outAcross, -free, free);
+		const ea = leaving ? 0 : places.along - s;
+		const ec = to - off;
+		const d = Math.hypot(ea, ec);
+		const v = d > 0.2 ? Math.min(cornering.speed, Math.sqrt(2 * t.accel * d)) / d : 0;
+		want = lane.axis === 'x' ? { x: ea * v, y: 0, z: ec * v } : { x: ec * v, y: 0, z: ea * v };
+	}
 	const dv = { x: want.x - roam0.velocity.x, z: want.z - roam0.velocity.z };
 	const dl = Math.hypot(dv.x, dv.z);
 	const step = Math.min(dl, t.accel * dt);
@@ -1444,7 +1553,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	let legs: Walk | null = null;
 	if (walker && !(joining && !onLine)) {
 		legs = stride(
-			walker,
+			// At a corner (#1150, guide/corner) it keeps its feet on the street: a hop would show it over the roofs.
+			corner ? { ...walker, hopMs: Math.max(walker.hopMs, 500) } : walker,
 			roam0.velocity.y,
 			lead.position.y,
 			Math.hypot(vx, vz),
@@ -1476,7 +1586,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	if (legs && walker) {
 		const f = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
 		const going = Math.hypot(vx, vz);
-		const reverse = backing && going > 1 && (vx * f.x + vz * f.z) / going < -0.5;
+		const reverse = (backing || !!corner) && going > 1 && (vx * f.x + vz * f.z) / going < -0.5;
 		const walked = legs.walker.stride - walker.stride;
 		if (reverse)
 			legs = { ...legs, walker: { ...legs.walker, stride: walker.stride - walked, reverse } };
@@ -1522,8 +1632,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		dtMs,
 		r,
 		skill.spread,
-		plan?.mark ?? null
+		plan?.mark ?? null,
+		tell
 	);
+	// Ms since it last fired on a hunt (#1150, guide/retell).
+	const firedMs =
+		action === 'hunt' && fired.shots.length
+			? 0
+			: roam0.firedMs === undefined
+				? undefined
+				: roam0.firedMs + dtMs;
 	// Its joints (#482): a sharp turn, a pivot or an aim swung starts the actuator.
 	const creak = stepCreak(
 		roam0.creak ?? CREAK_IDLE,
@@ -1557,7 +1675,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(footing ? { footing } : {}),
 		...(retreat ? { retreat, acted: action } : {}),
 		...(perch ? { perch } : {}),
-		...(flank ? { flank } : {})
+		...(flank ? { flank } : {}),
+		...(peek ? { peek } : {}),
+		...(retell && firedMs !== undefined ? { firedMs, tell } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
@@ -1577,6 +1697,87 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(onParked ? { onParked } : {}),
 		...(legs?.jumped ? { jumped: true } : {})
 	};
+}
+
+/** Half a pod's hull across, metres: it keeps this off a corner building's walls. */
+const CORNER_BODY = 5;
+
+/**
+ * A corner's places on the street `lane` (#1150, guide/corner): the
+ * intersection's centre; where along the street it is, and how near that a
+ * foe is abreast of the cross street's mouth; where it fires from (`out`,
+ * inside its own street, toward the corner) and where it hides (`in`, in the
+ * cross street, the corner's `depth` past its own street's edge), as points
+ * at `p`'s height and as metres across the street.
+ */
+function cornerSpots(
+	w: RoamWorld,
+	lane: { axis: 'x' | 'z'; at: number; width: number },
+	c: CornerAt,
+	p: Vec3
+) {
+	const x = lane.axis === 'x';
+	const along = x ? w.xs[c.i]! : w.zs[c.j]!;
+	const mouth = Math.max(2, (x ? w.xw[c.i]! : w.zw[c.j]!) / 2 - CORNER_BODY);
+	const outAcross = c.side * freeHalf(lane.width);
+	const inAcross = c.side * (lane.width / 2 + c.depth);
+	const point = (off: number): Vec3 =>
+		x ? { x: along, y: p.y, z: lane.at + off } : { x: lane.at + off, y: p.y, z: along };
+	return {
+		centre: point(0),
+		along,
+		mouth,
+		outAcross,
+		inAcross,
+		out: point(outAcross),
+		in: point(inAcross)
+	};
+}
+
+/**
+ * A corner at hand (#1150, guide/corner): an end of its run of street within
+ * `reach`, the nearer first, the machine neither too near it nor too far,
+ * with a cross street open to one side, a place behind the corner there the
+ * machine has no line to (the shallowest, with `margin` to spare), and a line
+ * to the machine from its mouth. The side
+ * it stands nearer first. Null for none.
+ */
+function findCorner(
+	w: RoamWorld,
+	roam: Pick<Roam, 'node' | 'from'>,
+	lane: { axis: 'x' | 'z'; at: number; width: number },
+	p: Vec3,
+	prey: Quarry,
+	corner: Corner,
+	standoff: number
+): CornerAt | null {
+	const x = lane.axis === 'x';
+	const s = x ? p.x : p.z;
+	const alongOf = (n: Node2) => (x ? w.xs[n.i]! : w.zs[n.j]!);
+	const ends = [roam.node, roam.from]
+		.filter((n) => Math.abs(alongOf(n) - s) <= corner.reach)
+		.sort((a, b) => Math.abs(alongOf(a) - s) - Math.abs(alongOf(b) - s));
+	const first = (x ? p.z : p.x) - lane.at < 0 ? -1 : 1;
+	// From where its guns are, a little under its middle.
+	const eye = { x: p.x, y: p.y - 1, z: p.z };
+	for (const n of ends) {
+		const far = flat(at(w, n), prey.position);
+		if (far < corner.near * standoff || far > standoff + corner.slack) continue;
+		for (const side of [first, -first]) {
+			const m = x ? { i: n.i, j: n.j + side } : { i: n.i + side, j: n.j };
+			if (m.i < 0 || m.j < 0 || m.i >= w.xs.length || m.j >= w.zs.length) continue;
+			if (w.closed?.has(edgeKey(n.i, n.j, m.i, m.j))) continue;
+			// The nearest place behind the corner that is out of the machine's line, with room to spare.
+			for (let depth = corner.depth; depth <= corner.deepest; depth += CORNER_DEPTH_STEP) {
+				const c = { i: n.i, j: n.j, side, depth };
+				const spots = cornerSpots(w, lane, c, eye);
+				if (!inLine(w, spots.out, prey)) break;
+				const shy = cornerSpots(w, lane, { ...c, depth: depth - corner.margin }, eye);
+				if (!inLine(w, spots.in, prey) && !inLine(w, shy.in, prey)) return c;
+			}
+		}
+	}
+	return null;
 }
 
 /**
@@ -1834,7 +2035,8 @@ function fire(
 	dtMs: number,
 	r: () => number,
 	spread = 0,
-	mark: Mark | null = null
+	mark: Mark | null = null,
+	tell: number = rules.tuning.telegraphMs
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
@@ -1932,7 +2134,7 @@ function fire(
 				spent = true;
 				waitMs = 400;
 			}
-		} else if (exposed && roam.actionMs >= t.telegraphMs) {
+		} else if (exposed && roam.actionMs >= tell) {
 			// The hunt: walk in from wide of the pilot, a little closer every burst.
 			const miss = Math.max(t.nearest, t.firstMiss - t.missStep * bursts);
 			const q = quarry.position;
