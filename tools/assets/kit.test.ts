@@ -210,7 +210,8 @@ describe('the prop kits (#318)', () => {
 		// palette sheet is lossless at full size, the decals (keyboards, charts) intact.
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
 		// And the bunker's dressing (#1214), when a depot's bunker is first built.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress']);
+		// And the shop units' fixtures (#1218), with the office kit.
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 

@@ -303,6 +303,11 @@ in its inked cel shader. The packs are kept out of git
   stains (an oil stain, a crack, a puddle), and Low Poly Tactical City's
   dumpster, the stains recoloured, shipped sealed
   (`public/assets/sealed/alleyprops/`), never as a readable model.
+- The shop units' floor fixtures (#1218): Low Poly Supermarket's checkout,
+  empty gondola, end cap, bakery case, deli counter, freezer chest and basket
+  stack, and Low Poly Tactical City's coffee bar, cafe table, barber chair and
+  shop counter, their glass left out, shipped sealed
+  (`public/assets/sealed/shopfit/`), never as a readable model.
 
 ## Textures
 

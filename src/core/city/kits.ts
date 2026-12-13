@@ -33,7 +33,8 @@ export const KIT_IDS = [
 	'depotstores',
 	'breakprops',
 	'roofplant',
-	'alleyprops'
+	'alleyprops',
+	'shopfit'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -42,7 +43,7 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress'];
+export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress', 'shopfit'];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -89,7 +90,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'depotstores',
 	'breakprops',
 	'roofplant',
-	'alleyprops'
+	'alleyprops',
+	'shopfit'
 ];
 
 /**
@@ -122,6 +124,27 @@ export type Shopfront = (typeof JS_SHOPFRONTS)[number];
 
 /** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
 export const RELIEF_SHOP_TRIANGLES = 200;
+
+/**
+ * The shop units' floor fixtures (#1218, the city upgrade's slice N9): the
+ * `shopfit` kit's items, from the Supermarket pack (checkout, gondola, end cap,
+ * bakery case, deli counter, freezer, baskets) and Tactical City (coffee bar,
+ * cafe table, barber chair, shop counter). Placed by core/city/shopFit.
+ */
+export const SHOP_FIXTURES = [
+	'checkout',
+	'gondola',
+	'endcap',
+	'bakery',
+	'deli',
+	'freezer',
+	'baskets',
+	'coffeebar',
+	'cafetable',
+	'barberchair',
+	'counter'
+] as const;
+export type ShopFixture = (typeof SHOP_FIXTURES)[number];
 
 /** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
 export const SHOP_GOODS = [
@@ -677,7 +700,18 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'alleyprops/junction': [0.21, 0.235, 0.097],
 	'alleyprops/oil': [1.632, 0, 1.873],
 	'alleyprops/crack': [1.922, 0, 1.485],
-	'alleyprops/puddle': [2.267, 0, 1.796]
+	'alleyprops/puddle': [2.267, 0, 1.796],
+	'shopfit/checkout': [3.1, 2.4, 1.585],
+	'shopfit/gondola': [2.46, 1.84, 1],
+	'shopfit/endcap': [1.16, 1.95, 0.612],
+	'shopfit/bakery': [1.84, 1.35, 0.81],
+	'shopfit/deli': [2.4, 1.45, 1.02],
+	'shopfit/freezer': [2, 0.884, 0.9],
+	'shopfit/baskets': [0.66, 1.12, 0.44],
+	'shopfit/coffeebar': [3.06, 1.5, 0.76],
+	'shopfit/cafetable': [1.315, 0.92, 1.725],
+	'shopfit/barberchair': [0.7, 1.25, 0.62],
+	'shopfit/counter': [2.46, 1.4, 0.76]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1025,7 +1059,18 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'alleyprops/junction': 144,
 	'alleyprops/oil': 58,
 	'alleyprops/crack': 212,
-	'alleyprops/puddle': 50
+	'alleyprops/puddle': 50,
+	'shopfit/checkout': 412,
+	'shopfit/gondola': 636,
+	'shopfit/endcap': 900,
+	'shopfit/bakery': 616,
+	'shopfit/deli': 204,
+	'shopfit/freezer': 1404,
+	'shopfit/baskets': 700,
+	'shopfit/coffeebar': 184,
+	'shopfit/cafetable': 244,
+	'shopfit/barberchair': 112,
+	'shopfit/counter': 48
 };
 
 /**
