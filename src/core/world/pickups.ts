@@ -29,8 +29,6 @@ export const supplyBody = (kind: SupplyKind): SupplyBody => `${kind}Supply`;
  * baked to the size of (#539). Metres.
  */
 export const SUPPLY_PARTS: { readonly [K in SupplyKind]: BodyPart } = {
-	/** The tank on its skids, 3.2 m, the filler on top. */
-	fuel: { center: { x: 0, y: 0.8, z: 0 }, half: { x: 1.62, y: 0.8, z: 0.65 } },
 	/** The crate on its runners, 2.8 m. */
 	missiles: { center: { x: 0, y: 0.69, z: 0 }, half: { x: 1.4, y: 0.69, z: 0.6 } },
 	/** The one round in its cradle, nozzle to nose cap. */

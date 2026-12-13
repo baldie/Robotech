@@ -20,21 +20,14 @@
  * acceleration in the air (strafe-jumping and chained hops gain speed, as
  * there, by David's word), gravity 20 and a jump buffer. Scale: 1 Quake unit
  * = 1 inch = 0.0254 m, so 320 u/s is 8.13 m/s, 800 u/s² is 20.3 m/s².
- * `?footfeel=off` (`PILOT_CLASSIC`) is the movement before it. At speed the
- * move is cut into substeps no longer than half the radius, so a fast pilot
+ * The feel is standard since #1082 (David kept it). At speed the move is cut into substeps no longer than half the radius, so a fast pilot
  * never skips through a thin wall (`pushClear` is an overlap test).
  */
-import { G } from '../arrival/debris';
 import { localTop, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 
-/** The on-foot feel (#1008): Quake's friction and acceleration, or the ease before it. */
-export type FootFeel = 'quake' | 'classic';
-
 export interface PilotTuning {
-	/** Quake's model (#1008), or `classic`: the exponential ease toward the stick, `?footfeel=off`. */
-	feel: FootFeel;
 	/** Metres, feet to the top of the helmet. */
 	height: number;
 	/**
@@ -49,8 +42,6 @@ export interface PilotTuning {
 	jog: number;
 	/** Shift, the pad's A, the thumb pushed past its gate. */
 	sprint: number;
-	/** Classic only: seconds to reach a new speed on the ground (six times it in the air). */
-	response: number;
 	/** Quake (#1008): the push toward the stick, per second, times the wished speed (pm_accelerate). */
 	accelerate: number;
 	/** Quake (#1008): the air's push, the same way (pm_airaccelerate). */
@@ -107,18 +98,16 @@ export interface PilotTuning {
 	crouchStrideLength: number;
 	/** A landing this fast (m/s down) or harder is heard as one (#416 footsteps). */
 	landSpeed: number;
-	/** A landing this fast (m/s down) is heard at its heaviest (core/audio/steps LANDING_FULL is classic's). */
+	/** A landing this fast (m/s down) is heard at its heaviest (core/audio/steps LANDING_FULL is the old 8). */
 	landFull: number;
 }
 
 export const PILOT: PilotTuning = {
-	feel: 'quake',
 	height: 1.75,
 	headroom: 1.6,
 	radius: 0.3,
 	jog: 5.2,
 	sprint: 8.5,
-	response: 0.1,
 	accelerate: 10,
 	airAccelerate: 1,
 	friction: 6,
@@ -143,32 +132,11 @@ export const PILOT: PilotTuning = {
 	landFull: 12
 };
 
-/** The classic jump's push (m/s): the rig's air pose is drawn for it (render/city/footStage). */
-export const CLASSIC_JUMP = 4.6;
-
 /**
- * The movement before #1008, `?footfeel=off`: the ease toward the stick on
- * the ground and in the air, real gravity, a metre's float, no jump buffer.
+ * The jump's push (m/s) the rig's air pose is drawn for (render/city/footStage):
+ * the jump before #1008, so a Quake hop's rise is read on that scale.
  */
-export const PILOT_CLASSIC: PilotTuning = {
-	...PILOT,
-	feel: 'classic',
-	gravity: G,
-	jumpSpeed: CLASSIC_JUMP,
-	jumpBuffer: 0,
-	landSpeed: 3,
-	landFull: 8
-};
-
-/** `?footfeel=off` (or `classic`) is the movement before #1008; anything else is Quake's. */
-export function pickFootFeel(search: string): FootFeel {
-	const raw = new URLSearchParams(search).get('footfeel')?.trim().toLowerCase();
-	return raw === 'off' || raw === 'classic' || raw === '0' || raw === 'false' ? 'classic' : 'quake';
-}
-
-/** The tuning for a feel. */
-export const footTuning = (feel: FootFeel): PilotTuning =>
-	feel === 'classic' ? PILOT_CLASSIC : PILOT;
+export const POSE_JUMP = 4.6;
 
 /** No substep moves the pilot further than this share of its radius (#1008). */
 export const SUBSTEP_RADII = 0.5;
@@ -313,7 +281,6 @@ export function stepPilot(
 	const r = rightOf(yaw);
 	const wantX = (f.x * fwd + r.x * side) * speed;
 	const wantZ = (f.z * fwd + r.z * side) * speed;
-	const quake = tuning.feel !== 'classic';
 
 	// The jump (#416): only from its feet, one push. Pressed in the air, it is
 	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
@@ -322,27 +289,19 @@ export function stepPilot(
 	const jumped = pilot.grounded && (pressed || kept > 1e-9);
 	const jumpBuffer = jumped ? 0 : pressed ? kept : Math.max(0, kept - dt);
 
-	let vx: number;
-	let vz: number;
-	if (quake) {
-		// Quake's (#1008): friction on the ground, then a capped push toward the
-		// stick. Jumping this step counts as the air, so a hop keeps its speed.
-		vx = pilot.vx;
-		vz = pilot.vz;
-		const air = !pilot.grounded || jumped;
-		if (!air) ({ vx, vz } = friction(vx, vz, dt, tuning));
-		({ vx, vz } = accelerate(
-			vx,
-			vz,
-			wantX,
-			wantZ,
-			(air ? tuning.airAccelerate : tuning.accelerate) * dt
-		));
-	} else {
-		const response = pilot.grounded ? tuning.response : tuning.response * 6;
-		vx = approach(pilot.vx, wantX, dtMs, response);
-		vz = approach(pilot.vz, wantZ, dtMs, response);
-	}
+	// Quake's (#1008): friction on the ground, then a capped push toward the
+	// stick. Jumping this step counts as the air, so a hop keeps its speed.
+	let vx = pilot.vx;
+	let vz = pilot.vz;
+	const air = !pilot.grounded || jumped;
+	if (!air) ({ vx, vz } = friction(vx, vz, dt, tuning));
+	({ vx, vz } = accelerate(
+		vx,
+		vz,
+		wantX,
+		wantZ,
+		(air ? tuning.airAccelerate : tuning.accelerate) * dt
+	));
 
 	// The body turns to face the look as it moves (#657), or with `?strafe=off`
 	// the way it is told to run.
@@ -379,7 +338,7 @@ export function stepPilot(
 	let fell: number | null = null;
 	for (let i = 0; i < pieces; i++) {
 		const air = !body.grounded;
-		const hard = moveBody(body, vx, vz, h, i === 0 && jumped, quake, crouch, tuning, boxes);
+		const hard = moveBody(body, vx, vz, h, i === 0 && jumped, crouch, tuning, boxes);
 		landed ??= hard;
 		if (body.grounded) {
 			if (air) fell = Math.max(fell ?? 0, peak - body.position.y);
@@ -400,7 +359,7 @@ export function stepPilot(
 	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
 	// Quake's start (#1008) is at speed before the gait has eased up: the
 	// cycle counts the stride of the pace it is at, or the feet would spin.
-	const strideGait = quake ? Math.max(gait, gaitTarget) : gait;
+	const strideGait = Math.max(gait, gaitTarget);
 	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, strideGait) : 0;
 	const stride = pilot.stride + cadence * dt;
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
@@ -466,22 +425,16 @@ function moveBody(
 	vz: number,
 	h: number,
 	jumped: boolean,
-	quake: boolean,
 	crouch: number,
 	tuning: PilotTuning,
 	boxes: readonly Box[]
 ): number | null {
 	const was = { ...body.position };
-	let vy = body.vy;
-	let dy: number;
-	if (jumped) vy = tuning.jumpSpeed;
-	else if (!quake) vy -= tuning.gravity * h;
-	if (quake) {
-		// Half the step's gravity before the move and half after: the arc is
-		// the same at any step rate (#1008, as both references).
-		dy = vy * h - 0.5 * tuning.gravity * h * h;
-		vy -= tuning.gravity * h;
-	} else dy = vy * h;
+	let vy = jumped ? tuning.jumpSpeed : body.vy;
+	// Half the step's gravity before the move and half after: the arc is
+	// the same at any step rate (#1008, as both references).
+	const dy = vy * h - 0.5 * tuning.gravity * h * h;
+	vy -= tuning.gravity * h;
 	const position = body.position;
 	position.x = was.x + vx * h;
 	position.y = was.y + dy;

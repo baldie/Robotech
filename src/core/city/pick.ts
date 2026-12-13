@@ -36,8 +36,8 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
- * The road's own surfaces (#1046, core/city/roadMarks): kerb drops, crossings
- * as the kit draws them, the stop word, kerb strips, grates, manholes and a
+ * The road's own surfaces (#1046, core/city/roadMarks): crossings as the kit
+ * draws them, the stop word, kerb strips, grates, manholes and a
  * shopping street's pavers, standard. `?roads=old` (Options > Experimental >
  * Road surfaces) is the road as before.
  */
@@ -169,15 +169,6 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
 export function pickDeadEnds(search: string): boolean {
 	const raw = new URLSearchParams(search).get('deadends')?.trim().toLowerCase();
 	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-/**
- * The city's cars (#1044): River City's six, standard; `old` the five kits
- * before them (`?cars=old`, Options > Experimental), until David decides.
- */
-export function pickCars(search: string): 'river' | 'old' {
-	const raw = new URLSearchParams(search).get('cars')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'river';
 }
 
 /**

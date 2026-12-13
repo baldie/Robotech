@@ -252,9 +252,6 @@ import {
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
-	burnFuel,
-	fillBar,
-	fuelEmpty,
 	gunCharged,
 	loadBay,
 	PROTOCULTURE_TICKS,
@@ -520,9 +517,9 @@ export interface RunRules {
 	 */
 	readonly death?: DeathTuning | null;
 	/**
-	 * The run's meters (#442, standard since #619, `?meters=off`): fuel,
-	 * counted salvos and the gun pod's charge (core/meters). Absent or null:
-	 * no fuel, endless missiles, a gun that never runs dry.
+	 * The run's meters (#442, standard since #619, `?meters=off`): counted
+	 * salvos and the gun pod's charge (core/meters). Absent or null: endless
+	 * missiles, a gun that never runs dry.
 	 */
 	readonly meters?: MeterTuning | null;
 	/**
@@ -533,7 +530,7 @@ export interface RunRules {
 	 */
 	readonly waves?: WaveTuning | null;
 	/**
-	 * Raids (#834, Options > Experimental > Wave cutscenes, core/waves/raid),
+	 * Raids (#834, on since #1082, `?raids=off`, core/waves/raid),
 	 * with the waves through the wall's doors: the first wave's intruder gone
 	 * to a random spot, every later wave blasting a new hole in a wall and
 	 * landing somewhere new, in a cutscene. Absent or null: as before.
@@ -632,7 +629,7 @@ export interface RunRules {
 	 */
 	readonly hand?: { readonly tuning: HandTuning } | null;
 	/**
-	 * The targeting beacon (#927, Options > Experimental > Targeting beacon;
+	 * The targeting beacon (#927, on since #1082, `?beacon=off`;
 	 * the city, on foot, with the hand): its shelf, the roofs it plants on,
 	 * where the Destroid comes from for a beacon planted at a spot, and the
 	 * tuning (core/beacon). Absent or null: no beacon.
@@ -731,7 +728,7 @@ export interface Run {
 	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
 	 */
 	readonly death: DeathState;
-	/** Fuel, salvos and the gun pod's charge (#442); null with the meters off. */
+	/** Salvos and the gun pod's charge (#442); null with the meters off. */
 	readonly meters: Meters | null;
 	/**
 	 * The waves (#447): which is on, the quiet between, and the wave's foes
@@ -1140,6 +1137,23 @@ const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight'
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
+
+/**
+ * Which of the player's samples the next `stepRun` reads (#835): the stick
+ * (`intent` and `foot`, each read once, and stateful on the device) only off
+ * the deck's rails; the cutscene skip only under a cutscene. The client of the
+ * local server (core/net) samples by this, so the toggled loop reads the
+ * devices exactly as the direct loop does. Mirrors `stepRun`'s branches: a
+ * branch that reads input differently changes this too.
+ */
+export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
+	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: false };
+	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
+	const cut = rules.beacon?.cut;
+	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
+		return { stick: true, skip: true };
+	return { stick: !onRails(run), skip: false };
+}
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
@@ -3113,8 +3127,7 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 			continue;
 		}
 		const fill = tuning.fill[s.kind];
-		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
-		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
+		if (s.kind === 'missiles' || s.kind === 'dumbfire')
 			meters = loadBay(meters, bayOf(s.kind), fill);
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
@@ -3131,7 +3144,7 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 
 /**
  * A protoculture pickup (#444): one tick more on every bar for the rest of
- * the run (fuel, missiles, the gun pod and the shield), the new tick filled.
+ * the run (missiles, the gun pod and the shield), the new tick filled.
  * Lost with the run: the next starts at the base bars (createRun). Nothing
  * without the meters (`?meters=off`).
  */
@@ -3740,10 +3753,6 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
 	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
-	// Out of fuel (#442): the fighter drops into Guardian on its own, never
-	// falls, and no press takes it back into the air until it has fuel.
-	if (mode && guardian && live && run.meters && fuelEmpty(run.meters) && mode.form === 'fighter')
-		mode = { ...mode, form: 'guardian' };
 	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
 	// cone folds back to Fighter, and the autopilot takes the fighter in.
 	if (
@@ -3756,7 +3765,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		nearBreach(craft.position, run.mission.ship.breach, rules.autopilot)
 	)
 		mode = { ...mode, form: 'fighter' };
-	// The spare on its wheels (#674): a press to Guardian (or the tank run dry)
+	// The spare on its wheels (#674): a press to Guardian
 	// stands it up off them, its soles on the street, and it is Guardian's.
 	let wheels = run.wheels ?? null;
 	if (wheels && mode && guardian && mode.form !== 'fighter') {
@@ -3944,16 +3953,6 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		}
 	}
 	const flown = live && !autopilot;
-	// Fuel (#442) burns only in a fighter the player flies, faster on the burner.
-	const meters =
-		run.meters && rules.meters
-			? burnFuel(
-					run.meters,
-					{ fighter: flown && !grounded(mode), boost: flown && intent.boost },
-					STEP_MS,
-					rules.meters
-				)
-			: run.meters;
 	return {
 		run: {
 			...run,
@@ -3979,8 +3978,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			mode,
 			gear: nextGear(run.gear, craft, run.mission, rules, mode),
 			shield,
-			clock,
-			meters
+			clock
 		},
 		contact,
 		hit

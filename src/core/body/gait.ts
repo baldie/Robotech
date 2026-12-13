@@ -21,7 +21,8 @@ export function strideFall(
 ): 'step' | 'land' | null {
 	if (!was || !now?.grounded) return null;
 	if (!was.grounded) return 'land';
-	return Math.floor(now.stride / GAIT.stride) > Math.floor(was.stride / GAIT.stride)
+	// Either way: backing up (#1150), its stride runs down.
+	return Math.floor(now.stride / GAIT.stride) !== Math.floor(was.stride / GAIT.stride)
 		? 'step'
 		: null;
 }

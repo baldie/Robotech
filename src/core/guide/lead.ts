@@ -118,8 +118,10 @@ export interface Walker {
 	readonly ground?: number;
 	/** On its feet; false in a jump or a drop. */
 	readonly grounded: boolean;
-	/** Metres walked, for its stride: the footfalls and the bob. */
+	/** Metres walked, for its stride: the footfalls and the bob. Walking backwards (#1150) runs it down. */
 	readonly stride: number;
+	/** It walked backwards this step (#1150, guide/footwork): its legs run in reverse. */
+	readonly reverse?: boolean;
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
 	/**
@@ -127,8 +129,8 @@ export interface Walker {
 	 * its boost-hover. Absent or null: it hops as a Regult does.
 	 */
 	readonly boosters?: Boosters | null;
-	/** Its hover's fuel, 0-1 (#770). */
-	readonly fuel?: number;
+	/** Its hover time left, 0-1 (#770). */
+	readonly hover?: number;
 	/** Hovering on its boosters over something low (#770): legs tucked. */
 	readonly hovering?: boolean;
 }

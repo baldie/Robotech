@@ -44,8 +44,6 @@ const committed = JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as 
 const SEALED_OUT = join(REPO_ROOT, 'public/assets', SEALED_DIR);
 /** Whether a kit is cut from EH98's bundle (#1043). */
 const eh98 = (source: string) => source.startsWith(EH98_ROOT);
-/** The old cars' kits (#1044, `?cars=old`): not fetched while River City's are the standard. */
-const OLD_CAR_KITS = ['car1', 'car2', 'car3', 'car4', 'suv'];
 
 describe('the prop kits (#318)', () => {
 	it('are the kits the game names, each committed with its credit', () => {
@@ -173,15 +171,13 @@ describe('the prop kits (#318)', () => {
 				!PICKUP_KITS.includes(e.id as KitId) &&
 				!STRIKE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
-				e.id !== 'trees' &&
-				// Nor the old cars (#1044): River City's replaced them (fetched only with `?cars=old`).
-				!OLD_CAR_KITS.includes(e.id)
+				e.id !== 'trees'
 		);
 		const blob = (e: KitEntry) =>
 			e.sealed ? statSync(join(SEALED_OUT, e.id, SEALED_FILE)).size : 0;
 		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
 		// 300 KB until River City's cars (#1044): the spec budgeted them about 120 KB, the
-		// old cars' 67 KB no longer fetched. Every car the city draws is in the one kit.
+		// old cars' 67 KB gone (#1082). Every car the city draws is in the one kit.
 		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
 		// shell as every street kit is.
 		expect(total).toBeLessThan(440_000);

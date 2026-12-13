@@ -20,7 +20,7 @@ import { BEAM_HEIGHT, createLootBeams } from './lootBeams';
 
 const point = (i: number, x: number): LootPoint => ({
 	id: `p${i}`,
-	kind: i % 2 ? 'fuel' : 'protoculture',
+	kind: i % 2 ? 'shield' : 'protoculture',
 	x,
 	y: 0,
 	z: 0

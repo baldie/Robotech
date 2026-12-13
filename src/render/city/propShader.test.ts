@@ -84,7 +84,7 @@ describe('slot tint (#1043)', () => {
 			const fragment = propFragment(mode);
 			expect(vertex).toContain('#ifdef SLOT_TINT\nattribute float paint;\nattribute vec4 tint;');
 			expect(vertex).toContain('vPaint = vec4(tint.rgb, paint);');
-			expect(fragment).toContain('else albedo = mix(albedo, vPaint.rgb, paint);');
+			expect(fragment).toContain('\talbedo = mix(albedo, vPaint.rgb, paint);');
 			expect(vertex + fragment).not.toContain('CAR_TINT');
 		}
 	});

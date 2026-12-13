@@ -13,7 +13,6 @@ import {
 import {
 	createRadar as create,
 	heldKind,
-	pickNearRadar,
 	pickRadarFoes,
 	pickSpareRadar,
 	pingAt,
@@ -240,24 +239,19 @@ describe('a sparing blip (#654)', () => {
 	});
 
 	it('keeps two blips at least the quiet apart, the nearer new contact first', () => {
-		const tape = (id: string, dz: number) => ({
+		const contact = (id: string, dz: number) => ({
 			id,
 			building: -1,
-			kind: 'cassette' as const,
+			kind: 'protoculture' as const,
 			x: c.x,
 			y: 0,
 			z: c.z + dz,
 			guess: false
 		});
-		// Today's tape blips only with the kill switch (#690): the near radar holds it steady.
-		const radar = create(
-			{ known: () => [], collected: new Set() },
-			world,
-			guess,
-			() => [tape('far', 40), tape('near', 10)],
-			() => [],
-			false
-		);
+		const radar = create({ known: () => [], collected: new Set() }, world, guess, () => [
+			contact('far', 40),
+			contact('near', 10)
+		]);
 		const frames = run(radar, at, 0, RADAR.quiet * 2 + RADAR.period);
 		const blips = frames.flatMap((f, i) => (f.blip ? [i * 16] : []));
 		expect(blips).toHaveLength(2);
@@ -385,7 +379,7 @@ describe('the spare Veritech on the scope (#676)', () => {
 describe('every pickup on the scope (#556)', () => {
 	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
 	const at = { x: c.x, y: 0, z: c.z };
-	const fuel = { id: 'supply.0', kind: 'fuel' as const, x: c.x, y: 0, z: c.z + 20 };
+	const ammo = { id: 'supply.0', kind: 'ordnance' as const, x: c.x, y: 0, z: c.z + 20 };
 	const kit = { id: 'rack.3', kind: 'toolkit' as const, x: c.x + 90, y: 0, z: c.z };
 
 	it('marks the supplies and the toolkits by kind, the near on the scope, the far on its edge', () => {
@@ -394,37 +388,26 @@ describe('every pickup on the scope (#556)', () => {
 			world,
 			guess,
 			() => [],
-			() => [fuel, kit]
+			() => [ammo, kit]
 		);
 		const f = radar.foot(at, 0, 16);
 		const byId = new Map(f.contacts.map((k) => [k.id, k]));
-		expect(byId.get('supply.0')).toMatchObject({ kind: 'fuel', rim: false, level: 0 });
+		expect(byId.get('supply.0')).toMatchObject({ kind: 'ordnance', rim: false, level: 0 });
 		expect(byId.get('supply.0')!.ahead).toBeCloseTo(20 / RADAR.range);
 		expect(byId.get('rack.3')).toMatchObject({ kind: 'toolkit', rim: true });
 	});
 
-	it('lights them with the ping, but only protoculture and the tape blip', () => {
+	it('lights them with the ping, but only protoculture blips', () => {
 		const radar = create(
 			nothing,
 			world,
 			guess,
 			() => [],
-			() => [fuel]
+			() => [ammo]
 		);
 		const frames = run(radar, at, 0, 3 * RADAR.period);
 		expect(frames.some((f) => f.blip)).toBe(false);
 		expect(Math.max(...frames.map((f) => f.contacts[0]?.lit ?? 0))).toBe(1);
-
-		const tape = { ...fuel, id: 'cassette.tape', building: hiding, kind: 'cassette' as const };
-		const withTape = create(
-			nothing,
-			world,
-			guess,
-			() => [{ ...tape, guess: false }],
-			() => [],
-			false
-		);
-		expect(run(withTape, at, 0, RADAR.period).some((f) => f.blip)).toBe(true);
 	});
 
 	it('is protoculture by default, and gone once taken', () => {
@@ -432,7 +415,7 @@ describe('every pickup on the scope (#556)', () => {
 		expect(radar.foot(at, 0, 16).contacts.find((k) => k.id === `${hiding}.0`)?.kind).toBe(
 			'protoculture'
 		);
-		let list = [fuel];
+		let list = [ammo];
 		const taking = create(
 			nothing,
 			world,
@@ -451,7 +434,7 @@ describe('every pickup on the scope (#556)', () => {
 			world,
 			guess,
 			() => [],
-			() => [fuel]
+			() => [ammo]
 		);
 		expect(radar.craft(at, 16)).toBe(false);
 	});
@@ -494,30 +477,11 @@ describe('only the nearest protoculture, the disc and the stereo always (#690)',
 		const frames = run(radar, at, 0, RADAR.period * 2);
 		for (const f of frames) expect(buildingsOn(f).size).toBeLessThanOrEqual(RADAR.nearest);
 		expect([...buildingsOn(frames.at(-1)!)].sort()).toEqual(five.slice(0, 3).sort());
-		// The kill switch's radar draws them all.
-		const all = create(
-			many,
-			world,
-			guess,
-			() => [],
-			() => [],
-			false
-		);
-		expect(buildingsOn(run(all, at, 0, RADAR.period * 2).at(-1)!).size).toBe(5);
 	});
 
 	it('blips only for those 3, however long the pilot stands among the five', () => {
 		const radar = create(many, world, guess);
 		expect(run(radar, at, 0, RADAR.quiet * 7).filter((f) => f.blip)).toHaveLength(3);
-		const all = create(
-			many,
-			world,
-			guess,
-			() => [],
-			() => [],
-			false
-		);
-		expect(run(all, at, 0, RADAR.quiet * 7).filter((f) => f.blip)).toHaveLength(5);
 	});
 
 	it('brings the next one on once one of the 3 is taken', () => {
@@ -582,13 +546,6 @@ describe('only the nearest protoculture, the disc and the stereo always (#690)',
 		blips = 0;
 		for (let t = 0; t < RADAR.quiet * 7; t += 16) if (radar.craft({ ...at, y: 10 }, 16)) blips++;
 		expect(blips).toBeLessThanOrEqual(RADAR.nearest);
-	});
-
-	it('ships standard, with ?nearradar=off the kill switch', () => {
-		expect(pickNearRadar('')).toBe(true);
-		expect(pickNearRadar('?nearradar=off')).toBe(false);
-		expect(pickNearRadar('?nearradar=0')).toBe(false);
-		expect(pickNearRadar('?nearradar=on')).toBe(true);
 	});
 });
 
@@ -675,10 +632,5 @@ describe('every kind always shown, held on the edge at any distance (#998)', () 
 			).toHaveLength(0);
 			expect(heldKind(kind)).toBe(false);
 		}
-	});
-
-	it('with the old radar (?nearradar=off) holds only the spare, as #654 did', () => {
-		for (const kind of ALWAYS_SHOWN_KINDS)
-			expect(heldKind(kind, false), kind).toBe(kind === 'spare');
 	});
 });
