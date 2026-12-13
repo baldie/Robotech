@@ -28,6 +28,8 @@ import type { Box } from '../../core/collision/proxy';
 import {
 	withDeadEnds,
 	withHollowSlantRoofs,
+	withGridPaving,
+	withOldRoads,
 	withOldCars,
 	type CityLayout
 } from '../../core/city/layout';
@@ -53,6 +55,7 @@ import {
 	pickTallLobbies,
 	pickCars,
 	pickDeadEnds,
+	pickRoads,
 	pickGlassFix,
 	pickSlantRoof,
 	pickHullEdge,
@@ -346,7 +349,11 @@ export function loadCityBiome(
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
 	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
 	// River City's cars (#1044): standard; `?cars=old` the five kits before them.
-	const layout = pickCars(search) === 'old' ? withOldCars(ended) : ended;
+	const carred = pickCars(search) === 'old' ? withOldCars(ended) : ended;
+	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
+	const roads = pickRoads(search);
+	const layout =
+		roads === 'old' ? withOldRoads(carred) : roads === 'grid' ? withGridPaving(carred) : carred;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
