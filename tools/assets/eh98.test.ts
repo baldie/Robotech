@@ -94,6 +94,11 @@ const EXPECTED: Readonly<
 		DP_Wood: null,
 		DP_OliveDrab: null,
 		DP_StripeYellow: null
+	},
+	// The Tactical City pack (#1216): no rules, every colour its own.
+	tactical: {
+		TC_PaintG: null,
+		TC_Rubber: null
 	}
 };
 

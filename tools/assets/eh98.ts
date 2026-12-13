@@ -30,7 +30,8 @@ export type Eh98Pack =
 	| 'utilities'
 	| 'kitbash'
 	| 'checkpoint'
-	| 'destructible';
+	| 'destructible'
+	| 'tactical';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -45,7 +46,9 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	kitbash: `${EH98_ROOT}LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`,
 	// Only its `checkpoint/` folder is ever cut: nothing from `zombies/` ships (#1179, section G).
 	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/`,
-	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
+	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`,
+	// Only its `street/` props are cut: its whole buildings are our generator's (#1179, section G).
+	tactical: `${EH98_ROOT}LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -91,7 +94,8 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 	// grime, rust and damp stains that would cover our painted walls (G3). Its
 	// lamps and the beacon glow in the pack and stay lit (kit.ts); every other
 	// colour is its own, pastel-lifted.
-	// The rooftop plant's ducts, vents, cabinets and pipes (#1215) take the same rules.
+	// The rooftop plant's ducts, vents, cabinets and pipes (#1215) and the alleys' clutter
+	// (#1216) take the same rules.
 	utilities: [{ match: /^UT_(Glass|Grime|RustStain|DampStain)$/, style: { drop: true } }],
 	// Low Poly Hard-Surface Kitbash (#1214): five materials, KB_Base, KB_Dark,
 	// KB_Accent, KB_Light (glowing: stays lit) and KB_Lens. All opaque; all their own.
@@ -109,7 +113,10 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 		{ match: /^DP_MetalInner$/, style: { color: '#66686b' } },
 		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
 		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
-	]
+	],
+	// Low Poly Tactical City (#1216): every name prefixed TC_. Its street props
+	// keep their own colours, pastel-lifted by their kit.
+	tactical: []
 };
 
 /**

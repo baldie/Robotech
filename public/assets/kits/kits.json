@@ -26,6 +26,131 @@
 		"sealed": true
 	},
 	{
+		"id": "alleyprops",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "71781efe4dc5e989",
+		"configHash": "f83aa25acd9fd837",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 496,
+		"sourceTriangles": 2324,
+		"triangles": 2312,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "dumpster",
+				"triangles": 104,
+				"size": [
+					2.1,
+					1.38,
+					1.5
+				]
+			},
+			{
+				"id": "bags",
+				"triangles": 960,
+				"size": [
+					1.438,
+					0.786,
+					1.232
+				]
+			},
+			{
+				"id": "bag",
+				"triangles": 160,
+				"size": [
+					0.574,
+					0.6,
+					0.561
+				]
+			},
+			{
+				"id": "baggreen",
+				"triangles": 160,
+				"size": [
+					0.579,
+					0.586,
+					0.572
+				]
+			},
+			{
+				"id": "cardboard",
+				"triangles": 140,
+				"size": [
+					1.025,
+					0.09,
+					0.835
+				]
+			},
+			{
+				"id": "box",
+				"triangles": 48,
+				"size": [
+					0.781,
+					0.433,
+					0.4
+				]
+			},
+			{
+				"id": "litter",
+				"triangles": 84,
+				"size": [
+					1.312,
+					0.089,
+					1.277
+				]
+			},
+			{
+				"id": "meter",
+				"triangles": 192,
+				"size": [
+					0.24,
+					0.42,
+					0.133
+				]
+			},
+			{
+				"id": "junction",
+				"triangles": 144,
+				"size": [
+					0.21,
+					0.235,
+					0.097
+				]
+			},
+			{
+				"id": "oil",
+				"triangles": 58,
+				"size": [
+					1.632,
+					0,
+					1.873
+				]
+			},
+			{
+				"id": "crack",
+				"triangles": 212,
+				"size": [
+					1.922,
+					0,
+					1.485
+				]
+			},
+			{
+				"id": "puddle",
+				"triangles": 50,
+				"size": [
+					2.267,
+					0,
+					1.796
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "beacon",
 		"source": "assets/private/beacon/scene.gltf",
 		"private": true,

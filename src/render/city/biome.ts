@@ -58,6 +58,7 @@ import { shellLayout } from '../../core/city/dressing';
 import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
 import { goodsPlacements } from '../../core/city/evacuationGoods';
+import { alleyPlacements, alleysIn, pickAlleys } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
@@ -404,12 +405,21 @@ export function loadCityBiome(
 	);
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
+	// Alleys and building backs (#1216): standard, `?alleys=off` the kill switch (`view`: drawn
+	// only, walked through, so the sim is the same either way).
+	const alleyProps = pickAlleys(search) ? alleyPlacements(alleysIn(sim.world, { lowPower })) : [];
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
 		// The evacuation's jam cars (#336), what the shops left on the pavements (#1212), and
 		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
-		extra: [...evacuation.cars, ...goodsPlacements(evacuation.things), ...sim.checkpointPieces],
+		// And the alleys' bins, bags, meters and stains (#1216): drawn only, laid round the world.
+		extra: [
+			...evacuation.cars,
+			...goodsPlacements(evacuation.things),
+			...sim.checkpointPieces,
+			...alleyProps
+		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing
 	});

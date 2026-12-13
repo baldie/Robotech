@@ -32,7 +32,8 @@ export const KIT_IDS = [
 	'checkposts',
 	'depotstores',
 	'breakprops',
-	'roofplant'
+	'roofplant',
+	'alleyprops'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -87,7 +88,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'checkposts',
 	'depotstores',
 	'breakprops',
-	'roofplant'
+	'roofplant',
+	'alleyprops'
 ];
 
 /**
@@ -663,7 +665,19 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'roofplant/pipe-2': [2, 0.51, 0.51],
 	'roofplant/pipe-elbow': [0.755, 0.51, 0.755],
 	'roofplant/pipe-stand': [0.3, 0.714, 0.52],
-	'roofplant/pipe-cap': [0.175, 0.51, 0.51]
+	'roofplant/pipe-cap': [0.175, 0.51, 0.51],
+	'alleyprops/dumpster': [2.1, 1.38, 1.5],
+	'alleyprops/bags': [1.438, 0.786, 1.232],
+	'alleyprops/bag': [0.574, 0.6, 0.561],
+	'alleyprops/baggreen': [0.579, 0.586, 0.572],
+	'alleyprops/cardboard': [1.025, 0.09, 0.835],
+	'alleyprops/box': [0.781, 0.433, 0.4],
+	'alleyprops/litter': [1.312, 0.089, 1.277],
+	'alleyprops/meter': [0.24, 0.42, 0.133],
+	'alleyprops/junction': [0.21, 0.235, 0.097],
+	'alleyprops/oil': [1.632, 0, 1.873],
+	'alleyprops/crack': [1.922, 0, 1.485],
+	'alleyprops/puddle': [2.267, 0, 1.796]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -999,7 +1013,19 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'roofplant/pipe-2': 276,
 	'roofplant/pipe-elbow': 444,
 	'roofplant/pipe-stand': 232,
-	'roofplant/pipe-cap': 208
+	'roofplant/pipe-cap': 208,
+	'alleyprops/dumpster': 104,
+	'alleyprops/bags': 960,
+	'alleyprops/bag': 160,
+	'alleyprops/baggreen': 160,
+	'alleyprops/cardboard': 140,
+	'alleyprops/box': 48,
+	'alleyprops/litter': 84,
+	'alleyprops/meter': 192,
+	'alleyprops/junction': 144,
+	'alleyprops/oil': 58,
+	'alleyprops/crack': 212,
+	'alleyprops/puddle': 50
 };
 
 /**

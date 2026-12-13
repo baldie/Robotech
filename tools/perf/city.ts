@@ -62,6 +62,8 @@ export const POSES: readonly Pose[] = [
 	{ name: 'lowrise', query: 'at=lowrise' },
 	// Low down the street whose towers wear the most relief (#1052).
 	{ name: 'towers', query: 'at=towers' },
+	// Behind a building, toward its back wall's dumpster and bags (#1216).
+	{ name: 'alley', query: 'at=alley' },
 	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false }
 ];
 

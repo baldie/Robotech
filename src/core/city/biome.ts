@@ -10,6 +10,7 @@ import { evacuate } from './evacuation';
 import { pickEvacThings } from './pick';
 import { roadSurfaceOf } from './ground';
 import { endDoors } from './endDoors';
+import { ALLEY_ITEMS, alleys } from './alleys';
 import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
 import { bunkersOf } from './bunker';
@@ -55,7 +56,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
@@ -426,6 +427,48 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			return {
 				position: { x, y: d.y0 + 6.47, z },
 				orientation: aim(yaw - 0.5, 0),
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'alley') {
+		// Capture pose (#1216): a Guardian stood down a building's back, toward the clutter
+		// on its wall: the wall with a dumpster and the most else on it, with open ground
+		// 7 m out from it and 22 m along it (a lot gap, not a slot between two walls),
+		// nearest the boulevard's middle.
+		const inBuilding = (x: number, z: number) =>
+			layout.buildings.some((b) =>
+				b.parts.some((q) => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5)
+			);
+		const best = alleys(layout, [], { lowPower: false })
+			.map((a) => {
+				const d = a.pieces.find((p) => p.item === ALLEY_ITEMS.dumpster);
+				if (!d) return null;
+				const ox = Math.sin(d.yaw),
+					oz = Math.cos(d.yaw);
+				for (const k of [1, -1]) {
+					let open = true;
+					for (let u = 0; u <= 22 && open; u += 2)
+						for (let v = 1; v <= 7 && open; v += 2)
+							if (inBuilding(d.x + oz * u * k + ox * v, d.z - ox * u * k + oz * v)) open = false;
+					if (open)
+						return { a, d, k, score: a.pieces.length * 40 - Math.hypot(d.x, d.z - boulevard.at) };
+				}
+				return null;
+			})
+			.filter((x) => x !== null)
+			.sort((p, q) => q.score - p.score)[0];
+		if (best) {
+			// 20 m along the wall and 4.5 m out, turned toward the dumpster and a little past it.
+			const { d, k } = best;
+			const ox = Math.sin(d.yaw),
+				oz = Math.cos(d.yaw);
+			const x = d.x + oz * 20 * k + ox * 4.5;
+			const z = d.z - ox * 20 * k + oz * 4.5;
+			const yaw = Math.atan2(d.x - x, d.z - z);
+			return {
+				position: { x, y: best.a.y + 6.47, z },
+				orientation: aim(yaw - 0.75 * k, 0),
 				stood: 'guardian'
 			};
 		}

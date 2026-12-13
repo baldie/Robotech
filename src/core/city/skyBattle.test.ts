@@ -4,6 +4,7 @@ import { CITY } from './layout';
 import {
 	battleTilt,
 	easeTilt,
+	heldTilt,
 	pickSkyBattle,
 	SKY_BATTLE,
 	skylineAngle,
@@ -69,4 +70,67 @@ describe('the battle seen from the city (#1013)', () => {
 				expect(r.high[what]!, what).toBeGreaterThanOrEqual(r.low[what]! - 0.02);
 		});
 	}
+});
+
+/** The camera's own vertical jitter (#1234): a step's bob, a Battloid's stride, a shake. */
+const JITTER = [-0.15, -0.08, -0.03, 0.03, 0.08, 0.15];
+
+/** How many times the battle re-seats along `path`, holding from its first eye. */
+function reseats(sky: ReturnType<typeof skylineOf>, path: { x: number; y: number; z: number }[]) {
+	let held = heldTilt(sky, path[0]!, null),
+		moves = 0;
+	for (const eye of path.slice(1)) {
+		const next = heldTilt(sky, eye, held);
+		if (next.tilt !== held.tilt) moves++;
+		held = next;
+	}
+	return moves;
+}
+
+describe('the battle seen from the city sits at infinity (#1234)', () => {
+	it('takes the best tilt at once on a cut', () => {
+		for (const eye of eyesOf(city))
+			expect(heldTilt(sky, eye, null).tilt).toBe(battleTilt(sky, eye));
+	});
+
+	it('never moves for the camera bob or a shake, from any viewpoint', () => {
+		for (const eye of eyesOf(city)) {
+			const held = heldTilt(sky, eye, null);
+			for (const dy of JITTER)
+				expect(heldTilt(sky, { ...eye, y: eye.y + dy }, held).tilt, `${eye.what} ${dy}`).toBe(
+					held.tilt
+				);
+		}
+	});
+
+	it('holds still while bobbing in place, on foot and in a Battloid', () => {
+		for (const y of [1.7, 6]) {
+			const path = Array.from({ length: 240 }, (_, i) => ({
+				x: 0,
+				y: y + 0.15 * Math.abs(Math.sin(i * 0.4)) + 0.03 * Math.sin(i * 3.1),
+				z: lane
+			}));
+			expect(reseats(sky, path)).toBe(0);
+		}
+	});
+
+	it('climbs and walks without following the eye, re-seating only now and then', () => {
+		// Today's per-frame best tilt changed on every few metres of a walk and
+		// every few metres of a climb, each change a glide up or down on screen.
+		const walk = Array.from({ length: 1200 }, (_, i) => ({ x: -600 + i, y: 1.7, z: lane }));
+		const climb = Array.from({ length: 800 }, (_, i) => ({ x: 0, y: 1.7 + i * 0.3, z: lane }));
+		const followed = (path: typeof walk) =>
+			path.filter((e, i) => i > 0 && battleTilt(sky, e) !== battleTilt(sky, path[i - 1]!)).length;
+		for (const path of [walk, climb]) {
+			expect(reseats(sky, path)).toBeLessThan(followed(path) / 3);
+			expect(reseats(sky, path)).toBeLessThanOrEqual(8);
+		}
+	});
+
+	it('re-seats where the roofs would hide the battle it held', () => {
+		const eye = { x: 0, y: 2, z: lane };
+		const level = { tilt: 0, y: eye.y };
+		expect(heldTilt(sky, eye, level).tilt).toBe(battleTilt(sky, eye));
+		expect(heldTilt(sky, eye, level).tilt).toBeGreaterThan(4 * (Math.PI / 180));
+	});
 });
