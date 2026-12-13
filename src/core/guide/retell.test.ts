@@ -60,17 +60,22 @@ const afoot = (position: Vec3): Quarry => ({ position, afoot: true, forward: nul
 
 /**
  * Steps till its first round of a hunt, at most `seconds`: the foe then, and
- * the ms from the hunt's start (its action turning to hunt) to that round.
+ * the ms from the hunt's start (its action turning to hunt) to the burst that
+ * round opens. The burst opens when it picks its line: since #1241 its first
+ * round then waits on its torso turning onto the line, the turn's time, not
+ * the telegraph's.
  */
 function firstBurst(lead: Lead, rules: RoamRules, quarry: Quarry, seconds = 30) {
 	let l = lead;
 	let began: number | null = l.roam!.brain.action === 'hunt' ? 0 : null;
+	let opened: number | null = null;
 	for (let ms = 0; ms < seconds * 1000; ms += STEP_MS) {
 		const out = stepRoam(l, rules, quarry, STEP_MS);
 		l = out.lead;
-		if (l.roam!.brain.action !== 'hunt') began = null;
+		if (l.roam!.brain.action !== 'hunt') began = opened = null;
 		else began ??= ms;
-		if (began !== null && out.shots.length) return { lead: l, stood: ms - began };
+		if (began !== null && l.roam!.left > 0) opened ??= ms;
+		if (began !== null && out.shots.length) return { lead: l, stood: (opened ?? ms) - began };
 	}
 	throw new Error('it never fired');
 }

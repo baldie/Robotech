@@ -241,8 +241,12 @@ export const ROAM = {
  * `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the
  * way in. The skill levers (#909, guide/skill) are numbers too.
  */
-export type RoamTuning = Omit<typeof ROAM, 'nearest' | 'telegraphMs' | 'firstMiss' | 'missStep'> & {
+export type RoamTuning = Omit<
+	typeof ROAM,
+	'nearest' | 'telegraphMs' | 'firstMiss' | 'missStep' | 'huntGapMs'
+> & {
 	readonly nearest: number;
+	readonly huntGapMs: number;
 	readonly telegraphMs: number;
 	readonly firstMiss: number;
 	readonly missStep: number;
@@ -532,6 +536,14 @@ export interface RoamRules {
 	 */
 	readonly retell?: Retells | null;
 	/**
+	 * Fire only when faced (#1241, David: "Before an enemy can shoot in a
+	 * direction, require the torso to be fully facing that direction already"):
+	 * a round, or a cannon pair, leaves only when the way the foe faces is
+	 * within this many radians of its line, on plan; while it turns the round
+	 * waits. Absent or null (`?facefire=off`): it fires wherever it faces.
+	 */
+	readonly faceFire?: number | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -577,8 +589,43 @@ export function roamRules(
 		worldNoise: WORLD_NOISE,
 		flank: FLANK,
 		corners: CORNERS,
-		retell: RETELL
+		retell: RETELL,
+		faceFire: FACE_FIRE
 	};
+}
+
+/**
+ * How far off its line a foe's torso may face and still fire (#1241), radians:
+ * 6 degrees, on plan. A taste guess (pacing), not yet seen by David. Its turn
+ * (`turnTau`) closes the last of it, so a burst opens a few frames later than
+ * it picked its line.
+ */
+export const FACE_FIRE = (6 * Math.PI) / 180;
+
+/** `?facefire=off` (#1241): the kill switch; a foe fires wherever it faces, as before. On otherwise. */
+export function faceFireEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('facefire')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Whether a foe at `position`, turned to `orientation`, faces `aim` within
+ * `tol` radians on plan (#1241). A walker never pitches, and its guns take the
+ * height, so only the turn about the vertical counts. Right over it: faced.
+ */
+export function faces(position: Vec3, orientation: Quat, aim: Vec3, tol: number): boolean {
+	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+	const dx = aim.x - position.x;
+	const dz = aim.z - position.z;
+	if (Math.hypot(dx, dz) < 1e-6 || Math.hypot(f.x, f.z) < 1e-6) return true;
+	return Math.abs(Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz)) <= tol;
+}
+
+/** The point the next round of a burst under way is aimed along (before a grunt's scatter). */
+function burstPoint(roam: Roam, t: RoamTuning): Vec3 | null {
+	if (roam.left <= 0 || !roam.aimFrom || !roam.aimTo) return null;
+	const k = 1 - (roam.left - 1) / Math.max(1, t.burstRounds - 1);
+	return lerp3(roam.aimFrom, roam.aimTo, k);
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -623,6 +670,11 @@ export interface Roam {
 	readonly actionMs: number;
 	/** Shells in flight: where each lands and when. */
 	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+	/**
+	 * This burst's cannon pair waits on its first round (#1241, `faceFire`):
+	 * the shells leave with it, once the torso faces the line. Absent: none due.
+	 */
+	readonly cannonDue?: boolean;
 	/** Its joints (#482, guide/creak): mid-turn or not, and how long since its actuator sounded. */
 	readonly creak?: Creak;
 	/** What it knows of you (#449); absent while its rules have no `alert`. */
@@ -1603,7 +1655,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const actionMs = changed ? 0 : roam0.actionMs + dtMs;
 	const ground = Math.hypot(vx, vz);
 	let look: Vec3 | null = null;
-	if (action === 'hunt') look = sub(prey.position, position);
+	// A burst under way, firing only when faced (#1241): its torso turns onto the next round's line.
+	const next =
+		rules.faceFire != null && !changed && (action === 'hunt' || action === 'havoc')
+			? burstPoint(roam0, t)
+			: null;
+	// Ahead by its own drift over one turn's lag (`turnTau`), so a pod firing as it
+	// goes keeps up with the line sliding past it, rather than trailing it.
+	if (next)
+		look = {
+			x: next.x - position.x - vx * surge * t.turnTau,
+			y: next.y - position.y,
+			z: next.z - position.z - vz * surge * t.turnTau
+		};
+	else if (action === 'hunt') look = sub(prey.position, position);
 	else if (action === 'havoc' && roam0.aimFrom) look = sub(roam0.aimFrom, position);
 	// Holding to a plan (#910): its door, its building, its car.
 	else if (plan && (holding || action === 'havoc')) look = sub(plan.face, position);
@@ -2052,6 +2117,9 @@ function fire(
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;
+	// Fire only when faced (#1241): null, wherever it faces.
+	const faceTol = rules.faceFire ?? null;
+	let cannonDue = !!roam.cannonDue;
 	if (changed) {
 		left = 0;
 		bursts = 0;
@@ -2065,6 +2133,20 @@ function fire(
 	if (spent && ammo >= 1) spent = false;
 	waitMs -= dtMs;
 	const muzzle = muzzleOf(position, orientation);
+	// The impact cannon's pair, either side of `about`.
+	const pair = (about: Vec3) => {
+		for (const side of [-1, 1]) {
+			const at = landing(
+				w,
+				muzzle,
+				{ x: about.x + side * 1.5, y: about.y + (r() - 0.5) * 2, z: about.z + side * 1.5 },
+				bodies
+			);
+			const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
+			shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
+			shells.push({ leftMs: travelMs, at });
+		}
+	};
 	// Only a hunt asks whether the pilot is in the open, or the machine spotted (#585).
 	const machine = !quarry.afoot;
 	// A deck between its guns and you (#934) hides you as a roof does.
@@ -2085,21 +2167,8 @@ function fire(
 				left = t.burstRounds;
 				bursts++;
 				marked = true;
-				for (const side of [-1, 1]) {
-					const at = landing(
-						w,
-						muzzle,
-						{
-							x: aimFrom.x + side * 1.5,
-							y: aimFrom.y + (r() - 0.5) * 2,
-							z: aimFrom.z + side * 1.5
-						},
-						bodies
-					);
-					const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
-					shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
-					shells.push({ leftMs: travelMs, at });
-				}
+				if (faceTol == null) pair(aimFrom);
+				else cannonDue = true;
 			} else {
 				blocked = true;
 				waitMs = 400;
@@ -2113,21 +2182,8 @@ function fire(
 				if (ammo < t.burstHeat) spent = true;
 				bursts++;
 				if (bursts === t.cannonBurst) {
-					for (const side of [-1, 1]) {
-						const at = landing(
-							w,
-							muzzle,
-							{
-								x: aimFrom.x + side * 1.5,
-								y: aimFrom.y + (r() - 0.5) * 2,
-								z: aimFrom.z + side * 1.5
-							},
-							bodies
-						);
-						const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
-						shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
-						shells.push({ leftMs: travelMs, at });
-					}
+					if (faceTol == null) pair(aimFrom);
+					else cannonDue = true;
 				}
 			} else {
 				// Nothing here to shoot: it moves on, and its next spell is a full cooling away.
@@ -2155,9 +2211,17 @@ function fire(
 			bursts++;
 		}
 	}
-	if (left > 0 && waitMs <= 0 && aimFrom && aimTo && (action === 'havoc' || exposed)) {
-		const k = 1 - (left - 1) / Math.max(1, t.burstRounds - 1);
-		const line = lerp3(aimFrom, aimTo, k);
+	const line =
+		left > 0 && aimFrom && aimTo
+			? lerp3(aimFrom, aimTo, 1 - (left - 1) / Math.max(1, t.burstRounds - 1))
+			: null;
+	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
+	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
+	if (turning && waitMs <= 0 && (action === 'havoc' || exposed)) waitMs = 0;
+	else if (line && waitMs <= 0 && (action === 'havoc' || exposed)) {
+		// Its cannon pair leaves with the burst's first round, now it faces the line.
+		if (cannonDue && left === t.burstRounds && aimFrom) pair(aimFrom);
+		cannonDue = false;
 		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
 		const aim =
 			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
@@ -2188,9 +2252,22 @@ function fire(
 		left = 0;
 	}
 	if (!firing) left = 0;
+	if (left === 0) cannonDue = false;
 	if (waitMs < -1000) waitMs = 0;
 	return {
-		roam: { ...roam, ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target, shells },
+		roam: {
+			...roam,
+			ammo,
+			spent,
+			waitMs,
+			left,
+			bursts,
+			aimFrom,
+			aimTo,
+			target,
+			shells,
+			...(cannonDue || roam.cannonDue !== undefined ? { cannonDue } : {})
+		},
 		shots,
 		blasts,
 		...(marked ? { marked } : {}),

@@ -35,6 +35,14 @@ export const DAMAGE = {
 	dumbfire: 6
 } as const;
 
+/**
+ * Everything the player takes, as a share (#1241, David, 2026-12-13: "nerf all
+ * incoming damage by about 1.5%"): core/run `applyHit`, the one damage path,
+ * scales every hit on the machine's shield by it. The hull counts hits, and
+ * the pilot on foot dies to one, so neither has an amount to scale.
+ */
+export const INCOMING = 0.985;
+
 /** Hits to kill, by tier: a grunt (pod class) took a half-second burst or one missile before #638; now 48 rounds or two. */
 export const TIERS = { grunt: 6, heavy: 18, leader: 60, breakable: 1 } as const;
 
