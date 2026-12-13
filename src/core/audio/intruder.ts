@@ -3,7 +3,8 @@
  * listener becomes the level and the side of its loop. Engine-free;
  * src/ui/engineAudio.ts plays what this says, through the engine's master bus.
  *
- * Taste call (taste:audio): every number below is a guess, cheap to change,
+ * Taste call (taste:audio): the range is David's call (#1084, a few blocks);
+ * every number below is a guess, cheap to change,
  * `?intruder=<dB>` trims the whole thing (`?intruder=off` silences it), and
  * `?rolloff=<dB per doubling>` tries another slope.
  */
@@ -19,20 +20,22 @@ import { pickLevel } from './engine';
  */
 export const INTRUDER_CLOSE = 50;
 /**
- * dB lost per doubling of distance past INTRUDER_CLOSE. Real air gives 6; that
- * buries the chase (spawn ~480 m off, full speed inside 350 m) about 21 dB
- * down, under the player's own engine. 4.5 keeps the chase range 200-700 m
- * between -9 and -17 dB, an 8 dB swing the ear can follow.
+ * dB lost per doubling of distance past INTRUDER_CLOSE: real air (#1084). It
+ * was 4.5 for the old 200-700 m chase; David wants it heard only within a few
+ * blocks (2026-12-12), so it falls off clearly across them: -6 dB at 100 m,
+ * -12 dB at 200 m, then the fade below takes it to nothing.
  */
-export const ROLLOFF_DB_PER_DOUBLING = 4.5;
+export const ROLLOFF_DB_PER_DOUBLING = 6;
 /**
- * Past the mission's wait distance (core/mission/sequencer, 700 m) the
- * intruder holds and waits for the player: the sound fades from there, so
- * losing it is heard as well as seen.
+ * Macross City's block pitch, street centre to street centre (core/city/layout
+ * cityLayout): 122 m between the long streets, 157 m between the cross
+ * streets, 142 m over both, measured over 40 seeds. The range below is in these.
  */
-export const INTRUDER_FADE_FROM = 700;
-/** Silent from here out. */
-export const INTRUDER_FAR = 1200;
+export const CITY_BLOCK_PITCH = 140;
+/** The sound fades from here, a block and a half out (#1084). */
+export const INTRUDER_FADE_FROM = 1.5 * CITY_BLOCK_PITCH;
+/** Silent from here out: three blocks (#1084). */
+export const INTRUDER_FAR = 3 * CITY_BLOCK_PITCH;
 /**
  * Gain at full: the master (-11.2 LUFS) to about -16 LUFS, a little under the
  * music (-14.8) and about 6 dB over the player's own engine at full throttle
