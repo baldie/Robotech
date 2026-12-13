@@ -980,6 +980,7 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'guardian/floor.ts#floorSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/headroom.ts#openSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/hopCracks.ts#hopLanding': 'whether a landing cracks the street',
+	'guardian/hopCracks.ts#guardianLanding': "how big a hard Guardian landing's cracks are (#1243)",
 	'guide/entry.ts#entrySpot': "a foe's entry point: a mover, not a placed thing",
 	'meters/meters.ts#loadBay': "the meters' load-out, not a place",
 	'onfoot/ceilingDust.ts#dustSpots': 'where dust falls: effect points',

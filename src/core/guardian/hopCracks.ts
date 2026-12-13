@@ -8,7 +8,7 @@
  *
  * Only the hop's landing: the push off arms it, the next landing cracks,
  * however soft (a hop onto a roof comes down near its peak). A fall off a
- * roof, a step, Guardian's landings crack nothing. Cosmetic: no damage to
+ * roof or a step cracks nothing. Cosmetic: no damage to
  * the building under it (#454). Grass does not crack.
  *
  * The pool is a ring with a hard cap, as the bullet holes' (core/gun/holes):
@@ -16,6 +16,12 @@
  * oldest's, the last few slots before the write head fading out as the ring
  * turns. No clock fades them: they hold for the run. Marks on a building
  * that comes down go with it (#581).
+ *
+ * Guardian's hard landings (#1243, David on 2026-12-13: "when the veritech
+ * comes down hard on the concrete in guardian mode, it should also leave
+ * cracks"): the same marks, from the same pool, when Guardian comes down at
+ * GUARDIAN_HARD_SPEED or faster, smaller the softer (`guardianLanding`). A
+ * soft landing, a step down, leaves none.
  *
  * Engine-free: render/crackView draws the pool. Standard since David kept
  * them (#1176); `?hopcracks=off` is the kill switch. Size, spread and how many
@@ -57,6 +63,33 @@ export function hopLanding(
 	if (step.hopped) return { airborne: true, cracks: false };
 	if (step.landed !== null && airborne) return { airborne: false, cracks: true };
 	return { airborne, cracks: false };
+}
+
+/** Guardian landing this fast (m/s down) or faster cracks (#1243): a drop of about 5 m. Slower is soft. */
+export const GUARDIAN_HARD_SPEED = 10;
+/** A Guardian landing this fast cracks at full size (as hard as its thud gets, core/guardian/view landingThud). */
+const GUARDIAN_FULL_SPEED = 25;
+/** The smallest Guardian crack, as a share of CRACK_SIZE, just over the hard line. */
+const GUARDIAN_MIN_SCALE = 0.45;
+
+/**
+ * Whether this step's landing is a hard Guardian landing (#1243), read from
+ * the core's "landed at" (`step.landed`, m/s down) and the form: the size
+ * its cracks take, as a share of CRACK_SIZE, growing with the impact; null
+ * for a soft landing, no landing, or any other form (a Battloid's hop has
+ * its own, `hopLanding`).
+ */
+export function guardianLanding(
+	step: { readonly landed: number | null },
+	form: string | null | undefined
+): number | null {
+	if (form !== 'guardian' || step.landed === null || !(step.landed >= GUARDIAN_HARD_SPEED))
+		return null;
+	const t = Math.min(
+		1,
+		(step.landed - GUARDIAN_HARD_SPEED) / (GUARDIAN_FULL_SPEED - GUARDIAN_HARD_SPEED)
+	);
+	return GUARDIAN_MIN_SCALE + (1 - GUARDIAN_MIN_SCALE) * t;
 }
 
 export interface Crack {
@@ -132,7 +165,9 @@ export function crackScale(speed: number): number {
 /**
  * A Battloid with its pivot at `at`, its soles `footHeight` under it, lands a
  * hop `speed` m/s down at `now`: each foot, `FOOT_SPREAD` either side along
- * `right` (unit, level), cracks the hard ground under it. Returns the marks laid.
+ * `right` (unit, level), cracks the hard ground under it. `scale` (a share of
+ * CRACK_SIZE) overrides the hop's own from `speed` (Guardian's, #1243).
+ * Returns the marks laid.
  */
 export function crackFeet(
 	pool: CrackPool,
@@ -142,10 +177,11 @@ export function crackFeet(
 	right: Vec3,
 	speed: number,
 	now: number,
-	ground: (at: Vec3) => 'grass' | 'concrete'
+	ground: (at: Vec3) => 'grass' | 'concrete',
+	scale = crackScale(speed)
 ): number {
 	const sole = at.y - footHeight;
-	const size = CRACK_SIZE * crackScale(speed);
+	const size = CRACK_SIZE * scale;
 	let n = 0;
 	for (const side of [-1, 1]) {
 		const from = {

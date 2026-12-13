@@ -28,8 +28,18 @@ import { CITY_LOOK } from './looks';
 export interface CrackKit {
 	readonly pool: CrackPool;
 	readonly view: CrackView;
-	/** A Battloid landed a hop: its pivot, its soles' depth under it, its right, how fast it came down. */
-	land(at: Vec3, footHeight: number, right: Vec3, speed: number, now: number): number;
+	/**
+	 * A Battloid landed a hop: its pivot, its soles' depth under it, its right,
+	 * how fast it came down. `scale` overrides the size (Guardian's hard landing, #1243).
+	 */
+	land(
+		at: Vec3,
+		footHeight: number,
+		right: Vec3,
+		speed: number,
+		now: number,
+		scale?: number
+	): number;
 	/** Draws the marks at `now`, seconds on the cracks' clock. */
 	frame(now: number): void;
 	/** A new run: every mark gone. */
@@ -53,8 +63,8 @@ export function createCrackKit(
 	return {
 		pool,
 		view,
-		land(at, footHeight, right, speed, now) {
-			return crackFeet(pool, surfaces, at, footHeight, right, speed, now, ground);
+		land(at, footHeight, right, speed, now, scale) {
+			return crackFeet(pool, surfaces, at, footHeight, right, speed, now, ground, scale);
 		},
 		frame(now) {
 			view.frame(pool, now);

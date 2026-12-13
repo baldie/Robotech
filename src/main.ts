@@ -201,7 +201,7 @@ import type { WreckScorchKit } from './render/city/wreckScorchKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
 import { CAR_SCORCH_SIZE, dropWreckScorch } from './core/combat/wreckScorch';
 import type { CrackKit } from './render/city/crackKit';
-import { dropCracks, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
+import { dropCracks, guardianLanding, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -1731,6 +1731,29 @@ function hopCracks(step: { readonly hopped?: true; readonly landed: number | nul
 		cracksClock
 	);
 	document.body.dataset['hopcracks'] = String(Number(document.body.dataset['hopcracks'] ?? 0) + n);
+}
+/**
+ * This step's Guardian landing (#1243): a hard one cracks the concrete under
+ * its feet, bigger the harder (core/guardian/hopCracks guardianLanding); a
+ * soft one, none. Reads the core's "landed at" only.
+ */
+function guardianCracks(step: { readonly landed: number | null }) {
+	const mode = run.mode;
+	const scale = guardianLanding(step, mode?.form);
+	if (scale === null || !mode || !cracks || !rules.guardian || rules === spaceRules) return;
+	const r = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
+	const l = Math.hypot(r.x, r.z) || 1;
+	const n = cracks.land(
+		run.craft.position,
+		tuningAt(rules.guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight,
+		{ x: r.x / l, y: 0, z: r.z / l },
+		step.landed ?? 0,
+		cracksClock,
+		scale
+	);
+	document.body.dataset['guardiancracks'] = String(
+		Number(document.body.dataset['guardiancracks'] ?? 0) + n
+	);
 }
 /**
  * A foe's heavy landing (#971 S4, core/body/stomp): the street or roof under
@@ -3324,6 +3347,8 @@ engine.runRenderLoop(() => {
 			// the landing's thud is above.
 			// Hop cracks (#804): the hop's landing cracks the ground under its feet.
 			if (cracksOn) hopCracks(step.guardian);
+			// Guardian's hard landing (#1243): the concrete cracks too, scaled with the impact.
+			if (cracksOn) guardianCracks(step.guardian);
 			if (step.guardian.hopped) {
 				thud = kick(thud, footfallThud.shake);
 				engineSound.film.hop();
