@@ -219,6 +219,12 @@ release. Whoever picks the issue back up after the verdict claims it again.
 should be working on it. A queue with only blocked work is the one time to go
 idle, and then say which cards it is waiting on.
 
+**Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
+prints under **Next**: it counts work in flight against the cap of 6 and orders
+the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
+oldest first). A ticket David files mid-session is filed and reported with its
+queue position, never started in the same turn unless it is Next.
+
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
 already shipped as your guess. File it as the app with labels `decision` (plus
