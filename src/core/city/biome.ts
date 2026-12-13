@@ -13,6 +13,7 @@ import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
 import { levelsOf, stairOf } from './levels';
+import { streetCharacters } from './streets';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -48,7 +49,8 @@ import type { WorldBounds } from '../world/bounds';
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
- * roof's low side, level with the air over it (#793).
+ * roof's low side, level with the air over it (#793). `shotengai` low down the
+ * longest shotengai street (#1045).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -72,6 +74,21 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	// Capture pose (#1045): low down a shotengai street, the longest, toward its far end,
+	// for its lamps, utility poles, bicycles and lanterns.
+	if (at === 'shotengai') {
+		const characters = streetCharacters(layout);
+		const s = layout.streets
+			.filter((_, i) => characters[i] === 'shotengai')
+			.sort((a, b) => b.to - b.from - (a.to - a.from))[0];
+		if (s) {
+			const lane = s.at + s.width / 2 - 4;
+			const along = s.from + 40;
+			return s.axis === 'x'
+				? { position: { x: along, y: 5, z: lane }, orientation }
+				: { position: { x: lane, y: 5, z: along }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+		}
 	}
 	// Capture and debug poses (#671, with the tunnel on): `tunnel` low over the boulevard short
 	// of the west mouth, nose at it; `intunnel` flying inside, past the west portal, down its length.

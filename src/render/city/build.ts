@@ -393,6 +393,22 @@ export function lampGeometry(): Geo {
 }
 
 /**
+ * The T-lamp's head alone (#1045): its lit underside and its top, 4
+ * triangles, where the lamp's own head is. What a pack lamp is drawn as past
+ * its T-lamp (core/city/budget LAMP_STAND_INS), so the lamps still line the
+ * streets from across the city.
+ */
+export function lampHeadGeometry(): Geo {
+	const g = new Geo();
+	const pole = face(C.pole, P.plain);
+	g.box(-0.35, 0.35, 6.9, 7.2, 1.7, 2.7, face(C.light, P.light, { ink: false }), pole, {
+		sides: false,
+		bottom: true
+	});
+	return g;
+}
+
+/**
  * One prop or sign board alone, in world metres, as the shell draws it: for the
  * check that what stands on a roof stays above that roof (#628).
  */

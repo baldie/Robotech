@@ -54,6 +54,87 @@
 		}
 	},
 	{
+		"id": "jsprops",
+		"title": "Street props and trees, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"sourceHash": "00216f329a016e0f",
+		"file": "model.bin",
+		"bytes": 33136,
+		"hash": "6d1842d48d4fea70",
+		"plainBytes": 33100,
+		"plainHash": "759f05de889308bb",
+		"kit": true,
+		"runtime": {
+			"nodes": 18,
+			"meshes": 18,
+			"primitives": 18,
+			"triangles": 7011,
+			"vertices": 4001,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.66,
+				10.5,
+				6.38
+			]
+		}
+	},
+	{
+		"id": "megaprops",
+		"title": "Street props, from Low Poly City Mega Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"sourceHash": "11b67de7bbf07847",
+		"file": "model.bin",
+		"bytes": 17052,
+		"hash": "b6b51009c6718ef4",
+		"plainBytes": 17016,
+		"plainHash": "0ca10ab3eef5c0d5",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 1606,
+			"vertices": 1845,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.48,
+				7.5,
+				2.9
+			]
+		}
+	},
+	{
+		"id": "rcprops",
+		"title": "Street props and landmarks, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "7e6f1f936f20763f",
+		"file": "model.bin",
+		"bytes": 17276,
+		"hash": "37200df0ae51406c",
+		"plainBytes": 17240,
+		"plainHash": "23ff03173ede9018",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 3084,
+			"vertices": 1844,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				17.86,
+				18.94,
+				11.6
+			]
+		}
+	},
+	{
 		"id": "sdf1b",
 		"title": "Macross SDF-1 Low-poly (CGTrader)",
 		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",

@@ -45,6 +45,20 @@ import { locate, openRoad } from './ways';
 import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
 import { PLANTER } from './solids';
+import { characterAt } from './streets';
+import {
+	ACCENT_SHARE,
+	ACCENT_TREES,
+	inParkCluster,
+	isLampItem,
+	OLD_PROPS,
+	propFor,
+	propStream,
+	type PropRole
+} from './streetProps';
+import { landmarks } from './landmarks';
+import { breakKindOf } from './breakables';
+import { offDoorways } from './doorways';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -155,6 +169,29 @@ export function pickTree(rnd: () => number): { item: ItemRef; clearAs: ItemRef }
 	const old = TREES[Math.floor(r * TREES.length)]!;
 	return { item: GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
 }
+/**
+ * The tree for a spot after `pickTree` (#1045, the spec's E5: the grove stays
+ * the street tree): about one in five on a shotengai street, and the trees of
+ * a park's clusters, are the Japanese Street pack's sakura, maple or garden
+ * pine. From `rnd`, the street props' own stream. The old props keep the grove.
+ */
+export function accentTree(
+	layout: CityLayout,
+	item: ItemRef,
+	x: number,
+	z: number,
+	rnd: () => number
+): ItemRef {
+	if (layout.oldProps) return item;
+	const inPark = layout.open.some(
+		(o) => o.kind === 'park' && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1
+	);
+	const accent = inPark
+		? inParkCluster(layout.seed, x, z)
+		: characterAt(layout, x, z) === 'shotengai' && rnd() < ACCENT_SHARE;
+	return accent ? pick(rnd, ACCENT_TREES) : item;
+}
+
 const BOXES: readonly ItemRef[] = [
 	'boxes/open',
 	'boxes/carton',
@@ -254,6 +291,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
+	// The street's props by its character (#1045), each spaced as the old item in its place.
+	const props = propStream(layout);
+	const swap = (role: PropRole, x: number, z: number): ItemRef =>
+		layout.oldProps ? OLD_PROPS[role] : propFor(role, characterAt(layout, x, z), props);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
@@ -275,16 +316,23 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		switch (p.kind) {
 			case 'signal': {
 				// The pack's lamps face +z; the shell's head faced across its arm (+x).
-				put({ ...at, item: 'lights/signal', yaw: p.yaw + Math.PI / 2, scale: 1 });
+				put(
+					{ ...at, item: swap('signal', p.x, p.z), yaw: p.yaw + Math.PI / 2, scale: 1 },
+					OLD_PROPS.signal
+				);
 				return;
 			}
 			case 'tree': {
 				const { item, clearAs } = pickTree(rnd);
-				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
+				const tree = accentTree(layout, item, p.x, p.z, props);
+				put({ ...at, item: tree, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}
 			case 'bench': {
-				put({ ...at, item: 'street/bench', yaw: facing(towardStreet(layout, p)), scale: 1 });
+				put(
+					{ ...at, item: swap('bench', p.x, p.z), yaw: facing(towardStreet(layout, p)), scale: 1 },
+					OLD_PROPS.bench
+				);
 				return;
 			}
 			case 'crate': {
@@ -335,7 +383,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		if (!clear.free(x, p.z, 0.8) || !standable(x, p.z, p.y, 0.8)) continue;
 		// Facing across that street, at the people waiting on the far kerb.
 		const yaw = facing([Math.sign(street.at - x), 0]);
-		put({ item: 'lights/crossing', x, y: p.y, z: p.z, yaw, scale: 1, prop: -1 });
+		put(
+			{ item: swap('crossing', x, p.z), x, y: p.y, z: p.z, yaw, scale: 1, prop: -1 },
+			OLD_PROPS.crossing
+		);
 	}
 
 	// New things along the kerbs, hung off the lamps.
@@ -355,17 +406,19 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				p.z + along[1] * a - dir[1] * (inFromKerb - 1.2)
 			];
 			const roll = rnd();
-			const tryPut = (item: ItemRef, a: number, inFromKerb: number, yaw: number) => {
+			// Spaced as the old item in its place (#1045), whatever stands there now.
+			const tryPut = (role: PropRole, a: number, inFromKerb: number, yaw: number) => {
 				const [x, z] = spot(a, inFromKerb);
-				const r = footprint(item) * 0.8;
+				const old = OLD_PROPS[role];
+				const r = footprint(old) * 0.8;
 				if (!clear.free(x, z, r) || !standable(x, z, p.y, r)) return;
-				put({ item, x, y: p.y, z, yaw, scale: 1, prop: -1 });
+				put({ item: swap(role, x, z), x, y: p.y, z, yaw, scale: 1, prop: -1 }, old);
 			};
-			if (roll < 0.2) tryPut(rnd() < 0.6 ? 'street/bin' : 'street/basket', 1.5, 1.2, facing(dir));
-			else if (roll < 0.27) tryPut('street/shelter', 7, 3.2, facing(dir));
-			else if (roll < 0.34) tryPut('vending/vending', 4 + rnd() * 6, SIDEWALK - 0.5, facing(dir));
-			else if (roll < 0.38) tryPut('street/postbox', -2.5, 1.1, facing([-dir[0], -dir[1]]));
-			else if (roll < 0.44) tryPut('street/aboard', 3 + rnd() * 6, SIDEWALK - 1.4, facing(along));
+			if (roll < 0.2) tryPut(rnd() < 0.6 ? 'bin' : 'basket', 1.5, 1.2, facing(dir));
+			else if (roll < 0.27) tryPut('shelter', 7, 3.2, facing(dir));
+			else if (roll < 0.34) tryPut('vending', 4 + rnd() * 6, SIDEWALK - 0.5, facing(dir));
+			else if (roll < 0.38) tryPut('postbox', -2.5, 1.1, facing([-dir[0], -dir[1]]));
+			else if (roll < 0.44) tryPut('aboard', 3 + rnd() * 6, SIDEWALK - 1.4, facing(along));
 		}
 	}
 
@@ -383,22 +436,98 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		}
 	}
 
+	// One landmark in each plaza, park and the square (#1045), where it has room:
+	// after the cafes, on its own stream, so nothing above moves.
+	if (!layout.oldProps)
+		for (const m of landmarks(layout, (item, x, z, yaw) => {
+			const y = groundAt(layout, x, z);
+			const [w, , d] = itemSize(item);
+			const r = Math.hypot(w, d) / 2;
+			// On paving or lawn at every corner: never out on a road.
+			const corners = [-1, 1].flatMap((i) =>
+				[-1, 1].map((k): [number, number] => [
+					x + (i * w * Math.cos(yaw)) / 2 + (k * d * Math.sin(yaw)) / 2,
+					z - (i * w * Math.sin(yaw)) / 2 + (k * d * Math.cos(yaw)) / 2
+				])
+			);
+			return (
+				clear.free(x, z, r) &&
+				standable(x, z, y, r) &&
+				[[x, z] as const, ...corners].every(
+					([cx, cz]) =>
+						groundAt(layout, cx, cz) === y && groundTop(layout, cx, cz) === groundTop(layout, x, z)
+				) &&
+				groundTop(layout, x, z) > y
+			);
+		}))
+			put({
+				item: m.item,
+				x: m.x,
+				y: groundAt(layout, m.x, m.z),
+				z: m.z,
+				yaw: m.yaw,
+				scale: 1,
+				prop: -1
+			});
+
 	// The street lamps (#386, always since #412): each at the layout's own spot
 	// and heading, and on low power every other one, as the shell kept them
-	// (render/city/build.ts). Last, so nothing above moves.
+	// (render/city/build.ts). Last, so nothing above moves. On a desktop each is
+	// its street's pack lamp (#1045), drawn as the T-lamp past its reach
+	// (core/city/budget); on low power, the T-lamp, as before.
 	let n = 0;
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'lamp') return;
 		if (lowPower && n++ % 2) return;
-		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
+		// A street's or a terrace's, not a roof's: those stay the T-lamp.
+		const onGround = p.y === groundAt(layout, p.x, p.z);
+		const item = lowPower || !onGround ? LAMP_ITEM : swap('lamp', p.x, p.z);
+		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
 	});
 	// Up onto the paving (#971 S6): the layout stands its props on the road's
 	// level, and the paving (#483) is a kerb over it, so every one stood a kerb
 	// deep in it. Not the cars, which keep to the road, nor the planters' trees,
 	// which stand on the shell's planter where it stands.
-	const lifted = out.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
+	const kept = layout.oldProps ? out : offTheDoorways(layout, out);
+	const lifted = kept.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
 	lifted.push(...plantedTrees(layout));
 	return lifted;
+}
+
+/**
+ * The dressing slid off the ground outside every street and back door
+ * (#1045, core/city/doorways): each ground prop that would stand in a way out
+ * moved along the facade past the door, what is stacked on it with it. One
+ * that cannot clear is left out. Not the cars, which keep to the road, nor
+ * the lamps, whose light the layout places.
+ */
+function offTheDoorways(layout: CityLayout, out: readonly Placement[]): Placement[] {
+	const fixed = (p: Placement) =>
+		isCar(p.item) || isLampItem(p.item) || p.y > groundAt(layout, p.x, p.z) + STACK;
+	const spot = (p: Placement) => `${p.x},${p.z}`;
+	// A stack clears as its widest box.
+	const widest = new Map<string, number>();
+	for (const p of out)
+		if (!fixed(p)) widest.set(spot(p), Math.max(widest.get(spot(p)) ?? 0, doorRadius(p)));
+	const moved = new Map<string, { x: number; z: number } | null>();
+	const kept: Placement[] = [];
+	for (const p of out) {
+		if (fixed(p)) {
+			kept.push(p);
+			continue;
+		}
+		const at = spot(p);
+		let to = moved.get(at);
+		if (to === undefined) moved.set(at, (to = offDoorways(layout, p.x, p.z, widest.get(at)!)));
+		if (to) kept.push(to.x === p.x && to.z === p.z ? p : { ...p, x: to.x, z: to.z });
+	}
+	return kept;
+}
+
+/** How wide a prop stands in a doorway: a tree or a pole by its trunk, else its footprint. */
+export function doorRadius(p: Placement): number {
+	const kind = breakKindOf(p.item);
+	return kind === 'tree' || kind === 'pole' ? 0.4 * p.scale : footprint(p.item, p.scale) * 0.8;
 }
 
 /** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */
@@ -423,10 +552,12 @@ export function onPaving(layout: CityLayout, p: Placement): Placement {
  */
 export function plantedTrees(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 31 + 412);
+	// The accent trees' own stream (#1045), so the planters' grove trees do not move.
+	const accents = seeded(layout.seed * 47 + 1045);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'planter') return;
-		const { item } = pickTree(rnd);
+		const item = accentTree(layout, pickTree(rnd).item, p.x, p.z, accents);
 		const yaw = rnd() * Math.PI * 2;
 		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
 		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];

@@ -163,9 +163,9 @@ build.
 
 | Pack | Folder | Used for |
 |---|---|---|
-| Low Poly City Mega Kit | `assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/` | Street props, relief, rooms |
-| Low Poly Japanese Street | `assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/` | Low-rise shopfronts, street dressing, trees |
-| River City | `assets/private/eh98/RiverCity_Models_v1.1/RiverCity/` | Cars (the `rivercars` kit, #1044, from `models/vehicles_city/`), towers, plaza props |
+| Low Poly City Mega Kit | `assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/` | Street props (the `megaprops` kit, #1045, from `street_props/`), relief, rooms |
+| Low Poly Japanese Street | `assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/` | Low-rise shopfronts, street dressing and accent trees (the `jsprops` kit, #1045, from `structures/`, `props/` and `nature/`), the air conditioner (`acunit`, #1060) |
+| River City | `assets/private/eh98/RiverCity_Models_v1.1/RiverCity/` | Cars (the `rivercars` kit, #1044, from `models/vehicles_city/`), towers, plaza props (the `rcprops` kit, #1045: a lamp, a bench and four landmarks) |
 | City Kit and Japanese Street add-ons | `assets/private/eh98/CityKitGenerator/`, `assets/private/eh98/JapaneseStreetKit/` | Read for their parameters only |
 | Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
 

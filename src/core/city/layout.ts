@@ -191,6 +191,11 @@ export function withOldCars(layout: CityLayout): CityLayout {
 	return layout.oldCars ? layout : { ...layout, oldCars: true };
 }
 
+/** The city with the old street props (#1045's switch, `?props=old`): the kits before the EH98 packs'. */
+export function withOldProps(layout: CityLayout): CityLayout {
+	return layout.oldProps ? layout : { ...layout, oldProps: true };
+}
+
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -439,6 +444,11 @@ export interface CityLayout {
 	 * place of River City's: kept until David decides. Absent in the standard city.
 	 */
 	readonly oldCars?: true;
+	/**
+	 * The old street props (#1045, `?props=old`, Options > Experimental) in
+	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
+	 */
+	readonly oldProps?: true;
 }
 
 /**

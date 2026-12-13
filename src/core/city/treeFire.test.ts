@@ -3,6 +3,10 @@ import { seeded } from '../breach/random';
 import { burnAt, charAt, TREE_FIRE, TreeFires } from './treeFire';
 import { pickTreeFire } from './pick';
 import { EXPERIMENTS } from '../experiments';
+import { breakKindOf, treeHealth } from './breakables';
+import { standInsOf } from './budget';
+import { ITEM_SIZES, isTreeItem, itemSize, type ItemRef } from './kits';
+import { ACCENT_TREES } from './streetProps';
 
 const lying = (x: number) => ({ foot: { x, y: 0.5, z: 0 }, top: { x: x + 8, y: 0.6, z: 0 } });
 
@@ -68,6 +72,27 @@ describe('a burning tree (#480)', () => {
 		fires.ignite('a', 0);
 		fires.frame(1, 1, () => null);
 		expect(fires.lit).toBe(0);
+	});
+});
+
+describe('every tree burns (#1045)', () => {
+	const items = Object.keys(ITEM_SIZES) as ItemRef[];
+	const trees = items.filter((i) => breakKindOf(i) === 'tree');
+
+	it('makes every tree of every kit, the accent trees included, a tree that burns and chars', () => {
+		expect(trees).toEqual(expect.arrayContaining([...ACCENT_TREES]));
+		for (const item of trees) {
+			// Charred by the prop shader (render/city/props.ts charrable), at every range.
+			expect(isTreeItem(item), item).toBe(true);
+			for (const lowPower of [false, true])
+				for (const s of standInsOf(item, lowPower)) expect(isTreeItem(s.item), s.item).toBe(true);
+			// Shot down in a sensible number of rounds.
+			expect(treeHealth(itemSize(item)[1]), item).toBeGreaterThan(0);
+		}
+	});
+
+	it('knows no tree by name that does not break as one', () => {
+		expect(items.filter((i) => isTreeItem(i) && breakKindOf(i) !== 'tree')).toEqual([]);
 	});
 });
 
