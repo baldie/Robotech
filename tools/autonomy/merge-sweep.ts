@@ -36,7 +36,7 @@ import { pathToFileURL } from 'node:url';
 import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
-import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasCloudFooter } from './agent-comment.ts';
+import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
 import { refreshable } from './refresh.ts';
 
@@ -413,8 +413,8 @@ export const FOOTER_RULE_SINCE = '2026-12-13T00:00:00Z';
 
 /**
  * Comments from the last day under David's name that an agent wrote and did
- * not sign with the cloud footer. Signed ones are skipped: they are the known
- * cloud proxy, not a builder ignoring its brief.
+ * not sign with a #1064 footer (the builder's or any agent's, #1223). Signed ones
+ * are skipped: they are the known cloud proxy, not a builder ignoring its brief.
  */
 export function unsignedAgentComments(comments: RecentComment[], now: Date): RecentComment[] {
 	const since = Math.max(now.getTime() - DAY_MS, Date.parse(FOOTER_RULE_SINCE));
@@ -422,7 +422,7 @@ export function unsignedAgentComments(comments: RecentComment[], now: Date): Rec
 		(c) =>
 			c.userId === DAVID_ID &&
 			Date.parse(c.createdAt) >= since &&
-			!hasCloudFooter(c.body) &&
+			!hasAgentFooter(c.body) &&
 			(c.viaApp !== null || agentMarkerIn(c.body) !== null)
 	);
 }

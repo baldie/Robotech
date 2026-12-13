@@ -526,6 +526,17 @@ describe('agent comments under David’s name (#1064)', () => {
 		expect(unsignedAgentComments(signed, NOW)).toEqual([]);
 	});
 
+	it('skips a comment signed with any agent’s #1064 footer (#1223)', () => {
+		const nightly = '— posted by Tower’s nightly pipeline review (shows as baldie: #1064)';
+		const signed = [
+			c({ viaApp: 'claude', body: `PR #1163 report.\n\n${nightly}` }),
+			c({ viaApp: 'claude', body: 'Closes #9\n- posted by Lark (shows as baldie: #1064)' })
+		];
+		expect(unsignedAgentComments(signed, NOW)).toEqual([]);
+		const quoted = c({ viaApp: 'claude', body: `As it said: ${nightly}` });
+		expect(unsignedAgentComments([quoted], NOW)).toEqual([quoted]);
+	});
+
 	it('skips David’s own words, other authors, old comments and ones before the rule', () => {
 		const skipped = [
 			c({ body: 'A\nlooks right' }),

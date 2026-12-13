@@ -134,6 +134,12 @@ describe('screenComment (#1064)', () => {
 		expect(screenComment({ userId: david, body })).toMatchObject({ kind: 'ignored' });
 	});
 
+	it('ignores a nightly review comment that starts with a letter (#1223)', () => {
+		const body =
+			'B\nReport.\n\n— posted by Tower’s nightly pipeline review (shows as baldie: #1064)';
+		expect(screenComment({ userId: david, body })).toMatchObject({ kind: 'ignored' });
+	});
+
 	it('takes a verdict at the line limit and turns one past it down', () => {
 		const at = ['A', ...Array.from({ length: MAX_VERDICT_LINES - 1 }, (_, i) => `n${i}`)];
 		expect(screenComment({ userId: david, body: at.join('\n') })).toEqual({ kind: 'verdict' });

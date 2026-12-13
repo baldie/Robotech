@@ -12,6 +12,7 @@
  */
 import { stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
+import * as foot from '../onfoot';
 import { buildCityRules } from './cityRules';
 import { servePort, type Port } from './port';
 import { createLocalServer } from './server';
@@ -19,7 +20,8 @@ import { createLocalServer } from './server';
 servePort(
 	self as unknown as Port,
 	createLocalServer({
-		guardian: { core: { stepGuardian }, view: { gunAim } },
+		// On foot's code (#222) with Guardian's (#835 slice 6): the pilot walks the server's city too.
+		guardian: { core: { stepGuardian }, view: { gunAim }, foot },
 		city: buildCityRules
 	})
 );
