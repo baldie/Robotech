@@ -31,7 +31,7 @@ function carDropped(layout: CityLayout, i: number): boolean {
 	const p = layout.props[i]!;
 	const kept = parkedCars(layout);
 	const as: Placement = {
-		item: 'car3/puma',
+		item: 'rivercars/classic',
 		x: p.x,
 		y: p.y,
 		z: p.z,

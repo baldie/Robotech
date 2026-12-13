@@ -182,14 +182,6 @@ const PROP_RADIUS: Partial<Record<string, number>> = {
 	shrub: 1.2
 };
 
-/** The old kits' jam cars and their shares (`?cars=old`). */
-const OLD_JAMS: readonly [ItemRef, number][] = [
-	['car2/boxy', 0.35],
-	['car3/puma', 0.35],
-	['suv/suv', 0.2],
-	['car4/coupe', 0.1]
-];
-
 /** River City's (#1044): the same mix of small cars, sedans and vans, one draw each. */
 const RIVER_JAMS: readonly [ItemRef, number][] = [
 	['rivercars/hatch', 0.2],
@@ -215,11 +207,10 @@ class Obstacles {
 	private readonly rects: Rect[] = [];
 	private readonly aprons: Rect[];
 	private readonly layout: CityLayout;
-	/** The jam cars and their shares: River City's, or the old kits' (#1044). */
-	readonly jams: readonly [ItemRef, number][];
+	/** The jam cars and their shares: River City's (#1044). */
+	readonly jams: readonly [ItemRef, number][] = RIVER_JAMS;
 	constructor(layout: CityLayout, placed: readonly Placement[]) {
 		this.layout = layout;
-		this.jams = layout.oldCars ? OLD_JAMS : RIVER_JAMS;
 		this.aprons = [...entryAprons(layout), ...levelsOf(layout).ramps];
 		for (const b of layout.buildings) for (const p of b.parts) this.rects.push(p);
 		for (const b of layout.bridges) this.rects.push(b);

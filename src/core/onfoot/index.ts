@@ -5,9 +5,7 @@
  */
 export {
 	createPilot,
-	footTuning,
 	lookFrom,
-	pickFootFeel,
 	PILOT,
 	ridePilot,
 	STAND_STILL,
