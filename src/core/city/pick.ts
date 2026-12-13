@@ -36,6 +36,18 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
+ * The road's own surfaces (#1046, core/city/roadMarks): kerb drops, crossings
+ * as the kit draws them, the stop word, kerb strips, grates, manholes and a
+ * shopping street's pavers, standard. `?roads=old` (Options > Experimental >
+ * Road surfaces) is the road as before.
+ */
+export function pickRoads(search: string): 'new' | 'old' | 'grid' {
+	const raw = new URLSearchParams(search).get('roads')?.trim().toLowerCase();
+	// `grid` (debug, for #1046's paving card): the new road, the sidewalks' old 2 m grid.
+	return raw === 'old' || raw === 'off' ? 'old' : raw === 'grid' ? 'grid' : 'new';
+}
+
+/**
  * Does the URL ask for the kit viewer (#436, `?kit=<id>`)? Only that it names
  * one: core/city/kitViewer pickKitViewer checks the kit exists, in the city's
  * chunk. Debug only, for models no run draws yet.

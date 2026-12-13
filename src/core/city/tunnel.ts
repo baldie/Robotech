@@ -21,6 +21,7 @@ import { box, type Box } from '../collision/proxy';
 import { seeded } from '../breach/random';
 import { CITY, type CityLayout, type Rect, type Street } from './layout';
 import { onAnyWay, openRoad } from './ways';
+import { minusRects } from './bunker';
 
 /** The tunnel's sizes, metres (#671's defaults; taste guesses, Taste.md). */
 export const TUNNEL = {
@@ -226,9 +227,14 @@ export function tunnelSolids(t: Tunnel, slab: number): Box[] {
 
 /**
  * The street's plate (render/city/build ground) as rects: the whole hold's
- * floor, or with a tunnel that floor open over its two mouths.
+ * floor, or with a tunnel that floor open over its two mouths, and open over
+ * each of `holes` (#1074: the depot bunkers' stair wells, core/city/bunker bunkerPits).
  */
-export function streetPlate(t: Tunnel | null): Rect[] {
+export function streetPlate(t: Tunnel | null, holes: readonly Rect[] = []): Rect[] {
+	return holes.length ? minusRects(plate(t), holes) : plate(t);
+}
+
+function plate(t: Tunnel | null): Rect[] {
 	const { x0, x1, z0, z1 } = CITY;
 	if (!t) return [{ x0, x1, z0, z1 }];
 	const [w, e] = t.mouths;

@@ -93,6 +93,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | The TV's crowd-and-hiss loop, and the Mega Kit living room's TVs (#1059) | TVs left on ships silent and on the office pack's break rooms: audio still goes to David on a card, and the living room needs slice 7's private bake, made only on David's PC. | Later |
 | 2026-12-12 | Idea #1057: a shot vending machine's lit front dies and it sprays cans | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1062: stray fire sets off the Miss Macross stage's unused fireworks over the park | David dropped it (B) on the idea card; it broke Taste #476 (motion in the city is the war's) on purpose. | No |
+| 2026-12-12 | Kerb drops where the avenue's crossings meet the kerb, and zebras on the avenue-crossing ends of grid streets (#1046) | The avenue cuts the paving into slanted polygons (#664), and a ramp there needs a turned, sloped slab the ground code does not have; the avenue's own zebras are restyled, the grid's crossings all get their drops. | Later |
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
 

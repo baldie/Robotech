@@ -1,3 +1,4 @@
+import type { Bunker } from './bunker';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
@@ -186,6 +187,16 @@ export function withDeadEnds(layout: CityLayout): CityLayout {
 	return layout.deadEnds ? layout : { ...layout, deadEnds: true };
 }
 
+/** The city with the road's surfaces as before #1046 (`?roads=old`, the kill switch). */
+export function withOldRoads(layout: CityLayout): CityLayout {
+	return layout.oldRoads ? layout : { ...layout, oldRoads: true };
+}
+
+/** The new road with the sidewalks' old 2 m grid (`?roads=grid`, debug, #1046's paving card). */
+export function withGridPaving(layout: CityLayout): CityLayout {
+	return layout.gridPaving ? layout : { ...layout, gridPaving: true };
+}
+
 /** The city with the old cars (#1044's switch, `?cars=old`): the five kits before River City's. */
 export function withOldCars(layout: CityLayout): CityLayout {
 	return layout.oldCars ? layout : { ...layout, oldCars: true };
@@ -248,6 +259,12 @@ export interface Building {
 	 * > Repair on; absent on every ordinary building.
 	 */
 	readonly depot?: true;
+	/**
+	 * The depot as an underground bunker (#1074, core/city/bunker): its one
+	 * part is the blockhouse over the stair; the room is under the apron.
+	 * Absent on a shed (`?depot=shed`) and every ordinary building.
+	 */
+	readonly bunker?: Bunker;
 	/**
 	 * A double-height ground floor (#633, core/city/tallLobby): its lobby's
 	 * ceiling two storeys up, the floor between left out, the two storeys
@@ -439,6 +456,15 @@ export interface CityLayout {
 	 * no back or side doors. Absent in the standard city.
 	 */
 	readonly deadEnds?: true;
+	/**
+	 * The kill switch for #1046 (`?roads=old`): the road as before the city
+	 * upgrade's slice 3, no kerb drops, crossings in bars, no stop words,
+	 * kerb strips, grates, manholes or pavers (core/city/roadMarks). Absent
+	 * in the standard city.
+	 */
+	readonly oldRoads?: true;
+	/** `?roads=grid` (debug, #1046's paving card): the new road, but every sidewalk the old 2 m grid. */
+	readonly gridPaving?: true;
 	/**
 	 * The five old car kits (#1044, `?cars=old`, Options > Experimental) in
 	 * place of River City's: kept until David decides. Absent in the standard city.

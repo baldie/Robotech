@@ -24,12 +24,14 @@ import {
 	Geo,
 	IDENTITY,
 	P,
+	ROAD_HEX,
 	rgb,
 	scaleRGB,
 	type BoxFaces,
 	type FaceStyle,
 	type Pattern,
-	type RGB
+	type RGB,
+	type V3
 } from './geometry';
 import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
@@ -41,11 +43,20 @@ import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDo
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
+import {
+	mouthRuns,
+	shotengaiPaving,
+	streetCharacter,
+	streetGaps,
+	streetRuns
+} from '../../core/city/roadMarks';
+import { drawRoadMarks, drawRamp, zebraQuad } from './roadPaint';
 import { gardenRoof, grassSlab } from '../../core/city/grass';
-import { mouthFootprints, streetPlate } from '../../core/city/tunnel';
+import { streetPlate } from '../../core/city/tunnel';
+import { bunkerPits } from '../../core/city/bunker';
 import { drawTunnel } from './tunnelBuild';
-import { segments, wayCrossings, wayLength } from '../../core/city/ways';
-import { hullFaces, hullGaps } from '../../core/city/hull';
+import { segments, wayLength } from '../../core/city/ways';
+import { hullFaces } from '../../core/city/hull';
 import { PLANTER } from '../../core/city/solids';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
@@ -140,7 +151,7 @@ export interface Beacon {
 }
 
 const C = {
-	road: rgb('#8e9398'),
+	road: rgb(ROAD_HEX),
 	paving: rgb('#d2cdbf'),
 	grass: rgb('#9fcb76'),
 	foliage: rgb('#72b257'),
@@ -437,7 +448,8 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	const { x0, x1, z0, z1 } = CITY;
 	const road = face(C.road, P.road, { ink: false });
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
-	for (const r of streetPlate(layout.tunnel ?? null))
+	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse.
+	for (const r of streetPlate(layout.tunnel ?? null, bunkerPits(layout)))
 		hold.quad(
 			[r.x0, 0, r.z0],
 			[r.x1, 0, r.z0],
@@ -458,8 +470,14 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 		const t = tile(g.at[0], g.at[1]);
 		const [side, top] = grassSlab(g)
 			? [face(C.planter, P.plain), face(C.grass, P.grass)]
-			: [face(C.paving, P.paving), face(C.paving, P.paving)];
-		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
+			: [
+					face(C.paving, P.paving),
+					// A shopping street's small pavers (#1046): not with `?roads=old`.
+					face(C.paving, shotengaiPaving(layout, g) ? P.pavers : P.paving)
+				];
+		// A kerb drop (#1046): its sloped top alone.
+		if (g.slope) drawRamp(t, g, top);
+		else if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
 		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
 	}
 }
@@ -1295,38 +1313,22 @@ export const SIGN_INKS: readonly string[] = [
 	'#5a3a1a'
 ];
 
-/** Painted lane lines, stop lines, arrows and crossings. */
+/**
+ * Painted lane lines, stop lines, arrows and crossings. With the road's own
+ * surfaces (#1046, standard; not with `?roads=old`), core/city/roadMarks lays
+ * the crossings, stop lines, stop words, kerb strips, grates and manholes
+ * (render/city/roadPaint draws them), and here a shopping street loses its
+ * centre line and arrows, and the dashes stand clear of the crossings.
+ */
 function lanes(layout: CityLayout, g: Geo) {
 	const white = face(C.paint, P.plain, { ink: false });
 	const yellow = face(C.yellow, P.plain, { ink: false });
 	const y = 0.01;
-	const crossing = (s: Street) => layout.streets.filter((c) => c.axis !== s.axis);
+	const surfaces = !layout.oldRoads;
 	for (const s of layout.streets) {
-		// Open where a street crosses, where the avenue's road does (#664), and
-		// across a superblock's closed piece of it, its ends stopped at the T.
-		const gaps = [
-			...crossing(s).map((c) => [c.at - c.width / 2 - 2, c.at + c.width / 2 + 2] as const),
-			...(layout.ways ?? [])
-				.filter((w) => w.kind !== 'hull')
-				.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 2)),
-			// Where the hull or its bent road stands (#672): the street ends at the T.
-			...(layout.hull ? hullGaps(layout.hull, s, layout.ways) : []),
-			...(layout.superblocks ?? []).flatMap((m) =>
-				m.closed
-					.filter((c) => (s.axis === 'z' ? s.at > c.x0 && s.at < c.x1 : s.at > c.z0 && s.at < c.z1))
-					.map((c) => (s.axis === 'z' ? [c.z0, c.z1] : [c.x0, c.x1]) as readonly [number, number])
-			),
-			// Over the tunnel's mouths (#671): the trench and its head, no paint.
-			...mouthRuns(layout, s)
-		].sort((a, b) => a[0] - b[0]);
-		// Runs between intersections.
-		const runs: [number, number][] = [];
-		let at = s.from;
-		for (const [a, b] of gaps) {
-			if (a > at) runs.push([at, a]);
-			at = Math.max(at, b);
-		}
-		if (at < s.to) runs.push([at, s.to]);
+		const gaps = streetGaps(layout, s);
+		const runs = streetRuns(s, gaps);
+		const shotengai = surfaces && streetCharacter(layout, s) === 'shotengai';
 		// A strip a..b along the street, off0..off1 across it. Either pair may come
 		// in either order: the strip is wound from their min to their max, so it
 		// always faces up (#512: the stop lines at a run's start came reversed,
@@ -1366,30 +1368,36 @@ function lanes(layout: CityLayout, g: Geo) {
 				for (const side of [-1, 1])
 					for (let d = a + clear; d + 6 < b - clear; d += 12)
 						put(d, d + 6, side * lane - 0.15, side * lane + 0.15, white);
-			} else {
+			} else if (!surfaces) {
 				for (let d = a + 4; d + 6 < b; d += 12) put(d, d + 6, -0.15, 0.15, yellow);
+			} else if (!shotengai) {
+				// Clear of the crossings (roadMarks: 0.5-4.5 m in from a run's end).
+				for (let d = a + 6; d + 6 < b - 5; d += 12) put(d, d + 6, -0.15, 0.15, yellow);
 			}
 			// Stop lines and arrows at each end, in the lane that drives toward it.
-			if (marked) {
+			if (marked && !shotengai) {
 				const laneMid = s.median > 0 ? (half + s.median / 2) / 2 : half / 2;
 				const stop = zebra ? 6 : 0.6;
 				for (const [end, dir, side] of [
 					[b, 1, 1],
 					[a, -1, -1]
 				] as const) {
-					put(
-						end - dir * (stop + 0.6),
-						end - dir * stop,
-						side * (s.median > 0 ? s.median / 2 : 0.4),
-						side * (half - 0.6),
-						white
-					);
+					// With the road's surfaces, roadMarks lays a grid street's stop lines.
+					if (!surfaces || zebra)
+						put(
+							end - dir * (stop + 0.6),
+							end - dir * stop,
+							side * (s.median > 0 ? s.median / 2 : 0.4),
+							side * (half - 0.6),
+							white
+						);
 					arrow(g, s, end - dir * 10, dir, side * laneMid, white, y);
 				}
 			}
 		}
 		// Zebra crossings across the boulevard at each intersection (not at a tunnel's mouth, #671).
-		if (s.median > 0) {
+		// With the road's surfaces, roadMarks lays them, as the kit paints them.
+		if (s.median > 0 && !surfaces) {
 			const mouths = mouthRuns(layout, s);
 			for (const [a, b] of gaps) {
 				if (mouths.some((m) => m[0] === a && m[1] === b)) continue;
@@ -1402,13 +1410,7 @@ function lanes(layout: CityLayout, g: Geo) {
 			}
 		}
 	}
-}
-
-/** Where a street runs over the tunnel's mouths (#671): [from, to] along it, the apron included. */
-function mouthRuns(layout: CityLayout, s: Street): (readonly [number, number])[] {
-	const t = layout.tunnel;
-	if (!t || s.axis !== 'x' || Math.abs(s.at - t.z) > 1) return [];
-	return mouthFootprints(t, 2).map((r) => [r.x0, r.x1] as const);
+	drawRoadMarks(layout, g, y);
 }
 
 /**
@@ -1491,9 +1493,26 @@ function wayLanes(layout: CityLayout, g: Geo) {
 				if (!open) continue;
 				// Zebras across both carriageways, the stop line behind them, all on the zebras' piece.
 				const at = end - dir * 3;
-				for (let o = -half + 1; o < half - 1; o += 1.6) {
-					if (Math.abs(o) < w.median / 2 || Math.abs(o + 0.8) < w.median / 2) continue;
-					put(end - dir * 0.5, end - dir * 5.5, o, o + 0.8, white, at);
+				if (layout.oldRoads)
+					for (let o = -half + 1; o < half - 1; o += 1.6) {
+						if (Math.abs(o) < w.median / 2 || Math.abs(o + 0.8) < w.median / 2) continue;
+						put(end - dir * 0.5, end - dir * 5.5, o, o + 0.8, white, at);
+					}
+				else {
+					// As the kits paint them (#1046): one quad a carriageway, the bars the shader's.
+					const seg = list.find((q) => at <= q.start + q.length) ?? list.at(-1)!;
+					g.place = { x: seg.ax, y: 0, z: seg.az, yaw: seg.yaw, size: 1 };
+					const pt = (a: number, o: number): V3 => [o, y, a - seg.start];
+					const k = half - 1;
+					const pieces: [number, number][] =
+						w.median > 0
+							? [
+									[-k, -w.median / 2],
+									[w.median / 2, k]
+								]
+							: [[-k, k]];
+					for (const [o0, o1] of pieces) zebraQuad(g, pt, end - dir * 0.5, end - dir * 5.5, o0, o1);
+					g.place = IDENTITY;
 				}
 				put(end - dir * 6.6, end - dir * 6, side * (w.median / 2), side * (half - 0.6), white, at);
 				for (let k = 0; k < w.lanes; k++)

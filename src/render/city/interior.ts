@@ -101,7 +101,9 @@ const FLOORS: Record<string, RGB> = {
 	corridor: rgb('#b8b0a0'),
 	offices: rgb('#b4c0cb'),
 	open: rgb('#cfccc4'),
-	hall: rgb('#c9c2ae')
+	hall: rgb('#c9c2ae'),
+	// A depot's bunker (#1074): bare concrete. Taste: materials, a guess not yet seen by David.
+	bunker: rgb('#a3a39b')
 };
 
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
