@@ -26,7 +26,7 @@ import {
 	type Sign
 } from '../../core/city/layout';
 import { levelsOf, TRACKS } from '../../core/city/levels';
-import { NO_HOLDS, TRAM_CAR, tramState } from '../../core/city/trams';
+import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { openEndsOn } from '../../core/city/facade';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
@@ -34,7 +34,7 @@ import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
-import { trainGeometry } from './trains';
+import { LEAF_SLIDE, trainGeometry } from './trains';
 import { Geo, rgb } from './geometry';
 import {
 	cityFragment,
@@ -514,7 +514,7 @@ function createTrains(
 		pane.material = glass;
 		return { body, leaves, pane };
 	});
-	const slide = TRAM_CAR.door.width / 2 - 0.05;
+	const slide = LEAF_SLIDE;
 	return {
 		meshes: trains.flatMap((t) => [t.body, ...t.leaves, t.pane]),
 		place(states) {
