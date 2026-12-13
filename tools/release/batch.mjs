@@ -16,7 +16,7 @@
  * catch-up workflow then does nothing. The one place this number lives: the
  * Ignored Build Step, the catch-up and the merge sweep all read it from here.
  */
-export const BATCH_MINUTES = 15;
+export const BATCH_MINUTES = 8;
 
 /** How many first-parent ancestors the step walks looking for the last build. */
 export const MAX_ANCESTORS = 10;
