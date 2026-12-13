@@ -94,6 +94,7 @@ import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
+import { highGroundEnabled } from './core/guide/highground';
 import { footworkEnabled } from './core/guide/footwork';
 import { fallbackEnabled } from './core/guide/fallback';
 import { routesEnabled } from './core/guide/wayfind';
@@ -1002,6 +1003,9 @@ const tacticsOn = tacticsEnabled(search);
 // Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
 // Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
 const footworkOn = footworkEnabled(search);
+// High ground (#1150, standard; `?highground=off` the kill switch, sim): its line of fire blocked on
+// a hunt, the boss climbs for one and the Glaug pops up on its boosters; the Regult keeps the street.
+const highGroundOn = highGroundEnabled(search);
 // Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
 // down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
 const fallbackOn = fallbackEnabled(search);
@@ -1082,7 +1086,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 		return made.rules;
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
+	const grounded = highGroundOn ? made0 : { ...made0, highground: null };
+	const skilledRules = skillOn ? grounded : { ...grounded, skill: null };
 	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
 	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
