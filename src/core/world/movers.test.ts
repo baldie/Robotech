@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { levelsOf, macrossCity } from '../city/levels';
 import { tramFrame, tramState } from '../city/trams';
 import { STEP_MS } from '../loop';
-import { createPilot, PILOT, STAND_STILL, stepPilot } from '../onfoot/pilot';
+import { createPilot, PILOT, pushClear, STAND_STILL, stepPilot } from '../onfoot/pilot';
 import { LAYER } from './layers';
 import { aboard, boxesOfMovers, cabinAt, carried, type MoverFrame } from './movers';
 
@@ -30,6 +30,14 @@ function atSpeed(track: 0 | 1): number {
 	return t;
 }
 
+/** Whether a pilot standing at `p` would be inside one of `frame`'s solids. */
+function overlaps(frame: MoverFrame, p: { x: number; y: number; z: number }): boolean {
+	const boxes = boxesOfMovers(frame, p.x, p.z, 2, LAYER.MOVING);
+	const q = { x: p.x, z: p.z };
+	pushClear(boxes, q, p.y + PILOT.stepUp, p.y + PILOT.headroom, PILOT.radius);
+	return q.x !== p.x || q.z !== p.z;
+}
+
 const KINDS: readonly Kind[] = [
 	{ name: 'tram cars', frame: (s) => tramFrame(tram, s), moving: [atSpeed(0), atSpeed(1)] }
 ];
@@ -37,6 +45,7 @@ const KINDS: readonly Kind[] = [
 describe('a body inside a moving cabin goes with it (#1137)', () => {
 	it.each(KINDS.map((k) => [k.name, k] as const))('%s', (_, kind) => {
 		let cabins = 0;
+		let points = 0;
 		for (const t of kind.moving) {
 			const was = kind.frame(t);
 			const now = kind.frame(t + STEP_MS / 1000);
@@ -52,6 +61,9 @@ describe('a body inside a moving cabin goes with it (#1137)', () => {
 					for (const fz of [-1, 0, 1])
 						for (const up of [0, 0.5, h.y * 2 - PILOT.headroom]) {
 							const p = { x: c.x + fx * (h.x - r), y: floor + up, z: c.z + fz * (h.z - r) };
+							// Only where a pilot can be: clear of its fittings (#1088's benches, poles, console).
+							if (overlaps(was, p)) continue;
+							points++;
 							expect(cabinAt(was, p)?.mover).toBe(cabin.mover);
 							expect(aboard(was, p)).toBe(true);
 							expect(carried(was, now, p)).toEqual({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
@@ -78,9 +90,10 @@ describe('a body inside a moving cabin goes with it (#1137)', () => {
 										PILOT,
 										boxes
 									).pilot;
-									expect(cabinAt(next, pilot.position)?.mover, `out of its cabin`).toBe(
-										cabin.mover
-									);
+									expect(
+										cabinAt(next, pilot.position)?.mover,
+										`out of its cabin from ${JSON.stringify(p)}`
+									).toBe(cabin.mover);
 									w = next;
 									s += STEP_MS / 1000;
 								}
@@ -90,6 +103,7 @@ describe('a body inside a moving cabin goes with it (#1137)', () => {
 			}
 		}
 		expect(cabins).toBeGreaterThan(0);
+		expect(points).toBeGreaterThan(cabins * 6);
 	});
 
 	it('outside every cabin, and off every carrying top, is not aboard', () => {
