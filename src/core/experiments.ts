@@ -177,6 +177,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?towers=old` (core/city/pick pickTowers): relief on the towers and downtown is the
+	// standard (#1052, the city upgrade's slice 5, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'towers',
+		label: 'Tower relief',
+		about:
+			'Kit: fins, spandrel bands, a podium canopy and a crown on the towers and downtown, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1052,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.

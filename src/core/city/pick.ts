@@ -192,6 +192,17 @@ export function pickRelief(search: string): 'kit' | 'old' {
 }
 
 /**
+ * Relief on the towers and downtown (#1052, the city upgrade's slice 5,
+ * core/city/towerRelief): standard; `old` their walls as they were
+ * (`?towers=old`, Options > Experimental), until David decides. View: it
+ * changes no rule, only what the walls wear.
+ */
+export function pickTowers(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('towers')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

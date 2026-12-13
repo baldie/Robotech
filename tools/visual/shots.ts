@@ -109,6 +109,14 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-towers',
+		seconds: 15,
+		about:
+			'A Guardian stood down the street whose towers wear the most relief (#1052): fins, spandrel bands, the podium canopy and the crowns on our painted walls, the glass unchanged',
+		query: `biome=city&cityseed=${CITY_SEED}&at=towers`,
+		frame: 12
+	},
+	{
 		name: 'city-hullseat',
 		seconds: 14,
 		about:

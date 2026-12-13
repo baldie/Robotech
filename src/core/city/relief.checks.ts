@@ -22,7 +22,7 @@ import {
 	facesEye,
 	pieceExtent,
 	RELIEF,
-	RELIEF_BOX_TRIANGLES,
+	boxTriangles,
 	RELIEF_BOXES,
 	reliefGeometry,
 	wearsRelief,
@@ -276,8 +276,8 @@ export function expectSteady(seed: number, pieces: readonly ReliefPiece[]): void
 export function expectBoxes(): void {
 	for (const item of Object.keys(RELIEF_BOXES) as (keyof typeof RELIEF_BOXES)[]) {
 		const g = reliefGeometry(item);
-		expect(g.indices.length / 3, item).toBe(RELIEF_BOX_TRIANGLES);
-		expect(PROCEDURAL_ITEMS[item].triangles, item).toBe(RELIEF_BOX_TRIANGLES);
+		expect(g.indices.length / 3, item).toBe(boxTriangles(item));
+		expect(PROCEDURAL_ITEMS[item].triangles, item).toBe(boxTriangles(item));
 		const lo = [0, 1, 2].map((k) => Math.min(...g.positions.filter((_, i) => i % 3 === k)));
 		const hi = [0, 1, 2].map((k) => Math.max(...g.positions.filter((_, i) => i % 3 === k)));
 		const { width, height, depth } = RELIEF_BOXES[item];

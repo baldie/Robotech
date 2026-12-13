@@ -680,7 +680,12 @@ export const PROCEDURAL_ITEMS = {
 	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 },
 	// The facade relief's head and sill (#1051, core/city/relief RELIEF_BOXES): relief.test holds these to the geometry.
 	'relief/head': { size: [1, 0.2, 0.16], triangles: 10 },
-	'relief/sill': { size: [1, 0.12, 0.22], triangles: 10 }
+	'relief/sill': { size: [1, 0.12, 0.22], triangles: 10 },
+	// The towers' fin, band, podium canopy and crown (#1052, core/city/towerRelief), the same boxes.
+	'relief/fin': { size: [1, 1, 0.45], triangles: 10 },
+	'relief/band': { size: [1, 1, 0.2], triangles: 10 },
+	'relief/canopy': { size: [1, 0.3, 1.4], triangles: 10 },
+	'relief/crown': { size: [1, 1, 0.4], triangles: 12 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;
