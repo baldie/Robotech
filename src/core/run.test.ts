@@ -5,6 +5,7 @@ import {
 	createShield,
 	defaultShieldTuning,
 	shieldFraction,
+	strikeShield,
 	type ShieldTuning
 } from './collision/shield';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
@@ -28,6 +29,7 @@ import {
 } from './mission/sequencer';
 import { defaultIntruderAi } from './mission/tactics';
 import { STEP_MS } from './loop';
+import { INCOMING } from './combat/damage';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
@@ -48,6 +50,7 @@ import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
 	airborne,
+	applyHit,
 	arrivalDue,
 	canReplay,
 	catapultFired,
@@ -2266,5 +2269,33 @@ describe('the craft and the space intruder collide (#903)', () => {
 		}
 		expect(peak).toBeGreaterThan(5);
 		expect(length(run.ram!.foeOffset)).toBeLessThan(peak / 10);
+	});
+});
+
+describe('everything the player takes, a share off (#1241)', () => {
+	it('drains the machine shield by 0.985 of each hit, at the one damage path', () => {
+		expect(INCOMING).toBe(0.985);
+		const armed = rules({ shield: defaultShieldTuning });
+		const run = createRun(armed, 'chase');
+		const direction = { x: 0, y: 0, z: 1 };
+		const struck = applyHit(
+			run,
+			{ victim: { kind: 'machine' }, damage: 1, flare: { strength: 1, direction } },
+			armed
+		);
+		const whole = strikeShield(
+			run.shield,
+			{ strength: 1, direction, damage: 1 },
+			run.clock,
+			defaultShieldTuning
+		);
+		const share = strikeShield(
+			run.shield,
+			{ strength: 1, direction, damage: INCOMING },
+			run.clock,
+			defaultShieldTuning
+		);
+		expect(struck.run.shield).toEqual(share.shield);
+		expect(struck.run.shield).not.toEqual(whole.shield);
 	});
 });

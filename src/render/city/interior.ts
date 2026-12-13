@@ -240,7 +240,9 @@ function perimeter(
 	style: FaceStyle,
 	ceiling: number,
 	lite = false,
-	pane: FaceStyle = face(C.glass, P.plain, { ink: false })
+	pane: FaceStyle = face(C.glass, P.plain, { ink: false }),
+	/** A storey under this one (paneQuad). */
+	storeyBelow = false
 ) {
 	const l = len(sub(w.b, w.a));
 	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
@@ -308,7 +310,7 @@ function perimeter(
 	}
 	// Each pane reaches into the frame round it (#933, paneQuad), in front of the reveals.
 	for (const g0 of w.glass) {
-		const p = paneQuad(w, g0);
+		const p = paneQuad(w, g0, storeyBelow);
 		if (!slant) {
 			panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
 			continue;
@@ -817,7 +819,8 @@ export function* buildInteriorSteps(
 		// milliseconds on a phone, a hitch on its own.
 		yield;
 		const pane = paneStyle(building, f.part, f.level);
-		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite, pane);
+		for (const w of f.perimeter)
+			perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0);
 		yield;
 		const faces: WallFace[] = [];
 		const caps: Cap[] = [];
