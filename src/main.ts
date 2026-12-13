@@ -19,6 +19,7 @@ import {
 	type ChaseView
 } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
+import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
 	HOLD_CLEARANCE,
@@ -418,7 +419,7 @@ import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from './core/guardian/s
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
-import { footShakeOf, pickFootShake } from './core/onfoot/footShake';
+import { fallShake, footShakeOf, pickFootShake } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -934,7 +935,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						code: guardianCode.foot,
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
-						tramRide: tramRide === 'classic' ? 'classic' : 'walk'
+						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
+						// Fall damage (#1127): more than two storeys is MIA; `?falldeath=off` its kill switch.
+						fall: guardianCode.foot.pickFallDeath(search)
 					}
 				: null,
 		death,
@@ -2463,7 +2466,8 @@ const carryPose = pickCarryPose(search);
 function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
 	if (!pilot || !toolkit) return null;
 	const at = { ...pilot.position, facing: pilot.facing };
-	if (!carryPose || !footStage) return at;
+	// In the MIA guard (#1102) the fists are up before the helmet: what was held is let fall beside the pilot.
+	if (!carryPose || !footStage || footStage.guard > 0) return at;
 	const grip = footStage.grip;
 	return grip ? { ...at, grip } : null;
 }
@@ -3342,8 +3346,16 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
-		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
-			pilotStep(run.foot.position, landingHeard(step.foot.landed));
+		// A fatal fall (#1127) lands at the heaviest, whatever its speed.
+		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed || step.foot.fatal))
+			pilotStep(
+				run.foot.position,
+				landingHeard(
+					step.foot.fatal
+						? Math.max(step.foot.landed ?? 0, rules.foot?.tuning.landFull ?? LANDING_FULL)
+						: step.foot.landed
+				)
+			);
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
@@ -3431,7 +3443,9 @@ engine.runRenderLoop(() => {
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
 				}),
 				// Every foe's footfall and landing, by its weight (#971 S4).
-				...stomps.map((e) => stompShake(run.foot!.position, e))
+				...stomps.map((e) => stompShake(run.foot!.position, e)),
+				// A fatal fall (#1127): the ground knocks as a close blast does.
+				step.foot?.fatal ? fallShake() : 0
 			);
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
@@ -3817,6 +3831,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
+	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
@@ -3839,12 +3855,18 @@ engine.runRenderLoop(() => {
 		const said = String(muffleHome?.building ?? -1);
 		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
 	}
+	// Every cutscene's eye kept inside the hold (#1126), pulled toward what it
+	// frames; a new cutscene's camera goes through here too. `?camclip=off` lets it out.
+	const inHold = <V extends ChaseView>(shot: V | null): V | null =>
+		shot && camClipOn && cityNow
+			? keepCutInHull(shot, holdOf(cityNow), HOLD_CLEARANCE.craft)
+			: shot;
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
-	const tapeShot = cassetteShot(alpha);
+	const tapeShot = inHold(cassetteShot(alpha));
 	// A raid's cutscene (#834): its eye, wherever the player is.
-	const raidEye = raidShot(alpha);
+	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
-	const cutEye = raidEye ?? destroidShot(alpha);
+	const cutEye = raidEye ?? inHold(destroidShot(alpha));
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
 	letterbox.frame(cutPlaying);

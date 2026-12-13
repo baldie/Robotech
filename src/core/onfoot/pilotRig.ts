@@ -22,7 +22,16 @@
  * `strideLengthAt`, so the planted foot keeps pace with the ground rather
  * than skating, at any pace.
  */
-import { approach, clamp, multiply, rotateVector, smoothstep, type Quat, type Vec3 } from '../math';
+import {
+	approach,
+	clamp,
+	multiply,
+	rotateVector,
+	slerp,
+	smoothstep,
+	type Quat,
+	type Vec3
+} from '../math';
 
 /** The rig's joints, in the model's skin order. */
 export const PILOT_JOINTS = [
@@ -135,6 +144,13 @@ export interface PilotBodyInput {
 	 * none, as `?breath=off` has it.
 	 */
 	readonly breath?: { readonly phase: number; readonly idle: number };
+	/**
+	 * 0 .. 1 into the MIA guard (#1102, `GUARD`), eased by the stage: both
+	 * forearms up and crossed before the helmet, the body braced. At 1 it is
+	 * the whole pose, whatever else the input says, so it holds dead still.
+	 * Absent reads as 0.
+	 */
+	readonly guard?: number;
 }
 
 /**
@@ -202,6 +218,78 @@ export function pickBreath(search: string): boolean {
 /** 0 out .. 1 at the top of a breath, at `phase` breaths, eased in and out. */
 export function breathAt(phase: number): number {
 	return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
+}
+
+/**
+ * The MIA guard (#1102, David: "a final poze of the player with their arms up
+ * blocking their head"), a silhouettes/pacing guess (Taste.md): braced against
+ * the hit, the body leans back `lean` rad from the hips, the head tucks
+ * `nod`, the knees give (`thigh` forward, `knee` bent, the soles kept flat).
+ * Each arm is rolled `roll` about its own length, lifted forward `swing` from
+ * hanging and turned `turn` about the up axis (out, so the elbow sits before
+ * the shoulder), so the forearm, folded by its `elbow`, rises slanting over to
+ * the other side: the two cross before the visor, the fists over the
+ * shoulders, the left forearm in front (it folds less, so it stands off
+ * further). Fitted to the rig's bones, not eyeballed: fists about 0.15 m over
+ * the shoulders and 0.25 m before the head. The stage blends in over `blendMs`.
+ */
+export const GUARD = {
+	blendMs: 280,
+	lean: -0.14,
+	nod: 0.55,
+	thigh: 0.32,
+	knee: 0.55,
+	swing: 1.4,
+	turn: -0.2,
+	roll: 0.8,
+	elbow: { L: 1.3, R: 1.5 },
+	curl: 1.3
+} as const;
+
+/** The guard's angles: the legs, spine and head as the other poses have them. */
+const GUARD_ANGLES = {
+	pitch: 0,
+	lean: GUARD.lean,
+	twist: 0,
+	thighL: GUARD.thigh,
+	thighR: GUARD.thigh,
+	splayL: 0,
+	splayR: 0,
+	kneeL: GUARD.knee,
+	kneeR: GUARD.knee,
+	// Soles flat on the floor: the foot turns back what the shin leans.
+	ankleL: GUARD.thigh - GUARD.knee,
+	ankleR: GUARD.thigh - GUARD.knee,
+	drop: Math.PI / 2,
+	swingL: GUARD.swing,
+	swingR: GUARD.swing,
+	elbow: GUARD.elbow.L,
+	curl: GUARD.curl,
+	nod: GUARD.nod,
+	gap: 0,
+	breath: 0
+};
+
+/** The guard's arms (#1102): rolled and lifted so the forearms cross before the helmet. */
+function guardArms(): Partial<Record<PilotJoint, Quat>> {
+	const g = GUARD;
+	// Rolled about its length, down from the T-pose, lifted forward, turned.
+	const armL = multiply(
+		about('y', g.turn),
+		multiply(about('x', -g.swing), multiply(about('z', -Math.PI / 2), about('x', g.roll)))
+	);
+	const armR = multiply(
+		about('y', -g.turn),
+		multiply(about('x', -g.swing), multiply(about('z', Math.PI / 2), about('x', g.roll)))
+	);
+	return {
+		upper_arm_L: armL,
+		upper_arm_R: armR,
+		lower_arm_L: about('y', -g.elbow.L),
+		lower_arm_R: about('y', g.elbow.R),
+		hand_L: about('z', -0.15),
+		hand_R: about('z', 0.15)
+	};
 }
 
 /**
@@ -805,11 +893,25 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		const rising = clamp(input.vy / 4, 0, 1);
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
-	const angles = blend(parts);
+	const blended = blend(parts);
 	if (input.breath)
-		angles.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
-	const joints = rotations(angles, input.carry ?? 0);
+		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
+	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
+	const guard = clamp(input.guard ?? 0, 0, 1);
+	const carry = (input.carry ?? 0) * (1 - guard);
+	const angles =
+		guard >= 1
+			? { ...GUARD_ANGLES }
+			: guard > 0
+				? mixAngles(blended, GUARD_ANGLES, guard)
+				: blended;
+	const joints = rotations(angles, carry);
+	if (guard > 0)
+		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
+			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
-	return { joints, lift: { x: 0, y: -lowest * (1 - air) + angles.gap, z: 0 } };
+	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
+	const hang = air * (1 - guard);
+	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: 0 } };
 }

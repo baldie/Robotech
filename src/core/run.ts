@@ -506,6 +506,12 @@ export interface RunRules {
 		 * left on the Use key (onfoot/tram). Absent: walked, as standard.
 		 */
 		readonly tramRide?: 'walk' | 'classic';
+		/**
+		 * Fall damage (#1127, standard, `?falldeath=off`): a fall further than
+		 * this (m, onfoot/fall FALL_DEATH: two storeys) is MIA, with `death`'s
+		 * rules on. Absent or null: no fall hurts.
+		 */
+		readonly fall?: number | null;
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -886,6 +892,10 @@ export interface RunStep {
 		readonly landed?: number;
 		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
 		readonly jumped?: true;
+		/** It came down from a fall this far (m) (#1127); absent for none. */
+		readonly fell?: number;
+		/** That fall was further than two storeys: MIA, the heavy landing (#1127); absent for not. */
+		readonly fatal?: true;
 	};
 	/**
 	 * The craft hit the space intruder this step (#903): where they touched,
@@ -3813,9 +3823,15 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
+		// Fell more than two storeys (#1127): MIA where they landed, as a fatal hit on foot.
+		const fellDead =
+			onFoot.event?.fatal && onFoot.pilot
+				? { death: pilotKilled(run.death, clock, onFoot.pilot.position) }
+				: {};
 		const stepped: RunStep = {
 			run: {
 				...run,
+				...fellDead,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
@@ -3856,7 +3872,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				landed: step.landed,
 				...('hopped' in step && step.hopped ? { hopped: true as const } : {})
 			},
-			...(onFoot.event ? { foot: onFoot.event } : {})
+			...(onFoot.event ? { foot: onFoot.event } : {}),
+			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
 		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
 		const taped =
@@ -4132,7 +4149,12 @@ function foot(
 	// are met as the street's are.
 	const out = run.foot;
 	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
-	const start = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	const carried = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
+	// Carried mid-jump (#1127), the fall's top goes with the car: riding is never a fall.
+	const start =
+		carried.fallFrom !== undefined && carried !== out
+			? { ...carried, fallFrom: carried.fallFrom + carried.position.y - out.position.y }
+			: carried;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
@@ -4176,18 +4198,22 @@ function foot(
 			event: { exited: false, boarded: true, footfall: false },
 			...holds
 		};
+	// A fall of more than two storeys (#1127) is MIA, with death's rules on.
+	const fatal = !!rules.death && code.fatalFall(step.fell, kit.fall ?? null);
 	return {
 		pilot: step.pilot,
 		before: run.foot,
 		...holds,
 		event:
-			step.footfall || step.landed || step.jumped
+			step.footfall || step.landed || step.jumped || fatal
 				? {
 						exited: false,
 						boarded: false,
 						footfall: step.footfall,
 						...(step.landed ? { landed: step.landed } : {}),
-						...(step.jumped ? { jumped: true as const } : {})
+						...(step.jumped ? { jumped: true as const } : {}),
+						...(step.fell && step.landed ? { fell: step.fell } : {}),
+						...(fatal ? { fell: step.fell!, fatal: true as const } : {})
 					}
 				: null
 	};
