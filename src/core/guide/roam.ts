@@ -102,6 +102,7 @@ import {
 	type Fallbacks,
 	type Retreat
 } from './fallback';
+import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FOE_SHIELDS } from '../combat/foeShield';
 import { parkedCars } from '../city/dressing';
 import {
@@ -484,6 +485,12 @@ export interface RoamRules {
 	 */
 	readonly fallback?: Fallbacks | null;
 	/**
+	 * World noise (#1150, guide/worldNoise): the foes' guns and deaths, shells
+	 * and the Destroid's rounds are heard too, each unit type heeding its own.
+	 * Absent or null (`?worldnoise=off`): it hears only the player.
+	 */
+	readonly worldNoise?: WorldNoiseTuning | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -524,7 +531,8 @@ export function roamRules(
 		tactics: TACTICS,
 		footwork: FOOTWORK,
 		fallback: FALLBACK,
-		routes: true
+		routes: true,
+		worldNoise: WORLD_NOISE
 	};
 }
 
@@ -1123,7 +1131,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			lead.orientation,
 			quarry,
 			dtMs,
-			rules.alert
+			rules.alert,
+			rules.worldNoise ? heedOf(rules.worldNoise, lead.role) : null
 		);
 	// ...and of your parked Veritech (#451), which only its eyes can find.
 	const parked = quarry.parked

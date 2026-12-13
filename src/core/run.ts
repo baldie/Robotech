@@ -111,6 +111,7 @@ import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/re
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, noises, type Noise } from './guide/alert';
+import { notOwn, worldNoises } from './guide/worldNoise';
 import {
 	beatEnds,
 	beatOver,
@@ -722,7 +723,9 @@ export interface Run {
 	readonly tramHolds?: readonly [number, number];
 	/**
 	 * What the player made heard on the last step (#449, guide/alert), for the
-	 * city intruder's ears; absent unless its rules hear.
+	 * city intruder's ears; absent unless its rules hear. With world noise
+	 * (#1150, guide/worldNoise), the foes' own guns and deaths, shells and the
+	 * Destroid's rounds too, each marked `world`.
 	 */
 	readonly noise?: readonly Noise[];
 	/**
@@ -2190,8 +2193,29 @@ function useRepair(
 	};
 }
 
-/** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
+/**
+ * What was heard this step (#449): the pilot, or the machine and its weapons;
+ * and, with world noise (#1150, guide/worldNoise), what the foes and the
+ * Destroid did.
+ */
 function racket(step: RunStep, rules: RunRules): Noise[] {
+	const yours = playerRacket(step, rules);
+	const t = rules.roam!.worldNoise;
+	if (!t) return yours;
+	const world = worldNoises(
+		{ events: step.events, blasts: step.intruderFire?.blasts, strikes: step.beacon?.landed },
+		t
+	);
+	return world.length ? [...yours, ...world] : yours;
+}
+
+/** A foe's quarry with its own sounds left out (#1150): `foe` is its slot in `allFoes`. */
+function earsOf(quarry: Quarry, foe: number): Quarry {
+	const noise = notOwn(quarry.noise, foe);
+	return noise === quarry.noise ? quarry : { ...quarry, noise: noise! };
+}
+
+function playerRacket(step: RunStep, rules: RunRules): Noise[] {
 	const { run } = step;
 	const legs = !!run.mode && run.mode.progress >= 1;
 	return noises(
@@ -2227,7 +2251,13 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const fired: BodyEvent[] = [];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
-		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1, allFoes(run));
+		const moved = stepFoe(
+			foe,
+			rules,
+			earsOf(quarry, k + 1),
+			run.waves!.index * 8 + k + 1,
+			allFoes(run)
+		);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
 		if (moved.shots.length || moved.blasts.length)
@@ -3326,7 +3356,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		const out = stepFoe(
 			lead,
 			rules,
-			quarryOf(run, rules.spare?.tuning),
+			earsOf(quarryOf(run, rules.spare?.tuning), 0),
 			run.waves ? run.waves.index * 8 : 0,
 			allFoes(run)
 		);
@@ -3354,7 +3384,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			lead,
 			roam,
 			rules,
-			quarryOf(run, rules.spare?.tuning),
+			earsOf(quarryOf(run, rules.spare?.tuning), 0),
 			allFoes(run),
 			0
 		),
