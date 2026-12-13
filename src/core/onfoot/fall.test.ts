@@ -29,7 +29,12 @@ const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 const block = (h: number): Box => box({ x: -10, y: h / 2, z: 0 }, { x: 10, y: h / 2, z: 10 });
 
 /** Steps until it lands (or `max` steps); every step's reported fall, and the last pilot. */
-function fallFrom(pilot: Pilot, boxes: readonly Box[], intent: FootIntent = STAND_STILL, max = 600) {
+function fallFrom(
+	pilot: Pilot,
+	boxes: readonly Box[],
+	intent: FootIntent = STAND_STILL,
+	max = 600
+) {
 	const falls: number[] = [];
 	for (let i = 0; i < max; i++) {
 		const step = stepPilot(pilot, i === 0 ? intent : STAND_STILL, STEP_MS, PILOT, boxes);
