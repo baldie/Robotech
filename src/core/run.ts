@@ -212,7 +212,15 @@ import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
 import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
-import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
+import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
+import {
+	startRoam,
+	stepRoam,
+	type Quarry,
+	type RoamRules,
+	type RoamShot,
+	type RoamStep
+} from './guide/roam';
 import { command } from './guide/tactics';
 import {
 	createGun,
@@ -548,6 +556,12 @@ export interface RunRules {
 	 * refills once it is left alone. Absent or null: bare foes, as before.
 	 */
 	readonly foeShields?: FoeShieldTuning | null;
+	/**
+	 * The foes notice they are stuck on the city and get out (#1104, standard,
+	 * `?unstick=off`; core/foes/unstick): re-plan, nudge, then snap to the
+	 * nearest open street spot. Absent or null: they stay where they jam.
+	 */
+	readonly unstick?: UnstickTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's, new spots each time it is called (core/meters/supplies).
@@ -2337,12 +2351,40 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(
-		stepRoam(foe, amid(rules.roam, others, foe, rules), quarry, STEP_MS),
-		foe,
-		rules,
-		salt
-	);
+	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt);
+}
+
+/**
+ * A roaming foe's step (#1104, core/foes/unstick): its stuck watchdog first,
+ * judging where the contact step left it, then its roam, then the shove of a
+ * nudge under way. `self` is the foe as `others` holds it, so its own body
+ * never stops its rounds.
+ */
+function roamed(
+	foe: Lead,
+	self: Lead,
+	roam: RoamRules,
+	rules: RunRules,
+	quarry: Quarry,
+	others: readonly (Lead | null)[],
+	salt: number
+): RoamStep {
+	const t = rules.unstick;
+	const world = occludersOf(rules);
+	if (!t || !world || !foe.roam)
+		return stepRoam(foe, amid(roam, others, self, rules), quarry, STEP_MS);
+	const w = {
+		roam: roam.world,
+		world,
+		table: contactTable(rules),
+		kind: foeKind(foe, rules),
+		stand: foe.walker?.stand ?? 0,
+		quarry
+	};
+	// Retired (it found nowhere to go), stepRoam leaves it down where it is.
+	const { lead } = watchStuck(foe, w, t, STEP_MS, salt);
+	const out = stepRoam(lead, amid(roam, others, self, rules), quarry, STEP_MS);
+	return { ...out, lead: nudged(out.lead, t, STEP_MS) };
 }
 
 /**
@@ -3270,11 +3312,14 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		};
 	}
 	const out = gazed(
-		stepRoam(
+		roamed(
 			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-			amid(roam, allFoes(run), lead, rules),
+			lead,
+			roam,
+			rules,
 			quarryOf(run, rules.spare?.tuning),
-			STEP_MS
+			allFoes(run),
+			0
 		),
 		lead,
 		rules,
@@ -3407,9 +3452,24 @@ export function spaceGunReady(run: Run, rules: RunRules): boolean {
 	return missileReady(run);
 }
 
-/** The missiles may fire (#221): a fighter the player flies, the run going on. */
+/**
+ * The missiles may fire (#221): a fighter the player flies, the run going
+ * on, off the ground (#1140). The lock, the HUD's button and the press all
+ * read it, so on its wheels nothing locks, shows ready or fires.
+ */
 export function missileReady(run: Run): boolean {
-	return playerArmed(run) && missilesReady(run.mode);
+	return playerArmed(run) && missilesReady(run.mode) && airborne(run);
+}
+
+/**
+ * Off the ground (#1140): nothing under the machine holding it up. The one
+ * question every way of standing on the ground answers; today that is the
+ * spare on its wheels (#674), parked, braked or on its take-off roll, until
+ * it rotates. A new way onto the ground (a landing on the gear) answers here.
+ * Says nothing of the form: Guardian on its feet is `mode.grounded`'s.
+ */
+export function airborne(run: Run): boolean {
+	return !run.wheels;
 }
 
 /** The player has the craft and the run is going on: nothing scripted, nobody out. */
@@ -4020,6 +4080,13 @@ function trainsStep(
 	};
 }
 
+/** The pilot with no jump kept from the air (#1137). */
+function withoutBuffer(pilot: Pilot): Pilot {
+	const rest = { ...pilot };
+	delete (rest as { jumpBuffer?: number }).jumpBuffer;
+	return rest;
+}
+
 /** The parked machine's stick (#222): nobody at it. */
 const PARKED: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
 
@@ -4106,10 +4173,16 @@ function foot(
 	const trains = line && kit.tramRide !== 'classic' ? trainsStep(run, kit, line, clock, out) : null;
 	const carried = trains ? trains.carry(out, out.grounded ? 0 : 2) : out;
 	// Carried mid-jump (#1127), the fall's top goes with the car: riding is never a fall.
-	const start =
+	const lifted =
 		carried.fallFrom !== undefined && carried !== out
 			? { ...carried, fallFrom: carried.fallFrom + carried.position.y - out.position.y }
 			: carried;
+	// Aboard a car (#1137), in it or on anything it carries, a jump does
+	// nothing, and one kept from the air is dropped: no hop, no sound.
+	const onTram =
+		!!trains && (code.aboard(trains.was, out.position) || code.aboard(trains.now, lifted.position));
+	const start = onTram && lifted.jumpBuffer !== undefined ? withoutBuffer(lifted) : lifted;
+	const footIntent = onTram && intent?.jump ? { ...intent, jump: false } : intent;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
@@ -4139,7 +4212,7 @@ function foot(
 				)
 			: [])
 	];
-	const step = code.stepPilot(start, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	const step = code.stepPilot(start, footIntent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	const holds = trains ? { holds: trains.holds } : {};
 	// Not while a spare is still on its lift (#451).
 	if (

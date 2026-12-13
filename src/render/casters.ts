@@ -78,3 +78,40 @@ export function setPilotCaster(scene: Scene, pilot: PilotCaster | null): void {
 export function pilotCaster(scene: Scene): PilotCaster | null {
 	return pilots.get(scene) ?? null;
 }
+
+/** One enemy's meshes, as the city's shadow pass finds them (#1131). */
+export interface FoeCaster {
+	/** Its meshes still in the scene: a disposed one leaves at once. */
+	readonly meshes: Set<AbstractMesh>;
+}
+
+const foes = new WeakMap<Scene, Set<FoeCaster>>();
+
+/**
+ * Every enemy that casts in this scene (#1131): the foe views register each
+ * model they load or copy (mission.ts `foeMeshes`), and a mesh leaves when it
+ * is disposed, an enemy when its last mesh is. The city's shadow rig reads
+ * them back (city/shadowRig.ts, city/foeCasters.ts); the sun's cascades take
+ * them through `lighting.shade` beside this.
+ */
+export function foeCasters(scene: Scene): ReadonlySet<FoeCaster> {
+	let set = foes.get(scene);
+	if (!set) foes.set(scene, (set = new Set()));
+	return set;
+}
+
+/** Registers one enemy's meshes as a caster until they are disposed. */
+export function addFoeCaster(scene: Scene, meshes: readonly AbstractMesh[]): FoeCaster {
+	const set = foeCasters(scene) as Set<FoeCaster>;
+	const foe: FoeCaster = { meshes: new Set() };
+	for (const mesh of meshes) {
+		if (mesh.isDisposed()) continue;
+		foe.meshes.add(mesh);
+		mesh.onDisposeObservable.addOnce(() => {
+			foe.meshes.delete(mesh);
+			if (!foe.meshes.size) set.delete(foe);
+		});
+	}
+	if (foe.meshes.size) set.add(foe);
+	return foe;
+}

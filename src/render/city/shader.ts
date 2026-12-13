@@ -29,6 +29,7 @@ import { rgb, ROAD_HEX, SEED_STEPS } from './geometry';
 import { ROAD, WORD_LENGTH } from '../../core/city/roadMarks';
 import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -418,7 +419,7 @@ uniform float clock;
 // A hit on the hull outside (#743): xy where on plan, z seconds since, w its seed (0: none).
 uniform vec4 shipHit;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
-uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
+uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 #ifdef SEE
 // Every building inside (#629): the plan of the lots whose insides are drawn
 // (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window
@@ -621,22 +622,33 @@ ${ROAD_SURFACES}
 	}
 
 	vec3 color = albedo;
+	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
+${COVER_AT}
 	if (!emissive) {
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
+		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));
 ${
 	mode !== 'off'
-		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('((pattern > 12.5 && pattern < 13.5) || (pattern > 22.5 && pattern < 23.5))') : ''}
+		? `${mode === 'full' ? shade('(cov > 0.5 || (pattern > 12.5 && pattern < 13.5) || (pattern > 22.5 && pattern < 23.5))') : ''}
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
 		color *= lit;
 		// Contact: a dark band where the street meets a foot, and up a wall's first storey.
 		float touch = 1.0;
-		if (n.y > 0.5) {
+		if (cov > 0.5) {
+		} else if (n.y > 0.5) {
 			if (vPos.y < 1.0) touch = groundContact(vPos);
 		} else if (abs(n.y) < 0.5) {
 			touch = 1.0 - 0.3 * (1.0 - smoothstep(0.2, 3.4, vPos.y));
 		}
 		color *= touch;`
-		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
+		: `
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
+		color *= lit;`
 }
 	}
 
@@ -655,7 +667,8 @@ ${
 
 	float far = length(vPos - eye);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+${COVER_HAZE}
+	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
 
 export const CITY_FRAGMENT = cityFragment('off');
