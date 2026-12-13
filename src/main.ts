@@ -98,6 +98,7 @@ import { highGroundEnabled } from './core/guide/highground';
 import { footworkEnabled } from './core/guide/footwork';
 import { fallbackEnabled } from './core/guide/fallback';
 import { routesEnabled } from './core/guide/wayfind';
+import { worldNoiseEnabled } from './core/guide/worldNoise';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -1013,6 +1014,9 @@ const fallbackOn = fallbackEnabled(search);
 // Street routes (#1150, standard; `?foepath=off` the kill switch, sim): a foe finds its way to a
 // sound, or to where it lost you, by the streets, not as the crow flies.
 const routesOn = routesEnabled(search);
+// World noise (#1150, standard; `?worldnoise=off` the kill switch, sim): a foe hears the other
+// foes' guns and deaths, shells and the Destroid's rounds, not only the player, and comes to look.
+const worldNoiseOn = worldNoiseEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1092,7 +1096,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
 	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
-	const base = routesOn ? fallen : { ...fallen, routes: false };
+	const routed = routesOn ? fallen : { ...fallen, routes: false };
+	const base = worldNoiseOn ? routed : { ...routed, worldNoise: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
