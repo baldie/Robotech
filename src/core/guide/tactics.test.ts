@@ -251,6 +251,27 @@ describe('officer and boss tactics (#910)', () => {
 			const [, n2] = command([dead, near, far], world);
 			expect(n2!.roam!.alert!.state).toBe('unaware');
 		});
+
+		it('outranks a sound of the world the grunt was looking into (#1150)', () => {
+			const base = { x: world.xs[4]!, y: REGULT.stand, z: world.zs[4]! };
+			const officer = foe('officer', base);
+			const calling = { x: base.x + 50, y: 0, z: base.z };
+			const caller: Lead = {
+				...officer,
+				roam: { ...officer.roam!, alert: createAlert(), tactic: { ...createTactic(), calling } }
+			};
+			const grunt = foe('tactical', { ...base, x: base.x + 300 });
+			const looking: Lead = {
+				...grunt,
+				roam: {
+					...grunt.roam!,
+					alert: { ...createAlert(), state: 'heard', at: base, world: true }
+				}
+			};
+			const [, n] = command([caller, looking], world);
+			expect(n!.roam!.alert!.at).toEqual(calling);
+			expect(n!.roam!.alert!.world).toBeUndefined();
+		});
 	});
 
 	describe('the boss', () => {

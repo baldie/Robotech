@@ -49,7 +49,7 @@ import type { Rect } from '../city/layout';
 import { isDown } from '../combat/damage';
 import type { Vec3 } from '../math';
 import type { Role } from '../waves/waves';
-import { clearLine, heard, type Alert, type Noise } from './alert';
+import { clearLine, heard, onPlayer, type Alert, type Noise } from './alert';
 import type { Lead } from './lead';
 import { buildingsNear, shelterOf, type Quarry, type RoamWorld } from './roam';
 
@@ -494,7 +494,11 @@ export function command(
 					return;
 				const a = g.roam!.alert;
 				if (!a || a.state === 'spotted') return;
-				set(m, { ...g.roam!, alert: { ...a, state: 'heard', at: call, ms: 0, unseenMs: 0 } });
+				// The officer saw you: a lead on the player, whatever the grunt was looking into (#1150).
+				set(m, {
+					...g.roam!,
+					alert: { ...onPlayer(a), state: 'heard', at: call, ms: 0, unseenMs: 0 }
+				});
 			});
 		set(k, { ...out[k]!.roam!, tactic: { ...out[k]!.roam!.tactic!, calling: null } });
 	});
