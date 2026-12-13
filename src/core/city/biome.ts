@@ -409,29 +409,43 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		}
 	}
 	if (at === 'alley') {
-		// Capture pose (#1216): a Guardian stood out from a building's back wall, toward its
-		// clutter: the wall with a dumpster and the most else on it nearest the boulevard's middle.
+		// Capture pose (#1216): a Guardian stood down a building's back, toward the clutter
+		// on its wall: the wall with a dumpster and the most else on it, with open ground
+		// 7 m out from it and 22 m along it (a lot gap, not a slot between two walls),
+		// nearest the boulevard's middle.
+		const inBuilding = (x: number, z: number) =>
+			layout.buildings.some((b) =>
+				b.parts.some((q) => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5)
+			);
 		const best = alleys(layout, [], { lowPower: false })
-			.filter((a) => a.pieces.some((p) => p.item === ALLEY_ITEMS.dumpster))
 			.map((a) => {
-				const d = a.pieces.find((p) => p.item === ALLEY_ITEMS.dumpster)!;
-				return { a, d, score: a.pieces.length * 40 - Math.hypot(d.x, d.z - boulevard.at) };
+				const d = a.pieces.find((p) => p.item === ALLEY_ITEMS.dumpster);
+				if (!d) return null;
+				const ox = Math.sin(d.yaw),
+					oz = Math.cos(d.yaw);
+				for (const k of [1, -1]) {
+					let open = true;
+					for (let u = 0; u <= 22 && open; u += 2)
+						for (let v = 1; v <= 7 && open; v += 2)
+							if (inBuilding(d.x + oz * u * k + ox * v, d.z - ox * u * k + oz * v)) open = false;
+					if (open)
+						return { a, d, k, score: a.pieces.length * 40 - Math.hypot(d.x, d.z - boulevard.at) };
+				}
+				return null;
 			})
+			.filter((x) => x !== null)
 			.sort((p, q) => q.score - p.score)[0];
 		if (best) {
-			// Out along the wall's normal (the dumpster faces it) and a little to one side,
-			// turned back past it, so the chase camera sees the clutter beside the Guardian.
-			const { d } = best;
+			// 20 m along the wall and 4.5 m out, turned toward the dumpster and a little past it.
+			const { d, k } = best;
 			const ox = Math.sin(d.yaw),
 				oz = Math.cos(d.yaw);
-			const out = 11,
-				side = 4;
-			const x = d.x + ox * out + oz * side;
-			const z = d.z + oz * out - ox * side;
+			const x = d.x + oz * 20 * k + ox * 4.5;
+			const z = d.z - ox * 20 * k + oz * 4.5;
 			const yaw = Math.atan2(d.x - x, d.z - z);
 			return {
 				position: { x, y: best.a.y + 6.47, z },
-				orientation: aim(yaw + 0.35, 0),
+				orientation: aim(yaw - 0.75 * k, 0),
 				stood: 'guardian'
 			};
 		}
