@@ -1392,10 +1392,14 @@ export function paneQuad(w: PerimeterWall, p: Span): Span {
 	const down = reach([...w.doors, ...others].filter(overY).map((d) => p.y0 - d.y1));
 	const up = reach([...w.doors, ...others].filter(overY).map((d) => d.y0 - p.y1));
 	const cut = !w.top && p.y1 >= w.y1 - 1e-3 && up === PANE_OVERLAP;
+	// A pane down to an upper floor's own line (the glass beside a bridge door, #1250)
+	// stops there: the storey below's pane runs up through the slab to that line
+	// (`cut`), and reaching on down past it, the two lay in one plane and fought.
+	const onFloor = w.y0 > LIFT + e && p.y0 <= w.y0 + e;
 	return {
 		u0: Math.max(0, p.u0 - left),
 		u1: Math.min(l, p.u1 + right),
-		y0: p.y0 - down,
+		y0: onFloor ? p.y0 : p.y0 - down,
 		y1: cut ? Math.max(p.y1 + up, w.y1 + SLAB) : p.y1 + up
 	};
 }

@@ -28,6 +28,7 @@ import {
 import { levelsOf, TRACKS } from '../../core/city/levels';
 import { NO_HOLDS, tramState } from '../../core/city/trams';
 import { openEndsOn } from '../../core/city/facade';
+import { doorCutBox } from '../../core/city/doorCut';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
@@ -460,11 +461,10 @@ export function createCity(
 			holeData.fill(0);
 			axesData.fill(0);
 			list.slice(0, DOOR_CUTS).forEach((door, i) => {
-				const [ax, az] = door.a,
-					[bx, bz] = door.b;
-				const w = Math.hypot(bx - ax, bz - az) || 1;
-				holeData.splice(i * 4, 4, (ax + bx) / 2, (door.y0 + door.y1) / 2, (az + bz) / 2, w / 2);
-				axesData.splice(i * 4, 4, (bx - ax) / w, (bz - az) / w, (door.y1 - door.y0) / 2, 0.8);
+				// A hair inside the doorway (#1250): the jambs, deck and lintel on its edges stay whole.
+				const c = doorCutBox(door);
+				holeData.splice(i * 4, 4, c.center[0], c.center[1], c.center[2], c.halfWidth);
+				axesData.splice(i * 4, 4, c.along[0], c.along[1], c.halfHeight, c.halfDepth);
 			});
 			holed.setArray4('holes', holeData);
 			holed.setArray4('holeAxes', axesData);
