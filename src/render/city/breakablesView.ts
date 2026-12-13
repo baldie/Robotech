@@ -19,6 +19,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import {
 	Breakables,
+	breakKindOf,
 	trunkLine,
 	writeBroken,
 	type BreakCause,
@@ -80,6 +81,16 @@ export interface BreakablesKit {
 	 * and returns what broke since then as heard from `eye` (#225).
 	 */
 	frame(eye?: Vec3): CityHeard[];
+	/**
+	 * Takes cars off the street whole, silently (#1129: the Destroid's hatch
+	 * clears its footprint): `which` picks them from every placement in the
+	 * city, parked, jammed or any other. Not drawn, no rubble, no box (the
+	 * world's `gone`), nothing hits them; no blast, no alarm, no wreck
+	 * counted. Back on a new run. Returns how many it took.
+	 */
+	clear(which: (placements: readonly Placement[]) => readonly Placement[]): number;
+	/** Whether a car was taken off the street (`clear`) this run. */
+	isCleared(p: Placement): boolean;
 	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
 	isDown(p: Placement): boolean;
 	/** The fallen trees at rest near (x, z), as boxes for the pilot on foot (#485). */
@@ -117,7 +128,8 @@ export function createBreakablesKit(
 		hazards: hazardsOn = false,
 		fire = null,
 		blast = null,
-		gone = null
+		gone = null,
+		world = null
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
@@ -133,10 +145,18 @@ export function createBreakablesKit(
 		 * kits' cars (`?cars=old`): a charred wreck that stays (#479).
 		 */
 		gone?: Set<Placement> | null;
+		/**
+		 * The world's `gone` whatever the cars (#1129): where a cleared car's
+		 * box goes, so nothing stands on or walks into it. Null, its box stays.
+		 */
+		world?: Set<Placement> | null;
 	}
 ): BreakablesKit {
 	const core = new Breakables(props.placements, { lowPower, treeFire: !!fire, gone });
 	if (gone) props.setGone((p) => gone.has(p));
+	/** The cars taken off the street whole this run (#1129). */
+	const cleared = new Set<Placement>();
+	props.setCleared((p) => cleared.size > 0 && cleared.has(p));
 	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
 	const damage = blast ? new CarDamage<Placement>() : null;
 	const charred = new Set<Placement>();
@@ -341,6 +361,24 @@ export function createBreakablesKit(
 			begun = [];
 			return heard;
 		},
+		clear(which) {
+			const items = new Set<Placement['item']>();
+			let took = 0;
+			for (const p of which(props.placements)) {
+				if (breakKindOf(p.item) !== 'car' || cleared.has(p) || gone?.has(p)) continue;
+				cleared.add(p);
+				core.clear(p);
+				alarms?.silence(p);
+				damage?.drop(p);
+				charred.delete(p);
+				world?.add(p);
+				items.add(p.item);
+				took++;
+			}
+			if (items.size) props.refresh(items);
+			return took;
+		},
+		isCleared: (p) => cleared.has(p),
 		isDown: (p) => core.isBroken(p),
 		lyingNear: (x, z, reach) => core.lyingNear(x, z, reach, now),
 		reset() {
@@ -352,6 +390,11 @@ export function createBreakablesKit(
 				if (rubble) items.add(rubble);
 			}
 			gone?.clear();
+			for (const p of cleared) {
+				items.add(p.item);
+				world?.delete(p);
+			}
+			cleared.clear();
 			core.reset();
 			alarms?.reset();
 			for (const p of lit) items.add(p.item);
