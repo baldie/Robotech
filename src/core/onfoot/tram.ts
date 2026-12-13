@@ -12,6 +12,7 @@
 import {
 	PLATFORM_EDGE,
 	platformTop,
+	TRAM,
 	TRAIN_LENGTH,
 	TRACKS,
 	trackSide,
@@ -22,6 +23,7 @@ import {
 } from '../city/levels';
 import { carSpans, tramState } from '../city/trams';
 import { clamp } from '../math';
+import type { Footprint } from './facing';
 import { ridePilot, type FootIntent, type Pilot, type PilotTuning } from './pilot';
 
 /** The pilot in the train (#932): where in it they stand. */
@@ -86,6 +88,16 @@ export function tramBoarding(tram: Tram, pilot: Pilot, ms: number): TramRide | n
 		};
 	}
 	return null;
+}
+
+/**
+ * The train a boarding steps into, on plan (#1175): the whole train on its
+ * track, `ms` into the run, for the Use's facing test (./facing).
+ */
+export function trainFootprint(tram: Tram, ride: TramRide, ms: number): Footprint {
+	const track = ride.track ?? 0;
+	const { x } = stateAt(tram, track, ms);
+	return { x, z: trackZ(tram, track), hx: TRAIN_LENGTH / 2, hz: TRAM.car.width / 2 };
 }
 
 /** Whether the ridden train waits at a station now, so a rider may get off. */

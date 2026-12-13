@@ -1,3 +1,5 @@
+import type { UseOffer } from '../../core/run';
+
 /**
  * The on-screen Get out / Get in button (#222): a tap gets the pilot out of
  * Guardian or Battloid standing still, or back in from beside it, as G and
@@ -15,32 +17,8 @@ export interface ExitPresses {
 	holdExit?(on: boolean): void;
 }
 
-/**
- * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
- * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
- * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
- * `inRepair`: `repair` within reach of the seat, where a tap gets in (#920).
- * `pick` and `full`: the pilot's hand (#918): pick up what lies at their feet;
- * or, the hand already full beside something, nothing: drop first.
- */
-export type ExitOffer =
-	| 'out'
-	| 'in'
-	| 'take'
-	| 'play'
-	| 'kit'
-	| 'repair'
-	| 'inRepair'
-	| 'reach'
-	| 'pick'
-	| 'full'
-	| 'board'
-	| 'alight'
-	// The targeting beacon (#927): take it; on a roof, plant it; elsewhere, it says where.
-	| 'beacon'
-	| 'plant'
-	| 'roof'
-	| null;
+/** What the Use does now (core/run `useOffer`, #222, #1175), or null. */
+export type ExitOffer = UseOffer;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',

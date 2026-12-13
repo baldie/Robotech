@@ -32,16 +32,12 @@ import {
 	collectProtoculture,
 	racksOut,
 	repairNow,
-	beaconNow,
-	tapeNow,
-	handNow,
 	heldBy,
 	homeStands,
 	controlHandedOver,
 	createRun,
 	doorsShut,
 	contactMade,
-	reachNow,
 	intruderWounded,
 	spaceGunReady,
 	missileReady,
@@ -53,7 +49,7 @@ import {
 	stageSong,
 	stepRun,
 	suspendRun,
-	tramNow,
+	useOffer,
 	type Run,
 	type RunInput,
 	type RunRules
@@ -889,7 +885,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
 						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
 						// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
-						fall: guardianCode.foot.pickFallDeath(search)
+						fall: guardianCode.foot.pickFallDeath(search),
+						// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
+						facing: guardianCode.foot.pickUseFacing(search)
 					}
 				: null,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
@@ -2819,45 +2817,9 @@ function useFrame(offer: ExitOffer, fighter: boolean) {
 	useShown = !!view;
 	labelThumbButtons(keyedButtons, input.device, fighter);
 }
-/** The Get out / Get in button (#222): which, if either, the run allows now. */
+/** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
-	const kit = rules.foot;
-	const guardian = rules.guardian;
-	if (!kit || !guardian || !run.mode) return null;
-	// The tram (#932), first as its press is: beside the waiting train, Board;
-	// riding, Get off at a stop, nothing between.
-	const tram = tramNow(run, rules);
-	if (tram) return tram === 'aboard' ? null : tram;
-	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
-	const tape = tapeNow(run, rules);
-	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
-	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
-	const fix = repairNow(run, rules);
-	// Within reach of the seat a tap gets in, as the hold repairs (#920).
-	if (
-		fix === 'repair' &&
-		run.foot &&
-		kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)
-	)
-		return 'inRepair';
-	if (fix) return fix;
-	if (run.foot) {
-		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
-		const grab = handNow(run, rules);
-		if (grab === 'pick') return grab;
-		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
-		const signal = beaconNow(run, rules);
-		if (signal === 'take') return 'beacon';
-		if (signal === 'plant') return 'plant';
-		if (kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)) return 'in';
-		return grab ?? signal;
-	}
-	if (run.arrival?.phase === 'descent') return null;
-	// Reaching in (#701): while the hand is out, the button rests.
-	if (run.mode.reach) return null;
-	// A pickup in front (#701).
-	if (reachNow(run, rules)) return 'reach';
-	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
+	return useOffer(run, rules);
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
