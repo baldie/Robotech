@@ -105,7 +105,7 @@ import { ENTRY, entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, settleFoe, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
@@ -2036,9 +2036,11 @@ function strike(
 				t
 			);
 	if (!rounds.length && (clock >= s.fireAt || skip)) {
+		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
-			return { x: f.position.x, y: s.post.y, z: f.position.z };
+			const y = f.walker ? f.position.y - f.walker.stand : f.position.y;
+			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
 		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
@@ -2274,7 +2276,14 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
 	const still = frozen(run, input);
-	return strike({ run: still, contact: null, hit: null }, rules.beacon!, occludersOf(rules), skip);
+	const step = strike(
+		{ run: still, contact: null, hit: null },
+		rules.beacon!,
+		occludersOf(rules),
+		skip
+	);
+	// Each foe the rounds hit or bring down reports it (#1098), as under any weapon: its sparks, its fall.
+	return reported(still, step, rules);
 }
 
 /**
@@ -3114,26 +3123,6 @@ export function leadInOver(run: Run, path: Path): boolean {
 }
 
 /**
- * What the context button does about cover now (#689, guardian/cover): take
- * it, with a wall in front of a Battloid on its feet; stand up out of it; or
- * nothing. main.ts shows it on the button; the step acts on the press.
- */
-export function coverNow(run: Run, rules: RunRules): CoverOffer {
-	const guardian = rules.guardian;
-	if (!guardian?.tuning.cover || !run.mode || run.foot) return null;
-	const mode = run.mode;
-	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
-	return coverOffer(
-		mode,
-		run.craft.position,
-		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
-		guardian.ground,
-		t.footHeight,
-		guardian.tuning.cover
-	);
-}
-
-/**
  * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
  * through the record store's door, the hand at the doorway's head.
  */
@@ -3640,25 +3629,13 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const signal = offer || fix || grab === 'pick' ? null : beaconNow(run, rules);
 	const signalling = signal === 'take' || signal === 'plant';
 	const tapped = input.exitTap?.() ?? false;
-	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
-	const covering = offer || fix ? null : coverNow(run, rules);
-	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
-	// in front wins over the wall it is behind. While it reaches, the button rests.
+	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
-	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
-	const cover = reach || reaching ? null : covering;
+	const reach = offer || fix || reaching ? null : reachNow(run, rules);
 	// Hand full beside the Veritech (#918): the press still gets in.
 	const handPress = grab === 'pick' || (grab === 'full' && !boardable(run, rules));
 	const exitPress =
-		(pressed &&
-			!offer &&
-			!fix &&
-			!handPress &&
-			!signalling &&
-			!cover &&
-			!reach &&
-			!reaching &&
-			!watching) ||
+		(pressed && !offer && !fix && !handPress && !signalling && !reach && !reaching && !watching) ||
 		(tapped && fix === 'repair' && !watching);
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
@@ -3719,11 +3696,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		mode = { ...mode, grounded: true, vy: 0 };
 		wheels = null;
 	}
-	// Into cover or out of it (#689): the press, moving, and firing up out of it.
+	// Down on its knee or up (#689, #1108): the crouch held, moving, and firing up out of it.
 	if (mode && guardian?.tuning.cover && live && !out)
 		mode = stepCover(
 			mode,
-			{ press: pressed ? cover : null, firing, intent },
+			{ crouch: !!read.crouch, firing, intent },
 			STEP_MS,
 			guardian.tuning.cover
 		);

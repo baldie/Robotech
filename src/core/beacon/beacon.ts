@@ -109,6 +109,22 @@ export interface RoofPart {
 	readonly z1: number;
 	readonly y0: number;
 	readonly y1: number;
+	/**
+	 * The roofed rooms standing on this top (#1096, core/city/roofRooms): the
+	 * headhouse over the stair and the lift. Inside one the pilot is under a
+	 * ceiling, not out on the roof.
+	 */
+	readonly rooms?: readonly Room[];
+}
+
+/** A roofed room on a roof: its walls on plan, and from under its floor to its roof (m). */
+interface Room {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly y0: number;
+	readonly y1: number;
 }
 
 /**
@@ -179,7 +195,10 @@ export type BeaconOffer = 'take' | 'plant' | 'roof' | null;
 
 /**
  * The roof part the soles at `p` stand on, or null: its footprint holds them,
- * its top is within `roofSlack` of them and `roofMin` or more over the street.
+ * its top is within `roofSlack` of them and `roofMin` or more over the street,
+ * and the sky is open over them (#1096): no part stands over their head (a
+ * tower's lowest storey on its podium, the top floor under the roof) and no
+ * roofed room on the roof holds them (a stairwell's headhouse, the lift's R).
  */
 export function roofUnder(
 	parts: readonly RoofPart[],
@@ -192,18 +211,18 @@ export function roofUnder(
 		if (r.y1 < t.roofMin || Math.abs(p.y - r.y1) > t.roofSlack) continue;
 		if (!best || r.y1 > best.y1) best = r;
 	}
-	// Inside another part standing on this one (a tower's lowest storey on its podium): not on a roof.
-	const inside = parts.some(
-		(r) =>
-			p.x >= r.x0 &&
-			p.x <= r.x1 &&
-			p.z >= r.z0 &&
-			p.z <= r.z1 &&
-			p.y + 0.5 > r.y0 &&
-			p.y + 0.5 < r.y1
+	if (!best) return null;
+	const head = p.y + 0.5;
+	// A part over the pilot's head: they are inside it, or under it.
+	const over = parts.some(
+		(r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1 && r.y1 > head
 	);
-	return inside ? null : best;
+	return over || parts.some((r) => r.rooms?.some((m) => inRoom(m, p))) ? null : best;
 }
+
+/** Inside the room's walls on plan, between its floor and roof (as core/city/roofRooms inRoofRoom). */
+const inRoom = (m: Room, p: Vec3) =>
+	p.x > m.x0 && p.x < m.x1 && p.z > m.z0 && p.z < m.z1 && p.y >= m.y0 && p.y < m.y1;
 
 /** The pilot's feet at `pilot` (null in the machine): what a Use does about the beacon. */
 export function beaconOffer(
@@ -296,7 +315,9 @@ function rng(seed: number): () => number {
 
 /**
  * The volley, fired at `clock` from `post`: `perFoe` rounds on each of the
- * marked foes at `targets` (their soles on the street), within `scatter`, and
+ * marked foes at `targets` (where each stands: its soles, on the street or a
+ * roof, or its body if it flies), within `scatter` on plan at its height
+ * (#1098: a blast on the street never reached a foe high over it), and
  * `extra` on the street round them; with none marked, `empty` on the zone.
  * Cannon shells and arm missiles in turn, `spacingMs` apart. None lands
  * within `safe` of the beacon. `ground` is the street's height.
@@ -311,17 +332,18 @@ export function volley(
 	t: BeaconTuning = BEACON
 ): Round[] {
 	const r = rng(seed);
-	const around = (c: Vec3, radius: number): Vec3 => {
+	const around = (c: Vec3, radius: number, y: number): Vec3 => {
 		const a = r() * Math.PI * 2;
 		const d = Math.sqrt(r()) * radius;
-		return keepOff({ x: c.x + Math.cos(a) * d, y: ground, z: c.z + Math.sin(a) * d }, beacon, t);
+		return keepOff({ x: c.x + Math.cos(a) * d, y, z: c.z + Math.sin(a) * d }, beacon, t);
 	};
 	const aims: Vec3[] = [];
 	for (let k = 0; k < t.perFoe; k++)
-		for (const f of targets) aims.push(around(f, k ? t.scatter : 0));
+		for (const f of targets) aims.push(around(f, k ? t.scatter : 0, f.y));
 	if (targets.length)
-		for (let k = 0; k < t.extra; k++) aims.push(around(targets[k % targets.length]!, t.spread));
-	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6));
+		for (let k = 0; k < t.extra; k++)
+			aims.push(around(targets[k % targets.length]!, t.spread, ground));
+	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6, ground));
 	const muzzle = { x: post.x, y: post.y + t.muzzle, z: post.z };
 	return aims.slice(0, t.maxRounds).map((to, i): Round => {
 		const shell = i % 2 === 0;
