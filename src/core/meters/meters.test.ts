@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	baseMeters,
-	burnFuel,
 	fillBar,
-	fuelEmpty,
 	gunCharged,
 	litTicks,
 	loadBay,
@@ -26,7 +24,6 @@ const t: MeterTuning = METERS;
 describe('base bars', () => {
 	it('start every bar full at its base ticks', () => {
 		const m = baseMeters(t);
-		expect(m.fuel).toEqual({ level: t.fuel.base, max: t.fuel.base });
 		expect(m.missiles).toEqual({ level: t.missiles.base, max: t.missiles.base });
 		expect(m.gun).toEqual({ level: t.gun.base, max: t.gun.base });
 	});
@@ -34,28 +31,13 @@ describe('base bars', () => {
 	it('are a fresh object each time, so a retry never shares a spent run', () => {
 		expect(baseMeters(t)).not.toBe(baseMeters(t));
 	});
-});
 
-describe('fuel', () => {
-	it('burns at cruise, and faster on the afterburner', () => {
-		const m = baseMeters(t);
-		const cruise = burnFuel(m, { fighter: true, boost: false }, 1000, t);
-		const boost = burnFuel(m, { fighter: true, boost: true }, 1000, t);
-		expect(cruise.fuel.level).toBeCloseTo(t.fuel.base - t.fuel.cruisePerSecond);
-		expect(t.fuel.base - boost.fuel.level).toBeCloseTo(t.fuel.cruisePerSecond * t.fuel.boostFactor);
-	});
-
-	it('does not burn out of Fighter: Guardian and Battloid move free', () => {
-		const m = baseMeters(t);
-		expect(burnFuel(m, { fighter: false, boost: true }, 5000, t)).toBe(m);
-	});
-
-	it('never goes below empty, and never refills by itself', () => {
-		let m = baseMeters(t);
-		for (let i = 0; i < 1000; i++) m = burnFuel(m, { fighter: true, boost: true }, 1000, t);
-		expect(m.fuel.level).toBe(0);
-		expect(fuelEmpty(m)).toBe(true);
-		expect(burnFuel(m, { fighter: false, boost: false }, 60000, t).fuel.level).toBe(0);
+	it('hold no fuel (#1135): every bar a run has is missiles, the gun pod or the shield', () => {
+		expect(Object.keys(baseMeters(t))).not.toContain('fuel');
+		expect(Object.keys(t)).not.toContain('fuel');
+		expect(Object.keys(meterBars(baseMeters(t), 1, 5)).sort()).toEqual(
+			['bay', 'gun', 'missiles', 'shield'].sort()
+		);
 	});
 });
 
@@ -147,7 +129,7 @@ describe('the bars the HUD draws', () => {
 		const bars = meterBars(baseMeters(t), 0.6, 5);
 		expect(bars.shield).toEqual({ level: 3, max: 5 });
 		expect(litTicks(bars.shield)).toBe(3);
-		expect(bars.fuel).toEqual({ level: t.fuel.base, max: t.fuel.base });
+		expect(bars.gun).toEqual({ level: t.gun.base, max: t.gun.base });
 	});
 });
 
@@ -194,8 +176,8 @@ describe("lowerBars: Minmei's cassette put on (#450)", () => {
 		const raised = raiseBars(base, 1);
 		expect(lowerBars(raised, 1, t)).toEqual(base);
 		// What was spent stays spent; a bar fuller than the new max is cut to it.
-		const spent = { ...raised, fuel: { level: 4, max: raised.fuel.max } };
-		expect(lowerBars(spent, 1, t).fuel).toEqual({ level: 4, max: t.fuel.base });
+		const spent = { ...raised, gun: { level: 4, max: raised.gun.max } };
+		expect(lowerBars(spent, 1, t).gun).toEqual({ level: 4, max: t.gun.base });
 		expect(lowerBars(base, 1, t)).toEqual(base);
 	});
 });

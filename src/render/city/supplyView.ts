@@ -1,6 +1,6 @@
 // The run's supplies on screen (#443): UN Spacy hardware dropped at the
-// roadside. Fuel, the guided salvo's crate and the dumbfire's are David's
-// models (#539, CC-BY-4.0, CREDITS.md), baked as the `fuel`, `missiles` and
+// roadside. The guided salvo's crate and the dumbfire's are David's
+// models (#539, CC-BY-4.0, CREDITS.md), baked as the `missiles` and
 // `dumbfire` kits, each at the size of the stand-in it replaced, and drawn in
 // the city's inked cel shader (kitView.ts). The shield is still made here in
 // code, plain on purpose (taste: materials, a guess not yet seen by David):
@@ -8,7 +8,7 @@
 //
 // The code models stay as stand-ins: every kind is drawn as one until its kit
 // is in (or if it never comes), each told by its shape and one stencil colour:
-// fuel a long tank on skids with red bands, missiles a long crate with yellow
+// missiles a long crate with yellow
 // bands, the dumbfire one big round in an open cradle.
 //
 // Flat faces in the city's light bands, ink on the outline edges only (never
@@ -36,7 +36,7 @@ export const SUPPLY_LOOK = {
 	oliveDark: rgb('#474d2e'),
 	grey: rgb('#9a9f9b'),
 	greyDark: rgb('#6e7370'),
-	/** The stencils: flammable red, ordnance yellow, UN blue, and white. */
+	/** The stencils: the dumbfire's red, ordnance yellow, UN blue, and white. */
 	red: rgb('#b8452f'),
 	yellow: rgb('#e2b42d'),
 	blue: rgb('#3f6fae'),
@@ -47,7 +47,6 @@ export const SUPPLY_LOOK = {
 
 /** The kinds drawn from David's models (#539): each kind's kit, one item named as the kit. */
 export const SUPPLY_KITS: Readonly<Partial<Record<SupplyKind, KitId>>> = {
-	fuel: 'fuel',
 	missiles: 'missiles',
 	dumbfire: 'dumbfire'
 };
@@ -157,18 +156,7 @@ export function geometry(): Geometry & {
 function model(kind: SupplyKind): Geometry {
 	const g = geometry();
 	const L = SUPPLY_LOOK;
-	if (kind === 'fuel') {
-		// A tank 3.2 m long on two skids, bands near both ends.
-		const cy = 0.95;
-		const r = 0.62;
-		g.tank(0, cy, 1.6, r, L.olive, true);
-		for (const x of [-1.15, 1.15]) {
-			g.tank(x, cy, 0.12, r + 0.03, L.red, false);
-			g.box([x * 0.8, 0.2, 0], [0.18, 0.2, 0.62], L.oliveDark);
-		}
-		// The filler on top.
-		g.box([0.5, cy + r + 0.08, 0], [0.16, 0.1, 0.16], L.greyDark);
-	} else if (kind === 'missiles') {
+	if (kind === 'missiles') {
 		const band = L.yellow;
 		// A crate 2.8 m long, on runners, banded yellow at both ends.
 		g.box([0, 0.75, 0], [1.4, 0.6, 0.58], L.olive);

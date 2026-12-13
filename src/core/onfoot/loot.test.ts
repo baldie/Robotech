@@ -17,6 +17,7 @@ import {
 	pickRadarLoot,
 	type LootPoint
 } from './loot';
+import { SUPPLY_KINDS } from '../meters/supplies';
 
 // Colour-vision deficiency, simulated (Machado, Oliveira and Fernandes 2009,
 // full severity, on linear RGB), and the CIELAB distance between two colours.
@@ -143,6 +144,12 @@ describe('the pickups by kind (#556)', () => {
 			}
 	});
 
+	it('has no fuel (#1135): no loot kind, and no supply, is fuel', () => {
+		expect(LOOT_KINDS as readonly string[]).not.toContain('fuel');
+		expect(Object.keys(ALWAYS_SHOWN)).not.toContain('fuel');
+		for (const kind of SUPPLY_KINDS) expect(lootOfSupply(kind) as string).not.toBe('fuel');
+	});
+
 	it('keeps red for enemies only (#1138): every other mark the radar can draw sits well off the foe’s hue', () => {
 		// Every RadarKind: ALWAYS_SHOWN is a Record over them, so a new kind joins this test.
 		const kinds = Object.keys(ALWAYS_SHOWN) as RadarKind[];
@@ -161,7 +168,7 @@ describe('the pickups by kind (#556)', () => {
 	});
 
 	it('fails a red pickup on the enemy-only rule (#1138)', () => {
-		// The rule above, applied to fuel's old square: the red David saw.
+		// The rule above, applied to the old fuel mark's red (cut in #1135): the red David saw.
 		const [, fa, fb] = lab(FOE_LOOK.colour, CVD.none);
 		const [, a, b] = lab('#ff4a3d', CVD.none);
 		const d = Math.abs(Math.atan2(b, a) - Math.atan2(fb, fa));
@@ -171,7 +178,6 @@ describe('the pickups by kind (#556)', () => {
 	it('counts both missile crates as ordnance', () => {
 		expect(lootOfSupply('missiles')).toBe('ordnance');
 		expect(lootOfSupply('dumbfire')).toBe('ordnance');
-		expect(lootOfSupply('fuel')).toBe('fuel');
 		expect(lootOfSupply('shield')).toBe('shield');
 	});
 
@@ -189,7 +195,7 @@ describe('the pickups by kind (#556)', () => {
 	});
 
 	it('beams the nearest few within reach, nearest first', () => {
-		const at = (id: string, x: number): LootPoint => ({ id, kind: 'fuel', x, y: 0, z: 0 });
+		const at = (id: string, x: number): LootPoint => ({ id, kind: 'shield', x, y: 0, z: 0 });
 		const points = [at('far', 300), at('near', 5), at('mid', 50), at('gone', 900)];
 		expect(nearestLoot(points, { x: 0, y: 0, z: 0 }, 2, 500).map((p) => p.id)).toEqual([
 			'near',

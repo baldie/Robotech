@@ -177,7 +177,7 @@ export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 			grounded: false,
 			stride: 0,
 			hopMs: 0,
-			...(boosters && pods.boosters ? { boosters, fuel: 1 } : {})
+			...(boosters && pods.boosters ? { boosters, hover: 1 } : {})
 		}
 	};
 }
