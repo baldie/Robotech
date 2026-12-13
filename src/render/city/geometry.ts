@@ -4,23 +4,11 @@
 // its windows and ink lines without textures: its size in metres, its own
 // (u, v) in metres, the height its bottom edge stands at, and a pattern.
 import { cellsAround } from '../../core/city/stairFrame';
+import { steadySeed } from '../steadySeed';
 
-/**
- * A face's seed reaches the fragment shader as a varying: interpolated, so
- * never quite the value every corner carries, and off by a different hair at
- * every pixel as the camera moves. The shader hashes it through a sine, which
- * turns that hair into a different panel, tint or glint at every pixel: the
- * hold's plated walls and the windows flashed as the camera moved (#486). So
- * seeds are whole steps of 1/SEED_STEPS here, exact in a float, and the shader
- * rounds back to the step before it hashes (shader.ts faceSeed).
- */
-export const SEED_STEPS = 65536;
-
-/** `seed` as the shader will read it: on a whole step, in [0, 1). */
-export function steadySeed(seed: number): number {
-	const k = Math.round((seed - Math.floor(seed)) * SEED_STEPS) % SEED_STEPS;
-	return k / SEED_STEPS;
-}
+// A face's seed is hashed in the fragment shader: kept on a whole step so
+// the interpolated varying hashes the same at every pixel (render/steadySeed, #486).
+export { SEED_STEPS, steadySeed } from '../steadySeed';
 
 /** An axis-aligned rectangle on plan: a hole in a roof (#409). */
 export interface PlanRect {
