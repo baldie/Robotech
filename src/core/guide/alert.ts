@@ -119,6 +119,14 @@ export interface Alert {
 	readonly world?: true;
 }
 
+/** `alert` as a lead on the player (#1150): whatever it heard before, this is not a world sound. */
+export function onPlayer(alert: Alert): Alert {
+	if (!alert.world) return alert;
+	const out: { -readonly [K in keyof Alert]?: Alert[K] } = { ...alert };
+	delete out.world;
+	return out as Alert;
+}
+
 export function createAlert(): Alert {
 	return { state: 'unaware', at: null, ms: 0, unseenMs: 0, seeMs: 0, lookMs: 0, sees: false };
 }
