@@ -239,6 +239,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'On' },
 			{ value: 'off', label: 'Off' }
 		]
+	}),
+	// `?netloop=on` (core/net pickNetLoop, main.ts's step loop): single player through the
+	// local server (#835, Decision 0017), on the page's thread for now. A transport, not a
+	// rule: on or off, the run is the same, so it is neither a `sim` nor a `view` switch.
+	toggle({
+		param: 'netloop',
+		on: 'on',
+		label: 'Single player through local server',
+		about:
+			'The game runs as a client of a small server in this page, as multiplayer will. Play should feel exactly the same',
+		issue: 835
 	})
 ];
 
