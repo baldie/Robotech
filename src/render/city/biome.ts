@@ -5,15 +5,17 @@ import type { Scene } from '@babylonjs/core/scene';
 import { roofTops, type Tops } from '../../core/cassette/songRun';
 import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { citySpawn, colliderOver, standingPosts } from '../../core/city/biome';
+import { citySpawn, standingPosts } from '../../core/city/biome';
+import { citySim, type CitySim } from '../../core/city/simCity';
+import { buildCityRules } from '../../core/net/cityRules';
+import type { CityRulesData, GuardianCode } from '../../core/net/rules';
+import type { RunRules } from '../../core/run';
 import {
-	cityWorld,
 	footBoxes,
 	groundBoxes,
 	landBoxes,
 	carsOf,
 	postsOf,
-	solidBoxes,
 	standBoxes,
 	type CityWorld
 } from '../../core/world/city';
@@ -25,16 +27,7 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import {
-	withDeadEnds,
-	withHollowSlantRoofs,
-	withGridPaving,
-	withOldRoads,
-	withOldProps,
-	type CityLayout
-} from '../../core/city/layout';
-import { macrossCity } from '../../core/city/levels';
-import { setOpenEnds } from '../../core/city/facade';
+import { type CityLayout } from '../../core/city/layout';
 import {
 	pickBreakables,
 	pickTreeFire,
@@ -52,27 +45,17 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
-	pickTallLobbies,
-	pickProps,
 	pickRelief,
-	pickDeadEnds,
-	pickRoads,
-	pickGlassFix,
-	pickSlantRoof,
-	pickHullEdge,
-	pickTunnel,
 	wantsInterior
 } from '../../core/city/pick';
-import { withoutTallLobbies } from '../../core/city/tallLobby';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
-import { dressCity, shellLayout } from '../../core/city/dressing';
-import { evacuate, type Evacuation } from '../../core/city/evacuation';
+import { shellLayout } from '../../core/city/dressing';
+import type { Evacuation } from '../../core/city/evacuation';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
-import { pickTvs, setTvsLeftOn } from '../../core/city/tvs';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import { dimUnderCover, setCover } from './cover';
@@ -125,10 +108,8 @@ import {
 } from '../../core/onfoot/loot';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import { pickRadarZoom } from '../../core/onfoot/suitRadar';
-import { tunnelFloor } from '../../core/city/tunnel';
-import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
+import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
-import { pickDepotKind } from '../../core/city/bunker';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -147,13 +128,21 @@ import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
-import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
+import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
 import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
 
 export interface CityBiome {
 	readonly seed: number;
+	/** What the sim stands on (#835 slice 4): the rules are built from it, the page's and a server's alike. */
+	readonly sim: CitySim;
+	/**
+	 * The city's rules from their data (#835 slice 4, core/net/cityRules), on
+	 * this city's own sim and the space rules `base`: here, in the city's
+	 * chunk, so the space boot never loads them.
+	 */
+	rules(data: CityRulesData, code: GuardianCode | null, base: RunRules): RunRules;
 	/** The city as laid out, its levels (#297) included when they are on. */
 	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
@@ -344,33 +333,12 @@ export function loadCityBiome(
 	search: string,
 	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
 ): CityBiome {
-	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
-	// Before anything reads a facade's panes: the shell, the insides, the breakable glass.
-	setOpenEnds(!pickGlassFix(search));
-	// TVs left on (#1059): Options > Experimental, off by default. Before any office floor is planned.
-	setTvsLeftOn(pickTvs(search));
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
-	const repairOn = pickRepair(search);
-	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
-	// The diagonal avenue and the superblocks (#664) are the city's own.
-	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
-	// The road tunnel (#671): standard since #1027; `?tunnel=off` the kill switch.
-	const laid = macrossCity(seed, { hull: pickHullEdge(search), tunnel: pickTunnel(search) });
-	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
-	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
-	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
-	// Underground bunkers since #1074; `?depot=shed` the sheds of #446.
-	const repaired = repairOn ? withDepots(city, undefined, undefined, pickDepotKind(search)) : city;
-	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
-	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
-	const roads = pickRoads(search);
-	const roaded =
-		roads === 'old' ? withOldRoads(ended) : roads === 'grid' ? withGridPaving(ended) : ended;
-	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
-	const layout = pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
+	// What the sim stands on (#835 slice 4, core/city/simCity): the layout, its one box set
+	// and the views of it, from the query and the seed, as a server builds it from the same data.
+	const sim = citySim(search, seed, { lowPower, graze });
+	const layout = sim.layout;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -413,11 +381,13 @@ export function loadCityBiome(
 		see: pickAllInteriors(search)
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
-	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
+	const evacuation: Evacuation = sim.evacuation;
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		extra: evacuation.cars
+		extra: evacuation.cars,
+		// The same props the world's boxes were made from (core/city/simCity): one object each.
+		dressing: sim.dressing
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -434,12 +404,7 @@ export function loadCityBiome(
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
 	// The city's one box set (#971 S1): every list below is a view of it.
-	const world = cityWorld(layout, {
-		extraCars: evacuation.cars,
-		holdDress: holdDressOn,
-		endDoors: endDoorsOn,
-		placements: props.placements.filter((p) => !isLantern(p))
-	});
+	const world = sim.world;
 	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
 	const land = floorIndex(landBoxes(world));
 	// Air conditioners on the walls (#1060): standard, `?acunits=off` the kill switch. They fall
@@ -498,11 +463,7 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = solidBoxes(world);
-	const tunnel = layout.tunnel ?? null;
-	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solid = breakable ? solidBoxes(world, { cars: false }) : proxies;
-	const collider = colliderOver(solid, graze, world.bounds);
+	const { proxies, solid, collider } = sim;
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
 	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
@@ -605,10 +566,12 @@ export function loadCityBiome(
 	return {
 		seed,
 		layout,
-		spawn: citySpawn(layout, search),
+		sim,
+		rules: (data, code, base) => buildCityRules(data, code, { sim, base }),
+		spawn: sim.spawn,
 		graze: collider.graze,
 		world,
-		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
+		floor: sim.floor,
 		// And the depots' bunkers' rooms (#1074).
 		holdVolume: cityVolume(layout),
 		proxies,

@@ -192,13 +192,13 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		]
 	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
-	// more than two storeys is MIA (David, #1127). It ships on; this is its kill switch.
+	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.
 	choice({
 		param: 'falldeath',
 		label: 'Fall damage',
 		about:
-			'On foot, a fall of more than two storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
+			'On foot, a fall of more than three storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
 		issue: 1127,
 		options: [
 			{ value: 'on', label: 'On' },

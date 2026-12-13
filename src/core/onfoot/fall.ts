@@ -1,8 +1,9 @@
 /**
  * Fall damage on foot (#1127). David, 2026-12-12: "fall damage for player,
- * anything more than 2 stories = MIA".
+ * anything more than 2 stories = MIA". Raised a storey on 2026-12-13 (#1174):
+ * "lets raise the falling damage = MIA 1 more story, it feels too punishing".
  *
- * A pilot who comes down more than two storeys (`2 * STOREY`, 8 m) is killed:
+ * A pilot who comes down more than three storeys (`3 * STOREY`, 12 m) is killed:
  * MIA, the same stamp and screen as a fatal hit on foot (death/pilotKilled,
  * from nowhere). A shorter fall does nothing: no partial damage, no limp.
  * The threshold is David's, not a taste guess.
@@ -19,8 +20,8 @@
  */
 import { STOREY } from '../city/interior';
 
-/** A fall further than this (m) is MIA: two storeys, from the city's own storey. */
-export const FALL_DEATH = 2 * STOREY;
+/** A fall further than this (m) is MIA: three storeys (#1174), from the city's own storey. */
+export const FALL_DEATH = 3 * STOREY;
 
 /** Whether a landing `fell` metres down kills, with the lethal drop `lethal` (null: nothing does). */
 export function fatalFall(fell: number | null | undefined, lethal: number | null): boolean {
