@@ -125,3 +125,12 @@ export function boxInSquare(
 	}
 	return x1 >= 0 && x0 <= 1 && y1 >= 0 && y0 <= 1;
 }
+
+/**
+ * Triangles of the enemies a shadow pass draws (#1131): the nearest first,
+ * whole, until it is spent. A pod is about 7k, the power armour 40k in parts
+ * of up to 10k; a part over the cap is left out.
+ */
+export const FOE_BUDGET = 60_000;
+export const FOE_BUDGET_LOW_POWER = 24_000;
+export const FOE_PART_MAX = 12_000;
