@@ -6,7 +6,8 @@
  *
  * Engine-free.
  */
-import type { Lead } from '../guide/lead';
+import { leadAlive, type Lead } from '../guide/lead';
+import type { Vec3 } from '../math';
 
 /** What holds the foes: a run. */
 export interface FoeHolder {
@@ -18,6 +19,16 @@ export interface FoeHolder {
 export function allFoes(run: FoeHolder): readonly (Lead | null)[] {
 	const escorts = run.waves?.escorts;
 	return escorts?.length ? [run.lead, ...escorts] : [run.lead];
+}
+
+/**
+ * Where every live foe stands (#1181): the lead and every escort, whatever
+ * kind (pod, Glaug, power armour), none that is down or not yet come.
+ */
+export function foeSpots(run: FoeHolder): Vec3[] {
+	return allFoes(run)
+		.filter(leadAlive)
+		.map((f) => f.position);
 }
 
 /** `run` with the foe at `index` (0 the lead) replaced by `foe`. */
