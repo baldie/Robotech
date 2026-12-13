@@ -172,15 +172,6 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
- * The city's cars (#1044): River City's six, standard; `old` the five kits
- * before them (`?cars=old`, Options > Experimental), until David decides.
- */
-export function pickCars(search: string): 'river' | 'old' {
-	const raw = new URLSearchParams(search).get('cars')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'river';
-}
-
-/**
  * The street's props (#1045): the EH98 packs' by each street's character,
  * standard; `old` the kits before them (`?props=old`, Options >
  * Experimental), until David decides.

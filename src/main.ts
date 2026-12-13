@@ -454,6 +454,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { createLoopback, createNetClient, pickNetLoop } from './core/net';
 import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
@@ -538,7 +539,7 @@ const meterTuning = pickMeters(search);
  * does not. From the city seed when `?cityseed=` pins one (#619).
  */
 const supplySeed = supplySeeds(search);
-// Raids (#834, Options > Experimental > Wave cutscenes): later waves blast new
+// Raids (#834, on for everyone since #1082, `?raids=off`): later waves blast new
 // holes and land somewhere new, in a cutscene; the first lands somewhere new too.
 const raidsOn = pickRaids(search);
 // Touchdown (#1033): the wave cutscene ends with its foes standing on the street; `?landing=off` hovers.
@@ -927,11 +928,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
 				? {
-						// The feel (#1008): Quake III's, `?footfeel=off` the movement before it.
-						tuning: {
-							...guardianCode.foot.footTuning(guardianCode.foot.pickFootFeel(search)),
-							faceLook: strafe
-						},
+						// The feel (#1008, standard since #1082): Quake III's.
+						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
 						world: city.foot.world,
 						code: guardianCode.foot,
 						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
@@ -1066,7 +1064,7 @@ const repairOn = pickRepair(search);
 const tramRide = pickTramRide(search);
 // The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
 const handOn = handEnabled(search);
-// The targeting beacon (#927, Options > Experimental, `?beacon=on`): planted on a roof, a Destroid's barrage.
+// The targeting beacon (#927, on since #1082, `?beacon=off`): planted on a roof, a Destroid's barrage.
 const beaconOn = beaconEnabled(search);
 // Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
@@ -1348,6 +1346,10 @@ const runInput: RunInput = {
 		return footStage?.intent(intent) ?? intent;
 	}
 };
+// Single player through the local server (#835, Options > Experimental `?netloop=on`):
+// the same steps, as input records through a server on this thread. Off is today's loop.
+const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
+if (netClient) document.body.dataset['netloop'] = 'on';
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
@@ -2066,7 +2068,7 @@ function pilotStep(at: Vec3, landed?: number) {
 }
 /**
  * A landing's speed as the footstep reads it (#1008): scaled so the feel's
- * heaviest landing (`landFull`: 12 m/s in Quake's, 8 in the classic) sounds
+ * heaviest landing (`landFull`: 12 m/s, against the 8 it was before #1008) sounds
  * as LANDING_FULL does. Quake's gravity lands every hop harder; a plain hop
  * should still sound like one.
  */
@@ -2247,7 +2249,7 @@ function stepCity(ms: number) {
 			const streetHit = cityHit();
 			for (const at of blasts) streetHit?.('missile', at, CAR_BLAST.knockStrength);
 			carBlasts.push(...blasts);
-			if (street.rubble) carsDown.push(...blasts);
+			carsDown.push(...blasts);
 		}
 	}
 	const ruins = ruinsNow();
@@ -2953,6 +2955,7 @@ function reset(again = false) {
 	hitStop = createHitStop();
 	notice = quietNotice();
 	input.reset();
+	netClient?.clear();
 	graze.reset();
 	shield?.reset();
 	foeShieldView?.reset();
@@ -3067,6 +3070,7 @@ if (aiEdit) {
 }
 function suspend() {
 	input.clear();
+	netClient?.clear();
 	run = suspendRun(run);
 	accumulator = createAccumulator();
 	discardDelta = true;
@@ -3293,7 +3297,7 @@ engine.runRenderLoop(() => {
 	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
-		const step = stepRun(run, runInput, rules);
+		const step = netClient ? netClient.step(run, runInput, rules) : stepRun(run, runInput, rules);
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
