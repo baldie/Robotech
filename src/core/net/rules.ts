@@ -46,6 +46,7 @@ import { supplySeedStart } from '../city/supplies';
 import type { stepGuardian } from '../guardian/guardian';
 import type { gunAim } from '../guardian/view';
 import type { RunRules } from '../run';
+import type * as OnFootCode from '../onfoot';
 
 /**
  * What the space run's rules are made of: plain data, safe through
@@ -91,6 +92,8 @@ export function spaceRulesData(
 export interface GuardianCode {
 	readonly core: { readonly stepGuardian: typeof stepGuardian };
 	readonly view: { readonly gunAim: typeof gunAim };
+	/** On foot's code (#222, core/onfoot), loaded with Guardian's when on foot is on; absent or null keeps the pilot in. */
+	readonly foot?: typeof OnFootCode | null;
 }
 
 /** The space run's rules, from their data alone (and Guardian's code, where it is loaded). */

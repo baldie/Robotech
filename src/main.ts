@@ -4,7 +4,6 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
-import { CITY_FLOOR } from './core/guardian/floor';
 import { hullProxies } from './core/collision/sdf1b';
 import {
 	interpolatePose,
@@ -56,14 +55,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import {
-	pickBiome,
-	pickFoot,
-	pickTramRide,
-	wantsChase,
-	wantsDoors,
-	wantsSong
-} from './core/city/pick';
+import { pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
 import {
 	aiEditEnabled,
 	CITY_BEHAVIOUR_KEY,
@@ -80,34 +72,22 @@ import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './cor
 import { learnedDrives } from './core/mind/enabled';
 import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
-import {
-	CASSETTE,
-	cassetteEnabled,
-	cassetteTuning,
-	cutsceneOn,
-	songOn,
-	shotView,
-	transfix
-} from './core/cassette/cassette';
+import { CASSETTE, cutsceneOn, songOn, shotView, transfix } from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
 import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
-import { clearLine, songRunEnabled } from './core/cassette/songRun';
-import { BEACON, beaconEnabled, destroidPost, roundAt } from './core/beacon/beacon';
+import { roundAt } from './core/beacon/beacon';
 import {
 	cutMuzzles,
 	cutShot,
 	cutTimes,
 	cutView,
-	DESTROID_CUT,
-	destroidCutOn,
 	hatchAt,
 	strikePose
 } from './core/beacon/cutscene';
-import { carsOnHatch, hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -117,7 +97,6 @@ import { tramEvent, type TramState } from './core/city/trams';
 import { tramPose, tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
-import { beaconSite, roofParts } from './core/beacon/site';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import {
@@ -214,10 +193,10 @@ import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/useProm
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
-import { depotsOf, pickRepair, toughenLastDepot } from './core/depot/depots';
-import { REPAIR, repairFill } from './core/depot/repair';
+import { depotsOf, toughenLastDepot } from './core/depot/depots';
+import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
-import { HAND, handEnabled, shownAt } from './core/hand/hand';
+import { shownAt } from './core/hand/hand';
 import { repairPose, repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
@@ -854,40 +833,9 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 		get roam() {
 			return breach ? roamFor(city) : null;
 		},
-		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
-		foot:
-			guardianTuning && guardianCode?.foot && city.foot
-				? {
-						// The feel (#1008, standard since #1082): Quake III's.
-						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
-						world: city.foot.world,
-						code: guardianCode.foot,
-						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
-						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
-						tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-						// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
-						fall: guardianCode.foot.pickFallDeath(search),
-						// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
-						facing: guardianCode.foot.pickUseFacing(search)
-					}
-				: null,
-		// Minmei's cassette (#450): on foot only, so with on foot's rules.
-		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
-		reach: guardianTuning?.reach ? reachRules(city) : null,
-		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
-		repair:
-			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
-				? {
-						racks: city.depots.list.map((d) => ({ building: d.building, at: d.rack })),
-						tuning: REPAIR
-					}
-				: null,
-		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up, on foot.
-		hand: handOn && guardianTuning && guardianCode?.foot && city.foot ? { tuning: HAND } : null,
-		// The targeting beacon (#927, Options > Experimental): on foot and in hand only.
-		beacon: beaconRules(city, !!(handOn && guardianTuning && guardianCode?.foot && city.foot))
+		reach: guardianTuning?.reach ? reachRules(city) : null
 	};
 }
 /** The city's half of reaching in (#701): its finder, or null with no protoculture. */
@@ -902,61 +850,6 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
 	return reachFinders.get(city) ?? null;
 }
-/**
- * The targeting beacon's rules in `city` (#927): its shelf in a shop away from
- * Minmei's two, the roofs it plants on, and where the Destroid walks out to,
- * a few blocks off with a building between. Null with it off or on foot off.
- */
-function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['beacon']> | null {
-	if (!beaconOn || !afoot) return null;
-	const shops = city.cassette.sites();
-	const site = beaconSite(city.layout, shops ? [shops.store.at, shops.stereo.at] : []);
-	if (!site) return null;
-	const grid = roamWorldOf(city);
-	const tops = city.cassette.tops;
-	// A building between where it steps out and the beacon, short of the beacon's own block.
-	const hidden = (a: Vec3, b: Vec3) => {
-		const d = Math.hypot(b.x - a.x, b.z - a.z);
-		const k = Math.max(0, (d - 40) / Math.max(d, 1e-6));
-		return !clearLine(a, { x: a.x + (b.x - a.x) * k, y: b.y, z: a.z + (b.z - a.z) * k }, tops);
-	};
-	return {
-		site,
-		roofs: roofParts(city.layout),
-		post: (at) => destroidPost(grid, at, hidden, CITY_FLOOR),
-		tuning: BEACON,
-		// The strike as a cutscene (#1030), up through a floor hatch far off; `?destroidcut=off` the walk-out.
-		cut: destroidCutOn(search)
-			? {
-					hatch: (at, foes) => {
-						hatches ??= hatchSites(city.layout, CITY_FLOOR);
-						const site = pickHatch(hatches, at, foes);
-						// No car on its doors or down its shaft (#1129): taken away, silently.
-						if (site) city.breakables?.clear((all) => carsOnHatch(all, site));
-						return site;
-					},
-					tuning: DESTROID_CUT
-				}
-			: null
-	};
-}
-/** The city's hatch sites (#1030), found the first time a beacon is planted. */
-let hatches: HatchSite[] | null = null;
-/** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
-function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
-	if (!cassetteOn || !afoot) return null;
-	const sites = city.cassette.sites();
-	return sites
-		? {
-				sites,
-				tops: city.cassette.tops,
-				spots: city.cassette.spots(),
-				tuning: cassetteTuning(search),
-				// Pods run down the streets to it (#892, standard, `?songrun=off` the kill switch).
-				streets: songRunOn ? roamWorldOf(city) : null
-			}
-		: null;
-}
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
@@ -965,23 +858,11 @@ let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
 // The roam brain's switches (hearing, high ground, skill, tactics, footwork, falling back,
 // street routes, world noise, the flank, the corner, the second look) are read where it is made, on both sides (core/guide/cityRoam).
-// Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
-// played on a stereo across the city; the Zentraedi in earshot stand transfixed.
-const cassetteOn = cassetteEnabled(search);
-// Drawn by the song, a pod runs down the streets to the store (#892, standard; `?songrun=off`
-// the kill switch): off, it drifts over the roofs as before (#786).
-const songRunOn = songRunEnabled(search);
+// Minmei's cassette (#450), the song run (#892), repair (#446), the tram (#1016), the
+// pilot's hand (#918) and the beacon (#927): their switches are read where the city's
+// rules are built, on both sides (core/net/cityRules).
 // Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
 const songVerbOn = songVerbEnabled(search);
-// Repair (#446, standard since #605 A, `?repair=off`): UN Spacy depots stand in the city; a
-// toolkit from one, carried back on foot, mends the hull while a button is held.
-const repairOn = pickRepair(search);
-// The tram (#1016): walked into and out of; `?tramride=classic` the #932 ride, `off` nothing meets it.
-const tramRide = pickTramRide(search);
-// The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
-const handOn = handEnabled(search);
-// The targeting beacon (#927, on since #1082, `?beacon=off`): planted on a roof, a Destroid's barrage.
-const beaconOn = beaconEnabled(search);
 // Learned enemies (#627, standard from #733 to #898): with ?regultai=off, a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk only then (and not with ?learned=off); till they have, and for every other foe, the rules roam.
