@@ -135,6 +135,7 @@ import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
+import { pickTransformers } from '../../core/city/blackout';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
@@ -477,6 +478,8 @@ export function loadCityBiome(
 				alarms: pickCarAlarm(search),
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
+				// Transformer pops (#1055): Options > Experimental, off by default (`?transformers=on`).
+				transformers: pickTransformers(search),
 				blast: carFires,
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
 				gone: world.gone!,

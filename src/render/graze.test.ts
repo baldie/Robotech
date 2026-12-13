@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChaseView } from '../core/camera/chase';
 import { defaultGrazeTuning } from '../core/collision/graze';
 import { sdf1Proxies } from '../core/collision/sdf1';
-import { createGrazeFeedback } from './graze';
+import { ARC, arcSparks, createGrazeFeedback } from './graze';
 import { WORLD_GROUP } from './groups';
 
 const view: ChaseView = {
@@ -113,5 +113,24 @@ describe('graze feedback', () => {
 		expect(compile.mock.calls[0]![0].name).toMatch(/^Graze spark/);
 		scene.render();
 		expect(compile).toHaveBeenCalledTimes(1);
+	});
+
+	it('an arc (#1055) lights a white core and a ring of blue-white sparks round it, from the pool', () => {
+		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		feedback.arc({ x: 1, y: 8, z: 2 });
+		const lit = scene.meshes.filter((m) => m.name.startsWith('Graze spark') && m.isEnabled());
+		expect(lit).toHaveLength(ARC.ring + 1);
+		const names = lit.map((m) => m.material?.name).sort();
+		expect(names.filter((n) => n === 'Arc core')).toHaveLength(1);
+		expect(names.filter((n) => n === 'Arc spark')).toHaveLength(ARC.ring);
+		// The ring sits round the core, and above it.
+		for (const p of arcSparks({ x: 1, y: 8, z: 2 })) {
+			expect(Math.hypot(p.x - 1, p.z - 2)).toBeCloseTo(ARC.out, 6);
+			expect(p.y).toBeGreaterThan(8);
+		}
+		// A plain spark after it is the hot orange again, whatever slot it takes.
+		feedback.spark({ x: 0, y: 0, z: 0 }, 1);
+		const last = scene.meshes.filter((m) => m.name.startsWith('Graze spark'))[ARC.ring + 1]!;
+		expect(last.material?.name).toBe('Graze spark');
 	});
 });

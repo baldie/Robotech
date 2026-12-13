@@ -24,6 +24,7 @@ import {
 	type KitId
 } from '../../core/city/kits';
 import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
+import { isStreetLamp } from '../../core/city/blackout';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
 import {
@@ -56,7 +57,10 @@ export interface CityProps {
 	 * asked after `setPoser`'s, for what that one leaves standing.
 	 */
 	setSwing(swing: Poser | null): void;
-	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
+	/**
+	 * Burnt trees (#480): how charred each tree is; a street lamp out, -1
+	 * (#1055); `refresh` writes it again.
+	 */
 	setCharrer(charrer: Charrer | null): void;
 	/** Car hazard lights (#807): which cars' lamps are lit; `refresh` writes it again. */
 	setHazard(hazard: Hazard | null): void;
@@ -163,7 +167,8 @@ export function createCityProps(
 					shaded: true,
 					reach: (item) => reachOf(item, lowPower),
 					standIns: (item) => standInsOf(item, lowPower),
-					charrable: isTreeItem
+					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero).
+					charrable: (item) => isTreeItem(item) || isStreetLamp(item)
 				}
 			);
 			set.setPoser(posing());
