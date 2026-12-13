@@ -17,7 +17,13 @@
 // the pipeline keeps the committed output as it is instead of failing; see
 // `tools/assets/kit.ts` and `assets/private.md`. A kit that is not private must
 // have its source, as every other asset must.
-import { GROVE_TREES, type KitId } from '../../src/core/city/kits';
+import {
+	GROVE_TREES,
+	JS_TREES,
+	LAMP_HEIGHT,
+	RC_LANDMARKS,
+	type KitId
+} from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
 import { EH98_PACKS, EH98_RULES } from './eh98';
@@ -366,6 +372,20 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The accent trees' files (#1045), by our name. */
+const JS_TREE_FILES: Readonly<Record<(typeof JS_TREES)[number], string>> = {
+	sakura: 'sakura_tree',
+	maple: 'maple_tree',
+	niwaki: 'pine_niwaki'
+};
+/** The landmarks' folders (#1045), by our name. */
+const RC_LANDMARK_FILES: Readonly<Record<(typeof RC_LANDMARKS)[number], string>> = {
+	bandstand: 'bandstand',
+	rotunda: 'rotunda',
+	statue: 'statue',
+	ring: 'ring_sculpture'
+};
 
 export const KITS: readonly KitConfig[] = [
 	// Traffic (#318): parked and moving cars. Real car lengths.
@@ -1014,5 +1034,146 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.japanese
+	},
+	// Slice 2 of the city upgrade (#1045): the street's props from the three EH98
+	// packs, one kit each, picked by the street's character (core/city/streets).
+	// Sealed, as the air conditioners are: the bundle's licence forbids passing
+	// its models on. Lamps keep the pack's pivot (the pole's foot) and turn their
+	// arm to +z, over the road, as the city's own T-lamp does; each is baked to
+	// that lamp's 7.5 m. Everything else is the pack's own size.
+	{
+		id: 'megaprops',
+		source: EH98_PACKS.mega,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly City Mega Kit',
+			'street lamp, traffic light, bench, bin and bus stop, cut and recoloured'
+		),
+		sealed: { title: 'Street props, from Low Poly City Mega Kit (EH98)' },
+		scale: 1,
+		items: [
+			// Past its reach a lamp is the city's own T-lamp, then its lit head (core/city/budget).
+			{ id: 'lamp', file: megaProp('street_lamp'), height: LAMP_HEIGHT, origin: 'pack', yaw: 180 },
+			...withStandIns(
+				[
+					// The corner signal at the old one's 6.5 m (its lamps face the pack's -z), and the
+					// crossing light at the old crossing's 3.8 m.
+					{ id: 'signal', file: megaProp('traffic_light'), height: 6.5, yaw: 180 },
+					{ id: 'crossing', file: megaProp('traffic_light'), height: 3.83, yaw: 180 }
+				].map((i) => ({ ...i, whole: true })),
+				// A post and its lit red head: simplified part by part, its many small parts' floors overran this.
+				{ '.far': 24 }
+			),
+			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
+			{ id: 'bench', file: megaProp('bench'), yaw: 180 },
+			{ id: 'bin', file: megaProp('trash_bin') },
+			...withStandIns([{ id: 'shelter', file: megaProp('bus_stop'), yaw: 180 }], { '.far': 40 })
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.mega,
+		materials: {
+			LampGlow: { lit: true },
+			// Held on red, as the old signals were (Taste.md, #243): the amber and green dark.
+			LightRed: { lit: true },
+			LightYellow: { lit: false, color: '#5a4a24' },
+			LightGreen: { lit: false, color: '#24493a' }
+		}
+	},
+	{
+		id: 'jsprops',
+		source: EH98_PACKS.japanese,
+		private: true,
+		licence: EH98_JAPANESE_CREDIT,
+		sealed: { title: 'Street props and trees, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [
+			{
+				id: 'light',
+				file: 'structures/street_light.glb',
+				height: LAMP_HEIGHT,
+				origin: 'pack',
+				yaw: 180
+			},
+			...withStandIns(
+				[
+					// The utility pole, without wires (the spec, E7): low-rise side streets only.
+					{ id: 'pole', file: 'structures/utility_pole.glb', origin: 'pack', yaw: 180 },
+					{ id: 'phone', file: 'props/phone_booth.glb' }
+				],
+				{ '.far': 60 }
+			),
+			// Simplified part by part, its front panel folded away: whole, as the pickups' crates (#539).
+			...withStandIns([{ id: 'vending', file: 'props/vending_machine.glb', whole: true }], {
+				'.far': 80
+			}),
+			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
+			// The paper lantern, its red shade lit (the ideas that build on it: #1056).
+			{ id: 'lantern', file: 'props/lantern_paper.glb' },
+			{ id: 'bench', file: 'props/bench.glb', yaw: 180 },
+			{ id: 'mailbox', file: 'props/mailbox.glb' },
+			{ id: 'bicycle', file: 'props/bicycle.glb', yaw: 90 },
+			{ id: 'plants', file: 'props/potted_plants.glb' },
+			// The accent trees (the spec, E5: the grove stays the street tree): each one's
+			// `.far` no heavier than a grove tree's, from the grove's near reach.
+			...withStandIns(
+				JS_TREES.map((id) => ({ id, file: `nature/${JS_TREE_FILES[id]}.glb` })),
+				{ '.far': 20 }
+			)
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese,
+		materials: {
+			JS_Lamp: { lit: true },
+			// The machines' and the booth's light panels, lit as the old vending machine's display.
+			JS_SignLight: { lit: true },
+			// The paper lantern's shade, lit (its own glow is too faint to read as a light).
+			JS_LanternRed: { lit: true }
+		}
+	},
+	{
+		id: 'rcprops',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'the future lamp and bench, and four landmarks for the plazas, parks and the square'
+		),
+		sealed: { title: 'Street props and landmarks, from River City (EH98)' },
+		scale: 1,
+		items: [
+			// Two-armed: turned so its arms run along z, one over the road.
+			{
+				id: 'lamp',
+				file: 'street_props/lamp_future/lamp_future.glb',
+				height: LAMP_HEIGHT,
+				origin: 'pack',
+				yaw: 90
+			},
+			// 40 triangles: no lighter copy past its reach.
+			{ id: 'bench', file: 'street_props/bench_future/bench_future.glb', yaw: 180 },
+			// One landmark each in the plazas, the parks and the square (core/city/landmarks).
+			// The statue is 158 triangles, drawn whole as far as the others' stand-ins.
+			...RC_LANDMARKS.flatMap((id) => {
+				const item = {
+					id,
+					file: `landmarks/${RC_LANDMARK_FILES[id]}/${RC_LANDMARK_FILES[id]}.glb`
+				};
+				return id === 'statue' ? [item] : withStandIns([item], { '.far': 120 });
+			})
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.river,
+		materials: {
+			// The lamp's LEDs, lit as a lamp (EH98_RULES.river holds RC_led unlit for the towers' night glow).
+			RC_led: { lit: true }
+		}
 	}
 ];
+
+/** A Mega Kit street prop's file, under the pack. */
+function megaProp(name: string): string {
+	return `street_props/${name}/${name}.glb`;
+}

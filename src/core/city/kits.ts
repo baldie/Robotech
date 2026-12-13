@@ -26,7 +26,10 @@ export const KIT_IDS = [
 	'repairkit',
 	'destroid',
 	'beacon',
-	'acunit'
+	'acunit',
+	'megaprops',
+	'jsprops',
+	'rcprops'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -68,7 +71,22 @@ export const STRIKE_KITS: readonly KitId[] = ['destroid'];
  * player could extract, so the game fetches an encrypted blob and opens it in
  * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
  */
-export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit'];
+export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit', 'megaprops', 'jsprops', 'rcprops'];
+
+/**
+ * The street props of the city upgrade's slice 2 (#1045): one kit from each
+ * EH98 pack, picked by the street's character (core/city/streets).
+ */
+export const STREET_PROP_KITS: readonly KitId[] = ['megaprops', 'jsprops', 'rcprops'];
+
+/** How tall every street lamp stands, metres: the city's own T-lamp, and each pack's lamp baked to it (#1045). */
+export const LAMP_HEIGHT = 7.5;
+
+/** The Japanese Street pack's accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
+export const JS_TREES = ['sakura', 'maple', 'niwaki'] as const;
+
+/** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
+export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
 
 /**
  * The grove's trees (#632): Lux Art Studios' ten stylized broadleaves, as
@@ -76,12 +94,19 @@ export const SEALED_KITS: readonly KitId[] = ['grove', 'acunit'];
  */
 export const GROVE_TREES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 
-/** The kits whose items are trees: the old pack's (`?trees=old`) and the grove (#632). */
+/**
+ * The kits whose items are trees: the old pack's (`?trees=old`) and the grove
+ * (#632). The Japanese Street pack's accent trees (#1045) are in a kit of
+ * street props too: `isTreeItem` knows them by name.
+ */
 export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
 
-/** Whether an item is a tree, of either kit: it breaks, falls, burns and sounds as one. */
+/** The accent trees (#1045), each with its `.mid` and `.far`. */
+const JS_TREE_ITEM = new RegExp(`^jsprops/(${JS_TREES.join('|')})(\\.mid|\\.far)?$`);
+
+/** Whether an item is a tree, of any kit: it breaks, falls, burns and sounds as one. */
 export function isTreeItem(item: string): boolean {
-	return item.startsWith('trees/') || item.startsWith('grove/');
+	return item.startsWith('trees/') || item.startsWith('grove/') || JS_TREE_ITEM.test(item);
 }
 
 /** Where the game fetches a kit from. */
@@ -349,7 +374,43 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'boombox/display': [0.892, 0.173, 0],
 	'missiles/missiles': [2.8, 1.344, 2.454],
 	'dumbfire/dumbfire': [3.6, 3.202, 2.077],
-	'acunit/unit': [1.2, 0.933, 0.467]
+	'acunit/unit': [1.2, 0.933, 0.467],
+	'jsprops/light': [0.361, 7.5, 2.291],
+	'jsprops/pole': [1.8, 10.5, 1.563],
+	'jsprops/pole.far': [1.8, 9.56, 1.555],
+	'jsprops/phone': [1.1, 2.42, 1.119],
+	'jsprops/phone.far': [1.1, 2.34, 1.119],
+	'jsprops/vending': [1, 1.83, 0.745],
+	'jsprops/vending.far': [1, 1.83, 0.74],
+	'jsprops/lantern': [0.5, 1.14, 0.505],
+	'jsprops/bench': [2, 0.85, 0.47],
+	'jsprops/mailbox': [0.5, 1.39, 0.42],
+	'jsprops/bicycle': [0.577, 1.094, 1.795],
+	'jsprops/plants': [1.895, 0.705, 0.417],
+	'jsprops/sakura': [6.656, 5.825, 6.379],
+	'jsprops/sakura.far': [4.382, 5.381, 5.19],
+	'jsprops/maple': [3.625, 4.834, 3.34],
+	'jsprops/maple.far': [2.787, 4.469, 3.127],
+	'jsprops/niwaki': [3.204, 4.295, 1.646],
+	'jsprops/niwaki.far': [2.145, 4.124, 1.556],
+	'megaprops/lamp': [0.559, 7.5, 2.326],
+	'megaprops/signal': [1.077, 6.5, 0.962],
+	'megaprops/signal.far': [1.077, 6.5, 0.635],
+	'megaprops/crossing': [0.635, 3.83, 0.567],
+	'megaprops/crossing.far': [0.635, 3.83, 0.374],
+	'megaprops/bench': [1.8, 0.95, 0.57],
+	'megaprops/bin': [0.556, 0.93, 0.57],
+	'megaprops/shelter': [3.48, 2.9, 1.6],
+	'megaprops/shelter.far': [3.47, 2.9, 1.6],
+	'rcprops/lamp': [0.559, 7.5, 2.772],
+	'rcprops/bench': [2.517, 0.864, 0.6],
+	'rcprops/bandstand': [11.6, 6.6, 11.6],
+	'rcprops/bandstand.far': [11.6, 6.6, 11.6],
+	'rcprops/rotunda': [10.4, 9, 10.4],
+	'rcprops/rotunda.far': [10.046, 9, 10.046],
+	'rcprops/statue': [1.6, 3.79, 1.6],
+	'rcprops/ring': [17.859, 18.935, 9.892],
+	'rcprops/ring.far': [17.81, 18.021, 9.711]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -552,7 +613,43 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'boombox/display': 105,
 	'missiles/missiles': 92,
 	'dumbfire/dumbfire': 995,
-	'acunit/unit': 72
+	'acunit/unit': 72,
+	'jsprops/light': 124,
+	'jsprops/pole': 1102,
+	'jsprops/pole.far': 50,
+	'jsprops/phone': 1622,
+	'jsprops/phone.far': 50,
+	'jsprops/vending': 1563,
+	'jsprops/vending.far': 70,
+	'jsprops/lantern': 728,
+	'jsprops/bench': 132,
+	'jsprops/mailbox': 140,
+	'jsprops/bicycle': 468,
+	'jsprops/plants': 272,
+	'jsprops/sakura': 288,
+	'jsprops/sakura.far': 18,
+	'jsprops/maple': 132,
+	'jsprops/maple.far': 18,
+	'jsprops/niwaki': 220,
+	'jsprops/niwaki.far': 14,
+	'megaprops/lamp': 108,
+	'megaprops/signal': 276,
+	'megaprops/signal.far': 18,
+	'megaprops/crossing': 276,
+	'megaprops/crossing.far': 18,
+	'megaprops/bench': 132,
+	'megaprops/bin': 156,
+	'megaprops/shelter': 524,
+	'megaprops/shelter.far': 98,
+	'rcprops/lamp': 128,
+	'rcprops/bench': 40,
+	'rcprops/bandstand': 314,
+	'rcprops/bandstand.far': 104,
+	'rcprops/rotunda': 1416,
+	'rcprops/rotunda.far': 102,
+	'rcprops/statue': 158,
+	'rcprops/ring': 710,
+	'rcprops/ring.far': 112
 };
 
 /**
@@ -563,6 +660,8 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
  */
 export const PROCEDURAL_ITEMS = {
 	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 },
+	// The T-lamp's lit head alone (#1045, render/city/build lampHeadGeometry): a pack lamp's farthest copy.
+	'street/lamp-head': { size: [0.7, 0.3, 1], triangles: 4 },
 	// A blown car's rubble (#1044, core/city/carRubble): carRubble.test holds these to the geometry.
 	'rivercars/rubble-a': { size: [2.026, 0.577, 3.601], triangles: 32 },
 	'rivercars/rubble-b': { size: [2.302, 0.49, 3.957], triangles: 38 },
@@ -573,6 +672,9 @@ export const PROCEDURAL_ITEMS = {
 
 /** The street lamp's item name. */
 export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
+
+/** The T-lamp's lit head alone (#1045): a pack lamp's farthest copy (core/city/budget). */
+export const LAMP_HEAD = 'street/lamp-head' as const satisfies ItemRef;
 
 /**
  * An item's size, or a throw for a name no kit has. A car with its door open

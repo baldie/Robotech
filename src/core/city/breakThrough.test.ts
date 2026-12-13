@@ -12,6 +12,7 @@ import {
 	slowLead
 } from './breakThrough';
 import { dressCity, MODELLED_KINDS, parkedCars, plantedTrees, shellLayout } from './dressing';
+import { isLampItem, UTILITY_POLE_ITEM } from './streetProps';
 import type { Placement } from './dressing';
 import { macrossCity } from './levels';
 import { createHealth } from '../combat/damage';
@@ -176,8 +177,8 @@ describe('one kind of street object, one behaviour (#412)', () => {
 		});
 		const boxes = postBoxes(placed);
 		expect(boxes).toHaveLength(posts.length);
-		// A lamp's post: thin, and as tall as the lamp.
-		const lamp = placed.findIndex((p) => p.item === 'street/lamp');
+		// A lamp's post: thin, and as tall as the lamp (a pack's lamp, #1045; not the taller utility pole).
+		const lamp = placed.findIndex((p) => isLampItem(p.item) && p.item !== UTILITY_POLE_ITEM);
 		const box = boxes[posts.indexOf(placed[lamp]!)]!;
 		expect(box.half.x).toBeLessThan(0.5);
 		expect(box.half.y * 2).toBeCloseTo(7.5);
