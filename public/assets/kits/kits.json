@@ -1361,6 +1361,95 @@
 		"sealed": true
 	},
 	{
+		"id": "holdjoin",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "9aff633260d21727",
+		"configHash": "06cc34963117a6e9",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 528,
+		"sourceTriangles": 1576,
+		"triangles": 1576,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "plate",
+				"triangles": 24,
+				"size": [
+					1,
+					0.12,
+					1
+				]
+			},
+			{
+				"id": "plate-b",
+				"triangles": 148,
+				"size": [
+					1,
+					0.151,
+					0.9
+				]
+			},
+			{
+				"id": "plate-vented",
+				"triangles": 128,
+				"size": [
+					1,
+					0.043,
+					1
+				]
+			},
+			{
+				"id": "louvre",
+				"triangles": 260,
+				"size": [
+					0.6,
+					0.06,
+					0.5
+				]
+			},
+			{
+				"id": "radiator",
+				"triangles": 220,
+				"size": [
+					0.7,
+					0.12,
+					0.4
+				]
+			},
+			{
+				"id": "greeble",
+				"triangles": 220,
+				"size": [
+					0.4,
+					0.14,
+					0.3
+				]
+			},
+			{
+				"id": "piston",
+				"triangles": 300,
+				"size": [
+					0.96,
+					0.123,
+					0.097
+				]
+			},
+			{
+				"id": "pipe",
+				"triangles": 276,
+				"size": [
+					2,
+					0.51,
+					0.51
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "jsprops",
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"private": true,

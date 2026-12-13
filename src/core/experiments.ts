@@ -145,6 +145,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?holdjoin=off` (core/city/pick pickHoldJoin): the hold's wall base and end doors plated,
+	// vented and piped from the Kitbash pack is the standard (#1217, the city upgrade's slice N8);
+	// this leaves the wall as #670 and #863 built it. `view`: nothing of it is solid.
+	choice({
+		param: 'holdjoin',
+		label: 'Hold wall base',
+		about:
+			"Kit: the hold's walls wear a plated skirt at street level, and every closed end door is framed in armour plates, vents, a radiator, pistons over its lintel and a pipe. Off: the plain wall",
+		issue: 1217,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
 	// baskets, hand trucks and boxes outside the shops join what the evacuation left
 	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.

@@ -193,6 +193,17 @@ export function pickBunkerDress(search: string): 'kit' | 'off' {
 }
 
 /**
+ * The hold's wall base and its end doors in plated, vented, piped detail
+ * (#1217, the city upgrade's slice N8, core/city/holdJoin): standard; `off`
+ * the plain wall #670 and #863 built (`?holdjoin=off`, Options >
+ * Experimental), until David decides. View: nothing of it is solid.
+ */
+export function pickHoldJoin(search: string): 'kit' | 'off' {
+	const raw = new URLSearchParams(search).get('holdjoin')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'kit';
+}
+
+/**
  * What the evacuation left on the pavements (#1212, the city upgrade's slice
  * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
  * boxes outside the shops, standard; `old` the five kinds of before

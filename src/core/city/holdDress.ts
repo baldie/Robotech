@@ -248,13 +248,15 @@ function weighted<T>(rnd: Rnd, items: readonly T[], weights: readonly number[]):
 }
 
 /** A stretch of a wall kept clear, at heights y0..y1. */
-interface Keep {
+export interface Keep {
 	readonly s0: number;
 	readonly s1: number;
 	readonly y0: number;
 	readonly y1: number;
 	/** A pilaster: what runs level along the wall may pass through it (it is deeper). */
 	readonly pilaster?: boolean;
+	/** The highway's end through the wall: its own door's frame (#863) keeps it there, for core/city/holdJoin. */
+	readonly highway?: boolean;
 }
 
 /**
@@ -262,7 +264,7 @@ interface Keep {
  * the way in and the air in front of it (#594), the highway's and the tram's
  * ends where they run out through a wall (#243, #297).
  */
-function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
+export function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 	const keep: Keep[][] = walls.map((w) => [
 		{ s0: -1, s1: 14, y0: 0, y1: Infinity },
 		{ s0: w.length - 14, s1: w.length + 1, y0: 0, y1: Infinity }
@@ -298,11 +300,17 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 		});
 	}
 	// Whatever runs out through a wall: the highway's ends, the tram's beam.
-	const through = (x: number, z: number, half: number, top: number) => {
+	const through = (x: number, z: number, half: number, top: number, highway = false) => {
 		walls.forEach((w, i) => {
 			const s = sOf(w, x, z);
 			if (Math.abs(offWall(w, x, z)) < 40 && s > -half && s < w.length + half)
-				keep[i]!.push({ s0: s - half, s1: s + half, y0: 0, y1: top });
+				keep[i]!.push({
+					s0: s - half,
+					s1: s + half,
+					y0: 0,
+					y1: top,
+					...(highway ? { highway } : {})
+				});
 		});
 	};
 	const hw = layout.highway;
@@ -311,7 +319,7 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 			for (const k of [-0.5, 0.5]) {
 				const x = sp.x + Math.sin(sp.yaw) * sp.length * k;
 				const z = sp.z + Math.cos(sp.yaw) * sp.length * k;
-				through(x, z, hw.width / 2 + 14, hw.y + 40);
+				through(x, z, hw.width / 2 + 14, hw.y + 40, true);
 			}
 	const tram = levelsOf(layout).tram;
 	if (tram) {

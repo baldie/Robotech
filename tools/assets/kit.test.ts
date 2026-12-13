@@ -164,7 +164,7 @@ describe('the prop kits (#318)', () => {
 		}
 	});
 
-	it('ship small: no texture over its kit size, and 505 KB for them all', () => {
+	it('ship small: no texture over its kit size, and 515 KB for them all', () => {
 		// The viewer's kits (#436) are drawn in no run, and indoors only the office.
 		const street = committed.filter(
 			(e) =>
@@ -185,7 +185,8 @@ describe('the prop kits (#318)', () => {
 		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
 		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
 		// 505 KB with the evacuation's shop things (#1212, the `marketprops` kit): about 8 KB.
-		expect(total).toBeLessThan(505_000);
+		// 515 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
+		expect(total).toBeLessThan(515_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,

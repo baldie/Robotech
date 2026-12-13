@@ -27,6 +27,7 @@ import {
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
 	BUNKER_DRESS,
+	HOLD_JOIN_ITEMS,
 	BREAK_PROPS,
 	heapBudgetOf,
 	type KitId
@@ -468,6 +469,23 @@ const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>
 		'pallet-boxes': under('market', 'props/pallet_boxes'),
 		'oil-stain': ut('decals/oil_stain_large'),
 		crack: ut('decals/crack_floor_a')
+	};
+})();
+
+/** The hold join's files (#1217), by our name: each under its pack's folder. */
+const HOLD_JOIN_FILES: Readonly<Record<(typeof HOLD_JOIN_ITEMS)[number], string>> = (() => {
+	const under = (pack: keyof typeof EH98_PACKS, file: string) =>
+		`${EH98_PACKS[pack].slice(EH98_ROOT.length)}${file}.glb`;
+	const kb = (file: string) => under('kitbash', file);
+	return {
+		plate: kb('Panels/kb_panel_armor_a'),
+		'plate-b': kb('Panels/kb_panel_armor_b'),
+		'plate-vented': kb('Panels/kb_panel_vented'),
+		louvre: kb('Vents_Exhausts/kb_vent_louvre'),
+		radiator: kb('Vents_Exhausts/kb_radiator'),
+		greeble: kb('Greebles/kb_greeble_boxes_a'),
+		piston: kb('Hydraulics/kb_piston_long'),
+		pipe: under('utilities', 'pipes/pipe_l_200')
 	};
 })();
 
@@ -1274,6 +1292,31 @@ export const KITS: readonly KitConfig[] = [
 		...SOFT,
 		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
 		materials: { MK_StretchWrap: { drop: true } }
+	},
+	// The hold's wall base and end doors in plated, vented, piped detail (#1217,
+	// the city upgrade's slice N8): Kitbash's armour plates, vented panel,
+	// louvre, radiator, greeble block and long piston, and Utilities & Grime's
+	// flanged 0.4 m pipe, placed 3 to 8 times over by core/city/holdJoin. One kit
+	// across two of the bundle's packs, so its source is the bundle's folder.
+	// The packs' own sizes and pivots. The plating's grey (KB_Base) is the
+	// hold's own housing grey (render/city/holdDress), so the plates read as the
+	// hull's: a colour-lighting guess. Sealed, as the bundle's other kits are.
+	{
+		id: 'holdjoin',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Hard-Surface Kitbash and Low Poly Utilities & Grime',
+			"armour plates, vents, a radiator, greebles, pistons and a flanged pipe for the hold's walls and end doors, recoloured"
+		),
+		sealed: { title: "The hold's wall plating, vents and pistons, from two EH98 packs" },
+		scale: 1,
+		origin: 'pack',
+		items: HOLD_JOIN_ITEMS.map((id) => ({ id, file: HOLD_JOIN_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.kitbash, ...EH98_RULES.utilities],
+		materials: { KB_Base: { color: '#7c8b8c' } }
 	},
 	// What a shopping street left in the evacuation (#1212, the city upgrade's
 	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
