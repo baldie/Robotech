@@ -78,8 +78,9 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
+import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
+import { streetField, streetsTo } from './wayfind';
 import {
 	FOOTWORK,
 	createFooting,
@@ -467,6 +468,12 @@ export interface RoamRules {
 	 */
 	readonly tactics?: TacticsTuning | null;
 	/**
+	 * Street routes (#1150, guide/wayfind): it ranks its next intersection by
+	 * the metres of street on to its goal. Absent or false (`?foepath=off`): as
+	 * the crow flies.
+	 */
+	readonly routes?: boolean;
+	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
 	 */
@@ -516,7 +523,8 @@ export function roamRules(
 		skill: SKILLS,
 		tactics: TACTICS,
 		footwork: FOOTWORK,
-		fallback: FALLBACK
+		fallback: FALLBACK,
+		routes: true
 	};
 }
 
@@ -878,7 +886,7 @@ function choose(
 	w: RoamWorld,
 	node: Node2,
 	from: Node2,
-	score: ((n: Node2) => number) | null,
+	score: Ranker | null,
 	rnd: () => number
 ): Node2 {
 	const all = neighbours(w, node);
@@ -888,12 +896,14 @@ function choose(
 	let best = pool[0]!;
 	let top = -Infinity;
 	for (const n of pool) {
-		const s = score(n) + rnd() * 1e-3;
+		const s = score(n, node) + rnd() * 1e-3;
 		if (s > top) {
 			top = s;
 			best = n;
 		}
 	}
+	// No street on leads to its goal (#1150, street routes): this once, it must turn back.
+	if (top <= NO_WAY && all.some((n) => same(n, from))) return from;
 	return best;
 }
 
@@ -904,18 +914,56 @@ function ranker(
 	quarry: Quarry,
 	gap: number,
 	t: RoamTuning,
-	alert: Alert | undefined
-): ((n: Node2) => number) | null {
+	alert: Alert | undefined,
+	routes = false
+): Ranker | null {
 	const q = quarry.position;
+	const to = routes
+		? (p: Vec3) => byStreet(w, p)
+		: (p: Vec3): Ranker =>
+				(n) =>
+					-flat(at(w, n), p);
 	// It heard you, or had you and lost you (#449): it makes for where.
 	const lead = alert?.at;
-	if (lead && action === 'wander') return (n) => -flat(at(w, n), lead);
-	if (action === 'hunt') return (n) => -flat(at(w, n), q);
+	if (lead && action === 'wander') return to(lead);
+	if (action === 'hunt') return to(q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
-	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
-		return (n) => -flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed)) return to(q);
 	return null;
 }
+
+/**
+ * How near an intersection is to `p` by the streets (#1150, guide/wayfind):
+ * the metres of street on to the intersection nearest `p`, then straight to
+ * `p`. Higher is nearer. Asked from an intersection it stands at (`here`,
+ * `choose`), by the way that does not come back through it, the street there
+ * counted. An intersection no street leads on from ranks under `NO_WAY`, by
+ * the crow. The fields are found on the first asking: a foe ranks only when
+ * it decides or arrives.
+ */
+function byStreet(w: RoamWorld, p: Vec3): Ranker {
+	let goal: Node2 | null = null;
+	let last = 0;
+	return (n, here) => {
+		if (!goal) {
+			goal = nearestNode(w, p);
+			last = flat(at(w, goal), p);
+		}
+		// At its goal's own intersection every street leads away: the one nearest `p`, as before.
+		if (here && same(here, goal)) return -flat(at(w, n), p);
+		const field = streetField(w, goal.i, goal.j, here);
+		const d = streetsTo(w, field, n.i, n.j) + (here ? flat(at(w, here), at(w, n)) : 0);
+		// Of two as near by street, the one nearer as the crow flies: the last steps to `p`.
+		const crow = flat(at(w, n), p);
+		return d === Infinity ? NO_WAY - crow : -(d + last) - crow * 1e-3;
+	};
+}
+
+/** A rank at or under this: no street leads on to the goal (#1150). */
+const NO_WAY = -1e9;
+
+/** How an action ranks an intersection, higher first; from `here`, when it stands at one. */
+type Ranker = (n: Node2, here?: Node2) => number;
 
 /** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
 function street(
@@ -1222,11 +1270,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const goalOf = plan?.goal;
 	// The way that leads away from the machine, not the far end past it.
 	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
-	const rank = goalOf
-		? (n: Node2) => -flat(at(w, n), goalOf)
+	const rank: Ranker | null = goalOf
+		? // A plan's post, lane or mark (#910): by the streets too (#1150).
+			rules.routes
+			? byStreet(w, goalOf)
+			: (n: Node2) => -flat(at(w, n), goalOf)
 		: backing
 			? away
-			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
+			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert, rules.routes);
 	// It turns its path the step it starts to back up or stops (its body stays
 	// on the machine), and the step it breaks and runs (#1150).
 	const pivots =
@@ -1535,7 +1586,7 @@ function stride(
  * A walker on its own boosters (#770, core/mind/boosters): the Glaug. It
  * walks and hops as the Regult does, its hops higher and its flight faster;
  * and with something low on its way, a parked car or a low wall, it takes
- * off and boost-hovers over it, legs tucked, while its fuel lasts.
+ * off and boost-hovers over it, legs tucked, while its hover time lasts.
  */
 function boosted(
 	was: Walker,
@@ -1553,19 +1604,26 @@ function boosted(
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? t.legs.urgentHopMs : t.legs.hopMs;
-	const fuel = was.fuel ?? 1;
+	const hover = was.hover ?? 1;
 	const h = b.hover;
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const filled = refuel(fuel, b, dt);
-		// Something low on its way, and fuel for it: up on its boosters.
+		const filled = refill(hover, b, dt);
+		// Something low on its way, and hover time for it: up on its boosters.
 		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
-			const lift = airStep({ feet: 0, vy: 0, fuel: filled }, low.ahead, b, dt);
+			const lift = airStep({ feet: 0, vy: 0, hover: filled }, low.ahead, b, dt);
 			return {
 				y: floor + lift.feet,
 				vy: lift.vy,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: lift.fuel, hovering: true },
+				walker: {
+					...was,
+					grounded: false,
+					stride: walked,
+					hopMs,
+					hover: lift.hover,
+					hovering: true
+				},
 				jumped: true
 			};
 		}
@@ -1574,7 +1632,7 @@ function boosted(
 			return {
 				y: y0 + b.hop * dt,
 				vy: b.hop,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: filled, hovering: false },
+				walker: { ...was, grounded: false, stride: walked, hopMs, hover: filled, hovering: false },
 				jumped: true
 			};
 		}
@@ -1582,25 +1640,25 @@ function boosted(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false }
+			walker: { ...was, grounded: true, stride: walked, hopMs, hover: filled, hovering: false }
 		};
 	}
 	// In the air: a hover holds over what is low under it or just ahead; else it falls.
 	const over = was.hovering && low ? Math.max(low.under, low.ahead) : null;
-	const lift = airStep({ feet: y0 - floor, vy: vy0, fuel }, over, b, dt);
-	const hovering = over !== null && over > 0 && fuel > 0;
+	const lift = airStep({ feet: y0 - floor, vy: vy0, hover }, over, b, dt);
+	const hovering = over !== null && over > 0 && hover > 0;
 	if (lift.feet <= 0 && lift.vy <= 0) {
 		const hopMs = gap[0] + r() * (gap[1] - gap[0]);
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false }
+			walker: { ...was, grounded: true, hopMs, hover: lift.hover, hovering: false }
 		};
 	}
 	return {
 		y: floor + lift.feet,
 		vy: lift.vy,
-		walker: { ...was, grounded: false, fuel: lift.fuel, hovering }
+		walker: { ...was, grounded: false, hover: lift.hover, hovering }
 	};
 }
 

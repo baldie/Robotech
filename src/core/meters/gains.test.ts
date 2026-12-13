@@ -46,7 +46,6 @@ describe('maxGains (#1157)', () => {
 		expect(maxGains(before, after, r.shield)).toEqual({
 			shield: PROTOCULTURE_TICKS,
 			missiles: PROTOCULTURE_TICKS,
-			fuel: PROTOCULTURE_TICKS,
 			gun: PROTOCULTURE_TICKS
 		});
 	});
@@ -55,7 +54,7 @@ describe('maxGains (#1157)', () => {
 		const m = baseMeters();
 		const s = createShield();
 		const g = maxGains({ meters: m, shield: s }, { meters: raiseBars(m, 3), shield: s }, null);
-		expect(g).toEqual({ shield: 0, missiles: 3, fuel: 3, gun: 3 });
+		expect(g).toEqual({ shield: 0, missiles: 3, gun: 3 });
 	});
 
 	it('is nothing with the meters off', () => {
@@ -75,7 +74,7 @@ describe('gainsLine (#1157)', () => {
 	});
 
 	it('says the numbers it is given, and only what was gained', () => {
-		expect(gainsLine({ shield: 2, missiles: 3, fuel: 2, gun: 2 })).toBe('+2 MAX SHLD  +3 MAX MSL');
+		expect(gainsLine({ shield: 2, missiles: 3, gun: 2 })).toBe('+2 MAX SHLD  +3 MAX MSL');
 		expect(gainsLine({ ...NO_GAINS, missiles: 1 })).toBe('+1 MAX MSL');
 		expect(gainsLine({ ...NO_GAINS, shield: 1 })).toBe('+1 MAX SHLD');
 		expect(gainsLine(NO_GAINS)).toBe('');

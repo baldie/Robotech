@@ -131,16 +131,14 @@ describe('the parked Veritech and its spare (#451)', () => {
 
 	it('comes up nearly empty, but keeps the protoculture ticks', () => {
 		const base = baseMeters(METERS);
-		// Two protoculture ticks on every bar, a salvo spent, some fuel burnt.
+		// Two protoculture ticks on every bar, a salvo spent, some gun charge used.
 		const run = {
-			fuel: { ...raiseMax(base.fuel, 2), level: 3 },
 			missiles: { ...raiseMax(base.missiles, 2), level: 2 },
 			bay: 'dumbfire' as const,
 			gun: { ...raiseMax(base.gun, 2), level: 4 },
 			gunIdleMs: 0
 		};
 		const spare = spareMeters(run, METERS);
-		expect(spare.fuel).toEqual({ level: METERS.fuel.base, max: METERS.fuel.base + 2 });
 		expect(spare.missiles).toEqual({ level: 0, max: METERS.missiles.base + 2 });
 		expect(spare.bay).toBe(base.bay);
 		expect(spare.gun).toEqual({ level: METERS.gun.base + 2, max: METERS.gun.base + 2 });

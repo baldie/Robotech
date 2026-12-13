@@ -70,7 +70,7 @@ function foe(role: Role, rules: RoamRules, shield: ShieldState | null, seed = 0)
 							grounded: true,
 							stride: 0,
 							hopMs: 0,
-							...(role === 'officer' ? { boosters: GLAUG_BOOSTERS, fuel: 1 } : {})
+							...(role === 'officer' ? { boosters: GLAUG_BOOSTERS, hover: 1 } : {})
 						}
 					}
 				: {})

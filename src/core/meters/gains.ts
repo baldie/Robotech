@@ -15,7 +15,6 @@ import type { Meters } from './meters';
 export interface MaxGains {
 	readonly shield: number;
 	readonly missiles: number;
-	readonly fuel: number;
 	readonly gun: number;
 }
 
@@ -25,7 +24,7 @@ export interface GainedFrom {
 	readonly shield: ShieldState;
 }
 
-export const NO_GAINS: MaxGains = { shield: 0, missiles: 0, fuel: 0, gun: 0 };
+export const NO_GAINS: MaxGains = { shield: 0, missiles: 0, gun: 0 };
 
 /**
  * The max each bar gained from `before` to `after`. Without the meters
@@ -44,7 +43,6 @@ export function maxGains(
 			? up(shieldCapacity(before.shield, shieldTuning), shieldCapacity(after.shield, shieldTuning))
 			: 0,
 		missiles: a && b ? up(a.missiles.max, b.missiles.max) : 0,
-		fuel: a && b ? up(a.fuel.max, b.fuel.max) : 0,
 		gun: a && b ? up(a.gun.max, b.gun.max) : 0
 	};
 }

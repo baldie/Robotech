@@ -102,6 +102,7 @@ import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
 import { footworkEnabled } from './core/guide/footwork';
 import { fallbackEnabled } from './core/guide/fallback';
+import { routesEnabled } from './core/guide/wayfind';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -1063,6 +1064,9 @@ const footworkOn = footworkEnabled(search);
 // Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
 // down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
 const fallbackOn = fallbackEnabled(search);
+// Street routes (#1150, standard; `?foepath=off` the kill switch, sim): a foe finds its way to a
+// sound, or to where it lost you, by the streets, not as the crow flies.
+const routesOn = routesEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1149,7 +1153,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
 	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
-	const base = fallbackOn ? footed : { ...footed, fallback: null };
+	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
+	const base = routesOn ? fallen : { ...fallen, routes: false };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
@@ -3370,7 +3375,7 @@ engine.runRenderLoop(() => {
 			if (announce) saySupply(step.supplied[step.supplied.length - 1]!.kind);
 			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
 		}
-		// One left lying, its bar full (#868): FUEL FULL, once on contact; never over a pickup's word.
+		// One left lying, its bar full (#868): SHIELD FULL, once on contact; never over a pickup's word.
 		if (fullMsg) {
 			const next = fullNotice(notice, step.full, run.clock);
 			notice = next.state;
@@ -4768,8 +4773,8 @@ engine.runRenderLoop(() => {
 			: null
 	);
 	if (run.meters) {
-		const { fuel, missiles: bay, gun } = run.meters;
-		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
+		const { missiles: bay, gun } = run.meters;
+		const said = `${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
 		if (document.body.dataset['meters'] !== said) document.body.dataset['meters'] = said;
 	}
 	instruments.update({

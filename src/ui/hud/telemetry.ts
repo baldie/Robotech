@@ -1,7 +1,7 @@
 /**
  * The Veritech's telemetry, cockpit only (#552). David: "those are veritech
  * telemetry information and when you're not in the veritech you cannot
- * access that". On foot the run's meters (fuel, missiles, shield, gun), the
+ * access that". On foot the run's meters (missiles, shield, gun), the
  * intruder's marker and the missiles' lock go; the pilot keeps what they
  * carry: the protoculture radar (#415), the pickup word, the ? and ! (#449),
  * their own Veritech's mark (#451) and the on-foot hint.

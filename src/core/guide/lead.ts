@@ -129,8 +129,8 @@ export interface Walker {
 	 * its boost-hover. Absent or null: it hops as a Regult does.
 	 */
 	readonly boosters?: Boosters | null;
-	/** Its hover's fuel, 0-1 (#770). */
-	readonly fuel?: number;
+	/** Its hover time left, 0-1 (#770). */
+	readonly hover?: number;
 	/** Hovering on its boosters over something low (#770): legs tucked. */
 	readonly hovering?: boolean;
 }

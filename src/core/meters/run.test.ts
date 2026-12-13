@@ -92,32 +92,18 @@ describe('the run meters (#442)', () => {
 		expect(createRun(rules(null), 'deck').meters).toBeNull();
 	});
 
-	it('burn fuel in Fighter, faster on the afterburner', () => {
-		const r = rules();
-		const cruise = play(createRun(r, 'deck'), pilot({}), 10 * SECOND, r).run.meters!;
-		const boost = play(createRun(r, 'deck'), pilot({ boost: true }), 10 * SECOND, r).run.meters!;
-		expect(cruise.fuel.level).toBeCloseTo(METERS.fuel.base - 10 * METERS.fuel.cruisePerSecond, 1);
-		expect(boost.fuel.level).toBeLessThan(cruise.fuel.level);
-	});
-
-	it('burn no fuel in Guardian', () => {
-		const r = rules();
-		const landed = play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
-		expect(landed.mode).toMatchObject({ form: 'guardian', progress: 1 });
-		const fuel = landed.meters!.fuel.level;
-		const walked = play(landed, pilot({ boost: true }), 10 * SECOND, r).run;
-		expect(walked.meters!.fuel.level).toBe(fuel);
-	});
-
-	it('out of fuel, the fighter drops into Guardian on its own, and will not fly again', () => {
+	it('hold no fuel (#1135): Fighter on the afterburner for minutes stays a fighter, at speed', () => {
 		const r = rules();
 		const start = createRun(r, 'deck');
-		const dry = { ...start, meters: { ...start.meters!, fuel: { level: 0.01, max: 10 } } };
-		const out = play(dry, pilot({}), 6 * SECOND, r).run;
-		expect(out.meters!.fuel.level).toBe(0);
-		expect(out.mode).toMatchObject({ form: 'guardian', progress: 1 });
-		const tapped = play(out, pilot({ transform: [0] }), 3 * SECOND, r).run;
-		expect(tapped.mode?.form).toBe('guardian');
+		expect(start.meters).not.toHaveProperty('fuel');
+		// Well past the old tank's 40 seconds of afterburner.
+		const early = play(start, pilot({ boost: true }), 20 * SECOND, r).run;
+		const late = play(early, pilot({ boost: true }), 160 * SECOND, r).run;
+		expect(early.mode?.form).toBe('fighter');
+		expect(late.mode?.form).toBe('fighter');
+		expect(late.mode?.progress ?? 0).toBe(0);
+		expect(late.boost).toBe(true);
+		expect(late.craft.speed).toBeGreaterThanOrEqual(early.craft.speed - 1e-6);
 	});
 
 	it('count the missiles: the base salvos, then a press does nothing', () => {
@@ -381,7 +367,7 @@ describe('the supplies (#443)', () => {
 		const m = run.meters!;
 		return {
 			...run,
-			meters: { ...m, fuel: { ...m.fuel, level: 2 }, missiles: { ...m.missiles, level: 0 } }
+			meters: { ...m, missiles: { ...m.missiles, level: 0 } }
 		};
 	}
 	const stand = (): RunInput => ({
@@ -391,9 +377,9 @@ describe('the supplies (#443)', () => {
 
 	it('are laid out afresh for every run, and absent without the meters', () => {
 		let calls = 0;
-		const r = withSupplies(() => [{ id: calls++, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }]);
+		const r = withSupplies(() => [{ id: calls++, kind: 'missiles', x: 0, y: 0, z: 0, yaw: 0 }]);
 		expect(createRun(r, 'deck').supplies).toEqual([
-			{ id: 0, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }
+			{ id: 0, kind: 'missiles', x: 0, y: 0, z: 0, yaw: 0 }
 		]);
 		expect(createRun(r, 'deck').supplies![0]!.id).toBe(1);
 		expect(
@@ -408,26 +394,11 @@ describe('the supplies (#443)', () => {
 		const r: RunRules = {
 			...withSupplies(() => [
 				{ id: 0, kind: 'shield', x: 0, y: 0, z: 0, yaw: 0 },
-				{ id: 1, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }
+				{ id: 1, kind: 'missiles', x: 0, y: 0, z: 0, yaw: 0 }
 			]),
 			shield: null
 		};
-		expect(createRun(r, 'deck').supplies!.map((s) => s.kind)).toEqual(['fuel']);
-	});
-
-	it('a fuel tank walked onto in Guardian fills the fuel, never past its max, and is gone', () => {
-		const r = withSupplies(() => []);
-		const run = landed(r);
-		const tank = near(run, 'fuel');
-		const step = stepRun({ ...run, supplies: [tank] }, stand(), r);
-		expect(step.supplied).toEqual([tank]);
-		expect(step.run.supplies).toEqual([]);
-		expect(step.run.meters!.fuel.level).toBeCloseTo(2 + SUPPLIES.fill.fuel, 6);
-		const nearly = { ...run, meters: { ...run.meters!, fuel: { level: 9, max: 10 } } };
-		expect(stepRun({ ...nearly, supplies: [tank] }, stand(), r).run.meters!.fuel).toEqual({
-			level: 10,
-			max: 10
-		});
+		expect(createRun(r, 'deck').supplies!.map((s) => s.kind)).toEqual(['missiles']);
 	});
 
 	it('a missile crate puts salvos back in the bay', () => {
@@ -462,28 +433,28 @@ describe('the supplies (#443)', () => {
 	it('leaves one lying while its bar is full', () => {
 		const r = withSupplies(() => []);
 		const run = { ...landed(r), meters: baseMeters(METERS) };
-		const tank = near(run, 'fuel');
-		const step = stepRun({ ...run, supplies: [tank] }, stand(), r);
+		const crate = near(run, 'missiles');
+		const step = stepRun({ ...run, supplies: [crate] }, stand(), r);
 		expect(step.supplied).toBeUndefined();
-		expect(step.run.supplies).toEqual([tank]);
+		expect(step.run.supplies).toEqual([crate]);
 		// ...and says it is in reach, for its "full" word (#868).
-		expect(step.full).toEqual([tank]);
+		expect(step.full).toEqual([crate]);
 	});
 
 	it('reports no full supply when the one in reach is taken, or none is in reach (#868)', () => {
 		const r = withSupplies(() => []);
 		const run = landed(r);
-		expect(stepRun({ ...run, supplies: [near(run, 'fuel')] }, stand(), r).full).toBeUndefined();
+		expect(stepRun({ ...run, supplies: [near(run, 'missiles')] }, stand(), r).full).toBeUndefined();
 		const full = { ...run, meters: baseMeters(METERS) };
 		expect(
-			stepRun({ ...full, supplies: [near(full, 'fuel', 40)] }, stand(), r).full
+			stepRun({ ...full, supplies: [near(full, 'missiles', 40)] }, stand(), r).full
 		).toBeUndefined();
 	});
 
 	it('is out of reach a street away', () => {
 		const r = withSupplies(() => []);
 		const run = landed(r);
-		const step = stepRun({ ...run, supplies: [near(run, 'fuel', 40)] }, stand(), r);
+		const step = stepRun({ ...run, supplies: [near(run, 'missiles', 40)] }, stand(), r);
 		expect(step.run.supplies).toHaveLength(1);
 	});
 
@@ -537,8 +508,8 @@ describe('the supplies (#443)', () => {
 	it('is never taken by the fighter flying over', () => {
 		const r = withSupplies(() => []);
 		const run = createRun(r, 'deck');
-		const low = { ...run, meters: { ...run.meters!, fuel: { level: 2, max: 10 } } };
-		const under = { ...near(low, 'fuel', 0), y: low.craft.position.y - 1 };
+		const low = { ...run, meters: { ...run.meters!, missiles: { level: 0, max: 3 } } };
+		const under = { ...near(low, 'missiles', 0), y: low.craft.position.y - 1 };
 		const step = stepRun({ ...low, supplies: [under] }, pilot({}), r);
 		expect(step.run.supplies).toHaveLength(1);
 		// Nor is a full one reported to it (#868).
@@ -559,11 +530,10 @@ describe('protoculture (#444)', () => {
 		const m = start.meters!;
 		const low = {
 			...start,
-			meters: { ...m, fuel: { ...m.fuel, level: 4 }, missiles: { ...m.missiles, level: 1 } },
+			meters: { ...m, missiles: { ...m.missiles, level: 1 } },
 			shield: { ...createShield(), hitAt: 0, spent: 2 }
 		};
 		const got = collectProtoculture(low, r);
-		expect(got.meters!.fuel).toEqual({ level: 5, max: METERS.fuel.base + PROTOCULTURE_TICKS });
 		expect(got.meters!.missiles).toEqual({
 			level: 2,
 			max: METERS.missiles.base + PROTOCULTURE_TICKS

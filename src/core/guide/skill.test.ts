@@ -45,7 +45,7 @@ function pod(role: Role, rules: RoamRules, seed = 0, boosters = false): Lead {
 				grounded: true,
 				stride: 0,
 				hopMs: 0,
-				...(boosters ? { boosters: GLAUG_BOOSTERS, fuel: 1 } : {})
+				...(boosters ? { boosters: GLAUG_BOOSTERS, hover: 1 } : {})
 			}
 		},
 		rules,
