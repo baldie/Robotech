@@ -32,6 +32,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { npmSpawn, spawnFailure } from '../npm-spawn.ts';
 import { SHOTS } from '../visual/shots.ts';
 import { CLOUD_FOOTER } from './agent-comment.ts';
 import {
@@ -62,16 +63,19 @@ function run(
 	args: string[],
 	opts: { allowFail?: boolean; inherit?: boolean } = {}
 ): { status: number; out: string } {
-	const r = spawnSync(cmd, args, {
+	const spawn =
+		cmd === 'npm' || cmd === 'npx' ? npmSpawn(cmd, args) : { command: cmd, args, shell: false };
+	const r = spawnSync(spawn.command, spawn.args, {
 		encoding: 'utf8',
 		env: ENV,
 		stdio: opts.inherit ? 'inherit' : 'pipe',
-		shell: process.platform === 'win32' && cmd === 'npm'
+		shell: spawn.shell
 	});
 	const status = r.status ?? 1;
 	if (status !== 0 && !opts.allowFail) {
-		throw new Error(`${cmd} ${args.join(' ')} failed: ${(r.stderr || r.stdout || '').trim()}`);
+		throw new Error(`${cmd} ${args.join(' ')} failed: ${spawnFailure(r)}`);
 	}
+	if (r.error) console.error(`pr:refresh: ${cmd} ${args.join(' ')}: ${r.error.message}`);
 	return { status, out: (r.stdout ?? '').trim() };
 }
 
