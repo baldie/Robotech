@@ -27,7 +27,10 @@ export interface ShieldAudio extends Sfx {
 	 * SHIELD_HIT_GAP_S of the last is dropped, so rapid fire does not stack.
 	 */
 	hit(strength: number): void;
-	/** The shield is down and a hit landed (#227): two short beeps. */
+	/**
+	 * The machine's warning (#227, #1173 core/death/alarm): two short beeps.
+	 * Asked for while one still sounds, nothing: never two voices at once.
+	 */
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
@@ -184,6 +187,8 @@ export function createShieldAudio(
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
+	/** When the warning sounding now ends (context seconds): one voice at a time (#1173). */
+	let warnUntil = -Infinity;
 	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
 	let lastAt: number | null = null;
 	let codec: 'ogg' | 'aac' | null = null;
@@ -380,7 +385,10 @@ export function createShieldAudio(
 			// Synthesised, so it needs no decode; muted, it is not started at all.
 			if (!ctx || !master || muted || hushed) return;
 			const t = ctx.currentTime;
+			// One warning voice at a time (#1173): asked for again while it sounds, nothing.
+			if (t < warnUntil) return;
 			const { beep, gap, gain, hz } = WARNING;
+			warnUntil = t + 2 * beep + gap + 0.02;
 			const voice = ctx.createGain();
 			voice.gain.value = 0;
 			voice.gain.setValueAtTime(gain, t);

@@ -1537,13 +1537,10 @@ function touchdownDust(feet: Vec3) {
 		);
 	}
 }
-/** Ms since the damaged hull's last alarm and last spark (#441). */
-let alarmMs = 0;
+/** Ms since the damaged hull's last spark (#441). */
 let sparkMs = 0;
 /** How long the lost Veritech's wreck smokes (#451), ms of the run. */
 const WRECK_SMOKE_MS = 25_000;
-/** Ms since the parked Veritech's under-attack alarm (#451). */
-let attackMs = 0;
 /** The spare is up and the pilot not yet in it (#451): it is marked. */
 let seekingSpare = false;
 /** The bay doors' view (#451), made the first time a bay opens. */
@@ -3000,9 +2997,7 @@ function reset(again = false) {
 	clearPuffs(touchdownPuffs);
 	if (bigBoom) clearBooms(bigBoom.booms);
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
-	alarmMs = 0;
 	sparkMs = 0;
-	attackMs = 0;
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
 	holes?.clear();
@@ -3507,10 +3502,6 @@ engine.runRenderLoop(() => {
 		// The parked Veritech (#451): the alarm from the first round at it, sparks
 		// where it is hit, and where it is lost the kill's burst; the spare comes up.
 		if (step.parked) {
-			if (step.parked.fired && prev.hangar && !underAttack(prev.hangar, prev.clock, spareTuning!)) {
-				attackMs = 0;
-				shieldSound.warn();
-			}
 			if (step.parked.hit && !step.parked.lost) {
 				graze.spark(prev.craft.position, 5);
 				// Its armour ringing under the rounds (#561), heard from where the pilot stands.
@@ -3721,6 +3712,10 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
+		// The warning alarm (#1173, core/death/alarm): one cadence for the craft, on the
+		// sim clock, for a shield-down hit, the hull one hit from MIA (#441) and the
+		// parked Veritech under fire with the pilot out (#451), never two at once.
+		if (step.alarm) shieldSound.warn();
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
@@ -3748,10 +3743,8 @@ engine.runRenderLoop(() => {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
-			if (step.hit.down) {
-				graze.jolt(shieldTuning.downShake);
-				shieldSound.warn();
-			}
+			// Its warning beeps through step.alarm, above.
+			if (step.hit.down) graze.jolt(shieldTuning.downShake);
 			// A hard hit stops the world here (#263): the rest of this frame's
 			// steps are dropped, not caught up.
 			const before = hitStop;
@@ -4121,19 +4114,14 @@ engine.runRenderLoop(() => {
 	touchdownView.frame(fxClock);
 	gunSmoke?.view.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
-	// sparks too, and the cockpit alarm repeats. Not once MIA: the world holds.
+	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {
 		const warning = hullWarning(run.death, rules.death);
 		const live = !run.death.mia && !paused && !frozen;
 		if (warning > 0 && live) emitPuff(hullSmoke.puffs, pose.position, run.clock);
 		hullSmoke.view.frame(fxClock);
 		if (warning === 2 && live) {
-			alarmMs += dt;
 			sparkMs += dt;
-			if (alarmMs >= 1500) {
-				alarmMs = 0;
-				shieldSound.warn();
-			}
 			if (sparkMs >= 220) {
 				sparkMs = 0;
 				const r = () => (Math.random() - 0.5) * 6;
@@ -4142,7 +4130,7 @@ engine.runRenderLoop(() => {
 					1.5 + Math.random() * 1.5
 				);
 			}
-		} else alarmMs = sparkMs = 0;
+		} else sparkMs = 0;
 		const said = `${run.death.hits}${run.death.mia ? (run.death.mia.afoot ? ':mia-foot' : ':mia') : ''}`;
 		if (document.body.dataset['hull'] !== said) document.body.dataset['hull'] = said;
 		// The lost Veritech's wreck burns a while where it fell (#451).
@@ -4150,14 +4138,6 @@ engine.runRenderLoop(() => {
 		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
 			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
-	// The parked Veritech under attack (#451): the alarm repeats while you are out of it.
-	if (run.hangar && spareTuning && run.foot && underAttack(run.hangar, run.clock, spareTuning)) {
-		attackMs += paused || frozen ? 0 : dt;
-		if (attackMs >= 1500) {
-			attackMs = 0;
-			shieldSound.warn();
-		}
-	} else attackMs = 0;
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
 	trailView.frame(leadAt, observe(camera).eye, fxClock);
