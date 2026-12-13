@@ -31,6 +31,7 @@ import {
 	withGridPaving,
 	withOldRoads,
 	withOldCars,
+	withOldProps,
 	type CityLayout
 } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -54,6 +55,7 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickCars,
+	pickProps,
 	pickDeadEnds,
 	pickRoads,
 	pickGlassFix,
@@ -356,8 +358,10 @@ export function loadCityBiome(
 	const carred = pickCars(search) === 'old' ? withOldCars(ended) : ended;
 	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
 	const roads = pickRoads(search);
-	const layout =
+	const roaded =
 		roads === 'old' ? withOldRoads(carred) : roads === 'grid' ? withGridPaving(carred) : carred;
+	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
+	const layout = pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
