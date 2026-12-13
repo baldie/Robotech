@@ -5,6 +5,7 @@
 import { seeded } from '../breach/random';
 import type { CityLayout } from '../city/layout';
 import { streetDoorsOf } from '../city/interior';
+import { roofRooms } from '../city/roofRooms';
 import type { Vec3 } from '../math';
 import type { BeaconSite, RoofPart } from './beacon';
 
@@ -51,12 +52,28 @@ export function beaconSite(
 	return null;
 }
 
-/** Every building part's top, as the plant reads roofs (core/beacon roofUnder). */
+/**
+ * Every building part's top, as the plant reads roofs (core/beacon roofUnder),
+ * each with the roofed rooms standing on it (#1096): the headhouse where the
+ * stair and the lift come out.
+ */
 export function roofParts(layout: CityLayout): RoofPart[] {
+	const rooms = roofRooms(layout);
 	const out: RoofPart[] = [];
 	layout.buildings.forEach((b, building) => {
-		for (const p of b.parts)
-			out.push({ building, x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+		for (const p of b.parts) {
+			const on = rooms.filter((m) => m.building === building && Math.abs(m.on - p.y1) < 1e-6);
+			out.push({
+				building,
+				x0: p.x0,
+				x1: p.x1,
+				z0: p.z0,
+				z1: p.z1,
+				y0: p.y0,
+				y1: p.y1,
+				...(on.length ? { rooms: on } : {})
+			});
+		}
 	});
 	return out;
 }
