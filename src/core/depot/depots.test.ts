@@ -52,9 +52,9 @@ describe('the depots (#446)', () => {
 		}
 	});
 
-	it('take an ordinary building’s place: its footprint, squat, everything else as it was', () => {
-		const ids = pickDepots(layout);
-		const city = withDepots(layout, ids);
+	it('as sheds (?depot=shed) take an ordinary building’s place: its footprint, squat, everything else as it was', () => {
+		const ids = pickDepots(layout, DEPOT, 'shed');
+		const city = withDepots(layout, ids, DEPOT, 'shed');
 		expect(city.buildings).toHaveLength(layout.buildings.length);
 		expect(city.streets).toBe(layout.streets);
 		layout.buildings.forEach((b, id) => {
@@ -84,10 +84,10 @@ describe('the depots (#446)', () => {
 		expect(withDepots(layout, [])).toBe(layout);
 	});
 
-	it('each has its doors and its rack on its street front, on the sidewalk outside its wall', () => {
-		const city = withDepots(layout);
+	it('as sheds, each has its doors and its rack on its street front, on the sidewalk outside its wall', () => {
+		const city = withDepots(layout, undefined, DEPOT, 'shed');
 		const depots = depotsOf(city);
-		expect(depots.length).toBe(pickDepots(layout).length);
+		expect(depots.length).toBe(pickDepots(layout, DEPOT, 'shed').length);
 		for (const d of depots) {
 			expect(d.doors.length).toBeGreaterThanOrEqual(1);
 			expect(d.doors.length).toBeLessThanOrEqual(DEPOT.doors);
@@ -114,6 +114,36 @@ function harm(ruins: Ruins, id: number, amount: number) {
 	for (let i = 0; i < Math.round(amount); i++) ruins.hit('round', at, 0);
 	ruins.step(0);
 }
+
+describe('the depots as bunkers (#1074)', () => {
+	it('take the same kind of lot: only the blockhouse stands on it, on its front, as tough as the shed', () => {
+		const ids = pickDepots(layout);
+		const city = withDepots(layout, ids);
+		const sheds = withDepots(layout, ids, DEPOT, 'shed');
+		expect(city.buildings).toHaveLength(layout.buildings.length);
+		for (const id of ids) {
+			const b = layout.buildings[id]!;
+			const now = city.buildings[id]!;
+			expect(now.depot).toBe(true);
+			expect(now.lot).toEqual(b.lot);
+			expect(now.bunker!.foot).toEqual(footOf(b));
+			expect(now.parts).toHaveLength(1);
+			// Its part is the blockhouse, on the street's level, inside the old walls.
+			expect(footOf(now)).toEqual(now.bunker!.house);
+			const f = footOf(b);
+			const h = now.bunker!.house;
+			expect(
+				h.x0 >= f.x0 - 1e-9 && h.x1 <= f.x1 + 1e-9 && h.z0 >= f.z0 - 1e-9 && h.z1 <= f.z1 + 1e-9
+			).toBe(true);
+			expect(now.parts[0]!.y0).toBe(0);
+			// #454: as tough as the shed would have been.
+			expect(new Ruins(city).health(id).max).toBe(new Ruins(sheds).health(id).max);
+		}
+		// Every candidate is on the street's level: never a terrace.
+		for (const id of depotCandidates(layout))
+			expect(Math.min(...layout.buildings[id]!.parts.map((p) => p.y0))).toBe(0);
+	});
+});
 
 describe('the last depot standing (#446, David)', () => {
 	it('takes 1.5 times the hits, its damage kept as a share', () => {
