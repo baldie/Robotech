@@ -2461,7 +2461,8 @@ const carryPose = pickCarryPose(search);
 function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
 	if (!pilot || !toolkit) return null;
 	const at = { ...pilot.position, facing: pilot.facing };
-	if (!carryPose || !footStage) return at;
+	// In the MIA guard (#1102) the fists are up before the helmet: what was held is let fall beside the pilot.
+	if (!carryPose || !footStage || footStage.guard > 0) return at;
 	const grip = footStage.grip;
 	return grip ? { ...at, grip } : null;
 }
