@@ -30,6 +30,7 @@ import {
 } from '../run';
 import * as onFootCode from './index';
 import { PILOT } from './pilot';
+import { USE_FACING } from './facing';
 import { ridingPilot, tramBoarding, tramSpot, TRAM_RIDE } from './tram';
 
 /**
@@ -229,6 +230,35 @@ describe('riding the tram (#932)', () => {
 			expect(run.tramRide ?? null).toBeNull();
 		}
 		expect(run.foot!.position.y).toBeCloseTo(platformTop(tram), 3);
+	});
+});
+
+describe('boarding faces the train (#1175)', () => {
+	it('no Board and no boarding with the back to the waiting train; turned to it, both', () => {
+		const r = rules();
+		const facing: RunRules = { ...r, foot: { ...r.foot!, facing: USE_FACING } };
+		const { input, use, run: start } = onPlatform(facing);
+		// On the island's +z half, so the +z track's train; heading π turns the back to it.
+		const turn = (run: Run, heading: number): Run => {
+			const foot = { ...run.foot!, facing: heading, yaw: heading };
+			return { ...run, foot, footBefore: foot };
+		};
+		let run = turn(start, Math.PI);
+		let waited = 0;
+		// Until the +z train waits (track 1): the -z one, which heading π faces, may wait first.
+		while (tramBoarding(tram, run.foot!, run.clock + STEP_MS)?.track !== 1) {
+			run = turn(stepRun(run, input, facing).run, Math.PI);
+			expect(++waited).toBeLessThan((300 * 1000) / STEP_MS);
+		}
+		expect(tramNow(run, facing)).toBeNull();
+		expect(tramNow(run, r)).toBe('board');
+		use.now = true;
+		const ignored = stepRun(run, input, facing).run;
+		expect(ignored.tramRide ?? null).toBeNull();
+		const faced = turn(run, 0);
+		expect(tramNow(faced, facing)).toBe('board');
+		use.now = true;
+		expect(stepRun(faced, input, facing).run.tramRide).toBeTruthy();
 	});
 });
 

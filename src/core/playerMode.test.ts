@@ -148,8 +148,8 @@ describe('one player mode (#971 S5)', () => {
  */
 describe('no new inline mode checks (#971 S5)', () => {
 	const CEILING: Record<string, number> = {
-		'src/main.ts': 44,
-		'src/core/run.ts': 55,
+		'src/main.ts': 39,
+		'src/core/run.ts': 54,
 		'src/render/devices/flightInput.ts': 0
 	};
 	it.each(Object.entries(CEILING))('%s', (file, ceiling) => {

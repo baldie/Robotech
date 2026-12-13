@@ -25,7 +25,7 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { alarmStep } from './death/alarm';
-import { bodyAt, capsOf } from './playerMode';
+import { bodyAt, capsOf, playerModeOf } from './playerMode';
 import {
 	ARRIVAL,
 	controlWeight,
@@ -211,7 +211,8 @@ import {
 import { supplyAsBody } from './world/pickups';
 import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
-import { headingOf, machineSolids } from './onfoot/shape';
+import { faces, spot, type Footprint } from './onfoot/facing';
+import { headingOf, machineBox, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import {
@@ -510,6 +511,13 @@ export interface RunRules {
 		 * rules on. Absent or null: no fall hurts.
 		 */
 		readonly fall?: number | null;
+		/**
+		 * Facing what you use (#1175, standard, `?usefacing=off`): the cone's
+		 * half-angle (radians, onfoot/facing USE_FACING) on the look's heading
+		 * that a thing must lie in for the Use to act on it, prompt and press
+		 * alike. Absent or null: reach alone decides, as before.
+		 */
+		readonly facing?: number | null;
 	} | null;
 	/**
 	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
@@ -1813,6 +1821,33 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
 }
 
+/**
+ * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
+ * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
+ * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
+ * `inRepair`: `repair` within reach of the seat, where a tap gets in (#920).
+ * `pick` and `full`: the pilot's hand (#918): pick up what lies at their feet;
+ * or, the hand already full beside something, nothing: drop first.
+ */
+export type UseOffer =
+	| 'out'
+	| 'in'
+	| 'take'
+	| 'play'
+	| 'kit'
+	| 'repair'
+	| 'inRepair'
+	| 'reach'
+	| 'pick'
+	| 'full'
+	| 'board'
+	| 'alight'
+	// The targeting beacon (#927): take it; on a roof, plant it; elsewhere, it says where.
+	| 'beacon'
+	| 'plant'
+	| 'roof'
+	| null;
+
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const r = rules.repair;
@@ -1824,10 +1859,53 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 		run.craft.position,
 		run.death.hits,
 		r.tuning,
-		racksOut(run)
+		racksOut(run),
+		facesSpot(run, rules)
 	);
+	// Facing away from the Veritech (#1175), no hold repairs it.
+	if (offer === 'repair' && !facesMachine(run, rules)) return null;
 	// The hand full (#918): no second thing taken from the rack.
 	return offer === 'kit' && heldBy(run, rules) ? null : offer;
+}
+
+/**
+ * Whether the pilot faces `thing` (#1175, onfoot/facing): it lies in the cone
+ * on the look's heading. True with no facing rule (`?usefacing=off`) or no
+ * pilot: reach alone decides. `pilot`: the pilot to ask, standard this step's.
+ */
+function facesThing(run: Run, rules: RunRules, thing: Footprint, pilot?: Pilot | null): boolean {
+	const cone = rules.foot?.facing;
+	const who = pilot ?? run.foot;
+	if (cone == null || !who) return true;
+	return faces(who.position, who.yaw, cone, thing);
+}
+
+/** The facing test for a point-like thing at `at` (a rack, a dropped item, the stereo). */
+const facesSpot =
+	(run: Run, rules: RunRules) =>
+	(at: Vec3): boolean =>
+		facesThing(run, rules, spot(at));
+
+/** The parked machine on plan (#1175): its outline (onfoot/shape machineBox), turned to its heading. */
+function machineFootprint(craft: FlightState, mode: ModeState | null, rules: RunRules): Footprint {
+	const g = rules.guardian;
+	if (!mode || !g) return spot(craft.position, 2.4);
+	const box = machineBox(craft, mode, g.tuning);
+	return {
+		x: box.center.x,
+		z: box.center.z,
+		hx: box.half.x,
+		hz: box.half.z,
+		heading: headingOf(craft)
+	};
+}
+
+/**
+ * Whether the pilot faces the Veritech (#1175): Get in and the repair's hold
+ * both ask it, the prompt and the press alike.
+ */
+export function facesMachine(run: Run, rules: RunRules, pilot?: Pilot | null): boolean {
+	return facesThing(run, rules, machineFootprint(run.craft, run.mode, rules), pilot);
 }
 
 /**
@@ -1892,6 +1970,9 @@ export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
 	const c = rules.cassette;
 	if (!c) return null;
 	const offer = cassetteOffer(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
+	// Facing the shelf, or the stereo (#1175).
+	if (offer && !facesSpot(run, rules)(offer === 'take' ? c.sites.store.at : c.sites.stereo.at))
+		return null;
 	return offer === 'take' && heldBy(run, rules) ? null : offer;
 }
 
@@ -1905,13 +1986,21 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	const pilot = run.foot?.position ?? null;
 	if (!h || !run.hand || !pilot || run.death.mia) return null;
 	const held = heldBy(run, rules);
-	const lying = nearestDropped(run.hand, pilot, h.tuning);
+	// Each only while faced (#1175), as the thing itself asks.
+	const faced = facesSpot(run, rules);
+	const lying = nearestDropped(run.hand, pilot, h.tuning, faced);
 	if (!held) return lying ? 'pick' : null;
 	if (lying) return 'full';
 	const c = rules.cassette;
-	if (c && cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take') return 'full';
+	if (
+		c &&
+		cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take' &&
+		faced(c.sites.store.at)
+	)
+		return 'full';
 	const b = rules.beacon;
-	if (b && beaconOffer(run.beacon, b.site, pilot, b.roofs, b.tuning) === 'take') return 'full';
+	if (b && beaconOffer(run.beacon, b.site, pilot, b.roofs, b.tuning) === 'take' && faced(b.site.at))
+		return 'full';
 	const r = rules.repair;
 	if (r && run.repair && !run.repair.toolkit) {
 		const rack = repairOffer(
@@ -1921,7 +2010,8 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 			run.craft.position,
 			0,
 			r.tuning,
-			racksOut(run)
+			racksOut(run),
+			faced
 		);
 		if (rack === 'kit') return 'full';
 	}
@@ -1941,7 +2031,50 @@ export function tramNow(run: Run, rules: RunRules): 'board' | 'alight' | 'aboard
 	if (kit.tramRide !== 'classic') return null;
 	if (run.tramRide)
 		return kit.code.tramStopped(tram, run.clock + STEP_MS, run.tramRide) ? 'alight' : 'aboard';
-	return kit.code.tramBoarding(tram, run.foot, run.clock + STEP_MS) ? 'board' : null;
+	const ms = run.clock + STEP_MS;
+	const ride = kit.code.tramBoarding(tram, run.foot, ms);
+	// Facing the train (#1175).
+	return ride && facesThing(run, rules, kit.code.trainFootprint(tram, ride, ms)) ? 'board' : null;
+}
+
+/**
+ * What the Use does now (#222): the prompt's offer, which, if any, the run
+ * allows. Each thing beside the pilot offers only while faced (#1175,
+ * onfoot/facing), as the press that acts on it asks the same.
+ */
+export function useOffer(run: Run, rules: RunRules): UseOffer {
+	const kit = rules.foot;
+	const guardian = rules.guardian;
+	if (!kit || !guardian || !run.mode) return null;
+	// The tram (#932), first as its press is: beside the waiting train, Board;
+	// riding, Get off at a stop, nothing between.
+	const tram = tramNow(run, rules);
+	if (tram) return tram === 'aboard' ? null : tram;
+	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
+	const tape = tapeNow(run, rules);
+	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
+	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
+	const fix = repairNow(run, rules);
+	// Within reach of the seat a tap gets in, as the hold repairs (#920).
+	if (fix === 'repair' && boardable(run, rules)) return 'inRepair';
+	if (fix) return fix;
+	if (playerModeOf(run) === 'foot') {
+		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
+		const grab = handNow(run, rules);
+		if (grab === 'pick') return grab;
+		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
+		const signal = beaconNow(run, rules);
+		if (signal === 'take') return 'beacon';
+		if (signal === 'plant') return 'plant';
+		if (boardable(run, rules)) return 'in';
+		return grab ?? signal;
+	}
+	if (run.arrival?.phase === 'descent') return null;
+	// Reaching in (#701): while the hand is out, the button rests.
+	if (run.mode.reach) return null;
+	// A pickup in front (#701).
+	if (reachNow(run, rules)) return 'reach';
+	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
 /** The pilot could climb back in from where they stand now (#222): Get in wins over `full` (#918). */
@@ -1949,7 +2082,10 @@ function boardable(run: Run, rules: RunRules): boolean {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.foot || !run.mode) return false;
-	return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning);
+	// Beside it and facing it (#1175).
+	return (
+		kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) && facesMachine(run, rules)
+	);
 }
 
 /**
@@ -1987,7 +2123,7 @@ function useHand(
 		return { ...step, run: next, hand: { dropped: held.kind } };
 	}
 	if (!pressed || grab !== 'pick' || held) return step;
-	const lying = nearestDropped(run.hand, pilot.position, h.tuning);
+	const lying = nearestDropped(run.hand, pilot.position, h.tuning, facesSpot(run, rules));
 	if (!lying) return step;
 	const hand = pickUp(run.hand, lying.id);
 	const item = lying.item;
@@ -2030,6 +2166,8 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 	const b = rules.beacon;
 	if (!b || !run.beacon || run.death.mia) return null;
 	const offer = beaconOffer(run.beacon, b.site, run.foot?.position ?? null, b.roofs, b.tuning);
+	// Facing its shelf (#1175); planting faces nothing, the roof is underfoot.
+	if (offer === 'take' && !facesSpot(run, rules)(b.site.at)) return null;
 	return offer === 'take' && heldBy(run, rules) ? null : offer;
 }
 
@@ -2172,7 +2310,14 @@ function useRepair(
 		if (!pressed) return step;
 		const pilot = run.foot?.position;
 		const from = pilot
-			? rackAt(r, rules.repair.racks, pilot, racksOut(run), rules.repair.tuning)
+			? rackAt(
+					r,
+					rules.repair.racks,
+					pilot,
+					racksOut(run),
+					rules.repair.tuning,
+					facesSpot(run, rules)
+				)
 			: null;
 		return {
 			...step,
@@ -4240,6 +4385,7 @@ function foot(
 	if (
 		press &&
 		code.canBoard(step.pilot, craft, mode, guardian.tuning) &&
+		facesThing(run, rules, machineFootprint(craft, mode, rules), step.pilot) &&
 		!rising(run.hangar, run.clock, rules.spare?.tuning)
 	)
 		return {

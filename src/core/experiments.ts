@@ -205,6 +205,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?usefacing=off` (core/onfoot/facing pickUseFacing, core/run foot): a `sim` switch.
+	// On foot, the Use (Get in, Repair, kits, pickups, the tape, the beacon's shelf, the
+	// classic tram) acts on a thing only while the pilot faces it, prompt and press alike
+	// (David, #1175). It ships on; this is its kill switch.
+	choice({
+		param: 'usefacing',
+		label: 'Use only what you face',
+		about:
+			'On foot, Get in, Repair and every pick-up show and work only while the pilot faces the thing. Off: anything in reach, facing or not',
+		issue: 1175,
+		options: [
+			{ value: 'on', label: 'Facing' },
+			{ value: 'off', label: 'Reach only' }
+		]
+	}),
 	// `?netloop=on` (core/net pickNetLoop, main.ts's step loop): single player through the
 	// local server (#835, Decision 0017), on the page's thread for now. A transport, not a
 	// rule: on or off, the run is the same, so it is neither a `sim` nor a `view` switch.
