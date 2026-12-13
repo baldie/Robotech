@@ -7,6 +7,8 @@ import { gunAim } from '../guardian/view';
 import type { InputIntent } from '../input/intent';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
+import { supplyDraws, supplySeedStart, supplySeeds, supplyVisit } from '../city/supplies';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import {
 	cityRulesData,
 	createLocalServer,
@@ -155,6 +157,61 @@ describe('city rules from data (#835 slice 4)', () => {
 		// The run went somewhere in the city.
 		expect(here.clock).toBeGreaterThan(start.clock);
 		expect(here.craft.position).not.toEqual(start.craft.position);
+	});
+
+	it("carries the run's supply seed and the roam brain's table as data (#835 slice 5)", () => {
+		const d = data();
+		expect(d.supplySeed).toBe(supplySeedStart(SEARCH));
+		expect(d.cityBehaviour).toEqual(CITY_BEHAVIOUR);
+		expect(JSON.parse(JSON.stringify(d))).toEqual(d);
+		expect(isRulesData({ ...d, supplySeed: 'x' })).toBe(false);
+		expect(isRulesData({ ...d, supplySeed: Number.POSITIVE_INFINITY })).toBe(false);
+		expect(isRulesData({ ...d, cityBehaviour: null })).toBe(false);
+		// Unpinned, a fresh start each page; given, that start.
+		expect(cityRulesData('', { ...city, supplySeed: 77 }).supplySeed).toBe(77);
+	});
+
+	it('draws the pinned supply seeds the page always has: the same sequence, first visit', () => {
+		const old = supplySeeds(SEARCH);
+		const draws = supplyDraws(supplySeedStart(SEARCH));
+		for (let i = 0; i < 8; i++) expect(draws()).toBe(old());
+		// Later visits start somewhere new, the same way every time.
+		const start = supplySeedStart(SEARCH);
+		expect(supplyVisit(start, 0)).toBe(start);
+		expect(supplyVisit(start, 1)).not.toBe(start);
+		expect(supplyVisit(start, 1)).toBe(supplyVisit(start, 1));
+	});
+
+	it('builds the roam brain, the raids, the supplies and the spare from data alone (#835 slice 5)', () => {
+		const built = { sim: sim() };
+		const a = buildCityRules(data(), code, built);
+		const b = buildCityRules(data(), code, built);
+		expect(a.roam?.world).toBe(built.sim.roam);
+		expect(a.roam?.behaviour).toEqual(CITY_BEHAVIOUR);
+		expect(a.raid?.hall).toBe(built.sim.hall);
+		expect(a.raid?.landing).toBe(true);
+		expect(a.supplies).not.toBeNull();
+		expect(a.spare?.bays.length).toBeGreaterThan(0);
+		// The same data, the same draws: the spare's seed, each run's supplies, each raid's seed.
+		expect(b.spare?.seed).toBe(a.spare?.seed);
+		const first = a.supplies!.place();
+		expect(first.length).toBeGreaterThan(0);
+		expect(b.supplies!.place()).toEqual(first);
+		expect(b.raid!.seed()).toBe(a.raid!.seed());
+		// ...and a new run's supplies lie somewhere new.
+		expect(a.supplies!.place()).not.toEqual(first);
+		// A visit with no arrival: no roam brain, no raids.
+		const visit = buildCityRules(cityRulesData(SEARCH, { ...city, arrival: false }), code, built);
+		expect(visit.roam).toBeNull();
+		expect(visit.raid).toBeNull();
+		// The kill switches.
+		const off = (q: string) => buildCityRules(cityRulesData(`${SEARCH}&${q}`, city), code, built);
+		expect(off('roam=off').roam).toBeNull();
+		expect(off('raids=off').raid).toBeNull();
+		expect(off('meters=off').supplies).toBeNull();
+		expect(off('spare=off').spare).toBeNull();
+		expect(off('death=off').spare).toBeNull();
+		expect(off('landing=off').raid?.landing).toBe(false);
 	});
 
 	it('a server not handed the city builder refuses city data, never building half a city', () => {

@@ -39,6 +39,10 @@ import { pickMouseFire } from '../gun/aim';
 import { pickGuardian, type GuardianTuning } from '../guardian/mode';
 import { pickSpaceTransform, SPACE_THRUST, spaceTuning } from '../guardian/space';
 import { LOOK, pickLookTilt } from '../guardian/look';
+import { pickCityBehaviour } from '../ai/behaviourEdit';
+import type { CityAction } from '../ai/behaviour';
+import type { Behaviour } from '../ai/utility';
+import { supplySeedStart } from '../city/supplies';
 import type { stepGuardian } from '../guardian/guardian';
 import type { gunAim } from '../guardian/view';
 import type { RunRules } from '../run';
@@ -174,13 +178,28 @@ export interface CityRulesData {
 	readonly intruderAi: IntruderAi | null;
 	/** Guardian's tuning (#218), the city's own; null with `?guardian=off`. */
 	readonly guardian: GuardianTuning | null;
+	/**
+	 * Where the run's supply seeds start (#443, #835 slice 5): the spare's bay
+	 * pick, each run's supplies and each raid's holes draw from it in turn.
+	 */
+	readonly supplySeed: number;
+	/** The city intruder's table (#411), as the AI editor (#286) left it: the roam brain's. */
+	readonly cityBehaviour: Behaviour<CityAction>;
 }
 
 /** The city's rules' data, each tuning as the page starts with it unless given. */
 export function cityRulesData(
 	search: string,
-	city: { readonly seed: number; readonly lowPower: boolean; readonly arrival: boolean },
-	given: Partial<Omit<CityRulesData, 'world' | 'search' | 'seed' | 'lowPower' | 'arrival'>> = {}
+	city: {
+		readonly seed: number;
+		readonly lowPower: boolean;
+		readonly arrival: boolean;
+		/** The supply seeds' start: the page's for this visit, else the query's (a fresh one unpinned). */
+		readonly supplySeed?: number;
+	},
+	given: Partial<
+		Omit<CityRulesData, 'world' | 'search' | 'seed' | 'lowPower' | 'arrival' | 'supplySeed'>
+	> = {}
 ): CityRulesData {
 	const { flight, graze, shield, intruderAi } = spaceRulesData(search, given);
 	return {
@@ -193,7 +212,9 @@ export function cityRulesData(
 		graze,
 		shield,
 		intruderAi,
-		guardian: given.guardian !== undefined ? given.guardian : pickGuardian(search, 'city')
+		guardian: given.guardian !== undefined ? given.guardian : pickGuardian(search, 'city'),
+		supplySeed: city.supplySeed ?? supplySeedStart(search),
+		cityBehaviour: given.cityBehaviour ?? pickCityBehaviour(search, null)
 	};
 }
 
@@ -219,6 +240,9 @@ export function isRulesData(x: unknown): x is RulesData {
 		Number.isFinite(d['seed']) &&
 		typeof d['lowPower'] === 'boolean' &&
 		typeof d['arrival'] === 'boolean' &&
-		(d['guardian'] === null || isObject(d['guardian']))
+		(d['guardian'] === null || isObject(d['guardian'])) &&
+		typeof d['supplySeed'] === 'number' &&
+		Number.isFinite(d['supplySeed']) &&
+		isObject(d['cityBehaviour'])
 	);
 }

@@ -269,10 +269,40 @@ export function lineUp(
  * sequence every visit, so a capture is the same frame each time (#619).
  */
 export function supplySeeds(search: string, fresh: () => number = Math.random): () => number {
+	const pinned = pinnedSupplyStart(search);
+	if (pinned !== null) return supplyDraws(pinned);
+	return () => Math.floor(fresh() * 2 ** 31);
+}
+
+/** The pinned city seed's supply sequence start (#619), or null with no `?cityseed=`. */
+function pinnedSupplyStart(search: string): number | null {
 	const value = new URLSearchParams(search).get('cityseed')?.trim();
 	const n = value ? Number(value) : NaN;
-	const draw = Number.isInteger(n) ? seeded(n ^ 0x5eed5) : fresh;
+	return Number.isInteger(n) ? (n ^ 0x5eed5) >>> 0 : null;
+}
+
+/**
+ * Where a run's supply seeds start (#835 slice 5): one number, so the rules'
+ * data carries it and a server draws the same seeds as the page. From the
+ * pinned city seed as `supplySeeds` (the same sequence), a fresh draw otherwise.
+ */
+export function supplySeedStart(search: string, fresh: () => number = Math.random): number {
+	return pinnedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
+}
+
+/** The supply seeds from `start` (#443): the spare's bay pick, each run's supplies, each raid. */
+export function supplyDraws(start: number): () => number {
+	const draw = seeded(start);
 	return () => Math.floor(draw() * 2 ** 31);
+}
+
+/**
+ * The start for the page's `visit`th city (#835 slice 5): the first is
+ * `start` itself, so a pinned capture draws what it always has; a replay that
+ * comes back in starts somewhere new, never the first visit's supplies again.
+ */
+export function supplyVisit(start: number, visit: number): number {
+	return visit === 0 ? start >>> 0 : (start + Math.imul(visit, 0x9e3779b9)) >>> 0;
 }
 
 /** Whether `?supplies=lineup` asks for the capture line-up. */

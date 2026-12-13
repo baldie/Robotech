@@ -80,23 +80,10 @@ import {
 } from './core/ai/behaviourEdit';
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
-import {
-	roamEnabled,
-	roamRules,
-	roamWhim,
-	shelterOf,
-	type LearnedRules,
-	type RoamRules
-} from './core/guide/roam';
+import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
 import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
-import { ALERT, alertEnabled } from './core/guide/alert';
-import { skillEnabled } from './core/guide/skill';
-import { tacticsEnabled } from './core/guide/tactics';
-import { footworkEnabled } from './core/guide/footwork';
-import { fallbackEnabled } from './core/guide/fallback';
-import { routesEnabled } from './core/guide/wayfind';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -147,7 +134,7 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { pickRaids, pickTouchdown, raidView, shutterWanted } from './core/waves/raid';
+import { raidView, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -371,8 +358,9 @@ import {
 	trackPanelHeight
 } from './ui/hud/discMark';
 import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
-import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
-import { supplySeeds } from './core/city/supplies';
+import { meterBars, salvoLoaded } from './core/meters/meters';
+import { supplySeedStart, supplyVisit } from './core/city/supplies';
+import { cityRoam } from './core/guide/cityRoam';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
@@ -454,7 +442,6 @@ import {
 } from './core/foes/pods';
 import {
 	canRetry,
-	deadlyRoam,
 	hullWarning,
 	miaFxClock,
 	miaFxScale,
@@ -518,18 +505,13 @@ const instruments = mountInstruments(document);
 // The gun reticle, twice its old size (#837); `?reticle=old` is the kill switch.
 const reticleScale = pickReticleScale(search);
 applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale);
-// The run's meters (#442, standard since #619, `?meters=off`): in the city only.
-const meterTuning = pickMeters(search);
 /**
  * A new seed for each run's supplies (#443): they move every run, the city
  * does not. From the city seed when `?cityseed=` pins one (#619).
  */
-const supplySeed = supplySeeds(search);
-// Raids (#834, on for everyone since #1082, `?raids=off`): later waves blast new
-// holes and land somewhere new, in a cutscene; the first lands somewhere new too.
-const raidsOn = pickRaids(search);
-// Touchdown (#1033): the wave cutscene ends with its foes standing on the street; `?landing=off` hovers.
-const touchdownOn = pickTouchdown(search);
+const supplyStart = supplySeedStart(search);
+/** How many cities the page has built rules for: each later visit's supplies start somewhere new. */
+let cityVisits = 0;
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
@@ -851,30 +833,30 @@ function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | n
 function cityRules(city: CityBiome, arrival: boolean): RunRules {
 	const data = cityRulesData(
 		search,
-		{ seed: city.seed, lowPower: cityOptions.lowPower, arrival },
+		{
+			seed: city.seed,
+			lowPower: cityOptions.lowPower,
+			arrival,
+			// The run's supply seeds (#443): this visit's start, the first visit's the page's own.
+			supplySeed: supplyVisit(supplyStart, cityVisits++)
+		},
 		{
 			flight: flightTuning,
 			graze: grazeTuning,
 			shield: shieldTuning,
 			intruderAi: liveIntruderAi,
-			guardian: guardianTuning
+			guardian: guardianTuning,
+			cityBehaviour: liveCityBehaviour
 		}
 	);
 	const breach = arrival ? city.sim.breach : null;
-	const route = arrival ? city.sim.route : null;
 	return {
+		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5).
 		...city.rules(data, guardianCode, spaceRules),
-		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
+		// The roam brain with the AI editor's live table and the learned minds (#627): the page's.
 		get roam() {
-			return breach && route ? roamFor(city) : null;
+			return breach ? roamFor(city) : null;
 		},
-		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
-		raid:
-			raidsOn && breach && arrivalCity
-				? { hall: arrivalCity.hall, seed: supplySeed, landing: touchdownOn }
-				: null,
-		// The supplies that fill them (#443), new spots every run.
-		supplies: meterTuning ? { place: () => city.supplies.place(supplySeed()) } : null,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
@@ -906,17 +888,7 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up, on foot.
 		hand: handOn && guardianTuning && guardianCode?.foot && city.foot ? { tuning: HAND } : null,
 		// The targeting beacon (#927, Options > Experimental): on foot and in hand only.
-		beacon: beaconRules(city, !!(handOn && guardianTuning && guardianCode?.foot && city.foot)),
-		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
-		spare: spareTuning
-			? {
-					tuning: spareTuning,
-					get bays() {
-						return city.spare.bays();
-					},
-					seed: supplySeed()
-				}
-			: null
+		beacon: beaconRules(city, !!(handOn && guardianTuning && guardianCode?.foot && city.foot))
 	};
 }
 /** The city's half of reaching in (#701): its finder, or null with no protoculture. */
@@ -992,22 +964,8 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
-// The Zentraedi hear you (#449, standard since #545, `?hear=off`): a ? when it hears you,
-// a ! and a sting when it spots you. Off, it is #411's, who always knows.
-const hearing = alertEnabled(search);
-const skillOn = skillEnabled(search);
-// Officer and boss tactics (#910, standard since #1027; `?tactics=off` the kill switch):
-// the officer's ambush and callout, the boss's siege, cars and sweep.
-const tacticsOn = tacticsEnabled(search);
-// Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
-// Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
-const footworkOn = footworkEnabled(search);
-// Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
-// down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
-const fallbackOn = fallbackEnabled(search);
-// Street routes (#1150, standard; `?foepath=off` the kill switch, sim): a foe finds its way to a
-// sound, or to where it lost you, by the streets, not as the crow flies.
-const routesOn = routesEnabled(search);
+// The roam brain's switches (hearing, skill, tactics, footwork, falling back, street routes)
+// are read where it is made, on both sides (core/guide/cityRoam).
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1060,7 +1018,6 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	return city.sim.roam;
 }
-const whim = roamWhim(search);
 /** The last rules made, and what they were made from: asked for by every foe every step (#795). */
 let roamMade: {
 	city: CityBiome;
@@ -1080,16 +1037,9 @@ function roamFor(city: CityBiome): RoamRules | null {
 		made.learned === learned
 	)
 		return made.rules;
-	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
-	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
-	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
-	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
-	const fallen = fallbackOn ? footed : { ...footed, fallback: null };
-	const base = routesOn ? fallen : { ...fallen, routes: false };
-	const rules = learned ? { ...base, learned } : base;
-	// With death on (#441) its hunt walks all the way onto a pilot in the open.
-	const final = death ? deadlyRoam(rules) : rules;
+	// The same brain a server builds from the data (core/guide/cityRoam), the live table in it.
+	const final = cityRoam(roamWorldOf(city), liveCityBehaviour, search, learned);
+	if (!final) return null;
 	roamMade = { city, behaviour: liveCityBehaviour, learned, rules: final };
 	return final;
 }

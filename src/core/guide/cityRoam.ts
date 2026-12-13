@@ -1,0 +1,52 @@
+/**
+ * The city intruder's roam brain as the rules carry it (#411, #835 slice 5):
+ * the table it roams with and the query's switches, so the page (main.ts, with
+ * the AI editor's live table and the learned minds) and a server's rules
+ * (core/net/cityRules, from the table in the data) make the same brain.
+ */
+import { pickDeath, deadlyRoam } from '../death/death';
+import type { CityAction } from '../ai/behaviour';
+import type { Behaviour } from '../ai/utility';
+import { ALERT, alertEnabled } from './alert';
+import { fallbackEnabled } from './fallback';
+import { footworkEnabled } from './footwork';
+import {
+	roamEnabled,
+	roamRules,
+	roamWhim,
+	type LearnedRules,
+	type RoamRules,
+	type RoamWorld
+} from './roam';
+import { skillEnabled } from './skill';
+import { tacticsEnabled } from './tactics';
+import { routesEnabled } from './wayfind';
+
+/**
+ * The roam brain over `world` with `behaviour`, as the query sets it; null
+ * with `?roam=off`, which keeps the intruder on its route. `learned` (#627)
+ * is the page's: the learned minds' net is a chunk the server does not load.
+ */
+export function cityRoam(
+	world: RoamWorld,
+	behaviour: Behaviour<CityAction>,
+	search: string,
+	learned: LearnedRules | null = null
+): RoamRules | null {
+	if (!roamEnabled(search)) return null;
+	// The Zentraedi hear you (#449, standard since #545, `?hear=off`): off, #411's, who always knows.
+	const made = roamRules(world, behaviour, roamWhim(search), alertEnabled(search) ? ALERT : null);
+	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
+	const skilled = skillEnabled(search) ? made : { ...made, skill: null };
+	// Officer and boss tactics (#910, standard since #1027; `?tactics=off`, sim).
+	const tactical = tacticsEnabled(search) ? skilled : { ...skilled, tactics: null };
+	// Footwork (#1150, standard; `?footwork=off`, sim).
+	const footed = footworkEnabled(search) ? tactical : { ...tactical, footwork: null };
+	// Falling back on low shields (#1150, standard; `?fallback=off`, sim).
+	const fallen = fallbackEnabled(search) ? footed : { ...footed, fallback: null };
+	// Street routes (#1150, standard; `?foepath=off`, sim).
+	const base = routesEnabled(search) ? fallen : { ...fallen, routes: false };
+	const rules = learned ? { ...base, learned } : base;
+	// With death on (#441) its hunt walks all the way onto a pilot in the open.
+	return pickDeath(search) ? deadlyRoam(rules) : rules;
+}
