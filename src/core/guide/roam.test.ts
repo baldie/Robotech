@@ -168,22 +168,17 @@ describe('the city intruder at large (#411)', () => {
 		expect(run.actions).toContain('havoc');
 		const pulses = run.shots.filter((s) => s.shot.kind === 'pulse');
 		expect(pulses.length).toBeGreaterThan(30);
-		// Every round is aimed at a building's wall: it lands on a box of the
-		// building it chose, or on what stands in its way there (#971 S2: a
-		// gantry, the highway), its line running on into a building.
-		const inLot = (x: number, z: number) =>
-			world.buildings.some(
-				(b) => x > b.lot.x0 - 2 && x < b.lot.x1 + 2 && z > b.lot.z0 - 2 && z < b.lot.z1 + 2
-			);
+		// Every round lands on a building's wall: on a box of the building it chose.
 		for (const { shot } of pulses) {
 			expect(shot.lands).toBe('world');
-			const dx = shot.to.x - shot.from.x;
-			const dz = shot.to.z - shot.from.z;
-			const l = Math.hypot(dx, dz) || 1;
-			let aimed = false;
-			for (let d = 0; d <= ROAM.reach[1] && !aimed; d += 2)
-				aimed = inLot(shot.to.x + (dx / l) * d, shot.to.z + (dz / l) * d);
-			expect(aimed, JSON.stringify(shot)).toBe(true);
+			const inside = world.buildings.some(
+				(b) =>
+					shot.to.x > b.lot.x0 - 2 &&
+					shot.to.x < b.lot.x1 + 2 &&
+					shot.to.z > b.lot.z0 - 2 &&
+					shot.to.z < b.lot.z1 + 2
+			);
+			expect(inside, JSON.stringify(shot)).toBe(true);
 		}
 		// Bursts: rounds 70 ms apart, then a pause of half a second or more.
 		const times = pulses.map((s) => s.at);

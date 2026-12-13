@@ -821,7 +821,7 @@ function choose(
 	w: RoamWorld,
 	node: Node2,
 	from: Node2,
-	score: ((n: Node2) => number) | null,
+	score: Ranker | null,
 	rnd: () => number
 ): Node2 {
 	const all = neighbours(w, node);
@@ -831,12 +831,14 @@ function choose(
 	let best = pool[0]!;
 	let top = -Infinity;
 	for (const n of pool) {
-		const s = score(n) + rnd() * 1e-3;
+		const s = score(n, node) + rnd() * 1e-3;
 		if (s > top) {
 			top = s;
 			best = n;
 		}
 	}
+	// No street on leads to its goal (#1150, street routes): this once, it must turn back.
+	if (top <= NO_WAY && all.some((n) => same(n, from))) return from;
 	return best;
 }
 
@@ -849,9 +851,13 @@ function ranker(
 	t: RoamTuning,
 	alert: Alert | undefined,
 	routes = false
-): ((n: Node2) => number) | null {
+): Ranker | null {
 	const q = quarry.position;
-	const to = routes ? (p: Vec3) => toward(w, p) : (p: Vec3) => (n: Node2) => -flat(at(w, n), p);
+	const to = routes
+		? (p: Vec3) => toward(w, p)
+		: (p: Vec3): Ranker =>
+				(n) =>
+					-flat(at(w, n), p);
 	// It heard you, or had you and lost you (#449): it makes for where.
 	const lead = alert?.at;
 	if (lead && action === 'wander') return to(lead);
@@ -864,25 +870,35 @@ function ranker(
 /**
  * How near an intersection is to `p` by the streets (#1150, guide/wayfind):
  * the metres of street on to the intersection nearest `p`, then straight to
- * `p`. Higher is nearer. An intersection no street leads on from ranks by the
- * crow, under every one that does. The field is found on the first asking: a
- * foe ranks only when it decides or arrives.
+ * `p`. Higher is nearer. Asked from an intersection it stands at (`here`,
+ * `choose`), by the way that does not come back through it, the street there
+ * counted. An intersection no street leads on from ranks under `NO_WAY`, by
+ * the crow. The fields are found on the first asking: a foe ranks only when
+ * it decides or arrives.
  */
-function toward(w: RoamWorld, p: Vec3): (n: Node2) => number {
-	let field: Float64Array | null = null;
+function toward(w: RoamWorld, p: Vec3): Ranker {
+	let goal: Node2 | null = null;
 	let last = 0;
-	return (n) => {
-		if (!field) {
-			const goal = nearestNode(w, p);
-			field = streetField(w, goal.i, goal.j);
+	return (n, here) => {
+		if (!goal) {
+			goal = nearestNode(w, p);
 			last = flat(at(w, goal), p);
 		}
-		const d = streetsTo(w, field, n.i, n.j);
+		// At its goal's own intersection every street leads away: the one nearest `p`, as before.
+		if (here && same(here, goal)) return -flat(at(w, n), p);
+		const field = streetField(w, goal.i, goal.j, here);
+		const d = streetsTo(w, field, n.i, n.j) + (here ? flat(at(w, here), at(w, n)) : 0);
 		// Of two as near by street, the one nearer as the crow flies: the last steps to `p`.
 		const crow = flat(at(w, n), p);
-		return d === Infinity ? -1e9 - crow : -(d + last) - crow * 1e-3;
+		return d === Infinity ? NO_WAY - crow : -(d + last) - crow * 1e-3;
 	};
 }
+
+/** A rank at or under this: no street leads on to the goal (#1150). */
+const NO_WAY = -1e9;
+
+/** How an action ranks an intersection, higher first; from `here`, when it stands at one. */
+type Ranker = (n: Node2, here?: Node2) => number;
 
 /** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
 function street(w: RoamWorld, roam: Roam): { axis: 'x' | 'z'; at: number; width: number } {

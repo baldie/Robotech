@@ -34,6 +34,19 @@ describe('street routes (#1150): a foe finds its way by the streets', () => {
 			expect(streetsTo(g, f, 1, 0)).toBe(500);
 			expect(streetsTo(g, f, 1, 2)).toBe(300);
 		});
+		it('from an intersection it will not come back through, is the way round', () => {
+			// Standing at (1,0), bound for (0,0): the street on to (2,0) leads there only round the block.
+			const f = streetField(open, 0, 0, { i: 1, j: 0 });
+			expect(streetsTo(open, f, 2, 0)).toBe(400);
+			expect(streetsTo(open, f, 1, 1)).toBe(200);
+			expect(streetsTo(open, f, 0, 0)).toBe(0);
+			expect(streetsTo(open, f, 1, 0)).toBe(Infinity);
+			// A dead end's only way is back: none.
+			const closed = new Set([edgeKey(3, 0, 3, 1)]);
+			const g: Streets = { ...open, closed };
+			expect(streetsTo(g, streetField(g, 0, 0, { i: 2, j: 0 }), 3, 0)).toBe(Infinity);
+			expect(streetField(open, 0, 0)).not.toBe(f);
+		});
 		it('is Infinity where no street leads, and is kept once made', () => {
 			const closed = new Set([edgeKey(0, 0, 1, 0), edgeKey(0, 0, 0, 1)]);
 			const g: Streets = { ...open, closed };
@@ -94,6 +107,44 @@ describe('street routes (#1150): a foe finds its way by the streets', () => {
 			expect(reach(off, [10, 6], [10, 4])).toBe(Infinity);
 			expect(reach(on, [10, 2], [10, 7])).toBeLessThan(45);
 			expect(reach(off, [10, 2], [10, 7])).toBe(Infinity);
+		});
+
+		it('carried past its goal, it comes back round the block, not on down the street', () => {
+			// City 11: a pod prowling back toward a pilot near (3,3), from (3,7) and
+			// headed away. Ranked by the plain field it took the shortest street on,
+			// (3,8), (3,9), (3,10): a kilometre off. Now it turns at the first corner.
+			const city = macrossCity(11);
+			const w11 = roamWorld(city, cityWorld(city));
+			const rules: RoamRules = { ...roamRules(w11, undefined, null, ALERT), learned: null };
+			const at = { x: w11.xs[3]!, y: REGULT.stand, z: w11.zs[7]! - 6 };
+			const pilot = { x: w11.xs[3]!, y: 0, z: w11.zs[3]! };
+			let l = startRoam(
+				{
+					travelled: 0,
+					position: at,
+					before: at,
+					orientation: lookRotation({ x: 0, y: 0, z: 1 }),
+					moving: true,
+					health: createHealth('heavy'),
+					role: 'officer',
+					walker: { stand: REGULT.stand, grounded: true, stride: 0, hopMs: 0 }
+				},
+				rules
+			);
+			// Headed away down its street, as its wander had left it.
+			l = { ...l, roam: { ...l.roam!, node: { i: 3, j: 7 }, from: { i: 3, j: 6 }, joined: true } };
+			// Sheltered and silent: it knows nothing, and only prowls back toward them.
+			const quarry: Quarry = { position: pilot, afoot: true, forward: null };
+			let furthest = 0;
+			let nearest = Infinity;
+			for (let k = 0; k < (60 * 1000) / STEP_MS; k++) {
+				l = stepRoam(l, rules, quarry, STEP_MS).lead;
+				const gap = Math.hypot(l.position.x - pilot.x, l.position.z - pilot.z);
+				furthest = Math.max(furthest, gap);
+				nearest = Math.min(nearest, gap);
+			}
+			expect(furthest).toBeLessThan(700);
+			expect(nearest).toBeLessThan(400);
 		});
 
 		it('where the streets run straight there, it goes as it did', () => {

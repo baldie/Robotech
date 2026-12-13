@@ -13,6 +13,12 @@
  * it to the goal: a shortest-path field over the same graph, from the
  * goal's intersection, worked out once per goal intersection and kept.
  *
+ * A foe at an intersection does not turn straight back (guide/roam `choose`),
+ * so the streets on from it are ranked by the shortest way that does not
+ * come back through where it stands: ranked by the plain field, a foe that
+ * had passed its goal took the shortest street on, and the next, away for
+ * good. When no street on leads there at all, it does turn back.
+ *
  * Nothing about how well a unit type uses its way changes (guide/skill): the
  * grunt still plods on to the next intersection before it turns, hears less
  * far and gives up sooner. This is a body skill, the same for all.
@@ -37,26 +43,39 @@ export function routesEnabled(search: string): boolean {
 
 const FIELDS = new WeakMap<Streets, Map<number, Float64Array>>();
 
+/** Fields kept for one grid before they are dropped and made again as asked for. */
+const KEPT = 512;
+
 /**
  * Metres of street from every intersection to (`i`, `j`), by the shortest
  * way: index `a * zs.length + b` for the intersection (`a`, `b`); Infinity
- * where no street leads. Worked out once for each goal and kept with the grid.
+ * where no street leads. With `not`, by the shortest way that does not pass
+ * through that intersection: what a foe standing at it, which will not turn
+ * straight back, has left. Worked out once for each goal and kept with the grid.
  */
-export function streetField(g: Streets, i: number, j: number): Float64Array {
+export function streetField(
+	g: Streets,
+	i: number,
+	j: number,
+	not?: { readonly i: number; readonly j: number }
+): Float64Array {
 	let made = FIELDS.get(g);
 	if (!made) {
 		made = new Map();
 		FIELDS.set(g, made);
 	}
 	const nz = g.zs.length;
-	const key = i * nz + j;
-	const got = made.get(key);
-	if (got) return got;
 	const nx = g.xs.length;
 	const total = nx * nz;
+	const goal = i * nz + j;
+	const shut = not ? not.i * nz + not.j : -1;
+	const key = goal * (total + 1) + shut + 1;
+	const got = made.get(key);
+	if (got) return got;
 	const dist = new Float64Array(total).fill(Infinity);
 	const done = new Uint8Array(total);
-	dist[key] = 0;
+	if (shut >= 0) done[shut] = 1;
+	if (goal !== shut) dist[goal] = 0;
 	// Dijkstra, the plain way: a city has a couple of hundred intersections.
 	for (;;) {
 		let u = -1;
@@ -67,9 +86,9 @@ export function streetField(g: Streets, i: number, j: number): Float64Array {
 		const b = u % nz;
 		const step = (a2: number, b2: number) => {
 			if (a2 < 0 || b2 < 0 || a2 >= nx || b2 >= nz) return;
-			if (g.closed?.has(edgeKey(a, b, a2, b2))) return;
-			const d = dist[u]! + Math.abs(g.xs[a2]! - g.xs[a]!) + Math.abs(g.zs[b2]! - g.zs[b]!);
 			const v = a2 * nz + b2;
+			if (v === shut || g.closed?.has(edgeKey(a, b, a2, b2))) return;
+			const d = dist[u]! + Math.abs(g.xs[a2]! - g.xs[a]!) + Math.abs(g.zs[b2]! - g.zs[b]!);
 			if (d < dist[v]!) dist[v] = d;
 		};
 		step(a - 1, b);
@@ -77,6 +96,7 @@ export function streetField(g: Streets, i: number, j: number): Float64Array {
 		step(a, b - 1);
 		step(a, b + 1);
 	}
+	if (made.size >= KEPT) made.clear();
 	made.set(key, dist);
 	return dist;
 }
