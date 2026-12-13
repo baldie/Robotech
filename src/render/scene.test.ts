@@ -340,7 +340,7 @@ describe('the battle hulls (#155 review)', () => {
 	});
 });
 
-describe('the backdrop at infinity (#1086)', () => {
+describe('the backdrop at infinity (#1086, #1234)', () => {
 	/** Every view the game hands the camera, as an eye offset from the craft, a look and an up. */
 	const MODES = {
 		chase: { eye: [0, 8, -32], look: [0, -8, 32], up: [0, 1, 0], zoom: 1 },
@@ -441,6 +441,16 @@ describe('the backdrop at infinity (#1086)', () => {
 				// Across many frames: a run of small steps, as flight makes them.
 				for (let k = 1; k <= 30; k++) {
 					close(fly({ x: 4 * k, y: 0.5 * k, z: 12 * k }), `${name}, frame ${k}`);
+				}
+				// Straight up and down (#1234): a climb in one frame, then a dive frame by frame.
+				close(fly({ x: 0, y: 2400, z: 0 }), `${name}, a climb`);
+				for (let k = 1; k <= 30; k++) {
+					close(fly({ x: 0, y: 300 - 12 * k, z: 0 }), `${name}, a dive, frame ${k}`);
+				}
+				// The camera's bob and shake (#1234): centimetres up and down, frame by frame.
+				for (let k = 1; k <= 30; k++) {
+					const bob = 0.15 * Math.abs(Math.sin(k * 0.4)) + 0.04 * Math.sin(k * 3.1);
+					close(fly({ x: 0.05 * Math.sin(k * 2.3), y: bob, z: 0.3 * k }), `${name}, bob ${k}`);
 				}
 			}
 		}

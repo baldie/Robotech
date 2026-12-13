@@ -50,6 +50,13 @@ export const SKY_BATTLE = {
 	/** The rays, degrees either side of +x, the middle of the front (plan.ts: spread 36, hero 12 off). */
 	halfWidth: 24,
 	raysStep: 6,
+	/**
+	 * Rays (of the front's nine) the held tilt may show fewer than the best
+	 * before the battle re-seats (#1234): under that it holds still.
+	 */
+	hold: 1,
+	/** Metres the eye may move up or down before the tilt is judged from its new height: more than any bob or shake. */
+	bob: 0.5,
 	/** Seconds for the tilt to close most of a gap (a cut, a turn of the street), so it never jumps. */
 	ease: 0.5
 } as const;
@@ -169,29 +176,68 @@ export function skylineAngle(sky: Skyline, eye: Eye): number {
  */
 export function battleTilt(sky: Skyline, eye: Eye): number {
 	const rays = raysFrom(sky, eye);
-	if (rays.length === 0) return 0;
+	return rays.length === 0 ? 0 : bestTilt(rays, eye).tilt;
+}
+
+/** How many of `rays` clear the roofs and meet the glass in the window's band with the front tipped by `tilt`. */
+function seenAt(rays: readonly Ray[], eye: Eye, tilt: number): number {
+	let seen = 0;
+	for (const r of rays) {
+		// The ray's own elevation once the front tips: (cos yaw cos t, cos yaw sin t, sin yaw).
+		const e = Math.asin(Math.cos(r.yaw) * Math.sin(tilt));
+		const y = eye.y + Math.tan(e) * r.run;
+		if (r.hidden < e && y > SILL && y < WINDOW_TOP) seen++;
+	}
+	return seen;
+}
+
+function bestTilt(rays: readonly Ray[], eye: Eye): { tilt: number; seen: number } {
 	const sorted = rays.map((r) => r.hidden).sort((a, b) => a - b);
 	const target = Math.min(
 		SKY_BATTLE.max,
 		Math.max(0, sorted[Math.floor(sorted.length / 2)]! + SKY_BATTLE.lift)
 	);
 	let best = 0,
+		bestSeen = 0,
 		bestScore = -Infinity;
 	for (let tilt = 0; tilt <= SKY_BATTLE.max + 1e-9; tilt += TRY_STEP) {
-		let seen = 0;
-		for (const r of rays) {
-			// The ray's own elevation once the front tips: (cos yaw cos t, cos yaw sin t, sin yaw).
-			const e = Math.asin(Math.cos(r.yaw) * Math.sin(tilt));
-			const y = eye.y + Math.tan(e) * r.run;
-			if (r.hidden < e && y > SILL && y < WINDOW_TOP) seen++;
-		}
+		const seen = seenAt(rays, eye, tilt);
 		const score = seen / rays.length - (SKY_BATTLE.straying * Math.abs(tilt - target)) / DEG;
 		if (score > bestScore + 1e-9) {
 			best = tilt;
+			bestSeen = seen;
 			bestScore = score;
 		}
 	}
-	return best;
+	return { tilt: best, seen: bestSeen };
+}
+
+/** What the battle holds from the city (#1234): its tilt and the eye height it was judged from. */
+export interface SkyHold {
+	readonly tilt: number;
+	readonly y: number;
+}
+
+/**
+ * The tilt to show from `eye`, given what the battle `held` (null on a cut,
+ * into the city or a first frame, which takes battleTilt at once). The battle
+ * sits at infinity (#1234): it must not climb and sink with the eye, with each
+ * step of a walk, a bob, a shake or a climb. So it is judged from the height
+ * it was last judged from until the eye has moved more than `bob` from it,
+ * which no bob or shake does; and the held tilt stays while it shows the
+ * front's middle nearly as well as the best tilt from here (within `hold`
+ * rays). The battle re-seats only where the roofs would hide it, or where it
+ * would leave the window's band.
+ */
+export function heldTilt(sky: Skyline, eye: Eye, held: SkyHold | null): SkyHold {
+	if (held === null) return { tilt: battleTilt(sky, eye), y: eye.y };
+	const y = Math.abs(eye.y - held.y) <= SKY_BATTLE.bob ? held.y : eye.y;
+	const at = { x: eye.x, y, z: eye.z };
+	const rays = raysFrom(sky, at);
+	if (rays.length === 0) return y === held.y ? held : { tilt: held.tilt, y };
+	const best = bestTilt(rays, at);
+	const tilt = seenAt(rays, at, held.tilt) >= best.seen - SKY_BATTLE.hold ? held.tilt : best.tilt;
+	return tilt === held.tilt && y === held.y ? held : { tilt, y };
 }
 
 /** The tilt eased toward `target` over `dt` seconds; a first frame (`current` null) takes it at once. */
