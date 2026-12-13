@@ -31,6 +31,100 @@ export function worldStepMs(run: Run, rules: RunRules): number {
 /** Knocks over every whole prop a body crosses going `from` to `to`; their masses (kg), in order. */
 export type StreetThrough = (from: Vec3, to: Vec3, body: Body) => number[];
 
+/** Whose body crossed the street this step: the player's machine, the intruder, a walking foe. */
+export type Crosser = 'craft' | 'lead' | 'walker';
+
+/** One body's path over the street this step, for the street's breakables to answer. */
+export interface StreetCrossing {
+	readonly who: Crosser;
+	readonly from: Vec3;
+	readonly to: Vec3;
+	readonly body: Body;
+}
+
+/**
+ * What the street's breakables knocked over, by whose path: the masses (kg)
+ * the player's machine and the intruder ran through (#835: the no-amends
+ * slice's `through` act, plain data). A walker's are left out: they cost it
+ * nothing.
+ */
+export interface StreetKnocked {
+	readonly craft: readonly number[];
+	readonly lead: readonly number[];
+}
+
+/**
+ * Every body that meets the street's breakables going from `prev` to `now`,
+ * in the order the street must be asked (a prop the machine knocks over is
+ * not there for the intruder): the player's machine, the intruder, then each
+ * walker whose legs break cars.
+ */
+export function streetCrossings(prev: Run, now: Run, rules: RunRules): StreetCrossing[] {
+	const out: StreetCrossing[] = [];
+	// The player's body against the street (#971 S5, core/playerMode): the
+	// machine's in every form, its own legs' height (Battloid's are longer than
+	// Guardian's, #966 §2.4); on foot none, cars being solid.
+	const breaks = capsOf(now).breaks;
+	if (breaks && !now.autopilot)
+		out.push({
+			who: 'craft',
+			from: prev.craft.position,
+			to: now.craft.position,
+			body: breaks(now, rules.guardian?.tuning ?? null)
+		});
+	// The intruder, at its one point of contact with the street: its lead-in.
+	// Loose (#411) it roams 52 m up, over everything breakable, on its own route.
+	if (now.lead && rules.lead && !now.lead.roam && !now.lead.drop && !now.waves?.index)
+		out.push({ who: 'lead', from: now.lead.before, to: now.lead.position, body: INTRUDER_BODY });
+	// Every foe whose row knocks cars over (#971 S3, core/world/contact CONTACT):
+	// a walker's legs stride through the jams and leave them on their sides.
+	// It loses no pace: a battle pod is three times a car's weight over.
+	const table = rules.contact ?? CONTACT;
+	for (const foe of [now.lead, ...(now.waves?.escorts ?? [])]) {
+		if (!engaged(foe) || !foe.walker || foe.walker.hovering || foe.drop) continue;
+		if (table[foeModel(foe.role, rules.pods)].car !== 'break') continue;
+		out.push({
+			who: 'walker',
+			from: foe.before,
+			to: foe.position,
+			body: walkerLegs(foe.walker.stand)
+		});
+	}
+	return out;
+}
+
+/**
+ * What running over the street costs (#413, core/city/breakThrough): the
+ * machine's speed for what it knocked over, the intruder's pace for its.
+ * Never a stop. The same run back when nothing was knocked over.
+ */
+export function knockedThrough(now: Run, rules: RunRules, knocked: StreetKnocked): Run {
+	let next = now;
+	if (knocked.craft.length) {
+		const speed = now.craft.speed;
+		const kept = Math.sign(speed) * breakThroughAll(knocked.craft, Math.abs(speed));
+		next = { ...next, craft: { ...now.craft, speed: kept } };
+	}
+	if (knocked.lead.length && now.lead && rules.lead)
+		next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(knocked.lead, 1)) };
+	return next;
+}
+
+/** Asks the street about every crossing, in order; what the machine and the intruder knocked over. */
+export function askStreet(
+	crossings: readonly StreetCrossing[],
+	through: StreetThrough
+): StreetKnocked {
+	const craft: number[] = [];
+	const lead: number[] = [];
+	for (const c of crossings) {
+		const masses = through(c.from, c.to, c.body);
+		if (c.who === 'craft') craft.push(...masses);
+		else if (c.who === 'lead') lead.push(...masses);
+	}
+	return { craft, lead };
+}
+
 /**
  * Running over the street's breakables (#413): whatever the craft (in any
  * form) or the intruder runs into this step is knocked over, and costs it
@@ -43,43 +137,30 @@ export function breakThroughStreet(
 	rules: RunRules,
 	through: StreetThrough
 ): { run: Run; lost: number } {
-	let next = now;
-	let lost = 0;
-	// The player's body against the street (#971 S5, core/playerMode): the
-	// machine's in every form, its own legs' height (Battloid's are longer than
-	// Guardian's, #966 §2.4); on foot none, cars being solid.
-	const breaks = capsOf(now).breaks;
-	if (breaks && !now.autopilot) {
-		const body = breaks(now, rules.guardian?.tuning ?? null);
-		const masses = through(prev.craft.position, now.craft.position, body);
-		if (masses.length) {
-			const speed = now.craft.speed;
-			const kept = Math.sign(speed) * breakThroughAll(masses, Math.abs(speed));
-			lost = Math.abs(speed - kept);
-			next = { ...next, craft: { ...now.craft, speed: kept } };
-		}
-	}
-	// The intruder, at its one point of contact with the street: its lead-in.
-	// Loose (#411) it roams 52 m up, over everything breakable, on its own route.
-	if (now.lead && rules.lead && !now.lead.roam && !now.lead.drop && !now.waves?.index) {
-		const masses = through(now.lead.before, now.lead.position, INTRUDER_BODY);
-		if (masses.length)
-			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
-	}
-	// Every foe whose row knocks cars over (#971 S3, core/world/contact CONTACT):
-	// a walker's legs stride through the jams and leave them on their sides.
-	// It loses no pace: a battle pod is three times a car's weight over.
-	const table = rules.contact ?? CONTACT;
-	for (const foe of [now.lead, ...(now.waves?.escorts ?? [])]) {
-		if (!engaged(foe) || !foe.walker || foe.walker.hovering || foe.drop) continue;
-		if (table[foeModel(foe.role, rules.pods)].car !== 'break') continue;
-		through(foe.before, foe.position, walkerLegs(foe.walker.stand));
-	}
-	return { run: next, lost };
+	const run = knockedThrough(now, rules, askStreet(streetCrossings(prev, now, rules), through));
+	return { run, lost: Math.abs(now.craft.speed - run.craft.speed) };
 }
 
 /** A walker's legs, its body `stand` over its soles (#971 S3). */
 const walkerLegs = (stand: number) => ({ reach: 3, below: stand, above: 2 });
+
+/** A fallen building's ground and roof (#835: the `fell` act carries it, plain data). */
+export interface FallenBox {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	/** The roof's height (m). */
+	readonly top: number;
+}
+
+/** Building `building`'s footprint and roof in `layout`; null for no such building. */
+export function fallenBox(layout: CityLayout, building: number): FallenBox | null {
+	const b = layout.buildings[building];
+	if (!b) return null;
+	const f = footprintOf(b);
+	return { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top: Math.max(...b.parts.map((p) => p.y1)) };
+}
 
 /**
  * A building starts to come down (#454, #581): the pilot inside it under its
@@ -88,19 +169,21 @@ const walkerLegs = (stand: number) => ({ reach: 3, below: stand, above: 2 });
  * rack, the stereo).
  */
 export function buildingDown(run: Run, rules: RunRules, layout: CityLayout, building: number): Run {
-	const b = layout.buildings[building];
-	if (!b) return run;
-	const f = footprintOf(b);
-	const top = Math.max(...b.parts.map((p) => p.y1));
+	const box = fallenBox(layout, building);
+	return box ? buildingDownAt(run, rules, building, box) : run;
+}
+
+/** `buildingDown` with the building's box already read from the layout. */
+export function buildingDownAt(run: Run, rules: RunRules, building: number, box: FallenBox): Run {
 	const pilot = run.foot?.position;
 	if (
 		pilot &&
 		rules.death &&
-		pilot.x >= f.x0 &&
-		pilot.x <= f.x1 &&
-		pilot.z >= f.z0 &&
-		pilot.z <= f.z1 &&
-		pilot.y < top
+		pilot.x >= box.x0 &&
+		pilot.x <= box.x1 &&
+		pilot.z >= box.z0 &&
+		pilot.z <= box.z1 &&
+		pilot.y < box.top
 	)
 		run = { ...run, death: pilotKilled(run.death, run.clock, pilot) };
 	return buildingFell(run, rules, building);

@@ -28,7 +28,6 @@ import {
 import {
 	canReplay,
 	catapultFired,
-	collectProtoculture,
 	racksOut,
 	repairNow,
 	heldBy,
@@ -47,7 +46,6 @@ import {
 	engineLit,
 	stageSong,
 	stepRun,
-	suspendRun,
 	useOffer,
 	type Run,
 	type RunInput,
@@ -214,7 +212,7 @@ import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
 import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
-import { breakThroughStreet, buildingDown, worldStepMs } from './core/worldStep';
+import { askStreet, fallenBox, streetCrossings, worldStepMs } from './core/worldStep';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
@@ -398,12 +396,14 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
+	applyAct,
 	buildSpaceRules,
 	cityRulesData,
 	createLoopback,
 	createNetClient,
 	pickNetLoop,
-	spaceRulesData
+	spaceRulesData,
+	type RunAct
 } from './core/net';
 import {
 	FOE_LOOKS,
@@ -748,7 +748,7 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
 		const before = run;
-		run = collectProtoculture(run, rules);
+		actOn({ kind: 'collect', id: e.id });
 		// What it granted, for the pickup word's second line (#1157).
 		const gains = maxGains(before, run, rules.shield);
 		shieldSound.chime();
@@ -1056,6 +1056,15 @@ const runInput: RunInput = {
 // the same steps, as input records through a server on this thread. Off is today's loop.
 const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
 if (netClient) document.body.dataset['netloop'] = 'on';
+/**
+ * What happened between steps that the page found (#835's no-amends slice,
+ * core/net/acts): the street knocked over, a building down, protoculture
+ * taken, a pause. Core applies it, here and on the server alike; the page
+ * never writes the run for these itself.
+ */
+function actOn(act: RunAct) {
+	run = netClient ? netClient.act(run, act, rules) : applyAct(run, rules, act);
+}
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
@@ -2035,7 +2044,10 @@ function stepCity(ms: number) {
 	if (!ruins) return;
 	const layout = (arrivalCity?.city ?? city)?.layout;
 	for (const e of ruins.step(ms, feet)) {
-		if (e.kind === 'fall' && layout) run = buildingDown(run, rules, layout, e.building);
+		if (e.kind === 'fall' && layout) {
+			const box = fallenBox(layout, e.building);
+			if (box) actOn({ kind: 'fell', building: e.building, box });
+		}
 		ruinEvents.push(e);
 	}
 	// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
@@ -2818,7 +2830,7 @@ if (aiEdit) {
 function suspend() {
 	input.clear();
 	netClient?.clear();
-	run = suspendRun(run);
+	actOn({ kind: 'suspend' });
 	accumulator = createAccumulator();
 	discardDelta = true;
 }
@@ -3143,11 +3155,15 @@ engine.runRenderLoop(() => {
 		holeShots(step, gunShots);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		if (street) {
-			const through = breakThroughStreet(prev, run, rules, (from, to, body) =>
+			const knocked = askStreet(streetCrossings(prev, run, rules), (from, to, body) =>
 				street.through(from, to, body)
 			);
-			run = through.run;
-			if (through.lost) thud = kick(thud, joltOf(through.lost));
+			if (knocked.craft.length || knocked.lead.length) {
+				const speed = run.craft.speed;
+				actOn({ kind: 'through', ...knocked });
+				const lost = Math.abs(speed - run.craft.speed);
+				if (lost) thud = kick(thud, joltOf(lost));
+			}
 		}
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)
