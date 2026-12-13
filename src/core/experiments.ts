@@ -131,6 +131,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
+	// baskets, hand trucks and boxes outside the shops join what the evacuation left
+	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.
+	choice({
+		param: 'evacthings',
+		label: 'Evacuation: things left',
+		about:
+			'Shops: carts, baskets, hand trucks and boxes on the pavements outside the shops (a market most), some carts on their side. Old: suitcases, bags, bikes, papers and signs only',
+		issue: 1212,
+		options: [
+			{ value: 'shops', label: 'Shops' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
 	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
 	choice({

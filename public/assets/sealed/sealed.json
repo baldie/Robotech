@@ -81,6 +81,33 @@
 		}
 	},
 	{
+		"id": "marketprops",
+		"title": "Carts, baskets and boxes, from Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/props/",
+		"sourceHash": "a709f8d710cc96d3",
+		"file": "model.bin",
+		"bytes": 7396,
+		"hash": "5e29e1c73e408534",
+		"plainBytes": 7360,
+		"plainHash": "6138bad9aab0447a",
+		"kit": true,
+		"runtime": {
+			"nodes": 5,
+			"meshes": 5,
+			"primitives": 5,
+			"triangles": 1212,
+			"vertices": 788,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				0.61,
+				1.31,
+				1.06
+			]
+		}
+	},
+	{
 		"id": "megaprops",
 		"title": "Street props, from Low Poly City Mega Kit (EH98)",
 		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",

@@ -29,6 +29,7 @@ import {
 	WALL_BANDS,
 	type Placement
 } from './dressing';
+import { MARKET_THINGS, shopFronts, shopThing, TIPPED_CARTS } from './evacuationGoods';
 import { isCar, itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
 import { groundAt, levelsOf, tramPylons } from './levels';
@@ -52,7 +53,21 @@ export const SMOKE_TOP = CITY.ceiling - CITY.girderDepth - 6;
  * narrow piers now (#420, #923), with no opening one could close, so one
  * hung there floated over the glass beside the door. CutList.md.
  */
-export type ThingKind = 'suitcase' | 'bag' | 'bike' | 'papers' | 'sign';
+export type ThingKind =
+	| 'suitcase'
+	| 'bag'
+	| 'bike'
+	| 'papers'
+	| 'sign'
+	// What a shopping street left (#1212): kit items from the Supermarket pack
+	// (the `marketprops` kit), drawn as instances, not shapes (evacuationGoods.ts).
+	| 'cart'
+	| 'basket'
+	| 'handtruck'
+	| 'box';
+
+/** The five kinds of before #1212 (`?evacthings=old`): drawn as shapes (render/city/evacuationGeometry). */
+export const OLD_THING_KINDS: readonly ThingKind[] = ['suitcase', 'bag', 'bike', 'papers', 'sign'];
 
 /** Metres on plan each kind keeps clear around it. */
 export const THING_REACH: Readonly<Record<ThingKind, number>> = {
@@ -60,7 +75,14 @@ export const THING_REACH: Readonly<Record<ThingKind, number>> = {
 	bag: 0.8,
 	bike: 1.3,
 	papers: 0.8,
-	sign: 1.0
+	sign: 1.0,
+	// The kit's own sizes at GOODS_SCALE (evacuationGoods.ts), half the diagonal and a hand more:
+	// a cart 0.58 x 1.06 m (on its side, 0.58 x 1.02), a basket 0.49 x 0.36, a
+	// hand truck 0.56 x 0.45, the open box 0.61 x 0.72.
+	cart: 1.0,
+	basket: 0.7,
+	handtruck: 0.8,
+	box: 0.8
 };
 
 export interface Thing {
@@ -74,6 +96,8 @@ export interface Thing {
 	readonly variant: number;
 	/** The block (grid cell) it lies in: i * 100 + j. */
 	readonly block: number;
+	/** Lying on its side (#1212: some carts went over as people ran). Absent: upright. */
+	readonly tipped?: true;
 }
 
 export interface Puff {
@@ -122,6 +146,12 @@ export interface Evacuation {
 
 export interface EvacuationOptions {
 	readonly lowPower: boolean;
+	/**
+	 * What was left on the pavements (#1212, core/city/pick pickEvacThings):
+	 * `shops` (the standard) adds carts, baskets, hand trucks and boxes outside
+	 * the shops; `old` the five kinds of before, every thing where it stood.
+	 */
+	readonly things?: 'shops' | 'old';
 }
 
 interface Obb {
@@ -377,10 +407,13 @@ function queue(
 
 export function evacuate(
 	layout: CityLayout,
-	{ lowPower }: EvacuationOptions,
+	{ lowPower, things: leftBehind = 'shops' }: EvacuationOptions,
 	placed: readonly Placement[]
 ): Evacuation {
 	const rnd = seeded(layout.seed * 31 + 336);
+	// The shops' things (#1212) on a stream of their own, so the old kinds' draws never shift.
+	const shopRnd = leftBehind === 'shops' ? seeded(layout.seed * 43 + 1212) : null;
+	const fronts = leftBehind === 'shops' ? shopFronts(layout) : [];
 	const obstacles = new Obstacles(layout, placed);
 	const cars: Placement[] = [];
 	const smokes: Smoke[] = [];
@@ -668,10 +701,64 @@ export function evacuate(
 			// block's pavement, a thing at PAVEMENT stood 25 cm over the road.
 			if (!paved(x, z)) continue;
 			if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
-			here.push({ kind, x, y: PAVEMENT, z, yaw: rnd() * Math.PI * 2, variant: rnd(), block });
+			const yaw = rnd() * Math.PI * 2,
+				variant = rnd();
+			// Outside a shop, what its customers dropped may stand here instead (#1212):
+			// the spot is the old thing's, so the old kinds' stream never moves.
+			const shop = shopRnd ? shopThing(shopRnd, fronts, x, z) : null;
+			if (shop && obstacles.free(x, z, THING_REACH[shop.kind])) {
+				here.push({ kind: shop.kind, x, y: PAVEMENT, z, yaw, variant, block, ...shop.tipped });
+				obstacles.addThing(x, z, THING_REACH[shop.kind]);
+				continue;
+			}
+			here.push({ kind, x, y: PAVEMENT, z, yaw, variant, block });
 			obstacles.addThing(x, z, reach);
 		}
 		things.push(...here);
+	}
+
+	// Outside a MARKET (#1212): a cart or a basket on its pavement, after every other
+	// thing is laid, on the shops' own stream, within the block's cap.
+	if (shopRnd) {
+		const blocks = blocksOf(layout);
+		const perBlock = new Map<number, Thing[]>();
+		for (const t of things) perBlock.set(t.block, [...(perBlock.get(t.block) ?? []), t]);
+		for (const f of layout.signs) {
+			if (f.roof || f.building === undefined || f.label !== 'MARKET') continue;
+			if (shopRnd() >= MARKET_THINGS.chance[lowPower ? 'lowPower' : 'desktop']) continue;
+			const kind: ThingKind = shopRnd() < MARKET_THINGS.cart ? 'cart' : 'basket';
+			const tipped = kind === 'cart' && shopRnd() < TIPPED_CARTS;
+			const reach = THING_REACH[kind];
+			// Out from the shop's front, a few steps to one side of its sign (and its door).
+			const out = [Math.sin(f.yaw), Math.cos(f.yaw)] as const;
+			for (let tries = 0; tries < 6; tries++) {
+				const depth = range(shopRnd, 2, 3.6);
+				const side = range(shopRnd, 2, 5) * (shopRnd() < 0.5 ? -1 : 1);
+				const x = f.x + out[0] * depth + out[1] * side,
+					z = f.z + out[1] * depth - out[0] * side;
+				const b = blocks.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+				if (!b || parks.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1)) continue;
+				const block = b.i * 100 + b.j;
+				const here = perBlock.get(block) ?? [];
+				if (here.length >= cap) break;
+				if (!obstacles.free(x, z, reach) || !paved(x, z)) continue;
+				if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
+				const t: Thing = {
+					kind,
+					x,
+					y: PAVEMENT,
+					z,
+					yaw: shopRnd() * Math.PI * 2,
+					variant: shopRnd(),
+					block,
+					...(tipped ? { tipped: true as const } : {})
+				};
+				perBlock.set(block, [...here, t]);
+				things.push(t);
+				obstacles.addThing(x, z, reach);
+				break;
+			}
+		}
 	}
 
 	// Nothing stands over a tunnel's mouth (#671): the street there is a trench.

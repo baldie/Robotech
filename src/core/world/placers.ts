@@ -873,6 +873,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/simSupplies.ts#spareBays': 'net/cityRules.test.ts',
 	// Against the shop units' walls, clear of the floor's furniture and doors (#1061).
 	'onfoot/shelfGoods.ts#shelvesOf': 'onfoot/shelfGoods.test.ts',
+	// The shops' things in the evacuation (#1212): the evacuation's own spots, drawn as kit items.
+	'city/evacuationGoods.ts#goodsPlacements': 'city/evacuationGoods.checks.ts',
 	'beacon/hatch.ts#hatchSites': 'beacon/hatch.checks.ts',
 	'cassette/boards.ts#shopBoard': 'cassette/shopRoofs.checks.ts',
 	'cassette/boards.ts#shopBoards': 'cassette/shopRoofs.checks.ts',

@@ -12,14 +12,15 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { dressCity } from './dressing';
-import { evacuate, PAVEMENT, THING_REACH, type ThingKind } from './evacuation';
+import { evacuate, OLD_THING_KINDS, PAVEMENT, THING_REACH, type ThingKind } from './evacuation';
+import { GOODS_KINDS } from './evacuationGoods';
 import { Panes } from './glass';
 import { streetDoorsOf, type StreetDoor } from './interior';
 import type { CityLayout } from './layout';
 import { groundAt } from './levels';
 
-/** What may be left on a pavement: no wall-hung kind among them. */
-const KINDS: readonly ThingKind[] = ['suitcase', 'bag', 'bike', 'papers', 'sign'];
+/** What may be left on a pavement: no wall-hung kind among them, the shops' (#1212) with them. */
+const KINDS: readonly ThingKind[] = [...OLD_THING_KINDS, ...GOODS_KINDS];
 
 /** Metres on plan from (x, z) to a door's opening. */
 function toDoor(d: StreetDoor, x: number, z: number): number {
@@ -48,8 +49,13 @@ export function evacuationWallChecks({ cities, minThings }: EvacuationWallChecks
 				return d;
 			};
 			for (const lowPower of [false, true]) {
-				const evac = evacuate(city, { lowPower }, dressCity(city, { lowPower }));
-				for (const t of evac.things) {
+				const placed = dressCity(city, { lowPower });
+				// With the shops' things (#1212) and the old kinds alone: their spots are the same.
+				const shops = evacuate(city, { lowPower }, placed);
+				const old = evacuate(city, { lowPower, things: 'old' }, placed);
+				// An old thing a shop's took the place of has its own reach to hold.
+				const swapped = old.things.filter((o, i) => o.kind !== shops.things[i]?.kind);
+				for (const t of [...shops.things, ...swapped]) {
 					things++;
 					const at = `seed ${city.seed} ${t.kind} at ${t.x.toFixed(1)},${t.z.toFixed(1)}`;
 					if (!KINDS.includes(t.kind)) offenders.push(`${at}: not a pavement thing`);

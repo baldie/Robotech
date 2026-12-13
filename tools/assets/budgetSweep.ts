@@ -6,6 +6,7 @@
 import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
 import { dressCity, shellLayout } from '../../src/core/city/dressing';
 import { evacuate } from '../../src/core/city/evacuation';
+import { goodsPlacements } from '../../src/core/city/evacuationGoods';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
 import { buildCity, triangleCounts } from '../../src/render/city/build';
@@ -36,7 +37,8 @@ export function worstFrame(
 	let signs = 0;
 	if (evacuation) {
 		const e = evacuate(layout, { lowPower }, placed);
-		placed = [...placed, ...e.cars];
+		// The jam cars and the shops' things (#1212): kit instances, counted with the kits.
+		placed = [...placed, ...e.cars, ...goodsPlacements(e.things)];
 		signs = evacuationTriangles(e, lowPower);
 	}
 	const points: (readonly [number, number])[] = [];

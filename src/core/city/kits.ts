@@ -26,7 +26,8 @@ export const KIT_IDS = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'marketprops'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -75,7 +76,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'marketprops'
 ];
 
 /**
@@ -400,6 +402,11 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopgoods/pasta': [0.18, 0.24, 0.062],
 	'shopgoods/chips': [0.2, 0.27, 0.082],
 	'shopgoods/jam': [0.084, 0.1, 0.084],
+	'marketprops/cart': [0.58, 1.015, 1.057],
+	'marketprops/basket': [0.492, 0.409, 0.357],
+	'marketprops/handtruck': [0.56, 1.314, 0.45],
+	'marketprops/box': [0.61, 0.405, 0.405],
+	'marketprops/boxopen': [0.61, 0.423, 0.724],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -648,6 +655,11 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopgoods/pasta': 24,
 	'shopgoods/chips': 56,
 	'shopgoods/jam': 80,
+	'marketprops/cart': 684,
+	'marketprops/basket': 204,
+	'marketprops/handtruck': 180,
+	'marketprops/box': 60,
+	'marketprops/boxopen': 84,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,

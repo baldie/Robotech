@@ -41,6 +41,7 @@ import type { Placement } from './dressing';
 import {
 	pickBreakables,
 	pickDeadEnds,
+	pickEvacThings,
 	pickGlassFix,
 	pickHullEdge,
 	pickProps,
@@ -131,7 +132,8 @@ export function citySim(
 	setCitySwitches(search);
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
-	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// What was left on the pavements (#1212): `?evacthings=old` the five kinds of before.
+	const evacuation = evacuate(layout, { lowPower, things: pickEvacThings(search) }, dressing);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const world = cityWorld(layout, {
 		extraCars: evacuation.cars,
