@@ -97,6 +97,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Kerb-drop ramps: cut until they can be built with closed sides (David, 2026-12-12) (#1093) | Each was one bare 1 m sloped slab over the gutter, no side faces and no flare, so from most angles it read as a loose panel: "no sidewalk ramps if they won't have sides". The pilot steps up the 0.25 m kerb at every crossing (step-up 0.45 m, `roadMarks.checks`). A version with proper flared sides needs a new ticket. | Later |
+| 2026-12-13 | Battloid's Take cover / Leave cover prompt and the cover-finding behind it (#1108; built in #689): the context button facing a wall, podium, pylon or corner, its 11 m reach, 80 degree facing cone, 6 m by 2.5 m size test and the "a car is too small" rule (`coverAhead`, `coverOffer`, `coverNow`) | David, 2026-12-12: "remove the take cover option near buildings in battloid mode and just allow the [player] to 'c' crouch". C held kneels the Battloid anywhere, as on foot (#416); the kneel, its lower pivot, peek-to-fire and the stopped-round rule stay, and the cover is whatever really stands between it and the foe. | No |
 
 ## Status key
 
