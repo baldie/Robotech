@@ -14,6 +14,7 @@
 //   npm run perf:city -- --dist C:/Users/David/Robotech-perf-dist   (another build)
 //   npm run perf:city -- --phone           (#675's phone path: Pixel 7, CPU 4x slower)
 //   npm run perf:city -- --headed          (if headless will not take the GPU)
+//   npm run perf:city -- --live            (no `?perf=hold`: the run steps, so `step` is real; #1176)
 //
 // Other agents share this machine, so each pose is sampled `--reps` times and
 // the spread is reported beside the median: compare before and after back to
@@ -139,6 +140,8 @@ export interface PoseResult {
 	pose: string;
 	samples: PerfSample[];
 	breakdown?: PerfGroup[];
+	/** The page's live JS heap after a forced GC, MB (CDP Runtime.getHeapUsage; #1176). */
+	heapMB?: number;
 	errors: string[];
 }
 
@@ -166,14 +169,10 @@ async function measure(
 		if ((m.type() === 'error' || m.type() === 'warning') && !/AudioContext/.test(m.text()))
 			errors.push(m.text());
 	});
+	const cdp = await context.newCDPSession(page);
 	// A phone's CPU, roughly (#795 asks for a throttled profile too).
-	if (opts.cpu > 1)
-		await (
-			await context.newCDPSession(page)
-		).send('Emulation.setCPUThrottlingRate', {
-			rate: opts.cpu
-		});
-	const hold = pose.hold ?? true;
+	if (opts.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: opts.cpu });
+	const hold = !opts.live && (pose.hold ?? true);
 	const query = [
 		'biome=city',
 		`cityseed=${CITY_SEED}`,
@@ -218,7 +217,10 @@ async function measure(
 				)
 			: undefined;
 		if (opts.shots) await page.screenshot({ path: `${opts.shots}/${pose.name}.png` });
-		return { pose: pose.name, samples, ...(breakdown ? { breakdown } : {}), errors };
+		await cdp.send('HeapProfiler.collectGarbage');
+		const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+		const heapMB = usedSize / (1024 * 1024);
+		return { pose: pose.name, samples, ...(breakdown ? { breakdown } : {}), heapMB, errors };
 	} finally {
 		await context.close();
 	}
@@ -242,6 +244,8 @@ interface Options {
 	cpu: number;
 	/** Emulate a Pixel 7 (and 4x CPU unless `--cpu` says otherwise). */
 	phone: boolean;
+	/** Never hold the run (`?perf=on`), so every step runs and `step` is measured. */
+	live: boolean;
 }
 
 function parse(argv: readonly string[]): Options {
@@ -270,7 +274,8 @@ function parse(argv: readonly string[]): Options {
 		url: arg('url') ?? null,
 		dist: arg('dist') ?? 'dist',
 		cpu: Number(arg('cpu') ?? (argv.includes('--phone') ? 4 : 1)),
-		phone: argv.includes('--phone')
+		phone: argv.includes('--phone'),
+		live: argv.includes('--live')
 	};
 }
 
@@ -313,6 +318,7 @@ export async function benchCity(opts: Options): Promise<{ gpu: string; results: 
 					(gpuMs.length ? ` gpu ${f1(median(gpuMs))}` : '') +
 					`  draws ${s[0]!.drawCalls} active ${s[0]!.activeMeshes} tris ${s[0]!.triangles}` +
 					` mats ${s[0]!.materials} rtt ${s[0]!.renderTargets} pp ${s[0]!.postProcesses}` +
+					(r.heapMB !== undefined ? `  heap ${f1(r.heapMB)} MB` : '') +
 					(r.errors.length ? `  errors: ${r.errors.length}` : '')
 			);
 			// Every sample's counts (#1240): a frame that also draws a render target

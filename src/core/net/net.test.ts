@@ -521,13 +521,31 @@ describe('a new run is a start the server builds (#835, no-amends 2)', () => {
 	it('the server builds the same run the client does, on its own side', () => {
 		const r = rules({ intro: { ...defaultIntroTuning } });
 		const server = createLocalServer();
-		const client = createNetClient(createLoopback(server));
+		// A pipe that copies (a worker, a socket) shares no object: the client builds its own.
+		const pipe = createLoopback(server);
+		const client = createNetClient({
+			send: (m) => pipe.send(m),
+			onMessage: (l) => pipe.onMessage(l),
+			close: () => pipe.close()
+		});
 		for (const start of [TITLE, DECK, { ...every, from: 'arrival' as const }]) {
 			const run = client.start(start, r);
 			expect(server.run).toEqual(run);
 			expect(server.run).not.toBe(run);
 			expect(run).toEqual(startRun(r, start));
 		}
+	});
+
+	it("on the same thread the client holds the server's own run after a start or an act (#1176)", () => {
+		const r = rules({ intro: { ...defaultIntroTuning } });
+		const server = createLocalServer();
+		const client = createNetClient(createLoopback(server));
+		let run = client.start(DECK, r);
+		expect(run).toBe(server.run);
+		expect(run).toEqual(startRun(r, DECK));
+		run = client.step(run, device().input, r).run;
+		run = client.act(run, { kind: 'suspend' }, r);
+		expect(run).toBe(server.run);
 	});
 
 	it('a start needs the rules first, and a stage the run cannot take leaves it as it was', () => {

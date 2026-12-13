@@ -36,6 +36,8 @@ player and again for multiplayer.
   records and core events are these messages.
 - Behind Options > Experimental (`?netloop=on`) until David plays it; today's
   in-page loop stays the default until then, and is deleted once he calls it.
+  He called it on #1176 (2026-12-13): the local-server loop is the only path,
+  the in-page step path and the switch are gone (same-thread loopback).
 - The worker loads only core, never Babylon. Phone performance is measured on
   a real phone (#795's harness) before the switch defaults on.
 - Pause, and any save, are designed once, on the server side.

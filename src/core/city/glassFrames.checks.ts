@@ -101,7 +101,7 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 				for (const floor of insideOf(id).floors)
 					for (const w of floor.perimeter)
 						for (const g of w.glass) {
-							const q = paneQuad(w, g);
+							const q = paneQuad(w, g, floor.level > 0);
 							const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 							const where = () =>
 								`building ${id} level ${floor.level}: glass ${g.u0.toFixed(2)}-${g.u1.toFixed(2)} x ${g.y0.toFixed(2)}-${g.y1.toFixed(2)}`;
@@ -124,7 +124,14 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 									q.u1 - g.u1,
 									Math.min(l - g.u1, frame(near.filter(u).map((d) => d.u0 - g.u1)))
 								],
-								['bottom', g.y0 - q.y0, frame(near.filter(v).map((d) => g.y0 - d.y1))],
+								[
+									'bottom',
+									g.y0 - q.y0,
+									// Down to its floor's line over another storey, it stops there (#1250).
+									floor.level > 0 && g.y0 <= w.y0 + 1e-6
+										? 0
+										: frame(near.filter(v).map((d) => g.y0 - d.y1))
+								],
 								['top', q.y1 - g.y1, frame(near.filter(v).map((d) => d.y0 - g.y1))]
 							];
 							for (const [side, got, want] of sides) {
@@ -136,7 +143,7 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 							// Never into the next pane over: a frame keeps its two panes apart.
 							for (const o of w.glass) {
 								if (o === g) continue;
-								const p = paneQuad(w, o);
+								const p = paneQuad(w, o, floor.level > 0);
 								const overlap =
 									Math.min(p.u1, q.u1) - Math.max(p.u0, q.u0) > 1e-6 &&
 									Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0) > 1e-6;
@@ -165,7 +172,7 @@ export function glassFrameChecks({ city, ids, timeout }: GlassFrameChecks) {
 					for (const w of floor.perimeter) {
 						// Under a slanted roof (#714) the roof's underside closes the top.
 						if (w.top) continue;
-						const quads = w.glass.map((g) => paneQuad(w, g));
+						const quads = w.glass.map((g) => paneQuad(w, g, floor.level > 0));
 						// What the city's shader leaves clear on this wall, floor to the next floor.
 						const toM = (u: number) => (u - w.u0) / w.uScale;
 						const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);

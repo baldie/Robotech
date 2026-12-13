@@ -23,6 +23,7 @@ import { propFragment, propVertex } from './propShader';
 import { cityFragment } from './shader';
 import {
 	boxInSquare,
+	cascadeCenter,
 	cascadesFor,
 	DEPTH_RANGE,
 	lightMatrix,
@@ -31,6 +32,7 @@ import {
 } from './shadowMath';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { CITY_LOOK } from './looks';
+import { RAID } from '../../core/waves/raid';
 import { INSET, shadowHulls } from './shadowHull';
 
 const layout = cityLayout(5);
@@ -164,6 +166,37 @@ describe('light matrix (#334)', () => {
 		// The tight cascade carries the craft: its shadow is how a pilot judges height.
 		expect(d[0]!.craft).toBe(true);
 		expect(p[0]!.craft).toBe(true);
+	});
+});
+
+describe("a cutscene's shadows (#1244)", () => {
+	// A raid's wave lands at least RAID.player from the player: put the lead
+	// as near as that and a little more, across the light (where a square
+	// reaches least on the ground), the camera looking at it from the player's side.
+	const key = CITY_LOOK.key;
+	const across = (() => {
+		const r = Math.hypot(key[2], key[0]);
+		return { x: key[2] / r, z: -key[0] / r };
+	})();
+	const player = { x: 0, y: 30, z: 0 };
+	const away = RAID.player + 250;
+	const lead = { x: across.x * away, y: 6, z: across.z * away };
+	// A Glaug, about 15 m long, standing in the street.
+	const glaug = [lead.x - 8, 0, lead.z - 8, lead.x + 8, 14, lead.z + 8] as const;
+	const covers = (focus: typeof player, lowPower: boolean) =>
+		cascadesFor(lowPower, true).map((c) => {
+			const center = cascadeCenter([0, 0, 0], focus, across, c);
+			return boxInSquare(lightMatrix(new Float32Array(16), key, center, c), glaug);
+		});
+
+	it('leave the landing out of every square while they follow the craft', () => {
+		expect(covers(player, false)).toEqual([false, false]);
+		expect(covers(player, true)).toEqual([false]);
+	});
+
+	it('take the landing into the tight square once the squares centre on what the cut frames', () => {
+		expect(covers(lead, false)).toEqual([true, true]);
+		expect(covers(lead, true)).toEqual([true]);
 	});
 });
 

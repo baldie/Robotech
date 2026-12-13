@@ -43,6 +43,8 @@ export interface Skill {
 	readonly missStep: number;
 	/** Aim: each round lands up to this far off its line, at random, metres; never inside `nearest`. 0: dead on its line. */
 	readonly spread: number;
+	/** Rate of fire: ms between a hunt's bursts (`ROAM.huntGapMs`). */
+	readonly huntGapMs: number;
 
 	/** Awareness: how far it sees, a pilot on foot and the machine (`ALERT.sight`), metres. */
 	readonly sight: { readonly foot: number; readonly machine: number };
@@ -77,6 +79,7 @@ export const FULL: Skill = {
 	firstMiss: 26,
 	missStep: 5,
 	spread: 0,
+	huntGapMs: 1300,
 	sight: { foot: 240, machine: 650 },
 	cone: 65,
 	ear: 1,
@@ -91,10 +94,15 @@ export const GRUNT: Skill = {
 	hz: 4,
 	spotMs: 700,
 	telegraphMs: 2400,
-	// It opens wider, walks in slower, and its rounds scatter.
-	firstMiss: 34,
-	missStep: 3,
-	spread: 5,
+	// It opens wider than an officer and its rounds scatter a little, but since
+	// #1241 (David: "improve the aim of the generic battlepod, but have them
+	// shoot slower") it opens closer, walks in faster, scatters less, and
+	// rests longer between bursts: before, 34 m / 3 m a burst / 5 m scatter /
+	// 1300 ms. Its damage a second on the Veritech comes out a little under.
+	firstMiss: 30,
+	missStep: 4,
+	spread: 2,
+	huntGapMs: 1600,
 	// It sees and hears about two thirds as far, round a narrower arc.
 	sight: { foot: 170, machine: 460 },
 	cone: 50,
@@ -156,7 +164,8 @@ function apply(rules: RoamRules, s: Skill): Skilled {
 		...rules.tuning,
 		telegraphMs: s.telegraphMs,
 		firstMiss: s.firstMiss,
-		missStep: s.missStep
+		missStep: s.missStep,
+		huntGapMs: s.huntGapMs
 	};
 	const brain: BrainTuning = { ...rules.brain, hz: s.hz };
 	const alert: AlertTuning | null = rules.alert

@@ -101,6 +101,7 @@ describe('instinct skill levels (#909)', () => {
 		expect(FULL.telegraphMs).toBe(ROAM.telegraphMs);
 		expect(FULL.firstMiss).toBe(ROAM.firstMiss);
 		expect(FULL.missStep).toBe(ROAM.missStep);
+		expect(FULL.huntGapMs).toBe(ROAM.huntGapMs);
 		expect(FULL.sight).toEqual(ALERT.sight);
 		expect(FULL.cone).toBe(ALERT.cone);
 		expect(FULL.ear).toBe(ALERT.ear);
@@ -121,6 +122,8 @@ describe('instinct skill levels (#909)', () => {
 		expect(GRUNT.firstMiss).toBeGreaterThan(FULL.firstMiss);
 		expect(GRUNT.missStep).toBeLessThan(FULL.missStep);
 		expect(GRUNT.spread).toBeGreaterThan(FULL.spread);
+		// Rate of fire (#1241): it rests longer between a hunt's bursts.
+		expect(GRUNT.huntGapMs).toBeGreaterThan(FULL.huntGapMs);
 		// Awareness.
 		expect(GRUNT.sight.foot).toBeLessThan(FULL.sight.foot);
 		expect(GRUNT.sight.machine).toBeLessThan(FULL.sight.machine);

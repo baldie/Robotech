@@ -1375,8 +1375,9 @@ export const REVEAL_FRONT = 0.02;
  * up to the next floor: the city's shader glazes a curtain wall (and fins)
  * from its floor band to the next one, past the ceiling, and that strip, in
  * front of the slab's edge, needs its glass too. Not under a slanted roof (#714), whose underside closes the top.
+ * `below`: a storey under this one, whose panes run up to this floor's line.
  */
-export function paneQuad(w: PerimeterWall, p: Span): Span {
+export function paneQuad(w: PerimeterWall, p: Span, below = false): Span {
 	const l = len(sub(w.b, w.a));
 	const e = 1e-6;
 	// A side against a doorway, or against the next piece of the same opening
@@ -1392,10 +1393,14 @@ export function paneQuad(w: PerimeterWall, p: Span): Span {
 	const down = reach([...w.doors, ...others].filter(overY).map((d) => p.y0 - d.y1));
 	const up = reach([...w.doors, ...others].filter(overY).map((d) => d.y0 - p.y1));
 	const cut = !w.top && p.y1 >= w.y1 - 1e-3 && up === PANE_OVERLAP;
+	// A pane down to its floor's line over another storey (the glass beside a bridge
+	// door, #1250) stops there: the storey below's pane runs up through the slab to
+	// that line (`cut`), and reaching on down past it, the two lay in one plane and fought.
+	const onFloor = below && p.y0 <= w.y0 + e;
 	return {
 		u0: Math.max(0, p.u0 - left),
 		u1: Math.min(l, p.u1 + right),
-		y0: p.y0 - down,
+		y0: onFloor ? p.y0 : p.y0 - down,
 		y1: cut ? Math.max(p.y1 + up, w.y1 + SLAB) : p.y1 + up
 	};
 }

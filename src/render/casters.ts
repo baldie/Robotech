@@ -115,3 +115,29 @@ export function addFoeCaster(scene: Scene, meshes: readonly AbstractMesh[]): Foe
 	if (foe.meshes.size) set.add(foe);
 	return foe;
 }
+
+const focuses = new WeakMap<
+	Scene,
+	{ readonly x: number; readonly y: number; readonly z: number }
+>();
+
+/**
+ * What a cutscene frames (#1244), for the city's shadow maps to centre on:
+ * a raid's wave lands 300 m and more from the player, past the squares that
+ * follow the craft, so the foes coming down cast nothing. main.ts sets the
+ * cut camera's target each frame one draws, and null once none does, when
+ * the squares follow the craft again.
+ */
+export function setShadowFocus(
+	scene: Scene,
+	at: { readonly x: number; readonly y: number; readonly z: number } | null
+): void {
+	if (at) focuses.set(scene, at);
+	else focuses.delete(scene);
+}
+
+export function shadowFocus(
+	scene: Scene
+): { readonly x: number; readonly y: number; readonly z: number } | null {
+	return focuses.get(scene) ?? null;
+}
