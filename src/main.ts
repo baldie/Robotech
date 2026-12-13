@@ -101,6 +101,7 @@ import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
 import { footworkEnabled } from './core/guide/footwork';
+import { fallbackEnabled } from './core/guide/fallback';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -1055,6 +1056,9 @@ const tacticsOn = tacticsEnabled(search);
 // Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
 // Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
 const footworkOn = footworkEnabled(search);
+// Falling back on low shields (#1150, standard; `?fallback=off` the kill switch, sim): shield beaten
+// down by a Veritech, a Regult may run and a Glaug withdraws till it has it back; the boss never.
+const fallbackOn = fallbackEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1140,7 +1144,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
 	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
 	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
-	const base = footworkOn ? tactical : { ...tactical, footwork: null };
+	const footed = footworkOn ? tactical : { ...tactical, footwork: null };
+	const base = fallbackOn ? footed : { ...footed, fallback: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
