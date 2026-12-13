@@ -73,13 +73,22 @@ describe('paintTags (#1043)', () => {
 		}
 	});
 
-	it('tints nothing of any kit that names no tinted slot: every kit today but the cars', () => {
+	it('tints nothing of any kit that names no tinted slot: every kit today but the cars and the relief', () => {
 		for (const kit of KIT_IDS) {
 			const item = `${kit}/x` as ItemRef;
-			if (isCarItem(item)) continue;
+			if (isCarItem(item) || kit === 'relief') continue;
 			expect(TINTED_SLOTS[kit], kit).toBeUndefined();
 			expect(isPaintedItem(item), kit).toBe(false);
 			expect(paintTags(item, uvs, colours, [1, 0, 2, 0, 3, 0], 3), kit).toBeNull();
 		}
+	});
+
+	it("tints the facade relief's trim, and only its trim (#1051)", () => {
+		// Slot codes: 1 wall, 2 trim, 3 glass (core/city/slots SLOTS).
+		expect(TINTED_SLOTS.relief).toEqual(['trim']);
+		expect(isPaintedItem('relief/balcony')).toBe(true);
+		expect([...paintTags('relief/balcony', uvs, colours, [1, 0, 2, 0, 3, 0], 3)!]).toEqual([
+			0, 1, 0
+		]);
 	});
 });

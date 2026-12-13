@@ -16,6 +16,7 @@ import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
 import { levelsOf, stairOf } from './levels';
 import { streetCharacters } from './streets';
+import { cityRelief } from './relief';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -52,7 +53,8 @@ import type { WorldBounds } from '../world/bounds';
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
- * longest shotengai street (#1045).
+ * longest shotengai street (#1045). `lowrise` low down the street whose walls
+ * wear the most facade relief (#1051).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -250,6 +252,34 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	const look = lookPose(layout, at);
 	if (look) return look;
+	// Capture pose (#1051): low down the street whose walls wear the most facade relief,
+	// for its window heads and sills, balconies and shopfronts (`?relief=old` to compare).
+	if (at === 'lowrise') {
+		const pieces = cityRelief(layout);
+		let best: { s: (typeof layout.streets)[number]; n: number } | null = null;
+		for (const s of layout.streets) {
+			if (s.median > 0) continue;
+			let n = 0;
+			for (const p of pieces) {
+				const [along, across] =
+					s.axis === 'x' ? [p.placement.x, p.placement.z] : [p.placement.z, p.placement.x];
+				if (
+					along > s.from + 20 &&
+					along < s.from + 160 &&
+					Math.abs(across - s.at) < s.width / 2 + 10
+				)
+					n++;
+			}
+			if (!best || n > best.n) best = { s, n };
+		}
+		if (best) {
+			const s = best.s;
+			const lane = s.at + s.width / 4;
+			return s.axis === 'x'
+				? { position: { x: s.from + 10, y: 7, z: lane }, orientation }
+				: { position: { x: lane, y: 7, z: s.from + 10 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+		}
+	}
 	if (at === 'shotengai' || at === 'shotengaiover') {
 		// Capture poses (#1046): toward a shopping street's crossing with its stop word,
 		// the kerb strips, the stop line, the zebra, the kerb drops and the small pavers.

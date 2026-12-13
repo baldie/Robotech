@@ -191,6 +191,16 @@ export function pickProps(search: string): 'packs' | 'old' {
 }
 
 /**
+ * Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4,
+ * core/city/relief): standard; `old` the walls as they were (`?relief=old`,
+ * Options > Experimental), until David decides.
+ */
+export function pickRelief(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('relief')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

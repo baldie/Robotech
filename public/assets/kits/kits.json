@@ -1906,6 +1906,104 @@
 		"sealed": true
 	},
 	{
+		"id": "relief",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"private": true,
+		"sourceHash": "43902c0d08132f81",
+		"configHash": "c8a9bd1b88410d7c",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 456,
+		"sourceTriangles": 39010,
+		"triangles": 1499,
+		"primitives": 9,
+		"items": [
+			{
+				"id": "shop-ramen",
+				"triangles": 198,
+				"size": [
+					5.72,
+					1.602,
+					0.37
+				]
+			},
+			{
+				"id": "shop-cafe",
+				"triangles": 217,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-bakery",
+				"triangles": 164,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-greengrocer",
+				"triangles": 192,
+				"size": [
+					6,
+					1.16,
+					0.22
+				]
+			},
+			{
+				"id": "shop-flowers",
+				"triangles": 162,
+				"size": [
+					5.7,
+					1.54,
+					1.334
+				]
+			},
+			{
+				"id": "shop-books",
+				"triangles": 174,
+				"size": [
+					5.7,
+					1.54,
+					1.328
+				]
+			},
+			{
+				"id": "shop-barber",
+				"triangles": 180,
+				"size": [
+					5.6,
+					1.16,
+					0.22
+				]
+			},
+			{
+				"id": "shop-laundromat",
+				"triangles": 188,
+				"size": [
+					5.34,
+					0.72,
+					0.132
+				]
+			},
+			{
+				"id": "balcony",
+				"triangles": 24,
+				"size": [
+					2,
+					0.95,
+					0.928
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "repairkit",
 		"source": "assets/private/repair_kit/repair_kit.glb",
 		"private": true,
