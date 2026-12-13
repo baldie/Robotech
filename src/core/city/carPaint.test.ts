@@ -62,8 +62,6 @@ describe('paintTags (#1043)', () => {
 		// Slot codes: 1 wall, 2 trim, 3 glass (core/city/slots SLOTS).
 		expect(TINTED_SLOTS.relief).toEqual(['trim']);
 		expect(isPaintedItem('relief/balcony')).toBe(true);
-		expect([...paintTags('relief/balcony', uvs, colours, [1, 0, 2, 0, 3, 0], 3)!]).toEqual([
-			0, 1, 0
-		]);
+		expect([...paintTags('relief/balcony', colours, [1, 0, 2, 0, 3, 0], 3)!]).toEqual([0, 1, 0]);
 	});
 });
