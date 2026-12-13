@@ -1,11 +1,12 @@
 /**
- * TVs left on (#1059, Options > Experimental, off by default): in an
- * evacuated building a television is still on, showing the Miss Macross
- * broadcast, until the building's power dies.
+ * TVs left on (#1059, standard since #1139; `?tvs=off` is the debug kill
+ * switch): in an evacuated building a television is still on, showing the
+ * Miss Macross broadcast, until the building's power dies.
  *
- * The cloud-buildable version, on today's offices: with it on, each break
- * room takes one TV on a low sideboard against a wall (core/city/office
- * places it, after everything else, so the rest of the floor is as it was).
+ * On today's offices: each break room takes one TV on a low sideboard
+ * against a wall, and some of the other rooms one too, so a city has about
+ * 1.5x the break rooms' TVs (David, #1139; core/city/office places them,
+ * after everything else, so the rest of the floor is as it was).
  * Its screen is lit with the broadcast's title card (render/city/tvView):
  * lettering and a sunburst only, in the billboard's hand (#271). No
  * character, no likeness, no song, nothing from the show.
@@ -16,6 +17,7 @@
  */
 import type { Placement } from './dressing';
 import type { ItemRef } from './kits';
+import type { RoomUse } from './office';
 
 /** The television and what it stands on: the furniture kit's (#318). */
 export const TV_ITEM: ItemRef = 'furniture/tv';
@@ -40,13 +42,31 @@ export const TV_DEATH = {
 /** The whole death, seconds. */
 export const TV_DEATH_TOTAL = TV_DEATH.roll + TV_DEATH.static;
 
-let leftOn = false;
+/**
+ * The rooms besides the break rooms a TV may stand in (#1139): a private
+ * office, a meeting room, a lobby's reception.
+ */
+export const TV_EXTRA_USES: ReadonlySet<RoomUse> = new Set<RoomUse>([
+	'private',
+	'meeting',
+	'lobby'
+]);
 
 /**
- * Switched once at boot from the link (`?tvs=on`, the Options toggle's word):
- * every office floor planned after it gets its break rooms' TVs. The floors
- * are cached per building, so it is set before the city is built and never
- * after; tests set it and reset it around themselves.
+ * The chance each of those rooms is given a TV (#1139), drawn on the TV's
+ * own seed. The one setting for how common TVs are: at 0 only the break rooms
+ * have one. Tuned so a city has about 1.5x the break rooms' TVs alone
+ * (tvs.test.ts holds the ratio).
+ */
+export const TV_EXTRA_CHANCE = 0.1;
+
+let leftOn = true;
+
+/**
+ * Switched once at boot from the link (`?tvs=off` turns them off): every
+ * office floor planned after it gets its TVs or not. The floors are cached
+ * per building, so it is set before the city is built and never after; tests
+ * set it and reset it around themselves.
  */
 export function setTvsLeftOn(on: boolean): void {
 	leftOn = on;
@@ -56,10 +76,10 @@ export function tvsLeftOn(): boolean {
 	return leftOn;
 }
 
-/** TVs left on (#1059): `?tvs=on`, off by default (Options > Experimental). */
+/** TVs left on (#1059): on, standard since #1139; `?tvs=off` (or 0, false) is the kill switch. */
 export function pickTvs(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tvs')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** A lit screen in the world: its centre, facing out along `yaw` (0 = +z), and its size. */
