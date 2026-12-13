@@ -30,9 +30,9 @@ const at = (item: ItemRef, x: number, z: number, over: Partial<Placement> = {}):
 /** A street: a row of cars and poles at 4 m spacing, a tree, and a car far off. */
 function street(): Placement[] {
 	const out: Placement[] = [];
-	for (let i = 0; i < 12; i++) out.push(at('car3/puma', 4 * i, 0));
+	for (let i = 0; i < 12; i++) out.push(at('rivercars/classic', 4 * i, 0));
 	for (let i = 0; i < 12; i++) out.push(at('lights/signal', 4 * i, 6));
-	out.push(at('trees/pine', 20, 12), at('car2/boxy', 400, 400), at('furniture/sofa', 8, 3));
+	out.push(at('trees/pine', 20, 12), at('rivercars/hatch', 400, 400), at('furniture/sofa', 8, 3));
 	return out;
 }
 
@@ -40,8 +40,8 @@ const FOOT = { x: 20, y: 0, z: 3 };
 
 describe('which props break', () => {
 	it('knows what each item does', () => {
-		expect(breakKindOf('car3/puma')).toBe('car');
-		expect(breakKindOf('suv/suv')).toBe('car');
+		expect(breakKindOf('rivercars/classic')).toBe('car');
+		expect(breakKindOf('rivercars/van')).toBe('car');
 		expect(breakKindOf('lights/signal')).toBe('pole');
 		expect(breakKindOf('trees/fir')).toBe('tree');
 		expect(breakKindOf('street/bench')).toBeNull();
@@ -118,11 +118,11 @@ describe('broken stays broken', () => {
 	});
 
 	it('has an item come up one frame after its last prop comes to rest, then never', () => {
-		const b = new Breakables([at('car3/puma', 0, 0)], { lowPower: false });
+		const b = new Breakables([at('rivercars/classic', 0, 0)], { lowPower: false });
 		b.hit('stomp', { x: 0, y: 0, z: 1 }, 0);
 		expect(b.moving(0).size).toBeLessThanOrEqual(1);
-		expect(b.moving(100).has('car3/puma')).toBe(true);
-		expect(b.moving(3000).has('car3/puma')).toBe(true);
+		expect(b.moving(100).has('rivercars/classic')).toBe(true);
+		expect(b.moving(3000).has('rivercars/classic')).toBe(true);
 		expect(b.moving(3016).size).toBe(0);
 	});
 });
@@ -130,7 +130,8 @@ describe('broken stays broken', () => {
 describe('the low-power caps', () => {
 	it('caps a hit but always breaks the nearest', () => {
 		const crowd: Placement[] = [];
-		for (let i = 0; i < 80; i++) crowd.push(at('car3/puma', (i % 10) * 2, Math.floor(i / 10) * 2));
+		for (let i = 0; i < 80; i++)
+			crowd.push(at('rivercars/classic', (i % 10) * 2, Math.floor(i / 10) * 2));
 		const desktop = new Breakables(crowd, { lowPower: false });
 		const phone = new Breakables(crowd, { lowPower: true });
 		const centre = { x: 9, y: 0, z: 7 };
@@ -201,7 +202,7 @@ describe('the broken pose', () => {
 	});
 
 	it('dents a car to about half its height, and no two stomps are the same', () => {
-		const cars = Array.from({ length: 6 }, (_, i) => at('car3/puma', i * 10, 0));
+		const cars = Array.from({ length: 6 }, (_, i) => at('rivercars/classic', i * 10, 0));
 		const b = new Breakables(cars, { lowPower: false });
 		for (const c of cars) b.hit('stomp', { x: c.x, y: 0, z: 0 }, 0);
 		const offenders: string[] = [];
@@ -220,7 +221,7 @@ describe('the broken pose', () => {
 	});
 
 	it('stands until its time, and a hit twice from the same spot still varies', () => {
-		const p = at('car3/puma', 0, 0);
+		const p = at('rivercars/classic', 0, 0);
 		const b = new Breakables([p], { lowPower: false });
 		b.hit('stomp', { x: 0, y: 0, z: 0 }, 1000, 1, 500);
 		const s = b.stateOf(p)!;
@@ -286,7 +287,7 @@ describe('a dented car hit again (#430)', () => {
 	});
 
 	it('crossed(..., true) finds a dented car walked onto, not one already stood on', () => {
-		const car = at('car2/boxy', 0, 0, { yaw: Math.PI / 2 });
+		const car = at('rivercars/hatch', 0, 0, { yaw: Math.PI / 2 });
 		const b = new Breakables([car], { lowPower: false });
 		const legs = { reach: 1.5, below: 4, above: 8 };
 		const from = { x: -10, y: 4, z: 0 };
@@ -368,7 +369,7 @@ describe('shot trees (#480)', () => {
 		at('trees/fir', 0, 20),
 		at('trees/sapling', 0, 40),
 		at('lights/signal', 3, 20),
-		at('car3/puma', 0, 60)
+		at('rivercars/classic', 0, 60)
 	];
 	const gun = { x: 0, y: 4, z: 0 };
 
@@ -461,21 +462,21 @@ describe('shot trees (#480)', () => {
 });
 
 describe('a round on a car (#479)', () => {
-	// car3/puma: 1.752 wide, 1.244 tall, 4.2 long. Yaw 0: its length along z.
-	const puma = (x: number, z: number) => at('car3/puma', x, z, { yaw: 0 });
+	// rivercars/classic: 1.99 wide, 1.47 tall, 4.494 long. Yaw 0: its length along z.
+	const classic = (x: number, z: number) => at('rivercars/classic', x, z, { yaw: 0 });
 
 	it('carOnLine finds the first car a round passes through, and how far along', () => {
-		const near = puma(0, 0);
-		const far = puma(0, 20);
+		const near = classic(0, 0);
+		const far = classic(0, 20);
 		const b = new Breakables([far, near, at('lights/signal', 0, 10)], { lowPower: false });
 		// From up high and behind, down the street through both, to the ground past them.
 		const hit = b.carOnLine({ x: 0, y: 1, z: -30 }, { x: 0, y: 0.5, z: 40 });
 		expect(hit?.placement).toBe(near);
-		expect(hit!.t).toBeCloseTo((30 - 2.1) / 70, 2);
+		expect(hit!.t).toBeCloseTo((30 - 2.247) / 70, 2);
 	});
 
 	it('misses a car the line goes over, beside or short of', () => {
-		const b = new Breakables([puma(0, 0)], { lowPower: false });
+		const b = new Breakables([classic(0, 0)], { lowPower: false });
 		// Over its roof.
 		expect(b.carOnLine({ x: 0, y: 3, z: -30 }, { x: 0, y: 3, z: 30 })).toBeNull();
 		// Beside it.
@@ -487,15 +488,15 @@ describe('a round on a car (#479)', () => {
 	});
 
 	it('turns the box to the car: a round across a car turned side on finds it, along the street', () => {
-		const turned = at('car3/puma', 0, 0, { yaw: Math.PI / 2 });
+		const turned = at('rivercars/classic', 0, 0, { yaw: Math.PI / 2 });
 		const b = new Breakables([turned], { lowPower: false });
-		// Side on, it is 4.2 long along x: a line at x = 1.8 still passes through it.
+		// Side on, it is 4.494 long along x: a line at x = 1.8 still passes through it.
 		expect(b.carOnLine({ x: 1.8, y: 0.5, z: -30 }, { x: 1.8, y: 0.5, z: 30 })).not.toBeNull();
 		expect(b.carOnLine({ x: 2.4, y: 0.5, z: -30 }, { x: 2.4, y: 0.5, z: 30 })).toBeNull();
 	});
 
 	it('a dented car is lower: a round over its crushed roof misses it', () => {
-		const car = puma(0, 0);
+		const car = classic(0, 0);
 		const b = new Breakables([car], { lowPower: false });
 		const line = [
 			{ x: 0, y: 1, z: -30 },
@@ -503,13 +504,13 @@ describe('a round on a car (#479)', () => {
 		] as const;
 		expect(b.carOnLine(...line)).not.toBeNull();
 		b.knock(car, { x: 0, y: 0, z: -5 }, 0);
-		// Dented to half its height (0.45-0.55 of 1.244 m): 1 m clears it.
+		// Dented to half its height (0.45-0.55 of 1.47 m): 1 m clears it.
 		expect(b.carOnLine(...line)).toBeNull();
 	});
 
 	it('finds a car down a long line through many cells, and none when there are no cars', () => {
-		const car = puma(500, 300);
-		const b = new Breakables([car, puma(-400, -400)], { lowPower: false });
+		const car = classic(500, 300);
+		const b = new Breakables([car, classic(-400, -400)], { lowPower: false });
 		expect(b.carOnLine({ x: 0, y: 30, z: 0 }, { x: 1000, y: -30, z: 600 })?.placement).toBe(car);
 		expect(
 			new Breakables([at('lights/signal', 0, 0)], { lowPower: false }).carOnLine(

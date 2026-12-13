@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, withOldCars, withOldProps, type CityLayout } from '../city/layout';
+import { cityLayout, withOldProps, type CityLayout } from '../city/layout';
 import { levelsOf, macrossCity, stairOf } from '../city/levels';
 import { cityProxies, postBoxes, postsByBox } from '../city/biome';
 import { footGround } from '../city/ground';
@@ -41,12 +41,12 @@ import type { Biome } from '../city/pick';
  * (golden.ts, main ba92434), so a view that drifts by one box, one order or
  * one millimetre fails here.
  */
-const old = (layout: CityLayout) => withOldProps(withOldCars(layout));
+const old = (layout: CityLayout) => withOldProps(layout);
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
-	// The old cars (#1044's `?cars=old`) and street props (#1045's `?props=old`): the golden
-	// was taken with them, and is never retaken. The new road surfaces (#1046) add no
-	// ground (roadMarks.checks), so they stay on.
+	// The old street props (#1045's `?props=old`): the golden was taken with them, and is
+	// never retaken. The new road surfaces (#1046) add no ground (roadMarks.checks), so
+	// they stay on.
 	'cityLayout(7)': () => old(cityLayout(7, { hull: false })),
 	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
 	'macrossCity(7)': () => old(macrossCity(7, { hull: false, landings: false })),
@@ -54,9 +54,11 @@ const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLa
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
+	// River City's cars (#1044): every list with a car in it pinned again with them.
 	const golden = {
 		...GOLDEN[name as keyof typeof LAYOUTS],
-		...AFTER_1016[name as keyof typeof LAYOUTS]
+		...AFTER_1016[name as keyof typeof LAYOUTS],
+		...RIVER_CARS_1044[name as keyof typeof LAYOUTS]
 	} as (typeof GOLDEN)[keyof typeof LAYOUTS];
 	const layout = make();
 	const placed = dressCity(layout, { lowPower: false });
@@ -199,49 +201,11 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	});
 });
 
-/**
- * River City's cars (#1044): the same cities with the standard cars, every
- * list with a car in it pinned again, on its own. The lists without cars are
- * the golden's, unchanged: nothing else moved.
- */
-describe.each(Object.entries(LAYOUTS))(
-	'the city world of %s with River City’s cars',
-	(name, make) => {
-		const pinned = RIVER_CARS_1044[name as keyof typeof LAYOUTS];
-		const golden = {
-			...GOLDEN[name as keyof typeof LAYOUTS],
-			...AFTER_1016[name as keyof typeof LAYOUTS]
-		} as (typeof GOLDEN)[keyof typeof LAYOUTS];
-		const layout: CityLayout = { ...make() };
-		delete (layout as { oldCars?: true }).oldCars;
-		const placed = dressCity(layout, { lowPower: false });
-		const jam = evacuate(layout, { lowPower: false }, placed).cars;
-		const shut = { endDoors: false, tramStairs: false, twinTracks: false } as const;
-		const world = cityWorld(layout, { extraCars: jam, placements: [...placed, ...jam], ...shut });
-
-		it('keeps every list without a car, and pins the ones with', () => {
-			expect(parkedCars(layout).every((c) => c.item.startsWith('rivercars/'))).toBe(true);
-			expect(f(solidBoxes(world, { cars: false }))).toBe(golden.solid);
-			expect(f(cityProxies(layout, [], { cars: false, ...shut }))).toBe(golden.scorch);
-			const roam = roamWorld(layout, cityWorld(layout, shut));
-			expect(f(roam.buildings)).toBe(golden.roamBuildings);
-			expect({
-				proxies: f(cityProxies(layout, [], shut)),
-				proxiesJam: f(solidBoxes(world)),
-				undressed: f(cityProxies(layout, jam, { holdDress: false, ...shut })),
-				roamLows: f(roam.lows),
-				roamCars: f(roam.cars)
-			}).toEqual(pinned);
-		});
-	}
-);
-
 describe.each(Object.entries(LAYOUTS))(
 	'the city world of %s with the EH98 street props (#1045)',
 	(name, make) => {
 		const pinned = PROPS_1045[name as keyof typeof LAYOUTS];
 		const layout: CityLayout = { ...make() };
-		delete (layout as { oldCars?: true }).oldCars;
 		delete (layout as { oldProps?: true }).oldProps;
 		const placed = dressCity(layout, { lowPower: false });
 		const jam = evacuate(layout, { lowPower: false }, placed).cars;

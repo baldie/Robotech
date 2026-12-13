@@ -30,10 +30,11 @@ const carried: Beacon = { ...createBeacon(), phase: 'carried' };
 const onRoof = { x: 110, y: 12, z: 20 };
 
 describe('the targeting beacon (#927)', () => {
-	it('is off unless the experiment says `?beacon=on`', () => {
-		expect(beaconEnabled('')).toBe(false);
+	it('is on with no word in the link (#1082); `?beacon=off` is the kill switch', () => {
+		expect(beaconEnabled('')).toBe(true);
 		expect(beaconEnabled('?beacon=on')).toBe(true);
 		expect(beaconEnabled('?beacon=off')).toBe(false);
+		expect(beaconEnabled('?beacon=0')).toBe(false);
 	});
 
 	it('is taken from its shelf within reach, on the same floor', () => {
