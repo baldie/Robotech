@@ -105,6 +105,7 @@ import {
 } from './fallback';
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
+import { RETELL, retellOf, tellOf, type Retells } from './retell';
 import {
 	CORNERS,
 	CORNER_DEPTH_STEP,
@@ -525,6 +526,12 @@ export interface RoamRules {
 	 */
 	readonly corners?: Corners | null;
 	/**
+	 * The second look (#1150, guide/retell): a hunt begun soon after it last
+	 * fired on one stands a share of its telegraph, by unit type. Absent or
+	 * null (`?retell=off`): every hunt stands the whole of it.
+	 */
+	readonly retell?: Retells | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -569,7 +576,8 @@ export function roamRules(
 		routes: true,
 		worldNoise: WORLD_NOISE,
 		flank: FLANK,
-		corners: CORNERS
+		corners: CORNERS,
+		retell: RETELL
 	};
 }
 
@@ -635,6 +643,13 @@ export interface Roam {
 	readonly flank?: Flank;
 	/** Its corner (#1150, guide/corner): the one it fires from and steps behind, or none. */
 	readonly peek?: Peek;
+	/**
+	 * Its second look (#1150, guide/retell): sim ms since it last fired on a
+	 * hunt (absent: never), and how long this hunt stands before its first
+	 * burst (absent: its whole telegraph).
+	 */
+	readonly firedMs?: number;
+	readonly tell?: number;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1301,6 +1316,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
+	// Its second look (#1150, guide/retell): a hunt begun soon after it last
+	// fired on one stands a share of its telegraph; set as the hunt begins.
+	const retell = rules.retell ? retellOf(rules.retell, lead.role) : null;
+	const tell = !retell
+		? t.telegraphMs
+		: changed && action === 'hunt'
+			? tellOf(t.telegraphMs, retell, roam0.firedMs)
+			: (roam0.tell ?? t.telegraphMs);
 	// The street it is on, and how far across it something is from its centre line.
 	const lane = street(w, roamNow);
 	const across = (p: { x: number; z: number }) => (lane.axis === 'x' ? p.z : p.x) - lane.at;
@@ -1470,7 +1493,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	let speed = pace[action];
 	if (action === 'hunt' && charging)
 		speed = gap < t.charge.stalk ? 0 : lead.walker ? t.legs.charge : t.charge.speed;
-	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
+	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < tell)) speed = 0;
 	if (action === 'wary' && gap > t.standoff * 1.3) speed = pace.wander;
 	// Going round (#1150, guide/flank): at its charge, not its prowl.
 	if (round) speed = lead.walker ? t.legs.charge : t.charge.speed;
@@ -1609,8 +1632,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		dtMs,
 		r,
 		skill.spread,
-		plan?.mark ?? null
+		plan?.mark ?? null,
+		tell
 	);
+	// Ms since it last fired on a hunt (#1150, guide/retell).
+	const firedMs =
+		action === 'hunt' && fired.shots.length
+			? 0
+			: roam0.firedMs === undefined
+				? undefined
+				: roam0.firedMs + dtMs;
 	// Its joints (#482): a sharp turn, a pivot or an aim swung starts the actuator.
 	const creak = stepCreak(
 		roam0.creak ?? CREAK_IDLE,
@@ -1645,7 +1676,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(retreat ? { retreat, acted: action } : {}),
 		...(perch ? { perch } : {}),
 		...(flank ? { flank } : {}),
-		...(peek ? { peek } : {})
+		...(peek ? { peek } : {}),
+		...(retell && firedMs !== undefined ? { firedMs, tell } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
@@ -2003,7 +2035,8 @@ function fire(
 	dtMs: number,
 	r: () => number,
 	spread = 0,
-	mark: Mark | null = null
+	mark: Mark | null = null,
+	tell: number = rules.tuning.telegraphMs
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
@@ -2101,7 +2134,7 @@ function fire(
 				spent = true;
 				waitMs = 400;
 			}
-		} else if (exposed && roam.actionMs >= t.telegraphMs) {
+		} else if (exposed && roam.actionMs >= tell) {
 			// The hunt: walk in from wide of the pilot, a little closer every burst.
 			const miss = Math.max(t.nearest, t.firstMiss - t.missStep * bursts);
 			const q = quarry.position;

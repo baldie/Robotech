@@ -94,6 +94,7 @@ import { highGroundEnabled } from './core/guide/highground';
 import { footworkEnabled } from './core/guide/footwork';
 import { flankEnabled } from './core/guide/flank';
 import { cornersEnabled } from './core/guide/corner';
+import { retellEnabled } from './core/guide/retell';
 import { fallbackEnabled } from './core/guide/fallback';
 import { routesEnabled } from './core/guide/wayfind';
 import { worldNoiseEnabled } from './core/guide/worldNoise';
@@ -1023,6 +1024,9 @@ const flankOn = flankEnabled(search);
 // The corner (#1150, standard; `?corners=off` the kill switch, sim): at its stand-off with a cross
 // street at hand, a Glaug fires from the corner and steps behind it between bursts.
 const cornersOn = cornersEnabled(search);
+// The second look (#1150, standard; `?retell=off` the kill switch, sim): a foe that fired on you
+// not long ago stands a share of its telegraph before it fires again, each unit type its own.
+const retellOn = retellEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1105,7 +1109,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const routed = routesOn ? fallen : { ...fallen, routes: false };
 	const heard = worldNoiseOn ? routed : { ...routed, worldNoise: null };
 	const flanked = flankOn ? heard : { ...heard, flank: null };
-	const base = cornersOn ? flanked : { ...flanked, corners: null };
+	const cornered = cornersOn ? flanked : { ...flanked, corners: null };
+	const base = retellOn ? cornered : { ...cornered, retell: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
