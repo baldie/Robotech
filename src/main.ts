@@ -2463,7 +2463,8 @@ const carryPose = pickCarryPose(search);
 function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
 	if (!pilot || !toolkit) return null;
 	const at = { ...pilot.position, facing: pilot.facing };
-	if (!carryPose || !footStage) return at;
+	// In the MIA guard (#1102) the fists are up before the helmet: what was held is let fall beside the pilot.
+	if (!carryPose || !footStage || footStage.guard > 0) return at;
 	const grip = footStage.grip;
 	return grip ? { ...at, grip } : null;
 }
@@ -3827,6 +3828,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
+	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
