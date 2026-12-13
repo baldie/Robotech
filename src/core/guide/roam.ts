@@ -104,6 +104,7 @@ import {
 	type Retreat
 } from './fallback';
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
+import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { FOE_SHIELDS } from '../combat/foeShield';
 import { parkedCars } from '../city/dressing';
 import {
@@ -113,6 +114,7 @@ import {
 	tactical,
 	toRect,
 	type Mark,
+	type Plan,
 	type Tactic,
 	type TacticsTuning
 } from './tactics';
@@ -498,6 +500,12 @@ export interface RoamRules {
 	 */
 	readonly worldNoise?: WorldNoiseTuning | null;
 	/**
+	 * The flank (#1150, guide/flank): behind another foe on its street, a unit
+	 * type that flanks goes round by the parallel one. Absent or null
+	 * (`?flank=off`): they come down the one street in a column.
+	 */
+	readonly flank?: Flanks | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -540,7 +548,8 @@ export function roamRules(
 		footwork: FOOTWORK,
 		fallback: FALLBACK,
 		routes: true,
-		worldNoise: WORLD_NOISE
+		worldNoise: WORLD_NOISE,
+		flank: FLANK
 	};
 }
 
@@ -602,6 +611,8 @@ export interface Roam {
 	readonly retreat?: Retreat;
 	/** Its perch (#1150, guide/highground): risen, or rising, for a line of fire. */
 	readonly perch?: Perch;
+	/** Its flank (#1150, guide/flank): the way round it was given, or its rest after one. */
+	readonly flank?: Flank;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1184,7 +1195,20 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 					rules.tactics
 				)
 			: null;
-	const plan = tacticked?.plan ?? null;
+	// Its flank (#1150, guide/flank): the way round it was given, walked as a plan.
+	const flanker = rules.flank ? flankOf(rules.flank, lead.role) : null;
+	const flank =
+		flanker && roam0.flank
+			? stepFlank(roam0.flank, {
+					flanker,
+					eye: lead.position,
+					at: quarry.afoot ? null : roamNow.alert ? roamNow.alert.at : quarry.position,
+					dtMs
+				})
+			: undefined;
+	const round = tacticked?.plan ? undefined : flank?.goals[0];
+	const plan: Plan | null =
+		tacticked?.plan ?? (round ? { goal: round, stand: 0, face: round, mark: null } : null);
 	// What it goes for: the pilot, unless it has found the parked machine and
 	// not the pilot in the open, and then the machine.
 	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
@@ -1381,6 +1405,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		speed = gap < t.charge.stalk ? 0 : lead.walker ? t.legs.charge : t.charge.speed;
 	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
 	if (action === 'wary' && gap > t.standoff * 1.3) speed = pace.wander;
+	// Going round (#1150, guide/flank): at its charge, not its prowl.
+	if (round) speed = lead.walker ? t.legs.charge : t.charge.speed;
 	if (holding) speed = 0;
 	if (climbFirst) speed = 0;
 	// At its stand-off (#1150): backwards down its street, or not along it at all.
@@ -1472,7 +1498,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// Holding to a plan (#910): its door, its building, its car.
 	else if (plan && (holding || action === 'havoc')) look = sub(plan.face, position);
 	// It turns to the sound, or to where it had you (#449).
-	else if (action === 'wander' && roamNow.alert?.at) look = sub(roamNow.alert.at, position);
+	// ...but going round (#1150, guide/flank) it faces the way it goes.
+	else if (action === 'wander' && roamNow.alert?.at && !round)
+		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
 	// A walker stays upright on its legs: it turns, it never pitches (#448).
 	const tilt = walker ? 0 : 0.3;
@@ -1528,7 +1556,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(tactic ? { tactic } : {}),
 		...(footing ? { footing } : {}),
 		...(retreat ? { retreat, acted: action } : {}),
-		...(perch ? { perch } : {})
+		...(perch ? { perch } : {}),
+		...(flank ? { flank } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
