@@ -1,3 +1,4 @@
+import { bunkersOf } from '../city/bunker';
 import { box, type Box } from '../collision/proxy';
 import { decksOf, FOOTBRIDGE_DECK, highwaySlab, type Decks } from '../city/decks';
 import type { CityLayout, Part } from '../city/layout';
@@ -271,9 +272,10 @@ export interface CityFlight {
 
 /**
  * Every flight out of doors in `layout`: the levels' stairs and road ramps
- * (#297), the tunnel's mouths (#671) and both flights of every tram
- * station's stair (#932). A placer that adds a staircase adds
- * it here, so the pilot climbs it smoothly (#992).
+ * (#297), the tunnel's mouths (#671), both flights of every tram
+ * station's stair (#932) and each depot bunker's stair down (#1074, its steps
+ * drawn with its inside and boxed by nothing else: none to leave out). A
+ * placer that adds a staircase adds it here, so the pilot climbs it smoothly (#992).
  */
 export function cityFlights(layout: CityLayout): CityFlight[] {
 	const out: CityFlight[] = [];
@@ -309,6 +311,7 @@ export function cityFlights(layout: CityLayout): CityFlight[] {
 			const plan = { x0: m.x0, x1: m.x1, z0: t.z0, z1: t.z1 };
 			out.push({ flight: flightIn(plan, m.high, t.road, 0, s.length), steps: s });
 		}
+	for (const { bunker } of bunkersOf(layout)) out.push({ flight: bunker.flight, steps: [] });
 	return out;
 }
 

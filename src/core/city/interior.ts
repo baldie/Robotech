@@ -46,6 +46,7 @@ import {
 } from './openings';
 import { inBand, inHull } from './hull';
 import { groundAt, levelsOf, tramStairRects } from './levels';
+import { bunkerInterior } from './bunker';
 
 export {
 	cellsAround,
@@ -99,7 +100,8 @@ export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
  */
 export const CAR_HEIGHT = STOREY - SLAB;
 
-export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall';
+/** `bunker`: a UN Spacy depot's blockhouse and room (#1074, core/city/bunker): bare concrete. */
+export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall' | 'bunker';
 
 /** A rectangle on a wall: metres along it from its first corner, and world heights. */
 export interface Span {
@@ -1860,6 +1862,12 @@ export function* interiorBuild(
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// A depot's bunker (#1074): its own blockhouse and room, every slice at once.
+	if (b.bunker) {
+		const inside = bunkerInterior(layout, id);
+		yield inside.doors;
+		return inside;
+	}
 	// On a terrace (#297): laid out on its own ground, as on the street, then
 	// raised onto the terrace, so its street doors open at the terrace's level
 	// and its windows stay where the facade (measured from that ground) paints them.

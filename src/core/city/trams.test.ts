@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { carried, NO_MOVERS } from '../world/movers';
 import { LAYER } from '../world/layers';
-import { levelsOf, macrossCity, PLATFORM_EDGE, platformTop, TRACKS, trackZ, TRAM } from './levels';
+import { PILOT } from '../onfoot/pilot';
 import {
+	levelsOf,
+	macrossCity,
+	PLATFORM_EDGE,
+	platformTop,
+	TRACKS,
+	trackSide,
+	trackZ,
+	TRAM
+} from './levels';
+import {
+	carSpans,
 	doorSide,
 	doorSpans,
 	holdTrams,
@@ -144,6 +155,50 @@ describe('the trams (#1016)', () => {
 				const near = Math.abs(p.box.center.z - tram.z) - p.box.half.z;
 				expect(near).toBeLessThan(PLATFORM_EDGE);
 			}
+		}
+	});
+
+	it('lets a pilot through every open doorway at a stride, and meets them at the wall beside it (#1087)', () => {
+		const floor = platformTop(tram);
+		/** The solids, not floors or plates, a pilot standing at (x, z) on the floor would be in. */
+		const meets = (solids: ReturnType<typeof trainSolids>, x: number, z: number) =>
+			solids.filter((s) => {
+				const b = s.box;
+				if (s.carries || s.layers & LAYER.DECK) return false;
+				if (
+					b.center.y + b.half.y <= floor + PILOT.stepUp ||
+					b.center.y - b.half.y >= floor + PILOT.height
+				)
+					return false;
+				const dx = Math.max(0, Math.abs(x - b.center.x) - b.half.x);
+				const dz = Math.max(0, Math.abs(z - b.center.z) - b.half.z);
+				return Math.hypot(dx, dz) < PILOT.radius;
+			});
+		for (const k of TRACKS) {
+			const x = stops[1]!;
+			const c = trackZ(tram, k);
+			// From the island's edge to the car's middle, in steps under a stride.
+			const path = (along: number, doors: number) => {
+				const solids = trainSolids(tram, k, x, doors);
+				const hits: number[] = [];
+				const z0 = tram.z + trackSide(k) * (PLATFORM_EDGE - 0.4);
+				for (let i = 0; i <= 40; i++) {
+					const z = z0 + ((c - z0) * i) / 40;
+					if (meets(solids, x + along, z).length) hits.push(z);
+				}
+				return hits;
+			};
+			for (const d of doorSpans()) {
+				const mid = (d.a + d.b) / 2;
+				expect(path(mid, 1), `track ${k}: open door at ${mid}`).toEqual([]);
+				// A stride either side of the middle still clears the jambs.
+				const room = TRAM_CAR.door.width / 2 - PILOT.radius - 0.05;
+				expect(path(mid - room, 1)).toEqual([]);
+				expect(path(mid + room, 1)).toEqual([]);
+				expect(path(mid, 0).length, `track ${k}: shut door at ${mid}`).toBeGreaterThan(0);
+			}
+			// Between a car's doors the wall is solid.
+			for (const car of carSpans()) expect(path((car.a + car.b) / 2, 1).length).toBeGreaterThan(0);
 		}
 	});
 

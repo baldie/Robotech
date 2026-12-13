@@ -14,6 +14,9 @@ import type { Material } from '@babylonjs/core/Materials/material';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
+import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_GROUP } from '../groups';
 import type { Vec3 } from '../vec3';
 import {
@@ -26,15 +29,31 @@ import {
 } from './fleet';
 import type { BattlePlan } from './plan';
 
-/** Mirrors fleet.ts remapRadius: slide the vertex along its ray from the eye into the ship's slice. */
+/**
+ * Mirrors fleet.ts remapRadius: slide the vertex along its ray from the eye into the ship's slice.
+ *
+ * Built about the eye from the ship's own transform, never from the eye's
+ * world position (#1086): the world matrix of an infinite-distance mesh
+ * carries the camera's position, and so do vEyePosition and viewProjection,
+ * so `eye + rel` cancelled it again in float32 with a different rounding at
+ * every eye. Each ship is squeezed into a slice thinner than the depth
+ * buffer's step there, so that rounding flipped which of its faces won the
+ * depth test, and the hulls shimmered and crept as the camera moved. Here the
+ * ship's turn and scale (the world matrix on a direction, w = 0), its place about the eye
+ * (fleetEye.xyz, the mesh's position) and the camera's turn and lens
+ * (viewProjection applied to a direction, w = 0, drops its translation) never
+ * see where the eye is; fleetLens is the lens applied to the eye itself,
+ * projection * (0, 0, 0, 1). A camera that moves without turning leaves every
+ * hull vertex where it was, to the bit.
+ */
 const VERTEX_END = /* glsl */ `
 #ifdef FLEETSLICE
 {
-	vec3 fleetRel = worldPos.xyz - vEyePosition.xyz;
+	vec3 fleetRel = (finalWorld * vec4(positionUpdated, 0.0)).xyz + fleetEye.xyz;
 	float fleetR = max(length(fleetRel), 1e-3);
 	float fleetK = clamp((fleetR - fleetSlice.x) / max(fleetSlice.y - fleetSlice.x, 1e-3), 0.0, 1.0);
 	float fleetTo = mix(fleetSlice.z, fleetSlice.w, fleetK);
-	gl_Position = viewProjection * vec4(vEyePosition.xyz + fleetRel * (fleetTo / fleetR), 1.0);
+	gl_Position = viewProjection * vec4(fleetRel * (fleetTo / fleetR), 0.0) + fleetLens;
 }
 #endif
 `;
@@ -58,6 +77,22 @@ const FRAGMENT_END = /* glsl */ `
 
 class FleetDefines extends MaterialDefines {
 	FLEETSLICE = false;
+}
+
+/**
+ * The ship's place about the eye (#1086): an infinite-distance hull's own
+ * position, which its world matrix offsets by the camera's. The shader adds it
+ * to the ship's turned and scaled vertex in place of subtracting the eye.
+ */
+export function fleetEye(mesh: AbstractMesh): [number, number, number] {
+	const p = mesh.position;
+	return [p.x, p.y, p.z];
+}
+
+/** The lens applied to the eye itself, projection * (0, 0, 0, 1): its translation row. */
+export function fleetLens(projection: Matrix): [number, number, number, number] {
+	const m = projection.m;
+	return [m[12]!, m[13]!, m[14]!, m[15]!];
 }
 
 export class FleetPlugin extends MaterialPluginBase {
@@ -89,17 +124,29 @@ export class FleetPlugin extends MaterialPluginBase {
 		return {
 			ubo: [
 				{ name: 'fleetSlice', size: 4, type: 'vec4' },
+				{ name: 'fleetEye', size: 4, type: 'vec4' },
+				{ name: 'fleetLens', size: 4, type: 'vec4' },
 				{ name: 'fleetHaze', size: 4, type: 'vec4' },
 				{ name: 'fleetPaint', size: 4, type: 'vec4' }
 			],
-			vertex: '#ifdef FLEETSLICE\nuniform vec4 fleetSlice;\n#endif',
+			vertex:
+				'#ifdef FLEETSLICE\nuniform vec4 fleetSlice;\nuniform vec4 fleetEye;\nuniform vec4 fleetLens;\n#endif',
 			fragment: '#ifdef FLEETSLICE\nuniform vec4 fleetHaze;\nuniform vec4 fleetPaint;\n#endif'
 		};
 	}
 
-	override bindForSubMesh(uniformBuffer: UniformBuffer): void {
+	override bindForSubMesh(
+		uniformBuffer: UniformBuffer,
+		scene: Scene,
+		_engine: AbstractEngine,
+		subMesh: SubMesh
+	): void {
 		const [a, b, c, d] = this.slice;
 		uniformBuffer.updateFloat4('fleetSlice', a!, b!, c!, d!);
+		const [ex, ey, ez] = fleetEye(subMesh.getMesh());
+		uniformBuffer.updateFloat4('fleetEye', ex, ey, ez, 0);
+		const [lx, ly, lz, lw] = fleetLens(scene.getProjectionMatrix());
+		uniformBuffer.updateFloat4('fleetLens', lx, ly, lz, lw);
 		const [r, g, bl, k] = this.haze;
 		uniformBuffer.updateFloat4('fleetHaze', r!, g!, bl!, k!);
 		const [pr, pg, pb, pa] = this.paint;
