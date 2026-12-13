@@ -1141,6 +1141,23 @@ const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight'
 const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
+/**
+ * Which of the player's samples the next `stepRun` reads (#835): the stick
+ * (`intent` and `foot`, each read once, and stateful on the device) only off
+ * the deck's rails; the cutscene skip only under a cutscene. The client of the
+ * local server (core/net) samples by this, so the toggled loop reads the
+ * devices exactly as the direct loop does. Mirrors `stepRun`'s branches: a
+ * branch that reads input differently changes this too.
+ */
+export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
+	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: false };
+	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
+	const cut = rules.beacon?.cut;
+	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
+		return { stick: true, skip: true };
+	return { stick: !onRails(run), skip: false };
+}
+
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))

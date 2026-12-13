@@ -454,6 +454,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { createLoopback, createNetClient, pickNetLoop } from './core/net';
 import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
@@ -1345,6 +1346,10 @@ const runInput: RunInput = {
 		return footStage?.intent(intent) ?? intent;
 	}
 };
+// Single player through the local server (#835, Options > Experimental `?netloop=on`):
+// the same steps, as input records through a server on this thread. Off is today's loop.
+const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
+if (netClient) document.body.dataset['netloop'] = 'on';
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
@@ -2950,6 +2955,7 @@ function reset(again = false) {
 	hitStop = createHitStop();
 	notice = quietNotice();
 	input.reset();
+	netClient?.clear();
 	graze.reset();
 	shield?.reset();
 	foeShieldView?.reset();
@@ -3064,6 +3070,7 @@ if (aiEdit) {
 }
 function suspend() {
 	input.clear();
+	netClient?.clear();
 	run = suspendRun(run);
 	accumulator = createAccumulator();
 	discardDelta = true;
@@ -3290,7 +3297,7 @@ engine.runRenderLoop(() => {
 	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
-		const step = stepRun(run, runInput, rules);
+		const step = netClient ? netClient.step(run, runInput, rules) : stepRun(run, runInput, rules);
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
