@@ -1,3 +1,4 @@
+import { EXPERIMENTS } from '../experiments';
 import { describe, expect, it } from 'vitest';
 import { GATHER_SLACK, trianglesFrom } from '../city/budget';
 import { AC_UNITS, acUnits, pickAcUnits } from './acUnits';
@@ -67,5 +68,9 @@ describe('the air conditioners on the walls (#1060)', () => {
 		expect(pickAcUnits('?acunits=on')).toBe(true);
 		expect(pickAcUnits('?acunits=off')).toBe(false);
 		expect(pickAcUnits('?acunits=0')).toBe(false);
+	});
+
+	it('is no longer an Experimental entry (David, #1176)', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'acunits')).toBeUndefined();
 	});
 });

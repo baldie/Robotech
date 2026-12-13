@@ -81,13 +81,13 @@ export interface GazeSense {
 }
 
 /**
- * Options > Experimental, "Enemies look around" (#255, #805): off by default.
- * `?lookaround=on` (what the toggle adds to the link): LOOK_AROUND. Anything
- * else, `?lookaround=off` included: null, the body stays in line.
+ * Enemies look around (#805): standard since David kept it (#1176).
+ * A `sim` switch: `?lookaround=off` (or `0`, `false`) is the kill switch, null,
+ * the body stays in line. Anything else: LOOK_AROUND.
  */
 export function pickLookAround(search: string): LookAround | null {
 	const raw = new URLSearchParams(search).get('lookaround')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? LOOK_AROUND : null;
+	return raw === 'off' || raw === '0' || raw === 'false' ? null : LOOK_AROUND;
 }
 
 function wrap(a: number): number {

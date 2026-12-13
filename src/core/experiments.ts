@@ -97,16 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?lookaround=on` (core/foes/lookAround pickLookAround, render/podRig): a standing pod's
-	// body turns left and right on its hips, feet planted. `?lookaround=off` stays off.
-	toggle({
-		param: 'lookaround',
-		on: 'on',
-		label: 'Enemies look around',
-		about:
-			'A Zentraedi pod standing in the street turns its body left and right on planted feet, and snaps toward a noise or toward you',
-		issue: 805
-	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -127,29 +117,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Knock over a utility pole and its transformer pops in blue sparks, then the street lamps along its block flicker and go dark one by one, for the run',
 		issue: 1055
-	}),
-	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
-	// Battloid landing a thruster hop cracks the street or roof under its feet.
-	toggle({
-		param: 'hopcracks',
-		on: 'on',
-		label: 'Hop cracks',
-		about:
-			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
-		issue: 804
-	}),
-	// `?roads=old` (core/city/pick pickRoads, core/city/roadMarks): the city upgrade's slice 3,
-	// the road's own surfaces, standard; Old is the road before it, to compare until decided.
-	choice({
-		param: 'roads',
-		label: 'Road surfaces',
-		about:
-			'Crossings and stop words as the Japanese street kit paints them, green kerb strips, grates, manholes and small pavers on the shopping streets. Old: the road before',
-		issue: 1046,
-		options: [
-			{ value: 'new', label: 'Japanese street' },
-			{ value: 'old', label: 'Old' }
-		]
 	}),
 	// `?props=old` (core/city/pick pickProps): the EH98 packs' street props are the
 	// standard (#1045, the city upgrade's slice 2); this brings back the old kits, to compare.
@@ -188,20 +155,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'kit', label: 'Kit' },
 			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
-	// conditioners on the low and mid-rise walls, which come loose and smash on the
-	// sidewalk when a building is badly hurt, are the standard; this takes them off.
-	choice({
-		param: 'acunits',
-		label: 'AC units',
-		about:
-			'Air conditioners under the windows of the low blocks: pour fire into one and they come loose and smash on the sidewalk. Off: bare walls',
-		issue: 1060,
-		options: [
-			{ value: 'on', label: 'Fall' },
-			{ value: 'off', label: 'Off' }
 		]
 	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of

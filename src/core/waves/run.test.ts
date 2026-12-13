@@ -145,8 +145,8 @@ describe('the waves in a run (#447)', () => {
 		const gaze = run.lead!.gaze;
 		expect(gaze).toBeTruthy();
 		expect(Math.abs(gaze!.yaw)).toBeLessThanOrEqual(LOOK_AROUND.alertArc);
-		// The toggle off (the default, or `?lookaround=off`): inert, no gaze, the body drawn in line.
-		for (const search of ['', '?lookaround=off']) {
+		// The kill switch (`?lookaround=off`): inert, no gaze, the body drawn in line.
+		for (const search of ['?lookaround=off']) {
 			const off = rules({ pods: PODS, lookAround: pickLookAround(search) });
 			const lead = until(createRun(off, 'arrival', 150), off, () => false, 60).run.lead!;
 			expect(lead.walker).toBeTruthy();

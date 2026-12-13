@@ -17,10 +17,9 @@
  * turns. No clock fades them: they hold for the run. Marks on a building
  * that comes down go with it (#581).
  *
- * Engine-free: render/crackView draws the pool. Behind Options > Experimental
- * ("Hop cracks", `?hopcracks=on`), off until David has played it (#255).
- * Size, spread and how many stay are taste guesses (pacing); the look is
- * materials, David's call.
+ * Engine-free: render/crackView draws the pool. Standard since David kept
+ * them (#1176); `?hopcracks=off` is the kill switch. Size, spread and how many
+ * stay are taste guesses (pacing).
  */
 import type { Vec3 } from '../math';
 import { castSurface, fitFace, type ScorchSurfaces } from '../exhaust/scorch';
@@ -206,9 +205,13 @@ export function liveCracks(pool: CrackPool, now: number): number {
 	return n;
 }
 
-/** `?hopcracks=on` (Options > Experimental, "Hop cracks"): on. Anything else: off. */
+/**
+ * Hop cracks (#804): standard since David kept them (#1176). A `view` switch:
+ * `?hopcracks=off` (or `0`, `false`) is the kill switch. Anything else: on.
+ */
 export function pickHopCracks(search: string): boolean {
-	return new URLSearchParams(search).get('hopcracks')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('hopcracks')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** Floats a mark takes in the instance buffer (render/crackView): the matrix slot's four vec4s. */

@@ -671,7 +671,10 @@ export function writeAcUnit(
 	return true;
 }
 
-/** Air conditioners on the walls (#1060, standard): `?acunits=off` is the kill switch. */
+/**
+ * Air conditioners on the walls (#1060, standard; David kept them, #1176). A `sim`
+ * switch (they fall, and their boxes stand in the street): `?acunits=off` is the kill switch.
+ */
 export function pickAcUnits(search: string): boolean {
 	const raw = new URLSearchParams(search).get('acunits')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
