@@ -4,6 +4,7 @@
 // every camera mode); the 3D hulls also go through hulls.ts VERTEX_END, which
 // no NullEngine runs. So this mirrors that shader in float32, one rounding per
 // operation as the GPU does it, on the real fleet, camera and matrices.
+// Vertical moves and the camera's bob and shake are paths here too (#1234).
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -155,7 +156,24 @@ const PATHS: Record<string, Vector3[]> = {
 	'chase, one frame': [new Vector3(0, 8, -32), new Vector3(1830, -412, 6517)],
 	'cockpit, many frames': Array.from({ length: 40 }, (_, i) => new Vector3(3 * i, 1, 2 + 7 * i)),
 	'on foot, many frames': Array.from({ length: 40 }, (_, i) => new Vector3(-2400 + i, 2, 900 - i)),
-	'a capture pose far out': [new Vector3(12000, -300, 40000), new Vector3(12096, -300, 40128)]
+	'a capture pose far out': [new Vector3(12000, -300, 40000), new Vector3(12096, -300, 40128)],
+	// Straight up and down (#1234): a climb in one frame, and many frames of one.
+	'a climb, one frame': [new Vector3(0, 1.7, 0), new Vector3(0, 2400, 0)],
+	'a dive, many frames': Array.from({ length: 40 }, (_, i) => new Vector3(50, 300 - 6.5 * i, -20)),
+	// The camera's own bob and shake (#1234): the eye up and down a few
+	// centimetres a frame, on foot (a step's bob) and in a Battloid's stride.
+	'on foot, bobbing': Array.from(
+		{ length: 40 },
+		(_, i) => new Vector3(i * 0.05, 1.7 + 0.04 * Math.sin(i * 0.9), 3 + i * 0.05)
+	),
+	'battloid stride, bobbing': Array.from(
+		{ length: 40 },
+		(_, i) => new Vector3(-600, 6 + 0.15 * Math.abs(Math.sin(i * 0.4)), 200 + i * 0.3)
+	),
+	'a shake, many frames': Array.from(
+		{ length: 40 },
+		(_, i) => new Vector3(0.08 * Math.sin(i * 2.3), 16 + 0.12 * Math.sin(i * 3.1), 0)
+	)
 };
 const LOOKS_AT: [Vector3, Vector3][] = [
 	[new Vector3(1, 0.25, 0.5), new Vector3(0, 1, 0)],
