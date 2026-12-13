@@ -35,7 +35,7 @@ import {
 	type Street,
 	type Way
 } from './layout';
-import { hitsWay, onWay, pointAt, wayLength, type XZ } from './ways';
+import { hitsWay, onWay, pointAt, segments, wayLength, type XZ } from './ways';
 
 /** Guesses, not yet seen by David (Taste.md: silhouettes). */
 export const HULL_EDGE = {
@@ -342,14 +342,31 @@ export function hullGaps(
 ): [number, number][] {
 	const out: [number, number][] = [];
 	let start: number | null = null;
-	const bent = ways.filter((w) => w.kind === 'hull');
+	// Each bent road with its box on plan: onWay is false past its ends, so a point
+	// outside the box (half its width out) is off it, without the dear lookup.
+	const bent = ways
+		.filter((w) => w.kind === 'hull')
+		.map((w) => {
+			const r = w.width / 2 + 1e-6;
+			const xs = segments(w).flatMap((g) => [g.ax, g.bx]),
+				zs = segments(w).flatMap((g) => [g.az, g.bz]);
+			return {
+				w,
+				x0: Math.min(...xs) - r,
+				x1: Math.max(...xs) + r,
+				z0: Math.min(...zs) - r,
+				z1: Math.max(...zs) + r
+			};
+		});
+	const onBent = (x: number, z: number) =>
+		bent.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && onWay(b.w, x, z));
 	for (let a = s.from; a <= s.to + 1e-9; a += 2) {
 		// Across the whole street: where the hull meets it at a slant, one kerb reaches it first.
 		const bad = [-s.width / 2, 0, s.width / 2].some((o) => {
 			const x = s.axis === 'x' ? a : s.at + o,
 				z = s.axis === 'x' ? s.at + o : a;
 			// In the hull or its bent road, or on the bent road's ends where they run on along this street.
-			return inBand(h, x, z) || bent.some((w) => onWay(w, x, z));
+			return inBand(h, x, z) || onBent(x, z);
 		});
 		if (bad && start === null) start = a;
 		if (!bad && start !== null) {

@@ -25,7 +25,13 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
+import {
+	withDeadEnds,
+	withHollowSlantRoofs,
+	withGridPaving,
+	withOldRoads,
+	type CityLayout
+} from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -47,6 +53,7 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickDeadEnds,
+	pickRoads,
 	pickGlassFix,
 	pickSlantRoof,
 	pickHullEdge,
@@ -110,7 +117,14 @@ import {
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import { tunnelFloor } from '../../core/city/tunnel';
 import { CITY_FLOOR, type Floor } from '../../core/guardian/floor';
-import { cityHold, holdVolume, tunnelVolume, type HullVolume } from '../../core/camera/hull';
+import {
+	bunkerVolume,
+	cityHold,
+	holdVolume,
+	tunnelVolume,
+	type HullVolume
+} from '../../core/camera/hull';
+import { bunkersOf, pickDepotKind } from '../../core/city/bunker';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -331,9 +345,14 @@ export function loadCityBiome(
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
-	const repaired = repairOn ? withDepots(city) : city;
+	// Underground bunkers since #1074; `?depot=shed` the sheds of #446.
+	const repaired = repairOn ? withDepots(city, undefined, undefined, pickDepotKind(search)) : city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
+	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
+	const roads = pickRoads(search);
+	const layout =
+		roads === 'old' ? withOldRoads(ended) : roads === 'grid' ? withGridPaving(ended) : ended;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -548,7 +567,11 @@ export function loadCityBiome(
 		graze: collider.graze,
 		world,
 		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
-		holdVolume: tunnelVolume(holdVolume(cityHold()), tunnel),
+		// And the depots' bunkers' rooms (#1074).
+		holdVolume: bunkerVolume(
+			tunnelVolume(holdVolume(cityHold()), tunnel),
+			bunkersOf(layout).map((e) => e.bunker)
+		),
 		proxies,
 		solid,
 		view,

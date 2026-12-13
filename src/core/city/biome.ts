@@ -7,7 +7,9 @@ import { CITY, overhangs, pilasters, type CityLayout } from './layout';
 import { breakKindOf } from './breakables';
 import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
+import { roadSurfaceOf } from './ground';
 import { depotsOf } from '../depot/depots';
+import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
@@ -46,7 +48,7 @@ import type { WorldBounds } from '../world/bounds';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -125,8 +127,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// from 9 m up the street and a little above, a touch off to one side of the fighter.
 		const d = depotsOf(layout)[0];
 		if (d) {
-			const from = 9,
-				height = d.rack.y + 3.2;
+			// In a bunker (#1074) the rack is in its room: from closer, under its ceiling.
+			const from = d.bunker ? 4.5 : 9,
+				height = d.rack.y + (d.bunker ? 2.2 : 3.2);
 			const yaw = Math.atan2(-d.out.x, -d.out.z) + 0.35;
 			const pitch = Math.atan2(height - (d.rack.y + 0.8), from);
 			return {
@@ -150,9 +153,11 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			const from = air ? 70 : 24;
 			const height = d.ground + (air ? 85 : 9);
 			const front = d.doors[Math.floor(d.doors.length / 2)]!;
-			const tx = air ? cx : front.x,
-				tz = air ? cz : front.z;
-			const yaw = Math.atan2(-d.out.x, -d.out.z);
+			// A bunker (#1074): its blockhouse, looked at a touch off to one side of the fighter.
+			const house = d.bunker?.house;
+			const tx = air ? (house ? (house.x0 + house.x1) / 2 : cx) : front.x,
+				tz = air ? (house ? (house.z0 + house.z1) / 2 : cz) : front.z;
+			const yaw = Math.atan2(-d.out.x, -d.out.z) + (house ? 0.4 : 0);
 			const pitch = Math.atan2(height - (air ? d.ground + 9 : d.ground + 4), from);
 			return {
 				position: { x: tx + d.out.x * from, y: height, z: tz + d.out.z * from },
@@ -228,6 +233,41 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	const look = lookPose(layout, at);
 	if (look) return look;
+	if (at === 'shotengai' || at === 'shotengaiover') {
+		// Capture poses (#1046): toward a shopping street's crossing with its stop word,
+		// the kerb strips, the stop line, the zebra, the kerb drops and the small pavers.
+		// The same spot with `?roads=old`, to compare: where the word would be.
+		const standard: { oldRoads?: true } & CityLayout = { ...layout };
+		delete standard.oldRoads;
+		const word = roadSurfaceOf(standard).marks.find((m) => m.kind === 'word');
+		if (word) {
+			const s = word.street;
+			const yaw =
+				s.axis === 'x' ? (word.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : word.dir > 0 ? 0 : Math.PI;
+			const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+			const spot = (a: number, o: number, y: number) =>
+				s.axis === 'x' ? { x: a, y, z: s.at + o } : { x: s.at + o, y, z: a };
+			if (at === 'shotengaiover') {
+				// 22 m up over the middle of the street, nose 29 degrees down (hold it with `?perf=hold`).
+				const p = 0.5;
+				const position = spot(word.a1 - word.dir * 22, 0, 22);
+				const orientation = {
+					x: turn.w * Math.sin(p / 2),
+					y: turn.y * Math.cos(p / 2),
+					z: -turn.y * Math.sin(p / 2),
+					w: turn.w * Math.cos(p / 2)
+				};
+				return { position, orientation };
+			}
+			// A Guardian stood still (as `guardianstreet`): a fighter here would be at the wall in
+			// a second. In the other lane, so the word shows beside it rather than behind it.
+			return {
+				position: spot(word.a1 - word.dir * 26, -(word.o0 + word.o1) / 2, 6.47),
+				orientation: turn,
+				stood: 'guardian'
+			};
+		}
+	}
 	if (at === 'breakables' || at === 'cars') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
 		// `cars` (#1044): the same corner from 45 m back, close enough to read a car's wheels.
@@ -681,7 +721,14 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	return colliderOver(cityProxies(layout, extraCars, solid), tuning, cityBounds(layout.tunnel));
+	return colliderOver(
+		cityProxies(layout, extraCars, solid),
+		tuning,
+		cityBounds(
+			layout.tunnel,
+			bunkersOf(layout).map((e) => e.bunker)
+		)
+	);
 }
 
 /**

@@ -137,6 +137,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'In the offices, each break room has a TV someone left on, still showing the Miss Macross broadcast; wreck the building and the picture rolls, turns to static and dies',
 		issue: 1059
 	}),
+	// `?roads=old` (core/city/pick pickRoads, core/city/roadMarks): the city upgrade's slice 3,
+	// the road's own surfaces, standard; Old is the road before it, to compare until decided.
+	choice({
+		param: 'roads',
+		label: 'Road surfaces',
+		about:
+			'Kerb drops at the crossings, crossings and stop words as the Japanese street kit paints them, green kerb strips, grates, manholes and small pavers on the shopping streets. Old: the road before',
+		issue: 1046,
+		options: [
+			{ value: 'new', label: 'Japanese street' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
 	// conditioners on the low and mid-rise walls, which come loose and smash on the
 	// sidewalk when a building is badly hurt, are the standard; this takes them off.
