@@ -90,6 +90,18 @@ import {
 	type Footing,
 	type Footworks
 } from './footwork';
+import {
+	FALLBACK,
+	createRetreat,
+	fallOf,
+	hiding,
+	running,
+	stepRetreat,
+	withdrawing,
+	type Fallbacks,
+	type Retreat
+} from './fallback';
+import { FOE_SHIELDS } from '../combat/foeShield';
 import { parkedCars } from '../city/dressing';
 import {
 	TACTICS,
@@ -460,6 +472,11 @@ export interface RoamRules {
 	 */
 	readonly footwork?: Footworks | null;
 	/**
+	 * Falling back on low shields (#1150, guide/fallback), by unit type. Absent
+	 * or null (`?fallback=off`): shield gone, it fights on where it stands.
+	 */
+	readonly fallback?: Fallbacks | null;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
@@ -498,7 +515,8 @@ export function roamRules(
 		alert,
 		skill: SKILLS,
 		tactics: TACTICS,
-		footwork: FOOTWORK
+		footwork: FOOTWORK,
+		fallback: FALLBACK
 	};
 }
 
@@ -556,6 +574,10 @@ export interface Roam {
 	readonly tactic?: Tactic;
 	/** Its footing (#1150, guide/footwork): backing up, or where across its street it steps to. */
 	readonly footing?: Footing;
+	/** Its retreat (#1150, guide/fallback): shield beaten down, getting away or waiting for it. */
+	readonly retreat?: Retreat;
+	/** The action it acted on last step, when a retreat may have overridden its brain's. */
+	readonly acted?: CityAction;
 }
 
 /**
@@ -1125,13 +1147,45 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			: flat(lead.position, plan.goal)
 		: 0;
 	const holding = !!plan && toPlan <= plan.stand && !(plan.mark && roam0.tactic?.blocked);
+	// Its retreat (#1150, guide/fallback): shield beaten down in a fight with a
+	// machine, it may break off till it has it back.
+	const fall = rules.fallback && !plan ? fallOf(rules.fallback, lead.role) : null;
+	const was = roam0.retreat;
+	const retreat = fall
+		? stepRetreat(was ?? createRetreat(), {
+				fall,
+				shield: lead.shield,
+				tuning: FOE_SHIELDS.shield,
+				fighting:
+					charging &&
+					roamNow.joined &&
+					(brain.action === 'hunt' || (!!was && was.phase !== 'none' && brain.action !== 'havoc')),
+				inLine: () =>
+					inLine(w, prey.position, { position: lead.position, afoot: false, forward: null }),
+				dtMs,
+				r
+			})
+		: undefined;
+	const fled = running(fall, retreat);
+	const withdrawn = withdrawing(fall, retreat);
+	const hidden = hiding(fall, retreat);
 	const action: CityAction = plan
 		? plan.mark && toPlan <= plan.stand + MARK_REACH
 			? 'havoc'
 			: 'wander'
-		: (brain.action ?? 'wander');
+		: fled
+			? // The grunt's: it turns and runs.
+				'wary'
+			: withdrawn || hidden
+				? // The officer's: its guns stay on the machine.
+					'hunt'
+				: (brain.action ?? 'wander');
 	const changed =
-		action !== ((roam0.tactic?.last as CityAction | undefined) ?? roam0.brain.action ?? 'wander');
+		action !==
+		((roam0.tactic?.last as CityAction | undefined) ??
+			roam0.acted ??
+			roam0.brain.action ??
+			'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
 
@@ -1147,7 +1201,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		foot &&
 		stepFooting(roam0.footing ?? createFooting(mark), {
 			foot,
-			holding: action === 'hunt' && charging && !plan && joined && gap < t.charge.stalk,
+			holding:
+				action === 'hunt' &&
+				charging &&
+				!plan &&
+				joined &&
+				gap < t.charge.stalk &&
+				!withdrawn &&
+				!hidden,
 			gap,
 			standoff: t.charge.stalk,
 			half: freeHalf(lane.width),
@@ -1157,17 +1218,22 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			dtMs,
 			r
 		});
-	const backing = !!footing?.backing;
+	const backing = !!footing?.backing || withdrawn;
 	const goalOf = plan?.goal;
+	// The way that leads away from the machine, not the far end past it.
+	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
 	const rank = goalOf
 		? (n: Node2) => -flat(at(w, n), goalOf)
 		: backing
-			? // Backing up: the way that leads away from the machine, not the far end past it.
-				(n: Node2) => awayFrom(lead.position, prey.position, at(w, n))
+			? away
 			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
-	// It turns its path, not its body, the step it starts to back up or stops.
-	if (joined && rank && backing !== !!roam0.footing?.backing && rank(from) > rank(node))
-		[node, from] = [from, node];
+	// It turns its path the step it starts to back up or stops (its body stays
+	// on the machine), and the step it breaks and runs (#1150).
+	const pivots =
+		backing !== (!!roam0.footing?.backing || withdrawing(fall, was)) ||
+		(fled && !running(fall, was));
+	const by = fled ? away : rank;
+	if (joined && by && pivots && by(from) > by(node)) [node, from] = [from, node];
 	// On a decision, a hunt, a back-off or a sound to look into may turn it
 	// round mid-street. Its prowl back toward the player never does (#691):
 	// at the edge of the prowl, the intersection it was made to go on to from
@@ -1214,6 +1280,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// At its stand-off (#1150): backwards down its street, or not along it at all.
 	const stepping = !!foot && !!footing && speed === 0 && !climbFirst && !holding && footed(footing);
 	if (stepping && backing) speed = foot.backSpeed;
+	// Falling back (#1150): away at its own pace, then still, out of the machine's line.
+	if (fall && withdrawn && !climbFirst) speed = fall.speed;
+	if (hidden) speed = 0;
 	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
 	const dist = Math.hypot(toward.x, toward.z);
 	// Ease into the intersection rather than overshoot it.
@@ -1349,7 +1418,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		seed: rnd.state,
 		creak: creak.creak,
 		...(tactic ? { tactic } : {}),
-		...(footing ? { footing } : {})
+		...(footing ? { footing } : {}),
+		...(retreat ? { retreat, acted: action } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
