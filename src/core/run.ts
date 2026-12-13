@@ -3407,9 +3407,24 @@ export function spaceGunReady(run: Run, rules: RunRules): boolean {
 	return missileReady(run);
 }
 
-/** The missiles may fire (#221): a fighter the player flies, the run going on. */
+/**
+ * The missiles may fire (#221): a fighter the player flies, the run going
+ * on, off the ground (#1140). The lock, the HUD's button and the press all
+ * read it, so on its wheels nothing locks, shows ready or fires.
+ */
 export function missileReady(run: Run): boolean {
-	return playerArmed(run) && missilesReady(run.mode);
+	return playerArmed(run) && missilesReady(run.mode) && airborne(run);
+}
+
+/**
+ * Off the ground (#1140): nothing under the machine holding it up. The one
+ * question every way of standing on the ground answers; today that is the
+ * spare on its wheels (#674), parked, braked or on its take-off roll, until
+ * it rotates. A new way onto the ground (a landing on the gear) answers here.
+ * Says nothing of the form: Guardian on its feet is `mode.grounded`'s.
+ */
+export function airborne(run: Run): boolean {
+	return !run.wheels;
 }
 
 /** The player has the craft and the run is going on: nothing scripted, nobody out. */
