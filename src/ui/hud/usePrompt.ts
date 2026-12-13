@@ -50,8 +50,6 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	repair: 'Hold: Repair',
 	// Within reach: a press gets in, a hold repairs (#920 item 4).
 	inRepair: 'Get in · Hold: Repair',
-	cover: 'Take cover',
-	rise: 'Leave cover',
 	reach: 'Reach in',
 	// The pilot's hand (#918): one item at a time; full, the press does nothing.
 	pick: 'Pick up',
@@ -87,7 +85,7 @@ export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): strin
  * for what the thing you are near offers; `side`, the Get out button among the
  * thumb buttons, for what your state always allows. One of them, or neither.
  * What the state always allows is the player mode's `side` row (#971 S5,
- * core/playerMode MODE_CAPS): Get out, and in Battloid Leave cover (#966 §2.5).
+ * core/playerMode MODE_CAPS): Get out.
  * Absent, Get out alone.
  */
 export function pickUse(

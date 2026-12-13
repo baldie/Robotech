@@ -13,7 +13,14 @@
 // origins (tools/assets/kits `origin: 'pack'`), so a spot among them cannot
 // be trusted (a first try put the disc under a laptop riser).
 import { seeded } from '../breach/random';
-import { CITY, WINDOW_DEPTH, type CityLayout, type Rect, type Sign } from '../city/layout';
+import {
+	CITY,
+	drawnLabel,
+	WINDOW_DEPTH,
+	type CityLayout,
+	type Rect,
+	type Sign
+} from '../city/layout';
 import { streetDoorsOf, type StreetDoor } from '../city/interior';
 import { itemSize, type ItemRef } from '../city/kits';
 import { spread } from '../city/placement';
@@ -65,7 +72,7 @@ export function rememberSites(layout: CityLayout, found: CassetteSites): void {
 
 /** The shopfront signs over building `id` that read one of `kinds`. */
 function signsOf(layout: CityLayout, id: number, kinds: readonly string[]): Sign[] {
-	return layout.signs.filter((s) => !s.roof && s.building === id && kinds.includes(s.label));
+	return layout.signs.filter((s) => !s.roof && s.building === id && kinds.includes(drawnLabel(s)));
 }
 
 /**
@@ -89,7 +96,7 @@ function shopDoor(
 			const ol = Math.hypot(door.out[0], door.out[1]) || 1;
 			if ((door.out[0] * fx + door.out[1] * fz) / ol < 0.9) continue;
 			const d = Math.hypot((door.a[0] + door.b[0]) / 2 - s.x, (door.a[1] + door.b[1]) / 2 - s.z);
-			if (!best || d < best.d) best = { door, sign: s.label, d };
+			if (!best || d < best.d) best = { door, sign: drawnLabel(s), d };
 		}
 	}
 	return best && { door: best.door, sign: best.sign };
@@ -144,7 +151,7 @@ function pickSites(layout: CityLayout, t: CassetteTuning, signed: boolean): Cass
 	const under = (kinds: readonly string[] | null) => {
 		if (!kinds) return () => true;
 		const signedIds = new Set(
-			layout.signs.filter((s) => !s.roof && kinds.includes(s.label)).map((s) => s.building)
+			layout.signs.filter((s) => !s.roof && kinds.includes(drawnLabel(s))).map((s) => s.building)
 		);
 		return (i: number) => signedIds.has(i);
 	};
