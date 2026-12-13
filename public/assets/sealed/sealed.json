@@ -54,6 +54,33 @@
 		}
 	},
 	{
+		"id": "bunkerdress",
+		"title": "Bunker pipes, power gear and plating, from three EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "509026454afbcd3f",
+		"file": "model.bin",
+		"bytes": 39600,
+		"hash": "1740151a3b892761",
+		"plainBytes": 39564,
+		"plainHash": "661fecc85873215a",
+		"kit": true,
+		"runtime": {
+			"nodes": 29,
+			"meshes": 29,
+			"primitives": 29,
+			"triangles": 8064,
+			"vertices": 4810,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.45,
+				4.02,
+				1.87
+			]
+		}
+	},
+	{
 		"id": "checkposts",
 		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
@@ -140,18 +167,18 @@
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"sourceHash": "00216f329a016e0f",
 		"file": "model.bin",
-		"bytes": 32184,
-		"hash": "23ab8f4fa24fac7c",
-		"plainBytes": 32148,
-		"plainHash": "893ee9ea934c8600",
+		"bytes": 33276,
+		"hash": "8d6220c493616d02",
+		"plainBytes": 33240,
+		"plainHash": "24ea9ab740e4b6ed",
 		"kit": true,
 		"runtime": {
 			"nodes": 18,
 			"meshes": 18,
-			"primitives": 18,
+			"primitives": 20,
 			"triangles": 6475,
 			"vertices": 3733,
-			"materials": 1,
+			"materials": 2,
 			"textures": [],
 			"animations": [],
 			"size": [
@@ -194,18 +221,18 @@
 		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
 		"sourceHash": "11b67de7bbf07847",
 		"file": "model.bin",
-		"bytes": 17052,
-		"hash": "b6b51009c6718ef4",
-		"plainBytes": 17016,
-		"plainHash": "0ca10ab3eef5c0d5",
+		"bytes": 18928,
+		"hash": "6ca67541ba680a52",
+		"plainBytes": 18892,
+		"plainHash": "d2b604b56a596544",
 		"kit": true,
 		"runtime": {
 			"nodes": 9,
 			"meshes": 9,
-			"primitives": 9,
+			"primitives": 11,
 			"triangles": 1606,
 			"vertices": 1845,
-			"materials": 1,
+			"materials": 2,
 			"textures": [],
 			"animations": [],
 			"size": [
@@ -266,6 +293,33 @@
 				6,
 				1.6,
 				1.33
+			]
+		}
+	},
+	{
+		"id": "roofplant",
+		"title": "Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"sourceHash": "b76b0ad59d552bfd",
+		"file": "model.bin",
+		"bytes": 14800,
+		"hash": "0f0ee13d47fc7e06",
+		"plainBytes": 14764,
+		"plainHash": "936e51d8cf18ac7e",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 2572,
+			"vertices": 1538,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.66,
+				2.06,
+				0.86
 			]
 		}
 	},

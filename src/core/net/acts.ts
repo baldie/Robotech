@@ -10,7 +10,9 @@
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
 import { collectProtoculture, suspendRun, type Run, type RunRules } from '../run';
+import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
+import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
 	/** Protoculture `id` picked up (#361, #444): a tick more on every bar. */
@@ -20,14 +22,46 @@ export type RunAct =
 	/** Building `building` started to come down (#454): who and what was under its roof. */
 	| { readonly kind: 'fell'; readonly building: number; readonly box: FallenBox }
 	/** A pause (blur, a hidden tab, the menu): the stick let go, the craft drawn where it stands. */
-	| { readonly kind: 'suspend' };
+	| { readonly kind: 'suspend' }
+	/**
+	 * The arrival's city could not load or be built (#904, core/arrival/flow):
+	 * the run drops its arrival and the replay prompt shows.
+	 */
+	| { readonly kind: 'strand' }
+	// The capture and test probes (core/net/probes), never sent in play:
+	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
+	| { readonly kind: 'shieldProbe'; readonly hits: number }
+	/** `__robotechRamCourse` (#903): the craft `back` metres short of the space intruder. */
+	| { readonly kind: 'ramCourse'; readonly back: number }
+	/** `__robotechTransfix` (#761): every foe held by the song, `ahead` metres on or where it stands (null). */
+	| { readonly kind: 'transfix'; readonly ahead: number | null }
+	/** `__robotechKill` (#771): an intruder's killing shot from `from`, an offset off the body. */
+	| { readonly kind: 'kill'; readonly from: Vec3 };
 
 export const ACTS = [
 	'collect',
 	'through',
 	'fell',
-	'suspend'
+	'suspend',
+	'strand',
+	'shieldProbe',
+	'ramCourse',
+	'transfix',
+	'kill'
 ] as const satisfies readonly RunAct['kind'][];
+
+/** The probes' acts (core/net/probes): test-only, for a hosted server to refuse. */
+export const PROBE_ACTS = [
+	'shieldProbe',
+	'ramCourse',
+	'transfix',
+	'kill'
+] as const satisfies readonly RunAct['kind'][];
+
+/** The run with its arrival dropped (#904): the city could not come. */
+export function strandRun(run: Run): Run {
+	return { ...run, arrives: false };
+}
 
 /** The run after `act`: the same rule wherever it runs, the client's or the server's. */
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
@@ -40,12 +74,25 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return buildingDownAt(run, rules, act.building, act.box);
 		case 'suspend':
 			return suspendRun(run);
+		case 'strand':
+			return strandRun(run);
+		case 'shieldProbe':
+			return shieldProbe(run, rules, act.hits);
+		case 'ramCourse':
+			return ramCourse(run, act.back);
+		case 'transfix':
+			return transfixAll(run, act.ahead);
+		case 'kill':
+			return killShot(run, rules, act.from);
 	}
 }
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 const isNumbers = (x: unknown) =>
 	Array.isArray(x) && x.every((n) => typeof n === 'number' && Number.isFinite(n));
+
+/** A small whole number: a probe's hits, never a loop a stranger can make endless. */
+const isCount = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 1000;
 
 /** True when `x` is an act of the right shape, as it comes off the wire. */
 export function isRunAct(x: unknown): x is RunAct {
@@ -64,7 +111,18 @@ export function isRunAct(x: unknown): x is RunAct {
 			);
 		}
 		case 'suspend':
+		case 'strand':
 			return true;
+		case 'shieldProbe':
+			return isCount(x['hits']);
+		case 'ramCourse':
+			return isNumbers([x['back']]);
+		case 'transfix':
+			return x['ahead'] === null || isNumbers([x['ahead']]);
+		case 'kill': {
+			const f = x['from'];
+			return isRecord(f) && isNumbers([f['x'], f['y'], f['z']]);
+		}
 		default:
 			return false;
 	}

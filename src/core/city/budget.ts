@@ -29,6 +29,8 @@ const REACH: Readonly<Record<string, number>> = {
 	furniture: 80,
 	// The shop shelves and their goods (#1061): indoors, near the pilot only.
 	shopgoods: 40,
+	// The bunker's dressing (#1214): one room underground, its far wall about 10 m off.
+	bunkerdress: 30,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
 	// The checkpoints at the road exits (#1211): near the eye only, as the street's
@@ -44,7 +46,11 @@ const REACH: Readonly<Record<string, number>> = {
 	relief: 120,
 	// The UN Spacy depots' stores (#1213, core/city/depotStores): a few dozen on an apron, at
 	// most two aprons in reach (DEPOT.spacing 260 m); past it the apron's roundel is all there is.
-	depotstores: 150
+	depotstores: 150,
+	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
+	// sees, so its pieces reach farther than the street's; past it, the long and tall
+	// ones are boxes (ITEM_STAND_INS) and the small ones go.
+	roofplant: 110
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -94,6 +100,9 @@ const LAMP_STAND_INS: readonly StandInRule[] = [
 	{ item: LAMP_HEAD, reach: 1300 }
 ];
 
+/** Metres out to which the rooftop plant's boxes are drawn (#1215), on a desktop. */
+export const PLANT_FAR = 500;
+
 /** Stand-ins by item, ahead of their kit's. */
 const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>> = {
 	'megaprops/lamp': LAMP_STAND_INS,
@@ -115,7 +124,13 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'checkposts/booth': [{ suffix: '.far', reach: 200 }],
 	'checkposts/floodlight': [{ suffix: '.far', reach: 200 }],
 	'checkposts/gate': [{ suffix: '.far', reach: 160 }],
-	'checkposts/sign': [{ suffix: '.far', reach: 160 }]
+	'checkposts/sign': [{ suffix: '.far', reach: 160 }],
+	// The rooftop plant (#1215): its ducts, pipes, vents and cabinets as boxes, as the roofs' old plant was.
+	'roofplant/duct-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/pipe-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/ventilator': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/transformer': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/cabinet': [{ suffix: '.far', reach: PLANT_FAR }]
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */

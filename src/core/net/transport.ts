@@ -7,6 +7,7 @@
  */
 import { stepReads, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { applyAct, type RunAct } from './acts';
+import { startRun, type RunStart } from './start';
 import { sampleInput } from './input';
 import type { ClientMessage, LocalSync, ServerMessage } from './messages';
 import { createLocalServer, type LocalServer } from './server';
@@ -45,22 +46,25 @@ export function createLoopback(server: LocalServer = createLocalServer()): Trans
 
 export interface NetClient {
 	/**
+	 * A new run (core/net/start): the server builds it from `start` under
+	 * `rules`, and the run back is the client's own, the same build. Every run
+	 * the client steps begins here.
+	 */
+	start(start: RunStart, rules: RunRules): Run;
+	/**
 	 * One fixed step through the server: in place of `stepRun(run, input,
-	 * rules)`, and the same `RunStep` back. Sends an amend first when `run` is
-	 * not the run the server last returned (main.ts changed it between steps),
-	 * and the rules when they are not the ones it holds.
+	 * rules)`, and the same `RunStep` back. Sends the rules first when they are
+	 * not the ones the server holds.
 	 */
 	step(run: Run, input: RunInput, rules: RunRules): RunStep;
 	/**
 	 * What happened between steps (core/net/acts), in place of writing the run:
 	 * the server applies `act` to its run, and the run back is the client's
-	 * own, the same rule applied to `run`. Syncs first as `step` does.
+	 * own, the same rule applied to `run`.
 	 */
 	act(run: Run, act: RunAct, rules: RunRules): Run;
 	/** The device was cleared (a new run, a suspend): the server drops its latched presses. */
 	clear(): void;
-	/** Runs the client replaced between steps: the authority it still holds (#813). */
-	readonly amends: number;
 	readonly tick: number;
 	close(): void;
 }
@@ -69,6 +73,10 @@ export interface NetClient {
  * The client of the local server. Slice 1 waits for the step's reply inside
  * `step`, so it needs a transport that answers at once (the loopback); the
  * worker slice turns this into send-now, draw-the-latest-snapshot.
+ *
+ * The client holds no authority over the run (#813): it steps and acts only
+ * on the run it last got back, and a run changed behind its back (a write
+ * outside `start`, `step` and `act`) throws rather than drift from the server.
  */
 export function createNetClient(transport: Transport): NetClient {
 	let reply: ServerMessage | null = null;
@@ -77,20 +85,24 @@ export function createNetClient(transport: Transport): NetClient {
 	});
 	let last: Run | null = null;
 	let held: RunRules | null = null;
-	let amends = 0;
 	let tick = 0;
+	const syncRules = (rules: RunRules) => {
+		if (rules === held) return;
+		transport.send({ kind: 'rules', rules });
+		held = rules;
+	};
 	const sync = (run: Run, rules: RunRules) => {
-		if (rules !== held) {
-			transport.send({ kind: 'rules', rules });
-			held = rules;
-		}
-		if (run !== last) {
-			transport.send({ kind: 'amend', run });
-			// The first run is the start, not a correction.
-			if (last) amends++;
-		}
+		syncRules(rules);
+		if (run !== last)
+			throw new Error('net client: the run changed between steps without a start or an act (#835)');
 	};
 	return {
+		start(start, rules) {
+			syncRules(rules);
+			transport.send({ kind: 'start', start });
+			last = startRun(rules, start);
+			return last;
+		},
 		act(run, act, rules) {
 			sync(run, rules);
 			transport.send({ kind: 'act', act });
@@ -110,9 +122,6 @@ export function createNetClient(transport: Transport): NetClient {
 		},
 		clear() {
 			transport.send({ kind: 'clear' });
-		},
-		get amends() {
-			return amends;
 		},
 		get tick() {
 			return tick;

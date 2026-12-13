@@ -131,6 +131,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?bunkerdress=off` (core/city/pick pickBunkerDress): the depot bunker's room dressed as a
+	// room inside a warship is the standard (#1214, the city upgrade's slice N5); this leaves it
+	// bare, as #1074 built it. `sim`: the pallet rack and the power gear are solid to the pilot.
+	choice({
+		param: 'bunkerdress',
+		label: 'Bunker room',
+		about:
+			"Kit: the depot bunker's room has pipes, a cable tray, power gear, wall plating, a hatch and a pallet rack, a room inside the SDF-1. Off: the bare concrete room",
+		issue: 1214,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
 	// baskets, hand trucks and boxes outside the shops join what the evacuation left
 	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.
@@ -196,6 +210,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'on', label: 'Stores' },
 			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?roofplant=old` (core/city/pick pickRoofPlant): the rooftop plant from the Utilities &
+	// Grime pack is the standard (#1215, the city upgrade's slice N6); this brings back the boxes.
+	choice({
+		param: 'roofplant',
+		label: 'Rooftop plant',
+		about:
+			'Kit: duct runs, turbine vents, power cabinets and pipes on the roofs, where boxes stood. Old: the boxes',
+		issue: 1215,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
 		]
 	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of

@@ -26,8 +26,11 @@ import {
 	DEPOT_STORES,
 	RELIEF_SHOP_TRIANGLES,
 	SHOP_GOODS,
+	BUNKER_DRESS,
 	BREAK_PROPS,
 	heapBudgetOf,
+	ROOF_PLANT_ITEMS,
+	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
 import type { Slot } from '../../src/core/city/slots';
@@ -431,6 +434,45 @@ Model License:
   are never redistributed. This is a modified, game-ready derivative.
 `;
 
+/** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
+const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
+	const under = (pack: keyof typeof EH98_PACKS, file: string) =>
+		`${EH98_PACKS[pack].slice(EH98_ROOT.length)}${file}.glb`;
+	const ut = (file: string) => under('utilities', file);
+	const kb = (file: string) => under('kitbash', file);
+	return {
+		'pipe-m-050': ut('pipes/pipe_m_050'),
+		'pipe-m-100': ut('pipes/pipe_m_100'),
+		'pipe-m-200': ut('pipes/pipe_m_200'),
+		'pipe-m-elbow': ut('pipes/pipe_m_elbow'),
+		'pipe-m-tee': ut('pipes/pipe_m_tee'),
+		'pipe-m-clamp': ut('pipes/pipe_m_clamp'),
+		'pipe-m-hanger': ut('pipes/pipe_m_hanger'),
+		'valve-m-gate': ut('pipes/valve_m_gate'),
+		'pipe-l-200': ut('pipes/pipe_l_200'),
+		'pipe-l-elbow': ut('pipes/pipe_l_elbow'),
+		'pipe-l-tee': ut('pipes/pipe_l_tee'),
+		'pipe-l-clamp': ut('pipes/pipe_l_clamp'),
+		tray: ut('electrical/cable_tray_200'),
+		'tray-cables': ut('electrical/tray_cables_200'),
+		'tray-hanger': ut('electrical/tray_hanger'),
+		'breaker-panel': ut('electrical/breaker_panel'),
+		cabinet: ut('electrical/electrical_cabinet'),
+		'meter-box': ut('electrical/meter_box'),
+		'wall-lamp': ut('electrical/wall_lamp'),
+		beacon: ut('electrical/warning_beacon'),
+		'panel-access': kb('Panels/kb_panel_access'),
+		'panel-vented': kb('Panels/kb_panel_vented'),
+		'panel-hatch': kb('Panels/kb_panel_hatch_round'),
+		'ladder-rungs': kb('Trims/kb_ladder_rungs'),
+		'kick-plate': kb('Trims/kb_kick_plate'),
+		'pallet-rack': under('market', 'props/pallet_rack'),
+		'pallet-boxes': under('market', 'props/pallet_boxes'),
+		'oil-stain': ut('decals/oil_stain_large'),
+		crack: ut('decals/crack_floor_a')
+	};
+})();
+
 /** The Destructible Props pack's files (#1210), by our name: each whole, and `<file>_fractured` its pieces. */
 const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> = {
 	crate: 'wood/crate_small',
@@ -439,6 +481,30 @@ const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> =
 	carton: 'misc/cardboard_box',
 	pallet: 'wood/pallet',
 	barrier: 'stone/concrete_barrier'
+};
+
+/** The rooftop plant's files (#1215), by our name, under the Utilities & Grime pack. */
+const ROOF_PLANT_FILES: Readonly<Record<RoofPlantItem, string>> = {
+	'duct-2': 'ducts/duct_200',
+	'duct-up': 'ducts/duct_elbow_up',
+	'duct-end': 'ducts/duct_grille_end',
+	louvre: 'ducts/vent_louvre_large',
+	ventilator: 'ducts/roof_ventilator',
+	transformer: 'electrical/transformer_cabinet',
+	cabinet: 'electrical/electrical_cabinet',
+	'pipe-2': 'pipes/pipe_l_200',
+	'pipe-elbow': 'pipes/pipe_l_elbow',
+	'pipe-stand': 'pipes/pipe_l_stand',
+	'pipe-cap': 'pipes/pipe_l_cap'
+};
+
+/**
+ * What stands inside a cabinet behind its shut doors (#1215): the breakers,
+ * labels and cable ends no one sees, left out. Each material named only inside.
+ */
+const ROOF_PLANT_INSIDES: Partial<Record<RoofPlantItem, RegExp>> = {
+	transformer: /^UT_(BoxDark|White)$/,
+	cabinet: /^UT_(BoxDark|White|Cable|CableRed|CableOrange)$/
 };
 
 /** The products' files (#1061), by our name. */
@@ -1209,6 +1275,32 @@ export const KITS: readonly KitConfig[] = [
 		...SOFT,
 		rules: EH98_RULES.market
 	},
+	// The depot bunker's room as a room inside a warship (#1214, the city
+	// upgrade's slice N5): pipes, cable trays, power gear and lamps from
+	// Utilities & Grime, plating, rungs and a kick plate from Kitbash, and the
+	// Supermarket's pallet rack and boxes, placed by core/city/bunkerDress. One
+	// kit across three of the bundle's packs, so its source is the bundle's
+	// folder and each file is under its pack's. The packs' own sizes and pivots,
+	// so the pipes snap on their 0.25 m grid. The boxes' stretch wrap is
+	// see-through in the pack, and our bake draws everything opaque: dropped.
+	// Sealed, as the bundle's other kits are.
+	{
+		id: 'bunkerdress',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash and Low Poly Supermarket',
+			'pipes, cable trays, power gear, lamps, wall plating and a pallet rack for the depot bunker, recoloured'
+		),
+		sealed: { title: 'Bunker pipes, power gear and plating, from three EH98 packs' },
+		scale: 1,
+		origin: 'pack',
+		items: BUNKER_DRESS.map((id) => ({ id, file: BUNKER_DRESS_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
+		materials: { MK_StretchWrap: { drop: true } }
+	},
 	// What a shopping street left in the evacuation (#1212, the city upgrade's
 	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
 	// hand truck and two cardboard boxes, on the pavements outside the shops.
@@ -1349,6 +1441,34 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.destructible
+	},
+	// The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+	// the Utilities & Grime pack's ducts, turbine vent, cabinets and L pipes, each
+	// at the pack's own size and origin (its run starts at the origin and goes
+	// along +x, every open end on a 0.25 m grid), so a duct run is a list of
+	// snapped placements. Moving parts (the vent's head, the cabinets' doors) baked
+	// still, shut. Past their reach the long and tall pieces are boxes the game
+	// builds (core/city/roofPlant PLANT_BOXES): the simplifier crushed a cabinet to
+	// a sliver. Sealed, as the bundle's other kits are.
+	{
+		id: 'roofplant',
+		source: EH98_PACKS.utilities,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime Kit',
+			'duct pieces, a turbine vent, a louvre, two cabinets and pipe pieces, recoloured'
+		),
+		sealed: { title: 'Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: ROOF_PLANT_ITEMS.map((id) => ({
+			id,
+			file: `${ROOF_PLANT_FILES[id]}.glb`,
+			...(ROOF_PLANT_INSIDES[id] ? { skip: ROOF_PLANT_INSIDES[id] } : {})
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.utilities
 	}
 ];
 

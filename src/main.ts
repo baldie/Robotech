@@ -33,7 +33,6 @@ import {
 	heldBy,
 	homeStands,
 	controlHandedOver,
-	createRun,
 	doorsShut,
 	contactMade,
 	intruderWounded,
@@ -41,10 +40,8 @@ import {
 	missileReady,
 	missileTarget,
 	msSinceEnd,
-	raiseSpare,
 	runThrust,
 	engineLit,
-	stageSong,
 	stepRun,
 	useOffer,
 	type Run,
@@ -69,7 +66,7 @@ import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
-import { CASSETTE, cutsceneOn, songOn, shotView, transfix } from './core/cassette/cassette';
+import { CASSETTE, cutsceneOn, songOn, shotView } from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
 import { songVerbEnabled } from './core/audio/songVerb';
@@ -86,12 +83,12 @@ import {
 	strikePose
 } from './core/beacon/cutscene';
 import { destroidGait } from './core/beacon/gait';
-import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
+import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
 import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
 import { tramEvent, type TramState } from './core/city/trams';
-import { tramPose, tramPoseKind } from './core/city/tramPose';
+import { tramPoseKind } from './core/city/tramPose';
 import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { ShopBoard } from './core/cassette/boards';
@@ -125,7 +122,6 @@ import {
 	pickShieldRegen,
 	pickShieldTint,
 	shieldCapacity,
-	strikeShield,
 	shieldFraction
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
@@ -193,7 +189,7 @@ import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
-import { repairPose, repairPoseKind } from './core/depot/pose';
+import { repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
@@ -403,7 +399,10 @@ import {
 	createNetClient,
 	pickNetLoop,
 	spaceRulesData,
-	type RunAct
+	startRun,
+	type RunAct,
+	type RunStart,
+	type StartStage
 } from './core/net';
 import {
 	FOE_LOOKS,
@@ -422,14 +421,11 @@ import {
 	miaSimScale,
 	msSinceMia,
 	pickDeath,
-	pickMiaTurn,
-	hullStruck,
-	pilotKilled
+	pickMiaTurn
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, rotateVector, scale, sub } from './core/math';
-import { lookRotation } from './core/mission/sequencer';
+import { length, rotateVector, sub } from './core/math';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -1004,7 +1000,7 @@ const arrivalFlow = createArrivalFlow({
 		holdAt = null;
 		accumulator = createAccumulator();
 		entrySpeed = from.craft.speed;
-		return createRun(rules, 'arrival', from.craft.speed);
+		return begin({ from: 'arrival', speed: from.craft.speed, stages: [] });
 	},
 	// A replay after the arrival goes back to space and the deck.
 	leave(built) {
@@ -1017,6 +1013,8 @@ const arrivalFlow = createArrivalFlow({
 		built.city.show(false);
 		game.showSpace(true);
 	},
+	// The city could not come (#904): core drops the arrival, here and on the server.
+	strand: (r) => acted(r, { kind: 'strand' }),
 	log: (message, error) => console.error(message, error)
 });
 offerGuardian(!!rules.guardian);
@@ -1065,7 +1063,18 @@ if (netClient) document.body.dataset['netloop'] = 'on';
  * never writes the run for these itself.
  */
 function actOn(act: RunAct) {
-	run = netClient ? netClient.act(run, act, rules) : applyAct(run, rules, act);
+	run = acted(run, act);
+}
+function acted(r: Run, act: RunAct): Run {
+	return netClient ? netClient.act(r, act, rules) : applyAct(r, rules, act);
+}
+/**
+ * A new run (#835's no-amends slice, core/net/start): the boot, a replay, the
+ * arrival's handoff. Core builds it from `start`, here and on the server
+ * alike; the page never makes the run itself.
+ */
+function begin(start: RunStart): Run {
+	return netClient ? netClient.start(start, rules) : startRun(rules, start);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -1095,22 +1104,7 @@ const foeShieldView = foeShields
 if (new URLSearchParams(search).get('shieldprobe') === '1')
 	(globalThis as { __robotechShieldProbe?: (hits: number) => void }).__robotechShieldProbe = (
 		hits
-	) => {
-		for (let i = 0; i < hits; i++)
-			run = {
-				...run,
-				shield: strikeShield(
-					run.shield,
-					{
-						strength: 1,
-						direction: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
-						damage: 1
-					},
-					run.clock,
-					shieldTuning
-				).shield
-			};
-	};
+	) => actOn({ kind: 'shieldProbe', hits });
 /** When the last small explosion burst on a foe's bare hull (#796), on the run's clock: a few a second. */
 let hullBoomAt = -Infinity;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
@@ -1244,64 +1238,34 @@ let seekingSpare = false;
 /** The bay doors' view (#451), made the first time a bay opens. */
 let bayView: BayView | null = null;
 /**
- * `?spare=bay` (#451, capture and debug only): the spare already coming up at
- * the bay nearest ahead of the start, and the pilot on foot 28 m down the
- * street watching it. Any other run is as it was.
+ * The capture and test poses a new run is staged with (core/net/start), in
+ * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
+ * #920), `?beaconpose=` (#927, #1030) and `?trampose=` (#1016), the last
+ * three with `?at=chase` only. Any other run has none.
  */
-function stageSpare(r: Run): Run {
-	const spare = rules.spare;
-	const g = rules.guardian;
-	if (!spareStaged(search) || !spare || !g || !rules.foot || !r.mode || !r.hangar) return r;
-	const ahead = { x: r.craft.position.x + 160, z: r.craft.position.z };
-	let at: { x: number; y: number; z: number } | null = null;
-	for (const b of spare.bays)
-		if (
-			b.x > ahead.x - 60 &&
-			(!at || Math.hypot(b.x - ahead.x, b.z - ahead.z) < Math.hypot(at.x - ahead.x, at.z - ahead.z))
-		)
-			at = b;
-	if (!at) return r;
-	seekingSpare = true;
-	const pilot = rules.foot.code.createPilot({ x: at.x - 28, y: at.y, z: at.z + 6 }, Math.PI / 2);
-	// As a lost machine's spare comes up (#451, #674), the doors opening in 4 s.
-	const up = raiseSpare(r, at, r.clock + 4000, null, rules);
-	return {
-		...up,
-		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
-		foot: pilot,
-		footBefore: pilot
-	};
+function spareStage(): StartStage[] {
+	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
-/**
- * `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out,
- * kit in hand, a hit to mend. `?repairpose=rack` (#920): out at the first depot's rack instead.
- */
-function stageRepair(r: Run): Run {
-	const kind = repairPoseKind(search);
-	if (!startChase || !kind) return r;
-	const layout = (arrivalCity?.city ?? city)?.layout;
-	const out = kind === 'rack' && layout ? depotsOf(layout)[0]?.out : undefined;
-	return repairPose(r, rules, kind, out) || r;
-}
-/**
- * `?beaconpose=carry|walk|strike|street|cut` with `?at=chase` and the beacon on (#927;
- * `cut`, the Destroid's cutscene, takes `?beaconcut=<shot>`, #1030;
- * capture and test only): the beacon in hand, or planted on a roof with the
- * Destroid walking out or about to fire (core/beacon/pose).
- */
-function stageBeacon(r: Run): Run {
-	const kind = beaconPoseKind(search);
-	if (!startChase || !kind) return r;
-	return beaconPose(r, rules, kind, beaconFireIn(search), beaconCutShot(search)) || r;
-}
-/**
- * `?trampose=inside|outside` with `?at=chase` (#1016, capture and test only):
- * parked, out, in a train standing at the first station or on its island.
- */
-function stageTram(r: Run): Run {
-	const kind = tramPoseKind(search);
-	if (!startChase || !kind) return r;
-	return tramPose(r, rules, kind) || r;
+function chaseStages(): StartStage[] {
+	if (!startChase) return [];
+	const stages: StartStage[] = [];
+	const repair = repairPoseKind(search);
+	if (repair) {
+		const layout = (arrivalCity?.city ?? city)?.layout;
+		const out = repair === 'rack' && layout ? depotsOf(layout)[0]?.out : undefined;
+		stages.push({ kind: 'repair', pose: repair, out: out ? { x: out.x, z: out.z } : null });
+	}
+	const beacon = beaconPoseKind(search);
+	if (beacon)
+		stages.push({
+			kind: 'beacon',
+			pose: beacon,
+			fireIn: beaconFireIn(search),
+			shot: beaconCutShot(search)
+		});
+	const tram = tramPoseKind(search);
+	if (tram) stages.push({ kind: 'tram', pose: tram });
+	return stages;
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
@@ -1325,25 +1289,21 @@ const victoryScreen = createVictory(document.body, () => {
 });
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
-/** `?at=doors` (#594, capture): the fighter where the arrival ends, turned back to the way in. */
-function facingDoors(r: Run): Run {
-	const way = rules.arrival;
-	if (startSong) {
-		return stageSong(r, rules);
-	}
-	if (!startDoors || !way) return r;
-	const to = sub(way.hole, r.craft.position);
-	const n = length(to) || 1;
-	const craft = {
-		...r.craft,
-		orientation: lookRotation({ x: to.x / n, y: to.y / n, z: to.z / n })
-	};
-	return { ...r, craft, craftBefore: craft };
+/**
+ * `?at=arrival` (#215) opens, and restarts, on the arrival: `?at=song` (#761)
+ * on Minmei's song's stage, `?at=doors` (#594) where the arrival ends, turned
+ * back to the way in.
+ */
+function arrivalStart(stages: readonly StartStage[]): RunStart {
+	const pose: StartStage[] = startSong ? [{ kind: 'song' }] : startDoors ? [{ kind: 'doors' }] : [];
+	return { from: startChase ? 'chase' : 'arrival', speed: 150, stages: [...pose, ...stages] };
 }
-let run = createRun(rules, 'title');
-// `?at=arrival` opens, and restarts, on the arrival (#215).
-if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
-run = stageTram(stageBeacon(stageRepair(stageSpare(run))));
+let run = begin(
+	startArriving
+		? arrivalStart([...spareStage(), ...chaseStages()])
+		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages()] }
+);
+seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
@@ -2169,18 +2129,9 @@ if (import.meta.env.MODE !== 'production')
 	(globalThis as { __robotechRamCourse?: (back?: number) => boolean }).__robotechRamCourse = (
 		back = 120
 	) => {
-		const foe = run.mission.intruder;
-		if (!foe?.visible || run.lead) return false;
-		const to = sub(foe.position, run.craft.position);
-		const n = Math.hypot(to.x, to.y, to.z) || 1;
-		const dir = { x: to.x / n, y: to.y / n, z: to.z / n };
-		const craft = {
-			...run.craft,
-			position: sub(foe.position, scale(dir, back)),
-			orientation: lookRotation(dir)
-		};
-		run = { ...run, craft, craftBefore: craft };
-		return true;
+		const before = run;
+		actOn({ kind: 'ramCourse', back });
+		return run !== before;
 	};
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
@@ -2201,27 +2152,7 @@ if (import.meta.env.MODE !== 'production')
 	(globalThis as { __robotechTransfix?: (ahead?: number) => number }).__robotechTransfix = (
 		ahead
 	) => {
-		const { position: p, orientation: q } = run.craft;
-		const fwd = rotateVector(q, { x: 0, y: 0, z: 1 });
-		const side = rotateVector(q, { x: 1, y: 0, z: 0 });
-		let k = 0;
-		const hold = (foe: Lead) => {
-			const off = (k++ - 1) * 30;
-			const at =
-				ahead === undefined
-					? foe.position
-					: {
-							x: p.x + fwd.x * ahead + side.x * off,
-							y: p.y + fwd.y * ahead - 10,
-							z: p.z + fwd.z * ahead + side.z * off
-						};
-			return transfix({ ...foe, transfix: null, position: at, before: at }, at, () => 0, CASSETTE);
-		};
-		run = {
-			...run,
-			lead: run.lead && hold(run.lead),
-			waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map(hold) }
-		};
+		actOn({ kind: 'transfix', ahead: ahead ?? null });
 		return allFoes(run).filter(songNoted).length;
 	};
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
@@ -2687,6 +2618,16 @@ function exitOffer(): ExitOffer {
 	return useOffer(run, rules);
 }
 /**
+ * The run a replay starts (core/net/start): `back`, straight down through the
+ * breach again at the speed it last crossed; else the arrival a capture opens
+ * on, or the deck.
+ */
+function replayStart(back: boolean): RunStart {
+	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage() };
+	if (startArriving) return arrivalStart([...chaseStages(), ...spareStage()]);
+	return { from: 'deck', speed: 0, stages: spareStage() };
+}
+/**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
  * the ceiling breach of the city it died in, at base bars, with no launch and
  * no space chase.
@@ -2695,17 +2636,7 @@ function reset(again = false) {
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
-	run = stageSpare(
-		back
-			? createRun(rules, 'arrival', entrySpeed)
-			: startArriving
-				? stageTram(
-						stageBeacon(
-							stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
-						)
-					)
-				: createRun(rules, 'deck')
-	);
+	run = begin(replayStart(back));
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -3522,16 +3453,7 @@ engine.runRenderLoop(() => {
 	// A headless check's hand on the trigger (tools/dev only, #771): an intruder's killing shot from `__robotechKill` metres off.
 	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
-		const body = bodyAt(run);
-		if (kill) {
-			const from = { x: body.x + kill.x, y: body.y + kill.y, z: body.z + kill.z };
-			let dead = run.death;
-			if (capsOf(run).damage === 'one-hit') dead = pilotKilled(dead, run.clock, body, from);
-			else
-				for (let i = 0; i < rules.death.hullHits; i++)
-					dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, from);
-			run = { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
-		}
+		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
 	}
 	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
