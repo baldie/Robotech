@@ -18,6 +18,16 @@ export interface Transport {
 	/** Every reply from the server; returns the unsubscribe. */
 	onMessage(listener: (message: ServerMessage) => void): () => void;
 	close(): void;
+	/**
+	 * The server's own run, only where the server shares the page's thread
+	 * (the loopback). The client then holds that very object after a start
+	 * or an act, as the in-page loop held its own, rather than an equal copy
+	 * (#1176): the page's render side tells some things apart by reference,
+	 * and a copy made the first step after a start look new (a stray tracer
+	 * in the city-hullseat and city-depot shots). A pipe that copies (a
+	 * worker, a socket) leaves it out and the client builds its own.
+	 */
+	run?(): Run | null;
 }
 
 /**
@@ -40,7 +50,8 @@ export function createLoopback(server: LocalServer = createLocalServer()): Trans
 		close() {
 			open = false;
 			listeners.clear();
-		}
+		},
+		run: () => server.run
 	};
 }
 
@@ -100,13 +111,13 @@ export function createNetClient(transport: Transport): NetClient {
 		start(start, rules) {
 			syncRules(rules);
 			transport.send({ kind: 'start', start });
-			last = startRun(rules, start);
+			last = transport.run?.() ?? startRun(rules, start);
 			return last;
 		},
 		act(run, act, rules) {
 			sync(run, rules);
 			transport.send({ kind: 'act', act });
-			last = applyAct(run, rules, act);
+			last = transport.run?.() ?? applyAct(run, rules, act);
 			return last;
 		},
 		step(run, input, rules) {
