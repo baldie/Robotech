@@ -54,6 +54,33 @@
 		}
 	},
 	{
+		"id": "depotstores",
+		"title": "UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "5a35aedb9c8aad18",
+		"file": "model.bin",
+		"bytes": 24180,
+		"hash": "d4955e6e01533746",
+		"plainBytes": 24144,
+		"plainHash": "154d6fba1c502379",
+		"kit": true,
+		"runtime": {
+			"nodes": 13,
+			"meshes": 13,
+			"primitives": 13,
+			"triangles": 6816,
+			"vertices": 4386,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.43,
+				10.01,
+				7.38
+			]
+		}
+	},
+	{
 		"id": "grove",
 		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
 		"source": "assets/private/lux_vegetation/grove.glb",

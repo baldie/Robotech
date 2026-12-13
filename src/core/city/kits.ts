@@ -27,6 +27,7 @@ export const KIT_IDS = [
 	'rcprops',
 	'relief',
 	'shopgoods',
+	'depotstores',
 	'breakprops'
 ] as const;
 
@@ -77,6 +78,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'rcprops',
 	'relief',
 	'shopgoods',
+	'depotstores',
 	'breakprops'
 ];
 
@@ -122,6 +124,28 @@ export const SHOP_GOODS = [
 	'chips',
 	'jam'
 ] as const;
+
+/**
+ * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
+ * the `depotstores` kit's items, from the Military Checkpoint pack and the
+ * Supermarket's boxed pallet.
+ */
+export const DEPOT_STORES = [
+	'office',
+	'container',
+	'generator',
+	'mast',
+	'floodlight',
+	'flag',
+	'crate',
+	'pallet',
+	'ammo',
+	'drum',
+	'can',
+	'truck',
+	'boxes'
+] as const;
+export type DepotStore = (typeof DEPOT_STORES)[number];
 
 /**
  * The props that break into a drawn heap (#1210, the city upgrade's slice N1):
@@ -435,6 +459,19 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopgoods/pasta': [0.18, 0.24, 0.062],
 	'shopgoods/chips': [0.2, 0.27, 0.082],
 	'shopgoods/jam': [0.084, 0.1, 0.084],
+	'depotstores/office': [6.43, 4.39, 3.13],
+	'depotstores/container': [6.17, 2.602, 2.58],
+	'depotstores/generator': [2.1, 1.819, 1],
+	'depotstores/mast': [6.189, 10.006, 5.4],
+	'depotstores/floodlight': [3.75, 7.08, 2.64],
+	'depotstores/flag': [1.8, 6.08, 0.5],
+	'depotstores/crate': [1.7, 0.57, 0.62],
+	'depotstores/pallet': [1.2, 1.032, 1],
+	'depotstores/ammo': [0.8, 0.32, 0.39],
+	'depotstores/drum': [0.6, 0.9, 0.585],
+	'depotstores/can': [0.359, 0.5, 0.194],
+	'depotstores/truck': [2.94, 3.208, 7.382],
+	'depotstores/boxes': [1.2, 1.214, 0.8],
 	'jsprops/light': [0.361, 7.5, 2.291],
 	'jsprops/pole': [1.8, 10.5, 1.563],
 	'jsprops/pole.far': [1.8, 9.56, 1.555],
@@ -696,6 +733,19 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopgoods/pasta': 24,
 	'shopgoods/chips': 56,
 	'shopgoods/jam': 80,
+	'depotstores/office': 644,
+	'depotstores/container': 748,
+	'depotstores/generator': 492,
+	'depotstores/mast': 780,
+	'depotstores/floodlight': 556,
+	'depotstores/flag': 212,
+	'depotstores/crate': 84,
+	'depotstores/pallet': 396,
+	'depotstores/ammo': 72,
+	'depotstores/drum': 296,
+	'depotstores/can': 128,
+	'depotstores/truck': 1952,
+	'depotstores/boxes': 456,
 	'jsprops/light': 124,
 	'jsprops/pole': 1102,
 	'jsprops/pole.far': 50,

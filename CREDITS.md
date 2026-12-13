@@ -239,7 +239,7 @@ Nue; the licence above covers the model, not the design.
 
 | Packs | Author | Licence | Source |
 |---|---|---|---|
-| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City, Low Poly Supermarket, Zombies & Military Checkpoint | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | https://eh98.itch.io (bought by David) |
 
 Its licence asks for no credit; this says where the city's newer models come
 from. The game will ship **modified versions** only: cut into props, car and
@@ -265,6 +265,13 @@ in its inked cel shader. The packs are kept out of git
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
   sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- The UN Spacy stores on the depots' aprons (#1213): Zombies & Military
+  Checkpoint's site office, blue container, generator, radio mast, floodlight,
+  flag pole (its cloth recoloured UN blue), supply crate and pallet, ammo box,
+  fuel drum, jerry can and military truck, their stencils left off, and Low
+  Poly Supermarket's boxed pallet, shipped sealed
+  (`public/assets/sealed/depotstores/`), never as a readable model. Nothing
+  of the pack's zombies ships.
 - The crates, carton, pallet and concrete barrier that break into a heap
   (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
   `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole

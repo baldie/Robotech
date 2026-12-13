@@ -117,6 +117,14 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-depot',
+		seconds: 15,
+		about:
+			"A UN Spacy depot from the air (#1213): the blockhouse and its roundels, the stores along the apron's edges, the landing room clear",
+		query: `biome=city&cityseed=${CITY_SEED}&at=depotair`,
+		frame: 12
+	},
+	{
 		name: 'city-hullseat',
 		seconds: 14,
 		about:
