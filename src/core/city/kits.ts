@@ -26,7 +26,8 @@ export const KIT_IDS = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'breakprops'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -75,7 +76,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'jsprops',
 	'rcprops',
 	'relief',
-	'shopgoods'
+	'shopgoods',
+	'breakprops'
 ];
 
 /**
@@ -120,6 +122,39 @@ export const SHOP_GOODS = [
 	'chips',
 	'jam'
 ] as const;
+
+/**
+ * The props that break into a drawn heap (#1210, the city upgrade's slice N1):
+ * the `breakprops` kit's items, each with its `.broken` heap (`brokenOf`).
+ */
+export const BREAK_PROPS = [
+	'crate',
+	'crate-large',
+	'crate-long',
+	'carton',
+	'pallet',
+	'barrier'
+] as const;
+
+/** A heap's triangles at most, as a share of its prop's whole (#1210, the slice's budget). */
+export const BROKEN_PER_WHOLE = 2.5;
+
+/**
+ * The item a heap's budget is reckoned on (#1210): its own prop whole, but the
+ * concrete barrier's, which is 28 triangles: its seven chunks cut to 70 read as
+ * crumpled paper, so it is reckoned on the old `street/jersey` (200) it stands for.
+ */
+export function heapBudgetOf(item: ItemRef): number {
+	const whole = item.replace(/\.broken$/, '') as ItemRef;
+	const on = whole === 'breakprops/barrier' ? 'street/jersey' : whole;
+	return Math.floor(BROKEN_PER_WHOLE * ITEM_TRIANGLES[on]!);
+}
+
+/** The heap a breaking prop leaves (#1210), or null for any other item. */
+export function brokenOf(item: string): ItemRef | null {
+	if (!item.startsWith('breakprops/') || item.includes('.')) return null;
+	return `${item}.broken` as ItemRef;
+}
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -445,7 +480,20 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-books': [5.7, 1.54, 1.328],
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
-	'relief/balcony': [2, 0.95, 0.928]
+	'relief/balcony': [2, 0.95, 0.928],
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': [0.6, 0.612, 0.622],
+	'breakprops/crate.broken': [0.986, 0.43, 1.169],
+	'breakprops/crate-large': [1, 1.012, 1.022],
+	'breakprops/crate-large.broken': [1.741, 0.674, 1.972],
+	'breakprops/crate-long': [1.54, 0.4, 0.56],
+	'breakprops/crate-long.broken': [2.249, 0.402, 1.016],
+	'breakprops/carton': [0.51, 0.366, 0.41],
+	'breakprops/carton.broken': [0.952, 0.244, 0.799],
+	'breakprops/pallet': [1.2, 0.145, 1.2],
+	'breakprops/pallet.broken': [2.065, 0.145, 1.856],
+	'breakprops/barrier': [2, 0.8, 0.6],
+	'breakprops/barrier.broken': [3.043, 0.6, 1.08]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -693,7 +741,20 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-books': 174,
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
-	'relief/balcony': 24
+	'relief/balcony': 24,
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': 192,
+	'breakprops/crate.broken': 466,
+	'breakprops/crate-large': 192,
+	'breakprops/crate-large.broken': 435,
+	'breakprops/crate-long': 72,
+	'breakprops/crate-long.broken': 161,
+	'breakprops/carton': 36,
+	'breakprops/carton.broken': 82,
+	'breakprops/pallet': 132,
+	'breakprops/pallet.broken': 301,
+	'breakprops/barrier': 28,
+	'breakprops/barrier.broken': 228
 };
 
 /**

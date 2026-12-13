@@ -265,6 +265,12 @@ in its inked cel shader. The packs are kept out of git
   shelf and eight of its products (a tin, a soda can, a cereal box, a juice
   bottle, a milk carton, a pasta box, a bag of chips and a jam jar), shipped
   sealed (`public/assets/sealed/shopgoods/`), never as a readable model.
+- The crates, carton, pallet and concrete barrier that break into a heap
+  (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
+  `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole
+  and as its pre-fractured pieces laid on the ground, their cut faces
+  recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
+  readable model.
 
 ## Textures
 
