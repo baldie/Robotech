@@ -22,7 +22,10 @@ export function sealedUrl(id: string): string {
 export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	grove: 48_408,
 	sdf1b: 756_540,
-	acunit: 1_596
+	acunit: 1_596,
+	megaprops: 17_052,
+	jsprops: 33_136,
+	rcprops: 17_276
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */

@@ -7,6 +7,7 @@
 import { expect, it } from 'vitest';
 import { dressCity, shellLayout } from '../../core/city/dressing';
 import { isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
+import { isLampItem } from '../../core/city/streetProps';
 import { groundAt, macrossCity } from '../../core/city/levels';
 import { groundTop } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
@@ -42,7 +43,8 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 				const layout = city(seed);
 				const lamps = layout.props.filter((p) => p.kind === 'lamp');
 				const shellKept = lowPower ? lamps.filter((_, i) => i % 2 === 0) : lamps;
-				const placed = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
+				// The T-lamp, or on a desktop its street's pack lamp (#1045): one in every lamp's place.
+				const placed = dressCity(layout, { lowPower }).filter((p) => isLampItem(p.item));
 				if (placed.length !== shellKept.length) bad.push(`${seed}/${lowPower}: count`);
 				placed.forEach((p, i) => {
 					const s = shellKept[i]!;
@@ -66,9 +68,9 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 			if (shellLayout(layout).props.some((p) => p.kind === 'lamp'))
 				bad.push(`${seed}: shell kept a lamp`);
 			const all = dressCity(layout, { lowPower: false });
-			const lampsAt = all.findIndex((p) => p.item === LAMP_ITEM);
+			const lampsAt = all.findIndex((p) => isLampItem(p.item));
 			// The lamps come after everything else, then the planters' trees: nothing before them moved.
-			if (all.slice(lampsAt).some((p) => p.item !== LAMP_ITEM && !isTreeItem(p.item)))
+			if (all.slice(lampsAt).some((p) => !isLampItem(p.item) && !isTreeItem(p.item)))
 				bad.push(`${seed}: something placed after the lamps`);
 		}
 		expect(bad).toEqual([]);
@@ -90,8 +92,9 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 					{ lowPower }
 				)
 			);
-			// Every lamp in reach at once: the most the instances can ever add.
-			const lamps = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
+			// Every lamp in reach at once, each as the T-lamp: a pack lamp (#1045) is the
+			// T-lamp past 120 m, and the few nearer are the budget sweep's (kit.test.ts).
+			const lamps = dressCity(layout, { lowPower }).filter((p) => isLampItem(p.item));
 			const worst = shell + lamps.length * itemTriangles(LAMP_ITEM);
 			rows.push(
 				`${seed} ${lowPower ? 'low' : 'desk'}: baked ${baked} -> ${shell} + ${lamps.length} lamps = ${worst}`

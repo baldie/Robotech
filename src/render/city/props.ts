@@ -18,6 +18,7 @@ import {
 	isCar,
 	isTreeItem,
 	KIT_IDS,
+	LAMP_HEAD,
 	LAMP_ITEM,
 	type KitId
 } from '../../core/city/kits';
@@ -35,7 +36,7 @@ import {
 	type Poser,
 	type Tinter
 } from './kitView';
-import { lampGeometry } from './build';
+import { lampGeometry, lampHeadGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
 import type { CityLook } from './looks';
 
@@ -135,6 +136,8 @@ export function createCityProps(
 			const sources = new Map([...kits.flatMap((k: KitItems) => [...k])]);
 			// The street lamp is the shell's own T-lamp, instanced (#386; always, #412).
 			sources.set(LAMP_ITEM, proceduralSource(scene, LAMP_ITEM, lampGeometry()));
+			// A pack lamp's farthest copy (#1045): the T-lamp's lit head alone.
+			sources.set(LAMP_HEAD, proceduralSource(scene, LAMP_HEAD, lampHeadGeometry()));
 			if (carOf.size)
 				for (const item of CAR_RUBBLE)
 					sources.set(item, proceduralSource(scene, item, rubbleGeometry(item)));

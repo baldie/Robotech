@@ -123,3 +123,29 @@ export const RIVER_CARS_1044: Record<
 		roamCars: '70040efb:22983'
 	}
 };
+
+/**
+ * The EH98 street props (#1045, the city upgrade's slice 2), with River City's
+ * cars: the posts and the street dressing they make. GOLDEN, AFTER_1016 and
+ * RIVER_CARS_1044 still hold under `?props=old` (world.test reads them so).
+ */
+export const PROPS_1045: Record<
+	'cityLayout(7)' | 'macrossCity(7)' | 'macrossCity(31)',
+	Record<'posts' | 'dressing' | 'proxiesJam', string>
+> = {
+	'cityLayout(7)': {
+		posts: 'f069d9a6:703130',
+		dressing: '05572186:127701',
+		proxiesJam: 'a3834503:287636'
+	},
+	'macrossCity(7)': {
+		posts: 'a424d06a:699150',
+		dressing: '29de7332:126596',
+		proxiesJam: '9ec67fb8:337586'
+	},
+	'macrossCity(31)': {
+		posts: 'c872b5ca:690774',
+		dressing: '46262e4d:117299',
+		proxiesJam: '523cebe8:333711'
+	}
+};
