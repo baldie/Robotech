@@ -41,12 +41,13 @@ describe('loadCityBiome', () => {
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		const plain = loadCityBiome(scene, '?cityseed=3', {
+		// The facade relief off (#1052): it builds its boxes in its own time, not the interior's.
+		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
 		const cityMeshes = scene.meshes.length - before;
-		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1', {
+		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1&relief=old&towers=old', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
