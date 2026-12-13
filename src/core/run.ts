@@ -212,7 +212,15 @@ import { LAYER } from './world/layers';
 import type { MoverFrame } from './world/movers';
 import { headingOf, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
-import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
+import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
+import {
+	startRoam,
+	stepRoam,
+	type Quarry,
+	type RoamRules,
+	type RoamShot,
+	type RoamStep
+} from './guide/roam';
 import { command } from './guide/tactics';
 import {
 	createGun,
@@ -542,6 +550,12 @@ export interface RunRules {
 	 * refills once it is left alone. Absent or null: bare foes, as before.
 	 */
 	readonly foeShields?: FoeShieldTuning | null;
+	/**
+	 * The foes notice they are stuck on the city and get out (#1104, standard,
+	 * `?unstick=off`; core/foes/unstick): re-plan, nudge, then snap to the
+	 * nearest open street spot. Absent or null: they stay where they jam.
+	 */
+	readonly unstick?: UnstickTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's, new spots each time it is called (core/meters/supplies).
@@ -2318,12 +2332,40 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(
-		stepRoam(foe, amid(rules.roam, others, foe, rules), quarry, STEP_MS),
-		foe,
-		rules,
-		salt
-	);
+	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt);
+}
+
+/**
+ * A roaming foe's step (#1104, core/foes/unstick): its stuck watchdog first,
+ * judging where the contact step left it, then its roam, then the shove of a
+ * nudge under way. `self` is the foe as `others` holds it, so its own body
+ * never stops its rounds.
+ */
+function roamed(
+	foe: Lead,
+	self: Lead,
+	roam: RoamRules,
+	rules: RunRules,
+	quarry: Quarry,
+	others: readonly (Lead | null)[],
+	salt: number
+): RoamStep {
+	const t = rules.unstick;
+	const world = occludersOf(rules);
+	if (!t || !world || !foe.roam)
+		return stepRoam(foe, amid(roam, others, self, rules), quarry, STEP_MS);
+	const w = {
+		roam: roam.world,
+		world,
+		table: contactTable(rules),
+		kind: foeKind(foe, rules),
+		stand: foe.walker?.stand ?? 0,
+		quarry
+	};
+	// Retired (it found nowhere to go), stepRoam leaves it down where it is.
+	const { lead } = watchStuck(foe, w, t, STEP_MS, salt);
+	const out = stepRoam(lead, amid(roam, others, self, rules), quarry, STEP_MS);
+	return { ...out, lead: nudged(out.lead, t, STEP_MS) };
 }
 
 /**
@@ -3271,11 +3313,14 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		};
 	}
 	const out = gazed(
-		stepRoam(
+		roamed(
 			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-			amid(roam, allFoes(run), lead, rules),
+			lead,
+			roam,
+			rules,
 			quarryOf(run, rules.spare?.tuning),
-			STEP_MS
+			allFoes(run),
+			0
 		),
 		lead,
 		rules,

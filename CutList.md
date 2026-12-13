@@ -96,6 +96,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | Kerb drops where the avenue's crossings meet the kerb, and zebras on the avenue-crossing ends of grid streets (#1046) | The avenue cuts the paving into slanted polygons (#664), and a ramp there needs a turned, sloped slab the ground code does not have; the avenue's own zebras are restyled, the grid's crossings all get their drops. | Later |
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
+| 2026-12-13 | #1104: a dust puff over a foe snapped free of the city, and a debug-overlay count of its recoveries | The snap prefers a spot out of the player's sight instead; there is no debug overlay, so the counts live on each foe (`stuck.counts`) for tests and the sweep. | If it earns it |
 
 ## Status key
 

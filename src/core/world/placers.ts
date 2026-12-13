@@ -872,6 +872,7 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'cassette/sites.ts#cassetteSites': 'cassette/sites.checks.ts',
 	'cassette/sites.ts#holdSpots': 'cassette/sites.checks.ts',
 	'cassette/cassette.ts#freeSpot': 'cassette/cassette.test.ts',
+	'foes/unstick.ts#safeSpot': 'foes/unstick.test.ts',
 	'cassette/shopRoofs.ts#withFlatShopRoofs': 'cassette/shopRoofs.checks.ts',
 	'city/protoculture.ts#pickupsFor': 'city/protoculture.checks.ts',
 	'city/protoculture.ts#pickupsSteps': 'city/protoculture.checks.ts',
