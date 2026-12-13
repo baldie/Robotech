@@ -59,7 +59,7 @@ import { hullFaces } from '../../core/city/hull';
 import { PLANTER } from '../../core/city/solids';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { BALUSTRADE, overpassRails, terraceRails, tramStairRails } from '../../core/world/barriers';
-import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
+import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofHoles, type Rect } from '../../core/city/stairFrame';
 import { hasTallLobby } from '../../core/city/tallLobby';
 import {
 	levelsOf,
@@ -260,8 +260,8 @@ export function buildCity(
 				g,
 				b,
 				i,
-				// The roof under a stair's headhouse is left open (#409): from inside it, the stair goes on down.
-				roofAccess(layout.seed, i, b)?.house ?? null,
+				// The roofs the stair goes through are left open (#409, #1249): from inside, it goes on down.
+				roofHoles(layout.seed, i, b),
 				shared
 			)
 		)
@@ -329,7 +329,7 @@ export function buildCity(
 		palette = built;
 		const g = new Geo();
 		const b = layout.buildings[id]!;
-		building(g, b, id, roofAccess(layout.seed, id, b)?.house ?? null, shared);
+		building(g, b, id, roofHoles(layout.seed, id, b), shared);
 		for (const p of onRoof[id]!) {
 			if (p.kind === 'beacon') post(g, p);
 			else prop(g, p, lowPower);
@@ -560,7 +560,8 @@ function building(
 	g: Geo,
 	b: Building,
 	index: number,
-	hole: Rect | null,
+	/** By part: its roof left open where the stair goes through it (core/city/stairFrame roofHoles). */
+	holes: readonly (Rect | null)[],
 	shared: ReadonlyMap<Part, CorniceSides> = new Map()
 ) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
@@ -574,6 +575,10 @@ function building(
 			? face(scaleRGB(palette[p.color]!, 0.6), P.plain, { seed, ink: false })
 			: null;
 		const top = i === b.parts.length - 1;
+		// Where the stair goes through its roof (#409's headhouse, #1249 into the part on it).
+		const hole = holes[i] ?? null;
+		// And through the roof of the part it stands on, its soffit too where it overhangs (#1249).
+		const below = i > 0 ? (holes[i - 1] ?? null) : null;
 		// A double-height lobby (#633): the ground part's two lowest storeys one tall pane a bay.
 		const lobby = i === 0 && hasTallLobby(b);
 		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0, lobby);
@@ -598,22 +603,11 @@ function building(
 				walls,
 				roof,
 				p.flush ? Math.PI / sides : 0,
-				under
+				under,
+				hole
 			);
 		} else if (p.shape === 'chamfer') {
-			g.chamfered(
-				p.x0,
-				p.x1,
-				p.y0,
-				p.y1,
-				p.z0,
-				p.z1,
-				p.chamfer ?? 4,
-				walls,
-				roof,
-				under,
-				top ? hole : null
-			);
+			g.chamfered(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.chamfer ?? 4, walls, roof, under, hole);
 		} else if (p.shape === 'wedge' && p.slope) {
 			g.wedge(
 				p.x0,
@@ -629,12 +623,21 @@ function building(
 				under
 			);
 		} else {
-			const open = top ? hole : null;
+			const open = hole;
 			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof, {
 				top: !open && !capped(p),
-				bottom: under !== null,
+				bottom: under !== null && !below,
 				...(under ? { under } : {})
 			});
+			if (under && below) {
+				const ring = [
+					[p.x0, p.z1],
+					[p.x1, p.z1],
+					[p.x1, p.z0],
+					[p.x0, p.z0]
+				] as const;
+				g.flatAround(ring, p.y0, below, under, [(p.x0 + p.x1) / 2, p.y0, (p.z0 + p.z1) / 2], true);
+			}
 			if (capped(p)) cornice(g, p, seed, roof, open, shared.get(p));
 			else if (open) roofAround(g, p, p.y1, open, roof);
 		}
