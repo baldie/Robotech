@@ -116,6 +116,24 @@ describe('switches David has decided (#302)', () => {
 		for (const gone of ['footfeel', 'cars', 'raids', 'beacon', 'nearradar'])
 			expect(params).not.toContain(gone);
 	});
+	it('drops the four entries David kept on 2026-12-13 (#1176), harmlessly', () => {
+		for (const stale of [
+			{ lookaround: 'on' },
+			{ hopcracks: 'on' },
+			{ roads: 'old' },
+			{ acunits: 'off' },
+			{ lookaround: 'on', hopcracks: 'on', roads: 'old', acunits: 'off' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard: look-around,
+			// hop cracks, the Japanese street's road and the falling AC units all on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['lookaround', 'hopcracks', 'roads', 'acunits'])
+			expect(params).not.toContain(gone);
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});

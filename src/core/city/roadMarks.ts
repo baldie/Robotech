@@ -13,8 +13,7 @@
  * and the gutter with its grates), and its manhole cover, each redrawn as
  * one flat quad of our own (8 triangles or fewer; the kit's lid is 432).
  *
- * `?roads=old` (Options > Experimental > Road surfaces) is the switch: the
- * layout then carries `oldRoads` and none of this is laid.
+ * Standard since David kept the Japanese street (#1176); the old road is gone.
  */
 import { seeded } from '../breach/random';
 import type { GroundSlab } from './ground';
@@ -188,11 +187,10 @@ export interface RoadSurface {
 const surfaces = new WeakMap<CityLayout, RoadSurface>();
 
 /**
- * Every mark of the new road surfaces, or none with `?roads=old`. `paving`
+ * Every mark of the road's surfaces. `paving`
  * is the raised ground (ground.ts): no mark lies on it.
  */
 export function roadSurface(layout: CityLayout, paving: readonly GroundSlab[]): RoadSurface {
-	if (layout.oldRoads) return { marks: [] };
 	const got = surfaces.get(layout);
 	if (got) return got;
 	const marks: RoadMark[] = [];
@@ -432,7 +430,7 @@ export function roadTest(
  * its frontage, by length, on shotengai streets. Its kerbs are the streets'.
  */
 export function shotengaiPaving(layout: CityLayout, g: GroundSlab): boolean {
-	if (layout.oldRoads || layout.gridPaving || g.kind !== 'paving') return false;
+	if (layout.gridPaving || g.kind !== 'paving') return false;
 	let on = 0,
 		all = 0;
 	for (const s of layout.streets) {

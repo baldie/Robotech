@@ -1942,6 +1942,7 @@ let cracks: CrackKit | null = null;
 let cracksAsked = false;
 let cracksClock = 0;
 let hopAloft = false;
+// A `view` switch: `?hopcracks=off` (core/guardian/hopCracks pickHopCracks) draws no cracks.
 const cracksOn = pickHopCracks(search);
 function cracksFrame(inCity: boolean, dtMs: number) {
 	const kit = arrivalCity?.city ?? city;
