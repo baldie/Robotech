@@ -202,6 +202,11 @@ export function withPlainBunkers(layout: CityLayout): CityLayout {
 	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
 }
 
+/** The shop units with no floor fixtures (#1218's switch, `?shopfit=off`): only the office pack's pieces. */
+export function withPlainShops(layout: CityLayout): CityLayout {
+	return layout.plainShops ? layout : { ...layout, plainShops: true };
+}
+
 /** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
 export function withOldBreakProps(layout: CityLayout): CityLayout {
 	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
@@ -485,6 +490,12 @@ export interface CityLayout {
 	 * pallet rack (core/city/bunkerDress). Absent in the standard city.
 	 */
 	readonly plainBunkers?: true;
+	/**
+	 * The shop units without their floor fixtures (#1218, `?shopfit=off`, Options
+	 * > Experimental): no checkouts, aisles, counters or cases (core/city/shopFit).
+	 * Absent in the standard city.
+	 */
+	readonly plainShops?: true;
 	/**
 	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
 	 * Experimental) in place of the crates, cartons and pallets that break into

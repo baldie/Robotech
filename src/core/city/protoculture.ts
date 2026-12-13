@@ -15,6 +15,7 @@ import type { Box } from '../collision/proxy';
 import { furnishInteriorSteps } from './furnish';
 import { itemSize } from './kits';
 import { furnishOfficeFloor } from './office';
+import { shopFitOf } from './shopFit';
 import type { Placement } from './dressing';
 import {
 	interiorFor,
@@ -451,7 +452,7 @@ export function* pickupsSteps(
 		const floor = inside.floors[k]!;
 		let furniture = plain;
 		if (options.offices) {
-			furniture = [...plain, ...furnishOfficeFloor(inside, k)];
+			furniture = [...plain, ...furnishOfficeFloor(inside, k), ...shopFitOf(inside, k)];
 			yield;
 		}
 		const spots = spotsOn(inside, k, furniture);

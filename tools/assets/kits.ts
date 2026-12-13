@@ -31,6 +31,8 @@ import {
 	BREAK_PROPS,
 	heapBudgetOf,
 	ROOF_PLANT_ITEMS,
+	SHOP_FIXTURES,
+	type ShopFixture,
 	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
@@ -457,6 +459,25 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
+const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
+	const mk = (file: string) => `${EH98_PACKS.market.slice(EH98_ROOT.length)}fixtures/${file}.glb`;
+	const tc = (file: string) => `${EH98_PACKS.tactical.slice(EH98_ROOT.length)}interior/${file}.glb`;
+	return {
+		checkout: mk('checkout_counter'),
+		gondola: mk('shelf_gondola'),
+		endcap: mk('shelf_end_cap'),
+		bakery: mk('bakery_case'),
+		deli: mk('deli_counter'),
+		freezer: mk('freezer_chest'),
+		baskets: mk('basket_stack'),
+		coffeebar: tc('coffee_bar'),
+		cafetable: tc('cafe_table'),
+		barberchair: tc('barber_chair'),
+		counter: tc('shop_counter')
+	};
+})();
 
 /** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
 const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
@@ -1564,6 +1585,34 @@ export const KITS: readonly KitConfig[] = [
 			UT_Oil: { color: '#4b4741' },
 			UT_Crack: { color: '#57524d' },
 			UT_Puddle: { color: '#5f6b76' }
+		}
+	},
+	// Shop floor fixtures by shop kind (#1218, the city upgrade's slice N9,
+	// core/city/shopFit): the Supermarket pack's checkout, empty gondola, end cap,
+	// bakery case, deli counter, freezer chest and basket stack, and Tactical
+	// City's coffee bar, cafe table, barber chair and shop counter. Each centred
+	// on its footprint, its front on +z as the pack drew it, every triangle (48
+	// to 1,428 each). The cases' and lids' glass is see-through in the packs and
+	// our bake draws everything opaque: dropped, so the bread, cheese and ice
+	// cream show. Sealed, as the bundle's other cuts are.
+	{
+		id: 'shopfit',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket and Low Poly Tactical City',
+			'shop counters, cases, a checkout, shelving, a coffee bar, tables and a barber chair, recoloured'
+		),
+		sealed: { title: 'Shop fixtures, from Low Poly Supermarket and Low Poly Tactical City (EH98)' },
+		scale: 1,
+		items: SHOP_FIXTURES.map((id) => ({ id, file: SHOP_FIXTURE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.market, ...EH98_RULES.tactical],
+		materials: {
+			MK_ClearGlass: { drop: true },
+			MK_WindowGlass: { drop: true },
+			TC_Glass: { drop: true }
 		}
 	}
 ];

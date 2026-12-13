@@ -3445,6 +3445,122 @@
 		]
 	},
 	{
+		"id": "shopfit",
+		"source": "assets/private/eh98/",
+		"private": true,
+		"sourceHash": "c13c30e6e494318e",
+		"configHash": "b5f849ff3b4baf71",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 493,
+		"sourceTriangles": 5568,
+		"triangles": 5460,
+		"primitives": 11,
+		"items": [
+			{
+				"id": "checkout",
+				"triangles": 412,
+				"size": [
+					3.1,
+					2.4,
+					1.585
+				]
+			},
+			{
+				"id": "gondola",
+				"triangles": 636,
+				"size": [
+					2.46,
+					1.84,
+					1
+				]
+			},
+			{
+				"id": "endcap",
+				"triangles": 900,
+				"size": [
+					1.16,
+					1.95,
+					0.612
+				]
+			},
+			{
+				"id": "bakery",
+				"triangles": 616,
+				"size": [
+					1.84,
+					1.35,
+					0.81
+				]
+			},
+			{
+				"id": "deli",
+				"triangles": 204,
+				"size": [
+					2.4,
+					1.45,
+					1.02
+				]
+			},
+			{
+				"id": "freezer",
+				"triangles": 1404,
+				"size": [
+					2,
+					0.884,
+					0.9
+				]
+			},
+			{
+				"id": "baskets",
+				"triangles": 700,
+				"size": [
+					0.66,
+					1.12,
+					0.44
+				]
+			},
+			{
+				"id": "coffeebar",
+				"triangles": 184,
+				"size": [
+					3.06,
+					1.5,
+					0.76
+				]
+			},
+			{
+				"id": "cafetable",
+				"triangles": 244,
+				"size": [
+					1.315,
+					0.92,
+					1.725
+				]
+			},
+			{
+				"id": "barberchair",
+				"triangles": 112,
+				"size": [
+					0.7,
+					1.25,
+					0.62
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 48,
+				"size": [
+					2.46,
+					1.4,
+					0.76
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "shopgoods",
 		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",
 		"private": true,

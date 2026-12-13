@@ -1164,6 +1164,33 @@
 		}
 	},
 	{
+		"id": "shopfit",
+		"title": "Shop fixtures, from Low Poly Supermarket and Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "c13c30e6e494318e",
+		"file": "model.bin",
+		"bytes": 20344,
+		"hash": "31269f6ec8191e22",
+		"plainBytes": 20308,
+		"plainHash": "e9ccaac5fe8c4765",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 5460,
+			"vertices": 3592,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.1,
+				2.4,
+				1.72
+			]
+		}
+	},
+	{
 		"id": "shopgoods",
 		"title": "Shop shelf and goods, from Low Poly Supermarket (EH98)",
 		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",

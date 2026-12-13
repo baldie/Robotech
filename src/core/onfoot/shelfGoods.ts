@@ -26,6 +26,7 @@ import type { Floor, Interior, XZ } from '../city/interior';
 import { itemSize, SHOP_GOODS, type ItemRef } from '../city/kits';
 import type { CityLayout } from '../city/layout';
 import { furnishOfficeFloor } from '../city/office';
+import { shopFitOf } from '../city/shopFit';
 import type { Vec3 } from '../math';
 import { CEILING_DUST } from './ceilingDust';
 
@@ -174,7 +175,7 @@ function planShelves(inside: Interior, k: number): Placement[] {
 	if (!floor || floor.plan !== 'shops') return [];
 	const [w, , d] = itemSize(SHELF_ITEM);
 	// What already stands on the floor, as circles: its own furniture.
-	const taken = furnishOfficeFloor(inside, k).map((p) => {
+	const taken = [...furnishOfficeFloor(inside, k), ...shopFitOf(inside, k)].map((p) => {
 		const [pw, , pd] = itemSize(p.item);
 		return { c: [p.x, p.z] as XZ, r: (Math.hypot(pw, pd) * p.scale) / 2 };
 	});

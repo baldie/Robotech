@@ -35,7 +35,8 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	holdjoin: 9_392,
 	breakprops: 18_464,
 	roofplant: 14_800,
-	alleyprops: 15_740
+	alleyprops: 15_740,
+	shopfit: 20_344
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
