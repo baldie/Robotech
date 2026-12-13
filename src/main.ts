@@ -3819,6 +3819,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
+	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
