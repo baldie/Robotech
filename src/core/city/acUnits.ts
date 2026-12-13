@@ -1,10 +1,10 @@
 /**
  * Air conditioners on the walls (#1060, standard, `?acunits=off` the kill
  * switch): the boxy outdoor units bolted under the windows of Macross City's
- * low and mid-rise blocks, and how they come loose under fire.
+ * short, squarish blocks (#1083), and how they come loose under fire.
  *
- * Where they hang: up to AC_UNITS.perFace on each flat wall of a building no
- * taller than `maxHeight`, each under a real pane of its facade (core/city/
+ * Where they hang: up to AC_UNITS.perFace on each flat wall of a short,
+ * squarish building (`buildingHoldsUnits`), each under a real pane of its facade (core/city/
  * facade windowRects, the table the shader paints the windows from), on its
  * own seeded stream, so nothing else in the city moves. Only where the sky
  * over it is clear down to what it would land on (core/collision/floor, the
@@ -35,7 +35,7 @@ import { missMacross, type WallBoard } from './billboard';
 import type { Placement } from './dressing';
 import { windowRects } from './facade';
 import { itemSize, type ItemRef } from './kits';
-import { CITY, type CityLayout, type Facade, type Part } from './layout';
+import { CITY, type CityLayout, type Facade, type Part, type Shape } from './layout';
 import { storeyOpenings, openingSides } from './openings';
 import { onBuilding } from './ruin';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
@@ -45,8 +45,15 @@ export const AC_UNITS = {
 	item: 'acunit/unit' as const satisfies ItemRef,
 	/** Units at most on one wall: 0 to this many, seeded. A phone hangs half. */
 	perFace: { desktop: 6, lowPower: 3 },
-	/** Only on buildings this tall or lower (m): the low and mid-rise blocks. */
-	maxHeight: 40,
+	/**
+	 * Only on buildings this tall or lower over their own ground (m): five of
+	 * the city's 4 m storeys (CITY.floor), the low-rise blocks, no high rise (#1083).
+	 */
+	maxHeight: 20,
+	/** Only on a squarish plan: the footprint's long side at most this many times its short side (#1083). */
+	maxAspect: 2.5,
+	/** Only on buildings whose every part stands on a rectangle: no drum, no cut corners (#1083). */
+	shapes: ['box', 'wedge'] as readonly Shape[],
 	/** The punched-window facades: a curtain wall, fins or a blank wall take none. */
 	facades: ['grid', 'ribbon', 'banded', 'panel'] as readonly Facade[],
 	/** A unit's foot is at least this high over its building's street (m): over every shopfront, sign and lobby. */
@@ -185,15 +192,33 @@ export function keepOuts(layout: CityLayout): Extent[] {
 	return out;
 }
 
-/** Whether a part can hold units: a flat-walled part with punched windows, on a low or mid-rise block. */
-export function holdsUnits(layout: CityLayout, building: number, part: number): boolean {
+/**
+ * Whether a building can hold units at all (#1083): short and squarish. Every
+ * part stands on a rectangle (no cylinder, no chamfered corners), it is no
+ * taller than `maxHeight` over its ground, and its footprint is no slender
+ * slab. Decided for the whole building, so a round tower's boxy podium holds none.
+ */
+export function buildingHoldsUnits(layout: CityLayout, building: number): boolean {
 	const b = layout.buildings[building]!;
 	if (b.depot) return false;
-	const p = b.parts[part]!;
-	if (p.shape === 'cylinder' || !AC_UNITS.facades.includes(p.facade)) return false;
+	if (!b.parts.every((p) => AC_UNITS.shapes.includes(p.shape))) return false;
 	const ground = Math.min(...b.parts.map((q) => q.y0));
 	const top = Math.max(...b.parts.map((q) => q.y1));
-	return top - ground <= AC_UNITS.maxHeight;
+	if (top - ground > AC_UNITS.maxHeight) return false;
+	return footprintAspect(b.parts) <= AC_UNITS.maxAspect;
+}
+
+/** The long side of the parts' footprint over its short side. */
+export function footprintAspect(parts: readonly Part[]): number {
+	const w = Math.max(...parts.map((q) => q.x1)) - Math.min(...parts.map((q) => q.x0));
+	const d = Math.max(...parts.map((q) => q.z1)) - Math.min(...parts.map((q) => q.z0));
+	return Math.max(w, d) / Math.min(w, d);
+}
+
+/** Whether a part can hold units: a punched-window wall of a building that can hold them. */
+export function holdsUnits(layout: CityLayout, building: number, part: number): boolean {
+	const p = layout.buildings[building]!.parts[part]!;
+	return AC_UNITS.facades.includes(p.facade) && buildingHoldsUnits(layout, building);
 }
 
 /** Every pane a unit could hang under on one wall: whole, wide enough, high enough, under the roof. */

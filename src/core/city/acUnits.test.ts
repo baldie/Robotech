@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GATHER_SLACK, trianglesFrom } from '../city/budget';
 import { AC_UNITS, acUnits, pickAcUnits } from './acUnits';
-import { acCity, expectFalls, expectHung, kindOf, kindsThatHold } from './acUnits.checks';
+import {
+	acCity,
+	expectFalls,
+	expectHung,
+	expectShortAndSquare,
+	kindOf,
+	kindsThatHold
+} from './acUnits.checks';
 
 // Air conditioners on the walls (#1060), on a seeded sample: one city's every
 // unit, and one building of every kind they hang on badly hurt.
@@ -15,7 +22,7 @@ describe('the air conditioners on the walls (#1060)', () => {
 		for (const kind of kindsThatHold(city.layout)) expect(have.has(kind), kind).toBe(true);
 		// Never on a round wall, a curtain wall, fins or a blank one.
 		for (const kind of have) {
-			expect(kind).not.toMatch(/\/cylinder\//);
+			expect(kind).not.toMatch(/\/(cylinder|chamfer)\//);
 			expect(kind).not.toMatch(/\/(curtain|fins|plain)$/);
 		}
 	});
@@ -29,6 +36,12 @@ describe('the air conditioners on the walls (#1060)', () => {
 		const pick = (u: { building: number }) => sample.has(u.building) || u.building % 7 === 0;
 		expectHung(city, city.desktop.filter(pick), false);
 		expectHung(city, city.lowPower.filter(pick), true);
+	});
+
+	it('hang only on short, squarish buildings: no high rise, nothing round, no slab (#1083)', () => {
+		expectShortAndSquare(city, city.desktop);
+		expectShortAndSquare(city, city.lowPower);
+		expect(city.desktop.length).toBeGreaterThan(0);
 	});
 
 	it('are the same for the same city, and a phone hangs about half', () => {

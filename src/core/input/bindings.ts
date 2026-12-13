@@ -59,8 +59,8 @@ export const KEYS = {
 	 */
 	drop: ['KeyG'],
 	/**
-	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
-	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
+	 * On foot (#416): Space jumps, C held crouches. In the machine Space hops a
+	 * Battloid on its thrusters (#705), and C held kneels it (#1108). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
 	 */
 	jump: ['Space'],
@@ -178,6 +178,11 @@ export const PAD = {
 	 */
 	jump: [2],
 	crouch: [4],
+	/**
+	 * Battloid's crouch (#1108), held: the left stick pressed in. LB, the
+	 * pilot's crouch, turns a Battloid (#657), so in the machine it stays a turn.
+	 */
+	battloidCrouch: [10],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -205,6 +210,7 @@ const PAD_NAMES: Record<number, string> = {
 	7: 'RT',
 	8: 'Back',
 	9: 'Start',
+	10: 'LS',
 	12: 'D-pad up',
 	13: 'D-pad down',
 	14: 'D-pad left',
@@ -320,12 +326,12 @@ export function controlRows(
 					pad: `${padOf('fire')} · ${padOf('fighterFire')} in Fighter`,
 					touch: 'Hold the Fire button'
 				},
-				// Battloid's cover (#689, core/guardian/cover): the one context button, facing a wall.
+				// Battloid's crouch (#1108, core/guardian/cover): held, as on foot (#416), anywhere.
 				{
-					action: 'Battloid: take cover / leave it',
-					keys: `${keyOf('exit')} facing a wall · move to leave`,
-					pad: `${padOf('exit')} facing a wall · move to leave`,
-					touch: useTouch('Take cover button')
+					action: 'Battloid: crouch',
+					keys: `hold ${keyOf('crouch')} · move to stand`,
+					pad: `hold ${padOf('battloidCrouch')} · move to stand`,
+					touch: 'Hold the Crouch button'
 				},
 				// Battloid's thruster hop (#705, core/guardian/hop): the jump's own control.
 				{

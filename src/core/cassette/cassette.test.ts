@@ -112,7 +112,8 @@ describe("Minmei's cassette (#450)", () => {
 		const layout = macrossCity(7);
 		const unsigned = {
 			...layout,
-			signs: layout.signs.map((g) => (g.roof ? g : { ...g, label: 'CAFE' }))
+			// No drawn names either (#1094): the sites pick by those.
+			signs: layout.signs.map((g) => (g.roof ? g : { ...g, label: 'CAFE', drawn: 'CAFE' }))
 		};
 		const s = cassetteSites(unsigned)!;
 		expect(s).not.toBeNull();
