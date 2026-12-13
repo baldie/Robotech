@@ -456,7 +456,8 @@ function turn(p: YZ, about: YZ, t: number): YZ {
 export function strideAt(walker: Walker, before: YZ3, now: YZ3, alpha: number): number {
 	if (!walker.grounded) return walker.stride;
 	const ground = Math.hypot(now.x - before.x, now.z - before.z);
-	return walker.stride - (1 - alpha) * ground;
+	// Walking backwards (#1150) its stride runs down: it has still to lose that ground.
+	return walker.stride - (walker.reverse ? -1 : 1) * (1 - alpha) * ground;
 }
 
 /** A position, for `strideAt`. */
