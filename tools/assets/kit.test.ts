@@ -181,12 +181,13 @@ describe('the prop kits (#318)', () => {
 		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
 		// 300 KB until River City's cars (#1044): the spec budgeted them about 120 KB, the
 		// old cars' 67 KB no longer fetched. Every car the city draws is in the one kit.
-		expect(total).toBeLessThan(340_000);
+		// 360 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
+		expect(total).toBeLessThan(360_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
 				e.id
-			).toBeLessThan(e.id === 'rivercars' ? 130_000 : 80_000);
+			).toBeLessThan(e.id === 'rivercars' ? 150_000 : 80_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {

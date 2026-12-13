@@ -53,7 +53,11 @@ import { seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
-import { SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
+import { GLASS_SLOT, SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
+
+/** See-through glass's material (#1081): never the plain one a hull or an atlas takes. */
+const glassName = (kit: KitConfig): string => `${kit.id} glass`;
+const isGlass = (kit: KitConfig, m: Material): boolean => m.getName() === glassName(kit);
 
 /** Under public/assets. */
 export const KITS_DIR = 'kits';
@@ -326,6 +330,11 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 		}
 		return m;
 	};
+	// See-through glass (#1081, core/city/slots GLASS_SLOT): a material of its own,
+	// so the join leaves it a primitive of its own, which the game draws blended.
+	let glass: Material | null = null;
+	const glassMaterial = (): Material =>
+		(glass ??= doc.createMaterial(glassName(kit)).setMetallicFactor(0).setRoughnessFactor(1));
 	const made: Node[] = [];
 	const pivots: ItemPivots = {};
 	for (const item of kit.items) {
@@ -412,7 +421,9 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 						doc.createAccessor().setType('VEC2').setArray(slots).setBuffer(root.listBuffers()[0]!)
 					);
 				}
-				p.setMaterial(materialFor(texture));
+				p.setMaterial(
+					style?.slot === GLASS_SLOT && !texture ? glassMaterial() : materialFor(texture)
+				);
 				prims.push(p);
 			}
 		}
@@ -909,7 +920,7 @@ async function hullItems(doc: Document, kit: KitConfig): Promise<void> {
 		return sheet;
 	};
 	const plain =
-		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		root.listMaterials().find((m) => !m.getBaseColorTexture() && !isGlass(kit, m)) ??
 		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
 	for (const node of root.getDefaultScene()!.listChildren()) {
 		const mesh = node.getMesh()!;
@@ -1094,7 +1105,7 @@ function boundsDiagonal(prims: readonly Primitive[]): number {
 async function atlasToVertexColours(doc: Document, kit: KitConfig): Promise<void> {
 	const root = doc.getRoot();
 	const plain =
-		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		root.listMaterials().find((m) => !m.getBaseColorTexture() && !isGlass(kit, m)) ??
 		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
 	const sheets = new Map<Texture, { data: Buffer; width: number; height: number }>();
 	for (const node of root.getDefaultScene()!.listChildren())
