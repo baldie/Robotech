@@ -62,6 +62,11 @@ export interface CityProps {
 	 * item and its rubble's.
 	 */
 	setGone(gone: ((car: Placement) => boolean) | null): void;
+	/**
+	 * Cars taken off the street whole (#1129: the Destroid's hatch): neither
+	 * the car nor any rubble of it is drawn; `refresh` the car's item.
+	 */
+	setCleared(cleared: ((car: Placement) => boolean) | null): void;
 	/** The rubble item a River City car leaves when it blows (#1044); null for the old kits' cars. */
 	rubbleOf(car: Placement): ItemRef | null;
 	refresh(items: ReadonlySet<ItemRef>): void;
@@ -105,10 +110,12 @@ export function createCityProps(
 		if (p.item.startsWith('rivercars/') && isCar(p.item))
 			carOf.set({ ...p, item: rubbleFor(p.x, p.z) }, p);
 	let gone: ((car: Placement) => boolean) | null = null;
+	let cleared: ((car: Placement) => boolean) | null = null;
+	// A car's rubble shows once it is gone, never once it is cleared (#1129).
 	const hider: Hider = (p) => {
-		if (!gone) return carOf.has(p);
 		const car = carOf.get(p);
-		return car ? !gone(car) : gone(p);
+		if (car) return !gone?.(car) || !!cleared?.(car);
+		return !!gone?.(p) || !!cleared?.(p);
 	};
 
 	let set: InstanceSet | null = null;
@@ -193,6 +200,9 @@ export function createCityProps(
 		},
 		setGone(next) {
 			gone = next;
+		},
+		setCleared(next) {
+			cleared = next;
 		},
 		rubbleOf(car) {
 			return car.item.startsWith('rivercars/') && isCar(car.item) ? rubbleFor(car.x, car.z) : null;

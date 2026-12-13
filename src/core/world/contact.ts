@@ -878,6 +878,33 @@ function walled(boxes: readonly Box[], p: Vec3, lo: number, hi: number, radius: 
 	return Math.hypot(q.x - p.x, q.z - p.z) > 1e-3;
 }
 
+/**
+ * Whether a `kind` body at `at`, its base at `base`, is clear of the world
+ * as the contact step meets it (#1104): no wall it would be pushed out of,
+ * inside the world's bounds, and out of the road tunnel when too tall for it.
+ * The trams' cars are left out: they move on.
+ */
+export function clearAt(
+	world: Occluders,
+	kind: BodyKind,
+	at: Vec3,
+	base: number,
+	t: ContactTable = CONTACT
+): boolean {
+	const spec = BODY_KINDS[kind];
+	const r = spec.wall.radius;
+	const near = boxesNear(world, at.x, at.z, r + 2, wallsOf(kind, t)).map((e) => e.box);
+	if (walled(near, at, base + spec.wall.from, base + spec.wall.to, r)) return false;
+	const kept = world.world.bounds.clamp(at, { x: r, y: 0, z: r });
+	if (Math.hypot(kept.x - at.x, kept.z - at.z) > 1e-6) return false;
+	const tunnel = world.world.tunnel;
+	if (tunnel && keptOutOfTunnel(kind, t)) {
+		const out = outOfTunnel(tunnel, kind, at, base);
+		if (Math.hypot(out.x, out.y, out.z) > 1e-6) return false;
+	}
+	return true;
+}
+
 /** The top of `b` over world (x, z), if (x, z) is on its footprint. */
 function topOver(b: Box, x: number, z: number): number | null {
 	const q = b.orientation;

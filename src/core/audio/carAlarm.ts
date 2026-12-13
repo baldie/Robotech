@@ -101,6 +101,16 @@ export class CarAlarms<K> {
 		this.strikes = this.strikes.filter((s) => s.key !== key);
 	}
 
+	/**
+	 * A car taken off the street whole (#1129): its alarm, if going, stops
+	 * without the choke, and it never goes off again this run.
+	 */
+	silence(key: K): void {
+		this.spent.add(key);
+		this.live = this.live.filter((s) => s.key !== key);
+		this.strikes = this.strikes.filter((s) => s.key !== key);
+	}
+
 	/** A car is hit again at `due` (ms): if it is sounding, and armed, that finishes it. */
 	strike(key: K, due: number): void {
 		if (this.live.some((s) => s.key === key)) this.strikes.push({ key, due });

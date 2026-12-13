@@ -38,6 +38,7 @@ import type { CityLook } from './looks';
 import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
 import { PROP_BANDS } from './kitView';
 import { propFragment } from './propShader';
+import { coverMaterial, coverOptions } from './cover';
 
 export interface PilotPose {
 	readonly x: number;
@@ -65,6 +66,8 @@ export interface PilotPose {
 	readonly breath?: number;
 	/** 0 moving .. 1 stood still a moment (#1001): how much it breathes. Absent: not at all. */
 	readonly idle?: number;
+	/** 0 .. 1 into the MIA guard (#1102, pilotRig GUARD): arms up before the helmet. Absent: none. */
+	readonly guard?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
 	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
@@ -193,6 +196,8 @@ function pilotMaterial(
 	tint: readonly [number, number, number],
 	map: BaseTexture
 ): ShaderMaterial {
+	// On foot in the tunnel, under its roof (#1085, cover.ts).
+	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -209,11 +214,14 @@ function pilotMaterial(
 				'haze',
 				'hazeRange',
 				'ink',
-				'bands'
+				'bands',
+				...cover.uniforms
 			],
-			samplers: ['map']
+			samplers: ['map'],
+			defines: cover.defines
 		}
 	);
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
 	m.setFloat('fade', 1);
@@ -442,7 +450,8 @@ export function createPilotView(
 			travel: pose.travel ?? 0,
 			pace: pose.pace ?? 0,
 			carry: pose.carry ?? 0,
-			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {})
+			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
+			...(pose.guard ? { guard: pose.guard } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];

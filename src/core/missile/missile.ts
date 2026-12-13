@@ -204,7 +204,11 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 	};
 }
 
-/** Missiles fire from the fighter only, wholly a fighter: never Guardian or Battloid, never mid-transform. */
+/**
+ * Missiles fire from the fighter only, wholly a fighter: never Guardian or
+ * Battloid, never mid-transform. The form alone: off the ground too is the
+ * run's (`missileReady`, `airborne`, #1140).
+ */
 export function missilesReady(mode: ModeState | null): boolean {
 	return !grounded(mode);
 }
