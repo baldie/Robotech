@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	CITY_BLOCK_PITCH,
 	INTRUDER_CLOSE,
 	INTRUDER_FADE_FROM,
 	INTRUDER_FAR,
@@ -11,7 +12,7 @@ import {
 	pickRolloff,
 	type Ear
 } from './intruder';
-import { createMission, defaultMissionTuning, type MissionState } from '../mission/sequencer';
+import { createMission, type MissionState } from '../mission/sequencer';
 import type { Vec3 } from '../math';
 
 const dB = (x: number) => 20 * Math.log10(x);
@@ -36,19 +37,35 @@ describe('intruderFalloff', () => {
 		}
 	});
 
-	it('keeps the whole chase audible: no more than about 20 dB down out to the wait distance', () => {
-		const wait = dB(intruderFalloff(defaultMissionTuning.waitDistance));
-		expect(wait).toBeGreaterThan(-20);
-		// And the chase range reads as a real swing, not a flat drone.
-		expect(dB(intruderFalloff(200)) - wait).toBeGreaterThan(6);
+	it('is heard only within a few blocks (#1084): fading from 1.5 block pitches, silent past 3', () => {
+		expect(CITY_BLOCK_PITCH).toBeGreaterThanOrEqual(120);
+		expect(CITY_BLOCK_PITCH).toBeLessThanOrEqual(160);
+		expect(INTRUDER_FADE_FROM).toBe(1.5 * CITY_BLOCK_PITCH);
+		expect(INTRUDER_FAR).toBe(3 * CITY_BLOCK_PITCH);
+		expect(INTRUDER_FAR).toBeLessThanOrEqual(450);
+		for (const d of [INTRUDER_FAR, INTRUDER_FAR + 1, 700, 1200, INTRUDER_FAR * 3])
+			expect(intruderFalloff(d)).toBe(0);
+		// Still heard, clearly falling, across the blocks before that.
+		expect(intruderFalloff(CITY_BLOCK_PITCH)).toBeGreaterThan(0);
+		expect(intruderFalloff((INTRUDER_FADE_FROM + INTRUDER_FAR) / 2)).toBeGreaterThan(0);
+		expect(dB(intruderFalloff(INTRUDER_FADE_FROM))).toBeLessThan(-10);
 	});
 
-	it('fades out only once the player has dropped behind the wait distance, to silence at the far range', () => {
-		expect(INTRUDER_FADE_FROM).toBe(defaultMissionTuning.waitDistance);
-		expect(INTRUDER_FAR).toBeGreaterThan(INTRUDER_FADE_FROM);
-		expect(intruderFalloff(INTRUDER_FAR)).toBe(0);
-		expect(intruderFalloff(INTRUDER_FAR * 3)).toBe(0);
-		expect(intruderFalloff((INTRUDER_FADE_FROM + INTRUDER_FAR) / 2)).toBeGreaterThan(0);
+	it('falls at real air or steeper, and keeps full gain around the Queadluun-Rau', () => {
+		expect(ROLLOFF_DB_PER_DOUBLING).toBeGreaterThanOrEqual(6);
+		expect(INTRUDER_CLOSE).toBeGreaterThanOrEqual(16.75);
+		expect(INTRUDER_CLOSE).toBeLessThan(INTRUDER_FADE_FROM);
+	});
+
+	it('falls strictly through the fade, for every slope ?rolloff= allows', () => {
+		for (const rolloff of [1, ROLLOFF_DB_PER_DOUBLING, 12]) {
+			let last = intruderFalloff(INTRUDER_CLOSE, rolloff);
+			for (let d = INTRUDER_CLOSE + 5; d < INTRUDER_FAR; d += 5) {
+				const g = intruderFalloff(d, rolloff);
+				expect(g).toBeLessThan(last);
+				last = g;
+			}
+		}
 	});
 
 	it('treats nonsense as silence', () => {
