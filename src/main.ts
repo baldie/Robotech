@@ -100,6 +100,7 @@ import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
 import { tacticsEnabled } from './core/guide/tactics';
+import { footworkEnabled } from './core/guide/footwork';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -309,6 +310,7 @@ import {
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
+import { maxGains, NO_GAINS, type MaxGains } from './core/meters/gains';
 import {
 	fighterAim,
 	fighterMuzzle,
@@ -374,6 +376,7 @@ import {
 	pickAnnounce,
 	pickFullMsg,
 	pickPickupWord,
+	gainsLine,
 	FULL_WORD,
 	KIT_WORD,
 	SUPPLY_WORD,
@@ -454,6 +457,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { createLoopback, createNetClient, pickNetLoop } from './core/net';
 import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
@@ -812,10 +816,13 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
+		const before = run;
 		run = collectProtoculture(run, rules);
+		// What it granted, for the pickup word's second line (#1157).
+		const gains = maxGains(before, run, rules.shield);
 		shieldSound.chime();
 		document.body.dataset['protoculture'] = e.id;
-		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
+		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: { ...e, gains } }));
 	});
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
@@ -828,8 +835,9 @@ const pickupWord = pickPickupWord(search)
 	: null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
-	document.addEventListener('robotech:collected', () => {
-		const lands = pickupWord.show('Protoculture', meters);
+	document.addEventListener('robotech:collected', (ev) => {
+		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
+		const lands = pickupWord.show('Protoculture', meters, gainsLine(gains));
 		if (lands !== null) meterHud.holdGrowth(lands);
 	});
 }
@@ -1048,6 +1056,9 @@ const skillOn = skillEnabled(search);
 // Officer and boss tactics (#910, standard since #1027; `?tactics=off` the kill switch):
 // the officer's ambush and callout, the boss's siege, cars and sweep.
 const tacticsOn = tacticsEnabled(search);
+// Footwork (#1150, standard; `?footwork=off` the kill switch, sim): at its stand-off from a
+// Veritech a foe backs up and side-steps, each unit type its own way, rather than stand to be shot.
+const footworkOn = footworkEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -1132,7 +1143,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
 	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
-	const base = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
+	const tactical = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
+	const base = footworkOn ? tactical : { ...tactical, footwork: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;
@@ -1345,6 +1357,10 @@ const runInput: RunInput = {
 		return footStage?.intent(intent) ?? intent;
 	}
 };
+// Single player through the local server (#835, Options > Experimental `?netloop=on`):
+// the same steps, as input records through a server on this thread. Off is today's loop.
+const netClient = pickNetLoop(search) ? createNetClient(createLoopback()) : null;
+if (netClient) document.body.dataset['netloop'] = 'on';
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
@@ -2950,6 +2966,7 @@ function reset(again = false) {
 	hitStop = createHitStop();
 	notice = quietNotice();
 	input.reset();
+	netClient?.clear();
 	graze.reset();
 	shield?.reset();
 	foeShieldView?.reset();
@@ -3064,6 +3081,7 @@ if (aiEdit) {
 }
 function suspend() {
 	input.clear();
+	netClient?.clear();
 	run = suspendRun(run);
 	accumulator = createAccumulator();
 	discardDelta = true;
@@ -3290,7 +3308,7 @@ engine.runRenderLoop(() => {
 	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
-		const step = stepRun(run, runInput, rules);
+		const step = netClient ? netClient.step(run, runInput, rules) : stepRun(run, runInput, rules);
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).

@@ -1079,6 +1079,16 @@ body.impact #scene {
 #pickup-word.full {
 	font-size: clamp(1.1rem, 3.4vmin, 1.9rem);
 }
+/* The line under PROTOCULTURE (#1157): what it granted, the same look, about
+   half the size. `pre` keeps David's two spaces between the gains. */
+#pickup-word .gains {
+	display: block;
+	margin-top: 0.35em;
+	font-size: 0.5em;
+	letter-spacing: 0.1em;
+	text-align: center;
+	white-space: pre;
+}
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
