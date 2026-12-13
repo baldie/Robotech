@@ -26,9 +26,9 @@
  * can be learned and camped. Engine-free; core/run keeps the state on the
  * fixed step, the view only reads it.
  *
- * Behind Options > Experimental > Wave cutscenes (`?raids=on`) until David
- * has played it. Taste call (taste:pacing): every number is a guess, not yet
- * seen by David.
+ * On for everyone since David kept it (#1082); `?raids=off` is the kill
+ * switch, the waves through the doors as #594 has them. Taste call
+ * (taste:pacing): every number is a guess.
  */
 import type { CeilingBreach } from '../arrival/arrival';
 import type { Box } from '../collision/proxy';
@@ -506,10 +506,10 @@ export function raidView(
 	return { eye: lerp(stand, behind, k), target: lerp(hole.hole, lead, aim) };
 }
 
-/** Raids (#834, Options > Experimental > Wave cutscenes): `?raids=on`. Off, the waves come through the doors as before. */
+/** Raids (#834): on for everyone (#1082); `?raids=off` is the kill switch, the waves through the doors as before. */
 export function pickRaids(search: string): boolean {
 	const raw = new URLSearchParams(search).get('raids')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** Touchdown (#1033): on with the wave cutscenes; `?landing=off` keeps their hover end. */

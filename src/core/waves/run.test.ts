@@ -18,6 +18,8 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
 import { foeLook, PODS } from '../foes/pods';
+import { CRAFTS } from '../craft';
+import { existsSync } from 'node:fs';
 import { POD_WALK } from '../foes/podGait';
 import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
 import { rotateVector, type Vec3 } from '../math';
@@ -237,7 +239,8 @@ describe('the waves in a run (#447)', () => {
 	});
 
 	it('ends in victory after the boss, the world held under the stamp', () => {
-		const r = rules();
+		// The pods on, as in a normal run (#448): each role wears its own model.
+		const r = rules({ pods: PODS });
 		let run = createRun(r, 'chase', 150);
 		for (let wave = 0; wave < WAVES.lineup.length; wave++) {
 			run = until(run, r, (now) => now.waves!.index === wave).run;
@@ -250,6 +253,12 @@ describe('the waves in a run (#447)', () => {
 			if (wave === 1) expect(run.lead!.role).toBe('officer');
 			if (wave === 2) expect(run.lead!.role).toBe('boss');
 			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
+			// The boss wears the Meltrandi, the Queadluun-Rau David picked (#1151).
+			if (wave === 2) {
+				expect(foeLook(run.lead!, PODS).model).toBe('queadluun');
+				expect(CRAFTS.queadluun.model).toBe('meltrandi');
+				expect(existsSync('public/assets/meltrandi/slice/scene.gltf')).toBe(true);
+			}
 		}
 		const won = until(run, r, (now) => now.waves!.phase === 'won', 60 * 2);
 		expect(won.events.some((e) => e.won)).toBe(true);

@@ -75,6 +75,8 @@ export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: numb
 export interface FootView extends ChaseView {
 	/** The feet's height as the eye follows it, eased over steps. */
 	readonly floor: number;
+	/** The boom's root, the head (#1152): the hold's clip brings the eye in from here, never from the aim point. */
+	pivot: Vec3;
 }
 
 /**
@@ -125,6 +127,8 @@ export function footCamera(
 		target,
 		up: { x: 0, y: 1, z: 0 },
 		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		// The boom's root, the head: always the pilot's side of a wall (#1152).
+		pivot: from,
 		floor
 	};
 }
@@ -147,6 +151,7 @@ export function carCamera(pilot: Pilot, tuning: PilotTuning): FootView {
 		},
 		up: { x: 0, y: 1, z: 0 },
 		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		pivot: { ...head },
 		floor: pilot.position.y
 	};
 }
@@ -168,6 +173,7 @@ export function blendViews(a: FootView, b: FootView, k: number): FootView {
 		target: mix(a.target, b.target),
 		up: { x: 0, y: 1, z: 0 },
 		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		pivot: mix(a.pivot, b.pivot),
 		floor: a.floor + (b.floor - a.floor) * k
 	};
 }

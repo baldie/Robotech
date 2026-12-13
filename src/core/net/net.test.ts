@@ -1,0 +1,284 @@
+import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
+import { defaultGrazeTuning, type Graze } from '../collision/graze';
+import { box } from '../collision/proxy';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultTuning } from '../flight/model';
+import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import { defaultIntroTuning } from '../intro/launch';
+import type { InputIntent } from '../input/intent';
+import { defaultMissionTuning } from '../mission/sequencer';
+import { createRun, stepReads, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import {
+	createLatch,
+	createLocalServer,
+	createLoopback,
+	createNetClient,
+	latch,
+	NET_VERSION,
+	replayInput,
+	sampleInput,
+	type InputRecord,
+	type Press,
+	type ServerMessage
+} from '.';
+
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+
+function rules(over: Partial<RunRules> = {}): RunRules {
+	return {
+		fly: createArcadeModel(defaultTuning),
+		hull: { sealed: passThrough, open: passThrough },
+		flight: { ...defaultTuning },
+		graze: { ...defaultGrazeTuning },
+		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+		intro: null,
+		spawn: { position: { x: 0, y: 60, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+		guardian: {
+			tuning: { ...defaultGuardianTuning },
+			ground: [street],
+			step: stepGuardian,
+			aim: gunAim
+		},
+		missiles: true,
+		occluders: boxOccluders([street]),
+		...over
+	};
+}
+
+/** What the player does before step `tick`: presses land on the device, a trigger is held. */
+interface Beat {
+	readonly press?: readonly Press[];
+	readonly fire?: boolean;
+}
+
+/** A seeded little player: a few presses, the trigger now and then, the stick wandering. */
+function script(seed: number, ticks: number): Beat[] {
+	let s = seed >>> 0;
+	const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) as number;
+	const keys: Press[] = ['transform', 'hold', 'battloid', 'missile', 'exit', 'drop', 'launch'];
+	return Array.from({ length: ticks }, (_, t) => ({
+		...(t === 5
+			? { press: ['launch'] as Press[] }
+			: rand() < 0.04
+				? { press: [keys[Math.floor(rand() * keys.length)]!] }
+				: {}),
+		fire: rand() < 0.3
+	}));
+}
+
+/**
+ * A device with today's shape: press latches that a consume clears, and a
+ * stick whose sample is stateful (the throttle creeps with every read, as
+ * `sampleStep` moves it), so reading it on a step that does not is caught.
+ */
+function device() {
+	const pending = new Set<Press>();
+	let fire = false;
+	let reads = 0;
+	const take = (key: Press) => () => pending.delete(key);
+	const input: RunInput = {
+		launch: take('launch'),
+		intent(): InputIntent {
+			reads++;
+			return {
+				pitch: Math.sin(reads / 37) * 0.4,
+				yaw: Math.cos(reads / 23) * 0.3,
+				roll: 0,
+				throttle: Math.min(1, 0.4 + reads * 0.001),
+				boost: reads % 90 < 20
+			};
+		},
+		transform: take('transform'),
+		hold: take('hold'),
+		battloid: take('battloid'),
+		fire: () => fire,
+		missile: take('missile'),
+		exit: take('exit'),
+		drop: take('drop'),
+		skip: take('skip')
+	};
+	return {
+		input,
+		beat(b: Beat) {
+			for (const p of b.press ?? []) pending.add(p);
+			fire = !!b.fire;
+		},
+		get reads() {
+			return reads;
+		}
+	};
+}
+
+function direct(start: Run, r: RunRules, beats: readonly Beat[]) {
+	const d = device();
+	let run = start;
+	const runs: Run[] = [];
+	for (const b of beats) {
+		d.beat(b);
+		run = stepRun(run, d.input, r).run;
+		runs.push(run);
+	}
+	return { runs, reads: d.reads };
+}
+
+function viaLoopback(start: Run, r: RunRules, beats: readonly Beat[]) {
+	const d = device();
+	const client = createNetClient(createLoopback());
+	let run = start;
+	const runs: Run[] = [];
+	for (const b of beats) {
+		d.beat(b);
+		run = client.step(run, d.input, r).run;
+		runs.push(run);
+	}
+	return { runs, reads: d.reads, amends: client.amends };
+}
+
+const record: InputRecord = {
+	v: NET_VERSION,
+	tick: 42,
+	presses: ['transform', 'missile'],
+	stick: {
+		intent: {
+			pitch: 0.25,
+			yaw: -0.5,
+			roll: 0,
+			throttle: 0.75,
+			boost: true,
+			hop: true,
+			ground: { turn: 0.5, strafe: -1 }
+		},
+		foot: { forward: 1, right: 0, turn: 0.01, tilt: 0, sprint: true, jump: true }
+	},
+	held: {
+		fire: true,
+		exitHeld: false,
+		look: 0.5,
+		aim: { point: { x: 0.1, y: -0.2 }, limits: { x: 0.5, y: 0.25 } }
+	}
+};
+
+describe('the messages (#835) are plain data', () => {
+	it('an input record survives structuredClone and JSON unchanged', () => {
+		expect(structuredClone(record)).toEqual(record);
+		expect(JSON.parse(JSON.stringify({ kind: 'input', input: record }))).toEqual({
+			kind: 'input',
+			input: record
+		});
+	});
+
+	it("a step's reply survives structuredClone: the snapshot and its events cross a worker", () => {
+		const r = rules();
+		let run = createRun(r, 'title');
+		const server = createLocalServer();
+		server.receive({ kind: 'rules', rules: r });
+		server.receive({ kind: 'amend', run });
+		let reply: ServerMessage | null = null;
+		for (let t = 0; t < 120; t++) {
+			reply = server.receive({
+				kind: 'input',
+				input: { ...record, tick: t, presses: t === 60 ? ['missile'] : [] }
+			});
+		}
+		run = server.run!;
+		expect(reply!.step.run).toBe(run);
+		expect(structuredClone(reply)).toEqual(reply);
+	});
+});
+
+describe('the press latch (#835, #813: press edges from the input record)', () => {
+	it('holds a press until a step reads it, then it is gone', () => {
+		const held = createLatch();
+		latch(held, { ...record, presses: ['missile'] });
+		latch(held, { ...record, presses: ['missile'] });
+		const input = replayInput(held, { ...record, presses: [] });
+		expect(input.missile!()).toBe(true);
+		expect(input.missile!()).toBe(false);
+		expect(input.transform!()).toBe(false);
+	});
+
+	it('samples the stick only for a step that reads it', () => {
+		const d = device();
+		const off = sampleInput(d.input, 0, { stick: false, skip: false });
+		expect(off.stick).toBeNull();
+		expect(d.reads).toBe(0);
+		const on = sampleInput(d.input, 1, { stick: true, skip: false });
+		expect(on.stick?.intent.throttle).toBeCloseTo(0.401);
+		expect(d.reads).toBe(1);
+	});
+
+	it('leaves the skip on the device unless the step reads it', () => {
+		const d = device();
+		d.beat({ press: ['skip'] });
+		expect(sampleInput(d.input, 0, { stick: true, skip: false }).presses).toEqual([]);
+		expect(sampleInput(d.input, 1, { stick: true, skip: true }).presses).toEqual(['skip']);
+	});
+});
+
+describe('the loopback and the direct loop (#835): same seed, same inputs, same run', () => {
+	const cases: [string, () => { r: RunRules; start: Run }][] = [
+		[
+			'from the deck, through the launch',
+			() => {
+				const r = rules({ intro: { ...defaultIntroTuning } });
+				return { r, start: createRun(r, 'deck') };
+			}
+		],
+		[
+			'in free flight, Guardian and missiles',
+			() => {
+				const r = rules();
+				return { r, start: createRun(r, 'title') };
+			}
+		]
+	];
+	for (const [name, make] of cases)
+		it(name, () => {
+			const { r, start } = make();
+			const beats = script(835, 600);
+			const a = direct(start, r, beats);
+			const b = viaLoopback(start, r, beats);
+			expect(b.amends).toBe(0);
+			// The device was read the same: every stateful stick sample, no more.
+			expect(b.reads).toBe(a.reads);
+			for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
+			expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		});
+
+	it('the scripts reach past the rails and into play, so the comparison means something', () => {
+		const r = rules({ intro: { ...defaultIntroTuning } });
+		const a = direct(createRun(r, 'deck'), r, script(835, 600));
+		expect(a.runs[0]!.intro?.phase).not.toBe('flight');
+		expect(stepReads(a.runs[0]!, r).stick).toBe(false);
+		expect(a.runs.at(-1)!.intro?.phase).toBe('flight');
+		expect(stepReads(a.runs.at(-1)!, r).stick).toBe(true);
+		expect(a.reads).toBeGreaterThan(100);
+	});
+
+	it('a run changed between steps reaches the server as an amend, counted', () => {
+		const r = rules();
+		const d = device();
+		const client = createNetClient(createLoopback());
+		let run = client.step(createRun(r, 'title'), d.input, r).run;
+		run = { ...run, clock: run.clock + 1000 };
+		const next = client.step(run, d.input, r).run;
+		expect(client.amends).toBe(1);
+		expect(next.clock).toBeGreaterThan(run.clock);
+	});
+
+	it('clear drops the presses the server still holds, as the device clear does', () => {
+		const server = createLocalServer();
+		const r = rules({ intro: { ...defaultIntroTuning } });
+		const client = createNetClient(createLoopback(server));
+		const d = device();
+		// On the deck's rails a drop press is drained but never read: the server holds it.
+		d.beat({ press: ['drop'] });
+		client.step(createRun(r, 'deck'), d.input, r);
+		expect(server.latched).toEqual(['drop']);
+		client.clear();
+		expect(server.latched).toEqual([]);
+	});
+});

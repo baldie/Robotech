@@ -7,7 +7,7 @@
  *
  * Engine-free and stateless: whether a car's hazards are lit is read off the
  * alarm itself (core/audio/carAlarm `Sounding`) and the run's clock. The lamps
- * are the car's own (core/city/carPaint `lampWeights`); render/city/propShader
+ * are the car's own (core/city/carPaint `paintTags`, its lit vertices); render/city/propShader
  * lights them. Nothing here changes the game: it only looks.
  *
  * Colour and brightness are colour-lighting guesses (#256), logged in Taste.md.

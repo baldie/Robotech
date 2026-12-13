@@ -18,6 +18,7 @@
  * A supply left lying because its bar is full says so the same way (#868):
  * SHIELDS FULL, smaller, dimmer and shorter, faded where it is (`full`).
  */
+import type { MaxGains } from '../../core/meters/gains';
 import type { SupplyKind } from '../../core/meters/supplies';
 import type { MeterKey } from './meterBars';
 
@@ -67,6 +68,20 @@ export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
 	dumbfire: '+1 Dumbfire',
 	shield: '+Shield'
 };
+
+/**
+ * The line under PROTOCULTURE (#1157, David: "+1 MAX SHLD +1 MAX MSL"): what
+ * the pickup raised, read from the gains it carried (core/meters/gains), in
+ * David's words and order, two spaces between. Only the shield and the
+ * missiles are named, as he named them; a bar it left alone is not, and with
+ * nothing gained (`?meters=off`) there is no line.
+ */
+export function gainsLine(g: MaxGains): string {
+	const parts: string[] = [];
+	if (g.shield > 0) parts.push(`+${g.shield} MAX SHLD`);
+	if (g.missiles > 0) parts.push(`+${g.missiles} MAX MSL`);
+	return parts.join('  ');
+}
 
 /** The repair kit's word (#840, card #853 B): what it is and what it is for. */
 export const KIT_WORD = 'Repair kit: mend the hull';
@@ -229,11 +244,19 @@ export function createPickupWord(parent: HTMLElement, reducedMotion: () => boole
 		 * Shows `text` and flies it into `target`, which flashes as it lands.
 		 * With no target on screen, or under reduced motion, it fades where it
 		 * is. Returns the ms until it lands, or null when it will not.
+		 * `line`, when given, is a smaller second line under it (#1157).
 		 */
-		show(text: string, to: HTMLElement | null): number | null {
+		show(text: string, to: HTMLElement | null, line = ''): number | null {
 			flight?.cancel();
 			window.clearTimeout(landing);
 			word.textContent = text;
+			// The smaller line under it (#1157): what the pickup granted.
+			if (line) {
+				const sub = document.createElement('span');
+				sub.className = 'gains';
+				sub.textContent = line;
+				word.append(sub);
+			}
 			word.classList.remove('full');
 			word.hidden = false;
 			word.style.transform = at(0, 0, 1);

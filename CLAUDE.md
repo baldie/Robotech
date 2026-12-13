@@ -150,6 +150,37 @@ URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
 
+## Loop features: state in core, render only reads
+
+David's rule (#813, 2026-12-11). Single player runs as a client of a local
+server (Decision 0017, #835), so every loop feature lands in the shape that
+server needs:
+
+- **Gameplay state lives in core** (`src/core`, plain records keyed by id, no
+  ECS) and is stepped only on the fixed 60 Hz tick (`core/loop.ts`, `stepRun`).
+  Never advance it in a render kit or on frame time; never edit `run` in
+  main.ts between steps. New destruction features do not add to the
+  render-side kits (`BreakablesKit`, `RuinKit`).
+- **Render only reads.** Sound, VFX and HUD react to a core event in the
+  `RunStep` ("foe down at", "landed at", "building hit") and never read or
+  change game state to decide what happened.
+- **Timed things use the sim clock and `seeded()`**, never `performance.now()`,
+  frame time or `Math.random`.
+- **New AI takes its target as an argument**, not "the player".
+- **Per-foe state lives on that foe's record.**
+- **Press edges come from the input record**, never from a closure that
+  consumes a press: a new press is one more entry in `PRESSES`
+  (`core/net/messages.ts`), sampled by `sampleInput` in the order `stepRun`
+  reads it. A new branch of `stepRun` that reads input differently updates
+  `stepReads` beside it.
+- **Tag every new kill switch `sim` or `view`** in the comment above its picker
+  (`sim` changes the rules, `view` only looks), so the server can hash the
+  `sim` ones and players can confirm they run the same rules.
+- **The input records and core events are #835's messages**: plain,
+  serializable, no closures or render references, so they cross a worker or a
+  WebSocket unchanged. `src/core/net` holds them; the loopback test there
+  proves the same seed and inputs give the same run.
+
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
 ## Work lives in GitHub issues
@@ -187,6 +218,12 @@ release. Whoever picks the issue back up after the verdict claims it again.
 **Keep work running.** While any unblocked `task` or `bug` exists, agents
 should be working on it. A queue with only blocked work is the one time to go
 idle, and then say which cards it is waiting on.
+
+**Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
+prints under **Next**: it counts work in flight against the cap of 6 and orders
+the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
+oldest first). A ticket David files mid-session is filed and reported with its
+queue position, never started in the same turn unless it is Next.
 
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you

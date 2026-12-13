@@ -282,7 +282,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'shotengai' || at === 'shotengaiover') {
 		// Capture poses (#1046): toward a shopping street's crossing with its stop word,
-		// the kerb strips, the stop line, the zebra, the kerb drops and the small pavers.
+		// the kerb strips, the stop line, the zebra and the small pavers.
 		// The same spot with `?roads=old`, to compare: where the word would be.
 		const standard: { oldRoads?: true } & CityLayout = { ...layout };
 		delete standard.oldRoads;

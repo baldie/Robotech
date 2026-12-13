@@ -1,0 +1,397 @@
+// The dispatcher (#1161): the WIP cap and the start order, computed so Tower
+// starts only what this prints under Next, never by judgement. David,
+// 2026-12-13: "cap at 6", oldest tickets first.
+//
+//   npm run dispatch            # human-readable
+//   npm run dispatch -- --json  # for machines
+//
+// Read-only on GitHub: it lists issues, comments, PRs and check runs as the
+// Robotech Runner app and writes nothing. Exit 0 always.
+//
+// 1. In flight: open issues with `in-progress` and a live claim, plus open
+//    agent PRs (`issue-*` heads) that are stuck, red or conflicting with no
+//    live claim on their issue (a follow-up builder will need a slot).
+// 2. Free slots = CAP - in flight.
+// 3. Next, in this order: follow-ups for those PRs (they already hold their
+//    slot in the count, so they come first and only new work uses the free
+//    slots), then `critical`, then `high` issues, then `bug`, then every other
+//    `task`, each oldest (lowest number) first.
+// 4. Queue: the rest of the eligible list, same order, positions from 1.
+import { pathToFileURL } from 'node:url';
+import { APP, mintInstallationToken } from './app-token.ts';
+import { githubDeps, isAgentPr, STUCK_LABEL, stuckCauses, type CheckRun } from './merge-sweep.ts';
+
+/** Builder slots, David 2026-12-13 (#1161). The one constant. */
+export const CAP = 6;
+/** Issue and comment authors whose words count; anyone else is untrusted. */
+export const TRUSTED_AUTHORS: readonly string[] = ['baldie', 'robotech-runner[bot]'];
+
+export interface IssueComment {
+	author: string;
+	body: string;
+}
+
+export interface Issue {
+	number: number;
+	title: string;
+	author: string;
+	labels: string[];
+	body: string;
+	/** Oldest first. */
+	comments: IssueComment[];
+}
+
+/** An open agent PR and what GitHub says about it now. */
+export interface AgentPr {
+	number: number;
+	headRef: string;
+	/** Held by Tower: it still covers its issue, but gets no follow-up. */
+	draft?: boolean;
+	labels: string[];
+	mergeableState: string;
+	runs: CheckRun[];
+}
+
+export interface Claim {
+	who: string;
+	run: string;
+	until: string;
+}
+
+const CLAIM = /<!--\s*claim:\s*(\S+)\s+run=(\S+)\s+until=(\S+?)\s*-->/g;
+const RELEASE = /<!--\s*release:\s*(\S+)\s+run=(\S+?)\s*-->/g;
+
+/**
+ * The claim on an issue that is still live at `now`: the last claim or release
+ * marker in trusted comments decides, and a claim is live until its lease
+ * runs out. Null when unclaimed, released or expired.
+ */
+export function liveClaim(comments: IssueComment[], now: Date): Claim | null {
+	let last: Claim | null = null;
+	for (const c of comments) {
+		if (!TRUSTED_AUTHORS.includes(c.author)) continue;
+		const marks: { at: number; claim: Claim | null }[] = [];
+		for (const m of c.body.matchAll(CLAIM)) {
+			marks.push({ at: m.index, claim: { who: m[1]!, run: m[2]!, until: m[3]! } });
+		}
+		for (const m of c.body.matchAll(RELEASE)) marks.push({ at: m.index, claim: null });
+		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.claim;
+	}
+	if (!last) return null;
+	const until = Date.parse(last.until);
+	return Number.isNaN(until) || until <= now.getTime() ? null : last;
+}
+
+/** Any claim marker at all, live or not, from a trusted author. */
+function everClaimed(comments: IssueComment[]): boolean {
+	return comments.some(
+		(c) => TRUSTED_AUTHORS.includes(c.author) && /<!--\s*(claim|release):/.test(c.body)
+	);
+}
+
+const BACKLOG = /(^|\n)\s*[*_]*backlog\b|\bin the backlog\b/i;
+const DONT_START = /\b(?:don['’]t|do not)\s+(?:start|claim)\b|\bnot started until\b/i;
+const AFTER = /\b(?:after|depends on|waits? (?:on|for)|blocked (?:on|by))\b/gi;
+
+/** Issue numbers a text says to wait for: every `#N` in the sentence after "after", "depends on", "waits on" or "blocked on". */
+export function waitsOn(text: string): number[] {
+	const out = new Set<number>();
+	for (const m of text.matchAll(AFTER)) {
+		const rest = text.slice(m.index + m[0].length);
+		const end = rest.search(/\.\s|\n/);
+		const sentence = end === -1 ? rest : rest.slice(0, end);
+		for (const n of sentence.matchAll(/#(\d+)/g)) out.add(Number(n[1]));
+	}
+	return [...out];
+}
+
+/** Why the issue's own words hold it back, or null. Only trusted text counts. */
+export function heldBack(issue: Issue, open: ReadonlySet<number>): string | null {
+	const texts = [
+		issue.title,
+		issue.body,
+		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
+	];
+	for (const t of texts) {
+		if (BACKLOG.test(t)) return 'backlog';
+		if (DONT_START.test(t)) return "says don't start";
+	}
+	const blockers = texts
+		.flatMap(waitsOn)
+		.filter((n) => n !== issue.number && open.has(n))
+		.sort((a, b) => a - b);
+	if (blockers.length) return `after ${[...new Set(blockers)].map((n) => `#${n}`).join(', ')}`;
+	return null;
+}
+
+/** The issue an agent branch builds: `issue-1161` and `issue-1161-foo` give 1161. */
+export function issueOfBranch(ref: string): number | null {
+	const m = /^issue-(\d+)/.exec(ref);
+	return m ? Number(m[1]) : null;
+}
+
+/** Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, or a red check. */
+export function prTrouble(pr: AgentPr): string[] {
+	const out = stuckCauses(pr.mergeableState, pr.runs).map((c) => c.cause);
+	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
+	return out;
+}
+
+export type Tier = 'follow-up' | 'critical' | 'high' | 'bug' | 'task';
+const TIERS: readonly Tier[] = ['follow-up', 'critical', 'high', 'bug', 'task'];
+
+export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
+	if (labels.includes('critical')) return 'critical';
+	if (labels.includes('high')) return 'high';
+	if (labels.includes('bug')) return 'bug';
+	if (labels.includes('task')) return 'task';
+	return null;
+}
+
+export interface Slot {
+	kind: 'claim' | 'follow-up';
+	/** The PR for a follow-up, else the issue. */
+	number: number;
+	issue: number | null;
+	detail: string;
+}
+
+export interface Item {
+	tier: Tier;
+	/** The PR for a follow-up, else the issue. */
+	number: number;
+	issue: number | null;
+	title: string;
+	detail?: string;
+	/** Position in the queue, from 1; only on queued items. */
+	position?: number;
+}
+
+export interface Plan {
+	cap: number;
+	at: string;
+	inFlight: Slot[];
+	free: number;
+	next: Item[];
+	queue: Item[];
+	skipped: { number: number; reason: string }[];
+}
+
+/** The whole dispatch, from what GitHub says now. Pure. */
+export function plan(input: {
+	/** Every open issue (not PRs). */
+	issues: Issue[];
+	/** Open agent PRs: `issue-*` heads in this repo, drafts included. */
+	prs: (AgentPr & { title?: string })[];
+	/** Numbers of every open issue and PR, for "after #N". */
+	open: ReadonlySet<number>;
+	now: Date;
+	cap?: number;
+}): Plan {
+	const cap = input.cap ?? CAP;
+	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
+	const claims = new Map<number, Claim>();
+	for (const i of input.issues) {
+		const c = liveClaim(i.comments, input.now);
+		if (c) claims.set(i.number, c);
+	}
+
+	const inFlight: Slot[] = [];
+	for (const i of input.issues) {
+		const c = claims.get(i.number);
+		if (c && i.labels.includes('in-progress')) {
+			inFlight.push({
+				kind: 'claim',
+				number: i.number,
+				issue: i.number,
+				detail: `${c.who} run=${c.run} until ${c.until}`
+			});
+		}
+	}
+	const busy = inFlight.length;
+
+	const followUps: Item[] = [];
+	const withPr = new Set<number>();
+	for (const pr of [...input.prs].sort((a, b) => a.number - b.number)) {
+		const issue = issueOfBranch(pr.headRef);
+		if (issue !== null) withPr.add(issue);
+		const trouble = pr.draft ? [] : prTrouble(pr);
+		if (trouble.length === 0) continue;
+		if (issue !== null && claims.has(issue)) continue;
+		const detail = trouble.join(', ');
+		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail });
+		followUps.push({
+			tier: 'follow-up',
+			number: pr.number,
+			issue,
+			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
+			detail
+		});
+	}
+
+	const skipped: { number: number; reason: string }[] = [];
+	const fresh: Item[] = [];
+	for (const i of input.issues) {
+		const tier = tierOf(i.labels);
+		const reason = !TRUSTED_AUTHORS.includes(i.author)
+			? `opened by ${i.author}`
+			: i.labels.includes('autonomy-control')
+				? 'autonomy-control'
+				: i.labels.includes('decision')
+					? 'decision card'
+					: tier === null
+						? 'not a task or bug'
+						: claims.has(i.number)
+							? `claimed by ${claims.get(i.number)!.who}`
+							: i.labels.includes('in-progress') && !everClaimed(i.comments)
+								? 'in-progress with no claim comment'
+								: withPr.has(i.number)
+									? 'has an open PR'
+									: heldBack(i, input.open);
+		if (reason) {
+			skipped.push({ number: i.number, reason });
+			continue;
+		}
+		fresh.push({ tier: tier!, number: i.number, issue: i.number, title: i.title });
+	}
+	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
+
+	const free = Math.max(0, cap - inFlight.length);
+	// Follow-ups already hold their slots in the count; they start first, up
+	// to the cap less the live claims. New work fills the free slots.
+	const followRoom = Math.max(0, cap - busy);
+	const next = [...followUps.slice(0, followRoom), ...fresh.slice(0, free)];
+	const queue = [...followUps.slice(followRoom), ...fresh.slice(free)].map((item, k) => ({
+		...item,
+		position: k + 1
+	}));
+	return {
+		cap,
+		at: input.now.toISOString(),
+		inFlight,
+		free,
+		next,
+		queue,
+		skipped: skipped.sort((a, b) => a.number - b.number)
+	};
+}
+
+function line(item: Item): string {
+	if (item.tier === 'follow-up') {
+		const on = item.issue === null ? '' : ` for #${item.issue}`;
+		return `PR #${item.number}${on}: follow-up (${item.detail}) ${item.title}`.trimEnd();
+	}
+	return `#${item.number} [${item.tier}] ${item.title}`;
+}
+
+export function render(p: Plan): string {
+	const out = [`Dispatch at ${p.at}, CAP ${p.cap}`, '', `In flight: ${p.inFlight.length}`];
+	for (const s of p.inFlight) {
+		out.push(
+			s.kind === 'claim'
+				? `  #${s.number} claimed: ${s.detail}`
+				: `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`} needs a follow-up: ${s.detail}`
+		);
+	}
+	out.push('', `Free slots: ${p.free}`, '', 'Next (start these, nothing else):');
+	if (p.next.length === 0) out.push('  (nothing)');
+	p.next.forEach((item, k) => out.push(`  ${k + 1}. ${line(item)}`));
+	out.push('', 'Queue:');
+	if (p.queue.length === 0) out.push('  (empty)');
+	for (const item of p.queue) out.push(`  ${item.position}. ${line(item)}`);
+	out.push('', 'Skipped:');
+	for (const s of p.skipped) out.push(`  #${s.number}: ${s.reason}`);
+	return out.join('\n');
+}
+
+// --- GitHub, read-only --------------------------------------------------------
+
+async function readGithub(repo: string, token: string, now: Date): Promise<Plan> {
+	async function get<T>(path: string): Promise<T> {
+		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+			headers: {
+				Accept: 'application/vnd.github+json',
+				Authorization: `Bearer ${token}`,
+				'X-GitHub-Api-Version': '2022-11-28',
+				'User-Agent': 'robotech-dispatch'
+			}
+		});
+		if (!res.ok) throw new Error(`GET ${path}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+		return (await res.json()) as T;
+	}
+	async function pages<T>(path: string): Promise<T[]> {
+		const out: T[] = [];
+		const sep = path.includes('?') ? '&' : '?';
+		for (let page = 1; page <= 10; page++) {
+			const rows = await get<T[]>(`${path}${sep}per_page=100&page=${page}`);
+			out.push(...rows);
+			if (rows.length < 100) break;
+		}
+		return out;
+	}
+
+	type RawIssue = {
+		number: number;
+		title: string;
+		body?: string | null;
+		user: { login: string } | null;
+		labels: { name: string }[];
+		pull_request?: unknown;
+	};
+	const rows = await pages<RawIssue>('/issues?state=open');
+	const open = new Set(rows.map((r) => r.number));
+	const titles = new Map(rows.map((r) => [r.number, r.title]));
+	const issues: Issue[] = [];
+	for (const r of rows.filter((r) => !r.pull_request)) {
+		const author = r.user?.login ?? '';
+		const comments = TRUSTED_AUTHORS.includes(author)
+			? (
+					await pages<{ user: { login: string } | null; body?: string }>(
+						`/issues/${r.number}/comments`
+					)
+				).map((c) => ({ author: c.user?.login ?? '', body: c.body ?? '' }))
+			: [];
+		issues.push({
+			number: r.number,
+			title: r.title,
+			author,
+			labels: r.labels.map((l) => l.name),
+			body: r.body ?? '',
+			comments
+		});
+	}
+
+	// PRs, mergeability and checks are read the way the merge sweep reads them.
+	const sweep = githubDeps(repo, token);
+	const prs: (AgentPr & { title?: string })[] = [];
+	for (const pr of await sweep.listOpenPrs()) {
+		if (pr.headRepo !== repo || issueOfBranch(pr.headRef ?? '') === null) continue;
+		const title = titles.get(pr.number);
+		const base = { number: pr.number, headRef: pr.headRef ?? '', labels: pr.labels ?? [] };
+		const fresh = isAgentPr(pr, repo) ? await sweep.getPr(pr.number) : null;
+		if (!fresh || fresh.draft) {
+			prs.push({ ...base, draft: true, mergeableState: 'draft', runs: [] });
+			continue;
+		}
+		prs.push({
+			...base,
+			mergeableState: fresh.mergeableState,
+			runs: await sweep.checkRuns(fresh.headSha),
+			...(title ? { title } : {})
+		});
+	}
+	return plan({ issues, prs, open, now });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+	const json = process.argv.includes('--json');
+	try {
+		const { token } = await mintInstallationToken();
+		const p = await readGithub(APP.repo, token, new Date());
+		console.log(json ? JSON.stringify(p, null, 2) : render(p));
+	} catch (e) {
+		const error = (e as Error).message;
+		console.log(json ? JSON.stringify({ error }) : `dispatch failed: ${error}`);
+	}
+	process.exitCode = 0;
+}
