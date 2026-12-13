@@ -11,7 +11,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { OFFICE_SLACK, officeReach, planOfficeWithin } from '../../core/city/office';
+import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
 import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
@@ -101,21 +101,17 @@ export function officeView(
 		if (!floors.has(k)) floors.set(k, withFit(officeFloor(inside, k, wreck), shopFitOf(inside, k)));
 		return floors.get(k)!;
 	};
-	const ready = Promise.all([
-		loadKit(scene, 'office'),
-		loadKit(scene, 'vending'),
-		...(tvs ? [loadKit(scene, 'furniture')] : []),
-		// The shop fixtures (#1218), only where the building has shop units: if they do not
-		// load, the offices are drawn without them.
-		...(inside.shop !== undefined
-			? [
-					loadKit(scene, 'shopfit').catch((error: unknown) => {
+	const ready = Promise.all(
+		officeKits(inside).map((id) =>
+			id === 'shopfit'
+				? // The shop fixtures (#1218): if they do not load, the offices are drawn without them.
+					loadKit(scene, id).catch((error: unknown) => {
 						console.warn('The shop fixtures kit did not load: shops drawn without them.', error);
-						return new Map();
+						return new Map() as Awaited<ReturnType<typeof loadKit>>;
 					})
-				]
-			: [])
-	])
+				: loadKit(scene, id)
+		)
+	)
 		.then((loaded) => {
 			if (disposed) return;
 			if (tvs) {
