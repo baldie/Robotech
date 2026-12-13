@@ -21,7 +21,7 @@
  */
 import type { Box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
-import type { MoverFrame, MovingSolid } from '../world/movers';
+import type { Cabin, MoverFrame, MovingSolid } from '../world/movers';
 import type { Vec3 } from '../math';
 import {
 	PLATFORM_EDGE,
@@ -329,7 +329,23 @@ export function trainSolids(tram: Tram, track: Track, x: number, doors: number):
 	return out;
 }
 
-/** The trains' places and solids `seconds` into the run, their doors held `held` (#1016). */
+/**
+ * One train's cabins (#1137) with its middle at `x`: each car's room, from
+ * its floor's top to its roof's underside, between the inner faces of its
+ * ends and sides, the same spans `trainSolids` builds its walls on.
+ */
+export function trainCabins(tram: Tram, track: Track, x: number): Cabin[] {
+	const c = trackZ(tram, track);
+	const w = TRAM.car.width / 2 - TRAM_CAR.wall;
+	const floor = platformTop(tram);
+	const ceiling = tram.y + TRAM.car.height - TRAM_CAR.roof;
+	return carSpans().map((car) => ({
+		box: span(x + car.a + TRAM_CAR.end, x + car.b - TRAM_CAR.end, floor, ceiling, c - w, c + w),
+		mover: track
+	}));
+}
+
+/** The trains' places, solids and cabins `seconds` into the run, their doors held `held` (#1016). */
 export function tramFrame(
 	tram: Tram,
 	seconds: number,
@@ -338,6 +354,7 @@ export function tramFrame(
 	const states = TRACKS.map((k) => tramState(tram, k, seconds, held[k]));
 	return {
 		at: states.map((s) => ({ x: s.x, y: 0, z: 0 })),
-		solids: TRACKS.flatMap((k) => trainSolids(tram, k, states[k]!.x, states[k]!.doors))
+		solids: TRACKS.flatMap((k) => trainSolids(tram, k, states[k]!.x, states[k]!.doors)),
+		cabins: TRACKS.flatMap((k) => trainCabins(tram, k, states[k]!.x))
 	};
 }

@@ -215,7 +215,10 @@ describe('the trams (#1016)', () => {
 			expect(carried(was, now, inside)?.x).toBeCloseTo(b.x - a.x, 9);
 			// Mid-jump, up to the reach.
 			expect(carried(was, now, { ...inside, y: inside.y + 1 }, 2)?.x).toBeCloseTo(b.x - a.x, 9);
-			expect(carried(was, now, { ...inside, y: inside.y + 1 })).toBeNull();
+			// Inside its cabin (#1137), at any height, with no reach at all.
+			expect(carried(was, now, { ...inside, y: inside.y + 1 })?.x).toBeCloseTo(b.x - a.x, 9);
+			// Well over its roof, not.
+			expect(carried(was, now, { ...inside, y: TRAM.y + TRAM.car.height + 1 })).toBeNull();
 			// On the roof too; not on the island beside it, nor in the street under it.
 			const roof = { ...inside, y: TRAM.y + TRAM.car.height };
 			expect(carried(was, now, roof)?.x).toBeCloseTo(b.x - a.x, 9);
