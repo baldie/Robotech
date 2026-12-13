@@ -14,6 +14,8 @@ import {
 	TRAM
 } from './levels';
 import {
+	CABIN,
+	carFittings,
 	carSpans,
 	doorSide,
 	doorSpans,
@@ -22,7 +24,9 @@ import {
 	NO_HOLDS,
 	runAt,
 	runTime,
+	SOLID_FITTINGS,
 	TRAM_CAR,
+	TRAM_FIT,
 	TRAM_DOORS,
 	tramEvent,
 	tramFrame,
@@ -141,7 +145,8 @@ describe('the trams (#1016)', () => {
 			const solids = trainSolids(tram, k, stops[1]!, 0);
 			// Every box is a moving one, standing in the street's solids.
 			for (const s of solids) expect(s.layers & (LAYER.MOVING | LAYER.STRUCTURE)).toBeTruthy();
-			const floors = solids.filter((s) => s.carries);
+			// The floors and roofs: every carrying box but the benches and consoles (#1088).
+			const floors = solids.filter((s) => s.carries && s.box.half.x > TRAM.car.length / 3);
 			expect(floors.length).toBe(2 * TRAM.cars);
 			expect(
 				Math.max(...floors.map((s) => s.box.center.y - s.box.half.y + 2 * s.box.half.y))
@@ -276,4 +281,127 @@ describe('the trams (#1016)', () => {
 				expect(holdTrams(tram, NO_HOLDS, closing, [{ ...body, x: body.x + 40 }])).toEqual(NO_HOLDS);
 			}
 	});
+});
+
+describe('the cars’ furnishings (#1088)', () => {
+	const kinds = (index: number) => new Set(carFittings(index).map((f) => f.kind));
+
+	it('furnishes every car: benches both sides, poles, rails and straps, lights, ads, a map over each door; a console only at the train’s ends', () => {
+		for (const [index] of carSpans().entries()) {
+			const fits = carFittings(index);
+			for (const k of [
+				'seat',
+				'back',
+				'pole',
+				'rail',
+				'hanger',
+				'band',
+				'handle',
+				'light',
+				'ad',
+				'map'
+			] as const)
+				expect(kinds(index).has(k), `car ${index}: ${k}`).toBe(true);
+			for (const s of [-1, 1]) {
+				const seats = fits.filter((f) => f.kind === 'seat' && Math.sign(f.z0 + f.z1) === s);
+				// A bench either side of each door: doors + 1 on each wall.
+				expect(seats.length).toBe(TRAM_CAR.doors.length + 1);
+			}
+			expect(fits.filter((f) => f.kind === 'map').length).toBe(2 * TRAM_CAR.doors.length);
+			const consoles = fits.filter((f) => f.kind === 'console');
+			const ends = (index === 0 ? 1 : 0) + (index === TRAM.cars - 1 ? 1 : 0);
+			expect(consoles.length, `car ${index}'s consoles`).toBe(ends);
+			for (const c of consoles) {
+				const half = TRAM.car.length / 2 - TRAM_CAR.end;
+				const end = index === 0 ? -half : half;
+				expect(Math.min(Math.abs(c.x0 - end), Math.abs(c.x1 - end))).toBeCloseTo(0, 9);
+			}
+			// Everything inside the cabin: within the walls, under the ceiling, between the end walls.
+			for (const f of fits) {
+				expect(Math.max(Math.abs(f.z0), Math.abs(f.z1))).toBeLessThanOrEqual(CABIN.inner + 1e-9);
+				expect(f.y0).toBeGreaterThanOrEqual(0);
+				expect(f.y1).toBeLessThanOrEqual(CABIN.ceiling + 1e-9);
+				expect(Math.max(Math.abs(f.x0), Math.abs(f.x1))).toBeLessThanOrEqual(
+					TRAM.car.length / 2 - TRAM_CAR.end + 1e-9
+				);
+			}
+		}
+	});
+
+	it('makes the benches, poles and console solid, the benches over a step, the rest only drawn', () => {
+		expect(TRAM_FIT.seat.top).toBeGreaterThan(PILOT.stepUp);
+		for (const k of TRACKS) {
+			const x = stops[1]!;
+			const solids = trainSolids(tram, k, x, 1);
+			const c = trackZ(tram, k);
+			const floor = platformTop(tram);
+			for (const [index, car] of carSpans().entries()) {
+				const mid = x + (car.a + car.b) / 2;
+				for (const f of carFittings(index)) {
+					const hit = solids.some(
+						(s) =>
+							Math.abs(s.box.center.x - (mid + (f.x0 + f.x1) / 2)) < 1e-9 &&
+							Math.abs(s.box.center.y - (floor + (f.y0 + f.y1) / 2)) < 1e-9 &&
+							Math.abs(s.box.center.z - (c + (f.z0 + f.z1) / 2)) < 1e-9
+					);
+					expect(hit, `track ${k}, car ${index}: ${f.kind}`).toBe(SOLID_FITTINGS.has(f.kind));
+				}
+			}
+		}
+	});
+
+	it.each(TRACKS.map((k) => [k]))(
+		'track %i: the aisle runs clear end to end, and every doorway clear to it, at the pilot’s width',
+		(k) => {
+			const x = stops[1]!;
+			const c = trackZ(tram, k);
+			const floor = platformTop(tram);
+			const fittings = trainSolids(tram, k, x, 1).filter(
+				(s) =>
+					// The fittings: not the floor, walls, roof, ends or plates.
+					s.box.center.y - s.box.half.y >= floor - 1e-9 &&
+					Math.abs(s.box.center.z - c) + s.box.half.z < CABIN.inner + 0.01 &&
+					2 * s.box.half.x < TRAM.car.length / 2
+			);
+			expect(fittings.length).toBeGreaterThan(0);
+			const meets = (px: number, pz: number) =>
+				fittings.filter((s) => {
+					const b = s.box;
+					if (b.center.y + b.half.y <= floor + PILOT.stepUp) return false;
+					const dx = Math.max(0, Math.abs(px - b.center.x) - b.half.x);
+					const dz = Math.max(0, Math.abs(pz - b.center.z) - b.half.z);
+					return Math.hypot(dx, dz) < PILOT.radius;
+				}).length;
+			const half = TRAM.car.length / 2 - TRAM_CAR.end;
+			for (const [index, car] of carSpans().entries()) {
+				const mid = x + (car.a + car.b) / 2;
+				// The check sees them: the mid-bench pole, and a bench, against the aisle's edge.
+				const front = CABIN.inner - TRAM_FIT.seat.depth;
+				expect(meets(mid, c + front - 0.1)).toBeGreaterThan(0);
+				expect(meets(mid + 1, c - front - 0.1)).toBeGreaterThan(0);
+				// Down the middle, from the console (or end wall) to the other, a pilot's width in.
+				const from = mid - half + PILOT.radius + (index === 0 ? TRAM_FIT.console.depth : 0);
+				const to =
+					mid + half - PILOT.radius - (index === TRAM.cars - 1 ? TRAM_FIT.console.depth : 0);
+				for (let i = 0; i <= 80; i++) {
+					const px = from + ((to - from) * i) / 80;
+					expect(meets(px, c), `car ${index}: the aisle at ${(px - mid).toFixed(2)}`).toBe(0);
+					// The aisle is wider than one pilot: a little either side of the middle too.
+					expect(meets(px, c + 0.4)).toBe(0);
+					expect(meets(px, c - 0.4)).toBe(0);
+				}
+			}
+			// From each doorway on the island side, its middle and a stride either side, to the middle.
+			const z0 = tram.z + trackSide(k) * (PLATFORM_EDGE - 0.4);
+			const room = TRAM_CAR.door.width / 2 - PILOT.radius - 0.05;
+			for (const d of doorSpans())
+				for (const along of [-room, 0, room]) {
+					const px = x + (d.a + d.b) / 2 + along;
+					for (let i = 0; i <= 40; i++) {
+						const pz = z0 + ((c - z0) * i) / 40;
+						expect(meets(px, pz), `door at ${d.a.toFixed(2)}, ${along}`).toBe(0);
+					}
+				}
+		}
+	);
 });

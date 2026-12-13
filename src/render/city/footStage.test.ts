@@ -663,3 +663,53 @@ describe('the pilot breathes standing still wherever it stands (#1001)', () => {
 		}
 	});
 });
+
+describe('downed on foot, the pilot takes the guard and holds still (#1102)', () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('blends in within a beat, stops breathing, and breathes again on the run after', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const { door } = busyDoor();
+		const pilot = createPilot(
+			{
+				x: (door.a[0] + door.b[0]) / 2 + door.out[0] * 4,
+				y: door.y0,
+				z: (door.a[1] + door.b[1]) / 2 + door.out[1] * 4
+			},
+			0.3
+		);
+		for (let i = 0; i < 180; i++) stage.frame(pilot, 16);
+		expect(stage.breathing).toBeGreaterThan(0.9);
+		expect(stage.guard).toBe(0);
+		stage.downed(true);
+		stage.frame(pilot, 16);
+		expect(stage.guard).toBeGreaterThan(0);
+		expect(stage.guard).toBeLessThan(0.1);
+		expect(stage.breathing).toBe(0);
+		for (let i = 0; i < 22; i++) stage.frame(pilot, 16);
+		expect(stage.guard).toBe(1);
+		// Held: a second on, nothing has moved.
+		for (let i = 0; i < 60; i++) stage.frame(pilot, 16);
+		expect(stage.guard).toBe(1);
+		expect(stage.breathing).toBe(0);
+		// R, the run again: it stands at once, and breathes once it has stood a moment.
+		stage.downed(false);
+		stage.frame(pilot, 16);
+		expect(stage.guard).toBe(0);
+		for (let i = 0; i < 180; i++) stage.frame(pilot, 16);
+		expect(stage.breathing).toBeGreaterThan(0.9);
+		stage.dispose();
+	});
+});
