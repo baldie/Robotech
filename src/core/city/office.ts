@@ -27,7 +27,7 @@
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
-import { TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
+import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import {
@@ -790,7 +790,14 @@ export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomU
 }
 const planned = new WeakMap<Interior, Map<number, Placement[]>>();
 const begun = new WeakMap<Interior, Map<number, OfficePlan>>();
-type OfficePlan = Generator<void, { placements: Placement[]; stamps: Stamp[] }, void>;
+type OfficePlan = Generator<void, PlannedFloor, void>;
+
+/** A floor's plan: its placements, the groups stamped, and what each room is for. */
+export interface PlannedFloor {
+	readonly placements: Placement[];
+	readonly stamps: Stamp[];
+	readonly uses: ReadonlyMap<string, RoomUse>;
+}
 
 function keep(inside: Interior, k: number, placements: Placement[]): Placement[] {
 	let floors = planned.get(inside);
@@ -833,11 +840,7 @@ export function planOfficeWithin(
 }
 
 /** One floor of offices: its placements and the groups stamped. */
-export function planOfficeFloor(
-	inside: Interior,
-	k: number,
-	forceUse?: RoomUse
-): { placements: Placement[]; stamps: Stamp[] } {
+export function planOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): PlannedFloor {
 	const plan = officeFloorPlan(inside, k, forceUse);
 	let step = plan.next();
 	while (!step.done) step = plan.next();
@@ -848,7 +851,7 @@ export function planOfficeFloor(
 function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
 	const floor = inside.floors[k]!;
 	// A depot's bunker (#1074): bare, no office in it.
-	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [] };
+	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [], uses: new Map() };
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];
@@ -1078,9 +1081,9 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 				if (done) break;
 			}
 		}
-	// TVs left on (#1059, an experiment): last, so the rest of the floor is as it was.
+	// TVs left on (#1059, standard since #1139): last, so the rest of the floor is as it was.
 	if (tvsLeftOn()) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
-	return { placements: out, stamps };
+	return { placements: out, stamps, uses };
 }
 
 /** Walking room kept in front of a TV unit (m): somewhere to stand and watch. */
@@ -1089,8 +1092,12 @@ const TV_FRONT = 1;
 /**
  * One TV on a sideboard in each break room (#1059), its back to a wall,
  * clear of the doors, the windows, and everything already on the floor
- * (what hangs on the walls too), with walking room in front. Its own seed,
- * so the floor's other draws are untouched.
+ * (what hangs on the walls too), with walking room in front. Then, made
+ * standard 1.5x as common (#1139), one in some of the floor's other
+ * rooms where a set would stand (tvs `TV_EXTRA_USES`), each room drawn
+ * at `TV_EXTRA_CHANCE`. At most one to a room. Its own seeds, so the
+ * floor's other draws are untouched, and the break rooms' TVs stand where
+ * they stood before the extras.
  */
 function tvUnits(
 	inside: Interior,
@@ -1103,7 +1110,6 @@ function tvUnits(
 ): Placement[] {
 	const floor = inside.floors[k]!;
 	const y = floor.y;
-	const rnd = seeded(((inside.seed * 41 + 1059) ^ Math.imul(k + 3, 0x85ebca6b)) >>> 0);
 	const [sw, sh, sd] = itemSize(TV_STAND);
 	const [, th, td] = itemSize(TV_ITEM);
 	const out: Placement[] = [];
@@ -1123,54 +1129,72 @@ function tvUnits(
 				};
 			})
 	];
-	for (const w of site.walls) {
-		if (w.kind === 'lift') continue;
-		const d = sub(w.b, w.a);
-		const l = len(d);
-		if (l < sw + 1.4) continue;
-		const u: XZ = [d[0] / l, d[1] / l];
-		const left: XZ = [-u[1], u[0]];
-		for (const n of [left, [-left[0], -left[1]] as XZ]) {
-			const mid: XZ = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.6, (w.a[1] + w.b[1]) / 2 + n[1] * 0.6];
-			if (!insideOutline(floor.outline, mid)) continue;
-			const half = clad.has(w) ? Math.max(w.thickness, PANEL) / 2 : w.thickness / 2;
-			for (let s = 0.7 + sw / 2 + rnd() * 0.6; s < l - 0.7 - sw / 2; s += 0.8) {
-				const spot: XZ = [w.a[0] + u[0] * s + n[0] * 1, w.a[1] + u[1] * s + n[1] * 1];
-				const room = site.roomOf(spot);
-				if (done.has(room) || uses.get(room) !== 'break') continue;
-				// Under a window only if the TV's top is under its sill.
-				if (
-					w.holes.some((h) => h.u0 < s + sw / 2 && h.u1 > s - sw / 2 && h.y0 < y + sh + th + 0.05)
-				)
-					continue;
-				const off = half + BACK_GAP + sd / 2;
-				const c: XZ = [w.a[0] + u[0] * s + n[0] * off, w.a[1] + u[1] * s + n[1] * off];
-				const f: Footprint = { c, u, hw: sw / 2, hd: sd / 2 };
-				const fc: XZ = [
-					c[0] + n[0] * (sd / 2 + TV_FRONT / 2),
-					c[1] + n[1] * (sd / 2 + TV_FRONT / 2)
-				];
-				const front: Footprint = { c: fc, u, hw: sw / 2, hd: TV_FRONT / 2 };
-				if (!site.fits(f, w) || !site.fits(front, null)) continue;
-				if (others.some((t) => overlaps(t, f, 0.05) || overlaps(t, front, 0))) continue;
-				const yaw = Math.atan2(n[0], n[1]);
-				out.push({ item: TV_STAND, x: c[0], y, z: c[1], yaw, scale: 1, prop: -1 });
-				// The set against the wall, on the sideboard's top.
-				const back = half + BACK_GAP + td / 2;
-				out.push({
-					item: TV_ITEM,
-					x: w.a[0] + u[0] * s + n[0] * back,
-					y: y + sh,
-					z: w.a[1] + u[1] * s + n[1] * back,
-					yaw,
-					scale: 1,
-					prop: -1
-				});
-				done.add(room);
-				break;
+	/**
+	 * One TV in each room `wanted` says, where one fits, drawing its spots from
+	 * `rnd`. What it stands takes room from the next pass, not its own: so the
+	 * break rooms' TVs are where they were before the extras (#1139).
+	 */
+	const pass = (rnd: () => number, wanted: (room: string) => boolean) => {
+		const stood: Footprint[] = [];
+		for (const w of site.walls) {
+			if (w.kind === 'lift') continue;
+			const d = sub(w.b, w.a);
+			const l = len(d);
+			if (l < sw + 1.4) continue;
+			const u: XZ = [d[0] / l, d[1] / l];
+			const left: XZ = [-u[1], u[0]];
+			for (const n of [left, [-left[0], -left[1]] as XZ]) {
+				const mid: XZ = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.6, (w.a[1] + w.b[1]) / 2 + n[1] * 0.6];
+				if (!insideOutline(floor.outline, mid)) continue;
+				const half = clad.has(w) ? Math.max(w.thickness, PANEL) / 2 : w.thickness / 2;
+				for (let s = 0.7 + sw / 2 + rnd() * 0.6; s < l - 0.7 - sw / 2; s += 0.8) {
+					const spot: XZ = [w.a[0] + u[0] * s + n[0] * 1, w.a[1] + u[1] * s + n[1] * 1];
+					const room = site.roomOf(spot);
+					if (done.has(room) || !wanted(room)) continue;
+					// Under a window only if the TV's top is under its sill.
+					if (
+						w.holes.some((h) => h.u0 < s + sw / 2 && h.u1 > s - sw / 2 && h.y0 < y + sh + th + 0.05)
+					)
+						continue;
+					const off = half + BACK_GAP + sd / 2;
+					const c: XZ = [w.a[0] + u[0] * s + n[0] * off, w.a[1] + u[1] * s + n[1] * off];
+					const f: Footprint = { c, u, hw: sw / 2, hd: sd / 2 };
+					const fc: XZ = [
+						c[0] + n[0] * (sd / 2 + TV_FRONT / 2),
+						c[1] + n[1] * (sd / 2 + TV_FRONT / 2)
+					];
+					const front: Footprint = { c: fc, u, hw: sw / 2, hd: TV_FRONT / 2 };
+					if (!site.fits(f, w) || !site.fits(front, null)) continue;
+					if (others.some((t) => overlaps(t, f, 0.05) || overlaps(t, front, 0))) continue;
+					const yaw = Math.atan2(n[0], n[1]);
+					out.push({ item: TV_STAND, x: c[0], y, z: c[1], yaw, scale: 1, prop: -1 });
+					// The set against the wall, on the sideboard's top.
+					const back = half + BACK_GAP + td / 2;
+					out.push({
+						item: TV_ITEM,
+						x: w.a[0] + u[0] * s + n[0] * back,
+						y: y + sh,
+						z: w.a[1] + u[1] * s + n[1] * back,
+						yaw,
+						scale: 1,
+						prop: -1
+					});
+					stood.push(f, front);
+					done.add(room);
+					break;
+				}
 			}
 		}
-	}
+		others.push(...stood);
+	};
+	const seed = ((inside.seed * 41 + 1059) ^ Math.imul(k + 3, 0x85ebca6b)) >>> 0;
+	pass(seeded(seed), (room) => uses.get(room) === 'break');
+	// The extras (#1139): which rooms, drawn in the floor's own room order, then where.
+	const pick = seeded((seed ^ 0x1139) >>> 0);
+	const extra = new Set<string>();
+	for (const [room, use] of uses)
+		if (TV_EXTRA_USES.has(use) && pick() < TV_EXTRA_CHANCE) extra.add(room);
+	if (extra.size) pass(pick, (room) => extra.has(room));
 	return out;
 }
 

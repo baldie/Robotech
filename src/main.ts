@@ -127,7 +127,7 @@ import {
 	hatchAt,
 	strikePose
 } from './core/beacon/cutscene';
-import { hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
+import { carsOnHatch, hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -261,6 +261,7 @@ import type { CrackKit } from './render/city/crackKit';
 import { dropCracks, hopLanding, pickHopCracks } from './core/guardian/hopCracks';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
+import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
 import { footprintOf, onBuilding, type RuinEvent } from './core/city/ruin';
 import { joltOf } from './core/city/breakThrough';
@@ -298,7 +299,7 @@ import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
 import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
 import {
-	lootOfSupply,
+	supplyLoot,
 	pickEveryBeam,
 	cassetteLoot,
 	pickRadarLoot,
@@ -453,6 +454,7 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
+import { pickUnstick } from './core/foes/unstick';
 import {
 	FOE_LOOKS,
 	foeLook,
@@ -898,6 +900,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		lookAround,
 		// The foes' shields (#796).
 		foeShields,
+		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
+		unstick: pickUnstick(search),
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).
@@ -1007,7 +1011,10 @@ function beaconRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['bea
 			? {
 					hatch: (at) => {
 						hatches ??= hatchSites(city.layout, CITY_FLOOR);
-						return pickHatch(hatches, at);
+						const site = pickHatch(hatches, at);
+						// No car on its doors or down its shaft (#1129): taken away, silently.
+						if (site) city.breakables?.clear((all) => carsOnHatch(all, site));
+						return site;
 					},
 					tuning: DESTROID_CUT
 				}
@@ -1710,8 +1717,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 					everyBeam
 				)
 			: [];
-		for (const s of run.supplies ?? [])
-			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
+		for (const s of run.supplies ?? []) points.push(supplyLoot(s));
 		if (r && !r.toolkit)
 			for (const k of rules.repair?.racks ?? [])
 				if (!r.gone.includes(k.building) && !out.includes(k.building))
@@ -1752,6 +1758,13 @@ function breakablesNow(): BreakablesKit | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
 }
+/** The city's air conditioners (#1060) while the run is in the city, else null: they take fire (#1124). */
+function acUnitsNow(): AcUnitView | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.acUnits ?? null;
+}
+/** The rounds of this step an air conditioner stopped (#1124): they hit nothing behind it. */
+let acStopped: ReadonlySet<Shot> = new Set();
 /**
  * Building destruction (#454, standard since #619): the city's buildings'
  * damage and fall while the run is in the city, else null (`?buildings=off`).
@@ -2086,10 +2099,13 @@ function cityHit(): CityHit | null {
 	const glass = glassNow();
 	const props = breakablesNow();
 	const ruins = ruinsNow();
+	const ac = acUnitsNow();
 	const parts = buildingParts(kit.layout);
 	return (cause, at, strength, delayMs, onTree = false, weight = 1, spare = -1) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs, weight);
+		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
+		ac?.hit(cause, at, strength, delayMs);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
 		ruins?.hit(cause, at, strength, delayMs, weight, spare);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
@@ -2197,8 +2213,9 @@ function breakGlass(
 	if (now.boost) hit('burner', now.craft.position);
 	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
 	const fired = step.gun?.shots ?? [];
+	// A round an air conditioner stopped (#1124) clanks on it and harms nothing behind it.
 	shots.forEach((shot, i) => {
-		if (shot.lands === 'world')
+		if (shot.lands === 'world' && !acStopped.has(shot))
 			hit('round', shot.to, 1, shot.travelMs, shot !== fired[i], VERITECH.round);
 	});
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
@@ -2463,7 +2480,8 @@ const carryPose = pickCarryPose(search);
 function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
 	if (!pilot || !toolkit) return null;
 	const at = { ...pilot.position, facing: pilot.facing };
-	if (!carryPose || !footStage) return at;
+	// In the MIA guard (#1102) the fists are up before the helmet: what was held is let fall beside the pilot.
+	if (!carryPose || !footStage || footStage.guard > 0) return at;
 	const grip = footStage.grip;
 	return grip ? { ...at, grip } : null;
 }
@@ -3356,10 +3374,18 @@ engine.runRenderLoop(() => {
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
-		const gunShots =
+		const treeShots =
 			step.gun?.shots.length && street
 				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
 				: (step.gun?.shots ?? []);
+		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
+		const ac = acUnitsNow();
+		const gunShots =
+			ac && treeShots.length
+				? ac.shoot(muzzleOf(step.run) ?? step.run.craft.position, treeShots)
+				: treeShots;
+		acStopped =
+			gunShots === treeShots ? new Set() : new Set(gunShots.filter((s, i) => s !== treeShots[i]));
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
 		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
@@ -3827,6 +3853,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
+	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
@@ -4449,6 +4477,8 @@ engine.runRenderLoop(() => {
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
+		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
+		for (const at of acUnitsNow()?.takeSparks() ?? []) graze.spark(at, CAR_BLAST.sparkSize);
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = (arrivalCity?.city ?? city)?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;

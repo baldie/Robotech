@@ -37,6 +37,7 @@ import type { Role } from '../waves/waves';
 import type { Transfix } from '../cassette/cassette';
 import type { Boosters } from '../mind/boosters';
 import type { Gaze } from '../foes/lookAround';
+import type { Stuck } from '../foes/unstick';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -98,6 +99,11 @@ export interface Lead {
 	 * its hips, drawn only. Absent or null: in line with its facing.
 	 */
 	readonly gaze?: Gaze | null;
+	/**
+	 * Its stuck watchdog (#1104, core/foes/unstick): how far it gets of what
+	 * it asks to move, and the recoveries it took. Absent or null: none yet.
+	 */
+	readonly stuck?: Stuck | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */

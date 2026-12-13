@@ -22,7 +22,7 @@ import {
 	footCamera,
 	type FootView
 } from '../../core/onfoot/camera';
-import { approach, type Vec3 } from '../../core/math';
+import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
@@ -75,6 +75,7 @@ import {
 	easeMoving,
 	easePace,
 	easeTravel,
+	GUARD,
 	isStill,
 	stepBreath,
 	type BreathState
@@ -172,6 +173,8 @@ export interface FootStage {
 	readonly aimed: number;
 	/** 0 .. 1: how much the pilot breathes standing still (#1001), wherever it stands. 0 with `?breath=off`. */
 	readonly breathing: number;
+	/** 0 .. 1 into the MIA guard (#1102), eased: 1 is the held pose. For a headless check. */
+	readonly guard: number;
 	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
 	readonly indicator: string;
 	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465, `?liftride=off`). */
@@ -183,6 +186,12 @@ export interface FootStage {
 	 * next frame, eased in and out. Off by default and with `?carrypose=off`.
 	 */
 	carry(on: boolean): void;
+	/**
+	 * Downed on foot, the MIA screen up (#1102): the pilot blends into the
+	 * guard (pilotRig GUARD) and then holds dead still, no breath, from the
+	 * next frame. Off (the run again) it stands at once and breathes anew.
+	 */
+	downed(on: boolean): void;
 	/**
 	 * Riding the tram (#932): the model is put away and the camera swings in to
 	 * the eyes, as in a lift car (#634), from the next frame.
@@ -255,6 +264,9 @@ export function createFootStage(
 	let pace = 0;
 	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
 	let carryK = 0;
+	/** Downed on foot (#1102), and how far into the guard, 0 .. 1, linear: eased as it is drawn. */
+	let isDowned = false;
+	let guardT = 0;
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
@@ -354,6 +366,7 @@ export function createFootStage(
 		travel = 0;
 		pace = 0;
 		breath = BREATH_START;
+		guardT = 0;
 		carryK = carrying ? 1 : 0;
 		floor = null;
 		pickupView?.frame([], 0, eye, right, up);
@@ -408,8 +421,11 @@ export function createFootStage(
 		get aimed() {
 			return aimed;
 		},
+		get guard() {
+			return smoothstep(0, 1, guardT);
+		},
 		get breathing() {
-			return breathing ? breath.idle : 0;
+			return breathing && guardT === 0 ? breath.idle : 0;
 		},
 		get fade() {
 			return fade;
@@ -431,6 +447,9 @@ export function createFootStage(
 		},
 		carry(on) {
 			carrying = on;
+		},
+		downed(on) {
+			isDowned = on;
 		},
 		get shown() {
 			return shown ?? 1;
@@ -498,11 +517,14 @@ export function createFootStage(
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
-			breath = stepBreath(
-				breath,
-				isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
-				dtMs
-			);
+			// Downed (#1102), the breath holds where it was: the guard covers it, then nothing moves.
+			guardT = isDowned ? Math.min(1, guardT + dtMs / GUARD.blendMs) : 0;
+			if (!isDowned)
+				breath = stepBreath(
+					breath,
+					isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
+					dtMs
+				);
 			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
@@ -661,6 +683,7 @@ export function createFootStage(
 							pace: pilotLean ? pace : 0,
 							carry: carryK,
 							...(breathing && breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
+							...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 							floor
 						}
 			);

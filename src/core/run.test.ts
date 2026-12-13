@@ -47,6 +47,7 @@ import { ALERT } from './guide/alert';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
+	airborne,
 	arrivalDue,
 	canReplay,
 	catapultFired,
@@ -67,6 +68,7 @@ import {
 	type RunRules
 } from './run';
 import { SLIPSTREAM } from './mission/slipstream';
+import { createMissiles } from './missile/missile';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
 import { riseOf, SPARE } from './spare/spare';
 import { TAKEOFF } from './spare/takeoff';
@@ -1758,6 +1760,82 @@ describe('the parked Veritech and its spare (#451)', () => {
 			const sole =
 				g.craft.position.y - (g.mode!.park > 0 ? defaultGuardianTuning.parkFootHeight : foot);
 			expect(sole).toBeCloseTo(bay.at.y, 1);
+		});
+
+		describe('fires no missile while its wheels are on the street (#1140)', () => {
+			const rm: RunRules = { ...r, missiles: true };
+			/** Missiles aboard: the pods, and a full bay of salvos. */
+			const armed = (run: Run): Run => ({
+				...run,
+				missiles: createMissiles(),
+				meters: { ...run.meters!, bay: 'salvo', missiles: { ...run.meters!.missiles, level: 3 } }
+			});
+			const firing = (throttle: number): RunInput => flying(throttle, { missile: () => true });
+			/** Steps on, holding the missile button, counting what went. */
+			function hold(run: Run, input: RunInput, n: number, until?: (run: Run) => boolean) {
+				let launched = 0;
+				let salvos = 0;
+				let empty = 0;
+				// What went on a step that ended with its wheels still on the street.
+				let onWheels = 0;
+				for (let k = 0; k < n && !until?.(run); k++) {
+					const s = stepRun(run, input, rm);
+					run = s.run;
+					launched += s.missiles?.launched ?? 0;
+					if (s.missiles?.salvo) salvos++;
+					if (s.missiles?.empty) empty++;
+					if (s.missiles && run.wheels) onWheels++;
+				}
+				return { run, launched, salvos, empty, onWheels };
+			}
+
+			it('on its brakes: held for seconds, nothing launches, nothing is spent, nothing locks', () => {
+				const run = armed(boarded(0.5));
+				expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+				expect(airborne(run)).toBe(false);
+				expect(missileReady(run)).toBe(false);
+				const out = hold(run, firing(0.5), 180);
+				expect(out.run.wheels).toEqual({ rolling: false, throttle: 0.5 });
+				expect(out).toMatchObject({ launched: 0, salvos: 0, empty: 0 });
+				expect(out.run.meters!.missiles.level).toBe(3);
+				expect(out.run.missiles!.salvos).toBe(0);
+				expect(out.run.missiles!.lock.progress).toBe(0);
+			});
+
+			it('nothing on the take-off roll until the wheels leave the street, then a press fires', () => {
+				const rolled = hold(armed(boarded(0.5)), firing(0.8), 400, (run) => !run.wheels);
+				expect(rolled.run.wheels).toBeNull();
+				// Not a missile, a salvo or an empty click while the wheels are down...
+				expect(rolled.onWheels).toBe(0);
+				// ...and the press still held fires the step it rotates, off the street.
+				expect(rolled.salvos).toBeLessThanOrEqual(1);
+				expect(airborne(rolled.run)).toBe(true);
+				expect(missileReady(rolled.run)).toBe(true);
+				const up = hold(rolled.run, firing(0.8), 60);
+				expect(rolled.salvos + up.salvos).toBe(1);
+				expect(rolled.launched + up.launched).toBeGreaterThan(0);
+				expect(up.run.meters!.missiles.level).toBe(2);
+			});
+			it('back on its wheels, it cannot fire again until it is off them', () => {
+				const flown = hold(armed(boarded(0.5)), flying(0.8), 400, (run) => !run.wheels).run;
+				expect(missileReady(flown)).toBe(true);
+				const down: Run = { ...flown, wheels: { rolling: true, throttle: 0.8 } };
+				expect(airborne(down)).toBe(false);
+				expect(missileReady(down)).toBe(false);
+			});
+
+			it('leaves Guardian on its feet and the pilot on foot as they were: no missiles', () => {
+				const g = steps(
+					stepRun(boarded(), flying(0.5, { transform: () => true }), r).run,
+					still,
+					120,
+					r
+				);
+				expect(g.mode).toMatchObject({ form: 'guardian', progress: 1 });
+				expect(airborne(g)).toBe(true);
+				expect(missileReady(armed(g))).toBe(false);
+				expect(missileReady(armed(beside(spareUp)))).toBe(false);
+			});
 		});
 	});
 });

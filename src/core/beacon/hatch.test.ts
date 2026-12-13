@@ -1,6 +1,6 @@
 // The Destroid's floor hatch (#1030): a sample of seeded cities. Every seed is in hatch.sweep.test.ts.
 import { describe, expect, it } from 'vitest';
-import { hatchChecks } from './hatch.checks';
+import { hatchCarChecks, hatchChecks } from './hatch.checks';
 import { pickHatch, type HatchSite } from './hatch';
 
 describe('the floor hatch site (#1030), a sample', () => {
@@ -15,4 +15,9 @@ describe('the floor hatch site (#1030), a sample', () => {
 		];
 		expect(pickHatch(far, { x: 0, y: 0, z: 0 })!.at.x).toBe(2000);
 	});
+});
+
+describe('no car on the hatch (#1129), a sample', () => {
+	// City 4's picks have cars on them: the bug, before they were cleared.
+	hatchCarChecks([4], { picksHaveCars: true });
 });

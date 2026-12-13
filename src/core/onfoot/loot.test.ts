@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+	ALWAYS_SHOWN,
 	FOE_LOOK,
+	radarLook,
+	type RadarKind,
 	SPARE_LOOK,
 	STEREO_LOOK,
-	ALWAYS_SHOWN,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -58,6 +60,15 @@ function lab(hex: string, m: readonly (readonly number[])[]): [number, number, n
 		fz = f(Z / 1.08883);
 	return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
+
+/**
+ * The enemy-only rule (#1138): any mark with more chroma than this (CIELAB)
+ * sits at least FOE_HUE_APART degrees of CIELAB hue off the foe's red-pink.
+ * Today's nearest are the tape's pink (about 44°) and the spare's deep amber
+ * (about 46°); the old red fuel square was 15°.
+ */
+const NEUTRAL_CHROMA = 20;
+const FOE_HUE_APART = 30;
 
 describe('the pickups by kind (#556)', () => {
 	it('gives each kind its own shape, so colour is never the only cue', () => {
@@ -139,6 +150,31 @@ describe('the pickups by kind (#556)', () => {
 		for (const kind of SUPPLY_KINDS) expect(lootOfSupply(kind) as string).not.toBe('fuel');
 	});
 
+	it('keeps red for enemies only (#1138): every other mark the radar can draw sits well off the foe’s hue', () => {
+		// Every RadarKind: ALWAYS_SHOWN is a Record over them, so a new kind joins this test.
+		const kinds = Object.keys(ALWAYS_SHOWN) as RadarKind[];
+		expect(kinds).toContain('foe');
+		const [, fa, fb] = lab(FOE_LOOK.colour, CVD.none);
+		const foeHue = Math.atan2(fb, fa);
+		for (const k of kinds) {
+			if (k === 'foe') continue;
+			const [, a, b] = lab(radarLook(k).colour, CVD.none);
+			// A near-grey (the toolkit's white) has no hue to mistake for the foe's.
+			if (Math.hypot(a, b) < NEUTRAL_CHROMA) continue;
+			const d = Math.abs(Math.atan2(b, a) - foeHue);
+			const apart = (Math.min(d, 2 * Math.PI - d) * 180) / Math.PI;
+			expect(apart, `${k} ${radarLook(k).colour}`).toBeGreaterThan(FOE_HUE_APART);
+		}
+	});
+
+	it('fails a red pickup on the enemy-only rule (#1138)', () => {
+		// The rule above, applied to the old fuel mark's red (cut in #1135): the red David saw.
+		const [, fa, fb] = lab(FOE_LOOK.colour, CVD.none);
+		const [, a, b] = lab('#ff4a3d', CVD.none);
+		const d = Math.abs(Math.atan2(b, a) - Math.atan2(fb, fa));
+		expect((d * 180) / Math.PI).toBeLessThan(FOE_HUE_APART);
+	});
+
 	it('counts both missile crates as ordnance', () => {
 		expect(lootOfSupply('missiles')).toBe('ordnance');
 		expect(lootOfSupply('dumbfire')).toBe('ordnance');
@@ -147,7 +183,7 @@ describe('the pickups by kind (#556)', () => {
 
 	it('hands a shader its colour 0 to 1', () => {
 		expect(lootRgb('toolkit')).toEqual([1, 1, 1]);
-		expect(lootRgb('protoculture')[0]).toBe(1);
+		expect(lootRgb('ordnance')[0]).toBe(1);
 	});
 
 	it('is standard, with a kill switch each', () => {

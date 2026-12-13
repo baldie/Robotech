@@ -30,7 +30,7 @@ import {
 } from '../run';
 import * as onFootCode from './index';
 import { PILOT } from './pilot';
-import { tramBoarding, TRAM_RIDE } from './tram';
+import { ridingPilot, tramBoarding, tramSpot, TRAM_RIDE } from './tram';
 
 /**
  * Riding the tram the classic way (#932, `?tramride=classic` since #1016) on
@@ -231,3 +231,29 @@ describe('riding the tram (#932)', () => {
 		expect(run.foot!.position.y).toBeCloseTo(platformTop(tram), 3);
 	});
 });
+
+describe('no jumping on the classic ride (#1137)', () => {
+	it('a jump press riding does nothing: on the floor, where they stand in the car', () => {
+		const t = (() => {
+			let s = 0;
+			while (tramState(tram, 0, s).stop < 0 || tramState(tram, 0, s).dwell > 1) s += 0.25;
+			return s;
+		})();
+		const station = tram.stations[tramState(tram, 0, t).stop]!;
+		const at = createPilotOn((station.x0 + station.x1) / 2, tram.z - 1);
+		const ride = tramBoarding(tram, at, t * 1000)!;
+		expect(ride).toBeTruthy();
+		let p = ridingPilot(tram, ride, at, onFootCode.STAND_STILL, t * 1000, STEP_MS, PILOT);
+		for (let n = 1; n < (20 * 1000) / STEP_MS; n++) {
+			const ms = t * 1000 + n * STEP_MS;
+			p = ridingPilot(tram, ride, p, { ...onFootCode.STAND_STILL, jump: true }, ms, STEP_MS, PILOT);
+			expect(p.grounded).toBe(true);
+			expect(p.vy).toBe(0);
+			expect(p.position).toEqual(tramSpot(tram, ride, ms));
+		}
+	});
+});
+
+function createPilotOn(x: number, z: number) {
+	return onFootCode.createPilot({ x, y: platformTop(tram), z }, 0);
+}

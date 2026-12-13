@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { EXPERIMENTS } from '../experiments';
 import { createInteriors, type Interior } from './interior';
 import { itemSize } from './kits';
 import { macrossCity } from './levels';
@@ -8,6 +9,7 @@ import {
 	pickTvs,
 	setTvsLeftOn,
 	TV_DEATH,
+	TV_EXTRA_CHANCE,
 	TV_ITEM,
 	TV_SCREEN,
 	TV_STAND,
@@ -15,6 +17,7 @@ import {
 	tvScreens,
 	tvsLeftOn
 } from './tvs';
+import { countTvs, type TvSample } from './tvs.checks';
 import { obstacle, walkable } from './walkable.checks';
 
 // The grid city office.test.ts samples, with the same spread of buildings.
@@ -22,21 +25,48 @@ const city = macrossCity(5, { avenue: false, hull: false });
 const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];
 const FLOORS = 6;
 
+/**
+ * How common TVs are (#1139): a small seeded sample, and its TVs before
+ * #1139, all in break rooms (measured once, with the extras off). The sweep
+ * (tvs.sweep.test.ts) holds the same over many cities.
+ */
+const COMMON: TvSample = { seeds: [2, 4, 6, 8], stride: 60 };
+const COMMON_BEFORE = 231;
+
 describe('TVs left on (#1059)', () => {
-	it('is off unless the link (the Options toggle) says on', () => {
-		expect(pickTvs('')).toBe(false);
-		expect(pickTvs('?tvs=off')).toBe(false);
+	it('is on, standard (#1139), unless the link says `?tvs=off`', () => {
+		expect(pickTvs('')).toBe(true);
 		expect(pickTvs('?tvs=on')).toBe(true);
-		expect(tvsLeftOn()).toBe(false);
+		expect(pickTvs('?tvs=off')).toBe(false);
+		expect(pickTvs('?tvs=0')).toBe(false);
+		expect(tvsLeftOn()).toBe(true);
 	});
 
-	it('places no TV in the offices while it is off', () => {
-		const interiors = createInteriors(city, 64);
-		for (const id of SAMPLE.slice(0, 4)) {
-			const inside = interiors.interiorFor(id);
-			for (let k = 0; k < Math.min(inside.floors.length, FLOORS); k++)
-				expect(furnishOfficeFloor(inside, k).some((p) => p.item === TV_ITEM)).toBe(false);
+	it('is no longer an experiment in the menu', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'tvs')).toBe(false);
+	});
+
+	it('places no TV in the offices while it is switched off', () => {
+		setTvsLeftOn(false);
+		try {
+			const interiors = createInteriors(city, 64);
+			for (const id of SAMPLE.slice(0, 4)) {
+				const inside = interiors.interiorFor(id);
+				for (let k = 0; k < Math.min(inside.floors.length, FLOORS); k++)
+					expect(furnishOfficeFloor(inside, k).some((p) => p.item === TV_ITEM)).toBe(false);
+			}
+		} finally {
+			setTvsLeftOn(true);
 		}
+	});
+
+	it('is 1.5x as common as the break rooms alone, which keep theirs, one TV to a room (#1139)', () => {
+		expect(TV_EXTRA_CHANCE).toBeGreaterThan(0);
+		const { total, inBreakRooms, doubled } = countTvs(COMMON);
+		expect(inBreakRooms).toBe(COMMON_BEFORE);
+		expect(total / COMMON_BEFORE).toBeGreaterThanOrEqual(1.4);
+		expect(total / COMMON_BEFORE).toBeLessThanOrEqual(1.6);
+		expect(doubled).toEqual([]);
 	});
 
 	it('lights the card on the glass, square to the set, facing out of it', () => {
@@ -73,7 +103,7 @@ describe('TVs left on (#1059)', () => {
 
 	describe('switched on', () => {
 		beforeAll(() => setTvsLeftOn(true));
-		afterAll(() => setTvsLeftOn(false));
+		afterAll(() => setTvsLeftOn(true));
 		// Its own interiors: floors are cached per building, planned with the switch as it is.
 		const interiors = createInteriors(city, 64);
 		const off = createInteriors(city, 64);
@@ -116,53 +146,61 @@ describe('TVs left on (#1059)', () => {
 			expect(tvs).toBeGreaterThan(0);
 		});
 
-		it('puts one TV in each break room, clear of the doorways and the rest, the floor still walkable', () => {
-			let checked = 0;
-			for (const { id, k, inside } of floors) {
-				const floor = inside.floors[k]!;
-				const site = siteOf(inside, floor);
-				const { placements } = planOfficeFloor(inside, k, 'break');
-				const stands = placements.filter((p) => p.item === TV_STAND);
-				const rooms = stands.map((p) => site.roomOf([p.x, p.z]));
-				expect(new Set(rooms).size, `${id}/${k}`).toBe(rooms.length);
-				const foot = (p: Placement): Footprint => {
-					const [w, , d] = itemSize(p.item);
-					return {
-						c: [p.x, p.z],
-						u: [Math.cos(p.yaw), -Math.sin(p.yaw)],
-						hw: (w * p.scale) / 2,
-						hd: (d * p.scale) / 2
+		it.each([
+			['every room a break room', 'break' as const],
+			['the floors as planned, the extra TVs too (#1139)', undefined]
+		])(
+			'puts one TV to a room, clear of the doorways and the rest, the floor still walkable: %s',
+			(_, use) => {
+				let checked = 0;
+				for (const { id, k, inside } of floors) {
+					const floor = inside.floors[k]!;
+					const site = siteOf(inside, floor);
+					const { placements } = planOfficeFloor(inside, k, use);
+					const stands = placements.filter((p) => p.item === TV_STAND);
+					const rooms = stands.map((p) => site.roomOf([p.x, p.z]));
+					expect(new Set(rooms).size, `${id}/${k}`).toBe(rooms.length);
+					const foot = (p: Placement): Footprint => {
+						const [w, , d] = itemSize(p.item);
+						return {
+							c: [p.x, p.z],
+							u: [Math.cos(p.yaw), -Math.sin(p.yaw)],
+							hw: (w * p.scale) / 2,
+							hd: (d * p.scale) / 2
+						};
 					};
-				};
-				for (const s of stands) {
-					// Out of the doorways' and the stair door's keep-clear discs.
-					for (const d of site.discs)
-						expect(Math.hypot(s.x - d.c[0], s.z - d.c[1]), `${id}/${k} disc`).toBeGreaterThan(d.r);
-					for (const p of placements) {
-						if (p === s || p.item === TV_ITEM || p.item.startsWith('office/wall-')) continue;
-						expect(overlaps(foot(p), foot(s)), `${id}/${k} ${p.item}`).toBe(false);
+					for (const s of stands) {
+						// Out of the doorways' and the stair door's keep-clear discs.
+						for (const d of site.discs)
+							expect(Math.hypot(s.x - d.c[0], s.z - d.c[1]), `${id}/${k} disc`).toBeGreaterThan(
+								d.r
+							);
+						for (const p of placements) {
+							if (p === s || p.item === TV_ITEM || p.item.startsWith('office/wall-')) continue;
+							expect(overlaps(foot(p), foot(s)), `${id}/${k} ${p.item}`).toBe(false);
+						}
+						checked++;
 					}
-					checked++;
+					if (!stands.length) continue;
+					// Every doorway the floor reached without them, it still reaches.
+					const bare = walkable(
+						inside,
+						k,
+						placements.filter((p) => p.item !== TV_STAND && obstacle(p, floor))
+					);
+					const full = walkable(inside, k, placements);
+					const start = inside.stair.door;
+					const bareSeen = bare.reach(bare.near(start));
+					const fullSeen = full.reach(full.near(start));
+					let lost = 0;
+					bareSeen.forEach((v, i) => {
+						if (v && !fullSeen[i]) lost++;
+					});
+					// Only the cells under the sideboards and their reach are lost.
+					expect(lost, `${id}/${k}`).toBeLessThan(stands.length * 40);
 				}
-				if (!stands.length) continue;
-				// Every doorway the floor reached without them, it still reaches.
-				const bare = walkable(
-					inside,
-					k,
-					placements.filter((p) => p.item !== TV_STAND && obstacle(p, floor))
-				);
-				const full = walkable(inside, k, placements);
-				const start = inside.stair.door;
-				const bareSeen = bare.reach(bare.near(start));
-				const fullSeen = full.reach(full.near(start));
-				let lost = 0;
-				bareSeen.forEach((v, i) => {
-					if (v && !fullSeen[i]) lost++;
-				});
-				// Only the cells under the sideboards and their reach are lost.
-				expect(lost, `${id}/${k}`).toBeLessThan(stands.length * 40);
+				expect(checked).toBeGreaterThan(5);
 			}
-			expect(checked).toBeGreaterThan(5);
-		});
+		);
 	});
 });
