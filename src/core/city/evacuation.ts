@@ -232,7 +232,7 @@ class Obstacles {
 	add(p: Placement) {
 		if (p.y > 1 + groundAt(this.layout, p.x, p.z)) return;
 		if (isCar(p.item)) this.cars.push(obbOf(p));
-		else this.circles.push({ x: p.x, z: p.z, r: footprint(p.item, p.scale) * 0.9 });
+		else this.circles.push({ x: p.x, z: p.z, r: footprint(p.clearAs ?? p.item, p.scale) * 0.9 });
 	}
 	addThing(x: number, z: number, r: number) {
 		this.circles.push({ x, z, r });

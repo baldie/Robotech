@@ -22,7 +22,7 @@
 // Colours stay the packs' until a slice's kit sets its own: a materials call.
 import type { MaterialRule, MaterialStyle } from './kits';
 
-export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'checkpoint';
+export type Eh98Pack = 'mega' | 'japanese' | 'river' | 'market' | 'checkpoint' | 'destructible';
 
 /** The git-ignored folder every EH98 file lives under. */
 export const EH98_ROOT = 'assets/private/eh98/';
@@ -34,7 +34,8 @@ export const EH98_PACKS: Readonly<Record<Eh98Pack, string>> = {
 	river: `${EH98_ROOT}RiverCity_Models_v1.1/RiverCity/`,
 	market: `${EH98_ROOT}LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/`,
 	// Its checkpoint half only (#1211): the pack's zombies sit beside it and never ship.
-	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/`
+	checkpoint: `${EH98_ROOT}LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/`,
+	destructible: `${EH98_ROOT}LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/`
 };
 
 /** Night-mode glass and neon, never lit here (the hold is day). */
@@ -82,6 +83,17 @@ export const EH98_RULES: Readonly<Record<Eh98Pack, readonly MaterialRule[]>> = {
 		{ match: /^CK_Olive$/, style: { color: '#626b3f' } },
 		{ match: /^CK_OliveDark$/, style: { color: '#474d2e' } },
 		{ match: /^CK_Glass$/, style: { color: '#6d8796' } }
+	],
+	// Low Poly Destructible Props (#1210): every name prefixed DP_. Each prop's
+	// pieces have their cut faces in a material of their own (`DP_WoodInner`),
+	// lighter than the outside in the pack: here a darker shade of the outside
+	// (0.7 of its display colour), so a broken heap reads as broken from a
+	// cockpit and not as new pale wood. Everything else keeps its own colour.
+	destructible: [
+		{ match: /^DP_WoodInner$/, style: { color: '#897156' } },
+		{ match: /^DP_MetalInner$/, style: { color: '#66686b' } },
+		{ match: /^DP_CardboardInner$/, style: { color: '#98866d' } },
+		{ match: /^DP_ConcreteInner$/, style: { color: '#8a8987' } }
 	]
 };
 

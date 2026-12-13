@@ -6,6 +6,9 @@
  * rules (core/net/cityRules) build them here from the same `CitySim`, so the
  * two stand on the same city.
  *
+ * And (#835 slice 7) the protoculture in its buildings, which reach (#701)
+ * reads, as a server holds it.
+ *
  * What the street's breakables and ruins do to the foot world (core/city/biome
  * `standingPosts`, core/city/ruin `ruinedWorld`) is still the page's: those
  * live in render kits until the no-amends work moves them (#813).
@@ -16,6 +19,7 @@ import { hatchSites, type HatchSite } from '../beacon/hatch';
 import { CITY_FLOOR } from '../guardian/floor';
 import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
+import { createProtoculture, type Protoculture } from '../onfoot/protoculture';
 import { createFootWorld, type FootWorld } from '../onfoot/world';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { footBoxes, groundBoxes, standBoxes } from '../world/city';
@@ -89,4 +93,19 @@ export function simHatches(sim: CitySim): readonly HatchSite[] {
 	let h = hatches.get(sim);
 	if (!h) hatches.set(sim, (h = hatchSites(sim.layout, CITY_FLOOR)));
 	return h;
+}
+
+const protocultures = new WeakMap<CitySim, Protoculture>();
+/**
+ * The protoculture in `sim`'s buildings (#361), on its own foot world, the
+ * city unbroken: what a server's reach (#701) reads, made once a city. The
+ * page reads its own, the one the pilot collects (render/city/biome).
+ */
+export function simProtoculture(sim: CitySim, search: string, lowPower: boolean): Protoculture {
+	let p = protocultures.get(sim);
+	if (!p) {
+		const world = simFootWorld(sim, search, lowPower);
+		protocultures.set(sim, (p = createProtoculture(world, { offices: pickOffices(search) })));
+	}
+	return p;
 }

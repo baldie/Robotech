@@ -149,6 +149,131 @@
 		]
 	},
 	{
+		"id": "breakprops",
+		"source": "assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/",
+		"private": true,
+		"sourceHash": "e6d89c63870d6d51",
+		"configHash": "f805075e4dec9115",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 463,
+		"sourceTriangles": 2896,
+		"triangles": 2325,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "crate",
+				"triangles": 192,
+				"size": [
+					0.6,
+					0.612,
+					0.622
+				]
+			},
+			{
+				"id": "crate.broken",
+				"triangles": 466,
+				"size": [
+					0.986,
+					0.43,
+					1.169
+				]
+			},
+			{
+				"id": "crate-large",
+				"triangles": 192,
+				"size": [
+					1,
+					1.012,
+					1.022
+				]
+			},
+			{
+				"id": "crate-large.broken",
+				"triangles": 435,
+				"size": [
+					1.741,
+					0.674,
+					1.972
+				]
+			},
+			{
+				"id": "crate-long",
+				"triangles": 72,
+				"size": [
+					1.54,
+					0.4,
+					0.56
+				]
+			},
+			{
+				"id": "crate-long.broken",
+				"triangles": 161,
+				"size": [
+					2.249,
+					0.402,
+					1.016
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 36,
+				"size": [
+					0.51,
+					0.366,
+					0.41
+				]
+			},
+			{
+				"id": "carton.broken",
+				"triangles": 82,
+				"size": [
+					0.952,
+					0.244,
+					0.799
+				]
+			},
+			{
+				"id": "pallet",
+				"triangles": 132,
+				"size": [
+					1.2,
+					0.145,
+					1.2
+				]
+			},
+			{
+				"id": "pallet.broken",
+				"triangles": 301,
+				"size": [
+					2.065,
+					0.145,
+					1.856
+				]
+			},
+			{
+				"id": "barrier",
+				"triangles": 28,
+				"size": [
+					2,
+					0.8,
+					0.6
+				]
+			},
+			{
+				"id": "barrier.broken",
+				"triangles": 228,
+				"size": [
+					3.043,
+					0.6,
+					1.08
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "checkposts",
 		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
 		"private": true,
@@ -2058,7 +2183,7 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 141826,
+		"bytes": 128970,
 		"sourceTriangles": 33046,
 		"triangles": 36420,
 		"primitives": 30,

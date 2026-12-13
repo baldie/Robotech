@@ -131,6 +131,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
+	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
+	choice({
+		param: 'breakprops',
+		label: 'Broken props',
+		about:
+			"Pieces: the street's crates, cartons and pallets break into a heap of their own pieces when hit or run through. Old: the boxes before, which stand whatever hits them",
+		issue: 1210,
+		options: [
+			{ value: 'pieces', label: 'Pieces' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
 	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
 	choice({

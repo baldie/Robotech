@@ -271,6 +271,12 @@ in its inked cel shader. The packs are kept out of git
   floodlight tower, a T-wall, a chain-link gate and the CHECKPOINT sign),
   recoloured and shipped sealed (`public/assets/sealed/checkposts/`), never as
   a readable model. None of its zombies, quarantine or warning pieces ships.
+- The crates, carton, pallet and concrete barrier that break into a heap
+  (#1210): Low Poly Destructible Props' `crate_small`, `crate_large`,
+  `crate_long`, `cardboard_box`, `pallet` and `concrete_barrier`, each whole
+  and as its pre-fractured pieces laid on the ground, their cut faces
+  recoloured, shipped sealed (`public/assets/sealed/breakprops/`), never as a
+  readable model.
 
 ## Textures
 

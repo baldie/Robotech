@@ -70,8 +70,7 @@ import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
-import type { createLearned as createLearnedType } from './core/mind/learned';
-import type { Net } from './core/mind/net';
+import type { LearnedCode } from './core/mind/cityLearned';
 import { CASSETTE, cutsceneOn, songOn, shotView, transfix } from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
@@ -114,7 +113,6 @@ import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
-import type { ReachFinder } from './core/guardian/reachTargets';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -243,7 +241,6 @@ import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
-import { windowSightEnabled } from './core/city/windowSight';
 import { battleTilt, easeTilt, pickSkyBattle, skylineFor } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -827,28 +824,14 @@ function cityRules(city: CityBiome, arrival: boolean): RunRules {
 	);
 	const breach = arrival ? city.sim.breach : null;
 	return {
-		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5).
-		...city.rules(data, guardianCode, spaceRules),
-		// The roam brain with the AI editor's live table and the learned minds (#627): the page's.
+		// The roam brain, the raids, the supplies and the spare are built from the data too (#835 slice 5),
+		// and reach and the learned minds with their alarm list (#835 slice 7).
+		...city.rules(data, guardianCode, spaceRules, learnedKit),
+		// The roam brain with the AI editor's live table, and the learned minds once their chunk is in.
 		get roam() {
 			return breach ? roamFor(city) : null;
-		},
-		// Battloid reaches in (#701): the city's protoculture, through its windows
-		// and doors and off its rubble. Minmei's tape is the run's own.
-		reach: guardianTuning?.reach ? reachRules(city) : null
+		}
 	};
-}
-/** The city's half of reaching in (#701): its finder, or null with no protoculture. */
-function reachRules(city: CityBiome): NonNullable<RunRules['reach']> | null {
-	const targets = reachFinder(city);
-	return targets ? { targets } : null;
-}
-/** What a Battloid can reach in for in `city` (#701, core/guardian/reachTargets): one finder a city. */
-const reachFinders = new WeakMap<CityBiome, ReachFinder | null>();
-function reachFinder(city: CityBiome): ReachFinder | null {
-	if (!reachFinders.has(city))
-		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
-	return reachFinders.get(city) ?? null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -869,31 +852,14 @@ const songVerbOn = songVerbEnabled(search);
 // Standard since #898: the Regult runs the Glaug's mind, the rules roam (guide/roam), on its own legs.
 const learnedOn = learnedDrives(search);
 // Enemy sight passes through windows, never walls (#731, standard): both the rules
-// AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
-const windowSight = windowSightEnabled(search);
-let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
+// AI's eyes and the learned mind's (read where each is made). `?windowsight=off` is the kill switch.
+let learnedKit: LearnedCode | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
 		.then(async (m) => {
 			learnedKit = { net: await m.loadRegultMind(), create: m.createLearned };
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
-const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null unless ?regultai=off (#898), or till then. */
-function learnedFor(city: CityBiome): LearnedRules | null {
-	if (!learnedKit) return null;
-	let minds = learnedMinds.get(city);
-	if (!minds) {
-		minds = learnedKit.create(
-			learnedKit.net,
-			city.layout,
-			() => city.breakables?.alarms?.list() ?? [],
-			windowSight
-		);
-		learnedMinds.set(city, minds);
-	}
-	return minds;
-}
 /** `city` as the roam brain reads it: its streets and buildings (core/city/simCity), made once. */
 function roamWorldOf(city: CityBiome): RoamRules['world'] {
 	return city.sim.roam;
@@ -908,7 +874,8 @@ let roamMade: {
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
-	const learned = learnedFor(city);
+	// The learned minds for `city` (core/mind/cityLearned), once loaded; null unless ?regultai=off (#898).
+	const learned = city.learned(learnedKit);
 	const made = roamMade;
 	if (
 		made &&
