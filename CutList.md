@@ -96,6 +96,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-12 | Kerb drops where the avenue's crossings meet the kerb, and zebras on the avenue-crossing ends of grid streets (#1046) | The avenue cuts the paving into slanted polygons (#664), and a ramp there needs a turned, sloped slab the ground code does not have; the avenue's own zebras are restyled, the grid's crossings all get their drops. | Later |
 | 2026-12-12 | Idea #1054: a blown car's wheel rolls away down the street, then spins flat | David dropped it (B) on the idea card. | No |
 | 2026-12-12 | Idea #1058: clipped parked bicycles fall like dominoes with clangs and a bell | David dropped it (B) on the idea card. | No |
+| 2026-12-12 | Kerb-drop ramps: cut until they can be built with closed sides (David, 2026-12-12) (#1093) | Each was one bare 1 m sloped slab over the gutter, no side faces and no flare, so from most angles it read as a loose panel: "no sidewalk ramps if they won't have sides". The pilot steps up the 0.25 m kerb at every crossing (step-up 0.45 m, `roadMarks.checks`). A version with proper flared sides needs a new ticket. | Later |
 
 ## Status key
 

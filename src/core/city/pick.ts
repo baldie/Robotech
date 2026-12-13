@@ -36,8 +36,8 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
- * The road's own surfaces (#1046, core/city/roadMarks): kerb drops, crossings
- * as the kit draws them, the stop word, kerb strips, grates, manholes and a
+ * The road's own surfaces (#1046, core/city/roadMarks): crossings as the kit
+ * draws them, the stop word, kerb strips, grates, manholes and a
  * shopping street's pavers, standard. `?roads=old` (Options > Experimental >
  * Road surfaces) is the road as before.
  */

@@ -1,9 +1,8 @@
 // The road's own surfaces (#1046), drawn: core/city/roadMarks says where each
-// mark and kerb drop goes; here each is one quad on the lane paint (the kerb
-// drops on the ground, in their tile), its look the cel shader's pattern
+// mark goes; here each is one quad on the lane paint, its look the cel shader's pattern
 // (P.zebra, kerbStrip, grate, manhole, word), so no mark is more than two
 // triangles and no two share a patch of road (#486).
-import { roadSurfaceOf, type GroundSlab } from '../../core/city/ground';
+import { roadSurfaceOf } from '../../core/city/ground';
 import type { CityLayout, Street } from '../../core/city/layout';
 import { ROAD, type RoadMark, type RoadMarkKind } from '../../core/city/roadMarks';
 import { Geo, P, rgb, type FaceStyle, type RGB, type V3 } from './geometry';
@@ -127,36 +126,4 @@ export function drawMark(g: Geo, m: RoadMark, y: number) {
 /** Every mark of the road's surfaces (none with `?roads=old`), on the lane paint at `y`. */
 export function drawRoadMarks(layout: CityLayout, g: Geo, y: number) {
 	for (const m of roadSurfaceOf(layout).marks) drawMark(g, m, y);
-}
-
-/**
- * A kerb drop (#1046): its sloped top, from the kerb's top down to the road.
- * Its sides are a few centimetres tall, against the kerb: not drawn.
- */
-export function drawRamp(g: Geo, r: GroundSlab, top: FaceStyle) {
-	const s = r.slope!;
-	// The high edge: the slab's full top, at the end its slope does not fall to.
-	const yAt = (x: number, z: number) => {
-		const v = s.axis === 'x' ? (x - r.x0) / (r.x1 - r.x0) : (z - r.z0) / (r.z1 - r.z0);
-		const t = s.sign > 0 ? v : 1 - v;
-		return r.y1 - s.drop * t;
-	};
-	const p = (x: number, z: number): V3 => [x, yAt(x, z), z];
-	const w = r.x1 - r.x0,
-		h = r.z1 - r.z0;
-	// Wound to face up, as a box's top (Geo.box).
-	g.quad(
-		p(r.x0, r.z0),
-		p(r.x1, r.z0),
-		p(r.x1, r.z1),
-		p(r.x0, r.z1),
-		top,
-		[
-			[0, 0],
-			[w, 0],
-			[w, h],
-			[0, h]
-		],
-		[w, h]
-	);
 }

@@ -50,7 +50,7 @@ import {
 	streetGaps,
 	streetRuns
 } from '../../core/city/roadMarks';
-import { drawRoadMarks, drawRamp, zebraQuad } from './roadPaint';
+import { drawRoadMarks, zebraQuad } from './roadPaint';
 import { gardenRoof, grassSlab } from '../../core/city/grass';
 import { streetPlate } from '../../core/city/tunnel';
 import { drawTunnel } from './tunnelBuild';
@@ -457,9 +457,7 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 					// A shopping street's small pavers (#1046): not with `?roads=old`.
 					face(C.paving, shotengaiPaving(layout, g) ? P.pavers : P.paving)
 				];
-		// A kerb drop (#1046): its sloped top alone.
-		if (g.slope) drawRamp(t, g, top);
-		else if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
+		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
 		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
 	}
 }
