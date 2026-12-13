@@ -164,6 +164,47 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect(hulls[0]!.geometry).not.toBe(hulls[1]!.geometry);
 	});
 
+	it('two sets of one item at once each draw their own instances, either disposed first (#1251)', () => {
+		const { scene, box, make } = setup();
+		const eye = new Vector3(0, 0, 0);
+		/** A set's drawn mesh: does the geometry it draws hold its own live matrices? */
+		const drawsOwn = (m: Mesh) => {
+			const world = m.getVertexBuffer('world0')?.getWrapperBuffer();
+			const own = (m as unknown as { _thinInstanceDataStorage: { matrixBuffer: unknown } })
+				._thinInstanceDataStorage.matrixBuffer;
+			return !!world && world === own && world.getBuffer() !== null;
+		};
+		const meshesOf = (before: Set<unknown>) =>
+			scene.meshes.filter((m) => m !== box && !before.has(m)) as Mesh[];
+		// A building's offices, then the next one's while the first is still up.
+		const a = make();
+		const [inA] = meshesOf(new Set());
+		const b = make();
+		const [inB] = meshesOf(new Set([inA]));
+		a.updateFixed(eye);
+		b.updateFixed(eye);
+		expect(inA!.geometry).not.toBe(inB!.geometry);
+		expect(drawsOwn(inA!)).toBe(true);
+		expect(drawsOwn(inB!)).toBe(true);
+		// The first one's list outgrows its buffer: it must not take the second's place.
+		const two = [1, 2].map((x) => ({ item: 'office/desk' as ItemRef, x, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 }));
+		a.replace(two);
+		a.updateFixed(eye);
+		expect(drawsOwn(inB!)).toBe(true);
+		// The first one goes: the second still draws.
+		a.dispose();
+		expect(drawsOwn(inB!)).toBe(true);
+		expect(inB!.thinInstanceCount).toBe(1);
+		// A third, made after the first went: shares the kit's geometry again, the second unharmed.
+		const c = make();
+		const [inC] = meshesOf(new Set([inB]));
+		c.updateFixed(eye);
+		expect(inC!.geometry).toBe(box.geometry);
+		expect(drawsOwn(inC!)).toBe(true);
+		b.dispose();
+		expect(drawsOwn(inC!)).toBe(true);
+	});
+
 	it('draws a glass part blended, writing no depth, and the rest of the item opaque (#1081)', () => {
 		const { scene, box } = setup();
 		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);

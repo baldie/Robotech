@@ -11,7 +11,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { OFFICE_SLACK, officeReach, planOfficeWithin } from '../../core/city/office';
+import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
@@ -94,11 +94,7 @@ export function officeView(
 		if (!floors.has(k)) floors.set(k, officeFloor(inside, k, wreck));
 		return floors.get(k)!;
 	};
-	const ready = Promise.all([
-		loadKit(scene, 'office'),
-		loadKit(scene, 'vending'),
-		...(tvs ? [loadKit(scene, 'furniture')] : [])
-	])
+	const ready = Promise.all(officeKits().map((id) => loadKit(scene, id)))
 		.then((loaded) => {
 			if (disposed) return;
 			if (tvs) {

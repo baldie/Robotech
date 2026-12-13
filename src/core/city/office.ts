@@ -28,7 +28,7 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
-import { itemSize, itemTriangles, type ItemRef } from './kits';
+import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import {
 	SKIN,
@@ -83,6 +83,17 @@ export const FLOOR_TRIANGLES = 63_000;
  * floor its reach covers, which is what a frame can draw of it at most.
  */
 export const OFFICE_REACH_SMALL = 12;
+
+/**
+ * The kits an office floor's pieces come from, which the view loads
+ * (render/city/officeView): the pack's, the vending machines, and with TVs
+ * left on (#1059) the living-room kit's TVs and their stands. A piece from
+ * any other kit would stand solid in the pilot's way and never be drawn (#1251).
+ */
+export function officeKits(): readonly KitId[] {
+	return tvsLeftOn() ? ['office', 'vending', 'furniture'] : ['office', 'vending'];
+}
+
 /** Metres past its reach an item is still uploaded (the view regathers as the eye moves): counted in the budget too. */
 export const OFFICE_SLACK = 3;
 export const OFFICE_REACH_MID = 19;

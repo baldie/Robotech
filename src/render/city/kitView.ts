@@ -16,6 +16,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -472,6 +473,8 @@ export class InstanceSet {
 	private tinter: Tinter | null = null;
 	private hazard: Hazard | null = null;
 	private hider: Hider | null = null;
+	/** The kit geometries this set draws shared, its claim on each freed with it (#1251). */
+	private readonly claims: Geometry[] = [];
 
 	constructor(
 		scene: Scene,
@@ -493,15 +496,17 @@ export class InstanceSet {
 			for (const s of options.standIns?.(item) ?? [])
 				if (sources.has(s.item)) plan.push({ item, drawn: s.item, reach: s.reach, near: s.near });
 		}
-		// A model two groups draw (a car's far hull stands in for it shut and with
-		// its door open, #1044) gets its own vertex buffers in the second: thin
-		// instances live on the geometry, so a shared one mixed their instances.
-		const drawnBefore = new Set<ItemRef>();
+		// Thin instances' matrices live on the geometry, not the mesh: two groups
+		// drawing one geometry draw each other's instances, and the one set last
+		// disposes the other's buffer. So the first group of any live set to draw
+		// a kit model shares its geometry (#675: no copy in the common case), and
+		// every other gets its own: a second group of this set (a car's far hull
+		// stands in for it shut and open, #1044), or another set drawing the same
+		// item at once (two buildings' offices, the street's vending machines and
+		// an office's: #1251, pieces solid but not drawn).
 		for (const { item, drawn, reach, near } of plan) {
 			const source = sources.get(drawn);
 			if (!source) continue;
-			const again = drawnBefore.has(drawn);
-			drawnBefore.add(drawn);
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const paint = isPaintedItem(drawn);
@@ -509,7 +514,7 @@ export class InstanceSet {
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map, glass }, k) => {
 				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
-				if (options.ownGeometry || again) m.makeGeometryUnique();
+				if (options.ownGeometry || !this.claim(mesh.geometry)) m.makeGeometryUnique();
 				const material = sharedMaterial(
 					scene,
 					`${options.name} ${drawn} ${k}`,
@@ -712,7 +717,17 @@ export class InstanceSet {
 		return { drawCalls, triangles };
 	}
 
+	/** Takes `geometry` for this set's thin instances if no live set has: false, it must draw a copy. */
+	private claim(geometry: Geometry | null): boolean {
+		if (!geometry || claimed.has(geometry)) return false;
+		claimed.set(geometry, this);
+		this.claims.push(geometry);
+		return true;
+	}
+
 	dispose(): void {
+		for (const geometry of this.claims) if (claimed.get(geometry) === this) claimed.delete(geometry);
+		this.claims.length = 0;
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
 		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);
 		for (const m of this.materials) releaseMaterial(m.getScene(), m);
@@ -726,6 +741,9 @@ export class InstanceSet {
  * InstanceSet makes a few hundred, and on a phone the copies alone took
  * hundreds of milliseconds on walking up to a building.
  */
+/** Which live InstanceSet draws its thin instances on a kit geometry itself (#1251). */
+const claimed = new WeakMap<Geometry, InstanceSet>();
+
 function shareMesh(source: Mesh, name: string, parent: Mesh | null): Mesh {
 	const m = new Mesh(name, source.getScene(), parent);
 	source.geometry?.applyToMesh(m);
