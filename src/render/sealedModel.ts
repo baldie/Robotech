@@ -26,7 +26,8 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	megaprops: 17_052,
 	jsprops: 32_184,
 	rcprops: 17_276,
-	relief: 16176
+	relief: 16176,
+	shopgoods: 8_492
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */

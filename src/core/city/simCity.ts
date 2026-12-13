@@ -34,7 +34,6 @@ import {
 	withGridPaving,
 	withHollowSlantRoofs,
 	withOldProps,
-	withOldRoads,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
@@ -83,10 +82,8 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		: city;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
 	const ended = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
-	// The road's own surfaces (#1046): standard; `?roads=old` the road as before.
-	const roads = pickRoads(search);
-	const roaded =
-		roads === 'old' ? withOldRoads(ended) : roads === 'grid' ? withGridPaving(ended) : ended;
+	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
+	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
 	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
 	return pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
 }

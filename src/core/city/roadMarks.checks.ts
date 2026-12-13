@@ -6,7 +6,7 @@
 import { expect, it } from 'vitest';
 import { PILOT } from '../onfoot/pilot';
 import { groundSlabs, groundTop, KERB, roadSurfaceOf, type GroundSlab } from './ground';
-import { withOldRoads, type CityLayout } from './layout';
+import type { CityLayout } from './layout';
 import { groundAt, macrossCity } from './levels';
 import {
 	markCorners,
@@ -182,16 +182,6 @@ export function roadMarkChecks(seeds: readonly number[]) {
 			}
 		}
 	);
-
-	it.each(cities)('$name: with `?roads=old`, none of it (#1046)', ({ layout }) => {
-		const old = withOldRoads(layout);
-		expect(roadSurfaceOf(old)).toEqual({ marks: [] });
-	});
-
-	it.each(cities)('$name: the new roads add no ground (#1046, #1093)', ({ layout }) => {
-		// Paint and decals only: the ground is the same slab for slab as `?roads=old`'s.
-		expect(groundSlabs(layout)).toEqual(groundSlabs(withOldRoads(layout)));
-	});
 
 	it('lays every kind of mark, on every character of street, across the sample (#1046)', () => {
 		const kinds = new Set<RoadMarkKind>();

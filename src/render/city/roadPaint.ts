@@ -123,7 +123,7 @@ export function drawMark(g: Geo, m: RoadMark, y: number) {
 	}
 }
 
-/** Every mark of the road's surfaces (none with `?roads=old`), on the lane paint at `y`. */
+/** Every mark of the road's surfaces, on the lane paint at `y`. */
 export function drawRoadMarks(layout: CityLayout, g: Geo, y: number) {
 	for (const m of roadSurfaceOf(layout).marks) drawMark(g, m, y);
 }

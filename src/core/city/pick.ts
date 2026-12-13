@@ -37,14 +37,14 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 
 /**
  * The road's own surfaces (#1046, core/city/roadMarks): crossings as the kit
- * draws them, the stop word, kerb strips, grates, manholes and a
- * shopping street's pavers, standard. `?roads=old` (Options > Experimental >
- * Road surfaces) is the road as before.
+ * draws them, the stop word, kerb strips, grates, manholes and a shopping
+ * street's pavers. Standard, and the only road since David kept it (#1176):
+ * the old road and its `?roads=old` are gone. `?roads=grid` (a `view` debug
+ * switch, for #1046's paving card): the new road, the sidewalks' old 2 m grid.
  */
-export function pickRoads(search: string): 'new' | 'old' | 'grid' {
+export function pickRoads(search: string): 'new' | 'grid' {
 	const raw = new URLSearchParams(search).get('roads')?.trim().toLowerCase();
-	// `grid` (debug, for #1046's paving card): the new road, the sidewalks' old 2 m grid.
-	return raw === 'old' || raw === 'off' ? 'old' : raw === 'grid' ? 'grid' : 'new';
+	return raw === 'grid' ? 'grid' : 'new';
 }
 
 /**

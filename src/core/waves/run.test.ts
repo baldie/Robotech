@@ -11,7 +11,7 @@ import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
-import { roamRules, roamWorld } from '../guide/roam';
+import { roamRules, roamWorld, startRoam } from '../guide/roam';
 import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
@@ -145,8 +145,8 @@ describe('the waves in a run (#447)', () => {
 		const gaze = run.lead!.gaze;
 		expect(gaze).toBeTruthy();
 		expect(Math.abs(gaze!.yaw)).toBeLessThanOrEqual(LOOK_AROUND.alertArc);
-		// The toggle off (the default, or `?lookaround=off`): inert, no gaze, the body drawn in line.
-		for (const search of ['', '?lookaround=off']) {
+		// The kill switch (`?lookaround=off`): inert, no gaze, the body drawn in line.
+		for (const search of ['?lookaround=off']) {
 			const off = rules({ pods: PODS, lookAround: pickLookAround(search) });
 			const lead = until(createRun(off, 'arrival', 150), off, () => false, 60).run.lead!;
 			expect(lead.walker).toBeTruthy();
@@ -277,5 +277,61 @@ describe('a run opened on a later wave (#447, ?wave=)', () => {
 		const broke = until(run, r, (now) => now.waves!.phase === 'fighting', 60 * 10);
 		expect(broke.run.waves!.index).toBe(2);
 		expect(broke.run.lead!.role).toBe('boss');
+	});
+});
+
+describe('the flank in a run (#1150, guide/flank)', () => {
+	const world = roamWorld(layout, cityWorld(layout));
+	const I = 8;
+	const J = 4;
+	const x = world.xs[I]!;
+	const z = world.zs[J]!;
+	/** Wave 2, its Glaug behind one of its Regults on a street, the Veritech on its legs up it. */
+	function column(r: RunRules): Run {
+		let run = until(createRun(r, 'chase', 150), r, (now) => now.waves!.index === 0).run;
+		run = {
+			...run,
+			lead: down(run.lead!),
+			waves: { ...run.waves!, escorts: run.waves!.escorts.map(down) }
+		};
+		run = until(run, r, (now) => now.waves!.index === 1 && now.waves!.phase === 'fighting').run;
+		const place = (foe: Lead, dz: number): Lead => {
+			const position = { x, y: foe.walker?.stand ?? foe.position.y, z: z - dz };
+			const loose = startRoam({ ...foe, drop: null, position, before: position }, r.roam!, 1);
+			return {
+				...loose,
+				roam: {
+					...loose.roam!,
+					node: { i: I, j: J },
+					from: { i: I, j: J - 1 },
+					joined: true,
+					brain: { ...loose.roam!.brain, action: 'hunt' }
+				}
+			};
+		};
+		const at = { x, y: 8, z: z + 240 };
+		return {
+			...run,
+			lead: place(run.lead!, 40),
+			waves: {
+				...run.waves!,
+				escorts: run.waves!.escorts.map((e, k) => (k === 0 ? place(e, 5) : down(e)))
+			},
+			mode: { ...run.mode!, form: 'guardian', progress: 1 },
+			craft: { ...run.craft, position: at },
+			craftBefore: { ...run.craft, position: at }
+		} as Run;
+	}
+
+	it('the officer behind a grunt on its street is sent round; with it off, it is not', () => {
+		const on = rules({ pods: PODS });
+		const run = column(on);
+		expect(run.lead!.role).toBe('officer');
+		expect(run.waves!.escorts[0]!.role).toBe('tactical');
+		const stepped = stepRun(run, pilot, on).run;
+		expect(stepped.lead!.roam!.flank?.goals).toHaveLength(2);
+		expect(stepped.waves!.escorts[0]!.roam!.flank).toBeUndefined();
+		const off = rules({ pods: PODS, roam: { ...on.roam!, flank: null } });
+		expect(stepRun(column(off), pilot, off).run.lead!.roam!.flank).toBeUndefined();
 	});
 });
