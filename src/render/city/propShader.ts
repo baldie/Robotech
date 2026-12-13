@@ -20,6 +20,7 @@
 // every pixel through the band (#353). Shrinking looked like props breathing.
 
 import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
@@ -117,7 +118,7 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
 float bayer(vec2 c) {
 	vec2 lo = mod(c, 2.0);
@@ -157,19 +158,24 @@ void main() {
 	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;
+	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
+${COVER_AT}
 	if (banded > 0.5) {
 		albedo = min(albedo, vec3(${PROP_LIT_CAP.toFixed(2)}));
 		color = albedo;
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
-${
-	mode !== 'off'
-		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('false') : ''}
-		color *= lit;
+		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('cov > 0.5') : ''}
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
+		color *= lit;${
+			mode !== 'off'
+				? `
 		// Contact: a dark band at the prop's foot.
 		color *= 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.5, vBase));`
-		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
-}
+				: ''
+		}
 	}
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
@@ -177,7 +183,8 @@ ${
 	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
 	color = mix(color, color * 0.32, edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+${COVER_HAZE}
+	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
 
 export const PROP_FRAGMENT = propFragment('off');

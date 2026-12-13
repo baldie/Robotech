@@ -34,6 +34,7 @@ import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
 import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
+import { coverMaterial, coverOptions } from './cover';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 
 /** One item, ready to instance: a mesh per texture, disabled, never drawn itself. */
@@ -235,6 +236,8 @@ export function propMaterial(
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
+	// A car stopped in the tunnel is under its roof (#1085, cover.ts).
+	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -249,7 +252,11 @@ export function propMaterial(
 				...(slotTint ? ['paint', 'tint'] : []),
 				...(charred ? ['burnt'] : [])
 			],
-			defines: [...(slotTint ? ['#define SLOT_TINT'] : []), ...(charred ? ['#define CHAR'] : [])],
+			defines: [
+				...cover.defines,
+				...(slotTint ? ['#define SLOT_TINT'] : []),
+				...(charred ? ['#define CHAR'] : [])
+			],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -261,12 +268,15 @@ export function propMaterial(
 				'hazeRange',
 				'ink',
 				'bands',
-				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
+				...cover.uniforms
 			],
 			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map']
 		}
 	);
 	rig?.receive(m, 'prop');
+	// The props' bands sit above the city's: the roof's light lifted by as much.
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setFloat('reach', reach);
 	m.setFloat('near', near);
