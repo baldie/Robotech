@@ -8,7 +8,7 @@
 // car's body vertices (core/city/carPaint, #358), or any kit's vertices whose
 // baked slot its kit tints (core/city/slots).
 // A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
-// A car's lamps (paint -1, core/city/carPaint carVertexTags) blink amber while
+// A car's lamps (paint -1, core/city/carPaint paintTags) blink amber while
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 // See-through glass (#1081, GLASS): shaded as any part, then drawn at
 // GLASS_ALPHA over what is behind it (render/city/kitView propMaterial).
@@ -92,17 +92,16 @@ export const PROP_VERTEX = propVertex('off');
 export const PROP_LIT_CAP = 0.88;
 
 /**
- * A burnt-out car (#479): what is left of its glass, tyres and trim (a share
- * of their colour), and its body's char. Taste call (materials): a guess.
- */
-export const CHAR_SOOT = 0.3;
-
-/**
  * How much of a car's light-blue glass covers its cabin (#1081): enough to
  * read as glass, little enough that the seats and wheel read through it.
  * Taste call (materials): a guess.
  */
 export const GLASS_ALPHA = 0.45;
+
+/**
+ * A burnt tree's char (#480; first the burnt-out car's, #479). Taste call
+ * (materials): a guess.
+ */
 export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
 
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
@@ -151,11 +150,8 @@ void main() {
 #ifdef SLOT_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.
 	// Any other kit's tinted slots the same way (#1043).
-	// A burnt-out wreck (#479, render/city/kitView CHARRED, a negative red): soot
-	// over everything, the body charred near black.
 	float paint = max(vPaint.a, 0.0);
-	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), paint);
-	else albedo = mix(albedo, vPaint.rgb, paint);
+	albedo = mix(albedo, vPaint.rgb, paint);
 	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
 	if (vPaint.a < -0.5 && vHazard > 0.5) {
 		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
@@ -163,7 +159,7 @@ void main() {
 	}
 #endif
 #ifdef CHAR
-	// A burnt tree (#480): the burnt-out car's char (#479), a little of the bark's own shading left in it.
+	// A burnt tree (#480): charred, a little of the bark's own shading left in it.
 	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;

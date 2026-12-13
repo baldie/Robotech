@@ -207,7 +207,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
 			const ref: ItemRef = `${id}/${node.name}`;
 			const paint =
-				paintTags(ref, g.uvs, g.colors, g.uv2, g.indices.length) ??
+				paintTags(ref, g.colors, g.uv2, g.indices.length) ??
 				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);
@@ -388,18 +388,6 @@ export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
 /** Burnt trees (#480): how charred a placement is, 0 to 1. */
 export type Charrer = (p: Placement) => number;
-/**
- * A car's tint in place of its paint (#479): CHARRED for a burnt-out wreck,
- * null (the common case) for its own colour.
- */
-export type Tinter = (p: Placement) => readonly [number, number, number] | null;
-
-/**
- * The tint that marks a car burnt out (#479): a negative red, which no paint
- * has, tells the prop shader to char the whole car (propShader SLOT_TINT).
- */
-export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
-
 /** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
 export type Hazard = (p: Placement) => number;
 
@@ -475,7 +463,6 @@ export class InstanceSet {
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
 	private charrer: Charrer | null = null;
-	private tinter: Tinter | null = null;
 	private hazard: Hazard | null = null;
 	private hider: Hider | null = null;
 
@@ -616,11 +603,6 @@ export class InstanceSet {
 		this.charrer = charrer;
 	}
 
-	/** Burnt-out cars (#479): a car the tinter names is drawn with that tint. None set, no change. */
-	setTinter(tinter: Tinter | null): void {
-		this.tinter = tinter;
-	}
-
 	/** Car hazard lights (#807): a car the hazard lights is drawn with its lamps amber. None set, none is. */
 	setHazard(hazard: Hazard | null): void {
 		this.hazard = hazard;
@@ -653,7 +635,7 @@ export class InstanceSet {
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2 || hider?.(p)) continue;
 				if (g.tints) {
-					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
+					g.tints.set(carTint(p), n * 4);
 					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
 				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;

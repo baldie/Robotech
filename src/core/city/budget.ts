@@ -15,11 +15,6 @@ import { itemTriangles, LAMP_HEAD, LAMP_ITEM, shut, STREET_PROP_KITS, type ItemR
  * simplified car lost its wheels and lamps (#330), so the far ones go instead.
  */
 const REACH: Readonly<Record<string, number>> = {
-	car1: 130,
-	car2: 130,
-	car3: 130,
-	car4: 130,
-	suv: 130,
 	rivercars: 130,
 	lights: 90,
 	trees: 70,
@@ -59,11 +54,6 @@ type StandInRule =
 
 const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// A box hull past the car's own reach, so it does not pop in at 130 m (#330).
-	car1: CAR_HULL,
-	car2: CAR_HULL,
-	car3: CAR_HULL,
-	car4: CAR_HULL,
-	suv: CAR_HULL,
 	rivercars: CAR_HULL,
 	lights: [{ suffix: '.far', reach: 380 }],
 	street: [{ suffix: '.far', reach: 180 }],
@@ -209,11 +199,6 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
 const CAST_REACH: Readonly<Record<string, number>> = {
 	trees: 260,
 	grove: 260,
-	car1: 90,
-	car2: 90,
-	car3: 90,
-	car4: 90,
-	suv: 90,
 	rivercars: 90,
 	lights: 110,
 	vending: 90,
