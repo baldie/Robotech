@@ -440,9 +440,12 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const heard: string[] = [];
 		const chimed: number[] = [];
 		const walking = { ...STAND_STILL, forward: 1, jump: true, use: true };
-		const first = stage.intent({ ...STAND_STILL, use: true });
+		const first = stage.intent({ ...STAND_STILL, use: true, radar: true });
 		expect(first.ride).toBe(ground.y);
 		expect(first.forward).toBe(0);
+		// The suit's radar button (#1158) is told the press was the lift's, held as it is.
+		expect(first.radar).toBe(true);
+		expect(first.taken).toBe(true);
 		const counted: string[] = [];
 		const ys: number[] = [];
 		let carDrawn = 0;
@@ -602,6 +605,40 @@ describe("the pilot's shadow (#935)", () => {
 		expect(pilotCaster(scene)).toBeNull();
 		expect(scene.meshes.some((m) => m.name === 'Pilot contact shadow')).toBe(false);
 		stage.dispose();
+	});
+});
+
+describe("the suit's radar button's press through the stage (#1158)", () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('hands the held button on where no lift takes it, and the pose follows the record', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const off = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { radarZoom: false });
+		const held = { ...STAND_STILL, use: true, radar: true };
+		expect(stage.intent(held)).toMatchObject({ radar: true });
+		expect(stage.intent(held).taken).toBeUndefined();
+		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
+		expect(off.intent(held).radar).toBeFalsy();
+		const { door } = busyDoor();
+		const pilot = createPilot({ x: door.a[0], y: door.y0, z: door.a[1] }, 0);
+		stage.frame(pilot, 16);
+		expect(stage.press).toBe(0);
+		stage.frame({ ...pilot, radar: { on: true, held: true, presses: 1, sinceMs: 200 } }, 16);
+		expect(stage.press).toBe(1);
+		stage.dispose();
+		off.dispose();
 	});
 });
 
