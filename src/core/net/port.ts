@@ -14,6 +14,7 @@
  * (core/net/transport) is single player's pipe.
  */
 import { NET_VERSION, PRESSES, type ClientMessage, type ServerMessage } from './messages';
+import { isRunAct } from './acts';
 import { isRulesData } from './rules';
 import type { LocalServer } from './server';
 import type { Transport } from './transport';
@@ -41,13 +42,14 @@ const isPress = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
 /**
  * True when `x` is a message the server takes off the wire: an input record
- * of the right shape, the rules' data, or a clear. Anything else (a `LocalSync`, a stranger's
+ * of the right shape, the rules' data, an act, or a clear. Anything else (a `LocalSync`, a stranger's
  * post, a record from another protocol version) is not.
  */
 export function isClientMessage(x: unknown): x is ClientMessage {
 	if (!isRecord(x)) return false;
 	if (x['kind'] === 'clear') return true;
 	if (x['kind'] === 'world') return isRulesData(x['world']);
+	if (x['kind'] === 'act') return isRunAct(x['act']);
 	if (x['kind'] !== 'input' || !isRecord(x['input'])) return false;
 	const r = x['input'];
 	return (

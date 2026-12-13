@@ -6,6 +6,7 @@
  * Slice 1 runs it on the page's thread (core/net/transport `createLoopback`).
  */
 import { stepRun, type Run, type RunRules } from '../run';
+import { applyAct } from './acts';
 import { createLatch, latch, replayInput } from './input';
 import type { buildCityRules } from './cityRules';
 import { buildSpaceRules, type GuardianCode } from './rules';
@@ -65,6 +66,10 @@ export function createLocalServer(options: ServerOptions = {}): LocalServer {
 					return null;
 				case 'clear':
 					pending.pending.clear();
+					return null;
+				case 'act':
+					if (!run || !rules) throw new Error('local server: an act before the run and rules');
+					run = applyAct(run, rules, message.act);
 					return null;
 				case 'input': {
 					if (!run || !rules) throw new Error('local server: input before the run and rules');
