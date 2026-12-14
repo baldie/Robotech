@@ -63,7 +63,11 @@ describe('controlRows (#128)', () => {
 		// The fighter (#908): A/D turn, the arrows roll.
 		expect(rows[0]).toMatchObject({ keys: 'A / D', pad: 'Left stick' });
 		expect(rows[2]).toMatchObject({ keys: '← / →', pad: 'LB / RB' });
-		expect(rows[5]).toMatchObject({ keys: 'Right click · Z', pad: 'X', touch: 'Swarm Missiles button' });
+		expect(rows[5]).toMatchObject({
+			keys: 'Right click · Z',
+			pad: 'X',
+			touch: 'Swarm Missiles button'
+		});
 		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
 	});
