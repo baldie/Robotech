@@ -190,6 +190,7 @@ import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
+import { itemLoot } from './core/hand/itemLoot';
 import { repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
@@ -1366,8 +1367,9 @@ let lootAt = -Infinity;
 /**
  * Every pickup still to take in the city (#556), for the radar and the
  * beams: the protoculture placed so far, the run's supplies, the depots'
- * toolkits (none while one is carried), and Minmei's tape, or the stereo
- * while it is carried. Gathered again when a pickup is taken, else twice a
+ * toolkits (none while one is carried), the beacon, Minmei's tape, or the
+ * stereo while it is carried, and every item lying where it was dropped
+ * (#1247, core/hand/itemLoot). Gathered again when a pickup is taken, else twice a
  * second (a building's protoculture is placed as the pilot reaches it).
  */
 function lootFrame(eye: Vec3, inCity: boolean) {
@@ -1379,7 +1381,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 	const proto = kit.foot?.protoculture ?? null;
 	const r = run.repair;
 	const out = racksOut(run);
-	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}|${run.beacon?.phase}`;
+	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}|${run.beacon?.phase}|${run.hand?.dropped.map((d) => d.id).join(',')}`;
 	const now = performance.now();
 	if (said !== lootSaid || now - lootAt > 500) {
 		lootSaid = said;
@@ -1395,19 +1397,10 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 				)
 			: [];
 		for (const s of run.supplies ?? []) points.push(supplyLoot(s));
-		if (r && !r.toolkit)
-			for (const k of rules.repair?.racks ?? [])
-				if (!r.gone.includes(k.building) && !out.includes(k.building))
-					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
-		// The targeting beacon (#927): on its shelf, or lying where it was dropped.
-		const bk = run.beacon;
-		if (bk?.phase === 'shelf' && rules.beacon)
-			points.push({ id: 'beacon', kind: 'beacon', ...rules.beacon.site.at });
-		for (const d of bk?.phase === 'dropped' ? lyingOf('beacon') : [])
-			points.push({ id: 'beacon', kind: 'beacon', x: d.x, y: d.y, z: d.z });
-		// Planted, still marked where it stands until the strike is over (#998): used in place, no beam.
-		if (bk?.phase === 'planted' && bk.planted)
-			points.push({ id: 'beacon', kind: 'beacon', ...bk.planted.at, inPlace: true });
+		// The kit, the beacon and a dropped tape (#1247): at home, where they lie, planted; never held.
+		points.push(
+			...itemLoot(run, { racks: rules.repair?.racks, beaconShelf: rules.beacon?.site.at })
+		);
 		// The stereo is used in place, so it gets no beam (#896).
 		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
 		const key = points.map((p) => p.id).join(' ');
