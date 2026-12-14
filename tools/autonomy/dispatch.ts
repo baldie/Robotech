@@ -20,9 +20,15 @@
 //    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
 //    under Skipped with its reason.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
-import { pathToFileURL } from 'node:url';
+// 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
+//    were never reopened, closed by a PR or marked `<!-- overtaken: #N -->`,
+//    and `### Slice` / `### N<k>` spec headings with no issue number and no
+//    CutList.md row (planned.ts). Tower files or reopens each one.
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
 import { githubDeps, isAgentPr, STUCK_LABEL, stuckCauses, type CheckRun } from './merge-sweep.ts';
+import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -227,6 +233,8 @@ export interface Plan {
 	next: Item[];
 	queue: Item[];
 	skipped: { number: number; reason: string }[];
+	/** Planned work with no ticket (#1293). */
+	planned: Orphan[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
@@ -239,6 +247,8 @@ export function plan(input: {
 	open: ReadonlySet<number>;
 	now: Date;
 	cap?: number;
+	/** From `plannedNotQueued` (#1293). */
+	planned?: Orphan[];
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
@@ -336,7 +346,8 @@ export function plan(input: {
 		free,
 		next,
 		queue,
-		skipped: skipped.sort((a, b) => a.number - b.number)
+		skipped: skipped.sort((a, b) => a.number - b.number),
+		planned: input.planned ?? []
 	};
 }
 
@@ -368,6 +379,9 @@ export function render(p: Plan): string {
 	for (const item of p.queue) out.push(`  ${item.position}. ${line(item)}`);
 	out.push('', 'Skipped:');
 	for (const s of p.skipped) out.push(`  #${s.number}: ${s.reason}`);
+	out.push('', 'Planned, not queued (file or reopen each):');
+	if (p.planned.length === 0) out.push('  (none)');
+	for (const o of p.planned) out.push(`  ${o.where}`, `    ${o.detail}`);
 	return out.join('\n');
 }
 
@@ -457,7 +471,56 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			...(title ? { title } : {})
 		});
 	}
-	return plan({ issues, prs, open, now });
+	return plan({
+		issues,
+		prs,
+		open,
+		now,
+		planned: plannedNotQueued(readPlans(await closedIdeas()))
+	});
+
+	/** Closed `idea` cards answered A or C, with their events and comments. */
+	async function closedIdeas(): Promise<ClosedIdea[]> {
+		const out: ClosedIdea[] = [];
+		for (const r of await pages<RawIssue>('/issues?state=closed&labels=idea')) {
+			const labels = r.labels.map((l) => l.name);
+			if (r.pull_request || !labels.some((l) => l === 'decided:a' || l === 'decided:c')) continue;
+			const events = await pages<{ event: string; commit_id?: string | null }>(
+				`/issues/${r.number}/events`
+			);
+			const comments = (
+				await pages<{
+					user: { login: string; id: number } | null;
+					body?: string;
+					performed_via_github_app?: { slug?: string } | null;
+				}>(`/issues/${r.number}/comments`)
+			).map((c) => ({
+				author: c.user?.login ?? '',
+				userId: c.user?.id ?? 0,
+				body: c.body ?? '',
+				viaApp: c.performed_via_github_app?.slug ?? null
+			}));
+			out.push({
+				number: r.number,
+				title: r.title,
+				labels,
+				comments,
+				reopened: events.some((e) => e.event === 'reopened'),
+				closedByPr: events.some((e) => e.event === 'closed' && !!e.commit_id)
+			});
+		}
+		return out;
+	}
+}
+
+/** The specs and the cut list, read from this checkout. */
+function readPlans(ideas: ClosedIdea[]) {
+	const root = fileURLToPath(new URL('../../', import.meta.url));
+	const dir = `${root}docs/superpowers/specs/`;
+	const specs = readdirSync(dir)
+		.filter((f) => f.endsWith('.md'))
+		.map((file) => ({ file, text: readFileSync(dir + file, 'utf8') }));
+	return { ideas, specs, cutList: readFileSync(`${root}CutList.md`, 'utf8') };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
