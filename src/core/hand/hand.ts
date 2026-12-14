@@ -10,8 +10,9 @@
  * - **Drop:** the drop control puts it down at the pilot's feet as a pickup
  *   in the world (`Hand.dropped`), settled on the face below (`dropSpot`),
  *   keeping its own state (a kit keeps its repair progress).
- * - **Must drop to pick up:** with a hand full, the context press near
- *   another item does nothing and the prompt says to drop first.
+ * - **Swap to pick up (#1254):** with a hand full, the context press near
+ *   another item drops what is held (where the drop control would put it)
+ *   and takes the new one, in one press. No "drop first" prompt.
  * - **The item is the pilot's,** so it survives the Veritech's destruction
  *   (core/run raiseSpare no longer wipes the kit).
  *
@@ -244,7 +245,6 @@ export function shownAt(d: Dropped, clock: number, goes: boolean, t: HandTuning 
 
 /**
  * What the context press does about the hand now: pick up the item at the
- * pilot's feet; or, with the hand already full beside something it could
- * take, nothing (`full`: the prompt says to drop first).
+ * pilot's feet; with the hand already full, the same press swaps (#1254).
  */
-export type HandOffer = 'pick' | 'full' | null;
+export type HandOffer = 'pick' | null;
