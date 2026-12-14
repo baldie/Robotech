@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS } from '../experiments';
 import { createInteriors, type Interior } from './interior';
 import { HOMES, isHome } from './homes';
-import { ITEM_SIZES, ROOM_PIECES } from './kits';
+import { ITEM_SIZES, ROOM_PIECES, ROOM_SHELL } from './kits';
 import { withOldRooms } from './layout';
 import { macrossCity } from './levels';
 import { furnishOfficeFloor, officeKits, planOfficeFloor } from './office';
 import { pickRooms } from './pick';
 import { HOME_USES, isHomeFloor, roomItem } from './rooms';
-import { checkDoorsReach, checkHomeFloor, KEY_PIECE, newRoomTally } from './rooms.checks';
+import {
+	checkDoorsReach,
+	checkHomeFloor,
+	checkShell,
+	KEY_PIECE,
+	newRoomTally
+} from './rooms.checks';
+import { floorFor, shellItem } from './roomShell';
 
 // The grid city office.test.ts samples.
 const city = macrossCity(5, { avenue: false, hull: false });
@@ -102,6 +109,36 @@ describe('furnished flats (#1290)', () => {
 				checkDoorsReach(inside, k, plan.placements, bad, ` as ${use}`);
 			}
 		expect(bad).toEqual([]);
+	});
+
+	it('finishes every flat (#1313): walls clad on partitions clear of doorways, floors off the core and wells, sills under panes', () => {
+		const bad: string[] = [];
+		const seen = { walls: 0, floors: 0, sills: 0 };
+		for (const inside of SAMPLE)
+			inside.floors.forEach((floor, k) => {
+				if (!isHomeFloor(inside, floor)) return;
+				const n = checkShell(inside, k, planOfficeFloor(inside, k).placements, bad);
+				seen.walls += n.walls;
+				seen.floors += n.floors;
+				seen.sills += n.sills;
+			});
+		expect(bad).toEqual([]);
+		expect(seen.walls).toBeGreaterThan(40);
+		expect(seen.floors).toBeGreaterThan(100);
+		expect(seen.sills).toBeGreaterThan(40);
+		for (const p of ROOM_SHELL) expect(ITEM_SIZES[shellItem(p)], p).toBeDefined();
+	});
+
+	it('lays each room’s floor for its use: tiles in a kitchen, wood elsewhere', () => {
+		const inside = SAMPLE[0]!;
+		const k = inside.floors.findIndex((f) => isHomeFloor(inside, f));
+		for (const use of HOME_USES) {
+			const tiles = planOfficeFloor(inside, k, use).placements.filter(
+				(p) => p.item === floorFor('kitchen') || p.item === floorFor('living')
+			);
+			expect(tiles.length, use).toBeGreaterThan(0);
+			expect(new Set(tiles.map((p) => p.item)), use).toEqual(new Set([floorFor(use)]));
+		}
 	});
 
 	it('is the same every visit', () => {

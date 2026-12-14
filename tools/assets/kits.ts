@@ -34,7 +34,9 @@ import {
 	ROOF_PLANT_ITEMS,
 	SHOP_FIXTURES,
 	ROOM_PIECES,
+	ROOM_SHELL,
 	type RoomPiece,
+	type RoomShellPiece,
 	PREFAB_IDS,
 	type PrefabId,
 	type ShopFixture,
@@ -93,6 +95,13 @@ export interface KitItem {
 	 */
 	readonly length?: number;
 	readonly height?: number;
+	/**
+	 * Its upper part raised (#1313): after the size, every corner higher than
+	 * `from` metres moves up by the same amount, so its top reaches `to` metres
+	 * and nothing under `from` changes. A kit wall panel run up to the city's
+	 * storey with its skirting, and any door in it, kept as they are.
+	 */
+	readonly raiseAbove?: { readonly from: number; readonly to: number };
 	/** Degrees about +y to turn it so its front faces +z (a car's bonnet, a bench's seat). */
 	readonly yaw?: number;
 	/**
@@ -540,6 +549,48 @@ const ROOM_PIECE_FILES: Readonly<Record<RoomPiece, { file: string; yaw?: number 
 		dresser: mk('dresser', 180)
 	};
 })();
+
+/**
+ * The flats' finish (#1313): the Mega Kit's wall panel, floors and window sill,
+ * each where the pack put it ('pack' origin), so a wall's body stays centred on
+ * its line and a floor tile's top on the floor. Turned so the panel's skirting
+ * faces +z. The pack draws its doorway (`wall_door`) and window (`wall_window`)
+ * shut, a plate across the opening, so only the window's sill is cut from them.
+ */
+/** The flats' walls and trim in the pack's own warm cream and oak, not the facades' tint slots. */
+const PACK_COLOURS: Readonly<Record<string, MaterialStyle>> = { WallWarm: {}, Skirting: {} };
+const ROOM_SHELL_ITEMS: Readonly<Record<RoomShellPiece, KitItem>> = {
+	wall: {
+		id: 'wall',
+		file: 'interiors/wall/wall.glb',
+		origin: 'pack',
+		yaw: 180,
+		// The pack's 2.8 m wall to our 3.7 m storey, the skirting kept as it is.
+		raiseAbove: { from: 2.2, to: 3.7 },
+		materials: PACK_COLOURS
+	},
+	skirting: {
+		id: 'skirting',
+		file: 'interiors/wall/wall.glb',
+		origin: 'pack',
+		yaw: 180,
+		skip: /^WallWarm$/,
+		materials: PACK_COLOURS
+	},
+	'floor-wood': { id: 'floor-wood', file: 'interiors/floor_wood/floor_wood.glb', origin: 'pack' },
+	'floor-tiles': {
+		id: 'floor-tiles',
+		file: 'interiors/floor_tiles/floor_tiles.glb',
+		origin: 'pack'
+	},
+	sill: {
+		id: 'sill',
+		file: 'interiors/wall_window/wall_window.glb',
+		// The sill alone: the wall, the plate behind the glass and the mullion left out.
+		crop: { min: [-0.85, 0.88, -0.17], max: [0.85, 0.96, 0.17] },
+		materials: PACK_COLOURS
+	}
+};
 
 /** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
 const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
@@ -1703,7 +1754,10 @@ export const KITS: readonly KitConfig[] = [
 		),
 		sealed: { title: 'Home furniture, from Low Poly City Mega Kit (EH98)' },
 		scale: 1,
-		items: ROOM_PIECES.map((id): KitItem => ({ id, ...ROOM_PIECE_FILES[id] })),
+		items: [
+			...ROOM_PIECES.map((id): KitItem => ({ id, ...ROOM_PIECE_FILES[id] })),
+			...ROOM_SHELL.map((id): KitItem => ROOM_SHELL_ITEMS[id])
+		],
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.mega,
