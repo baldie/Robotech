@@ -241,6 +241,7 @@ export function stepGunCharge(
 export function pickMeters(search: string): MeterTuning | null {
 	const params = new URLSearchParams(search);
 	const raw = params.get('meters')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	const dumb = params.get('bay')?.trim().toLowerCase() === 'dumbfire';
 	return {

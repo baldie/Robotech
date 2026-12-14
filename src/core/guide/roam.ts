@@ -645,6 +645,7 @@ const NO_PANES: ReadonlySet<string> = new Set();
 /** `?foeglass=off` (#1391, sim): the kill switch; foes and glass as before. On otherwise. */
 export function foeGlassEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('foeglass')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -736,6 +737,7 @@ export const FACE_FIRE = (6 * Math.PI) / 180;
 /** `?facefire=off` (#1241): the kill switch; a foe fires wherever it faces, as before. On otherwise. */
 export function faceFireEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('facefire')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

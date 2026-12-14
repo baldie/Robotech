@@ -58,6 +58,7 @@ export function shieldAbsorbed(hit: { readonly down: boolean }): boolean {
 /** `?shieldsfx=off` (or 0, false) silences the shield's hit sound alone; anything else leaves it on. */
 export function pickShieldSfx(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shieldsfx')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

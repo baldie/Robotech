@@ -147,6 +147,7 @@ export interface BossMoves {
 /** `?bossmoves=off` (#1395): the kill switch. Sim: it changes what the boss does. On by default. */
 export function pickBossMoves(search: string): BossTuning | null {
 	const raw = new URLSearchParams(search).get('bossmoves')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : BOSS_MOVES;
 }
 

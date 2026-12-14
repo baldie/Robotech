@@ -121,6 +121,7 @@ export const defaultIntruderAi: IntruderAi = {
 export function pickIntruderAi(search: string, fallback = ENEMY_AI_DEFAULT): IntruderAi | null {
 	const params = new URLSearchParams(search);
 	const value = params.get('enemy')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const on = value === 'utility' ? true : value === 'off' ? false : fallback;
 	if (!on) return null;
 	return params.get('wounded')?.trim().toLowerCase() === 'off'

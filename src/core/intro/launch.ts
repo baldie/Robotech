@@ -29,6 +29,7 @@ export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
 export function introEnabled(search: string): boolean {
 	if (pickBiome(search) === 'city') return false;
 	const raw = new URLSearchParams(search).get('intro')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw !== '0' && raw !== 'off' && raw !== 'false';
 }
 

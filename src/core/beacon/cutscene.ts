@@ -92,6 +92,7 @@ export type CutTuning = { readonly [K in keyof typeof DESTROID_CUT]: number };
 /** The kill switch: `?destroidcut=off` (or 0, false) plays the #927 walk-out strike. */
 export function destroidCutOn(search: string): boolean {
 	const word = new URLSearchParams(search).get('destroidcut')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return word !== 'off' && word !== '0' && word !== 'false';
 }
 

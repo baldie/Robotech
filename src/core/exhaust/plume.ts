@@ -52,6 +52,7 @@ export const BURNER = Object.fromEntries(
 /** `?burner=off` draws no afterburners, a debug switch; anything else draws them. */
 export function pickBurner(search: string): BurnerLook | null {
 	const value = new URLSearchParams(search).get('burner')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return value === 'off' ? null : BURNER;
 }
 

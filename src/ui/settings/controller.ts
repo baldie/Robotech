@@ -79,6 +79,7 @@ export function createMenuController(options: MenuControllerOptions) {
 		if (settled()) hide();
 	});
 
+	// eslint-disable-next-line robotech/input-through-presses -- the settings dialog's focus keys, not the game
 	win.addEventListener(
 		'keydown',
 		(raw) => {

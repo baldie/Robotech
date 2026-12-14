@@ -519,12 +519,14 @@ export function raidView(
 /** Raids (#834): on for everyone (#1082); `?raids=off` is the kill switch, the waves through the doors as before. */
 export function pickRaids(search: string): boolean {
 	const raw = new URLSearchParams(search).get('raids')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** Touchdown (#1033): on with the wave cutscenes; `?landing=off` keeps their hover end. */
 export function pickTouchdown(search: string): boolean {
 	const raw = new URLSearchParams(search).get('landing')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

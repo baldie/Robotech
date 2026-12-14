@@ -96,5 +96,6 @@ export function stepBlastCue(
 /** `?doorsfx=off` (or 0, false) silences the blast doors; anything else leaves them on. */
 export function pickBlastDoors(search: string): boolean {
 	const raw = new URLSearchParams(search).get('doorsfx')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

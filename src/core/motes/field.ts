@@ -76,6 +76,7 @@ export const MAX_MOTES = Math.floor(65535 / 4);
 /** `?motes=a|b|off`; anything else is the default. Null for off. */
 export function pickMotes(search: string): MoteSpec | null {
 	const value = new URLSearchParams(search).get('motes')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (value === 'off') return null;
 	return value && Object.hasOwn(MOTES, value) ? MOTES[value as MotesId] : MOTES[DEFAULT_MOTES];
 }

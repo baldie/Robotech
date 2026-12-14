@@ -530,6 +530,7 @@ export function scorchLook(age: number): { ember: number; soot: number } {
 
 /** `?scorch=off` lays no marks, a debug kill switch; anything else lays them. */
 export function pickScorch(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('scorch')?.trim().toLowerCase() !== 'off';
 }
 

@@ -268,6 +268,7 @@ export function lineUp(
  * sequence drawn from that city seed instead: still new each run, but the same
  * sequence every visit, so a capture is the same frame each time (#619).
  */
+// eslint-disable-next-line robotech/no-wall-clock -- draws a fresh run seed when the link names none: the seed itself, not a draw from it
 export function supplySeeds(search: string, fresh: () => number = Math.random): () => number {
 	const pinned = pinnedSupplyStart(search);
 	if (pinned !== null) return supplyDraws(pinned);
@@ -286,6 +287,7 @@ function pinnedSupplyStart(search: string): number | null {
  * data carries it and a server draws the same seeds as the page. From the
  * pinned city seed as `supplySeeds` (the same sequence), a fresh draw otherwise.
  */
+// eslint-disable-next-line robotech/no-wall-clock -- draws a fresh run seed when the link names none: the seed itself, not a draw from it
 export function supplySeedStart(search: string, fresh: () => number = Math.random): number {
 	return pinnedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
 }

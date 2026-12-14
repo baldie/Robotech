@@ -55,6 +55,7 @@ export const CAR_BLAST = {
 /** `?carblast=off` (a kill switch, #479): the cars never blow, as before. On otherwise. */
 export function pickCarBlast(search: string): boolean {
 	const raw = new URLSearchParams(search).get('carblast')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

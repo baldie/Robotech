@@ -207,6 +207,14 @@ server needs:
   WebSocket unchanged. `src/core/net` holds them; the loopback test there
   proves the same seed and inputs give the same run.
 
+`npm run lint` enforces four of these (#1434, `tools/lint/loop-rules.mjs`, each
+rule's comment saying what it misses): no `Math.random`, `performance.now`,
+`Date.now` or `requestAnimationFrame` in `src/core`; a `sim` or `view` tag above
+every `?x=off` picker; no write into `run` from `src/render`, `src/ui` or
+`main.ts`; no key listener or `navigator.getGamepads` outside the input module.
+An old break is allowed where it stands with
+`// eslint-disable-next-line robotech/<rule> -- <reason>`; a new one is fixed.
+
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
 ## Work lives in GitHub issues

@@ -292,6 +292,7 @@ export function mountAiEditor(options: AiEditorOptions) {
 		setOpen(!!panel.hidden);
 	});
 	close.addEventListener('click', () => setOpen(false));
+	// eslint-disable-next-line robotech/input-through-presses -- the debug AI editor panel's own Esc and hotkey, not the game
 	panel.addEventListener('keydown', (event) => {
 		if (event.key === 'Escape') {
 			event.stopPropagation();
@@ -299,6 +300,7 @@ export function mountAiEditor(options: AiEditorOptions) {
 		}
 	});
 	// The hotkey: I, never while a field has the keyboard.
+	// eslint-disable-next-line robotech/input-through-presses -- the debug AI editor panel's own Esc and hotkey, not the game
 	window.addEventListener('keydown', (event) => {
 		if (event.code !== 'KeyI' || event.repeat || event.ctrlKey || event.metaKey || event.altKey)
 			return;

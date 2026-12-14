@@ -533,6 +533,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 /** `?contact=off` (#971 S3) reads LEGACY_CONTACT; anything else, CONTACT. */
 export function pickContact(search: string): ContactTable {
 	const word = new URLSearchParams(search).get('contact')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return word === 'off' || word === '0' || word === 'false' ? LEGACY_CONTACT : CONTACT;
 }
 

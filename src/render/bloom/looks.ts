@@ -55,6 +55,7 @@ export const DEFAULT_BLOOM: BloomId = 'b';
  */
 export function pickBloom(search: string, lowPower: boolean): BloomLook | null {
 	const value = new URLSearchParams(search).get('bloom')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (value === 'off') return null;
 	if (value && Object.hasOwn(BLOOMS, value)) return BLOOMS[value as BloomId];
 	return lowPower ? null : BLOOMS[DEFAULT_BLOOM];

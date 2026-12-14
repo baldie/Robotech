@@ -65,5 +65,6 @@ export function landsOn(b: ShelterBuilding, at: { x: number; y: number; z: numbe
 /** Standard since David kept it (#919, 2026-12-11): `?muffle=off` is the kill switch. */
 export function pickMuffle(search: string): boolean {
 	const raw = new URLSearchParams(search).get('muffle')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

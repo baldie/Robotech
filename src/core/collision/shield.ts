@@ -432,6 +432,7 @@ export function knockNose(orientation: Quat, direction: Vec3, angle: number): Qu
  * The bubble is always the banded shell (#233 verdict A).
  */
 export function pickShield(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('shield')?.trim().toLowerCase() !== 'off';
 }
 
@@ -458,6 +459,7 @@ export function shieldTint(charge: number): ShieldTint {
 /** `?shieldtint=off` keeps every shield today's blue (#796's kill switch); anything else, the bands. */
 export function pickShieldTint(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shieldtint')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

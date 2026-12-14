@@ -212,12 +212,14 @@ export function pingAt(right: number, ahead: number): number {
 /** The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch. */
 export function pickRadarFoes(search: string): boolean {
 	const raw = new URLSearchParams(search).get('radarfoes')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** The spare Veritech on the scope (#676): standard; `?spareradar=off` is the debug kill switch. */
 export function pickSpareRadar(search: string): boolean {
 	const raw = new URLSearchParams(search).get('spareradar')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

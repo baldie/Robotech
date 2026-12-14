@@ -154,6 +154,7 @@ function onFloor(f: Interior['floors'][number], p: Vec3): boolean {
 /** On by default since #986; `?ceilingdust=off` is the debug kill switch. */
 export function pickCeilingDust(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ceilingdust')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

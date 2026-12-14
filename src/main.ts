@@ -3072,6 +3072,7 @@ window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
 // Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
@@ -3233,6 +3234,7 @@ engine.runRenderLoop(() => {
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
+	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
