@@ -8,6 +8,7 @@ import {
 	decide,
 	deploysAdded,
 	deploysInLastDay,
+	readReviewGate,
 	runSweep,
 	runStuckPass,
 	decideStuck,
@@ -31,6 +32,7 @@ import {
 	type OpenPr,
 	type SweepDeps
 } from './merge-sweep.ts';
+import type { ReviewGate, ReviewStatus } from './review-gate.ts';
 import { AGENT_MARKERS, CLOUD_FOOTER, DAVID_ID } from './agent-comment.ts';
 
 const REPO = 'baldie/Robotech';
@@ -201,6 +203,8 @@ describe('runSweep', () => {
 			checkRuns: async () => GREEN(),
 			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
 			merge: async (n, sha) => void merges.push([n, sha]),
+			prFiles: async () => ['src/render/x.ts'],
+			reviewStatuses: async () => [],
 			...over
 		};
 		return { deps, merges, sleeps, lines };
@@ -617,5 +621,159 @@ describe('agent comments under David’s name (#1064)', () => {
 			return [];
 		};
 		expect(await runAsDavidPass(d)).toEqual([6]);
+	});
+});
+
+// --- The review gate (#1424) -----------------------------------------------
+
+describe('the review gate in decide (#1424)', () => {
+	const base = (review?: ReviewGate) => ({
+		mergeableState: 'clean',
+		headSha: 'abc',
+		checkedSha: 'abc',
+		runs: GREEN(),
+		deploys: 0,
+		...(review ? { review } : {})
+	});
+	const gate = (state: ReviewGate['state'], needed = true): ReviewGate => ({
+		needed,
+		why: needed ? ['built by Sonnet tier'] : [],
+		state
+	});
+
+	it('merges a PR that needs no review as today', () => {
+		expect(decide(base(gate(null, false))).merge).toBe(true);
+	});
+
+	it('merges a PR that needs review once the review passed on its head', () => {
+		const v = decide(base(gate('passed')));
+		expect(v.merge).toBe(true);
+		expect(v.reason).toMatch(/review passed/);
+	});
+
+	it('holds a PR waiting on review, under way, or with changes requested, without stopping the run', () => {
+		for (const [state, why] of [
+			['none', /waiting for review/],
+			['pending', /review under way/],
+			['changes', /requested changes/]
+		] as const) {
+			const v = decide(base(gate(state)));
+			expect(v).toMatchObject({ merge: false });
+			expect(v.reason).toMatch(why);
+			expect('stop' in v && v.stop).toBeFalsy();
+		}
+	});
+
+	it('fails closed when the statuses could not be read', () => {
+		expect(decide(base(gate(null))).merge).toBe(false);
+	});
+
+	it('is not a stuck cause: waiting on review never labels a PR stuck', () => {
+		expect(stuckCauses('clean', GREEN())).toEqual([]);
+	});
+});
+
+describe('runSweep with the review gate (#1424)', () => {
+	const status = (over: Partial<ReviewStatus>): ReviewStatus => ({
+		id: 1,
+		sha: 'sha1',
+		context: 'review',
+		state: 'success',
+		creator: 'baldie',
+		...over
+	});
+	function setup(
+		body: string,
+		statuses: (sha: string) => ReviewStatus[],
+		files: string[] = ['tools/x.ts']
+	) {
+		const merges: number[] = [];
+		const lines: string[] = [];
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => [pr(1, { headRef: 'issue-1', body })],
+			getPr: async () => ({ headSha: 'sha1', mergeableState: 'clean', draft: false }),
+			checkRuns: async () => GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: [] }),
+			merge: async (n) => void merges.push(n),
+			prFiles: async () => files,
+			reviewStatuses: async (sha) => statuses(sha)
+		};
+		return { deps, merges, lines };
+	}
+	const SONNET = 'Closes #1\n\nBuilt by: Claude Sonnet 5.5 (Sonnet tier)';
+	const OPUS = 'Closes #1\n\nBuilt by: Claude Opus 5.5 (Opus tier)';
+
+	it('merges an Opus PR that leaves src/core alone with no review', async () => {
+		const { deps, merges } = setup(OPUS, () => []);
+		expect(await runSweep(deps)).toEqual([1]);
+		expect(merges).toEqual([1]);
+	});
+
+	it('holds a Sonnet PR with no review and logs why', async () => {
+		const { deps, merges, lines } = setup(SONNET, () => []);
+		expect(await runSweep(deps)).toEqual([]);
+		expect(merges).toEqual([]);
+		expect(lines.join('\n')).toMatch(/#1: skip, waiting for review \(built by Sonnet tier\)/);
+	});
+
+	it('merges it once a trusted review passed on the head commit', async () => {
+		const { deps } = setup(SONNET, (sha) => [status({ sha })]);
+		expect(await runSweep(deps)).toEqual([1]);
+	});
+
+	it('a review that passed on an older head is not enough', async () => {
+		const { deps } = setup(SONNET, () => [status({ sha: 'older' })]);
+		expect(await runSweep(deps)).toEqual([]);
+	});
+
+	it('holds a PR whose review requested changes', async () => {
+		const { deps, lines } = setup(SONNET, (sha) => [
+			status({ id: 1, sha }),
+			status({ id: 2, sha, state: 'failure' })
+		]);
+		expect(await runSweep(deps)).toEqual([]);
+		expect(lines.join('\n')).toMatch(/requested changes/);
+	});
+
+	it('holds an Opus PR that touches src/core until it is reviewed', async () => {
+		const files = ['src/core/run.ts'];
+		expect(await runSweep(setup(OPUS, () => [], files).deps)).toEqual([]);
+		expect(await runSweep(setup(OPUS, (sha) => [status({ sha })], files).deps)).toEqual([1]);
+	});
+
+	it('fails closed when it cannot read the statuses or the file list', async () => {
+		const a = setup(SONNET, () => {
+			throw new Error('403');
+		});
+		expect(await runSweep(a.deps)).toEqual([]);
+		expect(a.lines.join('\n')).toMatch(/review gate read failed, 403/);
+		const b = setup(OPUS, () => []);
+		b.deps.prFiles = async () => {
+			throw new Error('500');
+		};
+		expect(await runSweep(b.deps)).toEqual([]);
+	});
+});
+
+describe('readReviewGate', () => {
+	it('reads no statuses for a PR that needs no review', async () => {
+		let read = false;
+		const g = await readReviewGate(
+			{
+				prFiles: async () => ['docs/x.md'],
+				reviewStatuses: async () => {
+					read = true;
+					return [];
+				}
+			},
+			{ number: 5, headRef: 'issue-5', body: 'Built by: Claude Opus 5.5 (Opus tier)' },
+			'h'
+		);
+		expect(g).toMatchObject({ needed: false });
+		expect(read).toBe(false);
 	});
 });

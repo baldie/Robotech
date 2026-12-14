@@ -622,3 +622,80 @@ describe('waiting on David (#1354)', () => {
 		expect(waited(null, NOW)).toBe('?');
 	});
 });
+
+describe('reviews (#1424)', () => {
+	const needs = (state: 'none' | 'pending' | 'changes' | 'passed' | null = 'none') => ({
+		review: { needed: true, why: ['built by Sonnet tier'], state }
+	});
+	const pending = (createdAt: string) => ({
+		headSha: 'h',
+		statuses: [
+			{ id: 1, sha: 'h', context: 'review', state: 'pending', creator: 'baldie', createdAt }
+		]
+	});
+
+	it('lists a green PR waiting on review under Next, after follow-ups and before new tickets', () => {
+		const p = run(
+			[issue(1, ['bug', 'critical']), issue(70), issue(80)],
+			[red(101, 70), pr(102, 80, needs())]
+		);
+		expect(p.next.map((i) => [i.tier, i.number])).toEqual([
+			['follow-up', 101],
+			['review', 102],
+			['critical', 1]
+		]);
+		expect(p.next[1]!.detail).toBe('built by Sonnet tier');
+		expect(render(p)).toContain(
+			'PR #102 for #80: review on Opus, review-brief.md (built by Sonnet tier)'
+		);
+	});
+
+	it('does not list a PR that needs no review, already passed, is red, or is still running CI', () => {
+		const p = run(
+			[issue(70), issue(80), issue(90)],
+			[
+				pr(101, 70),
+				pr(102, 80, needs('passed')),
+				pr(103, 90, {
+					...needs(),
+					runs: [{ id: 1, name: 'ci', status: 'in_progress', conclusion: null }]
+				})
+			]
+		);
+		expect(p.next).toEqual([]);
+		expect(p.inFlight).toEqual([]);
+	});
+
+	it('sends a PR whose review requested changes to a follow-up', () => {
+		const p = run([issue(70)], [pr(101, 70, needs('changes'))]);
+		expect(p.next.map((i) => [i.tier, i.number, i.detail])).toEqual([
+			['follow-up', 101, 'review requested changes']
+		]);
+	});
+
+	it('a review under way holds a slot until its lease runs out, then is listed again', () => {
+		const live = run([issue(70)], [pr(101, 70, { ...needs('pending'), ...pending(EARLIER) })]);
+		expect(live.inFlight.map((s) => [s.kind, s.number])).toEqual([['reviewing', 101]]);
+		expect(live.free).toBe(CAP - 1);
+		expect(live.next).toEqual([]);
+		expect(render(live)).toContain('PR #101 (#70) review under way');
+		const stale = run(
+			[issue(70)],
+			[pr(101, 70, { ...needs('pending'), ...pending('2026-12-12T00:00:00Z') })]
+		);
+		expect(stale.inFlight).toEqual([]);
+		expect(stale.next.map((i) => [i.tier, i.number])).toEqual([['review', 101]]);
+	});
+
+	it('reviews take free slots before new tickets and count against the cap', () => {
+		const tickets = [1, 2, 3, 4, 5, 6, 7].map((n) => issue(n));
+		const p = run([...tickets, issue(70), issue(80)], [pr(101, 70, needs()), pr(102, 80, needs())]);
+		expect(p.next.map((i) => i.number)).toEqual([101, 102, 1, 2, 3, 4]);
+		expect(p.queue.map((i) => i.number)).toEqual([5, 6, 7]);
+	});
+
+	it('lists claude/* PRs for review too', () => {
+		const p = run([], [pr(101, 0, { headRef: 'claude/fix-x', ...needs() })]);
+		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);
+	});
+});
