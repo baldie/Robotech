@@ -1514,6 +1514,59 @@ if (import.meta.env.MODE !== 'production')
 		return { spots, at, facing, drawn, foot: !!run.foot, doors };
 	};
 /**
+ * A headless check's hand on the relief's damage (#1291, tools): the nearest
+ * relief-wearing building with a shopfront in front of the camera (`pick`),
+ * then a round on its shopfront that tears it (`tear`), enough of its
+ * toughness gone to wound it (`wound`), or all (`fell`). Dev and test builds only.
+ */
+if (import.meta.env.MODE !== 'production')
+	(
+		globalThis as {
+			__robotechReliefRuin?: (
+				act: 'pick' | 'tear' | 'wound' | 'fell',
+				id?: number
+			) => { id: number; stage: string; at: Vec3; eye: Vec3; d: number } | null;
+		}
+	).__robotechReliefRuin = (act, id) => {
+		const kit = arrivalCity?.city ?? city;
+		const ruins = ruinsNow();
+		const camera = game.scene.activeCamera;
+		const pieces = kit?.relief?.pieces() ?? [];
+		if (!kit || !ruins || !camera || !pieces.length) return null;
+		const eye = camera.globalPosition;
+		const fwd = camera.getDirection(new Vector3(0, 0, 1));
+		const shops = pieces.filter((p) => p.kind === 'shop');
+		const ahead = (p: (typeof shops)[number]) => {
+			const dx = p.placement.x - eye.x,
+				dz = p.placement.z - eye.z;
+			const d = Math.hypot(dx, dz);
+			const facing = -(dx * p.out[0] + dz * p.out[1]) / Math.max(d, 1e-3);
+			return (dx * fwd.x + dz * fwd.z) / Math.max(d, 1e-3) > 0.5 && facing > 0.2 ? d : 1e9 + d;
+		};
+		const shop =
+			id === undefined
+				? shops.reduce((a, b) => (ahead(b) < ahead(a) ? b : a), shops[0]!)
+				: shops.find((p) => p.building === id);
+		if (!shop) return null;
+		const b = shop.building;
+		const at = {
+			x: shop.placement.x,
+			y: (shop.up[0] + shop.up[1]) / 2,
+			z: shop.placement.z
+		};
+		const h = ruins.health(b);
+		if (act === 'tear') ruins.hit('round', at);
+		if (act === 'wound') ruins.hit('round', at, 1, 0, Math.max(0, h.hp - h.max * 0.3));
+		if (act === 'fell') ruins.hit('round', at, 1, 0, h.hp + 1);
+		return {
+			id: b,
+			stage: ruins.health(b).stage,
+			at,
+			eye: { x: eye.x, y: eye.y, z: eye.z },
+			d: ahead(shop)
+		};
+	};
+/**
  * A headless check's hand on the shop shelves (#1061, tools): stocks the shops
  * round `at` (the camera's feet by default) and shakes them by `amp`. Dev and
  * test builds only.
