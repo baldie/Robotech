@@ -35,12 +35,16 @@ import { hasTallLobby } from './tallLobby';
 
 /** The tuning, one place. Silhouettes guesses, not yet seen by David (Taste.md). */
 export const SIGN_BAND = {
-	/** A board keeps this far off a pane's head or sill (m): clear of the relief's heads and sills (0.2, 0.12). */
-	margin: 0.2,
+	/**
+	 * A board keeps this far off a pane's head or sill (m): over the relief's heads and sills
+	 * (0.2, 0.12), and most of the painted frame ring round every pane (render/city/shader
+	 * FRAME, 0.4): a hand's width of frame may go under a board, never glass.
+	 */
+	margin: 0.3,
 	/** ...and a pane this close past its end (m) still counts as in its way. */
 	side: 0.05,
-	/** Never lower than this over its street (m): the shopfront glass's head (facade SHOP, 3.3), and a gap. */
-	floor: 3.4,
+	/** Never lower than this over its street (m): the shopfront glass's head (facade SHOP, 3.3), and the margin. */
+	floor: 3.6,
 	/** Never higher than this over its street at its top (m): within reach of the shopfront. */
 	reach: 10,
 	/** A board shrinks no smaller than this share of its size, or it keeps its place. */
