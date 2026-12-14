@@ -286,8 +286,10 @@ export function withoutDressingOf(layout: CityLayout, ids: readonly number[]): C
 		return { foot: footOf(b), ground: groundOf(b), top: groundOf(b) + tallOf(b) };
 	});
 	// Up off its ground over its footprint: the roof's dressing, its headhouse, its roof sign.
+	// No higher than a roof's dressing stands over it: a taller neighbour's roof rail, set in
+	// RAIL_INSET from a wall on the old building's lot line, is within the margin (#1295).
 	const onRoof = (x: number, y: number, z: number) =>
-		old.some((o) => within(o.foot, x, z, 0.5) && y > o.ground + 1);
+		old.some((o) => within(o.foot, x, z, 0.5) && y > o.ground + 1 && y <= o.top + 15);
 	// Against its walls: a shop sign, an awning.
 	const onWall = (x: number, y: number, z: number) =>
 		old.some((o) => within(o.foot, x, z, 1.6) && y >= o.ground - 1 && y <= o.top + 1);
