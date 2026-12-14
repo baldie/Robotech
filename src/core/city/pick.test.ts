@@ -96,6 +96,7 @@ describe('wantsInterior', () => {
 	it('is asked for by ?interior= or ?at=inside, and by nothing else (#217)', () => {
 		expect(wantsInterior('?biome=city&interior=4')).toBe(true);
 		expect(wantsInterior('?biome=city&at=inside')).toBe(true);
+		expect(wantsInterior('?biome=city&at=bunkerstair')).toBe(true);
 		expect(wantsInterior('?biome=city&at=street')).toBe(false);
 		expect(wantsInterior('?biome=city&interior=')).toBe(false);
 		expect(wantsInterior('')).toBe(false);
