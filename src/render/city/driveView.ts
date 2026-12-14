@@ -8,9 +8,16 @@
 //
 // The driven car is drawn where the pilot is drawn between steps (main.ts
 // lerps the pilot, who sits in it), so it never stutters at a high refresh.
+//
+// A dead car (core `dead`: it came dented, or it died under the pilot) is the
+// street's dented car: the same squash core/city/breakables gives a parked car
+// a hit dents (`crumple`, `writeBroken`), seeded by its id. One that dies while
+// watched squashes over the street's own time for it, on the run's clock.
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
+import { crumple, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { seeded } from '../../core/breach/random';
 import type { Drive, MovedCar } from '../../core/drive';
 import type { Vec3 } from '../../core/math';
 import type { BreakablesKit } from './breakablesView';
@@ -26,7 +33,9 @@ export interface DriveView {
 		drive: Drive | null | undefined,
 		cars: readonly MovedCar[] | undefined,
 		pose: { position: Vec3; facing: number } | null,
-		eye: Vec3
+		eye: Vec3,
+		/** The run's clock (ms): a car that dies now squashes over the next few hundred ms of it. */
+		clock?: number
 	): void;
 	dispose(): void;
 }
@@ -49,14 +58,49 @@ export function createDriveView(
 	/** The ids the set was built with. */
 	let built = '';
 	const taken = new Set<number>();
-	const poses = new Map<Placement, { x: number; y: number; z: number; heading: number }>();
+	const poses = new Map<
+		Placement,
+		{ x: number; y: number; z: number; heading: number; dent: BrokenState | null }
+	>();
+	/** Each dead car's squash, by id: from when it was first seen dead. */
+	const dents = new Map<number, BrokenState>();
+	/** Whether the run has been seen with each car alive, so a death is watched, not found. */
+	const alive = new Set<number>();
 	const eye = new Vector3();
+	let now = 0;
+	const dentOf = (c: MovedCar): BrokenState | null => {
+		if (!c.dead) {
+			alive.add(c.id);
+			return null;
+		}
+		let d = dents.get(c.id);
+		if (!d) {
+			// Watched dying: squash from now. Found dead (it came dented): squashed already.
+			const start = alive.has(c.id) ? now : -1e9;
+			d = {
+				kind: 'car',
+				at: start,
+				dirX: 0,
+				dirZ: 0,
+				angle: 0,
+				burning: false,
+				...crumple(seeded(810_000 + c.id))
+			};
+			dents.set(c.id, d);
+		}
+		return d;
+	};
 	return {
-		frame(drive, cars, pose, at) {
+		frame(drive, cars, pose, at, clock = 0) {
+			now = clock;
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (the breakables kit puts them back).
-			if (!ids.size && taken.size) taken.clear();
+			if (!ids.size && taken.size) {
+				taken.clear();
+				dents.clear();
+				alive.clear();
+			}
 			for (const id of ids)
 				if (!taken.has(id)) {
 					taken.add(id);
@@ -67,13 +111,19 @@ export function createDriveView(
 			for (const c of cars ?? []) {
 				if (drive?.id === c.id) continue;
 				const p = placements[c.id];
-				if (p) poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading });
+				if (p) poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c) });
 			}
 			if (drive) {
 				const p = placements[drive.id];
 				const pos = pose?.position ?? drive;
 				if (p)
-					poses.set(p, { x: pos.x, y: pos.y, z: pos.z, heading: pose?.facing ?? drive.heading });
+					poses.set(p, {
+						x: pos.x,
+						y: pos.y,
+						z: pos.z,
+						heading: pose?.facing ?? drive.heading,
+						dent: dentOf(drive)
+					});
 			}
 			if (!kit) return;
 			const key = [...ids].sort((a, b) => a - b).join(',');
@@ -95,6 +145,18 @@ export function createDriveView(
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
+						// Dead: the street's dented car, where this one stands.
+						if (
+							q.dent &&
+							writeBroken(
+								out,
+								i,
+								{ ...p, x: q.x, y: q.y + (p.rise ?? 0), z: q.z, yaw: q.heading },
+								q.dent,
+								now
+							)
+						)
+							return true;
 						instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
 						return true;
 					});
