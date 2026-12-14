@@ -166,7 +166,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		param: 'prefabs',
 		label: 'Pre-built buildings',
 		about:
-			"Pre-built: a few lots hold a whole modelled building (the bank, from a pack), sealed shut. Old: every building the generator's",
+			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe), sealed shut. Old: every building the generator's",
 		issue: 1295,
 		options: [
 			{ value: 'prefab', label: 'Pre-built buildings' },

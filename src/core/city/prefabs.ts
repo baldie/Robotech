@@ -82,14 +82,76 @@ export const PREFABS: Readonly<Record<PrefabId, Prefab>> = {
 		// Its walls' faces at 10 and 7 m, 0.3 m thick: the stand-in at 9.75 and 6.75.
 		inset: 0.5,
 		slack: { along: 12, deep: 16 }
+	},
+	// City hall: a 40.4 x 12.4 m block of two storeys (5.1 m and 4.5 m: kept whole,
+	// sealed) to its roof at 9.6 m under a parapet, a stair tower to 12.55 m off
+	// centre, and a portico of six columns under a flat canopy at 7.5 m, out to
+	// its steps. Its two flagpoles (12 m) are no part: a pilot passes them.
+	city_hall: {
+		foot: { x0: -20.19, x1: 20.19, z0: -6.19, z1: 11.56 },
+		parts: [
+			{ x0: -9.4, x1: 9.4, z0: 6.19, z1: 10.35, y0: 0, y1: 7.5, solidOnly: true },
+			{ x0: -20.19, x1: 20.19, z0: -6.19, z1: 6.19, y0: 0, y1: 9.6 },
+			{ x0: -10.8, x1: -7.5, z0: -0.79, z1: 5.85, y0: 0, y1: 12.55 }
+		],
+		color: 9,
+		// Its walls' outer faces 0.2 m proud of their glass: the stand-in behind the glass.
+		inset: 0.5,
+		slack: { along: 12, deep: 16 }
+	},
+	// A row of seven shops (Low Poly Tactical City `shops_row`): 55.4 x 12.4 m, two
+	// 4 m storeys, ours, to its roof at 8 m; a few false fronts and signs stand
+	// above it (to 10.95 m) and its awnings 1.5 m out over the pavement, no part.
+	shops_row: {
+		foot: { x0: -27.72, x1: 27.72, z0: -6.22, z1: 7.68 },
+		parts: [{ x0: -27.72, x1: 27.72, z0: -6.22, z1: 6.22, y0: 0, y1: 8 }],
+		color: 3,
+		inset: 0.5,
+		slack: { along: 12, deep: 16 }
+	},
+	// Flats (`apartments`): a 36.4 x 14.4 m block of four 3.3 m storeys over a 3.9 m
+	// ground floor (kept whole, sealed: the pack's own proportions) to its roof at
+	// 13.9 m, a stair headhouse to 16.85 m, and two stacks of balconies 1.3 m out
+	// on its front, no part.
+	apartments: {
+		foot: { x0: -18.22, x1: 18.35, z0: -7.36, z1: 8.47 },
+		parts: [
+			{ x0: -18.22, x1: 18.22, z0: -7.2, z1: 7.2, y0: 0, y1: 13.9 },
+			{ x0: -2.41, x1: 2.41, z0: 1.05, z1: 7, y0: 0, y1: 16.85 }
+		],
+		color: 6,
+		inset: 0.5,
+		slack: { along: 12, deep: 16 }
+	},
+	// A warehouse: a 34 x 26 m shed to its roof at 8.3 m (skylights to 8.8 m), a
+	// 1.2 m loading dock along its front under three roller doors, and steps.
+	warehouse: {
+		foot: { x0: -19.1, x1: 17.22, z0: -14.8, z1: 18.8 },
+		parts: [
+			{ x0: -16, x1: 16, z0: 13, z1: 17, y0: 0, y1: 1.2 },
+			{ x0: -17, x1: 17, z0: -13, z1: 13, y0: 0, y1: 8.3 }
+		],
+		color: 5,
+		inset: 0.5,
+		slack: { along: 12, deep: 16 }
+	},
+	// A glass cafe pavilion: 14.8 x 10.8 m to its roof at 4.35 m, its sign on the
+	// roof to 5.2 m, and a terrace of tables under parasols round two sides, no part.
+	cafe_pavilion: {
+		foot: { x0: -7.4, x1: 9.8, z0: -5.4, z1: 9.2 },
+		parts: [{ x0: -7.4, x1: 7.4, z0: -5.4, z1: 5.4, y0: 0, y1: 4.35 }],
+		color: 11,
+		// Its roof 0.4 m out over its glass: the stand-in 0.1 m behind the glass.
+		inset: 0.5,
+		slack: { along: 12, deep: 16 }
 	}
 };
 
 export const PREFAB = {
 	/** At most this many prefabs in a city... */
-	max: 3,
+	max: 6,
 	/** ...no two closer than this, wall to wall (m): a landmark, never a row of them. */
-	spacing: 400,
+	spacing: 250,
 	/** Lot to keep clear round the model (m), so it never touches a neighbour's wall. */
 	margin: 0.5
 } as const;
@@ -144,18 +206,33 @@ export function placeRect(r: Rect, x: number, z: number, yaw: number): Rect {
 const alongOf = (side: Side, r: Rect) => (side[0] === 'x' ? r.z1 - r.z0 : r.x1 - r.x0);
 const deepOf = (side: Side, r: Rect) => (side[0] === 'x' ? r.x1 - r.x0 : r.z1 - r.z0);
 
-/** The prefab that fits building `b`'s lot, facing `side`, or null. */
-function fitting(b: Building, side: Side, t = PREFAB): PrefabId | null {
-	for (const id of PREFAB_IDS) {
+/** The prefabs that fit building `b`'s lot, facing `side`, in `PREFAB_IDS` order. */
+function fitting(b: Building, side: Side, t = PREFAB): PrefabId[] {
+	const la = alongOf(side, b.lot),
+		ld = deepOf(side, b.lot);
+	return PREFAB_IDS.filter((id) => {
 		const p = PREFABS[id];
 		const along = p.foot.x1 - p.foot.x0 + 2 * t.margin;
 		const deep = p.foot.z1 - p.foot.z0 + t.margin;
-		const la = alongOf(side, b.lot),
-			ld = deepOf(side, b.lot);
-		if (la >= along && ld >= deep && la <= along + p.slack.along && ld <= deep + p.slack.deep)
-			return id;
-	}
-	return null;
+		return la >= along && ld >= deep && la <= along + p.slack.along && ld <= deep + p.slack.deep;
+	});
+}
+
+/**
+ * Which of the prefabs that fit a lot it takes: the one the city has fewest of
+ * so far, so a city shows several kinds; a tie broken by a hash of the seed and
+ * the building, so no stream is drawn on and the pick is the same every time.
+ */
+function choose(
+	fits: readonly PrefabId[],
+	used: ReadonlyMap<PrefabId, number>,
+	seed: number,
+	id: number
+): PrefabId {
+	const least = Math.min(...fits.map((f) => used.get(f) ?? 0));
+	const pool = fits.filter((f) => (used.get(f) ?? 0) === least);
+	const h = Math.imul((seed * 7919 + id * 104729) ^ 0x5bd1e995, 0x27d4eb2d) >>> 0;
+	return pool[h % pool.length]!;
 }
 
 /**
@@ -169,17 +246,52 @@ export function prefabCandidates(layout: CityLayout, t = PREFAB): number[] {
 		if (b.depot || b.prefab) return;
 		if (Math.abs(Math.min(...b.parts.map((p) => p.y0))) > 0.01) return;
 		const front = frontOf(layout, b);
-		if (!front || !fitting(b, front.side, t)) return;
+		if (!front || !fitting(b, front.side, t).length) return;
 		out.push(id);
 	});
 	return out;
 }
 
-/** The city's prefab picks for its seed: a stream of their own, spread over the city. */
-export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
+/** A prefab pick: the building it replaces and the prefab it becomes. */
+export interface PrefabPick {
+	readonly id: number;
+	readonly kind: PrefabId;
+}
+
+/**
+ * The city's prefab picks for its seed, from a stream of their own: one of each
+ * kind at most, the kinds in a shuffled order, each on a lot that holds it and
+ * spread over the city clear of the picks before it. So a city shows several
+ * kinds, not six of whichever fits the most lots.
+ */
+export function prefabPicks(layout: CityLayout, t = PREFAB): PrefabPick[] {
 	const rnd = seeded(((layout.seed * 41 + 1295) ^ 0x2f6b9c3d) >>> 0);
 	const lot = (id: number) => layout.buildings[id]!.lot;
-	return spread(prefabCandidates(layout, t), lot, rnd, { spacing: t.spacing, max: t.max, even: 6 });
+	const kinds = [...PREFAB_IDS];
+	for (let i = kinds.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[kinds[i], kinds[j]] = [kinds[j]!, kinds[i]!];
+	}
+	const fitsOf = new Map<number, PrefabId[]>();
+	for (const id of prefabCandidates(layout, t)) {
+		const b = layout.buildings[id]!;
+		fitsOf.set(id, fitting(b, frontOf(layout, b)!.side, t));
+	}
+	const out: PrefabPick[] = [];
+	for (const kind of kinds) {
+		if (out.length >= t.max) break;
+		const pool = [...fitsOf].filter(([, f]) => f.includes(kind)).map(([id]) => id);
+		if (!pool.length) continue;
+		const keepFrom = out.map((p) => ({ area: lot(p.id), distance: t.spacing }));
+		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6 });
+		if (id !== undefined) out.push({ id, kind });
+	}
+	return out;
+}
+
+/** The buildings `prefabPicks` makes prefabs. */
+export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
+	return prefabPicks(layout, t).map((p) => p.id);
 }
 
 /** Building `b` as prefab `id` on its lot, its front on `side`: flush with the lot's front, centred along it. */
@@ -218,20 +330,29 @@ export function prefabBuilding(b: Building, id: PrefabId, side: Side): Building 
 }
 
 /**
- * The city with `ids` (default `pickPrefabLots`) made prefabs, each on its own
- * lot; what stood on the old building's roof or hung off its walls goes with
- * it. Everything else is the city as it was.
+ * The city with its prefab picks (default `prefabPicks`; given bare building
+ * ids, each takes the fitting prefab the city has fewest of so far) made
+ * prefabs, each on its own lot; what stood on the old building's roof or hung
+ * off its walls goes with it. Everything else is the city as it was.
  */
 export function withPrefabs(layout: CityLayout, picked?: readonly number[]): CityLayout {
-	const ids = picked ?? pickPrefabLots(layout);
-	if (!ids.length) return layout;
 	const made = new Map<number, Building>();
-	for (const id of ids) {
-		const b = layout.buildings[id]!;
-		const front = frontOf(layout, b);
-		const prefab = front && fitting(b, front.side);
-		if (!front || !prefab) continue;
-		made.set(id, prefabBuilding(b, prefab, front.side));
+	if (!picked) {
+		for (const { id, kind } of prefabPicks(layout)) {
+			const b = layout.buildings[id]!;
+			made.set(id, prefabBuilding(b, kind, frontOf(layout, b)!.side));
+		}
+	} else {
+		const used = new Map<PrefabId, number>();
+		for (const id of picked) {
+			const b = layout.buildings[id]!;
+			const front = frontOf(layout, b);
+			const fits = front ? fitting(b, front.side) : [];
+			if (!front || !fits.length) continue;
+			const prefab = choose(fits, used, layout.seed, id);
+			used.set(prefab, (used.get(prefab) ?? 0) + 1);
+			made.set(id, prefabBuilding(b, prefab, front.side));
+		}
 	}
 	if (!made.size) return layout;
 	return {
