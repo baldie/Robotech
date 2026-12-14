@@ -232,6 +232,24 @@ export function treeHealth(heightM: number): number {
 	);
 }
 
+/**
+ * A dented car's squash (#224, BREAKABLES.car): how long it takes, the height
+ * it keeps, its spread, and the roll and pitch it rests at, drawn from `r`.
+ * The street's cars dent this way, and so does a driven car that dies (#810).
+ */
+export function crumple(
+	r: () => number
+): Pick<BrokenState, 'durMs' | 'flat' | 'spread' | 'roll' | 'pitch'> {
+	const c = BREAKABLES.car;
+	const sign = () => (r() < 0.5 ? -1 : 1);
+	const durMs = lerp(c.durMs, r());
+	const flat = lerp(c.flat, r());
+	const spread = lerp(c.spread, r());
+	const roll = lerp(c.tilt, r()) * sign();
+	const pitch = lerp(c.tilt, r()) * sign();
+	return { durMs, flat, spread, roll, pitch };
+}
+
 /** Radians of a prop's fall, then its bounce, as shares of the whole. */
 const FALL = 0.8;
 
@@ -752,7 +770,6 @@ export class Breakables {
 		const r = this.random;
 		const kind = breakKindOf(p.item)!;
 		const height = itemSize(p.item)[1] * p.scale;
-		const sign = () => (r() < 0.5 ? -1 : 1);
 		// Away from the hit; a hit right on it, any way at all.
 		let dx = p.x - at.x,
 			dz = p.z - at.z;
@@ -778,17 +795,7 @@ export class Breakables {
 			pitch: 0,
 			burning
 		};
-		if (kind === 'car') {
-			const c = BREAKABLES.car;
-			return {
-				...base,
-				durMs: lerp(c.durMs, r()),
-				flat: lerp(c.flat, r()),
-				spread: lerp(c.spread, r()),
-				roll: lerp(c.tilt, r()) * sign(),
-				pitch: lerp(c.tilt, r()) * sign()
-			};
-		}
+		if (kind === 'car') return { ...base, ...crumple(r) };
 		// A heap (#1210) goes at once: no pose, its heap is swapped in where it stood.
 		if (kind === 'heap') return { ...base, durMs: 1 };
 		const f = BREAKABLES[kind];

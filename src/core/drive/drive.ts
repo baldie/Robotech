@@ -310,7 +310,14 @@ export interface DriveEvent {
 	readonly died?: true;
 	/** Sliding sideways this fast (m/s): the tyres' squeal. */
 	readonly slide: number;
+	/** Braking this step from this speed (m/s), the stick held against the roll: a hard one squeals. */
+	readonly brake?: number;
+	/** Pulled away this step: under throttle, past a walking pace from near a stop. The engine revs. */
+	readonly rev?: true;
 }
+
+/** A walking pace, m/s: pulling away from below it under throttle revs the engine (DriveEvent `rev`). */
+export const PULL_AWAY = 1;
 
 /** The two circles the car's body is pushed out of walls as (front and back), along its length. */
 function bodyCircles(x: number, z: number, heading: number, hw: number, hd: number) {
@@ -349,6 +356,7 @@ export function stepDrive(
 	// Along the nose, and across it to the right (cos, -sin).
 	let vf = d.vx * sin + d.vz * cos;
 	let vr = d.vx * cos - d.vz * sin;
+	const rolled = vf;
 	if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
 		else if (vf < k.top * throttle) vf = Math.min(k.top * throttle, vf + k.accel * throttle * dt);
@@ -359,6 +367,10 @@ export function stepDrive(
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
 	} else vf = toward0(vf, (d.dead ? t.deadDrag : k.drag) * dt);
+	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
+	const brake =
+		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
+	const rev = throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
 	vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
@@ -453,7 +465,13 @@ export function stepDrive(
 	};
 	return {
 		drive,
-		event: { slide: Math.abs(vr), ...(bump ? { bump } : {}), ...(died ? { died: true } : {}) }
+		event: {
+			slide: Math.abs(vr),
+			...(bump ? { bump } : {}),
+			...(died ? { died: true } : {}),
+			...(brake ? { brake } : {}),
+			...(rev ? { rev: true } : {})
+		}
 	};
 }
 

@@ -190,4 +190,26 @@ describe('drivable cars (#810)', () => {
 		const d = drive(van, gas, 120, carsWorld(open, cars, [left], 1));
 		expect(d.z).toBeLessThan(30 - cars[1]!.hd);
 	});
+
+	it('says when it pulls away and when it brakes hard, for the ear', () => {
+		const d = boardCar({ car: cars[0]!, runs: true }, []);
+		const events = [];
+		let now = d;
+		for (let i = 0; i < 60; i++) {
+			const step = stepDrive(now, cars[0]!, gas, open, STEP_MS);
+			events.push(step.event);
+			now = step.drive;
+		}
+		// One rev, as it passes a walking pace; none after, the throttle still held.
+		expect(events.filter((e) => e.rev)).toHaveLength(1);
+		expect(events.some((e) => e.brake)).toBe(false);
+		const fast = forwardSpeed(now);
+		const braked = stepDrive(now, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).event;
+		expect(braked.brake).toBeCloseTo(fast, 5);
+		expect(braked.rev).toBeUndefined();
+		// A dead car neither revs nor brakes: the stick does nothing.
+		const dead = { ...d, dead: true };
+		const e = stepDrive(dead, cars[0]!, gas, open, STEP_MS).event;
+		expect(e.rev).toBeUndefined();
+	});
 });
