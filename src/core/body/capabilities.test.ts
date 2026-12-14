@@ -1,8 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { createHealth, type Health } from '../combat/damage';
 import { FOE_SHIELDS } from '../combat/foeShield';
-import { FOE_LOOKS, FOE_MODELS, PODS, type FoeModelId } from '../foes/pods';
+import {
+	FOE_LOOKS,
+	FOE_MODELS,
+	PODS,
+	pickPods,
+	type FoeModelId,
+	type PodTuning
+} from '../foes/pods';
 import { createAlert, type Awareness } from '../guide/alert';
 import type { Lead, Walker } from '../guide/lead';
 import type { Roam } from '../guide/roam';
@@ -35,9 +42,16 @@ import {
 /** Every model, once: an exhaustive Record, so a new model is in every check below. */
 const MODELS = Object.keys(FOE_LOOKS) as FoeModelId[];
 /** The role that wears each model with the pods on. */
-const ROLE_OF = Object.fromEntries(
-	(Object.keys(FOE_MODELS) as Role[]).map((role) => [FOE_MODELS[role], role])
-) as Record<FoeModelId, Role>;
+const ROLE_OF = {
+	// The power armour is the boss's under Options > Experimental > Final boss: Armour (#1289).
+	queadluun: 'boss',
+	...Object.fromEntries((Object.keys(FOE_MODELS) as Role[]).map((role) => [FOE_MODELS[role], role]))
+} as Record<FoeModelId, Role>;
+/** The pods each model is worn under: the armour's, `?boss=armour` (#1289). */
+const ARMOUR = pickPods('?boss=armour')!;
+const podsOf = (id: FoeModelId): PodTuning => (id === 'queadluun' ? ARMOUR : PODS);
+/** The pods the checks below run under: each model's own, set before its checks. */
+let pods: PodTuning = PODS;
 /** Both slots a foe can hold: the wave's lead, and an escort. */
 const SLOTS = { lead: 0, escort: 2 } as const;
 
@@ -78,7 +92,7 @@ function holder(f: Lead, slot: number) {
 }
 
 const report = (was: Lead, now: Lead, slot: number) =>
-	reportBodies(holder(was, slot), holder(now, slot), PODS, STEP_MS).filter(
+	reportBodies(holder(was, slot), holder(now, slot), pods, STEP_MS).filter(
 		(e) => e.who.foe === slot
 	);
 const kinds = (events: readonly BodyEvent[]) => events.map((e) => e.kind);
@@ -98,111 +112,116 @@ describe('every foe reports what it does (#971 S4)', () => {
 	});
 
 	for (const id of MODELS)
-		for (const [slotName, slot] of Object.entries(SLOTS)) {
-			const tag = `${id} as the ${slotName}`;
-			const walks = FOE_LOOKS[id].stand !== null;
-
-			it(`${tag}: ${walks ? 'a stride crossed is one step, a landing one land' : 'no footfalls: it flies'}`, () => {
-				const was = foe(id, { walker: walks ? legs({ stride: 8.9 }) : null });
-				const stepped = foe(id, { walker: walks ? legs({ stride: 9.2 }) : null });
-				const ev = report(was, stepped, slot);
-				if (!walks) {
-					expect(ev).toEqual([]);
-					return;
-				}
-				expect(kinds(ev)).toEqual(['step']);
-				expect(ev[0]).toMatchObject({
-					who: { foe: slot, model: id },
-					weight: FOE_LOOKS[id].weight
-				});
-				// Down from a hop, falling at 26 m/s.
-				const up = foe(id, {
-					walker: legs({ grounded: false }),
-					position: { x: 10, y: 20, z: 20 },
-					roam: { velocity: { x: 0, y: -26, z: 0 } } as Roam
-				});
-				const land = report(up, foe(id, { walker: legs() }), slot);
-				expect(kinds(land)).toEqual(['land']);
-				expect(land[0]!.kind === 'land' && land[0]!.speed).toBeGreaterThanOrEqual(26);
+		describe(id, () => {
+			beforeEach(() => {
+				pods = podsOf(id);
 			});
+			for (const [slotName, slot] of Object.entries(SLOTS)) {
+				const tag = `${id} as the ${slotName}`;
+				const walks = FOE_LOOKS[id].stand !== null;
 
-			it(`${tag}: a hit, smoking once at half, down exactly once at zero`, () => {
-				const fresh = foe(id);
-				const max = fresh.health.max;
-				const at = (left: number): Lead => ({ ...fresh, health: { max, left } as Health });
-				expect(kinds(report(at(max), at(max - 1), slot))).toEqual(['hit']);
-				expect(kinds(report(at(max), at(max / 2), slot))).toEqual(['hit', 'smoking']);
-				expect(kinds(report(at(max / 2), at(max / 2 - 1), slot))).toEqual(['hit']);
-				expect(kinds(report(at(1), at(0), slot))).toEqual(['hit', 'down']);
-				// Already down: nothing more.
-				expect(report(at(0), at(-1), slot)).toEqual([]);
-				expect(report(at(max), at(max), slot)).toEqual([]);
-			});
-
-			it(`${tag}: a shield carved out of its health is no hit; a hit through it is`, () => {
-				const fresh = foe(id);
-				const shot = hurt(fresh, 1, 0.5, {
-					shields: FOE_SHIELDS,
-					pods: PODS,
-					from: origin,
-					atMs: 0
-				});
-				// The first round arms the shield and the shield takes it.
-				expect(shot.lead.health.max).toBeLessThan(fresh.health.max);
-				expect(report(fresh, shot.lead, slot)).toEqual([]);
-				const bare = hurt(fresh, 1, 0.5, { shields: null, pods: PODS, from: origin, atMs: 0 });
-				expect(kinds(report(fresh, bare.lead, slot))).toEqual(['hit']);
-			});
-
-			it(`${tag}: an alert up a state, with its level; none for one down`, () => {
-				const a = (s: Awareness) => foe(id, { roam: alerted(s) });
-				expect(report(a('unaware'), a('heard'), slot)).toMatchObject([
-					{ kind: 'alert', level: 'heard', who: { foe: slot } }
-				]);
-				// Spotting you, it calls to the others (#1257).
-				expect(report(a('heard'), a('spotted'), slot)).toMatchObject([
-					{ kind: 'alert', level: 'spotted' },
-					{ kind: 'call', why: 'spotted', who: { foe: slot } }
-				]);
-				expect(report(a('unaware'), a('spotted'), slot)).toMatchObject([
-					{ kind: 'alert', level: 'spotted' },
-					{ kind: 'call', why: 'spotted' }
-				]);
-				expect(report(a('spotted'), a('heard'), slot)).toEqual([]);
-				// Its model plays the sting on it.
-				expect(stings(FOE_LOOKS[id].sting, 'spotted')).toBe(FOE_LOOKS[id].sting !== null);
-			});
-
-			it(`${tag}: a callout going out and a sweep laid out are calls (#1257)`, () => {
-				const t = (over: Partial<Tactic>) =>
-					foe(id, {
-						roam: { ...alerted('heard'), tactic: { ...createTactic(), ...over } } as Roam
+				it(`${tag}: ${walks ? 'a stride crossed is one step, a landing one land' : 'no footfalls: it flies'}`, () => {
+					const was = foe(id, { walker: walks ? legs({ stride: 8.9 }) : null });
+					const stepped = foe(id, { walker: walks ? legs({ stride: 9.2 }) : null });
+					const ev = report(was, stepped, slot);
+					if (!walks) {
+						expect(ev).toEqual([]);
+						return;
+					}
+					expect(kinds(ev)).toEqual(['step']);
+					expect(ev[0]).toMatchObject({
+						who: { foe: slot, model: id },
+						weight: FOE_LOOKS[id].weight
 					});
-				expect(report(t({ sinceCall: 400 }), t({ sinceCall: 0 }), slot)).toMatchObject([
-					{ kind: 'call', why: 'callout', who: { foe: slot, model: id } }
-				]);
-				expect(report(t({ sinceCall: 400 }), t({ sinceCall: 416 }), slot)).toEqual([]);
-				const at = { x: 40, y: 0, z: 60 };
-				expect(report(t({}), t({ swept: at }), slot)).toMatchObject([
-					{ kind: 'call', why: 'sweep' }
-				]);
-				expect(report(t({ swept: at }), t({ swept: { ...at } }), slot)).toEqual([]);
-				// A foe going down calls to no one.
-				const down = t({ sinceCall: 0 });
-				expect(
-					kinds(
-						report(t({ sinceCall: 400 }), { ...down, health: { ...down.health, left: 0 } }, slot)
-					)
-				).toEqual(['hit', 'down']);
-			});
-
-			it(`${tag}: its fire is its own`, () => {
-				expect(fireEvent(foe(id), slot, PODS)).toMatchObject({
-					kind: 'fire',
-					who: { foe: slot, model: id }
+					// Down from a hop, falling at 26 m/s.
+					const up = foe(id, {
+						walker: legs({ grounded: false }),
+						position: { x: 10, y: 20, z: 20 },
+						roam: { velocity: { x: 0, y: -26, z: 0 } } as Roam
+					});
+					const land = report(up, foe(id, { walker: legs() }), slot);
+					expect(kinds(land)).toEqual(['land']);
+					expect(land[0]!.kind === 'land' && land[0]!.speed).toBeGreaterThanOrEqual(26);
 				});
-			});
-		}
+
+				it(`${tag}: a hit, smoking once at half, down exactly once at zero`, () => {
+					const fresh = foe(id);
+					const max = fresh.health.max;
+					const at = (left: number): Lead => ({ ...fresh, health: { max, left } as Health });
+					expect(kinds(report(at(max), at(max - 1), slot))).toEqual(['hit']);
+					expect(kinds(report(at(max), at(max / 2), slot))).toEqual(['hit', 'smoking']);
+					expect(kinds(report(at(max / 2), at(max / 2 - 1), slot))).toEqual(['hit']);
+					expect(kinds(report(at(1), at(0), slot))).toEqual(['hit', 'down']);
+					// Already down: nothing more.
+					expect(report(at(0), at(-1), slot)).toEqual([]);
+					expect(report(at(max), at(max), slot)).toEqual([]);
+				});
+
+				it(`${tag}: a shield carved out of its health is no hit; a hit through it is`, () => {
+					const fresh = foe(id);
+					const shot = hurt(fresh, 1, 0.5, {
+						shields: FOE_SHIELDS,
+						pods,
+						from: origin,
+						atMs: 0
+					});
+					// The first round arms the shield and the shield takes it.
+					expect(shot.lead.health.max).toBeLessThan(fresh.health.max);
+					expect(report(fresh, shot.lead, slot)).toEqual([]);
+					const bare = hurt(fresh, 1, 0.5, { shields: null, pods, from: origin, atMs: 0 });
+					expect(kinds(report(fresh, bare.lead, slot))).toEqual(['hit']);
+				});
+
+				it(`${tag}: an alert up a state, with its level; none for one down`, () => {
+					const a = (s: Awareness) => foe(id, { roam: alerted(s) });
+					expect(report(a('unaware'), a('heard'), slot)).toMatchObject([
+						{ kind: 'alert', level: 'heard', who: { foe: slot } }
+					]);
+					// Spotting you, it calls to the others (#1257).
+					expect(report(a('heard'), a('spotted'), slot)).toMatchObject([
+						{ kind: 'alert', level: 'spotted' },
+						{ kind: 'call', why: 'spotted', who: { foe: slot } }
+					]);
+					expect(report(a('unaware'), a('spotted'), slot)).toMatchObject([
+						{ kind: 'alert', level: 'spotted' },
+						{ kind: 'call', why: 'spotted' }
+					]);
+					expect(report(a('spotted'), a('heard'), slot)).toEqual([]);
+					// Its model plays the sting on it.
+					expect(stings(FOE_LOOKS[id].sting, 'spotted')).toBe(FOE_LOOKS[id].sting !== null);
+				});
+
+				it(`${tag}: a callout going out and a sweep laid out are calls (#1257)`, () => {
+					const t = (over: Partial<Tactic>) =>
+						foe(id, {
+							roam: { ...alerted('heard'), tactic: { ...createTactic(), ...over } } as Roam
+						});
+					expect(report(t({ sinceCall: 400 }), t({ sinceCall: 0 }), slot)).toMatchObject([
+						{ kind: 'call', why: 'callout', who: { foe: slot, model: id } }
+					]);
+					expect(report(t({ sinceCall: 400 }), t({ sinceCall: 416 }), slot)).toEqual([]);
+					const at = { x: 40, y: 0, z: 60 };
+					expect(report(t({}), t({ swept: at }), slot)).toMatchObject([
+						{ kind: 'call', why: 'sweep' }
+					]);
+					expect(report(t({ swept: at }), t({ swept: { ...at } }), slot)).toEqual([]);
+					// A foe going down calls to no one.
+					const down = t({ sinceCall: 0 });
+					expect(
+						kinds(
+							report(t({ sinceCall: 400 }), { ...down, health: { ...down.health, left: 0 } }, slot)
+						)
+					).toEqual(['hit', 'down']);
+				});
+
+				it(`${tag}: its fire is its own`, () => {
+					expect(fireEvent(foe(id), slot, pods)).toMatchObject({
+						kind: 'fire',
+						who: { foe: slot, model: id }
+					});
+				});
+			}
+		});
 
 	it('every kind of event is made by some check above and has a handler', () => {
 		const seen = new Set<BodyEventKind>();

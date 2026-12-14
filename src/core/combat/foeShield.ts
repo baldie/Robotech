@@ -50,7 +50,8 @@ export interface FoeShieldTuning {
 export const FOE_SHIELDED: Readonly<Record<FoeModelId, boolean>> = {
 	regult: true,
 	glaug: true,
-	queadluun: true
+	queadluun: true,
+	miriya: true
 };
 
 export const FOE_SHIELDS: FoeShieldTuning = {

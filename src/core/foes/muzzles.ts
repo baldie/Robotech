@@ -24,11 +24,26 @@ const QUEADLUUN_FOREARMS: readonly Vec3[] = [
 	{ x: -7.08, y: 2.85, z: 5.01 }
 ];
 
+/**
+ * Miriya's Queadluun-Rau (#1289, kit `queadluun`): the mouths of the
+ * tri-barrel pulse gun under each forearm (Canon.md, #411), the mean of each
+ * barrel's frontmost tenth of vertices, averaged over its three barrels, on
+ * her baked figure with x mirrored as Babylon loads it, less her hang (core
+ * foes/pods `hang`, the boss's 8.4 m), so about her pivot. She is not
+ * mirrored: her left arm (+x here) reaches further in and forward. Right (+x) first.
+ */
+const MIRIYA_FOREARMS: readonly Vec3[] = [
+	{ x: 3.35, y: -3.32, z: 4.36 },
+	{ x: -5.2, y: -3.17, z: 3.08 }
+];
+
 /** Each model's muzzles as loaded, and the craft alignment that turns it into flight. */
 const MEASURED: Partial<
 	Record<FoeModelId, { readonly at: readonly Vec3[]; readonly align: Quat }>
 > = {
-	queadluun: { at: QUEADLUUN_FOREARMS, align: CRAFTS.queadluun.alignment }
+	queadluun: { at: QUEADLUUN_FOREARMS, align: CRAFTS.queadluun.alignment },
+	// Her figure stands as it flies: no turn.
+	miriya: { at: MIRIYA_FOREARMS, align: { x: 0, y: 0, z: 0, w: 1 } }
 };
 
 /**

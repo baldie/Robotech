@@ -79,6 +79,7 @@ import {
 	type Vec3
 } from '../math';
 import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
+import type { FoeModelId } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
@@ -563,6 +564,11 @@ export interface RoamRules {
 	 * null (`?highground=off`): no foe takes height for a shot.
 	 */
 	readonly highground?: Highs | null;
+	/**
+	 * The model the boss wears (#1289, core/foes/pods pickBossModel), for where
+	 * her rounds leave (core/foes/muzzles). Absent: the power armour's forearms.
+	 */
+	readonly bossModel?: FoeModelId;
 	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
@@ -1441,7 +1447,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
 	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
 	// power armour and fires from its forearms; a pod from its old point.
-	const guns = lead.walker ? null : (FOE_MUZZLES.queadluun ?? null);
+	// The boss wears her own model's (#1289, `bossModel`): Miriya's tri-barrels.
+	const guns = lead.walker
+		? null
+		: (FOE_MUZZLES[lead.role === 'boss' ? (given.bossModel ?? 'queadluun') : 'queadluun'] ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
