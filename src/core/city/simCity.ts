@@ -36,23 +36,17 @@ import {
 	withDeadEnds,
 	withGridPaving,
 	withHollowSlantRoofs,
-	withOldBreakProps,
-	withPlainShops,
 	withWhiteDragonRoom,
 	withOldRooms,
-	withOldSigns,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
-	pickShopFit,
 	pickWhiteDragon,
 	pickRooms,
-	pickSigns,
 	pickSignBands,
-	pickBreakProps,
 	pickDeadEnds,
 	pickGlassFix,
 	pickHullEdge,
@@ -108,19 +102,15 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
 	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
 	// The EH98 packs' street props (#1045): standard, David's verdict on #1252.
-	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
-	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(roaded) : roaded;
-	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
-	const plain = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	// Crates, cartons and pallets that break into a heap (#1210), the shop units' floor
+	// fixtures (#1218) and shopfronts that follow the shop's sign (#1292): David's verdict (#1385).
 	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
-	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(plain) : plain;
+	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(roaded) : roaded;
 	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
 	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
-	// Shopfronts that follow the shop's sign (#1292): standard; `?signs=old` any on any shop.
-	const signed = pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
-	const banded = pickSignBands(search) ? withSignBands(signed) : signed;
+	const banded = pickSignBands(search) ? withSignBands(homed) : homed;
 	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
 	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
@@ -206,7 +196,7 @@ export function citySim(
 	});
 	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
 	// the pilot. Laid round everything the pilot meets already.
-	// Their tunnel mouths open once the player can drive (#1246): with Drivable cars on (#810).
+	// Their tunnel mouths open once the player can drive (#1246): standard (#810, #1385), `?drive=off` closes them.
 	const posts = checkpoints ? checkpointsIn(base, { lowPower, driving: pickDrive(search) }) : [];
 	const checkpointPieces = checkpointPlacements(posts);
 	const world = withFurniture(base, checkpointPieces);

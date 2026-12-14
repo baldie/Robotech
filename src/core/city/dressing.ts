@@ -334,7 +334,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
 	// The heaps' crates and cartons that break (#1210): their own stream, so nothing else moves.
-	const breaking = !layout.oldProps && !layout.oldBreakProps;
+	const breaking = !layout.oldProps;
 	const heapRnd = seeded(layout.seed * 41 + 1210);
 	const heapOf = (box: ItemRef): ItemRef => (breaking ? heapItem(box, heapRnd) : box);
 	// The street's props by its character (#1045), each spaced as the old item in its place.

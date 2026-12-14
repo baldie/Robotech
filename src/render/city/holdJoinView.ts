@@ -1,5 +1,5 @@
 // The hold's wall base and end doors in plated, vented, piped detail (#1217,
-// the city upgrade's slice N8, standard; `?holdjoin=off` the plain wall),
+// the city upgrade's slice N8, standard since David's verdict on #1385),
 // drawn: core/city/holdJoin says where each piece stands; this instances them
 // (kitView.ts InstanceSet, as the street's props). Nothing in it breaks or
 // falls: the hold's walls do not.

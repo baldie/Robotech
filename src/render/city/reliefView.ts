@@ -22,8 +22,8 @@
 // set, which draws each within its 1,100 m (the skyline keeps them) and from
 // every side (seen from above, a crown's far walls show too).
 //
-// Damage (#1291, the city upgrade's slice 6; `?reliefdamage=off` the old way,
-// gone at the fall): the pieces read core/city/reliefRuin's pose for their
+// Damage (#1291, the city upgrade's slice 6, standard since David's verdict on
+// #1385; with the ruins off they go at the fall): the pieces read core/city/reliefRuin's pose for their
 // building's ruin stage, charred, a third of the balconies and shopfronts
 // hanging off the wall, rattling, then shuddering down with the shell and gone
 // with the rubble; a torn shopfront is drawn as its rags (`relief/torn`); and
@@ -139,7 +139,7 @@ export function createReliefView(
 		damage = false
 	}: {
 		lowPower: boolean;
-		/** The relief reacts to damage (#1291; `?reliefdamage=off` without). */
+		/** The relief reacts to damage (#1291): on wherever the ruins are (`?ruins=off` without). */
 		damage?: boolean;
 	}
 ): ReliefView {

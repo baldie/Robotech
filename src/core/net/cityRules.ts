@@ -306,8 +306,8 @@ function footRules(
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 			tram: tramRide !== 'off' ? (sim.layout.levels?.tram ?? null) : null,
 			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
-			fall: pilot.pickFallDeath(search),
+			// Fall damage (#1127, David's verdict on #1385): more than three storeys is MIA.
+			fall: pilot.FALL_DEATH,
 			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
 			facing: pilot.USE_FACING
 		},
@@ -332,7 +332,7 @@ function footRules(
 		hand: hand ? { tuning: HAND } : null,
 		// The targeting beacon (#927, `?beacon=off`): in hand only.
 		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null,
-		// Drivable cars (#810, Options > Experimental): the street's cars and the jams', by id.
+		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
 		drive: pickDrive(search)
 			? {
 					cars: driveCode.drivableCars(drivingStock(sim)),

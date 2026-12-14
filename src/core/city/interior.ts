@@ -371,8 +371,7 @@ export interface Interior {
 	/**
 	 * What its shop units sell (#1218): its shopfront sign's words (`SIGN_LABELS`),
 	 * `''` for shop units under no sign. Absent where the street floor has no
-	 * shop units, or with `?shopfit=off` (layout `plainShops`): core/city/shopFit
-	 * furnishes nothing then.
+	 * shop units: core/city/shopFit furnishes nothing then.
 	 */
 	readonly shop?: string;
 	/**
@@ -2299,7 +2298,7 @@ function* interiorOf(
 		if (k % 4 === 3) yield null;
 	}
 	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
-	const shop = floors[0]?.plan === 'shops' && !layout.plainShops ? shopLabel(layout, id) : null;
+	const shop = floors[0]?.plan === 'shops' ? shopLabel(layout, id) : null;
 	return {
 		id,
 		seed,
