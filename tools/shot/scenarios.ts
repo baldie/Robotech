@@ -127,7 +127,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 			"Inside the White Dragon (#1318): lanterns over tables left mid-meal, the till by the door, the kitchen pass at the back, from the pilot's eyes",
 		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:room`,
 		frame: 24,
-		camera: 'pilot,0,~0,-8'
+		camera: 'pilot,0,~-35,6'
 	},
 	'drive-lawn': {
 		about:
