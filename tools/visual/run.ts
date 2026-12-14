@@ -24,7 +24,7 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { launchChromium } from '../release/chromium.ts';
 import { unexpectedErrors } from '../release/console.ts';
-import { capture } from './capture.ts';
+import { capture, SHARD_BUDGET } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
 import { parseShard, shardOf, type Shard } from './shard.ts';
 import { serveDir } from './serve.ts';
@@ -63,13 +63,16 @@ async function triptych(
 	actual: Buffer,
 	diff: Buffer
 ): Promise<Buffer> {
-	const W = 640,
-		H = 360,
+	// A tile 360 tall for a desktop shot, 720 for a phone's upright one (#1430), at its own aspect.
+	const meta = await sharp(actual).metadata();
+	const aspect = (meta.width ?? 16) / (meta.height ?? 9);
+	const H = aspect < 1 ? 720 : 360;
+	const W = Math.max(320, Math.round(H * aspect)),
 		BAR = 40,
 		GAP = 8;
 	const label = (text: string) =>
 		Buffer.from(
-			`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${BAR}"><text x="4" y="28" font-family="sans-serif" font-size="22" fill="#eee">${text}</text></svg>`
+			`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${BAR}"><text x="4" y="28" font-family="sans-serif" font-size="${W < 480 ? 16 : 22}" fill="#eee">${text}</text></svg>`
 		);
 	const tiles = await Promise.all(
 		[expected, actual, diff].map(async (png, i) => [
@@ -102,7 +105,9 @@ export async function runVisual(opts: Options): Promise<boolean> {
 		console.error(`No build in ${dist}/. Run \`npm run build\` first.`);
 		return false;
 	}
-	const mine = opts.shard ? shardOf(SHOTS, opts.shard.index, opts.shard.count) : SHOTS;
+	const mine = opts.shard
+		? shardOf(SHOTS, opts.shard.index, opts.shard.count, SHARD_BUDGET)
+		: SHOTS;
 	const shots = mine.filter((s) => !opts.only || opts.only.includes(s.name));
 	if (opts.shard) {
 		console.log(
@@ -117,7 +122,7 @@ export async function runVisual(opts: Options): Promise<boolean> {
 	try {
 		for (const shot of shots) {
 			const started = Date.now();
-			const { png, errors } = await capture(browser, served.url, shot);
+			const { png, errors, layout } = await capture(browser, served.url, shot);
 			const seconds = ((Date.now() - started) / 1000).toFixed(0);
 			const baseline = join(BASELINES, `${shot.name}.png`);
 			const unexpected = unexpectedErrors(errors);
@@ -126,6 +131,10 @@ export async function runVisual(opts: Options): Promise<boolean> {
 				console.log(
 					`FAIL ${shot.name}: ${unexpected.length} console error(s)\n  ${unexpected.join('\n  ')}`
 				);
+			}
+			if (layout.length > 0) {
+				ok = false;
+				console.log(`FAIL ${shot.name}: touch controls\n  ${layout.join('\n  ')}`);
 			}
 			if (opts.update) {
 				writeFileSync(baseline, png);

@@ -147,5 +147,38 @@ export const SHOTS: VisualShot[] = [
 			"A Battloid with its back to the hold's +z wall (#954): the seat stays inside the SDF-1, only city in frame",
 		query: `biome=city&cityseed=${CITY_SEED}&at=backtohull`,
 		frame: 12
+	},
+	// The phone (#1430): a Pixel 7 held upright, touch on, DPR 2.625
+	// (tools/release/devices.ts). David plays every merge on his phone; these
+	// catch the touch HUD, its thumb buttons and the small-screen layout, and
+	// each fails too if a shown touch control leaves the screen or overlaps
+	// another (touchLayout.ts). No foe in frame in any of them.
+	{
+		name: 'phone-menu',
+		seconds: 25,
+		about: 'The settings menu on a phone, opened by a tap on the Menu plate over the paused flight',
+		query: 'intro=0',
+		device: 'phone',
+		steps: [{ frame: 8, tap: '#menu' }],
+		frame: 14
+	},
+	{
+		name: 'phone-flight',
+		seconds: 20,
+		about:
+			"The phone's HUD in flight over Macross City's roofs: instruments, the touch hint, the thumb column (Transform, Missiles)",
+		query: `biome=city&cityseed=${CITY_SEED}`,
+		device: 'phone',
+		frame: 12
+	},
+	{
+		name: 'phone-foot',
+		seconds: 20,
+		about:
+			"The phone's HUD on foot: the pilot down a depot bunker's stair (core/net/start's `?shotpilot=`), its thumb buttons, the touch hint",
+		// Mid-chase, as `npm run shot`'s bunker-stair: the pilot staged underground, no foe in view.
+		query: `biome=city&cityseed=${CITY_SEED}&intro=0&at=chase&death=off&shotpilot=bunker:stair`,
+		device: 'phone',
+		frame: 12
 	}
 ];
