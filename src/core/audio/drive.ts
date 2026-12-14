@@ -67,6 +67,13 @@ export const DRIVE_SOUND = {
 	rate: { still: 1, top: 1.6 },
 	/** ...and its level, as a share of `lufs.idle`'s gain, standing and at the top. */
 	level: { still: 0.8, top: 1.5 },
+	/**
+	 * In the red (#1393): flooring it on the sprint input pushes the loop past
+	 * its top, this much more rate and level at full boost, on top of the speed's
+	 * climb (the speed read against the car's own top, so it reaches 1 there):
+	 * higher, harder, louder. A guess (taste:audio).
+	 */
+	boost: { rate: 0.45, level: 0.6 },
 	/** Seconds the idle's level and pitch glide over. */
 	glideS: 0.1,
 	/** The ignition follows the door this long after it (s): in, door shut, key turned. */
@@ -171,22 +178,28 @@ export function driveCues(
 	return { cues, crunch, squeal, scrape };
 }
 
-/** The idle loop for the car driven: which, how loud and how fast. Null when nothing runs (a dead car). */
+/**
+ * The idle loop for the car driven: which, how loud and how fast. Null when
+ * nothing runs (a dead car). `top` is the class's own top speed, unboosted;
+ * `boost` is the car record's (core/drive Drive `boost`, 0..1), never decided here.
+ */
 export function idleVoice(
 	cls: CarClass,
 	speed: number,
 	top: number,
-	runs: boolean
+	runs: boolean,
+	boost = 0
 ): { clip: IdleClip; gain: number; rate: number } | null {
 	if (!runs) return null;
 	const clip: IdleClip = cls === 'van' ? 'truck_idling_loop' : 'car_idling_loop';
 	const u = Math.min(1, Math.max(0, Math.abs(speed) / Math.max(top, 1e-6)));
+	const b = Math.min(1, Math.max(0, boost));
 	const { rate, level } = DRIVE_SOUND;
 	return {
 		clip,
 		gain:
 			driveGain(DRIVE_SOUND.lufs.idle, IDLE_CLIPS[clip].lufs) *
-			(level.still + (level.top - level.still) * u),
-		rate: rate.still + (rate.top - rate.still) * u
+			(level.still + (level.top - level.still) * u + DRIVE_SOUND.boost.level * b),
+		rate: rate.still + (rate.top - rate.still) * u + DRIVE_SOUND.boost.rate * b
 	};
 }
