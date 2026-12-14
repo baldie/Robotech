@@ -57,6 +57,7 @@ import {
 	controlHandedOver,
 	engineLit,
 	createRun,
+	firstContact,
 	leadInOver,
 	missileReady,
 	doorsShut,
@@ -131,6 +132,16 @@ function entryMission(): MissionState {
 }
 
 const ended = (phaseMs = 0): MissionState => ({ ...createMission(), phase: 'ended', phaseMs });
+
+describe('first contact (#266)', () => {
+	it('is the step from free flight to contact, and no other edge', () => {
+		expect(firstContact('free-flight', 'contact')).toBe(true);
+		expect(firstContact('contact', 'contact')).toBe(false);
+		expect(firstContact('free-flight', 'free-flight')).toBe(false);
+		expect(firstContact('contact', 'chase')).toBe(false);
+		expect(firstContact('free-flight', 'chase')).toBe(false);
+	});
+});
 
 describe('a run with the launch intro (#65)', () => {
 	it('opens on the title, parked on the deck, and waits there for the launch press', () => {
@@ -779,6 +790,7 @@ describe('the whole opening, in at the elbow (#391)', () => {
 		const seen = new Set<string>();
 		let engaged = false;
 		let contacts = 0;
+		let acquired = 0;
 		for (let i = 0; i < 60 * 900 && !arrivalDue(run); i++) {
 			const m = run.mission;
 			seen.add(m.phase);
@@ -804,6 +816,7 @@ describe('the whole opening, in at the elbow (#391)', () => {
 			}
 			const step = stepRun(run, idle, r);
 			if (step.run.autopilot && step.contact) contacts++;
+			if (step.acquired) acquired++;
 			run = step.run;
 			engaged ||= run.autopilot !== null;
 		}
@@ -811,6 +824,8 @@ describe('the whole opening, in at the elbow (#391)', () => {
 		// stand-in in on the intruder's tail, before or after it is through.
 		expect([...seen]).toEqual(expect.arrayContaining(['free-flight', 'chase', 'ended']));
 		expect(engaged).toBe(true);
+		// First contact (#266) is one step's event, once a run.
+		expect(acquired).toBe(1);
 		// The autopilot took it in before the stand-in reached the portal.
 		expect(down).toBeLessThan(wayIn.total);
 		expect(run.mission.phase).toBe('ended');
