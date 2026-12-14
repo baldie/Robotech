@@ -21,6 +21,7 @@ describe('?shotpilot= (#1315)', () => {
 		expect(pickShotPilot('?shotpilot=room:kitchen')).toEqual({ kind: 'room', use: 'kitchen' });
 		expect(pickShotPilot('?shotpilot=room:attic')).toBeNull();
 		expect(pickShotPilot('?shotpilot=bunker:stair')).toEqual({ kind: 'bunker' });
+		expect(pickShotPilot('?shotpilot=sealed:roof')).toEqual({ kind: 'sealed' });
 		const p = pickShotPilot('?shotpilot=1:2:3:90');
 		expect(p?.kind).toBe('point');
 		if (p?.kind === 'point') {
