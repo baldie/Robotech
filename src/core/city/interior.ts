@@ -4,7 +4,15 @@ import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
-import { CITY, SIDEWALK, WHITE_DRAGON, type Building, type CityLayout, type Part } from './layout';
+import {
+	CITY,
+	SIDEWALK,
+	WHITE_DRAGON,
+	type Building,
+	type CityLayout,
+	type Part,
+	type PrefabOpen
+} from './layout';
 import { edgeRails, PARAPET, RAIL_HEIGHT } from './roofs';
 import { PROP_SOLIDS } from './solids';
 import {
@@ -821,6 +829,40 @@ function groundFloor(
 	}
 	// Street doors on the diagonals and round walls are left for later: every lot fronts a straight street.
 	return { plan, doors };
+}
+
+/**
+ * A walk-in pre-built building's street doors (#1381): one our size on each
+ * of the model's doorways, given by its middle on the facade, on the facet
+ * whose plane it lies in.
+ */
+function fixedDoors(
+	facets: readonly Facet[],
+	at: readonly (readonly [number, number])[]
+): DoorPlan[] {
+	const out: DoorPlan[] = [];
+	for (const c of at) {
+		const i = facets.findIndex((f) => {
+			const l = len(sub(f.b, f.a));
+			const u = ((c[0] - f.a[0]) * (f.b[0] - f.a[0]) + (c[1] - f.a[1]) * (f.b[1] - f.a[1])) / l;
+			const off = (c[0] - f.a[0]) * f.out[0] + (c[1] - f.a[1]) * f.out[1];
+			return Math.abs(off) < 0.01 && u > STREET_DOOR.width / 2 && u < l - STREET_DOOR.width / 2;
+		});
+		if (i < 0) continue;
+		const f = facets[i]!;
+		const m = len(sub([c[0], c[1]], f.a));
+		out.push({
+			facet: i,
+			span: {
+				u0: m - STREET_DOOR.width / 2,
+				u1: m + STREET_DOOR.width / 2,
+				y0: GROUND,
+				y1: GROUND + STREET_DOOR.height
+			},
+			shop: false
+		});
+	}
+	return out;
 }
 
 /** How far a back door's ground outside keeps from a ground prop, by kind (m, times its size): a tree's canopy is wide, in a planter too. */
@@ -1896,6 +1938,8 @@ export function* interiorBuild(
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// A pre-built building you can walk into (#1381): the inside of its body, its doors the model's.
+	if (b.prefab?.open) return yield* openPrefabInterior(layout, b, id, b.prefab.open);
 	// A pre-built building (#1295): sealed, no door and no inside, its walls the model's.
 	if (b.prefab) {
 		const inside = sealedInterior(b, id);
@@ -1927,6 +1971,32 @@ export function* interiorBuild(
 		...inside,
 		roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] }
 	};
+}
+
+/**
+ * A walk-in pre-built building's inside (#1381, core/city/prefabs OPEN_PREFABS):
+ * planned as any building's, but of its body alone (its last part: the model's
+ * outer walls' faces), its street doors where the model's doorways are and no
+ * other (no back door, no party doorway: the model's walls have none), and its
+ * top floor's ceiling the model's own where that is not a storey's. No way onto
+ * the roof: the model's roof has no headhouse. Its floors stand in the body.
+ * The model's walls are the inside's walls (render/city/interior draws no
+ * perimeter of its own for it).
+ */
+function* openPrefabInterior(
+	layout: CityLayout,
+	b: Building,
+	id: number,
+	open: PrefabOpen
+): Generator<readonly StreetDoor[] | null, Interior, void> {
+	const body = b.parts.length - 1;
+	// Its body alone, sealed to the roof (the prefab kept: no roof access), no shopfronts.
+	const proxy: Building = { ...b, parts: [{ ...b.parts[body]!, shops: false }] };
+	const inside = yield* interiorOf(layout, proxy, id, false, open);
+	// Never a home's flats (#1290): a bank or a cafe, whatever the coin said for the lot.
+	const rest: Interior = { ...inside, floors: inside.floors.map((f) => ({ ...f, part: body })) };
+	delete (rest as { home?: true }).home;
+	return rest;
 }
 
 /**
@@ -2073,7 +2143,9 @@ function* interiorOf(
 	b: Building,
 	id: number,
 	/** Its party-wall doorways (#1065): off only to plan its ground floor for a neighbour's. */
-	party = true
+	party = true,
+	/** A walk-in pre-built building's (#1381): its doors and its top floor's ceiling fixed. */
+	fixed: PrefabOpen | null = null
 ): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
@@ -2103,6 +2175,8 @@ function* interiorOf(
 				ceiling: (k + 1) * STOREY + LIFT - SLAB
 			});
 	}
+	// A walk-in pre-built building (#1381): its top floor's ceiling the model's own.
+	if (fixed?.ceiling !== undefined && slots.length) slots.at(-1)!.ceiling = fixed.ceiling;
 	const levels = slots.map((s) => s.y);
 	// Up onto the roof (#409), where the core rises through the top part and its
 	// roof is open: one more storey of stair, into a headhouse. Its landing is the
@@ -2169,14 +2243,16 @@ function* interiorOf(
 		let plan: Plan;
 		if (i === 0) {
 			const g = groundFloor(rnd, frame, b.parts[slot.part]!, facets, ctx);
-			doors = [
-				...g.doors,
-				...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)
-			];
+			doors = fixed
+				? fixedDoors(facets, fixed.doors)
+				: [
+						...g.doors,
+						...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)
+					];
 			// What a neighbour needs of this floor for a party-wall doorway (#1065).
 			const info: GroundInfo = { frame, facets, walls: [...walls], doors };
 			groundInfoMap(layout).set(id, info);
-			if (party) doors = [...doors, ...partyDoors(layout, id, info)];
+			if (party && !fixed) doors = [...doors, ...partyDoors(layout, id, info)];
 			plan = g.plan;
 			for (const d of doors) {
 				const f = facets[d.facet]!;
@@ -2244,8 +2320,9 @@ function* interiorOf(
 					y0: d.span.y0,
 					y1: d.span.y1,
 					shop: d.shop,
-					// A back door (#1065) opens at the ground as a street door does.
-					street: f.street || !!d.back,
+					// A back door (#1065) opens at the ground as a street door does; a walk-in
+					// pre-built building's (#1381) is its model's front door, on its street.
+					street: f.street || !!d.back || !!fixed,
 					...(d.back ? { back: true as const } : {}),
 					...(d.party !== undefined ? { street: false, party: d.party } : {})
 				};

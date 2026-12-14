@@ -39,6 +39,7 @@ import {
 	type VenuePiece,
 	type RoomPiece,
 	type RoomShellPiece,
+	OPEN_PREFAB_IDS,
 	PREFAB_IDS,
 	TOWER_FAR_TRIANGLES,
 	TOWER_IDS,
@@ -177,6 +178,15 @@ export interface KitItem {
 		readonly min: readonly [number, number, number];
 		readonly max: readonly [number, number, number];
 	};
+	/**
+	 * Inside `hollow`, what stays all the same (#1381): the parts wholly inside
+	 * one of these boxes. A walk-in building's back door's inner frame, which
+	 * the cut would take.
+	 */
+	readonly hollowKeep?: readonly {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	}[];
 	/**
 	 * Wheels rebuilt, not simplified (#1044; #330 found a simplified car lost
 	 * its wheels): each of these nodes is drawn as a `WHEEL_SIDES`-sided tyre
@@ -588,6 +598,19 @@ const PREFAB_HOLLOW: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['holl
 	// The pavilion's floor, 14 x 10 m, under its roof at 4 m; its terrace stays.
 	cafe_pavilion: { min: [-7, -0.01, -5], max: [7, 3.98, 5] }
 	// The parking garage has no rooms: it is open-sided, its decks seen through.
+};
+
+/**
+ * What a walk-in pre-built building keeps of its rooms (#1381, KitItem.hollowKeep):
+ * the inner frames of the doors the city gives it none of, round the leaf its
+ * stand-in shuts them with (core/city/prefabs OPEN_PREFABS). The
+ * bank's back door (on its -z wall) and side door (on its +x wall), in the pack's metres.
+ */
+const OPEN_HOLLOW_KEEP: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['hollowKeep']>>>> = {
+	bank: [
+		{ min: [-6.3, -0.01, -6.71], max: [-4.9, 2.4, -6.65] },
+		{ min: [9.65, -0.01, 3.3], max: [9.71, 2.4, 4.7] }
+	]
 };
 
 /**
@@ -1933,6 +1956,45 @@ export const KITS: readonly KitConfig[] = [
 		rules: EH98_RULES.tactical,
 		materials: {
 			TC_Glass: { color: '#5d7896' },
+			TC_Leaf: { drop: true },
+			TC_LeafDark: { drop: true }
+		}
+	},
+	// Pre-built buildings you can walk into (#1381, core/city/prefabs OPEN_PREFABS), with
+	// Options > Experimental > Pre-built doors on Enterable: the same models cut as the
+	// sealed kit's (their rooms away, `hollow`), but their glass see-through (#1081's
+	// slot, drawn blended), so the city's own inside (core/city/interior) shows behind
+	// it and the model's walls are its walls. Past the model's reach (180 m, where the
+	// insides stop being drawn) a copy with the glass opaque (`<id>.far`), so a hollow
+	// shell is never seen from afar. A kit of its own, so the sealed one is unchanged.
+	{
+		id: 'openprefabs',
+		source: EH98_PACKS.tactical,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Tactical City',
+			'whole buildings to walk into, their rooms cut away, their glass see-through, recoloured'
+		),
+		sealed: { title: 'Pre-built buildings to walk into, from Low Poly Tactical City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: OPEN_PREFAB_IDS.flatMap((id): KitItem[] => {
+			const keep = OPEN_HOLLOW_KEEP[id];
+			const item: KitItem = {
+				id,
+				file: `buildings/${id}.glb`,
+				hollow: PREFAB_HOLLOW[id]!,
+				...(keep ? { hollowKeep: keep } : {})
+			};
+			// The coarse copy: every triangle, its glass the sealed kit's opaque pane.
+			return [item, { ...item, id: `${id}.far`, materials: { TC_Glass: { color: '#5d7896' } } }];
+		}),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.tactical,
+		materials: {
+			// See-through, a step lighter than the sealed pane, as the city's own windows read.
+			TC_Glass: { color: '#8fb0c8', slot: 'glass' },
 			TC_Leaf: { drop: true },
 			TC_LeafDark: { drop: true }
 		}

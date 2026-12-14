@@ -28,7 +28,7 @@ import {
 	type Interiors,
 	type StreetDoor
 } from './interior';
-import type { CityLayout } from './layout';
+import type { CityLayout, PrefabPlace } from './layout';
 
 export interface StreamTuning {
 	/** Metres from the focus to a lot: closer, and its inside is built ahead of need. */
@@ -75,13 +75,16 @@ export function drawnAround(
 	z: number,
 	reach: number
 ): number[] {
-	return stream
-		.held()
-		.filter((id) => !layout.buildings[id]?.depot && !layout.buildings[id]?.prefab)
-		.map((id) => ({ id, d: stream.lotDistance(id, x, z) }))
-		.filter((n) => n.d <= reach)
-		.sort((p, q) => p.d - q.d || p.id - q.id)
-		.map((n) => n.id);
+	return (
+		stream
+			.held()
+			// A sealed prefab has no inside; a walk-in one's (#1381) is drawn as any building's.
+			.filter((id) => !layout.buildings[id]?.depot && !sealedPrefab(layout.buildings[id]?.prefab))
+			.map((id) => ({ id, d: stream.lotDistance(id, x, z) }))
+			.filter((n) => n.d <= reach)
+			.sort((p, q) => p.d - q.d || p.id - q.id)
+			.map((n) => n.id)
+	);
 }
 
 /** A street door of a held building, `d` metres on plan from where it was asked. */
@@ -407,3 +410,6 @@ export function pickCuts(
 	}
 	return out;
 }
+
+/** A pre-built building with no inside (#1295): sealed, not one you walk into (#1381). */
+const sealedPrefab = (p: PrefabPlace | undefined): boolean => !!p && !p.open;

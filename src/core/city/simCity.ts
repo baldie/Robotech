@@ -31,7 +31,14 @@ import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
-import { pickPrefabs, pickTowers, withPrefabs, withTowers } from './prefabs';
+import {
+	pickPrefabDoors,
+	pickPrefabs,
+	pickTowers,
+	withOpenPrefabs,
+	withPrefabs,
+	withTowers
+} from './prefabs';
 import {
 	withDeadEnds,
 	withGridPaving,
@@ -96,7 +103,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
 	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
-	const prefabbed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	const sealed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	// Pre-built doors (#1381): sealed, as ever; `?prefabdoors=open` (Options > Experimental) the
+	// bank and the cafe enterable, on the same lots. `sim`: their doors and insides are walked.
+	const prefabbed = pickPrefabDoors(search) === 'open' ? withOpenPrefabs(sealed) : sealed;
 	// River City's landmark towers (#1294, David's A on #1310): a few downtown lots take the
 	// twist, the sail, the diagrid and the town hall, sealed; standard, `?landmarks=off` the
 	// generated towers. After the Tactical City picks, from a stream of their own, so none moves.

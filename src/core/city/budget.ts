@@ -68,7 +68,10 @@ const REACH: Readonly<Record<string, number>> = {
 	prefabs: 600,
 	// River City's landmark towers (#1294): at most four in a city, 150 m apart, whole this far;
 	// past it their coarse copies (STAND_INS) hold the silhouette across the city.
-	towers: 700
+	towers: 700,
+	// The pre-built buildings you can walk into (#1381): see-through, so whole only as far as
+	// their insides are drawn (core/city/stream ALL_INTERIORS); past it a copy with opaque glass.
+	openprefabs: 180
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -107,7 +110,9 @@ const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	rcprops: [{ suffix: '.far', reach: 180 }],
 	// The landmark towers (#1294): what they are for is steering by from the air, so
 	// their coarse copies reach across the city (2,400 m wide), then the shell's stand-in.
-	towers: [{ suffix: '.far', reach: 2400 }]
+	towers: [{ suffix: '.far', reach: 2400 }],
+	// The walk-in prefabs (#1381): their glass opaque past their insides' reach, as the sealed ones' reach.
+	openprefabs: [{ suffix: '.far', reach: 600 }]
 };
 
 /**

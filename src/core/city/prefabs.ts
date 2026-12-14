@@ -39,8 +39,25 @@
  */
 import { seeded } from '../breach/random';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
-import { PREFAB_IDS, TOWER_IDS, type KitId, type PrefabId, type TowerId } from './kits';
-import { CITY, type Building, type CityLayout, type Part, type Rect } from './layout';
+import {
+	OPEN_PREFAB_IDS,
+	PREFAB_IDS,
+	TOWER_IDS,
+	type ItemRef,
+	type KitId,
+	type OpenPrefabId,
+	type PrefabId,
+	type TowerId
+} from './kits';
+import {
+	CITY,
+	type Building,
+	type CityLayout,
+	type Part,
+	type PrefabOpen,
+	type PrefabPlace,
+	type Rect
+} from './layout';
 import { spread } from './placement';
 import { TOWER_PARTS } from './towerParts';
 
@@ -85,6 +102,24 @@ export interface Prefab {
 	 * and columns), so near the eye the model hides it.
 	 */
 	readonly standIn?: readonly PrefabBox[];
+	/** How it is walked into (#1381): absent on a sealed one. */
+	readonly enter?: PrefabEnter;
+}
+
+/**
+ * A pre-built building you can walk into (#1381, OPEN_PREFABS): its last part
+ * is its body, its outer walls' faces (its front, z1, the plane its street
+ * doors stand in, inside the model's wall), and the city plans the inside of
+ * that box as any building's (core/city/interior): floors at our storey, a
+ * stair, rooms. The model's walls are the inside's walls, its glass see-through.
+ */
+export interface PrefabEnter {
+	/** The model's scale: 1, or as much as brings its doorway to our street door's rule. */
+	readonly scale: number;
+	/** Each street door's middle along its body's front (its own x, m): the model's doorways. */
+	readonly doors: readonly number[];
+	/** The top floor's ceiling (m): just under the model's own, where ours would cut across its glass. */
+	readonly ceiling?: number;
 }
 
 /** The parking garage's columns' centres, in its own frame: three lines of five, 7.8 m apart. */
@@ -276,6 +311,86 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	town_hall: tower('town_hall', { x0: -15.2, x1: 15.2, z0: -9.79, z1: 9.79 }, 2)
 };
 
+/**
+ * The pre-built buildings you can walk into (#1381, Options > Experimental >
+ * Pre-built doors on Enterable): each its model from the `openprefabs` kit (its
+ * glass see-through), its parts with its body last. Measured from the source,
+ * at the scale given. What each kept or scaled, and why:
+ *
+ * The bank: kept at the pack's size. Its storeys are already ours (its upper
+ * floor at 4.3 m, its roof's ceiling at 7.7 m), and its doorway, 2.6 m wide
+ * and 2.9 m high between the portico's columns, holds our 2.4 x 2.7 m door
+ * (its head 0.1 m into the model's lintel). Its body is its walls' outer
+ * faces, its front 5 cm inside the front wall, so the door's leaves stand in
+ * the wall's thickness; the portico's two columns and its canopy are solid,
+ * open between, so the way to the door is clear. Its stand-in is the roof's
+ * slab, inside the model's (no box shows through its glass), and a leaf
+ * shutting each of its back and side doors (1.2 m, the pack's), framed by the
+ * frames the bake keeps (tools/assets/kits.ts OPEN_HOLLOW_KEEP): its street
+ * door is its only way in.
+ */
+export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
+	bank: {
+		foot: PREFABS.bank.foot,
+		parts: [
+			{ x0: -2.47, x1: -1.93, z0: 7.63, z1: 8.17, y0: 0, y1: 4, solidOnly: true },
+			{ x0: 1.93, x1: 2.47, z0: 7.63, z1: 8.17, y0: 0, y1: 4, solidOnly: true },
+			{ x0: -3, x1: 3, z0: 7, z1: 8.6, y0: 3.95, y1: 4.3, solidOnly: true },
+			{ x0: -10, x1: 10, z0: -7, z1: 6.95, y0: 0, y1: 9.05 }
+		],
+		color: PREFABS.bank.color,
+		inset: PREFABS.bank.inset,
+		slack: PREFABS.bank.slack,
+		standIn: [
+			{ x0: -9.95, x1: 9.95, z0: -6.95, z1: 6.9, y0: 7.72, y1: 7.96 },
+			// Its back and side doors (1.2 m, the pack's), shut: a leaf in each wall's thickness.
+			// The model stands mirrored across x from the pack's file (its back door at the
+			// pack's x -5.6 is drawn at +5.6), so these are too.
+			{ x0: 4.98, x1: 6.22, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
+			{ x0: -9.95, x1: -9.75, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
+		],
+		enter: { scale: 1, doors: [0], ceiling: 7.68 }
+	},
+	// The cafe pavilion: scaled 1.2. Its door is 2.0 x 2.6 m in the pack, under our
+	// rule; at 1.2 it is 2.4 x 3.1 m, our door in it. Its one storey (glass to 4.5 m,
+	// its ceiling at 4.8 m) is taller than ours, so its floor's ceiling is the model's,
+	// not a storey's, where ours would cut across its glass. Its body is its glass
+	// walls, 16.8 x 12 m to its roof at 5.22 m; its roof's overhang (0.48 m) is no part.
+	cafe_pavilion: {
+		foot: { x0: -8.88, x1: 11.76, z0: -6.48, z1: 11.04 },
+		parts: [{ x0: -8.4, x1: 8.4, z0: -6, z1: 6, y0: 0, y1: 5.22 }],
+		color: PREFABS.cafe_pavilion.color,
+		inset: PREFABS.cafe_pavilion.inset,
+		slack: PREFABS.cafe_pavilion.slack,
+		standIn: [
+			{ x0: -8.85, x1: 8.85, z0: -6.45, z1: 6.45, y0: 4.83, y1: 5.17 },
+			// The pack leaves a bay of its front open beside the door, and a side door and a
+			// bay beside it: no way in for us (its street door is), so each is shut with a
+			// panel in its frame. Mirrored across x, as the model is drawn (see the bank).
+			{ x0: -3.48, x1: -1.3, z0: 5.94, z1: 6.06, y0: 0.48, y1: 4.5 },
+			{ x0: -8.46, x1: -8.34, z0: -1.2, z1: 0.96, y0: 0, y1: 4.5 },
+			{ x0: -8.46, x1: -8.34, z0: 1.14, z1: 3.3, y0: 0.48, y1: 4.5 }
+		],
+		enter: { scale: 1.2, doors: [0], ceiling: 4.78 }
+	}
+};
+
+/** What a prefab building is: its kind's sealed prefab, or the one you can walk into (#1381). */
+export function prefabOf(place: { readonly id: PrefabKind; readonly open?: unknown }): Prefab {
+	return place.open ? OPEN_PREFABS[place.id as OpenPrefabId] : PREFABS[place.id];
+}
+
+/** The kit item a prefab building's model is (#1381: a walk-in one's from `openprefabs`). */
+export function prefabItem(place: Pick<PrefabPlace, 'id' | 'open'>): ItemRef {
+	return `${place.open ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
+}
+
+/** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank and the cafe enterable. `sim`: their doors open, their insides are walked. */
+export function pickPrefabDoors(search: string): 'sealed' | 'open' {
+	const raw = new URLSearchParams(search).get('prefabdoors')?.trim().toLowerCase();
+	return raw === 'open' ? 'open' : 'sealed';
+}
+
 /** A landmark tower (#1294): its footprint, its parts from TOWER_PARTS, sealed like any prefab. */
 function tower(id: TowerId, foot: Rect, color: number): Prefab {
 	return { foot, parts: TOWER_PARTS[id], color, inset: 0.5, slack: { along: 12, deep: 16 } };
@@ -347,14 +462,23 @@ function fitting<K extends PrefabKind>(
 	t: { readonly margin: number },
 	ids: readonly K[]
 ): K[] {
+	return ids.filter((id) => holds(b, side, t, PREFABS[id], true));
+}
+
+/** Whether building `b`'s lot, facing `side`, holds prefab `p` (with `snug`, with little to spare). */
+function holds(
+	b: Building,
+	side: Side,
+	t: { readonly margin: number },
+	p: Prefab,
+	snug: boolean
+): boolean {
 	const la = alongOf(side, b.lot),
 		ld = deepOf(side, b.lot);
-	return ids.filter((id) => {
-		const p = PREFABS[id];
-		const along = p.foot.x1 - p.foot.x0 + 2 * t.margin;
-		const deep = p.foot.z1 - p.foot.z0 + t.margin;
-		return la >= along && ld >= deep && la <= along + p.slack.along && ld <= deep + p.slack.deep;
-	});
+	const along = p.foot.x1 - p.foot.x0 + 2 * t.margin;
+	const deep = p.foot.z1 - p.foot.z0 + t.margin;
+	if (la < along || ld < deep) return false;
+	return !snug || (la <= along + p.slack.along && ld <= deep + p.slack.deep);
 }
 
 /**
@@ -434,8 +558,8 @@ export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
 }
 
 /** Building `b` as prefab `id` on its lot, its front on `side`: flush with the lot's front, centred along it. */
-export function prefabBuilding(b: Building, id: PrefabKind, side: Side): Building {
-	const p = PREFABS[id];
+export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = false): Building {
+	const p = prefabOf({ id, open });
 	const yaw = YAW[side];
 	const [ox, oz] = OUT[side];
 	const l = b.lot;
@@ -464,8 +588,49 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side): Buildin
 		roof: 'bare',
 		parapet: false,
 		parts,
-		prefab: { id, x, y, z, yaw }
+		prefab: {
+			id,
+			x,
+			y,
+			z,
+			yaw,
+			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {})
+		}
 	};
+}
+
+/** A walk-in prefab's inside as the layout carries it (#1381): its doors on its body's front, in the world. */
+function openOf(enter: PrefabEnter, p: Prefab, x: number, z: number, yaw: number): PrefabOpen {
+	const body = p.parts.at(-1)!;
+	const doors = enter.doors.map((u): readonly [number, number] => {
+		const r = placeRect({ x0: u, x1: u, z0: body.z1, z1: body.z1 }, x, z, yaw);
+		return [r.x0, r.z0];
+	});
+	return {
+		scale: enter.scale,
+		doors,
+		...(enter.ceiling !== undefined ? { ceiling: enter.ceiling } : {})
+	};
+}
+
+/**
+ * The city with its pre-built buildings you can walk into (#1381): each prefab
+ * of a kind in OPEN_PREFABS, where its lot holds the walk-in one (a scaled
+ * model is bigger), made that one in its place, facing the same street. The
+ * picks are the sealed city's, so no lot changes hands; a lot too small for
+ * the scaled model keeps it sealed.
+ */
+export function withOpenPrefabs(layout: CityLayout): CityLayout {
+	const made = new Map<number, Building>();
+	layout.buildings.forEach((b, id) => {
+		const p = b.prefab;
+		if (!p || p.open || !(OPEN_PREFAB_IDS as readonly string[]).includes(p.id)) return;
+		const front = frontOf(layout, b);
+		if (!front || !holds(b, front.side, PREFAB, OPEN_PREFABS[p.id as OpenPrefabId], false)) return;
+		made.set(id, prefabBuilding(b, p.id, front.side, true));
+	});
+	if (!made.size) return layout;
+	return { ...layout, buildings: layout.buildings.map((b, id) => made.get(id) ?? b) };
 }
 
 /**
