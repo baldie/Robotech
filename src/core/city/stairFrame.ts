@@ -510,8 +510,19 @@ export const ROOF_ACCESS_FROM = 28;
 /** Clear roof kept in front of the headhouse door. */
 const APRON = 2.6;
 
-/** The roofs a stair comes up onto: plant decks, gardens and bare roofs; not a dome, skylight or helipad, which take the middle. */
-const OPEN_ROOFS = new Set<Building['roof']>(['plant', 'bare', 'garden']);
+/**
+ * The roofs a stair comes up onto: plant decks, gardens, bare roofs and glass
+ * ones, whose skylight roofs.ts stands beside the headhouse (#1259); not a dome
+ * or helipad, which take the middle.
+ */
+export const OPEN_ROOFS: ReadonlySet<Building['roof']> = new Set<Building['roof']>([
+	'plant',
+	'bare',
+	'garden',
+	'glass'
+]);
+/** The tops a stair comes out on: flat ones; a round tower's too (#1259), but never a wedge's slope. */
+export const FLAT_TOPS: ReadonlySet<string> = new Set(['box', 'chamfer', 'cylinder']);
 
 /** A stair that comes out on the roof (#409): the headhouse over its core, and the door onto the roof. */
 export interface RoofAccess {
@@ -538,7 +549,7 @@ export function accessFor(b: Building, frame: Frame, parts: readonly number[]): 
 	const last = b.parts.length - 1;
 	if (parts.at(-1) !== last) return null;
 	const top = b.parts[last]!;
-	if (top.shape !== 'box' && top.shape !== 'chamfer') return null;
+	if (!FLAT_TOPS.has(top.shape)) return null;
 	if (!OPEN_ROOFS.has(b.roof)) return null;
 	if (top.y1 - b.parts[0]!.y0 < ROOF_ACCESS_FROM - 1e-6) return null;
 	const roof = inset(partOutline(top), 0.9);
@@ -554,10 +565,76 @@ export function accessFor(b: Building, frame: Frame, parts: readonly number[]): 
 			[r.x0, r.z1]
 		] as XZ[])
 			if (!insideConvex(roof, p)) return null;
+	// A glass roof keeps its skylight, beside the headhouse (#1259): no room for one, no way up.
+	if (b.roof === 'glass' && !skylightBeside(top, [house, apron], SKYLIGHT_MIN)) return null;
 	const mid = (CORE.b0 + CORE.b1) / 2;
 	const door = toWorld(frame, [CORE.a, mid]);
 	const ahead = toWorld(frame, [CORE.a + 1, mid]);
 	return { house, apron, door, out: sub(ahead, door), y: top.y1 };
+}
+
+/** A skylight's sides (m) are never cut below this to stand beside a headhouse (#1259). */
+export const SKYLIGHT_MIN = 3;
+/** Roof kept round a skylight, as roofs.ts keeps round all its props: its frame's reach past the glass, and the walk past that. */
+const SKYLIGHT_REACH = 0.75;
+const SKYLIGHT_WALK = 0.7;
+
+/**
+ * Where a glass roof's skylight stands when a headhouse takes the roof's
+ * middle (#1259): the biggest it can be, up to `s0` and no smaller than
+ * SKYLIGHT_MIN, inside roofs.ts's margin and clear of `taken` (the headhouse
+ * and its apron) by the walk round it, and of those the nearest the roof's
+ * middle. Searched on a half-metre grid with no draws, so the roof's stream is
+ * spent as before. Null if none fits.
+ */
+export function skylightBeside(
+	top: Part,
+	taken: readonly Rect[],
+	s0: number
+): { x: number; z: number; s: number } | null {
+	const margin = Math.max(2.5, top.chamfer ?? 0);
+	const cx = (top.x0 + top.x1) / 2,
+		cz = (top.z0 + top.z1) / 2;
+	const clear = (x0: number, x1: number, z0: number, z1: number) =>
+		!taken.some(
+			(t) =>
+				x0 < t.x1 + SKYLIGHT_WALK &&
+				x1 > t.x0 - SKYLIGHT_WALK &&
+				z0 < t.z1 + SKYLIGHT_WALK &&
+				z1 > t.z0 - SKYLIGHT_WALK
+		);
+	// Down by steps from `s0`, the floor itself tried last.
+	const floor = Math.min(s0, SKYLIGHT_MIN);
+	const sizes: number[] = [];
+	for (let s = s0; s > floor + 1e-9; s *= 0.85) sizes.push(s);
+	sizes.push(floor);
+	for (const s of sizes) {
+		const r = s * SKYLIGHT_REACH;
+		let best: { x: number; z: number; s: number } | null = null;
+		let bestD = Infinity;
+		// The grid from the middle outwards, so a centred roof keeps a centred line.
+		const steps = (lo: number, hi: number, c: number) => {
+			const out: number[] = [];
+			if (lo > hi + 1e-9) return out;
+			const c0 = Math.min(hi, Math.max(lo, c));
+			for (let v = c0; v <= hi + 1e-9; v += 0.5) out.push(v);
+			for (let v = c0 - 0.5; v >= lo - 1e-9; v -= 0.5) out.push(v);
+			return out;
+		};
+		const xs = steps(top.x0 + margin + r, top.x1 - margin - r, cx);
+		const zs = steps(top.z0 + margin + r, top.z1 - margin - r, cz);
+		for (const x of xs)
+			for (const z of zs) {
+				const d = Math.hypot(x - cx, z - cz);
+				if (d >= bestD - 1e-9) continue;
+				if (clear(x - r, x + r, z - r, z + r)) {
+					best = { x, z, s };
+					bestD = d;
+				}
+			}
+		if (best) return best;
+	}
+	return null;
 }
 
 /** `accessFor` from the city's seed and the building's index alone: what roofs.ts dresses round. */

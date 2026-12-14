@@ -481,12 +481,13 @@ export function controlRows(
 			pad: padOf('boost'),
 			touch: tilt ? 'Hold one finger' : 'Second finger far up'
 		},
-		// The missiles (#221): the fighter's, in every run.
+		// The missiles (#221): the fighter's, in every run. One key fires what
+		// the bay holds: the Swarm Missiles' salvo or the Heavy Rocket (#1298).
 		{
-			action: 'Missiles',
+			action: 'Swarm Missiles / Heavy Rocket',
 			keys: `Right click · ${keyOf('missile')}`,
 			pad: padOf('missile'),
-			touch: 'Missiles button'
+			touch: 'Swarm Missiles button'
 		},
 		...transform,
 		...onFoot,

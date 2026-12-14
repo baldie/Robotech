@@ -99,5 +99,32 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
 		frame: 24,
 		camera: 'pilot,0,~0,0'
+	},
+	'drive-lawn': {
+		about:
+			'A van driven at a park (#810, Drivable cars): the pilot gets in on E and floors it at the lawn; the car stops at its kerb, streets and sidewalks only',
+		// Van 145 of city 5, parked facing a park's lawn about 35 m off; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 110,
+		// From over the lawn, back at the car on its kerb.
+		camera: 'pilot,14,~160,-28'
+	},
+	'drive-stairs': {
+		about:
+			'A hatchback driven at a flight of stairs up to a terrace (#810): the stairs would take it under the kerb step; the fence stops it at their foot',
+		// Hatch 343 of city 5, nose at the stairs about 15 m off.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 80,
+		camera: 'pilot,26,~200,-40'
 	}
 };

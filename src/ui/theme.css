@@ -854,6 +854,26 @@ body.impact #scene {
 	background: currentColor;
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
 }
+/* MENU on the MIA screen, on touch (#1286): the HUD has gone, so the one way
+   to the menu without a keyboard is printed as another caption box of the
+   panel, not a phosphor plate. Out-specifies the phone HUD's nav rules. */
+:root:root body.mia-touch #menu {
+	clip-path: none;
+	color: #140e08;
+	background: #f3e6c4;
+	border: 3px solid #140e08;
+	box-shadow: 4px 4px 0 #140e08;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+}
+:root:root body.mia-touch #menu::before,
+:root:root body.mia-touch #menu::after {
+	content: none;
+}
+:root:root body.mia-touch #menu:focus-visible {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
 @keyframes mia-close {
 	from {
 		opacity: 0;
