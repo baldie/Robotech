@@ -266,10 +266,34 @@ export function bunkerHoles(layout: CityLayout): Volume[] {
 	return bunkersOf(layout).map(({ bunker: b }) => ({ ...roomAir(b), y0: b.deep, y1: b.ground }));
 }
 
-/** The pits on plan: where the street's plate and the paving open, inside each blockhouse. */
+/** The pits on plan: where the street's plate opens, inside each blockhouse. */
 export function bunkerPits(layout: CityLayout): Rect[] {
 	return bunkersOf(layout).map(({ bunker: b }) => b.pit);
 }
+
+/**
+ * How far the street's paving stands back from a stair well's edge (#1306),
+ * metres. The well's lip, the blockhouse floor's edge from the street up to
+ * the landing (render/city/interior holeRim), is the inside's own face. The
+ * paving cut flush with the well put its kerb in that face's plane, over its
+ * lower 0.25 m, and the two fought down both long sides of every well. Cut
+ * back this far, the paving's kerb stands inside the blockhouse's walls and
+ * under its landing, behind the lip: one face owns the opening's edge. Under
+ * SKIN, so the cut stays inside the walls' outer line.
+ */
+export const PIT_LIP = SKIN / 2;
+
+/** Where the street's paving opens for each bunker (#1306): its well, `PIT_LIP` wider each way. */
+export function bunkerPavingHoles(layout: CityLayout): Rect[] {
+	return bunkersOf(layout).map(({ bunker: b }) => grow(b.pit, PIT_LIP));
+}
+
+const grow = (r: Rect, d: number): Rect => ({
+	x0: r.x0 - d,
+	x1: r.x1 + d,
+	z0: r.z0 - d,
+	z1: r.z1 + d
+});
 
 const EPS = 1e-6;
 const upright = (b: Box) =>

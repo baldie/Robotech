@@ -57,14 +57,15 @@ export function wantsKitViewer(search: string): boolean {
 }
 
 /**
- * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
- * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
+ * Does the URL ask to look inside a building (#217)? `?interior=<building>`,
+ * `?at=inside`, or `?at=bunkerstair` (#1306: a depot bunker's room, up at its well). Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options
  * toggle (#255) is the way in for players.
  */
 export function wantsInterior(search: string): boolean {
 	const params = new URLSearchParams(search);
-	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+	const at = params.get('at')?.trim().toLowerCase();
+	return !!params.get('interior')?.trim() || at === 'inside' || at === 'bunkerstair';
 }
 
 /**
