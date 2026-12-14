@@ -170,6 +170,10 @@ URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
 
+This is also how David tests work that is not decided yet (#1407): it merges
+behind a toggle and he tries it from the menu on the live build or
+`npm run latest`. No draft PRs, no query-string-only previews.
+
 ## Loop features: state in core, render only reads
 
 David's rule (#813, 2026-12-11). Single player runs as a client of a local
@@ -328,8 +332,12 @@ app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap. **To hold a PR back, mark it draft**; mark
-it ready for review to release it.
+`visual` green, under the deploy cap. **No draft PRs** (David, 2026-12-14,
+#1407): every builder opens its PR ready for review, and it merges like any
+other. Work David should try or choose between ships behind an Experimental
+toggle ("Features go behind Options toggles" above), off by default if
+undecided, never parked in a draft. The sweep still skips a draft, so a stray
+one never merges until marked ready.
 
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run) every open `issue-*` PR that
