@@ -3427,9 +3427,9 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
-		// The warning alarm (#1173, core/death/alarm): one cadence for the craft, on the
-		// sim clock, for a shield-down hit, the hull one hit from MIA (#441) and the
-		// parked Veritech under fire with the pilot out (#451), never two at once.
+		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
+		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
+		// from MIA (#441) and the parked Veritech under fire with the pilot out (#451).
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
@@ -3460,7 +3460,7 @@ engine.runRenderLoop(() => {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
-			// Its warning beeps through step.alarm, above.
+			// Its damage warning sounds through step.alarm, above.
 			if (step.hit.down) graze.jolt(shieldTuning.downShake);
 			// A hard hit stops the world here (#263): the rest of this frame's
 			// steps are dropped, not caught up.
