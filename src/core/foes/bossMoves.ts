@@ -50,8 +50,7 @@ export const BOSS_MOVES = {
 	airMs: [8000, 15000] as const,
 	/** Ms before it tries again when there was nowhere worth walking to. */
 	retryMs: 2000,
-	/** Its body's centre over its soles, m: the scan's soles sit about 8.2 m under its middle. */
-	stand: 8.4,
+	// `stand`, its body's centre over its soles: BOSS_GAIT's (#1289: Miriya hangs by it too).
 	/** M/s it comes down, and goes back up. */
 	descend: 16,
 	ascend: 18,

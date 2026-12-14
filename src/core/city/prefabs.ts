@@ -8,7 +8,11 @@
  * entries to `PREFABS`:
  *  - A prefab is a kit item (`prefabs/<id>`, tools/assets/kits.ts) in the
  *    pack's own frame, its front facing +z, standing on y = 0.
- *  - It carries a part list: boxes approximating it, in that frame. On the
+ *  - It carries a part list: boxes approximating it, in that frame, as
+ *    measured from the pack's file. The game draws every kit item with the
+ *    pack's x negated (glTF's right hand to Babylon's left, render/city/kitView
+ *    vertexData), so `placeRect` negates it too on the way onto the lot (#1413):
+ *    the parts land where the model is drawn. On the
  *    lot they become the building's `parts`, so collision, enemy sight, the
  *    ruin and its rubble, the radar and every roof rule read it as any
  *    building, and every guarantee they keep holds for it unchanged.
@@ -49,6 +53,7 @@ import {
 	type PrefabId,
 	type TowerId
 } from './kits';
+import type { Placement } from './dressing';
 import {
 	CITY,
 	type Building,
@@ -68,7 +73,7 @@ export type PrefabKind = PrefabId | TowerId;
 export const prefabKit = (id: PrefabKind): KitId =>
 	(TOWER_IDS as readonly string[]).includes(id) ? 'towers' : 'prefabs';
 
-/** A box of a prefab's part list, in its own frame (metres, front +z, ground y = 0). */
+/** A box of a prefab's part list, in its own frame, the pack's (metres, front +z, ground y = 0; x as in the pack's file, not yet negated as drawn). */
 export interface PrefabBox extends Rect {
 	readonly y0: number;
 	readonly y1: number;
@@ -344,10 +349,9 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 		standIn: [
 			{ x0: -9.95, x1: 9.95, z0: -6.95, z1: 6.9, y0: 7.72, y1: 7.96 },
 			// Its back and side doors (1.2 m, the pack's), shut: a leaf in each wall's thickness.
-			// The model stands mirrored across x from the pack's file (its back door at the
-			// pack's x -5.6 is drawn at +5.6), so these are too.
-			{ x0: 4.98, x1: 6.22, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
-			{ x0: -9.95, x1: -9.75, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
+			// In the pack's frame, as every box here (placeRect turns them as drawn, #1413).
+			{ x0: -6.22, x1: -4.98, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
+			{ x0: 9.75, x1: 9.95, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
 		],
 		enter: { scale: 1, doors: [0], ceiling: 7.68 }
 	},
@@ -366,10 +370,10 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 			{ x0: -8.85, x1: 8.85, z0: -6.45, z1: 6.45, y0: 4.83, y1: 5.17 },
 			// The pack leaves a bay of its front open beside the door, and a side door and a
 			// bay beside it: no way in for us (its street door is), so each is shut with a
-			// panel in its frame. Mirrored across x, as the model is drawn (see the bank).
-			{ x0: -3.48, x1: -1.3, z0: 5.94, z1: 6.06, y0: 0.48, y1: 4.5 },
-			{ x0: -8.46, x1: -8.34, z0: -1.2, z1: 0.96, y0: 0, y1: 4.5 },
-			{ x0: -8.46, x1: -8.34, z0: 1.14, z1: 3.3, y0: 0.48, y1: 4.5 }
+			// panel in its frame. In the pack's frame (see the bank).
+			{ x0: 1.3, x1: 3.48, z0: 5.94, z1: 6.06, y0: 0.48, y1: 4.5 },
+			{ x0: 8.34, x1: 8.46, z0: -1.2, z1: 0.96, y0: 0, y1: 4.5 },
+			{ x0: 8.34, x1: 8.46, z0: 1.14, z1: 3.3, y0: 0.48, y1: 4.5 }
 		],
 		enter: { scale: 1.2, doors: [0], ceiling: 4.78 }
 	}
@@ -383,6 +387,25 @@ export function prefabOf(place: { readonly id: PrefabKind; readonly open?: unkno
 /** The kit item a prefab building's model is (#1381: a walk-in one's from `openprefabs`). */
 export function prefabItem(place: Pick<PrefabPlace, 'id' | 'open'>): ItemRef {
 	return `${place.open ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
+}
+
+/** Each prefab building's model as a placement (render/city/prefabView draws them), with the building it is. */
+export function prefabPlacements(
+	layout: CityLayout
+): { readonly placement: Placement; readonly building: number }[] {
+	const out: { placement: Placement; building: number }[] = [];
+	layout.buildings.forEach((b, building) => {
+		const p = b.prefab;
+		if (!p) return;
+		// A walk-in one (#1381): the `openprefabs` kit's model, at its own scale.
+		const item: ItemRef = prefabItem(p);
+		const scale = prefabOf(p).enter?.scale ?? 1;
+		out.push({
+			placement: { item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale, prop: -1 },
+			building
+		});
+	});
+	return out;
 }
 
 /** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank and the cafe enterable. `sim`: their doors open, their insides are walked. */
@@ -426,11 +449,23 @@ const OUT: Record<Side, readonly [number, number]> = {
 const mm = (v: number) => Math.round(v * 1000) / 1000;
 
 /**
- * A rect of a prefab's frame on the lot: turned by `yaw` (a quarter turn's
+ * A rect of a prefab's frame (the pack's) as the model is drawn in its own
+ * frame (#1413): x negated, as render/city/kitView's vertexData negates every
+ * kit item's (glTF is right-handed, Babylon left). The model's doors, ramps and
+ * stair stand on the other side of x = 0 from the pack's file.
+ */
+export function drawnRect(r: Rect): Rect {
+	return { x0: -r.x1, x1: -r.x0, z0: r.z0, z1: r.z1 };
+}
+
+/**
+ * A rect of a prefab's frame (the pack's) on the lot, where the model is drawn:
+ * its x negated as drawn (`drawnRect`), turned by `yaw` (a quarter turn's
  * multiple) about its origin, then moved to (x, z). Placement's turn: its +z
  * goes to (sin, cos), its +x to (cos, -sin).
  */
-export function placeRect(r: Rect, x: number, z: number, yaw: number): Rect {
+export function placeRect(pack: Rect, x: number, z: number, yaw: number): Rect {
+	const r = drawnRect(pack);
 	const c = Math.round(Math.cos(yaw)),
 		s = Math.round(Math.sin(yaw));
 	const xs: number[] = [],
@@ -567,8 +602,9 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 	const fx = ox > 0 ? l.x1 : ox < 0 ? l.x0 : (l.x0 + l.x1) / 2;
 	const fz = oz > 0 ? l.z1 : oz < 0 ? l.z0 : (l.z0 + l.z1) / 2;
 	const back = p.foot.z1 + PREFAB.margin;
-	// Its foot's middle along the front is at its own x = (x0 + x1) / 2: centred on the lot.
-	const mid = (p.foot.x0 + p.foot.x1) / 2;
+	// Its foot's middle along the front, as drawn (x negated, #1413): centred on the lot.
+	const foot = drawnRect(p.foot);
+	const mid = (foot.x0 + foot.x1) / 2;
 	const [ax, az] = [Math.round(Math.cos(yaw)), -Math.round(Math.sin(yaw))];
 	const x = mm(fx - ox * back - ax * mid);
 	const z = mm(fz - oz * back - az * mid);

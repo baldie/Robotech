@@ -8,12 +8,14 @@
 // time. Frame N of a shot is then the same frame on every run, and nothing
 // about it reaches a friend's build.
 import type { Browser } from 'playwright';
+import { profileOptions, type Profile } from '../release/devices.ts';
 import {
 	BACKDROP_SETTLED,
 	BREACH_SETTLED,
 	CITY_PROPS_SETTLED,
 	settleWithin
 } from '../../src/render/settle.ts';
+import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
 
 /** What the menu's build line reads in every shot (#936). */
 export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
@@ -30,6 +32,8 @@ export interface Step {
 	down?: string[];
 	/** Moves the mouse there once that frame is reached: a fraction of the viewport's width and height (#983). */
 	mouse?: { x: number; y: number };
+	/** Taps the centre of this element once that frame is reached: a phone's press (#1430). */
+	tap?: string;
 }
 
 export interface Shot {
@@ -50,6 +54,8 @@ export interface Shot {
 	 * a third of the frames, and under SwiftShader frames are the cost.
 	 */
 	frameMs?: number;
+	/** The device it is shot as (#1430, tools/release/devices.ts); the desktop window if unset. */
+	device?: Profile;
 }
 
 /** The part of a Playwright page `stepTo` drives; narrow so a test can stand in for it. */
@@ -186,6 +192,12 @@ export interface Captured {
 	strip: Buffer[];
 	/** What the page says for a headless check on the shot frame: `document.body.dataset`. */
 	said: Record<string, string>;
+	/**
+	 * A phone shot's touch controls that are off the screen or overlap
+	 * (touchLayout.ts, #1430), one line each; empty when they are fine or the
+	 * shot is not a phone's.
+	 */
+	layout: string[];
 }
 
 /** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
@@ -204,9 +216,10 @@ export async function capture(
 	timeoutMs = shotDeadlineMs(shot),
 	opts: CaptureOptions = {}
 ): Promise<Captured> {
+	const device = profileOptions(shot.device ?? 'desktop');
 	const context = await browser.newContext({
-		viewport: opts.viewport ?? { width: 1280, height: 720 },
-		deviceScaleFactor: 1,
+		...device,
+		viewport: opts.viewport ?? device.viewport ?? { width: 1280, height: 720 },
 		reducedMotion: 'reduce'
 	});
 	const errors: string[] = [];
@@ -279,11 +292,20 @@ export async function capture(
 				const size = page.viewportSize() ?? { width: 1280, height: 720 };
 				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);
 			}
+			if (step.tap) {
+				// By the element's box, not locator.tap: Playwright's actionability
+				// waits ride requestAnimationFrame, which the fake clock holds.
+				const box = await page.locator(step.tap).boundingBox();
+				if (!box) throw new Error(`nothing to tap at ${step.tap} on frame ${step.frame}`);
+				await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+			}
 		}
 		await reach(shot.frame);
 		const png = await snap();
 		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
-		return { png, errors, strip, said };
+		const layout =
+			shot.device === 'phone' ? touchLayoutProblems(await readTouchControls(page)) : [];
+		return { png, errors, strip, said, layout };
 	} finally {
 		await context.close();
 	}

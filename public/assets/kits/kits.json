@@ -2773,6 +2773,32 @@
 		"sealed": true
 	},
 	{
+		"id": "queadluun",
+		"source": "assets/private/queadluun_miriya/queadluun-rau_miriya.glb",
+		"private": true,
+		"sourceHash": "e629451417c477d9",
+		"configHash": "eda43ca8eaa42614",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 16500,
+		"sourceTriangles": 17366,
+		"triangles": 6270,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "miriya",
+				"triangles": 6270,
+				"size": [
+					11.791,
+					18.67,
+					11.775
+				]
+			}
+		]
+	},
+	{
 		"id": "rcprops",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,

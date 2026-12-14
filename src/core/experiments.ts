@@ -107,6 +107,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?boss=armour` (core/foes/pods pickBossModel): a `sim` switch (her guns sit on her own
+	// forearms). The final boss is Miriya's Queadluun-Rau (#1289); this dresses her as before.
+	choice({
+		param: 'boss',
+		label: 'Final boss',
+		about:
+			'Miriya: her red Queadluun-Rau, as tall as a battle pod, walking on her own legs and firing from the tri-barrel guns under her forearms. Armour: the Female Power Armor the boss was before',
+		issue: 1289,
+		options: [
+			{ value: 'miriya', label: 'Miriya' },
+			{ value: 'armour', label: 'Armour' }
+		]
+	}),
 	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank and the
 	// cafe pavilion get street doors, floors at our storey and see-through glass (#1381); sealed today.
 	choice({

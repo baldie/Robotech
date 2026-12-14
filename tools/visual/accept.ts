@@ -12,7 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { npmSpawn, spawnFailure } from '../npm-spawn.ts';
-import { SHOTS } from './shots.ts';
+import { shotSet } from './shots.ts';
 import { pickRun, REPO, type ApiRun } from './accept-run.ts';
 
 const LINUX = 'tools/visual/baselines/linux';
@@ -56,7 +56,8 @@ const dir = mkdtempSync(join(tmpdir(), 'visual-accept-'));
 try {
 	gh(['run', 'download', run, '-n', 'visual-diff', '-D', dir]);
 	mkdirSync(LINUX, { recursive: true });
-	for (const shot of SHOTS) {
+	// CI renders the desktop shots only: the phone ones are off (#1430).
+	for (const shot of shotSet(false)) {
 		const from = join(dir, `${shot.name}.actual.png`);
 		if (!existsSync(from)) {
 			console.error(`run ${run} has no render of ${shot.name}; left as it was`);

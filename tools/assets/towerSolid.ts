@@ -9,20 +9,30 @@ import { NodeIO, type Node } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { unseal } from '../../src/core/sealed';
-import type { TowerId } from '../../src/core/city/kits';
+import type { KitId, TowerId } from '../../src/core/city/kits';
 import type { Triangles } from './section';
 
 const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), '../../public/assets');
 
 /** Each tower's triangles in its own frame (the pack's: front +z, ground y = 0), by item id. */
 export async function towerTriangles(): Promise<Map<TowerId, Triangles>> {
-	const blob = new Uint8Array(readFileSync(join(PUBLIC, 'sealed', 'towers', 'model.bin')));
-	const glb = await unseal(blob, 'towers');
+	return (await kitTriangles('towers')) as Map<TowerId, Triangles>;
+}
+
+/**
+ * Each item of a committed sealed kit as triangles in its own frame, the
+ * pack's (glTF: not mirrored in x as render/city/kitView draws it), by item id;
+ * no coarse copies (`.far`). The Tactical City prefabs' parts are held to it
+ * too (#1413, core/city/prefabs).
+ */
+export async function kitTriangles(kit: KitId): Promise<Map<string, Triangles>> {
+	const blob = new Uint8Array(readFileSync(join(PUBLIC, 'sealed', kit, 'model.bin')));
+	const glb = await unseal(blob, kit);
 	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
 		'draco3d.decoder': await draco3d.createDecoderModule()
 	});
 	const doc = await io.readBinary(glb);
-	const out = new Map<TowerId, Triangles>();
+	const out = new Map<string, Triangles>();
 	const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0]!;
 	for (const top of scene.listChildren()) {
 		const name = top.getName();
@@ -51,7 +61,7 @@ export async function towerTriangles(): Promise<Map<TowerId, Triangles>> {
 			for (const c of n.listChildren()) walk(c);
 		};
 		walk(top);
-		out.set(name as TowerId, new Float32Array(tris));
+		out.set(name, new Float32Array(tris));
 	}
 	return out;
 }

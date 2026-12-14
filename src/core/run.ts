@@ -184,6 +184,7 @@ import {
 	createBeacon,
 	footfell as destroidFootfell,
 	plant,
+	plantSpot,
 	shellHits,
 	strikeOver,
 	volley,
@@ -2154,7 +2155,9 @@ function withEvents(step: RunStep, events: readonly BodyEvent[]): RunStep {
  */
 function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
-	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning);
+	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
+	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
+	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
 	const alert = out.roam.alert;
 	return {
@@ -2562,8 +2565,9 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep {
 	const { run } = step;
 	const b = rules.beacon;
-	const pilot = run.foot?.position;
-	if (!b || !run.beacon || !pilot) return step;
+	const walker = run.foot;
+	const pilot = walker?.position;
+	if (!b || !run.beacon || !walker || !pilot) return step;
 	if (offer === 'take')
 		return {
 			...step,
@@ -2576,11 +2580,21 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 	const hatch = b.cut?.hatch(pilot, foeSpots(run)) ?? null;
 	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
-	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
+	const world = rules.foot?.world ?? { near: () => [] };
+	const spot = plantSpot(walker, b.roofs, world, b.tuning);
+	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
 	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon
 		? step
 		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
+}
+
+/** The pilot is still down from setting the beacon on its roof (#1255): `plantCrouchMs` from the plant. */
+export function planting(run: Run, rules: RunRules): boolean {
+	const p = run.beacon?.planted;
+	const t = rules.beacon?.tuning;
+	return !!p && !!t && run.clock - p.clock < t.plantCrouchMs;
 }
 
 type BeaconRules = NonNullable<RunRules['beacon']>;
@@ -3073,8 +3087,16 @@ function gazed<S extends { readonly lead: Lead }>(
 	others: readonly (Lead | null)[]
 ): S {
 	const lead = minded(out.lead, foe, rules, salt);
-	if (!rules.lookAround || !lead.walker) return lead === out.lead ? out : { ...out, lead };
-	const v = lead.roam?.velocity;
+	// The boss on her feet (#1289): her body turns on her hips as a pod's does (drawn on Miriya's legs).
+	const afoot = lead.boss?.feet === 'afoot';
+	if (!rules.lookAround || !(lead.walker || afoot))
+		return lead === out.lead ? out : { ...out, lead };
+	const v = afoot
+		? {
+				x: (lead.position.x - foe.position.x) * (1000 / STEP_MS),
+				z: (lead.position.z - foe.position.z) * (1000 / STEP_MS)
+			}
+		: lead.roam?.velocity;
 	// Its mien's look (#1394): what it holds for, the other it talks to, where it points.
 	const look = rules.mien ? gazeTarget(lead, others, rules.mien) : null;
 	const gaze = stepGaze(
@@ -3083,7 +3105,7 @@ function gazed<S extends { readonly lead: Lead }>(
 			position: lead.position,
 			orientation: lead.orientation,
 			speed: v ? Math.hypot(v.x, v.z) : 0,
-			grounded: lead.walker.grounded,
+			grounded: afoot || !!lead.walker?.grounded,
 			alert: lead.roam?.alert,
 			...(look ? { at: look.at, far: look.far } : {})
 		},
@@ -5168,7 +5190,9 @@ function foot(
 	const onTram =
 		!!trains && (code.aboard(trains.was, out.position) || code.aboard(trains.now, lifted.position));
 	const start = onTram && lifted.jumpBuffer !== undefined ? withoutBuffer(lifted) : lifted;
-	const footIntent = onTram && intent?.jump ? { ...intent, jump: false } : intent;
+	const kept = onTram && intent?.jump ? { ...intent, jump: false } : intent;
+	// Setting the beacon down (#1255): crouched, the crouch's own pose, for a beat after the plant.
+	const footIntent = planting(run, rules) ? { ...(kept ?? code.STAND_STILL), crouch: true } : kept;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs

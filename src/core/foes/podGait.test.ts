@@ -18,6 +18,8 @@ import {
 	GLAUG_WALK,
 	legOf,
 	legPhase,
+	MIRIYA_RIG,
+	MIRIYA_WALK,
 	pickPodWalk,
 	POD_WALK,
 	podPose,
@@ -27,7 +29,9 @@ import {
 	type PodRig,
 	type PodWalk
 } from './podGait';
-import { asWalker, FOE_LOOKS, foeLook, GAIT, PODS } from './pods';
+import { asWalker, FOE_LOOKS, foeLook, GAIT, pickPods, PODS } from './pods';
+import { BOSS_GAIT } from './bossGait';
+import { createBoss } from './bossMoves';
 import { cityLayout } from '../city/layout';
 import { roamRules, roamWorld, startRoam, stepRoam, type Quarry } from '../guide/roam';
 import { createBody, move, type RegultBody } from '../mind/regult';
@@ -369,8 +373,73 @@ describe("a battle pod's walk (#653)", () => {
 			)
 		);
 		expect(foeLook({ ...pod, role: 'officer' }, PODS, null).legs).toBeUndefined();
-		// The boss flies: no legs.
-		expect(foeLook({ ...pod, role: 'boss' }, PODS, POD_WALK).legs).toBeUndefined();
+		// The power armour boss flies: no legs (Options > Experimental > Final boss: Armour, #1289).
+		const armour = pickPods('?boss=armour');
+		expect(foeLook({ ...pod, role: 'boss', walker: null }, armour, POD_WALK).legs).toBeUndefined();
+	});
+
+	it("Miriya's legs (#1289): tucked under her in the air, walked on the boss's stride afoot", () => {
+		expect(FOE_LOOKS.miriya.rig).toBe(MIRIYA_RIG);
+		expect(FOE_LOOKS.miriya.walk).toBe(MIRIYA_WALK);
+		// A flyer, never a pod walker: she hangs by the boss's stand, her soles on the street.
+		expect(FOE_LOOKS.miriya.stand).toBeNull();
+		expect(FOE_LOOKS.miriya.hang).toBe(BOSS_GAIT.stand);
+		const at = { x: 0, y: 60, z: 0 };
+		const boss: Lead = {
+			travelled: 0,
+			position: at,
+			before: at,
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			moving: true,
+			health: createHealth('leader'),
+			role: 'boss',
+			boss: createBoss(1)
+		};
+		const flying = foeLook(boss, PODS, POD_WALK);
+		expect(flying.model).toBe('miriya');
+		expect(flying.walking).toBe(false);
+		expect(flying.legs).toEqual(
+			podPose(MIRIYA_RIG, MIRIYA_WALK, false, 0, 0, BOSS_GAIT.stride, createPodPose())
+		);
+		// On her feet, 0.2 m walked this step: her stride, at 12 m/s.
+		const ground = { x: 0, y: BOSS_GAIT.stand, z: 0 };
+		const afoot: Lead = {
+			...boss,
+			position: { ...ground, z: 0.2 },
+			before: ground,
+			boss: { ...createBoss(1), feet: 'afoot', stride: 3, upright: 1 }
+		};
+		const walking = foeLook(afoot, PODS, POD_WALK);
+		expect(walking.walking).toBe(true);
+		expect(walking.legs).toEqual(
+			podPose(
+				MIRIYA_RIG,
+				MIRIYA_WALK,
+				true,
+				3,
+				(0.2 / STEP_MS) * 1000,
+				BOSS_GAIT.stride,
+				createPodPose()
+			)
+		);
+		// Her feet move off the modelled pose as she walks; the walk off leaves her as modelled.
+		expect(walking.legs!.turns.some((t) => Math.abs(t) > 0.05)).toBe(true);
+		expect(foeLook(afoot, PODS, null).legs).toBeUndefined();
+	});
+
+	it("cuts Miriya's figure whole, piece by piece: her forearms stay with her body", () => {
+		// A forearm block beside her right knee, forward: the body's, not the thigh's.
+		expect(boneOf(MIRIYA_RIG, 4.6, 6.5, 2)).toBe(0);
+		expect(boneOf(MIRIYA_RIG, -3.3, 5.5, 4.2)).toBe(0);
+		// Her knee spheres are the thighs'; her shin blocks the shanks'; her boots the feet.
+		expect(boneOf(MIRIYA_RIG, 2.4, 6.1, -0.1)).toBe(1);
+		expect(boneOf(MIRIYA_RIG, -1.4, 5.9, 0.5)).toBe(4);
+		expect(boneOf(MIRIYA_RIG, 2.5, 4.3, -0.4)).toBe(2);
+		expect(boneOf(MIRIYA_RIG, 3.3, 1.3, -0.3)).toBe(3);
+		expect(boneOf(MIRIYA_RIG, -2, 1.1, 0.6)).toBe(6);
+		// Her hip balls stay with the body: the thigh turns inside.
+		expect(boneOf(MIRIYA_RIG, 1.6, 7.5, 0.3)).toBe(0);
+		expect(MIRIYA_RIG.whole).toBe(true);
 	});
 
 	it('lands a foot on each footfall the roaming pod and the learned pod sound', () => {

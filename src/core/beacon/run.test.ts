@@ -192,6 +192,27 @@ describe('the targeting beacon in a run (#927)', () => {
 		expect(heldBy(up.run, r)).toBeNull();
 	});
 
+	it('is set down a step ahead on the roof, crouched, not dropped at the feet (#1255)', () => {
+		// Facing +z, mid-roof: plantAhead in front, on the roof's top.
+		const up = step(at(taken(), onRoof), { press: true });
+		const spot = up.run.beacon!.planted!.at;
+		expect(spot.x).toBeCloseTo(onRoof.x, 6);
+		expect(spot.z - onRoof.z).toBeCloseTo(BEACON.plantAhead, 6);
+		expect(spot.y).toBeCloseTo(roof.y1, 6);
+		// The pilot goes down into the crouch, then stands once the beat is over.
+		let run = up.run;
+		for (let i = 0; i * STEP_MS < BEACON.plantCrouchMs / 2; i++) run = step(run).run;
+		expect(run.foot!.crouch ?? 0).toBeGreaterThan(0.9);
+		for (let i = 0; i * STEP_MS < BEACON.plantCrouchMs + 1000; i++) run = step(run).run;
+		expect(run.foot!.crouch ?? 0).toBeLessThan(0.05);
+	});
+
+	it('at the roof edge, ahead is off the roof: at the feet instead (#1255)', () => {
+		const edge = { ...onRoof, z: roof.z1 - 0.3 };
+		const up = step(at(taken(), edge), { press: true });
+		expect(up.run.beacon!.planted!.at).toEqual(edge);
+	});
+
 	it('marks the foe, and the volley badly hurts it; used once; the roof stays safe', () => {
 		const foe = { x: onRoof.x + 100, y: 9, z: onRoof.z };
 		// Its route a point where it stands: held still for the test.

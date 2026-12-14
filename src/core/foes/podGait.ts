@@ -145,6 +145,62 @@ export const GLAUG_RIG: PodRig = {
 	whole: true
 };
 
+/**
+ * Miriya's Queadluun-Rau (#1289), read off her baked figure (18.67 m to her
+ * crest, kit `queadluun`, its own frame: soles at 0, front +z). Each leg is a
+ * hip ball under the body, a striped knee sphere only a metre and a half
+ * below it (SD proportions), and one long shin-and-boot block down to the
+ * foot. She is not mirrored: her left leg (-x) stands a little lower and
+ * further forward, so each side has its own joints. Her forearms hang beside
+ * her knees, reaching forward, so she is cut piece by piece (`whole`) and the
+ * arms are kept with the body (`keep`), as the Glaug's are.
+ */
+export const MIRIYA_RIG: PodRig = {
+	leg: {
+		hip: { y: 7.55, z: 0.3 },
+		knee: { y: 6.1, z: -0.1 },
+		ankle: { y: 2.1, z: -0.3 }
+	},
+	legB: {
+		hip: { y: 7.4, z: 0.65 },
+		knee: { y: 5.95, z: 0.5 },
+		ankle: { y: 1.8, z: 0 }
+	},
+	// The hip balls (centres 7.4 to 7.5 m up) stay with the body: the thigh turns inside.
+	hipCut: 7,
+	// The knee spheres (centres near 6 m) are the thigh's.
+	kneeCut: 5.6,
+	front: 2,
+	// Her boots, centres a metre or so up; the shin blocks' are over 4 m.
+	sole: 2,
+	toeZ: Infinity,
+	toeY: 0,
+	keep: [
+		// Her forearms, wrists, hands and tri-barrel guns (Canon.md), forward of her knees.
+		{ x: [2.8, 6.5], y: [4.4, 11], z: [1, 7] },
+		{ x: [-6.5, -0.4], y: [4.4, 11], z: [1, 7] }
+	],
+	whole: true
+};
+
+/**
+ * Miriya's walk (#1289): an armour stalking on short SD legs, not a pod
+ * bounding. Her feet lift a little clear, she hardly bobs, and in the air her
+ * boots tuck up and forward under her. Guesses (pacing, silhouettes), not yet
+ * seen by David.
+ */
+export const MIRIYA_WALK: PodWalk = {
+	duty: 0.4,
+	lift: 1.2,
+	toe: 0.3,
+	sink: 0.2,
+	bob: 0.3,
+	sway: 0.04,
+	idle: 2,
+	tuck: { y: 1.2, z: 0.9 },
+	back: 0.5
+};
+
 /** The parts, as bone indices: the body, then each side's thigh, shank and foot. */
 export const BONES = ['body', 'thighA', 'shankA', 'footA', 'thighB', 'shankB', 'footB'] as const;
 

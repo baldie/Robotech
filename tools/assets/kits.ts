@@ -138,6 +138,11 @@ export interface KitItem {
 	/** Cut from every mesh no other item of the kit takes (the rest of a model whose limbs are their own items). */
 	readonly rest?: true;
 	/**
+	 * With `rest`: leaves out every mesh under these nodes too, by exact name
+	 * (#1289: the missile clusters sealed inside Miriya's shoulder pods, never seen).
+	 */
+	readonly except?: readonly string[];
+	/**
 	 * Centred and scaled by the whole pack's bounds (#927): the parts of one
 	 * model cut into items (its body and legs) keep their places on it.
 	 */
@@ -310,6 +315,28 @@ This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/
 
 /** The Destroid Monster's canon height (m, #927, Canon.md), and the turn that faces the model +z. */
 const DESTROID_HEIGHT = 22.5;
+/**
+ * Miriya's Queadluun-Rau (#1289), metres to her crest: the taller of her
+ * canon 16.75 m and the Regult's 18.67 m (Canon.md). David, 2026-12-14: at
+ * least a battle pod's height, her proportions kept.
+ */
+export const MIRIYA_HEIGHT = Math.max(16.75, 18.67);
+/**
+ * Miriya's licence (#1289): her glb carries it only in its `asset.extras`
+ * (title, author, licence, source), written out as Sketchfab's own license.txt is.
+ */
+const MIRIYA_CREDIT = `Model Information:
+* title:\tSD Macross Queadluun-Rau Miriya
+* source:\thttps://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b
+* author:\ttipatat (https://sketchfab.com/tipatat)
+
+Model License:
+* license type:\tCC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:\tAuthor must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "SD Macross Queadluun-Rau Miriya" (https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)`;
+
 const DESTROID_YAW = -136.6;
 
 /**
@@ -1307,6 +1334,36 @@ export const KITS: readonly KitConfig[] = [
 		],
 		maxTextureSize: 64,
 		// Its own flat colours, unlifted, as the SD pods keep theirs.
+		pastel: 0,
+		saturation: 1
+	},
+	// The final boss (#1289): David's download of "SD Macross Queadluun-Rau
+	// Miriya" by tipatat (CC-BY-4.0, CREDITS.md), the same artist's SD style as
+	// the battle pods and the Destroid. About 17,400 triangles in 361 meshes,
+	// six flat colours, no rig, no animation; she stands crouched, arms forward,
+	// facing -z. Its two densest groups (5,548 triangles each) are the missile
+	// clusters inside her shoulder pods, sealed under their covers: left out.
+	// One item, the whole figure, for render/podRig to cut into body and legs
+	// at load (core/foes/pods MIRIYA_RIG), as it does the pods. David, #1289
+	// (2026-12-14): never shorter than a battle pod, her proportions kept, so
+	// she is the Regult's 18.67 m (Canon.md) where her canon 16.75 m is less.
+	{
+		id: 'queadluun',
+		source: 'assets/private/queadluun_miriya/queadluun-rau_miriya.glb',
+		private: true,
+		scale: 1,
+		items: [
+			{
+				id: 'miriya',
+				rest: true,
+				except: ['group_1242718839', 'group_547597674'],
+				height: MIRIYA_HEIGHT,
+				yaw: 180
+			}
+		],
+		maxTextureSize: 64,
+		licence: MIRIYA_CREDIT,
+		// Her own flat colours, unlifted, as the SD pods keep theirs.
 		pastel: 0,
 		saturation: 1
 	},

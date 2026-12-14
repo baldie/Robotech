@@ -272,6 +272,14 @@ that makes a scene feel real or feel like toys, and all three of these are
   The officer's battlepod walks the same way. Their guns in the game are still
   the city intruder's bursts and paired shells (`guide/roam`), not yet their
   own canon loadout. The Female Power Armor is wave three's boss.
+  **Since #1289 the boss is Miriya Parina Sterling's own Queadluun-Rau**, in
+  her red (above): tipatat's SD figure (`CREDITS.md`), scaled to the Regult's
+  18.67 m rather than her contested 16.75 m, so she is never shorter than a
+  battle pod (David, 2026-12-14), her proportions kept. Her rounds leave the
+  tri-barrel pulse guns under her forearms (the secondary gun above). The
+  grey-olive power armour of #277 is still the space intruder's look with the
+  pods off, and the boss's under Options > Experimental > Final boss: Armour.
+  Her name in Robotech is Miriya, never "Milia" (that is Macross).
 
 For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
 in Fighter mode. A Veritech alongside it is a speck, and the game should sell
