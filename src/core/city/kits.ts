@@ -1320,7 +1320,9 @@ export const PROCEDURAL_ITEMS = {
 	'roofplant/ventilator.far': { size: [0.5, 0.72, 0.5], triangles: 10 },
 	'roofplant/transformer.far': { size: [1.32, 1.56, 0.72], triangles: 10 },
 	'roofplant/cabinet.far': { size: [0.515, 0.7, 0.245], triangles: 10 },
-	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 }
+	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 },
+	// A paper lantern's cord in a tall room (#1318, render/city/build cordGeometry): whiteDragon.test holds it to the geometry.
+	'jsprops/cord': { size: [0.005, 1, 0.005], triangles: 8 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;

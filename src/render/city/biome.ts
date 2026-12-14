@@ -520,6 +520,8 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// One car in four has one (#1327), fixed per car by the city's seed.
+				seed,
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
 				// Transformer pops (#1055): Options > Experimental, off by default (`?transformers=on`).

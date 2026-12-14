@@ -10,7 +10,10 @@
  *   piece (`VENUE_KEY`: the lounge's coffee table, a bistro set);
  * - `bunker:stair`: on the first depot bunker's flight (#1074,
  *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
- *   where the street's level meets the bunker's ceiling (#1306).
+ *   where the street's level meets the bunker's ceiling (#1306);
+ * - `dragon:<door|room>`: at the White Dragon's widest shop unit (#1318,
+ *   core/city/whiteDragon), on the pavement `DRAGON_SPOT.door` out from its
+ *   street door or `DRAGON_SPOT.room` in, facing into the room.
  *
  * Engine-free: the page reads the spot and stages it as plain numbers.
  */
@@ -18,10 +21,10 @@ import type { Vec3 } from '../math';
 import { bunkersOf } from './bunker';
 import { isHome } from './homes';
 import { createInteriors } from './interior';
-import type { CityLayout } from './layout';
+import { WHITE_DRAGON, type CityLayout } from './layout';
 import { planOfficeFloor } from './office';
-import { shopFitOf } from './shopFit';
 import { isHomeFloor, type HomeUse } from './rooms';
+import { shopFitOf, shopUnits } from './shopFit';
 
 export interface PilotSpot {
 	readonly at: Vec3;
@@ -33,7 +36,11 @@ export type ShotPilot =
 	| { readonly kind: 'point'; readonly spot: PilotSpot }
 	| { readonly kind: 'room'; readonly use: HomeUse }
 	| { readonly kind: 'venue'; readonly use: VenueUse }
-	| { readonly kind: 'bunker' };
+	| { readonly kind: 'bunker' }
+	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' };
+
+/** How far out from the White Dragon's street door `dragon:door` stands, and in `dragon:room` (m). */
+export const DRAGON_SPOT = { door: 2.5, room: 1.2 } as const;
 
 /**
  * The piece each use is framed by, how far out from its front the pilot
@@ -71,6 +78,8 @@ export function pickShotPilot(search: string): ShotPilot | null {
 		return { kind: 'room', use: arg };
 	if (head === 'venue' && (arg === 'lobby' || arg === 'cafe')) return { kind: 'venue', use: arg };
 	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
+	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
+		return { kind: 'dragon', where: arg ?? 'door' };
 	const n = raw.split(':').map(Number);
 	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
 		const [x, y, z, yaw = 0] = n as number[];
@@ -84,6 +93,7 @@ export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot |
 	if (asked.kind === 'point') return asked.spot;
 	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
 	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
+	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
 	return roomSpot(layout, asked.use);
 }
 
@@ -155,5 +165,28 @@ export function bunkerStairSpot(layout: CityLayout, share = STAIR_SHARE): PilotS
 	return {
 		at: { x: hx + (fx - hx) * k, y: f.y1 + (f.y0 - f.y1) * k, z: hz + (fz - hz) * k },
 		yaw: Math.atan2(fx - hx, fz - hz)
+	};
+}
+
+/** At the White Dragon's widest unit's street door, out on the pavement or just in, facing in. */
+export function dragonSpot(layout: CityLayout, where: 'door' | 'room'): PilotSpot | null {
+	const id = layout.signs.find((s) => !s.roof && s.label === WHITE_DRAGON)?.building;
+	if (id === undefined || id < 0) return null;
+	const inside = createInteriors(layout, 1).interiorFor(id);
+	const units = shopUnits(inside, 0);
+	const unit = units.reduce<(typeof units)[number] | null>(
+		(best, u) => (!best || u.right - u.left > best.right - best.left + 0.01 ? u : best),
+		null
+	);
+	if (!unit) return null;
+	const v = where === 'door' ? -DRAGON_SPOT.door : DRAGON_SPOT.room;
+	return {
+		at: {
+			x: unit.door[0] + unit.n[0] * v,
+			// The pavement is the street floor's level at a shop door.
+			y: inside.floors[0]!.y,
+			z: unit.door[1] + unit.n[1] * v
+		},
+		yaw: Math.atan2(unit.n[0], unit.n[1])
 	};
 }

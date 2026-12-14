@@ -4,7 +4,9 @@ import {
 	ALARM_CLIP_NAMES,
 	ALARM_CLIPS,
 	CAR_ALARM,
+	CAR_ALARM_SHARE,
 	CarAlarms,
+	hasCarAlarm,
 	alarmClip,
 	alarmFalloff,
 	alarmGain,
@@ -13,6 +15,38 @@ import {
 } from './carAlarm';
 
 const at = { x: 0, y: 1, z: 0 };
+
+describe('hasCarAlarm (#1327)', () => {
+	it('fits about one car in four with an alarm', () => {
+		expect(CAR_ALARM_SHARE).toBe(0.25);
+		for (const seed of [1, 42, 123456, 999999]) {
+			let fitted = 0;
+			for (let id = 0; id < 2000; id++) if (hasCarAlarm(seed, id)) fitted++;
+			expect(fitted / 2000).toBeGreaterThan(0.21);
+			expect(fitted / 2000).toBeLessThan(0.29);
+		}
+	});
+
+	it('is the same answer for the same seed and car, and differs across seeds', () => {
+		const pick = (seed: number) => Array.from({ length: 200 }, (_, id) => hasCarAlarm(seed, id));
+		expect(pick(7)).toEqual(pick(7));
+		expect(pick(7)).not.toEqual(pick(8));
+	});
+
+	it('a car with no alarm stays silent when dented, so its hazard lamps never light', () => {
+		const a = new CarAlarms<string>(false, (k) => k === 'loud');
+		expect(a.start('quiet', at, 0)).toBe(false);
+		expect(a.sounding).toBe(0);
+		expect(a.list()).toHaveLength(0);
+		// Hit again later, it still says nothing.
+		a.strike('quiet', CAR_ALARM.armMs + 10);
+		a.frame(CAR_ALARM.armMs + 10);
+		expect(a.start('quiet', at, CAR_ALARM.armMs + 20)).toBe(false);
+		expect(a.takeChoked()).toHaveLength(0);
+		expect(a.start('loud', at, 0)).toBe(true);
+		expect(a.list().map((s) => s.key)).toEqual(['loud']);
+	});
+});
 
 describe('CarAlarms', () => {
 	it('starts an alarm on a car once a run: a car that has had its say stays quiet', () => {

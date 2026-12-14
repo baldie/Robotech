@@ -3,7 +3,7 @@
  * on the screen edge when it is out of view. The look is in src/ui/theme.css
  * (Decisions/0011, #63).
  *
- * Target acquire (#266, Experimental until David picks it): at first contact
+ * Target acquire (#266, standard since David kept it, #1326): at first contact
  * (the core's `acquired` event) the four brackets fly in from the screen's
  * corners on twos, overshoot and snap on with the seeker's two pips; leaving
  * the view, the box collapses into the edge arrow in two steps.
@@ -54,11 +54,12 @@ export function placeMarker(target: Projected, aspect = 1, inset = 0.06): Placem
 }
 
 /**
- * `?acquire=on` turns target acquire on (#266, the Experimental toggle).
+ * Target acquire is standard (#266, kept by David on #1326); `?acquire=off` is
+ * the URL-only debug kill switch that draws the plain marker.
  * view: it only changes how the marker looks and sounds, never the rules.
  */
 export function pickAcquire(search: string): boolean {
-	return new URLSearchParams(search).get('acquire') === 'on';
+	return new URLSearchParams(search).get('acquire') !== 'off';
 }
 
 /** One held drawing, on twos at 60 Hz (#63). */

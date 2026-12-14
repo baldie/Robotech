@@ -141,7 +141,8 @@ describe('the second look (#1150): a foe that has just had you fires sooner', ()
 			it(`${name}: long after, it has forgotten: the whole telegraph again`, () => {
 				const first = firstBurst(foe(role, standard), standard, afoot(open));
 				const lost = lose(first.lead, standard, retellOf(RETELL, role).memoryMs / 1000 + 2);
-				const again = firstBurst(lost, standard, afoot(open));
+				// Long after, it may have roamed blocks off: a minute to come back and find you.
+				const again = firstBurst(lost, standard, afoot(open), 60);
 				expect(again.stood).toBeGreaterThanOrEqual(full - STEP_MS);
 			});
 		}
