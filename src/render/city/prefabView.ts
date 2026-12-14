@@ -16,8 +16,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { Placement } from '../../core/city/dressing';
-import type { ItemRef, KitId } from '../../core/city/kits';
-import { prefabItem, prefabOf } from '../../core/city/prefabs';
+import type { KitId } from '../../core/city/kits';
+import { prefabPlacements } from '../../core/city/prefabs';
 import type { CityLayout } from '../../core/city/layout';
 import { WORLD_GROUP } from '../groups';
 import { InstanceSet, loadKit } from './kitView';
@@ -35,25 +35,6 @@ export interface PrefabView {
 	/** Draw calls and triangles this frame. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
-}
-
-/** Each prefab building's model as a placement, with the building it is. */
-export function prefabPlacements(
-	layout: CityLayout
-): { readonly placement: Placement; readonly building: number }[] {
-	const out: { placement: Placement; building: number }[] = [];
-	layout.buildings.forEach((b, building) => {
-		const p = b.prefab;
-		if (!p) return;
-		// A walk-in one (#1381): the `openprefabs` kit's model, at its own scale.
-		const item: ItemRef = prefabItem(p);
-		const scale = prefabOf(p).enter?.scale ?? 1;
-		out.push({
-			placement: { item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale, prop: -1 },
-			building
-		});
-	});
-	return out;
 }
 
 export function createPrefabView(
