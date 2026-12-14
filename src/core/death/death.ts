@@ -249,7 +249,8 @@ export function fireOnMachine(
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
 		if (occluders && ray(occluders, shot.from, at, 'enemyRound', { short: MACHINE_SHORT }))
 			continue;
-		damage += tuning.roundDamage;
+		// A battle pod's rounds weigh less (#1390, guide/skill `roundWeight`).
+		damage += tuning.roundDamage * (shot.weight ?? 1);
 		from ??= toward(at, shot.from);
 		source ??= shot.from;
 		range = Math.min(range, length(sub(shot.from, at)));

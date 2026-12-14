@@ -68,6 +68,8 @@ export const CAR_EXHAUST = {
 	puffs: { desktop: 24, lowPower: 12 },
 	/** Puffs a second at full throttle, by class. */
 	rate: { car: 7, sedan: 8, van: 15 } as Readonly<Record<CarClass, number>>,
+	/** Flooring it (#1393): this much more smoke at full boost, the engine in the red. */
+	boost: 0.8,
 	/** Below this much gas, nothing: a feathered pedal does not smoke. */
 	minGas: 0.1,
 	/** The tailpipe: metres above the car's base, and its share of the half-width to the right. */
@@ -81,10 +83,14 @@ export const CAR_EXHAUST = {
 export const exhaustSpec = (cls: CarClass): SmokeSpec =>
 	cls === 'van' ? HEAVY_EXHAUST : LIGHT_EXHAUST;
 
-/** Puffs a second from a car of `cls` pulling with `gas` (0..1): none below CAR_EXHAUST.minGas. */
-export function exhaustRate(cls: CarClass, gas: number): number {
+/**
+ * Puffs a second from a car of `cls` pulling with `gas` (0..1): none below
+ * CAR_EXHAUST.minGas; thicker by `boost` (0..1, the car record's, #1393).
+ */
+export function exhaustRate(cls: CarClass, gas: number, boost = 0): number {
 	if (!(gas >= CAR_EXHAUST.minGas)) return 0;
-	return CAR_EXHAUST.rate[cls] * Math.min(1, gas);
+	const b = Math.min(1, Math.max(0, boost));
+	return CAR_EXHAUST.rate[cls] * Math.min(1, gas) * (1 + CAR_EXHAUST.boost * b);
 }
 
 /** Where a car's tailpipe is: behind its rear bumper, low, a little to the right. */
@@ -113,6 +119,8 @@ export interface ExhaustSource {
 	readonly at: { readonly x: number; readonly y: number; readonly z: number };
 	readonly cls: CarClass;
 	readonly gas: number;
+	/** Flooring it (#1393), 0..1; absent reads as 0. */
+	readonly boost?: number;
 }
 
 export interface CarExhaust {
@@ -146,7 +154,7 @@ export function createCarExhaust({
 		step(now, dt, source) {
 			// The emitters' rates are 0: stepSmoke only lets the dead go.
 			stepSmoke(system, now, dt);
-			const rate = source ? exhaustRate(source.cls, source.gas) : 0;
+			const rate = source ? exhaustRate(source.cls, source.gas, source.boost) : 0;
 			if (!source || rate <= 0 || dt <= 0) {
 				carry = 0;
 				return;

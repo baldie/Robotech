@@ -1301,8 +1301,9 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
-	// Driving (#810) reads the on-foot stick as the pilot's own step does, and gets in
-	// and out on the Use (#1383): no branch of its own, so the stick off the rails as ever.
+	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
+	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
+	// no branch of its own, so the stick off the rails as ever.
 	return { stick: !onRails(run), skip: false };
 }
 

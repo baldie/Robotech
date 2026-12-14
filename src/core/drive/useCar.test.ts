@@ -11,7 +11,7 @@ import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { PRESSES } from '../net/messages';
 import { startRun } from '../net/start';
-import { GET_OUT_SPEED, type Drive } from './drive';
+import { forwardSpeed, GET_OUT_SPEED, type Drive } from './drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules = buildCityRules(
@@ -130,5 +130,20 @@ describe('cars on the Use (#1383)', () => {
 		expect(driveOffer(picked.run, rules)).toBe('in');
 		const inside = stepRun(picked.run, use, rules);
 		expect(inside.run.drive).toMatchObject({ id: car.id });
+	});
+	it('boosts on the sprint held in the step’s foot intent (#1393), through stepRun', () => {
+		const floor = (sprint: boolean): RunInput => ({
+			...still,
+			foot: () => ({ ...onFoot.STAND_STILL, forward: 1, sprint })
+		});
+		let plain = rolling(0);
+		let red = plain;
+		for (let i = 0; i < 20; i++) {
+			plain = stepRun(plain, floor(false), rules).run;
+			red = stepRun(red, floor(true), rules).run;
+		}
+		expect(plain.drive!.boost).toBe(0);
+		expect(red.drive!.boost).toBeGreaterThan(0.9);
+		expect(forwardSpeed(red.drive!)).toBeGreaterThan(forwardSpeed(plain.drive!));
 	});
 });
