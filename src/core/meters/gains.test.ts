@@ -70,12 +70,12 @@ describe('gainsLine (#1157)', () => {
 		const r = rules();
 		const before = createRun(r, 'deck');
 		const after = collectProtoculture(before, r);
-		expect(gainsLine(maxGains(before, after, r.shield))).toBe('+1 MAX SHLD  +1 MAX MSL');
+		expect(gainsLine(maxGains(before, after, r.shield))).toBe('+1 MAX SHLD  +1 MAX SWM');
 	});
 
 	it('says the numbers it is given, and only what was gained', () => {
-		expect(gainsLine({ shield: 2, missiles: 3, gun: 2 })).toBe('+2 MAX SHLD  +3 MAX MSL');
-		expect(gainsLine({ ...NO_GAINS, missiles: 1 })).toBe('+1 MAX MSL');
+		expect(gainsLine({ shield: 2, missiles: 3, gun: 2 })).toBe('+2 MAX SHLD  +3 MAX SWM');
+		expect(gainsLine({ ...NO_GAINS, missiles: 1 })).toBe('+1 MAX SWM');
 		expect(gainsLine({ ...NO_GAINS, shield: 1 })).toBe('+1 MAX SHLD');
 		expect(gainsLine(NO_GAINS)).toBe('');
 	});

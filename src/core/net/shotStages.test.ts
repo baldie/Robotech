@@ -120,4 +120,25 @@ describe('the shot stages (#1315)', () => {
 		expect(isRunStart({ ...start, stages: [{ kind: 'pilot', at: { x: 1 }, yaw: 0 }] })).toBe(false);
 		expect(isRunStart({ ...start, stages: [{ kind: 'foes', count: 1.5 }] })).toBe(false);
 	});
+
+	it('seats the pilot in the nearest car, and a dying one dies on its first step (#810)', () => {
+		const driving = buildCityRules(
+			cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+			code
+		);
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [{ kind: 'drive' as const, dying: true }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const run = startRun(driving, start);
+		expect(run.drive).toMatchObject({ health: 0, dead: false });
+		const step = stepRun(run, still, driving);
+		expect(step.drive?.step?.died).toBe(true);
+		expect(step.run.drive?.dead).toBe(true);
+		// Without the toggle there is no car to sit in.
+		expect(startRun(rules, start).drive ?? null).toBeNull();
+		expect(isRunStart({ ...start, stages: [{ kind: 'drive' }] })).toBe(false);
+	});
 });

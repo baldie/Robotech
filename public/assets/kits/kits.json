@@ -2691,7 +2691,7 @@
 			},
 			{
 				"id": "warehouse",
-				"triangles": 5716,
+				"triangles": 5708,
 				"size": [
 					36.315,
 					8.8,
@@ -2813,14 +2813,14 @@
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"private": true,
 		"sourceHash": "43902c0d08132f81",
-		"configHash": "c8a9bd1b88410d7c",
+		"configHash": "f73c8fbb1570bf40",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 456,
 		"sourceTriangles": 39010,
-		"triangles": 1499,
-		"primitives": 9,
+		"triangles": 2069,
+		"primitives": 13,
 		"items": [
 			{
 				"id": "shop-ramen",
@@ -2892,6 +2892,42 @@
 					5.34,
 					0.72,
 					0.132
+				]
+			},
+			{
+				"id": "plain-cafe",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-bakery",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-flowers",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-books",
+				"triangles": 60,
+				"size": [
+					5.7,
+					0.748,
+					1.328
 				]
 			},
 			{

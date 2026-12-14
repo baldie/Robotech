@@ -39,6 +39,7 @@ import {
 	withOldBreakProps,
 	withPlainShops,
 	withOldRooms,
+	withOldSigns,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
@@ -47,6 +48,7 @@ import {
 	pickBreakables,
 	pickShopFit,
 	pickRooms,
+	pickSigns,
 	pickBreakProps,
 	pickDeadEnds,
 	pickGlassFix,
@@ -102,7 +104,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
 	const fitted = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
 	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
-	return pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
+	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
+	// Shopfronts that follow the shop's sign (#1292): standard; `?signs=old` any on any shop.
+	return pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
 }
 
 export interface CitySim {

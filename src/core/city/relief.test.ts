@@ -3,7 +3,9 @@ import {
 	coverage,
 	expectBoxes,
 	expectFacing,
+	expectOldSigns,
 	expectRelief,
+	expectShopsMatchSigns,
 	expectSteady,
 	expectVariety,
 	reliefCity
@@ -25,6 +27,17 @@ describe('the facade relief (#1051)', () => {
 		];
 		expectRelief(city, [...withShops.slice(0, 6), ...without.slice(0, 6)]);
 	}, 120_000);
+	it('fronts each shop as its sign says, partners in Japanese, story signs alone (#1292)', () => {
+		const { bilingual, japanese, shops } = expectShopsMatchSigns(city);
+		expect(bilingual).toBeGreaterThan(0);
+		// About one shop in three wears Japanese lettering, bilingual or alone.
+		const share = (bilingual + japanese) / shops;
+		expect(share).toBeGreaterThan(0.2);
+		expect(share).toBeLessThan(0.6);
+	});
+	it('fronts any shop with any shopfront under ?signs=old (#1292)', () => {
+		expectOldSigns(seed);
+	}, 60_000);
 	it('dresses neighbours apart, one shopfront to a building', () => {
 		expectVariety(city);
 	});

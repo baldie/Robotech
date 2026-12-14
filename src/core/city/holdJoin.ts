@@ -33,7 +33,7 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from './endDoors';
 import { holdWalls, keepClear, onWall, type HoldDress, type WallRun } from './holdDress';
-import { itemSize, itemTriangles, type HoldJoinItem, type ItemRef } from './kits';
+import { itemSize, itemTriangles, packPose, type HoldJoinItem, type ItemRef } from './kits';
 import type { CityLayout } from './layout';
 import { groundAt } from './levels';
 
@@ -229,10 +229,10 @@ export function holdJoin(
 				x: p.x,
 				y,
 				z: p.z,
-				yaw: yawTo(w.inward.x, w.inward.z),
+				// Facing the room and run along +s by the pack's frame: drawn there, turned about (#1332).
+				...packPose(yawTo(w.inward.x, w.inward.z), Math.PI / 2, 'z'),
 				scale: k,
 				...(d < full - 1e-9 ? { tall: d / full } : {}),
-				tip: Math.PI / 2,
 				prop: -1
 			}
 		};
@@ -261,7 +261,8 @@ export function holdJoin(
 					x: p.x,
 					y,
 					z: p.z,
-					yaw: yawAlong(w.along.x, w.along.z),
+					// Along +s from `s` by the pack's frame: drawn there, turned about (#1332).
+					yaw: packPose(yawAlong(w.along.x, w.along.z), 0, 'z').yaw,
 					scale: k,
 					stretch: each / length,
 					prop: -1

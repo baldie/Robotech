@@ -508,6 +508,12 @@ export interface RunRules {
 	readonly drive?: {
 		readonly cars: readonly ParkedCar[];
 		readonly condition: (id: number) => CarCondition;
+		/**
+		 * Streets and sidewalks only (drive/fence): the lawns, stairs and
+		 * buildings a car is kept off. Absent or null: anything under the kerb
+		 * step drives.
+		 */
+		readonly fence?: FootSurroundings | null;
 		readonly tuning: DriveTuning;
 		readonly code: typeof DriveCode;
 	} | null;
@@ -1261,14 +1267,38 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return acquired(was, alarmed(was, heard, rules));
+	return acquired(was, alarmed(was, heard, rules), body.run);
 }
 
 /** First contact (#266): the step the mission went from free flight to contact. */
-function acquired(was: Run, step: RunStep): RunStep {
-	return firstContact(was.mission.phase, step.run.mission.phase)
-		? { ...step, acquired: true }
+function acquired(was: Run, step: RunStep, driven?: Run): RunStep {
+	const first = firstContact(was.mission.phase, step.run.mission.phase)
+		? { ...step, acquired: true as const }
 		: step;
+	return driven ? carStruck(driven, first) : first;
+}
+
+/**
+ * The driven car (#810) after the fight: hit by a foe's round or a blast since
+ * its own step (`driven`, the run as the body left it), and whether that hit
+ * killed it. The drive step only knows the deaths it caused (a crash); this
+ * adds the rest, for the ear and the eye.
+ */
+export function carStruck(driven: Run, step: RunStep): RunStep {
+	const a = driven.drive;
+	const b = step.run.drive;
+	if (!a || !b || a.id !== b.id || b.health >= a.health) return step;
+	const died = b.dead && !a.dead;
+	const was = step.drive ?? {};
+	return {
+		...step,
+		drive: {
+			...was,
+			hit: true,
+			...(died && was.step ? { step: { ...was.step, died: true } } : {}),
+			...(died && !was.step ? { step: { slide: 0, died: true } } : {})
+		}
+	};
 }
 
 /** Whether a step from phase `before` to phase `after` is first contact (#266). */
@@ -4455,7 +4485,15 @@ function drive(
 				};
 			}
 		}
-		const stepped = code.stepDrive(d, car, intent ?? code.STILL, world, STEP_MS, tuning);
+		const stepped = code.stepDrive(
+			d,
+			car,
+			intent ?? code.STILL,
+			world,
+			STEP_MS,
+			tuning,
+			kit.fence ?? null
+		);
 		const seated = code.seatedPilot(pilot, stepped.drive, intent ?? code.STILL, STEP_MS, tuning);
 		const event = { step: stepped.event };
 		return { pilot: seated, before: pilot, drive: stepped.drive, cars: run.cars, event };

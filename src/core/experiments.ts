@@ -146,6 +146,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?signs=old` (core/city/pick pickSigns): a shop's kit shopfront follows its English sign
+	// (#1292, the city upgrade's slice 8): its Japanese partner's fascia where the label has one,
+	// the awning alone where not. This brings back any shopfront on any shop. `view`: the relief
+	// has no collision.
+	choice({
+		param: 'signs',
+		label: 'Shop signs',
+		about:
+			'Partners: a noodle shop, cafe, bakery, bookshop, florist or market wears its Japanese sign beside the English one; every other shop the awning alone, so no shop says two trades. Old: any shopfront on any shop',
+		issue: 1292,
+		options: [
+			{ value: 'kit', label: 'Partners' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
 	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
 	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
@@ -214,17 +229,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
-	// `?shelves=on` (core/onfoot/shelfGoods pickShelves, render/city/shelfGoodsView): the shop
-	// units get stocked wall shelves, and every shake that sifts ceiling dust knocks goods
-	// off them. `sim`: the shelves are solid to the pilot (core/onfoot/world).
-	toggle({
-		param: 'shelves',
-		on: 'on',
-		label: 'Shelves shake',
-		about:
-			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
-		issue: 1061
-	}),
 	// `?canopy=soft` (render/canopy pickCanopy): what the canopy glass refracts in
 	// the city (#1240). Fighter only ships; the whole city cost a second city draw every other frame.
 	choice({
@@ -236,20 +240,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'fighter', label: 'Fighter only' },
 			{ value: 'soft', label: 'Whole scene' }
-		]
-	}),
-	// `?radarmap=off` (core/onfoot/radarPlan pickRadarMap, ui/hud/radar): the streets and
-	// building footprints faint under the enlarged radar while its button is held (#1236).
-	// `view`: drawn only. A `ui` guess, not yet seen by David.
-	choice({
-		param: 'radarmap',
-		label: 'Radar map underlay',
-		about:
-			'Holding the radar button on foot. Streets and buildings: their outlines faint under the marks. Marks only: the enlarged scope bare',
-		issue: 1236,
-		options: [
-			{ value: 'on', label: 'Streets and buildings' },
-			{ value: 'off', label: 'Marks only' }
 		]
 	}),
 	// `?acquire=on` (ui/hud/targetMarker pickAcquire): at first contact the target

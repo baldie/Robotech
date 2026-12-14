@@ -19,6 +19,7 @@
 // have its source, as every other asset must.
 import {
 	GROVE_TREES,
+	JS_PLAIN_SHOPFRONTS,
 	JS_SHOPFRONTS,
 	JS_TREES,
 	LAMP_HEIGHT,
@@ -1348,6 +1349,7 @@ export const KITS: readonly KitConfig[] = [
 	//    signs, lanterns), its walls, glass and the storey over it left out. The
 	//    pack's lettering is a thousand triangles a shop, and the street draws
 	//    them by the dozen (the E1 mockup's 230,000 near the eye): simplified.
+	//  - `plain-<kind>`: the same under its fascia (#1292), the awning alone.
 	//  - `balcony`: the apartment's slab and rail, turned to face +z.
 	{
 		id: 'relief',
@@ -1365,6 +1367,14 @@ export const KITS: readonly KitConfig[] = [
 				file: `buildings/shop_${kind}.glb`,
 				// The front 1.6 m of the shop, from its glass's head to under the storey above.
 				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.78, 5.6] },
+				maxTriangles: RELIEF_SHOP_TRIANGLES
+			})),
+			// The same cut under the fascia (#1292): the awning alone, for a shop whose
+			// English sign has no Japanese partner. The fascia starts at 3.04 m.
+			...JS_PLAIN_SHOPFRONTS.map((kind): KitItem => ({
+				id: `plain-${kind}`,
+				file: `buildings/shop_${kind}.glb`,
+				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.0, 5.6] },
 				maxTriangles: RELIEF_SHOP_TRIANGLES
 			})),
 			{

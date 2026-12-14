@@ -26,6 +26,12 @@ import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../sr
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { AIRLOCK_TRIM } from '../../src/core/audio/raidShutter';
+import {
+	DRIVE_CLIP_NAMES,
+	DRIVE_HEADROOM_DB,
+	IDLE_CLIP_NAMES,
+	IDLE_CLIPS
+} from '../../src/core/audio/drive';
 import { compress, crossfadeLoop, grainLoop, mono, type LimitOptions, type Pcm } from './loops';
 import { TODAY_BEFORE_1187, type EncodeSettings } from './encode-settings';
 import type { ManualTrim } from './trim';
@@ -124,6 +130,17 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		master: 'monorail_movement.wav',
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	},
+	// David's idle loops for drivable cars (#810), his own files: car_idling
+	// (10 s, -32.1 LUFS, peak -19.2 dBFS) and truck_idling (6 s, -21.2 LUFS,
+	// peak -8.2 dBFS), a steady engine throughout. A block-aligned crossfade
+	// hides the seam, as the tram's; core/audio/drive plays one from the
+	// driven car, its level and pitch following the car's speed.
+	...IDLE_CLIP_NAMES.map((name): SfxLoop => ({
+		name,
+		master: `${IDLE_CLIPS[name].master}.wav`,
+		gainDb: -DRIVE_HEADROOM_DB,
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.5 * pcm.rate))
+	})),
 	// David's two car alarms (#430, his verdict D on #470), his own files:
 	// 2.25 s each, the alarm already going at the first sample and still going
 	// at the last, 48 kHz stereo near full scale. See ALARM_LOOPS.
@@ -359,7 +376,17 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name: DAMAGE_WARNING_CLIP.name,
 		master: `${DAMAGE_WARNING_CLIP.name}.wav`,
 		gainDb: -DAMAGE_WARNING_HEADROOM_DB
-	}
+	},
+	// David's car sounds for drivable cars (#810), ElevenLabs, his 2026-12-12
+	// files, all 48 kHz stereo, 0.6 to 3 s, -5.5 to -30.2 LUFS as supplied,
+	// several at full scale (car_door_slam, car_ignition_2, the fails and the
+	// scrapes; bus_air_brakes, not used: no bus drives). Each is encoded
+	// DRIVE_HEADROOM_DB down; core/audio/drive gives it back and evens their levels.
+	...DRIVE_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -DRIVE_HEADROOM_DB
+	}))
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
