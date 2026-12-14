@@ -81,6 +81,16 @@ function setup() {
 	async function show(kind: FoeModelId) {
 		view.lead(at(0), at(0), still, 1, false, { model: kind } as never);
 		await settle();
+		// The fixed ticks above can be too few on a loaded CI runner (#1442): wait
+		// for the intruder's model itself, not a tick count.
+		await vi.waitFor(
+			() => {
+				scene.render();
+				const pivot = scene.getTransformNodeByName('Intruder pivot');
+				expect(pivot && parts(pivot).some((m) => m.isEnabled())).toBe(true);
+			},
+			{ timeout: 10_000, interval: 5 }
+		);
 		view.escorts(
 			[
 				{
