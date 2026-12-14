@@ -43,8 +43,8 @@ export interface ItemState {
 
 /** Where the items live (core/run RunRules): the depots' racks, the beacon's shelf. */
 export interface ItemHomes {
-	readonly racks?: readonly Rack[] | null;
-	readonly beaconShelf?: Vec3 | null;
+	readonly racks?: readonly Rack[] | null | undefined;
+	readonly beaconShelf?: Vec3 | null | undefined;
 }
 
 /** Every holdable item's mark now (#1247): at home, lying where it was dropped, or planted; never held. */
