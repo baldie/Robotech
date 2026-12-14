@@ -46,6 +46,7 @@ describe('decide', () => {
 	it("never touches David's checkout, the refresh worktree, others' folders or its own", () => {
 		expect(keepReason({ scope: 'main' })).toBe('main checkout');
 		expect(keepReason({ scope: 'refresh' })).toBe('Robotech-refresh');
+		expect(keepReason({ scope: 'latest' })).toBe('Robotech-latest (npm run latest)');
 		expect(keepReason({ scope: 'outside' })).toMatch(/outside/);
 		expect(keepReason({ current: true })).toMatch(/runs in it/);
 		expect(keepReason({ locked: true })).toBe('locked');
@@ -103,6 +104,8 @@ describe('scopeOf', () => {
 		expect(scopeOf('/home/d/Robotech-issue-12', main, false)).toBe('ours');
 		expect(scopeOf('/home/d/Robotech/.claude/worktrees/a', main, false)).toBe('ours');
 		expect(scopeOf('/home/d/Robotech-refresh', main, false)).toBe('refresh');
+		expect(scopeOf('/home/d/Robotech-latest', main, false)).toBe('latest');
+		expect(scopeOf('/home/d/Robotech-latest-2', main, false)).toBe('ours');
 		expect(scopeOf('/home/d/.codex/worktrees/x/Robotech', main, false)).toBe('outside');
 		expect(scopeOf('/home/d/Other', main, false)).toBe('outside');
 		expect(scopeOf('/home/d/Robotech-a/b', main, false)).toBe('outside');
@@ -112,6 +115,7 @@ describe('scopeOf', () => {
 		expect(scopeOf('c:\\users\\david\\Robotech', win, true)).toBe('main');
 		expect(scopeOf('/c/Users/David/Robotech-issue-3', win, true)).toBe('ours');
 		expect(scopeOf('C:\\Users\\David\\robotech-refresh', win, true)).toBe('refresh');
+		expect(scopeOf('/c/Users/David/Robotech-latest', win, true)).toBe('latest');
 		expect(scopeOf('C:/Users/David/.codex/w/Robotech', win, true)).toBe('outside');
 		expect(normPath('/c/x/', true)).toBe('c:/x');
 	});
@@ -223,6 +227,9 @@ describe('sweep on temp git repos', () => {
 		commit(paths.unpushed, 'c.txt');
 		paths.pr = wt('Robotech-issue-6', 'issue-6');
 		paths.refresh = wt('Robotech-refresh', 'refresh');
+		// Detached, clean and old: everything else about it says remove (#1378).
+		paths.latest = fwd(join(root, 'Robotech-latest'));
+		git(repo, 'worktree', 'add', '-q', '--detach', paths.latest, 'main');
 		mkdirSync(join(root, 'elsewhere'));
 		paths.outside = wt('elsewhere/Robotech', 'codex');
 		paths.gone = wt('Robotech-issue-7', 'issue-7');
@@ -277,11 +284,12 @@ describe('sweep on temp git repos', () => {
 			'issue-5': '1 commit on no origin branch',
 			'issue-6': 'open PR #66',
 			refresh: 'Robotech-refresh',
+			[paths.latest!]: 'Robotech-latest (npm run latest)',
 			codex: "outside David's Robotech folders"
 		});
 		expect(r.pruned).toEqual([paths.gone]);
 		expect([paths.merged, paths.pushed, paths.ignored].some((p) => existsSync(p!))).toBe(false);
-		for (const k of ['dirty', 'unpushed', 'pr', 'refresh', 'outside'])
+		for (const k of ['dirty', 'unpushed', 'pr', 'refresh', 'latest', 'outside'])
 			expect(existsSync(paths[k]!)).toBe(true);
 		expect(branches()).not.toContain('issue-1');
 		expect(branches()).toContain('issue-2');

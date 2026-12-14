@@ -4,7 +4,8 @@
 //
 // For every `git worktree list` entry it decides keep or remove (`decide`,
 // pure, tested in worktree-sweep.test.ts). It never removes:
-//   - the main checkout (David's own), `Robotech-refresh`, the worktree it runs
+//   - the main checkout (David's own), `Robotech-refresh`, `Robotech-latest`
+//     (the `npm run latest` server's checkout, #1378), the worktree it runs
 //     in, or anything outside David's Robotech folders (`~/.codex/...`);
 //   - a locked worktree, or one whose status it cannot read;
 //   - one with tracked changes or untracked files git does not ignore;
@@ -36,6 +37,8 @@ import { issueOfBranch, liveClaim, liveFollowUp, type IssueComment } from './dis
 
 /** The worktree `pr:refresh` and the merge runner reuse; never swept. */
 export const REFRESH_DIR = 'Robotech-refresh';
+/** The worktree `npm run latest` builds and serves main from (#1378); never swept. */
+export const LATEST_DIR = 'Robotech-latest';
 /** Branches never deleted, merged or not. */
 const KEEP_BRANCHES: readonly string[] = ['main', 'master'];
 /** A worktree with a file modified this recently is kept (#1339). */
@@ -110,7 +113,7 @@ export function normPath(p: string, caseless: boolean): string {
 	return s || '/';
 }
 
-export type Scope = 'main' | 'refresh' | 'outside' | 'ours';
+export type Scope = 'main' | 'refresh' | 'latest' | 'outside' | 'ours';
 
 /**
  * Where a worktree sits relative to the main checkout `main`. Ours: inside the
@@ -126,6 +129,8 @@ export function scopeOf(path: string, main: string, caseless: boolean): Scope {
 	const name = m.slice(slash + 1);
 	const refresh = caseless ? REFRESH_DIR.toLowerCase() : REFRESH_DIR;
 	if (p === `${parent}/${refresh}`) return 'refresh';
+	const latest = caseless ? LATEST_DIR.toLowerCase() : LATEST_DIR;
+	if (p === `${parent}/${latest}`) return 'latest';
 	if (p.startsWith(`${m}/`)) return 'ours';
 	if (p.startsWith(`${parent}/`)) {
 		const sibling = p.slice(parent.length + 1);
@@ -174,6 +179,7 @@ export function decide(f: WorktreeFacts): Verdict {
 	const keep = (reason: string): Verdict => ({ action: 'keep', reason });
 	if (f.scope === 'main') return keep('main checkout');
 	if (f.scope === 'refresh') return keep(REFRESH_DIR);
+	if (f.scope === 'latest') return keep(`${LATEST_DIR} (npm run latest)`);
 	if (f.scope === 'outside') return keep("outside David's Robotech folders");
 	if (f.current) return keep('this sweep runs in it');
 	if (f.locked) return keep('locked');
