@@ -6,7 +6,8 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FOE_LOOKS } from '../core/foes/pods';
-import { celVertex, inkFoeMeshes } from './foeCel';
+import { PROP_BANDS } from './city/kitView';
+import { CEL_BANDS, celVertex, inkFoeMeshes } from './foeCel';
 import { loadPodModel } from './foeModels';
 import { rigPod } from './podRig';
 
@@ -63,6 +64,10 @@ describe('foe cel bands (#1323)', () => {
 			source.indexOf('#include<instancesVertex>')
 		);
 		expect(source.indexOf('#include<bonesVertex>')).toBeLessThan(source.indexOf('finalWorld[3]'));
+	});
+
+	it("the props' bands", () => {
+		expect(CEL_BANDS).toEqual(PROP_BANDS);
 	});
 
 	it('inks a figure as a city kit: un-indexed, normals and barycentrics', () => {

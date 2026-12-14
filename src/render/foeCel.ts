@@ -18,9 +18,14 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { coverMaterial, coverOptions } from './city/cover';
 import { inkGeometry } from './city/ink';
-import { PROP_BANDS } from './city/kitView';
 import { CITY_LOOK, type CityLook } from './city/looks';
 import { propFragment, propVertex } from './city/propShader';
+
+/**
+ * The props' darkest and brightest band (city/kitView CEL_BANDS, pinned to it
+ * by foeCel.test.ts): held here so the pods do not load the city's kit view.
+ */
+export const CEL_BANDS = [0.82, 1] as const;
 
 /** The fold, in degrees, past which a pod's crease is inked: the city's. */
 export const POD_CREASE = 40;
@@ -118,7 +123,7 @@ export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): Shader
 			samplers: ['map']
 		}
 	);
-	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
+	coverMaterial(scene, m, CEL_BANDS[1] / look.bands[2]);
 	m.setTexture(
 		'map',
 		RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false)
@@ -130,7 +135,7 @@ export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): Shader
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
-	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
+	m.setVector3('bands', new Vector3(look.bands[0], ...CEL_BANDS));
 	m.setVector3('eye', Vector3.Zero());
 	// The eye, for the ink's fade and the haze, each frame from the camera drawing.
 	const eye = scene.onBeforeRenderObservable.add(() => {
