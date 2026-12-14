@@ -131,9 +131,10 @@ export function officeView(
 	};
 	const ready = Promise.all(
 		officeKits(inside).map((id) =>
-			id === 'shopfit' || id === 'rooms' || id === 'jsprops'
-				? // The shop fixtures (#1218), the flats' furniture (#1290) and the White
-					// Dragon's lanterns (#1318): if they do not load, the rest is drawn without them.
+			id === 'shopfit' || id === 'rooms' || id === 'venue' || id === 'jsprops'
+				? // The shop fixtures (#1218), the flats' furniture (#1290), the shops' and
+					// lobbies' (#1313) and the White Dragon's lanterns (#1318): if they do not
+					// load, the rest is drawn without them.
 					loadKit(scene, id).catch((error: unknown) => {
 						console.warn(`The ${id} kit did not load: drawn without it.`, error);
 						return new Map() as Awaited<ReturnType<typeof loadKit>>;

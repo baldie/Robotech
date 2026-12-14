@@ -35,6 +35,8 @@ const REACH: Readonly<Record<string, number>> = {
 	shopfit: 40,
 	// The homes' furniture (#1290): indoors, one floor, a flat at most a corridor's length.
 	rooms: 40,
+	// Shops' and lobbies' furniture (#1313): indoors, one floor, a lobby at most a floor across.
+	venue: 40,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
 	// The alleys' bags, dumpsters, meters and stains (#1216): small, behind the buildings, near the eye only.

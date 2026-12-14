@@ -1270,5 +1270,32 @@
 				0.53
 			]
 		}
+	},
+	{
+		"id": "venue",
+		"title": "Shop and lobby furniture, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "1800d1e0ebf77c4b",
+		"file": "model.bin",
+		"bytes": 9240,
+		"hash": "5eb8dccd57b0a283",
+		"plainBytes": 9204,
+		"plainHash": "1bde842712bb3cae",
+		"kit": true,
+		"runtime": {
+			"nodes": 6,
+			"meshes": 6,
+			"primitives": 6,
+			"triangles": 936,
+			"vertices": 666,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.4,
+				2.93,
+				1.88
+			]
+		}
 	}
 ]
