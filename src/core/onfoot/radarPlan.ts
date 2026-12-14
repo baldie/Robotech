@@ -13,8 +13,9 @@
  * HUD's import of the radar does not pull the city's code into the boot: the
  * biome hands this in (render/city/biome).
  *
- * `?radarmap=off` (Options > Experimental, a `ui` guess): the enlarged radar
- * without it. A `view` switch: drawn only.
+ * Standard: David kept the streets and buildings, 2026-12-13 (#1302).
+ * `?radarmap=off` is a URL-only debug switch for the enlarged radar without
+ * it. `view`: drawn only.
  */
 import type { CityLayout } from '../city/layout';
 import { band, segments } from '../city/ways';
@@ -120,7 +121,8 @@ export function createRadarPlanner(
 	};
 }
 
-/** The enlarged radar's map (#1236): standard; `?radarmap=off` (Options > Experimental) takes it away. */
+// `view`: drawn only. `?radarmap=off` is the URL-only debug switch (#1302).
+/** The enlarged radar's map (#1236): standard (#1302); `?radarmap=off` takes it away. */
 export function pickRadarMap(search: string): boolean {
 	const raw = new URLSearchParams(search).get('radarmap')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
