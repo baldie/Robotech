@@ -7,6 +7,7 @@ import {
 	expectInside,
 	expectReplaced,
 	expectSteady,
+	expectUnbroken,
 	itemsOf,
 	PLANT_BUDGET,
 	plantCity,
@@ -30,6 +31,9 @@ describe('the rooftop plant (#1215)', () => {
 			city,
 			city.plant.pieces.filter((p) => props.includes(p.prop))
 		);
+	});
+	it('draws every duct and pipe run unbroken, end to end across its box (#1332)', () => {
+		expectUnbroken(city);
 	});
 	it('replaces only roof plant, each with its pieces, and the shell leaves out just those', () => {
 		expectReplaced(city);
