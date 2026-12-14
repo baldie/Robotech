@@ -1572,25 +1572,23 @@ describe('the parked Veritech and its spare (#451)', () => {
 		throw new Error('it never happened');
 	}
 
-	it('beeps its warning on one cadence on foot, one hit from MIA and under fire (#1173)', () => {
-		// The hull alarm (#441) and the under-attack alarm (#451) both sound here: one beep, not two.
+	it('sounds its damage warning once, on foot, one hit from MIA and under fire (#1173, #1269)', () => {
+		// The hull's trouble (#441) and the attack on the parked machine (#451) are one burst: one warning.
 		const start = { ...parked(1), death: { ...createDeath(), hits: DEATH.hullHits - 1, hitAt: 0 } };
-		const beeps: number[] = [];
-		let attacked = -1;
-		const { step } = until(start, (s) => {
-			if (s.parked?.fired && attacked < 0) attacked = s.run.clock;
-			if (s.alarm) beeps.push(s.run.clock);
+		const plays: number[] = [];
+		const causes: number[] = [];
+		until(start, (s) => {
+			if (s.alarm) plays.push(s.run.clock);
+			if (s.run.alarmAt === s.run.clock) causes.push(s.run.clock);
 			return !!s.parked?.lost;
 		});
-		expect(beeps.length).toBeGreaterThan(2);
-		expect(attacked).toBeGreaterThanOrEqual(0);
-		// The hull alarm from the first step, then never two inside one repeat.
-		beeps
-			.slice(1)
-			.forEach((at, i) => expect(at - beeps[i]!).toBeGreaterThanOrEqual(ALARM.repeatMs - 1e-6));
-		// As many beeps as one 1.5 s alarm makes over the time, not two alarms' worth.
-		const span = step.run.clock - beeps[0]!;
-		expect(beeps.length).toBeLessThanOrEqual(Math.floor(span / ALARM.repeatMs) + 1);
+		expect(plays.length).toBeGreaterThanOrEqual(1);
+		// Never twice inside a burst: each warning after the first follows a quiet gap with no reason at all.
+		plays.slice(1).forEach((at) => {
+			const before = causes.filter((c) => c < at).at(-1)!;
+			expect(at - before).toBeGreaterThanOrEqual(ALARM.quietMs - 1e-6);
+		});
+		expect(plays.length).toBeLessThan(causes.length);
 	});
 
 	it('starts every run with one spare in the bays, and none without death', () => {

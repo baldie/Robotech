@@ -49,7 +49,7 @@ export function shieldHitDue(last: number | null, now: number): boolean {
 /**
  * Whether a hit on the player plays the shield's sound (#720): only when the
  * shield absorbed it. With the shield down the hull takes it, and the
- * warning (WARNING below) sounds instead.
+ * damage warning (core/audio/damageWarning, #1269) sounds instead.
  */
 export function shieldAbsorbed(hit: { readonly down: boolean }): boolean {
 	return !hit.down;
@@ -62,22 +62,8 @@ export function pickShieldSfx(search: string): boolean {
 }
 
 /*
- * The shield-down warning (#227, #235 verdict B): a hit with the shield down
- * sounds it, over the hit. A placeholder synthesised in the page, two short
- * square beeps like the Cel cockpit's warning panel, until David picks one
- * (taste:audio). Square waves are loud for their gain: 0.12 sits under the hit.
- */
-export const WARNING = {
-	hz: 880,
-	gain: 0.12,
-	/** Each beep, then the gap after it, seconds. */
-	beep: 0.08,
-	gap: 0.06
-} as const;
-
-/*
  * The protoculture pickup's chime (#361): two soft sine notes a fifth apart
- * (A5, then E6), synthesised in the page like the warning above. A placeholder
+ * (A5, then E6), synthesised in the page. A placeholder
  * until David picks one (taste:audio, a guess). Far under the engine: 0.1.
  */
 export const CHIME = {

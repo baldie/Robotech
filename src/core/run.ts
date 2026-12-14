@@ -24,7 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
-import { alarmStep } from './death/alarm';
+import { alarmCause, alarmDue } from './death/alarm';
 import { bodyAt, capsOf, playerModeOf } from './playerMode';
 import {
 	ARRIVAL,
@@ -742,8 +742,9 @@ export interface Run {
 	 */
 	readonly noise?: readonly Noise[];
 	/**
-	 * When the machine's warning alarm last beeped (#1173, core/death/alarm),
-	 * ms of the run: one clock for every reason it sounds. Absent: never.
+	 * When a reason for the machine's damage warning last came (#1173, #1269,
+	 * core/death/alarm), ms of the run, sounded or not: one clock for every
+	 * reason. Absent: never.
 	 */
 	readonly alarmAt?: number;
 	/**
@@ -938,9 +939,9 @@ export interface RunStep {
 	 * opens in `run.hangar` unless that was the last machine, and MIA).
 	 */
 	/**
-	 * The machine's warning alarm beeps this step (#1173, core/death/alarm):
-	 * one cadence for a shield-down hit, the hull one hit from MIA and the
-	 * parked Veritech under fire, aboard or on foot.
+	 * The machine's damage warning sounds this step (#1173, #1269,
+	 * core/death/alarm): once per burst of shield-down hits, the hull falling
+	 * to one hit from MIA and rounds at the parked Veritech, aboard or on foot.
 	 */
 	readonly alarm?: true;
 	readonly parked?: {
@@ -1221,10 +1222,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return alarmed(was, heard, rules);
 }
 
-/** The warning alarm (#1173, core/death/alarm): one beep cadence for the craft, whoever raised it. */
+/**
+ * The damage warning (#1173, #1269, core/death/alarm): one clock for the craft,
+ * whoever raised it. Every reason moves `alarmAt`; only the first after a quiet
+ * gap sounds, so a burst plays it once.
+ */
 function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
-	if (!alarmStep(was, step.run, step, rules)) return step;
-	return { ...step, run: { ...step.run, alarmAt: step.run.clock }, alarm: true };
+	if (!alarmCause(was, step.run, step, rules)) return step;
+	const due = alarmDue(step.run);
+	const run = { ...step.run, alarmAt: step.run.clock };
+	return due ? { ...step, run, alarm: true } : { ...step, run };
 }
 
 /**
