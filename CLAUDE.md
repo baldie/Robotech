@@ -226,6 +226,12 @@ prints under **Next**: it counts work in flight against the cap of 6 and orders
 the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
 oldest first). A ticket David files mid-session is filed and reported with its
 queue position, never started in the same turn unless it is Next.
+Its **Planned, not queued** section (#1293) lists closed `idea` cards answered A
+or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
+`### N<k>` headings with no `#N` in the heading and no `CutList.md` row naming
+the spec file and slice: Tower files or reopens each. So when a slice is
+ticketed, write its number into the heading (`### Slice 7. Interiors (#1290)`);
+an idea that another issue overtook gets a comment `<!-- overtaken: #N -->`.
 
 **Hold a ticket** (#1178) that waits on David's word or a download (deleting his
 files, an asset pack not yet downloaded): post a comment on the issue with
