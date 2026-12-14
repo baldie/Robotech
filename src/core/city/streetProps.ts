@@ -1,6 +1,6 @@
 // Which item stands in each of the street dressing's places (#1045, the city
 // upgrade's slice 2): the EH98 packs' props, by the character of the street
-// (core/city/streets), or the old kits' with `?props=old`. Engine-free.
+// (core/city/streets), or the old kits' (`withOldProps`, tests only since #1252). Engine-free.
 //
 // Every place keeps the old item's footprint for spacing (`clearAs`), so the
 // rest of the dressing stands where it stood; and every choice between new
@@ -38,7 +38,7 @@ export const PROP_ROLES: readonly PropRole[] = [
 	'lamp'
 ];
 
-/** What each role was before the packs (`?props=old`): the clearance every new item keeps. */
+/** What each role was before the packs (`withOldProps`): the clearance every new item keeps. */
 export const OLD_PROPS: Readonly<Record<PropRole, ItemRef>> = {
 	signal: 'lights/signal',
 	crossing: 'lights/crossing',

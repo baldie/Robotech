@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { macrossCity } from './levels';
-import { pickRoofPlant } from './pick';
 import { PLANT_KINDS, plantFor, roofPlant } from './roofPlant';
 import {
 	expectBoxes,
@@ -63,11 +62,8 @@ describe('the rooftop plant (#1215)', () => {
 		expect(low.length).toBeGreaterThan(0);
 		expect(low.every((p) => p.kind === 'chiller')).toBe(true);
 	});
-	it('is the same for the same city, and none with the switch off', () => {
+	it('is the same for the same city', () => {
 		expectSteady(seed, city.plant.pieces);
-		expect(pickRoofPlant('')).toBe('kit');
-		expect(pickRoofPlant('?roofplant=old')).toBe('old');
-		expect(pickRoofPlant('?roofplant=OLD')).toBe('old');
 	});
 	it('moves no other roof: a prop dropped from the layout leaves every other prop its pieces', () => {
 		const layout = macrossCity(seed);

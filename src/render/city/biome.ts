@@ -48,10 +48,7 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
-	pickRelief,
-	pickTowers,
 	pickHoldJoin,
-	pickRoofPlant,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -60,7 +57,7 @@ import { shellLayout } from '../../core/city/dressing';
 import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
 import { goodsPlacements } from '../../core/city/evacuationGoods';
-import { alleyPlacements, alleysIn, pickAlleys } from '../../core/city/alleys';
+import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
@@ -243,11 +240,11 @@ export interface CityBiome {
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
-	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
+	 * canopies and crowns. Standard (David's verdicts on #1252).
 	 */
-	readonly relief: ReliefView | null;
-	/** The rooftop plant (#1215, standard): ducts, turbines and cabinets on the roofs. Null with `?roofplant=old`. */
-	readonly roofPlant: RoofPlantView | null;
+	readonly relief: ReliefView;
+	/** The rooftop plant (#1215, standard since #1252): ducts, turbines and cabinets on the roofs. */
+	readonly roofPlant: RoofPlantView;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -388,29 +385,25 @@ export function loadCityBiome(
 	const holdDressOn = pickHoldDress(search);
 	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
 	const endDoorsOn = pickEndDoors(search);
-	// The rooftop plant (#1215, the city upgrade's slice N6): standard, `?roofplant=old` the
-	// boxes. Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
-	const plant = pickRoofPlant(search) === 'kit' ? roofPlant(layout) : null;
-	const shell = createCity(
-		scene,
-		plant ? withoutReplaced(shellLayout(layout), plant) : shellLayout(layout),
-		{
-			lowPower,
-			look,
-			ruins: ruinsOn,
-			holdDress: holdDressOn,
-			// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
-			bridgeDoors: pickBridgeDoors(search),
-			endDoors: endDoorsOn,
-			// Every building inside (#629): windows that show the rooms behind them.
-			see: pickAllInteriors(search)
-		}
-	);
+	// The rooftop plant (#1215, the city upgrade's slice N6): standard (David's verdict on #1252).
+	// Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
+	const plant = roofPlant(layout);
+	const shell = createCity(scene, withoutReplaced(shellLayout(layout), plant), {
+		lowPower,
+		look,
+		ruins: ruinsOn,
+		holdDress: holdDressOn,
+		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+		bridgeDoors: pickBridgeDoors(search),
+		endDoors: endDoorsOn,
+		// Every building inside (#629): windows that show the rooms behind them.
+		see: pickAllInteriors(search)
+	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
-	// Alleys and building backs (#1216): standard, `?alleys=off` the kill switch (`view`: drawn
-	// only, walked through, so the sim is the same either way).
-	const alleyProps = pickAlleys(search) ? alleyPlacements(alleysIn(sim.world, { lowPower })) : [];
+	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
+	// walked through, so the sim holds none of it.
+	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
@@ -452,17 +445,12 @@ export function loadCityBiome(
 			: null;
 	if (acUnits) props.holdSettle?.(acUnits.ready);
 	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
-	// towers and downtown (#1052, slice 5): standard, `?relief=old` and `?towers=old` the walls
-	// as they were. A fallen building's goes with it.
-	const lowRelief = pickRelief(search) === 'kit';
-	const towerRelief = pickTowers(search) === 'kit';
-	const relief =
-		lowRelief || towerRelief
-			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
-			: null;
-	if (relief) props.holdSettle?.(relief.ready);
-	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard,
-	// `?depotstores=off` the bare aprons (core/city/simCity). A fallen depot's go with it.
+	// towers and downtown (#1052, slice 5): standard (David's verdicts on #1252). A fallen
+	// building's goes with it.
+	const relief = createReliefView(scene, layout, look, { lowPower });
+	props.holdSettle?.(relief.ready);
+	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard
+	// (core/city/simCity, #1252). A fallen depot's go with it.
 	const stores = sim.stores.length
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
@@ -486,8 +474,8 @@ export function loadCityBiome(
 			: null;
 	if (join) props.holdSettle?.(join.ready);
 	// A fallen building's plant goes with it.
-	const plantView = plant ? createRoofPlantView(scene, plant.pieces, look, { lowPower }) : null;
-	if (plantView) props.holdSettle?.(plantView.ready);
+	const plantView = createRoofPlantView(scene, plant.pieces, look, { lowPower });
+	props.holdSettle?.(plantView.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -629,10 +617,10 @@ export function loadCityBiome(
 			...(carFires?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
-			...(relief ? [relief.root] : []),
+			relief.root,
 			...(stores ? [stores.root] : []),
 			...(join ? [join.root] : []),
-			...(plantView ? [plantView.root] : []),
+			plantView.root,
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]

@@ -64,7 +64,7 @@ export function checkpointCity(seed: number, lowPower: boolean, full = false): C
 			seed,
 			lowPower,
 			on: citySim('', seed, { lowPower, graze: GRAZE }),
-			off: citySim('?checkpoints=off', seed, { lowPower, graze: GRAZE })
+			off: citySim('', seed, { lowPower, graze: GRAZE, checkpoints: false })
 		};
 	setCitySwitches('');
 	const layout = cityLayout('', seed);
@@ -179,7 +179,7 @@ export function clear(c: CheckpointCity): string[] {
 /**
  * On, the world holds every piece as the pilot's street furniture, and
  * nothing else in the city moves: the same layout, dressing, jams and boxes
- * as with `?checkpoints=off`, the pieces' boxes added.
+ * as without them, the pieces' boxes added.
  */
 export function movesNothing(c: CheckpointCity): string[] {
 	const out: string[] = [];
@@ -188,7 +188,7 @@ export function movesNothing(c: CheckpointCity): string[] {
 		out.push(`city ${c.seed}: the dressing moved`);
 	if (JSON.stringify(on.evacuation.cars) !== JSON.stringify(off.evacuation.cars))
 		out.push(`city ${c.seed}: the jams moved`);
-	if (off.checkpoints.length) out.push(`city ${c.seed}: checkpoints with ?checkpoints=off`);
+	if (off.checkpoints.length) out.push(`city ${c.seed}: checkpoints with them off`);
 	const added = on.checkpointPieces.flatMap((p) => kitBoxes(p)).length;
 	if (on.world.boxes.length !== off.world.boxes.length + added)
 		out.push(

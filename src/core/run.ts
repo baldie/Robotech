@@ -515,7 +515,7 @@ export interface RunRules {
 		 */
 		readonly fall?: number | null;
 		/**
-		 * Facing what you use (#1175, standard, `?usefacing=off`): the cone's
+		 * Facing what you use (#1175, standard since #1252): the cone's
 		 * half-angle (radians, onfoot/facing USE_FACING) on the look's heading
 		 * that a thing must lie in for the Use to act on it, prompt and press
 		 * alike. Absent or null: reach alone decides, as before.
@@ -1875,7 +1875,7 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 
 /**
  * Whether the pilot faces `thing` (#1175, onfoot/facing): it lies in the cone
- * on the look's heading. True with no facing rule (`?usefacing=off`) or no
+ * on the look's heading. True with no facing rule (null: tests only) or no
  * pilot: reach alone decides. `pilot`: the pilot to ask, standard this step's.
  */
 function facesThing(run: Run, rules: RunRules, thing: Footprint, pilot?: Pilot | null): boolean {

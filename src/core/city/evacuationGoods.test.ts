@@ -14,7 +14,6 @@ import {
 } from './evacuationGoods';
 import { itemSize, itemTriangles, KIT_IDS, SEALED_KITS, type ItemRef } from './kits';
 import { macrossCity } from './levels';
-import { pickEvacThings } from './pick';
 import { THING_SOLIDS } from './solids';
 
 const ALL_KINDS: readonly ThingKind[] = [...OLD_THING_KINDS, ...GOODS_KINDS];
@@ -69,11 +68,8 @@ describe('what the shops left in the evacuation (#1212)', () => {
 		expect(share(100)).toBeGreaterThan(share(50));
 	});
 
-	it('is standard, with `?evacthings=old` and an Experimental entry for the five old kinds', () => {
-		expect(pickEvacThings('')).toBe('shops');
-		expect(pickEvacThings('?evacthings=old')).toBe('old');
-		const entry = EXPERIMENTS.find((e) => e.param === 'evacthings');
-		expect(entry?.issue).toBe(1212);
+	it('is standard (David, #1252), with no Experimental entry', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'evacthings')).toBe(false);
 	});
 
 	evacuationGoodsChecks({ cities: [macrossCity(5)], minGoods: 15 });

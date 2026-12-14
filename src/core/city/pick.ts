@@ -172,27 +172,6 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
- * The street's props (#1045): the EH98 packs' by each street's character,
- * standard; `old` the kits before them (`?props=old`, Options >
- * Experimental), until David decides.
- */
-export function pickProps(search: string): 'packs' | 'old' {
-	const raw = new URLSearchParams(search).get('props')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'packs';
-}
-
-/**
- * The depot bunker's room dressed as a room inside a warship (#1214, the city
- * upgrade's slice N5, core/city/bunkerDress): standard; `off` the bare room
- * #1074 built (`?bunkerdress=off`, Options > Experimental), until David
- * decides. Sim: its rack and power gear are solid to the pilot.
- */
-export function pickBunkerDress(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('bunkerdress')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
-}
-
-/**
  * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
  * N9, core/city/shopFit): standard; `off` the units with the office pack's
  * pieces only (`?shopfit=off`, Options > Experimental), until David decides.
@@ -204,19 +183,6 @@ export function pickShopFit(search: string): 'kit' | 'off' {
 }
 
 /**
- * What the evacuation left on the pavements (#1212, the city upgrade's slice
- * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
- * boxes outside the shops, standard; `old` the five kinds of before
- * (`?evacthings=old`, Options > Experimental), until David decides. Sim: a
- * thing's kind is in the evacuation record and a cart topples as a street prop
- * does.
- */
-export function pickEvacThings(search: string): 'shops' | 'old' {
-	const raw = new URLSearchParams(search).get('evacthings')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'shops';
-}
-
-/**
  * Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
  * street's crates, cartons and pallets, standard; `old` the PolyOne boxes that
  * stand whatever hits them (`?breakprops=old`, Options > Experimental), until
@@ -225,50 +191,6 @@ export function pickEvacThings(search: string): 'shops' | 'old' {
 export function pickBreakProps(search: string): 'pieces' | 'old' {
 	const raw = new URLSearchParams(search).get('breakprops')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'pieces';
-}
-
-/**
- * Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4,
- * core/city/relief): standard; `old` the walls as they were (`?relief=old`,
- * Options > Experimental), until David decides.
- */
-export function pickRelief(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('relief')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
-}
-
-/**
- * The UN Spacy depots' stores on their aprons (#1213, the city upgrade's N4,
- * core/city/depotStores): standard; `?depotstores=off` (Options >
- * Experimental) the bare aprons, until David decides. `sim`: the big ones are
- * solid to the pilot on foot.
- */
-export function pickDepotStores(search: string): boolean {
-	const raw = new URLSearchParams(search).get('depotstores')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * Relief on the towers and downtown (#1052, the city upgrade's slice 5,
- * core/city/towerRelief): standard; `old` their walls as they were
- * (`?towers=old`, Options > Experimental), until David decides. View: it
- * changes no rule, only what the walls wear.
- */
-export function pickTowers(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('towers')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
-}
-
-/**
- * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
- * standard, duct runs, turbine vents and cabinets from the Utilities & Grime
- * pack; `old` the roofs' boxes as they were (`?roofplant=old`, Options >
- * Experimental), until David decides. View: the roof props keep their places
- * and their boxes in the world, only what is drawn changes.
- */
-export function pickRoofPlant(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('roofplant')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
 }
 
 /**
