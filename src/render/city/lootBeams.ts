@@ -109,6 +109,8 @@ export interface LootBeams {
 	frame(points: readonly LootPoint[], eye: Vec3): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
+	/** The pickups a beam stands on now, nearest first (#1400: for the tests). */
+	drawn(): readonly LootPoint[];
 	dispose(): void;
 }
 
@@ -160,11 +162,13 @@ export function createLootBeams(
 	mesh.setEnabled(false);
 
 	let shown: readonly LootPoint[] | null = null;
+	let drawn: readonly LootPoint[] = [];
 	const from = { x: Infinity, y: 0, z: 0 };
 	const at = new Vector3();
 
 	function lay(points: readonly LootPoint[], eye: Vec3) {
 		const near = nearestLoot(points, eye, cap, LOOT_BEAMS.reach);
+		drawn = near;
 		near.forEach((p, i) => {
 			matrices.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, p.x, p.y, p.z, 1], i * 16);
 			colours.set(lootRgb(p.kind), i * 3);
@@ -194,6 +198,7 @@ export function createLootBeams(
 			const n = mesh.isEnabled() ? mesh.thinInstanceCount : 0;
 			return { drawCalls: n ? 1 : 0, triangles: 2 * n };
 		},
+		drawn: () => drawn,
 		dispose() {
 			mesh.dispose();
 			mat.dispose();
