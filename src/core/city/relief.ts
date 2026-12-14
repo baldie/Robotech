@@ -438,6 +438,12 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 	const avoid = reliefKeepOuts(layout);
 	const signed = signedBuildings(layout);
 	const labels = shopLabels(layout);
+	// The shops whose sign forces their front (#1292): a partnered label's.
+	const forced = new Map<number, ItemRef>();
+	for (const [id, label] of labels) {
+		const partner = SIGN_PARTNERS[label as SignLabel];
+		if (partner && !signed.has(id)) forced.set(id, `relief/shop-${partner}`);
+	}
 	const pieces: ReliefPiece[] = [];
 	// What each building already dressed wears: its neighbours wear something else.
 	const worn: {
@@ -459,9 +465,15 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 		const dress = (dresses.length ? dresses : DRESSES)[
 			Math.floor(dressDraw * (dresses.length || DRESSES.length))
 		]!;
+		// A neighbour of a partnered trade wears its partner's front whatever comes first (#1292).
+		const nearForced = layout.oldSigns
+			? []
+			: [...forced]
+					.filter(([id]) => id !== building && touches(layout.buildings[id]!.lot, b.lot))
+					.map(([, shop]) => ({ shop }));
 		const shopItem =
 			b.parts[0]!.shops && !signed.has(building)
-				? shopfrontOf(labels.get(building), shopDraw, near, layout.oldSigns)
+				? shopfrontOf(labels.get(building), shopDraw, [...near, ...nearForced], layout.oldSigns)
 				: null;
 		worn.push({ lot: b.lot, dress, shop: shopItem });
 		const ground = Math.min(...b.parts.map((q) => q.y0));
