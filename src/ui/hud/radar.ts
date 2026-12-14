@@ -30,6 +30,12 @@
 //
 // Every kind always shown (core/onfoot/loot ALWAYS_SHOWN, #998) is drawn that
 // way, the targeting beacon's mint X too: the held mark is one property.
+//
+// Enlarged while the suit's radar button is held (#1158, #1236): the panel
+// grows as before, but its marks keep their size and it reaches further, at
+// the same metres to a pixel, so it reads as a bigger default radar rather
+// than a zoomed one. The streets and the buildings' footprints show faintly
+// under the marks (core/onfoot/radarPlan; `?radarmap=off` takes them away).
 import { ALWAYS_SHOWN_KINDS, radarLook, type RadarKind } from '../../core/onfoot/loot';
 import {
 	RADAR,
@@ -39,6 +45,7 @@ import {
 	type RadarFrame
 } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import type { PlanPoly, RadarPlan } from '../../core/onfoot/radarPlan';
 import { approach } from '../../core/math';
 import {
 	easeRadarZoom,
@@ -243,6 +250,62 @@ function mark(
 	g.fill();
 }
 
+/**
+ * The map under the enlarged scope (#1236): the carriageways a faint
+ * phosphor wash, the buildings' footprints darker blocks over them with a
+ * faint frame-green outline, so the streets read as the gaps between. A `ui` guess, not yet
+ * seen by David (Taste.md): faint enough that every mark stays on top.
+ */
+export const RADAR_MAP = { street: 0.16, building: 0.55, outline: 0.45 } as const;
+
+function drawPlan(
+	g: CanvasRenderingContext2D,
+	p: Palette,
+	plan: RadarPlan,
+	c: number,
+	reach: number,
+	u: number,
+	alpha: number
+) {
+	const path = (polys: readonly PlanPoly[]) => {
+		g.beginPath();
+		for (const poly of polys)
+			poly.forEach(([right, ahead], i) => {
+				const x = c + right * reach,
+					y = c - ahead * reach;
+				if (i) g.lineTo(x, y);
+				else g.moveTo(x, y);
+			});
+		for (const poly of polys) if (poly.length) g.closePath();
+	};
+	g.save();
+	path(plan.streets);
+	g.globalAlpha = RADAR_MAP.street * alpha;
+	g.fillStyle = p.phosDim;
+	g.fill();
+	path(plan.buildings);
+	g.globalAlpha = RADAR_MAP.building * alpha;
+	g.fillStyle = p.ink;
+	g.fill();
+	g.globalAlpha = RADAR_MAP.outline * alpha;
+	g.strokeStyle = p.frame;
+	g.lineWidth = 1 * u;
+	g.stroke();
+	g.restore();
+}
+
+/**
+ * The scope's range in metres (#1236) when its panel is `scale` times the
+ * default's: the same metres to a pixel, so every mark keeps its place and
+ * size and the edge reaches further. The default scope is `RADAR.range`.
+ */
+export function radarRangeAt(scale: number): number {
+	// A contact one scope radius out is drawn `reach` from the middle: half the
+	// panel less 10 of its 120 drawn units, which keep the default's size.
+	const reach = (k: number) => 60 * k - 10;
+	return (RADAR.range * reach(Math.max(1, scale))) / reach(1);
+}
+
 /** Draws one frame of the scope on `g`, `size` CSS pixels square. Exported for a test. */
 export function drawRadar(
 	g: CanvasRenderingContext2D,
@@ -250,13 +313,27 @@ export function drawRadar(
 	frame: RadarFrame,
 	p: Palette,
 	/** Each kind in its own colour and shape (#556); off, all the amber dot of #415. */
-	kinds = true
+	kinds = true,
+	/**
+	 * Enlarged (#1236): `unit` the marks' scale (the default scope's, so they
+	 * keep their size), `rings` the range rings out to the edge (1 on the
+	 * default scope), and `plan` the streets and buildings under the marks,
+	 * faded in by `mapAlpha`.
+	 */
+	wide: {
+		readonly unit?: number;
+		readonly rings?: number;
+		readonly plan?: RadarPlan | null;
+		readonly mapAlpha?: number;
+	} = {}
 ) {
 	/** The part of the period the pulse ring takes to reach the edge. */
 	const travel = RADAR.travel / RADAR.period;
-	const u = size / 120; // the scope is drawn for 120 px and scaled
+	const u = wide.unit ?? size / 120; // the scope is drawn for 120 px and scaled
 	const c = size / 2;
 	const r = c - 4 * u;
+	/** Where a contact one scope radius out is drawn: just inside the frame. */
+	const reach = r - 6 * u;
 	g.clearRect(0, 0, size, size);
 	g.lineCap = 'round';
 	g.lineJoin = 'round';
@@ -269,10 +346,19 @@ export function drawRadar(
 	g.fill();
 	g.globalAlpha = 1;
 	g.clip();
+	// The map (#1236): the streets and the buildings, faint, under everything else.
+	if (wide.plan && (wide.mapAlpha ?? 1) > 0)
+		drawPlan(g, p, wide.plan, c, reach, u, wide.mapAlpha ?? 1);
 	g.strokeStyle = p.frameDim;
 	g.lineWidth = 1 * u;
 	g.beginPath();
-	g.arc(c, c, r / 2, 0, Math.PI * 2);
+	// The range rings: halfway on the default scope; enlarged, one a default range (#1236).
+	const rings = Math.max(1, wide.rings ?? 1);
+	const apart = rings > 1 ? r / rings : r / 2;
+	for (let ring = apart; ring < r - 1e-6; ring += apart) {
+		g.moveTo(c + ring, c);
+		g.arc(c, c, ring, 0, Math.PI * 2);
+	}
 	g.moveTo(c, c - r);
 	g.lineTo(c, c + r);
 	g.moveTo(c - r, c);
@@ -316,7 +402,6 @@ export function drawRadar(
 	g.fill();
 
 	// The contacts, in their kind's colour: its shape on the pilot's storey, a chevron over or under.
-	const reach = r - 6 * u;
 	for (const k of frame.contacts) {
 		const colour = colourOf(k, p, kinds);
 		if (k.rim) {
@@ -413,6 +498,10 @@ export function createRadarHud(
 	let zoom = 0;
 	let most = 1;
 	let drawnScale = '';
+	/** The scale the panel is grown to (#1236): its CSS size, not a transform, so the marks keep theirs. A planner-less radar (`?radarmap=off`, render/city/biome) draws no map. */
+	let scale = 1;
+	/** The default panel's size (CSS px), read while it is not grown. */
+	let base = 0;
 
 	function mount() {
 		canvas = doc.createElement('canvas');
@@ -431,15 +520,22 @@ export function createRadarHud(
 		scaleTo(1);
 	}
 
+	/** The default panel's size (CSS px): measured while it is not grown, kept while it is. */
+	function baseOf(c: HTMLCanvasElement): number {
+		if (scale === 1 || !base) base = c.clientWidth || base || 120;
+		return base;
+	}
+
 	/** The most the scope may grow here (#1158): the screen and the controls on it. */
 	function fit(c: HTMLCanvasElement): number {
 		const view = doc.defaultView;
 		if (!view) return 1;
+		const size = baseOf(c);
 		const at: Rect = {
 			left: c.offsetLeft,
 			top: c.offsetTop,
-			right: c.offsetLeft + c.offsetWidth,
-			bottom: c.offsetTop + c.offsetHeight
+			right: c.offsetLeft + size,
+			bottom: c.offsetTop + size
 		};
 		const keep: Rect[] = [];
 		for (const el of doc.querySelectorAll(KEEP_CLEAR)) {
@@ -449,15 +545,22 @@ export function createRadarHud(
 		return radarFit(at, keep, view.innerWidth, view.innerHeight);
 	}
 
-	function scaleTo(scale: number) {
-		const said = scale.toFixed(2);
+	function scaleTo(next: number) {
+		const said = next.toFixed(2);
 		if (said === drawnScale) return;
 		drawnScale = said;
-		if (canvas) canvas.style.transform = scale > 1 ? `scale(${said})` : '';
+		if (canvas) {
+			if (next > 1) {
+				// Grown from its top left corner (#1236): the panel's own size, so it draws its marks at theirs.
+				const px = `${(baseOf(canvas) * Number(said)).toFixed(1)}px`;
+				canvas.style.width = canvas.style.height = px;
+			} else canvas.style.width = canvas.style.height = '';
+		}
+		scale = Number(said);
 		doc.body.dataset['radarZoom'] = said;
 	}
 
-	/** The scope's size this frame (#1158): grown toward the fit while the suit's button has it on. */
+	/** The scope's size this frame (#1158): grown toward the fit while the suit's button is held. */
 	function enlarge(on: boolean, dtMs: number) {
 		if (!canvas) return;
 		const was = zoom;
@@ -468,18 +571,21 @@ export function createRadarHud(
 		scaleTo(radarScale(zoom, most));
 	}
 
-	function draw(frame: RadarFrame) {
+	function draw(frame: RadarFrame, plan: RadarPlan | null, pose: string) {
 		if (!canvas) mount();
 		if (!canvas) return;
 		if (canvas.hidden) canvas.hidden = false;
 		if (!g || !colours) return;
-		const size = canvas.clientWidth || 120;
-		// Enlarged (#1158), drawn at the size it is shown, so it stays sharp.
-		const dpr = Math.min(2, doc.defaultView?.devicePixelRatio ?? 1) * (zoom > 0 ? most : 1);
+		const unitSize = baseOf(canvas);
+		// Enlarged (#1236): the panel `scale` times the default's, its marks the default's size.
+		const size = unitSize * scale;
+		const dpr = Math.min(2, doc.defaultView?.devicePixelRatio ?? 1);
 		const px = Math.round(size * dpr);
 		const phase = Math.floor(frame.phase * STEPS * 2) / (STEPS * 2);
+		// The map's fade follows the panel's growth, in tenths, so it is not redrawn every frame for it.
+		const mapAlpha = plan ? Math.round(Math.min(1, Math.max(0, zoom)) * 10) / 10 : 0;
 		const key =
-			`${px}|${phase}|` +
+			`${px}|${phase}|${mapAlpha ? `${mapAlpha}@${pose}` : ''}|` +
 			frame.contacts
 				.map(
 					(k) =>
@@ -490,7 +596,12 @@ export function createRadarHud(
 		shown = key;
 		if (canvas.width !== px) canvas.width = canvas.height = px;
 		g.setTransform(px / size, 0, 0, px / size, 0, 0);
-		drawRadar(g, size, { ...frame, phase }, colours, kinds);
+		drawRadar(g, size, { ...frame, phase }, colours, kinds, {
+			unit: unitSize / 120,
+			rings: radarRangeAt(scale) / RADAR.range,
+			plan: mapAlpha > 0 ? plan : null,
+			mapAlpha
+		});
 	}
 
 	return {
@@ -511,10 +622,16 @@ export function createRadarHud(
 			}
 			let sound = false;
 			if (pilot) {
-				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare);
-				sound = f.blip;
 				enlarge(!!pilot.radar?.on, dtMs);
-				draw(f);
+				// Enlarged (#1236): the scope reaches further at the same metres to a pixel.
+				const range = radarRangeAt(scale);
+				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range);
+				sound = f.blip;
+				const plan = zoom > 0 ? (r.plan?.(pilot.position, pilot.yaw, range) ?? null) : null;
+				const pose = `${pilot.position.x.toFixed(1)},${pilot.position.z.toFixed(1)},${pilot.yaw.toFixed(3)},${range.toFixed(0)}`;
+				draw(f, plan, pose);
+				if (doc.body.dataset['radarRange'] !== range.toFixed(0))
+					doc.body.dataset['radarRange'] = range.toFixed(0);
 				const said = String(f.contacts.length);
 				if (doc.body.dataset['radar'] !== said) doc.body.dataset['radar'] = said;
 				const onScope = String(f.contacts.filter((k) => k.kind === 'foe').length);

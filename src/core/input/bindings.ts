@@ -408,12 +408,13 @@ export function controlRows(
 						pad: `D-pad, then ${padOf('confirm')} rides · ${padOf('exit')} puts it away`,
 						touch: 'Tap a floor'
 					},
-					// The suit's radar button (#1158): the same press, where no lift's button takes it.
+					// The suit's radar button (#1158): the same press, where no lift's button takes it,
+					// held to keep the radar enlarged (#1236).
 					{
-						action: 'On foot: radar, bigger / back',
-						keys: `Click · ${keyOf('fire')}`,
-						pad: padOf('fire'),
-						touch: 'Tap the right half'
+						action: 'On foot: radar, hold to enlarge',
+						keys: `Hold click · ${keyOf('fire')}`,
+						pad: `Hold ${padOf('fire')}`,
+						touch: 'Hold a finger still on the right half'
 					}
 				]
 			: [];

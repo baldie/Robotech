@@ -66,6 +66,7 @@
 import type { CityLayout } from '../city/layout';
 import { ALWAYS_SHOWN, type LootPoint, type RadarKind } from './loot';
 import type { Protoculture } from './protoculture';
+import type { RadarPlan, RadarPlanner } from './radarPlan';
 
 /*
  * Taste call (taste:ui and taste:audio, #415 card): the scope's reach and its
@@ -157,14 +158,23 @@ export interface Radar {
 	 * On foot: the pilot's feet at `at`, looking along `yaw` (forward is sin,
 	 * cos); `foes` the enemies standing (#654), none if left out; `spare` the
 	 * spare Veritech while it waits for the pilot (#676), null once boarded.
+	 * `range` is the scope's radius in metres: `RADAR.range`, or further while
+	 * the suit's button holds it enlarged (#1236); the edge's pips reach as
+	 * much further.
 	 */
 	foot(
 		at: { x: number; y: number; z: number },
 		yaw: number,
 		dtMs: number,
 		foes?: readonly FoeAt[],
-		spare?: FoeAt | null
+		spare?: FoeAt | null,
+		range?: number
 	): RadarFrame;
+	/**
+	 * The streets and buildings under the scope (#1236, ./radarPlan), in scope
+	 * radii at `range`: null without a planner.
+	 */
+	plan?(at: { x: number; z: number }, yaw: number, range: number): RadarPlan | null;
 	/** In the Veritech at `at`: true when the blip should play this frame. */
 	craft(at: { x: number; y: number; z: number }, dtMs: number): boolean;
 	/** Back in the machine, out of it, or a restart: the ping starts over, and every contact is new again. */
@@ -251,7 +261,9 @@ export function createRadar(
 	 * blipping (the blip is protoculture's and the tape's), and never heard
 	 * from the Veritech.
 	 */
-	loot: () => readonly LootPoint[] = () => []
+	loot: () => readonly LootPoint[] = () => [],
+	/** The map under the enlarged scope (#1236, ./radarPlan); none if absent. */
+	planner: RadarPlanner | null = null
 ): Radar {
 	const held = heldKind;
 	const guesses = new Map<number, Target[]>();
@@ -332,7 +344,15 @@ export function createRadar(
 			since.clear();
 			heard.clear();
 		},
-		foot(at, yaw, dtMs, foes = [], spare = null) {
+		plan(at, yaw, range) {
+			return planner ? planner(at, yaw, range) : null;
+		},
+		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range) {
+			// Enlarged (#1236): the scope reaches `scope`, and the edge as much further.
+			const range = Math.max(RADAR.range, scope);
+			const grown = range - RADAR.range;
+			const rimReach = RADAR.rim + grown;
+			const foeRim = RADAR.foeRim + grown;
 			hush += Math.max(0, dtMs);
 			const before = clock;
 			clock += Math.max(0, dtMs);
@@ -346,9 +366,9 @@ export function createRadar(
 				(wraps ? p > from || p <= to : p > from && p <= to);
 			const fwdX = Math.sin(yaw),
 				fwdZ = Math.cos(yaw);
-			const ts = targets(at.x, at.z, RADAR.rim);
+			const ts = targets(at.x, at.z, rimReach);
 			for (const p of loot())
-				if (held(p.kind) || Math.hypot(p.x - at.x, p.z - at.z) <= RADAR.rim)
+				if (held(p.kind) || Math.hypot(p.x - at.x, p.z - at.z) <= rimReach)
 					ts.push({ ...p, building: -1, guess: false });
 			// One contact per guessed building: the floor nearest the pilot's.
 			const best = new Map<number, Target>();
@@ -402,20 +422,20 @@ export function createRadar(
 				const dx = t.x - at.x,
 					dz = t.z - at.z;
 				// Held on the edge however far.
-				if (!still && d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
-				let right = (dx * fwdZ - dz * fwdX) / RADAR.range;
-				let ahead = (dx * fwdX + dz * fwdZ) / RADAR.range;
-				const rim = d > RADAR.range;
+				if (!still && d > (foe ? foeRim : rimReach)) continue;
+				let right = (dx * fwdZ - dz * fwdX) / range;
+				let ahead = (dx * fwdX + dz * fwdZ) / range;
+				const rim = d > range;
 				if (rim) {
-					right /= d / RADAR.range;
-					ahead /= d / RADAR.range;
+					right /= d / range;
+					ahead /= d / range;
 				}
 				const dy = t.y - at.y;
 				const level = foe || spareIt ? 0 : dy > RADAR.storey ? 1 : dy < -RADAR.storey ? -1 : 0;
 				const id = t.guess ? `${t.building}.guess` : t.id;
 				seen.add(id);
 				const key = sounds(kind) && !still ? heardAs(t, kind) : null;
-				if (key && d <= RADAR.range + RADAR.forget) near.add(key);
+				if (key && d <= range + RADAR.forget) near.add(key);
 				let ms = (since.get(id) ?? Infinity) + Math.max(0, dtMs);
 				if (!rim && passed(pingAt(right, ahead))) {
 					ms = 0;
