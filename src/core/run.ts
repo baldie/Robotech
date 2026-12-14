@@ -182,6 +182,7 @@ import {
 	footfell as destroidFootfell,
 	marks,
 	plant,
+	plantSpot,
 	shellHits,
 	strikeOver,
 	volley,
@@ -2194,11 +2195,21 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 	const hatch = b.cut?.hatch(pilot, foeSpots(run)) ?? null;
 	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
-	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning);
+	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
+	const world = rules.foot?.world ?? { near: () => [] };
+	const spot = plantSpot(run.foot!, b.roofs, world, b.tuning);
+	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
 	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon
 		? step
 		: { ...step, run: { ...run, beacon: planted }, beacon: { planted: true } };
+}
+
+/** The pilot is still down from setting the beacon on its roof (#1255): `plantCrouchMs` from the plant. */
+export function planting(run: Run, rules: RunRules): boolean {
+	const p = run.beacon?.planted;
+	const t = rules.beacon?.tuning;
+	return !!p && !!t && run.clock - p.clock < t.plantCrouchMs;
 }
 
 type BeaconRules = NonNullable<RunRules['beacon']>;
@@ -4393,7 +4404,9 @@ function foot(
 	const onTram =
 		!!trains && (code.aboard(trains.was, out.position) || code.aboard(trains.now, lifted.position));
 	const start = onTram && lifted.jumpBuffer !== undefined ? withoutBuffer(lifted) : lifted;
-	const footIntent = onTram && intent?.jump ? { ...intent, jump: false } : intent;
+	const kept = onTram && intent?.jump ? { ...intent, jump: false } : intent;
+	// Setting the beacon down (#1255): crouched, the crouch's own pose, for a beat after the plant.
+	const footIntent = planting(run, rules) ? { ...(kept ?? code.STAND_STILL), crouch: true } : kept;
 	const { position: at, vx, vz } = start;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs
