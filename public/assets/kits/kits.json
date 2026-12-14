@@ -2643,15 +2643,15 @@
 		"id": "prefabs",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,
-		"sourceHash": "8edec2a6369992b6",
-		"configHash": "ed296d54dbcb0978",
+		"sourceHash": "1d6feb24006f17b9",
+		"configHash": "2f199accf2a2720f",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 438,
-		"sourceTriangles": 135112,
-		"triangles": 67288,
-		"primitives": 6,
+		"sourceTriangles": 148306,
+		"triangles": 73542,
+		"primitives": 7,
 		"items": [
 			{
 				"id": "bank",
@@ -2705,6 +2705,15 @@
 					17.201,
 					5.2,
 					14.601
+				]
+			},
+			{
+				"id": "parking_garage",
+				"triangles": 6254,
+				"size": [
+					20.027,
+					10.5,
+					34.61
 				]
 			}
 		],
@@ -4421,15 +4430,15 @@
 		"id": "venue",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,
-		"sourceHash": "1800d1e0ebf77c4b",
-		"configHash": "862fd5b34d6d2ee6",
+		"sourceHash": "0172d89b2d8d9c83",
+		"configHash": "c50e61232bc67539",
 		"outputs": [
 			"license.txt"
 		],
-		"bytes": 456,
-		"sourceTriangles": 67493,
-		"triangles": 936,
-		"primitives": 6,
+		"bytes": 507,
+		"sourceTriangles": 84189,
+		"triangles": 8270,
+		"primitives": 12,
 		"items": [
 			{
 				"id": "planter",
@@ -4483,6 +4492,60 @@
 					1,
 					0.92,
 					1.88
+				]
+			},
+			{
+				"id": "desk-curved",
+				"triangles": 336,
+				"size": [
+					7.518,
+					1.14,
+					2.906
+				]
+			},
+			{
+				"id": "desk-long",
+				"triangles": 74,
+				"size": [
+					8.08,
+					1.1,
+					0.86
+				]
+			},
+			{
+				"id": "cafe-counter",
+				"triangles": 1908,
+				"size": [
+					7.68,
+					1.59,
+					0.86
+				]
+			},
+			{
+				"id": "cup-shelf",
+				"triangles": 1996,
+				"size": [
+					7.6,
+					1.02,
+					0.35
+				]
+			},
+			{
+				"id": "bar",
+				"triangles": 376,
+				"size": [
+					5.78,
+					1.1,
+					1.529
+				]
+			},
+			{
+				"id": "bakery-display",
+				"triangles": 2644,
+				"size": [
+					7.68,
+					1.45,
+					0.86
 				]
 			}
 		],

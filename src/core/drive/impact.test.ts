@@ -253,6 +253,20 @@ describe('a driven car into a parked car (#1343)', () => {
 		);
 	});
 
+	it('leaves a struck car its door as it was (#1333)', () => {
+		const cars = drivableCars([at('rivercars/hatch', 0, 0), at('rivercars/hatch.open', 0, 12)]);
+		let d = rolling(0, 0, 0, 12, cars);
+		let moved: readonly MovedCar[] | undefined = [];
+		for (let i = 0; i < 90; i++) {
+			const others = nearCars(cars, moved, whole, d, 12);
+			const ran = stepDrive(d, cars[0]!, STILL, { near: () => [street] }, STEP_MS).drive;
+			const hit = shoveCars(ran, cars[0]!, others);
+			d = hit.drive;
+			for (const m of hit.struck) moved = withMoved(moved, m);
+		}
+		expect(moved!.find((m) => m.id === 1)).toMatchObject({ doorOpen: true });
+	});
+
 	it('gives the same result from the same start, step for step', () => {
 		expect(crash(0, 12, 0.6)).toEqual(crash(0, 12, 0.6));
 	});

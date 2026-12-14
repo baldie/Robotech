@@ -89,7 +89,9 @@ export function nearCars(
 				z: parked.z,
 				heading: parked.heading,
 				health: t.classes[parked.cls].health,
-				dead: was === 'dented'
+				dead: was === 'dented',
+				// Its door as the city left it (#1333): a shove does not shut it.
+				...(parked.doorOpen ? { doorOpen: true } : {})
 			}
 		});
 	}
@@ -273,7 +275,8 @@ export function shoveCars(
 					z: bz,
 					heading: at.heading,
 					health: hurt,
-					dead: at.dead || died
+					dead: at.dead || died,
+					...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {})
 				},
 				moves ? bvx : 0,
 				moves ? bvz : 0,
@@ -300,7 +303,8 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number): MovedCar {
 		z: m.z,
 		heading: m.heading,
 		health: m.health,
-		dead: m.dead
+		dead: m.dead,
+		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {})
 	};
 	if (Math.hypot(vx, vz) < 0.05 && Math.abs(spin) < 0.02) return base;
 	return { ...base, vx, vz, spin };

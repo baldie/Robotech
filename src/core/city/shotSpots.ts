@@ -5,9 +5,11 @@
  * - `room:<kitchen|living|bedroom>`: in the first furnished flat's room of
  *   that use (#1290, core/city/rooms) in the city, by its key piece (`ROOM_KEY`:
  *   the stove, the TV, the bed);
- * - `venue:<lobby|cafe>`: in the first lobby with a venue lounge, or the first
- *   shop unit with venue table sets (#1313, the `venue` kit), facing its key
- *   piece (`VENUE_KEY`: the lounge's coffee table, a bistro set);
+ * - `venue:<lobby|cafe|desk|counter|bar|bakery>`: in the first lobby with a
+ *   venue lounge or front desk, or the first shop unit with a venue piece
+ *   (#1313, the `venue` kit), facing its key piece (`VENUE_KEY`: the lounge's
+ *   coffee table, a bistro set, the curved desk, Cafe Rosa's counter, La
+ *   Riva's bar, the bakery's display);
  * - `bunker:stair`: on the first depot bunker's flight (#1074,
  *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
  *   where the street's level meets the bunker's ceiling (#1306);
@@ -58,16 +60,35 @@ export const ROOM_KEY: Readonly<
 	bedroom: { piece: 'rooms/bed', back: 2.6, face: 'piece' }
 };
 
-/** The rooms the venue pieces furnish (#1313). */
-export type VenueUse = 'lobby' | 'cafe';
+/** The venue pieces' spots (#1313): a lobby's lounge and front desk, a shop's tables and long counters. */
+export const VENUE_USES = ['lobby', 'cafe', 'desk', 'counter', 'bar', 'bakery'] as const;
+export type VenueUse = (typeof VENUE_USES)[number];
 
-/** As ROOM_KEY, for the venue pieces' rooms (#1313). */
+/**
+ * As ROOM_KEY, for the venue pieces (#1313): the key piece, how far out the
+ * pilot stands, from its side (a quarter off its front) or its front, and
+ * whether it is a shop unit's (`shop`) or the street floor's office plan's.
+ */
 export const VENUE_KEY: Readonly<
-	Record<VenueUse, { readonly piece: string; readonly back: number; readonly face: 'piece' }>
+	Record<
+		VenueUse,
+		{
+			readonly piece: string;
+			readonly back: number;
+			readonly from: 'side' | 'front';
+			readonly shop: boolean;
+		}
+	>
 > = {
 	// From beside the lounge, across its table to both sofas.
-	lobby: { piece: 'venue/coffee-table', back: 3.4, face: 'piece' },
-	cafe: { piece: 'venue/bistro-set', back: 2.6, face: 'piece' }
+	lobby: { piece: 'venue/coffee-table', back: 3.4, from: 'side', shop: false },
+	cafe: { piece: 'venue/bistro-set', back: 2.6, from: 'side', shop: true },
+	// The long pieces from where a visitor or customer stands, the whole length in view.
+	desk: { piece: 'venue/desk-curved', back: 3.2, from: 'front', shop: false },
+	// City 1's first is building 29's, with Cafe Rosa's cup shelf behind it.
+	counter: { piece: 'venue/cafe-counter', back: 4, from: 'front', shop: true },
+	bar: { piece: 'venue/bar', back: 3.5, from: 'front', shop: true },
+	bakery: { piece: 'venue/bakery-display', back: 4, from: 'front', shop: true }
 };
 
 export function pickShotPilot(search: string): ShotPilot | null {
@@ -76,7 +97,8 @@ export function pickShotPilot(search: string): ShotPilot | null {
 	const [head, arg] = raw.split(':');
 	if (head === 'room' && (arg === 'kitchen' || arg === 'living' || arg === 'bedroom'))
 		return { kind: 'room', use: arg };
-	if (head === 'venue' && (arg === 'lobby' || arg === 'cafe')) return { kind: 'venue', use: arg };
+	if (head === 'venue' && (VENUE_USES as readonly string[]).includes(arg ?? ''))
+		return { kind: 'venue', use: arg as VenueUse };
 	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
 	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
 		return { kind: 'dragon', where: arg ?? 'door' };
@@ -98,10 +120,10 @@ export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot |
 }
 
 /**
- * Before the first venue key piece of `use` (#1313): a lobby's lounge table
- * (the office plan of a street floor), or a cafe's bistro set (a shop unit's
- * fixtures), buildings in id order. Turned a quarter off the piece's front, so
- * a lounge shows both its sofas side on.
+ * Before the first venue key piece of `use` (#1313): a lobby's (the office
+ * plan of a street floor) or a shop unit's (its fixtures), buildings in id
+ * order. From its side, a quarter off its front, so a lounge shows both its
+ * sofas side on; or square in front of it.
  */
 export function venueSpot(layout: CityLayout, use: VenueUse): PilotSpot | null {
 	const key = VENUE_KEY[use];
@@ -110,10 +132,10 @@ export function venueSpot(layout: CityLayout, use: VenueUse): PilotSpot | null {
 		if (layout.buildings[id]!.depot) continue;
 		const inside = interiors.interiorFor(id);
 		if (!inside.floors[0]) continue;
-		const list = use === 'cafe' ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
+		const list = key.shop ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
 		const piece = list.find((p) => p.item === key.piece);
 		if (!piece) continue;
-		const side = piece.yaw + Math.PI / 2;
+		const side = piece.yaw + (key.from === 'side' ? Math.PI / 2 : 0);
 		return {
 			at: {
 				x: piece.x + Math.sin(side) * key.back,

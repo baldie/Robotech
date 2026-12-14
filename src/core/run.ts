@@ -288,6 +288,7 @@ import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
 import type {
 	CarCondition,
+	CarSeat,
 	CarStrike,
 	CarStruck,
 	Drive,
@@ -967,9 +968,15 @@ export interface RunStep {
 	/**
 	 * The car this step (#810): got in (`in`, and whether it started), got out,
 	 * and what driving did (a bump, the slide, dying). Absent: none of it.
+	 * Getting in (#1333) says the seat taken, from the side they got in (from
+	 * the passenger's no key is turned), and `shut` when its open door closed.
 	 */
 	readonly drive?: {
-		readonly in?: { readonly runs: boolean };
+		readonly in?: {
+			readonly runs: boolean;
+			readonly seat?: CarSeat;
+			readonly shut?: true;
+		};
 		readonly out?: true;
 		readonly step?: DriveEvent;
 		/** It took a hit this step. */
@@ -2577,7 +2584,7 @@ function playerRacket(step: RunStep, rules: RunRules): Noise[] {
 			car: run.drive
 				? {
 						speed: Math.hypot(run.drive.vx, run.drive.vz),
-						runs: !run.drive.dead,
+						runs: rules.drive?.code.engineOn(run.drive) ?? !run.drive.dead,
 						...(step.drive?.step?.bump !== undefined ? { bump: step.drive.step.bump } : {})
 					}
 				: null
@@ -4559,7 +4566,8 @@ function drive(
 		const car = kit.cars[d.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
 		const world = code.carsWorld(foot.world, kit.cars, run.cars, d.id);
-		if (press) {
+		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
+		if (press && code.slowEnoughToLeave(d)) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
 				const parked = code.parkCar(d);
@@ -4623,7 +4631,13 @@ function drive(
 		STEP_MS,
 		tuning
 	);
-	const event = { in: { runs: offer.runs } };
+	const event = {
+		in: {
+			runs: offer.runs,
+			seat: boarded.seat,
+			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {})
+		}
+	};
 	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
 }
 
@@ -4642,12 +4656,16 @@ function slideMoved(
 	return kit.code.slideCars(cars, kit.cars, foot.world, driving, STEP_MS, kit.tuning);
 }
 
-/** What the drive press offers now (#810): get in (a car that starts, or one that will not), get out, or nothing. */
-export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | null {
+/**
+ * What the drive press offers now (#810): get in (a car that starts, or one
+ * that will not), get out, `slow` in a car still rolling too fast to get out
+ * of (#1344: the press does nothing yet), or nothing.
+ */
+export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | 'slow' | null {
 	const kit = rules.drive;
 	const { foot: pilot } = run;
 	if (!kit || !pilot || run.tramRide || run.death.mia) return null;
-	if (run.drive) return 'out';
+	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
 	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;

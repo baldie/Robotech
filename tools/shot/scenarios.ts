@@ -119,6 +119,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,-16'
 	},
+	'venue-desk': {
+		about: "A lobby's curved front desk from the venue kit (#1313), from a visitor's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:desk`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-counter': {
+		about: "Cafe Rosa's counter and cup shelf from the venue kit (#1313), from a customer's eyes",
+		// City 1: city 5 has no cafe whose back wall has room for the cup shelf.
+		query: `${SHOT_CITY.replace('cityseed=5', 'cityseed=1')}&at=chase&shotpilot=venue:counter`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bar': {
+		about: "A diner's bar and stools from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bar`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bakery': {
+		about: "A bakery's display counter from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bakery`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
 	'bunker-stair': {
 		about:
 			"The stair down into a depot's bunker, looking up at the ground-level edge (#1306), the pilot's eyes",
@@ -155,6 +180,29 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 110,
 		// From over the lawn, back at the car on its kerb.
 		camera: 'pilot,14,~160,-28'
+	},
+	'car-in-driver': {
+		about:
+			"Into a car on the driver's side (#1333): its door left open, the pilot gets in on E, the door shuts and they sit at the wheel, the key turned",
+		// Sedan 17 of city 5, its driver's door open; the pilot beside that door, facing the car's way.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-10.49:0:-559.28:244.4`,
+		frameMs: 48,
+		steps: [{ frame: 6, press: ['KeyE'] }],
+		frame: 28,
+		// Over the car's roof from its right, down through the glass to the seats.
+		camera: 'pilot,5,~150,-50'
+	},
+	'car-in-passenger': {
+		about:
+			"Into the same car on the passenger's side (#1333): the open door shuts, the pilot sits in the passenger's seat, no key turned; W does nothing",
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-11.91:0:-556.32:244.4`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 28,
+		camera: 'pilot,5,~150,-50'
 	},
 	'drive-stairs': {
 		about:

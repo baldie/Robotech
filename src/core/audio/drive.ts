@@ -96,7 +96,8 @@ export interface DriveCue {
 
 /** What one step's `drive` asks of the ear (core/run RunStep `drive`). */
 export interface DriveHeard {
-	readonly in?: { readonly runs: boolean };
+	/** Got in (#1333): from the passenger's seat no key is turned, so no ignition, nor its failing. */
+	readonly in?: { readonly runs: boolean; readonly seat?: 'driver' | 'passenger' };
 	readonly out?: true;
 	readonly step?: DriveEvent;
 	readonly hit?: true;
@@ -127,19 +128,20 @@ export function driveCues(
 	const cues: DriveCue[] = [];
 	if (heard.in) {
 		cues.push(cue('car_door_slam', L.door));
-		cues.push(
-			heard.in.runs
-				? cue(
-						take(['car_ignition_1', 'car_ignition_2', 'car_ignition_3'] as const, pick),
-						L.ignition,
-						DRIVE_SOUND.keyS
-					)
-				: cue(
-						take(['car_ignition_fail_1', 'car_ignition_fail_2'] as const, pick),
-						L.fail,
-						DRIVE_SOUND.keyS
-					)
-		);
+		if (heard.in.seat !== 'passenger')
+			cues.push(
+				heard.in.runs
+					? cue(
+							take(['car_ignition_1', 'car_ignition_2', 'car_ignition_3'] as const, pick),
+							L.ignition,
+							DRIVE_SOUND.keyS
+						)
+					: cue(
+							take(['car_ignition_fail_1', 'car_ignition_fail_2'] as const, pick),
+							L.fail,
+							DRIVE_SOUND.keyS
+						)
+			);
 	}
 	if (heard.out) cues.push(cue('car_door_slam', L.door));
 	const s = heard.step;

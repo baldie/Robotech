@@ -69,7 +69,7 @@ import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
-import { createPilotView, type PilotView } from './pilotView';
+import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import {
 	BREATH_START,
@@ -102,6 +102,36 @@ export const FRAME_MS = { desktop: 3, lowPower: 2 } as const;
 
 /** Protoculture out on a fallen building's rubble (#531) is drawn within this (m) of the pilot. */
 const LOOSE_REACH = 40;
+
+/** The seat the pilot sits in (#1333): which, and where in the car's frame (core/drive seatSpot). */
+export interface CarSeatPose {
+	readonly seat: 'driver' | 'passenger';
+	readonly right: number;
+	readonly up: number;
+	readonly ahead: number;
+}
+
+/** The pilot sat in the car (#1333): the seat's spot turned to the car's heading from its middle (x, y, z). */
+export function seatedPose(
+	x: number,
+	y: number,
+	z: number,
+	facing: number,
+	seat: CarSeatPose
+): PilotPose {
+	// The car's right is (cos, -sin), its nose (sin, cos): core/drive carDistance's frame.
+	const c = Math.cos(facing),
+		s = Math.sin(facing);
+	return {
+		x: x + c * seat.right + s * seat.ahead,
+		y: y + seat.up,
+		z: z - s * seat.right + c * seat.ahead,
+		facing,
+		stride: 0,
+		gait: 0,
+		seat: seat.seat
+	};
+}
 
 export interface FootStageOptions {
 	readonly offices?: boolean;
@@ -207,11 +237,12 @@ export interface FootStage {
 	 */
 	tram(on: boolean): void;
 	/**
-	 * Driving a car (#810): the model is put away (the car is drawn instead,
-	 * render/city/driveView) and the camera is the chase seat behind the car
-	 * (core/drive/camera), from the next frame.
+	 * Driving a car (#810): the camera is the chase seat behind the car
+	 * (core/drive/camera), from the next frame, and the model sits in the seat
+	 * the pilot took (#1333, core/drive seatSpot): `right`, `up` and `ahead` in
+	 * the car's frame from where the pilot stands (the car's middle). Null: on foot.
 	 */
-	drive(on: boolean): void;
+	drive(seat: CarSeatPose | null): void;
 	/**
 	 * The moving solids near the pilot this frame (#1016, core/world/movers):
 	 * the trams' cars, which the camera keeps inside as it does the walls.
@@ -290,6 +321,7 @@ export function createFootStage(
 	let carrying = false;
 	let inTram = false;
 	let inCar = false;
+	let carSeat: CarSeatPose | null = null;
 	/** The trams' cars near the pilot (#1016), for the camera. */
 	let moverBoxes: readonly Box[] = [];
 	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
@@ -500,8 +532,9 @@ export function createFootStage(
 		tram(on) {
 			inTram = on;
 		},
-		drive(on) {
-			inCar = on;
+		drive(seat) {
+			inCar = !!seat;
+			carSeat = seat;
 		},
 		movers(boxes) {
 			moverBoxes = boxes;
@@ -705,28 +738,32 @@ export function createFootStage(
 			bounds =
 				swing >= 0.5 ? null : pilotBounds(body.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
-				swing >= 0.5 || inCar
-					? null
-					: {
-							x,
-							y,
-							z,
-							facing: pilot.facing,
-							stride: pilot.stride,
-							gait: pilot.gait,
-							crouch: pilot.crouch ?? 0,
-							air,
-							// The air pose reads the rise on the scale it was drawn for (#1008).
-							vy: (pilot.vy * POSE_JUMP) / tuning.jumpSpeed,
-							moving,
-							travel,
-							pace: pilotLean ? pace : 0,
-							carry: carryK,
-							...(breathing && breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
-							...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
-							...(press > 0 ? { press } : {}),
-							floor
-						}
+				carSeat
+					? seatedPose(x, y, z, pilot.facing, carSeat)
+					: swing >= 0.5 || inCar
+						? null
+						: {
+								x,
+								y,
+								z,
+								facing: pilot.facing,
+								stride: pilot.stride,
+								gait: pilot.gait,
+								crouch: pilot.crouch ?? 0,
+								air,
+								// The air pose reads the rise on the scale it was drawn for (#1008).
+								vy: (pilot.vy * POSE_JUMP) / tuning.jumpSpeed,
+								moving,
+								travel,
+								pace: pilotLean ? pace : 0,
+								carry: carryK,
+								...(breathing && breath.idle > 0
+									? { breath: breath.phase, idle: breath.idle }
+									: {}),
+								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
+								...(press > 0 ? { press } : {}),
+								floor
+							}
 			);
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
