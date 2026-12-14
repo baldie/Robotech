@@ -2,6 +2,7 @@ import type { Bunker } from './bunker';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
+import type { SpacyHangar } from './spacyHangar';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
@@ -472,6 +473,12 @@ export interface CityLayout {
 	 * and two mouths. Null or absent with the Experimental switch off.
 	 */
 	readonly tunnel?: Tunnel | null;
+	/**
+	 * The U.N. Spacy hangar (#1258, core/city/spacyHangar): its lift on a
+	 * depot's apron and the hall under it. Absent unless Options >
+	 * Experimental > U.N. Spacy hangar is on; null if no depot takes one.
+	 */
+	readonly spacyHangar?: SpacyHangar | null;
 	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
 	 * no back or side doors. Absent in the standard city.

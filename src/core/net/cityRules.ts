@@ -36,6 +36,7 @@ import { spareBays, supplyPlacer } from '../city/simSupplies';
 import { supplyDraws } from '../city/supplies';
 import { cityRoam } from '../guide/cityRoam';
 import { pickSpare } from '../spare/spare';
+import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
@@ -214,6 +215,11 @@ export function buildCityRules(
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: reachRules(data, sim, built),
+		// The U.N. Spacy hangar (#1258, Options > Experimental): its lift, with Guardian to ride it.
+		spacy:
+			sim.layout.spacyHangar && data.guardian
+				? { hangar: sim.layout.spacyHangar, tuning: LIFT }
+				: null,
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {

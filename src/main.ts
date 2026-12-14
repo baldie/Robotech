@@ -332,6 +332,7 @@ import { cityRoam } from './core/guide/cityRoam';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import { pickTakeoffHint, waitingOnBrakes } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
+import type { SpacyHangarView } from './render/city/spacyHangarView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import {
 	createShopMarks,
@@ -1235,6 +1236,8 @@ const WRECK_SMOKE_MS = 25_000;
 let seekingSpare = false;
 /** The bay doors' view (#451), made the first time a bay opens. */
 let bayView: BayView | null = null;
+/** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
+let spacyView: SpacyHangarView | null = null;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
@@ -4259,6 +4262,10 @@ engine.runRenderLoop(() => {
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
 	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, eyeNow);
+	// The U.N. Spacy hangar (#1258): its door, lamps, lift and hall, as the run's lift stands.
+	const spacyKit = (arrivalCity?.city ?? city)?.spacy ?? null;
+	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
+	spacyView?.frame(run.spacy ?? null, eyeNow);
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.

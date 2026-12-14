@@ -118,6 +118,7 @@ import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
+import { createSpacyHangarView, type SpacyHangarView } from './spacyHangarView';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
@@ -285,6 +286,12 @@ export interface CityBiome {
 		bays(): readonly Vec3[];
 		view(): BayView;
 	};
+	/**
+	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * its door, lamps, lift and hall, built the first time a run asks. Null
+	 * without it.
+	 */
+	readonly spacy: { view(): SpacyHangarView } | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`):
 	 * where the record store and the stereo are, the roof height at
@@ -709,8 +716,22 @@ export function loadCityBiome(
 		cassette,
 		depots,
 		loot: { show: loot.show, beams: loot.beams },
-		spare: spareKit(scene, () => spareBays(sim, lowPower), look)
+		spare: spareKit(scene, () => spareBays(sim, lowPower), look),
+		spacy: spacyKit(scene, layout, look, lowPower)
 	};
+}
+
+/** The U.N. Spacy hangar (#1258): drawn the first time a run asks; null without one. */
+function spacyKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	lowPower: boolean
+): CityBiome['spacy'] {
+	const hangar = layout.spacyHangar;
+	if (!hangar) return null;
+	let view: SpacyHangarView | null = null;
+	return { view: () => (view ??= createSpacyHangarView(scene, hangar, look, { lowPower })) };
 }
 
 /**

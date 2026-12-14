@@ -102,6 +102,24 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				: { position: { x: lane, y: 5, z: along }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
 		}
 	}
+	// Capture and debug poses (#1258, with Options > Experimental > U.N. Spacy hangar on): `hangar`
+	// a Guardian stood on the hangar's lift, facing the street; `hangarhall` one stood in its hall
+	// before the lift's foot, facing the Destroids.
+	const hangar = layout.spacyHangar;
+	if (hangar && (at === 'hangar' || at === 'hangarhall')) {
+		const [ox, oz] = hangar.out;
+		const yaw = at === 'hangar' ? Math.atan2(ox, oz) : Math.atan2(-ox, -oz);
+		const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+		const position =
+			at === 'hangar'
+				? { x: hangar.at.x, y: hangar.ground + 6.47, z: hangar.at.z }
+				: {
+						x: hangar.at.x - ox * 18,
+						y: hangar.floor + 6.47,
+						z: hangar.at.z - oz * 18
+					};
+		return { position, orientation: turn, stood: 'guardian' };
+	}
 	// Capture and debug poses (#671, with the tunnel on): `tunnel` low over the boulevard short
 	// of the west mouth, nose at it; `intunnel` flying inside, past the west portal, down its length.
 	const tunnel = layout.tunnel;
@@ -906,7 +924,8 @@ export function cityCollider(
 		tuning,
 		cityBounds(
 			layout.tunnel,
-			bunkersOf(layout).map((e) => e.bunker)
+			bunkersOf(layout).map((e) => e.bunker),
+			layout.spacyHangar ?? null
 		)
 	);
 }
