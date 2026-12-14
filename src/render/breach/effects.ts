@@ -1,12 +1,18 @@
 // Smoke and sparks at the breach's lip (#195): a fresh wound, still venting.
-// Babylon's CPU particles, asleep unless the camera is within EFFECTS_RANGE
-// (core/breach/look.ts): out there they would be a pixel at most.
+// Asleep unless the camera is within EFFECTS_RANGE (core/breach/look.ts): out
+// there they would be a pixel at most. The smoke is the intruder's cel smoke
+// (render/smoke, the boom's look, #1303), one draw call; before #1303 it was a
+// soft grey Babylon particle cloud. The sparks are Babylon's CPU particles.
+// The tear itself is booms (main.ts, on the step that tore it).
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Color4, Vector3 } from '@babylonjs/core/Maths/math';
 import '@babylonjs/core/Particles/particleSystemComponent';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import type { Scene } from '@babylonjs/core/scene';
-import { effectsAwake, type BreachBudget } from '../../core/breach/look';
+import { breachSmoke, effectsAwake, type BreachBudget } from '../../core/breach/look';
+import { seeded } from '../../core/breach/random';
+import { createPuffs, emitPuff } from '../../core/smoke/puffs';
+import { createSmokeView } from '../smoke';
 import { breachFrame, LIP_DEPTH, type Point2 } from '../../core/breach/tear';
 import type { Breach } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
@@ -35,7 +41,7 @@ export function createBreachEffects(
 	budget: BreachBudget
 ): { enable(on: boolean): void; burst(): void } {
 	const frame = breachFrame(breach);
-	const { normal, up } = breach;
+	const { normal } = breach;
 	const n = new Vector3(normal.x, normal.y, normal.z);
 	const centre = frame.at(0, 0, 0);
 	const origin = new Vector3(centre.x, centre.y, centre.z);
@@ -50,39 +56,12 @@ export function createBreachEffects(
 	};
 	const radial = new Vector3();
 
-	// Smoke: air venting out of the wound, lit warm from inside.
-	const smoke = new ParticleSystem('Breach smoke', budget.smoke, scene);
-	smoke.particleTexture = puff(scene, 'Breach smoke puff', 64, 1.6);
-	smoke.emitter = origin.clone();
-	smoke.renderingGroupId = WORLD_GROUP;
-	smoke.blendMode = ParticleSystem.BLENDMODE_STANDARD;
-	// Lifetimes in seconds and speeds in metres a second (Babylon's default is per frame/100).
-	smoke.updateSpeed = 1 / 60;
-	smoke.minLifeTime = 4;
-	smoke.maxLifeTime = 8;
-	smoke.emitRate = budget.smoke / 6;
-	smoke.minEmitPower = 5;
-	smoke.maxEmitPower = 14;
-	smoke.addSizeGradient(0, 18, 30);
-	smoke.addSizeGradient(1, 80, 130);
-	smoke.color1 = new Color4(0.26, 0.22, 0.19, 0.8);
-	smoke.color2 = new Color4(0.16, 0.155, 0.15, 0.7);
-	smoke.colorDead = new Color4(0.06, 0.06, 0.07, 0);
-	smoke.minInitialRotation = 0;
-	smoke.maxInitialRotation = Math.PI * 2;
-	smoke.minAngularSpeed = -0.25;
-	smoke.maxAngularSpeed = 0.25;
-	smoke.startPositionFunction = (_m, position) => {
-		lip(Math.floor(Math.random() * outline.length), position, radial);
-	};
-	smoke.startDirectionFunction = (_m, direction) => {
-		direction.copyFrom(n).scaleInPlace(0.8 + 0.4 * Math.random());
-		direction.addInPlace(radial.scale(0.25 + 0.3 * Math.random()));
-		direction.addInPlaceFromFloats(up.x * 0.25, up.y * 0.25, up.z * 0.25);
-		direction.normalize();
-	};
-	smoke.preWarmCycles = 120;
-	smoke.preWarmStepOffset = 4;
+	// Smoke: air venting out of the wound, puffs laid a little out from the lip.
+	const puffs = createPuffs(breachSmoke(budget.smoke));
+	const smoke = createSmokeView(scene, puffs);
+	const rnd = seeded(195);
+	const vent = new Vector3();
+	let smokeMs = 0;
 
 	// Sparks: short bright bursts from a few hot spots on the lip.
 	const sparks = new ParticleSystem('Breach sparks', budget.sparks, scene);
@@ -126,9 +105,6 @@ export function createBreachEffects(
 
 	let awake = false;
 	let untilBurst = 0;
-	// A torn hole vents hard at first (#390), then settles to the lip's own smoke.
-	let heavy = 0;
-	const HEAVY_S = 3;
 	// Off while the breach is put away (inside the city, #215): the camera can be
 	// within range of the wound there, through the hold's walls.
 	let enabled = true;
@@ -137,20 +113,18 @@ export function createBreachEffects(
 		const now = enabled && !!eye && effectsAwake(eye, breach);
 		if (now !== awake) {
 			awake = now;
-			if (awake) {
-				smoke.start();
-				sparks.start();
-			} else {
-				smoke.stop();
-				sparks.stop();
-			}
+			if (awake) sparks.start();
+			else sparks.stop();
 		}
-		if (heavy > 0) {
-			heavy = Math.max(0, heavy - scene.getEngine().getDeltaTime() / 1000);
-			const k = heavy / HEAVY_S;
-			smoke.emitRate = (budget.smoke / 6) * (1 + 5 * k * k);
-			smoke.maxEmitPower = 14 + 20 * k;
+		smokeMs += scene.getEngine().getDeltaTime();
+		if (awake) {
+			lip(Math.floor(rnd() * outline.length), vent, radial);
+			const out = 4 + rnd() * 26;
+			vent.addInPlaceFromFloats(n.x * out, n.y * out, n.z * out);
+			vent.addInPlace(radial.scale(rnd() * 10));
+			emitPuff(puffs, vent, smokeMs);
 		}
+		smoke.frame(smokeMs);
 		if (!awake || !budget.sparkBursts) return;
 		untilBurst -= scene.getEngine().getDeltaTime() / 1000;
 		if (untilBurst <= 0) {
@@ -164,9 +138,7 @@ export function createBreachEffects(
 			enabled = on;
 		},
 		burst() {
-			heavy = HEAVY_S;
-			// A cloud at once, and a shower of sparks, whatever the camera range: asleep ones start now.
-			smoke.manualEmitCount = Math.round(budget.smoke * 0.5);
+			// A shower of sparks, whatever the camera range: asleep ones start now. The cloud is the tear's booms.
 			sparks.manualEmitCount = Math.round(budget.sparks * 0.6);
 		}
 	};

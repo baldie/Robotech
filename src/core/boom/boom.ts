@@ -10,8 +10,16 @@
  * ring takes the oldest's place, so the cap is hard. Every puff of a boom is a
  * pure function of the boom's seed and age (boomPuff), so nothing is stored
  * per puff and nothing is allocated per frame. render/boom draws them as one
- * mesh, one draw call. `?bigboom=off` is the kill switch: the kill's star alone,
+ * mesh, one draw call. `?bigboom=off` (view) is the kill switch: no booms anywhere,
  * as before.
+ *
+ * Every explosion in the game (#1303): David, 2026-12-13, "the explosion that
+ * is used for an intruder being destroyed should be used for when the hull is
+ * breached during new waves ... when buildings are coming down ... all
+ * explosions". So a boom has a size (1 is the intruder's death; a missile's hit
+ * is a fifth, a building coming down twice) and a dust share (0 a fireball, 1 a
+ * cloud of grey dust with barely any fire). Two rings, so a stream of small hits
+ * never pushes a big one off: BOOM for the big ones, BOOM_SMALL for the hits.
  *
  * Taste calls (colour-lighting, pacing): sizes, timings and the shake are
  * guesses, not yet seen by David.
@@ -38,7 +46,7 @@ export interface BoomTuning {
 export const BOOM: BoomTuning = {
 	fire: 12,
 	smoke: 16,
-	capacity: 4,
+	capacity: 6,
 	reach: 20,
 	lifeMs: 2800,
 	buildMs: 220,
@@ -46,22 +54,57 @@ export const BOOM: BoomTuning = {
 	rise: 5
 };
 
-/** Phones and weak GPUs: about half the puffs, each a little bigger, and two booms at once. */
-export const BOOM_LOW_POWER: BoomTuning = { ...BOOM, fire: 7, smoke: 9, capacity: 2 };
+/** Phones and weak GPUs: about half the puffs, each a little bigger, and half as many booms at once. */
+export const BOOM_LOW_POWER: BoomTuning = { ...BOOM, fire: 7, smoke: 9, capacity: 3 };
+
+/**
+ * The small ones (#1303): a missile's hit, the gun on a bare hull, a car going
+ * up. Fewer puffs (each bigger, puffScale), and more of them at once: the gun's
+ * small explosions come a few a second. Past the cap the oldest makes way.
+ */
+export const BOOM_SMALL: BoomTuning = { ...BOOM, fire: 6, smoke: 5, capacity: 10 };
+export const BOOM_SMALL_LOW_POWER: BoomTuning = { ...BOOM, fire: 4, smoke: 3, capacity: 6 };
+
+/** Sizes per use (#1303), against the intruder's death at 1. Taste call (pacing): guesses, not yet seen by David. */
+export const BOOM_SIZE = {
+	/** An intruder down: the reference. */
+	kill: 1,
+	/** A wall or ceiling of the hold blown in by a new wave, its centre... */
+	breach: 1.15,
+	/** ...and the smaller blasts round its edge. */
+	breachEdge: 0.4,
+	/** The SDF-1's hull torn open by the arrival (#390): the wound is 75 m across. */
+	tear: 2.2,
+	/** A building coming down: bigger, slower, mostly dust. */
+	collapse: 1.6,
+	/** A dumbfire's blast, or the Destroid's round landing. */
+	dumbfire: 0.8,
+	/** A car going up (#479): its fire and black smoke burn on after (core/smoke/carFire). */
+	car: 0.35,
+	/** A missile bursting, in the air, on a building or on a foe. */
+	missile: 0.22,
+	/** One of the gun's small explosions on a bare hull. */
+	hull: 0.16
+} as const;
+
+/** How long a boom of `size` takes against the reference: bigger rolls on longer. */
+export function boomTime(size: number): number {
+	return Math.min(1.6, Math.max(0.55, Math.sqrt(size)));
+}
 
 /** Size boost for a low-power boom's fewer puffs, so it covers as much. */
 export function puffScale(t: BoomTuning): number {
 	return Math.sqrt((BOOM.fire + BOOM.smoke) / (t.fire + t.smoke));
 }
 
-/** `?bigboom=off` keeps the kill's star alone, as before #797; anything else gets the big boom. */
+/** `?bigboom=off` (view, debug) draws no booms at all, the kill's star alone; anything else gets them. */
 export function pickBigBoom(search: string): boolean {
 	return new URLSearchParams(search).get('bigboom')?.trim().toLowerCase() !== 'off';
 }
 
 export interface Booms {
 	readonly tuning: BoomTuning;
-	/** x, y, z, born (ms), seed, per boom. */
+	/** x, y, z, born (ms), seed, size, dust, per boom. */
 	readonly data: Float64Array;
 	/** Ring index of the newest boom; -1 when none. */
 	head: number;
@@ -69,7 +112,7 @@ export interface Booms {
 	serial: number;
 }
 
-export const BOOM_FIELDS = 5;
+export const BOOM_FIELDS = 7;
 
 export function createBooms(tuning: BoomTuning = BOOM): Booms {
 	return {
@@ -86,8 +129,19 @@ export function clearBooms(b: Booms): void {
 	b.count = 0;
 }
 
-/** Sets off a boom at `at`, at `now` (ms). */
-export function startBoom(b: Booms, at: { x: number; y: number; z: number }, now: number): void {
+/** What a boom looks like: its size against the intruder's death, and how much of it is dust. */
+export interface BoomKind {
+	readonly size?: number;
+	readonly dust?: number;
+}
+
+/** Sets off a boom at `at`, at `now` (ms): the intruder's own unless `kind` says otherwise. */
+export function startBoom(
+	b: Booms,
+	at: { x: number; y: number; z: number },
+	now: number,
+	kind: BoomKind = {}
+): void {
 	b.head = (b.head + 1) % b.tuning.capacity;
 	const i = b.head * BOOM_FIELDS;
 	b.data[i] = at.x;
@@ -95,6 +149,8 @@ export function startBoom(b: Booms, at: { x: number; y: number; z: number }, now
 	b.data[i + 2] = at.z;
 	b.data[i + 3] = now;
 	b.data[i + 4] = ++b.serial;
+	b.data[i + 5] = kind.size ?? 1;
+	b.data[i + 6] = Math.min(1, Math.max(0, kind.dust ?? 0));
 	b.count = Math.min(b.count + 1, b.tuning.capacity);
 }
 
@@ -104,14 +160,23 @@ export function boomSlot(b: Booms, k: number): number {
 	return (((b.head - k) % c) + c) % c;
 }
 
-/** Booms still going at `now`, newest first; the finished are let go. */
+/** How long the boom in ring slot `slot` lasts, ms. */
+export function boomLife(b: Booms, slot: number): number {
+	return b.tuning.lifeMs * boomTime(b.data[slot * BOOM_FIELDS + 5]!);
+}
+
+/**
+ * Booms that may still be going at `now`, newest first; the oldest finished are
+ * let go. A short boom newer than a long one can be over while the long one is
+ * not: its puffs are simply all gone (boomPuff false).
+ */
 export function liveBooms(b: Booms, now: number): number {
-	let alive = 0;
-	while (alive < b.count && now - b.data[boomSlot(b, alive) * BOOM_FIELDS + 3]! < b.tuning.lifeMs) {
-		alive++;
+	while (b.count > 0) {
+		const slot = boomSlot(b, b.count - 1);
+		if (now - b.data[slot * BOOM_FIELDS + 3]! < boomLife(b, slot)) break;
+		b.count--;
 	}
-	b.count = alive;
-	return alive;
+	return b.count;
 }
 
 /** Puffs per boom. */
@@ -155,8 +220,18 @@ export function boomPuff(
 	seed: number,
 	i: number,
 	ageMs: number,
-	out: BoomPuff
+	out: BoomPuff,
+	size = 1
 ): boolean {
+	if (size !== 1) {
+		// A bigger or smaller boom is this one scaled, and slowed or quickened.
+		if (!boomPuff(t, seed, i, ageMs / boomTime(size), out, 1)) return false;
+		out.x *= size;
+		out.y *= size;
+		out.z *= size;
+		out.radius *= size;
+		return true;
+	}
 	const scale = puffScale(t);
 	// A direction on the sphere, biased up: the blast climbs.
 	const u = hash(seed, i * 3 + 1);

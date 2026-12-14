@@ -119,3 +119,4 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 - **No** — settled, do not reopen without a `decision` issue.
 - **Later** — wanted, out of appetite for now. Genuine backlog.
 - **If it earns it** — would need evidence from play, not from planning.
+| 2026-12-14 | The backdrop battle's explosions (`render/battle/explosion.ts`, `effects.ts`, `salvos.ts`) and the arrival's distant flashes (`render/arrival/space.ts`) on the intruder's boom (#1303) | Every other explosion and all smoke moved onto the boom's cel puff (`render/celPuff.ts`). These are kilometres off, animated wholly in their vertex shaders on the battle clock, not booms off a core event: at that range a boom is a few pixels, and putting them on the boom's CPU ring would cost a draw call and a per-frame sort for a look nobody can see. Their flash is already a flat cel shape. | If it earns it |
