@@ -29,6 +29,7 @@
 		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build && npm run credits:verify",
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"dispatch": "tsx tools/autonomy/dispatch.ts",
+		"status": "tsx tools/autonomy/status-cli.ts",
 		"pr:refresh": "tsx tools/autonomy/refresh-pr.ts",
 		"worktrees:sweep": "tsx tools/autonomy/worktree-sweep.ts",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
@@ -40,7 +41,8 @@
 		"perf": "tsx tools/perf/perf.ts",
 		"perf:city": "tsx tools/perf/city.ts",
 		"perf:same": "tsx tools/perf/same.ts",
-		"shot": "tsx tools/shot/shot.ts"
+		"shot": "tsx tools/shot/shot.ts",
+		"budget": "tsx tools/budget/budget.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",

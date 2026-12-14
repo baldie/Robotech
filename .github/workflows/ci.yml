@@ -148,7 +148,7 @@ jobs:
   ci-build:
     name: ci build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -165,6 +165,27 @@ jobs:
         run: npm run build
       - if: steps.scope.outputs.code == 'true'
         run: npm run credits:verify
+      # The first-play budget (#1432): bytes and time to fly on Fast 3G + 4x CPU.
+      - id: pw
+        if: steps.scope.outputs.visual == 'true'
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.visual == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright (headless shell and OS deps)
+        if: steps.scope.outputs.visual == 'true'
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && npx playwright install --with-deps --only-shell chromium && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
+      - name: First-play budget
+        if: steps.scope.outputs.visual == 'true'
+        run: npm run budget
       - name: Build skipped (docs only)
         if: steps.scope.outputs.code != 'true'
         run: echo "tools/ci/scope.ts found a docs-only change"

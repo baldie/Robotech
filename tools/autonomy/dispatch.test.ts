@@ -20,6 +20,7 @@ import {
 	type Issue,
 	type IssueComment
 } from './dispatch.ts';
+import { renderStatus, type StatusRecord } from './status.ts';
 
 const NOW = new Date('2026-12-13T04:00:00Z');
 const LATER = '2026-12-13T07:00:00Z';
@@ -707,6 +708,102 @@ describe('reviews (#1424)', () => {
 	it('lists claude/* PRs for review too', () => {
 		const p = run([], [pr(101, 0, { headRef: 'claude/fix-x', ...needs() })]);
 		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);
+	});
+});
+
+describe('the status comment (#1414)', () => {
+	const st = (rec: StatusRecord, author = APP): IssueComment => ({
+		author,
+		body: renderStatus({ updated: EARLIER, ...rec })
+	});
+
+	it('counts a status claim in flight, and a lapsed one as free', () => {
+		const live = issue(1, ['task', 'in-progress'], {
+			comments: [st({ state: 'claimed', who: 'tower-cloud', run: 'r', until: LATER })]
+		});
+		const lapsed = issue(2, ['task', 'in-progress'], {
+			comments: [st({ state: 'claimed', who: 'tower-cloud', run: 'r', until: EARLIER })]
+		});
+		const p = run([live, lapsed]);
+		expect(nums(p.inFlight)).toEqual([1]);
+		expect(nums(p.next)).toEqual([2]);
+	});
+
+	it('lets a status release end an old claim tag', () => {
+		const i = issue(1, ['task', 'in-progress'], {
+			comments: [
+				{ ...claim(LATER), at: '2026-12-13T01:00:00Z' },
+				st({ state: 'released', who: 'w' })
+			]
+		});
+		expect(liveClaim(i.comments, NOW)).toBeNull();
+		expect(nums(run([i]).next)).toEqual([1]);
+	});
+
+	it('skips a held ticket with its reason, from the status or the held label', () => {
+		const held = issue(1, ['task'], {
+			comments: [st({ state: 'held', reason: 'pack not downloaded' })]
+		});
+		const labelled = issue(2, ['task', 'held']);
+		const p = run([held, labelled]);
+		expect(p.skipped).toEqual([
+			{ number: 1, reason: 'held: pack not downloaded' },
+			{ number: 2, reason: 'held: labelled held, no reason in the status comment' }
+		]);
+	});
+
+	it('lets a status unhold lift a hold in the body', () => {
+		const i = issue(1, ['task'], {
+			body: '<!-- hold: waits for #1354 -->',
+			comments: [st({ state: 'open' })]
+		});
+		expect(hold(i)).toBeNull();
+	});
+
+	it('reads a follow-up lease from the PR status comment', () => {
+		const comments = [st({ state: 'follow-up', who: 'tower-cloud', run: 'fu', until: LATER })];
+		expect(liveFollowUp(comments, NOW)?.run).toBe('fu');
+		const p = run(
+			[issue(5)],
+			[red(50, 5)].map((x) => ({ ...x, comments }))
+		);
+		expect(p.inFlight.map((s) => s.kind)).toEqual(['running']);
+		const done = [st({ state: 'open' })];
+		expect(liveFollowUp(done, NOW)).toBeNull();
+	});
+
+	it('links a hold on David to the card its status names, so it needs no new card', () => {
+		const card = issue(9, ['decision'], { title: 'pick a look' });
+		const held = issue(1, ['task'], {
+			comments: [st({ state: 'held', reason: 'waits on David', card: 9 })]
+		});
+		const bare = issue(2, ['task'], {
+			body: '<!-- hold: waits on David -->'
+		});
+		const w = waitingOnDavid({
+			issues: [card, held, bare],
+			prs: [],
+			open: new Set([1, 2, 9]),
+			now: NOW
+		});
+		const holds = w.filter((x) => x.kind === 'hold');
+		expect(holds.map((x) => [x.number, x.needsCard ?? false, x.action])).toEqual([
+			[1, false, 'answer #9 (held: waits on David)'],
+			[2, true, 'held: waits on David']
+		]);
+	});
+
+	it('lists a status release waiting on an open card', () => {
+		const card = issue(9, ['decision']);
+		const i = issue(1, ['task'], { comments: [st({ state: 'released', who: 'w', card: 9 })] });
+		expect(releasedWaitingOn(i.comments)).toEqual({ card: 9, at: EARLIER });
+		const w = waitingOnDavid({ issues: [card, i], prs: [], open: new Set([1, 9]), now: NOW });
+		expect(w.filter((x) => x.kind === 'release').map((x) => [x.number, x.on])).toEqual([[1, 9]]);
+	});
+
+	it('ignores a status comment from an untrusted author', () => {
+		const i = issue(1, ['task'], { comments: [st({ state: 'held', reason: 'x' }, 'mallory')] });
+		expect(hold(i)).toBeNull();
 	});
 });
 

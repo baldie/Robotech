@@ -8,8 +8,12 @@
 // Read-only on GitHub: it lists issues, comments, PRs and check runs as the
 // Robotech Runner app and writes nothing. Exit 0 always.
 //
+// Ticket state comes from each ticket's one status comment and its body
+// (status.ts, #1414), outside code; old claim, release, hold and follow-up
+// tags are still read until a status supersedes them.
+//
 // 1. In flight: open issues with `in-progress` and a live claim, open agent
-//    PRs (`issue-*` heads) with a live follow-up marker (a follow-up builder
+//    PRs (`issue-*` heads) with a live follow-up lease (a follow-up builder
 //    is running on them, #1182), plus open agent PRs that are stuck, red or
 //    conflicting with neither (a follow-up builder will need a slot).
 // 2. Free slots = CAP - in flight.
@@ -22,14 +26,14 @@
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
 //    `high` issues, then `bug`, then every other `task`, each oldest (lowest
 //    number) first. A review that requested changes sends the PR to a
-//    follow-up, like a red check. An issue with a hold marker
-//    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
-//    under Skipped with its reason. At most LOCAL_CAP machine-only builders
+//    follow-up, like a red check. An issue held by its status
+//    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
+//    the `held` label goes under Skipped with its reason. At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
 //    `local cap full` and cloud-able work takes its slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
-//    were never reopened, closed by a PR or marked `<!-- overtaken: #N -->`,
+//    were never reopened, closed by a PR or marked overtaken (`npm run status -- <n> overtaken <N>`),
 //    and `### Slice` / `### N<k>` spec headings with no issue number and no
 //    CutList.md row (planned.ts). Tower files or reopens each one.
 // 6. Waiting on David (#1354): everything that waits on his word, each with
@@ -58,6 +62,17 @@ import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
 import { EXPERIMENTS } from '../../src/core/experiments.ts';
+import {
+	codeSpans,
+	liveLease,
+	NAMES_DAVID,
+	prose,
+	ticketView,
+	TRUSTED_AUTHORS,
+	type Lease,
+	type TicketView
+} from './status.ts';
+import { HELD_LABEL } from './labels.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -70,8 +85,7 @@ export const LOCAL_CAP = 2;
 export const LOCAL_BUILDER = 'tower-local';
 /** Why a machine-only ticket past the local cap is not in Next. */
 export const LOCAL_FULL = 'local cap full: waiting for a local slot';
-/** Issue and comment authors whose words count; anyone else is untrusted. */
-export const TRUSTED_AUTHORS: readonly string[] = ['baldie', 'robotech-runner[bot]'];
+export { TRUSTED_AUTHORS };
 
 export interface IssueComment {
 	author: string;
@@ -101,7 +115,7 @@ export interface AgentPr {
 	labels: string[];
 	mergeableState: string;
 	runs: CheckRun[];
-	/** Comments on the PR, oldest first; read for follow-up markers (#1182). */
+	/** Comments on the PR, oldest first; read for its status comment (#1182, #1414). */
 	comments?: IssueComment[];
 	/** ISO time it was opened. */
 	createdAt?: string;
@@ -112,120 +126,54 @@ export interface AgentPr {
 	statuses?: ReviewStatus[];
 }
 
-export interface Claim {
-	who: string;
-	run: string;
-	until: string;
-}
+export type Claim = Lease;
 
-const CLAIM = /<!--\s*claim:\s*(\S+)\s+run=(\S+)\s+until=(\S+?)\s*-->/g;
-const RELEASE = /<!--\s*release:\s*(\S+)\s+run=(\S+?)\s*-->/g;
-const FOLLOW_UP = /<!--\s*follow-up:\s*(\S+)\s+run=(\S+)\s+until=(\S+?)\s*-->/g;
-const FOLLOW_UP_DONE = /<!--\s*follow-up-done:\s*(\S+)\s+run=(\S+?)\s*-->/g;
-const HOLD = /<!--\s*hold:\s*([\s\S]*?)\s*-->/g;
-const UNHOLD = /<!--\s*unhold\s*-->/g;
-
-/**
- * The lease still live at `now` among trusted comments: the last `open` or
- * `close` marker decides, and an open lease is live until it runs out. Null
- * when there is none, it was closed, or it expired.
- */
-function liveLease(comments: IssueComment[], now: Date, open: RegExp, close: RegExp): Claim | null {
-	let last: Claim | null = null;
-	for (const c of comments) {
-		if (!TRUSTED_AUTHORS.includes(c.author)) continue;
-		const marks: { at: number; claim: Claim | null }[] = [];
-		for (const m of c.body.matchAll(open)) {
-			marks.push({ at: m.index, claim: { who: m[1]!, run: m[2]!, until: m[3]! } });
-		}
-		for (const m of c.body.matchAll(close)) marks.push({ at: m.index, claim: null });
-		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.claim;
-	}
-	if (!last) return null;
-	const until = Date.parse(last.until);
-	return Number.isNaN(until) || until <= now.getTime() ? null : last;
+/** The status a ticket's body, status comment and old tags add up to (#1414). */
+function viewOf(issue: Pick<Issue, 'author' | 'body' | 'comments' | 'createdAt'>): TicketView {
+	return ticketView(issue.comments, {
+		author: issue.author,
+		text: issue.body,
+		at: issue.createdAt ?? null
+	});
 }
 
 /**
- * The claim on an issue that is still live at `now`: the last claim or release
- * marker in trusted comments decides, and a claim is live until its lease
- * runs out. Null when unclaimed, released or expired.
+ * The claim on an issue that is still live at `now`: its status comment, or
+ * the last old claim or release tag in trusted comments (#1414), and a claim
+ * is live until its lease runs out. Null when unclaimed, released or expired.
  */
 export function liveClaim(comments: IssueComment[], now: Date): Claim | null {
-	return liveLease(comments, now, CLAIM, RELEASE);
+	return liveLease(ticketView(comments).claim, now);
 }
 
 /**
- * The follow-up builder running on a PR (#1182): Tower posts
- * `<!-- follow-up: <who> run=<id> until=<ISO> -->` on the PR when it starts
- * one, the builder renews it while it works and ends it with
- * `<!-- follow-up-done: <who> run=<id> -->` in its final comment. Live until
- * the last marker is a done marker or the lease runs out.
+ * The follow-up builder running on a PR (#1182): Tower sets the PR's status to
+ * `follow-up` (`npm run status -- <pr> follow-up …`) when it starts one, the
+ * builder renews it while it works and ends it with `follow-up-done`. The old
+ * follow-up tags are still read. Live until it ends or the lease runs out.
  */
 export function liveFollowUp(comments: IssueComment[], now: Date): Claim | null {
-	return liveLease(comments, now, FOLLOW_UP, FOLLOW_UP_DONE);
+	return liveLease(ticketView(comments).followUp, now);
+}
+
+export { codeSpans };
+
+/** The current hold on an issue, when it was put on, and its card if named. */
+export function holdMark(
+	issue: Issue
+): { reason: string; at: string | null; card?: number } | null {
+	const h = viewOf(issue).hold;
+	if (h) return h;
+	return issue.labels.includes(HELD_LABEL)
+		? { reason: 'labelled held, no reason in the status comment', at: null }
+		: null;
 }
 
 /**
- * The spans of a markdown text that are code: fenced blocks and inline
- * backtick spans. A marker that starts inside one is quoted, not meant
- * (#1354: a scope comment quoting `<!-- hold: … -->` held its own ticket).
- */
-export function codeSpans(text: string): [number, number][] {
-	const out: [number, number][] = [];
-	for (const m of text.matchAll(/```[\s\S]*?(?:```|(?![\s\S]))/g)) {
-		out.push([m.index, m.index + m[0].length]);
-	}
-	// Inline spans are read with the fences blanked, so a fence's own
-	// backticks never pair with a stray one outside it.
-	let rest = text;
-	for (const [a, b] of out) rest = rest.slice(0, a) + ' '.repeat(b - a) + rest.slice(b);
-	for (const m of rest.matchAll(/`[^`\n]*`/g)) out.push([m.index, m.index + m[0].length]);
-	return out;
-}
-
-/** The matches of `re` in `text` that are not inside code. */
-function proseMatches(text: string, re: RegExp): RegExpExecArray[] {
-	const code = codeSpans(text);
-	return [...text.matchAll(re)].filter((m) => !code.some(([a, b]) => m.index >= a && m.index < b));
-}
-
-/** The text with its code spans blanked out. */
-function prose(text: string): string {
-	let out = text;
-	for (const [a, b] of codeSpans(text)) out = out.slice(0, a) + ' '.repeat(b - a) + out.slice(b);
-	return out;
-}
-
-/** The current hold on an issue and when it was put on, or null. */
-export function holdMark(issue: Issue): { reason: string; at: string | null } | null {
-	const texts = [
-		...(TRUSTED_AUTHORS.includes(issue.author)
-			? [{ body: issue.body, at: issue.createdAt ?? null }]
-			: []),
-		...issue.comments
-			.filter((c) => TRUSTED_AUTHORS.includes(c.author))
-			.map((c) => ({ body: c.body, at: c.at ?? null }))
-	];
-	let last: { reason: string; at: string | null } | null = null;
-	for (const t of texts) {
-		const marks: { at: number; reason: string | null }[] = [];
-		for (const m of proseMatches(t.body, HOLD)) {
-			marks.push({ at: m.index, reason: m[1]!.replace(/\s+/g, ' ') || 'held' });
-		}
-		for (const m of proseMatches(t.body, UNHOLD)) marks.push({ at: m.index, reason: null });
-		for (const m of marks.sort((a, b) => a.at - b.at)) {
-			last = m.reason === null ? null : { reason: m.reason, at: t.at };
-		}
-	}
-	return last;
-}
-
-/**
- * Why Tower holds an issue back (#1178), or null: the last `<!-- hold: <reason> -->`
- * or `<!-- unhold -->` marker in the body, then trusted comments in order,
- * wins. For tickets waiting on David's word or a download. A marker quoted
- * in backticks or a code block does not count (#1354).
+ * Why Tower holds an issue back (#1178), or null: its status comment says
+ * `held`, or the body or an old trusted comment carries a hold tag that no
+ * later unhold or status lifted, or it carries the `held` label (#1414). A
+ * tag quoted in backticks or a code block does not count (#1354).
  */
 export function hold(issue: Issue): string | null {
 	return holdMark(issue)?.reason ?? null;
@@ -246,11 +194,9 @@ export function machineOnly(issue: Issue): boolean {
 	return texts.some((t) => MACHINE_ONLY.test(t.replace(/`[^`\n]*`/g, '')));
 }
 
-/** Any claim marker at all, live or not, from a trusted author. */
+/** Ever claimed or released, live or not, by a trusted author or the status. */
 function everClaimed(comments: IssueComment[]): boolean {
-	return comments.some(
-		(c) => TRUSTED_AUTHORS.includes(c.author) && /<!--\s*(claim|release):/.test(c.body)
-	);
+	return ticketView(comments).everClaimed;
 }
 
 const BACKLOG = /(^|\n)\s*[*_]*backlog\b|\bin the backlog\b/i;
@@ -324,13 +270,9 @@ export function isAgentBranch(ref: string): boolean {
 	return /^issue-\d/.test(ref) || ref.startsWith('claude/');
 }
 
-/** A hold reason that waits on David himself, not a download or another ticket. */
-const NAMES_DAVID = /\bDavid\b|\bhis (?:OK|word|call|verdict|go-ahead)\b/i;
 /** A builder comment saying only David or Tower can unblock it. */
 const NEEDS_DAVID =
 	/\bneeds?\s+(?:David|Tower)(?:\s+or\s+(?:David|Tower))?\b|\b(?:David|Tower)\s+(?:must|needs? to|has to)\b|\bwaits?\s+(?:on|for)\s+(?:David|Tower)\b/i;
-const WAITING_ON = /\bWaiting on #(\d+)/i;
-const MARKER = /<!--\s*(claim|release):[\s\S]*?-->/g;
 
 export type WaitKind = 'decision' | 'draft' | 'hold' | 'release' | 'red';
 const WAIT_KINDS: readonly WaitKind[] = ['decision', 'draft', 'hold', 'release', 'red'];
@@ -355,21 +297,14 @@ const trusted = (comments: IssueComment[] = []) =>
 	comments.filter((c) => TRUSTED_AUTHORS.includes(c.author));
 
 /**
- * The card a thing waits on: its latest claim or release marker is a release
- * whose comment says `Waiting on #<n>` (outside code), with that time.
+ * The card a thing waits on: its status is `released` with a card, or (old
+ * tags) its latest claim or release tag is a release whose comment says
+ * `Waiting on #<n>` outside code. With the time it began.
  */
 export function releasedWaitingOn(
 	comments: IssueComment[]
 ): { card: number; at: string | null } | null {
-	let last: { card: number; at: string | null } | null = null;
-	for (const c of trusted(comments)) {
-		const marks = proseMatches(c.body, MARKER);
-		if (marks.length === 0) continue;
-		const kind = marks[marks.length - 1]![1];
-		const on = WAITING_ON.exec(prose(c.body));
-		last = kind === 'release' && on ? { card: Number(on[1]), at: c.at ?? null } : null;
-	}
-	return last;
+	return ticketView(comments).waiting;
 }
 
 /** Open decision cards whose body links `#n`. */
@@ -417,7 +352,12 @@ export function waitingOnDavid(input: {
 		if (i.labels.includes('decision')) continue;
 		const h = holdMark(i);
 		if (!h || !NAMES_DAVID.test(h.reason)) continue;
-		const linked = cardsLinking(i.number, cards);
+		const linked = [
+			...new Set([
+				...(h.card !== undefined && isCard.has(h.card) ? [h.card] : []),
+				...cardsLinking(i.number, cards)
+			])
+		];
 		out.push({
 			kind: 'hold',
 			number: i.number,
