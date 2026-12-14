@@ -134,6 +134,15 @@ describe('switches David has decided (#302)', () => {
 		for (const gone of ['lookaround', 'hopcracks', 'roads', 'acunits'])
 			expect(params).not.toContain(gone);
 	});
+	it('drops the target acquire entry David kept on 2026-12-13 (#1326), harmlessly', () => {
+		for (const stale of [{ acquire: 'on' }, { acquire: 'off' }, { acquire: 7 }]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so it boots as the kept standard: acquire on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('acquire');
+	});
 	it('drops the local-server switch made standard in #1176, harmlessly', () => {
 		for (const stale of [{ netloop: 'on' }, { netloop: 'off' }, { netloop: 42 }]) {
 			const stored = loadExperiments(memory(JSON.stringify(stale)));
