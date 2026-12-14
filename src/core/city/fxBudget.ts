@@ -45,6 +45,10 @@
  * took 16 more flakes of it on a desktop (888 to 872): the glitter lies out on
  * the pavement, out of sight from inside, where the dust falls. The slice grew
  * by 32 and the line stays under its total; low power's 12 fit in its room.
+ *
+ * The car exhaust (#1334), the driven car's tailpipe, took 24 more flakes of
+ * it on a desktop (872 to 848); the slice grew by 48 and the line stays under
+ * its total; low power's 24 fit in its room.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -56,7 +60,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_208, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_256, lowPower: 1_000 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -122,7 +126,12 @@ export const FX_SHARES = {
 	 * low power): core/onfoot/ceilingDust CEILING_DUST.puffs. On a desktop,
 	 * paid by 16 flakes of the glass's glitter.
 	 */
-	ceilingDust: { desktop: 32, lowPower: 12, issue: 806, what: 'Ceiling dust' }
+	ceilingDust: { desktop: 32, lowPower: 12, issue: 806, what: 'Ceiling dust' },
+	/**
+	 * The driven car's tailpipe, 24 puffs (12 on low power): core/smoke/carExhaust
+	 * CAR_EXHAUST.puffs. On a desktop, paid by 24 flakes of the glass's glitter.
+	 */
+	carExhaust: { desktop: 48, lowPower: 24, issue: 1334, what: 'Car exhaust' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
