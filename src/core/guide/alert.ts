@@ -47,8 +47,19 @@ export const ALERT = {
 		gun: 700,
 		impact: 260,
 		missile: 650,
-		burst: 600
+		burst: 600,
+		/**
+		 * A driven car (#810): a pilot signal, louder than feet, far quieter than
+		 * the machine. Its engine idling, and as much again (`carTop`) at the top
+		 * of the quickest car's speed (20 m/s); a bump into a wall or a wreck.
+		 */
+		carIdle: 70,
+		carTop: 180,
+		carCrash: 240
 	},
+	/** The car's speed (m/s) its engine is loudest at, and a bump this hard (m/s) is heard (#810). */
+	carLoud: 20,
+	carBump: 4,
 	/** A landing this hard (m/s down) is a noise: on foot, and the machine on its legs. */
 	footLandingSpeed: 7,
 	slamSpeed: 6,
@@ -171,6 +182,12 @@ export interface Racket {
 	readonly launched: number;
 	/** Where missiles burst. */
 	readonly bursts: readonly Vec3[];
+	/**
+	 * The car the pilot drives (#810): its speed (m/s), whether its engine
+	 * runs, and how hard it hit something this step (m/s; absent for nothing).
+	 * Absent or null: not driving.
+	 */
+	readonly car?: { readonly speed: number; readonly runs: boolean; readonly bump?: number } | null;
 }
 
 /**
@@ -191,6 +208,15 @@ export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
 		if (r.rounds.length) reach = Math.max(reach, t.hear.gun);
 		if (r.launched > 0) reach = Math.max(reach, t.hear.missile);
 		out.push({ at, reach });
+	}
+	// A driven car (#810): its engine, louder as it goes, and what it runs into.
+	const car = r.car;
+	if (car) {
+		let reach = 0;
+		if (car.runs)
+			reach = t.hear.carIdle + t.hear.carTop * Math.min(1, Math.abs(car.speed) / t.carLoud);
+		if (car.bump !== undefined && car.bump >= t.carBump) reach = Math.max(reach, t.hear.carCrash);
+		if (reach > 0) out.push({ at, reach });
 	}
 	// What the rounds break where they land: one is enough to place it.
 	if (r.rounds.length) out.push({ at: r.rounds[r.rounds.length - 1]!, reach: t.hear.impact });

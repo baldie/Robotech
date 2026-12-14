@@ -18,7 +18,7 @@
  *
  * Engine-free, as the rest of core.
  */
-import type { Box } from '../collision/proxy';
+import { box, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
@@ -549,6 +549,50 @@ export function withoutCars(world: FootSurroundings, cars: readonly ParkedCar[])
 						b.half.y * 2 < c.h + 0.3
 				);
 				if (!own) out.push(b);
+			}
+			return out;
+		}
+	};
+}
+
+/** A car's solid box where it stands: its footprint turned to its heading, its height up (as core/world/city carEntry). */
+export function carBox(car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>, at: MovedCar): Box {
+	return box(
+		{ x: at.x, y: at.y + car.h / 2, z: at.z },
+		{ x: car.hw, y: car.h / 2, z: car.hd },
+		{ x: 0, y: Math.sin(at.heading / 2), z: 0, w: Math.cos(at.heading / 2) }
+	);
+}
+
+/**
+ * The foot world as the player has left the street's cars (#810): every moved
+ * car gone from where it was parked and solid where it was left, to the pilot
+ * on foot and to the car they drive, as a parked one is. `driving` is the id
+ * of the car the pilot sits in: neither its spot nor its body is in the way.
+ */
+export function carsWorld(
+	world: FootSurroundings,
+	cars: readonly ParkedCar[],
+	moved: readonly MovedCar[] | undefined,
+	driving: number | null = null
+): FootSurroundings {
+	const left = (moved ?? []).filter((m) => m.id !== driving && cars[m.id]);
+	const spots = left.map((m) => cars[m.id]!);
+	if (driving !== null && cars[driving]) spots.push(cars[driving]);
+	if (!spots.length) return world;
+	const bare = withoutCars(world, spots);
+	const solid = left.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
+	if (!solid.length) return bare;
+	const out: Box[] = [];
+	return {
+		near(x, z, reach, y0, y1) {
+			out.length = 0;
+			out.push(...bare.near(x, z, reach, y0, y1));
+			for (const { at, box: b } of solid) {
+				// A car's half-diagonal is under 4 m: beyond reach and that, it is not near.
+				if (Math.abs(at.x - x) > reach + 4 || Math.abs(at.z - z) > reach + 4) continue;
+				if (b.center.y + b.half.y < y0 || b.center.y - b.half.y > y1) continue;
+				out.push(b);
 			}
 			return out;
 		}
