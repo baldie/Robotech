@@ -107,31 +107,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?transformers=on` (core/city/blackout pickTransformers, render/city/breakablesView): a
-	// felled utility pole's transformer pops in blue sparks and its street's lamps die one by one.
-	// A `view` switch: it only looks and sounds. `?transformers=off` is the default, by link too.
-	toggle({
-		param: 'transformers',
-		on: 'on',
-		label: 'Transformer pops',
-		about:
-			'Knock over a utility pole and its transformer pops in blue sparks, then the street lamps along its block flicker and go dark one by one, for the run',
-		issue: 1055
-	}),
-	// `?holdjoin=off` (core/city/pick pickHoldJoin): the hold's wall base and end doors plated,
-	// vented and piped from the Kitbash pack is the standard (#1217, the city upgrade's slice N8);
-	// this leaves the wall as #670 and #863 built it. `view`: nothing of it is solid.
-	choice({
-		param: 'holdjoin',
-		label: 'Hold wall base',
-		about:
-			"Kit: the hold's walls wear a plated skirt at street level, and every closed end door is framed in armour plates, vents, a radiator, pistons over its lintel and a pipe. Off: the plain wall",
-		issue: 1217,
-		options: [
-			{ value: 'kit', label: 'Kit' },
-			{ value: 'off', label: 'Off' }
-		]
-	}),
 	// `?rooms=old` (core/city/pick pickRooms): furnished flats on the upper floors of low
 	// buildings off the boulevard are the standard (#1290, the city upgrade's slice 7); this
 	// keeps every upper floor offices, as before. `sim`: the furniture is solid to the pilot.
@@ -144,35 +119,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'kit', label: 'Kit' },
 			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?signs=old` (core/city/pick pickSigns): a shop's kit shopfront follows its English sign
-	// (#1292, the city upgrade's slice 8): its Japanese partner's fascia where the label has one,
-	// the awning alone where not. This brings back any shopfront on any shop. `view`: the relief
-	// has no collision.
-	choice({
-		param: 'signs',
-		label: 'Shop signs',
-		about:
-			'Partners: a noodle shop, cafe, bakery, bookshop, florist or market wears its Japanese sign beside the English one; every other shop the awning alone, so no shop says two trades. Old: any shopfront on any shop',
-		issue: 1292,
-		options: [
-			{ value: 'kit', label: 'Partners' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
-	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
-	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
-	choice({
-		param: 'shopfit',
-		label: 'Shop fixtures',
-		about:
-			'Kit: shop units have fixtures by their sign: aisles and a checkout in a market, a bakery case, a coffee bar and tables, a counter. Off: none',
-		issue: 1218,
-		options: [
-			{ value: 'kit', label: 'Kit' },
-			{ value: 'off', label: 'Off' }
 		]
 	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
@@ -214,70 +160,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
-	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
-	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
-	choice({
-		param: 'breakprops',
-		label: 'Broken props',
-		about:
-			"Pieces: the street's crates, cartons and pallets break into a heap of their own pieces when hit or run through. Old: the boxes before, which stand whatever hits them",
-		issue: 1210,
-		options: [
-			{ value: 'pieces', label: 'Pieces' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?reliefdamage=off` (core/city/pick pickReliefDamage, core/city/reliefRuin): the relief
-	// reacting to damage is the standard (#1291, the city upgrade's slice 6); this takes it off, to
-	// compare. `view`: relief has no collision.
-	choice({
-		param: 'reliefdamage',
-		label: 'Relief damage',
-		about:
-			"Reacts: a hurt building's relief chars and its balconies hang, it shakes and sinks with the building, a shot tears a shopfront's awning, a few pieces lie on the rubble. Old: it stands clean until the building falls",
-		issue: 1291,
-		options: [
-			{ value: 'on', label: 'Reacts' },
-			{ value: 'off', label: 'Old' }
-		]
-	}),
-	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
-	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
-	// `?death=off` takes it with every other death.
-	choice({
-		param: 'falldeath',
-		label: 'Fall damage',
-		about:
-			'On foot, a fall of more than three storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
-		issue: 1127,
-		options: [
-			{ value: 'on', label: 'On' },
-			{ value: 'off', label: 'Off' }
-		]
-	}),
-	// `?canopy=soft` (render/canopy pickCanopy): what the canopy glass refracts in
-	// the city (#1240). Fighter only ships; the whole city cost a second city draw every other frame.
-	choice({
-		param: 'canopy',
-		label: 'City canopy',
-		about:
-			'What the canopy glass refracts in the city. Fighter only: its own parts. Whole scene: the city behind it too, drawn again every other frame',
-		issue: 1264,
-		options: [
-			{ value: 'fighter', label: 'Fighter only' },
-			{ value: 'soft', label: 'Whole scene' }
-		]
-	}),
-	// `?drive=on` (core/city/pick pickDrive, core/drive): on foot, the Use (#1383) beside a
-	// parked car gets in, and the stick drives it (#810). `sim`: the rules change.
-	toggle({
-		param: 'drive',
-		on: 'on',
-		label: 'Drivable cars',
-		about:
-			'On foot, get into a parked car and drive it across the city: the Use button (F, or B on a pad) gets in and out. A dented car takes you but will not start',
-		issue: 810
-	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
 	// chairs and counters are solid to the pilot.
@@ -288,6 +170,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
 		issue: 1318
+	}),
+	// `?bodytalk=on` (core/foes/mien pickMien): the intruders show what they are thinking
+	// (#1394): a beat before acting, a look skyward at a far noise, a limp on a lamed leg,
+	// facing and gesturing when two talk, peeking in windows and prodding cars, and hops
+	// only for a reason (guide/roam `reasonedHops`). `sim`: the beat delays what a foe does.
+	toggle({
+		param: 'bodytalk',
+		on: 'on',
+		label: 'Intruder body language',
+		about:
+			'Intruders pause a beat before acting, look skyward at distant noises, limp when hit in a leg, face each other and point or nod when they talk, squat to peek in windows and prod cars, and hop only for a reason',
+		issue: 1394
 	}),
 	// `?podshade=` (render/foeShade pickFoeShade, render/foeCel): card #1297's three
 	// pod shadings side by side, for every intruder on the pods' kit (#1323). Smooth is
@@ -304,6 +198,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'flat', label: 'Flat' },
 			{ value: 'cel', label: 'Cel bands' }
 		]
+	}),
+	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
+	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
+	// under the street. `sim`: the hall is dug out of the floor.
+	toggle({
+		param: 'unhangar',
+		on: 'on',
+		label: 'U.N. Spacy hangar',
+		about:
+			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
+		issue: 1258
 	})
 ];
 

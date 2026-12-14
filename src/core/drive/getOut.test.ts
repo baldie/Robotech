@@ -13,7 +13,7 @@ import { GET_OUT_SPEED, slowEnoughToLeave, type Drive } from './drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules = buildCityRules(
-	cityRulesData('?cityseed=5&death=off&drive=on', { seed: 5, lowPower: false, arrival: true }),
+	cityRulesData('?cityseed=5&death=off', { seed: 5, lowPower: false, arrival: true }),
 	code
 );
 

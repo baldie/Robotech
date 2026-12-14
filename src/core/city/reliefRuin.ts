@@ -1,7 +1,6 @@
 /**
  * The facade relief reacts to damage (#1291, the city upgrade's slice 6, the
- * "get better" half; `?reliefdamage=off` the kill switch, Options >
- * Experimental). The relief (core/city/relief, core/city/towerRelief) used to
+ * "get better" half; standard since David's verdict on #1385). The relief (core/city/relief, core/city/towerRelief) used to
  * stand clean on its wall until the building fell, then vanish at once. Now,
  * by the building's ruin stage (core/city/ruin):
  *

@@ -25,9 +25,8 @@
  * are the same with it on or off. Engine-free: render/city/holdJoinView
  * instances the placements (the `holdjoin` kit).
  *
- * Standard; `?holdjoin=off` (Options > Experimental > Hold wall base) the
- * plain wall. Every size, share and colour is a silhouettes / colour-lighting
- * guess, not yet seen by David (Taste.md).
+ * Standard: David kept it (#1385). Every size, share and colour was a
+ * silhouettes / colour-lighting guess he has now seen (Taste.md).
  */
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
@@ -66,7 +65,7 @@ export const HOLD_JOIN = {
 /** The slice's line (the spec, N8): triangles in reach of the worst eye. */
 export const HOLD_JOIN_BUDGET = { desktop: 10_000, lowPower: 5_000 } as const;
 
-/** Holdjoin pieces are view-only (`?holdjoin=off` changes nothing the sim reads). */
+/** Holdjoin pieces are view-only: nothing the sim reads. */
 export interface JoinPiece {
 	readonly wall: number;
 	/** Along the wall, up, and off its face, metres. */

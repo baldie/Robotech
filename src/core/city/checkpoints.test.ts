@@ -23,10 +23,9 @@ describe('the evacuation checkpoints (#1211)', () => {
 			expect([...missing(c), ...whole(c), ...wayPast(c), ...clear(c), ...movesNothing(c)]).toEqual(
 				[]
 			);
-			// Every site kind: the street doors, the highway's deck and both tunnel mouths.
-			expect(new Set(c.on.checkpoints.map((k) => k.site))).toEqual(
-				new Set(['door', 'highway', 'mouth'])
-			);
+			// The street doors and the highway's deck; the tunnel's mouths stand open, the
+			// cars driving (#1246, standard since #1385; closed with `driving: false`, below).
+			expect(new Set(c.on.checkpoints.map((k) => k.site))).toEqual(new Set(['door', 'highway']));
 		}, 60_000);
 
 	it('are the same for the same seed, on their own stream', () => {

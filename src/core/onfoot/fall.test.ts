@@ -10,7 +10,7 @@ import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { STEP_MS } from '../loop';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { FALL_DEATH, fatalFall, pickFallDeath } from './fall';
+import { FALL_DEATH, fatalFall } from './fall';
 import { fallChecks } from './fall.checks';
 import * as onFootCode from './index';
 import {
@@ -183,10 +183,7 @@ describe('fall damage on foot (#1127)', () => {
 		expect(pilot.position.y).toBeLessThan(0.5);
 	});
 
-	it('`?falldeath=off` is its kill switch; anything else ships it', () => {
-		expect(pickFallDeath('')).toBe(FALL_DEATH);
-		expect(pickFallDeath('?falldeath=on')).toBe(FALL_DEATH);
-		expect(pickFallDeath('?falldeath=off')).toBeNull();
+	it('no lethal drop, or no fall, never kills', () => {
 		expect(fatalFall(40, null)).toBe(false);
 		expect(fatalFall(null, FALL_DEATH)).toBe(false);
 	});
@@ -275,7 +272,7 @@ describe('fall damage in the run (#1127)', () => {
 		expect(run.foot?.grounded).toBe(true);
 	});
 
-	it('nothing kills with `?falldeath=off` or `?death=off`', () => {
+	it('nothing kills with no lethal drop or `?death=off`', () => {
 		expect(steppedOff(rules(null, true, [street, tower]), 16).run.death.mia).toBeNull();
 		expect(steppedOff(rules(FALL_DEATH, false, [street, tower]), 16).run.death.mia).toBeNull();
 	});

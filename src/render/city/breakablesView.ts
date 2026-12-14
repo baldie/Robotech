@@ -17,7 +17,7 @@
 // (core/city/fxBudget, #519). Its char is a per-instance attribute of the
 // trees' own instances (propShader.ts CHAR): no mesh, no draw call.
 //
-// Transformer pops (#1055, Options > Experimental): a utility pole going over
+// Transformer pops (#1055, standard since #1385): a utility pole going over
 // pops its transformer, and its street's lamps die one by one
 // (core/city/blackout). The pop is an event for main.ts's sparks and the ear;
 // a lamp out is -1 in the same per-instance char: no mesh, no draw call.
@@ -134,7 +134,6 @@ export function createBreakablesKit(
 		seed = 0,
 		alarmShare = CAR_ALARM_SHARE,
 		hazards: hazardsOn = false,
-		transformers = false,
 		fire = null,
 		blast = null,
 		gone = new Set<Placement>(),
@@ -151,11 +150,6 @@ export function createBreakablesKit(
 		alarmShare?: number;
 		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
 		hazards?: boolean;
-		/**
-		 * Transformer pops (#1055): a felled utility pole pops, and its street's
-		 * lamps die one by one. Off unless Experimental turns it on.
-		 */
-		transformers?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
@@ -191,8 +185,9 @@ export function createBreakablesKit(
 	const damage = blast ? new CarDamage<Placement>() : null;
 	let blasts: Vec3[] = [];
 	let sparks: Vec3[] = [];
-	// Transformer pops (#1055): the power cuts this run, and the pops since the last frame.
-	const blackout = transformers ? new Blackout(props.placements, lowPower) : null;
+	// Transformer pops (#1055, standard since David's verdict on #1385): the power cuts this
+	// run, and the pops since the last frame.
+	const blackout = new Blackout(props.placements, lowPower);
 	let pops: Vec3[] = [];
 	let popped: Placement[] = [];
 	let now = 0;
@@ -221,7 +216,7 @@ export function createBreakablesKit(
 	// A tree's char (#480), a street lamp's power cut (#1055) below zero, and a
 	// crushed car's wreck (#1335, core wreckOf: charcoal, wheels gone, glass broken), in one channel.
 	props.setCharrer((p) => {
-		if (blackout?.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
+		if (blackout.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
 		if (!core.count) return 0;
 		const s = core.stateOf(p);
 		if (s?.kind === 'car') return wreckOf(s, now);
@@ -344,7 +339,7 @@ export function createBreakablesKit(
 				if (b.kind === 'car')
 					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
 				// A utility pole going over (#1055): its transformer pops, its street goes dark.
-				if (blackout && isTransformerPole(p.item) && blackout.trip(p, core.stateOf(p)?.at ?? now)) {
+				if (isTransformerPole(p.item) && blackout.trip(p, core.stateOf(p)?.at ?? now)) {
 					pops.push(transformerAt(p));
 					popped.push(p);
 				}
@@ -384,7 +379,7 @@ export function createBreakablesKit(
 				smoke.frame(fires.system, now / 1000, budget);
 			}
 			// The lamps flickering out (#1055): written while they change, then never again.
-			if (blackout) for (const item of blackout.changed(now)) items.add(item);
+			for (const item of blackout.changed(now)) items.add(item);
 			// A heap gone (#1210): the prop out, its heap in.
 			for (const p of heaped) {
 				items.add(p.item);
@@ -410,7 +405,7 @@ export function createBreakablesKit(
 					});
 			begun = [];
 			// A transformer's pop, then each lamp's fizz as it dies (#1055).
-			const dying = blackout?.dying(now) ?? [];
+			const dying = blackout.dying(now);
 			if (eye) {
 				for (const p of popped) {
 					const t = transformerAt(p);
@@ -464,7 +459,7 @@ export function createBreakablesKit(
 			alarms?.reset();
 			for (const p of lit) items.add(p.item);
 			lit = new Set();
-			for (const item of blackout?.reset() ?? []) items.add(item);
+			for (const item of blackout.reset()) items.add(item);
 			pops = [];
 			popped = [];
 			fires?.clear();

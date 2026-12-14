@@ -56,6 +56,8 @@ import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
+import { Panes } from '../city/glass';
+import { roundEnd, type RoundEnd, type Windows } from './glassRounds';
 import { decksOf, type Decks } from '../city/decks';
 import { cityDecks, deckBoxes } from '../world/structure';
 import { raycast, type Box } from '../collision/proxy';
@@ -79,6 +81,7 @@ import {
 import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
+import type { Role } from '../waves/waves';
 import {
 	ALERT,
 	createAlert,
@@ -90,7 +93,14 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
+import {
+	airStep,
+	lowAhead,
+	REGULT_BOOSTERS,
+	refill,
+	type Boosters,
+	type LowAt
+} from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
 import { HIGHGROUND, createPerch, highOf, stepPerch, type Highs, type Perch } from './highground';
 import { streetField, streetsTo } from './wayfind';
@@ -279,7 +289,10 @@ export type RoamTuning = Omit<
 	| 'clear'
 	| 'charge'
 	| 'boss'
+	| 'burstRounds'
 > & {
+	/** A number, not 10: a grunt's burst is its own (#1390, guide/skill). */
+	readonly burstRounds: number;
 	readonly height: Readonly<Record<CityAction, number>>;
 	readonly clear: number;
 	readonly charge: { readonly [K in keyof (typeof ROAM)['charge']]: number };
@@ -323,6 +336,11 @@ export interface RoamWorld {
 	 * every building is a solid box to sight.
 	 */
 	readonly glazing?: readonly (readonly Glazed[])[];
+	/**
+	 * The city's panes of glass (#1391, city/glass Panes), found on demand: which
+	 * pane a round meets on a facade. Built beside `glazing`; absent with it.
+	 */
+	readonly panes?: Panes;
 	/**
 	 * What stands low on the street (#770): the parked cars, the terraces'
 	 * retaining walls, anything solid from the street up to `LOW_TOP`, as
@@ -482,7 +500,7 @@ export function roamWorld(
 		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
 		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
 		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
-		...(windows ? { glazing: glazingOf(layout) } : {}),
+		...(windows ? { glazing: glazingOf(layout), panes: new Panes(layout) } : {}),
 		occluders: occludersOf(world, { legacy })
 	};
 }
@@ -588,10 +606,78 @@ export interface RoamRules {
 	 */
 	readonly faceFire?: number | null;
 	/**
+	 * Hops only for a reason (#1394, David: "reduce the hopping unless it's for
+	 * a reason. Right now it seems random"), with body language on
+	 * (core/foes/mien): a walker no longer hops on a timer as it simply walks.
+	 * It hops closing on you fast or backing off (the urgent gap), a Regult over
+	 * a car or low wall in its way, a Glaug's boost over one (#770), and its
+	 * stuck watchdog's hop (#1104). Absent or false: a hop every few seconds.
+	 */
+	readonly reasonedHops?: boolean;
+	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
 	 */
 	readonly bodies?: readonly Box[];
+	/**
+	 * Foes and glass (#1391, David 2026-12-14): an officer that sees the pilot
+	 * through a window fires on them; a round flies in through broken glass and
+	 * stops on intact glass, breaking it; only the boss brings a building down,
+	 * so no other foe shoots up a street (havoc). Absent or false
+	 * (`?foeglass=off`): every foe as before.
+	 */
+	readonly foeGlass?: boolean;
+	/**
+	 * The run's broken panes this step (#1391, core/run `Run.broken`), set by
+	 * the run: its rounds fly in through them. Absent: none broken.
+	 */
+	readonly broken?: ReadonlySet<string>;
+}
+
+/** The windows its rounds meet (#1391): the city's panes and the run's broken ones; null with `foeGlass` off. */
+export function windowsOf(rules: RoamRules): Windows | null {
+	const panes = rules.world.panes;
+	return rules.foeGlass && panes ? { panes, broken: rules.broken ?? NO_PANES } : null;
+}
+
+const NO_PANES: ReadonlySet<string> = new Set();
+
+/** `?foeglass=off` (#1391, sim): the kill switch; foes and glass as before. On otherwise. */
+export function foeGlassEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('foeglass')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Whether it fires on a pilot it sees in through a window (#1391): the officer,
+ * with `foeGlass`, a pilot on foot under a roof it has spotted and sees now
+ * (its eyes count glass as see-through, city/windowSight). David: "When the
+ * officer can see you through the glass it tries to shoot at you."
+ */
+export function firesThroughGlass(
+	rules: Pick<RoamRules, 'foeGlass' | 'world'>,
+	role: Role | undefined,
+	alert: Alert | undefined,
+	quarry: Quarry
+): boolean {
+	return (
+		!!rules.foeGlass &&
+		role === 'officer' &&
+		quarry.afoot &&
+		!quarry.wreck &&
+		!!alert?.sees &&
+		alert.state === 'spotted' &&
+		sheltered(rules.world, quarry.position)
+	);
+}
+
+/**
+ * Whether a foe of this role may shoot up a building (#1391): with `foeGlass`,
+ * only the boss, and the lone intruder of a run without waves (no role: #411's,
+ * the boss's own Queadluun-Rau, with no boss beside it); any, without.
+ */
+export function demolishes(rules: Pick<RoamRules, 'foeGlass'>, role: Role | undefined): boolean {
+	return !rules.foeGlass || role === 'boss' || role === undefined;
 }
 
 /** A learned mind for the foes it drives (#627, core/mind/learned createLearned). */
@@ -634,7 +720,8 @@ export function roamRules(
 		flank: FLANK,
 		corners: CORNERS,
 		retell: RETELL,
-		faceFire: FACE_FIRE
+		faceFire: FACE_FIRE,
+		foeGlass: true
 	};
 }
 
@@ -666,10 +753,47 @@ export function faces(position: Vec3, orientation: Quat, aim: Vec3, tol: number)
 }
 
 /** The point the next round of a burst under way is aimed along (before a grunt's scatter). */
-function burstPoint(roam: Roam, t: RoamTuning): Vec3 | null {
+function burstPoint(
+	roam: Roam,
+	t: RoamTuning,
+	quarry?: Quarry,
+	track = 0,
+	nowMs = 0,
+	aheadMs = 0
+): Vec3 | null {
 	if (roam.left <= 0 || !roam.aimFrom || !roam.aimTo) return null;
 	const k = 1 - (roam.left - 1) / Math.max(1, t.burstRounds - 1);
-	return lerp3(roam.aimFrom, roam.aimTo, k);
+	const line = lerp3(roam.aimFrom, roam.aimTo, k);
+	return quarry ? tracked(line, roam.aimAt, quarry, track, nowMs, aheadMs) : line;
+}
+
+/**
+ * A tracking burst's `line` (#1390, `Skill.track`): moved on by `track` of
+ * how far the quarry has gone since the burst opened, so its rounds keep
+ * their place about the quarry as it moves; and, `aheadMs` given, on by the
+ * quarry's pace since then (at `nowMs` of `actionMs`) over that long more:
+ * where its torso turns to, a turn's lag ahead, so it faces the line it will
+ * fire along. A round itself is never led: it hits or misses the machine
+ * where it is the step it leaves (death/fireOnMachine), so a lead would
+ * throw it ahead. Untouched with no `aimAt`.
+ */
+export function tracked(
+	line: Vec3,
+	aimAt: Roam['aimAt'],
+	quarry: Pick<Quarry, 'position'>,
+	track: number,
+	nowMs = 0,
+	aheadMs = 0
+): Vec3 {
+	if (!aimAt || !(track > 0)) return line;
+	const q = quarry.position;
+	const sinceMs = nowMs - aimAt.ms;
+	const k = track * (aheadMs > 0 && sinceMs > 0 ? 1 + aheadMs / sinceMs : 1);
+	return {
+		x: line.x + (q.x - aimAt.at.x) * k,
+		y: line.y + (q.y - aimAt.at.y) * k,
+		z: line.z + (q.z - aimAt.at.z) * k
+	};
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -708,6 +832,11 @@ export interface Roam {
 	/** The burst's line: where it starts and where it walks to. */
 	readonly aimFrom: Vec3 | null;
 	readonly aimTo: Vec3 | null;
+	/**
+	 * A tracking hunt burst (#1390, `Skill.track`): where the quarry was when
+	 * it opened, and `actionMs` then. Absent: the burst walks its line as laid.
+	 */
+	readonly aimAt?: { readonly at: Vec3; readonly ms: number };
 	/** The building it shoots at, or -1. */
 	readonly target: number;
 	/** Ms in the current action. */
@@ -794,6 +923,12 @@ export interface RoamShot {
 	readonly kind: 'pulse' | 'cannon';
 	/** The first round of its burst (#482): where the burst's sound starts. */
 	readonly opens?: boolean;
+	/** The intact pane it stopped on, broken by it (#1391, guide/glassRounds). Absent: none. */
+	readonly pane?: string;
+	/** The broken panes it flew in through (#1391). Absent: none. */
+	readonly through?: readonly string[];
+	/** What it drains from the machine's shield, as a share of a round's (#1390, `Skill.roundWeight`). Absent: 1. */
+	readonly weight?: number;
 }
 
 export interface RoamStep {
@@ -966,17 +1101,25 @@ const AIM = {
 const RANGE = { kind: 'ramp', from: 700, to: 150 } as const;
 
 /** What it senses, once a decision. */
-export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld): Situation {
+export function senseRoam(
+	lead: Lead,
+	roam: Roam,
+	quarry: Quarry,
+	w: RoamWorld,
+	glass: SenseGlass = {}
+): Situation {
 	const toward = sub(lead.position, quarry.position);
 	const distance = length(toward);
 	const aim = quarry.forward && distance > 1e-6 ? dot(quarry.forward, toward) / distance : -1;
 	const alert = roam.alert;
 	// Hearing you (#449), it knows only what it has seen: no hunt till it has
 	// spotted you, and no stopping to shoot up a street while it looks for you.
+	// The officer that sees you in through a window (#1391) has you as in the open.
 	const exposed =
-		(!!quarry.wreck ||
+		((!!quarry.wreck ||
 			(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position))) &&
-		!deckBetween(w, lead.position, quarry);
+			!deckBetween(w, lead.position, quarry)) ||
+		!!glass.through;
 	const looking = !!alert && alert.state !== 'unaware';
 	// It has you (#585): spotted, or #411's, who always knows; or the parked machine, found.
 	const spotted = !!quarry.wreck || !alert || alert.state === 'spotted';
@@ -984,7 +1127,8 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		distance,
 		threat: quarry.afoot ? 0 : curve(AIM, aim) * curve(RANGE, distance),
 		health: healthFraction(lead.health),
-		ammo: roam.spent || looking ? 0 : roam.ammo,
+		// Only the boss shoots up a street (#1391): to any other foe its guns are never ready for it.
+		ammo: roam.spent || looking || glass.havoc === false ? 0 : roam.ammo,
 		allies: 0,
 		cover: 0,
 		foe: 1,
@@ -997,6 +1141,14 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		// The Female Power Armor flies on thrusters (Canon.md); it is not a boss.
 		can: { thrusters: true, flying: true, boss: false }
 	};
+}
+
+/** What its senses know of glass (#1391). */
+export interface SenseGlass {
+	/** It sees a pilot in through a window and fires on them there (`firesThroughGlass`). */
+	readonly through?: boolean;
+	/** False: it may not shoot up a building (`demolishes`), so havoc never scores. Absent: it may. */
+	readonly havoc?: boolean;
 }
 
 /** How squarely, 0-1, the machine's nose is on something at `p`, and how near (`threat`, as `senseRoam` has it). */
@@ -1226,6 +1378,17 @@ export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3, bodies: readonly 
 	return ray(w.occluders, muzzle, aim, 'enemyRound', { bodies })?.point ?? aim;
 }
 
+/** `landing`, through the run's windows (#1391, guide/glassRounds): in through broken glass, stopped by intact. */
+function landingEnd(
+	w: RoamWorld,
+	muzzle: Vec3,
+	aim: Vec3,
+	bodies: readonly Box[],
+	windows: Windows | null
+): RoundEnd {
+	return roundEnd(w.occluders, muzzle, aim, 'enemyRound', windows, bodies);
+}
+
 /**
  * Where a round aimed at `aim`, at a machine that may be in the air (#585),
  * stops: it flies `past` metres beyond, and lands on the first thing in its
@@ -1238,6 +1401,18 @@ export function through(
 	past: number,
 	bodies: readonly Box[] = []
 ): Vec3 {
+	return throughEnd(w, muzzle, aim, past, bodies, null).point;
+}
+
+/** `through`, through the run's windows (#1391, guide/glassRounds). */
+function throughEnd(
+	w: RoamWorld,
+	muzzle: Vec3,
+	aim: Vec3,
+	past: number,
+	bodies: readonly Box[],
+	windows: Windows | null
+): RoundEnd {
 	const dir = unit(sub(aim, muzzle));
 	let reach = length(sub(aim, muzzle)) + past;
 	// The street, where the hold's slab is not in the world (a layout made by hand).
@@ -1247,7 +1422,7 @@ export function through(
 		y: muzzle.y + dir.y * reach,
 		z: muzzle.z + dir.z * reach
 	};
-	return ray(w.occluders, muzzle, end, 'enemyRound', { bodies })?.point ?? end;
+	return roundEnd(w.occluders, muzzle, end, 'enemyRound', windows, bodies);
 }
 
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
@@ -1314,6 +1489,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// A sighting holds only while there is a parked machine to see.
 	if (parked) roamNow = { ...roamNow, parked };
 	else if (roamNow.parked) roamNow = withoutSighting(roamNow);
+	// The officer sees you in through a window (#1391): it fires, not waits at the door.
+	const seesInside = firesThroughGlass(rules, lead.role, roamNow.alert, quarry);
 	// Its tactics (#910, guide/tactics): an officer's or the boss's, or an order it was given.
 	const tacticked =
 		rules.tactics && (tactical(lead.role) || roam0.tactic)
@@ -1327,7 +1504,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 						alert: roamNow.alert,
 						raised: aware?.raised ?? null,
 						ear: rules.alert?.ear ?? 1,
-						dtMs
+						dtMs,
+						...(seesInside ? { inView: true } : {})
 					},
 					rules.tactics
 				)
@@ -1361,10 +1539,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				: quarry;
 	// A charge at the machine, not a hunt for a pilot (#585).
 	const charging = !prey.afoot;
+	// Foes and glass (#1391): the officer fires on a pilot it sees in through a
+	// window; only the boss shoots up a building.
+	const glassShot = prey === quarry && seesInside;
+	const demolish = demolishes(rules, lead.role);
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
-		() => senseRoam(lead, roamNow, prey, w),
+		() => senseRoam(lead, roamNow, prey, w, { through: glassShot, havoc: demolish }),
 		roamTree(rules.behaviour),
 		rules.brain
 	);
@@ -1664,7 +1846,12 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			t,
 			dt,
 			r,
-			walker.boosters ? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift) : null
+			walker.boosters
+				? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift)
+				: rules.reasonedHops
+					? ahead(w, lead.position, vx, vz, REGULT_LOOK)
+					: null,
+			!!rules.reasonedHops
 		);
 		vy = legs.vy;
 	} else {
@@ -1707,7 +1894,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// A burst under way, firing only when faced (#1241): its torso turns onto the next round's line.
 	const next =
 		rules.faceFire != null && !changed && (action === 'hunt' || action === 'havoc')
-			? burstPoint(roam0, t)
+			? burstPoint(
+					roam0,
+					t,
+					action === 'hunt' ? prey : undefined,
+					skill.track,
+					actionMs,
+					t.turnTau * 1000
+				)
 			: null;
 	// Ahead by its own drift over one turn's lag (`turnTau`), so a pod firing as it
 	// goes keeps up with the line sliding past it, rather than trailing it.
@@ -1748,7 +1942,10 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		skill.spread,
 		plan?.mark ?? null,
 		tell,
-		guns
+		guns,
+		skill.roundWeight,
+		skill.track,
+		{ shot: glassShot, windows: windowsOf(rules), demolish }
 	);
 	// Ms since it last fired on a hunt (#1150, guide/retell).
 	const firedMs =
@@ -1917,6 +2114,15 @@ function popUp(low: Ahead | null, lift: number): Ahead | null {
 	return { under: Math.max(low.under, lift), ahead: Math.max(low.ahead, lift), pop: true };
 }
 
+/**
+ * What a Regult looks out for in its way (#1394, `reasonedHops`): a car or a
+ * low wall (under 12 m) within 14 m ahead, which it hops; it never hovers.
+ */
+const REGULT_LOOK: Boosters = {
+	...REGULT_BOOSTERS,
+	hover: { clear: 0, look: 14, low: 12, ms: 0, refillMs: 1, ready: 1, climb: 0 }
+};
+
 /** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
 const LEG_REACH = 4;
 
@@ -1957,18 +2163,21 @@ function stride(
 	t: RoamTuning,
 	dt: number,
 	r: () => number,
-	low: Ahead | null = null
+	low: Ahead | null = null,
+	reasoned = false
 ): Walk {
 	if (was.boosters)
-		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low);
+		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low, reasoned);
 	const w = t.legs;
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? w.urgentHopMs : w.hopMs;
+	// Hops only for a reason (#1394): in a hurry, or something low in its way.
+	const cause = !reasoned || urgent || (!!low && low.ahead > 0);
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		if (hopMs <= 0 && ground > 2) {
+		if (hopMs <= 0 && ground > 2 && cause) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + w.hop * dt,
@@ -2014,7 +2223,8 @@ function boosted(
 	t: RoamTuning,
 	dt: number,
 	r: () => number,
-	low: Ahead | null
+	low: Ahead | null,
+	reasoned = false
 ): Walk {
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
@@ -2042,7 +2252,8 @@ function boosted(
 				jumped: true
 			};
 		}
-		if (hopMs <= 0 && ground > 2) {
+		// Hops only for a reason (#1394): in a hurry; something low it boosts over, above.
+		if (hopMs <= 0 && ground > 2 && (!reasoned || urgent)) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + b.hop * dt,
@@ -2194,7 +2405,10 @@ function fire(
 	spread = 0,
 	mark: Mark | null = null,
 	tell: number = rules.tuning.telegraphMs,
-	guns: readonly Vec3[] | null = null
+	guns: readonly Vec3[] | null = null,
+	weight = 1,
+	track = 0,
+	glass: FireGlass = {}
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
@@ -2210,6 +2424,7 @@ function fire(
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;
+	let aimAt = roam.aimAt;
 	// Fire only when faced (#1241): null, wherever it faces.
 	const faceTol = rules.faceFire ?? null;
 	let cannonDue = !!roam.cannonDue;
@@ -2217,6 +2432,7 @@ function fire(
 		left = 0;
 		bursts = 0;
 		aimFrom = aimTo = null;
+		aimAt = undefined;
 		target = -1;
 		waitMs = action === 'havoc' ? 300 : 0;
 	}
@@ -2247,12 +2463,16 @@ function fire(
 	// A deck between its guns and you (#934) hides you as a roof does.
 	const exposed =
 		action === 'hunt' &&
-		(!!quarry.wreck ||
+		(((!!quarry.wreck ||
 			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position))) &&
-		!deckBetween(w, muzzle, quarry);
+			!deckBetween(w, muzzle, quarry)) ||
+			// The officer sees the pilot in through a window (#1391): it fires on them there.
+			!!glass.shot);
+	const windows = glass.windows ?? null;
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.
+		aimAt = undefined;
 		if (action === 'havoc' && mark) {
 			// Its mark (#910): a building it brings down, a car it smashes. Its
 			// guns never rest for it, and its cannon fire every burst.
@@ -2269,7 +2489,8 @@ function fire(
 				waitMs = 400;
 			}
 		} else if (action === 'havoc') {
-			const wall = pickWall(w, roam, muzzle, t, r);
+			// Only the boss shoots up a building (#1391): any other foe has nothing here to shoot.
+			const wall = glass.demolish === false ? null : pickWall(w, roam, muzzle, t, r);
 			if (wall && !spent) {
 				({ target, from: aimFrom, to: aimTo } = wall);
 				left = t.burstRounds;
@@ -2298,18 +2519,27 @@ function fire(
 				y: 0,
 				z: side.z * swing - away.z * 0.6
 			});
-			const end = { x: q.x + off.x * miss, y: q.y, z: q.z + off.z * miss };
+			// In through a window (#1391) it fires at their chest, level with the glass, not their feet under the sill.
+			const end = {
+				x: q.x + off.x * miss,
+				y: q.y + (glass.shot ? WINDOW_AIM : 0),
+				z: q.z + off.z * miss
+			};
 			aimTo = end;
 			aimFrom = { x: end.x - away.x * t.walk, y: end.y, z: end.z - away.z * t.walk };
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
+			// A tracking burst (#1390) keeps its place about the quarry from here.
+			if (track > 0) aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
 		}
 	}
-	const line =
+	const laid =
 		left > 0 && aimFrom && aimTo
 			? lerp3(aimFrom, aimTo, 1 - (left - 1) / Math.max(1, t.burstRounds - 1))
 			: null;
+	// A tracking hunt burst (#1390): its next round's line moved on with the quarry.
+	const line = laid && action === 'hunt' ? tracked(laid, aimAt, quarry, track) : laid;
 	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
 	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
 	if (turning && waitMs <= 0 && (action === 'havoc' || exposed)) waitMs = 0;
@@ -2327,12 +2557,16 @@ function fire(
 		// A havoc round that meets nothing on its way lands on the wall it was
 		// aimed at, seen from the middle of its guns (#1331): from a forearm
 		// at its side, a point at a facade's edge can lie just past the corner.
-		const to =
-			action === 'havoc'
-				? (ray(w.occluders, gun, onward(gun, aim, 1), 'enemyRound', { bodies })?.point ?? aim)
-				: machine
-					? through(w, gun, aim, t.charge.past, bodies)
-					: landing(w, gun, aim, bodies);
+		// Through the run's windows (#1391): in through broken glass, stopped by intact, which it breaks.
+		let end: RoundEnd;
+		if (action === 'havoc') {
+			const onTo = roundEnd(w.occluders, gun, onward(gun, aim, 1), 'enemyRound', windows, bodies);
+			end = onTo.reached ? { ...onTo, point: aim } : onTo;
+		} else
+			end = machine
+				? throughEnd(w, gun, aim, t.charge.past, bodies, windows)
+				: landingEnd(w, gun, aim, bodies, windows);
+		const to = end.point;
 		const travelMs = (length(sub(to, gun)) / t.roundSpeed) * 1000;
 		shots.push({
 			from: gun,
@@ -2340,7 +2574,10 @@ function fire(
 			travelMs,
 			lands: 'world',
 			kind: 'pulse',
-			...(left === t.burstRounds ? { opens: true } : {})
+			...(left === t.burstRounds ? { opens: true } : {}),
+			...(end.hit ? { pane: end.hit } : {}),
+			...(end.through ? { through: end.through } : {}),
+			...(weight !== 1 ? { weight } : {})
 		});
 		left--;
 		waitMs += t.roundMs;
@@ -2353,6 +2590,7 @@ function fire(
 	}
 	if (!firing) left = 0;
 	if (left === 0) cannonDue = false;
+	if (left === 0) aimAt = undefined;
 	if (waitMs < -1000) waitMs = 0;
 	return {
 		roam: {
@@ -2366,6 +2604,7 @@ function fire(
 			aimTo,
 			target,
 			shells,
+			...(aimAt || roam.aimAt !== undefined ? { aimAt } : {}),
 			...(cannonDue || roam.cannonDue !== undefined ? { cannonDue } : {})
 		},
 		shots,
@@ -2373,6 +2612,19 @@ function fire(
 		...(marked ? { marked } : {}),
 		...(blocked ? { blocked } : {})
 	};
+}
+
+/** How far over a pilot's soles (m) it aims in through a window (#1391): their chest. */
+const WINDOW_AIM = 1.3;
+
+/** What a step's fire knows of glass (#1391): see `RoamRules.foeGlass`. */
+interface FireGlass {
+	/** It fires on a pilot it sees in through a window (`firesThroughGlass`). */
+	readonly shot?: boolean;
+	/** The windows its rounds meet (`windowsOf`); none, they stop on any glass. */
+	readonly windows?: Windows | null;
+	/** False: it may not shoot up a building (`demolishes`). Absent: it may. */
+	readonly demolish?: boolean;
 }
 
 /** How far past a plan's `stand` it opens fire on its mark (#910), metres. */
