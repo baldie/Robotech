@@ -508,6 +508,12 @@ export interface RunRules {
 	readonly drive?: {
 		readonly cars: readonly ParkedCar[];
 		readonly condition: (id: number) => CarCondition;
+		/**
+		 * Streets and sidewalks only (drive/fence): the lawns, stairs and
+		 * buildings a car is kept off. Absent or null: anything under the kerb
+		 * step drives.
+		 */
+		readonly fence?: FootSurroundings | null;
 		readonly tuning: DriveTuning;
 		readonly code: typeof DriveCode;
 	} | null;
@@ -4455,7 +4461,15 @@ function drive(
 				};
 			}
 		}
-		const stepped = code.stepDrive(d, car, intent ?? code.STILL, world, STEP_MS, tuning);
+		const stepped = code.stepDrive(
+			d,
+			car,
+			intent ?? code.STILL,
+			world,
+			STEP_MS,
+			tuning,
+			kit.fence ?? null
+		);
 		const seated = code.seatedPilot(pilot, stepped.drive, intent ?? code.STILL, STEP_MS, tuning);
 		const event = { step: stepped.event };
 		return { pilot: seated, before: pilot, drive: stepped.drive, cars: run.cars, event };

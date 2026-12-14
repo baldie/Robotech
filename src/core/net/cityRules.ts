@@ -324,6 +324,8 @@ function footRules(
 			? {
 					cars: driveCode.drivableCars(drivingStock(sim)),
 					condition: built.carCondition ?? (() => 'whole'),
+					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
+					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
 					tuning: driveCode.DRIVE,
 					code: driveCode
 				}
