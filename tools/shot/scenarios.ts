@@ -62,6 +62,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&beaconpose=cut&beaconcut=fire`,
 		frame: 30
 	},
+	'hull-bulge': {
+		about:
+			"A fighter low beside a hull bulge (#1401), the chase seat swung toward its face: the game's own eye stays in front of it",
+		query: `${SHOT_CITY}&at=hullbulge`,
+		frame: 30
+	},
 	'ruin-wounded': {
 		about:
 			'A low block of flats over shops, wounded: glass gone, smoke from the windows, its balconies hanging and its awning (#454, #1311), close up',
