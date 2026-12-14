@@ -10,6 +10,12 @@ import type { Step } from '../visual/capture.ts';
 /** The city every scenario is of, as the visual check's (tools/visual/shots.ts). */
 export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
 
+/**
+ * A city with a White Dragon (#1318): in city 5 a repair depot takes its
+ * building, so its scenes are of city 6.
+ */
+const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
+
 export interface Scenario {
 	/** What it shows, for `--list` and the report. */
 	about: string;
@@ -106,6 +112,22 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
 		frame: 24,
 		camera: 'pilot,0,~0,0'
+	},
+	'dragon-door': {
+		about:
+			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
+		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,0,~0,-6'
+	},
+	'dragon-room': {
+		about:
+			"Inside the White Dragon (#1318): lanterns over tables left mid-meal, the till by the door, the kitchen pass at the back, from the pilot's eyes",
+		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:room`,
+		frame: 24,
+		camera: 'pilot,0,~0,-8'
 	},
 	'drive-lawn': {
 		about:

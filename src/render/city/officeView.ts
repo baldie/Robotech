@@ -15,11 +15,17 @@ import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../c
 import { officeFloor } from '../../core/city/wreck';
 import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
-import { InstanceSet, loadKit } from './kitView';
+import { InstanceSet, loadKit, proceduralSource } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
 import { tvsLeftOn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
+import { LANTERN_ITEM, LanternSwing, pickLanterns } from '../../core/city/lanterns';
+import { CORD_ITEM, hungOf } from '../../core/city/whiteDragon';
+import { cordGeometry } from './build';
+import { swungMatrix } from './lanternView';
+import { roomLanterns } from './roomLanterns';
+import { prefersReducedMotion } from '../motes';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -66,6 +72,9 @@ function withFit(office: readonly Placement[], fit: readonly Placement[]): reado
 	return fit.length ? [...office, ...fit] : office;
 }
 
+/** The lanterns' and their cords' items alone: what a swing writes again. */
+const LANTERNS_ONLY: ReadonlySet<ItemRef> = new Set<ItemRef>([LANTERN_ITEM, CORD_ITEM]);
+
 /** Milliseconds a frame for planning the floors two off the eye's (#795). */
 const AHEAD_MS = 2;
 
@@ -93,6 +102,10 @@ export function officeView(
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
+	/** The White Dragon's lanterns' swing (#1318), and how to let the hub go of it. */
+	let swing: LanternSwing | null = null;
+	let letGo: (() => void) | null = null;
+	let swung = false;
 	const floors = new Map<number, readonly Placement[]>();
 	const floorOf = (k: number) => floors.get(k);
 	let wreck = wrecked?.() ?? false;
@@ -103,9 +116,9 @@ export function officeView(
 	};
 	const ready = Promise.all(
 		officeKits(inside).map((id) =>
-			id === 'shopfit' || id === 'rooms'
-				? // The shop fixtures (#1218) and the flats' furniture (#1290): if they do not
-					// load, the rest is drawn without them.
+			id === 'shopfit' || id === 'rooms' || id === 'jsprops'
+				? // The shop fixtures (#1218), the flats' furniture (#1290) and the White
+					// Dragon's lanterns (#1318): if they do not load, the rest is drawn without them.
 					loadKit(scene, id).catch((error: unknown) => {
 						console.warn(`The ${id} kit did not load: drawn without it.`, error);
 						return new Map() as Awaited<ReturnType<typeof loadKit>>;
@@ -125,6 +138,8 @@ export function officeView(
 				screens?.show(list);
 			};
 			const sources = new Map(loaded.flatMap((k) => [...k]));
+			// The White Dragon's lantern cords (#1318): built in code, not a kit's.
+			if (inside.dragon) sources.set(CORD_ITEM, proceduralSource(scene, CORD_ITEM, cordGeometry()));
 			// One instance group per item the kits have, filled per floor.
 			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
 				item,
@@ -145,6 +160,32 @@ export function officeView(
 				...(wrecked ? { charrable: () => true } : {})
 			});
 			if (wrecked) set.setCharrer((p) => p.char ?? 0);
+			// The White Dragon's paper lanterns (#1318): swung by the city's shakes, as the street's (#1056).
+			// Each swings from the ceiling over it, its cord with it, in a tall room.
+			const hung = inside.dragon ? hungOf(shopFitOf(inside, 0)) : [];
+			if (hung.length) {
+				const index = new Map<Placement, number>();
+				hung.forEach((h, i) => {
+					index.set(h.lantern, i);
+					if (h.cord) index.set(h.cord, i);
+				});
+				swing = new LanternSwing(
+					hung.map((h) => h.lantern),
+					inside.seed,
+					pickLanterns(globalThis.location?.search ?? '', prefersReducedMotion())
+				);
+				const s = swing;
+				letGo = roomLanterns.adopt(s);
+				set.setPoser((p, out, at) => {
+					const i = index.get(p);
+					if (i === undefined || !s.swinging().has(i)) return false;
+					const h = hung[i]!;
+					const [tx, tz] = s.tilt(i);
+					// The cord's own length is its scale: a metre unscaled.
+					swungMatrix(out, at, p, h.hook, p === h.cord ? 1 : h.drop, tx, tz);
+					return true;
+				});
+			}
 			set.replace([]);
 			const eye = new Vector3();
 			let shown = -1;
@@ -180,6 +221,11 @@ export function officeView(
 				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
 					set.updateFixed(eye);
 					gathered.copyFrom(eye);
+				} else if (swing) {
+					// The lanterns written again while any swings, and once more as the last comes to rest.
+					const moving = swing.swinging().size > 0;
+					if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
+					swung = moving;
 				}
 				const next = ahead[0];
 				// Two floors off, out of sight through the stair hole: planned a slice at a
@@ -209,6 +255,7 @@ export function officeView(
 		dispose() {
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
+			letGo?.();
 			set?.dispose();
 			screens?.dispose();
 			fallback?.dispose();

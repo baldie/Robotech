@@ -31,6 +31,7 @@ import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './
 import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
+import { inShopUnits, shopUnits } from './shopUnits';
 import {
 	SKIN,
 	wellFootprints,
@@ -93,14 +94,16 @@ export const OFFICE_REACH_SMALL = 12;
  * building has shop units (#1218) their floor fixtures. A piece from any other
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
-export function officeKits(inside: Pick<Interior, 'shop' | 'home'>): readonly KitId[] {
+export function officeKits(inside: Pick<Interior, 'shop' | 'home' | 'dragon'>): readonly KitId[] {
 	return [
 		'office',
 		'vending',
 		...(tvsLeftOn() ? (['furniture'] as const) : []),
 		...(inside.shop !== undefined ? (['shopfit'] as const) : []),
-		// A home's flats (#1290): their furniture.
-		...(inside.home ? (['rooms'] as const) : [])
+		// A home's flats (#1290), and the White Dragon's kitchen and tables (#1318): the flats' furniture.
+		...(inside.home || inside.dragon ? (['rooms'] as const) : []),
+		// The White Dragon's paper lanterns (#1318): the shotengai's (#1056).
+		...(inside.dragon ? (['jsprops'] as const) : [])
 	];
 }
 
@@ -506,7 +509,12 @@ export interface FloorSite {
 	fits(f: Footprint, own?: Wall | null, gap?: number): boolean;
 }
 
-export function siteOf(inside: Interior, floor: Floor): FloorSite {
+export function siteOf(
+	inside: Interior,
+	floor: Floor,
+	/** Metres kept clear past a street door's half-width (the White Dragon's tables sit by the window, #1318). */
+	streetClear = STREET_DOOR_CLEAR
+): FloorSite {
 	const walls: Wall[] = [
 		...floor.perimeter.map((w) => {
 			const off: XZ = [(-w.out[0] * SKIN) / 2, (-w.out[1] * SKIN) / 2];
@@ -549,7 +557,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 		for (const g of w.gaps)
 			discs.push({
 				c: at(w, (g.from + g.to) / 2),
-				r: (g.to - g.from) / 2 + (w.kind === 'outer' ? STREET_DOOR_CLEAR : DOOR_CLEAR)
+				r: (g.to - g.from) / 2 + (w.kind === 'outer' ? streetClear : DOOR_CLEAR)
 			});
 	const halves = halvesOf(floor.outline);
 	const inner = SKIN + 0.05;
@@ -833,12 +841,24 @@ export interface PlannedFloor {
 	readonly uses: ReadonlyMap<string, RoomUse>;
 }
 
-function keep(inside: Interior, k: number, placements: Placement[]): Placement[] {
+function keep(inside: Interior, k: number, plannedFloor: Placement[]): Placement[] {
+	const placements = clearDragon(inside, k, plannedFloor);
 	let floors = planned.get(inside);
 	if (!floors) planned.set(inside, (floors = new Map()));
 	floors.set(k, placements);
 	begun.get(inside)?.delete(k);
 	return placements;
+}
+
+/**
+ * The White Dragon as its restaurant (#1318, core/city/whiteDragon): the
+ * office pack's pieces left out of its shop units, so its room is a
+ * restaurant's and the floor's triangles go to its tables. Every other floor as planned.
+ */
+function clearDragon(inside: Interior, k: number, placements: Placement[]): Placement[] {
+	if (!inside.dragon || inside.floors[k]?.level !== 0) return placements;
+	const units = shopUnits(inside, k);
+	return units.length ? placements.filter((p) => !inShopUnits(units, p.x, p.z)) : placements;
 }
 
 /** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
