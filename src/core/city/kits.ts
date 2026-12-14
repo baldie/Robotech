@@ -1227,6 +1227,8 @@ export const PROCEDURAL_ITEMS = {
 	'relief/band': { size: [1, 1, 0.2], triangles: 10 },
 	'relief/canopy': { size: [1, 0.3, 1.4], triangles: 10 },
 	'relief/crown': { size: [1, 1, 0.4], triangles: 12 },
+	// A torn shopfront (#1291, core/city/reliefRuin tornGeometry): a fascia and rags; reliefRuin.test holds it to the geometry.
+	'relief/torn': { size: [1, 1, 0.29], triangles: 20 },
 	// The rooftop plant's boxes past its reach (#1215, core/city/roofPlant PLANT_BOXES): roofPlant.test holds these to the geometry.
 	'roofplant/duct-2.far': { size: [2, 0.35, 0.55], triangles: 10 },
 	'roofplant/ventilator.far': { size: [0.5, 0.72, 0.5], triangles: 10 },

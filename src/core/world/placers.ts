@@ -909,6 +909,13 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// The facade relief reacting to damage (#1291): a piece posed off its own wall (hung, rattled,
+	// sunk with its shell), a torn shopfront's rags on its shopfront's wall, and a fallen building's
+	// debris on its own heap; no collision, so none is the dressing's ground rules'.
+	'city/reliefRuin.ts#hungPlacement': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#reliefPose': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#rubbleDebris': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#tornPlacement': 'city/reliefRuin.test.ts',
 	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
@@ -964,6 +971,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'drive/drive.ts#drivablePlacements':
+		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
 	'city/prefabs.ts#placeRect':
 		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
 	'world/city.ts#heapsOf':

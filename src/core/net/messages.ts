@@ -33,7 +33,9 @@ export const PRESSES = [
 	'exit',
 	'drop',
 	'exitTap',
-	'skip'
+	'skip',
+	// Into a car or out of it (#810): read just after the Use, as stepRun reads it.
+	'drive'
 ] as const;
 export type Press = (typeof PRESSES)[number];
 

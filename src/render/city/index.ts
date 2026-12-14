@@ -115,6 +115,11 @@ export interface CityRuins {
 	fell(id: number): void;
 	/** A new run: every building stands again. */
 	reset(): void;
+	/**
+	 * Triangles a building's rubble leaves unspent of all it drew (#1291): the
+	 * room for the facade relief's debris on its heap, so the swap never costs more.
+	 */
+	debrisRoom?(id: number): number;
 }
 
 /** How many street doors the facade can stand open at once (#410). */
@@ -706,6 +711,12 @@ function cityRuins(
 			if (!r) return;
 			write(id, r.rubble);
 			drop(id);
+		},
+		debrisRoom(id) {
+			const r = ruins[id];
+			if (!r) return 0;
+			const own = r.ranges.reduce((n, range) => n + range.count, 0);
+			return Math.max(0, (own - r.rubble.length) / 3);
 		},
 		reset() {
 			for (const id of [...sunk.keys()]) drop(id);
