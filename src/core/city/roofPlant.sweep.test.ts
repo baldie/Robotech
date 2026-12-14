@@ -3,6 +3,7 @@ import {
 	expectEveryItem,
 	expectInside,
 	expectReplaced,
+	expectUnbroken,
 	itemsOf,
 	PLANT_BUDGET,
 	plantCity,
@@ -22,6 +23,7 @@ describe('the rooftop plant on every city (#1215)', () => {
 		it(`seed ${seed}`, () => {
 			const city = plantCity(seed);
 			expectInside(city);
+			expectUnbroken(city);
 			expectReplaced(city);
 			for (const i of itemsOf(city)) items.add(i);
 			for (const s of shapesOf(city)) shapes.add(s);
