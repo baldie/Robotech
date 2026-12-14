@@ -10,9 +10,10 @@
 // lerps the pilot, who sits in it), so it never stutters at a high refresh.
 //
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
-// street's dented car: the same squash core/city/breakables gives a parked car
-// a hit dents (`crumple`, `writeBroken`), seeded by its id. One that dies while
-// watched squashes over the street's own time for it, on the run's clock.
+// street's wreck: the same settle core/city/breakables gives a parked car a
+// hit crushes (`crumple`, `writeBroken`), seeded by its id, and the same look
+// (#1335, `wreckOf`: glass broken, wheels gone, body charcoal). One that dies
+// while watched settles over the street's own time for it, on the run's clock.
 //
 // The driven car's tailpipe smokes while it pulls (#1334): core's `gas` on
 // the drive record, read here, laid into core/smoke/carExhaust's pool on the
@@ -22,7 +23,8 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
-import { crumple, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
 import { drivableCars, type Drive, type MovedCar } from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
@@ -198,8 +200,11 @@ export function createDriveView(
 						shaded: true,
 						reach: () => 1e6,
 						// The street's props draw the same items: this set's own buffers.
-						ownGeometry: true
+						ownGeometry: true,
+						// A dead car is the street's wreck (#1335): the char channel.
+						charrable: isCarItem
 					});
+					set.setCharrer((p) => wreckOf(poses.get(p)?.dent, now));
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;

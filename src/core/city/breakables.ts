@@ -5,9 +5,10 @@ import type { Placement } from './dressing';
 import { BREAK_PROPS, brokenOf, isCar, isTreeItem, itemSize, type ItemRef } from './kits';
 
 /**
- * Breakable street props (#224): Macross City's cars crumple underfoot and its
- * poles and signs topple away from the hit, dented and leaning rather than
- * flattened (David, #387); a tree comes all the way down and lies flat (David,
+ * Breakable street props (#224): Macross City's cars are wrecked underfoot (a
+ * crushed car keeps its shape, its glass broken, its wheels gone and its body
+ * charcoal: David, #1335; `wreckOf`) and its poles and signs topple away from
+ * the hit, leaning rather than flattened (David, #387); a tree comes all the way down and lies flat (David,
  * #485), and one shot down or caught in a missile's burst burns (#480). Each
  * stays that way for the run. #10's model A: a prop is swapped for a broken pose under an effect (a
  * squash, a fall with a bounce); nothing is simulated. Engine-free: which props
@@ -175,13 +176,15 @@ export const BREAKABLES = {
 	/** ...and one dumbfire's blast (#445): the street round it flattened. */
 	blastPerHit: { desktop: 80, lowPower: 30 },
 	car: {
-		/** Its height left, as a share of its own: dented, about half (David, #387: not pancaked). */
-		flat: [0.45, 0.55],
-		/** How far it spreads sideways as it squashes. */
-		spread: [1.03, 1.1],
-		/** Roll and pitch it comes to rest at (rad, either sign). */
-		tilt: [0.03, 0.12],
-		/** The squash, ms. */
+		/**
+		 * How far it settles (m, at scale 1): its wheels gone (#1335), it comes
+		 * down onto its belly. The baked cars' lowest part off the wheels sits
+		 * about 0.22 m up. Never flattened (David, #1335).
+		 */
+		sink: [0.18, 0.22],
+		/** Roll and pitch it comes to rest at (rad, either sign): lopsided on its belly. */
+		tilt: [0.02, 0.05],
+		/** The settle, ms. */
 		durMs: [220, 320]
 	},
 	pole: {
@@ -233,21 +236,44 @@ export function treeHealth(heightM: number): number {
 }
 
 /**
- * A dented car's squash (#224, BREAKABLES.car): how long it takes, the height
- * it keeps, its spread, and the roll and pitch it rests at, drawn from `r`.
- * The street's cars dent this way, and so does a driven car that dies (#810).
+ * A crushed car's settle (#224, BREAKABLES.car; a wreck since #1335): how long
+ * it takes, how far it sinks with its wheels gone, and the roll and pitch it
+ * rests at, drawn from `r`. The street's cars are wrecked this way, and so is
+ * a driven car that dies (#810).
  */
-export function crumple(
-	r: () => number
-): Pick<BrokenState, 'durMs' | 'flat' | 'spread' | 'roll' | 'pitch'> {
+export function crumple(r: () => number): Pick<BrokenState, 'durMs' | 'sink' | 'roll' | 'pitch'> {
 	const c = BREAKABLES.car;
 	const sign = () => (r() < 0.5 ? -1 : 1);
 	const durMs = lerp(c.durMs, r());
-	const flat = lerp(c.flat, r());
-	const spread = lerp(c.spread, r());
+	const sink = lerp(c.sink, r());
 	const roll = lerp(c.tilt, r()) * sign();
 	const pitch = lerp(c.tilt, r()) * sign();
-	return { durMs, flat, spread, roll, pitch };
+	return { durMs, sink, roll, pitch };
+}
+
+/**
+ * A crushed car's look (#1335, David): its glass broken, its wheels gone and
+ * its body charcoal, its shape kept. The render reads `wreckOf` and these;
+ * nothing here is drawn. Taste calls (materials): guesses.
+ */
+export const CAR_WRECK = {
+	/** Past this share of the wreck, its wheels are gone and its glass broken. */
+	brokenAt: 0.5,
+	/** The share of its glass left in the frames, in shards. */
+	glassLeft: 0.4,
+	/** About how wide a shard is, m. */
+	shardM: 0.16
+} as const;
+
+/**
+ * How wrecked car `s` is at `now` (#1335), 0 to 1: 0 standing, rising over its
+ * settle, 1 at rest and for the rest of the run. The render's char channel:
+ * its body goes charcoal as this rises, and its wheels and glass go at
+ * CAR_WRECK.brokenAt. Anything but a car, 0.
+ */
+export function wreckOf(s: BrokenState | null | undefined, now: number): number {
+	if (!s || s.kind !== 'car') return 0;
+	return clamp01(progress(s, now));
 }
 
 /** Radians of a prop's fall, then its bounce, as shares of the whole. */
@@ -263,9 +289,8 @@ export interface BrokenState {
 	readonly dirX: number;
 	readonly dirZ: number;
 	readonly angle: number;
-	/** Car: the height it keeps, its spread, and its roll and pitch at rest. */
-	readonly flat: number;
-	readonly spread: number;
+	/** Car: how far it sinks (m, wheels gone: #1335), and its roll and pitch at rest. */
+	readonly sink: number;
 	readonly roll: number;
 	readonly pitch: number;
 	/** A tree set on fire (#480): shot down, or caught in a missile's burst. */
@@ -553,7 +578,7 @@ export class Breakables {
 	 * The first car, whole or dented, a round going from `from` to `to` passes
 	 * through (#479), and how far along (0..1) it enters; null for none. A car
 	 * is its footprint turned to its heading, `pad` metres wider all round, as
-	 * tall as it stands now (a dented one, as low as it was squashed). Rounds
+	 * tall as it stands now (a wreck as tall, sunk onto its belly: #1335). Rounds
 	 * do not stop at cars (core/gun), so the line runs on to where it landed.
 	 */
 	carOnLine(from: Vec3, to: Vec3, pad = 0): { placement: Placement; t: number } | null {
@@ -600,7 +625,6 @@ export class Breakables {
 	/** Where (0..1) the line from `from` to `to` enters car `p`'s box, or null if it misses. */
 	private enters(p: Placement, from: Vec3, to: Vec3, pad: number): number | null {
 		const [w, h, d] = itemSize(p.item);
-		const flat = this.states.get(p)?.flat ?? 1;
 		const c = Math.cos(p.yaw),
 			s = Math.sin(p.yaw);
 		// Into the car's own frame, as `crossed`.
@@ -611,7 +635,9 @@ export class Breakables {
 		const o = [ox * c - oz * s, from.y - p.y, ox * s + oz * c];
 		const v = [vx * c - vz * s, to.y - from.y, vx * s + vz * c];
 		const lo = [-(w / 2) * p.scale - pad, -pad, -(d / 2) * p.scale - pad];
-		const hi = [(w / 2) * p.scale + pad, h * p.scale * flat + pad, (d / 2) * p.scale + pad];
+		// A wreck sits down on its belly (#1335): as tall, its sink lower.
+		const sink = (this.states.get(p)?.sink ?? 0) * p.scale;
+		const hi = [(w / 2) * p.scale + pad, h * p.scale - sink + pad, (d / 2) * p.scale + pad];
 		let near = 0,
 			far = 1;
 		for (let k = 0; k < 3; k++) {
@@ -789,8 +815,7 @@ export class Breakables {
 			dirX: 0,
 			dirZ: 0,
 			angle: 0,
-			flat: 1,
-			spread: 1,
+			sink: 0,
 			roll: 0,
 			pitch: 0,
 			burning
@@ -1016,14 +1041,11 @@ export function writeBroken(
 		[0, p.scale, 0],
 		[0, 0, p.scale]
 	];
-	let lift = 0;
+	let lift: number;
 	if (s.kind === 'car') {
+		// A wreck keeps its shape (#1335): its wheels gone, it sinks onto its belly.
 		const k = squash(u);
-		const sy = 1 + (s.flat - 1) * k;
-		const sxz = 1 + (s.spread - 1) * k;
-		e[0] = [sxz * p.scale, 0, 0];
-		e[1] = [0, sy * p.scale, 0];
-		e[2] = [0, 0, sxz * p.scale];
+		lift = -s.sink * p.scale * clamp01(k);
 		// Roll and pitch, in the car's own frame, before its yaw.
 		const roll = s.roll * clamp01(k),
 			pitch = s.pitch * clamp01(k);
@@ -1059,7 +1081,7 @@ export function writeBroken(
 		out.set([...e[0]!, 0, ...e[1]!, 0, ...e[2]!, 0, p.x, p.y + lift, p.z, 1], at * 16);
 		return true;
 	}
-	// A car: yaw after the squash.
+	// A car: yaw after the settle.
 	const c = Math.cos(p.yaw),
 		sn = Math.sin(p.yaw);
 	const rows = e.map((v): V3 => [v[0] * c + v[2] * sn, v[1], -v[0] * sn + v[2] * c]);

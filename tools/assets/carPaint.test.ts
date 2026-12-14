@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
-import { isCarItem, paintTags } from '../../src/core/city/carPaint';
+import { isCarItem, paintTags, wheelVertices } from '../../src/core/city/carPaint';
 import { SLOT_ATTRIBUTE, slotOf } from '../../src/core/city/slots';
 import type { ItemRef } from '../../src/core/city/kits';
 
@@ -73,5 +73,43 @@ describe('River City’s cars on the baked kit (#1044)', () => {
 		}
 		expect(offenders).toEqual([]);
 		expect([...seen].sort()).toEqual(ITEMS.flatMap((i) => [i, `${i}.open`, `${i}.far`]).sort());
+	});
+
+	it('finds each car’s wheels (#1335): four on a near car, the far hull’s two axle boxes, nothing above them', async () => {
+		const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+			'draco3d.decoder': await draco3d.createDecoderModule()
+		});
+		const doc = await io.read('public/assets/kits/rivercars/scene.glb');
+		const offenders: string[] = [];
+		for (const node of doc.getRoot().getDefaultScene()!.listChildren()) {
+			const mesh = node.getMesh()!;
+			const item = mesh.getName();
+			let pieces = 0;
+			for (const p of mesh.listPrimitives()) {
+				const P = p.getAttribute('POSITION')!.getArray()!;
+				const I = p.getIndices()!.getArray()!;
+				// A corner per vertex, as the game lays a kit out (render/city/kitView).
+				const corners = new Float32Array(I.length * 3);
+				for (let k = 0; k < I.length; k++)
+					for (let j = 0; j < 3; j++) corners[k * 3 + j] = P[I[k]! * 3 + j]!;
+				const w = wheelVertices(corners, I.length);
+				// Wheels as pieces: separated along x and z by the car's middle.
+				const quads = new Set<string>();
+				for (let k = 0; k < I.length; k++) {
+					if (!w[k]) continue;
+					const y = corners[k * 3 + 1]!;
+					if (y > 0.9) offenders.push(`${item}: a wheel vertex ${y.toFixed(2)} m up`);
+					quads.add(`${Math.sign(corners[k * 3]!)}${Math.sign(corners[k * 3 + 2]!)}`);
+				}
+				pieces += quads.size;
+				const all = [...w].filter(Boolean).length;
+				// The far hull is three boxes, two of them its axles.
+				if (all > I.length * (item.endsWith('.far') ? 0.5 : 0.3))
+					offenders.push(`${item}: ${all} of ${I.length} wheel vertices`);
+			}
+			// A near car: one in each corner; the far hull's axle boxes span its width.
+			if (pieces !== 4) offenders.push(`${item}: wheels in ${pieces} corners`);
+		}
+		expect(offenders).toEqual([]);
 	});
 });
