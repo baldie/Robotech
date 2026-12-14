@@ -1365,13 +1365,23 @@ export function streetDoorsOf(layout: CityLayout, id: number): readonly StreetDo
 	}
 }
 
-/** The boxes of what roofs.ts stood on a building's top roof: its machinery, not the rails or the headhouse. */
+/** The boxes of what roofs.ts stood on a building's top roof: its machinery and skylight, not the rails or the headhouse. */
 function roofKit(layout: CityLayout, b: Building): Box[] {
 	const top = b.parts.at(-1)!;
 	const out: Box[] = [];
 	for (const p of layout.props) {
 		if (Math.abs(p.y - top.y1) > 1e-6) continue;
 		if (p.x < top.x0 || p.x > top.x1 || p.z < top.z0 || p.z > top.z1) continue;
+		// A skylight (#1259): sized in metres, a square `size` across.
+		if (p.kind === 'skylight') {
+			out.push(
+				box(
+					{ x: p.x, y: p.y + p.height / 2, z: p.z },
+					{ x: p.size / 2, y: p.height / 2, z: p.size / 2 }
+				)
+			);
+			continue;
+		}
 		const dims = (ROOF_DIMS as Record<string, { hx: number; hz: number; h: number }>)[p.kind];
 		if (!dims) continue;
 		// Masts and aerials: their pole, not the crossbar overhead.
