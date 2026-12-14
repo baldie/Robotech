@@ -8,7 +8,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
-import { cityMaterial, toMesh } from './index';
+import { cityMaterial, hasGeometry, toMesh } from './index';
 import { buildInterior, LIGHT_VERTICES, type InteriorGeometry } from './interior';
 import { P } from './geometry';
 import type { LightState } from '../../core/city/ceilingLights';
@@ -17,6 +17,7 @@ import { SHOP_GLASS } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
+import { guardFrame } from '../frameGuard';
 
 export interface InteriorMeshes {
 	readonly meshes: readonly Mesh[];
@@ -163,12 +164,19 @@ export function createInteriorView(
 			leaves: options.leaves ?? true
 		});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
-	const lights = options.lights && geometry.lights.length ? options.lights : null;
-	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights);
-	solid.material = material;
-	const meshes: Mesh[] = [solid];
+	// An inside with nothing laid out (#1384) makes no mesh: never one from empty data.
+	const drawn = hasGeometry(geometry.solid);
+	const lights = drawn && options.lights && geometry.lights.length ? options.lights : null;
+	const solid = drawn
+		? toMesh(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights)
+		: null;
+	const meshes: Mesh[] = [];
+	if (solid) {
+		solid.material = material;
+		meshes.push(solid);
+	}
 	let panes: ShaderMaterial | null = null;
-	if (geometry.glass.indices.length) {
+	if (hasGeometry(geometry.glass)) {
 		const glass = toMesh(geometry.glass, `Interior ${inside.id} glass`, scene);
 		const pane = new ShaderMaterial(
 			`Interior ${inside.id} glass`,
@@ -215,7 +223,7 @@ export function createInteriorView(
 		const v = lights.update();
 		if (v === shown) return;
 		shown = v;
-		const buffer = solid.getVertexBuffer('face');
+		const buffer = solid?.getVertexBuffer('face');
 		if (!buffer) return;
 		for (const run of runs) {
 			for (let j = 0; j < run.count; j++) {
@@ -236,15 +244,25 @@ export function createInteriorView(
 		}
 	};
 	lightsNow();
-	const follow = scene.onBeforeRenderObservable.add(() => {
-		lightsNow();
-		if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
-		const camera = scene.activeCamera;
-		if (!camera) return;
-		eye.copyFrom(camera.globalPosition);
-		material.setVector3('eye', eye);
-		panes?.setVector3('eye', eye);
-	});
+	// One building's inside never stops the game (#1380): a throw hides it, logged once.
+	const follow = scene.onBeforeRenderObservable.add(
+		guardFrame(
+			`Building ${inside.id}'s inside`,
+			() => {
+				lightsNow();
+				if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
+				const camera = scene.activeCamera;
+				if (!camera) return;
+				eye.copyFrom(camera.globalPosition);
+				material.setVector3('eye', eye);
+				panes?.setVector3('eye', eye);
+			},
+			() => {
+				scene.onBeforeRenderObservable.remove(follow);
+				for (const m of meshes) m.setEnabled(false);
+			}
+		)
+	);
 	// Its furniture: offices from the office pack (#317, Options > Experimental >
 	// Office interiors), or the living-room pieces, boxes and vending machines
 	// (#318), when the kits are in.
@@ -271,6 +289,7 @@ export function createInteriorView(
 				m.material?.dispose();
 				m.dispose();
 			}
+			if (!solid) material.dispose();
 		}
 	};
 }

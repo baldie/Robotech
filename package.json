@@ -10,6 +10,9 @@
 		"dev": "node tools/dev-server.mjs dev",
 		"build": "tsc --noEmit && vite build",
 		"preview": "node tools/dev-server.mjs preview",
+		"latest": "node tools/latest/latest.mjs",
+		"latest:install": "node tools/latest/install.mjs",
+		"latest:uninstall": "node tools/latest/install.mjs --uninstall",
 		"check": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
@@ -27,14 +30,17 @@
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"dispatch": "tsx tools/autonomy/dispatch.ts",
 		"pr:refresh": "tsx tools/autonomy/refresh-pr.ts",
+		"worktrees:sweep": "tsx tools/autonomy/worktree-sweep.ts",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
 		"visual": "tsx tools/visual/run.ts",
 		"visual:update": "tsx tools/visual/run.ts --update",
 		"visual:accept": "tsx tools/visual/accept.ts",
 		"audio:check": "tsx tools/release/audio-check.ts",
 		"ai:bench": "tsx tools/ai-bench.ts",
+		"perf": "tsx tools/perf/perf.ts",
 		"perf:city": "tsx tools/perf/city.ts",
-		"perf:same": "tsx tools/perf/same.ts"
+		"perf:same": "tsx tools/perf/same.ts",
+		"shot": "tsx tools/shot/shot.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",

@@ -21,6 +21,13 @@ import {
 	type Bunker
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
+import {
+	spacyAir,
+	spacyFloor,
+	spacyHoles,
+	spacySolids,
+	type SpacyHangar
+} from '../city/spacyHangar';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
@@ -82,10 +89,14 @@ export const CITY_BOUNDS: WorldBounds = boxBounds(
  */
 export function cityBounds(
 	tunnel: Tunnel | null | undefined,
-	bunkers: readonly Bunker[] = []
+	bunkers: readonly Bunker[] = [],
+	hangar: SpacyHangar | null = null
 ): WorldBounds {
-	if (!tunnel && !bunkers.length) return CITY_BOUNDS;
-	const floor = bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y));
+	if (!tunnel && !bunkers.length && !hangar) return CITY_BOUNDS;
+	const floor = spacyFloor(
+		hangar,
+		bunkerFloor(bunkers, (x, z, y) => tunnelFloor(tunnel, x, z, y))
+	);
 	let out = CITY_BOUNDS;
 	if (tunnel) {
 		const air = tunnelAir(tunnel, CITY.ceiling - CITY.girderDepth);
@@ -95,12 +106,18 @@ export function cityBounds(
 		const air = bunkerAir(b);
 		out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	}
+	// The U.N. Spacy hangar (#1258): its shaft and hall.
+	if (hangar)
+		for (const air of spacyAir(hangar)) out = unionBounds(out, boxBounds(air.min, air.max), floor);
 	return out;
 }
 
-/** The bunkers' boxes (#1074): the floor's top dug out where each room's air is, and the apron's lid over each. */
+/**
+ * The bunkers' boxes (#1074): the floor's top dug out where each room's air is,
+ * and the apron's lid over each; and the U.N. Spacy hangar's shaft and hall (#1258).
+ */
 function dug(boxes: readonly Box[], layout: CityLayout): Box[] {
-	return carveBoxes(boxes, bunkerHoles(layout));
+	return carveBoxes(boxes, [...bunkerHoles(layout), ...spacyHoles(layout.spacyHangar)]);
 }
 
 export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): CityWorld {
@@ -160,6 +177,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// The depots' bunkers (#1074): each room dug out of the floor, the apron's lid over it.
 	const bunkers = bunkersOf(layout).map((e) => e.bunker);
 	for (const b of bunkers.flatMap((k) => bunkerSolids(k))) out.push({ box: b, layers: LAYER.HOLD });
+	// The hangar's deck at the street, and what stands in its hall (#1258).
+	for (const b of spacySolids(layout.spacyHangar)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the six slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = holdSlabs(tunnel?.road ?? 0);
@@ -186,7 +205,7 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		biome: 'city',
 		layout,
 		boxes: out,
-		bounds: cityBounds(tunnel, bunkers),
+		bounds: cityBounds(tunnel, bunkers, layout.spacyHangar ?? null),
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};

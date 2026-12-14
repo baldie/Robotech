@@ -15,29 +15,63 @@
 // 2. Free slots = CAP - in flight.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
-//    slots), then `critical`, then `high` issues, then `bug`, then every other
-//    `task`, each oldest (lowest number) first. An issue with a hold marker
+//    slots), then PRs waiting on review (#1424: green, needing review, with no
+//    `review` status on their head; Tower starts an Opus reviewer with
+//    tools/autonomy/review-brief.md, and a reviewer holds a slot by the
+//    follow-up lease (#1182) Tower posts first, or while its
+//    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
+//    `high` issues, then `bug`, then every other `task`, each oldest (lowest
+//    number) first. A review that requested changes sends the PR to a
+//    follow-up, like a red check. An issue with a hold marker
 //    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
-//    under Skipped with its reason.
+//    under Skipped with its reason. At most LOCAL_CAP machine-only builders
+//    run at once (#1316): a machine-only ticket past that is skipped as
+//    `local cap full` and cloud-able work takes its slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
 //    were never reopened, closed by a PR or marked `<!-- overtaken: #N -->`,
 //    and `### Slice` / `### N<k>` spec headings with no issue number and no
 //    CutList.md row (planned.ts). Tower files or reopens each one.
+// 6. Waiting on David (#1354): everything that waits on his word, each with
+//    how long it has waited and the one thing he must do: open decision
+//    cards with no verdict, draft agent PRs, tickets held on him (flagged
+//    `needs a card` when no open decision card links them), issues and PRs
+//    whose latest release says `Waiting on #<card>` while that card is open,
+//    and red PRs whose last builder comment says only David or Tower can unblock it.
+//    Tower reads it every sweep and messages David when it changes.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
-import { githubDeps, isAgentPr, STUCK_LABEL, stuckCauses, type CheckRun } from './merge-sweep.ts';
+import {
+	checksGreen,
+	githubDeps,
+	readReviewGate,
+	STUCK_LABEL,
+	stuckCauses,
+	type CheckRun
+} from './merge-sweep.ts';
+import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
+/**
+ * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
+ * "cap local builders at two"): more at once made tests time out under load.
+ */
+export const LOCAL_CAP = 2;
+/** The builder name a local (machine-only) claim or follow-up lease carries. */
+export const LOCAL_BUILDER = 'tower-local';
+/** Why a machine-only ticket past the local cap is not in Next. */
+export const LOCAL_FULL = 'local cap full: waiting for a local slot';
 /** Issue and comment authors whose words count; anyone else is untrusted. */
 export const TRUSTED_AUTHORS: readonly string[] = ['baldie', 'robotech-runner[bot]'];
 
 export interface IssueComment {
 	author: string;
 	body: string;
+	/** ISO time it was posted; read for how long a thing has waited (#1354). */
+	at?: string;
 }
 
 export interface Issue {
@@ -48,6 +82,8 @@ export interface Issue {
 	body: string;
 	/** Oldest first. */
 	comments: IssueComment[];
+	/** ISO time it was opened. */
+	createdAt?: string;
 }
 
 /** An open agent PR and what GitHub says about it now. */
@@ -61,6 +97,13 @@ export interface AgentPr {
 	runs: CheckRun[];
 	/** Comments on the PR, oldest first; read for follow-up markers (#1182). */
 	comments?: IssueComment[];
+	/** ISO time it was opened. */
+	createdAt?: string;
+	/** The review gate on its head (#1424); absent when not read. */
+	review?: ReviewGate;
+	/** Head commit, and its statuses, for a review under way (#1424). */
+	headSha?: string;
+	statuses?: ReviewStatus[];
 }
 
 export interface Claim {
@@ -118,25 +161,83 @@ export function liveFollowUp(comments: IssueComment[], now: Date): Claim | null 
 }
 
 /**
+ * The spans of a markdown text that are code: fenced blocks and inline
+ * backtick spans. A marker that starts inside one is quoted, not meant
+ * (#1354: a scope comment quoting `<!-- hold: … -->` held its own ticket).
+ */
+export function codeSpans(text: string): [number, number][] {
+	const out: [number, number][] = [];
+	for (const m of text.matchAll(/```[\s\S]*?(?:```|(?![\s\S]))/g)) {
+		out.push([m.index, m.index + m[0].length]);
+	}
+	// Inline spans are read with the fences blanked, so a fence's own
+	// backticks never pair with a stray one outside it.
+	let rest = text;
+	for (const [a, b] of out) rest = rest.slice(0, a) + ' '.repeat(b - a) + rest.slice(b);
+	for (const m of rest.matchAll(/`[^`\n]*`/g)) out.push([m.index, m.index + m[0].length]);
+	return out;
+}
+
+/** The matches of `re` in `text` that are not inside code. */
+function proseMatches(text: string, re: RegExp): RegExpExecArray[] {
+	const code = codeSpans(text);
+	return [...text.matchAll(re)].filter((m) => !code.some(([a, b]) => m.index >= a && m.index < b));
+}
+
+/** The text with its code spans blanked out. */
+function prose(text: string): string {
+	let out = text;
+	for (const [a, b] of codeSpans(text)) out = out.slice(0, a) + ' '.repeat(b - a) + out.slice(b);
+	return out;
+}
+
+/** The current hold on an issue and when it was put on, or null. */
+export function holdMark(issue: Issue): { reason: string; at: string | null } | null {
+	const texts = [
+		...(TRUSTED_AUTHORS.includes(issue.author)
+			? [{ body: issue.body, at: issue.createdAt ?? null }]
+			: []),
+		...issue.comments
+			.filter((c) => TRUSTED_AUTHORS.includes(c.author))
+			.map((c) => ({ body: c.body, at: c.at ?? null }))
+	];
+	let last: { reason: string; at: string | null } | null = null;
+	for (const t of texts) {
+		const marks: { at: number; reason: string | null }[] = [];
+		for (const m of proseMatches(t.body, HOLD)) {
+			marks.push({ at: m.index, reason: m[1]!.replace(/\s+/g, ' ') || 'held' });
+		}
+		for (const m of proseMatches(t.body, UNHOLD)) marks.push({ at: m.index, reason: null });
+		for (const m of marks.sort((a, b) => a.at - b.at)) {
+			last = m.reason === null ? null : { reason: m.reason, at: t.at };
+		}
+	}
+	return last;
+}
+
+/**
  * Why Tower holds an issue back (#1178), or null: the last `<!-- hold: <reason> -->`
  * or `<!-- unhold -->` marker in the body, then trusted comments in order,
- * wins. For tickets waiting on David's word or a download.
+ * wins. For tickets waiting on David's word or a download. A marker quoted
+ * in backticks or a code block does not count (#1354).
  */
 export function hold(issue: Issue): string | null {
+	return holdMark(issue)?.reason ?? null;
+}
+
+const MACHINE_ONLY = /\bmachine[- ]only\b|\blocal builder\b/i;
+
+/**
+ * Whether a ticket must run on David's PC (#1316): its body or a trusted
+ * comment says `Machine-only` or `Local builder` in plain text (a mention in
+ * backticks, as when a ticket describes the rule, does not count).
+ */
+export function machineOnly(issue: Issue): boolean {
 	const texts = [
 		...(TRUSTED_AUTHORS.includes(issue.author) ? [issue.body] : []),
 		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
 	];
-	let last: string | null = null;
-	for (const t of texts) {
-		const marks: { at: number; reason: string | null }[] = [];
-		for (const m of t.matchAll(HOLD)) {
-			marks.push({ at: m.index, reason: m[1]!.replace(/\s+/g, ' ') || 'held' });
-		}
-		for (const m of t.matchAll(UNHOLD)) marks.push({ at: m.index, reason: null });
-		for (const m of marks.sort((a, b) => a.at - b.at)) last = m.reason;
-	}
-	return last;
+	return texts.some((t) => MACHINE_ONLY.test(t.replace(/`[^`\n]*`/g, '')));
 }
 
 /** Any claim marker at all, live or not, from a trusted author. */
@@ -187,17 +288,204 @@ export function issueOfBranch(ref: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-/** Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, or a red check. */
+/**
+ * Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, a
+ * red check, or a review that requested changes on its head (#1424).
+ */
 export function prTrouble(pr: AgentPr): string[] {
 	const out = stuckCauses(pr.mergeableState, pr.runs).map((c) => c.cause);
+	if (pr.review?.needed && pr.review.state === 'changes') out.push('review requested changes');
 	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
 	return out;
 }
 
-export type Tier = 'follow-up' | 'critical' | 'high' | 'bug' | 'task';
-const TIERS: readonly Tier[] = ['follow-up', 'critical', 'high', 'bug', 'task'];
+/**
+ * Why a PR waits on a reviewer (#1424), or null: it needs review, has no
+ * `review` status on its head, nothing a builder must fix, and `ci` and
+ * `visual` green, so the review is the last gate and its code will not change
+ * under it.
+ */
+export function awaitsReview(pr: AgentPr): string | null {
+	if (pr.draft || !pr.review?.needed || pr.review.state !== 'none') return null;
+	if (prTrouble(pr).length > 0 || !checksGreen(pr.runs).green) return null;
+	return pr.review.why.join('; ');
+}
 
-export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
+// --- Waiting on David (#1354) -------------------------------------------------
+
+/** An agent branch: `issue-*` (a builder) or `claude/*` (a cloud session). */
+export function isAgentBranch(ref: string): boolean {
+	return /^issue-\d/.test(ref) || ref.startsWith('claude/');
+}
+
+/** A hold reason that waits on David himself, not a download or another ticket. */
+const NAMES_DAVID = /\bDavid\b|\bhis (?:OK|word|call|verdict|go-ahead)\b/i;
+/** A builder comment saying only David or Tower can unblock it. */
+const NEEDS_DAVID =
+	/\bneeds?\s+(?:David|Tower)(?:\s+or\s+(?:David|Tower))?\b|\b(?:David|Tower)\s+(?:must|needs? to|has to)\b|\bwaits?\s+(?:on|for)\s+(?:David|Tower)\b/i;
+const WAITING_ON = /\bWaiting on #(\d+)/i;
+const MARKER = /<!--\s*(claim|release):[\s\S]*?-->/g;
+
+export type WaitKind = 'decision' | 'draft' | 'hold' | 'release' | 'red';
+const WAIT_KINDS: readonly WaitKind[] = ['decision', 'draft', 'hold', 'release', 'red'];
+
+export interface Wait {
+	kind: WaitKind;
+	number: number;
+	/** True for a PR. */
+	pr: boolean;
+	title: string;
+	/** ISO time it started waiting; null when GitHub did not say. */
+	since: string | null;
+	/** The one thing David must do. */
+	action: string;
+	/** A ticket held on David that no open decision card links. */
+	needsCard?: boolean;
+	/** The card or PR it waits on, for `release`. */
+	on?: number;
+}
+
+const trusted = (comments: IssueComment[] = []) =>
+	comments.filter((c) => TRUSTED_AUTHORS.includes(c.author));
+
+/**
+ * The card a thing waits on: its latest claim or release marker is a release
+ * whose comment says `Waiting on #<n>` (outside code), with that time.
+ */
+export function releasedWaitingOn(
+	comments: IssueComment[]
+): { card: number; at: string | null } | null {
+	let last: { card: number; at: string | null } | null = null;
+	for (const c of trusted(comments)) {
+		const marks = proseMatches(c.body, MARKER);
+		if (marks.length === 0) continue;
+		const kind = marks[marks.length - 1]![1];
+		const on = WAITING_ON.exec(prose(c.body));
+		last = kind === 'release' && on ? { card: Number(on[1]), at: c.at ?? null } : null;
+	}
+	return last;
+}
+
+/** Open decision cards whose body links `#n`. */
+function cardsLinking(n: number, cards: Issue[]): number[] {
+	const re = new RegExp(`#${n}(?!\\d)`);
+	return cards.filter((c) => re.test(c.body)).map((c) => c.number);
+}
+
+/** Everything that waits on David now, oldest first within each kind. Pure. */
+export function waitingOnDavid(input: {
+	issues: Issue[];
+	prs: (AgentPr & { title?: string })[];
+	open: ReadonlySet<number>;
+	now: Date;
+}): Wait[] {
+	const out: Wait[] = [];
+	const own = input.issues.filter((i) => TRUSTED_AUTHORS.includes(i.author));
+	const cards = own.filter(
+		(i) => i.labels.includes('decision') && !i.labels.some((l) => l.startsWith('decided:'))
+	);
+	const isCard = new Set(cards.map((c) => c.number));
+	for (const c of cards) {
+		out.push({
+			kind: 'decision',
+			number: c.number,
+			pr: false,
+			title: c.title,
+			since: c.createdAt ?? null,
+			action: 'answer with a letter'
+		});
+	}
+	const prs = input.prs.filter((p) => isAgentBranch(p.headRef));
+	for (const p of prs) {
+		if (!p.draft) continue;
+		out.push({
+			kind: 'draft',
+			number: p.number,
+			pr: true,
+			title: p.title ?? '',
+			since: p.createdAt ?? null,
+			action: 'try it, then mark it ready for review (or say what to change)'
+		});
+	}
+	for (const i of own) {
+		if (i.labels.includes('decision')) continue;
+		const h = holdMark(i);
+		if (!h || !NAMES_DAVID.test(h.reason)) continue;
+		const linked = cardsLinking(i.number, cards);
+		out.push({
+			kind: 'hold',
+			number: i.number,
+			pr: false,
+			title: i.title,
+			since: h.at,
+			action: linked.length
+				? `answer ${linked.map((n) => `#${n}`).join(', ')} (held: ${h.reason})`
+				: `held: ${h.reason}`,
+			...(linked.length ? {} : { needsCard: true })
+		});
+	}
+	const released: { number: number; pr: boolean; title: string; comments: IssueComment[] }[] = [
+		...own.map((i) => ({ number: i.number, pr: false, title: i.title, comments: i.comments })),
+		...prs.map((p) => ({
+			number: p.number,
+			pr: true,
+			title: p.title ?? '',
+			comments: p.comments ?? []
+		}))
+	];
+	for (const r of released) {
+		const w = releasedWaitingOn(r.comments);
+		if (!w || w.card === r.number || !input.open.has(w.card)) continue;
+		out.push({
+			kind: 'release',
+			number: r.number,
+			pr: r.pr,
+			title: r.title,
+			since: w.at,
+			action: isCard.has(w.card) ? `answer #${w.card}` : `act on #${w.card}`,
+			on: w.card
+		});
+	}
+	for (const p of prs) {
+		if (p.draft || prTrouble(p).length === 0 || liveFollowUp(p.comments ?? [], input.now)) {
+			continue;
+		}
+		const last = trusted(p.comments).at(-1);
+		if (!last || !NEEDS_DAVID.test(prose(last.body))) continue;
+		const workflow = /\.github\/workflows|\bworkflow\b|timeout-minutes/i.test(last.body);
+		out.push({
+			kind: 'red',
+			number: p.number,
+			pr: true,
+			title: p.title ?? '',
+			since: last.at ?? null,
+			action: workflow
+				? 'make the workflow change the last builder comment asks for'
+				: 'act on the last builder comment'
+		});
+	}
+	const t = (w: Wait) => (w.since === null ? Infinity : Date.parse(w.since) || Infinity);
+	return out.sort(
+		(a, b) =>
+			WAIT_KINDS.indexOf(a.kind) - WAIT_KINDS.indexOf(b.kind) || t(a) - t(b) || a.number - b.number
+	);
+}
+
+/** How long since `since`, as `2d 4h`, `5h 12m` or `12m`; `?` when unknown. */
+export function waited(since: string | null, now: Date): string {
+	const at = since === null ? NaN : Date.parse(since);
+	if (Number.isNaN(at)) return '?';
+	const mins = Math.max(0, Math.floor((now.getTime() - at) / 60_000));
+	const d = Math.floor(mins / 1440);
+	const h = Math.floor((mins % 1440) / 60);
+	const m = mins % 60;
+	return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+export type Tier = 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
+const TIERS: readonly Tier[] = ['follow-up', 'review', 'critical', 'high', 'bug', 'task'];
+
+export function tierOf(labels: string[]): Exclude<Tier, 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
 	if (labels.includes('bug')) return 'bug';
@@ -206,12 +494,17 @@ export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
 }
 
 export interface Slot {
-	/** `follow-up`: needs a builder; `running`: a follow-up builder holds a live marker. */
-	kind: 'claim' | 'follow-up' | 'running';
+	/**
+	 * `follow-up`: needs a builder; `running`: a follow-up builder holds a live
+	 * marker; `reviewing`: a reviewer's `pending` status is live (#1424).
+	 */
+	kind: 'claim' | 'follow-up' | 'running' | 'reviewing';
 	/** The PR for a follow-up, else the issue. */
 	number: number;
 	issue: number | null;
 	detail: string;
+	/** A local builder holds (or will hold) it (#1316). */
+	local?: boolean;
 }
 
 export interface Item {
@@ -221,12 +514,15 @@ export interface Item {
 	issue: number | null;
 	title: string;
 	detail?: string;
+	/** Machine-only: needs a local slot (#1316). */
+	local?: boolean;
 	/** Position in the queue, from 1; only on queued items. */
 	position?: number;
 }
 
 export interface Plan {
 	cap: number;
+	localCap: number;
 	at: string;
 	inFlight: Slot[];
 	free: number;
@@ -235,23 +531,31 @@ export interface Plan {
 	skipped: { number: number; reason: string }[];
 	/** Planned work with no ticket (#1293). */
 	planned: Orphan[];
+	/** Everything waiting on David's word (#1354). */
+	waiting: Wait[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
 export function plan(input: {
 	/** Every open issue (not PRs). */
 	issues: Issue[];
-	/** Open agent PRs: `issue-*` heads in this repo, drafts included. */
+	/** Open agent PRs: `issue-*` and `claude/*` heads in this repo, drafts included. */
 	prs: (AgentPr & { title?: string })[];
 	/** Numbers of every open issue and PR, for "after #N". */
 	open: ReadonlySet<number>;
 	now: Date;
 	cap?: number;
+	localCap?: number;
 	/** From `plannedNotQueued` (#1293). */
 	planned?: Orphan[];
 }): Plan {
 	const cap = input.cap ?? CAP;
+	const localCap = input.localCap ?? LOCAL_CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
+	const isLocal = (issue: number | null) => {
+		const i = byNumber.get(issue ?? -1);
+		return i !== undefined && machineOnly(i);
+	};
 	const claims = new Map<number, Claim>();
 	for (const i of input.issues) {
 		const c = liveClaim(i.comments, input.now);
@@ -266,7 +570,8 @@ export function plan(input: {
 				kind: 'claim',
 				number: i.number,
 				issue: i.number,
-				detail: `${c.who} run=${c.run} until ${c.until}`
+				detail: `${c.who} run=${c.run} until ${c.until}`,
+				local: c.who === LOCAL_BUILDER || machineOnly(i)
 			});
 		}
 	}
@@ -274,7 +579,8 @@ export function plan(input: {
 
 	const followUps: Item[] = [];
 	const withPr = new Set<number>();
-	for (const pr of [...input.prs].sort((a, b) => a.number - b.number)) {
+	const builderPrs = input.prs.filter((p) => issueOfBranch(p.headRef) !== null);
+	for (const pr of [...builderPrs].sort((a, b) => a.number - b.number)) {
 		const issue = issueOfBranch(pr.headRef);
 		if (issue !== null) withPr.add(issue);
 		if (issue !== null && claims.has(issue)) continue;
@@ -284,20 +590,59 @@ export function plan(input: {
 				kind: 'running',
 				number: pr.number,
 				issue,
-				detail: `${running.who} run=${running.run} until ${running.until}`
+				detail: `${running.who} run=${running.run} until ${running.until}`,
+				local: running.who === LOCAL_BUILDER || isLocal(issue)
 			});
 			continue;
 		}
 		const trouble = pr.draft ? [] : prTrouble(pr);
 		if (trouble.length === 0) continue;
 		const detail = trouble.join(', ');
-		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail });
+		const local = isLocal(issue);
+		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail, local });
 		followUps.push({
 			tier: 'follow-up',
 			number: pr.number,
 			issue,
 			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
-			detail
+			detail,
+			local
+		});
+	}
+
+	// Reviews (#1424): every open agent PR, `claude/*` heads too. One under
+	// way holds a slot; one waiting is started from the free slots before new
+	// tickets.
+	const reviews: Item[] = [];
+	const slotted = new Set(inFlight.filter((s) => s.kind !== 'claim').map((s) => s.number));
+	for (const pr of [...input.prs].sort((a, b) => a.number - b.number)) {
+		if (slotted.has(pr.number) || pr.draft || !pr.review?.needed) continue;
+		const issue = issueOfBranch(pr.headRef);
+		if (issue !== null && claims.has(issue)) continue;
+		if (
+			pr.review.state === 'pending' &&
+			pr.headSha &&
+			reviewRunning(pr.statuses ?? [], pr.headSha, input.now)
+		) {
+			inFlight.push({
+				kind: 'reviewing',
+				number: pr.number,
+				issue,
+				detail: pr.review.why.join('; ')
+			});
+			continue;
+		}
+		const why =
+			pr.review.state === 'pending'
+				? awaitsReview({ ...pr, review: { ...pr.review, state: 'none' } })
+				: awaitsReview(pr);
+		if (why === null) continue;
+		reviews.push({
+			tier: 'review',
+			number: pr.number,
+			issue,
+			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
+			detail: why
 		});
 	}
 
@@ -326,7 +671,13 @@ export function plan(input: {
 			skipped.push({ number: i.number, reason });
 			continue;
 		}
-		fresh.push({ tier: tier!, number: i.number, issue: i.number, title: i.title });
+		fresh.push({
+			tier: tier!,
+			number: i.number,
+			issue: i.number,
+			title: i.title,
+			local: machineOnly(i)
+		});
 	}
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
@@ -334,20 +685,45 @@ export function plan(input: {
 	// Follow-ups already hold their slots in the count; they start first, up
 	// to the cap less the live claims. New work fills the free slots.
 	const followRoom = Math.max(0, cap - busy);
-	const next = [...followUps.slice(0, followRoom), ...fresh.slice(0, free)];
-	const queue = [...followUps.slice(followRoom), ...fresh.slice(free)].map((item, k) => ({
+	// Local builders already running hold local slots (#1316). A machine-only
+	// item with no local slot left is skipped, so cloud-able work moves up.
+	let localRoom = Math.max(
+		0,
+		localCap - inFlight.filter((s) => s.local && s.kind !== 'follow-up').length
+	);
+	const next: Item[] = [];
+	const queued: Item[] = [];
+	const take = (items: Item[], room: number): number => {
+		let taken = 0;
+		for (const item of items) {
+			if (item.local && localRoom <= 0) {
+				skipped.push({ number: item.number, reason: LOCAL_FULL });
+			} else if (taken < room) {
+				next.push(item);
+				taken++;
+				if (item.local) localRoom--;
+			} else queued.push(item);
+		}
+		return taken;
+	};
+	take(followUps, followRoom);
+	const reviewing = take(reviews, free);
+	take(fresh, free - reviewing);
+	const queue = queued.map((item, k) => ({
 		...item,
 		position: k + 1
 	}));
 	return {
 		cap,
+		localCap,
 		at: input.now.toISOString(),
 		inFlight,
 		free,
 		next,
 		queue,
 		skipped: skipped.sort((a, b) => a.number - b.number),
-		planned: input.planned ?? []
+		planned: input.planned ?? [],
+		waiting: waitingOnDavid(input)
 	};
 }
 
@@ -356,19 +732,30 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: follow-up (${item.detail}) ${item.title}`.trimEnd();
 	}
-	return `#${item.number} [${item.tier}] ${item.title}`;
+	if (item.tier === 'review') {
+		const on = item.issue === null ? '' : ` for #${item.issue}`;
+		return `PR #${item.number}${on}: review on Opus, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
+	}
+	return `#${item.number} [${item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }
 
 export function render(p: Plan): string {
-	const out = [`Dispatch at ${p.at}, CAP ${p.cap}`, '', `In flight: ${p.inFlight.length}`];
+	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
+	const out = [
+		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}`,
+		'',
+		`In flight: ${p.inFlight.length} (local ${local} of ${p.localCap})`
+	];
 	for (const s of p.inFlight) {
-		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}`;
+		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}${s.local ? ' [local]' : ''}`;
 		out.push(
 			s.kind === 'claim'
-				? `  #${s.number} claimed: ${s.detail}`
+				? `  #${s.number}${s.local ? ' [local]' : ''} claimed: ${s.detail}`
 				: s.kind === 'running'
 					? `${pr} follow-up running: ${s.detail}`
-					: `${pr} needs a follow-up: ${s.detail}`
+					: s.kind === 'reviewing'
+						? `${pr} review under way: ${s.detail}`
+						: `${pr} needs a follow-up: ${s.detail}`
 		);
 	}
 	out.push('', `Free slots: ${p.free}`, '', 'Next (start these, nothing else):');
@@ -382,6 +769,24 @@ export function render(p: Plan): string {
 	out.push('', 'Planned, not queued (file or reopen each):');
 	if (p.planned.length === 0) out.push('  (none)');
 	for (const o of p.planned) out.push(`  ${o.where}`, `    ${o.detail}`);
+	out.push('', 'Waiting on David (Tower messages him when this changes):');
+	if (p.waiting.length === 0) out.push('  (nothing)');
+	const label: Record<WaitKind, string> = {
+		decision: 'decision card',
+		draft: 'draft PR',
+		hold: 'held',
+		release: 'released',
+		red: 'red PR'
+	};
+	const now = new Date(p.at);
+	for (const w of p.waiting) {
+		const ref = `${w.pr ? 'PR ' : ''}#${w.number}`;
+		const card = w.needsCard ? ' [needs a card]' : '';
+		out.push(
+			`  ${ref} [${label[w.kind]}]${card} waited ${waited(w.since, now)}: ${w.title}`.trimEnd(),
+			`    -> ${w.action}`
+		);
+	}
 	return out.join('\n');
 }
 
@@ -418,19 +823,23 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		user: { login: string } | null;
 		labels: { name: string }[];
 		pull_request?: unknown;
+		created_at?: string;
 	};
+	type RawComment = { user: { login: string } | null; body?: string; created_at?: string };
+	const toComment = (c: RawComment): IssueComment => ({
+		author: c.user?.login ?? '',
+		body: c.body ?? '',
+		...(c.created_at ? { at: c.created_at } : {})
+	});
 	const rows = await pages<RawIssue>('/issues?state=open');
 	const open = new Set(rows.map((r) => r.number));
 	const titles = new Map(rows.map((r) => [r.number, r.title]));
+	const opened = new Map(rows.map((r) => [r.number, r.created_at]));
 	const issues: Issue[] = [];
 	for (const r of rows.filter((r) => !r.pull_request)) {
 		const author = r.user?.login ?? '';
 		const comments = TRUSTED_AUTHORS.includes(author)
-			? (
-					await pages<{ user: { login: string } | null; body?: string }>(
-						`/issues/${r.number}/comments`
-					)
-				).map((c) => ({ author: c.user?.login ?? '', body: c.body ?? '' }))
+			? (await pages<RawComment>(`/issues/${r.number}/comments`)).map(toComment)
 			: [];
 		issues.push({
 			number: r.number,
@@ -438,7 +847,8 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			author,
 			labels: r.labels.map((l) => l.name),
 			body: r.body ?? '',
-			comments
+			comments,
+			...(r.created_at ? { createdAt: r.created_at } : {})
 		});
 	}
 
@@ -446,29 +856,42 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 	const sweep = githubDeps(repo, token);
 	const prs: (AgentPr & { title?: string })[] = [];
 	for (const pr of await sweep.listOpenPrs()) {
-		if (pr.headRepo !== repo || issueOfBranch(pr.headRef ?? '') === null) continue;
+		if (pr.headRepo !== repo || !isAgentBranch(pr.headRef ?? '')) continue;
 		const title = titles.get(pr.number);
-		const comments = (
-			await pages<{ user: { login: string } | null; body?: string }>(
-				`/issues/${pr.number}/comments`
-			)
-		).map((c) => ({ author: c.user?.login ?? '', body: c.body ?? '' }));
+		const createdAt = opened.get(pr.number);
+		const comments = (await pages<RawComment>(`/issues/${pr.number}/comments`)).map(toComment);
 		const base = {
 			number: pr.number,
 			headRef: pr.headRef ?? '',
 			labels: pr.labels ?? [],
-			comments
+			comments,
+			...(title ? { title } : {}),
+			...(createdAt ? { createdAt } : {})
 		};
-		const fresh = isAgentPr(pr, repo) ? await sweep.getPr(pr.number) : null;
+		const fresh = pr.draft ? null : await sweep.getPr(pr.number);
 		if (!fresh || fresh.draft) {
 			prs.push({ ...base, draft: true, mergeableState: 'draft', runs: [] });
 			continue;
 		}
+		const statuses: ReviewStatus[] = [];
+		const gate = await readReviewGate(
+			{
+				prFiles: (n) => sweep.prFiles(n),
+				reviewStatuses: async (sha) => {
+					statuses.push(...(await sweep.reviewStatuses(sha)));
+					return statuses;
+				}
+			},
+			pr,
+			fresh.headSha
+		);
 		prs.push({
 			...base,
 			mergeableState: fresh.mergeableState,
 			runs: await sweep.checkRuns(fresh.headSha),
-			...(title ? { title } : {})
+			headSha: fresh.headSha,
+			statuses,
+			review: { needed: gate.needed, why: gate.why, state: gate.state }
 		});
 	}
 	return plan({

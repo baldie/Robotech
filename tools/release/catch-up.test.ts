@@ -5,9 +5,9 @@ import {
 	MAX_ROUNDS,
 	SETTLE_MS,
 	lastBuildAt,
-	planCatchUp,
-	runCatchUp,
-	type CatchUpDeps
+	planDeploy,
+	runDeploy,
+	type DeployDeps
 } from './catch-up.ts';
 import { decideBuild } from './quiet-hours.mjs';
 import type { DeploymentSummary } from './vercel.ts';
@@ -34,15 +34,21 @@ describe('lastBuildAt', () => {
 	});
 });
 
-describe('planCatchUp', () => {
+describe('planDeploy, a catch-up run (push / CI)', () => {
 	it('skips when main head already has a production build', () => {
 		expect(
-			planCatchUp({ now: at(1), headSha: 'h', deployments: [row('h', 'BUILDING', 0)] })
+			planDeploy({
+				event: 'push',
+				now: at(1),
+				headSha: 'h',
+				deployments: [row('h', 'BUILDING', 0)]
+			})
 		).toEqual({ plan: 'skip:already-deployed' });
 	});
 	it('waits out the window (plus a margin) when the last build is recent', () => {
 		expect(
-			planCatchUp({
+			planDeploy({
+				event: 'push',
 				now: at(5),
 				headSha: 'h',
 				deployments: [row('old', 'READY', 0), row('h', 'CANCELED', 4)]
@@ -51,40 +57,74 @@ describe('planCatchUp', () => {
 	});
 	it('deploys once the window has passed', () => {
 		expect(
-			planCatchUp({
+			planDeploy({
+				event: 'push',
 				now: at(17),
 				headSha: 'h',
 				deployments: [row('old', 'READY', 0), row('h', 'CANCELED', 4)]
 			})
 		).toEqual({ plan: 'deploy' });
-		expect(planCatchUp({ now: at(17), headSha: 'h', deployments: [] })).toEqual({ plan: 'deploy' });
+		expect(
+			planDeploy({
+				event: 'push',
+				now: at(17),
+				headSha: 'h',
+				deployments: []
+			})
+		).toEqual({ plan: 'deploy' });
 	});
 	it('waits for a just-merged head to get its own push build first', () => {
 		expect(
-			planCatchUp({ now: at(17), headSha: 'h', headMergedAt: T0 + 16.5 * MIN, deployments: [] })
+			planDeploy({
+				event: 'push',
+				now: at(17),
+				headSha: 'h',
+				headMergedAt: T0 + 16.5 * MIN,
+				deployments: []
+			})
 		).toEqual({ plan: 'wait', ms: SETTLE_MS - 0.5 * MIN });
 		expect(
-			planCatchUp({ now: at(17), headSha: 'h', headMergedAt: T0 + 14 * MIN, deployments: [] })
+			planDeploy({
+				event: 'push',
+				now: at(17),
+				headSha: 'h',
+				headMergedAt: T0 + 14 * MIN,
+				deployments: []
+			})
 		).toEqual({ plan: 'deploy' });
 	});
 	it('leaves quiet hours to the morning deploy', () => {
 		expect(
-			planCatchUp({ now: new Date('2026-07-15T23:00:00-07:00'), headSha: 'h', deployments: [] })
+			planDeploy({
+				event: 'push',
+				now: new Date('2026-07-15T23:00:00-07:00'),
+				headSha: 'h',
+				deployments: []
+			})
 		).toEqual({ plan: 'skip:quiet-hours' });
 	});
 	it('BATCH_MINUTES=0 turns it off', () => {
-		expect(planCatchUp({ now: at(17), headSha: 'h', deployments: [], minutes: 0 })).toEqual({
+		expect(
+			planDeploy({
+				event: 'push',
+				now: at(17),
+				headSha: 'h',
+				deployments: [],
+				minutes: 0
+			})
+		).toEqual({
 			plan: 'skip:batching-off'
 		});
 	});
 });
 
-function fakeDeps(rows: DeploymentSummary[], over: Partial<CatchUpDeps> = {}) {
+function fakeDeps(rows: DeploymentSummary[], over: Partial<DeployDeps> = {}) {
 	let clock = T0 + 5 * MIN;
 	const created: unknown[] = [];
 	const sleeps: number[] = [];
 	const heads = ['h'];
-	const deps: CatchUpDeps = {
+	const deps: DeployDeps = {
+		event: 'push',
 		now: () => new Date(clock),
 		sleep: async (ms) => {
 			sleeps.push(ms);
@@ -111,10 +151,10 @@ function fakeDeps(rows: DeploymentSummary[], over: Partial<CatchUpDeps> = {}) {
 	return { deps, created, sleeps, heads };
 }
 
-describe('runCatchUp', () => {
+describe('runDeploy, a catch-up run', () => {
 	it('waits until the window has passed, then builds main head once', async () => {
 		const f = fakeDeps([row('old', 'READY', 0), row('h', 'CANCELED', 4)]);
-		const r = await runCatchUp(f.deps);
+		const r = await runDeploy(f.deps);
 		expect(f.sleeps).toEqual([(W - 5) * MIN + MARGIN_MS]);
 		expect(r.plan).toBe('deploy');
 		expect(f.created).toEqual([
@@ -124,13 +164,13 @@ describe('runCatchUp', () => {
 	it('builds the head as it is after the wait, not as it was', async () => {
 		const f = fakeDeps([row('old', 'READY', 0)]);
 		f.heads.push('h2');
-		const r = await runCatchUp(f.deps);
+		const r = await runDeploy(f.deps);
 		expect(r.sha).toBe('h2');
 		expect(f.created).toHaveLength(1);
 	});
 	it('does nothing when the head is already built', async () => {
 		const f = fakeDeps([row('h', 'READY', 4)]);
-		expect((await runCatchUp(f.deps)).plan).toBe('skip:already-deployed');
+		expect((await runDeploy(f.deps)).plan).toBe('skip:already-deployed');
 		expect(f.created).toEqual([]);
 		expect(f.sleeps).toEqual([]);
 	});
@@ -140,7 +180,7 @@ describe('runCatchUp', () => {
 		f.deps.vercel.listProductionDeployments = async () => [
 			{ ...row('x', 'READY', 0), createdAt: f.deps.now().getTime() }
 		];
-		expect((await runCatchUp(f.deps)).plan).toBe('skip:still-in-window');
+		expect((await runDeploy(f.deps)).plan).toBe('skip:still-in-window');
 		expect(f.sleeps).toHaveLength(MAX_ROUNDS);
 		expect(f.created).toEqual([]);
 	});
@@ -151,7 +191,7 @@ describe('runCatchUp', () => {
 				throw new Error('must not read');
 			}
 		});
-		expect((await runCatchUp(f.deps)).plan).toBe('skip:batching-off');
+		expect((await runDeploy(f.deps)).plan).toBe('skip:batching-off');
 	});
 });
 
@@ -262,7 +302,8 @@ function simulate(opts: { mergesAt: number[]; earlierBuildAt?: number; ciMinutes
 			} else {
 				latestRun = Math.max(latestRun, ev.run);
 				if (ev.run !== latestRun) continue; // canceled by a newer run
-				const p = planCatchUp({
+				const p = planDeploy({
+					event: 'push',
 					now: new Date(now),
 					headSha: headAt(now),
 					headMergedAt: mergedAt.get(headAt(now)) ?? null,

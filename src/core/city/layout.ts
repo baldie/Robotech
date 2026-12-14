@@ -1,7 +1,9 @@
 import type { Bunker } from './bunker';
+import type { PrefabId, TowerId } from './kits';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
+import type { SpacyHangar } from './spacyHangar';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
@@ -192,24 +194,24 @@ export function withGridPaving(layout: CityLayout): CityLayout {
 	return layout.gridPaving ? layout : { ...layout, gridPaving: true };
 }
 
-/** The city with the old street props (#1045's switch, `?props=old`): the kits before the EH98 packs'. */
+/** The city with the old street props (#1045): the kits before the EH98 packs'. Tests only since #1252 (the world goldens). */
 export function withOldProps(layout: CityLayout): CityLayout {
 	return layout.oldProps ? layout : { ...layout, oldProps: true };
 }
 
-/** The depots' bunker rooms left bare (#1214's switch, `?bunkerdress=off`): no pipes, gear or rack. */
+/** The depots' bunker rooms left bare (#1214): no pipes, gear or rack. Tests only since #1252. */
 export function withPlainBunkers(layout: CityLayout): CityLayout {
 	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
 }
 
-/** The shop units with no floor fixtures (#1218's switch, `?shopfit=off`): only the office pack's pieces. */
-export function withPlainShops(layout: CityLayout): CityLayout {
-	return layout.plainShops ? layout : { ...layout, plainShops: true };
+/** The White Dragon's units as its restaurant (#1318's switch, `?whitedragon=on`). */
+export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
+	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
 }
 
-/** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
-export function withOldBreakProps(layout: CityLayout): CityLayout {
-	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
+/** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
+export function withOldRooms(layout: CityLayout): CityLayout {
+	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
 }
 
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
@@ -277,6 +279,41 @@ export interface Building {
 	 * on every other building and with `?atrium=off`.
 	 */
 	readonly tallLobby?: true;
+	/**
+	 * A pre-built building (#1295, core/city/prefabs): a whole model dropped on
+	 * the lot in a generated building's place, sealed shut (exterior only).
+	 * `parts` are boxes approximating it, so collision, sight, ruin and radar
+	 * read it as any building; the model is drawn over them (render/city/
+	 * prefabView). River City's landmark towers (#1294) are prefabs too. Absent on
+	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
+	 */
+	readonly prefab?: PrefabPlace;
+}
+
+/** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
+export interface PrefabPlace {
+	readonly id: PrefabId | TowerId;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Radians about +y, 0 = +z (dressing Placement): the model's front turned to its street. */
+	readonly yaw: number;
+	/**
+	 * Walked into (#1381, core/city/prefabs OPEN_PREFABS): its doors open onto
+	 * the city's own inside (core/city/interior), its model the `openprefabs`
+	 * kit's, at `scale`; its last part is the body the inside fills. Absent: sealed.
+	 */
+	readonly open?: PrefabOpen;
+}
+
+/** A walk-in pre-built building's inside (#1381), as core/city/interior plans it: plain numbers. */
+export interface PrefabOpen {
+	/** Its model's scale. */
+	readonly scale: number;
+	/** Each street door's middle, in the world, on its body's front face. */
+	readonly doors: readonly (readonly [number, number])[];
+	/** Its top floor's ceiling (m over its ground), where the model's own is not a storey's. */
+	readonly ceiling?: number;
 }
 
 export type PropKind =
@@ -473,6 +510,12 @@ export interface CityLayout {
 	 */
 	readonly tunnel?: Tunnel | null;
 	/**
+	 * The U.N. Spacy hangar (#1258, core/city/spacyHangar): its lift on a
+	 * depot's apron and the hall under it. Absent unless Options >
+	 * Experimental > U.N. Spacy hangar is on; null if no depot takes one.
+	 */
+	readonly spacyHangar?: SpacyHangar | null;
+	/**
 	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
 	 * no back or side doors. Absent in the standard city.
 	 */
@@ -480,28 +523,28 @@ export interface CityLayout {
 	/** `?roads=grid` (debug, #1046's paving card): the new road, but every sidewalk the old 2 m grid. */
 	readonly gridPaving?: true;
 	/**
-	 * The old street props (#1045, `?props=old`, Options > Experimental) in
-	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
+	 * The old street props (#1045) in place of the EH98 packs': the packs are
+	 * standard (#1252); kept for the world goldens taken with these. Absent in the standard city.
 	 */
 	readonly oldProps?: true;
 	/**
-	 * The depots' bunker rooms bare (#1214, `?bunkerdress=off`, Options >
-	 * Experimental), as #1074 built them: no pipes, power gear, plating or
-	 * pallet rack (core/city/bunkerDress). Absent in the standard city.
+	 * The depots' bunker rooms bare (#1214), as #1074 built them: no pipes, power
+	 * gear, plating or pallet rack (core/city/bunkerDress). Tests only since #1252.
+	 * Absent in the standard city.
 	 */
 	readonly plainBunkers?: true;
 	/**
-	 * The shop units without their floor fixtures (#1218, `?shopfit=off`, Options
-	 * > Experimental): no checkouts, aisles, counters or cases (core/city/shopFit).
-	 * Absent in the standard city.
+	 * The White Dragon's units as its restaurant (#1318, `?whitedragon=on`,
+	 * Options > Experimental): tables, lanterns, a till and a kitchen pass
+	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
 	 */
-	readonly plainShops?: true;
+	readonly whiteDragonRoom?: true;
 	/**
-	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
-	 * Experimental) in place of the crates, cartons and pallets that break into
-	 * a heap: kept until David decides. Absent in the standard city.
+	 * No homes (#1290, `?rooms=old`, Options > Experimental): every building's upper
+	 * floors are offices, as before core/city/rooms furnished flats. Absent in the
+	 * standard city.
 	 */
-	readonly oldBreakProps?: true;
+	readonly oldRooms?: true;
 }
 
 /**
@@ -568,6 +611,26 @@ export const SIGN_LABELS = [
 	'TV'
 ] as const;
 export const WHITE_DRAGON = 'WHITE DRAGON';
+export type SignLabel = (typeof SIGN_LABELS)[number];
+
+/**
+ * The shop labels with a Japanese partner (#1292, the city upgrade's slice 8):
+ * the Japanese Street pack's shop of the same trade (core/city/kits
+ * `JS_SHOPFRONTS`), whose fascia and lettering a shop of that label wears
+ * beside its English sign (core/city/relief). Six of the twenty: about one
+ * shop sign in three is bilingual. Never RECORDS or RADIO: the story's shops
+ * keep their own signs (#655, #690).
+ */
+export const SIGN_PARTNERS: Readonly<
+	Partial<Record<SignLabel, 'ramen' | 'cafe' | 'bakery' | 'books' | 'flowers' | 'greengrocer'>>
+> = {
+	NOODLES: 'ramen',
+	CAFE: 'cafe',
+	BAKERY: 'bakery',
+	BOOKS: 'books',
+	FLOWERS: 'flowers',
+	MARKET: 'greengrocer'
+};
 export const SIGN_STYLES = 6;
 /** Rooftop billboards: invented names, no real brands, no show logos. */
 export const ROOF_LABELS = [

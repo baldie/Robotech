@@ -26,9 +26,9 @@ function fakeProps(placements: Placement[] = [car]) {
 }
 
 /** Dents the car, then runs a second and a half of frames; how often its item was written. */
-function rampage(hazards: boolean) {
+function rampage(hazards: boolean, alarmShare = 1) {
 	const props = fakeProps();
-	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, hazards });
+	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare, hazards });
 	kit.hit('stomp', { x: 0, y: 0, z: 0 });
 	for (let i = 0; i < 90; i++) {
 		kit.step(16);
@@ -44,6 +44,18 @@ describe('car hazard lights in the breakables kit (#807)', () => {
 		expect(props.setHazard).not.toHaveBeenCalled();
 	});
 
+	it('a car with no alarm (#1327) crumples silent and its lamps never light', () => {
+		const quiet = rampage(true, 0);
+		const loud = rampage(true, 1);
+		expect(quiet.kit.alarms?.sounding).toBe(0);
+		const hazard = quiet.props.setHazard.mock.calls[0]![0] as (p: Placement) => number;
+		expect(hazard(car)).toBe(0);
+		// Only the crumple writes it, not the blink.
+		const writes = (p: typeof quiet.props) =>
+			p.refresh.mock.calls.filter(([items]) => (items as Set<string>).has(car.item)).length;
+		expect(writes(quiet.props)).toBeLessThan(writes(loud.props) - 2);
+	});
+
 	it('with it on, lights the dented car and writes its item again as the lamps blink', () => {
 		const { props, kit } = rampage(true);
 		expect(kit.alarms?.sounding).toBe(1);
@@ -55,6 +67,41 @@ describe('car hazard lights in the breakables kit (#807)', () => {
 		);
 		// 1.5 s at about 1.6 blinks a second: on, off, on, off...
 		expect(blinks.length).toBeGreaterThanOrEqual(3);
+	});
+});
+
+describe('a crushed car is a wreck, read off core (#1335)', () => {
+	it('its char rises from 0 to 1 as it settles, and its alarm still sounds', () => {
+		const props = fakeProps();
+		const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare: 1 });
+		const charrer = props.setCharrer.mock.calls.at(-1)![0] as (p: Placement) => number;
+		expect(charrer(car)).toBe(0);
+		kit.hit('stomp', { x: 0, y: 0, z: 0 });
+		const seen: number[] = [];
+		for (let i = 0; i < 60; i++) {
+			kit.step(16);
+			kit.frame();
+			seen.push(charrer(car));
+		}
+		expect(seen.some((v) => v > 0 && v < 1)).toBe(true);
+		expect(seen.at(-1)).toBe(1);
+		expect(kit.alarms?.sounding).toBe(1);
+		// Drawn after its settle: the last frames of it wrote its item with the wreck at 1.
+		const written = props.refresh.mock.calls.filter(([items]) =>
+			(items as Set<string>).has(car.item)
+		);
+		expect(written.length).toBeGreaterThan(1);
+	});
+
+	it('a new run stands it up whole again', () => {
+		const props = fakeProps();
+		const kit = createBreakablesKit(props, { lowPower: false });
+		const charrer = props.setCharrer.mock.calls.at(-1)![0] as (p: Placement) => number;
+		kit.hit('stomp', { x: 0, y: 0, z: 0 });
+		for (let i = 0; i < 40; i++) kit.step(16);
+		expect(charrer(car)).toBe(1);
+		kit.reset();
+		expect(charrer(car)).toBe(0);
 	});
 });
 
@@ -78,7 +125,13 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 
 	function blow(gone: Set<Placement>, placements: Placement[]) {
 		const props = fakeProps(placements);
-		const kit = createBreakablesKit(props, { lowPower: false, alarms: true, blast: fire, gone });
+		const kit = createBreakablesKit(props, {
+			lowPower: false,
+			alarms: true,
+			alarmShare: 1,
+			blast: fire,
+			gone
+		});
 		kit.hit('dumbfire', { x: 0, y: 0.5, z: 0 });
 		const blasts = kit.step(16);
 		kit.frame();
@@ -136,6 +189,7 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 		const kit = createBreakablesKit(props, {
 			lowPower: false,
 			alarms: true,
+			alarmShare: 1,
 			hazards: true,
 			blast: fire,
 			gone,
@@ -222,9 +276,9 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 	const lamp = at('jsprops/light', 40, 0);
 	const far = at('jsprops/light', 200, 0);
 
-	function felled(transformers: boolean) {
+	function felled() {
 		const props = fakeProps([pole, lamp, far]);
-		const kit = createBreakablesKit(props, { lowPower: false, transformers });
+		const kit = createBreakablesKit(props, { lowPower: false });
 		kit.hit('stomp', { x: 0, y: 0, z: 0 });
 		const eye = { x: 0, y: 2, z: 0 };
 		const heard: string[] = [];
@@ -239,16 +293,8 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 		return { props, kit, heard, pops, charrer };
 	}
 
-	it('off: no pop, no fizz, and no lamp is ever dimmed', () => {
-		const { heard, pops, props } = felled(false);
-		expect(pops).toEqual([]);
-		expect(heard).not.toContain('transformerPop');
-		expect(heard).not.toContain('lampFizz');
-		expect(props.setCharrer).not.toHaveBeenCalled();
-	});
-
-	it('on: the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {
-		const { heard, pops, charrer, props } = felled(true);
+	it('the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {
+		const { heard, pops, charrer, props } = felled();
 		expect(pops).toHaveLength(1);
 		expect(pops[0]!.y).toBeGreaterThan(5);
 		expect(heard.filter((e) => e === 'transformerPop')).toHaveLength(1);
@@ -261,7 +307,7 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 	});
 
 	it('a new run lights the street again', () => {
-		const { kit, charrer, props } = felled(true);
+		const { kit, charrer, props } = felled();
 		props.refresh.mockClear();
 		kit.reset();
 		expect(charrer!(lamp)).toBe(0);

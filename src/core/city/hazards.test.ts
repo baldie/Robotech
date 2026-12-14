@@ -60,6 +60,14 @@ describe('hazardsLit', () => {
 		expect([...hazardsLit(alarms.list(), CAR_ALARM.runMs + 1)]).toEqual([]);
 	});
 
+	it('never lights a car fitted with no alarm (#1327): lamps and sound agree', () => {
+		const alarms = new CarAlarms<string>(false, (k) => k !== 'quiet');
+		alarms.start('quiet', at, 0);
+		alarms.start('loud', at, 0);
+		alarms.frame(10);
+		expect([...hazardsLit(alarms.list(), 10)]).toEqual(['loud']);
+	});
+
 	it('goes dark with the alarm when the car is finished off or blown up', () => {
 		const alarms = new CarAlarms<string>(false);
 		alarms.start('a', at, 0);

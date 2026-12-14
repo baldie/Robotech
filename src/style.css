@@ -300,6 +300,39 @@ body.ended #target {
 		gap: var(--ui-space-3);
 	}
 }
+/* The MIA screen hides the green phosphor HUD (#1286, ui/hud/mia): every
+   instrument, mark and button, until the next run. On touch, MENU stays, as a
+   caption of the panel (ui/theme.css); the tap on the panel is the restart. */
+body.mia-screen #instruments,
+body.mia-screen #sight,
+body.mia-screen #reticle,
+body.mia-screen #target,
+body.mia-screen #lock,
+body.mia-screen #machine-mark,
+body.mia-screen .shop-mark,
+body.mia-screen #alert-mark,
+body.mia-screen .song-mark,
+body.mia-screen #fps,
+body.mia-screen #radar,
+body.mia-screen #carried,
+body.mia-screen #waves,
+body.mia-screen #pickup-word,
+body.mia-screen #repair-ring,
+body.mia-screen #repair-radial,
+body.mia-screen #speed-lines,
+body.mia-screen #reset,
+body.mia-screen:not(.mia-touch) #menu,
+body.mia-screen #transform,
+body.mia-screen #battloid,
+body.mia-screen #fire,
+body.mia-screen #missile,
+body.mia-screen #hop,
+body.mia-screen #crouch,
+body.mia-screen #exit,
+body.mia-screen #drop,
+body.mia-screen #drive {
+	visibility: hidden;
+}
 /* The comic panel's border (#460), round the whole screen; never takes a touch of its own. */
 #mia .panel {
 	position: absolute;
@@ -315,7 +348,8 @@ nav,
 #hop,
 #crouch,
 #exit,
-#drop {
+#drop,
+#drive {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -406,13 +440,24 @@ body[data-foot='in'] #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop:not([h
 body[data-usekey='old'] #drop {
 	--thumb-slot: 1;
 }
+/* The Drive button (#810): over Crouch, the top of the on-foot column; in a car the same place. */
+#drive {
+	--thumb-slot: 3;
+}
+/* Too fast to get out (#1344): the button reads "Slow down", dimmed, as a press does
+   nothing yet; no button to press (#1383), so it takes no touch. */
+#drive.waiting {
+	opacity: 0.55;
+	pointer-events: none;
+}
 #battloid,
 #fire,
 #missile,
 #hop,
 #crouch,
 #exit,
-#drop {
+#drop,
+#drive {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -509,6 +554,72 @@ body[data-usekey='old'] #drop {
 	letter-spacing: normal;
 	font-weight: normal;
 	overflow-wrap: anywhere;
+}
+/* The crash line (#1429): quiet, at the top of the menu, only while errors are
+   stored. Its link reads as written, like the builds' PR links. */
+#crash-line {
+	display: flex;
+	gap: var(--ui-space-3);
+	margin-top: var(--ui-space-3);
+	flex-wrap: wrap;
+}
+#crash-line[hidden] {
+	display: none;
+}
+#crash-line > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+#crash-line > #crash-report {
+	flex: 3 1 14rem;
+	justify-content: flex-start;
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	color: var(--ui-phos-dim);
+}
+#crash-line > #crash-clear {
+	flex: 1 1 6rem;
+}
+/* The boot fallback (#1429): plain HTML in place of a frozen canvas, only when
+   the game failed to boot (src/ui/crash/catcher.ts). */
+#boot-fail {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-3);
+	padding: max(1rem, env(safe-area-inset-top)) 1rem;
+	text-align: center;
+	color: var(--ui-phos);
+	background: #000;
+	font-family: var(--ui-font);
+}
+#boot-fail h2,
+#boot-fail p {
+	margin: 0;
+}
+#boot-fail .boot-fail-actions {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#boot-fail a,
+#boot-fail button {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 1.2rem;
+	font: inherit;
+	color: var(--ui-phos);
+	background: var(--ui-fill, #111);
+	border: 2px solid var(--ui-frame, currentColor);
+	text-decoration: none;
 }
 #settings .settings-actions {
 	display: flex;
@@ -845,7 +956,7 @@ body.ended #repair-radial {
 	-webkit-tap-highlight-color: transparent;
 }
 /* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
-:is(#transform, #fire, #missile, #hop, #drop, #exit)[data-key]::after {
+:is(#transform, #fire, #missile, #drive, #hop, #drop, #exit)[data-key]::after {
 	content: ' (' attr(data-key) ')';
 }
 
@@ -1032,7 +1143,7 @@ body.ended #carried {
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop) {
+	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);

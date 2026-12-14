@@ -33,6 +33,10 @@ const REACH: Readonly<Record<string, number>> = {
 	bunkerdress: 30,
 	// The shop units' floor fixtures (#1218): indoors, a unit at most 18 m across.
 	shopfit: 40,
+	// The homes' furniture (#1290): indoors, one floor, a flat at most a corridor's length.
+	rooms: 40,
+	// Shops' and lobbies' furniture (#1313): indoors, one floor, a lobby at most a floor across.
+	venue: 40,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
 	// The alleys' bags, dumpsters, meters and stains (#1216): small, behind the buildings, near the eye only.
@@ -57,7 +61,17 @@ const REACH: Readonly<Record<string, number>> = {
 	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.
-	roofplant: 110
+	roofplant: 110,
+	// Pre-built buildings (#1295, core/city/prefabs): a whole building, at most one of each
+	// kind in a city 250 m apart, so two or three in reach; past it the shell's stand-in, the model's
+	// own boxes in its wall colour, takes over under the prop shader's dissolve.
+	prefabs: 600,
+	// River City's landmark towers (#1294): at most four in a city, 150 m apart, whole this far;
+	// past it their coarse copies (STAND_INS) hold the silhouette across the city.
+	towers: 700,
+	// The pre-built buildings you can walk into (#1381): see-through, so whole only as far as
+	// their insides are drawn (core/city/stream ALL_INTERIORS); past it a copy with opaque glass.
+	openprefabs: 180
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -93,7 +107,12 @@ const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// landmarks by ITEM_STAND_INS.
 	megaprops: [{ suffix: '.far', reach: 180 }],
 	jsprops: [{ suffix: '.far', reach: 180 }],
-	rcprops: [{ suffix: '.far', reach: 180 }]
+	rcprops: [{ suffix: '.far', reach: 180 }],
+	// The landmark towers (#1294): what they are for is steering by from the air, so
+	// their coarse copies reach across the city (2,400 m wide), then the shell's stand-in.
+	towers: [{ suffix: '.far', reach: 2400 }],
+	// The walk-in prefabs (#1381): their glass opaque past their insides' reach, as the sealed ones' reach.
+	openprefabs: [{ suffix: '.far', reach: 600 }]
 };
 
 /**
@@ -272,8 +291,18 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	rcprops: 50
 };
 
-/** A touch device shadows trees and the tall kit only, over a shorter reach. */
-const LOW_POWER_CASTERS: ReadonlySet<string> = new Set(['trees', 'grove', 'lights', 'vending']);
+/**
+ * A touch device shadows trees, the tall kit and the cars only, over a shorter
+ * reach. The cars since #1334 (David: "every car casts a shadow"): their
+ * shadow is the far hull, a few triangles each.
+ */
+const LOW_POWER_CASTERS: ReadonlySet<string> = new Set([
+	'trees',
+	'grove',
+	'lights',
+	'vending',
+	'rivercars'
+]);
 
 export function castReachOf(kit: string, lowPower: boolean): number {
 	if (lowPower && !LOW_POWER_CASTERS.has(kit)) return 0;

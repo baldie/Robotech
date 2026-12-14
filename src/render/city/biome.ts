@@ -9,7 +9,10 @@ import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
-import { buildCityRules } from '../../core/net/cityRules';
+import { buildCityRules, drivingStock } from '../../core/net/cityRules';
+import { drivablePlacements, type CarCondition } from '../../core/drive';
+import { pickDrive } from '../../core/city/pick';
+import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
 import {
@@ -48,10 +51,6 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
-	pickRelief,
-	pickTowers,
-	pickHoldJoin,
-	pickRoofPlant,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -60,7 +59,7 @@ import { shellLayout } from '../../core/city/dressing';
 import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
 import type { Evacuation } from '../../core/city/evacuation';
 import { goodsPlacements } from '../../core/city/evacuationGoods';
-import { alleyPlacements, alleysIn, pickAlleys } from '../../core/city/alleys';
+import { alleyPlacements, alleysIn } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
@@ -95,6 +94,7 @@ import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
+import { createPrefabView } from './prefabView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
 import { isStore } from '../../core/city/depotStores';
@@ -118,10 +118,10 @@ import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
+import { createSpacyHangarView, type SpacyHangarView } from './spacyHangarView';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
-import { pickTransformers } from '../../core/city/blackout';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
@@ -242,13 +242,19 @@ export interface CityBiome {
 	 */
 	readonly acUnits: AcUnitView | null;
 	/**
+	 * Drivable cars (#810, standard since #1385): the car driven and every
+	 * car moved, drawn where core says. Null with the toggle off, or with
+	 * `?breakables=off` (a parked car is then a box nothing takes off the street).
+	 */
+	readonly drive: DriveView | null;
+	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
-	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
+	 * canopies and crowns. Standard (David's verdicts on #1252).
 	 */
-	readonly relief: ReliefView | null;
-	/** The rooftop plant (#1215, standard): ducts, turbines and cabinets on the roofs. Null with `?roofplant=old`. */
-	readonly roofPlant: RoofPlantView | null;
+	readonly relief: ReliefView;
+	/** The rooftop plant (#1215, standard since #1252): ducts, turbines and cabinets on the roofs. */
+	readonly roofPlant: RoofPlantView;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -262,9 +268,9 @@ export interface CityBiome {
 	 */
 	readonly lanterns: LanternView | null;
 	/**
-	 * Shelves that shake (#1061, Options > Experimental > Shelves shake): the
-	 * shop units' stocked shelves, whose goods every shake knocks off. Null
-	 * unless `?shelves=on` and the pilot can walk.
+	 * Shelves that shake (#1061, standard since #1305): the shop units'
+	 * stocked shelves, whose goods every shake knocks off. Null with
+	 * `?shelves=off` or when the pilot cannot walk.
 	 */
 	readonly shelfGoods: ShelfGoodsView | null;
 	/**
@@ -285,6 +291,12 @@ export interface CityBiome {
 		bays(): readonly Vec3[];
 		view(): BayView;
 	};
+	/**
+	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * its door, lamps, lift and hall, built the first time a run asks. Null
+	 * without it.
+	 */
+	readonly spacy: { view(): SpacyHangarView } | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`):
 	 * where the record store and the stereo are, the roof height at
@@ -389,29 +401,25 @@ export function loadCityBiome(
 	const holdDressOn = pickHoldDress(search);
 	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
 	const endDoorsOn = pickEndDoors(search);
-	// The rooftop plant (#1215, the city upgrade's slice N6): standard, `?roofplant=old` the
-	// boxes. Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
-	const plant = pickRoofPlant(search) === 'kit' ? roofPlant(layout) : null;
-	const shell = createCity(
-		scene,
-		plant ? withoutReplaced(shellLayout(layout), plant) : shellLayout(layout),
-		{
-			lowPower,
-			look,
-			ruins: ruinsOn,
-			holdDress: holdDressOn,
-			// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
-			bridgeDoors: pickBridgeDoors(search),
-			endDoors: endDoorsOn,
-			// Every building inside (#629): windows that show the rooms behind them.
-			see: pickAllInteriors(search)
-		}
-	);
+	// The rooftop plant (#1215, the city upgrade's slice N6): standard (David's verdict on #1252).
+	// Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
+	const plant = roofPlant(layout);
+	const shell = createCity(scene, withoutReplaced(shellLayout(layout), plant), {
+		lowPower,
+		look,
+		ruins: ruinsOn,
+		holdDress: holdDressOn,
+		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+		bridgeDoors: pickBridgeDoors(search),
+		endDoors: endDoorsOn,
+		// Every building inside (#629): windows that show the rooms behind them.
+		see: pickAllInteriors(search)
+	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = sim.evacuation;
-	// Alleys and building backs (#1216): standard, `?alleys=off` the kill switch (`view`: drawn
-	// only, walked through, so the sim is the same either way).
-	const alleyProps = pickAlleys(search) ? alleyPlacements(alleysIn(sim.world, { lowPower })) : [];
+	// Alleys and building backs (#1216): standard (David's verdict on #1252). Drawn only,
+	// walked through, so the sim holds none of it.
+	const alleyProps = alleyPlacements(alleysIn(sim.world, { lowPower }));
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
@@ -453,42 +461,44 @@ export function loadCityBiome(
 			: null;
 	if (acUnits) props.holdSettle?.(acUnits.ready);
 	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
-	// towers and downtown (#1052, slice 5): standard, `?relief=old` and `?towers=old` the walls
-	// as they were. A fallen building's goes with it.
-	const lowRelief = pickRelief(search) === 'kit';
-	const towerRelief = pickTowers(search) === 'kit';
-	const relief =
-		lowRelief || towerRelief
-			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
-			: null;
-	if (relief) props.holdSettle?.(relief.ready);
-	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard,
-	// `?depotstores=off` the bare aprons (core/city/simCity). A fallen depot's go with it.
+	// towers and downtown (#1052, slice 5): standard (David's verdicts on #1252). A fallen
+	// building's goes with it.
+	const relief = createReliefView(scene, layout, look, {
+		lowPower,
+		// It reacts to damage (#1291): standard since David's verdict (#1385), with the ruins.
+		damage: ruinsOn
+	});
+	props.holdSettle?.(relief.ready);
+	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard
+	// (core/city/simCity, #1252). A fallen depot's go with it.
 	const stores = sim.stores.length
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
+	// Pre-built buildings (#1295): the models over their stand-ins, standard; `?prefabs=old`
+	// lays none (core/city/simCity). A fallen one's goes with it.
+	const prefabs = layout.buildings.some((b) => b.prefab)
+		? createPrefabView(scene, layout, look, { lowPower })
+		: null;
+	if (prefabs) props.holdSettle?.(prefabs.ready);
 	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
-	// standard, `?holdjoin=off` the plain wall. `view`: nothing of it is solid. Round #670's
+	// standard since David's verdict (#1385). Nothing of it is solid. Round #670's
 	// dressing as the shell drew it, so nothing stands in it.
-	const join =
-		pickHoldJoin(search) === 'kit'
-			? createHoldJoinView(
-					scene,
-					holdJoinPlacements(
-						holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
-							lowPower,
-							endDoors: endDoorsOn
-						})
-					),
-					look,
-					{ lowPower }
-				)
-			: null;
-	if (join) props.holdSettle?.(join.ready);
+	const join = createHoldJoinView(
+		scene,
+		holdJoinPlacements(
+			holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
+				lowPower,
+				endDoors: endDoorsOn
+			})
+		),
+		look,
+		{ lowPower }
+	);
+	props.holdSettle?.(join.ready);
 	// A fallen building's plant goes with it.
-	const plantView = plant ? createRoofPlantView(scene, plant.pieces, look, { lowPower }) : null;
-	if (plantView) props.holdSettle?.(plantView.ready);
+	const plantView = createRoofPlantView(scene, plant.pieces, look, { lowPower });
+	props.holdSettle?.(plantView.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -511,10 +521,10 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// One car in four has one (#1327), fixed per car by the city's seed.
+				seed,
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
-				// Transformer pops (#1055): Options > Experimental, off by default (`?transformers=on`).
-				transformers: pickTransformers(search),
 				blast: carFires,
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
 				gone: world.gone!,
@@ -591,7 +601,8 @@ export function loadCityBiome(
 					acUnits,
 					relief,
 					stores,
-					roofPlant: plantView
+					roofPlant: plantView,
+					prefabs
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -602,7 +613,7 @@ export function loadCityBiome(
 					inside: (id) => foot?.world.interiors?.peek(id) ?? null
 				})
 			: null;
-	// The shop shelves (#1061): only where the pilot can walk indoors, and only when switched on.
+	// The shop shelves (#1061): only where the pilot can walk indoors; `?shelves=off` drops them.
 	const shelfGoods =
 		pickShelves(search) && pickFoot(search)
 			? createShelfGoodsView(scene, layout, look, {
@@ -618,6 +629,17 @@ export function loadCityBiome(
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
 			})
 		: null;
+	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
+	// rules count them; each one's state the breakables hold.
+	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
+	const carCondition = (id: number): CarCondition => {
+		const p = drivable[id];
+		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
+		return breakables.isDown(p) ? 'dented' : 'whole';
+	};
+	const drive = drivable.length
+		? createDriveView(scene, look, drivable, breakables, { lowPower })
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -628,12 +650,15 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
+			// The driven car's tailpipe (#1334).
+			...(drive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
-			...(relief ? [relief.root] : []),
+			relief.root,
 			...(stores ? [stores.root] : []),
+			...(prefabs ? [prefabs.root] : []),
 			...(join ? [join.root] : []),
-			...(plantView ? [plantView.root] : []),
+			plantView.root,
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
@@ -679,7 +704,8 @@ export function loadCityBiome(
 				protoculture: foot?.protoculture ?? null,
 				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
 				learned: learned ?? null,
-				alarms
+				alarms,
+				carCondition
 			}),
 		learned: (code) => cityLearned(sim, code, search, alarms),
 		spawn: sim.spawn,
@@ -698,6 +724,7 @@ export function loadCityBiome(
 		breakables,
 		ruins,
 		acUnits,
+		drive,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,
@@ -709,8 +736,22 @@ export function loadCityBiome(
 		cassette,
 		depots,
 		loot: { show: loot.show, beams: loot.beams },
-		spare: spareKit(scene, () => spareBays(sim, lowPower), look)
+		spare: spareKit(scene, () => spareBays(sim, lowPower), look),
+		spacy: spacyKit(scene, layout, look, lowPower)
 	};
+}
+
+/** The U.N. Spacy hangar (#1258): drawn the first time a run asks; null without one. */
+function spacyKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	lowPower: boolean
+): CityBiome['spacy'] {
+	const hangar = layout.spacyHangar;
+	if (!hangar) return null;
+	let view: SpacyHangarView | null = null;
+	return { view: () => (view ??= createSpacyHangarView(scene, hangar, look, { lowPower })) };
 }
 
 /**

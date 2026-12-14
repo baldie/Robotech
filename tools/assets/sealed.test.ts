@@ -135,9 +135,13 @@ describe('the committed sealed models', () => {
 	it('were imported losslessly: the triangles and parts of the seller’s OBJ', async () => {
 		for (const entry of (await readSealedManifest(OUT)).filter((e) => !e.kit)) {
 			expect(checkLossless(entry.lossless!, entry.obj!)).toEqual([]);
-			// The runtime model keeps every triangle: textures and encoding change, and a
-			// posed model (#281) is joined by material, so its meshes are fewer.
-			expect(entry.runtime.triangles).toBe(entry.lossless!.triangles);
+			// The runtime model keeps every triangle that draws: textures and encoding
+			// change, and a posed model (#281) is joined by material, so its meshes are
+			// fewer. Draco drops the degenerate faces as it encodes (#1374: the SDF-1's
+			// 42 of 37,228), and the count is what the blob holds.
+			const lost = entry.lossless!.triangles - entry.runtime.triangles;
+			expect(lost).toBeGreaterThanOrEqual(0);
+			expect(lost).toBeLessThanOrEqual(entry.lossless!.triangles * 0.002);
 			if (!entry.pose) expect(entry.runtime.meshes).toBe(entry.lossless!.meshes);
 		}
 	});

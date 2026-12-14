@@ -21,11 +21,13 @@ import {
 	roundAt,
 	shellHits,
 	strikeOver,
+	strikeTargets,
 	volley,
 	type Beacon,
 	type BeaconSite,
 	type RoofPart
 } from './beacon';
+import { HATCH } from './hatch';
 
 const site: BeaconSite = { building: 1, at: { x: 0, y: 0, z: 0 }, yaw: 0 };
 // A podium 12 m up, a tower on half of it to 80 m.
@@ -107,7 +109,7 @@ describe('the targeting beacon (#927)', () => {
 		expect(BEACON.safe).toBeGreaterThan(BEACON.blast);
 	});
 
-	it('fires perFoe rounds on each marked foe, more on the street, a few at the zone with none', () => {
+	it('fires perFoe rounds on each marked foe, more on the street, and none with no foe', () => {
 		const targets = [
 			{ x: 300, y: 0, z: 0 },
 			{ x: 0, y: 0, z: 300 }
@@ -117,7 +119,7 @@ describe('the targeting beacon (#927)', () => {
 		expect(v[0]!.to).toEqual(targets[0]);
 		expect(v[0]!.launchAt).toBe(5000);
 		expect(v.map((r) => r.kind).slice(0, 2)).toEqual(['shell', 'missile']);
-		expect(volley(post.post, onRoof, [], 0, 3)).toHaveLength(BEACON.empty);
+		expect(volley(post.post, onRoof, [], 0, 3)).toEqual([]);
 		const many = Array.from({ length: 20 }, (_, i) => ({ x: 300 + i, y: 0, z: 0 }));
 		expect(volley(post.post, onRoof, many, 0, 3)).toHaveLength(BEACON.maxRounds);
 	});
@@ -149,9 +151,9 @@ describe('the targeting beacon (#927)', () => {
 		const there = destroidPose(s, onRoof, s.fireAt)!;
 		expect(there.at).toEqual(post.post);
 		expect(there.walking).toBe(0);
-		// With no aim yet worked out (core/run keeps it), it faces the beacon from its post.
-		const toward = Math.atan2(onRoof.x - post.post.x, onRoof.z - post.post.z);
-		expect(Math.cos(there.yaw - toward)).toBeGreaterThan(0.99);
+		// With no target seen yet (#1282), it keeps the heading it walked out on: never the beacon's.
+		const out0 = Math.atan2(post.post.x - post.from.x, post.post.z - post.from.z);
+		expect(Math.cos(there.yaw - out0)).toBeGreaterThan(0.99);
 		const done = { ...s, backAt: s.fireAt + 5000 };
 		expect(strikeOver(done, done.backAt + 100)).toBe(false);
 		expect(destroidPose(done, onRoof, done.backAt + 100)!.walking).toBe(1);
@@ -226,7 +228,7 @@ describe('the Destroid faces what it fires at, and fires from its barrels (#1282
 
 	it('turns at its post to face the marked foes, not the beacon', () => {
 		const b = plant(carried, onRoof, roofs, 0, post);
-		const aim = volleyAim(onRoof, side, 5);
+		const aim = volleyAim(onRoof, side, 5)!;
 		const s = { ...b.strike!, aim };
 		const yaw = destroidPose(s, onRoof, s.fireAt)!.yaw;
 		const toFoes = headingTo(post.post, { x: 75, y: 0, z: 160 });
@@ -234,27 +236,28 @@ describe('the Destroid faces what it fires at, and fires from its barrels (#1282
 		expect(turn(yaw, headingTo(post.post, onRoof))).toBeGreaterThan(0.25);
 	});
 
-	it('with none marked, faces the zone it shells: the middle of where its rounds land', () => {
-		const rounds = volley(post.post, onRoof, [], 0, 9);
-		const aim = volleyAim(onRoof, [], 9);
-		expect(aim).toEqual(roundsAim(rounds, onRoof));
+	it('faces the middle of where its rounds land; with no target it has no aim at all', () => {
+		const rounds = volley(post.post, onRoof, side, 0, 9);
+		const aim = volleyAim(onRoof, side, 9)!;
+		expect(aim).toEqual(roundsAim(rounds));
 		const s = { ...plant(carried, onRoof, roofs, 0, post).strike!, aim };
 		expect(turn(destroidPose(s, onRoof, s.fireAt)!.yaw, headingTo(post.post, aim))).toBeLessThan(
 			1e-9
 		);
+		expect(volleyAim(onRoof, [], 9)).toBeNull();
+		expect(roundsAim([])).toBeNull();
 	});
 
 	it('every round leaves a muzzle of the pose it fires in, none from the centre line', () => {
 		const cases = [
 			side,
-			[],
 			[{ x: 300, y: 0, z: 0 }],
 			Array.from({ length: 9 }, (_, i) => ({ x: 200 + i * 9, y: 0, z: -120 }))
 		];
 		for (const targets of cases)
 			for (const seed of [1, 2, 3]) {
 				const v = volley(post.post, onRoof, targets, 0, seed);
-				const yaw = headingTo(post.post, roundsAim(v, onRoof));
+				const yaw = headingTo(post.post, roundsAim(v)!);
 				const used = new Set<string>();
 				v.forEach((r, i) => {
 					const mounts = r.kind === 'shell' ? MUZZLES.cannons : MUZZLES.arms;
@@ -281,5 +284,71 @@ describe('the Destroid faces what it fires at, and fires from its barrels (#1282
 		const [a, b] = MUZZLES.arms;
 		expect(Math.sign(a!.side)).toBe(-Math.sign(b!.side));
 		for (const m of MUZZLES.arms) expect(m.up).toBeLessThan(15);
+	});
+});
+
+describe('its targets are always Zentraedi, never the player’s zone (#1282)', () => {
+	const b = plant(carried, onRoof, roofs, 0, post);
+	const flat = (a: { x: number; z: number }, c: { x: number; z: number }) =>
+		Math.hypot(a.x - c.x, a.z - c.z);
+
+	it('takes the marked foes first', () => {
+		const near = { x: onRoof.x + 100, y: 0, z: onRoof.z };
+		const far = { x: onRoof.x + 500, y: 0, z: onRoof.z };
+		expect(strikeTargets(b, [far, near, null], post.post)).toEqual([1]);
+	});
+
+	it('with foes beyond markRadius, aims on the nearest of them, never within safe of the beacon', () => {
+		// Every foe past the marks: two to the south, one far east, one out of its range.
+		const foes = [
+			{ x: onRoof.x, y: 0, z: onRoof.z - 260 },
+			{ x: onRoof.x + 40, y: 0, z: onRoof.z - 300 },
+			{ x: onRoof.x + 900, y: 0, z: onRoof.z },
+			{ x: post.post.x + BEACON.range + 10, y: 0, z: post.post.z },
+			null
+		];
+		expect(marks(b, foes)).toEqual([]);
+		const picked = strikeTargets(b, foes, post.post);
+		expect(picked.length).toBeGreaterThan(0);
+		expect(picked.length).toBeLessThanOrEqual(BEACON.fallback);
+		expect(picked).not.toContain(3);
+		expect(picked).not.toContain(4);
+		// The nearest to the beacon first.
+		expect(picked).toEqual([0, 1, 2]);
+		const targets = picked.map((i) => foes[i]!);
+		for (const seed of [1, 2, 3, 4, 5]) {
+			const aim = volleyAim(onRoof, targets, seed)!;
+			expect(flat(aim, onRoof)).toBeGreaterThan(BEACON.safe);
+			const v = volley(post.post, onRoof, targets, 0, seed);
+			expect(v.length).toBeGreaterThan(0);
+			for (const r of v) {
+				expect(flat(r.to, onRoof)).toBeGreaterThanOrEqual(BEACON.safe - 1e-6);
+				// Every round falls round one of its targets: on the street round them at most.
+				expect(Math.min(...targets.map((t) => flat(r.to, t)))).toBeLessThanOrEqual(
+					BEACON.spread + 1e-6
+				);
+			}
+			// It turns to them, away from the player's roof.
+			const yaw = headingTo(post.post, aim);
+			const toRoof = headingTo(post.post, onRoof);
+			expect(Math.abs(Math.atan2(Math.sin(yaw - toRoof), Math.cos(yaw - toRoof)))).toBeGreaterThan(
+				0.3
+			);
+		}
+	});
+
+	it('with no foe, or none in range, no targets, no aim and no rounds', () => {
+		expect(strikeTargets(b, [], post.post)).toEqual([]);
+		expect(strikeTargets(b, [null, null], post.post)).toEqual([]);
+		const gone = { x: post.post.x + BEACON.range + 1, y: 0, z: post.post.z };
+		expect(strikeTargets(b, [gone], post.post)).toEqual([]);
+		expect(volleyAim(onRoof, [], 1)).toBeNull();
+		expect(volley(post.post, onRoof, [], 0, 1)).toEqual([]);
+	});
+
+	it('its range reaches past the farthest hatch: any foe in a city of the hold’s size', () => {
+		// The farthest hatch from the beacon, and the marks a block or two round it.
+		expect(BEACON.range).toBeGreaterThan(HATCH.max + BEACON.markRadius);
+		expect(BEACON.fallback).toBeGreaterThanOrEqual(1);
 	});
 });

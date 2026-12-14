@@ -297,6 +297,60 @@
 		}
 	},
 	{
+		"id": "openprefabs",
+		"title": "Pre-built buildings to walk into, from Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"sourceHash": "7df081ad0be48a85",
+		"file": "model.bin",
+		"bytes": 42312,
+		"hash": "78e10b2cbcff0ce3",
+		"plainBytes": 42276,
+		"plainHash": "31498c796a39660b",
+		"kit": true,
+		"runtime": {
+			"nodes": 4,
+			"meshes": 4,
+			"primitives": 6,
+			"triangles": 18080,
+			"vertices": 11160,
+			"materials": 2,
+			"textures": [],
+			"animations": [],
+			"size": [
+				20.5,
+				12,
+				16.45
+			]
+		}
+	},
+	{
+		"id": "prefabs",
+		"title": "Pre-built buildings, from Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"sourceHash": "1d6feb24006f17b9",
+		"file": "model.bin",
+		"bytes": 122100,
+		"hash": "8b833d7178c00a85",
+		"plainBytes": 122064,
+		"plainHash": "d107f353f6fbae6a",
+		"kit": true,
+		"runtime": {
+			"nodes": 7,
+			"meshes": 7,
+			"primitives": 7,
+			"triangles": 73534,
+			"vertices": 38637,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				55.43,
+				17.05,
+				34.81
+			]
+		}
+	},
+	{
 		"id": "rcprops",
 		"title": "Street props and landmarks, from River City (EH98)",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
@@ -329,17 +383,17 @@
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"sourceHash": "43902c0d08132f81",
 		"file": "model.bin",
-		"bytes": 16176,
-		"hash": "85d97cc89eeb6db6",
-		"plainBytes": 16140,
-		"plainHash": "7b3805e1049d97ad",
+		"bytes": 21512,
+		"hash": "313c338a82793236",
+		"plainBytes": 21476,
+		"plainHash": "c75e42ee156710a1",
 		"kit": true,
 		"runtime": {
-			"nodes": 9,
-			"meshes": 9,
-			"primitives": 9,
-			"triangles": 1499,
-			"vertices": 1027,
+			"nodes": 13,
+			"meshes": 13,
+			"primitives": 13,
+			"triangles": 2069,
+			"vertices": 1424,
 			"materials": 1,
 			"textures": [],
 			"animations": [],
@@ -374,6 +428,33 @@
 				2.66,
 				2.06,
 				0.86
+			]
+		}
+	},
+	{
+		"id": "rooms",
+		"title": "Home furniture, from Low Poly City Mega Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"sourceHash": "ec80dae39e4074f9",
+		"file": "model.bin",
+		"bytes": 37580,
+		"hash": "6ff47bfb1ac84fc9",
+		"plainBytes": 37544,
+		"plainHash": "8a93e2ccaa5792ca",
+		"kit": true,
+		"runtime": {
+			"nodes": 25,
+			"meshes": 25,
+			"primitives": 25,
+			"triangles": 3180,
+			"vertices": 3707,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.01,
+				3.76,
+				3
 			]
 		}
 	},
@@ -497,7 +578,7 @@
 			"nodes": 13,
 			"meshes": 13,
 			"primitives": 13,
-			"triangles": 37228,
+			"triangles": 37186,
 			"vertices": 76075,
 			"materials": 13,
 			"textures": [
@@ -1214,6 +1295,60 @@
 				2.46,
 				2.35,
 				0.53
+			]
+		}
+	},
+	{
+		"id": "towers",
+		"title": "Landmark towers, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "16f083c449046c98",
+		"file": "model.bin",
+		"bytes": 135920,
+		"hash": "e883102d92ab25ee",
+		"plainBytes": 135884,
+		"plainHash": "02ef5f4eba1fd6bd",
+		"kit": true,
+		"runtime": {
+			"nodes": 8,
+			"meshes": 8,
+			"primitives": 8,
+			"triangles": 44165,
+			"vertices": 40566,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				36.09,
+				155.44,
+				35.44
+			]
+		}
+	},
+	{
+		"id": "venue",
+		"title": "Shop and lobby furniture, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "0172d89b2d8d9c83",
+		"file": "model.bin",
+		"bytes": 27752,
+		"hash": "f6745f00b02812ae",
+		"plainBytes": 27716,
+		"plainHash": "36cf098eb498f8c5",
+		"kit": true,
+		"runtime": {
+			"nodes": 12,
+			"meshes": 12,
+			"primitives": 12,
+			"triangles": 8270,
+			"vertices": 4822,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				8.08,
+				2.93,
+				2.91
 			]
 		}
 	}

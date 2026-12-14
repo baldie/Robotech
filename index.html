@@ -111,8 +111,9 @@
 		<button id="fire" type="button" aria-keyshortcuts="Q" hidden>Fire</button>
 		<!-- The missiles (#221): shown in the fighter, in space and in the city. A tap
 		     launches a salvo; X, the mouse's right button or the pad's X do the same.
-		     Dimmed while the pods reload. -->
-		<button id="missile" type="button" aria-keyshortcuts="Z" hidden>Missiles</button>
+		     Dimmed while the pods reload. Named for what the bay holds (#1298):
+		     Swarm Missiles, or Heavy Rocket. -->
+		<button id="missile" type="button" aria-keyshortcuts="Z" hidden>Swarm Missiles</button>
 		<!-- Battloid's thruster hop (#705): touch only, in Battloid with the pilot in.
 		     A tap hops it; Space or the pad's X do the same. -->
 		<button id="hop" type="button" aria-keyshortcuts="Space" hidden>Jump</button>
@@ -127,6 +128,10 @@
 		<!-- The pilot's hand (#918, #924): on foot, holding the repair kit or Minmei's
 		     tape, a tap puts it down. G or the pad's Y do the same (V under ?usekey=old). -->
 		<button id="drop" type="button" aria-keyshortcuts="G" hidden>Drop</button>
+		<!-- Drivable cars (#810, Options > Experimental): on foot beside a parked car,
+		     Get in; in one, Get out (Slow down, no press, while it rolls). The Use (#1383):
+		     F or the pad's B do the same. -->
+		<button id="drive" type="button" aria-keyshortcuts="F" hidden>Get in</button>
 		<!-- The ride's dip to black (#465): never takes a touch. -->
 		<div id="lift-fade" aria-hidden="true"></div>
 		<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
@@ -137,6 +142,15 @@
 		<dialog id="settings" aria-labelledby="settings-title">
 			<div class="settings-body">
 				<h2 id="settings-title">Paused</h2>
+				<!-- A stored crash (#1429): shown only while this device has errors
+				     kept (src/ui/crash/menuLine.ts). Nothing is sent unless the
+				     player opens the link and submits the issue. -->
+				<div id="crash-line" hidden>
+					<a id="crash-report" href="#" target="_blank" rel="noopener">
+						Something broke. Report it
+					</a>
+					<button id="crash-clear" type="button">Clear</button>
+				</div>
 				<!-- The build (#936): the last builds and their PRs, baked in at build time
 				     (src/ui/settings/build.ts). Shown by the Build button in the actions
 				     row below (#943), between Credits and Resume. -->
@@ -309,6 +323,6 @@
 				true
 			);
 		</script>
-		<script type="module" src="/src/main.ts"></script>
+		<script type="module" src="/src/boot.ts"></script>
 	</body>
 </html>

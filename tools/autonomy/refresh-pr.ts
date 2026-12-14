@@ -5,7 +5,9 @@
 //   2. Resolves a conflict only in a baseline PNG (takes main's) or an
 //      append-only file (keeps both sides' entries); any other conflicting
 //      file stops it, with the merge aborted. Runs `npm run ci:fast`, commits,
-//      pushes (never forced).
+//      pushes (never forced). If ci:fast failed only on test files that timed
+//      out, runs each of those alone first; all passing counts as green
+//      (#1356, ci-retry.ts).
 //   3. Waits for that commit's `ci` and `visual`. If the only shots that fail
 //      are ones this PR had already accepted in a commit of its own, takes the
 //      CI renders of just those, commits, pushes, and lists them in one PR
@@ -18,17 +20,10 @@
 //
 // Run it from a clean checkout of this repo (any branch; it switches). All
 // GitHub calls go through the Robotech Runner app (app-token.ts), REST only.
-// The rules are in refresh.ts, tested in refresh.test.ts.
+// The rules are in refresh.ts, tested in refresh.test.ts; the checkout, merge
+// and push are refresh-merge.ts, which the merge sweep shares (#1415).
 import { spawnSync } from 'node:child_process';
-import {
-	copyFileSync,
-	existsSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	writeFileSync
-} from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -40,13 +35,12 @@ import {
 	afterMerge,
 	BASELINE_DIR,
 	checksDone,
-	keepBothSides,
 	latest,
 	ownShots,
-	planConflicts,
 	readArtifact,
 	type CheckState
 } from './refresh.ts';
+import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
 
 const REPO = 'baldie/Robotech';
 const POLL_MS = 30_000;
@@ -54,14 +48,12 @@ const WAIT_MS = 60 * 60_000;
 /** Accept rounds before it gives up: a second red after accepting is not a refresh. */
 const MAX_ACCEPTS = 1;
 
-class Stop extends Error {}
-
 const ENV = { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' };
 
 function run(
 	cmd: string,
 	args: string[],
-	opts: { allowFail?: boolean; inherit?: boolean } = {}
+	opts: { allowFail?: boolean; inherit?: boolean; echo?: boolean } = {}
 ): { status: number; out: string } {
 	const spawn =
 		cmd === 'npm' || cmd === 'npx' ? npmSpawn(cmd, args) : { command: cmd, args, shell: false };
@@ -69,9 +61,16 @@ function run(
 		encoding: 'utf8',
 		env: ENV,
 		stdio: opts.inherit ? 'inherit' : 'pipe',
-		shell: spawn.shell
+		shell: spawn.shell,
+		maxBuffer: 256 * 1024 * 1024
 	});
 	const status = r.status ?? 1;
+	if (opts.echo) {
+		// Captured to be read, and shown as well: stdout and stderr together.
+		const all = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+		process.stdout.write(all);
+		return { status, out: all };
+	}
 	if (status !== 0 && !opts.allowFail) {
 		throw new Error(`${cmd} ${args.join(' ')} failed: ${spawnFailure(r)}`);
 	}
@@ -124,79 +123,30 @@ function comment(pr: number, body: string): void {
 	}
 }
 
-/** Puts the PR's branch in the working tree, exactly as GitHub has it. */
 function checkOut(ref: string): void {
-	if (git(['status', '--porcelain', '--untracked-files=no']).out !== '') {
-		throw new Error('the working tree has changes; run from a clean checkout');
-	}
-	git(['fetch', 'origin', 'main', ref]);
-	const current = git(['rev-parse', '--abbrev-ref', 'HEAD']).out;
-	if (current !== ref) {
-		const local = git(['rev-parse', '--verify', '--quiet', `refs/heads/${ref}`], true).status === 0;
-		git(local ? ['switch', ref] : ['switch', '-c', ref, '--track', `origin/${ref}`]);
-	}
-	git(['merge', '--ff-only', `origin/${ref}`]);
-	if (git(['rev-list', '--count', `origin/${ref}..HEAD`]).out !== '0') {
-		throw new Error(`local ${ref} has commits GitHub does not; push or drop them first`);
-	}
+	checkOutBranch(process.cwd(), ref, ENV);
 }
 
-/** Merges main in, resolving what needs no judgement. True if it pushed a merge. */
-function mergeMain(ref: string): boolean {
-	if (git(['merge-base', '--is-ancestor', 'origin/main', 'HEAD'], true).status === 0) {
-		console.log(`${ref} already has origin/main`);
-		return false;
-	}
-	const merge = git(['merge', '--no-ff', '--no-commit', 'origin/main'], true);
-	const conflicted = git(['diff', '--name-only', '--diff-filter=U'])
-		.out.split('\n')
-		.filter(Boolean);
-	if (merge.status !== 0 && conflicted.length === 0) {
-		git(['merge', '--abort'], true);
-		throw new Error(`git merge origin/main failed: ${merge.out}`);
-	}
-	const plan = planConflicts(conflicted);
-	const abort = (reason: string): never => {
-		git(['merge', '--abort'], true);
-		throw new Stop(reason);
-	};
-	if (plan.code.length > 0) abort(`code conflicts with main: ${plan.code.join(', ')}`);
-	for (const png of plan.baselines) {
-		if (git(['checkout', '--theirs', '--', png], true).status !== 0) {
-			abort(`${png} was deleted on one side`);
-		}
-		git(['add', '--', png]);
-		console.log(`took main's ${png}`);
-	}
-	for (const file of plan.appendOnly) {
-		const out = keepBothSides(file, readFileSync(file, 'utf8'));
-		if (!out.ok) abort(out.reason);
-		else writeFileSync(file, out.text);
-		git(['add', '--', file]);
-		console.log(`kept both sides of ${file}`);
-	}
-	console.log('npm run ci:fast …');
-	if (run('npm', ['run', 'ci:fast'], { allowFail: true, inherit: true }).status !== 0) {
-		abort('npm run ci:fast failed on the merge');
-	}
-	const resolved = [...plan.baselines, ...plan.appendOnly];
-	git([
-		'commit',
-		'-m',
-		`Merge origin/main into ${ref} (pr:refresh, #1189)`,
-		...(resolved.length
-			? ['-m', `Resolved without a builder:\n${resolved.map((p) => `- ${p}`).join('\n')}`]
-			: [])
-	]);
+/** Merges main in, resolving what needs no judgement (refresh-merge.ts). True if it pushed a merge. */
+function mergeAndPush(ref: string): boolean {
+	const r = mergeMain({
+		cwd: process.cwd(),
+		ref,
+		log: (line) => console.log(line),
+		ciFast: () => run('npm', ['run', 'ci:fast'], { allowFail: true, echo: true }),
+		runAlone: (file) => {
+			const r = run('npm', ['test', '--', file], { allowFail: true, echo: true });
+			return { status: r.status, output: r.out };
+		},
+		env: ENV
+	});
+	if (!r.merged) return false;
 	push(ref);
 	return true;
 }
 
 function push(ref: string): void {
-	// Never forced: if the branch moved under us, someone else is on it.
-	if (git(['push', 'origin', `HEAD:refs/heads/${ref}`], true).status !== 0) {
-		throw new Stop(`push to ${ref} was refused (the branch moved); left as it was`);
-	}
+	pushBranch(process.cwd(), ref, ENV);
 	console.log(`pushed ${git(['rev-parse', '--short', 'HEAD']).out} to ${ref}`);
 }
 
@@ -247,7 +197,7 @@ async function refresh(pr: number, wait: boolean): Promise<void> {
 		]).out.split('\n')
 	);
 	console.log(`shots #${pr} accepted itself: ${own.join(', ') || 'none'}`);
-	const merged = mergeMain(ref);
+	const merged = mergeAndPush(ref);
 	if (!wait) {
 		console.log(merged ? 'pushed; not waiting (--no-wait)' : 'nothing to merge');
 		return;

@@ -111,7 +111,7 @@ const facingRules: RunRules = {
 	hand: { tuning: HAND },
 	beacon: { site: shelf, roofs: [roof], post: () => post, tuning: BEACON }
 };
-/** `?usefacing=off`: reach alone, as before #1175. */
+/** No facing rule: reach alone, as before #1175. */
 const reachOnly: RunRules = { ...facingRules, foot: { ...facingRules.foot!, facing: null } };
 
 /** The Veritech parked in Guardian on the boulevard, nose to +x; `hits` on its hull. */
@@ -285,7 +285,7 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 			).toBe('plant');
 	});
 
-	it('?usefacing=off: reach alone, facing away or not, as before', () => {
+	it('with no facing rule: reach alone, facing away or not, as before', () => {
 		expect(useOffer(at(parked(reachOnly), beside, 0), reachOnly)).toBe('in');
 		expect(useOffer(at(parked(reachOnly), before(racks[0]!.at), AWAY), reachOnly)).toBe('kit');
 		expect(useOffer(at(parked(reachOnly), before(sites.store.at), AWAY), reachOnly)).toBe('take');

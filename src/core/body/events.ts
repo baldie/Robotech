@@ -72,13 +72,37 @@ export interface CallEvent extends Base {
 	readonly why: 'spotted' | 'callout' | 'sweep';
 }
 
+/**
+ * The boss locked on to its target this step (#1395, core/foes/bossMoves):
+ * its swarm leaves `lockMs` later. The player hears the lock warning.
+ */
+export interface LockEvent extends Base {
+	readonly kind: 'lock';
+	/** Where its target was as it locked. */
+	readonly on: Vec3;
+}
+
+/** The boss's swarm salvo left this step (#1395): it backs away and up as it ripples out. */
+export interface SalvoEvent extends Base {
+	readonly kind: 'salvo';
+}
+
 /** It fired this step: rounds or shells left its guns. */
 export interface FireEvent extends Base {
 	readonly kind: 'fire';
 }
 
 export type BodyEvent =
-	StepEvent | LandEvent | HitEvent | SmokingEvent | DownEvent | AlertEvent | CallEvent | FireEvent;
+	| StepEvent
+	| LandEvent
+	| HitEvent
+	| SmokingEvent
+	| DownEvent
+	| AlertEvent
+	| CallEvent
+	| LockEvent
+	| SalvoEvent
+	| FireEvent;
 
 export type BodyEventKind = BodyEvent['kind'];
 
@@ -97,6 +121,8 @@ export const BODY_EVENT_KINDS: Readonly<Record<BodyEventKind, string>> = {
 	down: 'its health ran out',
 	alert: 'heard or spotted the player',
 	call: 'called to the others: a find, a callout, a sweep',
+	lock: 'the boss locked on: its swarm follows',
+	salvo: 'the boss’s swarm salvo left, backing away and up',
 	fire: 'rounds or shells left its guns'
 };
 

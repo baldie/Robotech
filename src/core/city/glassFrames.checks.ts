@@ -1,9 +1,11 @@
-// The glass-in-its-frames checks (#933), shared by two test files (#472):
+// The glass-in-its-frames checks (#933), shared by three test files (#472):
 //
-//   glassFrames.test.ts         a sample of the city's buildings, in
-//                               `npm run ci:fast`;
-//   glassFrames.sweep.test.ts   every building of two cities, in `npm test`,
-//                               `npm run ci` and CI's `ci` job.
+//   glassFrames.test.ts               a sample of the city's buildings, in
+//                                     `npm run ci:fast`;
+//   glassFrames.city1.sweep.test.ts   every building of city 1, and
+//   glassFrames.city7.sweep.test.ts   of city 7 (one per file, #1116), in
+//                                     `npm test`, `npm run ci` and CI's
+//                                     `ci sweep` jobs.
 //
 // Up close, David saw daylight between the panes and their frames: the
 // city's shader clears a window to the pixel, and the inside's pane stood

@@ -330,3 +330,13 @@ export function battloidForm(mode: ModeState): ModeState {
 export function grounded(mode: ModeState | null): boolean {
 	return !!mode && (mode.form !== 'fighter' || mode.progress > 0 || mode.stand > 0);
 }
+
+/**
+ * The machine's legs are fully down (#1400): Guardian or Battloid, the
+ * transform finished. What may take a supply from its legs (run.ts scavenge):
+ * a Fighter, or one partway through the transform either way, is still a
+ * fighter flying over, and leaves the crate and its beam lying.
+ */
+export function legsDown(mode: ModeState | null): boolean {
+	return !!mode && mode.progress >= 1;
+}

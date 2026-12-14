@@ -208,7 +208,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
 			const ref: ItemRef = `${id}/${node.name}`;
 			const paint =
-				paintTags(ref, g.colors, g.uv2, g.indices.length) ??
+				paintTags(ref, g.colors, g.uv2, g.indices.length, g.positions) ??
 				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);
@@ -343,10 +343,15 @@ export function instanceMatrix(
 	scale: number,
 	stretch = 1,
 	tip = 0,
-	tall = 1
+	tall = 1,
+	roll = 0
 ): void {
 	const c = Math.cos(yaw) * scale;
 	const s = Math.sin(yaw) * scale;
+	if (roll) {
+		rolledMatrix(out, at, x, y, z, yaw, scale, stretch, tip, tall, roll);
+		return;
+	}
 	if (!tip) {
 		out.set(
 			[c * stretch, 0, -s * stretch, 0, 0, scale * tall, 0, 0, s, 0, c, 0, x, y, z, 1],
@@ -380,9 +385,59 @@ export function instanceMatrix(
 	);
 }
 
-/** A placement's matrix into `out` slot `at`: its yaw, scale, stretch and tall (#1052), and (#531) its tip and rise. */
+/**
+ * The general case (#1280): turned about its own z by `roll`, then about its
+ * own x by `tip`, then about +y by `yaw`; scaled first, its own x by `stretch`
+ * and its own y by `tall`. Each row is one of its own axes in the world.
+ */
+function rolledMatrix(
+	out: Float32Array,
+	at: number,
+	x: number,
+	y: number,
+	z: number,
+	yaw: number,
+	scale: number,
+	stretch: number,
+	tip: number,
+	tall: number,
+	roll: number
+): void {
+	const cy = Math.cos(yaw),
+		sy = Math.sin(yaw),
+		ct = Math.cos(tip),
+		st = Math.sin(tip),
+		cr = Math.cos(roll),
+		sr = Math.sin(roll);
+	// An axis (a, b, c) in its own frame, rolled, tipped, then turned, times k.
+	const axis = (a: number, b: number, k: number): [number, number, number] => {
+		// After the roll (z unchanged, 0 for x and y), the tip about x.
+		const ry = b * ct,
+			rz = b * st;
+		return [(a * cy + rz * sy) * k, ry * k, (-a * sy + rz * cy) * k];
+	};
+	const ax = axis(cr, sr, scale * stretch);
+	const ay = axis(-sr, cr, scale * tall);
+	// Its own z: untouched by the roll, tipped to (0, -st, ct), turned.
+	const az: [number, number, number] = [ct * sy * scale, -st * scale, ct * cy * scale];
+	out.set([...ax, 0, ...ay, 0, ...az, 0, x, y, z, 1], at * 16);
+}
+
+/** A placement's matrix into `out` slot `at`: its yaw, scale, stretch and tall (#1052), (#531) its tip and rise, and (#1280) its roll. */
 export function placementMatrix(out: Float32Array, at: number, p: Placement): void {
-	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip, p.tall);
+	instanceMatrix(
+		out,
+		at,
+		p.x,
+		p.y + (p.rise ?? 0),
+		p.z,
+		p.yaw,
+		p.scale,
+		p.stretch,
+		p.tip,
+		p.tall,
+		p.roll
+	);
 }
 
 /**

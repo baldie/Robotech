@@ -59,7 +59,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
 	beacon: 'Take beacon',
 	plant: 'Plant beacon',
-	roof: 'Beacon: needs a rooftop'
+	roof: 'Beacon: needs a rooftop',
+	// The U.N. Spacy hangar's lift (#1258): David's "press to get out, or hold to lower".
+	lower: 'Get out · Hold: Lower lift',
+	raise: 'Hold: Raise lift'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
@@ -117,7 +120,7 @@ export function useView(
  * The thumb buttons on the right that a key or a pad button presses (#920
  * item 7), and the Drop button (#924) and Get out (#942) with them.
  */
-export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit';
+export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit' | 'drive';
 
 /**
  * The key a thumb button stands for on this device, or null on touch.
@@ -140,6 +143,9 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 		// Get out (#942): the Use key, F, or the pad's B.
 		case 'exit':
 			return useGlyph(device);
+		// Into a car and out (#810): the Use (#1383), as Get out.
+		case 'drive':
+			return useGlyph(device);
 	}
 }
 
@@ -157,11 +163,13 @@ export interface KeyedElement {
 export function labelThumbButtons(
 	buttons: Partial<Record<ThumbButton, KeyedElement | null>>,
 	device: InputDevice,
-	fighter: boolean
+	fighter: boolean,
+	/** Buttons with nothing to press now (the car's Slow down, #1383): no key. */
+	keyless: readonly ThumbButton[] = []
 ) {
 	for (const [id, el] of Object.entries(buttons) as [ThumbButton, KeyedElement | null][]) {
 		if (!el) continue;
-		const key = buttonKey(id, device, fighter);
+		const key = keyless.includes(id) ? null : buttonKey(id, device, fighter);
 		if (key === el.getAttribute('data-key')) continue;
 		if (key) el.setAttribute('data-key', key);
 		else el.removeAttribute('data-key');

@@ -10,10 +10,13 @@ import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
 import emptyAac from '../../assets/audio/sfx/empty_missiles.m4a?url';
 import suitOgg from '../../assets/audio/sfx/suit_button.ogg?url';
 import suitAac from '../../assets/audio/sfx/suit_button.m4a?url';
+import warnOgg from '../../assets/audio/sfx/veritech_damage_warning.ogg?url';
+import warnAac from '../../assets/audio/sfx/veritech_damage_warning.m4a?url';
+import { damageWarningGain } from '../core/audio/damageWarning';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
 import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
-import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitDue, shieldHitGain } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -28,8 +31,9 @@ export interface ShieldAudio extends Sfx {
 	 */
 	hit(strength: number): void;
 	/**
-	 * The machine's warning (#227, #1173 core/death/alarm): two short beeps.
-	 * Asked for while one still sounds, nothing: never two voices at once.
+	 * The machine's damage warning (#1269, core/death/alarm decides when):
+	 * David's veritech_damage_warning, played once, whole. Asked for while one
+	 * still sounds, nothing: never two voices at once.
 	 */
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
@@ -178,6 +182,10 @@ export function createShieldAudio(
 	const suitFile = load(ogg ? suitOgg : suitAac);
 	suitFile.catch(() => {});
 	let suitBuffer: AudioBuffer | null = null;
+	// David's damage warning (#1269): loaded with the hit, decoded the same way.
+	const warnFile = load(ogg ? warnOgg : warnAac);
+	warnFile.catch(() => {});
+	let warnBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -250,6 +258,13 @@ export function createShieldAudio(
 				suitBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Suit button sound unavailable:', error));
+		void warnFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? warnAac : warnOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				warnBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Damage warning sound unavailable:', error));
 	}
 
 	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
@@ -286,7 +301,9 @@ export function createShieldAudio(
 			'empty_missiles.ogg': emptyOgg,
 			'empty_missiles.m4a': emptyAac,
 			'suit_button.ogg': suitOgg,
-			'suit_button.m4a': suitAac
+			'suit_button.m4a': suitAac,
+			'veritech_damage_warning.ogg': warnOgg,
+			'veritech_damage_warning.m4a': warnAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -382,33 +399,16 @@ export function createShieldAudio(
 			last = null;
 		},
 		warn() {
-			// Synthesised, so it needs no decode; muted, it is not started at all.
-			if (!ctx || !master || muted || hushed) return;
+			// David's file, once and whole (#1269); before it is ready, or muted, nothing.
+			if (!ctx || !master || !warnBuffer || muted || hushed) return;
 			const t = ctx.currentTime;
 			// One warning voice at a time (#1173): asked for again while it sounds, nothing.
 			if (t < warnUntil) return;
-			const { beep, gap, gain, hz } = WARNING;
-			warnUntil = t + 2 * beep + gap + 0.02;
-			const voice = ctx.createGain();
-			voice.gain.value = 0;
-			voice.gain.setValueAtTime(gain, t);
-			voice.gain.setValueAtTime(0, t + beep);
-			voice.gain.setValueAtTime(gain, t + beep + gap);
-			voice.gain.setValueAtTime(0, t + 2 * beep + gap);
-			voice.connect(master);
-			const tone = ctx.createOscillator();
-			tone.type = 'square';
-			tone.frequency.value = hz;
-			tone.connect(voice);
-			tone.onended = () => {
-				tone.disconnect();
-				voice.disconnect();
-			};
-			tone.start(t);
-			tone.stop(t + 2 * beep + gap + 0.02);
+			warnUntil = t + warnBuffer.duration;
+			once(warnBuffer, damageWarningGain());
 		},
 		chime() {
-			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
+			// Synthesised, so no audio file: two soft sine notes, a fifth apart.
 			notes(CHIME);
 		},
 		overheat() {
@@ -424,7 +424,7 @@ export function createShieldAudio(
 			once(suitBuffer, suitButtonGain());
 		},
 		sting() {
-			// Synthesised like the warning: no decode; muted, it is not started at all.
+			// Synthesised: no decode; muted, it is not started at all.
 			if (!ctx || !master || muted || hushed) return;
 			playSting(ctx, master, ctx.currentTime);
 		},

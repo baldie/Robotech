@@ -16,10 +16,8 @@ import {
 	AMBIENCE_GAIN,
 	AMBIENCE_LOWPASS_HZ,
 	pickAmbienceLevel,
-	pickWhooshLevel,
-	stepWhoosh,
-	WHOOSH_IDLE,
-	type WhooshState
+	FLYBY_WHOOSH,
+	pickWhooshLevel
 } from '../core/audio/ambience';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import {
@@ -58,8 +56,11 @@ export interface EngineAudio extends Sfx {
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
-	/** Every frame: the turn (core/audio/ambience turnRate, -1..1) and the frame time; banking whooshes (#228). */
-	bank(turn: number, dtMs: number): void;
+	/**
+	 * The fighter went fast past a building (#1382, RunStep `flyby`): one
+	 * whoosh at FLYBY_GAIN. Turns and rolls no longer whoosh.
+	 */
+	flyby(): void;
 	/** The doors behind the craft meet (core/run doorsShut, #200): the catapult's hit, slowed. */
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
@@ -70,6 +71,17 @@ export interface EngineAudio extends Sfx {
 	missileLaunch(): void;
 	/** Every frame: the missiles' seeker (#221), building a lock, locked, or quiet. */
 	lockTone(state: LockToneState, dtMs: number): void;
+	/**
+	 * Every frame: the boss's lock on the player (#1395, the `lock` body event
+	 * until its `salvo`): the seeker's own locked pips, on a clock of their
+	 * own, so the warning is the game's existing lock sound, no new audio.
+	 */
+	warnTone(on: boolean, dtMs: number): void;
+	/**
+	 * Target acquire's snap (#266): the seeker's two pips (#221), seeking then
+	 * locked, back to back. No new sound: the lock language's first word.
+	 */
+	acquireTick(): void;
 	/**
 	 * David's film clips (#310, src/ui/filmAudio.ts): boost's ignition, the
 	 * alarm, the transforms and gear, Guardian's and Battloid's feet (which
@@ -288,12 +300,14 @@ const silent: EngineAudio = {
 	update() {},
 	intruder() {},
 	catapult() {},
-	bank() {},
+	flyby() {},
 	doors() {},
 	stopDoors() {},
 	glint() {},
 	missileLaunch() {},
 	lockTone() {},
+	warnTone() {},
+	acquireTick() {},
 	bus: () => null,
 	hush() {},
 	muffle() {}
@@ -331,8 +345,11 @@ const AMBIENCE: Layer = {
 	aac: battleAac,
 	at: loops.battle_ambience_loop
 };
-/** The banking whoosh (#228): played whole, each time a bank calls for one. */
+/** The whoosh (#228): played whole, on each fly-by past a building (#1382). */
 const WHOOSH: Sound = { name: 'whoosh', ogg: whooshOgg, aac: whooshAac };
+
+/** Target acquire's two pips (#266): the second starts this long after the first, s. */
+export const ACQUIRE_PIP_GAP_S = 0.06;
 
 /** The glint's "shing" (#268): a 1.2 s sine sweep up, a 6 ms attack, falling away. */
 const GLINT_SOUND = { fromHz: 2400, toHz: 5200, sweep: 0.25, seconds: 1.2, gain: 0.07 };
@@ -345,7 +362,7 @@ const GLINT_SOUND = { fromHz: 2400, toHz: 5200, sweep: 0.25, seconds: 1.2, gain:
  * catapult's one-shot (#168), which plays with the engine and at its trim.
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
- * The battle ambience and the banking whoosh (#228) join the same bus.
+ * The battle ambience and the fly-by whoosh (#228, #1382) join the same bus.
  * David's film clips (#310) play on the same bus too (src/ui/filmAudio.ts).
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
  * `?intruder=`, `?ambience=`, `?whoosh=` and `?film=` do the same for theirs.
@@ -412,7 +429,31 @@ export function createEngineAudio(
 	let whooshes = 0;
 	let whooshGain = 0;
 	let pips = createPipClock();
-	let bankState: WhooshState = WHOOSH_IDLE;
+	let warnPips = createPipClock();
+	/** One of the seeker's pips (#221), `delayS` from now, on the master. */
+	const pip = (state: 'seeking' | 'locked', delayS: number) => {
+		if (!ctx || !graph || ctx.state !== 'running') return;
+		const tone = LOCK_TONE[state];
+		const t = ctx.currentTime + delayS;
+		const end = t + tone.lengthMs / 1000;
+		const osc = ctx.createOscillator();
+		osc.type = LOCK_TONE.wave;
+		osc.frequency.value = tone.hz;
+		const gain = ctx.createGain();
+		// A few ms of ramp each end: no click.
+		gain.gain.setValueAtTime(0, t);
+		gain.gain.linearRampToValueAtTime(tone.gain, t + 0.005);
+		gain.gain.setValueAtTime(tone.gain, end - 0.008);
+		gain.gain.linearRampToValueAtTime(0, end);
+		osc.connect(gain);
+		gain.connect(graph.master);
+		osc.onended = () => {
+			osc.disconnect();
+			gain.disconnect();
+		};
+		osc.start(t);
+		osc.stop(end + 0.01);
+	};
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
@@ -802,10 +843,8 @@ export function createEngineAudio(
 			voice = next;
 			speak(INTRUDER_GLIDE);
 		},
-		bank(turn, dtMs) {
-			const step = stepWhoosh(bankState, turn, dtMs);
-			bankState = step.state;
-			if (step.whoosh && whooshLevel !== null) playWhoosh(step.whoosh.gain, step.whoosh.rate);
+		flyby() {
+			if (whooshLevel !== null) playWhoosh(FLYBY_WHOOSH.gain, FLYBY_WHOOSH.rate);
 		},
 		doors() {
 			// Not worth catching up: a door sound that comes late is worse than none.
@@ -835,7 +874,7 @@ export function createEngineAudio(
 			doorSound = null;
 		},
 		missileLaunch() {
-			// Like a bank's whoosh: one that comes late is worse than none.
+			// Like a fly-by's whoosh: one that comes late is worse than none.
 			if (!ctx || !graph || !rush || whooshLevel === null || ctx.state !== 'running') return;
 			const t = ctx.currentTime;
 			const level = ctx.createGain();
@@ -892,27 +931,17 @@ export function createEngineAudio(
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);
 			pips = step.clock;
-			if (!step.pip || state === 'off' || !ctx || !graph || ctx.state !== 'running') return;
-			const tone = LOCK_TONE[state];
-			const t = ctx.currentTime;
-			const end = t + tone.lengthMs / 1000;
-			const osc = ctx.createOscillator();
-			osc.type = LOCK_TONE.wave;
-			osc.frequency.value = tone.hz;
-			const gain = ctx.createGain();
-			// A few ms of ramp each end: no click.
-			gain.gain.setValueAtTime(0, t);
-			gain.gain.linearRampToValueAtTime(tone.gain, t + 0.005);
-			gain.gain.setValueAtTime(tone.gain, end - 0.008);
-			gain.gain.linearRampToValueAtTime(0, end);
-			osc.connect(gain);
-			gain.connect(graph.master);
-			osc.onended = () => {
-				osc.disconnect();
-				gain.disconnect();
-			};
-			osc.start(t);
-			osc.stop(end + 0.01);
+			if (!step.pip || state === 'off') return;
+			pip(state, 0);
+		},
+		warnTone(on, dtMs) {
+			const step = stepPips(warnPips, on ? 'locked' : 'off', dtMs);
+			warnPips = step.clock;
+			if (step.pip && on) pip('locked', 0);
+		},
+		acquireTick() {
+			pip('seeking', 0);
+			pip('locked', ACQUIRE_PIP_GAP_S);
 		},
 		catapult() {
 			if (!ctx || !graph) return;

@@ -2,7 +2,6 @@
 // heap (#1210, the city upgrade's slice N1). One seeded city here;
 // breakProps.sweep.test runs the same checks on more.
 import { describe, expect, it } from 'vitest';
-import { EXPERIMENTS } from '../experiments';
 import { breakPropChecks } from './breakProps.checks';
 import { Breakables, breakKindOf, brokenHeaps, UNBREAKABLE, writeBroken } from './breakables';
 import { massOf } from './breakThrough';
@@ -18,7 +17,6 @@ import {
 	type ItemRef
 } from './kits';
 import { macrossCity } from './levels';
-import { pickBreakProps } from './pick';
 import { kitSolidity } from './solids';
 import { cityWorld, heapsOf } from '../world/city';
 import { boxesNear, occluders } from '../world/occlusion';
@@ -135,16 +133,6 @@ describe('a heap breaking (#1210)', () => {
 		expect(boxesNear(o, 0, 0, 1, 0xffffff)).toContain(mine[0]);
 		world.gone!.add(crate);
 		expect(boxesNear(o, 0, 0, 1, 0xffffff)).not.toContain(mine[0]);
-	});
-});
-
-describe('the switch (#1210)', () => {
-	it('is standard, ?breakprops=old the old boxes, with an Experimental entry', () => {
-		expect(pickBreakProps('')).toBe('pieces');
-		expect(pickBreakProps('?breakprops=old')).toBe('old');
-		const entry = EXPERIMENTS.find((e) => e.param === 'breakprops');
-		expect(entry?.issue).toBe(1210);
-		expect(entry?.options.map((o) => o.label)).toEqual(['Pieces', 'Old']);
 	});
 });
 

@@ -68,6 +68,13 @@ export interface CityView {
 	 * closes them all. `door` is this with one.
 	 */
 	doors?(doors: readonly DoorCut[]): void;
+	/**
+	 * The hold's wall cut out in each way in through it (#1398): the end
+	 * wall's doorway and every raid's hole, where the space diorama's box
+	 * stands behind (render/arrival/space). Up to BREACH_CUTS; none puts the
+	 * wall back whole. Only the hold's own mesh draws the cut.
+	 */
+	breaches?(cuts: readonly BreachCut[]): void;
 	/** Building destruction (#454): the city drawn with each building's rubble ready to swap in. */
 	readonly ruins?: CityRuins;
 	/**
@@ -115,10 +122,29 @@ export interface CityRuins {
 	fell(id: number): void;
 	/** A new run: every building stands again. */
 	reset(): void;
+	/**
+	 * Triangles a building's rubble leaves unspent of all it drew (#1291): the
+	 * room for the facade relief's debris on its heap, so the swap never costs more.
+	 */
+	debrisRoom?(id: number): number;
 }
 
 /** How many street doors the facade can stand open at once (#410). */
 export const DOOR_CUTS = 4;
+
+/** How many ways in the hold's wall can be cut out in at once (#1398): the doors and a raid's holes. */
+export const BREACH_CUTS = 8;
+
+/** A way in through the hold's wall (#1398): its centre on the wall, the unit across it (x, z), half across and up. */
+export interface BreachCut {
+	readonly centre: { readonly x: number; readonly y: number; readonly z: number };
+	readonly across: { readonly x: number; readonly z: number };
+	readonly u: number;
+	readonly v: number;
+}
+
+/** A breach cut's reach through the wall's plane, metres each side: the wall's face and no more. */
+const BREACH_CUT_DEPTH = 0.5;
 
 /** A street door on the facade plane: its two sides, its outward normal, its heights. */
 export interface DoorCut {
@@ -194,9 +220,10 @@ export function cityMaterial(
 	look: CityLook,
 	{
 		hole = false,
+		cuts = DOOR_CUTS,
 		shaded = false,
 		see = null
-	}: { hole?: boolean; shaded?: boolean; see?: SeePlan | null } = {}
+	}: { hole?: boolean; cuts?: number; shaded?: boolean; see?: SeePlan | null } = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -224,7 +251,7 @@ export function cityMaterial(
 			],
 			defines: [
 				...cover.defines,
-				...(hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []),
+				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
 				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
 				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
 				...(openEndsOn() ? ['#define GLASS_OPEN_ENDS'] : [])
@@ -281,6 +308,14 @@ function seePlan(scene: Scene, layout: CityLayout): SeePlan {
 	);
 	return { mask, texture, rect };
 }
+
+/**
+ * Whether a geometry has anything to draw (#1384). A mesh made from none is a
+ * draw call for nothing and Babylon warns 'Setting vertex data kind position
+ * with an empty array': build no mesh for it.
+ */
+export const hasGeometry = (geo: Geo): boolean =>
+	geo.positions.length > 0 && geo.indices.length > 0;
 
 export function toMesh(
 	geo: Geo,
@@ -365,6 +400,8 @@ export function createCity(
 	const axesData: number[] = new Array<number>(DOOR_CUTS * 4).fill(0);
 	const hold = toMesh(geometry.hold, 'City hold', scene);
 	hold.material = material;
+	// The ways in cut through its wall (#1398): made the first time there is one.
+	let holdCut: ShaderMaterial | null = null;
 	// The hold encloses the camera: never culled.
 	hold.alwaysSelectAsActiveMesh = true;
 	meshes.push(hold);
@@ -417,6 +454,7 @@ export function createCity(
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
 		holed?.setVector3('eye', eye);
+		holdCut?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
 		beacons?.setEye(eye);
@@ -424,6 +462,7 @@ export function createCity(
 		const pixel = (2 * Math.tan(camera.fov / 2)) / Math.max(scene.getEngine().getRenderHeight(), 1);
 		material.setFloat('pixel', pixel);
 		holed?.setFloat('pixel', pixel);
+		holdCut?.setFloat('pixel', pixel);
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
@@ -434,11 +473,36 @@ export function createCity(
 			doors(door ? [door] : []);
 		},
 		doors,
+		breaches(cuts) {
+			if (!cuts.length) {
+				hold.material = material;
+				return;
+			}
+			if (!holdCut) {
+				holdCut = cityMaterial(scene, 'City hold, its breaches cut', look, {
+					hole: true,
+					cuts: BREACH_CUTS,
+					shaded: true,
+					see
+				});
+				holdCut.setVector4('shipHit', shipHitNow);
+			}
+			const centres = new Array<number>(BREACH_CUTS * 4).fill(0);
+			const axes = new Array<number>(BREACH_CUTS * 4).fill(0);
+			cuts.slice(0, BREACH_CUTS).forEach((c, i) => {
+				centres.splice(i * 4, 4, c.centre.x, c.centre.y, c.centre.z, c.u);
+				axes.splice(i * 4, 4, c.across.x, c.across.z, c.v, BREACH_CUT_DEPTH);
+			});
+			holdCut.setArray4('holes', centres);
+			holdCut.setArray4('holeAxes', axes);
+			hold.material = holdCut;
+		},
 		...(ruins ? { ruins } : {}),
 		shipHit(hit) {
 			shipHitNow.set(hit?.x ?? 0, hit?.z ?? 0, hit?.s ?? 0, hit?.seed ?? 0);
 			material.setVector4('shipHit', shipHitNow);
 			holed?.setVector4('shipHit', shipHitNow);
+			holdCut?.setVector4('shipHit', shipHitNow);
 		},
 		tramAt(at, holds) {
 			tramSet = at;
@@ -706,6 +770,12 @@ function cityRuins(
 			if (!r) return;
 			write(id, r.rubble);
 			drop(id);
+		},
+		debrisRoom(id) {
+			const r = ruins[id];
+			if (!r) return 0;
+			const own = r.ranges.reduce((n, range) => n + range.count, 0);
+			return Math.max(0, (own - r.rubble.length) / 3);
 		},
 		reset() {
 			for (const id of [...sunk.keys()]) drop(id);

@@ -819,8 +819,10 @@ export function* buildInteriorSteps(
 		// milliseconds on a phone, a hitch on its own.
 		yield;
 		const pane = paneStyle(building, f.part, f.level);
-		for (const w of f.perimeter)
-			perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0);
+		// A walk-in pre-built building's (#1381) outer walls and glass are its model's: none of ours.
+		if (!building.prefab?.open)
+			for (const w of f.perimeter)
+				perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0);
 		yield;
 		const faces: WallFace[] = [];
 		const caps: Cap[] = [];

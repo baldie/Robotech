@@ -81,6 +81,17 @@ export interface Placement {
 	 * on its face, its top toward its front. 0 or absent stands upright.
 	 */
 	readonly tip?: number;
+	/**
+	 * Turned about its own z first, before the tip and the yaw (#1280): at π/2 its
+	 * own x stands upright, a pipe's straight run up a wall as a downpipe. 0 or absent: none.
+	 */
+	readonly roll?: number;
+	/**
+	 * Drawn only (#1280): nothing breaks or topples it, whatever its item does
+	 * elsewhere. The alleys' garbage cans (core/city/alleys) are the street's bin,
+	 * but the alleys are `view`: they change nothing the pilot meets.
+	 */
+	readonly still?: true;
 	/** Metres its origin sits over `y` (#531): a piece on its side rests on its depth. */
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
@@ -323,7 +334,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
 	// The heaps' crates and cartons that break (#1210): their own stream, so nothing else moves.
-	const breaking = !layout.oldProps && !layout.oldBreakProps;
+	const breaking = !layout.oldProps;
 	const heapRnd = seeded(layout.seed * 41 + 1210);
 	const heapOf = (box: ItemRef): ItemRef => (breaking ? heapItem(box, heapRnd) : box);
 	// The street's props by its character (#1045), each spaced as the old item in its place.

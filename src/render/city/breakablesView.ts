@@ -1,4 +1,5 @@
-// Breakable street props (#224), drawn: cars crumple and poles, signs and trees
+// Breakable street props (#224), drawn: cars are wrecked (#1335: glass broken,
+// wheels gone, body charcoal, in the props' char channel) and poles, signs and trees
 // topple. core/city/breakables decides what breaks and how each prop is posed;
 // this hands those poses to the prop instances (props.ts, kitView.ts).
 //
@@ -9,14 +10,14 @@
 // broken or burnt is drawn as it always was.
 //
 // Burning trees (#480): a tree the gun pod shoots down, or a missile fells,
-// burns where it lies. Its flames and smoke are one pooled soft-smoke mesh
+// burns where it lies. Its flames and smoke are one pooled cel smoke mesh
 // (core/city/treeFire, render/smokeView): one draw call while anything burns,
 // none otherwise, at most 2 x the pool's capacity in triangles (504 on a
 // desktop, 132 on low power), its share of the effects slice
 // (core/city/fxBudget, #519). Its char is a per-instance attribute of the
 // trees' own instances (propShader.ts CHAR): no mesh, no draw call.
 //
-// Transformer pops (#1055, Options > Experimental): a utility pole going over
+// Transformer pops (#1055, standard since #1385): a utility pole going over
 // pops its transformer, and its street's lamps die one by one
 // (core/city/blackout). The pop is an event for main.ts's sparks and the ear;
 // a lamp out is -1 in the same per-instance char: no mesh, no draw call.
@@ -26,6 +27,7 @@ import {
 	Breakables,
 	breakKindOf,
 	trunkLine,
+	wreckOf,
 	writeBroken,
 	type BreakCause,
 	type BreakKind
@@ -39,7 +41,7 @@ import { createSmokeView, type SmokeLook, type SmokeView } from '../smokeView';
 import { itemSize } from '../../core/city/kits';
 import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
-import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
+import { CAR_ALARM, CAR_ALARM_SHARE, CarAlarms, hasCarAlarm } from '../../core/audio/carAlarm';
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
 import { hazardsLit } from '../../core/city/hazards';
 import { Blackout, isStreetLamp, isTransformerPole, transformerAt } from '../../core/city/blackout';
@@ -129,8 +131,9 @@ export function createBreakablesKit(
 	{
 		lowPower,
 		alarms: alarmsOn = false,
+		seed = 0,
+		alarmShare = CAR_ALARM_SHARE,
 		hazards: hazardsOn = false,
-		transformers = false,
 		fire = null,
 		blast = null,
 		gone = new Set<Placement>(),
@@ -138,13 +141,15 @@ export function createBreakablesKit(
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/**
+		 * The city's seed (#1327): with each car's index in the placements, it
+		 * decides which cars have an alarm (`hasCarAlarm`, one in four).
+		 */
+		seed?: number;
+		/** The share of cars with an alarm: CAR_ALARM_SHARE unless a test fits them all. */
+		alarmShare?: number;
 		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
 		hazards?: boolean;
-		/**
-		 * Transformer pops (#1055): a felled utility pole pops, and its street's
-		 * lamps die one by one. Off unless Experimental turns it on.
-		 */
-		transformers?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
@@ -173,12 +178,16 @@ export function createBreakablesKit(
 	/** The cars taken off the street whole this run (#1129). */
 	const cleared = new Set<Placement>();
 	props.setCleared((p) => cleared.size > 0 && cleared.has(p));
-	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
+	const carIds = new Map(props.placements.map((p, i) => [p, i] as const));
+	const alarms = alarmsOn
+		? new CarAlarms<Placement>(lowPower, (p) => hasCarAlarm(seed, carIds.get(p) ?? -1, alarmShare))
+		: null;
 	const damage = blast ? new CarDamage<Placement>() : null;
 	let blasts: Vec3[] = [];
 	let sparks: Vec3[] = [];
-	// Transformer pops (#1055): the power cuts this run, and the pops since the last frame.
-	const blackout = transformers ? new Blackout(props.placements, lowPower) : null;
+	// Transformer pops (#1055, standard since David's verdict on #1385): the power cuts this
+	// run, and the pops since the last frame.
+	const blackout = new Blackout(props.placements, lowPower);
 	let pops: Vec3[] = [];
 	let popped: Placement[] = [];
 	let now = 0;
@@ -204,14 +213,15 @@ export function createBreakablesKit(
 		smoke = createSmokeView(fire.scene, 'Burning trees', fires.capacity, fire.look);
 		smoke.mesh.parent = props.root;
 	}
-	// A tree's char (#480), and a street lamp's power cut (#1055) below zero, in one channel.
-	if (fires || blackout)
-		props.setCharrer((p) => {
-			if (blackout?.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
-			if (!fires) return 0;
-			const s = core.stateOf(p);
-			return s?.burning ? charAt((now - s.at) / 1000) : 0;
-		});
+	// A tree's char (#480), a street lamp's power cut (#1055) below zero, and a
+	// crushed car's wreck (#1335, core wreckOf: charcoal, wheels gone, glass broken), in one channel.
+	props.setCharrer((p) => {
+		if (blackout.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
+		if (!core.count) return 0;
+		const s = core.stateOf(p);
+		if (s?.kind === 'car') return wreckOf(s, now);
+		return fires && s?.burning ? charAt((now - s.at) / 1000) : 0;
+	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** Trees still blackening: written again each frame until they are charred through. */
 	const charring = new Set<Placement>();
@@ -329,7 +339,7 @@ export function createBreakablesKit(
 				if (b.kind === 'car')
 					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
 				// A utility pole going over (#1055): its transformer pops, its street goes dark.
-				if (blackout && isTransformerPole(p.item) && blackout.trip(p, core.stateOf(p)?.at ?? now)) {
+				if (isTransformerPole(p.item) && blackout.trip(p, core.stateOf(p)?.at ?? now)) {
 					pops.push(transformerAt(p));
 					popped.push(p);
 				}
@@ -369,7 +379,7 @@ export function createBreakablesKit(
 				smoke.frame(fires.system, now / 1000, budget);
 			}
 			// The lamps flickering out (#1055): written while they change, then never again.
-			if (blackout) for (const item of blackout.changed(now)) items.add(item);
+			for (const item of blackout.changed(now)) items.add(item);
 			// A heap gone (#1210): the prop out, its heap in.
 			for (const p of heaped) {
 				items.add(p.item);
@@ -395,7 +405,7 @@ export function createBreakablesKit(
 					});
 			begun = [];
 			// A transformer's pop, then each lamp's fizz as it dies (#1055).
-			const dying = blackout?.dying(now) ?? [];
+			const dying = blackout.dying(now);
 			if (eye) {
 				for (const p of popped) {
 					const t = transformerAt(p);
@@ -449,7 +459,7 @@ export function createBreakablesKit(
 			alarms?.reset();
 			for (const p of lit) items.add(p.item);
 			lit = new Set();
-			for (const item of blackout?.reset() ?? []) items.add(item);
+			for (const item of blackout.reset()) items.add(item);
 			pops = [];
 			popped = [];
 			fires?.clear();

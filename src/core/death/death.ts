@@ -249,7 +249,8 @@ export function fireOnMachine(
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
 		if (occluders && ray(occluders, shot.from, at, 'enemyRound', { short: MACHINE_SHORT }))
 			continue;
-		damage += tuning.roundDamage;
+		// A battle pod's rounds weigh less (#1390, guide/skill `roundWeight`).
+		damage += tuning.roundDamage * (shot.weight ?? 1);
 		from ??= toward(at, shot.from);
 		source ??= shot.from;
 		range = Math.min(range, length(sub(shot.from, at)));
@@ -301,8 +302,12 @@ export function pilotKiller(
 		!occluders ||
 		!ray(occluders, from, middle, 'enemyRound', { short: 0.5 }) ||
 		!ray(occluders, from, head, 'enemyRound', { short: 0.5 });
+	// A round that flew in through broken glass (#1391, guide/glassRounds) was
+	// followed through the world as it flew: what stood in its way, it met.
 	const shot = shots.find(
-		(s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius && seen(s.from)
+		(s) =>
+			segmentDistance(s.from, s.to, middle) <= tuning.footRadius &&
+			(!!s.through?.length || seen(s.from))
 	);
 	if (shot) return { from: shot.from };
 	return blasts.some(

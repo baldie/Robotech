@@ -19,7 +19,10 @@ import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
-import { pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import * as driveCode from '../drive';
+import { heapsOf, postsOf } from '../world/city';
+import type { CarCondition } from '../drive';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
@@ -36,14 +39,17 @@ import { spareBays, supplyPlacer } from '../city/simSupplies';
 import { supplyDraws } from '../city/supplies';
 import { cityRoam } from '../guide/cityRoam';
 import { pickSpare } from '../spare/spare';
+import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
+import { pickMien } from '../foes/mien';
 import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
+import { pickBossMoves } from '../foes/bossMoves';
 import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
@@ -102,6 +108,12 @@ export interface CityBuilt {
 	 * page's breakables kit (#813). Absent, none sounds.
 	 */
 	readonly alarms?: AlarmList;
+	/**
+	 * What the street's breakables hold of each drivable car nobody has moved
+	 * (#810, by `drivableCars` id): the page's breakables kit, a render kit
+	 * still (#224). Absent, every car stands whole.
+	 */
+	readonly carCondition?: (id: number) => CarCondition;
 }
 
 /**
@@ -169,11 +181,14 @@ export function buildCityRules(
 		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		// The learned minds (#627) on top, once their chunk is in, hearing the street's alarms.
 		roam: breach
-			? cityRoam(
-					sim.roam,
-					data.cityBehaviour,
-					search,
-					cityLearned(sim, built.learned ?? null, search, built.alarms)
+			? reasoned(
+					cityRoam(
+						sim.roam,
+						data.cityBehaviour,
+						search,
+						cityLearned(sim, built.learned ?? null, search, built.alarms)
+					),
+					search
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -185,10 +200,15 @@ export function buildCityRules(
 				: null,
 		pods: pickPods(search),
 		lookAround: pickLookAround(search),
+		// Intruder body language (#1394, Options > Experimental, `?bodytalk=on`; `sim`).
+		mien: pickMien(search),
 		// The foes' shields (#796).
 		foeShields: pickFoeShields(search),
 		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
 		unstick: pickUnstick(search),
+		// The boss lands and walks, and once hurt fires its swarm in retreat (#1395, standard):
+		// `?bossmoves=off` the kill switch (sim).
+		bossMoves: pickBossMoves(search),
 		// Guardian mode (#218) stands on the city's boxes. The gun pod (#220) fires
 		// down the street seat's line; in Fighter (#547) down the nose, unless `?fightergun=off`.
 		guardian:
@@ -214,6 +234,11 @@ export function buildCityRules(
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: reachRules(data, sim, built),
+		// The U.N. Spacy hangar (#1258, Options > Experimental): its lift, with Guardian to ride it.
+		spacy:
+			sim.layout.spacyHangar && data.guardian
+				? { hangar: sim.layout.spacyHangar, tuning: LIFT }
+				: null,
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {
@@ -252,7 +277,7 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 	return { targets };
 }
 
-type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon'>;
+type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon' | 'drive'>;
 
 /**
  * On foot (#222) and what hangs off it, in `sim`: the pilot out of Guardian
@@ -268,7 +293,8 @@ function footRules(
 ): FootRules {
 	const { search } = data;
 	const pilot = data.guardian && pickFoot(search) ? (code?.foot ?? null) : null;
-	if (!pilot) return { foot: null, cassette: null, repair: null, hand: null, beacon: null };
+	if (!pilot)
+		return { foot: null, cassette: null, repair: null, hand: null, beacon: null, drive: null };
 	const world = built.foot ?? simFootWorld(sim, search, data.lowPower);
 	const tramRide = pickTramRide(search);
 	const hand = handEnabled(search);
@@ -284,10 +310,10 @@ function footRules(
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 			tram: tramRide !== 'off' ? (sim.layout.levels?.tram ?? null) : null,
 			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
-			fall: pilot.pickFallDeath(search),
-			// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
-			facing: pilot.pickUseFacing(search)
+			// Fall damage (#1127, David's verdict on #1385): more than three storeys is MIA.
+			fall: pilot.FALL_DEATH,
+			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
+			facing: pilot.USE_FACING
 		},
 		// Minmei's cassette (#450, `?cassette=off`): null with no two shops far enough apart.
 		cassette:
@@ -309,8 +335,26 @@ function footRules(
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up.
 		hand: hand ? { tuning: HAND } : null,
 		// The targeting beacon (#927, `?beacon=off`): in hand only.
-		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null
+		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null,
+		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
+		drive: pickDrive(search)
+			? {
+					cars: driveCode.drivableCars(drivingStock(sim)),
+					condition: built.carCondition ?? (() => 'whole'),
+					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
+					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
+					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
+					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
+					tuning: driveCode.DRIVE,
+					code: driveCode
+				}
+			: null
 	};
+}
+
+/** The placements drivable cars are drawn from (#810), in the order their ids count: the dressing, then the jams. */
+export function drivingStock(sim: CitySim) {
+	return [...sim.dressing, ...sim.evacuation.cars];
 }
 
 /**
@@ -351,4 +395,12 @@ function beaconRules(
 				}
 			: null
 	};
+}
+
+/** Hops only for a reason (#1394), with body language on (`?bodytalk=on`; `sim`). */
+function reasoned<R extends { readonly reasonedHops?: boolean }>(
+	roam: R | null,
+	search: string
+): R | null {
+	return roam && pickMien(search) ? { ...roam, reasonedHops: true } : roam;
 }

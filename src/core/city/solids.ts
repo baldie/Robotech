@@ -250,7 +250,11 @@ export const THING_SOLIDS: { readonly [K in ThingKind]: Solidity } = {
 	cart: { by: 'open', why: 'a wire shopping cart on wheels, or on its side: shoved aside' },
 	basket: { by: 'open', why: 'a plastic basket on the ground, 0.5 m high' },
 	handtruck: { by: 'open', why: 'a hand truck, a frame of thin tubes: shoved aside' },
-	box: { by: 'open', why: 'an empty cardboard box, 0.5 m high: kicked aside' }
+	box: { by: 'open', why: 'an empty cardboard box, 0.5 m high: kicked aside' },
+	// A bakery's and a cafe's (#1280).
+	tray: { by: 'open', why: 'an empty bread tray, 0.4 m high: kicked aside' },
+	menu: { by: 'open', why: 'a menu board, knee high or flat on its face: kicked aside' },
+	stool: { by: 'open', why: 'a cafe stool, knee high or on its side: kicked aside' }
 };
 
 /** The street props' boxes (`by: 'street'`), for the world's DRESSING layer: each with the prop it stands for. */

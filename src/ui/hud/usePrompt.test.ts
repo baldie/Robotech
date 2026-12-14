@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { setUseKeyScheme } from '../../core/input/bindings';
+import { controlRows, setUseKeyScheme } from '../../core/input/bindings';
 import type { ExitOffer } from './exitButton';
 import { bindRepairRadial, type RadialElement } from './repairRadial';
 import {
@@ -13,6 +13,7 @@ import {
 	useView,
 	type KeyedElement
 } from './usePrompt';
+import { driveLabel, keylessDrive } from './driveButton';
 import { MODE_CAPS } from '../../core/playerMode';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -233,5 +234,48 @@ describe('the centre is for what is in front of you, not what is always there (#
 		labelThumbButtons({ exit: el }, 'mouse', false);
 		expect(attrs.get('data-key')).toBe('F');
 		expect(read('../../style.css')).toMatch(/#drop, #exit\)\[data-key\]::after/);
+	});
+});
+
+describe('the car’s button is the Use (#1383)', () => {
+	it('says Get in and Get out, never Drive', () => {
+		expect(driveLabel('in')).toBe('Get in');
+		expect(driveLabel('dead')).toBe('Get in');
+		expect(driveLabel('out')).toBe('Get out');
+		expect(driveLabel('slow')).toBe('Slow down');
+		for (const offer of ['in', 'dead', 'out', 'slow'] as const)
+			expect(driveLabel(offer)).not.toMatch(/drive/i);
+	});
+
+	it('carries the Use’s glyph: F, the pad’s B, nothing on touch', () => {
+		expect(buttonKey('drive', 'mouse')).toBe('F');
+		expect(buttonKey('drive', 'gamepad')).toBe('B');
+		expect(buttonKey('drive', 'touch')).toBeNull();
+		expect(buttonKey('drive', 'mouse')).toBe(buttonKey('exit', 'mouse'));
+	});
+
+	it('shows no glyph on Slow down: there is nothing to press', () => {
+		expect(keylessDrive('slow')).toBe(true);
+		expect(keylessDrive('out')).toBe(false);
+		const attrs = new Map<string, string>();
+		const el: KeyedElement = {
+			getAttribute: (n) => attrs.get(n) ?? null,
+			setAttribute: (n, v) => void attrs.set(n, v),
+			removeAttribute: (n) => void attrs.delete(n)
+		};
+		labelThumbButtons({ drive: el }, 'mouse', false);
+		expect(attrs.get('data-key')).toBe('F');
+		labelThumbButtons({ drive: el }, 'mouse', false, ['drive']);
+		expect(attrs.has('data-key')).toBe(false);
+		// Dimmed and taking no touch.
+		expect(read('../../style.css')).toMatch(/#drive\.waiting \{[^}]*pointer-events: none;/);
+	});
+
+	it('lists the Use as the way in and out of a car', () => {
+		const rows = controlRows('tilt', false, true, true, false, false, true, true);
+		const car = rows.find((r) => r.action === 'On foot: get in / out of a car');
+		expect(car?.keys).toBe('F beside a car');
+		expect(car?.pad).toBe('B beside a car');
+		expect(JSON.stringify(rows)).not.toMatch(/Drive button|\bE beside/);
 	});
 });

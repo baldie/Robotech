@@ -85,11 +85,13 @@ export const WAVES = {
 	/** Their lines of fall stand this far from the hole's centre, metres. */
 	spread: 0.5,
 	/**
-	 * Through the wall (#594): they wait `above` metres behind it, fly level
+	 * Through the wall (#594): they wait `behind` metres behind it, fly level
 	 * `through` metres into the hold, then down to `settle` `reach` metres
-	 * out from the wall.
+	 * out from the wall. `behind` is well inside the space diorama's box
+	 * (#1398, core/arrival/diorama), so they come out of its depth.
+	 * Taste call (taste:pacing): 150 a guess, not yet seen by David (was 30).
 	 */
-	wall: { through: 70, reach: 220 },
+	wall: { behind: 150, through: 70, reach: 220 },
 	/** After the boss falls the world goes on this long before the victory stamp freezes it, ms. */
 	victoryMs: 1600,
 	/** ...and a press goes again this long after that, ms. */
@@ -257,7 +259,7 @@ function wallFoe(
 		z: breach.hole.z + h.z * ahead + h.x * across
 	});
 	const y = breach.hole.y + up;
-	const behind = at(-tuning.above, y);
+	const behind = at(-tuning.wall.behind, y);
 	return {
 		travelled: 0,
 		position: behind,

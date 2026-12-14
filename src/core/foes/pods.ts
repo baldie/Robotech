@@ -17,10 +17,12 @@
  * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
  * heights and the gait are guesses, not yet seen by David.
  */
+import { bossGait } from './bossGait';
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
 import { gazeAt } from './lookAround';
+import { mienAt } from './mien';
 import {
 	createPodPose,
 	GLAUG_RIG,
@@ -224,6 +226,17 @@ export interface FoeLook {
 	 * on legs that walk; its legs stand where they are. Absent: in line.
 	 */
 	readonly gaze?: number;
+	/**
+	 * The boss on its feet (#1395, core/foes/bossMoves `bossGait`): how far it
+	 * stands up out of its flying pose, 0-1; `lift` and `roll` are then its
+	 * stride's dip and sway. Absent: its flying pose.
+	 */
+	readonly upright?: number;
+	/**
+	 * Its body's tilt on its hips, rad, nose up (#1394, core/foes/mien): a look
+	 * to the sky, a nod, eyes down on a car. Absent: level.
+	 */
+	readonly pitch?: number;
 }
 
 /**
@@ -243,6 +256,7 @@ export function foeLook(
 	const { rig, walk: own } = FOE_LOOKS[model];
 	if (walk && rig && foe.walker) {
 		const v = foe.roam?.velocity;
+		const mien = foe.mien ? mienAt(foe.mien, alpha) : null;
 		const legs = podPose(
 			rig,
 			own ?? walk,
@@ -250,11 +264,31 @@ export function foeLook(
 			strideAt(foe.walker, foe.before, foe.position, alpha),
 			v ? Math.hypot(v.x, v.z) : 0,
 			GAIT.stride,
-			createPodPose()
+			createPodPose(),
+			mien
 		);
 		const gaze = gazeAt(foe.gaze, alpha);
-		return { model, lift: legs.lift, roll: legs.roll, walking, legs, ...(gaze ? { gaze } : {}) };
+		const pitch = mien?.pitch ?? 0;
+		return {
+			model,
+			lift: legs.lift,
+			roll: legs.roll,
+			walking,
+			legs,
+			...(gaze ? { gaze } : {}),
+			...(pitch ? { pitch } : {})
+		};
 	}
+	// The boss's procedural gait (#1395): its whole body, the scan having no joints.
+	const boss = bossGait(foe.boss);
+	if (boss)
+		return {
+			model,
+			lift: boss.lift,
+			roll: boss.roll,
+			walking: foe.boss?.feet === 'afoot',
+			upright: boss.upright
+		};
 	const { lift, roll } = gaitPose(foe.walker);
 	return { model, lift, roll, walking };
 }

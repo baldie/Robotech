@@ -28,8 +28,11 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
-import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
+import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
+import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
+import { inShopUnits, shopUnits } from './shopUnits';
+import { homeShell } from './roomShell';
 import {
 	SKIN,
 	wellFootprints,
@@ -40,14 +43,18 @@ import {
 	type XZ
 } from './interior';
 
-/** What a room is used for. */
-export type RoomUse = 'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby';
+/** What a room is used for: an office's, or (in a home, #1290, core/city/rooms) a flat's. */
+export type RoomUse =
+	'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby' | HomeUse;
 
 type Rnd = () => number;
 type Office = `office/${string}`;
 
 /** The office kit's items, by the name its config gives them. */
 const O = (id: string): Office => `office/${id}`;
+/** The shops' and lobbies' furniture (#1313), cut from River City's venues. */
+type Venue = `venue/${VenuePiece}`;
+const V = (id: VenuePiece): Venue => `venue/${id}`;
 
 // ---------------------------------------------------------------- tuning
 
@@ -91,12 +98,19 @@ export const OFFICE_REACH_SMALL = 12;
  * building has shop units (#1218) their floor fixtures. A piece from any other
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
-export function officeKits(inside: Pick<Interior, 'shop'>): readonly KitId[] {
+export function officeKits(inside: Pick<Interior, 'shop' | 'home' | 'dragon'>): readonly KitId[] {
 	return [
 		'office',
 		'vending',
 		...(tvsLeftOn() ? (['furniture'] as const) : []),
-		...(inside.shop !== undefined ? (['shopfit'] as const) : [])
+		...(inside.shop !== undefined ? (['shopfit'] as const) : []),
+		// A home's flats (#1290), and the White Dragon's kitchen and tables (#1318): the flats' furniture.
+		...(inside.home || inside.dragon ? (['rooms'] as const) : []),
+		// The White Dragon's paper lanterns (#1318): the shotengai's (#1056).
+		...(inside.dragon ? (['jsprops'] as const) : []),
+		// The lobbies' lounges and plants and the shops' table sets (#1313): every
+		// building has a lobby or shop floor somewhere, and the kit is 9 KB.
+		'venue'
 	];
 }
 
@@ -148,11 +162,18 @@ const MID_ITEMS = new Set(
 	].map(O)
 );
 
+/**
+ * The flats' floor tiles (#1313, core/city/roomShell): drawn as far as the mid
+ * pieces. A room's floor shows only through its doorway past that, and a big
+ * floor's tiles would overrun its line.
+ */
+const FLOOR_TILES: ReadonlySet<ItemRef> = new Set(['rooms/floor-wood', 'rooms/floor-tiles']);
+
 /** How far from the eye an item is drawn indoors. */
 export function officeReach(item: ItemRef): number {
 	return SMALL_ITEMS.has(item as Office)
 		? OFFICE_REACH_SMALL
-		: MID_ITEMS.has(item as Office)
+		: MID_ITEMS.has(item as Office) || FLOOR_TILES.has(item)
 			? OFFICE_REACH_MID
 			: OFFICE_REACH_ALL;
 }
@@ -198,7 +219,8 @@ const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> =
 };
 
 /** What stands against a room's walls, by use: item (or a kind of item) and weight. */
-type WallPiece = Office | 'files' | 'art' | 'carton' | 'vending/vending' | `run:${TemplateName}`;
+type WallPiece =
+	Office | Venue | 'files' | 'art' | 'carton' | 'vending/vending' | `run:${TemplateName}`;
 const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number])[]>> = {
 	desks: [
 		['files', 3],
@@ -249,14 +271,20 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		['files', 1],
 		[O('plant'), 1]
 	],
+	// A lobby's plants are the venues' (#1313): the tower lobby's planter, the hotel's potted tree.
 	lobby: [
 		['run:chair_01', 2],
-		[O('plant'), 4],
+		[V('planter'), 2],
+		[V('potted-tree'), 2],
 		['vending/vending', 2],
 		[O('cooler'), 1],
 		[O('armchair-blue'), 1],
 		['art', 2]
-	]
+	],
+	// A flat's rooms (#1290) are core/city/rooms': nothing from the office pack.
+	living: [],
+	kitchen: [],
+	bedroom: []
 };
 
 /** The chance each spot along a wall takes something, by use. */
@@ -267,7 +295,10 @@ const WALL_CHANCE: Readonly<Record<RoomUse, number>> = {
 	break: 0.45,
 	storage: 0.7,
 	cleared: 0.25,
-	lobby: 0.4
+	lobby: 0.4,
+	living: 0,
+	kitchen: 0,
+	bedroom: 0
 };
 
 /** The pack's Group prefabs by name (core/city/officeGroups). */
@@ -290,7 +321,7 @@ type TemplateName =
 const TEMPLATES = new Map<string, GroupTemplate>(OFFICE_GROUPS.map((t) => [t.name, t]));
 
 /** What stands free in a section: a Group prefab, or one of the few arrangements the pack lacks. */
-export type Group = TemplateName | 'cartons' | 'reception' | 'litter';
+export type Group = TemplateName | 'cartons' | 'reception' | 'litter' | 'lounge';
 /** What a section holds, by room use: a group and its weight. */
 const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>> = {
 	// Desk banks in rows: four booths, four corner desks, two rows, pairs, a single.
@@ -333,18 +364,24 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 		['litter', 3],
 		['desk_04', 1]
 	],
+	// A front desk, and the venues' lounge (#1313) where the office pack's sofas and high tables stood.
 	lobby: [
 		['reception', 2],
-		['table_01', 2],
-		['sofa_01', 2],
+		['lounge', 4],
 		['litter', 1]
-	]
+	],
+	living: [],
+	kitchen: [],
+	bedroom: []
 };
+
+/** A lounge's sofas' middles off its coffee table's (#1313): a knee's room between. */
+const LOUNGE_ACROSS = 1.35;
 
 /** Most lounge groups in one room: past it a room reads as a hotel, not an office. */
 export const GROUP_CAP = 2;
 /** The arrangements that count towards it: the break areas' soft seating and high tables. */
-export const LOUNGES: ReadonlySet<string> = new Set(['table_01', 'table_02', 'sofa_01']);
+export const LOUNGES: ReadonlySet<string> = new Set(['table_01', 'table_02', 'sofa_01', 'lounge']);
 /** What takes a capped spot: a working office's mix, or nothing. */
 const OFFICE_MIX: readonly (readonly [Group, number])[] = [
 	['desk_01', 2],
@@ -365,7 +402,10 @@ const FREE_CHANCE: Readonly<Record<RoomUse, number>> = {
 	break: 0.9,
 	storage: 0.8,
 	cleared: 0.55,
-	lobby: 0.9
+	lobby: 0.9,
+	living: 0,
+	kitchen: 0,
+	bedroom: 0
 };
 
 // ---------------------------------------------------------------- geometry
@@ -440,7 +480,7 @@ function segmentHits(f: Footprint, a: XZ, b: XZ, m: number): boolean {
 }
 
 /** The convex outline's inward half-planes. */
-function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
+export function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
 	let cx = 0,
 		cz = 0;
 	for (const p of poly) {
@@ -464,7 +504,7 @@ function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
 
 // ---------------------------------------------------------------- a floor's plan
 
-interface Wall {
+export interface Wall {
 	readonly a: XZ;
 	readonly b: XZ;
 	readonly thickness: number;
@@ -489,7 +529,12 @@ export interface FloorSite {
 	fits(f: Footprint, own?: Wall | null, gap?: number): boolean;
 }
 
-export function siteOf(inside: Interior, floor: Floor): FloorSite {
+export function siteOf(
+	inside: Interior,
+	floor: Floor,
+	/** Metres kept clear past a street door's half-width (the White Dragon's tables sit by the window, #1318). */
+	streetClear = STREET_DOOR_CLEAR
+): FloorSite {
 	const walls: Wall[] = [
 		...floor.perimeter.map((w) => {
 			const off: XZ = [(-w.out[0] * SKIN) / 2, (-w.out[1] * SKIN) / 2];
@@ -532,7 +577,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 		for (const g of w.gaps)
 			discs.push({
 				c: at(w, (g.from + g.to) / 2),
-				r: (g.to - g.from) / 2 + (w.kind === 'outer' ? STREET_DOOR_CLEAR : DOOR_CLEAR)
+				r: (g.to - g.from) / 2 + (w.kind === 'outer' ? streetClear : DOOR_CLEAR)
 			});
 	const halves = halvesOf(floor.outline);
 	const inner = SKIN + 0.05;
@@ -696,8 +741,37 @@ function fromTemplate(name: string, rnd: Rnd): Built {
 	return { parts, x0: t.x0 - 0.05, x1: t.x1 + 0.05, z0: t.z0 - 0.05, z1: t.z1 + 0.05 };
 }
 
-/** A group: its parts in its own frame and its footprint. */
-function build(group: Group, rnd: Rnd): Built {
+/**
+ * A lobby's front desk from the venues (#1313): the tower lobby's curved oak
+ * desk or the Grand Hotel's long one, each about 8 m, wider than a section. A
+ * lobby tries one first and takes the office pack's 2.8 m desk where it will not fit.
+ */
+const VENUE_DESKS: readonly Venue[] = [V('desk-curved'), V('desk-long')];
+
+/**
+ * The venue desk's group (#1313): as the pack sets it, visitors on +z (toward
+ * the spine's aisle, where the group faces), the receptionist's chair behind on -z.
+ */
+function venueDesk(rnd: Rnd): Built {
+	const desk = pick(rnd, VENUE_DESKS);
+	const [w, , d] = itemSize(desk);
+	const curved = desk === V('desk-curved');
+	const parts: Part[] = [{ item: desk, x: 0, z: 0, yaw: 0 }];
+	// In the curved desk's hollow, or behind the long one.
+	parts.push({
+		item: O('chair'),
+		x: jitter(rnd, curved ? 0.5 : 1.2),
+		z: curved ? -0.2 - rnd() * 0.3 : -d / 2 - 0.5 - rnd() * 0.3,
+		yaw: jitter(rnd, 0.8)
+	});
+	const hw = w / 2 + 0.05;
+	return curved
+		? { parts, x0: -hw, x1: hw, z0: -d / 2 - 0.05, z1: d / 2 + 0.05 }
+		: { parts, x0: -hw, x1: hw, z0: -d / 2 - 1.2, z1: d / 2 + 0.05 };
+}
+
+/** A group: its parts in its own frame and its footprint. The reception, from the venues unless `plain`. */
+function build(group: Group, rnd: Rnd, plain = false): Built {
 	const parts: Part[] = [];
 	switch (group) {
 		case 'cartons': {
@@ -720,6 +794,7 @@ function build(group: Group, rnd: Rnd): Built {
 			return { parts, x0: -0.8, x1: 0.8, z0: -0.7, z1: 0.7 };
 		}
 		case 'reception': {
+			if (!plain) return venueDesk(rnd);
 			// The pack's information desk: its low working side on +z, the counter
 			// on -z where visitors stood. The receptionist's chair pushed back.
 			parts.push({ item: O('reception'), x: 0, z: 0 });
@@ -732,6 +807,23 @@ function build(group: Group, rnd: Rnd): Built {
 			if (rnd() < 0.6)
 				parts.push({ item: O('phone'), x: jitter(rnd, 0.8), z: 0.2, y: 0.76, yaw: Math.PI });
 			return { parts, x0: -1.5, x1: 1.5, z0: -0.5, z1: 1.55 };
+		}
+		case 'lounge': {
+			// A lobby's lounge (#1313): the hotel's two velvet sofas facing across its
+			// marble coffee table, as the venues set them, a little left as they were.
+			const across = LOUNGE_ACROSS;
+			parts.push({ item: V('sofa'), x: jitter(rnd, 0.1), z: -across, yaw: jitter(rnd, 0.06) });
+			parts.push({
+				item: V('sofa'),
+				x: jitter(rnd, 0.1),
+				z: across,
+				yaw: Math.PI + jitter(rnd, 0.06)
+			});
+			parts.push({ item: V('coffee-table'), x: jitter(rnd, 0.1), z: 0, yaw: jitter(rnd, 0.08) });
+			const [sw, , sd] = itemSize(V('sofa'));
+			const hw = sw / 2 + 0.1,
+				hd = across + sd / 2 + 0.05;
+			return { parts, x0: -hw, x1: hw, z0: -hd, z1: hd };
 		}
 		case 'litter': {
 			// What fell in the rush: papers, a dropped cup, a chair left in the open.
@@ -816,12 +908,24 @@ export interface PlannedFloor {
 	readonly uses: ReadonlyMap<string, RoomUse>;
 }
 
-function keep(inside: Interior, k: number, placements: Placement[]): Placement[] {
+function keep(inside: Interior, k: number, plannedFloor: Placement[]): Placement[] {
+	const placements = clearDragon(inside, k, plannedFloor);
 	let floors = planned.get(inside);
 	if (!floors) planned.set(inside, (floors = new Map()));
 	floors.set(k, placements);
 	begun.get(inside)?.delete(k);
 	return placements;
+}
+
+/**
+ * The White Dragon as its restaurant (#1318, core/city/whiteDragon): the
+ * office pack's pieces left out of its shop units, so its room is a
+ * restaurant's and the floor's triangles go to its tables. Every other floor as planned.
+ */
+function clearDragon(inside: Interior, k: number, placements: Placement[]): Placement[] {
+	if (!inside.dragon || inside.floors[k]?.level !== 0) return placements;
+	const units = shopUnits(inside, k);
+	return units.length ? placements.filter((p) => !inShopUnits(units, p.x, p.z)) : placements;
 }
 
 /** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
@@ -866,9 +970,22 @@ export function planOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse)
 
 /** `planOfficeFloor`, yielding between slices: after the cladding, each wall, each section cell. */
 function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
-	const floor = inside.floors[k]!;
+	const floor = inside.floors[k];
+	// A floor the inside does not have (#1380: a sealed prefab's, which has none): nothing on it.
 	// A depot's bunker (#1074): bare, no office in it.
-	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [], uses: new Map() };
+	if (!floor || (floor.plan === 'bunker' && !forceUse))
+		return { placements: [], stamps: [], uses: new Map() };
+	// A home's flats (#1290, core/city/rooms): furnished by room use, no offices. Forced
+	// to a flat's use, any floor is laid out as flats (the tests' every plan times every use).
+	const homeUse = forceUse && (HOME_USES as readonly RoomUse[]).includes(forceUse);
+	if (homeUse || (!forceUse && isHomeFloor(inside, floor))) {
+		yield;
+		const site = siteOf(inside, floor);
+		const home = planHomeFloor(inside, k, site, homeUse ? (forceUse as HomeUse) : undefined);
+		// Its finish (#1313, core/city/roomShell): the walls clad, the rooms' floors, the sills.
+		const shell = homeShell(inside, k, site, home);
+		return { placements: [...home.placements, ...shell], stamps: [], uses: home.uses };
+	}
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];
@@ -1063,11 +1180,11 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 					group = weighted(rnd, OFFICE_MIX);
 				}
 				// One front desk to a lobby.
-				if (group === 'reception' && reception) group = 'sofa_01';
+				if (group === 'reception' && reception) group = 'lounge';
 				// Boxes are rationed: past the floor's spots a carton section becomes litter.
 				if (group === 'cartons' && boxSpots >= MAX_BOX_SPOTS) group = weighted(rnd, OFFICE_MIX);
 				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) continue;
-				const built = build(group, rnd);
+				let built = build(group, rnd);
 				// Desks and tables square to the building and facing the aisle (the front
 				// side's rooms look back toward the spine); litter and cartons any way.
 				const loose = group === 'litter' || group === 'cartons';
@@ -1076,24 +1193,32 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 				// The floor's triangles held under its budget: past it, the rest stays bare.
 				if (triangles + costOf(built) > FLOOR_TRIANGLES) break;
 				let done = false;
-				for (const [sa, sb] of SHIFTS) {
-					const c: XZ = [
-						cell[0] + site.along[0] * sa + site.out[0] * sb,
-						cell[1] + site.along[1] * sa + site.out[1] * sb
-					];
-					const at = site.roomOf(c);
-					if (LOUNGES.has(group) && (grouped.get(at) ?? 0) >= GROUP_CAP) continue;
-					const { o, f } = originFor(built, c, yaw);
-					if (!site.fits(f, null, WALL_GAP)) continue;
-					if (taken.some((t) => overlaps(t, f, AISLE))) continue;
-					taken.push(f);
-					if (group === 'reception') reception = true;
-					if (group === 'cartons') boxSpots++;
-					if (LOUNGES.has(group)) grouped.set(at, (grouped.get(at) ?? 0) + 1);
-					stampAt(built, o, yaw);
-					stamps.push({ group, f, room: at, wall: false });
-					done = true;
-					break;
+				// A venue's front desk (#1313) where it fits, else the office pack's.
+				const tries = group === 'reception' ? [SHIFTS, SHIFTS] : [SHIFTS];
+				for (const [n, shifts] of tries.entries()) {
+					if (n > 0) {
+						if (done) break;
+						built = build(group, rnd, true);
+					}
+					for (const [sa, sb] of shifts) {
+						const c: XZ = [
+							cell[0] + site.along[0] * sa + site.out[0] * sb,
+							cell[1] + site.along[1] * sa + site.out[1] * sb
+						];
+						const at = site.roomOf(c);
+						if (LOUNGES.has(group) && (grouped.get(at) ?? 0) >= GROUP_CAP) continue;
+						const { o, f } = originFor(built, c, yaw);
+						if (!site.fits(f, null, WALL_GAP)) continue;
+						if (taken.some((t) => overlaps(t, f, AISLE))) continue;
+						taken.push(f);
+						if (group === 'reception') reception = true;
+						if (group === 'cartons') boxSpots++;
+						if (LOUNGES.has(group)) grouped.set(at, (grouped.get(at) ?? 0) + 1);
+						stampAt(built, o, yaw);
+						stamps.push({ group, f, room: at, wall: false });
+						done = true;
+						break;
+					}
 				}
 				if (done) break;
 			}
@@ -1259,6 +1384,45 @@ function cladding(
 	if (family === 'none' || height < CLAD_MIN || height > CLAD_MAX) return { placements, walls };
 	const item = O(`wall-${family}-4`);
 	const length = itemSize(item)[0];
+	for (const run of cladRuns(site, PANEL)) {
+		const m = (run.from + run.to) / 2;
+		placements.push({
+			item,
+			x: run.wall.a[0] + run.u[0] * m,
+			z: run.wall.a[1] + run.u[1] * m,
+			yaw: run.yaw,
+			scale: 1,
+			stretch: (run.to - run.from) / length,
+			prop: -1
+		});
+		walls.add(run.wall);
+	}
+	return { placements, walls };
+}
+
+/** A stretch of a partition or spine wall a panel covers: metres from its `a`, along `u`. */
+export interface CladRun {
+	readonly wall: Wall;
+	readonly u: XZ;
+	readonly from: number;
+	readonly to: number;
+	/** The yaw that lays a panel's own x along `u`. */
+	readonly yaw: number;
+}
+
+/** Floor-to-ceiling heights a storey's panels fit (#417, #1313): not a double-height lobby. */
+export const cladFits = (floor: Floor): boolean =>
+	floor.ceiling - floor.y >= CLAD_MIN && floor.ceiling - floor.y <= CLAD_MAX;
+
+/**
+ * The runs a floor's partitions and spine walls are clad in (#417; the flats'
+ * kit walls, #1313): between doorways and round columns, each from the face of
+ * the wall it starts at to the face of the wall it ends at (`panel` thick where
+ * that wall is clad too), clipped to the outer walls' inner face.
+ */
+export function cladRuns(site: FloorSite, panel: number): CladRun[] {
+	const floor = site.floor;
+	const out: CladRun[] = [];
 	const clads = (w: Wall) => w.kind === 'partition' || w.kind === 'spine';
 	const halves = halvesOf(floor.outline);
 	for (const w of site.walls) {
@@ -1283,7 +1447,7 @@ function cladding(
 			const t = dot(sub(v.a, w.a), nv) / across;
 			const on = dot(sub([w.a[0] + u[0] * t, w.a[1] + u[1] * t], v.a), dv) / lv;
 			if (on < -0.4 || on > lv + 0.4) continue;
-			const face = (clads(v) ? Math.max(v.thickness, PANEL) : v.thickness) / 2 / Math.abs(across);
+			const face = (clads(v) ? Math.max(v.thickness, panel) : v.thickness) / 2 / Math.abs(across);
 			if (Math.abs(t) < 0.6) from = Math.max(from, t + face);
 			if (Math.abs(t - l) < 0.6) to = Math.min(to, t - face);
 		}
@@ -1299,7 +1463,7 @@ function cladding(
 			const rel = sub(col, w.a);
 			// Columns stand square: 0.3 m each side of their centre.
 			const reach = 0.3 * (Math.abs(u[0]) + Math.abs(u[1]));
-			if (Math.abs(dot(rel, left)) > reach + PANEL / 2) continue;
+			if (Math.abs(dot(rel, left)) > reach + panel / 2) continue;
 			const at = dot(rel, u);
 			for (let i = runs.length - 1; i >= 0; i--) {
 				const [a, b] = runs[i]!;
@@ -1318,20 +1482,10 @@ function cladding(
 			while (a < b && !inA(a)) a += 0.05;
 			while (b > a && !inA(b)) b -= 0.05;
 			if (b - a < MIN_RUN) continue;
-			const m = (a + b) / 2;
-			placements.push({
-				item,
-				x: w.a[0] + u[0] * m,
-				z: w.a[1] + u[1] * m,
-				yaw,
-				scale: 1,
-				stretch: (b - a) / length,
-				prop: -1
-			});
-			walls.add(w);
+			out.push({ wall: w, u, from: a, to: b, yaw });
 		}
 	}
-	return { placements, walls };
+	return out;
 }
 
 /** Every floor of a building, as offices. */

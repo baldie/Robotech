@@ -8,7 +8,7 @@
 // (tools/assets/fronts.ts), never taken from kits.ts ITEM_FRONTS, so a wrong
 // table fails here as a wrong bake does. Then, for every bench, shelter,
 // vending machine, post box, phone booth and lamp the dressing places, on both
-// tiers, the packs' props and the old (`?props=old`):
+// tiers, the packs' props and the old (`withOldProps`):
 // - a bench, a shelter or a vending machine opens to the street, its back to
 //   the shops; a post box or a phone booth opens to the walkway; a lamp hangs
 //   its head where the layout's lamp did (over the road);

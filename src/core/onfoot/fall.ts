@@ -15,8 +15,8 @@
  * them down on their feet, and stairs and ramps keep them on their feet, so
  * none of those is ever a fall.
  *
- * Standard; `?falldeath=off` (the menu's Experimental section) is its kill
- * switch, and `?death=off` takes it with every other death. Engine-free.
+ * Standard, David's verdict (#1385); `?death=off` takes it with every other
+ * death. Engine-free.
  */
 import { STOREY } from '../city/interior';
 
@@ -26,10 +26,4 @@ export const FALL_DEATH = 3 * STOREY;
 /** Whether a landing `fell` metres down kills, with the lethal drop `lethal` (null: nothing does). */
 export function fatalFall(fell: number | null | undefined, lethal: number | null): boolean {
 	return lethal !== null && fell != null && fell > lethal + 1e-6;
-}
-
-/** Fall death (#1127, standard): the lethal drop, or null with `?falldeath=off`. */
-export function pickFallDeath(search: string): number | null {
-	const word = new URLSearchParams(search).get('falldeath')?.trim().toLowerCase();
-	return word === 'off' || word === '0' || word === 'false' ? null : FALL_DEATH;
 }

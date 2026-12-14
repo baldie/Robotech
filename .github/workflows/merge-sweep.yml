@@ -9,6 +9,13 @@
 # app token from the ROBOTECH_APP_ID and ROBOTECH_APP_PEM Actions secrets, and
 # falls back to GITHUB_TOKEN, with a warning, while those secrets are missing.
 # Neither token is ever printed.
+#
+# The `refresh` job (#1415, tools/autonomy/sweep-refresh.ts) then brings up to
+# date each agent PR that is behind main or conflicts, at most 2 a run: merge,
+# main's PNGs, both sides of the append-only files, ci:fast, push. It checks
+# out with the app token so that push starts CI (a GITHUB_TOKEN push would
+# not), and skips itself without the app key. A code conflict or red ci:fast
+# labels the PR `stuck` at once.
 name: Merge sweep
 
 on:
@@ -32,15 +39,15 @@ permissions:
   issues: write
   checks: read
 
-# One sweep at a time; a late run waits instead of merging alongside another.
-concurrency:
-  group: merge-sweep
-  cancel-in-progress: false
-
 jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # One sweep at a time; a late run waits instead of merging alongside
+    # another. Per job, so a refresh below never holds up the next merge.
+    concurrency:
+      group: merge-sweep
+      cancel-in-progress: false
     env:
       HAS_APP_KEY: ${{ secrets.ROBOTECH_APP_ID != '' && secrets.ROBOTECH_APP_PEM != '' }}
     steps:
@@ -69,3 +76,42 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+  refresh:
+    needs: sweep
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: merge-sweep-refresh
+      cancel-in-progress: false
+    env:
+      HAS_APP_KEY: ${{ secrets.ROBOTECH_APP_ID != '' && secrets.ROBOTECH_APP_PEM != '' }}
+    steps:
+      - if: env.HAS_APP_KEY != 'true'
+        run: echo "::warning::ROBOTECH_APP_ID / ROBOTECH_APP_PEM secrets missing; no refresh, since a GITHUB_TOKEN push starts no CI"
+      - id: app
+        if: env.HAS_APP_KEY == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.ROBOTECH_APP_ID }}
+          private-key: ${{ secrets.ROBOTECH_APP_PEM }}
+      # Full history for the merge; the app token is what `git push` uses.
+      - if: env.HAS_APP_KEY == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - if: env.HAS_APP_KEY == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - if: env.HAS_APP_KEY == 'true'
+        run: |
+          git config user.name 'robotech-runner[bot]'
+          git config user.email 'robotech-runner[bot]@users.noreply.github.com'
+          node --no-warnings tools/autonomy/sweep-refresh.ts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_REPO: ${{ github.repository }}

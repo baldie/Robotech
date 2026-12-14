@@ -14,6 +14,7 @@ import { createMenuController, createMenuFocus, type MenuVia } from './controlle
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
 import { mountBuild } from './build';
+import { mountCrashLine } from '../crash/menuLine';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
@@ -53,6 +54,8 @@ export interface SettingsMenuOptions {
 	hand?: () => boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the list names the old ones. */
 	fighterKeys?: boolean;
+	/** Drivable cars (#810): the list gains rows for getting in and driving. */
+	drive?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -95,6 +98,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	let saved = { ...options.saved };
 	const experiments = mountExperiments(dialog, options.experiments);
 	const build = mountBuild(dialog);
+	// Clearing hides the line, so focus moves to Resume rather than into nothing.
+	const crash = mountCrashLine(dialog, () => resume.focus());
 
 	function render() {
 		const prefs = effectivePrefs(saved, overrides, defaults);
@@ -121,6 +126,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
 		if (tiltAbout) tiltAbout.hidden = !touch;
 		experiments.render();
+		crash.render();
 		renderControls(
 			table,
 			controlRows(
@@ -130,7 +136,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.foot?.(),
 				options.repair?.(),
 				options.hand?.(),
-				options.fighterKeys ?? true
+				options.fighterKeys ?? true,
+				options.drive?.()
 			)
 		);
 	}

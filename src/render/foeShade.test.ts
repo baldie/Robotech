@@ -1,15 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { creaseNormals, pickPodShade } from './podShade';
+import { creaseNormals, pickFoeShade } from './foeShade';
 
 const near = (a: ArrayLike<number>, b: readonly number[]) =>
 	b.forEach((x, i) => expect(a[i]).toBeCloseTo(x, 4));
 
-describe('pickPodShade (#1256)', () => {
-	it('is flat unless the link asks for smooth', () => {
-		expect(pickPodShade('')).toBe('flat');
-		expect(pickPodShade('?podshade=flat')).toBe('flat');
-		expect(pickPodShade('?podshade=junk')).toBe('flat');
-		expect(pickPodShade('?podshade=Smooth')).toBe('smooth');
+describe('pickFoeShade (#1256)', () => {
+	it('is smooth unless the link kills it', () => {
+		expect(pickFoeShade('')).toBe('smooth');
+		expect(pickFoeShade('?foeshade=junk')).toBe('smooth');
+		expect(pickFoeShade('?foeshade=Flat')).toBe('flat');
+		expect(pickFoeShade('?foeshade=off')).toBe('flat');
+	});
+
+	it('Experimental > Intruder shading picks the others (#1419); the old podshade word still works', () => {
+		expect(pickFoeShade('?foeshade=cel')).toBe('cel');
+		expect(pickFoeShade('?foeshade=smooth')).toBe('smooth');
+		expect(pickFoeShade('?podshade=cel')).toBe('cel');
+		expect(pickFoeShade('?podshade=Flat')).toBe('flat');
+		expect(pickFoeShade('?podshade=smooth')).toBe('smooth');
+		expect(pickFoeShade('?podshade=junk')).toBe('smooth');
+		expect(pickFoeShade('?podshade=cel&foeshade=flat')).toBe('flat');
 	});
 });
 

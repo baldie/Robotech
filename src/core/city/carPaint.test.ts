@@ -1,7 +1,17 @@
 // Car colours (#358): the tint is seeded, the mix is a street's, and only the
 // body paint of the baked kit is ever tinted.
 import { describe, expect, it } from 'vitest';
-import { PAINTS, carTint, isCarItem, isPaintedItem, paintIndex, paintTags } from './carPaint';
+import {
+	LAMP_TAG,
+	PAINTS,
+	WHEEL_TAG,
+	carTint,
+	isCarItem,
+	isPaintedItem,
+	paintIndex,
+	paintTags,
+	wheelVertices
+} from './carPaint';
 import { KIT_IDS, type ItemRef } from './kits';
 import { TINTED_SLOTS } from './slots';
 
@@ -63,5 +73,60 @@ describe('paintTags (#1043)', () => {
 		expect(TINTED_SLOTS.relief).toEqual(['trim']);
 		expect(isPaintedItem('relief/balcony')).toBe(true);
 		expect([...paintTags('relief/balcony', colours, [1, 0, 2, 0, 3, 0], 3)!]).toEqual([0, 1, 0]);
+	});
+});
+
+/** A box's triangles, a corner per vertex (render/city/kitView's layout), from `lo` to `hi`. */
+function box(lo: readonly number[], hi: readonly number[]): number[] {
+	const c = (i: number) => [
+		i & 1 ? hi[0]! : lo[0]!,
+		i & 2 ? hi[1]! : lo[1]!,
+		i & 4 ? hi[2]! : lo[2]!
+	];
+	const faces = [
+		[0, 1, 3, 2],
+		[4, 6, 7, 5],
+		[0, 4, 5, 1],
+		[2, 3, 7, 6],
+		[0, 2, 6, 4],
+		[1, 5, 7, 3]
+	];
+	return faces.flatMap(([a, b, d, e]) => [a!, b!, d!, a!, d!, e!].flatMap(c));
+}
+
+describe('a car’s wheels (#1335)', () => {
+	// A body up off the street, four wheels on it, and a lamp on the body.
+	const body = box([-1, 0.25, -2], [1, 1.4, 2]);
+	const wheels = [
+		[-1, 1],
+		[1, 1],
+		[-1, -1],
+		[1, -1]
+	].flatMap(([x, z]) => box([x! - 0.1, 0, z! * 1.4 - 0.3], [x! + 0.1, 0.62, z! * 1.4 + 0.3]));
+	const positions = [...body, ...wheels];
+	const count = positions.length / 3;
+
+	it('are the pieces on the ground: every wheel vertex, and nothing of the body', () => {
+		const w = wheelVertices(positions, count);
+		const bodyVerts = body.length / 3;
+		expect([...w.slice(0, bodyVerts)].every((v) => v === 0)).toBe(true);
+		expect([...w.slice(bodyVerts)].every((v) => v === 1)).toBe(true);
+	});
+
+	it('leaves a tall piece standing on the ground (a door left open to the kerb) alone', () => {
+		const door = box([-1.2, 0, 0], [-1.1, 1.2, 1]);
+		expect([...wheelVertices(door, door.length / 3)].every((v) => v === 0)).toBe(true);
+	});
+
+	it('are tagged in a car’s paint, beside its lamps and body, with its positions', () => {
+		const colours = new Float32Array(count * 4).fill(1);
+		colours[3] = 0; // the first vertex lit: a lamp
+		const tags = paintTags('rivercars/sedan' as ItemRef, colours, null, count, positions)!;
+		const bodyVerts = body.length / 3;
+		expect(tags[0]).toBe(LAMP_TAG);
+		expect([...tags.slice(bodyVerts)].every((v) => v === WHEEL_TAG)).toBe(true);
+		// Without positions, as before: no wheels.
+		const plain = paintTags('rivercars/sedan' as ItemRef, colours, null, count)!;
+		expect([...plain].includes(WHEEL_TAG)).toBe(false);
 	});
 });

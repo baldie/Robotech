@@ -7,7 +7,8 @@
  * its tree, its eyes and ears, the street graph). What differs by unit type is
  * how well it uses it: a `Skill` per wave role, every lever a value, so tuning
  * is a value change and never a rewrite. Bodies stay their own (legs, gait,
- * hop, speed, hull, guns): nothing here touches them.
+ * hop, speed, hull): nothing here touches them. The gun's burst, its rounds'
+ * weight and how well it follows a moving quarry are levers since #1390.
  *
  * - Officers (the Glaug, role `officer`) and the boss: `FULL`, the kit as it
  *   was before skills, value for value. The rules are used untouched.
@@ -45,6 +46,16 @@ export interface Skill {
 	readonly spread: number;
 	/** Rate of fire: ms between a hunt's bursts (`ROAM.huntGapMs`). */
 	readonly huntGapMs: number;
+	/** Its gun (#1390): rounds a burst, havoc's and a hunt's (`ROAM.burstRounds`). */
+	readonly burstRounds: number;
+	/** Its gun (#1390): what each round drains from the machine's shield, as a share of `DEATH.roundDamage`. */
+	readonly roundWeight: number;
+	/**
+	 * Aim (#1390), 0-1: how much of the quarry's move since the burst opened
+	 * each next round follows. 0: the burst walks the line it was laid on,
+	 * wherever the quarry has gone since.
+	 */
+	readonly track: number;
 
 	/** Awareness: how far it sees, a pilot on foot and the machine (`ALERT.sight`), metres. */
 	readonly sight: { readonly foot: number; readonly machine: number };
@@ -80,6 +91,9 @@ export const FULL: Skill = {
 	missStep: 5,
 	spread: 0,
 	huntGapMs: 1300,
+	burstRounds: 10,
+	roundWeight: 1,
+	track: 0,
 	sight: { foot: 240, machine: 650 },
 	cone: 65,
 	ear: 1,
@@ -103,6 +117,15 @@ export const GRUNT: Skill = {
 	missStep: 4,
 	spread: 2,
 	huntGapMs: 1600,
+	// Its gun (#1390, David, 2026-12-14: "the battlepod's rounds per burst
+	// should be cut in half. The damage of those bullets should be reduced
+	// further, aim improved"): 5 rounds a burst, not 10, on the same 70 ms
+	// beat and the same rest between bursts; each round drains 0.245 of a
+	// shield hit, not 0.35; and its burst follows a moving quarry, where
+	// before it walked the line it was laid on while you flew off it.
+	burstRounds: 5,
+	roundWeight: 0.7,
+	track: 1,
 	// It sees and hears about two thirds as far, round a narrower arc.
 	sight: { foot: 170, machine: 460 },
 	cone: 50,
@@ -135,6 +158,10 @@ export interface Skilled {
 	readonly rules: RoamRules;
 	readonly spread: number;
 	readonly tactics: number;
+	/** Its rounds' weight on the shield (#1390, `Skill.roundWeight`). */
+	readonly roundWeight: number;
+	/** How well its burst follows a moving quarry (#1390, `Skill.track`). */
+	readonly track: number;
 }
 
 const MADE = new WeakMap<RoamRules, Map<Skill, Skilled>>();
@@ -153,7 +180,10 @@ export function skilled(rules: RoamRules, role: Role | undefined): Skilled {
 	}
 	let out = made.get(skill);
 	if (!out) {
-		out = skill === FULL ? { rules, spread: 0, tactics: 1 } : apply(rules, skill);
+		out =
+			skill === FULL
+				? { rules, spread: 0, tactics: 1, roundWeight: 1, track: 0 }
+				: apply(rules, skill);
 		made.set(skill, out);
 	}
 	return out;
@@ -165,7 +195,8 @@ function apply(rules: RoamRules, s: Skill): Skilled {
 		telegraphMs: s.telegraphMs,
 		firstMiss: s.firstMiss,
 		missStep: s.missStep,
-		huntGapMs: s.huntGapMs
+		huntGapMs: s.huntGapMs,
+		burstRounds: s.burstRounds
 	};
 	const brain: BrainTuning = { ...rules.brain, hz: s.hz };
 	const alert: AlertTuning | null = rules.alert
@@ -182,6 +213,8 @@ function apply(rules: RoamRules, s: Skill): Skilled {
 	return {
 		rules: { ...rules, tuning, brain, alert },
 		spread: s.spread,
-		tactics: s.tactics
+		tactics: s.tactics,
+		roundWeight: s.roundWeight,
+		track: s.track
 	};
 }

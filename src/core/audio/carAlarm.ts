@@ -12,6 +12,7 @@
 import { cross, dot, length, sub, type Vec3 } from '../math';
 import type { BreakCause } from '../city/breakables';
 import type { Ear } from './intruder';
+import { seeded } from '../breach/random';
 
 export const CAR_ALARM = {
 	/** How long one sounds if nothing finishes it, ms. */
@@ -35,7 +36,9 @@ export const CAR_ALARM = {
 		landing: 3,
 		round: 1,
 		missile: 4,
-		dumbfire: 22
+		dumbfire: 22,
+		// A driven car's bump never finishes a dented car (#1343): cars shove in core/drive.
+		ram: 0
 	} satisfies Record<BreakCause, number>,
 	/** Where on the car it sounds, metres above its base. */
 	height: 1,
@@ -53,6 +56,22 @@ export const CAR_ALARM = {
 	/** How far it may pan to one side. */
 	panWidth: 0.6
 } as const;
+
+/**
+ * The share of cars fitted with an alarm (David, #1327): one crushed car in
+ * four sounds, the rest crumple silent and their hazard lamps stay dark.
+ */
+export const CAR_ALARM_SHARE = 0.25;
+
+/**
+ * Whether car `id` has an alarm in a run on `seed` (#1327): fixed per car and
+ * seed by `seeded()`, so the same car answers the same way all run and the
+ * loopback stays deterministic.
+ */
+export function hasCarAlarm(seed: number, id: number, share: number = CAR_ALARM_SHARE): boolean {
+	const mixed = (Math.imul(seed >>> 0, 0x9e3779b1) ^ Math.imul(id >>> 0, 0x85ebca6b)) >>> 0;
+	return seeded(mixed)() < share;
+}
 
 /** One alarm sounding: which car, where it is, and since when (ms of the run's clock). */
 export interface Sounding<K> {
@@ -72,7 +91,14 @@ export class CarAlarms<K> {
 	private strikes: { key: K; due: number }[] = [];
 	private choked: Sounding<K>[] = [];
 
-	constructor(lowPower: boolean) {
+	/**
+	 * `fitted` says which cars have an alarm at all (#1327, `hasCarAlarm`): a car
+	 * without one never sounds, so its hazard lamps, read off `list()`, never flash.
+	 */
+	constructor(
+		lowPower: boolean,
+		private readonly fitted: (key: K) => boolean = () => true
+	) {
 		this.cap = lowPower ? CAR_ALARM.voices.lowPower : CAR_ALARM.voices.desktop;
 	}
 
@@ -81,10 +107,11 @@ export class CarAlarms<K> {
 		return this.live.length;
 	}
 
-	/** A car is dented at `now`: its alarm goes off, unless it has had its say. */
+	/** A car is dented at `now`: its alarm goes off, unless it has none or has had its say. */
 	start(key: K, at: Vec3, now: number): boolean {
 		if (this.spent.has(key)) return false;
 		this.spent.add(key);
+		if (!this.fitted(key)) return false;
 		while (this.live.length >= this.cap) this.live.shift();
 		this.live.push({ key, at, since: now });
 		return true;

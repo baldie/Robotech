@@ -1,25 +1,36 @@
-// How the battle pods are shaded (#1256). #436's SD figures come out of the
-// kit bake with no normals (tools/assets/kit.ts drops them: the city's props
-// make their own for the inked shader), but the pods are drawn as plain glTF
-// with Babylon's PBR material, which then lights each pixel by its triangle's
-// screen-space face normal: every facet its own flat shade, where the VF-1's
-// model carries smooth normals and the city steps its light in a few cel bands.
-// `smooth` gives the pods normals at load, smoothed across facets that meet at
-// less than `CREASE_DEGREES` and kept hard at sharper folds. The topology is
-// untouched (the leg rig, render/podRig.ts, finds the Glaug's pieces by it).
+// How the foes are shaded (#1256). #436's SD figures (the Regult and Glaug
+// pods) come out of the kit bake with no normals (tools/assets/kit.ts drops
+// them: the city's props make their own for the inked shader), but the foes
+// are drawn as plain glTF with Babylon's PBR material, which then lights each
+// pixel by its triangle's screen-space face normal: every facet its own flat
+// shade, where the VF-1's model carries smooth normals. David's verdict
+// (2026-12-13): smooth, for every intruder. So every foe mesh without normals
+// gets them at load, smoothed across facets that meet at less than
+// `CREASE_DEGREES` and kept hard at sharper folds; a model that ships its own
+// (the Queadluun-Rau's, like the VF-1's) keeps them. The topology is untouched
+// (the leg rig, render/podRig.ts, finds the Glaug's pieces by it).
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
+import type { Scene } from '@babylonjs/core/scene';
+import { foeCelMaterial, inkFoeMeshes, isFoeCel } from './foeCel';
 
-export type PodShade = 'flat' | 'smooth';
+export type FoeShade = 'flat' | 'smooth' | 'cel';
 
 /**
- * `?podshade=smooth` for smoothed normals; anything else (or nothing) is
- * today's flat facets. `view`: only how the pods are lit.
+ * Experimental > Intruder shading (#1419; first #1323's Pod shading): every
+ * intruder kind side by side. `smooth` (no word), the standard (#1256);
+ * `?foeshade=flat` (or `off`, the old kill switch) for flat facets; or
+ * `?foeshade=cel`, the city's inked bands (render/foeCel.ts). `?podshade=`,
+ * the old word, still works when `foeshade` is absent. `view`: only how the
+ * foes are drawn.
  */
-export function pickPodShade(search: string): PodShade {
-	const word = new URLSearchParams(search).get('podshade')?.trim().toLowerCase();
-	return word === 'smooth' ? 'smooth' : 'flat';
+export function pickFoeShade(search: string): FoeShade {
+	const params = new URLSearchParams(search);
+	const word = (params.get('foeshade') ?? params.get('podshade'))?.trim().toLowerCase();
+	if (word === 'flat' || word === 'off') return 'flat';
+	return word === 'cel' ? 'cel' : 'smooth';
 }
 
 /** Facets meeting at less than this fold are shaded as one smooth surface. */
@@ -127,7 +138,7 @@ export function creaseNormals(
 const smoothed = new WeakSet<Geometry>();
 
 /** Gives each mesh without normals crease-smoothed ones (once per geometry: copies share it). */
-export function smoothPodNormals(meshes: readonly AbstractMesh[]): void {
+export function smoothFoeNormals(meshes: readonly AbstractMesh[]): void {
 	for (const mesh of meshes) {
 		if (!('geometry' in mesh)) continue;
 		const geometry = (mesh as { geometry: Geometry | null }).geometry;
@@ -138,5 +149,49 @@ export function smoothPodNormals(meshes: readonly AbstractMesh[]): void {
 		if (!positions || !indices || indices.length < 3) continue;
 		geometry.setVerticesData(VertexBuffer.NormalKind, creaseNormals(positions, indices), false, 3);
 		smoothed.add(geometry);
+	}
+}
+
+/**
+ * Flat facets (#1419): each foe mesh's normals (and the tangents built on
+ * them) taken off, so the PBR shader lights each pixel by its triangle's
+ * screen-space face normal. The pods' kit bakes none; the Queadluun-Rau ships
+ * its own, so this is what flattens it. Copies share the geometry.
+ */
+export function flattenFoeNormals(meshes: readonly AbstractMesh[]): void {
+	for (const mesh of meshes) {
+		if (!('geometry' in mesh)) continue;
+		const geometry = (mesh as { geometry: Geometry | null }).geometry;
+		if (!geometry) continue;
+		geometry.removeVerticesData(VertexBuffer.NormalKind);
+		geometry.removeVerticesData(VertexBuffer.TangentKind);
+	}
+}
+
+/** The colour map a foe's glTF material draws with, if any (the Queadluun-Rau's paint). */
+function mapOf(mesh: AbstractMesh): BaseTexture | null {
+	const material = mesh.material as {
+		albedoTexture?: BaseTexture | null;
+		diffuseTexture?: BaseTexture | null;
+	} | null;
+	return material?.albedoTexture ?? material?.diffuseTexture ?? null;
+}
+
+/**
+ * Every foe mesh shaded as `shade` says (#1419), whatever its kind: the one
+ * call on each model's load (before its leg rig and shader compile) and on
+ * each copy (render/mission foeMeshes). Smooth gives normal-less meshes
+ * smoothed normals (exactly as before); flat takes the normals off; cel inks
+ * each geometry as a city kit and dresses each mesh in the city's banded
+ * shader, keeping the mesh's own colour map. Instances share their source's
+ * geometry and material, so they are left to it.
+ */
+export function shadeFoes(scene: Scene, meshes: readonly AbstractMesh[], shade: FoeShade): void {
+	if (shade === 'smooth') return smoothFoeNormals(meshes);
+	if (shade === 'flat') return flattenFoeNormals(meshes);
+	for (const mesh of inkFoeMeshes(meshes)) {
+		if (mesh.getClassName() === 'InstancedMesh' || mesh.getTotalVertices() === 0) continue;
+		if (isFoeCel(mesh.material)) continue;
+		mesh.material = foeCelMaterial(scene, mapOf(mesh));
 	}
 }

@@ -4,7 +4,8 @@
  * sign says they sell, from the `shopfit` kit (EH98's Supermarket and Tactical
  * City packs). A MARKET has aisles of gondolas, an end cap, a freezer, baskets
  * and a checkout; a BAKERY a bakery case and a counter; a CAFE a coffee bar and
- * tables; any other shop a counter. The record store and the radio shop keep
+ * tables; any other shop a counter. Where a unit has room, a cafe's, a diner's
+ * and a bakery's counter is the River City venues' own long one (#1313). The record store and the radio shop keep
  * their own desk (cassette/sites `OWN_DESK`), and nothing else.
  *
  * Each unit is read off the floor's walls: the stretch between its two side
@@ -23,15 +24,13 @@
  * fixtures never take it past the furnished-floor line (`FLOOR_TRIANGLES`):
  * past it, the rest are left out.
  *
- * Options > Experimental > Shop fixtures (`?shopfit=off`): layout `plainShops`
- * leaves the Interior without its `shop`, and this furnishes nothing.
- * Taste call (pacing, silhouettes): what each kind gets is a guess, not yet
- * seen by David (Taste.md).
+ * Standard: David kept it (#1385); the `?shopfit=off` switch went with the verdict.
+ * What each kind gets was a guess (pacing, silhouettes) he has now seen (Taste.md).
  */
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import type { Interior, XZ } from './interior';
-import { itemSize, type ItemRef, type ShopFixture } from './kits';
+import { itemSize, SHOP_FIXTURES, type ItemRef, type ShopFixture, type VenuePiece } from './kits';
 import {
 	AISLE,
 	drawnTriangles,
@@ -40,27 +39,78 @@ import {
 	furnishOfficeFloor,
 	overlaps,
 	siteOf,
-	type Footprint
+	type Footprint,
+	type Wall
 } from './office';
+import { whiteDragonFit } from './whiteDragon';
+import { shopUnits, type ShopUnit } from './shopUnits';
+
+export { shopUnits, type ShopUnit };
+
+const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
+const dot = (p: XZ, q: XZ) => p[0] * q[0] + p[1] * q[1];
+
+/**
+ * A fixture: the `shopfit` kit's, by its name, or a venue piece (#1313, the
+ * `venue` kit, cut from River City's cafe and restaurant), by its kit path.
+ */
+export type Fixture = ShopFixture | `venue/${VenuePiece}`;
+
+/** The venue pieces a shop takes (#1313). */
+const VENUE_FIXTURES = [
+	'venue/bistro-set',
+	'venue/dining-set',
+	'venue/potted-tree',
+	'venue/cafe-counter',
+	'venue/cup-shelf',
+	'venue/bar',
+	'venue/bakery-display'
+] as const;
+
+/**
+ * The venues' long pieces (#1313): Cafe Rosa's counter, La Riva's bar with its
+ * stools, the bakery's display, each 5.8 to 7.7 m, wider than a 6 m unit. They
+ * stand against a 12 or 18 m unit's back wall, beside its back door; where none
+ * fits, the shopfit kit's piece (`Piece.or`) stands instead.
+ */
+export const LONG_FIXTURES: ReadonlySet<Fixture> = new Set([
+	'venue/cafe-counter',
+	'venue/bar',
+	'venue/bakery-display'
+]);
+
+/** The cup shelf over Cafe Rosa's counter (#1313): on the wall behind it, its lowest board this high (m). */
+export const CUP_SHELF = {
+	item: 'venue/cup-shelf',
+	over: 'venue/cafe-counter',
+	hang: 1.6,
+	/** The farthest its counter's back stands off the wall (m): room for the staff, no more. */
+	reach: 2.5,
+	/** Kept off the back doorway's jambs (m). */
+	doorGap: 0.15
+} as const;
 
 /** Where a fixture stands in its unit. */
 type Spot = 'back' | 'free';
 
 /** One line of a kind's fit: a fixture, where, and how many (fewest, most). */
 interface Piece {
-	readonly item: ShopFixture;
+	readonly item: Fixture;
 	readonly at: Spot;
 	readonly count: readonly [number, number];
 	/** A free piece turned side-on to the street (an aisle running back from the door). */
 	readonly across?: boolean;
+	/** What stands instead where this will not fit (#1313: a long venue piece's shorter stand-in). */
+	readonly or?: Fixture;
 }
 
-const back = (item: ShopFixture, n: readonly [number, number] = [1, 1]): Piece => ({
+const back = (item: Fixture, n: readonly [number, number] = [1, 1], or?: Fixture): Piece => ({
 	item,
 	at: 'back',
-	count: n
+	count: n,
+	...(or ? { or } : {})
 });
-const free = (item: ShopFixture, n: readonly [number, number] = [1, 1], across = false): Piece => ({
+const free = (item: Fixture, n: readonly [number, number] = [1, 1], across = false): Piece => ({
 	item,
 	at: 'free',
 	count: n,
@@ -79,11 +129,20 @@ export const SHOP_FITS: Readonly<Record<string, readonly Piece[]>> = {
 		back('freezer'),
 		free('baskets')
 	],
-	BAKERY: [back('bakery', [1, 2]), free('counter')],
+	// The bakery's own display (#1313) along a long back wall, else the market's case.
+	BAKERY: [back('venue/bakery-display', [1, 1], 'bakery'), back('bakery', [0, 1]), free('counter')],
 	DELI: [back('deli', [1, 2]), free('freezer')],
-	CAFE: [back('coffeebar'), free('cafetable', [2, 4])],
-	DINER: [back('coffeebar'), free('cafetable', [2, 4])],
-	NOODLES: [back('deli'), free('cafetable', [1, 3])],
+	// A cafe's and a diner's tables are Cafe Rosa's bistro sets, a noodle bar's La
+	// Riva's dining sets (#1313): the venues' own, in place of Tactical City's table.
+	// Cafe Rosa's counter and cup shelf (#1313), and La Riva's bar and stools for a
+	// diner, each along a long back wall; else Tactical City's coffee bar.
+	CAFE: [
+		back('venue/cafe-counter', [1, 1], 'coffeebar'),
+		free('venue/bistro-set', [2, 4]),
+		back('venue/potted-tree', [0, 1])
+	],
+	DINER: [back('venue/bar', [1, 1], 'coffeebar'), free('venue/bistro-set', [2, 4])],
+	NOODLES: [back('deli'), free('venue/dining-set', [1, 3])],
 	PHARMACY: [back('counter'), free('gondola', [1, 2], true), free('baskets')],
 	TOYS: [back('counter'), free('endcap', [1, 2])],
 	GAMES: [back('counter'), free('endcap', [1, 2])],
@@ -92,7 +151,7 @@ export const SHOP_FITS: Readonly<Record<string, readonly Piece[]>> = {
 	PHOTO: [back('counter'), free('barberchair')],
 	TAILOR: [back('counter'), free('barberchair')],
 	SHOES: [back('counter'), free('endcap')],
-	FLOWERS: [back('counter'), free('baskets', [1, 2])],
+	FLOWERS: [back('counter'), free('baskets', [1, 2]), back('venue/potted-tree', [1, 2])],
 	// The record store and the radio shop keep their own dressing (#655): nothing.
 	RECORDS: [],
 	RADIO: []
@@ -119,75 +178,14 @@ export const SHOP_FIT = {
 } as const;
 
 /** The kit's name for a fixture. */
-export const fixtureItem = (f: ShopFixture): ItemRef => `shopfit/${f}`;
+export const fixtureItem = (f: Fixture): ItemRef =>
+	f.startsWith('venue/') ? (f as ItemRef) : `shopfit/${f}`;
 
-/** One shop unit, on plan: the door's middle, inward and along the front, and its extent. */
-export interface ShopUnit {
-	/** The street door's middle, on the facade. */
-	readonly door: XZ;
-	/** Into the shop from the door, and along the shopfront: unit vectors. */
-	readonly n: XZ;
-	readonly u: XZ;
-	/** Its side walls' lines, along `u` from the door (negative and positive), and its back wall's, along `n`. */
-	readonly left: number;
-	readonly right: number;
-	readonly depth: number;
-	/** The back door's middle, along `u` from the door. */
-	readonly backDoor: number;
-}
-
-const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
-const dot = (p: XZ, q: XZ) => p[0] * q[0] + p[1] * q[1];
-
-/** A floor's shop units, from its walls and its shop doors (street floor `shops` plans only). */
-export function shopUnits(inside: Interior, k: number): ShopUnit[] {
-	const floor = inside.floors[k];
-	if (!floor || floor.plan !== 'shops' || floor.level !== 0) return [];
-	const units = floor.walls.filter((w) => w.kind === 'unit');
-	const out: ShopUnit[] = [];
-	for (const d of inside.doors) {
-		if (!d.shop || !d.street || d.back || d.party !== undefined) continue;
-		const door: XZ = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
-		const ol = Math.hypot(d.out[0], d.out[1]) || 1;
-		const n: XZ = [-d.out[0] / ol, -d.out[1] / ol];
-		const u: XZ = [-n[1], n[0]];
-		// The back wall: across the door's line, parallel to the front, with a doorway.
-		let depth = Infinity;
-		let backDoor = 0;
-		for (const w of units) {
-			if (!w.gaps.length) continue;
-			const a = sub(w.a, door),
-				b = sub(w.b, door);
-			if (Math.abs(dot(a, n) - dot(b, n)) > 0.05) continue;
-			const v = dot(a, n);
-			const ua = dot(a, u),
-				ub = dot(b, u);
-			if (v <= 1 || Math.min(ua, ub) > 0 || Math.max(ua, ub) < 0 || v >= depth) continue;
-			depth = v;
-			const g = w.gaps[0]!;
-			const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
-			const m = (g.from + g.to) / 2 / l;
-			backDoor = ua + (ub - ua) * m;
-		}
-		if (!Number.isFinite(depth)) continue;
-		// The side walls: along the inward line, either side of the door.
-		let left = -Infinity,
-			right = Infinity;
-		for (const w of units) {
-			if (w.gaps.length) continue;
-			const a = sub(w.a, door),
-				b = sub(w.b, door);
-			if (Math.abs(dot(a, u) - dot(b, u)) > 0.05) continue;
-			const s = dot(a, u);
-			if (Math.max(dot(a, n), dot(b, n)) < depth * 0.5) continue;
-			if (s < 0 && s > left) left = s;
-			if (s > 0 && s < right) right = s;
-		}
-		if (!Number.isFinite(left) || !Number.isFinite(right)) continue;
-		out.push({ door, n, u, left, right, depth, backDoor });
-	}
-	return out;
-}
+/** Every item a shop unit may hold: the `shopfit` kit's and the venue pieces (#1313). */
+export const FIXTURE_ITEMS: readonly ItemRef[] = [
+	...SHOP_FIXTURES.map(fixtureItem),
+	...VENUE_FIXTURES
+];
 
 /** The fixtures of one floor: none but on a shop floor whose building has a `shop`. */
 export function shopFitOf(inside: Interior, k: number): readonly Placement[] {
@@ -205,6 +203,8 @@ export const shopFitSeed = (seed: number, k: number): number =>
 
 function planFit(inside: Interior, k: number): Placement[] {
 	if (inside.shop === undefined) return [];
+	// The White Dragon as its restaurant (#1318): its own room, not a counter.
+	if (inside.dragon) return whiteDragonFit(inside, k);
 	const floor = inside.floors[k];
 	if (!floor || floor.plan !== 'shops' || floor.level !== 0) return [];
 	const fit = fitOf(inside.shop);
@@ -219,6 +219,15 @@ function planFit(inside: Interior, k: number): Placement[] {
 	let left = FLOOR_TRIANGLES - office.reduce((t, p) => t + drawnTriangles(p.item, area), 0);
 	const taken: Footprint[] = office
 		.filter((p) => p.y - floor.y < 0.3 && itemSize(p.item)[1] > 0.1)
+		.map((p) => footprintOf(p.item, p.x, p.z, p.yaw));
+	// What of the office's reaches the cup shelf's height (a tall cabinet, one
+	// stacked on another, what hangs on the walls): the shelf keeps off it.
+	const hung: Footprint[] = office
+		.filter(
+			(p) =>
+				p.item.startsWith('office/wall-') ||
+				p.y - floor.y + itemSize(p.item)[1] * p.scale > CUP_SHELF.hang - 0.05
+		)
 		.map((p) => footprintOf(p.item, p.x, p.z, p.yaw));
 	const out: Placement[] = [];
 	const placedFree: Footprint[] = [];
@@ -239,25 +248,23 @@ function planFit(inside: Interior, k: number): Placement[] {
 			left: wallAt(false, unit.u, unit.left),
 			right: wallAt(false, unit.u, unit.right)
 		};
-		for (const piece of fit) {
-			const n = piece.count[0] + Math.floor(rnd() * (piece.count[1] - piece.count[0] + 1));
-			const item = fixtureItem(piece.item);
-			const tris = drawnTriangles(item, area);
+		for (const asked of fit) {
+			const n = asked.count[0] + Math.floor(rnd() * (asked.count[1] - asked.count[0] + 1));
 			for (let i = 0; i < n; i++) {
-				if (tris > left) break;
-				const spot = place(piece, unit, rnd, (f, own) => {
-					if (!site.fits(f, own ? walls[own] : null)) return false;
-					if (overlaps(lane, f)) return false;
-					if (!inUnit(unit, f)) return false;
-					if (taken.some((t) => overlaps(t, f, SHOP_FIT.officeGap))) return false;
-					const gap = own ? SHOP_FIT.wallGap : SHOP_FIT.aisle;
-					if (placedBack.some((t) => overlaps(t, f, gap))) return false;
-					if (placedFree.some((t) => overlaps(t, f, SHOP_FIT.aisle))) return false;
-					return true;
-				});
+				// A long venue piece where it fits (#1313), else its stand-in.
+				const options = asked.or ? [asked, { ...asked, item: asked.or }] : [asked];
+				let spot: ReturnType<typeof place> = null;
+				let piece = asked;
+				for (const option of options) {
+					if (drawnTriangles(fixtureItem(option.item), area) > left) continue;
+					piece = option;
+					spot = place(option, unit, rnd, fits);
+					if (spot) break;
+				}
 				if (!spot) break;
+				const item = fixtureItem(piece.item);
 				(spot.wall ? placedBack : placedFree).push(spot.f);
-				left -= tris;
+				left -= drawnTriangles(item, area);
 				out.push({
 					item,
 					x: spot.f.c[0],
@@ -267,7 +274,26 @@ function planFit(inside: Interior, k: number): Placement[] {
 					scale: 1,
 					prop: -1
 				});
+				// Cafe Rosa's cup shelf on the back wall behind its counter (#1313).
+				if (item === CUP_SHELF.over) {
+					const shelf = cupShelf(unit, walls.back, spot, floor.y, hung);
+					const tris = drawnTriangles(CUP_SHELF.item, area);
+					if (shelf && tris <= left) {
+						left -= tris;
+						out.push(shelf);
+					}
+				}
 			}
+		}
+		function fits(f: Footprint, own: Against | null): boolean {
+			if (!site.fits(f, own ? walls[own] : null)) return false;
+			if (overlaps(lane, f)) return false;
+			if (!inUnit(unit, f)) return false;
+			if (taken.some((t) => overlaps(t, f, SHOP_FIT.officeGap))) return false;
+			const gap = own ? SHOP_FIT.wallGap : SHOP_FIT.aisle;
+			if (placedBack.some((t) => overlaps(t, f, gap))) return false;
+			if (placedFree.some((t) => overlaps(t, f, SHOP_FIT.aisle))) return false;
+			return true;
 		}
 	}
 	return out;
@@ -297,7 +323,7 @@ export function laneOf(unit: ShopUnit): Footprint {
 }
 
 /** Is a footprint inside its unit, between its side walls, the shopfront and the back wall? */
-function inUnit(unit: ShopUnit, f: Footprint): boolean {
+export function inUnit(unit: ShopUnit, f: Footprint): boolean {
 	const nAx: XZ = [-f.u[1], f.u[0]];
 	for (const su of [-1, 1])
 		for (const sn of [-1, 1]) {
@@ -366,5 +392,65 @@ function place(
 	return null;
 }
 
+/**
+ * Cafe Rosa's cup shelf (#1313) for a counter standing square to its unit's
+ * back wall within `CUP_SHELF.reach` of it: on that wall, its lowest board at
+ * `CUP_SHELF.hang`, as near behind the counter as the wall allows, clear of
+ * the back doorway, the side walls and what the office hangs there. Null
+ * where the wall has no run long enough.
+ */
+function cupShelf(
+	unit: ShopUnit,
+	backWall: Wall | null,
+	spot: { f: Footprint; yaw: number },
+	y: number,
+	hung: readonly Footprint[]
+): Placement | null {
+	const item = CUP_SHELF.item;
+	const [w, , d] = itemSize(item);
+	const facing = Math.atan2(-unit.n[0], -unit.n[1]);
+	const turn = Math.atan2(Math.sin(spot.yaw - facing), Math.cos(spot.yaw - facing));
+	if (Math.abs(turn) > 1e-6) return null;
+	const q = sub(spot.f.c, unit.door);
+	const s0 = dot(q, unit.u),
+		v0 = dot(q, unit.n);
+	// The counter's back edge to the wall: room to work, no farther.
+	if (unit.depth - PARTITION_HALF - (v0 + spot.f.hd) > CUP_SHELF.reach) return null;
+	// The wall's doorways, along u from the street door, kept clear.
+	const gaps = backWall
+		? backWall.gaps.map((g) => {
+				const l = Math.hypot(backWall.b[0] - backWall.a[0], backWall.b[1] - backWall.a[1]) || 1;
+				const ua = dot(sub(backWall.a, unit.door), unit.u),
+					ub = dot(sub(backWall.b, unit.door), unit.u);
+				const a = ua + ((ub - ua) * g.from) / l,
+					b = ua + ((ub - ua) * g.to) / l;
+				return [Math.min(a, b) - CUP_SHELF.doorGap, Math.max(a, b) + CUP_SHELF.doorGap] as const;
+			})
+		: [];
+	const lo = unit.left + PARTITION_HALF + 0.05,
+		hi = unit.right - PARTITION_HALF - 0.05;
+	// The runs of wall between them, and the shelf's spot nearest behind the counter.
+	const runs: (readonly [number, number])[] = [];
+	let from = lo;
+	for (const [a, b] of [...gaps].sort((g, h) => g[0] - h[0])) {
+		runs.push([from, Math.min(a, hi)]);
+		from = Math.max(from, b);
+	}
+	runs.push([from, hi]);
+	let best: number | null = null;
+	for (const [a, b] of runs) {
+		if (b - a < w) continue;
+		const s = Math.min(Math.max(s0, a + w / 2), b - w / 2);
+		if (best === null || Math.abs(s - s0) < Math.abs(best - s0)) best = s;
+	}
+	if (best === null) return null;
+	const v = unit.depth - PARTITION_HALF - SHOP_FIT.backGap - d / 2;
+	const x = unit.door[0] + unit.u[0] * best + unit.n[0] * v,
+		z = unit.door[1] + unit.u[1] * best + unit.n[1] * v;
+	if (hung.some((t) => overlaps(t, footprintOf(item, x, z, spot.yaw), SHOP_FIT.wallGap)))
+		return null;
+	return { item, x, y: y + CUP_SHELF.hang, z, yaw: spot.yaw, scale: 1, prop: -1 };
+}
+
 /** Half a unit partition's thickness (interior.ts PARTITION). */
-const PARTITION_HALF = 0.075;
+export const PARTITION_HALF = 0.075;

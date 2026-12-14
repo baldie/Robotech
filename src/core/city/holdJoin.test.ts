@@ -3,15 +3,8 @@ import { holdDress } from './holdDress';
 import { holdJoin, holdJoinPlacements } from './holdJoin';
 import { checkHoldJoin } from './holdJoin.checks';
 import { macrossCity } from './levels';
-import { pickHoldJoin } from './pick';
 
 describe("the hold's wall base and end doors (#1217)", () => {
-	it('is standard, `?holdjoin=off` the plain wall', () => {
-		expect(pickHoldJoin('')).toBe('kit');
-		expect(pickHoldJoin('?holdjoin=kit')).toBe('kit');
-		expect(pickHoldJoin('?holdjoin=off')).toBe('off');
-	});
-
 	it('is plated round the doors and along the foot, in budget and out of the way', () => {
 		checkHoldJoin(macrossCity(5));
 	});

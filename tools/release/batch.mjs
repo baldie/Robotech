@@ -13,7 +13,8 @@
 
 /**
  * The kill switch. 0 brings back one production build per merge, and the
- * catch-up workflow then does nothing. The one place this number lives: the
+ * catch-up runs of deploy-catch-up.yml then do nothing (its morning run still
+ * builds what landed overnight). The one place this number lives: the
  * Ignored Build Step, the catch-up and the merge sweep all read it from here.
  */
 export const BATCH_MINUTES = 8;

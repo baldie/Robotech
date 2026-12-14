@@ -16,7 +16,7 @@
 //           `.bake` test, wherever it lives, and ci:fast never reads LFS.
 //   sweeps  the exhaustive cases behind a ci:fast test's sample
 //           (`*.sweep.test.ts`, #472): only the sweep files whose import
-//           closure holds a changed file. The deps, the compiler and the Vitest
+//           closure holds a changed file, run in the `ci sweep` shards. The deps, the compiler and the Vitest
 //           config reach every sweep, so a change to them runs them all. Main
 //           runs every sweep on every push, so nothing exhaustive is lost.
 //   code    false for a docs-only PR (prose, docs/, Decisions/): `ci` then
@@ -213,11 +213,11 @@ export function scopeFor(files: readonly string[], closures: Closures): Scope {
 	return { visual, assets, code: true, sweeps };
 }
 
-function walk(root: string, dir: string): string[] {
+function walkTree(root: string, dir: string): string[] {
 	const out: string[] = [];
 	for (const e of readdirSync(posix.join(root, dir), { withFileTypes: true })) {
 		const rel = `${dir}/${e.name}`;
-		if (e.isDirectory()) out.push(...walk(root, rel));
+		if (e.isDirectory()) out.push(...walkTree(root, rel));
 		else if (/\.m?[jt]s$/.test(e.name)) out.push(rel);
 	}
 	return out;
@@ -225,19 +225,34 @@ function walk(root: string, dir: string): string[] {
 
 /** The closures for the repo at `root`, from the game's, the pipeline's and the sweeps' own files. */
 export function repoScope(root: string): Closures {
+	// Each file is read once: the closures overlap (every sweep's walks much of
+	// src again) and each import probes up to four paths. Uncached, the test of
+	// this timed out under a loaded ci:fast (#1356).
+	const cache = new Map<string, string | null>();
 	const read = (path: string): string | null => {
+		const hit = cache.get(path);
+		if (hit !== undefined) return hit;
+		let text: string | null;
 		try {
 			const full = posix.join(root, path);
-			return statSync(full).isFile() ? readFileSync(full, 'utf8') : null;
+			text = statSync(full).isFile() ? readFileSync(full, 'utf8') : null;
 		} catch {
-			return null;
+			text = null;
 		}
+		cache.set(path, text);
+		return text;
+	};
+	const walked = new Map<string, string[]>();
+	const walk = (dir: string): string[] => {
+		let files = walked.get(dir);
+		if (!files) walked.set(dir, (files = walkTree(root, dir)));
+		return files;
 	};
 	const notTest = (f: string) => !TEST.test(f);
 	const game = [
-		...walk(root, 'src').filter(notTest),
-		...walk(root, 'tools/visual').filter(notTest),
-		...walk(root, 'tools/release').filter(notTest),
+		...walk('src').filter(notTest),
+		...walk('tools/visual').filter(notTest),
+		...walk('tools/release').filter(notTest),
 		'vite.config.ts'
 	];
 	const visual = importClosure(game, read);
@@ -256,7 +271,7 @@ export function repoScope(root: string): Closures {
 		}
 	}
 	const sweeps = new Map<string, Set<string>>();
-	for (const f of [...walk(root, 'src'), ...walk(root, 'tools')]) {
+	for (const f of [...walk('src'), ...walk('tools')]) {
 		if (f.endsWith('.sweep.test.ts')) sweeps.set(f, importClosure([f], read));
 	}
 	return {
@@ -266,8 +281,8 @@ export function repoScope(root: string): Closures {
 		// read raw sources too (Git LFS, #814), so what they import is the tier's.
 		assets: importClosure(
 			[
-				...walk(root, 'tools/assets').filter(notTest),
-				...[...walk(root, 'src'), ...walk(root, 'tools')].filter((f) => f.endsWith('.bake.test.ts'))
+				...walk('tools/assets').filter(notTest),
+				...[...walk('src'), ...walk('tools')].filter((f) => f.endsWith('.bake.test.ts'))
 			],
 			read
 		),

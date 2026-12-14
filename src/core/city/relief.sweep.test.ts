@@ -7,6 +7,7 @@ import {
 	ALL_SHOPS,
 	coverage,
 	expectRelief,
+	expectShopsMatchSigns,
 	expectVariety,
 	reliefCity,
 	reliefFrame,
@@ -30,6 +31,7 @@ describe('the facade relief on every city (#1051)', () => {
 			const city = reliefCity(seed);
 			expectRelief(city, 'all');
 			expectVariety(city);
+			expectShopsMatchSigns(city);
 			coverage(city, seen);
 		}, 300_000);
 	it('wears every dress, every shopfront, and every kind of low-rise wall, somewhere in the sweep', () => {

@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CAP,
+	codeSpans,
 	heldBack,
 	hold,
 	issueOfBranch,
 	liveClaim,
 	liveFollowUp,
+	LOCAL_CAP,
+	LOCAL_FULL,
+	machineOnly,
 	plan,
+	releasedWaitingOn,
 	render,
+	waited,
+	waitingOnDavid,
 	waitsOn,
 	type AgentPr,
 	type Issue,
@@ -358,5 +365,347 @@ describe('render', () => {
 		expect(text).toContain('1. PR #101 for #70: follow-up (ci red)');
 		expect(text).toContain('2. #10 [task] issue 10');
 		expect(text).toMatch(/Queue:\n {2}\(empty\)/);
+	});
+});
+
+describe('the local cap (#1316)', () => {
+	const local = (number: number): Issue =>
+		issue(number, ['task', 'in-progress'], { comments: [claim(LATER, 'tower-local')] });
+	const machine = (
+		number: number,
+		labels: string[] = ['task'],
+		body = 'Local builder: reads assets/private.'
+	) => issue(number, labels, { body });
+
+	it('is 2', () => expect(LOCAL_CAP).toBe(2));
+
+	it('marks a ticket machine-only from plain trusted text, not a backticked mention', () => {
+		expect(machineOnly(machine(1))).toBe(true);
+		expect(machineOnly(machine(1, ['task'], '**Machine-only.** Needs Blender.'))).toBe(true);
+		expect(
+			machineOnly(
+				issue(1, ['task'], { comments: [{ author: APP, body: 'Machine only: Downloads.' }] })
+			)
+		).toBe(true);
+		expect(
+			machineOnly(
+				machine(1, ['task'], 'A ticket whose body says `Machine-only` or `Local builder`.')
+			)
+		).toBe(false);
+		expect(machineOnly(machine(1, ['task'], 'Local builders all run on the PC.'))).toBe(false);
+		expect(machineOnly(issue(1, ['task'], { author: 'stranger', body: 'Local builder.' }))).toBe(
+			false
+		);
+		expect(
+			machineOnly(issue(1, ['task'], { comments: [{ author: 'stranger', body: 'Machine-only.' }] }))
+		).toBe(false);
+	});
+
+	it('two local in flight plus a machine-only high ticket: Next shows the next cloud-able ticket', () => {
+		const p = run([local(1), local(2), machine(30, ['task', 'high']), issue(40), issue(41)]);
+		expect(p.inFlight.filter((s) => s.local)).toHaveLength(2);
+		expect(p.free).toBe(4);
+		expect(nums(p.next)).toEqual([40, 41]);
+		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
+		expect(render(p)).toContain(`#30: ${LOCAL_FULL}`);
+		expect(render(p)).toContain('In flight: 2 (local 2 of 2)');
+	});
+
+	it('counts a cloud claim on a machine-only ticket as local too', () => {
+		const p = run([
+			local(1),
+			issue(2, ['task', 'in-progress'], { body: 'Local builder.', comments: [claim(LATER)] }),
+			machine(30),
+			issue(40)
+		]);
+		expect(nums(p.next)).toEqual([40]);
+	});
+
+	it('with one local slot free, starts one machine-only ticket and skips the next', () => {
+		const p = run([local(1), machine(30, ['task', 'high']), machine(31, ['bug']), issue(40)]);
+		expect(nums(p.next)).toEqual([30, 40]);
+		expect(p.next[0]!.local).toBe(true);
+		expect(p.skipped).toContainEqual({ number: 31, reason: LOCAL_FULL });
+		expect(render(p)).toContain('#30 [high] [local] issue 30');
+	});
+
+	it('with no local builders, starts up to two machine-only tickets', () => {
+		const p = run([machine(30), machine(31), machine(32), issue(40)]);
+		expect(nums(p.next)).toEqual([30, 31, 40]);
+		expect(p.skipped).toContainEqual({ number: 32, reason: LOCAL_FULL });
+	});
+
+	it('counts a live tower-local follow-up lease as a local slot', () => {
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-local run=fu-2 until=${LATER} -->`
+		};
+		const p = run(
+			[local(1), issue(70), machine(30), issue(40)],
+			[pr(101, 70, { labels: ['stuck'], comments: [lease] })]
+		);
+		expect(p.inFlight.map((s) => [s.kind, s.local])).toEqual([
+			['claim', true],
+			['running', true]
+		]);
+		expect(nums(p.next)).toEqual([40]);
+		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
+	});
+
+	it('holds back a follow-up on a machine-only ticket when the local cap is full', () => {
+		const p = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
+		expect(nums(p.next)).toEqual([40]);
+		expect(p.skipped).toContainEqual({ number: 101, reason: LOCAL_FULL });
+	});
+
+	it('leaves machine-only tickets in the queue while a local slot stays free', () => {
+		const p = run([1, 2, 3, 4, 5].map((n) => busy(n)).concat([issue(40), machine(41)]));
+		expect(nums(p.next)).toEqual([40]);
+		expect(nums(p.queue)).toEqual([41]);
+	});
+});
+
+describe('quoted markers (#1354)', () => {
+	it('a hold or unhold quoted in backticks or a code block is not a marker', () => {
+		const scope =
+			'3. Held tickets (`<!-- hold: … -->`) whose reason names David.\n```\n<!-- hold: x -->\n```';
+		expect(hold(issue(1354, ['task'], { comments: [{ author: APP, body: scope }] }))).toBeNull();
+		const quotedUnhold = { author: APP, body: 'Lift it with `<!-- unhold -->`.' };
+		expect(
+			hold(
+				issue(1, ['task'], { body: '<!-- hold: waiting on David -->', comments: [quotedUnhold] })
+			)
+		).toBe('waiting on David');
+		expect(nums(run([issue(1354, ['task'], { body: scope })]).next)).toEqual([1354]);
+	});
+
+	it('a real marker with code inside its reason still counts', () => {
+		expect(
+			hold(issue(1, ['task'], { body: '<!-- hold: one line in `ci.yml` for David -->' }))
+		).toBe('one line in `ci.yml` for David');
+	});
+
+	it('finds fenced and inline code spans', () => {
+		const t = 'a `b` c\n```\nd `e\n```\nf `g`';
+		expect(codeSpans(t).map(([a, b]) => t.slice(a, b))).toEqual(['```\nd `e\n```', '`b`', '`g`']);
+	});
+});
+
+describe('waiting on David (#1354)', () => {
+	const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+	const waits = (
+		issues: Issue[],
+		prs: (AgentPr & { title?: string })[] = [],
+		open: number[] = []
+	) =>
+		waitingOnDavid({
+			issues,
+			prs,
+			open: new Set([...issues.map((i) => i.number), ...prs.map((p) => p.number), ...open]),
+			now: NOW
+		});
+	const builder = (body: string, h = 1): IssueComment => ({ author: 'baldie', body, at: at(h) });
+
+	it('lists an open decision card with no verdict, not an answered one', () => {
+		const w = waits([
+			issue(1297, ['decision', 'taste:materials'], { title: 'Pod shading', createdAt: at(16) }),
+			issue(1298, ['decision', 'decided:a']),
+			issue(1299, ['decision'], { author: 'stranger' })
+		]);
+		expect(w).toEqual([
+			{
+				kind: 'decision',
+				number: 1297,
+				pr: false,
+				title: 'Pod shading',
+				since: at(16),
+				action: 'answer with a letter'
+			}
+		]);
+	});
+
+	it('lists draft PRs from issue-* and claude/* branches, not ready ones or other heads', () => {
+		const w = waits(
+			[issue(1258)],
+			[
+				pr(1300, 1258, { draft: true, mergeableState: 'draft', runs: [], createdAt: at(14) }),
+				pr(429, 0, { headRef: 'claude/loop-note', draft: true, mergeableState: 'draft', runs: [] }),
+				pr(431, 0, { headRef: 'dependabot/npm', draft: true, mergeableState: 'draft', runs: [] }),
+				pr(1301, 1259)
+			]
+		);
+		expect(w.map((x) => [x.kind, x.number, x.pr])).toEqual([
+			['draft', 1300, true],
+			['draft', 429, true]
+		]);
+		expect(w[0]!.since).toBe(at(14));
+		expect(w[0]!.action).toMatch(/mark it ready for review/);
+	});
+
+	it('lists a ticket held on David, flagged needs a card unless an open card links it', () => {
+		const held = (n: number, reason: string, h: number) =>
+			issue(n, ['task'], {
+				comments: [{ author: APP, body: `<!-- hold: ${reason} -->`, at: at(h) }]
+			});
+		const w = waits([
+			held(800, "deletes David's files: waiting on his OK", 29),
+			held(1190, 'one line in ci.yml: David', 30),
+			held(1061, 'needs the Supermarket pack downloaded', 5),
+			issue(1500, ['decision'], { body: 'For #1190: A or B.', createdAt: at(2) })
+		]);
+		const holds = w.filter((x) => x.kind === 'hold');
+		expect(holds.map((x) => [x.number, x.needsCard ?? false, x.since])).toEqual([
+			[1190, false, at(30)],
+			[800, true, at(29)]
+		]);
+		expect(holds[0]!.action).toBe('answer #1500 (held: one line in ci.yml: David)');
+		expect(holds[1]!.action).toBe("held: deletes David's files: waiting on his OK");
+		expect(render(run([held(800, 'waiting on his OK', 29)]))).toContain(
+			'#800 [held] [needs a card] waited 1d 5h: issue 800\n    -> held: waiting on his OK'
+		);
+	});
+
+	it('lists an issue or PR whose latest release waits on a card that is still open', () => {
+		const rel = (card: number, h: number): IssueComment => ({
+			author: APP,
+			body: `<!-- release: tower-cloud run=ov-1 -->\nWaiting on #${card}: David picks the look.`,
+			at: at(h)
+		});
+		expect(releasedWaitingOn([rel(1297, 3)])).toEqual({ card: 1297, at: at(3) });
+		expect(releasedWaitingOn([rel(1297, 3), claim(LATER)])).toBeNull();
+		expect(
+			releasedWaitingOn([{ author: 'stranger', body: rel(1297, 3).body, at: at(3) }])
+		).toBeNull();
+		const w = waits(
+			[
+				issue(1297, ['decision'], { createdAt: at(16) }),
+				issue(1256, ['task'], { comments: [rel(1297, 3)] }),
+				issue(1257, ['task'], { comments: [rel(1111, 3)] })
+			],
+			[pr(1302, 1260, { comments: [rel(1297, 2)] })]
+		);
+		expect(w.filter((x) => x.kind === 'release').map((x) => [x.number, x.pr, x.action])).toEqual([
+			[1256, false, 'answer #1297'],
+			[1302, true, 'answer #1297']
+		]);
+	});
+
+	it('lists a red PR whose last builder comment says only David or Tower can unblock it', () => {
+		const ask = builder(
+			"ci timed out. I'm not allowed to edit `.github/workflows/`. It needs Tower or David to raise `timeout-minutes`.",
+			2
+		);
+		const w = waits(
+			[issue(1255), issue(1256), issue(1257)],
+			[
+				{ ...red(1283, 1255), comments: [ask] },
+				{ ...red(1284, 1256), comments: [ask, { author: APP, body: 'Merging main fixes it.' }] },
+				{ ...pr(1285, 1257), comments: [ask] }
+			]
+		);
+		expect(w.map((x) => [x.kind, x.number, x.since])).toEqual([['red', 1283, at(2)]]);
+		expect(w[0]!.action).toMatch(/workflow change/);
+	});
+
+	it('render prints the section with how long each has waited', () => {
+		const text = render(run([issue(1297, ['decision'], { createdAt: at(16) })]));
+		expect(text).toContain(
+			'Waiting on David (Tower messages him when this changes):\n  #1297 [decision card] waited 16h 0m: issue 1297\n    -> answer with a letter'
+		);
+		expect(render(run([]))).toMatch(/Waiting on David.*:\n {2}\(nothing\)/);
+	});
+
+	it('formats how long', () => {
+		expect(waited(at(0.2), NOW)).toBe('12m');
+		expect(waited(at(5.2), NOW)).toBe('5h 12m');
+		expect(waited(at(52), NOW)).toBe('2d 4h');
+		expect(waited(null, NOW)).toBe('?');
+	});
+});
+
+describe('reviews (#1424)', () => {
+	const needs = (state: 'none' | 'pending' | 'changes' | 'passed' | null = 'none') => ({
+		review: { needed: true, why: ['built by Sonnet tier'], state }
+	});
+	const pending = (createdAt: string) => ({
+		headSha: 'h',
+		statuses: [
+			{ id: 1, sha: 'h', context: 'review', state: 'pending', creator: 'baldie', createdAt }
+		]
+	});
+
+	it('lists a green PR waiting on review under Next, after follow-ups and before new tickets', () => {
+		const p = run(
+			[issue(1, ['bug', 'critical']), issue(70), issue(80)],
+			[red(101, 70), pr(102, 80, needs())]
+		);
+		expect(p.next.map((i) => [i.tier, i.number])).toEqual([
+			['follow-up', 101],
+			['review', 102],
+			['critical', 1]
+		]);
+		expect(p.next[1]!.detail).toBe('built by Sonnet tier');
+		expect(render(p)).toContain(
+			'PR #102 for #80: review on Opus, review-brief.md (built by Sonnet tier)'
+		);
+	});
+
+	it('does not list a PR that needs no review, already passed, is red, or is still running CI', () => {
+		const p = run(
+			[issue(70), issue(80), issue(90)],
+			[
+				pr(101, 70),
+				pr(102, 80, needs('passed')),
+				pr(103, 90, {
+					...needs(),
+					runs: [{ id: 1, name: 'ci', status: 'in_progress', conclusion: null }]
+				})
+			]
+		);
+		expect(p.next).toEqual([]);
+		expect(p.inFlight).toEqual([]);
+	});
+
+	it('sends a PR whose review requested changes to a follow-up', () => {
+		const p = run([issue(70)], [pr(101, 70, needs('changes'))]);
+		expect(p.next.map((i) => [i.tier, i.number, i.detail])).toEqual([
+			['follow-up', 101, 'review requested changes']
+		]);
+	});
+
+	it('a review under way holds a slot until its lease runs out, then is listed again', () => {
+		const live = run([issue(70)], [pr(101, 70, { ...needs('pending'), ...pending(EARLIER) })]);
+		expect(live.inFlight.map((s) => [s.kind, s.number])).toEqual([['reviewing', 101]]);
+		expect(live.free).toBe(CAP - 1);
+		expect(live.next).toEqual([]);
+		expect(render(live)).toContain('PR #101 (#70) review under way');
+		const stale = run(
+			[issue(70)],
+			[pr(101, 70, { ...needs('pending'), ...pending('2026-12-12T00:00:00Z') })]
+		);
+		expect(stale.inFlight).toEqual([]);
+		expect(stale.next.map((i) => [i.tier, i.number])).toEqual([['review', 101]]);
+	});
+
+	it('reviews take free slots before new tickets and count against the cap', () => {
+		const tickets = [1, 2, 3, 4, 5, 6, 7].map((n) => issue(n));
+		const p = run([...tickets, issue(70), issue(80)], [pr(101, 70, needs()), pr(102, 80, needs())]);
+		expect(p.next.map((i) => i.number)).toEqual([101, 102, 1, 2, 3, 4]);
+		expect(p.queue.map((i) => i.number)).toEqual([5, 6, 7]);
+	});
+
+	it('a reviewer started under a follow-up lease holds its slot', () => {
+		const lease = {
+			author: 'robotech-runner[bot]',
+			body: `<!-- follow-up: tower-cloud run=rv-1 until=${LATER} -->`
+		};
+		const p = run([issue(70)], [pr(101, 70, { ...needs(), comments: [lease] })]);
+		expect(p.inFlight.map((s) => [s.kind, s.number])).toEqual([['running', 101]]);
+		expect(p.next).toEqual([]);
+	});
+
+	it('lists claude/* PRs for review too', () => {
+		const p = run([], [pr(101, 0, { headRef: 'claude/fix-x', ...needs() })]);
+		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);
 	});
 });

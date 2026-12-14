@@ -57,14 +57,15 @@ export function wantsKitViewer(search: string): boolean {
 }
 
 /**
- * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
- * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
+ * Does the URL ask to look inside a building (#217)? `?interior=<building>`,
+ * `?at=inside`, or `?at=bunkerstair` (#1306: a depot bunker's room, up at its well). Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options
  * toggle (#255) is the way in for players.
  */
 export function wantsInterior(search: string): boolean {
 	const params = new URLSearchParams(search);
-	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+	const at = params.get('at')?.trim().toLowerCase();
+	return !!params.get('interior')?.trim() || at === 'inside' || at === 'bunkerstair';
 }
 
 /**
@@ -172,103 +173,38 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
- * The street's props (#1045): the EH98 packs' by each street's character,
- * standard; `old` the kits before them (`?props=old`, Options >
- * Experimental), until David decides.
+ * The homes (#1290, the city upgrade's slice 7, core/city/rooms): standard,
+ * low buildings off the boulevard have furnished flats on their upper floors
+ * (living rooms, kitchens, bedrooms); `old` every upper floor is offices, as
+ * before (`?rooms=old`, Options > Experimental), until David decides.
+ * Sim: the furniture is solid to the pilot.
  */
-export function pickProps(search: string): 'packs' | 'old' {
-	const raw = new URLSearchParams(search).get('props')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'packs';
-}
-
-/**
- * The depot bunker's room dressed as a room inside a warship (#1214, the city
- * upgrade's slice N5, core/city/bunkerDress): standard; `off` the bare room
- * #1074 built (`?bunkerdress=off`, Options > Experimental), until David
- * decides. Sim: its rack and power gear are solid to the pilot.
- */
-export function pickBunkerDress(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('bunkerdress')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
-}
-
-/**
- * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
- * N9, core/city/shopFit): standard; `off` the units with the office pack's
- * pieces only (`?shopfit=off`, Options > Experimental), until David decides.
- * Sim: the fixtures are solid to the pilot.
- */
-export function pickShopFit(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('shopfit')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
-}
-
-/**
- * What the evacuation left on the pavements (#1212, the city upgrade's slice
- * N3, core/city/evacuationGoods): `shops` adds carts, baskets, hand trucks and
- * boxes outside the shops, standard; `old` the five kinds of before
- * (`?evacthings=old`, Options > Experimental), until David decides. Sim: a
- * thing's kind is in the evacuation record and a cart topples as a street prop
- * does.
- */
-export function pickEvacThings(search: string): 'shops' | 'old' {
-	const raw = new URLSearchParams(search).get('evacthings')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'shops';
-}
-
-/**
- * Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
- * street's crates, cartons and pallets, standard; `old` the PolyOne boxes that
- * stand whatever hits them (`?breakprops=old`, Options > Experimental), until
- * David decides. Sim: it changes what breaks and what a mover runs into.
- */
-export function pickBreakProps(search: string): 'pieces' | 'old' {
-	const raw = new URLSearchParams(search).get('breakprops')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'pieces';
-}
-
-/**
- * Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4,
- * core/city/relief): standard; `old` the walls as they were (`?relief=old`,
- * Options > Experimental), until David decides.
- */
-export function pickRelief(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('relief')?.trim().toLowerCase();
+export function pickRooms(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('rooms')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'kit';
 }
 
 /**
- * The UN Spacy depots' stores on their aprons (#1213, the city upgrade's N4,
- * core/city/depotStores): standard; `?depotstores=off` (Options >
- * Experimental) the bare aprons, until David decides. `sim`: the big ones are
- * solid to the pilot on foot.
+ * Shop signs off the windows (#1386, core/city/signBands): standard, every
+ * shopfront sign takes its height from its wall's glass, clear of the first
+ * floor's windows where the wall has room. `?signband=off` is the debug kill
+ * switch: every sign at its old seeded height, for before-and-after shots.
+ * Sim: the signs keep the AC units off them, and those can be shot.
  */
-export function pickDepotStores(search: string): boolean {
-	const raw = new URLSearchParams(search).get('depotstores')?.trim().toLowerCase();
+export function pickSignBands(search: string): boolean {
+	const raw = new URLSearchParams(search).get('signband')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
- * Relief on the towers and downtown (#1052, the city upgrade's slice 5,
- * core/city/towerRelief): standard; `old` their walls as they were
- * (`?towers=old`, Options > Experimental), until David decides. View: it
- * changes no rule, only what the walls wear.
+ * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
+ * family restaurant left mid-meal (core/city/whiteDragon); off by default,
+ * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are
+ * solid to the pilot.
  */
-export function pickTowers(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('towers')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
-}
-
-/**
- * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
- * standard, duct runs, turbine vents and cabinets from the Utilities & Grime
- * pack; `old` the roofs' boxes as they were (`?roofplant=old`, Options >
- * Experimental), until David decides. View: the roof props keep their places
- * and their boxes in the world, only what is drawn changes.
- */
-export function pickRoofPlant(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('roofplant')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
+export function pickWhiteDragon(search: string): boolean {
+	const raw = new URLSearchParams(search).get('whitedragon')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /**
@@ -464,19 +400,19 @@ export function pickFarDoors(search: string): boolean {
  * #932's ride, boarded and left on the Use key (core/onfoot/tram);
  * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
+/**
+ * Drivable cars (#810): the pilot on foot gets into a parked car and drives
+ * it. Standard, David's verdict (#1385). `?drive=off` stays as the debug kill
+ * switch, `sim`: it changes the rules (no car takes the pilot, and the
+ * checkpoints close the tunnel's mouths again, #1246).
+ */
+export function pickDrive(search: string): boolean {
+	const raw = new URLSearchParams(search).get('drive')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
 	return raw === 'classic' ? 'classic' : 'walk';
-}
-
-/**
- * The hold's wall base and its end doors in plated, vented, piped detail
- * (#1217, the city upgrade's slice N8, core/city/holdJoin): standard; `off`
- * the plain wall #670 and #863 built (`?holdjoin=off`, Options >
- * Experimental), until David decides. View: nothing of it is solid.
- */
-export function pickHoldJoin(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('holdjoin')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
 }

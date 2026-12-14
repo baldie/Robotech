@@ -2,12 +2,11 @@
 // draw it: each missile a small hot star at the head of its own curling smoke
 // trail, the smoke a flat cel ribbon, cream on its lit side, lilac-grey in
 // shadow, inked at its edges (the city's pastel, inked look, #242), widening
-// and fading as it ages. Where one bursts, a flat star pops: pale gold in the
-// air or on a building, white-hot and red-rimmed on the intruder, the gun
-// pod's hit (render/gun) grown up.
+// and fading as it ages. Where one bursts is a small boom (render/boom, #1303),
+// main.ts's on the step's burst; before #1303 it was a flat star drawn here.
 //
 // Two draw calls while anything flies or fades, none otherwise: one mesh
-// holds every trail, one every head and burst. Their vertices are
+// holds every trail, one every head. Their vertices are
 // preallocated and rewritten in place each frame on the CPU, a slot that is
 // idle collapsing to a point; nothing is allocated per missile or per frame.
 // Trail `i` belongs to core/missile's slot `i`, and starts over when the
@@ -20,7 +19,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../core/math';
-import { MISSILE_SLOTS, type Burst, type MissileState } from '../core/missile/missile';
+import { MISSILE_SLOTS, type MissileState } from '../core/missile/missile';
 import { WORLD_GROUP } from './groups';
 
 /** The look, in one place (taste: colour-lighting, ship-and-log). Metres and ms. */
@@ -45,24 +44,12 @@ export const MISSILE_LOOK = {
 	headRadius: 0.6,
 	headMinPixels: 2.4,
 	headRim: [1, 0.6, 0.3],
-	headCore: [1, 1, 0.9],
-	/** A burst in the air or on a building... */
-	burstRadius: 5,
-	burstMs: 360,
-	burstRim: [1, 0.72, 0.4],
-	burstCore: [1, 0.98, 0.86],
-	/** ...and on the intruder. */
-	hitRadius: 8,
-	hitMs: 420,
-	hitRim: [1, 0.33, 0.2],
-	hitCore: [1, 1, 1]
+	headCore: [1, 1, 0.9]
 } as const;
 
 /** Points a trail keeps: a little over the smoke's life at the sample rate. */
 export const TRAIL_POINTS = 56;
-/** Bursts that can show at once: two salvos' worth. */
-const BURST_SLOTS = MISSILE_SLOTS;
-const STARS = MISSILE_SLOTS + BURST_SLOTS;
+const STARS = MISSILE_SLOTS;
 
 /** A star's points, radius by turn, as the gun's (render/gun): uneven, hand-drawn. */
 const STAR = [1, 0.45, 0.84, 0.5, 0.96, 0.42, 0.8, 0.52, 1, 0.46, 0.88, 0.4];
@@ -128,15 +115,6 @@ interface Trail {
 	count: number;
 }
 
-interface Star {
-	live: boolean;
-	readonly at: Vec3;
-	age: number;
-	life: number;
-	radius: number;
-	turn: number;
-}
-
 export interface MissileView {
 	/**
 	 * Every frame: lay smoke behind every missile in `state` (null: none
@@ -144,8 +122,6 @@ export interface MissileView {
 	 * advance by `dtMs`, and redraw facing `eye`; `pixel` is radians a pixel.
 	 */
 	frame(state: MissileState | null, alpha: number, dtMs: number, eye: Vec3, pixel: number): void;
-	/** Missiles burst this step (core/missile): a star each, where they did. */
-	burst(bursts: readonly Burst[]): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
 }
@@ -188,7 +164,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	smoke.material = smokeMaterial;
 	prepare(smoke);
 
-	// Heads and bursts: per star, a rim fan then a core fan.
+	// Heads: per star, a rim fan then a core fan.
 	const starPositions = new Float32Array(STARS * PER_STAR * 3);
 	const starColors = new Float32Array(STARS * PER_STAR * 3);
 	const starIndices = new Uint16Array(STARS * 2 * STAR.length * 3);
@@ -220,8 +196,6 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	}
 	for (let s = 0; s < MISSILE_SLOTS; s++) paint(s, MISSILE_LOOK.headRim, MISSILE_LOOK.headCore);
 	let colorsDirty = true;
-	/** Which look each burst slot is painted in: repainted only when it changes. */
-	const painted = new Array<boolean | null>(BURST_SLOTS).fill(null);
 
 	const trails: Trail[] = Array.from({ length: MISSILE_SLOTS }, () => ({
 		gen: -1,
@@ -230,16 +204,6 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 		head: 0,
 		count: 0
 	}));
-	const bursts: Star[] = Array.from({ length: BURST_SLOTS }, () => ({
-		live: false,
-		at: { x: 0, y: 0, z: 0 },
-		age: 0,
-		life: 1,
-		radius: 1,
-		turn: 0
-	}));
-	let nextBurst = 0;
-	let turns = 0;
 	/** The view's own clock, ms: the smoke ages on it. */
 	let clock = 0;
 
@@ -424,23 +388,6 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 				if (trail.count > 0) anySmoke = drawTrail(i, eye, pixel) || anySmoke;
 				else collapse(smokePositions, smokeColors, i * points * 2, points * 2);
 			}
-			for (let b = 0; b < BURST_SLOTS; b++) {
-				const s = bursts[b]!;
-				const slot = MISSILE_SLOTS + b;
-				let drawn = false;
-				if (s.live) {
-					s.age += dtMs;
-					if (s.age >= s.life) s.live = false;
-					else {
-						// Steps out in three sizes, held like the cels.
-						const k = s.age / s.life;
-						const grow = 0.4 + 0.6 * (Math.floor(k * 3 + 1) / 3);
-						drawn = drawStar(slot, s.at, s.radius * grow, s.turn, eye, pixel, 0);
-					}
-				}
-				if (!drawn) collapseStar(slot);
-				anyStar ||= drawn;
-			}
 			smoke.setEnabled(anySmoke);
 			stars.setEnabled(anyStar);
 			if (anySmoke) {
@@ -453,38 +400,11 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 				colorsDirty = false;
 			}
 		},
-		burst(list) {
-			for (const burst of list) {
-				const b = nextBurst;
-				nextBurst = (nextBurst + 1) % BURST_SLOTS;
-				const s = bursts[b]!;
-				if (painted[b] !== burst.onTarget) {
-					if (burst.onTarget) paint(MISSILE_SLOTS + b, MISSILE_LOOK.hitRim, MISSILE_LOOK.hitCore);
-					else paint(MISSILE_SLOTS + b, MISSILE_LOOK.burstRim, MISSILE_LOOK.burstCore);
-					painted[b] = burst.onTarget;
-					colorsDirty = true;
-				}
-				s.live = true;
-				s.at.x = burst.at.x;
-				s.at.y = burst.at.y;
-				s.at.z = burst.at.z;
-				// Many small hits on the one target: spread them over its body.
-				if (burst.onTarget) {
-					s.at.x += ((turns % 5) - 2) * 1.6;
-					s.at.y += ((turns % 3) - 1) * 1.8;
-				}
-				s.age = 0;
-				s.life = burst.onTarget ? MISSILE_LOOK.hitMs : MISSILE_LOOK.burstMs;
-				s.radius = burst.onTarget ? MISSILE_LOOK.hitRadius : MISSILE_LOOK.burstRadius;
-				s.turn = turns = (turns + 5) % 12;
-			}
-		},
 		reset() {
 			for (const t of trails) {
 				t.gen = -1;
 				t.count = 0;
 			}
-			for (const s of bursts) s.live = false;
 			smoke.setEnabled(false);
 			stars.setEnabled(false);
 		}

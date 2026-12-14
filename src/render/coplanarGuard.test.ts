@@ -80,8 +80,13 @@ describe('the doors and holes in the hold’s walls, under the guard (#1028)', (
 	it.each([0, 0.5, 1])(
 		'the end wall’s breach: wound, space, leaves and hazard edges, %s open',
 		(open) => {
-			coloured(scene, 'Wall breach', wallGeometry(breach), 'breachWound');
-			spaceDiorama(scene, 'Wall door space', breach, doorway(breach).u, doorway(breach).v);
+			coloured(
+				scene,
+				'Wall breach',
+				wallGeometry(breach, { open: doorway(breach) }),
+				'breachWound'
+			);
+			spaceDiorama(scene, 'Wall door space', breach, true);
 			const doors = wallDoors(scene, breach);
 			doors.show(true);
 			doors.step(open > 0.75, 0, true);

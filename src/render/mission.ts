@@ -32,7 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
-import type { PodShade } from './podShade';
+import { shadeFoes, type FoeShade } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
@@ -173,8 +173,13 @@ export interface MissionViewOptions {
 	readonly podWalk?: boolean;
 	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
 	readonly portal?: Breach;
-	/** How the pods are shaded (#1256, podShade.ts; default `flat`, today's facets). */
-	readonly podShade?: PodShade;
+	/**
+	 * How the foes are shaded (#1256, #1419, foeShade.ts shadeFoes), every kind:
+	 * default `smooth`, every foe mesh without normals given smoothed ones.
+	 * `flat` (`?foeshade=flat`): normals off, the shader's facets. `cel`
+	 * (`?foeshade=cel`, foeCel.ts): the city's inked bands, skinned legs and all.
+	 */
+	readonly foeShade?: FoeShade;
 }
 
 export function createMissionView(
@@ -192,7 +197,7 @@ export function createMissionView(
 		pods = null,
 		podWalk = true,
 		portal = NEW_SDF1_LAYOUT.breach,
-		podShade = 'flat'
+		foeShade = 'smooth'
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -228,6 +233,10 @@ export function createMissionView(
 	 * (casters.ts) until they are disposed.
 	 */
 	function foeMeshes(meshes: readonly AbstractMesh[]) {
+		// Each foe shaded as Experimental > Intruder shading says (#1419): smooth
+		// (#1256) for any model baked without normals, flat or cel. Once per
+		// geometry, so a copy's shared geometry is already done.
+		shadeFoes(scene, meshes, foeShade);
 		tagWorld(meshes);
 		onMeshes?.(meshes);
 		addFoeCaster(scene, meshes);
@@ -257,8 +266,10 @@ export function createMissionView(
 								result.meshes[0]!.parent = align;
 								return result.meshes;
 							})
-						: loadPodModel(scene, spec.source.item, node, podShade);
+						: loadPodModel(scene, spec.source.item, node, foeShade);
 				loading.then((meshes) => {
+					// Shading first (#1256, #1419), so the rig and the shaders below see it.
+					shadeFoes(scene, meshes, foeShade);
 					// Its legs (#653): skinned now, before its shaders compile below.
 					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));
 					foeMeshes(meshes);
@@ -382,8 +393,35 @@ export function createMissionView(
 		hang.rotation.z = look?.roll ?? 0;
 		const rig = legs.get(hang);
 		if (!rig) return;
-		if (look?.legs) rig.pose(look.legs, look.gaze ?? 0);
+		if (look?.legs) rig.pose(look.legs, look.gaze ?? 0, look.pitch ?? 0);
 		else rig.rest();
+	}
+
+	/**
+	 * The boss on its feet (#1395, core/foes/bossMoves): the flying pose eased
+	 * out of toward the scan's own upright one, by `upright`; its stride's dip
+	 * on the pivot and its sway about its forward. Read only.
+	 */
+	const flying = new Quaternion(
+		craft.alignment.x,
+		craft.alignment.y,
+		craft.alignment.z,
+		craft.alignment.w
+	);
+	const forward = new Vector3(0, 0, 1);
+	const upright = Quaternion.Identity();
+	const sway = new Quaternion();
+	function stand(look?: FoeLook) {
+		const up = look?.upright ?? 0;
+		const q = align.rotationQuaternion!;
+		if (up <= 0) {
+			q.copyFrom(flying);
+			return;
+		}
+		Quaternion.SlerpToRef(flying, upright, up, q);
+		Quaternion.RotationAxisToRef(forward, look?.roll ?? 0, sway);
+		sway.multiplyToRef(q, q);
+		pivot.position.y += look?.lift ?? 0;
 	}
 
 	const world = new Vector3();
@@ -466,6 +504,7 @@ export function createMissionView(
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
 			}
+			stand(look);
 		},
 		intruderTarget() {
 			return pivot.isEnabled(false) ? project(pivot.position) : null;

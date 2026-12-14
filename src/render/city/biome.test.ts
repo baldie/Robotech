@@ -6,6 +6,7 @@ import { cityProxies } from '../../core/city/biome';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { withDepots } from '../../core/depot/depots';
+import { withPrefabs, withTowers } from '../../core/city/prefabs';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
@@ -29,8 +30,8 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		// The UN Spacy depots stand in it (#446, standard since #605 A).
-		const layout = withDepots(macrossCity(3));
+		// The UN Spacy depots stand in it (#446, standard since #605 A), the prefabs (#1295) and the landmark towers (#1294).
+		const layout = withTowers(withPrefabs(withDepots(macrossCity(3))));
 		// The jam cars of the evacuation (#376) are boxes too.
 		const jam = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true })).cars;
 		expect(city.proxies).toEqual(cityProxies(layout, jam));
@@ -41,24 +42,25 @@ describe('loadCityBiome', () => {
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		// The facade relief (#1052) and the rooftop plant (#1215) off: they build in their own time, not the interior's.
-		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old&roofplant=old', {
+		// The facade relief (#1052) and the rooftop plant (#1215) build in their own time, not the
+		// interior's: each city's are awaited before its meshes are counted.
+		const settled = (c: ReturnType<typeof loadCityBiome>) =>
+			Promise.all([c.relief.ready, c.roofPlant.ready]);
+		const plain = loadCityBiome(scene, '?cityseed=3', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
+		await settled(plain);
 		const cityMeshes = scene.meshes.length - before;
-		const city = loadCityBiome(
-			scene,
-			'?cityseed=3&interior=4&floor=1&relief=old&towers=old&roofplant=old',
-			{
-				lowPower: true,
-				graze: defaultGrazeTuning
-			}
-		);
+		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
 		expect(plain.interior).toBeNull();
 		// Until its chunk arrives the chase seat carries on.
 		expect(city.interior!.view(16)).toBeNull();
 		const debug = (await city.interior!.ready)!;
+		await settled(city);
 		expect(debug.building).toBe(4);
 		expect(debug.interiors.built).toBe(1);
 		const added = scene.meshes.length - before - 2 * cityMeshes;
@@ -107,8 +109,9 @@ describe('loadCityBiome', () => {
 		});
 		expect(city.breakables).not.toBeNull();
 		// A broken prop is a prop's own instance posed again: the car fires' mesh (#479), in
-		// the city's list, and the burning trees' (#480), both hidden until something burns.
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 2);
+		// the city's list, and the burning trees' (#480), both hidden until something burns;
+		// and the driven car's tailpipe (#1334), drivable cars being standard (#1385).
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 3);
 		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
 		expect(fires.isVisible).toBe(false);
 		expect(city.view.meshes.includes(fires as never)).toBe(true);
@@ -120,13 +123,14 @@ describe('loadCityBiome', () => {
 		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
-		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' stays), nothing burns.
+		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
+		// tailpipe's stay), nothing burns.
 		const count = scene.meshes.length;
 		const unlit = loadCityBiome(scene, '?cityseed=3&treefire=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
-		expect(scene.meshes.length - count).toBe(plainMeshes + 1);
+		expect(scene.meshes.length - count).toBe(plainMeshes + 2);
 		expect(scene.meshes.filter((m) => m.name === 'Burning trees')).toHaveLength(1);
 		expect(unlit.breakables!.stats().burning).toBe(0);
 	});

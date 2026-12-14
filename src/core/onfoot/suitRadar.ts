@@ -26,6 +26,15 @@
  * the pose (pilotRig SUIT_PRESS) and the sound only read it: `presses` counts
  * up on each press and `sinceMs` is the game time since the last one.
  *
+ * The press holds while the button does (#1304). David, 2026-12-13: "when the
+ * player is holding down the button to expand the radar, the pilot model
+ * should still show them pressing the button on their suit. only when the
+ * player lets go should the model return to its normal pose". So `sinceMs`
+ * stops at `SUIT_PRESS.holdMs` while the radar is on and runs on to `restMs`
+ * from the step it is let go: the hand eases back with the press's own
+ * release beat. `presses` still counts only press edges, so the sound plays
+ * once per press, never again while held.
+ *
  * Standard; `?radarzoom=off` is the kill switch. A `view` switch: it changes
  * only what the press shows, never the rules.
  *
@@ -42,7 +51,11 @@ export interface SuitRadar {
 	readonly held: boolean;
 	/** Presses so far: a view plays the sound when it goes up. */
 	readonly presses: number;
-	/** Game time (ms) since the last press, held at `SUIT_PRESS.restMs` once the hand is back. */
+	/**
+	 * Game time (ms) since the last press, held at `SUIT_PRESS.holdMs` while the
+	 * button is held (#1304: the hand stays on the cuff) and at
+	 * `SUIT_PRESS.restMs` once the hand is back.
+	 */
 	readonly sinceMs: number;
 }
 
@@ -93,7 +106,11 @@ export function stepSuitRadar(
 	if (pressed) return { on: true, held, presses: was.presses + 1, sinceMs: 0 };
 	// Held (#1236): on while the press is held, off the step it is let go.
 	const on = held && was.on;
-	const sinceMs = Math.min(SUIT_PRESS.restMs, was.sinceMs + Math.max(0, dtMs));
+	// The hand stays on the cuff while it is held (#1304): the press's clock
+	// stops at `holdMs`, and goes on to `restMs` (the release beat) once let go.
+	// A tap shorter than `holdMs` plays the whole press as before.
+	const most = on ? Math.max(was.sinceMs, SUIT_PRESS.holdMs) : SUIT_PRESS.restMs;
+	const sinceMs = Math.min(most, was.sinceMs + Math.max(0, dtMs));
 	if (sinceMs === was.sinceMs && held === was.held && on === was.on) return was;
 	return { ...was, on, held, sinceMs };
 }

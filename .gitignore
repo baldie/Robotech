@@ -44,6 +44,9 @@ dist/
 test-results/
 *.tsbuildinfo
 
+# npm run latest (#1378): its builds, state and log, inside Robotech-latest
+.latest/
+
 # Vercel
 .vercel/
 

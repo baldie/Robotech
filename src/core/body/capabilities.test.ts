@@ -8,6 +8,7 @@ import type { Lead, Walker } from '../guide/lead';
 import type { Roam } from '../guide/roam';
 import { createTactic, type Tactic } from '../guide/tactics';
 import { STEP_MS } from '../loop';
+import { createBoss } from '../foes/bossMoves';
 import type { Role } from '../waves/waves';
 import {
 	BODY_EVENT_KINDS,
@@ -225,6 +226,17 @@ describe('every foe reports what it does (#971 S4)', () => {
 			...report(
 				foe('regult', { roam: alerted('unaware') }),
 				foe('regult', { roam: alerted('spotted') }),
+				0
+			),
+			// The boss's lock, then its salvo (#1395), read off its bay.
+			...report(
+				{ ...f, boss: createBoss(1) },
+				{ ...f, boss: { ...createBoss(1), bay: 'lock', locks: 1, lockedAt: f.position } },
+				0
+			),
+			...report(
+				{ ...f, boss: { ...createBoss(1), locks: 1 } },
+				{ ...f, boss: { ...createBoss(1), bay: 'away', locks: 1, salvos: 1 } },
 				0
 			),
 			fireEvent(f, 0, PODS)

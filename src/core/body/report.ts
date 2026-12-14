@@ -13,6 +13,7 @@ import { healthFraction, isDown, isSmoking } from '../combat/damage';
 import type { Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { FOE_LOOKS, foeModel, type PodTuning } from '../foes/pods';
+import { talkBegun } from '../foes/mien';
 import type { BodyEvent, CallEvent, FoeRef } from './events';
 import { allFoes, type FoeHolder } from './foes';
 import { gaitStep } from './gait';
@@ -56,18 +57,28 @@ export function foeEvents(
 	const raised = now.roam?.alert?.state ?? 'unaware';
 	if (raised !== 'unaware' && RANK[raised] > RANK[was.roam?.alert?.state ?? 'unaware'])
 		out.push({ kind: 'alert', who, at, level: raised });
+	// The boss's swarm (#1395, core/foes/bossMoves): the lock, then the salvo, read off its bay.
+	const bay = now.boss,
+		then = was.boss;
+	if (bay && !isDown(now.health)) {
+		if (bay.locks > (then?.locks ?? 0) && bay.lockedAt)
+			out.push({ kind: 'lock', who, at, on: bay.lockedAt });
+		if (bay.salvos > (then?.salvos ?? 0)) out.push({ kind: 'salvo', who, at });
+	}
 	// Its calls to the others (#1257), read off its own state: a find shouted,
 	// the officer's callout (its `sinceCall` starts again the step one goes out,
 	// guide/tactics), the boss's sweep laid out for a new spot.
 	if (!isDown(now.health)) {
 		const why = callOf(was, now, raised);
-		if (why) out.push({ kind: 'call', who, at, why });
+		// With body language on (#1394, core/foes/mien), only a call that starts a talk
+		// is heard: a lone intruder keeps its own counsel, and the chatter lands with the gestures.
+		if (why && (!now.mien || talkBegun(now))) out.push({ kind: 'call', who, at, why });
 	}
 	return out;
 }
 
 /** What `now` called to the others this step, if anything (#1257). */
-function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
+export function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
 	const then = was.roam?.tactic;
 	const tactic = now.roam?.tactic;
 	if (tactic && then && tactic.sinceCall < then.sinceCall) return 'callout';
