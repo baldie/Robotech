@@ -233,7 +233,7 @@ import type { StepAudio } from './ui/stepAudio';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
-import type { Vec3 } from './core/math';
+import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
@@ -375,6 +375,13 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
+import {
+	absoluteYaw,
+	facadePoint,
+	pickShotCam,
+	PILOT_EYE,
+	shotView as shotCamEye
+} from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import {
@@ -1264,6 +1271,90 @@ function chaseStages(): StartStage[] {
 	const tram = tramPoseKind(search);
 	if (tram) stages.push({ kind: 'tram', pose: tram });
 	return stages;
+}
+/**
+ * `?shotcam=` (#1315, capture and debug only; `view`): the eye that draws aimed
+ * at a thing in the game for `npm run shot`. Only looks: the run never reads it.
+ */
+const shotCam = pickShotCam(search);
+function shotCamView(alpha: number): ChaseView | null {
+	if (!shotCam) return null;
+	const t = shotCam.target;
+	const lift = shotCam.lift ?? 0;
+	const cam = () => absoluteYaw(shotCam, heading);
+	const lifted = (p: Vec3 | null | undefined, by = lift): Vec3 | null =>
+		p ? { x: p.x, y: p.y + by, z: p.z } : null;
+	let at: Vec3 | null = null;
+	// Its heading on plan (radians, 0 = +z), for a `~` yaw.
+	let heading: number | null = null;
+	const headingOf = (q: Quat) => {
+		const f = rotateVector(q, { x: 0, y: 0, z: 1 });
+		return Math.atan2(f.x, f.z);
+	};
+	switch (t.kind) {
+		case 'craft':
+			at = lifted(run.craft.position);
+			heading = headingOf(run.craft.orientation);
+			break;
+		case 'pilot':
+			at = lifted(run.foot?.position, shotCam.lift ?? PILOT_EYE);
+			heading = run.foot?.yaw ?? null;
+			break;
+		case 'foe': {
+			const foes = allFoes(run);
+			const foe = t.index === null ? foes.find((f) => f && leadAlive(f)) : (foes[t.index] ?? null);
+			at = lifted(foe?.position);
+			heading = foe ? headingOf(foe.orientation) : null;
+			break;
+		}
+		case 'beacon':
+			at = lifted(run.beacon?.planted?.at ?? rules.beacon?.site.at);
+			break;
+		case 'destroid': {
+			const s = run.beacon?.strike;
+			const planted = run.beacon?.planted;
+			const br = rules.beacon;
+			const pose =
+				s && planted && br
+					? strikePose(s, planted.at, run.clock + alpha * STEP_MS, br.cut?.tuning, br.tuning)
+					: null;
+			// Its body over its soles: the Monster stands about 13 m.
+			at = lifted(pose?.at, shotCam.lift ?? 8);
+			heading = pose?.yaw ?? null;
+			break;
+		}
+		case 'building': {
+			const layout = (arrivalCity?.city ?? city)?.layout;
+			if (!layout) break;
+			const from = run.foot?.position ?? run.craft.position;
+			let id = t.id === 'near' ? -1 : t.id;
+			if (t.id === 'near') {
+				let best = Infinity;
+				layout.buildings.forEach((b, k) => {
+					const d = Math.hypot(
+						(b.lot.x0 + b.lot.x1) / 2 - from.x,
+						(b.lot.z0 + b.lot.z1) / 2 - from.z
+					);
+					if (b.parts.length && d < best) [best, id] = [d, k];
+				});
+			}
+			const b = layout.buildings[id];
+			if (!b?.parts.length) break;
+			at = facadePoint(
+				{
+					lot: b.lot,
+					ground: b.parts[0]!.y0,
+					top: Math.max(...b.parts.map((p) => p.y1))
+				},
+				cam()
+			);
+			break;
+		}
+		case 'point':
+			at = lifted(t.at);
+			break;
+	}
+	return at && shotCamEye(cam(), at);
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
@@ -4283,7 +4374,7 @@ engine.runRenderLoop(() => {
 			cutEye ??
 			(seat === null ? (tapeShot ?? footDrawn) : null) ??
 			view;
-		const drawn = miaView(seen);
+		const drawn = shotCamView(alpha) ?? miaView(seen);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
