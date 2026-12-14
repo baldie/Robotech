@@ -356,8 +356,10 @@ commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`
 A new push needs a new review. Every builder PR body states its `Built by:` line.
 `npm run dispatch` lists green PRs waiting on review under Next, after
 follow-ups and before new tickets; Tower starts each reviewer on Opus with
-`tools/autonomy/review-brief.md`, and the reviewer's `pending` status holds its
-slot for two hours. `failure` (changes requested) sends the PR to a follow-up.
+`tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
+first (a `pending` status also holds the slot for two hours). A cloud session
+cannot write statuses (its proxy refuses them), so the app sets the record from
+the reviewer's comment. `failure` (changes requested) sends the PR to a follow-up.
 Waiting on review is not stuck. Reviewers read `docs/review/orientation.md`.
 
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one

@@ -694,6 +694,16 @@ describe('reviews (#1424)', () => {
 		expect(p.queue.map((i) => i.number)).toEqual([5, 6, 7]);
 	});
 
+	it('a reviewer started under a follow-up lease holds its slot', () => {
+		const lease = {
+			author: 'robotech-runner[bot]',
+			body: `<!-- follow-up: tower-cloud run=rv-1 until=${LATER} -->`
+		};
+		const p = run([issue(70)], [pr(101, 70, { ...needs(), comments: [lease] })]);
+		expect(p.inFlight.map((s) => [s.kind, s.number])).toEqual([['running', 101]]);
+		expect(p.next).toEqual([]);
+	});
+
 	it('lists claude/* PRs for review too', () => {
 		const p = run([], [pr(101, 0, { headRef: 'claude/fix-x', ...needs() })]);
 		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);

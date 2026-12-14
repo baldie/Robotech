@@ -17,7 +17,8 @@
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then PRs waiting on review (#1424: green, needing review, with no
 //    `review` status on their head; Tower starts an Opus reviewer with
-//    tools/autonomy/review-brief.md, and a reviewer holds a slot while its
+//    tools/autonomy/review-brief.md, and a reviewer holds a slot by the
+//    follow-up lease (#1182) Tower posts first, or while its
 //    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
 //    `high` issues, then `bug`, then every other `task`, each oldest (lowest
 //    number) first. A review that requested changes sends the PR to a
