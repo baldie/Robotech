@@ -297,6 +297,33 @@
 		}
 	},
 	{
+		"id": "prefabs",
+		"title": "Pre-built buildings, from Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"sourceHash": "aeeb719fe014103a",
+		"file": "model.bin",
+		"bytes": 9388,
+		"hash": "eab62b5fa2efdaf3",
+		"plainBytes": 9352,
+		"plainHash": "d2471e3cc0a6ab49",
+		"kit": true,
+		"runtime": {
+			"nodes": 1,
+			"meshes": 1,
+			"primitives": 1,
+			"triangles": 4860,
+			"vertices": 2520,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				20.5,
+				12,
+				15.91
+			]
+		}
+	},
+	{
 		"id": "rcprops",
 		"title": "Street props and landmarks, from River City (EH98)",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
@@ -374,6 +401,33 @@
 				2.66,
 				2.06,
 				0.86
+			]
+		}
+	},
+	{
+		"id": "rooms",
+		"title": "Home furniture, from Low Poly City Mega Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"sourceHash": "2821580e406e87ab",
+		"file": "model.bin",
+		"bytes": 31928,
+		"hash": "42e1bd2d53013c87",
+		"plainBytes": 31892,
+		"plainHash": "1d2358e5b5cecee4",
+		"kit": true,
+		"runtime": {
+			"nodes": 20,
+			"meshes": 20,
+			"primitives": 20,
+			"triangles": 2916,
+			"vertices": 3399,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.4,
+				2.06,
+				2.18
 			]
 		}
 	},

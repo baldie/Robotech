@@ -59,6 +59,13 @@ export const KEYS = {
 	 */
 	drop: ['KeyG'],
 	/**
+	 * Into a parked car and out of it (#810, Options > Experimental > Drivable
+	 * cars): E, beside F (the Use) under the left hand, free since #920 took the
+	 * transform off it. Taken only while the pilot is out. Under `?usekey=old`,
+	 * where E transforms, T.
+	 */
+	drive: ['KeyE'],
+	/**
 	 * On foot (#416): Space jumps, C held crouches. In the machine Space hops a
 	 * Battloid on its thrusters (#705), and C held kneels it (#1108). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -97,7 +104,9 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	transform: ['KeyE', 'KeyX'],
 	exit: ['KeyG'],
 	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
-	drop: ['KeyV']
+	drop: ['KeyV'],
+	// #810: E transforms here, so the car's press is T.
+	drive: ['KeyT']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
@@ -172,6 +181,8 @@ export const PAD = {
 	 * which does nothing out of the machine. In it, Y transforms as ever.
 	 */
 	drop: [3],
+	/** Into a car and out of it (#810), on foot: Back, the one button free on foot and in the car. */
+	drive: [8],
 	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
@@ -285,7 +296,9 @@ export function controlRows(
 	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
 	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
-	fighterKeys = true
+	fighterKeys = true,
+	/** Drivable cars (#810, Options > Experimental): getting in and driving get rows. */
+	drive = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -398,6 +411,23 @@ export function controlRows(
 									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
 									pad: `${padOf('exit')} / ${padOf('drop')}`,
 									touch: `${useTouch('Pick up button')} / Drop button`
+								}
+							]
+						: []),
+					// Drivable cars (#810): their own press beside a car, and the on-foot stick drives.
+					...(drive
+						? [
+								{
+									action: 'On foot: get in / out of a car',
+									keys: `${keyOf('drive')} beside a car`,
+									pad: `${padOf('drive')} beside a car`,
+									touch: 'Drive button'
+								},
+								{
+									action: 'In a car: drive',
+									keys: `${keyOf('pitchForward')} throttle · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')} ${keyOf('rollRight')} steer`,
+									pad: 'Left stick: forward throttle, back brake, sideways steer',
+									touch: 'Left thumb: up throttle, down brake, sideways steer'
 								}
 							]
 						: []),

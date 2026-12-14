@@ -381,6 +381,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				transformPrimitive(p, world);
 				// A slice of a whole building (#1051): only the parts wholly inside the box.
 				if (item.crop && !cropPrimitive(p, item.crop)) continue;
+				// A whole building sealed shut (#1295): its rooms and furniture left out.
+				if (item.hollow && !cropPrimitive(p, item.hollow, false)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -543,9 +545,14 @@ export function partsByPlace(positions: ArrayLike<number>, indices: ArrayLike<nu
 
 /**
  * Keeps only the parts of `p` wholly inside `box` (#1051, KitItem.crop), its
- * positions already in the file's frame. False if nothing is left.
+ * positions already in the file's frame; with `keepInside` false, only the
+ * parts not wholly inside it (#1295, KitItem.hollow). False if nothing is left.
  */
-function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean {
+function cropPrimitive(
+	p: Primitive,
+	box: NonNullable<KitItem['crop']>,
+	keepInside = true
+): boolean {
 	const positions = p.getAttribute('POSITION')!.getArray()!;
 	const all = p.getIndices()?.getArray();
 	const indices = all ?? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i);
@@ -563,7 +570,8 @@ function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean
 			}
 			if (!inside) break;
 		}
-		if (inside) for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
+		if (inside === keepInside)
+			for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
 	}
 	if (kept.length === 0) return false;
 	if (p.getIndices()) p.getIndices()!.setArray(Uint32Array.from(kept));

@@ -8,7 +8,6 @@ import {
 	alleys,
 	alleyTriangles,
 	CAN_ITEM,
-	pickAlleys,
 	PIPE_ITEMS,
 	PIPE_PIECES,
 	STAIN_ITEMS
@@ -31,13 +30,6 @@ import { ITEM_SIZES } from './kits';
 // Alleys and building backs (#1216): a seeded sample here, every seed on both
 // tiers in alleys.sweep.test.ts.
 describe('the alleys and building backs (#1216)', () => {
-	it('ship on, `?alleys=off` the kill switch', () => {
-		expect(pickAlleys('')).toBe(true);
-		expect(pickAlleys('?alleys=on')).toBe(true);
-		for (const off of ['off', '0', 'false', 'OFF'])
-			expect(pickAlleys(`?alleys=${off}`)).toBe(false);
-	});
-
 	it('dress the backs of city 3, clear of doors, glass, streets and stairs, each on its floor', () => {
 		const c = alleyCity(3, false);
 		expect([

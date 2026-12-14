@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { withDepots } from '../depot/depots';
+import { interiorFor, streetDoorsOf } from './interior';
+import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS } from './kits';
+import { MAX_TOP, type CityLayout } from './layout';
+import { macrossCity } from './levels';
+import { PREFAB, PREFABS, pickPrefabLots, pickPrefabs, placeRect, withPrefabs } from './prefabs';
+import { cityLayout } from './simCity';
+import { roofHoles } from './stairFrame';
+
+// Pre-built buildings (#1295): a whole model on a lot of its size, its parts the
+// boxes every rule reads. A few seeds: the mechanism, not every city (#472).
+const SEEDS = [5, 2];
+const base = new Map<number, CityLayout>();
+const cityOf = (seed: number) => {
+	if (!base.has(seed)) base.set(seed, withDepots(macrossCity(seed)));
+	return base.get(seed)!;
+};
+
+const within = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof a) =>
+	a.x0 >= b.x0 - 1e-6 && a.x1 <= b.x1 + 1e-6 && a.z0 >= b.z0 - 1e-6 && a.z1 <= b.z1 + 1e-6;
+
+describe('pre-built buildings (#1295)', () => {
+	it('are standard, `?prefabs=old` the generated city', () => {
+		expect(pickPrefabs('')).toBe('prefab');
+		expect(pickPrefabs('?prefabs=old')).toBe('old');
+		const with5 = cityLayout('', 5).buildings.filter((b) => b.prefab).length;
+		expect(with5).toBeGreaterThan(0);
+		expect(cityLayout('?prefabs=old', 5).buildings.some((b) => b.prefab)).toBe(false);
+	});
+
+	it("each prefab's part list matches its baked model", () => {
+		const kits = JSON.parse(
+			readFileSync(join(__dirname, '../../../public/assets/kits/kits.json'), 'utf8')
+		) as { id: string; items: { id: string; size: number[]; triangles: number }[] }[];
+		const items = kits.find((k) => k.id === 'prefabs')!.items;
+		for (const id of PREFAB_IDS) {
+			const item = items.find((i) => i.id === id)!;
+			expect(ITEM_SIZES[`prefabs/${id}`]).toEqual(item.size);
+			expect(ITEM_TRIANGLES[`prefabs/${id}`]).toBe(item.triangles);
+			const p = PREFABS[id];
+			// Its foot holds every part, and is the model's own footprint (to 0.1 m).
+			for (const q of p.parts) expect(within(q, p.foot), id).toBe(true);
+			expect(p.foot.x1 - p.foot.x0).toBeCloseTo(item.size[0]!, 0);
+			expect(p.foot.z1 - p.foot.z0).toBeCloseTo(item.size[2]!, 0);
+			// Its last part is its main roof, the tallest, and every part stays under the girders.
+			const top = p.parts.at(-1)!;
+			expect(Math.max(...p.parts.map((q) => q.y1))).toBe(top.y1);
+			expect(item.size[1]!).toBeLessThan(MAX_TOP);
+			expect(top.solidOnly).toBeUndefined();
+		}
+	});
+
+	it('turns a rect a quarter at a time about its origin', () => {
+		const r = { x0: -1, x1: 2, z0: 0, z1: 3 };
+		expect(placeRect(r, 10, 20, 0)).toEqual({ x0: 9, x1: 12, z0: 20, z1: 23 });
+		// Its front (+z) to +x.
+		expect(placeRect(r, 0, 0, Math.PI / 2)).toEqual({ x0: 0, x1: 3, z0: -2, z1: 1 });
+		expect(placeRect(r, 0, 0, Math.PI)).toEqual({ x0: -2, x1: 1, z0: -3, z1: 0 });
+	});
+
+	for (const seed of SEEDS)
+		it(`seed ${seed}: replaces whole lots, moving no street, prop or other building`, () => {
+			const city = cityOf(seed);
+			const ids = pickPrefabLots(city);
+			expect(ids.length).toBeGreaterThan(0);
+			expect(ids.length).toBeLessThanOrEqual(PREFAB.max);
+			// Its own stream: the same picks every time, and none a depot.
+			expect(pickPrefabLots(city)).toEqual(ids);
+			for (const id of ids) expect(city.buildings[id]!.depot).toBeUndefined();
+			const laid = withPrefabs(city, ids);
+			expect(laid.streets).toBe(city.streets);
+			expect(laid.buildings.length).toBe(city.buildings.length);
+			laid.buildings.forEach((b, id) => {
+				if (!ids.includes(id)) return expect(b).toBe(city.buildings[id]);
+				expect(b.prefab).toBeDefined();
+				expect(b.lot).toBe(city.buildings[id]!.lot);
+				for (const p of b.parts) {
+					// On its lot, clear of its neighbours, on the street's own level, under the girders.
+					expect(within(p, b.lot)).toBe(true);
+					expect(p.y0).toBe(0);
+					expect(p.y1).toBeLessThan(MAX_TOP);
+				}
+			});
+			// Only what stood on or against the old buildings goes.
+			const kept = new Set(laid.props);
+			for (const p of city.props)
+				if (!kept.has(p))
+					expect(
+						ids.some((id) =>
+							within({ x0: p.x, x1: p.x, z0: p.z, z1: p.z }, city.buildings[id]!.lot)
+						)
+					).toBe(true);
+		});
+
+	it('is sealed: no street door, no inside, no stair through its roof', () => {
+		const laid = withPrefabs(cityOf(5));
+		const id = laid.buildings.findIndex((b) => b.prefab);
+		const b = laid.buildings[id]!;
+		expect(streetDoorsOf(laid, id)).toEqual([]);
+		const inside = interiorFor(laid, id);
+		expect(inside.floors).toEqual([]);
+		expect(inside.roof).toBeNull();
+		expect(roofHoles(laid.seed, id, b).every((h) => h === null)).toBe(true);
+		// No neighbour opens a party doorway into it.
+		laid.buildings.forEach((q, j) => {
+			if (j === id || q.prefab) return;
+			const l = q.lot;
+			if (
+				l.x0 > b.lot.x1 + 0.1 ||
+				l.x1 < b.lot.x0 - 0.1 ||
+				l.z0 > b.lot.z1 + 0.1 ||
+				l.z1 < b.lot.z0 - 0.1
+			)
+				return;
+			for (const d of streetDoorsOf(laid, j)) {
+				const mx = (d.a[0] + d.b[0]) / 2 + d.out[0],
+					mz = (d.a[1] + d.b[1]) / 2 + d.out[1];
+				expect(within({ x0: mx, x1: mx, z0: mz, z1: mz }, b.lot), `door of ${j}`).toBe(false);
+			}
+		});
+	});
+});

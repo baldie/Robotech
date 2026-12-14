@@ -1,0 +1,600 @@
+/**
+ * Drivable cars (#810, Options > Experimental > Drivable cars): on foot, get
+ * into a parked car and drive it across Macross City.
+ *
+ * David (2026-12-11): "I just want cars to be a quicker way of getting from
+ * point A to point B... Of course they don't move anywhere near as fast as
+ * the Veritech, but you don't have to run across town." So the handling is
+ * arcade, not a simulation: throttle and steer, a little slide round a corner,
+ * bumps that slow you and never stop you dead (#413). Each kind the city parks
+ * drives its own way (David, 2026-12-14): the small cars quick and fragile,
+ * the sedans between, the van slow and tough.
+ *
+ * State in core (CLAUDE.md "Loop features", #813): the driven car is a plain
+ * record on the run (`run.drive`), stepped only on the fixed tick, and every
+ * car the player has moved stays where it was left (`run.cars`), by its id.
+ * A car's id is its index in `drivableCars`, the same list on every side that
+ * builds the city from the same seed. The view only reads them.
+ *
+ * Engine-free, as the rest of core.
+ */
+import { box, type Box } from '../collision/proxy';
+import { floorBelow } from '../collision/floor';
+import type { Placement } from '../city/dressing';
+import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
+import { createPilot, pushClear, type FootIntent, type Pilot } from '../onfoot/pilot';
+import type { FootSurroundings } from '../onfoot/exit';
+
+/** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
+export type CarClass = 'car' | 'sedan' | 'van';
+
+/** One car's handling. Speeds m/s, rates per second. */
+export interface CarHandling {
+	/** Top speed forward. The pilot sprints at 8.5, Guardian walks at 26: between. */
+	readonly top: number;
+	/** Top speed in reverse. */
+	readonly reverse: number;
+	/** Acceleration, m/s². */
+	readonly accel: number;
+	/** Braking, m/s², the throttle held against the way it rolls. */
+	readonly brake: number;
+	/** Rolling to a stop with the throttle off, m/s². */
+	readonly drag: number;
+	/** Steering, radians a second at full lock once rolling. */
+	readonly turn: number;
+	/** How fast a slide dies, per second: lower slides further round a corner. */
+	readonly grip: number;
+	/** Hits it takes before it dies (a foe's round is one). */
+	readonly health: number;
+}
+
+export interface DriveTuning {
+	/** How far from a car's side the pilot can get in, m. */
+	readonly reach: number;
+	readonly classes: Readonly<Record<CarClass, CarHandling>>;
+	/** Under the car's body nothing lower than this stops it (a kerb, a sidewalk): m. */
+	readonly kerb: number;
+	/** An impact into a wall faster than this (m/s) hurts the car, one hit per this much again. */
+	readonly crash: number;
+	/** A dead car coasting: its drag, m/s² (it crawls a few metres, then stops). */
+	readonly deadDrag: number;
+	/** How far the camera's look eases toward the heading each second. */
+	readonly follow: number;
+	/** Falling, m/s². */
+	readonly gravity: number;
+}
+
+export const DRIVE: DriveTuning = {
+	reach: 1.6,
+	classes: {
+		car: {
+			top: 20,
+			reverse: 6,
+			accel: 9,
+			brake: 20,
+			drag: 2.2,
+			turn: 2.3,
+			grip: 5,
+			health: 3
+		},
+		sedan: {
+			top: 18,
+			reverse: 6,
+			accel: 7.5,
+			brake: 18,
+			drag: 2,
+			turn: 2,
+			grip: 4.2,
+			health: 4
+		},
+		van: {
+			top: 14,
+			reverse: 5,
+			accel: 5.5,
+			brake: 14,
+			drag: 1.8,
+			turn: 1.6,
+			grip: 6,
+			health: 7
+		}
+	},
+	kerb: 0.45,
+	crash: 9,
+	deadDrag: 3,
+	follow: 3.5,
+	gravity: 20
+};
+
+/** A car the city parks, as the rules hold it: plain data, by id. */
+export interface ParkedCar {
+	readonly id: number;
+	readonly item: ItemRef;
+	readonly cls: CarClass;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Its heading, as the pilot's (0 faces +z, turning toward +x): the placement's yaw. */
+	readonly heading: number;
+	/** Half its width and length, and its height, m. */
+	readonly hw: number;
+	readonly hd: number;
+	readonly h: number;
+}
+
+/**
+ * What a parked car is now, which the street's breakables still hold for the
+ * cars nobody has moved (render/city/breakablesView, #224): whole drives;
+ * dented takes the pilot in but will not start (David, 2026-12-14); gone (blown
+ * to rubble, or cleared off a hatch) is not there.
+ */
+export type CarCondition = 'whole' | 'dented' | 'gone';
+
+/** A car somebody has moved (#810): where it was left, how hurt, and whether it still runs. */
+export interface MovedCar {
+	readonly id: number;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly heading: number;
+	readonly health: number;
+	/** It will not start: it came dented, or it died under the pilot. */
+	readonly dead: boolean;
+}
+
+/** The car the pilot drives. */
+export interface Drive extends MovedCar {
+	readonly cls: CarClass;
+	/** Ground velocity, m/s. */
+	readonly vx: number;
+	readonly vz: number;
+	readonly vy: number;
+	/** The wheel, eased toward the stick: -1 left .. 1 right. */
+	readonly steer: number;
+}
+
+/** A car's shape class, from its item. */
+export function classOf(item: ItemRef): CarClass {
+	const s = shut(item);
+	for (const cls of ['van', 'sedan', 'car'] as const)
+		if ((RIVER_CARS[cls] as readonly string[]).includes(s)) return cls;
+	// The old kits' cars (none in River City): by their length.
+	const [, , d] = itemSize(s);
+	return d > 5 ? 'van' : d > 4.6 ? 'sedan' : 'car';
+}
+
+/**
+ * Every car of the street that can be driven, ids in order: the dressing's and
+ * the evacuation's (core/city/simCity), not one already knocked over
+ * (Placement.tip) and not a far hull. The same list on every side, so an id
+ * means the same car on the client and the server.
+ */
+export function drivableCars(placements: readonly Placement[]): ParkedCar[] {
+	const out: ParkedCar[] = [];
+	for (const p of placements) {
+		if (!isCar(p.item) || p.tip || p.item.endsWith('.far')) continue;
+		const [w, h, d] = itemSize(shut(p.item));
+		out.push({
+			id: out.length,
+			item: p.item,
+			cls: classOf(p.item),
+			x: p.x,
+			y: p.y,
+			z: p.z,
+			heading: p.yaw,
+			hw: (w * p.scale) / 2,
+			hd: (d * p.scale) / 2,
+			h: h * p.scale
+		});
+	}
+	return out;
+}
+
+/** The placements `drivableCars` made its list from, in id order: what the view draws a moved car as. */
+export function drivablePlacements(placements: readonly Placement[]): Placement[] {
+	return placements.filter((p) => isCar(p.item) && !p.tip && !p.item.endsWith('.far'));
+}
+
+/** Plan distance from (x, z) to a car's footprint, turned to its heading: 0 inside. */
+export function carDistance(
+	car: { x: number; z: number; heading: number; hw: number; hd: number },
+	x: number,
+	z: number
+): number {
+	const dx = x - car.x,
+		dz = z - car.z;
+	const c = Math.cos(car.heading),
+		s = Math.sin(car.heading);
+	// Into the car's own frame: its right (cos, -sin), its nose (sin, cos).
+	const lx = dx * c - dz * s;
+	const lz = dx * s + dz * c;
+	const ox = Math.max(Math.abs(lx) - car.hw, 0);
+	const oz = Math.max(Math.abs(lz) - car.hd, 0);
+	return Math.hypot(ox, oz);
+}
+
+/** A car as it stands now: where it was parked, or where it was left. */
+export function carNow(
+	car: ParkedCar,
+	moved: readonly MovedCar[] | undefined
+): ParkedCar & { readonly health: number | null; readonly dead: boolean } {
+	const m = moved?.find((c) => c.id === car.id);
+	if (!m) return { ...car, health: null, dead: false };
+	return { ...car, x: m.x, y: m.y, z: m.z, heading: m.heading, health: m.health, dead: m.dead };
+}
+
+/** What the pilot could get into: the nearest car in reach, about level with their feet. */
+export interface CarOffer {
+	readonly car: ParkedCar;
+	/** It will start (whole, or moved and alive), or not (dented, or died). */
+	readonly runs: boolean;
+}
+
+/**
+ * The car the pilot stands beside (#810), or null: the nearest within `reach`
+ * of its side whose roof is above their feet and whose wheels are below their
+ * head. A car gone from the street is never offered.
+ */
+export function carOffer(
+	cars: readonly ParkedCar[],
+	moved: readonly MovedCar[] | undefined,
+	condition: (id: number) => CarCondition,
+	pilot: Pilot,
+	t: DriveTuning = DRIVE
+): CarOffer | null {
+	const { x, y, z } = pilot.position;
+	let best: CarOffer | null = null;
+	let bestD = Infinity;
+	// A cheap cull first: nothing further than a car's length plus the reach.
+	const far = 4 + t.reach;
+	for (const parked of cars) {
+		const car = carNow(parked, moved);
+		if (Math.abs(car.x - x) > far || Math.abs(car.z - z) > far) continue;
+		if (y > car.y + car.h || y + 1.75 < car.y) continue;
+		const d = carDistance(car, x, z);
+		if (d > t.reach || d >= bestD) continue;
+		const was = car.health === null ? condition(car.id) : 'whole';
+		if (was === 'gone') continue;
+		bestD = d;
+		best = { car: parked, runs: was === 'whole' && !car.dead };
+	}
+	return best;
+}
+
+/** Into the car (#810): the drive starts where it stands, at rest. */
+export function boardCar(
+	offer: CarOffer,
+	moved: readonly MovedCar[] | undefined,
+	t: DriveTuning = DRIVE
+): Drive {
+	const car = carNow(offer.car, moved);
+	return {
+		id: car.id,
+		cls: car.cls,
+		x: car.x,
+		y: car.y,
+		z: car.z,
+		heading: car.heading,
+		health: car.health ?? t.classes[car.cls].health,
+		dead: !offer.runs,
+		vx: 0,
+		vz: 0,
+		vy: 0,
+		steer: 0
+	};
+}
+
+/** The car left where it stands, at rest: what `run.cars` keeps of it. */
+export function parkCar(d: Drive): MovedCar {
+	return { id: d.id, x: d.x, y: d.y, z: d.z, heading: d.heading, health: d.health, dead: d.dead };
+}
+
+/** `moved` with `car` in place of any older record of it. */
+export function withMoved(moved: readonly MovedCar[] | undefined, car: MovedCar): MovedCar[] {
+	return [...(moved ?? []).filter((c) => c.id !== car.id), car];
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+/** v moved toward 0 by `by`, never past it. */
+const toward0 = (v: number, by: number) => (v > 0 ? Math.max(0, v - by) : Math.min(0, v + by));
+
+/** The car's signed speed along its nose, m/s. */
+export function forwardSpeed(d: Pick<Drive, 'vx' | 'vz' | 'heading'>): number {
+	return d.vx * Math.sin(d.heading) + d.vz * Math.cos(d.heading);
+}
+
+/** What one drive step did, for the ear and the eye (render only reads). */
+export interface DriveEvent {
+	/** It hit something this hard (m/s into the wall); absent for nothing. */
+	readonly bump?: number;
+	/** It died this step: smoke, a sputter, a coast. */
+	readonly died?: true;
+	/** Sliding sideways this fast (m/s): the tyres' squeal. */
+	readonly slide: number;
+}
+
+/** The two circles the car's body is pushed out of walls as (front and back), along its length. */
+function bodyCircles(x: number, z: number, heading: number, hw: number, hd: number) {
+	const off = Math.max(hd - hw, 0);
+	const fx = Math.sin(heading) * off,
+		fz = Math.cos(heading) * off;
+	return [
+		{ x: x + fx, z: z + fz },
+		{ x: x - fx, z: z - fz }
+	];
+}
+
+/**
+ * One fixed step of the car (#810). The on-foot stick drives it: forward and
+ * back are the throttle and the brake (reverse once stopped), left and right
+ * the wheel. Walls and anything taller than a kerb push it aside along their
+ * face, and slow it by the speed it had into them; a hard one hurts it. A dead
+ * car takes no throttle and coasts to a stop.
+ */
+export function stepDrive(
+	d: Drive,
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>,
+	intent: FootIntent,
+	world: FootSurroundings,
+	dtMs: number,
+	t: DriveTuning = DRIVE
+): { drive: Drive; event: DriveEvent } {
+	const dt = dtMs / 1000;
+	const k = t.classes[d.cls];
+	const throttle = d.dead ? 0 : clamp(intent.forward, -1, 1);
+	const want = d.dead ? 0 : clamp(intent.right, -1, 1);
+	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
+	const sin = Math.sin(d.heading),
+		cos = Math.cos(d.heading);
+	// Along the nose, and across it to the right (cos, -sin).
+	let vf = d.vx * sin + d.vz * cos;
+	let vr = d.vx * cos - d.vz * sin;
+	if (throttle > 0.05) {
+		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
+		else if (vf < k.top * throttle) vf = Math.min(k.top * throttle, vf + k.accel * throttle * dt);
+		else vf = toward0(vf, k.drag * dt);
+	} else if (throttle < -0.05) {
+		if (vf > 0.5) vf = Math.max(0, vf + k.brake * throttle * dt);
+		else if (vf > k.reverse * throttle)
+			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
+		else vf = toward0(vf, k.drag * dt);
+	} else vf = toward0(vf, (d.dead ? t.deadDrag : k.drag) * dt);
+	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
+	vr *= Math.exp(-k.grip * dt);
+	// The wheel turns the car only as it rolls, a little less at the top of its speed.
+	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - 0.35 * clamp(Math.abs(vf) / k.top, 0, 1));
+	let heading = d.heading + steer * k.turn * roll * Math.sign(vf) * dt;
+	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
+	let vx = sin * vf + cos * vr;
+	let vz = cos * vf - sin * vr;
+	let x = d.x + vx * dt;
+	let z = d.z + vz * dt;
+	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
+	const radius = car.hw;
+	const boxes = world.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1);
+	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
+	let px = 0,
+		pz = 0;
+	for (const c of circles) {
+		const was = { x: c.x, z: c.z };
+		pushClear(boxes, c, d.y + t.kerb, d.y + car.h, radius);
+		const ox = c.x - was.x,
+			oz = c.z - was.z;
+		if (ox * ox + oz * oz > px * px + pz * pz) {
+			px = ox;
+			pz = oz;
+		}
+	}
+	let bump: number | undefined;
+	let health = d.health;
+	const push = Math.hypot(px, pz);
+	if (push > 1e-6) {
+		x += px;
+		z += pz;
+		const nx = px / push,
+			nz = pz / push;
+		const into = -(vx * nx + vz * nz);
+		if (into > 0) {
+			// Off the wall's face with a little bounce, and slowed along it: forgiving, never a dead stop.
+			vx += nx * into * 1.2;
+			vz += nz * into * 1.2;
+			const kept = 1 - Math.min(0.5, 0.04 * into);
+			vx *= kept;
+			vz *= kept;
+			bump = into;
+			if (into > t.crash) health -= (into - t.crash) / t.crash;
+		}
+		// Forgiving (#413): scraping a wall swings the nose round along its face.
+		const nose = { x: Math.sin(heading), z: Math.cos(heading) };
+		const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
+		const along = Math.atan2(-nz * side, nx * side);
+		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
+		if (Math.abs(off) < Math.PI / 2) heading += off * Math.min(1, dt * 4);
+	}
+	// The ground under the body: up a kerb or a ramp, down off one under gravity.
+	const ground = floorBelow(boxes, x, d.y + t.kerb, z);
+	let y = d.y;
+	let vy = d.vy;
+	if (Number.isFinite(ground) && ground >= y - 0.05) {
+		y = ground;
+		vy = 0;
+	} else {
+		vy -= t.gravity * dt;
+		y += vy * dt;
+		if (Number.isFinite(ground) && y <= ground) {
+			y = ground;
+			vy = 0;
+		}
+	}
+	const died = !d.dead && health <= 0;
+	const drive: Drive = {
+		...d,
+		x,
+		y,
+		z,
+		heading,
+		vx,
+		vz,
+		vy,
+		steer,
+		health: Math.max(0, health),
+		dead: d.dead || died
+	};
+	return {
+		drive,
+		event: { slide: Math.abs(vr), ...(bump ? { bump } : {}), ...(died ? { died: true } : {}) }
+	};
+}
+
+/** A hit on the car (#810): a foe's round, or a blast that would have taken the pilot. */
+export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
+	const health = Math.max(0, d.health - hits);
+	const died = !d.dead && health <= 0;
+	return { drive: { ...d, health, dead: d.dead || died }, died };
+}
+
+/**
+ * The pilot in the driver's seat: where the car is, facing its way, the look
+ * easing round behind it so the camera follows (the stick's own look still
+ * turns it, and it swings back). Never grounded on their own feet: the car carries them.
+ */
+export function seatedPilot(
+	pilot: Pilot,
+	d: Drive,
+	intent: FootIntent,
+	dtMs: number,
+	t: DriveTuning = DRIVE
+): Pilot {
+	const dt = dtMs / 1000;
+	// The look's lag behind the heading, wrapped to (-pi, pi].
+	let lag = pilot.yaw + intent.turn - d.heading;
+	lag = Math.atan2(Math.sin(lag), Math.cos(lag));
+	const yaw = d.heading + lag * Math.exp(-t.follow * dt);
+	const pitch = clamp(pilot.pitch + intent.tilt, -0.6, 0.4);
+	return {
+		...pilot,
+		position: { x: d.x, y: d.y, z: d.z },
+		facing: d.heading,
+		yaw,
+		pitch,
+		vx: d.vx,
+		vz: d.vz,
+		vy: 0,
+		grounded: true,
+		gait: 0,
+		crouch: 0
+	};
+}
+
+/** Spots to step out to, in the car's frame (x right, z ahead), beyond its side: the driver's first. */
+const OUT_SPOTS: readonly [number, number][] = [
+	[-1, 0.2],
+	[1, 0.2],
+	[-1, -1],
+	[1, -1],
+	[0, -1.4],
+	[0, 1.4]
+];
+
+/**
+ * Out of the car (#810): the pilot set down beside it, facing its way, on
+ * clear ground within a step of its wheels. Null if every side is blocked:
+ * then they stay in.
+ */
+export function leaveCar(
+	d: Drive,
+	car: Pick<ParkedCar, 'hw' | 'hd'>,
+	world: FootSurroundings,
+	pilot: { radius: number; stepUp: number; headroom: number; height: number }
+): Pilot | null {
+	const c = Math.cos(d.heading),
+		s = Math.sin(d.heading);
+	for (const [sx, sz] of OUT_SPOTS) {
+		const lx = sx * (car.hw + pilot.radius + 0.15);
+		const lz = sz * (sx ? car.hd * 0.5 : car.hd + pilot.radius + 0.15);
+		const x = d.x + c * lx + s * lz;
+		const z = d.z - s * lx + c * lz;
+		const boxes: readonly Box[] = world.near(x, z, 3, d.y - 2, d.y + pilot.height + 2);
+		const ground = floorBelow(boxes, x, d.y + pilot.stepUp, z);
+		if (!Number.isFinite(ground) || Math.abs(ground - d.y) > pilot.stepUp) continue;
+		const p = { x, z };
+		pushClear(boxes, p, ground + pilot.stepUp, ground + pilot.headroom, pilot.radius);
+		if (Math.hypot(p.x - x, p.z - z) > 1e-6) continue;
+		return createPilot({ x, y: ground, z }, d.heading);
+	}
+	return null;
+}
+
+/** Hands off the controls: what a step with no stick drives with. */
+export const STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
+
+/**
+ * The foot world without the boxes of `cars` where they were parked (#810):
+ * a car the player has moved is no longer there, though the street's own
+ * world may still hold its box (a server's, or the page's for the step before
+ * its view takes it off the street). A car's box stands centred over its spot,
+ * its height up (core/world/city carEntry), so it is known by its centre.
+ */
+export function withoutCars(world: FootSurroundings, cars: readonly ParkedCar[]): FootSurroundings {
+	if (!cars.length) return world;
+	const out: Box[] = [];
+	return {
+		near(x, z, reach, y0, y1) {
+			out.length = 0;
+			for (const b of world.near(x, z, reach, y0, y1)) {
+				const own = cars.some(
+					(c) =>
+						Math.abs(b.center.x - c.x) < 0.05 &&
+						Math.abs(b.center.z - c.z) < 0.05 &&
+						Math.abs(b.center.y - (c.y + b.half.y)) < 0.1 &&
+						b.half.y * 2 < c.h + 0.3
+				);
+				if (!own) out.push(b);
+			}
+			return out;
+		}
+	};
+}
+
+/** A car's solid box where it stands: its footprint turned to its heading, its height up (as core/world/city carEntry). */
+export function carBox(car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>, at: MovedCar): Box {
+	return box(
+		{ x: at.x, y: at.y + car.h / 2, z: at.z },
+		{ x: car.hw, y: car.h / 2, z: car.hd },
+		{ x: 0, y: Math.sin(at.heading / 2), z: 0, w: Math.cos(at.heading / 2) }
+	);
+}
+
+/**
+ * The foot world as the player has left the street's cars (#810): every moved
+ * car gone from where it was parked and solid where it was left, to the pilot
+ * on foot and to the car they drive, as a parked one is. `driving` is the id
+ * of the car the pilot sits in: neither its spot nor its body is in the way.
+ */
+export function carsWorld(
+	world: FootSurroundings,
+	cars: readonly ParkedCar[],
+	moved: readonly MovedCar[] | undefined,
+	driving: number | null = null
+): FootSurroundings {
+	const left = (moved ?? []).filter((m) => m.id !== driving && cars[m.id]);
+	const spots = left.map((m) => cars[m.id]!);
+	if (driving !== null && cars[driving]) spots.push(cars[driving]);
+	if (!spots.length) return world;
+	const bare = withoutCars(world, spots);
+	const solid = left.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
+	if (!solid.length) return bare;
+	const out: Box[] = [];
+	return {
+		near(x, z, reach, y0, y1) {
+			out.length = 0;
+			out.push(...bare.near(x, z, reach, y0, y1));
+			for (const { at, box: b } of solid) {
+				// A car's half-diagonal is under 4 m: beyond reach and that, it is not near.
+				if (Math.abs(at.x - x) > reach + 4 || Math.abs(at.z - z) > reach + 4) continue;
+				if (b.center.y + b.half.y < y0 || b.center.y - b.half.y > y1) continue;
+				out.push(b);
+			}
+			return out;
+		}
+	};
+}

@@ -313,6 +313,14 @@ in its inked cel shader. The packs are kept out of git
   stack, and Low Poly Tactical City's coffee bar, cafe table, barber chair and
   shop counter, their glass left out, shipped sealed
   (`public/assets/sealed/shopfit/`), never as a readable model.
+- The homes' flats (#1290): Low Poly City Mega Kit's living-room, kitchen
+  and bedroom furniture (sofa, armchair, coffee table, TV unit, rug, lamp,
+  bookcase, plant, print, dining table and chairs, counters, sink, stove,
+  fridge, wall cabinets, bed, nightstand, wardrobe, dresser), shipped sealed
+  (`public/assets/sealed/rooms/`), never as a readable model.
+- The pre-built buildings (#1295): Low Poly Tactical City's bank, its rooms,
+  furniture and plants cut away and its glass made opaque, shipped sealed
+  (`public/assets/sealed/prefabs/`), never as a readable model.
 
 ## Textures
 
@@ -372,6 +380,7 @@ and the copyright lines stay in each file's name table.
 | Intruder alert, `intruder_alerted.ogg` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1007) | User-supplied Ogg Opus master (#1007), shipped untouched; the M4A is encoded from it by `npm run audio:sfx`. Plays when a Zentraedi hears or spots the pilot, replacing the synthesised sting; `?alertsfx=off` or `?newsfx=off` plays the sting instead |
 | Zentradi chatter, `zentradi_chatter.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1257) | Cut from David's 30 s WAV with ffmpeg to six short call-outs, turned down 4 dB; the shipped OGG and M4A are encoded from that by `npm run audio:sfx`. Plays at an intruder calling to the others: spotting the pilot, the officer's callout, the boss's sweep |
 | The pilot's indoor and metal footsteps, `footsteps_indoor.wav`, `footsteps_metal.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where they came from or under what licence (#1257) | Time-stretched with ffmpeg's atempo (pitch kept) to the concrete run's cadence, x1.0893 and x1.9524; the shipped OGG and M4A are encoded from those by `npm run audio:sfx`. Indoors on a building's floors, and on metal in a lift or tram car |
+| The machine's damage warning, `veritech_damage_warning.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#1269) | User-supplied WAV master (#1269); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom. Plays once, whole, at the first shield-down hit of a burst (or the hull falling to one hit from MIA, or a round at the parked Veritech), replacing the synthesised two-beep warning |
 
 "Unspecified" above means exactly that: nobody has established what licence
 the startup music carries, and bundling it into the deployed build (see

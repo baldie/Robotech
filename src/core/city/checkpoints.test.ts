@@ -7,8 +7,7 @@ import {
 	checkpointPlacements,
 	checkpoints,
 	checkpointSites,
-	checkpointTriangles,
-	pickCheckpoints
+	checkpointTriangles
 } from './checkpoints';
 import { checkpointCity, clear, missing, movesNothing, wayPast, whole } from './checkpoints.checks';
 import { reachOf, standInsOf } from './budget';
@@ -17,13 +16,6 @@ import { itemTriangles } from './kits';
 // The UN Spacy's checkpoints at the road exits (#1211): a seeded sample here,
 // every seed on both tiers in checkpoints.sweep.test.ts.
 describe('the evacuation checkpoints (#1211)', () => {
-	it('ship on, `?checkpoints=off` the kill switch', () => {
-		expect(pickCheckpoints('')).toBe(true);
-		expect(pickCheckpoints('?checkpoints=on')).toBe(true);
-		for (const off of ['off', '0', 'false', 'OFF'])
-			expect(pickCheckpoints(`?checkpoints=${off}`)).toBe(false);
-	});
-
 	for (const [seed, lowPower] of [[3, false]] as const)
 		it(`stand at every road exit of city ${seed}${lowPower ? ' on low power' : ''}, whole, with a way past, moving nothing`, () => {
 			const c = checkpointCity(seed, lowPower);

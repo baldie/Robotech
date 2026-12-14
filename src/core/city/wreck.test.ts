@@ -97,3 +97,34 @@ describe('a badly hurt building’s offices (#531)', () => {
 				}
 	});
 });
+
+describe('a badly hurt home’s flats (#1290)', () => {
+	// Every room use, on a floor forced to it: each piece of the rooms kit is seen wrecked.
+	const inside = interiorFor(layout, 0);
+	const k = inside.floors.findIndex((f) => f.plan === 'corridor');
+	const forced = (['living', 'kitchen', 'bedroom'] as const).map((use) =>
+		furnishOfficeFloor(inside, k, use)
+	);
+
+	it('wrecks the flats by size: tables shoved, small pieces knocked over, never dearer than standing', () => {
+		const area = floorArea(inside.floors[k]!.outline);
+		const sum = (list: readonly { item: string }[]) =>
+			list.reduce((n, p) => n + drawnTriangles(p.item as `rooms/${string}`, area), 0);
+		let tipped = 0,
+			twisted = 0;
+		for (const intact of forced) {
+			const w = wreckFloor(inside, k, intact);
+			expect(sum(w)).toBeLessThanOrEqual(sum(intact) + 1e-6);
+			expect(w.length).toBe(intact.length);
+			tipped += w.filter((p) => p.tip).length;
+			twisted += w.filter((p, i) => p.yaw !== intact[i]!.yaw).length;
+			// Nothing tall falls, and nothing hung moves.
+			w.forEach((p, i) => {
+				if (p.tip) expect(itemSize(p.item)[1]).toBeLessThanOrEqual(WRECK.tipTallest);
+				if (intact[i]!.y - inside.floors[k]!.y > 0.3) expect(p).toMatchObject(intact[i]!);
+			});
+		}
+		expect(tipped).toBeGreaterThan(0);
+		expect(twisted).toBeGreaterThan(0);
+	});
+});

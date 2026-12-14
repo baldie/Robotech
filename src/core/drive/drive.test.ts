@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import { box, type Box } from '../collision/proxy';
+import type { Placement } from '../city/dressing';
+import { createPilot, PILOT, type FootIntent } from '../onfoot/pilot';
+import { STEP_MS } from '../loop';
+import type { FootSurroundings } from '../onfoot/exit';
+import {
+	boardCar,
+	carOffer,
+	carsWorld,
+	classOf,
+	DRIVE,
+	drivableCars,
+	forwardSpeed,
+	hitCar,
+	leaveCar,
+	parkCar,
+	seatedPilot,
+	STILL,
+	stepDrive,
+	withMoved,
+	withoutCars,
+	type Drive
+} from './drive';
+
+const street: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
+const open: FootSurroundings = { near: () => [street] };
+const car = (item: Placement['item'], x: number, z: number, yaw = 0): Placement => ({
+	item,
+	x,
+	y: 0,
+	z,
+	yaw,
+	scale: 1,
+	prop: 0
+});
+const cars = drivableCars([
+	car('rivercars/hatch', 0, 0),
+	car('rivercars/van', 20, 0),
+	car('rivercars/sedan.open', 40, 0),
+	// A far hull and a knocked-over cart are never driven.
+	car('rivercars/hatch.far', 60, 0),
+	{ ...car('rivercars/ev', 80, 0), tip: 1.2 }
+]);
+const whole = () => 'whole' as const;
+const gas: FootIntent = { ...STILL, forward: 1 };
+const drive = (d: Drive, intent: FootIntent, steps: number, world = open) => {
+	for (let i = 0; i < steps; i++) d = stepDrive(d, cars[d.id]!, intent, world, STEP_MS).drive;
+	return d;
+};
+
+describe('drivable cars (#810)', () => {
+	it('lists the street cars by id, each kind with its own handling', () => {
+		expect(cars.map((c) => c.cls)).toEqual(['car', 'van', 'sedan']);
+		expect(cars.map((c) => c.id)).toEqual([0, 1, 2]);
+		expect(classOf('rivercars/taxi')).toBe('sedan');
+		const { car: quick, van } = DRIVE.classes;
+		expect(van.top).toBeLessThan(quick.top);
+		expect(van.health).toBeGreaterThan(quick.health);
+		// Much slower than the Veritech in any mode (Guardian walks at 26 m/s), quicker than running.
+		for (const k of Object.values(DRIVE.classes)) {
+			expect(k.top).toBeLessThan(26);
+			expect(k.top).toBeGreaterThan(PILOT.sprint);
+		}
+	});
+
+	it('offers the car beside the pilot, and a dented one that will not start', () => {
+		const beside = createPilot({ x: 2, y: 0, z: 0 }, 0);
+		expect(carOffer(cars, [], whole, beside)).toMatchObject({ car: { id: 0 }, runs: true });
+		expect(carOffer(cars, [], () => 'dented', beside)).toMatchObject({ runs: false });
+		expect(carOffer(cars, [], () => 'gone', beside)).toBeNull();
+		expect(carOffer(cars, [], whole, createPilot({ x: 10, y: 0, z: 0 }, 0))).toBeNull();
+		// Not from a roof above it.
+		expect(carOffer(cars, [], whole, createPilot({ x: 2, y: 4, z: 0 }, 0))).toBeNull();
+	});
+
+	it('drives forward, quicker in the small car than the van, and brakes into reverse', () => {
+		const pilot = createPilot({ x: 2, y: 0, z: 0 }, 0);
+		const hatch = boardCar(carOffer(cars, [], whole, pilot)!, []);
+		const van = boardCar({ car: cars[1]!, runs: true }, []);
+		const h = drive(hatch, gas, 120);
+		const v = drive(van, gas, 120);
+		expect(h.z).toBeGreaterThan(v.z - 20);
+		expect(forwardSpeed(h)).toBeGreaterThan(forwardSpeed(v));
+		expect(forwardSpeed(h)).toBeLessThanOrEqual(DRIVE.classes.car.top + 1e-9);
+		const back = drive(h, { ...STILL, forward: -1 }, 240);
+		expect(forwardSpeed(back)).toBeLessThan(0);
+	});
+
+	it('turns only while rolling, and slides a little out of a hard turn', () => {
+		const d = boardCar({ car: cars[0]!, runs: true }, []);
+		expect(drive(d, { ...STILL, right: 1 }, 60).heading).toBeCloseTo(0, 6);
+		const fast = drive(d, gas, 120);
+		const turned = drive(fast, { ...gas, right: 1 }, 30);
+		expect(turned.heading).toBeGreaterThan(0.5);
+		const slide = stepDrive(turned, cars[0]!, { ...gas, right: 1 }, open, STEP_MS).event.slide;
+		expect(slide).toBeGreaterThan(0.1);
+	});
+
+	it('is pushed along a wall and slowed, never stopped dead, and a hard hit hurts it', () => {
+		const wall: Box = box({ x: 0, y: 2, z: 30 }, { x: 50, y: 2, z: 0.5 });
+		const walled: FootSurroundings = { near: () => [street, wall] };
+		const d = boardCar({ car: cars[0]!, runs: true }, []);
+		const fast = drive(d, gas, 150);
+		let into = { ...fast, heading: 0.4 };
+		let bumped = 0;
+		for (let i = 0; i < 120; i++) {
+			const s = stepDrive(into, cars[0]!, gas, walled, STEP_MS);
+			into = s.drive;
+			bumped = Math.max(bumped, s.event.bump ?? 0);
+		}
+		expect(into.z).toBeLessThan(30);
+		expect(bumped).toBeGreaterThan(0);
+		// Nose into it, it still scrapes along the wall's face rather than sticking.
+		expect(into.x).toBeGreaterThan(fast.x + 3);
+		expect(Math.hypot(into.vx, into.vz)).toBeGreaterThan(0.5);
+	});
+
+	it('dies after a few hits, takes no throttle, and coasts to a stop', () => {
+		let d = drive(boardCar({ car: cars[0]!, runs: true }, []), gas, 120);
+		let died = false;
+		for (let i = 0; i < DRIVE.classes.car.health; i++) {
+			const s = hitCar(d);
+			d = s.drive;
+			died ||= s.died;
+		}
+		expect(died).toBe(true);
+		expect(d.dead).toBe(true);
+		const coasting = drive(d, gas, 30);
+		expect(forwardSpeed(coasting)).toBeLessThan(forwardSpeed(d));
+		expect(forwardSpeed(drive(d, gas, 600))).toBe(0);
+	});
+
+	it('a dented car takes the pilot but never moves', () => {
+		const d = boardCar({ car: cars[0]!, runs: false }, []);
+		expect(d.dead).toBe(true);
+		expect(drive(d, gas, 120).z).toBeCloseTo(0, 6);
+	});
+
+	it('seats the pilot with the look swinging round behind the car', () => {
+		const pilot = createPilot({ x: 2, y: 0, z: 0 }, 0);
+		const d = { ...boardCar({ car: cars[0]!, runs: true }, []), heading: 1 };
+		let seated = pilot;
+		for (let i = 0; i < 120; i++) seated = seatedPilot(seated, d, STILL, STEP_MS);
+		expect(seated.position).toEqual({ x: d.x, y: d.y, z: d.z });
+		expect(seated.yaw).toBeCloseTo(1, 2);
+	});
+
+	it('lets the pilot out beside it and keeps the car where it was left', () => {
+		const d = drive(boardCar({ car: cars[0]!, runs: true }, []), gas, 60);
+		const out = leaveCar(d, cars[0]!, open, PILOT)!;
+		expect(out).not.toBeNull();
+		expect(Math.hypot(out.position.x - d.x, out.position.z - d.z)).toBeGreaterThan(cars[0]!.hw);
+		const moved = withMoved([], parkCar(d));
+		expect(moved).toEqual([expect.objectContaining({ id: 0, z: d.z })]);
+		// Offered again where it now stands, not where it was parked.
+		const by = createPilot(out.position, 0);
+		expect(carOffer(cars, moved, () => 'gone', by)).toMatchObject({ car: { id: 0 }, runs: true });
+		expect(carOffer(cars, moved, whole, createPilot({ x: 2, y: 0, z: 0 }, 0))).toBeNull();
+	});
+
+	it('takes a moved car’s own box off the street where it was parked', () => {
+		const own: Box = box({ x: 0, y: 0.75, z: 0 }, { x: 1.04, y: 0.75, z: 2.02 });
+		const world = withoutCars({ near: () => [street, own] }, [cars[0]!]);
+		expect(world.near(0, 0, 5, -1, 3)).toEqual([street]);
+		const d = drive(boardCar({ car: cars[0]!, runs: true }, []), STILL, 10, world);
+		expect(d.x).toBeCloseTo(0, 6);
+	});
+
+	it('a moved car is gone from its spot and solid where it was left, to the pilot and to the car driven', () => {
+		const own = box(
+			{ x: 0, y: cars[0]!.h / 2, z: 0 },
+			{ x: cars[0]!.hw, y: cars[0]!.h / 2, z: cars[0]!.hd }
+		);
+		const base: FootSurroundings = { near: () => [street, own] };
+		const left = { id: 0, x: 0, y: 0, z: 30, heading: Math.PI / 2, health: 3, dead: false };
+		const world = carsWorld(base, cars, [left]);
+		// Its spot is clear; where it stands now, a box turned to its heading.
+		expect(world.near(0, 0, 3, -1, 3)).toEqual([street]);
+		const there = world.near(0, 30, 3, -1, 3);
+		expect(there).toHaveLength(2);
+		expect(there[1]!.center).toEqual({ x: 0, y: cars[0]!.h / 2, z: 30 });
+		// Far off, it is not near.
+		expect(world.near(100, 100, 3, -1, 3)).toEqual([street]);
+		// The car being driven is in nobody's way, at its spot or where it was left.
+		expect(carsWorld(base, cars, [left], 0).near(0, 30, 3, -1, 3)).toEqual([street]);
+		expect(carsWorld(base, cars, [], 0).near(0, 0, 3, -1, 3)).toEqual([street]);
+		// Driving the van into the left hatch: it is pushed off, not through.
+		const van = { ...boardCar({ car: cars[1]!, runs: true }, []), x: 0, z: 18 };
+		const d = drive(van, gas, 120, carsWorld(open, cars, [left], 1));
+		expect(d.z).toBeLessThan(30 - cars[1]!.hd);
+	});
+});

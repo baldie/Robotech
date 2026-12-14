@@ -263,13 +263,12 @@ export function expectVariety(city: ReliefCity): void {
 				expect(ka, `buildings ${a} and ${b}: neighbours`).not.toBe(kb);
 }
 
-/** The same city, the same relief; and none with the switch off. */
+/** The same city, the same relief. */
 export function expectSteady(seed: number, pieces: readonly ReliefPiece[]): void {
 	const again = cityRelief(macrossCity(seed));
 	expect(again.length).toBe(pieces.length);
 	for (let i = 0; i < pieces.length; i += Math.max(1, Math.floor(pieces.length / 200)))
 		expect(again[i]!.placement).toEqual(pieces[i]!.placement);
-	expect(cityRelief(macrossCity(seed), false)).toEqual([]);
 }
 
 /** The head and sill as built: their triangles and sizes are what core/city/kits says. */

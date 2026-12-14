@@ -29,7 +29,7 @@
  * `view`. Seeded on its own stream (`seed * 59 + 1216`): the city is the same
  * with them on or off.
  *
- * Standard; `?alleys=off` the kill switch. Grime is a new note in the city's
+ * Standard (David's verdict on #1252). Grime is a new note in the city's
  * look: a colour-lighting guess, not yet seen by David (Taste.md).
  *
  * Garbage cans and pipes (#1280, David's verdict on #1252: "for alleys and
@@ -112,11 +112,12 @@ export const PIPES = {
 	/** A downpipe's foot this far into the ground (m): into its drain. */
 	sink: 0.03,
 	/**
-	 * The most triangles of pipe within the pipe's reach (and the gather slack) of
-	 * any pipe: they are drawn as far as the roofs' plant, so they are spread thin
-	 * to keep the alleys under their frame budget (ALLEY_FRAME, alleys.checks).
+	 * The most triangles of pipe within twice the pipe's reach (and the gather
+	 * slack) of any pipe, so no eye has more than this drawn: they are drawn as far
+	 * as the roofs' plant, so they are spread thin to keep the alleys under their
+	 * frame budget (ALLEY_FRAME, alleys.checks).
 	 */
-	frame: 1600,
+	frame: 1700,
 	/** A pipe's axis this far off its wall, past its own radius (m): on its brackets. */
 	gap: 0.06,
 	/** A wall run's axis this high over the ground (m): under the first floor's windows, over the doors. */
@@ -161,12 +162,6 @@ const ITEM = ALLEY_ITEMS;
 export const STAIN_ITEMS: readonly ItemRef[] = [ITEM.oil, ITEM.crack, ITEM.puddle];
 /** Hung on the wall, not stood on the ground. */
 export const WALL_ITEMS: readonly ItemRef[] = [ITEM.meter, ITEM.junction];
-
-/** Alleys and building backs (#1216): standard, `?alleys=off` the kill switch. */
-export function pickAlleys(search: string): boolean {
-	const raw = new URLSearchParams(search).get('alleys')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
 
 /** One wall's clutter. */
 export interface Alley {
@@ -351,6 +346,8 @@ export function alleyWalls(layout: CityLayout): { building: number; face: number
 	layout.buildings.forEach((b, building) => {
 		// A depot (#446) is its own prefab, its apron dressed by its stores (#1213).
 		if (b.depot || b.bunker) return;
+		// A prefab (#1295): the model's own walls, no clutter set against a stand-in's.
+		if (b.prefab) return;
 		const p = b.parts[0];
 		if (!p) return;
 		facetsOf(p, streets).forEach((f, face) => {
@@ -587,7 +584,7 @@ export function alleys(
 					}),
 				afford: (x, z, n) => {
 					let near = n;
-					for (const q of spent) if (Math.hypot(q.x - x, q.z - z) < pipeReach) near += q.n;
+					for (const q of spent) if (Math.hypot(q.x - x, q.z - z) < 2 * pipeReach) near += q.n;
 					if (near > PIPES.frame) return false;
 					spent.push({ x, z, n });
 					return true;

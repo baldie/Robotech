@@ -33,6 +33,8 @@ import { createRuinSmoke, ruinCede } from '../../core/smoke/ruinSmoke';
 import { pickupGuess } from '../../core/city/protoculture';
 import { scatterPickups } from '../../core/city/ruinContents';
 import { ceilingSpots } from '../../core/city/wreck';
+import { ReliefDamage, type ReliefRuinState } from '../../core/city/reliefRuin';
+import type { ReliefPiece } from '../../core/city/relief';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
@@ -116,7 +118,8 @@ export function createRuinKit(
 		acUnits,
 		relief,
 		stores,
-		roofPlant
+		roofPlant,
+		prefabs
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -138,15 +141,52 @@ export function createRuinKit(
 		protoculture?: () => Protoculture | null;
 		/** The air conditioners on the walls (#1060): a badly hurt building's come loose, a fallen one's go with it. */
 		acUnits?: AcUnitView | null;
-		/** The facade relief (#1051): a fallen building's goes with it. */
-		relief?: { fell(id: number): void; reset(): void } | null;
+		/**
+		 * The facade relief (#1051): a fallen building's goes with it. With
+		 * damage on (#1291) it chars, hangs, rattles and sinks by the stage,
+		 * its shopfronts tear, and a few pieces lie on the heap.
+		 */
+		relief?: {
+			fell(id: number): void;
+			reset(): void;
+			readonly damage?: boolean;
+			pieces?(): readonly ReliefPiece[];
+			wound?(id: number): void;
+			rumble?(id: number): void;
+			settle?(id: number, room?: number): void;
+			tore?(pieces: readonly ReliefPiece[]): void;
+			frame?(state: (id: number) => ReliefRuinState | null): void;
+		} | null;
 		/** The stores on the depots' aprons (#1213): a fallen depot's go with it. */
 		stores?: { fell(id: number): void; reset(): void } | null;
 		/** The rooftop plant (#1215): a fallen building's goes with it. */
 		roofPlant?: { fell(id: number): void; reset(): void } | null;
+		/** The pre-built buildings' models (#1295): one goes as its building starts down, its stand-in sinking. */
+		prefabs?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
+	// The run's torn shopfronts (#1291): core state, stepped with the ruins.
+	const tears = relief?.damage ? new ReliefDamage() : null;
+	let tearsReady = false;
+	/** Each building's ruin seed and height, for the relief's sink (#1291): read once. */
+	const ruinOf = new Map<number, { seed: number; tall: number }>();
+	const reliefState = (id: number): ReliefRuinState | null => {
+		const stage = ruins.stage(id);
+		if (stage === 'standing') return null;
+		let r = ruinOf.get(id);
+		if (!r) {
+			r = { seed: rubbleShape(layout, id).seed, tall: heightOf(layout.buildings[id]!) };
+			ruinOf.set(id, r);
+		}
+		return {
+			stage,
+			rumbleT: ruins.rumbling(id, seconds),
+			sinkT: ruins.sinking(id, seconds),
+			tall: r.tall,
+			seed: r.seed
+		};
+	};
 	const smoke = createRuinSmoke({ lowPower, rnd: seeded(454) });
 	// Counted (#519): its share of the effects' slice, the rest ceded by the glass.
 	claimFx('buildingRuins', lowPower, 2 * (smoke.capacity - ruinCede(lowPower)));
@@ -290,10 +330,22 @@ export function createRuinKit(
 		hit(cause, at, strength = 1, delayMs = 0, weight = 1, spare = -1) {
 			if (!CAUSES.has(cause)) return;
 			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight, spare);
+			tears?.hit(cause, at, seconds + delayMs / 1000);
 		},
 		step(dtMs, pilot) {
 			seconds += dtMs / 1000;
 			const events = ruins.step(seconds);
+			if (tears) {
+				if (!tearsReady) {
+					const pieces = relief?.pieces?.() ?? [];
+					if (pieces.length) {
+						tears.setPieces(pieces);
+						tearsReady = true;
+					}
+				}
+				const torn = tears.step(seconds);
+				if (torn.length) relief?.tore?.(torn);
+			}
 			for (const e of events) {
 				if (e.kind === 'wounded') {
 					glass?.shatter(e.building, most);
@@ -302,15 +354,21 @@ export function createRuinKit(
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
 					// Its air conditioners come loose off the wall the hit landed on (#1060).
 					acUnits?.wound(e.building, ruins.hits(e.building).at(-1) ?? null, seconds);
+					relief?.wound?.(e.building);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
+					relief?.rumble?.(e.building);
 				} else if (e.kind === 'fall') {
 					fall(e.building, pilot);
 					acUnits?.fell(e.building);
 					relief?.fell(e.building);
 					stores?.fell(e.building);
+					prefabs?.fell(e.building);
 					roofPlant?.fell(e.building);
-				} else settle(e.building);
+				} else {
+					settle(e.building);
+					relief?.settle?.(e.building, city.debrisRoom?.(e.building) ?? 0);
+				}
 			}
 			if (sinking.size) sink();
 			return events;
@@ -320,6 +378,7 @@ export function createRuinKit(
 			drawn = seconds;
 			haze(pilot);
 			acUnits?.frame(seconds);
+			relief?.frame?.(reliefState);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
 				view.frame(smoke.system, seconds, budget);
@@ -343,8 +402,10 @@ export function createRuinKit(
 			stream()?.reopen();
 			smoke.reset();
 			acUnits?.reset();
+			tears?.reset();
 			relief?.reset();
 			stores?.reset();
+			prefabs?.reset();
 			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;

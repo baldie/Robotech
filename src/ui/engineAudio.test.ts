@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
+import {
+	ACQUIRE_PIP_GAP_S,
+	createEngineAudio,
+	type AudioProbe,
+	type EngineAudioDeps
+} from './engineAudio';
+import { LOCK_TONE } from '../core/audio/missile';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -1200,6 +1206,21 @@ describe('muffled indoors (#719)', () => {
 		audio.lockTone('locked', 1000);
 		const tone = ctx().oscillators.at(-1)!;
 		expect((tone.connected[0] as FakeGain).connected).toEqual([ctx().gains[0]]);
+	});
+
+	it('plays target acquire as the seeker’s two pips, seeking then locked (#266)', async () => {
+		const { audio, ctx } = setup('', {}, true);
+		audio.resume();
+		await settle();
+		ctx().state = 'running';
+		const before = ctx().oscillators.length;
+		audio.acquireTick();
+		const [first, second] = ctx().oscillators.slice(before);
+		expect(ctx().oscillators.length - before).toBe(2);
+		expect(first!.frequency.value).toBe(LOCK_TONE.seeking.hz);
+		expect(second!.frequency.value).toBe(LOCK_TONE.locked.hz);
+		expect(second!.started! - first!.started!).toBeCloseTo(ACQUIRE_PIP_GAP_S, 9);
+		expect((second!.connected[0] as FakeGain).connected).toEqual([ctx().gains[0]]);
 	});
 });
 

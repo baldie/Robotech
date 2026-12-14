@@ -127,7 +127,7 @@ export const RIVER_CARS_1044: Record<
 /**
  * The EH98 street props (#1045, the city upgrade's slice 2), with River City's
  * cars: the posts and the street dressing they make. GOLDEN, AFTER_1016 and
- * RIVER_CARS_1044 still hold under `?props=old` (world.test reads them so).
+ * RIVER_CARS_1044 still hold under the old props, `withOldProps` (world.test reads them so).
  * Re-pinned for #1056: the shotengai's pavement lanterns became pot plants,
  * the lanterns hung under the awnings, out of the world's boxes.
  *

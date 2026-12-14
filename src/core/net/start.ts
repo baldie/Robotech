@@ -9,12 +9,15 @@
  * the server (the wire's `start` message, checked by `isRunStart`).
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
- * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`), applied in the
+ * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
+ * `?shotfoes=` and `?shotpilot=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
+import { placeFoes } from '../body/placeFoes';
+import { placePilot } from '../onfoot/placePilot';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -46,7 +49,15 @@ export type StartStage =
 			readonly shot: CutShot;
 	  }
 	/** `?trampose=` (#1016): in a train at the first station, or on its island. */
-	| { readonly kind: 'tram'; readonly pose: TramPoseKind };
+	| { readonly kind: 'tram'; readonly pose: TramPoseKind }
+	/** `?shotfoes=` (#1315): pods on the street round the beacon or the craft. */
+	| { readonly kind: 'foes'; readonly count: number }
+	/** `?shotpilot=` (#1315): the pilot on foot at a spot, looking along `yaw`. */
+	| {
+			readonly kind: 'pilot';
+			readonly at: { readonly x: number; readonly y: number; readonly z: number };
+			readonly yaw: number;
+	  };
 
 /** How a new run starts: plain data, on the wire as the `start` message. */
 export interface RunStart {
@@ -78,6 +89,10 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return beaconPose(r, rules, stage.pose, stage.fireIn, stage.shot) || r;
 		case 'tram':
 			return tramPose(r, rules, stage.pose) || r;
+		case 'foes':
+			return placeFoes(r, rules, stage.count);
+		case 'pilot':
+			return placePilot(r, rules, stage.at, stage.yaw);
 	}
 }
 
@@ -156,6 +171,18 @@ function isStage(x: unknown): x is StartStage {
 			);
 		case 'tram':
 			return TRAM.includes(x['pose']);
+		case 'foes':
+			return isFinite(x['count']) && Number.isInteger(x['count']);
+		case 'pilot': {
+			const at = x['at'];
+			return (
+				isRecord(at) &&
+				isFinite(at['x']) &&
+				isFinite(at['y']) &&
+				isFinite(at['z']) &&
+				isFinite(x['yaw'])
+			);
+		}
 		default:
 			return false;
 	}

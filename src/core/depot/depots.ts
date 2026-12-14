@@ -265,6 +265,22 @@ export function withDepots(
 	const ids = picked ?? pickDepots(layout, t, kind);
 	if (!ids.length) return layout;
 	const chosen = new Set(ids);
+	return {
+		...withoutDressingOf(layout, ids),
+		buildings: layout.buildings.map((b, id) =>
+			chosen.has(id) ? depotBuilding(layout, b, t, kind) : b
+		)
+	};
+}
+
+/**
+ * The city with what stood on buildings `ids`' roofs or hung off their walls
+ * taken away (#446): their roofs' dressing, headhouses and roof signs, their
+ * shop signs and awnings, the walkways to them. For a building that takes
+ * another's place on its lot (a depot, a prefab, #1295). Its buildings as they were.
+ */
+export function withoutDressingOf(layout: CityLayout, ids: readonly number[]): CityLayout {
+	if (!ids.length) return layout;
 	const old = ids.map((id) => {
 		const b = layout.buildings[id]!;
 		return { foot: footOf(b), ground: groundOf(b), top: groundOf(b) + tallOf(b) };
@@ -277,9 +293,6 @@ export function withDepots(
 		old.some((o) => within(o.foot, x, z, 1.6) && y >= o.ground - 1 && y <= o.top + 1);
 	return {
 		...layout,
-		buildings: layout.buildings.map((b, id) =>
-			chosen.has(id) ? depotBuilding(layout, b, t, kind) : b
-		),
 		props: layout.props.filter((p) => !onRoof(p.x, p.y, p.z)),
 		signs: layout.signs.filter((s) => !onRoof(s.x, s.y, s.z) && !onWall(s.x, s.y, s.z)),
 		awnings: layout.awnings.filter((a) => !onWall(a.x, a.y, a.z)),

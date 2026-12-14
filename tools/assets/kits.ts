@@ -32,6 +32,10 @@ import {
 	heapBudgetOf,
 	ROOF_PLANT_ITEMS,
 	SHOP_FIXTURES,
+	ROOM_PIECES,
+	type RoomPiece,
+	PREFAB_IDS,
+	type PrefabId,
 	type ShopFixture,
 	type RoofPlantItem,
 	type KitId
@@ -145,6 +149,17 @@ export interface KitItem {
 	 * hangs on, a frame running the building's height) is left out whole.
 	 */
 	readonly crop?: {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
+	/**
+	 * A whole building sealed shut (#1295, core/city/prefabs): the parts of its
+	 * nodes that lie wholly inside this box (the pack's metres, the file's own
+	 * frame) are left out: its rooms, inner walls and furniture, which no one
+	 * sees through its opaque glass. Its outer walls, floors' edges and roof
+	 * cross the box and stay whole. The inverse of `crop`.
+	 */
+	readonly hollow?: {
 		readonly min: readonly [number, number, number];
 		readonly max: readonly [number, number, number];
 	};
@@ -460,6 +475,16 @@ Model License:
   are never redistributed. This is a modified, game-ready derivative.
 `;
 
+/**
+ * Each pre-built building's rooms (#1295, KitItem.hollow): the box inside its
+ * outer walls' inner faces, from its floor to under its roof slab, in the
+ * pack's metres. Whatever lies wholly in it is cut away.
+ */
+const PREFAB_HOLLOW: Readonly<Record<PrefabId, NonNullable<KitItem['hollow']>>> = {
+	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
+	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] }
+};
+
 /** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
 const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
 	const mk = (file: string) => `${EH98_PACKS.market.slice(EH98_ROOT.length)}fixtures/${file}.glb`;
@@ -476,6 +501,42 @@ const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
 		cafetable: tc('cafe_table'),
 		barberchair: tc('barber_chair'),
 		counter: tc('shop_counter')
+	};
+})();
+
+/**
+ * The homes' furniture's files (#1290), by our name, under the Mega Kit's
+ * `interiors/`, and the turn that faces each front to +z: the pack draws its
+ * sofas, armchairs, beds and TV toward +z but its cabinets, shelves, chairs and
+ * kitchen pieces toward -z (their handles, the oven's window and the chair's
+ * back say so: measured off the raw files).
+ */
+const ROOM_PIECE_FILES: Readonly<Record<RoomPiece, { file: string; yaw?: number }>> = (() => {
+	const mk = (name: string, yaw?: number) => ({
+		file: `interiors/${name}/${name}.glb`,
+		...(yaw !== undefined ? { yaw } : {})
+	});
+	return {
+		sofa: mk('sofa'),
+		armchair: mk('armchair'),
+		'coffee-table': mk('coffee_table'),
+		'tv-unit': mk('tv_unit'),
+		rug: mk('rug'),
+		'floor-lamp': mk('floor_lamp'),
+		bookshelf: mk('bookshelf', 180),
+		plant: mk('potted_plant'),
+		'wall-art': mk('wall_art'),
+		'dining-table': mk('dining_table'),
+		'dining-chair': mk('dining_chair', 180),
+		counter: mk('kitchen_counter', 180),
+		sink: mk('kitchen_sink', 180),
+		stove: mk('kitchen_stove', 180),
+		fridge: mk('fridge', 180),
+		'wall-cabinet': mk('wall_cabinet', 180),
+		bed: mk('bed_double'),
+		nightstand: mk('nightstand', 180),
+		wardrobe: mk('wardrobe', 180),
+		dresser: mk('dresser', 180)
 	};
 })();
 
@@ -1613,6 +1674,67 @@ export const KITS: readonly KitConfig[] = [
 			MK_ClearGlass: { drop: true },
 			MK_WindowGlass: { drop: true },
 			TC_Glass: { drop: true }
+		}
+	},
+	// The homes' furniture (#1290, the city upgrade's slice 7, core/city/rooms):
+	// the Mega Kit's living-room, kitchen and bedroom pieces, each its pack size,
+	// every triangle (24 to 768 each), centred on its footprint and turned to
+	// face +z. The pack's own oak, cream, olive and rust, pastel-lifted (a
+	// materials guess for David, #1290's PR). The lamps' shades glow; the
+	// screens stay dark; the sink's clear basin cover is left out (our bake draws
+	// everything opaque). Sealed, as the bundle's other cuts are.
+	{
+		id: 'rooms',
+		source: EH98_PACKS.mega,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly City Mega Kit',
+			'living-room, kitchen and bedroom furniture, recoloured'
+		),
+		sealed: { title: 'Home furniture, from Low Poly City Mega Kit (EH98)' },
+		scale: 1,
+		items: ROOM_PIECES.map((id): KitItem => ({ id, ...ROOM_PIECE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.mega,
+		materials: {
+			LampGlow: { lit: true },
+			'GlassClear.001': { drop: true },
+			// A plant pot, not a wall: no wall tint.
+			WallTerracotta: {}
+		}
+	},
+	// Pre-built buildings (#1295, core/city/prefabs): Low Poly Tactical City's whole
+	// buildings, dropped onto a lot of their size in place of a generated one.
+	// Sealed: a whole building is the nearest thing to a reusable building
+	// library the bundle holds (the audit's E9). Exterior only for now: the
+	// rooms, inner walls and furniture inside the outer walls are cut away
+	// (`hollow`), the glass baked an opaque pane of the city's own glass colour
+	// (render/city/build `C.glass`), and the plants left out (David: "just remove
+	// any cars or trees"). The pack's own frame and size: its 4 m storeys are ours.
+	{
+		id: 'prefabs',
+		source: EH98_PACKS.tactical,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Tactical City',
+			'whole buildings, their rooms, cars and trees cut away, recoloured'
+		),
+		sealed: { title: 'Pre-built buildings, from Low Poly Tactical City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: PREFAB_IDS.map((id): KitItem => ({
+			id,
+			file: `buildings/${id}.glb`,
+			hollow: PREFAB_HOLLOW[id]
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.tactical,
+		materials: {
+			TC_Glass: { color: '#5d7896' },
+			TC_Leaf: { drop: true },
+			TC_LeafDark: { drop: true }
 		}
 	}
 ];

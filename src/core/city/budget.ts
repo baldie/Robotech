@@ -33,6 +33,8 @@ const REACH: Readonly<Record<string, number>> = {
 	bunkerdress: 30,
 	// The shop units' floor fixtures (#1218): indoors, a unit at most 18 m across.
 	shopfit: 40,
+	// The homes' furniture (#1290): indoors, one floor, a flat at most a corridor's length.
+	rooms: 40,
 	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
 	marketprops: 60,
 	// The alleys' bags, dumpsters, meters and stains (#1216): small, behind the buildings, near the eye only.
@@ -57,7 +59,11 @@ const REACH: Readonly<Record<string, number>> = {
 	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.
-	roofplant: 110
+	roofplant: 110,
+	// Pre-built buildings (#1295, core/city/prefabs): a whole building, at most three in a
+	// city 400 m apart, so at most two in reach; past it the shell's stand-in, the model's
+	// own boxes in its wall colour, takes over under the prop shader's dissolve.
+	prefabs: 600
 };
 
 /** Low power draws every item over a shorter reach. */

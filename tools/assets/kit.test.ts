@@ -188,7 +188,8 @@ describe('the prop kits (#318)', () => {
 		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
 		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
 		// 550 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
-		expect(total).toBeLessThan(550_000);
+		// 570 KB with the pre-built buildings (#1295, the `prefabs` kit): 9 KB a building, room for two more.
+		expect(total).toBeLessThan(570_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
@@ -212,7 +213,7 @@ describe('the prop kits (#318)', () => {
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
 		// And the bunker's dressing (#1214), when a depot's bunker is first built.
 		// And the shop units' fixtures (#1218), with the office kit.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit']);
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit', 'rooms']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { pickTowers } from './pick';
 import { expectBoxes, expectFacing } from './relief.checks';
 import {
 	expectTowers,
@@ -32,11 +31,8 @@ describe('the towers’ relief (#1052)', () => {
 		expect([...seen.kinds].sort()).toEqual(['band', 'canopy', 'crown', 'fin']);
 		expect([...seen.dresses].sort()).toEqual(['bands', 'fins', 'grid']);
 	});
-	it('is the same for the same city, and none with the switch off', () => {
+	it('is the same for the same city', () => {
 		expectTowersSteady(seed, city.pieces);
-		expect(pickTowers('')).toBe('kit');
-		expect(pickTowers('?towers=old')).toBe('old');
-		expect(pickTowers('?towers=OLD')).toBe('old');
 	}, 60_000);
 	it('builds its fin, band, canopy and crown as the kits table says', () => {
 		expectBoxes();
