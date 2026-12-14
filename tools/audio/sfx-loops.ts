@@ -16,7 +16,7 @@ import { SUIT_BUTTON_CLIP, SUIT_BUTTON_HEADROOM_DB } from '../../src/core/audio/
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
-import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
+import { STEP_CLIP_NAMES, STEP_UNTRIMMED } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
@@ -246,7 +246,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	{ name: 'radar_blip', master: 'radar_blip.wav', gainDb: -CITY_HEADROOM_DB },
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
-	...STEP_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` })),
+	// The indoor and metal runs (#1257) are time-stretched to the concrete's
+	// cadence (core/audio/steps STEP_STRETCH) and sliced by times measured on
+	// their masters, so they are never trimmed.
+	...STEP_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		...(STEP_UNTRIMMED.has(name) ? { autoTrim: false as const } : {})
+	})),
 	// David's door sounds for the shutters (#420), his own files: 1, 1 and 2 s,
 	// door_3 peaking at -1.9 dBFS. Encoded with headroom, like #225's.
 	...DOOR_CLIP_NAMES.map((name) => ({
@@ -332,7 +339,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name: SUIT_BUTTON_CLIP.name,
 		master: `${SUIT_BUTTON_CLIP.name}.wav`,
 		gainDb: -SUIT_BUTTON_HEADROOM_DB
-	}
+	},
+	// Zentradi radio chatter for the intruders' call-outs (#1257): David's
+	// zentradi_chatter.wav (30 s, 48 kHz stereo, -9.4 LUFS, peak +0.1 dBFS) cut
+	// with ffmpeg to six short call-outs, each faded at both ends with 0.25 s of
+	// silence after it, the whole turned down 4 dB: 11.79 s, -13.6 LUFS, peak
+	// -3.9 dBFS. The game seeks into it (core/audio/foes CHATTER_TAKES), so it
+	// is never trimmed. It plays as a film clip (core/audio/film FILM_USES.foeChatter),
+	// so it is kept out of SFX_FILM's Ogg-to-AAC pass below.
+	{ name: 'zentradi_chatter', master: 'zentradi_chatter.wav', autoTrim: false }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

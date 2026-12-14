@@ -62,13 +62,23 @@ export interface AlertEvent extends Base {
 	readonly level: Exclude<Awareness, 'unaware'>;
 }
 
+/**
+ * It called to the others this step (#1257): shouted that it spotted you,
+ * the officer's callout to the grunts near it going out (#910), or the boss
+ * laying out its sweep for its escorts (#910). The Zentradi chatter plays at it.
+ */
+export interface CallEvent extends Base {
+	readonly kind: 'call';
+	readonly why: 'spotted' | 'callout' | 'sweep';
+}
+
 /** It fired this step: rounds or shells left its guns. */
 export interface FireEvent extends Base {
 	readonly kind: 'fire';
 }
 
 export type BodyEvent =
-	StepEvent | LandEvent | HitEvent | SmokingEvent | DownEvent | AlertEvent | FireEvent;
+	StepEvent | LandEvent | HitEvent | SmokingEvent | DownEvent | AlertEvent | CallEvent | FireEvent;
 
 export type BodyEventKind = BodyEvent['kind'];
 
@@ -86,6 +96,7 @@ export const BODY_EVENT_KINDS: Readonly<Record<BodyEventKind, string>> = {
 	smoking: 'wounded to half: it smokes',
 	down: 'its health ran out',
 	alert: 'heard or spotted the player',
+	call: 'called to the others: a find, a callout, a sweep',
 	fire: 'rounds or shells left its guns'
 };
 

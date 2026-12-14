@@ -64,7 +64,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867), his tram chime (#1016) and his intruder alert (#1007), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867), his tram chime (#1016), his intruder alert (#1007) and his Zentradi chatter (#1257), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -82,7 +82,8 @@ describe("David's film clips (#310)", () => {
 				'airlock_close',
 				'elevator_has_arrived',
 				'arrival_and_departure_chime',
-				'intruder_alerted'
+				'intruder_alerted',
+				'zentradi_chatter'
 			].sort()
 		);
 	});

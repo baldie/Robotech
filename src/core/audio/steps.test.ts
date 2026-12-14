@@ -5,6 +5,7 @@ import {
 	pickJumpSfx,
 	STEP_CLIPS,
 	STEP_SLICES,
+	STEP_STRETCH,
 	STEPS_IDLE,
 	stepSound,
 	type StepState,
@@ -15,7 +16,7 @@ const fixed = (v: number) => () => v;
 
 describe('the pilot’s footsteps (#416)', () => {
 	it('play a slice of the surface’s own file, inside it', () => {
-		for (const surface of ['concrete', 'grass', 'glass'] as StepSurface[]) {
+		for (const surface of Object.keys(STEP_SLICES) as StepSurface[]) {
 			const { play } = stepSound(STEPS_IDLE, surface, fixed(0.5));
 			expect(play.clip).toBe(STEP_SLICES[surface].clip);
 			expect(play.offset + play.duration).toBeLessThanOrEqual(STEP_CLIPS[play.clip].seconds + 1e-9);
@@ -57,6 +58,35 @@ describe('the pilot’s footsteps (#416)', () => {
 		};
 		expect(at('grass')).toBeLessThan(at('concrete'));
 		expect(at('glass')).toBeGreaterThan(at('concrete'));
+	});
+});
+
+describe('indoors and on metal (#1257)', () => {
+	it('step at the concrete’s cadence: each run sped up by its period over the concrete’s', () => {
+		for (const clip of ['footsteps_indoor', 'footsteps_metal'] as const) {
+			const { period, atempo } = STEP_STRETCH[clip];
+			expect(atempo).toBeCloseTo(period / STEP_STRETCH.period, 3);
+		}
+		// Their slices, read off the stretched masters, are a concrete step apart, give or take.
+		for (const surface of ['indoor', 'metal'] as const) {
+			const { starts, length } = STEP_SLICES[surface];
+			expect(length).toBeLessThanOrEqual(STEP_SLICES.concrete.length);
+			const gaps = starts.slice(1).map((t, i) => t - starts[i]!);
+			const single = gaps.filter((g) => g < 1.5 * STEP_STRETCH.period);
+			const mean = single.reduce((a, b) => a + b, 0) / single.length;
+			expect(mean).toBeGreaterThan(STEP_STRETCH.period - 0.02);
+			expect(mean).toBeLessThan(STEP_STRETCH.period + 0.02);
+		}
+	});
+
+	it('indoor sits at the concrete’s level, metal a shade over', () => {
+		const at = (s: StepSurface) => {
+			const { play } = stepSound(STEPS_IDLE, s, fixed(0.5));
+			return STEP_CLIPS[play.clip].lufs + 20 * Math.log10(play.gain);
+		};
+		expect(at('indoor')).toBeCloseTo(at('concrete'), 6);
+		expect(at('metal')).toBeGreaterThan(at('concrete'));
+		expect(at('metal')).toBeLessThan(at('glass') + 1e-9);
 	});
 });
 

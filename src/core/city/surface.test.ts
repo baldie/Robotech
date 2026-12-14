@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_REACH, buildingParts, groundSurface, surfaceAt } from './surface';
+import {
+	SURFACE_REACH,
+	buildingParts,
+	footSurface,
+	groundSurface,
+	indoorsAt,
+	surfaceAt
+} from './surface';
 import { cityLayout, type CityLayout, type Part } from './layout';
 import { gardenRoof, grassAreas } from './grass';
 
@@ -87,5 +94,40 @@ describe('what the pilot’s foot comes down on (#416)', () => {
 		// Inside the garden building, floors below the roof.
 		const r = mid(roof);
 		expect(at(r.x, roof.y1 - 6, r.z)).toBe('concrete');
+	});
+});
+
+describe('what the pilot’s foot comes down on (#1257)', () => {
+	const lot = { x0: -5, x1: 25, z0: -5, z1: 25 };
+	const layout = {
+		buildings: [{ lot, parts: [part({ y1: 12 })] }],
+		medians: [],
+		parks: []
+	} as unknown as CityLayout;
+
+	it('is indoors on any floor inside a building’s walls, under its roof', () => {
+		expect(indoorsAt(layout, { x: 10, y: 0, z: 10 })).toBe(true);
+		expect(indoorsAt(layout, { x: 10, y: 8, z: 10 })).toBe(true);
+		// On its roof, out on the lot beside it, or in the street: outdoors.
+		expect(indoorsAt(layout, { x: 10, y: 12, z: 10 })).toBe(false);
+		expect(indoorsAt(layout, { x: -3, y: 0, z: 10 })).toBe(false);
+		expect(indoorsAt(layout, { x: 40, y: 0, z: 10 })).toBe(false);
+	});
+
+	it('is metal in a lift or a tram car, wherever that is; else indoors; else the ground', () => {
+		expect(footSurface(layout, { x: 10, y: 4, z: 10 }, true)).toBe('metal');
+		expect(footSurface(layout, { x: 40, y: 0, z: 10 }, true)).toBe('metal');
+		expect(footSurface(layout, { x: 10, y: 4, z: 10 })).toBe('indoor');
+	});
+
+	it('finds the indoors of a real city', () => {
+		const city = cityLayout(7);
+		const b = city.buildings.find((x) => !x.bunker && x.parts[0]!.y1 > 10)!;
+		const p = b.parts[0]!;
+		const mid = { x: (p.x0 + p.x1) / 2, y: p.y0 + 0.1, z: (p.z0 + p.z1) / 2 };
+		expect(footSurface(city, mid)).toBe('indoor');
+		// On its roof, the ground's own.
+		const roof = { ...mid, y: p.y1 + 0.05 };
+		expect(footSurface(city, roof)).toBe(groundSurface(city, roof));
 	});
 });

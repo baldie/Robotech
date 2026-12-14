@@ -914,6 +914,8 @@ export interface RunStep {
 		readonly fell?: number;
 		/** That fall was further than three storeys: MIA, the heavy landing (#1127); absent for not. */
 		readonly fatal?: true;
+		/** Aboard a tram car (#1137) this step: the foot is on its metal floor (#1257); absent for not. */
+		readonly aboard?: true;
 	};
 	/**
 	 * The craft hit the space intruder this step (#903): where they touched,
@@ -4455,7 +4457,8 @@ function foot(
 						...(step.landed ? { landed: step.landed } : {}),
 						...(step.jumped ? { jumped: true as const } : {}),
 						...(step.fell && step.landed ? { fell: step.fell } : {}),
-						...(fatal ? { fell: step.fell!, fatal: true as const } : {})
+						...(fatal ? { fell: step.fell!, fatal: true as const } : {}),
+						...(onTram ? { aboard: true as const } : {})
 					}
 				: null
 	};
