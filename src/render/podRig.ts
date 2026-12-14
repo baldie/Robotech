@@ -15,16 +15,26 @@ import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { BONES, bonesOf, legOf, type PodPose, type PodRig } from '../core/foes/podGait';
+import {
+	BONES,
+	bodyFrame,
+	bonesOf,
+	legOf,
+	thighUnder,
+	type BodyFrame,
+	type PodPose,
+	type PodRig
+} from '../core/foes/podGait';
 
 /** A pod's posable legs. */
 export interface PodRigView {
 	/**
 	 * Turns its parts to `pose` (core podPose), its body turned `gaze` rad on
 	 * its hips (#805, core/foes/lookAround; positive toward its +x) with its
-	 * legs held where they stand.
+	 * legs held where they stand, and tilted `pitch` rad nose up (#1394,
+	 * core/foes/mien) about its hips.
 	 */
-	pose(pose: PodPose, gaze?: number): void;
+	pose(pose: PodPose, gaze?: number, pitch?: number): void;
 	/** Back to the figure as modelled (flying, or the walk off). */
 	rest(): void;
 }
@@ -131,7 +141,8 @@ const spot = new Vector3();
 
 /**
  * Poses a skeleton's bones. The body turns about the vertical through its hips
- * (#805); each thigh is turned back by as much, and set where its hip now
+ * (#805) and tilts about the line between them (#1394); each thigh is turned
+ * back by as much (core/foes/podGait thighUnder), and set where its hip now
  * sits in the turned body, so every leg part stands exactly where it would
  * with no turn: the feet stay planted.
  */
@@ -139,54 +150,49 @@ function view(skeleton: Skeleton, rig: PodRig): PodRigView {
 	const body = skeleton.bones[0]!;
 	const parts = skeleton.bones.slice(1);
 	const hips = [legOf(rig, 0).hip, legOf(rig, 1).hip];
-	// The pivot: midway between the hips, fore and aft.
-	const pz = (hips[0]!.z + hips[1]!.z) / 2;
+	// The pivot: midway between the hips.
+	const pivot = { y: (hips[0]!.y + hips[1]!.y) / 2, z: (hips[0]!.z + hips[1]!.z) / 2 };
 	const last = new Float32Array(6).fill(NaN);
 	let lastGaze = 0;
+	let lastPitch = 0;
+	let frame: BodyFrame = bodyFrame(0, 0, pivot);
 	function set(i: number, t: number, force: boolean) {
 		if (!force && last[i] === t) return;
 		last[i] = t;
-		turn.set(Math.sin(t / 2), 0, 0, Math.cos(t / 2));
-		// Thighs (0 and 3) turn back against the body's look: about y by -gaze, after their own turn.
-		if ((i === 0 || i === 3) && lastGaze !== 0) {
-			const sy = -Math.sin(lastGaze / 2);
-			const cy = Math.cos(lastGaze / 2);
-			const sx = turn.x;
-			const cx = turn.w;
-			// (0, sy, 0, cy) * (sx, 0, 0, cx), Hamilton: the x turn first.
-			yawed.set(cy * sx, cx * sy, -sy * sx, cy * cx);
+		// Thighs (0 and 3) turn back against the body's turn, after their own.
+		if ((i === 0 || i === 3) && (lastGaze !== 0 || lastPitch !== 0)) {
+			const q = thighUnder(frame, hips[i === 0 ? 0 : 1]!, t).turn;
+			yawed.set(q.x, q.y, q.z, q.w);
 			parts[i]!.setRotationQuaternion(yawed);
-		} else parts[i]!.setRotationQuaternion(turn);
+		} else {
+			turn.set(Math.sin(t / 2), 0, 0, Math.cos(t / 2));
+			parts[i]!.setRotationQuaternion(turn);
+		}
 	}
-	function look(gaze: number): boolean {
-		if (gaze === lastGaze) return false;
+	function look(gaze: number, pitch: number): boolean {
+		if (gaze === lastGaze && pitch === lastPitch) return false;
 		lastGaze = gaze;
-		const s = Math.sin(gaze);
-		const c = Math.cos(gaze);
-		// The body: about y through (0, 0, pz).
-		turn.set(0, Math.sin(gaze / 2), 0, Math.cos(gaze / 2));
+		lastPitch = pitch;
+		frame = bodyFrame(gaze, pitch, pivot);
+		turn.set(frame.turn.x, frame.turn.y, frame.turn.z, frame.turn.w);
 		body.setRotationQuaternion(turn);
-		const bx = -pz * s;
-		const bz = pz * (1 - c);
-		spot.set(bx, 0, bz);
+		spot.set(frame.at.x, frame.at.y, frame.at.z);
 		body.setPosition(spot);
-		// Each thigh where its hip now sits in the turned body: Ry(-gaze)(hip - B).
+		// Each thigh where its hip now sits in the turned body.
 		for (const side of [0, 1] as const) {
-			const hip = hips[side]!;
-			const dx = -bx;
-			const dz = hip.z - bz;
-			spot.set(dx * c - dz * s, hip.y, dx * s + dz * c);
+			const at = thighUnder(frame, hips[side]!, 0).at;
+			spot.set(at.x, at.y, at.z);
 			parts[side * 3]!.setPosition(spot);
 		}
 		return true;
 	}
 	return {
-		pose(pose, gaze = 0) {
-			const moved = look(gaze);
+		pose(pose, gaze = 0, pitch = 0) {
+			const moved = look(gaze, pitch);
 			for (let i = 0; i < 6; i++) set(i, pose.turns[i]!, moved && (i === 0 || i === 3));
 		},
 		rest() {
-			const moved = look(0);
+			const moved = look(0, 0);
 			for (let i = 0; i < 6; i++) set(i, 0, moved && (i === 0 || i === 3));
 		}
 	};

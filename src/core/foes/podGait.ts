@@ -391,10 +391,31 @@ export function solveLeg(
 }
 
 /**
+ * What its mien asks of its legs (#1394, core/foes/mien): a squat (metres its
+ * body sinks, feet planted), side A's foot prodding out and up (0-1), and a
+ * lamed leg it limps on.
+ */
+export interface LegMien {
+	readonly crouch: number;
+	readonly prod: number;
+	readonly limp: 0 | 1 | null;
+}
+
+/**
+ * How a limp and a prod look (#1394). Taste calls (silhouettes): guesses, not
+ * yet seen by David. The lamed foot lifts `lift` of its swing (it drags) with
+ * its toe trailing; the body dips `dip` metres and rolls `roll` rad onto it
+ * while it bears weight. A prod carries side A's foot `reach` forward and `up`
+ * metres over its stance, toes dipped `toe` rad.
+ */
+export const LIMP = { lift: 0.3, toe: -0.2, dip: 0.7, roll: 0.07 } as const;
+export const PROD = { reach: 3.2, up: 1.6, toe: 0.35 } as const;
+
+/**
  * The pose of a pod with legs `rig`, walking as `walk`, at `stride` metres
  * walked and `speed` m/s on the ground, `step` metres a footfall. Not on its
- * feet (`walker.grounded` false): its legs tucked, its body level. Writes
- * into `out` and returns it.
+ * feet (`walker.grounded` false): its legs tucked, its body level. With
+ * `mien` (#1394): its squat, its prod and its limp. Writes into `out` and returns it.
  */
 export function podPose(
 	rig: PodRig,
@@ -403,7 +424,8 @@ export function podPose(
 	stride: number,
 	speed: number,
 	step: number,
-	out: PodPose
+	out: PodPose,
+	mien: LegMien | null = null
 ): PodPose {
 	if (!grounded) {
 		out.lift = 0;
@@ -420,21 +442,106 @@ export function podPose(
 	const rise = 0.5 - 0.5 * Math.cos(2 * Math.PI * (p - walk.duty));
 	out.lift = w * (-walk.sink + walk.bob * rise);
 	out.roll = w * walk.sway * Math.cos((Math.PI * stride) / step);
+	const limp = mien?.limp ?? null;
+	if (limp !== null) {
+		// Onto the lamed leg while it bears weight: the body dips and rolls toward it.
+		const p = legPhase(stride, step, limp);
+		const bear = p < walk.duty ? Math.sin((Math.PI * p) / walk.duty) : 0;
+		out.lift -= w * LIMP.dip * bear;
+		out.roll += w * LIMP.roll * bear * (limp === 0 ? -1 : 1);
+	}
+	if (mien) out.lift -= mien.crouch;
+	// A prod, standing (its gait eased out).
+	const prod = mien ? mien.prod * (1 - w) : 0;
 	for (let s = 0; s < 2; s++) {
 		const side = s as 0 | 1;
 		const leg = legOf(rig, side);
 		footAt(legPhase(stride, step, side), step, walk, foot);
+		if (side === limp) {
+			foot.dy *= LIMP.lift;
+			if (foot.dy > 0) foot.pitch = LIMP.toe;
+		}
+		const tap = side === 0 ? prod : 0;
 		// The street is fixed; the body moved by `lift`, so the target moves against it.
 		solveLeg(
 			leg,
-			leg.ankle.y + w * foot.dy - out.lift,
-			leg.ankle.z + w * foot.dz,
-			w * foot.pitch,
+			leg.ankle.y + w * foot.dy + tap * PROD.up - out.lift,
+			leg.ankle.z + w * foot.dz + tap * PROD.reach,
+			w * foot.pitch + tap * PROD.toe,
 			out.turns,
 			side * 3
 		);
 	}
 	return out;
+}
+
+/** A body's turn on its hips (#805, #1394): its rotation, where it sits, and that rotation undone. */
+export interface BodyFrame {
+	readonly turn: Quat4;
+	readonly at: { readonly x: number; readonly y: number; readonly z: number };
+	readonly undo: Quat4;
+}
+
+/** A quaternion, x y z w. */
+export interface Quat4 {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly w: number;
+}
+
+function hamilton(a: Quat4, b: Quat4): Quat4 {
+	return {
+		x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+		y: a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,
+		z: a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x,
+		w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+	};
+}
+
+function spin(q: Quat4, v: { x: number; y: number; z: number }) {
+	const tx = 2 * (q.y * v.z - q.z * v.y);
+	const ty = 2 * (q.z * v.x - q.x * v.z);
+	const tz = 2 * (q.x * v.y - q.y * v.x);
+	return {
+		x: v.x + q.w * tx + q.y * tz - q.z * ty,
+		y: v.y + q.w * ty + q.z * tx - q.x * tz,
+		z: v.z + q.w * tz + q.x * ty - q.y * tx
+	};
+}
+
+/**
+ * Its body turned `gaze` rad about the vertical (#805; positive toward its
+ * +x) and tilted `pitch` rad nose up (#1394), both about `pivot` (between its
+ * hips): the pitch first, then the turn.
+ */
+export function bodyFrame(gaze: number, pitch: number, pivot: YZ): BodyFrame {
+	const yaw = { x: 0, y: Math.sin(gaze / 2), z: 0, w: Math.cos(gaze / 2) };
+	// A turn about x by t takes +z toward -y: nose up is about x by -pitch.
+	const tilt = { x: Math.sin(-pitch / 2), y: 0, z: 0, w: Math.cos(-pitch / 2) };
+	const turn = hamilton(yaw, tilt);
+	const p = { x: 0, y: pivot.y, z: pivot.z };
+	const r = spin(turn, p);
+	return {
+		turn,
+		at: { x: p.x - r.x, y: p.y - r.y, z: p.z - r.z },
+		undo: { x: -turn.x, y: -turn.y, z: -turn.z, w: turn.w }
+	};
+}
+
+/**
+ * A thigh under a turned body (`frame`): where it sits in the body's own
+ * space, and its rotation there, so its hip stays at `hip` and it turns `t`
+ * about x as it would with no turn (the feet stay planted).
+ */
+export function thighUnder(
+	frame: BodyFrame,
+	hip: YZ,
+	t: number
+): { at: { x: number; y: number; z: number }; turn: Quat4 } {
+	const at = spin(frame.undo, { x: -frame.at.x, y: hip.y - frame.at.y, z: hip.z - frame.at.z });
+	const own = { x: Math.sin(t / 2), y: 0, z: 0, w: Math.cos(t / 2) };
+	return { at, turn: hamilton(frame.undo, own) };
 }
 
 /** Where a leg's ankle is, model space, with its thigh and shank turned by `thigh`, `shank` (forward kinematics). */

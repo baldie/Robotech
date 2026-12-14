@@ -78,7 +78,17 @@ export interface GazeSense {
 	/** On its feet. */
 	readonly grounded: boolean;
 	readonly alert: Alert | null | undefined;
+	/**
+	 * What its mien turns it to (#1394, core/foes/mien): what it holds for,
+	 * the other it talks to, where it points. Absent: as its alert says.
+	 */
+	readonly at?: Vec3 | null;
+	/** ...a far noise (#1394): it turns to it at the steadier `far` rate, not the sharp one. */
+	readonly far?: boolean;
 }
+
+/** A far noise's turn (#1394): it looks up and round, steadier than at a sound beside it. */
+const FAR_TURN: LookAround['calm'] = { rate: 4.5, top: 1.4 };
 
 /**
  * Enemies look around (#805): standard since David kept it (#1176).
@@ -139,7 +149,14 @@ export function stepGaze(
 	let goal: number;
 	let turn: LookAround['calm'];
 	const alert = sense.alert;
-	if (!sense.grounded || sense.speed > tuning.walking) {
+	if (sense.grounded && sense.at) {
+		goal = clamp(
+			bearing(sense.position, sense.orientation, sense.at),
+			-tuning.alertArc,
+			tuning.alertArc
+		);
+		turn = sense.far ? FAR_TURN : tuning.sharp;
+	} else if (!sense.grounded || sense.speed > tuning.walking) {
 		goal = 0;
 		turn = tuning.calm;
 	} else if (alert && alert.state !== 'unaware' && alert.at) {
