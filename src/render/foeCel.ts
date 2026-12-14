@@ -1,0 +1,138 @@
+// The pods in the city's cel bands (#1323, Experimental > Pod shading > Cel
+// bands, `?podshade=cel`): option C of card #1297. The city's own prop shader
+// (city/propShader.ts) and ink (city/ink.ts) on the SD figures of #436's kit,
+// with Babylon's bone includes spliced in so the walking legs (render/podRig.ts,
+// skinned on the GPU) bend under it. The kit is inked once per scene, before
+// the rig weighs it and before any copy: every triangle its own three corners
+// and a barycentric coordinate, as a city kit is. The rig finds the Glaug's
+// pieces by place, not by index (core/foes/podGait bonesOf), so un-indexing
+// leaves its parts as they were. Its colours are the kit's vertex colours,
+// on the white map; no new art.
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Geometry } from '@babylonjs/core/Meshes/geometry';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import { coverMaterial, coverOptions } from './city/cover';
+import { inkGeometry } from './city/ink';
+import { PROP_BANDS } from './city/kitView';
+import { CITY_LOOK, type CityLook } from './city/looks';
+import { propFragment, propVertex } from './city/propShader';
+
+/** The fold, in degrees, past which a pod's crease is inked: the city's. */
+export const POD_CREASE = 40;
+
+/**
+ * The city's prop vertex shader with skinning: Babylon's bone includes after
+ * its instance ones, so `finalWorld` carries each vertex's bone (they compile
+ * to nothing on a mesh without a skeleton).
+ */
+export function celVertex(): string {
+	const source = propVertex('off')
+		.replace('#include<instancesDeclaration>', '#include<instancesDeclaration>\n#include<bonesDeclaration>')
+		.replace('#include<instancesVertex>', '#include<instancesVertex>\n#include<bonesVertex>');
+	if (!source.includes('#include<bonesVertex>') || !source.includes('#include<bonesDeclaration>')) {
+		throw new Error('foeCel: the prop shader lost its instance includes');
+	}
+	return source;
+}
+
+export const CEL_FRAGMENT = propFragment('off');
+
+const inked = new WeakSet<Geometry>();
+
+/**
+ * Each mesh's geometry inked (once per geometry: copies share it), as a city
+ * kit's: un-indexed, flat normals, the barycentric `bary`. Left in glTF's frame
+ * (the loader root turns it, as it turns the rest of the model).
+ */
+export function inkFoeMeshes(meshes: readonly AbstractMesh[]): AbstractMesh[] {
+	const done: AbstractMesh[] = [];
+	for (const mesh of meshes) {
+		if (!('geometry' in mesh)) continue;
+		const geometry = (mesh as { geometry: Geometry | null }).geometry;
+		if (!geometry) continue;
+		if (inked.has(geometry)) {
+			done.push(mesh);
+			continue;
+		}
+		const positions = mesh.getVerticesData('position');
+		const indices = mesh.getIndices();
+		if (!positions || !indices || indices.length < 3) continue;
+		const g = inkGeometry(
+			{ positions, indices, uvs: mesh.getVerticesData('uv'), colors: mesh.getVerticesData('color') },
+			POD_CREASE
+		);
+		const data = new VertexData();
+		data.positions = g.positions;
+		data.normals = g.normals;
+		data.uvs = g.uvs;
+		data.colors = g.colors;
+		data.indices = g.indices;
+		data.applyToGeometry(geometry, false);
+		geometry.setVerticesData('bary', g.bary, false, 3);
+		inked.add(geometry);
+		done.push(mesh);
+	}
+	return done;
+}
+
+const materials = new WeakMap<Scene, ShaderMaterial>();
+
+/** The one cel material for a scene's pods: the city props' key, bands, ink and haze. */
+export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): ShaderMaterial {
+	const made = materials.get(scene);
+	if (made) return made;
+	const cover = coverOptions(scene);
+	const m = new ShaderMaterial(
+		'Foe cel',
+		scene,
+		{ vertexSource: celVertex(), fragmentSource: CEL_FRAGMENT },
+		{
+			attributes: ['position', 'normal', 'uv', 'color', 'bary'],
+			defines: [...cover.defines],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'eye',
+				'reach',
+				'near',
+				'key',
+				'haze',
+				'hazeRange',
+				'ink',
+				'bands',
+				...cover.uniforms
+			],
+			samplers: ['map']
+		}
+	);
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
+	m.setTexture('map', RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false));
+	// Never dissolved by distance: a foe stays drawn as far as it is seen.
+	m.setFloat('reach', 1e7);
+	m.setFloat('near', 0);
+	m.setVector3('key', new Vector3(...look.key).normalize());
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
+	m.setVector3('eye', Vector3.Zero());
+	// The eye, for the ink's fade and the haze, each frame from the camera drawing.
+	const eye = scene.onBeforeRenderObservable.add(() => {
+		const camera = scene.activeCamera;
+		if (camera) m.setVector3('eye', camera.globalPosition);
+	});
+	m.onDisposeObservable.addOnce(() => {
+		scene.onBeforeRenderObservable.remove(eye);
+		materials.delete(scene);
+	});
+	// The shader turns each normal toward the eye, as the props': both sides drawn.
+	m.backFaceCulling = false;
+	m.alphaMode = Constants.ALPHA_DISABLE;
+	materials.set(scene, m);
+	return m;
+}
