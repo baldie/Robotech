@@ -64,6 +64,7 @@ import {
 } from './pick';
 import { withoutTallLobbies } from './tallLobby';
 import { tunnelFloor } from './tunnel';
+import { pickSpacyHangar, spacyFloor, withSpacyHangar, type SpacyHangar } from './spacyHangar';
 import { withSignBands } from './signBands';
 import { pickTvs, setTvsLeftOn } from './tvs';
 import { windowSightEnabled } from './windowSight';
@@ -119,7 +120,23 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const signed = pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
-	return pickSignBands(search) ? withSignBands(signed) : signed;
+	const banded = pickSignBands(search) ? withSignBands(signed) : signed;
+	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
+	// out of the floor and the lift carries a machine down to it.
+	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
+}
+
+/** The depots' stores off the hangar's lift (#1258): nothing stands on its door. */
+function offTheLift(
+	stores: readonly StorePiece[],
+	h: SpacyHangar | null | undefined
+): StorePiece[] {
+	if (!h) return [...stores];
+	const pad = 4;
+	return stores.filter(
+		({ placement: p }) =>
+			p.x < h.pad.x0 - pad || p.x > h.pad.x1 + pad || p.z < h.pad.z0 - pad || p.z > h.pad.z1 + pad
+	);
 }
 
 export interface CitySim {
@@ -176,7 +193,7 @@ export function citySim(
 	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
 	const evacuation = evacuate(layout, { lowPower }, dressing);
 	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
-	const stores = depotStores(layout);
+	const stores = offTheLift(depotStores(layout), layout.spacyHangar);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const base = cityWorld(layout, {
 		extraCars: evacuation.cars,
@@ -196,7 +213,6 @@ export function citySim(
 	const proxies = solidBoxes(world);
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solid = pickBreakables(search) ? solidBoxes(world, { cars: false }) : proxies;
-	const tunnel = layout.tunnel ?? null;
 	const breach = cityEntry(layout, pickEntry(search));
 	return {
 		seed,
@@ -210,7 +226,7 @@ export function citySim(
 		proxies,
 		solid,
 		collider: colliderOver(solid, graze, world.bounds),
-		floor: tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR,
+		floor: cityFloor(layout),
 		// Enemy sight through windows (#731, `?windowsight=off`); one ray, one hit (#971 S2, `?occlusion=off`).
 		roam: roamWorld(layout, world, windowSightEnabled(search), { legacy: !pickOcclusion(search) }),
 		spawn: citySpawn(layout, search),
@@ -218,4 +234,18 @@ export function citySim(
 		route: leadRoute(breach, boulevardZ(layout, breach)),
 		hall: raidHall(layout)
 	};
+}
+
+/**
+ * The floor a standing machine is kept on (#902): the street, the tunnel's
+ * road and ramps (#671), and the U.N. Spacy hangar's hall (#1258).
+ */
+function cityFloor(layout: CityLayout): Floor {
+	const tunnel = layout.tunnel ?? null;
+	const hangar = layout.spacyHangar ?? null;
+	if (!hangar) return tunnel ? (x, z, y) => tunnelFloor(tunnel, x, z, y) : CITY_FLOOR;
+	const street = (x: number, z: number, y = -Infinity) =>
+		tunnel ? tunnelFloor(tunnel, x, z, y) : CITY_FLOOR;
+	const floor = spacyFloor(hangar, street);
+	return (x, z, y) => floor(x, z, y);
 }

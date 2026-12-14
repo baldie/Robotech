@@ -303,6 +303,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'flat', label: 'Flat' },
 			{ value: 'cel', label: 'Cel bands' }
 		]
+	}),
+	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
+	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
+	// under the street. `sim`: the hall is dug out of the floor.
+	toggle({
+		param: 'unhangar',
+		on: 'on',
+		label: 'U.N. Spacy hangar',
+		about:
+			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
+		issue: 1258
 	})
 ];
 

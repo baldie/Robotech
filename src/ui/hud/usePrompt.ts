@@ -59,7 +59,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The targeting beacon (#927): planted only on a rooftop; anywhere else, the prompt says so.
 	beacon: 'Take beacon',
 	plant: 'Plant beacon',
-	roof: 'Beacon: needs a rooftop'
+	roof: 'Beacon: needs a rooftop',
+	// The U.N. Spacy hangar's lift (#1258): David's "press to get out, or hold to lower".
+	lower: 'Get out · Hold: Lower lift',
+	raise: 'Hold: Raise lift'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
