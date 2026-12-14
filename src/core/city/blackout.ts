@@ -224,15 +224,3 @@ export class Blackout {
 		return items;
 	}
 }
-
-/**
- * Transformer pops (#1055): off until David has played them, switched on in
- * Options > Experimental (core/experiments), whose word is `?transformers=on`.
- * `?transformers=off`, or no word, leaves them off. A `view` switch: it
- * changes only how a felled pole and its street's lamps look and sound,
- * never the rules.
- */
-export function pickTransformers(search: string): boolean {
-	const raw = new URLSearchParams(search).get('transformers')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}

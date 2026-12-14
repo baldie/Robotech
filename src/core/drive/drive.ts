@@ -1,5 +1,5 @@
 /**
- * Drivable cars (#810, Options > Experimental > Drivable cars): on foot, get
+ * Drivable cars (#810, standard since #1385, `?drive=off`): on foot, get
  * into a parked car and drive it across Macross City.
  *
  * David (2026-12-11): "I just want cars to be a quicker way of getting from

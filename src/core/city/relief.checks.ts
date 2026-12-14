@@ -23,7 +23,6 @@ import {
 	SIDEWALK,
 	SIGN_PARTNERS,
 	WHITE_DRAGON,
-	withOldSigns,
 	type CityLayout,
 	type SignLabel
 } from './layout';
@@ -274,7 +273,7 @@ export function expectVariety(city: ReliefCity): void {
 		a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.z0 <= b.z1 + 1 && b.z0 <= a.z1 + 1;
 	const shopOf = new Map([...kinds].map(([id, s]) => [id, [...s][0]!]));
 	// Two shops of one partnered trade side by side wear its one front (#1292): their signs say so.
-	const labels = layout.oldSigns ? new Map<number, string>() : shopLabels(layout);
+	const labels = shopLabels(layout);
 	const forced = (id: number) => SIGN_PARTNERS[labels.get(id) as SignLabel] !== undefined;
 	for (const [a, ka] of shopOf)
 		for (const [b, kb] of shopOf)
@@ -410,14 +409,6 @@ export function expectShopsMatchSigns(city: ReliefCity): {
 			);
 	}
 	return { bilingual: bilingual.size, japanese: japanese.size, shops: shops.size };
-}
-
-/** With `?signs=old` (#1292) the relief is exactly as before: the label never reaches it. */
-export function expectOldSigns(seed: number): void {
-	const layout = withOldSigns(macrossCity(seed));
-	const old = cityRelief(layout);
-	const shops = old.filter((p) => p.kind === 'shop');
-	expect(shops.some((p) => p.placement.item.startsWith('relief/plain-'))).toBe(false);
 }
 
 /** A wall turned away from the eye uploads nothing; one the eye stands in front of, or nearly, does. */

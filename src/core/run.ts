@@ -511,7 +511,7 @@ export interface RunRules {
 	 * or null: the pilot stays in.
 	 */
 	/**
-	 * Drivable cars (#810, Options > Experimental > Drivable cars): the street's
+	 * Drivable cars (#810, standard since #1385, `?drive=off`): the street's
 	 * cars the pilot can get into, by id (drive/drive `drivableCars`), what the
 	 * street's breakables hold of each nobody has moved yet (`condition`: a
 	 * render kit's still, #224; whole when absent), the handling and the code.
@@ -551,7 +551,7 @@ export interface RunRules {
 		 */
 		readonly tramRide?: 'walk' | 'classic';
 		/**
-		 * Fall damage (#1127, standard, `?falldeath=off`): a fall further than
+		 * Fall damage (#1127, standard since #1385): a fall further than
 		 * this (m, onfoot/fall FALL_DEATH: three storeys) is MIA, with `death`'s
 		 * rules on. Absent or null: no fall hurts.
 		 */

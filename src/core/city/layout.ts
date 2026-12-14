@@ -203,29 +203,14 @@ export function withPlainBunkers(layout: CityLayout): CityLayout {
 	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
 }
 
-/** The shop units with no floor fixtures (#1218's switch, `?shopfit=off`): only the office pack's pieces. */
-export function withPlainShops(layout: CityLayout): CityLayout {
-	return layout.plainShops ? layout : { ...layout, plainShops: true };
-}
-
 /** The White Dragon's units as its restaurant (#1318's switch, `?whitedragon=on`). */
 export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
 	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
 }
 
-/** The shop signs as before (#1292's switch, `?signs=old`): any shopfront on any shop. */
-export function withOldSigns(layout: CityLayout): CityLayout {
-	return layout.oldSigns ? layout : { ...layout, oldSigns: true };
-}
-
 /** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
 export function withOldRooms(layout: CityLayout): CityLayout {
 	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
-}
-
-/** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
-export function withOldBreakProps(layout: CityLayout): CityLayout {
-	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
 }
 
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
@@ -526,12 +511,6 @@ export interface CityLayout {
 	 */
 	readonly plainBunkers?: true;
 	/**
-	 * The shop units without their floor fixtures (#1218, `?shopfit=off`, Options
-	 * > Experimental): no checkouts, aisles, counters or cases (core/city/shopFit).
-	 * Absent in the standard city.
-	 */
-	readonly plainShops?: true;
-	/**
 	 * The White Dragon's units as its restaurant (#1318, `?whitedragon=on`,
 	 * Options > Experimental): tables, lanterns, a till and a kitchen pass
 	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
@@ -543,18 +522,6 @@ export interface CityLayout {
 	 * standard city.
 	 */
 	readonly oldRooms?: true;
-	/**
-	 * The shopfronts as before (#1292, `?signs=old`, Options > Experimental):
-	 * each shop building's kind of shopfront drawn at random, its Japanese
-	 * lettering whatever its English sign says. Absent in the standard city.
-	 */
-	readonly oldSigns?: true;
-	/**
-	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
-	 * Experimental) in place of the crates, cartons and pallets that break into
-	 * a heap: kept until David decides. Absent in the standard city.
-	 */
-	readonly oldBreakProps?: true;
 }
 
 /**

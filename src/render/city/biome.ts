@@ -51,8 +51,6 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
-	pickReliefDamage,
-	pickHoldJoin,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -123,7 +121,6 @@ import { createBayView, type BayView } from './bayView';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
-import { pickTransformers } from '../../core/city/blackout';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
@@ -244,7 +241,7 @@ export interface CityBiome {
 	 */
 	readonly acUnits: AcUnitView | null;
 	/**
-	 * Drivable cars (#810, Options > Experimental): the car driven and every
+	 * Drivable cars (#810, standard since #1385): the car driven and every
 	 * car moved, drawn where core says. Null with the toggle off, or with
 	 * `?breakables=off` (a parked car is then a box nothing takes off the street).
 	 */
@@ -461,8 +458,8 @@ export function loadCityBiome(
 	// building's goes with it.
 	const relief = createReliefView(scene, layout, look, {
 		lowPower,
-		// It reacts to damage (#1291): standard, `?reliefdamage=off` gone at the fall as before.
-		damage: ruinsOn && pickReliefDamage(search)
+		// It reacts to damage (#1291): standard since David's verdict (#1385), with the ruins.
+		damage: ruinsOn
 	});
 	props.holdSettle?.(relief.ready);
 	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard
@@ -478,23 +475,20 @@ export function loadCityBiome(
 		: null;
 	if (prefabs) props.holdSettle?.(prefabs.ready);
 	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
-	// standard, `?holdjoin=off` the plain wall. `view`: nothing of it is solid. Round #670's
+	// standard since David's verdict (#1385). Nothing of it is solid. Round #670's
 	// dressing as the shell drew it, so nothing stands in it.
-	const join =
-		pickHoldJoin(search) === 'kit'
-			? createHoldJoinView(
-					scene,
-					holdJoinPlacements(
-						holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
-							lowPower,
-							endDoors: endDoorsOn
-						})
-					),
-					look,
-					{ lowPower }
-				)
-			: null;
-	if (join) props.holdSettle?.(join.ready);
+	const join = createHoldJoinView(
+		scene,
+		holdJoinPlacements(
+			holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
+				lowPower,
+				endDoors: endDoorsOn
+			})
+		),
+		look,
+		{ lowPower }
+	);
+	props.holdSettle?.(join.ready);
 	// A fallen building's plant goes with it.
 	const plantView = createRoofPlantView(scene, plant.pieces, look, { lowPower });
 	props.holdSettle?.(plantView.ready);
@@ -524,8 +518,6 @@ export function loadCityBiome(
 				seed,
 				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
-				// Transformer pops (#1055): Options > Experimental, off by default (`?transformers=on`).
-				transformers: pickTransformers(search),
 				blast: carFires,
 				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
 				gone: world.gone!,
@@ -630,7 +622,8 @@ export function loadCityBiome(
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
 			})
 		: null;
-	// Drivable cars (#810): by id, as the rules count them; each one's state the breakables hold.
+	// Drivable cars (#810, standard since #1385; `?drive=off` the kill switch): by id, as the
+	// rules count them; each one's state the breakables hold.
 	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
 	const carCondition = (id: number): CarCondition => {
 		const p = drivable[id];

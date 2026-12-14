@@ -24,10 +24,8 @@
  * fixtures never take it past the furnished-floor line (`FLOOR_TRIANGLES`):
  * past it, the rest are left out.
  *
- * Options > Experimental > Shop fixtures (`?shopfit=off`): layout `plainShops`
- * leaves the Interior without its `shop`, and this furnishes nothing.
- * Taste call (pacing, silhouettes): what each kind gets is a guess, not yet
- * seen by David (Taste.md).
+ * Standard: David kept it (#1385); the `?shopfit=off` switch went with the verdict.
+ * What each kind gets was a guess (pacing, silhouettes) he has now seen (Taste.md).
  */
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';

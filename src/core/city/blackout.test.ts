@@ -6,7 +6,6 @@ import {
 	isStreetLamp,
 	isTransformerPole,
 	lampLight,
-	pickTransformers,
 	TRANSFORMER_POLES,
 	transformerAt
 } from './blackout';
@@ -196,14 +195,5 @@ describe('the blackout over a run (#1055)', () => {
 			for (const { placement: p } of core.started(now))
 				if (isTransformerPole(p.item)) tripped = b.trip(p, core.stateOf(p)!.at);
 		expect(tripped).toBe(true);
-	});
-});
-
-describe('the switch (#1055)', () => {
-	it('is off unless the link says on', () => {
-		expect(pickTransformers('')).toBe(false);
-		expect(pickTransformers('?transformers=off')).toBe(false);
-		expect(pickTransformers('?transformers=on')).toBe(true);
-		expect(pickTransformers('?transformers=ON')).toBe(true);
 	});
 });
