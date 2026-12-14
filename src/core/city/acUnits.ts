@@ -177,7 +177,11 @@ export function keepOuts(layout: CityLayout): Extent[] {
 	const mm = missMacross(layout);
 	for (const b of [...(mm.billboard ? [mm.billboard] : []), ...mm.posters])
 		out.push(boardExtent(b));
-	for (const s of layout.signs) out.push(boardExtent(s));
+	// A sign's y is its board's foot (render/city/build board): its keep-out runs to its top (#1386).
+	for (const s of layout.signs) {
+		const e = boardExtent(s);
+		out.push({ ...e, y1: Math.max(e.y1, s.y + s.height) });
+	}
 	for (const o of storeyOpenings(layout)) {
 		const [a, b] = openingSides(o);
 		out.push({

@@ -185,6 +185,18 @@ export function pickRooms(search: string): 'kit' | 'old' {
 }
 
 /**
+ * Shop signs off the windows (#1386, core/city/signBands): standard, every
+ * shopfront sign takes its height from its wall's glass, clear of the first
+ * floor's windows where the wall has room. `?signband=off` is the debug kill
+ * switch: every sign at its old seeded height, for before-and-after shots.
+ * Sim: the signs keep the AC units off them, and those can be shot.
+ */
+export function pickSignBands(search: string): boolean {
+	const raw = new URLSearchParams(search).get('signband')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
  * family restaurant left mid-meal (core/city/whiteDragon); off by default,
  * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are

@@ -46,6 +46,7 @@ import {
 	pickBreakables,
 	pickWhiteDragon,
 	pickRooms,
+	pickSignBands,
 	pickDeadEnds,
 	pickGlassFix,
 	pickHullEdge,
@@ -57,6 +58,7 @@ import {
 } from './pick';
 import { withoutTallLobbies } from './tallLobby';
 import { tunnelFloor } from './tunnel';
+import { withSignBands } from './signBands';
 import { pickTvs, setTvsLeftOn } from './tvs';
 import { windowSightEnabled } from './windowSight';
 
@@ -104,7 +106,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
 	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(roaded) : roaded;
 	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
-	return pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
+	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
+	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
+	// Last, so every wall and awning it reads is the one drawn.
+	return pickSignBands(search) ? withSignBands(homed) : homed;
 }
 
 export interface CitySim {
