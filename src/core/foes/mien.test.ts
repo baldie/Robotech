@@ -54,9 +54,9 @@ function pod(at: Vec3, over: Partial<Lead> = {}): Lead {
 		roam: {
 			velocity: { x: 0, y: 0, z: 20 },
 			alert: createAlert()
-		} as unknown as Lead['roam'],
+		} as unknown as NonNullable<Lead['roam']>,
 		...over
-	};
+	} as Lead;
 }
 
 const heard = (at: Vec3, state: Alert['state'] = 'heard'): Alert => ({
@@ -231,7 +231,9 @@ describe('intruder body language (#1394)', () => {
 		const due = (m: Mien): Mien => ({ ...m, searchMs: 0 });
 		const foe = {
 			...pod(at, {
-				roam: { velocity: { x: 0, y: 0, z: 0 }, alert: createAlert() } as unknown as Lead['roam']
+				roam: { velocity: { x: 0, y: 0, z: 0 }, alert: createAlert() } as unknown as NonNullable<
+					Lead['roam']
+				>
 			}),
 			mien: due(createMien(4))
 		};
@@ -345,7 +347,9 @@ describe('hops only for a reason (#1394)', () => {
 	}
 
 	it('walking about its business with nothing in its way, it never hops on a timer', () => {
-		const bare = roamRules({ ...world, lows: undefined });
+		const open = { ...world };
+		delete (open as { lows?: unknown }).lows;
+		const bare = roamRules(open);
 		expect(jumps(bare)).toBeGreaterThan(1);
 		expect(jumps({ ...bare, reasonedHops: true })).toBe(0);
 	});
