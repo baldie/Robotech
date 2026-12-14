@@ -134,6 +134,16 @@ export const JS_SHOPFRONTS = [
 ] as const;
 export type Shopfront = (typeof JS_SHOPFRONTS)[number];
 
+/**
+ * The shopfronts that also come plain (#1292, the city upgrade's slice 8):
+ * the same cut with the Japanese fascia and its lettering left off, so only
+ * the awning shows: `relief/plain-<kind>`. A shop whose English sign has no
+ * Japanese partner (layout `SIGN_PARTNERS`) wears one of these, so no ramen
+ * sign hangs over a BANK. The four with an awning: without the fascia the
+ * others are next to nothing.
+ */
+export const JS_PLAIN_SHOPFRONTS = ['cafe', 'bakery', 'flowers', 'books'] as const;
+
 /** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
 export const RELIEF_SHOP_TRIANGLES = 200;
 
@@ -744,6 +754,10 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-books': [5.7, 1.54, 1.328],
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/plain-cafe': [5.7, 0.754, 1.334],
+	'relief/plain-bakery': [5.7, 0.754, 1.334],
+	'relief/plain-flowers': [5.7, 0.754, 1.334],
+	'relief/plain-books': [5.7, 0.748, 1.328],
 	'relief/balcony': [2, 0.95, 0.928],
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': [0.6, 0.612, 0.622],
@@ -1133,6 +1147,10 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-books': 174,
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
+	'relief/plain-cafe': 170,
+	'relief/plain-bakery': 170,
+	'relief/plain-flowers': 170,
+	'relief/plain-books': 60,
 	'relief/balcony': 24,
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': 192,

@@ -11,8 +11,22 @@ import { expect } from 'vitest';
 import { keepOuts, type Extent } from './acUnits';
 import { GATHER_SLACK, reachOf } from './budget';
 import { windowRects } from './facade';
-import { itemSize, itemTriangles, JS_SHOPFRONTS, PROCEDURAL_ITEMS } from './kits';
-import { CITY, SIDEWALK, type CityLayout } from './layout';
+import {
+	itemSize,
+	itemTriangles,
+	JS_PLAIN_SHOPFRONTS,
+	JS_SHOPFRONTS,
+	PROCEDURAL_ITEMS
+} from './kits';
+import {
+	CITY,
+	SIDEWALK,
+	SIGN_PARTNERS,
+	WHITE_DRAGON,
+	withOldSigns,
+	type CityLayout,
+	type SignLabel
+} from './layout';
 import { levelsOf, tramStairRects } from './levels';
 import { macrossCity } from './levels';
 import { streetDoorsOf } from './interior';
@@ -22,6 +36,8 @@ import {
 	facesEye,
 	pieceExtent,
 	RELIEF,
+	shopLabels,
+	signedBuildings,
 	boxTriangles,
 	RELIEF_BOXES,
 	reliefGeometry,
@@ -257,9 +273,12 @@ export function expectVariety(city: ReliefCity): void {
 	const touches = (a: (typeof lots)[number], b: (typeof lots)[number]) =>
 		a.x0 <= b.x1 + 1 && b.x0 <= a.x1 + 1 && a.z0 <= b.z1 + 1 && b.z0 <= a.z1 + 1;
 	const shopOf = new Map([...kinds].map(([id, s]) => [id, [...s][0]!]));
+	// Two shops of one partnered trade side by side wear its one front (#1292): their signs say so.
+	const labels = layout.oldSigns ? new Map<number, string>() : shopLabels(layout);
+	const forced = (id: number) => SIGN_PARTNERS[labels.get(id) as SignLabel] !== undefined;
 	for (const [a, ka] of shopOf)
 		for (const [b, kb] of shopOf)
-			if (a < b && touches(lots[a]!, lots[b]!))
+			if (a < b && touches(lots[a]!, lots[b]!) && !(forced(a) && forced(b) && ka === kb))
 				expect(ka, `buildings ${a} and ${b}: neighbours`).not.toBe(kb);
 }
 
@@ -316,7 +335,90 @@ export function coverage(
 }
 
 export const ALL_DRESSES_SEEN = DRESSES.filter((d) => d !== 'bare');
-export const ALL_SHOPS = JS_SHOPFRONTS.map((k) => `relief/shop-${k}`);
+export const ALL_SHOPS = [
+	...JS_SHOPFRONTS.map((k) => `relief/shop-${k}`),
+	...JS_PLAIN_SHOPFRONTS.map((k) => `relief/plain-${k}`)
+];
+
+/** A sign's box: its board from its foot `y` up, 0.6 m either side of its plane. */
+function signExtent(s: CityLayout['signs'][number]): Extent {
+	const d = 0.6;
+	const ax = Math.abs(Math.cos(s.yaw)) * (s.width / 2) + Math.abs(Math.sin(s.yaw)) * d;
+	const az = Math.abs(Math.sin(s.yaw)) * (s.width / 2) + Math.abs(Math.cos(s.yaw)) * d;
+	return { x0: s.x - ax, x1: s.x + ax, y0: s.y, y1: s.y + s.height, z0: s.z - az, z1: s.z + az };
+}
+
+/** The story's signs (#655, #690, #271): the cassette shops' and the White Dragon. */
+function storySigns(layout: CityLayout) {
+	const story = signedBuildings(layout);
+	return layout.signs.filter(
+		(s) => s.label === WHITE_DRAGON || (s.building !== undefined && story.has(s.building))
+	);
+}
+
+/**
+ * Every shopfront says its shop's trade (#1292, the city upgrade's slice 8):
+ * a shop whose English sign has a Japanese partner wears that partner's
+ * front, one whose sign has none a plain one (no lettering), one with no sign
+ * any (a Japanese shop with no English name, or plain). No shopfront on a story shop's building, none within
+ * 2 m of a story sign, and none says RECORDS or RADIO in either language.
+ * Returns the bilingual and Japanese-only shop buildings, and all of them.
+ */
+export function expectShopsMatchSigns(city: ReliefCity): {
+	bilingual: number;
+	japanese: number;
+	shops: number;
+} {
+	const { layout, pieces } = city;
+	expect(SIGN_PARTNERS.RECORDS).toBeUndefined();
+	expect(SIGN_PARTNERS.RADIO).toBeUndefined();
+	const labels = shopLabels(layout);
+	const story = signedBuildings(layout);
+	const signs = storySigns(layout);
+	const bilingual = new Set<number>(),
+		japanese = new Set<number>(),
+		shops = new Set<number>();
+	for (const p of pieces) {
+		if (p.kind !== 'shop') continue;
+		const at = `building ${p.building} (${p.placement.item})`;
+		expect(story.has(p.building), `${at}: a story shop`).toBe(false);
+		const label = labels.get(p.building);
+		const partner = label === undefined ? undefined : SIGN_PARTNERS[label as SignLabel];
+		shops.add(p.building);
+		if (label === undefined) {
+			if (p.placement.item.startsWith('relief/shop-')) japanese.add(p.building);
+		} else if (partner) {
+			expect(p.placement.item, `${at}: says ${label}`).toBe(`relief/shop-${partner}`);
+			bilingual.add(p.building);
+		} else expect(p.placement.item.startsWith('relief/plain-'), `${at}: says ${label}`).toBe(true);
+		const f = facetsOf(layout.buildings[p.building]!.parts[p.part]!, () => false)[p.face]!;
+		const length = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+		const dir: [number, number] = [(f.b[0] - f.a[0]) / length, (f.b[1] - f.a[1]) / length];
+		const box = pieceExtent(f, dir, p.along, p.up, p.depth);
+		const pad = 2;
+		const wide = {
+			x0: box.x0 - pad,
+			x1: box.x1 + pad,
+			y0: box.y0 - pad,
+			y1: box.y1 + pad,
+			z0: box.z0 - pad,
+			z1: box.z1 + pad
+		};
+		for (const s of signs)
+			expect(meets(wide, signExtent(s)), `${at}: within 2 m of the story sign ${s.label}`).toBe(
+				false
+			);
+	}
+	return { bilingual: bilingual.size, japanese: japanese.size, shops: shops.size };
+}
+
+/** With `?signs=old` (#1292) the relief is exactly as before: the label never reaches it. */
+export function expectOldSigns(seed: number): void {
+	const layout = withOldSigns(macrossCity(seed));
+	const old = cityRelief(layout);
+	const shops = old.filter((p) => p.kind === 'shop');
+	expect(shops.some((p) => p.placement.item.startsWith('relief/plain-'))).toBe(false);
+}
 
 /** A wall turned away from the eye uploads nothing; one the eye stands in front of, or nearly, does. */
 export function expectFacing(pieces: readonly ReliefPiece[]): void {
