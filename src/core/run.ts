@@ -2181,8 +2181,9 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep {
 	const { run } = step;
 	const b = rules.beacon;
-	const pilot = run.foot?.position;
-	if (!b || !run.beacon || !pilot) return step;
+	const walker = run.foot;
+	const pilot = walker?.position;
+	if (!b || !run.beacon || !walker || !pilot) return step;
 	if (offer === 'take')
 		return {
 			...step,
@@ -2197,7 +2198,7 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 	if (!post) return step;
 	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
 	const world = rules.foot?.world ?? { near: () => [] };
-	const spot = plantSpot(run.foot!, b.roofs, world, b.tuning);
+	const spot = plantSpot(walker, b.roofs, world, b.tuning);
 	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
 	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon

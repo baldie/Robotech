@@ -950,6 +950,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/tunnel.ts#tunnelCarSpots': 'city/tunnel.sweep.test.ts',
 	'city/wreck.ts#wreckFloor': 'city/wreck.test.ts',
 	'city/wreck.ts#officeFloor': 'city/wreck.test.ts',
+	// The beacon set down a step ahead on its roof (#1255), the hand's drop kept to the roof.
+	'beacon/beacon.ts#plantSpot': 'beacon/beacon.test.ts',
 	'hand/hand.ts#dropSpot': 'hand/hand.test.ts',
 	'onfoot/tram.ts#tramSpot': 'onfoot/tram.test.ts',
 	'waves/raid.ts#pickLanding': 'waves/landing.checks.ts',
