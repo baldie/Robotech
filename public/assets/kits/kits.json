@@ -2643,15 +2643,15 @@
 		"id": "prefabs",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,
-		"sourceHash": "aeeb719fe014103a",
-		"configHash": "28dc6cdb62c1c437",
+		"sourceHash": "8edec2a6369992b6",
+		"configHash": "ed296d54dbcb0978",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 438,
-		"sourceTriangles": 11320,
-		"triangles": 4860,
-		"primitives": 1,
+		"sourceTriangles": 135112,
+		"triangles": 67288,
+		"primitives": 6,
 		"items": [
 			{
 				"id": "bank",
@@ -2660,6 +2660,51 @@
 					20.5,
 					12,
 					15.91
+				]
+			},
+			{
+				"id": "city_hall",
+				"triangles": 8624,
+				"size": [
+					40.38,
+					12.55,
+					17.745
+				]
+			},
+			{
+				"id": "shops_row",
+				"triangles": 23232,
+				"size": [
+					55.43,
+					10.95,
+					13.9
+				]
+			},
+			{
+				"id": "apartments",
+				"triangles": 20748,
+				"size": [
+					36.565,
+					16.85,
+					15.825
+				]
+			},
+			{
+				"id": "warehouse",
+				"triangles": 5708,
+				"size": [
+					36.315,
+					8.8,
+					33.6
+				]
+			},
+			{
+				"id": "cafe_pavilion",
+				"triangles": 4108,
+				"size": [
+					17.201,
+					5.2,
+					14.601
 				]
 			}
 		],
