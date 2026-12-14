@@ -128,12 +128,13 @@ export function cutTimes(
 	const at = s.cut?.at ?? s.outAt;
 	const up = at + c.liftAt + c.liftMs;
 	const fire = s.fireAt;
-	const cross = fire + c.crossAfter;
-	const impact = cross + c.crossMs;
+	// It held fire (#1282): no rounds to watch cross or land, straight to shot 6.
+	const cross = s.held ? fire : fire + c.crossAfter;
+	const impact = s.held ? fire : cross + c.crossMs;
 	const last = s.rounds.length
 		? Math.max(...s.rounds.map((r) => r.landAt))
 		: fire + (t.maxRounds - 1) * t.spacingMs + t.shellMs * c.flight;
-	const down = Math.max(impact + c.impactMin, last + c.impactTail);
+	const down = s.held ? fire : Math.max(impact + c.impactMin, last + c.impactTail);
 	const lower = down + c.smokeMs;
 	const lowered = lower + c.lowerMs;
 	return {
@@ -229,7 +230,8 @@ const turnOf = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b 
  */
 export function cutPose(
 	s: Strike,
-	beacon: Vec3,
+	/** Unread since #1282: it faces its aim, never the beacon. */
+	_beacon: Vec3,
 	clock: number,
 	c: CutTuning = DESTROID_CUT,
 	t: BeaconTuning = BEACON
@@ -241,7 +243,8 @@ export function cutPose(
 	let sinceShot = Infinity;
 	for (const r of s.rounds) if (r.launchAt <= clock) sinceShot = clock - r.launchAt;
 	// What it fires at (#1282), and the heading it comes up at, `turn` off it.
-	const face = headingTo(s.post, s.aim ?? beacon);
+	// No target seen: down its hatch's street, never at the beacon.
+	const face = s.aim ? headingTo(s.post, s.aim) : cut.yaw;
 	const from = face + cut.turn;
 	const rise =
 		clock < k.lower ? smoothstep(k.lift, k.up, clock) : 1 - smoothstep(k.lower, k.lowered, clock);
@@ -275,9 +278,8 @@ export function cutOver(
 	c: CutTuning = DESTROID_CUT,
 	t: BeaconTuning = BEACON
 ): boolean {
-	return (
-		!!s.cut && s.rounds.length > 0 && s.landed >= s.rounds.length && clock >= cutTimes(s, c, t).end
-	);
+	const done = s.held || (s.rounds.length > 0 && s.landed >= s.rounds.length);
+	return !!s.cut && done && clock >= cutTimes(s, c, t).end;
 }
 
 /**
@@ -368,10 +370,12 @@ export function cutView(
 	const h = s.post;
 	const ux = Math.sin(cut.yaw),
 		uz = Math.cos(cut.yaw);
-	const face = Math.atan2(beacon.x - h.x, beacon.z - h.z);
+	// Its shoulder is on the side away from what it fires at (#1282): its aim, else the beacon.
+	const look = s.aim ?? beacon;
+	const face = Math.atan2(look.x - h.x, look.z - h.z);
 	const fx = Math.sin(face),
 		fz = Math.cos(face);
-	// Down the street on the side toward the beacon (+1) or away from it.
+	// Down the street on the side toward its aim (+1) or away from it.
 	const toward = ux * fx + uz * fz >= 0 ? 1 : -1;
 	const pose = cutPose(s, beacon, clock, c, t);
 	const soles = pose?.at.y ?? h.y - c.depth;
@@ -437,9 +441,10 @@ export function cutView(
 	}
 }
 
-/** Where the rounds come down: the middle of where they land, or (none yet) the beacon's zone. */
+/** Where the rounds come down: the middle of where they land, or (none yet) its aim, else the beacon. */
 function centre(s: Strike, beacon: Vec3): Vec3 {
-	if (!s.rounds.length) return { x: beacon.x, y: s.post.y, z: beacon.z };
+	const or = s.aim ?? beacon;
+	if (!s.rounds.length) return { x: or.x, y: s.post.y, z: or.z };
 	let x = 0,
 		z = 0;
 	for (const r of s.rounds) {

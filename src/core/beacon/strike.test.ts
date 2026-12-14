@@ -169,12 +169,16 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 	let marked: readonly number[] = [];
 	// The Monster's heading the step it fires, and every round's launch point beside its muzzles then (#1282).
 	let firedYaw: number | null = null;
+	let fired = false;
+	const landed: Vec3[] = [];
 	const launches: { from: Vec3; muzzles: Vec3[] }[] = [];
 	for (let i = 0; i < 6000 && run.beacon!.phase === 'planted'; i++) {
 		const s = stepRun(run, inputOf(), rules);
 		const b = s.run.beacon!;
 		const pose = b.strike && strikePose(b.strike, b.planted!.at, s.run.clock, DESTROID_CUT, BEACON);
+		landed.push(...(s.beacon?.landed ?? []));
 		if (s.beacon?.fired) {
+			fired = true;
 			marked = b.marked;
 			firedYaw = pose?.yaw ?? null;
 		}
@@ -192,7 +196,7 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 	}
 	expect(run.beacon!.phase).toBe('spent');
 	const after = [run.lead, ...(run.waves?.escorts ?? [])];
-	return { after, marked, downs, hits, before: foes, firedYaw, launches };
+	return { after, marked, downs, hits, before: foes, firedYaw, launches, fired, landed };
 }
 
 const POD: FoeCase = {
@@ -272,4 +276,41 @@ describe('the Destroid faces and fires at the marked, from its barrels (#1282)',
 					Math.min(...muzzles.map((m) => Math.hypot(m.x - from.x, m.y - from.y, m.z - from.z)))
 				).toBeLessThan(1e-6);
 		});
+});
+
+describe('it fires only at Zentraedi, never the player’s zone (#1282, pass 2)', () => {
+	const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+		Math.hypot(a.x - b.x, a.z - b.z);
+	const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+	// Past the beacon's marks, off the line from the hatch to it: the case David saw shell his roof.
+	const beyond = () => ({ x: onRoof.x - 120, z: onRoof.z + 280 });
+	// Out of the Destroid's range altogether.
+	const gone = () => ({ x: hatch.at.x + BEACON.range + 50, z: hatch.at.z });
+
+	for (const cut of [true, false]) {
+		const name = cut ? 'the cutscene' : 'the walk-out strike';
+		it(`${name}: a foe beyond the marks is its target, every round round it and off the roof`, () => {
+			const { marked, firedYaw, before, landed, after } = strike([POD], cut, beyond);
+			const foe = before[0]!.position;
+			expect(flat(foe, onRoof)).toBeGreaterThan(BEACON.markRadius);
+			expect(marked).toEqual([0]);
+			expect(turn(firedYaw!, headingTo(hatch.at, foe))).toBeLessThan(0.08);
+			expect(turn(firedYaw!, headingTo(hatch.at, onRoof))).toBeGreaterThan(0.12);
+			expect(landed.length).toBeGreaterThan(0);
+			for (const at of landed) {
+				expect(flat(at, onRoof)).toBeGreaterThanOrEqual(BEACON.safe - 1e-6);
+				expect(flat(at, foe)).toBeLessThanOrEqual(BEACON.spread + 1e-6);
+			}
+			expect(after[0]!.health.left).toBe(0);
+		});
+
+		it(`${name}: with no foe in range it holds fire, lands nothing, and the beacon is spent`, () => {
+			const { marked, fired, landed, launches, after } = strike([POD], cut, gone);
+			expect(fired).toBe(false);
+			expect(marked).toEqual([]);
+			expect(launches).toEqual([]);
+			expect(landed).toEqual([]);
+			expect(after[0]!.health.left).toBeGreaterThan(0);
+		});
+	}
 });

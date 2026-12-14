@@ -181,13 +181,13 @@ import {
 	beaconOffer,
 	createBeacon,
 	footfell as destroidFootfell,
-	marks,
 	plant,
 	shellHits,
 	strikeOver,
 	volley,
 	volleyAim,
 	roundsAim,
+	strikeTargets,
 	type Beacon,
 	type BeaconOffer,
 	type Strike,
@@ -2232,16 +2232,21 @@ function strike(
 	const foes = foesOf(run);
 	let rounds = s.rounds;
 	let fired = false;
-	// Marked until the volley leaves; then the marks stay on those it was fired at.
-	let marked = rounds.length
-		? b.marked.filter((i) => foes[i])
-		: marks(
+	// Its targets (#1282), marked until the volley leaves: the foes round the
+	// beacon, else the nearest in its range; then the marks stay on those it was
+	// fired at. Never the player's zone for want of a foe.
+	const waiting = !rounds.length && !s.held;
+	let marked = waiting
+		? strikeTargets(
 				b,
 				foes.map((f) => f?.position ?? null),
+				s.post,
 				t
-			);
+			)
+		: b.marked.filter((i) => foes[i]);
 	let aim = s.aim;
-	if (!rounds.length) {
+	let held = s.held;
+	if (waiting) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
@@ -2249,13 +2254,17 @@ function strike(
 			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		// It turns to face where its volley will land on the marked (#1282), not the beacon.
-		aim = volleyAim(beaconAt, targets, seed, s.post.y, t);
-		if (clock >= s.fireAt || skip) {
+		// It turns to face where its volley will land on its targets (#1282), never the
+		// beacon; with none in sight it keeps the last it saw.
+		aim = volleyAim(beaconAt, targets, seed, s.post.y, t) ?? aim;
+		if ((clock >= s.fireAt || skip) && !targets.length) {
+			// No Zentraedi in range (#1282): it holds fire and withdraws.
+			held = true;
+		} else if (clock >= s.fireAt || skip) {
 			// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
 			const vt = s.cut && ct ? cutFlight(t, ct) : t;
 			rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
-			aim = roundsAim(rounds, beaconAt);
+			aim = roundsAim(rounds) ?? aim;
 			fired = true;
 		}
 	}
@@ -2282,8 +2291,16 @@ function strike(
 			events = [...events, ...struck.events];
 		});
 	const landed = s.landed + landing.length;
-	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
-	const next: Strike = { ...s, rounds, landed, backAt, ...(aim ? { aim } : {}) };
+	const backAt =
+		s.backAt ?? ((rounds.length && landed >= rounds.length) || held ? clock + t.holdMs : null);
+	const next: Strike = {
+		...s,
+		rounds,
+		landed,
+		backAt,
+		...(aim ? { aim } : {}),
+		...(held ? { held } : {})
+	};
 	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
