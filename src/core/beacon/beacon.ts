@@ -78,9 +78,7 @@ export const BEACON = {
 	/** Its post: a junction this far from the beacon on plan (m), the nearest to `postAt` first. */
 	postMin: 220,
 	postMax: 420,
-	postAt: 300,
-	/** Its muzzles over its soles (m): the cannons' tips, near the top of its 22.5 m. */
-	muzzle: 20
+	postAt: 300
 } as const;
 
 export type BeaconTuning = { readonly [K in keyof typeof BEACON]: number };
@@ -161,6 +159,13 @@ export interface Strike {
 	/** The clock it starts back at, once the last round is down; then it walks home. */
 	readonly backAt: number | null;
 	/**
+	 * What it turns to face and fires at (#1282): the middle of where its volley
+	 * lands (`volleyAim`), kept up to date on the marked foes until the volley
+	 * leaves, then fixed. Absent (before the first step after the plant): the
+	 * beacon.
+	 */
+	readonly aim?: Vec3;
+	/**
 	 * The strike as a cutscene (#1030, core/beacon/cutscene): the clock the cut
 	 * starts at, and the hatch it comes up through (`from` and `post` both its
 	 * centre). Absent: the walk-out strike of #927 (`?destroidcut=off`).
@@ -173,8 +178,11 @@ export interface StrikeCut {
 	readonly at: number;
 	/** The hatch's street on plan (radians about +y, 0 = +z). */
 	readonly yaw: number;
-	/** Which way the Monster faces as the lift brings it up, before it turns to the beacon. */
-	readonly from: number;
+	/**
+	 * How far off its aim (radians) the Monster faces as the lift brings it up,
+	 * before it turns to face what it fires at (#1282).
+	 */
+	readonly turn: number;
 }
 
 export interface Beacon {
@@ -314,23 +322,79 @@ function rng(seed: number): () => number {
 }
 
 /**
- * The volley, fired at `clock` from `post`: `perFoe` rounds on each of the
- * marked foes at `targets` (where each stands: its soles, on the street or a
- * roof, or its body if it flies), within `scatter` on plan at its height
- * (#1098: a blast on the street never reached a foe high over it), and
- * `extra` on the street round them; with none marked, `empty` on the zone.
- * Cannon shells and arm missiles in turn, `spacingMs` apart. None lands
- * within `safe` of the beacon. `ground` is the street's height.
+ * A launch point on the Monster in its own frame (#1282): right of its centre
+ * line (m, +x when it faces +z), over its soles, and forward along its heading.
  */
-export function volley(
-	post: Vec3,
+export interface Mount {
+	readonly side: number;
+	readonly up: number;
+	readonly forward: number;
+}
+
+/**
+ * Where its rounds leave the baked model (#1282, kit `destroid/body`, its
+ * forward +z as strikeView DESTROID_FORWARD): the four 406 mm cannons' tips,
+ * and the front of each arm's missile tubes (Canon.md: four cannons on its
+ * back, a triple launcher on each arm). Measured off the baked geometry, not
+ * by eye: the SD model's barrels are not level or even, so each has its own.
+ * The one source for the rounds' `from`, the muzzle flash (core/run
+ * `launched`) and the cutscene's gun smoke (core/beacon/cutscene).
+ */
+export const MUZZLES: { readonly cannons: readonly Mount[]; readonly arms: readonly Mount[] } = {
+	cannons: [
+		{ side: 8.99, up: 20.51, forward: 14.21 },
+		{ side: 4.53, up: 21.67, forward: 14.84 },
+		{ side: -2.47, up: 21.34, forward: 15.26 },
+		{ side: -6.45, up: 19.19, forward: 15.58 }
+	],
+	arms: [
+		{ side: 8.57, up: 8.53, forward: 2.79 },
+		{ side: -9.93, up: 9.32, forward: 3.23 }
+	]
+};
+
+export type Muzzles = typeof MUZZLES;
+
+/** `m` on the Monster standing at `at` (its soles) facing `yaw`, in the world. */
+export function mountAt(at: Vec3, yaw: number, m: Mount): Vec3 {
+	const fx = Math.sin(yaw),
+		fz = Math.cos(yaw);
+	return {
+		x: at.x + fx * m.forward + fz * m.side,
+		y: at.y + m.up,
+		z: at.z + fz * m.forward - fx * m.side
+	};
+}
+
+/**
+ * Where round `i` of a volley leaves: shells (even rounds) from the cannons
+ * in turn, missiles (odd) from the arms in turn.
+ */
+export function roundMount(i: number, m: Muzzles = MUZZLES): Mount {
+	const k = Math.floor(i / 2);
+	return i % 2 === 0 ? m.cannons[k % m.cannons.length]! : m.arms[k % m.arms.length]!;
+}
+
+/** The heading (radians about +y, 0 = +z) from `from` to `to` on plan. */
+export function headingTo(from: Vec3, to: Vec3): number {
+	return Math.atan2(to.x - from.x, to.z - from.z);
+}
+
+/**
+ * Where each round of the volley lands: `perFoe` on each of the marked foes
+ * at `targets` (where each stands: its soles, on the street or a roof, or its
+ * body if it flies), within `scatter` on plan at its height (#1098: a blast
+ * on the street never reached a foe high over it), and `extra` on the street
+ * round them; with none marked, `empty` on the zone. None within `safe` of
+ * the beacon. `ground` is the street's height.
+ */
+function aimsOf(
 	beacon: Vec3,
 	targets: readonly Vec3[],
-	clock: number,
 	seed: number,
-	ground = 0,
-	t: BeaconTuning = BEACON
-): Round[] {
+	ground: number,
+	t: BeaconTuning
+): Vec3[] {
 	const r = rng(seed);
 	const around = (c: Vec3, radius: number, y: number): Vec3 => {
 		const a = r() * Math.PI * 2;
@@ -344,13 +408,73 @@ export function volley(
 		for (let k = 0; k < t.extra; k++)
 			aims.push(around(targets[k % targets.length]!, t.spread, ground));
 	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6, ground));
-	const muzzle = { x: post.x, y: post.y + t.muzzle, z: post.z };
-	return aims.slice(0, t.maxRounds).map((to, i): Round => {
+	return aims.slice(0, t.maxRounds);
+}
+
+/** The middle of `points` (none: `or`). */
+function middle(points: readonly Vec3[], or: Vec3): Vec3 {
+	if (!points.length) return or;
+	let x = 0,
+		y = 0,
+		z = 0;
+	for (const p of points) {
+		x += p.x;
+		y += p.y;
+		z += p.z;
+	}
+	const n = points.length;
+	return { x: x / n, y: y / n, z: z / n };
+}
+
+/**
+ * What the Destroid faces and fires at (#1282): the middle of where the
+ * volley for these marked foes would land (`volley`'s aims): the marked foes,
+ * or with none, the zone it shells. Never the beacon itself unless that is
+ * where its rounds come down.
+ */
+export function volleyAim(
+	beacon: Vec3,
+	targets: readonly Vec3[],
+	seed: number,
+	ground = 0,
+	t: BeaconTuning = BEACON
+): Vec3 {
+	return middle(aimsOf(beacon, targets, seed, ground, t), beacon);
+}
+
+/** The aim a fired volley's rounds give: the middle of where they land. */
+export function roundsAim(rounds: readonly Round[], or: Vec3): Vec3 {
+	return middle(
+		rounds.map((r) => r.to),
+		or
+	);
+}
+
+/**
+ * The volley, fired at `clock` from `post` onto `targets` (see `aimsOf`):
+ * cannon shells and arm missiles in turn, `spacingMs` apart, each leaving a
+ * muzzle of the Monster standing at `post` facing its aim (#1282,
+ * `volleyAim`): the cannons in turn for the shells, the arms for the
+ * missiles. None lands within `safe` of the beacon.
+ */
+export function volley(
+	post: Vec3,
+	beacon: Vec3,
+	targets: readonly Vec3[],
+	clock: number,
+	seed: number,
+	ground = 0,
+	t: BeaconTuning = BEACON,
+	m: Muzzles = MUZZLES
+): Round[] {
+	const aims = aimsOf(beacon, targets, seed, ground, t);
+	const yaw = headingTo(post, middle(aims, beacon));
+	return aims.map((to, i): Round => {
 		const shell = i % 2 === 0;
 		const launchAt = clock + i * t.spacingMs;
 		return {
 			kind: shell ? 'shell' : 'missile',
-			from: muzzle,
+			from: mountAt(post, yaw, roundMount(i, m)),
 			to,
 			launchAt,
 			landAt: launchAt + (shell ? t.shellMs : t.missileMs),
@@ -404,7 +528,7 @@ export function destroidPose(
 	if (clock < s.outAt) return null;
 	const span = flat(s.from, s.post);
 	const walkMs = (span / t.walkSpeed) * 1000;
-	const face = Math.atan2(beacon.x - s.post.x, beacon.z - s.post.z);
+	const face = headingTo(s.post, s.aim ?? beacon);
 	const out = Math.atan2(s.post.x - s.from.x, s.post.z - s.from.z);
 	const lerp = (k: number): Vec3 => ({
 		x: s.from.x + (s.post.x - s.from.x) * k,
@@ -419,7 +543,7 @@ export function destroidPose(
 		return { at: lerp(k), yaw: out, walked: span * k, walking: 1, sinceShot };
 	}
 	if (s.backAt === null || clock < s.backAt) {
-		// At its post, turning from the way it came to face the beacon.
+		// At its post, turning from the way it came to face what it fires at (#1282).
 		const turn = Math.min(1, (into - walkMs) / Math.max(1, t.aimMs * 0.7));
 		const d = Math.atan2(Math.sin(face - out), Math.cos(face - out));
 		return { at: lerp(1), yaw: out + d * turn, walked: span, walking: 0, sinceShot };

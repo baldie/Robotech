@@ -20,7 +20,7 @@ import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
 import type { Run, RunRules } from '../run';
 import { foeSpots } from '../body/foes';
-import { BEACON, plant, roofUnder, volley, type RoofPart } from './beacon';
+import { BEACON, plant, roofUnder, roundsAim, volley, volleyAim, type RoofPart } from './beacon';
 import {
 	CUT_SHOTS,
 	cutFlight,
@@ -155,8 +155,12 @@ export function beaconPose(
 		(Math.hypot(post.post.x - post.from.x, post.post.z - post.from.z) / t.walkSpeed) * 1000;
 	// Planted this long ago: halfway down its street, or a beat before its volley.
 	const ago = kind === 'walk' ? t.arriveMs + walkMs * 0.5 : t.arriveMs + walkMs + t.aimMs - fireIn;
-	const planted = plant(parked.beacon!, near.at, b.roofs, run.clock - ago, post, t);
-	if (planted.phase !== 'planted' || !planted.strike) return null;
+	const plain = plant(parked.beacon!, near.at, b.roofs, run.clock - ago, post, t);
+	if (plain.phase !== 'planted' || !plain.strike || !plain.planted) return null;
+	// It faces where its volley will land (#1282), as core/run aims it: no foe is marked here.
+	const seed = Math.round(plain.planted.clock) + plain.planted.building * 7919;
+	const aim = volleyAim(near.at, [], seed, post.post.y, t);
+	const planted = { ...plain, strike: { ...plain.strike, aim } };
 	if (kind === 'street') {
 		// Held at its post a minute for the shot, the pilot down on the street before it.
 		const held = { ...planted, strike: { ...planted.strike, fireAt: run.clock + 60_000 } };
@@ -200,9 +204,12 @@ function cutPose(
 	if (!s || !planted.planted) return null;
 	const order = CUT_SHOTS.indexOf(shot);
 	// From the fire shot on, the volley is in the air: on the beacon's zone, no foe being on the street.
+	const seed = planted.planted.building * 7919;
+	// It faces where its volley lands (#1282), as core/run aims it.
+	s = { ...s, aim: volleyAim(at, [], seed, s.post.y, t) };
 	if (order >= CUT_SHOTS.indexOf('fire')) {
-		const seed = planted.planted.building * 7919;
-		s = { ...s, rounds: volley(s.post, at, [], s.fireAt, seed, s.post.y, cutFlight(t, ct)) };
+		const rounds = volley(s.post, at, [], s.fireAt, seed, s.post.y, cutFlight(t, ct));
+		s = { ...s, rounds, aim: roundsAim(rounds, at) };
 	}
 	const k = cutTimes(s, ct, t);
 	const starts: Record<CutShot, number> = {

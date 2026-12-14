@@ -32,6 +32,8 @@ import {
 	heapBudgetOf,
 	ROOF_PLANT_ITEMS,
 	SHOP_FIXTURES,
+	ROOM_PIECES,
+	type RoomPiece,
 	type ShopFixture,
 	type RoofPlantItem,
 	type KitId
@@ -476,6 +478,42 @@ const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
 		cafetable: tc('cafe_table'),
 		barberchair: tc('barber_chair'),
 		counter: tc('shop_counter')
+	};
+})();
+
+/**
+ * The homes' furniture's files (#1290), by our name, under the Mega Kit's
+ * `interiors/`, and the turn that faces each front to +z: the pack draws its
+ * sofas, armchairs, beds and TV toward +z but its cabinets, shelves, chairs and
+ * kitchen pieces toward -z (their handles, the oven's window and the chair's
+ * back say so: measured off the raw files).
+ */
+const ROOM_PIECE_FILES: Readonly<Record<RoomPiece, { file: string; yaw?: number }>> = (() => {
+	const mk = (name: string, yaw?: number) => ({
+		file: `interiors/${name}/${name}.glb`,
+		...(yaw !== undefined ? { yaw } : {})
+	});
+	return {
+		sofa: mk('sofa'),
+		armchair: mk('armchair'),
+		'coffee-table': mk('coffee_table'),
+		'tv-unit': mk('tv_unit'),
+		rug: mk('rug'),
+		'floor-lamp': mk('floor_lamp'),
+		bookshelf: mk('bookshelf', 180),
+		plant: mk('potted_plant'),
+		'wall-art': mk('wall_art'),
+		'dining-table': mk('dining_table'),
+		'dining-chair': mk('dining_chair', 180),
+		counter: mk('kitchen_counter', 180),
+		sink: mk('kitchen_sink', 180),
+		stove: mk('kitchen_stove', 180),
+		fridge: mk('fridge', 180),
+		'wall-cabinet': mk('wall_cabinet', 180),
+		bed: mk('bed_double'),
+		nightstand: mk('nightstand', 180),
+		wardrobe: mk('wardrobe', 180),
+		dresser: mk('dresser', 180)
 	};
 })();
 
@@ -1613,6 +1651,34 @@ export const KITS: readonly KitConfig[] = [
 			MK_ClearGlass: { drop: true },
 			MK_WindowGlass: { drop: true },
 			TC_Glass: { drop: true }
+		}
+	},
+	// The homes' furniture (#1290, the city upgrade's slice 7, core/city/rooms):
+	// the Mega Kit's living-room, kitchen and bedroom pieces, each its pack size,
+	// every triangle (24 to 768 each), centred on its footprint and turned to
+	// face +z. The pack's own oak, cream, olive and rust, pastel-lifted (a
+	// materials guess for David, #1290's PR). The lamps' shades glow; the
+	// screens stay dark; the sink's clear basin cover is left out (our bake draws
+	// everything opaque). Sealed, as the bundle's other cuts are.
+	{
+		id: 'rooms',
+		source: EH98_PACKS.mega,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly City Mega Kit',
+			'living-room, kitchen and bedroom furniture, recoloured'
+		),
+		sealed: { title: 'Home furniture, from Low Poly City Mega Kit (EH98)' },
+		scale: 1,
+		items: ROOM_PIECES.map((id): KitItem => ({ id, ...ROOM_PIECE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.mega,
+		materials: {
+			LampGlow: { lit: true },
+			'GlassClear.001': { drop: true },
+			// A plant pot, not a wall: no wall tint.
+			WallTerracotta: {}
 		}
 	}
 ];

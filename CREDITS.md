@@ -313,6 +313,11 @@ in its inked cel shader. The packs are kept out of git
   stack, and Low Poly Tactical City's coffee bar, cafe table, barber chair and
   shop counter, their glass left out, shipped sealed
   (`public/assets/sealed/shopfit/`), never as a readable model.
+- The homes' flats (#1290): Low Poly City Mega Kit's living-room, kitchen
+  and bedroom furniture (sofa, armchair, coffee table, TV unit, rug, lamp,
+  bookcase, plant, print, dining table and chairs, counters, sink, stove,
+  fridge, wall cabinets, bed, nightstand, wardrobe, dresser), shipped sealed
+  (`public/assets/sealed/rooms/`), never as a readable model.
 
 ## Textures
 
