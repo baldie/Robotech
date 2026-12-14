@@ -151,11 +151,9 @@ function postBeaconOn(layout: CityLayout, top: Part): boolean {
 }
 
 /**
- * The towers' relief of the whole city. Deterministic for a layout. `on`
- * false (`?towers=old`): none.
+ * The towers' relief of the whole city. Deterministic for a layout.
  */
-export function cityTowers(layout: CityLayout, on = true): ReliefPiece[] {
-	if (!on) return [];
+export function cityTowers(layout: CityLayout): ReliefPiece[] {
 	const steps = towerSteps(layout);
 	for (;;) {
 		const r = steps.next();

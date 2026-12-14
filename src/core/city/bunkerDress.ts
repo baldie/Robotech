@@ -20,8 +20,8 @@
  * placements on its room floor (`Floor.dress`) and their boxes in its
  * `boxes`, so the foot world and the camera know them, and the renderer only
  * draws what it is given (render/city/bunkerDressView). Its own seeded stream
- * (`seed`), so nothing else in the city moves. `?bunkerdress=off` (Options >
- * Experimental) leaves the room bare, as it was.
+ * (`seed`), so nothing else in the city moves. Standard (David's verdict on
+ * #1252); `withPlainBunkers` (core/city/layout) leaves it bare for tests.
  *
  * Every height, side and piece is a guess (silhouettes, pacing), not yet seen
  * by David (Taste.md). The kit's colours are the packs' own, pastel-lifted.

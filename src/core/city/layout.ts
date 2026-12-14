@@ -192,12 +192,12 @@ export function withGridPaving(layout: CityLayout): CityLayout {
 	return layout.gridPaving ? layout : { ...layout, gridPaving: true };
 }
 
-/** The city with the old street props (#1045's switch, `?props=old`): the kits before the EH98 packs'. */
+/** The city with the old street props (#1045): the kits before the EH98 packs'. Tests only since #1252 (the world goldens). */
 export function withOldProps(layout: CityLayout): CityLayout {
 	return layout.oldProps ? layout : { ...layout, oldProps: true };
 }
 
-/** The depots' bunker rooms left bare (#1214's switch, `?bunkerdress=off`): no pipes, gear or rack. */
+/** The depots' bunker rooms left bare (#1214): no pipes, gear or rack. Tests only since #1252. */
 export function withPlainBunkers(layout: CityLayout): CityLayout {
 	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
 }
@@ -485,14 +485,14 @@ export interface CityLayout {
 	/** `?roads=grid` (debug, #1046's paving card): the new road, but every sidewalk the old 2 m grid. */
 	readonly gridPaving?: true;
 	/**
-	 * The old street props (#1045, `?props=old`, Options > Experimental) in
-	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
+	 * The old street props (#1045) in place of the EH98 packs': the packs are
+	 * standard (#1252); kept for the world goldens taken with these. Absent in the standard city.
 	 */
 	readonly oldProps?: true;
 	/**
-	 * The depots' bunker rooms bare (#1214, `?bunkerdress=off`, Options >
-	 * Experimental), as #1074 built them: no pipes, power gear, plating or
-	 * pallet rack (core/city/bunkerDress). Absent in the standard city.
+	 * The depots' bunker rooms bare (#1214), as #1074 built them: no pipes, power
+	 * gear, plating or pallet rack (core/city/bunkerDress). Tests only since #1252.
+	 * Absent in the standard city.
 	 */
 	readonly plainBunkers?: true;
 	/**

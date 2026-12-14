@@ -1,5 +1,5 @@
-// The rooftop plant (#1215, the city upgrade's slice N6, standard; `?roofplant=old`
-// the boxes as they were): the roofs' duct runs, turbine vents and cabinets as the
+// The rooftop plant (#1215, the city upgrade's slice N6, standard since David's
+// verdict on #1252): the roofs' duct runs, turbine vents and cabinets as the
 // Utilities & Grime pack's pieces (the sealed `roofplant` kit), where the roof
 // recipes (core/city/roofs) put boxes in the tile mesh.
 //
