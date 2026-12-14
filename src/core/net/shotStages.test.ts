@@ -13,6 +13,7 @@ import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
 import { isRunStart, startRun } from './start';
 import { driveCues } from '../audio/drive';
+import { SHOT_HOLES_MAX, shotHoles } from '../waves/raid';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const SEARCH = '?cityseed=5&death=off';
@@ -240,5 +241,28 @@ describe('the seat the pilot gets in on (#1333)', () => {
 		// A car whose door was already shut says nothing of shutting it.
 		const closed = kit.cars.find((c) => !c.doorOpen && kit.condition(c.id) === 'whole')!;
 		expect(kit.code.boardCar({ car: closed, runs: true }, []).doorOpen).toBe(false);
+	});
+});
+
+describe('?shotholes= (#1398): raid holes already blasted, for a shot of the space behind them', () => {
+	it('reads 1 to SHOT_HOLES_MAX, else none', () => {
+		expect(shotHoles('?shotholes=2')).toBe(2);
+		expect(shotHoles('?shotholes=40')).toBe(SHOT_HOLES_MAX);
+		expect(shotHoles('?shotholes=x')).toBe(0);
+		expect(shotHoles('')).toBe(0);
+	});
+
+	it('blasts the holes the run’s raids would, no foe with them, the same each time', () => {
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [{ kind: 'holes' as const, count: 2 }]
+		};
+		expect(isRunStart(start)).toBe(true);
+		const a = startRun(fresh(), start);
+		const b = startRun(fresh(), start);
+		expect(a.raid?.holes).toHaveLength(2);
+		expect(a.raid?.scene ?? null).toBeNull();
+		expect(a.raid?.holes).toEqual(b.raid?.holes);
 	});
 });

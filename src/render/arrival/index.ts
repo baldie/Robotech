@@ -31,6 +31,8 @@ import {
 	wallGeometry
 } from './wall';
 import { spaceDiorama } from './space';
+import { diorama } from '../../core/arrival/diorama';
+import type { BreachCut } from '../city';
 import { cityHaze } from '../city/hazePlugin';
 
 export interface ArrivalCity {
@@ -57,6 +59,12 @@ export interface ArrivalCity {
 	 * as `open` says. A replay's empty list takes them all away.
 	 */
 	holes(holes: readonly CeilingBreach[], open: readonly boolean[], dtMs: number): void;
+}
+
+/** The hold's wall cut out in `breach`'s opening (#1398): the mouth of the box behind it. */
+export function breachCut(breach: CeilingBreach, framed: boolean): BreachCut {
+	const d = diorama(breach, framed);
+	return { centre: d.centre, across: { x: d.across.x, z: d.across.z }, u: d.u, v: d.v };
 }
 
 /** Unlit, and hazed with the city (#1134): everything the arrival draws in the hold fades as its walls do. */
@@ -143,10 +151,10 @@ export function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
 	const wound = coloured(
 		scene,
 		`Raid hole ${index}`,
-		wallGeometry(breach, { frame: false, seed: 8340 + index * 17 }),
+		wallGeometry(breach, { frame: false, seed: 8340 + index * 17, open: { u, v } }),
 		'breachWound'
 	);
-	const space = spaceDiorama(scene, `Raid hole space ${index}`, breach, u, v, index + 1);
+	const space = spaceDiorama(scene, `Raid hole space ${index}`, breach, false, index + 1);
 	// The shutter in the hole's own frame: x into the hold, y up, z across.
 	const frame = new TransformNode(`Raid shutter ${index}`, scene);
 	frame.position.set(
@@ -199,15 +207,23 @@ export function loadArrivalCity(
 	// Where it comes in, and the route on (#835 slice 4): the sim's, as a server builds it.
 	const { breach } = city.sim;
 	const wall = breach.kind === 'wall';
+	// Space through the doors (#834), not a black void; `?doorspace=off` keeps the black.
+	const spaced = wall && pickDoorSpace(search);
 	const hole = wall
-		? coloured(scene, 'Wall breach', wallGeometry(breach), 'breachWound')
+		? coloured(
+				scene,
+				'Wall breach',
+				wallGeometry(breach, spaced ? { open: doorway(breach) } : {}),
+				'breachWound'
+			)
 		: coloured(scene, 'Ceiling breach', holeGeometry(breach), 'breachWound');
 	const doors = wall ? wallDoors(scene, breach) : null;
-	// Space through the doors (#834), not a black void; `?doorspace=off` keeps the black.
-	const doorSpace =
-		wall && pickDoorSpace(search)
-			? spaceDiorama(scene, 'Wall door space', breach, doorway(breach).u, doorway(breach).v)
-			: null;
+	// Behind the doorway, the box space is drawn on (#1398), the wall cut out in its mouth.
+	const doorSpace = spaced ? spaceDiorama(scene, 'Wall door space', breach, true) : null;
+	const doorCut = spaced ? [breachCut(breach, true)] : [];
+	const cut = (holes: readonly CeilingBreach[]) =>
+		city.view.breaches?.([...doorCut, ...holes.map((h) => breachCut(h, false))]);
+	cut([]);
 	let raidHoles: ReturnType<typeof raidHole>[] = [];
 	const pieces = looseDebris(breach);
 	const plateMaterial = unlit(scene, 'Ceiling debris', new Color3(0.22, 0.24, 0.24));
@@ -233,6 +249,7 @@ export function loadArrivalCity(
 		if (!on) {
 			for (const r of raidHoles) r.dispose();
 			raidHoles = [];
+			cut([]);
 		}
 	};
 	show(false);
@@ -260,9 +277,11 @@ export function loadArrivalCity(
 			// A hole the run no longer has (a replay) goes; a new one is torn.
 			const keep = raidHoles.filter((r, i) => list[i] === r.breach);
 			for (const r of raidHoles) if (!keep.includes(r)) r.dispose();
+			const changed = keep.length !== raidHoles.length || keep.length !== list.length;
 			raidHoles = keep;
 			for (let i = raidHoles.length; i < list.length; i++)
 				raidHoles.push(raidHole(scene, list[i]!, i));
+			if (changed) cut(list);
 			raidHoles.forEach((r, i) => r.step(open[i] ?? false, dtMs));
 		}
 	};

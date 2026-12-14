@@ -50,11 +50,10 @@ describe('the coplanar rule (#1028)', () => {
 		}
 	);
 
-	it('orders the stacks that flickered: a hop crack over lane paint, a door edge over its leaf over space over the wound', () => {
+	it('orders the stacks that flickered: a hop crack over lane paint, a door edge over its leaf over the wound', () => {
 		expect(overlayLayer('hopCrack')).toBeGreaterThan(overlayLayer('lanePaint'));
 		expect(overlayLayer('doorEdge')).toBeGreaterThan(overlayLayer('doorLeaf'));
-		expect(overlayLayer('doorLeaf')).toBeGreaterThan(overlayLayer('doorSpace'));
-		expect(overlayLayer('doorSpace')).toBeGreaterThan(overlayLayer('breachWound'));
+		expect(overlayLayer('doorLeaf')).toBeGreaterThan(overlayLayer('breachWound'));
 	});
 
 	it.each(OVERLAY_KINDS)(

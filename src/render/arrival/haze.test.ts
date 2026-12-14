@@ -68,7 +68,7 @@ describe('each piece the arrival draws, built on its own (#1134)', () => {
 		coloured(scene, 'Ceiling breach', holeGeometry(ceilingBreach(layout)), 'breachWound');
 		wallDoors(scene, wall).show(true);
 		raidHole(scene, pickHole(CITY, wall, [], 1, 1), 0).step(false, 5000);
-		spaceDiorama(scene, 'Space', wall, 10, 10);
+		spaceDiorama(scene, 'Space', wall, false);
 		expect(scene.materials.length).toBeGreaterThan(6);
 		for (const m of scene.materials) expect(isCityHazed(m), m.name).toBe(true);
 		scene.dispose();

@@ -10,13 +10,14 @@
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
  * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
- * `?shotfoes=`, `?shotpilot=` and `?shotdrive=` for `npm run shot`), applied in the
+ * `?shotfoes=`, `?shotpilot=`, `?shotdrive=` and #1398's `?shotholes=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
 import { CUT_SHOTS, type CutShot } from '../beacon/cutscene';
 import { tramPose, type TramPoseKind } from '../city/tramPose';
 import { placeFoes } from '../body/placeFoes';
+import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
 import { STEP_MS } from '../loop';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
@@ -53,6 +54,8 @@ export type StartStage =
 	| { readonly kind: 'tram'; readonly pose: TramPoseKind }
 	/** `?shotfoes=` (#1315): pods on the street round the beacon or the craft. */
 	| { readonly kind: 'foes'; readonly count: number }
+	/** `?shotholes=` (#1398): raid holes already blasted in the hold's walls, no foe through them. */
+	| { readonly kind: 'holes'; readonly count: number }
 	/** `?shotpilot=` (#1315): the pilot on foot at a spot, looking along `yaw`. */
 	| {
 			readonly kind: 'pilot';
@@ -97,6 +100,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return tramPose(r, rules, stage.pose) || r;
 		case 'foes':
 			return placeFoes(r, rules, stage.count);
+		case 'holes':
+			return stageHoles(r, rules.raid, rules.arrival, stage.count);
 		case 'pilot':
 			return placePilot(r, rules, stage.at, stage.yaw);
 		case 'drive':
@@ -202,6 +207,7 @@ function isStage(x: unknown): x is StartStage {
 		case 'tram':
 			return TRAM.includes(x['pose']);
 		case 'foes':
+		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':
 			return typeof x['dying'] === 'boolean';

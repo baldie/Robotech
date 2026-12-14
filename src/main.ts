@@ -109,7 +109,7 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { raidView, shutterWanted } from './core/waves/raid';
+import { raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -1270,7 +1270,7 @@ let spacyView: SpacyHangarView | null = null;
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
  * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
- * `?shotpilot=`, `?shotfoes=` (#1315), `?shotdrive=` (#810), all but the first with `?at=chase` only. Any other run has none.
+ * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
@@ -1301,6 +1301,9 @@ function chaseStages(): StartStage[] {
 	if (spot) stages.push({ kind: 'pilot', at: spot.at, yaw: spot.yaw });
 	const foes = shotFoes(search);
 	if (foes) stages.push({ kind: 'foes', count: foes });
+	// `?shotholes=N` (#1398, capture only; `view`): raid holes already blasted, space through them.
+	const holes = shotHoles(search);
+	if (holes) stages.push({ kind: 'holes', count: holes });
 	// `?shotdrive=whole|dying` (#810, capture only; `view`): at the wheel of the nearest car.
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')

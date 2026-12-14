@@ -22,7 +22,7 @@
 // again (they both used decalDepth's one value). So each kind names what it
 // lies on, and its layer is one more than the highest of those: a mark over
 // paint is pulled further than the paint, a door's hazard edge further than
-// its leaf, its leaf further than the space behind it. The pull, slope and
+// its leaf, its leaf further than the wound round it. The pull, slope and
 // constant both, is the kind's layer times its base.
 //
 // The guard: coplanar.test.ts checks every kind is used and carries its pull,
@@ -103,17 +103,12 @@ export const OVERLAYS = {
 		on: ['lanePaint', 'glassFlake', 'evacuation'],
 		slope: 2
 	},
-	// The end wall's doors and a raid's shutter, stacked in the wall's opening.
-	doorSpace: {
-		about: 'Space seen through an end-wall doorway or raid hole',
-		issue: 1028,
-		on: ['breachWound'],
-		slope: 2
-	},
+	// The end wall's doors and a raid's shutter, stacked in the wall's opening
+	// (the space behind it is a box behind the wall since #1398, on nothing).
 	doorLeaf: {
 		about: "End-wall door leaves and a raid hole's shutter",
 		issue: 1028,
-		on: ['doorSpace'],
+		on: ['breachWound'],
 		slope: 2
 	},
 	doorEdge: {

@@ -5,10 +5,12 @@
 // plating along the foot of the opening, the reverse of the city seen through
 // the hull's breach from space (#195, #301).
 //
-// Not geometry behind the wall (the hold's wall is one solid face): one quad
-// in the opening, its shader looking out along the eye's ray, so space stays
-// at infinity as the eye moves and the hull's sliver, a plane a way behind
-// the opening, slides against it.
+// Drawn on a closed box behind the opening, `DIORAMA.depth` deep (#1398,
+// core/arrival/diorama), the hold's wall cut out in its mouth: the fighter
+// and every wave fly in out of real distance, never through a backdrop's
+// face. The shader looks out along the eye's ray, so space stays at
+// infinity whatever face of the box a pixel lies on, and the hull's sliver,
+// a plane a way behind the opening, slides against it.
 //
 // Standard (it replaces a black void); `?doorspace=off` is the kill switch.
 // Taste call (taste:colour-lighting): the look is a guess, not yet seen by David.
@@ -17,14 +19,12 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { coplanar } from '../coplanar';
 import type { CeilingBreach } from '../../core/arrival/arrival';
+import { diorama, dioramaCorners } from '../../core/arrival/diorama';
 import { SPACE } from '../sky/backdrop';
 import { WORLD_GROUP } from '../groups';
 import { HAZE_GLSL, HAZE_UNIFORMS, setHaze } from '../city/haze';
 
-/** How far proud of the wall the quad lies: over the wound's soot (0.3), under the leaves (1.4). */
-export const SPACE_PROUD = 0.6;
 /** The hull's sliver: a plane this far out behind the opening, metres. */
 const HULL_DEPTH = 55;
 
@@ -133,36 +133,38 @@ void main() {
 			col = plate;
 		}
 	}
-	// Hazed as the wall around the opening is (#1134): a far hole is a faint dark patch.
-	gl_FragColor = vec4(cityHaze(col, length(vWorld - eye)), 1.0);
+	// Hazed as the wall around the opening is (#1134), at the opening and not
+	// the box's far faces: a far hole is a faint dark patch.
+	float mouth = facing > 1e-3 ? dot(centre - eye, out_) / facing : length(vWorld - eye);
+	gl_FragColor = vec4(cityHaze(col, clamp(mouth, 0.0, length(vWorld - eye))), 1.0);
 }`;
 
 /**
- * The diorama in an opening: a quad over `breach`'s doorway, `u` across and
- * `v` up (half sizes, metres), `seed` setting each opening's sky apart.
+ * The diorama behind a wall's opening (#1398): a box `DIORAMA.depth` deep
+ * behind `breach`, its mouth the doorway inside the doors' frame (`framed`)
+ * or a raid's whole hole, `seed` setting each opening's sky apart.
  */
 export function spaceDiorama(
 	scene: Scene,
 	name: string,
 	breach: CeilingBreach,
-	u: number,
-	v: number,
+	framed: boolean,
 	seed = 0
 ): Mesh {
-	const h = breach.heading;
-	const across = new Vector3(-h.z, 0, h.x);
-	const up = new Vector3(0, 1, 0);
-	const centre = new Vector3(
-		breach.hole.x + h.x * SPACE_PROUD,
-		breach.hole.y,
-		breach.hole.z + h.z * SPACE_PROUD
-	);
-	const corner = (a: number, b: number) => centre.add(across.scale(a * u)).add(up.scale(b * v));
-	const corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+	const box = diorama(breach, framed);
+	const v3 = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
+	const centre = v3(box.centre);
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
-	data.positions = corners.flatMap((c) => [c.x, c.y, c.z]);
-	data.indices = [0, 1, 2, 0, 2, 3];
+	data.positions = dioramaCorners(box).flatMap((c) => [c.x, c.y, c.z]);
+	// Its four sides and far end; the mouth (0-3) is open.
+	data.indices = [
+		[0, 1, 5, 4],
+		[1, 2, 6, 5],
+		[2, 3, 7, 6],
+		[3, 0, 4, 7],
+		[4, 5, 6, 7]
+	].flatMap(([a, b, c, d]) => [a!, b!, c!, a!, c!, d!]);
 	data.applyToMesh(mesh, false);
 	const material = new ShaderMaterial(
 		name,
@@ -186,14 +188,13 @@ export function spaceDiorama(
 			]
 		}
 	);
+	// Seen from inside: the hold looks into the box through its mouth.
 	material.backFaceCulling = false;
-	// Behind the doors, in front of the wound's soot (#1028).
-	coplanar(material, 'doorSpace');
 	material.setVector3('centre', centre);
-	material.setVector3('axisU', across);
-	material.setVector3('axisV', up);
-	material.setVector3('inward', new Vector3(h.x, h.y, h.z));
-	material.setVector2('halfSize', new Vector2(u, v));
+	material.setVector3('axisU', v3(box.across));
+	material.setVector3('axisV', v3(box.up));
+	material.setVector3('inward', v3(box.inward));
+	material.setVector2('halfSize', new Vector2(box.u, box.v));
 	material.setFloat('seed', seed);
 	material.setVector3('space', new Vector3(SPACE[0], SPACE[1], SPACE[2]));
 	setHaze(material);
