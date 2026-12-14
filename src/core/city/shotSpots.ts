@@ -77,8 +77,6 @@ export const VENUE_KEY: Readonly<
 			readonly back: number;
 			readonly from: 'side' | 'front';
 			readonly shop: boolean;
-			/** A piece that, where any unit or lobby has it, the spot's must have beside it. */
-			readonly with?: string;
 		}
 	>
 > = {
@@ -87,14 +85,8 @@ export const VENUE_KEY: Readonly<
 	cafe: { piece: 'venue/bistro-set', back: 2.6, from: 'side', shop: true },
 	// The long pieces from where a visitor or customer stands, the whole length in view.
 	desk: { piece: 'venue/desk-curved', back: 3.2, from: 'front', shop: false },
-	// A counter with Cafe Rosa's cup shelf behind it, where the city has one.
-	counter: {
-		piece: 'venue/cafe-counter',
-		back: 4,
-		from: 'front',
-		shop: true,
-		with: 'venue/cup-shelf'
-	},
+	// City 1's first is building 29's, with Cafe Rosa's cup shelf behind it.
+	counter: { piece: 'venue/cafe-counter', back: 4, from: 'front', shop: true },
 	bar: { piece: 'venue/bar', back: 3.5, from: 'front', shop: true },
 	bakery: { piece: 'venue/bakery-display', back: 4, from: 'front', shop: true }
 };
@@ -136,18 +128,11 @@ export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot |
 export function venueSpot(layout: CityLayout, use: VenueUse): PilotSpot | null {
 	const key = VENUE_KEY[use];
 	const interiors = createInteriors(layout, 4);
-	const lists = function* () {
-		for (let id = 0; id < layout.buildings.length; id++) {
-			if (layout.buildings[id]!.depot) continue;
-			const inside = interiors.interiorFor(id);
-			if (!inside.floors[0]) continue;
-			yield key.shop ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
-		}
-	};
-	const withIt = key.with
-		? [...lists()].find((l) => l.some((p) => p.item === key.with))
-		: undefined;
-	for (const list of withIt ? [withIt] : lists()) {
+	for (let id = 0; id < layout.buildings.length; id++) {
+		if (layout.buildings[id]!.depot) continue;
+		const inside = interiors.interiorFor(id);
+		if (!inside.floors[0]) continue;
+		const list = key.shop ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
 		const piece = list.find((p) => p.item === key.piece);
 		if (!piece) continue;
 		const side = piece.yaw + (key.from === 'side' ? Math.PI / 2 : 0);
