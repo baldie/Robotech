@@ -39,6 +39,10 @@
 //    whose latest release says `Waiting on #<card>` while that card is open,
 //    and red PRs whose last builder comment says only David or Tower can unblock it.
 //    Tower reads it every sweep and messages David when it changes.
+// 7. Toggles to settle (#1433): Experimental toggles (`EXPERIMENTS`) whose
+//    issue is closed or `decided:<letter>`, or older than 14 days
+//    (toggles.ts). Tower files a cleanup ticket for each, or a decision card
+//    when the choice is still open.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
@@ -52,6 +56,8 @@ import {
 } from './merge-sweep.ts';
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
+import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
+import { EXPERIMENTS } from '../../src/core/experiments.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -533,6 +539,8 @@ export interface Plan {
 	planned: Orphan[];
 	/** Everything waiting on David's word (#1354). */
 	waiting: Wait[];
+	/** Experimental toggles to settle (#1433). */
+	toggles: ToggleToSettle[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
@@ -548,6 +556,8 @@ export function plan(input: {
 	localCap?: number;
 	/** From `plannedNotQueued` (#1293). */
 	planned?: Orphan[];
+	/** From `togglesToSettle` (#1433). */
+	toggles?: ToggleToSettle[];
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
@@ -723,7 +733,8 @@ export function plan(input: {
 		queue,
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
-		waiting: waitingOnDavid(input)
+		waiting: waitingOnDavid(input),
+		toggles: input.toggles ?? []
 	};
 }
 
@@ -786,6 +797,11 @@ export function render(p: Plan): string {
 			`  ${ref} [${label[w.kind]}]${card} waited ${waited(w.since, now)}: ${w.title}`.trimEnd(),
 			`    -> ${w.action}`
 		);
+	}
+	out.push('', 'Toggles to settle (file a cleanup ticket, or a card if the choice is open):');
+	if (p.toggles.length === 0) out.push('  (none)');
+	for (const t of p.toggles) {
+		out.push(`  ${t.label} (?${t.param}=, #${t.issue}): ${t.why.join(', ')}`);
 	}
 	return out.join('\n');
 }
@@ -899,8 +915,28 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		prs,
 		open,
 		now,
-		planned: plannedNotQueued(readPlans(await closedIdeas()))
+		planned: plannedNotQueued(readPlans(await closedIdeas())),
+		toggles: await toggleIssues()
 	});
+
+	/** Each Experimental entry's issue, read as the app (#1433). */
+	async function toggleIssues(): Promise<ToggleToSettle[]> {
+		const read = new Map<number, ToggleIssue>();
+		for (const n of new Set(EXPERIMENTS.map((e) => e.issue))) {
+			try {
+				const r = await get<RawIssue & { state: 'open' | 'closed' }>(`/issues/${n}`);
+				read.set(n, {
+					number: n,
+					state: r.state,
+					labels: r.labels.map((l) => l.name),
+					...(r.created_at ? { createdAt: r.created_at } : {})
+				});
+			} catch {
+				// Listed as not found.
+			}
+		}
+		return togglesToSettle(EXPERIMENTS, read, now);
+	}
 
 	/** Closed `idea` cards answered A or C, with their events and comments. */
 	async function closedIdeas(): Promise<ClosedIdea[]> {

@@ -709,3 +709,17 @@ describe('reviews (#1424)', () => {
 		expect(p.next.map((i) => [i.tier, i.number, i.issue])).toEqual([['review', 101, null]]);
 	});
 });
+
+describe('toggles to settle (#1433)', () => {
+	it('prints each toggle with its word, issue and why, or (none)', () => {
+		expect(render(run([]))).toMatch(/Toggles to settle.*:\n {2}\(none\)/);
+		const p = plan({
+			issues: [],
+			prs: [],
+			open: new Set(),
+			now: NOW,
+			toggles: [{ param: 'hazards', label: 'Car hazard lights', issue: 807, why: ['issue closed'] }]
+		});
+		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): issue closed');
+	});
+});

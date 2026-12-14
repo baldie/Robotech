@@ -32,11 +32,10 @@ const SAMPLE: Interior[] = (() => {
 })();
 
 describe('furnished flats (#1290)', () => {
-	it('is the standard, with `?rooms=old` and Options > Experimental > Homes to compare', () => {
+	it('is the standard, with `?rooms=old` a debug word and no Experimental entry (#1433)', () => {
 		expect(pickRooms('')).toBe('kit');
 		expect(pickRooms('?rooms=old')).toBe('old');
-		const entry = EXPERIMENTS.find((e) => e.param === 'rooms');
-		expect(entry?.options?.map((o) => o.label)).toEqual(['Kit', 'Old']);
+		expect(EXPERIMENTS.some((e) => e.param === 'rooms')).toBe(false);
 	});
 
 	it('marks only low buildings off the boulevard homes, about half of them, and none with `?rooms=old`', () => {

@@ -33,7 +33,7 @@
  * stacked boxes, each band of their height cut to what is solid through it
  * (core/city/towerParts, derived from and held to the baked model).
  *
- * Standard; `?prefabs=old` (Options > Experimental) the generated buildings
+ * Standard (decided, #1433); `?prefabs=old`, a debug word, the generated buildings
  * everywhere, as before, and `?landmarks=off` the generated towers in the
  * landmarks' place. `sim`: the parts are solid. Engine-free and seeded.
  */
@@ -405,7 +405,7 @@ export const PREFAB = {
 	margin: 0.5
 } as const;
 
-/** The pre-built buildings (#1295): standard; `old` the generated ones everywhere (`?prefabs=old`, Options > Experimental). */
+/** The pre-built buildings (#1295): standard; `old` the generated ones everywhere (`?prefabs=old`, a debug word for before and after: `sim`). */
 export function pickPrefabs(search: string): 'prefab' | 'old' {
 	const raw = new URLSearchParams(search).get('prefabs')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'prefab';
@@ -694,7 +694,7 @@ export function fromCentre(x: number, z: number): number {
 	return Math.hypot(x / (CITY.x1 - CITY.x0), (z / (CITY.z1 - CITY.z0)) * 1.4) * 1.6;
 }
 
-/** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, Options > Experimental). `sim`: their parts are solid. */
+/** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, a debug word for before and after). `sim`: their parts are solid. */
 export function pickTowers(search: string): 'on' | 'off' {
 	const raw = new URLSearchParams(search).get('landmarks')?.trim().toLowerCase();
 	return raw === 'off' ? 'off' : 'on';
