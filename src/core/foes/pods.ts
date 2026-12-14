@@ -17,6 +17,7 @@
  * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
  * heights and the gait are guesses, not yet seen by David.
  */
+import { bossGait } from './bossMoves';
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
@@ -224,6 +225,12 @@ export interface FoeLook {
 	 * on legs that walk; its legs stand where they are. Absent: in line.
 	 */
 	readonly gaze?: number;
+	/**
+	 * The boss on its feet (#1395, core/foes/bossMoves `bossGait`): how far it
+	 * stands up out of its flying pose, 0-1; `lift` and `roll` are then its
+	 * stride's dip and sway. Absent: its flying pose.
+	 */
+	readonly upright?: number;
 }
 
 /**
@@ -255,6 +262,16 @@ export function foeLook(
 		const gaze = gazeAt(foe.gaze, alpha);
 		return { model, lift: legs.lift, roll: legs.roll, walking, legs, ...(gaze ? { gaze } : {}) };
 	}
+	// The boss's procedural gait (#1395): its whole body, the scan having no joints.
+	const boss = bossGait(foe.boss);
+	if (boss)
+		return {
+			model,
+			lift: boss.lift,
+			roll: boss.roll,
+			walking: foe.boss?.feet === 'afoot',
+			upright: boss.upright
+		};
 	const { lift, roll } = gaitPose(foe.walker);
 	return { model, lift, roll, walking };
 }

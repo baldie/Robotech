@@ -292,6 +292,7 @@ import {
 	type PlayerMode
 } from './core/playerMode';
 import { createLockReticle } from './ui/hud/lockReticle';
+import { BOSS_MOVES } from './core/foes/bossMoves';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
@@ -1337,6 +1338,8 @@ const shopMarker = createShopMarks(
  * and is forgotten on a restart.
  */
 let contact = false;
+/** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
+let bossLockMs = 0;
 const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
@@ -3170,6 +3173,20 @@ engine.runRenderLoop(() => {
 			call: (e) => {
 				if (foeSoundLevel !== null) foeHeard.push({ kind: 'chatter', at: e.at });
 			},
+			// The boss locked on (#1395): the lock warning sounds until its salvo leaves.
+			lock: () => {
+				bossLockMs = BOSS_MOVES.lockMs;
+				document.body.dataset['bossLocks'] = String(
+					Number(document.body.dataset['bossLocks'] ?? 0) + 1
+				);
+			},
+			// Its swarm left (#1395): the warning stops; the missiles sound as its shells do.
+			salvo: () => {
+				bossLockMs = 0;
+				document.body.dataset['bossSalvos'] = String(
+					Number(document.body.dataset['bossSalvos'] ?? 0) + 1
+				);
+			},
 			// Its guns (#482 plays their sound from the rounds): counted, for a headless check.
 			fire: () => {
 				document.body.dataset['foeFire'] = String(
@@ -3988,6 +4005,9 @@ engine.runRenderLoop(() => {
 					? 'seeking'
 					: 'off';
 	engineSound.lockTone(lockState, dt);
+	// The boss's lock on the player (#1395): the seeker's locked pips, from its lock to its salvo.
+	bossLockMs = Math.max(0, bossLockMs - (paused ? 0 : dt));
+	engineSound.warnTone(bossLockMs > 0 && ended === null && down === null, dt);
 	// Salvos, missiles launched and on target, the lock, and the intruder's hits
 	// left, for a headless check or a bug report.
 	if (missiles) {

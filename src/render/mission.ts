@@ -394,6 +394,33 @@ export function createMissionView(
 		else rig.rest();
 	}
 
+	/**
+	 * The boss on its feet (#1395, core/foes/bossMoves): the flying pose eased
+	 * out of toward the scan's own upright one, by `upright`; its stride's dip
+	 * on the pivot and its sway about its forward. Read only.
+	 */
+	const flying = new Quaternion(
+		craft.alignment.x,
+		craft.alignment.y,
+		craft.alignment.z,
+		craft.alignment.w
+	);
+	const forward = new Vector3(0, 0, 1);
+	const upright = Quaternion.Identity();
+	const sway = new Quaternion();
+	function stand(look?: FoeLook) {
+		const up = look?.upright ?? 0;
+		const q = align.rotationQuaternion!;
+		if (up <= 0) {
+			q.copyFrom(flying);
+			return;
+		}
+		Quaternion.SlerpToRef(flying, upright, up, q);
+		Quaternion.RotationAxisToRef(forward, look?.roll ?? 0, sway);
+		sway.multiplyToRef(q, q);
+		pivot.position.y += look?.lift ?? 0;
+	}
+
 	const world = new Vector3();
 	const out = new Vector3();
 	const glintView = createGlint(scene, pivot);
@@ -474,6 +501,7 @@ export function createMissionView(
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
 			}
+			stand(look);
 		},
 		intruderTarget() {
 			return pivot.isEnabled(false) ? project(pivot.position) : null;

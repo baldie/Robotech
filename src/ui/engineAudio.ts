@@ -71,6 +71,12 @@ export interface EngineAudio extends Sfx {
 	/** Every frame: the missiles' seeker (#221), building a lock, locked, or quiet. */
 	lockTone(state: LockToneState, dtMs: number): void;
 	/**
+	 * Every frame: the boss's lock on the player (#1395, the `lock` body event
+	 * until its `salvo`): the seeker's own locked pips, on a clock of their
+	 * own, so the warning is the game's existing lock sound, no new audio.
+	 */
+	warnTone(on: boolean, dtMs: number): void;
+	/**
 	 * David's film clips (#310, src/ui/filmAudio.ts): boost's ignition, the
 	 * alarm, the transforms and gear, Guardian's and Battloid's feet (which
 	 * replace #218's slowed catapult), the battle's distant fire, and the
@@ -294,6 +300,7 @@ const silent: EngineAudio = {
 	glint() {},
 	missileLaunch() {},
 	lockTone() {},
+	warnTone() {},
 	bus: () => null,
 	hush() {},
 	muffle() {}
@@ -412,6 +419,30 @@ export function createEngineAudio(
 	let whooshes = 0;
 	let whooshGain = 0;
 	let pips = createPipClock();
+	let warnPips = createPipClock();
+	/** One seeker pip (#221): the player's lock tone, and the boss's lock on the player (#1395). */
+	function pip(tone: { readonly hz: number; readonly lengthMs: number; readonly gain: number }) {
+		if (!ctx || !graph || ctx.state !== 'running') return;
+		const t = ctx.currentTime;
+		const end = t + tone.lengthMs / 1000;
+		const osc = ctx.createOscillator();
+		osc.type = LOCK_TONE.wave;
+		osc.frequency.value = tone.hz;
+		const gain = ctx.createGain();
+		// A few ms of ramp each end: no click.
+		gain.gain.setValueAtTime(0, t);
+		gain.gain.linearRampToValueAtTime(tone.gain, t + 0.005);
+		gain.gain.setValueAtTime(tone.gain, end - 0.008);
+		gain.gain.linearRampToValueAtTime(0, end);
+		osc.connect(gain);
+		gain.connect(graph.master);
+		osc.onended = () => {
+			osc.disconnect();
+			gain.disconnect();
+		};
+		osc.start(t);
+		osc.stop(end + 0.01);
+	}
 	let bankState: WhooshState = WHOOSH_IDLE;
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
@@ -892,27 +923,13 @@ export function createEngineAudio(
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);
 			pips = step.clock;
-			if (!step.pip || state === 'off' || !ctx || !graph || ctx.state !== 'running') return;
-			const tone = LOCK_TONE[state];
-			const t = ctx.currentTime;
-			const end = t + tone.lengthMs / 1000;
-			const osc = ctx.createOscillator();
-			osc.type = LOCK_TONE.wave;
-			osc.frequency.value = tone.hz;
-			const gain = ctx.createGain();
-			// A few ms of ramp each end: no click.
-			gain.gain.setValueAtTime(0, t);
-			gain.gain.linearRampToValueAtTime(tone.gain, t + 0.005);
-			gain.gain.setValueAtTime(tone.gain, end - 0.008);
-			gain.gain.linearRampToValueAtTime(0, end);
-			osc.connect(gain);
-			gain.connect(graph.master);
-			osc.onended = () => {
-				osc.disconnect();
-				gain.disconnect();
-			};
-			osc.start(t);
-			osc.stop(end + 0.01);
+			if (!step.pip || state === 'off') return;
+			pip(LOCK_TONE[state]);
+		},
+		warnTone(on, dtMs) {
+			const step = stepPips(warnPips, on ? 'locked' : 'off', dtMs);
+			warnPips = step.clock;
+			if (step.pip && on) pip(LOCK_TONE.locked);
 		},
 		catapult() {
 			if (!ctx || !graph) return;

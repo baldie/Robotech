@@ -38,6 +38,7 @@ import type { Transfix } from '../cassette/cassette';
 import type { Boosters } from '../mind/boosters';
 import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
+import type { BossMoves } from '../foes/bossMoves';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -104,6 +105,12 @@ export interface Lead {
 	 * it asks to move, and the recoveries it took. Absent or null: none yet.
 	 */
 	readonly stuck?: Stuck | null;
+	/**
+	 * The boss's own moves (#1395, core/foes/bossMoves): its feet (landing,
+	 * walking, taking off) and its one-salvo swarm bay. Absent or null: not a
+	 * boss, or it has not roamed yet.
+	 */
+	readonly boss?: BossMoves | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
