@@ -177,7 +177,7 @@ import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
-import { createTargetMarker } from './ui/hud/targetMarker';
+import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -1321,7 +1321,12 @@ let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
-const marker = createTargetMarker(document.body);
+// Target acquire (#266, Experimental): the brackets fly in at first contact, with the seeker's pips.
+const marker = createTargetMarker(document.body, {
+	acquire: pickAcquire(search),
+	motion: () => !prefersReducedMotion(),
+	onSnap: () => engineSound.acquireTick()
+});
 const lockReticle = createLockReticle(document.body);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
@@ -1516,6 +1521,59 @@ if (import.meta.env.MODE !== 'production')
 		const doors = (near ?? []).slice(0, 6).map((n) => ({ id: n.id, ...n.door }));
 		const drawn = dust.meshes[0]?.thinInstanceCount ?? 0;
 		return { spots, at, facing, drawn, foot: !!run.foot, doors };
+	};
+/**
+ * A headless check's hand on the relief's damage (#1291, tools): the nearest
+ * relief-wearing building with a shopfront in front of the camera (`pick`),
+ * then a round on its shopfront that tears it (`tear`), enough of its
+ * toughness gone to wound it (`wound`), or all (`fell`). Dev and test builds only.
+ */
+if (import.meta.env.MODE !== 'production')
+	(
+		globalThis as {
+			__robotechReliefRuin?: (
+				act: 'pick' | 'tear' | 'wound' | 'fell',
+				id?: number
+			) => { id: number; stage: string; at: Vec3; eye: Vec3; d: number } | null;
+		}
+	).__robotechReliefRuin = (act, id) => {
+		const kit = arrivalCity?.city ?? city;
+		const ruins = ruinsNow();
+		const camera = game.scene.activeCamera;
+		const pieces = kit?.relief?.pieces() ?? [];
+		if (!kit || !ruins || !camera || !pieces.length) return null;
+		const eye = camera.globalPosition;
+		const fwd = camera.getDirection(new Vector3(0, 0, 1));
+		const shops = pieces.filter((p) => p.kind === 'shop');
+		const ahead = (p: (typeof shops)[number]) => {
+			const dx = p.placement.x - eye.x,
+				dz = p.placement.z - eye.z;
+			const d = Math.hypot(dx, dz);
+			const facing = -(dx * p.out[0] + dz * p.out[1]) / Math.max(d, 1e-3);
+			return (dx * fwd.x + dz * fwd.z) / Math.max(d, 1e-3) > 0.5 && facing > 0.2 ? d : 1e9 + d;
+		};
+		const shop =
+			id === undefined
+				? shops.reduce((a, b) => (ahead(b) < ahead(a) ? b : a), shops[0]!)
+				: shops.find((p) => p.building === id);
+		if (!shop) return null;
+		const b = shop.building;
+		const at = {
+			x: shop.placement.x,
+			y: (shop.up[0] + shop.up[1]) / 2,
+			z: shop.placement.z
+		};
+		const h = ruins.health(b);
+		if (act === 'tear') ruins.hit('round', at);
+		if (act === 'wound') ruins.hit('round', at, 1, 0, Math.max(0, h.hp - h.max * 0.3));
+		if (act === 'fell') ruins.hit('round', at, 1, 0, h.hp + 1);
+		return {
+			id: b,
+			stage: ruins.health(b).stage,
+			at,
+			eye: { x: eye.x, y: eye.y, z: eye.z },
+			d: ahead(shop)
+		};
 	};
 /**
  * A headless check's hand on the shop shelves (#1061, tools): stocks the shops
@@ -3427,10 +3485,12 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
-		// The warning alarm (#1173, core/death/alarm): one cadence for the craft, on the
-		// sim clock, for a shield-down hit, the hull one hit from MIA (#441) and the
-		// parked Veritech under fire with the pilot out (#451), never two at once.
+		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
+		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
+		// from MIA (#441) and the parked Veritech under fire with the pilot out (#451).
 		if (step.alarm) shieldSound.warn();
+		// First contact (#266): the target brackets fly in once the intruder is in view.
+		if (step.acquired) marker.acquire();
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
@@ -3458,7 +3518,7 @@ engine.runRenderLoop(() => {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
-			// Its warning beeps through step.alarm, above.
+			// Its damage warning sounds through step.alarm, above.
 			if (step.hit.down) graze.jolt(shieldTuning.downShake);
 			// A hard hit stops the world here (#263): the rest of this frame's
 			// steps are dropped, not caught up.
@@ -4412,7 +4472,8 @@ engine.runRenderLoop(() => {
 	}
 	const sensors = telemetry.update(!!run.foot);
 	marker.update(
-		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
+		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission),
+		dt
 	);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes.
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];

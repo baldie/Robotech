@@ -21,6 +21,14 @@
 // own reach, and the crowns, a few hundred in a city, always offered to the
 // set, which draws each within its 1,100 m (the skyline keeps them) and from
 // every side (seen from above, a crown's far walls show too).
+//
+// Damage (#1291, the city upgrade's slice 6; `?reliefdamage=off` the old way,
+// gone at the fall): the pieces read core/city/reliefRuin's pose for their
+// building's ruin stage, charred, a third of the balconies and shopfronts
+// hanging off the wall, rattling, then shuddering down with the shell and gone
+// with the rubble; a torn shopfront is drawn as its rags (`relief/torn`); and
+// a few of a fallen building's small pieces lie on its heap. Poses and swaps
+// only: no new draw call past the rags' one, no collision.
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
@@ -36,9 +44,26 @@ import {
 	reliefSteps,
 	type ReliefPiece
 } from '../../core/city/relief';
+import {
+	reliefPose,
+	RELIEF_RUIN,
+	rubbleDebris,
+	TORN,
+	tornGeometry,
+	tornPiece,
+	type ReliefRuinState
+} from '../../core/city/reliefRuin';
+import { rubbleShape } from '../../core/city/ruin';
 import { TOWER_RELIEF, towerSteps } from '../../core/city/towerRelief';
 import { WORLD_GROUP } from '../groups';
-import { InstanceSet, loadKit, proceduralSource, type ItemSource, type KitItems } from './kitView';
+import {
+	InstanceSet,
+	loadKit,
+	placementMatrix,
+	proceduralSource,
+	type ItemSource,
+	type KitItems
+} from './kitView';
 import type { CityLook } from './looks';
 
 /** The gather's cells on plan (m). */
@@ -66,8 +91,23 @@ export interface ReliefView {
 	readonly ready: Promise<void>;
 	/** Every piece placed (empty until `ready`). */
 	pieces(): readonly ReliefPiece[];
-	/** Building `id` coming down: its pieces go with it. */
+	/** Whether its pieces react to damage (#1291); false, they go at the fall as before. */
+	readonly damage: boolean;
+	/** Building `id` badly hurt (#1291): its pieces char and some hang. */
+	wound(id: number): void;
+	/** Building `id` rumbling (#1291): its pieces rattle. */
+	rumble(id: number): void;
+	/** Building `id` coming down: its pieces sink with it (#1291), or (damage off) go with it. */
 	fell(id: number): void;
+	/** Building `id` is rubble (#1291): its pieces are gone, a few lie on the heap, in `room` triangles at most. */
+	settle(id: number, room?: number): void;
+	/** Shopfronts torn this step (#1291, core/city/reliefRuin ReliefDamage): drawn as their rags. */
+	tore(pieces: readonly ReliefPiece[]): void;
+	/**
+	 * Every frame (#1291): where each building is in its fall, read off the
+	 * ruins; the pieces of one rattling or sinking are posed again.
+	 */
+	frame(state: (id: number) => ReliefRuinState | null): void;
 	/** A new run: every building's pieces back. */
 	reset(): void;
 	/** Draw calls and triangles this frame. */
@@ -76,8 +116,8 @@ export interface ReliefView {
 }
 
 /** A procedural piece as an item: every corner trim (paint 1), so it takes its instance's tint. */
-function boxSource(scene: Scene, item: keyof typeof RELIEF_BOXES): ItemSource {
-	const g = reliefGeometry(item);
+function boxSource(scene: Scene, item: keyof typeof RELIEF_BOXES | typeof TORN): ItemSource {
+	const g = item === TORN ? tornGeometry() : reliefGeometry(item);
 	const n = g.positions.length / 3;
 	const colors = new Float32Array(n * 4).fill(1);
 	const source = proceduralSource(scene, item, {
@@ -94,7 +134,14 @@ export function createReliefView(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower }: { lowPower: boolean }
+	{
+		lowPower,
+		damage = false
+	}: {
+		lowPower: boolean;
+		/** The relief reacts to damage (#1291; `?reliefdamage=off` without). */
+		damage?: boolean;
+	}
 ): ReliefView {
 	const root = new Mesh('Facade relief', scene);
 	root.renderingGroupId = WORLD_GROUP;
@@ -104,6 +151,26 @@ export function createReliefView(
 	let all: ReliefPiece[] = [];
 	const fallen = new Set<number>();
 	const byPlacement = new Map<Placement, ReliefPiece>();
+	// Damage (#1291): the buildings hurt or coming down, the shopfronts torn and their rags,
+	// the debris on the heaps, and the ruins' reader with this frame's reads.
+	const hurt = new Set<number>();
+	const moving = new Set<number>();
+	const torn = new Set<ReliefPiece>();
+	const rags = new Map<Placement, ReliefPiece>();
+	const ragOf = new Map<ReliefPiece, Placement>();
+	const ragShop = new Map<Placement, ReliefPiece>();
+	const byRag = (p: Placement): ReliefPiece => ragShop.get(p)!;
+	const debris = new Map<Placement, ReliefPiece>();
+	const debrisOf = new Map<number, Placement[]>();
+	let read: ((id: number) => ReliefRuinState | null) | null = null;
+	const reads = new Map<number, ReliefRuinState | null>();
+	const stateOf = (id: number): ReliefRuinState | null => {
+		if (!hurt.has(id) || !read) return null;
+		if (!reads.has(id)) reads.set(id, read(id));
+		return reads.get(id) ?? null;
+	};
+	const pieceOf = (p: Placement): ReliefPiece | undefined =>
+		byPlacement.get(p) ?? rags.get(p) ?? debris.get(p);
 	const cells = new Map<string, ReliefPiece[]>();
 	const crowns: Placement[] = [];
 	const gathered = new Vector3(Infinity, 0, 0);
@@ -125,7 +192,12 @@ export function createReliefView(
 		const out: Placement[] = [...crowns];
 		for (let cx = Math.floor((at.x - r) / CELL); cx <= Math.floor((at.x + r) / CELL); cx++)
 			for (let cz = Math.floor((at.z - r) / CELL); cz <= Math.floor((at.z + r) / CELL); cz++)
-				for (const p of cells.get(key(cx, cz)) ?? []) out.push(p.placement);
+				for (const p of cells.get(key(cx, cz)) ?? []) {
+					out.push(p.placement);
+					const rag = torn.has(p) ? ragOf.get(p) : undefined;
+					if (rag) out.push(rag);
+				}
+		for (const list of debrisOf.values()) out.push(...list);
 		return out;
 	};
 
@@ -157,6 +229,7 @@ export function createReliefView(
 				TOWER_RELIEF.crown
 			])
 				sources.set(item, boxSource(scene, item));
+			if (damage) sources.set(TORN, boxSource(scene, TORN));
 			// A slice of buildings a task (#675's rule): the frame is never held up for it.
 			let since = performance.now();
 			for (const steps of [reliefSteps(layout), towerSteps(layout)])
@@ -187,21 +260,62 @@ export function createReliefView(
 			const kinds = new Map<ItemRef, Placement>();
 			for (const p of all)
 				if (!kinds.has(p.placement.item)) kinds.set(p.placement.item, p.placement);
+			// Each shopfront's rags (#1291), drawn only once it is torn.
+			if (damage)
+				for (const p of all) {
+					if (p.kind !== 'shop') continue;
+					const rag = tornPiece(p);
+					rags.set(rag.placement, rag);
+					ragOf.set(p, rag.placement);
+					ragShop.set(rag.placement, p);
+					if (!kinds.has(TORN)) kinds.set(TORN, rag.placement);
+				}
 			set = new InstanceSet(scene, sources, [...kinds.values()], {
 				name: 'Facade relief',
 				look,
 				parent: root,
 				shaded: true,
-				reach: (item) => reachOf(item, lowPower)
+				reach: (item) => reachOf(item, lowPower),
+				...(damage ? { charrable: () => true } : {})
 			});
-			set.setTinter((p) => byPlacement.get(p)?.tint ?? null);
+			// A torn shopfront's rags in its trim, sooted (#1291). Materials guess, behind the switch.
+			set.setTinter((p) => {
+				const rag = rags.get(p);
+				if (rag) return rag.tint.map((v) => v * 0.55);
+				return pieceOf(p)?.tint ?? null;
+			});
 			// Gone with its building; and a wall turned away from the eye uploads nothing.
 			set.setHider((p) => {
-				const piece = byPlacement.get(p);
+				if (debris.has(p)) return false;
+				const piece = pieceOf(p);
 				if (!piece) return true;
 				if (fallen.has(piece.building)) return true;
+				if (damage) {
+					if (rags.has(p) ? !torn.has(byRag(p)) : torn.has(piece)) return true;
+					const state = stateOf(piece.building);
+					if (state && reliefPose(layout.seed, piece, state).placement === null) return true;
+				}
 				return piece.kind !== 'crown' && !facesEye(piece, gathered, GATHER_SLACK);
 			});
+			if (damage) {
+				// Posed by its building's stage (#1291): charred, hanging, rattling, sinking.
+				set.setPoser((p, out, at) => {
+					if (debris.has(p)) return false;
+					const piece = pieceOf(p);
+					if (!piece) return false;
+					const state = stateOf(piece.building);
+					if (!state) return false;
+					const posed = reliefPose(layout.seed, piece, state).placement;
+					if (!posed || posed === p) return false;
+					placementMatrix(out, at, posed);
+					return true;
+				});
+				set.setCharrer((p) => {
+					if (debris.has(p)) return RELIEF_RUIN.char.fallen;
+					const piece = pieceOf(p);
+					return piece ? RELIEF_RUIN.char[stateOf(piece.building)?.stage ?? 'standing'] : 0;
+				});
+			}
 			set.replace([]);
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -226,16 +340,68 @@ export function createReliefView(
 	return {
 		root,
 		ready,
+		damage,
 		pieces: () => all,
+		wound(id) {
+			if (!damage) return;
+			hurt.add(id);
+			reads.clear();
+			refresh();
+		},
+		rumble(id) {
+			if (!damage) return;
+			hurt.add(id);
+			moving.add(id);
+		},
 		fell(id) {
+			if (damage) {
+				hurt.add(id);
+				moving.add(id);
+				return;
+			}
 			if (fallen.has(id)) return;
 			fallen.add(id);
 			refresh();
 		},
-		reset() {
-			if (!fallen.size) return;
-			fallen.clear();
+		settle(id, room) {
+			if (!damage) return;
+			moving.delete(id);
+			hurt.add(id);
+			// A few of its small pieces thrown onto its heap.
+			if (!debrisOf.has(id)) {
+				const own = all.filter((p) => p.building === id);
+				const list = rubbleDebris(layout, id, own, rubbleShape(layout, id), room);
+				const pieces = new Map(own.map((p) => [p.placement.item, p] as const));
+				for (const d of list) {
+					const from = pieces.get(d.item);
+					if (from) debris.set(d, { ...from, placement: d });
+				}
+				debrisOf.set(id, list);
+			}
+			reads.clear();
 			refresh();
+		},
+		tore(pieces) {
+			if (!damage || !pieces.length) return;
+			for (const p of pieces) torn.add(p);
+			refresh();
+		},
+		frame(state) {
+			read = state;
+			reads.clear();
+			// Something rattling or sinking: its pieces posed again this frame.
+			if (moving.size) refresh();
+		},
+		reset() {
+			const any = fallen.size || hurt.size || torn.size || debrisOf.size;
+			fallen.clear();
+			hurt.clear();
+			moving.clear();
+			torn.clear();
+			debris.clear();
+			debrisOf.clear();
+			reads.clear();
+			if (any) refresh();
 		},
 		stats: () => set?.stats() ?? { drawCalls: 0, triangles: 0 },
 		dispose() {

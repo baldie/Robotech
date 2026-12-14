@@ -173,6 +173,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?reliefdamage=off` (core/city/pick pickReliefDamage, core/city/reliefRuin): the relief
+	// reacting to damage is the standard (#1291, the city upgrade's slice 6); this takes it off, to
+	// compare. `view`: relief has no collision.
+	choice({
+		param: 'reliefdamage',
+		label: 'Relief damage',
+		about:
+			"Reacts: a hurt building's relief chars and its balconies hang, it shakes and sinks with the building, a shot tears a shopfront's awning, a few pieces lie on the rubble. Old: it stands clean until the building falls",
+		issue: 1291,
+		options: [
+			{ value: 'on', label: 'Reacts' },
+			{ value: 'off', label: 'Old' }
+		]
+	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
 	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.
@@ -224,6 +238,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Streets and buildings' },
 			{ value: 'off', label: 'Marks only' }
 		]
+	}),
+	// `?acquire=on` (ui/hud/targetMarker pickAcquire): at first contact the target
+	// brackets fly in from the screen's corners and snap on with the seeker's pips. `view`.
+	toggle({
+		param: 'acquire',
+		on: 'on',
+		label: 'Target acquire',
+		about: 'At first contact the target brackets fly in from the corners and snap on.',
+		issue: 266
 	}),
 	// `?drive=on` (core/city/pick pickDrive, core/drive): on foot, E (or the Drive button)
 	// beside a parked car gets in, and the stick drives it (#810). `sim`: the rules change.
