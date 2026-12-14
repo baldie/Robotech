@@ -6,6 +6,9 @@
 //   npm run visual:accept [run]    take CI's Linux renders as the committed baselines
 //   … -- --only spawn,boost        a subset
 //   … -- --shard 2/3               one of CI's parallel runners' share (shard.ts)
+//   … -- --phone                   add the phone-* shots (#1430; or PHONE_CHECKS=1).
+//                                  Off by default; a phone shot with no baseline
+//                                  is rendered and checked, not compared
 //
 // Needs `npm run build` first. Serves dist/ on an OS-assigned port, never the
 // pinned 5173/4173. On a failure it writes expected | actual | diff to
@@ -24,11 +27,12 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { launchChromium } from '../release/chromium.ts';
 import { unexpectedErrors } from '../release/console.ts';
-import { capture, SHARD_BUDGET } from './capture.ts';
+import { phoneChecksOn } from '../release/devices.ts';
+import { capture } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
 import { parseShard, shardOf, type Shard } from './shard.ts';
 import { serveDir } from './serve.ts';
-import { SHOTS } from './shots.ts';
+import { shotSet } from './shots.ts';
 
 export const BASELINES = `tools/visual/baselines/${process.platform}`;
 export const RESULTS = 'test-results/visual';
@@ -96,6 +100,8 @@ export interface Options {
 	update: boolean;
 	only?: string[] | undefined;
 	shard?: Shard | undefined;
+	/** Add the phone-* shots (#1430). Default: PHONE_CHECKS=1. */
+	phone?: boolean | undefined;
 	dist?: string;
 }
 
@@ -105,9 +111,16 @@ export async function runVisual(opts: Options): Promise<boolean> {
 		console.error(`No build in ${dist}/. Run \`npm run build\` first.`);
 		return false;
 	}
+	const phone = opts.phone ?? phoneChecksOn();
+	// The phone shots split on their own, so the desktop split is main's either way.
+	const desktop = shotSet(false);
+	const phones = shotSet(true).filter((s) => s.device === 'phone');
 	const mine = opts.shard
-		? shardOf(SHOTS, opts.shard.index, opts.shard.count, SHARD_BUDGET)
-		: SHOTS;
+		? [
+				...shardOf(desktop, opts.shard.index, opts.shard.count),
+				...(phone ? shardOf(phones, opts.shard.index, opts.shard.count) : [])
+			]
+		: shotSet(phone);
 	const shots = mine.filter((s) => !opts.only || opts.only.includes(s.name));
 	if (opts.shard) {
 		console.log(
@@ -142,6 +155,11 @@ export async function runVisual(opts: Options): Promise<boolean> {
 				continue;
 			}
 			writeFileSync(join(RESULTS, `${shot.name}.actual.png`), png);
+			if (!existsSync(baseline) && shot.device === 'phone') {
+				// Phone baselines are not committed yet (#1430): compare only what exists.
+				console.log(`skip ${shot.name}: no baseline, rendered only (${seconds}s)`);
+				continue;
+			}
 			if (!existsSync(baseline)) {
 				ok = false;
 				console.log(
@@ -180,7 +198,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const ok = await runVisual({
 		update: args.includes('--update'),
 		only: onlyAt >= 0 ? args[onlyAt + 1]?.split(',') : undefined,
-		shard: shardAt >= 0 ? parseShard(args[shardAt + 1] ?? '') : undefined
+		shard: shardAt >= 0 ? parseShard(args[shardAt + 1] ?? '') : undefined,
+		phone: args.includes('--phone') || undefined
 	});
 	process.exit(ok ? 0 : 1);
 }

@@ -27,25 +27,6 @@ describe('shardOf', () => {
 		expect(shardOf(shots, 2, 2).map((s) => s.name)).toEqual(['x', 'y', 'z']);
 	});
 
-	it('with a budget, never fills a shard past it while another has room (#1430)', () => {
-		// By seconds alone the 50 s shot joins the 60 s shard's partner; its
-		// budgeted cost would push that shard past 100, so it goes elsewhere.
-		const shots = [shot('a', 60), shot('b', 55), shot('c', 50), shot('d', 10)];
-		const cost: Record<string, number> = { a: 40, b: 70, c: 50, d: 10 };
-		const budget = { of: (s: { name: string }) => cost[s.name]!, max: 100 };
-		const shards = [1, 2].map((i) => shardOf(shots, i, 2, budget).map((s) => s.name));
-		for (const names of shards)
-			expect(names.reduce((t, n) => t + cost[n]!, 0)).toBeLessThanOrEqual(100);
-		expect(shards.flat().sort()).toEqual(['a', 'b', 'c', 'd']);
-	});
-
-	it('with a budget nothing fits, still places every shot', () => {
-		const shots = [shot('a', 10), shot('b', 10)];
-		const budget = { of: () => 500, max: 100 };
-		const all = [1, 2].flatMap((i) => shardOf(shots, i, 2, budget).map((s) => s.name));
-		expect(all.sort()).toEqual(['a', 'b']);
-	});
-
 	it('is the whole list as one shard', () => {
 		expect(shardOf(SHOTS, 1, 1)).toEqual(SHOTS);
 	});

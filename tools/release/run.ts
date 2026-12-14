@@ -34,7 +34,9 @@ async function run(): Promise<number> {
 		url = deployment.url;
 
 		const result = await bootCheck(url, {
-			bypass: process.env['VERCEL_AUTOMATION_BYPASS_SECRET'] || undefined
+			bypass: process.env['VERCEL_AUTOMATION_BYPASS_SECRET'] || undefined,
+			// The desktop only, whatever the env says: the phone checks are off (#1430).
+			profiles: ['desktop']
 		});
 		console.log(JSON.stringify(result));
 		const next = afterCheck({

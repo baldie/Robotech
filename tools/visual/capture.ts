@@ -134,13 +134,6 @@ export function shotDeadlineMs(shot: Pick<Shot, 'frame'>): number {
 }
 
 /**
- * What one CI shard's shots may add up to in deadlines: each `visual` shard
- * job has 40 minutes (ci.yml), 10 of them for npm ci, the browser install and
- * the build. The split keeps every shard under it (shard.ts, #1430).
- */
-export const SHARD_BUDGET = { of: shotDeadlineMs, max: 30 * 60_000 };
-
-/**
  * How long a shot waits for the backdrop's decorative loads (the Earth's
  * maps) before its first frame. The game never waits for them (#161 review);
  * a shot must, or it would catch them on whatever frame they happened to land.

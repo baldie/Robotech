@@ -182,3 +182,12 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	}
 ];
+
+/**
+ * The shots a `npm run visual` takes (#1430): every desktop shot, plus the
+ * `phone-*` ones only when the phone checks are on (PHONE_CHECKS=1 or
+ * `--phone`; off by default, so CI never runs them).
+ */
+export function shotSet(phone: boolean): VisualShot[] {
+	return SHOTS.filter((s) => phone || s.device !== 'phone');
+}

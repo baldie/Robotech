@@ -1,11 +1,13 @@
 // The release boot check (spec §4): load a build in headless Chromium with
 // software WebGL, wait until the game says it is drawing, fly for a while, and
-// fail on page errors. It does this twice (#1430): as a desktop window, flown
-// on the wheel and keys, then as a phone (devices.ts: touch, high DPR), launched
-// by a tap and flown by two thumbs, its touch controls inside the screen and
-// clear of each other.
+// fail on page errors, as a desktop window flown on the wheel and keys. On
+// demand it also runs as a phone (#1430; devices.ts: touch, high DPR),
+// launched by a tap and flown by two thumbs, its touch controls inside the
+// screen and clear of each other. The phone is off by default (David,
+// 2026-12-14): only `--profile phone|all` or PHONE_CHECKS=1 runs it, so the
+// release gate never does.
 //
-//   npm run release:boot-check -- <url> [--profile desktop|phone]
+//   npm run release:boot-check -- <url> [--profile desktop|phone|all]
 // Reads VERCEL_AUTOMATION_BYPASS_SECRET (deployment URLs sit behind Vercel
 // Authentication) and BOOT_READY_TIMEOUT_MS / BOOT_FLIGHT_MS from the env.
 import { pathToFileURL } from 'node:url';
@@ -15,7 +17,7 @@ import { launchChromium } from './chromium.ts';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
 import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
 import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
-import { PROFILES, parseProfile, profileOptions, type Profile } from './devices.ts';
+import { defaultProfiles, parseProfile, profileOptions, type Profile } from './devices.ts';
 import { Fingers } from './touch.ts';
 
 export { CHROMIUM_ARGS } from './chromium.ts';
@@ -27,14 +29,14 @@ export interface BootOptions {
 	bypass?: string | undefined;
 	readyTimeoutMs?: number | undefined;
 	flightMs?: number | undefined;
-	/** Which devices to boot as, in order (#1430). Default: the desktop, then the phone. */
+	/** Which devices to boot as, in order (#1430). Default: the desktop alone, or both with PHONE_CHECKS=1. */
 	profiles?: readonly Profile[] | undefined;
 }
 
 const MIN_FRAMES = 30;
 
 export async function bootCheck(url: string, opts: BootOptions = {}): Promise<BootResult> {
-	const profiles = opts.profiles ?? PROFILES;
+	const profiles = opts.profiles ?? defaultProfiles();
 	const browser = await launchChromium();
 	try {
 		let frames = 0;
@@ -185,17 +187,17 @@ function envMs(name: string): number | undefined {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const args = process.argv.slice(2);
 	const profileAt = args.indexOf('--profile');
-	const profile = profileAt >= 0 ? parseProfile(args[profileAt + 1] ?? '') : undefined;
+	const profiles = profileAt >= 0 ? parseProfile(args[profileAt + 1] ?? '') : undefined;
 	const url = args.find((a, i) => !a.startsWith('--') && (profileAt < 0 || i !== profileAt + 1));
 	if (!url) {
-		console.error('usage: release:boot-check <url> [--profile desktop|phone]');
+		console.error('usage: release:boot-check <url> [--profile desktop|phone|all]');
 		process.exit(2);
 	}
 	const result = await bootCheck(url, {
 		bypass: process.env['VERCEL_AUTOMATION_BYPASS_SECRET'] || undefined,
 		readyTimeoutMs: envMs('BOOT_READY_TIMEOUT_MS'),
 		flightMs: envMs('BOOT_FLIGHT_MS'),
-		profiles: profile ? [profile] : undefined
+		profiles
 	});
 	console.log(JSON.stringify(result));
 	process.exit(result.ok ? 0 : 1);
