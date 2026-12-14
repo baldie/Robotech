@@ -9,7 +9,10 @@ import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { standingPosts } from '../../core/city/biome';
 import { citySim, type CitySim } from '../../core/city/simCity';
 import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
-import { buildCityRules } from '../../core/net/cityRules';
+import { buildCityRules, drivingStock } from '../../core/net/cityRules';
+import { drivablePlacements, type CarCondition } from '../../core/drive';
+import { pickDrive } from '../../core/city/pick';
+import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
 import {
@@ -239,6 +242,12 @@ export interface CityBiome {
 	 * the buildings' destruction off.
 	 */
 	readonly acUnits: AcUnitView | null;
+	/**
+	 * Drivable cars (#810, Options > Experimental): the car driven and every
+	 * car moved, drawn where core says. Null with the toggle off, or with
+	 * `?breakables=off` (a parked car is then a box nothing takes off the street).
+	 */
+	readonly drive: DriveView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -655,6 +664,14 @@ export function loadCityBiome(
 		: null;
 	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
 	const alarms = () => breakables?.alarms?.list() ?? [];
+	// Drivable cars (#810): by id, as the rules count them; each one's state the breakables hold.
+	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
+	const carCondition = (id: number): CarCondition => {
+		const p = drivable[id];
+		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
+		return breakables.isDown(p) ? 'dented' : 'whole';
+	};
+	const drive = drivable.length ? createDriveView(scene, look, drivable, breakables) : null;
 	return {
 		seed,
 		layout,
@@ -672,7 +689,8 @@ export function loadCityBiome(
 				protoculture: foot?.protoculture ?? null,
 				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
 				learned: learned ?? null,
-				alarms
+				alarms,
+				carCondition
 			}),
 		learned: (code) => cityLearned(sim, code, search, alarms),
 		spawn: sim.spawn,
@@ -691,6 +709,7 @@ export function loadCityBiome(
 		breakables,
 		ruins,
 		acUnits,
+		drive,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,

@@ -971,6 +971,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'drive/drive.ts#drivablePlacements':
+		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
 	'city/breakables.ts#heapStacks':
