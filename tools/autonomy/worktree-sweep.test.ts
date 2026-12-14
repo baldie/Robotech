@@ -246,7 +246,7 @@ describe('sweep on temp git repos', () => {
 	it('never removes the worktree it runs in', async () => {
 		const r = await sweep({
 			repo,
-			cwd: paths.pr,
+			cwd: paths.pr!,
 			github: async () => clean.github,
 			dryRun: true,
 			caseless: false
