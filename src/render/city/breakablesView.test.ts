@@ -70,6 +70,41 @@ describe('car hazard lights in the breakables kit (#807)', () => {
 	});
 });
 
+describe('a crushed car is a wreck, read off core (#1335)', () => {
+	it('its char rises from 0 to 1 as it settles, and its alarm still sounds', () => {
+		const props = fakeProps();
+		const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare: 1 });
+		const charrer = props.setCharrer.mock.calls.at(-1)![0] as (p: Placement) => number;
+		expect(charrer(car)).toBe(0);
+		kit.hit('stomp', { x: 0, y: 0, z: 0 });
+		const seen: number[] = [];
+		for (let i = 0; i < 60; i++) {
+			kit.step(16);
+			kit.frame();
+			seen.push(charrer(car));
+		}
+		expect(seen.some((v) => v > 0 && v < 1)).toBe(true);
+		expect(seen.at(-1)).toBe(1);
+		expect(kit.alarms?.sounding).toBe(1);
+		// Drawn after its settle: the last frames of it wrote its item with the wreck at 1.
+		const written = props.refresh.mock.calls.filter(([items]) =>
+			(items as Set<string>).has(car.item)
+		);
+		expect(written.length).toBeGreaterThan(1);
+	});
+
+	it('a new run stands it up whole again', () => {
+		const props = fakeProps();
+		const kit = createBreakablesKit(props, { lowPower: false });
+		const charrer = props.setCharrer.mock.calls.at(-1)![0] as (p: Placement) => number;
+		kit.hit('stomp', { x: 0, y: 0, z: 0 });
+		for (let i = 0; i < 40; i++) kit.step(16);
+		expect(charrer(car)).toBe(1);
+		kit.reset();
+		expect(charrer(car)).toBe(0);
+	});
+});
+
 describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)', () => {
 	const river = {
 		item: 'rivercars/sedan',
@@ -263,7 +298,9 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 		expect(pops).toEqual([]);
 		expect(heard).not.toContain('transformerPop');
 		expect(heard).not.toContain('lampFizz');
-		expect(props.setCharrer).not.toHaveBeenCalled();
+		// The char channel is set for wrecked cars (#1335), but never dims a lamp.
+		const charrer = props.setCharrer.mock.calls.at(-1)?.[0] as (p: Placement) => number;
+		for (const p of [pole, lamp, far]) expect(charrer(p)).toBeGreaterThanOrEqual(0);
 	});
 
 	it('on: the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {

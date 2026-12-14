@@ -27,6 +27,7 @@ import {
 import { rubbleFor, rubbleGeometry } from '../../core/city/carRubble';
 import { brokenHeaps } from '../../core/city/breakables';
 import { isStreetLamp } from '../../core/city/blackout';
+import { isCarItem } from '../../core/city/carPaint';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
 import {
@@ -178,8 +179,9 @@ export function createCityProps(
 					shaded: true,
 					reach: (item) => reachOf(item, lowPower),
 					standIns: (item) => standInsOf(item, lowPower),
-					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero).
-					charrable: (item) => isTreeItem(item) || isStreetLamp(item)
+					// Trees burn (#480); a street lamp's power is cut (#1055, the same channel below zero);
+					// a car is wrecked (#1335, the same channel: its char, its wheels and glass).
+					charrable: (item) => isTreeItem(item) || isStreetLamp(item) || isCarItem(item)
 				}
 			);
 			set.setPoser(posing());

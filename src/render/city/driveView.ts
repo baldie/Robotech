@@ -13,9 +13,15 @@
 // open, so a moved car is drawn as the kit's shut cut of its item.
 //
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
-// street's dented car: the same squash core/city/breakables gives a parked car
-// a hit dents (`crumple`, `writeBroken`), seeded by its id. One that dies while
-// watched squashes over the street's own time for it, on the run's clock.
+// street's wreck: the same settle core/city/breakables gives a parked car a
+// hit crushes (`crumple`, `writeBroken`), seeded by its id, and the same look
+// (#1335, `wreckOf`: glass broken, wheels gone, body charcoal). One that dies
+// while watched settles over the street's own time for it, on the run's clock.
+//
+// The driven car leans on its springs (#1342): core eases `roll` and `pitch`
+// on the fixed step and this only turns the body by them, about its middle at
+// the road, raised by half what the lean drops its low side, so the wheels stay
+// on the road (a couple of centimetres of tyre either way at the most).
 //
 // The driven car's tailpipe smokes while it pulls (#1334): core's `gas` on
 // the drive record, read here, laid into core/smoke/carExhaust's pool on the
@@ -25,9 +31,10 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
-import { crumple, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city/breakables';
+import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
-import { shut } from '../../core/city/kits';
+import { itemSize, shut } from '../../core/city/kits';
 import { drivableCars, type Drive, type MovedCar } from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
@@ -91,7 +98,15 @@ export function createDriveView(
 	const taken = new Set<number>();
 	const poses = new Map<
 		Placement,
-		{ x: number; y: number; z: number; heading: number; dent: BrokenState | null }
+		{
+			x: number;
+			y: number;
+			z: number;
+			heading: number;
+			dent: BrokenState | null;
+			roll: number;
+			pitch: number;
+		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
 	const dents = new Map<number, BrokenState>();
@@ -185,7 +200,16 @@ export function createDriveView(
 				if (drive?.id === c.id) continue;
 				const p = drawnAs(c.id, c.doorOpen);
 				if (p) drawn.set(c.id, p);
-				if (p) poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c) });
+				if (p)
+					poses.set(p, {
+						x: c.x,
+						y: c.y,
+						z: c.z,
+						heading: c.heading,
+						dent: dentOf(c),
+						roll: 0,
+						pitch: 0
+					});
 			}
 			if (drive) {
 				const p = drawnAs(drive.id, drive.doorOpen);
@@ -197,7 +221,9 @@ export function createDriveView(
 						y: pos.y,
 						z: pos.z,
 						heading: pose?.facing ?? drive.heading,
-						dent: dentOf(drive)
+						dent: dentOf(drive),
+						roll: drive.roll,
+						pitch: drive.pitch
 					});
 			}
 			if (!kit) return;
@@ -217,8 +243,11 @@ export function createDriveView(
 						shaded: true,
 						reach: () => 1e6,
 						// The street's props draw the same items: this set's own buffers.
-						ownGeometry: true
+						ownGeometry: true,
+						// A dead car is the street's wreck (#1335): the char channel.
+						charrable: isCarItem
 					});
+					set.setCharrer((p) => wreckOf(poses.get(p)?.dent, now));
 					set.setPoser((p, out, i) => {
 						const q = poses.get(p);
 						if (!q) return false;
@@ -234,7 +263,29 @@ export function createDriveView(
 							)
 						)
 							return true;
-						instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
+						if (!q.roll && !q.pitch) {
+							instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
+							return true;
+						}
+						// Leaning (#1342): its low side's drop halved, so neither side's wheels leave the road.
+						const [w, , d] = itemSize(shut(p.item));
+						const lift =
+							((w * p.scale * Math.abs(Math.sin(q.roll))) / 2 +
+								(d * p.scale * Math.abs(Math.sin(q.pitch))) / 2) /
+							2;
+						instanceMatrix(
+							out,
+							i,
+							q.x,
+							q.y + (p.rise ?? 0) + lift,
+							q.z,
+							q.heading,
+							p.scale,
+							p.stretch,
+							q.pitch,
+							1,
+							q.roll
+						);
 						return true;
 					});
 				}

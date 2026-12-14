@@ -208,7 +208,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
 			const ref: ItemRef = `${id}/${node.name}`;
 			const paint =
-				paintTags(ref, g.colors, g.uv2, g.indices.length) ??
+				paintTags(ref, g.colors, g.uv2, g.indices.length, g.positions) ??
 				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);

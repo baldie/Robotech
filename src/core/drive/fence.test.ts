@@ -27,6 +27,8 @@ const start: Drive = {
 	vy: 0,
 	steer: 0,
 	seat: 'driver',
+	roll: 0,
+	pitch: 0,
 	gas: 0
 };
 
