@@ -15,6 +15,7 @@ import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
 import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
+import { bulgeDepth, depthZ } from './hull';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
@@ -55,7 +56,8 @@ import type { WorldBounds } from '../world/bounds';
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
- * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
+ * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall,
+ * `hullbulge` low beside a hull bulge with the chase seat swung at its face (#1401), and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
@@ -697,6 +699,19 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return {
 			position: { x: CITY.x0 + 300, y: 14, z: CITY.z0 + 24 },
 			orientation: aim(Math.PI / 2 + 0.3, -0.12)
+		};
+	}
+	if (at === 'hullbulge') {
+		// Capture pose (#1401): a fighter low beside the first hull bulge (#672),
+		// on its far shoulder, flying on away from it and turned a little off the
+		// face, so the chase seat behind swings toward the face where it stands
+		// deeper: before the fix the eye sat behind the face and drew space.
+		const b = layout.hull?.bulges.find((h) => h.wall === 'south');
+		const x = b ? b.x + b.top + b.ramp * 0.3 : CITY.x0 + 600;
+		const face = b ? bulgeDepth(b, x) : 0;
+		return {
+			position: { x, y: 24, z: depthZ('south', face + 10) },
+			orientation: aim(Math.PI / 2 - 0.35, 0)
 		};
 	}
 	if (at === 'holdceiling') {

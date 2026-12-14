@@ -4614,13 +4614,22 @@ engine.runRenderLoop(() => {
 		// ?kit= (#436): a free eye on a kit's items.
 		const footDrawn =
 			seat === null && !tapeShot ? shipShiver(footView && graze.shake(footView), shipHitS) : null;
-		const seen =
-			city?.interior?.view(dt) ??
-			city?.kitViewer?.view(dt) ??
-			cutEye ??
-			(seat === null ? (tapeShot ?? footDrawn) : null) ??
-			view;
-		const drawn = shotCamView(alpha, pilotNow) ?? miaView(seen);
+		const freeEye = city?.interior?.view(dt) ?? city?.kitViewer?.view(dt) ?? null;
+		const seen = freeEye ?? cutEye ?? (seat === null ? (tapeShot ?? footDrawn) : null) ?? view;
+		// The last gate (#1401): whatever eye draws the game, chase, orbit, look-back,
+		// foot, car, a transform's blend or a cut, keeps the lens's clearance inside the
+		// hold, pulled in toward what it frames. Each camera's own clip above eases it
+		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
+		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
+		const gated =
+			camClipOn && cityNow && freeEye === null && !run.arrival && !run.intro
+				? keepInHull(
+						miaView(seen),
+						holdOf(cityNow),
+						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
+					)
+				: miaView(seen);
+		const drawn = shotCamView(alpha, pilotNow) ?? gated;
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
