@@ -6,7 +6,15 @@ import { interiorFor, streetDoorsOf } from './interior';
 import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS } from './kits';
 import { MAX_TOP, type CityLayout } from './layout';
 import { macrossCity } from './levels';
-import { PREFAB, PREFABS, pickPrefabLots, pickPrefabs, placeRect, withPrefabs } from './prefabs';
+import {
+	PREFAB,
+	PREFABS,
+	pickPrefabLots,
+	pickPrefabs,
+	placeRect,
+	prefabPicks,
+	withPrefabs
+} from './prefabs';
 import { cityLayout } from './simCity';
 import { roofHoles } from './stairFrame';
 
@@ -52,6 +60,17 @@ describe('pre-built buildings (#1295)', () => {
 			expect(top.solidOnly).toBeUndefined();
 		}
 	});
+
+	for (const seed of SEEDS)
+		it(`seed ${seed}: shows several kinds, one of each at most, each on its own pick`, () => {
+			const city = cityOf(seed);
+			const picks = prefabPicks(city);
+			const kinds = picks.map((p) => p.kind);
+			expect(new Set(kinds).size).toBe(kinds.length);
+			expect(kinds.length).toBeGreaterThanOrEqual(3);
+			const laid = withPrefabs(city);
+			for (const { id, kind } of picks) expect(laid.buildings[id]!.prefab?.id).toBe(kind);
+		});
 
 	it('turns a rect a quarter at a time about its origin', () => {
 		const r = { x0: -1, x1: 2, z0: 0, z1: 3 };

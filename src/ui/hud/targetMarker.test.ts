@@ -155,8 +155,8 @@ describe('target acquire (#266)', () => {
 		expect(step.look).toBeNull();
 	});
 
-	it('is off unless the link or the Experimental toggle says on', () => {
-		expect(pickAcquire('')).toBe(false);
+	it('is on unless the link turns it off (#1326)', () => {
+		expect(pickAcquire('')).toBe(true);
 		expect(pickAcquire('?acquire=on')).toBe(true);
 		expect(pickAcquire('?acquire=off')).toBe(false);
 	});

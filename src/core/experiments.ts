@@ -181,7 +181,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		param: 'prefabs',
 		label: 'Pre-built buildings',
 		about:
-			"Pre-built: a few lots hold a whole modelled building (the bank, from a pack), sealed shut. Old: every building the generator's",
+			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe), sealed shut. Old: every building the generator's",
 		issue: 1295,
 		options: [
 			{ value: 'prefab', label: 'Pre-built buildings' },
@@ -241,15 +241,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'fighter', label: 'Fighter only' },
 			{ value: 'soft', label: 'Whole scene' }
 		]
-	}),
-	// `?acquire=on` (ui/hud/targetMarker pickAcquire): at first contact the target
-	// brackets fly in from the screen's corners and snap on with the seeker's pips. `view`.
-	toggle({
-		param: 'acquire',
-		on: 'on',
-		label: 'Target acquire',
-		about: 'At first contact the target brackets fly in from the corners and snap on.',
-		issue: 266
 	}),
 	// `?drive=on` (core/city/pick pickDrive, core/drive): on foot, E (or the Drive button)
 	// beside a parked car gets in, and the stick drives it (#810). `sim`: the rules change.

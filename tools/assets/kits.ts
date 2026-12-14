@@ -492,7 +492,17 @@ Model License:
  */
 const PREFAB_HOLLOW: Readonly<Record<PrefabId, NonNullable<KitItem['hollow']>>> = {
 	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
-	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] }
+	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] },
+	// Its floor's marble to the walls' inner faces, 39.4 x 11.4 m; the roof slab from 9.5 m.
+	city_hall: { min: [-19.7, -0.01, -5.7], max: [19.7, 9.48, 5.7] },
+	// The shop floors' tiles, 54.4 x 11.4 m; the upper storey's ceiling at 7.9 m.
+	shops_row: { min: [-27.2, -0.01, -5.7], max: [27.2, 7.88, 5.7] },
+	// The flats' floors, 35.4 x 13.4 m; the top storey's ceiling at 13.8 m.
+	apartments: { min: [-17.7, -0.01, -6.7], max: [17.7, 13.78, 6.7] },
+	// The shed's slab, 33.4 x 25.4 m; the roof from 8 m, its lamps hung under it kept.
+	warehouse: { min: [-16.7, -0.01, -12.7], max: [16.7, 7.98, 12.7] },
+	// The pavilion's floor, 14 x 10 m, under its roof at 4 m; its terrace stays.
+	cafe_pavilion: { min: [-7, -0.01, -5], max: [7, 3.98, 5] }
 };
 
 /** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
