@@ -74,13 +74,14 @@ describe('the shot stages (#1315)', () => {
 					expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(SHOT_FOES_RING.apart);
 	});
 
-	it('stands pods on the street round the planted beacon, on their feet', () => {
+	it("stands pods on the street round the planted beacon, on their feet, in place of the pose's own", () => {
 		const planted = beaconPose(
 			startRun(rules, { from: 'chase', speed: 150, stages: [] }),
 			rules,
 			'strike'
 		)!;
-		expect(planted.lead).toBeNull();
+		// The pose stands its own two pods (#1282); `?shotfoes=3` stands three in their place.
+		expect(allFoes(planted).filter((f) => f !== null)).toHaveLength(2);
 		const run = placeFoes(planted, rules, 3);
 		const foes = allFoes(run).filter((f) => f !== null);
 		expect(foes).toHaveLength(3);
@@ -97,8 +98,8 @@ describe('the shot stages (#1315)', () => {
 
 	it('steps to the volley on the marked: stepRun marks the pods and fires on them, the same run twice', () => {
 		const a = volleyRun(fresh());
-		const marked = a.find((r) => (r.beacon?.marked.length ?? 0) > 0);
-		expect(marked?.beacon?.marked.length).toBe(3);
+		// The pose marks its own two pods (#1282); from the first step stepRun marks all three.
+		expect(a[1]!.beacon?.marked.length).toBe(3);
 		const fired = a.find((r) => (r.beacon?.strike?.rounds.length ?? 0) > 0);
 		expect(fired).toBeDefined();
 		const b = volleyRun(fresh());
