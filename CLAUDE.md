@@ -349,6 +349,19 @@ toggle ("Features go behind Options toggles" above), off by default if
 undecided, never parked in a draft. The sweep still skips a draft, so a stray
 one never merges until marked ready.
 
+**Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
+names a tier other than Opus, an agent PR with no such line, and any PR whose
+diff touches `src/core/` merge only once a `review` commit status on the head
+commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
+A new push needs a new review. Every builder PR body states its `Built by:` line.
+`npm run dispatch` lists green PRs waiting on review under Next, after
+follow-ups and before new tickets; Tower starts each reviewer on Opus with
+`tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
+first (a `pending` status also holds the slot for two hours). A cloud session
+cannot write statuses (its proxy refuses them), so the app sets the record from
+the reviewer's comment. `failure` (changes requested) sends the PR to a follow-up.
+Waiting on review is not stuck. Reviewers read `docs/review/orientation.md`.
+
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run) every open `issue-*` PR that
 conflicts with `main` or has `ci` / `visual` red and has had no commit or PR
