@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAR_WRECK } from '../../core/city/breakables';
 import { BLOOMS } from '../bloom/looks';
 import { PROP_BANDS } from './kitView';
 import { PROP_FRAGMENT, PROP_LIT_CAP, PROP_VERTEX, propFragment, propVertex } from './propShader';
@@ -63,7 +64,8 @@ describe('car hazard lights (#807)', () => {
 		for (const mode of ['off', 'contact', 'full'] as const) {
 			const src = propFragment(mode);
 			const amber = src.indexOf(`vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')})`);
-			expect(src).toContain('vPaint.a < -0.5 && vHazard > 0.5');
+			// A lamp only (-1): never a wheel (-2, #1335).
+			expect(src).toContain('vPaint.a < -0.5 && vPaint.a > -1.5 && vHazard > 0.5');
 			expect(amber).toBeGreaterThan(0);
 			expect(amber).toBeLessThan(src.indexOf('if (banded > 0.5)'));
 			// Body paint never weighs in below zero, so a lamp is never painted.
@@ -87,5 +89,29 @@ describe('slot tint (#1043)', () => {
 			expect(fragment).toContain('\talbedo = mix(albedo, vPaint.rgb, paint);');
 			expect(vertex + fragment).not.toContain('CAR_TINT');
 		}
+	});
+});
+
+describe('a wrecked car (#1335)', () => {
+	it('carries its local position and normal for the broken glass, under CHAR only', () => {
+		expect(PROP_VERTEX).toMatch(/#ifdef CHAR[^#]*vLocal = position;[^#]*vLocalN = normal;/);
+	});
+
+	it('loses its wheels (paint -2) and breaks its glass past brokenAt, keeping some shards', () => {
+		const src = propFragment('off');
+		expect(src).toContain(`step(${CAR_WRECK.brokenAt.toFixed(2)}, vChar)`);
+		expect(src).toContain('if (vPaint.a < -1.5 && broken > 0.5) discard;');
+		expect(src).toContain(`${CAR_WRECK.glassLeft.toFixed(2)})`);
+		expect(src).toContain(`/ ${CAR_WRECK.shardM.toFixed(3)}`);
+	});
+
+	it('chars its body but not its glass, and leaves its lamps lit for the hazards', () => {
+		const src = propFragment('off');
+		const glass = src.indexOf('vec2 shard = shards(vLocal, vLocalN);');
+		const char = src.indexOf('if (banded > 0.5)\n\t\talbedo = mix(albedo, vec3(');
+		expect(glass).toBeGreaterThan(0);
+		expect(char).toBeGreaterThan(glass);
+		// The char sits in the #else of GLASS.
+		expect(src.slice(glass, char)).toContain('#else');
 	});
 });

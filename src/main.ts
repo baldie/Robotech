@@ -89,6 +89,7 @@ import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose'
 import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
+import { crushAt, pickShotCrush } from './core/city/crushPose';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
 import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
@@ -2193,6 +2194,8 @@ const carBlasts: Vec3[] = [];
 const ruinEvents: RuinEvent[] = [];
 const shotRuin = pickShotRuin(search);
 let shotRuinLanded = false;
+const shotCrush = pickShotCrush(search);
+let shotCrushLanded = false;
 /**
  * One fixed step of the destructible city (#813), `ms` of game time: its
  * glass, then its props, whose car blasts hit the street round them, then its
@@ -2207,6 +2210,11 @@ function stepCity(ms: number) {
 	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
 	shelvesNow()?.step(ms, feet);
 	const street = breakablesNow();
+	// `?shotcrush=` (#1335, capture only): a stomp on the street on the first step.
+	if (street && shotCrush && !shotCrushLanded) {
+		shotCrushLanded = true;
+		cityHit()?.('stomp', crushAt(shotCrush, feet ?? run.craft.position));
+	}
 	if (street) {
 		const blasts = street.step(ms);
 		if (blasts.length) {

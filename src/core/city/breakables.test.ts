@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
 	BREAKABLES,
 	Breakables,
+	CAR_WRECK,
+	crumple,
 	breakKindOf,
 	fallAngle,
 	reachOf,
 	treeHealth,
 	trunkLine,
+	wreckOf,
 	writeBroken,
 	type BrokenState
 } from './breakables';
+import { seeded } from '../breach/random';
 import { itemSize } from './kits';
 import type { Placement } from './dressing';
 import type { ItemRef } from './kits';
@@ -201,23 +205,42 @@ describe('the broken pose', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it('dents a car to about half its height, and no two stomps are the same', () => {
+	it('wrecks a car without flattening it (#1335): its shape kept, sunk onto its belly, no two stomps the same', () => {
 		const cars = Array.from({ length: 6 }, (_, i) => at('rivercars/classic', i * 10, 0));
 		const b = new Breakables(cars, { lowPower: false });
 		for (const c of cars) b.hit('stomp', { x: c.x, y: 0, z: 0 }, 0);
 		const offenders: string[] = [];
 		const seen = new Set<string>();
+		const [lo, hi] = BREAKABLES.car.sink;
 		for (const c of cars) {
 			const s = b.stateOf(c)!;
+			for (const u of [0.3, 1, 4]) {
+				const m = mat(c, s, s.at + s.durMs * u);
+				// Each local axis keeps its length: no squash, no spread.
+				for (const k of [0, 4, 8]) {
+					const len = Math.hypot(m[k]!, m[k + 1]!, m[k + 2]!);
+					if (Math.abs(len - c.scale) > 1e-5) offenders.push(`axis ${k} at ${u}: ${len}`);
+				}
+			}
 			const m = mat(c, s, s.at + s.durMs * 4);
-			const height = Math.hypot(m[4]!, m[5]!, m[6]!);
-			if (height > BREAKABLES.car.flat[1] + 1e-6 || height < BREAKABLES.car.flat[0] - 1e-6)
-				offenders.push(`height ${height}`);
-			if (m[13] !== 0) offenders.push('left the ground');
-			seen.add([s.flat, s.roll, s.pitch].map((v) => v.toFixed(4)).join());
+			// Its wheels gone, it sits down by the settle, never into the street.
+			if (!(-m[13]! >= lo - 1e-6 && -m[13]! <= hi + 1e-6)) offenders.push(`sank ${-m[13]!}`);
+			if (Math.abs(m[12]! - c.x) > 1e-9 || Math.abs(m[14]! - c.z) > 1e-9) offenders.push('moved');
+			seen.add([s.sink, s.roll, s.pitch].map((v) => v.toFixed(4)).join());
 		}
 		expect(offenders).toEqual([]);
 		expect(seen.size).toBe(cars.length);
+	});
+
+	it('keeps a wreck level enough to rest on its belly: a few degrees at most', () => {
+		const r = seeded(1335);
+		for (let i = 0; i < 50; i++) {
+			const c = crumple(r);
+			expect(Math.abs(c.roll)).toBeLessThanOrEqual(BREAKABLES.car.tilt[1]);
+			expect(Math.abs(c.pitch)).toBeLessThanOrEqual(BREAKABLES.car.tilt[1]);
+			expect(c.sink).toBeGreaterThanOrEqual(BREAKABLES.car.sink[0]);
+			expect(c.sink).toBeLessThanOrEqual(BREAKABLES.car.sink[1]);
+		}
 	});
 
 	it('stands until its time, and a hit twice from the same spot still varies', () => {
@@ -227,6 +250,53 @@ describe('the broken pose', () => {
 		const s = b.stateOf(p)!;
 		expect(s.at).toBeGreaterThanOrEqual(1500);
 		expect(writeBroken(new Float32Array(16), 0, p, s, 1400)).toBe(false);
+	});
+});
+
+describe('a crushed car is a wreck (#1335)', () => {
+	it('is 0 standing, rises over its settle, and stays 1 for the run', () => {
+		const p = at('rivercars/sedan', 0, 0);
+		const b = new Breakables([p], { lowPower: false });
+		expect(wreckOf(b.stateOf(p), 0)).toBe(0);
+		b.hit('stomp', { x: 0, y: 0, z: 0 }, 1000);
+		const s = b.stateOf(p)!;
+		expect(s.kind).toBe('car');
+		expect(wreckOf(s, s.at - 1)).toBe(0);
+		const mid = wreckOf(s, s.at + s.durMs * 0.5);
+		expect(mid).toBeGreaterThan(0);
+		expect(mid).toBeLessThan(1);
+		expect(wreckOf(s, s.at + s.durMs)).toBe(1);
+		expect(wreckOf(s, s.at + 3_600_000)).toBe(1);
+		// Glass and wheels go partway through, never before it starts nor after it rests.
+		expect(CAR_WRECK.brokenAt).toBeGreaterThan(0);
+		expect(CAR_WRECK.brokenAt).toBeLessThan(1);
+		expect(CAR_WRECK.glassLeft).toBeGreaterThan(0);
+		expect(CAR_WRECK.glassLeft).toBeLessThan(1);
+	});
+
+	it('is only ever a car: a felled pole or tree is no wreck', () => {
+		const pole = at('lights/signal', 0, 0);
+		const tree = at('trees/pine', 6, 0);
+		const b = new Breakables([pole, tree], { lowPower: false });
+		b.hit('landing', { x: 3, y: 0, z: 0 }, 0);
+		for (const p of [pole, tree]) {
+			const s = b.stateOf(p);
+			expect(s).toBeDefined();
+			expect(wreckOf(s, s!.at + s!.durMs * 2)).toBe(0);
+		}
+	});
+
+	it('is the same wreck for the same seed: decided in core, on the sim clock', () => {
+		const run = () => {
+			const cars = Array.from({ length: 4 }, (_, i) => at('rivercars/van', i * 5, 0));
+			const b = new Breakables(cars, { lowPower: false });
+			b.hit('landing', { x: 7, y: 0, z: 0 }, 250);
+			return cars.map((c) => {
+				const s = b.stateOf(c);
+				return s ? [s.at, s.sink, s.roll, s.pitch, wreckOf(s, 400)].join() : 'standing';
+			});
+		};
+		expect(run()).toEqual(run());
 	});
 });
 
@@ -495,16 +565,16 @@ describe('a round on a car (#479)', () => {
 		expect(b.carOnLine({ x: 2.4, y: 0.5, z: -30 }, { x: 2.4, y: 0.5, z: 30 })).toBeNull();
 	});
 
-	it('a dented car is lower: a round over its crushed roof misses it', () => {
+	it('a wreck sits lower (#1335): a round just over its sunk roof misses it', () => {
 		const car = classic(0, 0);
 		const b = new Breakables([car], { lowPower: false });
 		const line = [
-			{ x: 0, y: 1, z: -30 },
-			{ x: 0, y: 1, z: 30 }
+			{ x: 0, y: 1.4, z: -30 },
+			{ x: 0, y: 1.4, z: 30 }
 		] as const;
 		expect(b.carOnLine(...line)).not.toBeNull();
 		b.knock(car, { x: 0, y: 0, z: -5 }, 0);
-		// Dented to half its height (0.45-0.55 of 1.47 m): 1 m clears it.
+		// 1.47 m standing; sunk 0.18-0.22 m onto its belly, 1.4 m clears it.
 		expect(b.carOnLine(...line)).toBeNull();
 	});
 

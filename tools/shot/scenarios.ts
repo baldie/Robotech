@@ -155,5 +155,21 @@ export const SCENARIOS: Record<string, Scenario> = {
 		],
 		frame: 80,
 		camera: 'pilot,26,~200,-40'
+	},
+	'car-parked': {
+		about: 'A parked van beside the pilot on foot, whole: the before of car-crushed (#1335)',
+		// Van 145 of city 5, as drive-lawn; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		frame: 24,
+		camera: 'pilot,9,~150,-22'
+	},
+	'car-crushed': {
+		about:
+			'The same van crushed by a stomp at the pilot’s feet (#1335): its shape kept, glass broken, wheels gone, body charcoal',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250&shotcrush=near`,
+		frameMs: 48,
+		frame: 24,
+		camera: 'pilot,9,~150,-22'
 	}
 };

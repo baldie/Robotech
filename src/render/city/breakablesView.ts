@@ -1,4 +1,5 @@
-// Breakable street props (#224), drawn: cars crumple and poles, signs and trees
+// Breakable street props (#224), drawn: cars are wrecked (#1335: glass broken,
+// wheels gone, body charcoal, in the props' char channel) and poles, signs and trees
 // topple. core/city/breakables decides what breaks and how each prop is posed;
 // this hands those poses to the prop instances (props.ts, kitView.ts).
 //
@@ -26,6 +27,7 @@ import {
 	Breakables,
 	breakKindOf,
 	trunkLine,
+	wreckOf,
 	writeBroken,
 	type BreakCause,
 	type BreakKind
@@ -216,14 +218,15 @@ export function createBreakablesKit(
 		smoke = createSmokeView(fire.scene, 'Burning trees', fires.capacity, fire.look);
 		smoke.mesh.parent = props.root;
 	}
-	// A tree's char (#480), and a street lamp's power cut (#1055) below zero, in one channel.
-	if (fires || blackout)
-		props.setCharrer((p) => {
-			if (blackout?.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
-			if (!fires) return 0;
-			const s = core.stateOf(p);
-			return s?.burning ? charAt((now - s.at) / 1000) : 0;
-		});
+	// A tree's char (#480), a street lamp's power cut (#1055) below zero, and a
+	// crushed car's wreck (#1335, core wreckOf: charcoal, wheels gone, glass broken), in one channel.
+	props.setCharrer((p) => {
+		if (blackout?.any && isStreetLamp(p.item) && !blackout.light(p, now)) return -1;
+		if (!core.count) return 0;
+		const s = core.stateOf(p);
+		if (s?.kind === 'car') return wreckOf(s, now);
+		return fires && s?.burning ? charAt((now - s.at) / 1000) : 0;
+	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** Trees still blackening: written again each frame until they are charred through. */
 	const charring = new Set<Placement>();
