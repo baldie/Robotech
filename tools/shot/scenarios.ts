@@ -151,6 +151,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,0'
 	},
+	'prefab-roof': {
+		about:
+			"The pilot on foot on a prefab's roof (#1380): a sealed building with no floors, where the office view once crashed the game",
+		query: `${SHOT_CITY}&at=chase&shotpilot=sealed:roof`,
+		frame: 24,
+		camera: 'pilot,6,~180,-20'
+	},
 	'dragon-door': {
 		about:
 			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",

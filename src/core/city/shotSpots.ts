@@ -15,7 +15,10 @@
  *   where the street's level meets the bunker's ceiling (#1306);
  * - `dragon:<door|room>`: at the White Dragon's widest shop unit (#1318,
  *   core/city/whiteDragon), on the pavement `DRAGON_SPOT.door` out from its
- *   street door or `DRAGON_SPOT.room` in, facing into the room.
+ *   street door or `DRAGON_SPOT.room` in, facing into the room;
+ * - `sealed:roof`: on the first sealed building's top roof (#1380, a prefab or
+ *   landmark tower, core/city/prefabs), at its middle, facing +z: the spot
+ *   where the foot stage once built an inside for a building with no floors.
  *
  * Engine-free: the page reads the spot and stages it as plain numbers.
  */
@@ -39,7 +42,8 @@ export type ShotPilot =
 	| { readonly kind: 'room'; readonly use: HomeUse }
 	| { readonly kind: 'venue'; readonly use: VenueUse }
 	| { readonly kind: 'bunker' }
-	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' };
+	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' }
+	| { readonly kind: 'sealed' };
 
 /** How far out from the White Dragon's street door `dragon:door` stands, and in `dragon:room` (m). */
 export const DRAGON_SPOT = { door: 2.5, room: 1.2 } as const;
@@ -102,6 +106,7 @@ export function pickShotPilot(search: string): ShotPilot | null {
 	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
 	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
 		return { kind: 'dragon', where: arg ?? 'door' };
+	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
 	const n = raw.split(':').map(Number);
 	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
 		const [x, y, z, yaw = 0] = n as number[];
@@ -116,6 +121,7 @@ export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot |
 	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
 	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
 	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
+	if (asked.kind === 'sealed') return sealedRoofSpot(layout);
 	return roomSpot(layout, asked.use);
 }
 
@@ -211,4 +217,12 @@ export function dragonSpot(layout: CityLayout, where: 'door' | 'room'): PilotSpo
 		},
 		yaw: Math.atan2(unit.n[0], unit.n[1])
 	};
+}
+
+/** On the first sealed building's top roof (#1380): the middle of its top part, facing +z. */
+export function sealedRoofSpot(layout: CityLayout): PilotSpot | null {
+	const b = layout.buildings.find((q) => q.prefab);
+	const top = b?.parts.at(-1);
+	if (!top) return null;
+	return { at: { x: (top.x0 + top.x1) / 2, y: top.y1, z: (top.z0 + top.z1) / 2 }, yaw: 0 };
 }

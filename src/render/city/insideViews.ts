@@ -9,7 +9,7 @@
 // whole, every floor, without their furniture (`around`, kind 'room'): the
 // same skeleton the pilot finds on walking in, which then gains its furniture.
 import type { Scene } from '@babylonjs/core/scene';
-import type { Interior } from '../../core/city/interior';
+import { hasFloors, type Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
 import { buildInteriorSteps, type InteriorGeometry } from './interior';
@@ -177,7 +177,8 @@ export function createInsideViews(
 			if (!slot) {
 				// A lobby or a room waits for the stream to hold its building; the current one is built now if it must be.
 				const inside = kind === 'full' ? world.interior(id) : world.interiors.peek(id);
-				if (!inside) continue;
+				// A sealed building (#1380: a prefab or landmark tower, the pilot on its roof): no inside to draw.
+				if (!inside || !hasFloors(inside)) continue;
 				slot = s[kind] = start(id, kind, inside);
 			}
 			const whole = !sliced && kind === 'full';

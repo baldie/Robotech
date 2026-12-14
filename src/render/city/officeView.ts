@@ -9,7 +9,7 @@
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
-import type { Interior } from '../../core/city/interior';
+import { hasFloors, type Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
 import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
@@ -28,6 +28,7 @@ import { roomLanterns } from './roomLanterns';
 import { prefersReducedMotion } from '../motes';
 import { floorFor } from '../../core/city/roomShell';
 import { isLowPower } from '../devices/phone';
+import { guardFrame } from '../frameGuard';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -105,6 +106,13 @@ export function officeView(
 	 */
 	wrecked?: () => boolean
 ): OfficeView {
+	// A sealed building (#1380: a prefab or landmark tower) has no floor to furnish: nothing to draw.
+	if (!hasFloors(inside))
+		return {
+			ready: Promise.resolve(),
+			stats: () => ({ drawCalls: 0, triangles: 0 }),
+			dispose() {}
+		};
 	let set: InstanceSet | null = null;
 	// TVs left on (#1059): the break rooms' TVs come from the furniture kit, their screens lit.
 	const tvs = tvsLeftOn();
@@ -208,56 +216,67 @@ export function officeView(
 			const gathered = new Vector3();
 			// Neighbouring floors are furnished ahead of the eye, one a frame.
 			const ahead: number[] = [];
-			observer = scene.onBeforeRenderObservable.add(() => {
-				const camera = scene.activeCamera;
-				if (!camera || !set) return;
-				eye.copyFrom(camera.globalPosition);
-				set.setEye(eye);
-				const k = floorAt(inside, eye.y);
-				// Badly hurt while it is drawn (#531): every floor again, wrecked.
-				if (wrecked && wrecked() !== wreck) {
-					wreck = !wreck;
-					// The power dies with it (#1059): the TVs roll, show static and go dark.
-					if (wreck) screens?.kill(true);
-					else screens?.revive();
-					floors.clear();
-					shown = -1;
-				}
-				if (k !== shown) {
-					furnish(k);
-					shown = k;
-					show(visiblePlacements(inside, k, floorOf));
-					set.updateFixed(eye);
-					gathered.copyFrom(eye);
-					ahead.length = 0;
-					for (const j of [k + 1, k - 1, k + 2, k - 2])
-						if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
-					return;
-				}
-				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
-					set.updateFixed(eye);
-					gathered.copyFrom(eye);
-				} else if (swing) {
-					// The lanterns written again while any swings, and once more as the last comes to rest.
-					const moving = swing.swinging().size > 0;
-					if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
-					swung = moving;
-				}
-				const next = ahead[0];
-				// Two floors off, out of sight through the stair hole: planned a slice at a
-				// time (#795), so a floor's plan never takes a frame. One off, at once.
-				const sliced = next !== undefined && Math.abs(next - k) > 1;
-				if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
-				if (next !== undefined) {
-					ahead.shift();
-					furnish(next);
-					// A neighbour shows through the stair hole: redraw with it.
-					if (Math.abs(next - k) === 1) {
+			// One building's offices never stop the game (#1380): a throw drops them, logged once.
+			const frame = guardFrame(
+				`Building ${inside.id}'s offices`,
+				() => {
+					const camera = scene.activeCamera;
+					if (!camera || !set) return;
+					eye.copyFrom(camera.globalPosition);
+					set.setEye(eye);
+					const k = floorAt(inside, eye.y);
+					// Badly hurt while it is drawn (#531): every floor again, wrecked.
+					if (wrecked && wrecked() !== wreck) {
+						wreck = !wreck;
+						// The power dies with it (#1059): the TVs roll, show static and go dark.
+						if (wreck) screens?.kill(true);
+						else screens?.revive();
+						floors.clear();
+						shown = -1;
+					}
+					if (k !== shown) {
+						furnish(k);
+						shown = k;
 						show(visiblePlacements(inside, k, floorOf));
 						set.updateFixed(eye);
+						gathered.copyFrom(eye);
+						ahead.length = 0;
+						for (const j of [k + 1, k - 1, k + 2, k - 2])
+							if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
+						return;
 					}
+					if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
+						set.updateFixed(eye);
+						gathered.copyFrom(eye);
+					} else if (swing) {
+						// The lanterns written again while any swings, and once more as the last comes to rest.
+						const moving = swing.swinging().size > 0;
+						if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
+						swung = moving;
+					}
+					const next = ahead[0];
+					// Two floors off, out of sight through the stair hole: planned a slice at a
+					// time (#795), so a floor's plan never takes a frame. One off, at once.
+					const sliced = next !== undefined && Math.abs(next - k) > 1;
+					if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
+					if (next !== undefined) {
+						ahead.shift();
+						furnish(next);
+						// A neighbour shows through the stair hole: redraw with it.
+						if (Math.abs(next - k) === 1) {
+							show(visiblePlacements(inside, k, floorOf));
+							set.updateFixed(eye);
+						}
+					}
+				},
+				() => {
+					if (observer) scene.onBeforeRenderObservable.remove(observer);
+					observer = null;
+					set?.replace([]);
+					screens?.show([]);
 				}
-			});
+			);
+			observer = scene.onBeforeRenderObservable.add(frame);
 		})
 		.catch((error: unknown) => {
 			if (disposed) return;
