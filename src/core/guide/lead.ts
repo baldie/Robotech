@@ -39,6 +39,7 @@ import type { Boosters } from '../mind/boosters';
 import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
 import type { BossMoves } from '../foes/bossMoves';
+import type { Mien } from '../foes/mien';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -111,6 +112,12 @@ export interface Lead {
 	 * boss, or it has not roamed yet.
 	 */
 	readonly boss?: BossMoves | null;
+	/**
+	 * How it carries itself (#1394, core/foes/mien): its beat before acting,
+	 * a talk with another foe, a peek or a prod, its limp, and the pose they
+	 * leave. Absent or null: none (body language off).
+	 */
+	readonly mien?: Mien | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */

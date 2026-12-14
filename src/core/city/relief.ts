@@ -320,21 +320,19 @@ export function shopLabels(layout: CityLayout): Map<number, string> {
  * fascia, lettering and all, beside the English sign; for a label with no
  * partner a plain one, the awning alone, so no shop says two trades. A shop
  * with no sign is half the time a Japanese shop with no English name, half the
- * time plain: about one shopfront in three ends up lettered in Japanese. With
- * `old` (`?signs=old`) any kind on any shop, as before. Never a kind a
+ * time plain: about one shopfront in three ends up lettered in Japanese. The
+ * old way, any kind on any shop, went with David's verdict (#1385). Never a kind a
  * neighbour (`near`) wears, where another is left; `draw` picks among the rest.
  */
 export function shopfrontOf(
 	label: string | undefined,
 	draw: number,
-	near: readonly { shop: ItemRef | null }[],
-	old = false
+	near: readonly { shop: ItemRef | null }[]
 ): ItemRef {
 	const lettered = JS_SHOPFRONTS.map((k): ItemRef => `relief/shop-${k}`);
 	const plain = JS_PLAIN_SHOPFRONTS.map((k): ItemRef => `relief/plain-${k}`);
 	let all: readonly ItemRef[];
-	if (old) all = lettered;
-	else if (label !== undefined) {
+	if (label !== undefined) {
 		const partner = SIGN_PARTNERS[label as SignLabel];
 		if (partner) return `relief/shop-${partner}`;
 		all = plain;
@@ -466,14 +464,12 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 			Math.floor(dressDraw * (dresses.length || DRESSES.length))
 		]!;
 		// A neighbour of a partnered trade wears its partner's front whatever comes first (#1292).
-		const nearForced = layout.oldSigns
-			? []
-			: [...forced]
-					.filter(([id]) => id !== building && touches(layout.buildings[id]!.lot, b.lot))
-					.map(([, shop]) => ({ shop }));
+		const nearForced = [...forced]
+			.filter(([id]) => id !== building && touches(layout.buildings[id]!.lot, b.lot))
+			.map(([, shop]) => ({ shop }));
 		const shopItem =
 			b.parts[0]!.shops && !signed.has(building)
-				? shopfrontOf(labels.get(building), shopDraw, [...near, ...nearForced], layout.oldSigns)
+				? shopfrontOf(labels.get(building), shopDraw, [...near, ...nearForced])
 				: null;
 		worn.push({ lot: b.lot, dress, shop: shopItem });
 		const ground = Math.min(...b.parts.map((q) => q.y0));

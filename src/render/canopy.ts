@@ -69,6 +69,7 @@ export const LOW_POWER_CANOPY: CanopyId = 'fighter';
  * city: every other frame drew it a second time (about 140 more draws and
  * 0.7 M more triangles at the street pose), the frames `perf:city` read as
  * double. Behind the glass the city is a few pixels of a 256 px target.
+ * David kept fighter only (#1385). `?canopy=` stays a `view` debug pick of any look.
  */
 export const CITY_CANOPY: CanopyId = 'fighter';
 

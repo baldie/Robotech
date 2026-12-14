@@ -39,12 +39,14 @@ import { spareBays, supplyPlacer } from '../city/simSupplies';
 import { supplyDraws } from '../city/supplies';
 import { cityRoam } from '../guide/cityRoam';
 import { pickSpare } from '../spare/spare';
+import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
+import { pickMien } from '../foes/mien';
 import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
 import { pickBossMoves } from '../foes/bossMoves';
@@ -179,11 +181,14 @@ export function buildCityRules(
 		// ...and loose in it once the lead is over (#411); ?roam=off keeps it on its route.
 		// The learned minds (#627) on top, once their chunk is in, hearing the street's alarms.
 		roam: breach
-			? cityRoam(
-					sim.roam,
-					data.cityBehaviour,
-					search,
-					cityLearned(sim, built.learned ?? null, search, built.alarms)
+			? reasoned(
+					cityRoam(
+						sim.roam,
+						data.cityBehaviour,
+						search,
+						cityLearned(sim, built.learned ?? null, search, built.alarms)
+					),
+					search
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -195,6 +200,8 @@ export function buildCityRules(
 				: null,
 		pods: pickPods(search),
 		lookAround: pickLookAround(search),
+		// Intruder body language (#1394, Options > Experimental, `?bodytalk=on`; `sim`).
+		mien: pickMien(search),
 		// The foes' shields (#796).
 		foeShields: pickFoeShields(search),
 		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
@@ -227,6 +234,11 @@ export function buildCityRules(
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: reachRules(data, sim, built),
+		// The U.N. Spacy hangar (#1258, Options > Experimental): its lift, with Guardian to ride it.
+		spacy:
+			sim.layout.spacyHangar && data.guardian
+				? { hangar: sim.layout.spacyHangar, tuning: LIFT }
+				: null,
 		// The bays are worked out the first time one is lost.
 		spare: spare
 			? {
@@ -298,8 +310,8 @@ function footRules(
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
 			tram: tramRide !== 'off' ? (sim.layout.levels?.tram ?? null) : null,
 			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
-			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
-			fall: pilot.pickFallDeath(search),
+			// Fall damage (#1127, David's verdict on #1385): more than three storeys is MIA.
+			fall: pilot.FALL_DEATH,
 			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
 			facing: pilot.USE_FACING
 		},
@@ -324,7 +336,7 @@ function footRules(
 		hand: hand ? { tuning: HAND } : null,
 		// The targeting beacon (#927, `?beacon=off`): in hand only.
 		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null,
-		// Drivable cars (#810, Options > Experimental): the street's cars and the jams', by id.
+		// Drivable cars (#810, standard since #1385, `?drive=off`): the street's cars and the jams', by id.
 		drive: pickDrive(search)
 			? {
 					cars: driveCode.drivableCars(drivingStock(sim)),
@@ -383,4 +395,12 @@ function beaconRules(
 				}
 			: null
 	};
+}
+
+/** Hops only for a reason (#1394), with body language on (`?bodytalk=on`; `sim`). */
+function reasoned<R extends { readonly reasonedHops?: boolean }>(
+	roam: R | null,
+	search: string
+): R | null {
+	return roam && pickMien(search) ? { ...roam, reasonedHops: true } : roam;
 }

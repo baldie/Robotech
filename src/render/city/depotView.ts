@@ -197,7 +197,8 @@ function bunkerFittings(g: G, d: Depot, top: number, kit: boolean): void {
 	);
 	// The apron past the blockhouse, over the room: its middle, its shorter side (core/city/bunker).
 	const mark = apronRoundel(b);
-	roundel(g, mark.x, mark.z, b.ground + KERB, mark.r, L.coat, out);
+	// The hangar's depot (#1258) wears its roundel on the lift's door instead.
+	if (!d.hangar) roundel(g, mark.x, mark.z, b.ground + KERB, mark.r, L.coat, out);
 }
 
 /** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */

@@ -1,5 +1,5 @@
 /**
- * The car's prompt (#810, Options > Experimental > Drivable cars), on the Use
+ * The car's prompt (#810, standard since #1385), on the Use
  * (#1383, David: "instead of "E" to drive, use the use button, and instead of
  * "Drive" it should say "Get in" "Get out". no button needed for "slow
  * down""). On foot beside a parked car it says "Get in" (a dented one too: it

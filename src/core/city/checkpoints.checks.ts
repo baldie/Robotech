@@ -74,7 +74,8 @@ export function checkpointCity(seed: number, lowPower: boolean, full = false): C
 		extraCars: evacuation.cars,
 		placements: [...dressing, ...evacuation.cars]
 	});
-	const list = checkpointsIn(world, { lowPower, driving: false });
+	// The cars drive (#810, standard since #1385), so the tunnel's mouths stand open (#1246).
+	const list = checkpointsIn(world, { lowPower, driving: true });
 	const pieces = checkpointPlacements(list);
 	const off = { layout, dressing, evacuation, checkpoints: [], checkpointPieces: [], world };
 	return {
@@ -93,13 +94,16 @@ export function checkpointCity(seed: number, lowPower: boolean, full = false): C
 const name = (c: CheckpointCity, k: Checkpoint) =>
 	`city ${c.seed}${c.lowPower ? ' low power' : ''} ${k.site} (${k.x.toFixed(0)}, ${k.z.toFixed(0)})`;
 
-/** Each mouth of the tunnel and every street door but those in the hold's corners has one; the highway's as its deck allows. */
+/**
+ * Every street door but those in the hold's corners has one; the highway's as its deck
+ * allows. The tunnel's mouths have none: the cars drive (#1246, standard since #1385).
+ */
 export function missing(c: CheckpointCity): string[] {
 	const out: string[] = [];
 	const { layout } = c.on;
 	const list = c.on.checkpoints;
-	if (layout.tunnel && list.filter((k) => k.site === 'mouth').length !== 2)
-		out.push(`city ${c.seed}: a tunnel mouth has no checkpoint`);
+	if (list.some((k) => k.site === 'mouth'))
+		out.push(`city ${c.seed}: a tunnel mouth is closed, though the cars drive`);
 	const streets = endDoors(layout, holdWalls()).filter((d) => d.road !== 'highway').length;
 	const doors = list.filter((k) => k.site === 'door').length;
 	// The two doors at the end wall's corners stand in the hull's curve (#672): none there.

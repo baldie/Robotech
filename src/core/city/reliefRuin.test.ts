@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { PROCEDURAL_ITEMS } from './kits';
-import { pickReliefDamage } from './pick';
 import type { ReliefPiece } from './relief';
 import { byBuilding, expectOwnership, expectPoses, ruinReliefCity } from './relief.ruin.checks';
 import {
@@ -102,13 +101,6 @@ describe('the facade relief reacts to damage (#1291)', () => {
 			expect(off, at).toBeGreaterThan(0);
 			expect(off, at).toBeLessThan(0.02);
 		}
-	});
-
-	it('is standard; ?reliefdamage=off takes it off', () => {
-		expect(pickReliefDamage('')).toBe(true);
-		expect(pickReliefDamage('?reliefdamage=off')).toBe(false);
-		expect(pickReliefDamage('?reliefdamage=old')).toBe(false);
-		expect(pickReliefDamage('?reliefdamage=on')).toBe(true);
 	});
 });
 

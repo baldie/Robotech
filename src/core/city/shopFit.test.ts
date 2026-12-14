@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickShopFit } from './pick';
 import { interiorFor, type Interior } from './interior';
-import { withPlainShops } from './layout';
 import { macrossCity } from './levels';
 import {
 	checkCassetteDesks,
@@ -23,17 +21,6 @@ for (let id = 0; id < layout.buildings.length && shops.length < 24; id++) {
 }
 
 describe('shop floor fixtures by shop kind (#1218)', () => {
-	it('is standard, an Experimental switch: `?shopfit=off` leaves the units without', () => {
-		expect(pickShopFit('')).toBe('kit');
-		expect(pickShopFit('?shopfit=off')).toBe('off');
-		const plain = withPlainShops(layout);
-		for (const inside of shops.slice(0, 6)) {
-			const bare = interiorFor(plain, inside.id);
-			expect(bare.shop).toBeUndefined();
-			expect(shopFitOf(bare, 0)).toEqual([]);
-		}
-	});
-
 	it('gives each kind its own fit, a counter to the rest, nothing to the cassette shops', () => {
 		const bad: string[] = [];
 		checkFits(bad);

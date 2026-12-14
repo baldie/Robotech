@@ -27,6 +27,15 @@ import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from './supplies
 import { createPilot } from '../onfoot/pilot';
 import { deepest, shapeOf } from '../world/contact';
 import { supplyBox } from '../world/pickups';
+import { lootNow, type LootCity } from '../onfoot/lootNow';
+
+const NO_CITY: LootCity = {
+	protoculture: null,
+	buildings: 0,
+	fallen: () => false,
+	every: true,
+	cassette: []
+};
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -515,6 +524,44 @@ describe('the supplies (#443)', () => {
 		// Nor is a full one reported to it (#868).
 		const full = { ...run, meters: baseMeters(METERS) };
 		expect(stepRun({ ...full, supplies: [under] }, pilot({}), r).full).toBeUndefined();
+	});
+
+	/*
+	 * Who may take a supply (#1400), today's rule: the pilot on foot walking
+	 * into it, or the machine with its legs fully down (Guardian or Battloid,
+	 * hovering Guardian included, within SUPPLIES.machineOver of it). Never the
+	 * fighter, nor one partway through the transform: it flies over, and the
+	 * crate and its beam stay.
+	 */
+	const beamOn = (run: Run, s: Supply) =>
+		lootNow(run, {}, NO_CITY).some((p) => p.id === `supply.${s.id}`);
+
+	it('is never taken partway through the transform, either way: crate and beam stay (#1400)', () => {
+		const r = withSupplies(() => []);
+		const legs = landed(r);
+		for (const [progress, form] of [
+			[0.02, 'guardian'],
+			[0.5, 'guardian'],
+			[0.5, 'fighter'],
+			[0.98, 'fighter']
+		] as const) {
+			const run = { ...legs, mode: { ...legs.mode!, form, progress, stand: 0 } };
+			const s = { ...near(run, 'missiles', 0), y: run.craft.position.y - 2 };
+			const step = stepRun({ ...run, supplies: [s] }, stand(), r);
+			expect(step.supplied, `${form} ${progress}`).toBeUndefined();
+			expect(step.run.supplies, `${form} ${progress}`).toEqual([s]);
+			expect(beamOn(step.run, s), `${form} ${progress}`).toBe(true);
+		}
+	});
+
+	it('taken from the legs, takes its beam on the same step (#1400)', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const s = near(run, 'missiles');
+		expect(beamOn({ ...run, supplies: [s] }, s)).toBe(true);
+		const step = stepRun({ ...run, supplies: [s] }, stand(), r);
+		expect(step.supplied).toEqual([s]);
+		expect(beamOn(step.run, s)).toBe(false);
 	});
 });
 
