@@ -15,6 +15,12 @@ import { miaPhase } from '../../core/death/death';
  * the layout in src/style.css.
  *
  * A tap or click on it retries, as R and the pad's A or Start do (main.ts).
+ *
+ * Once the frame is a panel, the green phosphor HUD goes (#1286): the body
+ * carries `mia-screen` and src/style.css hides every instrument, mark and
+ * button under it. On touch the body also carries `mia-touch`, and MENU stays,
+ * restyled as one of the panel's captions (ui/theme.css): with no keyboard it is
+ * the only way to the menu; the tap on the panel is the restart.
  */
 
 export function miaPrompt(device: InputDevice): string {
@@ -22,6 +28,14 @@ export function miaPrompt(device: InputDevice): string {
 	return device === 'gamepad'
 		? `Press ${padOf('replay')} to fly again`
 		: `Press ${keyOf('replay')} to fly again`;
+}
+
+/**
+ * Whether the MIA screen covers the HUD (#1286): from the freeze to the
+ * comic panel on, not during the killing blow's slow motion.
+ */
+export function miaScreenShown(phase: ReturnType<typeof miaPhase>): boolean {
+	return phase === 'panel' || phase === 'stamped';
 }
 
 /**
@@ -103,13 +117,16 @@ export function createMia(parent: HTMLElement, onRetry: () => void) {
 			ready = ms !== null && canRetry;
 			const phase = miaPhase(ms);
 			const text = ready ? miaPrompt(device) : '';
-			const next = `${phase ?? ''}|${text}`;
+			const next = `${phase ?? ''}|${text}|${device}`;
 			if (next === state) return;
 			state = next;
 			screen.classList.toggle('on', phase !== null);
 			screen.classList.toggle('panel', phase === 'panel' || phase === 'stamped');
 			screen.classList.toggle('stamped', phase === 'stamped');
 			document.body.classList.toggle('mia', phase !== null);
+			const shown = miaScreenShown(phase);
+			document.body.classList.toggle('mia-screen', shown);
+			document.body.classList.toggle('mia-touch', shown && device === 'touch');
 			if (prompt.textContent !== text) prompt.textContent = text;
 		}
 	};

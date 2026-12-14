@@ -29,7 +29,14 @@ import {
 	WALL_BANDS,
 	type Placement
 } from './dressing';
-import { MARKET_THINGS, shopFronts, shopThing, TIPPED_CARTS } from './evacuationGoods';
+import {
+	FRONT_KINDS,
+	FRONT_THINGS,
+	MARKET_THINGS,
+	shopFronts,
+	shopThing,
+	TIPPED
+} from './evacuationGoods';
 import { isCar, itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
 import { groundAt, levelsOf, tramPylons } from './levels';
@@ -64,7 +71,11 @@ export type ThingKind =
 	| 'cart'
 	| 'basket'
 	| 'handtruck'
-	| 'box';
+	| 'box'
+	// A bakery's and a cafe's (#1280): kit items from kits the street already draws.
+	| 'tray'
+	| 'menu'
+	| 'stool';
 
 /** The five kinds of before #1212: drawn as shapes (render/city/evacuationGeometry). */
 export const OLD_THING_KINDS: readonly ThingKind[] = ['suitcase', 'bag', 'bike', 'papers', 'sign'];
@@ -82,7 +93,12 @@ export const THING_REACH: Readonly<Record<ThingKind, number>> = {
 	cart: 1.0,
 	basket: 0.7,
 	handtruck: 0.8,
-	box: 0.8
+	box: 0.8,
+	// #1280: a tray (the tote) 0.79 x 0.42, a menu board 0.63 x 0.52 (flat, 0.63 x 1.03),
+	// a stool 0.44 x 0.44 (on its side, 0.44 x 0.55).
+	tray: 0.7,
+	menu: 0.8,
+	stool: 0.6
 };
 
 export interface Thing {
@@ -718,22 +734,29 @@ export function evacuate(
 	}
 
 	// Outside a MARKET (#1212): a cart or a basket on its pavement, after every other
-	// thing is laid, on the shops' own stream, within the block's cap.
+	// thing is laid, on the shops' own stream, within the block's cap. Then outside
+	// a bakery or a cafe (#1280), the same way on a stream of its own, so the
+	// markets' never shift.
 	if (shopRnd) {
 		const blocks = blocksOf(layout);
 		const perBlock = new Map<number, Thing[]>();
 		for (const t of things) perBlock.set(t.block, [...(perBlock.get(t.block) ?? []), t]);
-		for (const f of layout.signs) {
-			if (f.roof || f.building === undefined || f.label !== 'MARKET') continue;
-			if (shopRnd() >= MARKET_THINGS.chance[lowPower ? 'lowPower' : 'desktop']) continue;
-			const kind: ThingKind = shopRnd() < MARKET_THINGS.cart ? 'cart' : 'basket';
-			const tipped = kind === 'cart' && shopRnd() < TIPPED_CARTS;
+		const power = lowPower ? 'lowPower' : 'desktop';
+		const leave = (
+			f: (typeof layout.signs)[number],
+			srnd: () => number,
+			pick: () => ThingKind | null
+		) => {
+			const kind = pick();
+			if (!kind) return;
+			const tips = TIPPED[kind];
+			const tipped = tips !== undefined && srnd() < tips;
 			const reach = THING_REACH[kind];
 			// Out from the shop's front, a few steps to one side of its sign (and its door).
 			const out = [Math.sin(f.yaw), Math.cos(f.yaw)] as const;
 			for (let tries = 0; tries < 6; tries++) {
-				const depth = range(shopRnd, 2, 3.6);
-				const side = range(shopRnd, 2, 5) * (shopRnd() < 0.5 ? -1 : 1);
+				const depth = range(srnd, 2, 3.6);
+				const side = range(srnd, 2, 5) * (srnd() < 0.5 ? -1 : 1);
 				const x = f.x + out[0] * depth + out[1] * side,
 					z = f.z + out[1] * depth - out[0] * side;
 				const b = blocks.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
@@ -748,8 +771,8 @@ export function evacuate(
 					x,
 					y: PAVEMENT,
 					z,
-					yaw: shopRnd() * Math.PI * 2,
-					variant: shopRnd(),
+					yaw: srnd() * Math.PI * 2,
+					variant: srnd(),
 					block,
 					...(tipped ? { tipped: true as const } : {})
 				};
@@ -758,6 +781,30 @@ export function evacuate(
 				obstacles.addThing(x, z, reach);
 				break;
 			}
+		};
+		const street = (f: (typeof layout.signs)[number]) => !f.roof && f.building !== undefined;
+		for (const f of layout.signs) {
+			if (!street(f) || f.label !== 'MARKET') continue;
+			leave(f, shopRnd, () =>
+				shopRnd() >= MARKET_THINGS.chance[power]
+					? null
+					: shopRnd() < MARKET_THINGS.cart
+						? 'cart'
+						: 'basket'
+			);
+		}
+		const frontRnd = seeded(layout.seed * 47 + 1280);
+		for (const f of layout.signs) {
+			const kind = street(f) ? FRONT_KINDS[f.label] : undefined;
+			if (kind !== 'bakery' && kind !== 'cafe') continue;
+			const rule = FRONT_THINGS[kind];
+			leave(f, frontRnd, () =>
+				frontRnd() >= rule.chance[power]
+					? null
+					: frontRnd() < rule.first
+						? rule.kinds[0]
+						: rule.kinds[1]
+			);
 		}
 	}
 

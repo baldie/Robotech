@@ -99,6 +99,9 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	'marketprops/basket': 'a shopping basket on the pavement, knee high: kicked through',
 	'marketprops/box': 'a cardboard box on the pavement, knee high: kicked through',
 	'marketprops/boxopen': 'an open cardboard box on the pavement, knee high: kicked through',
+	// A bakery's and a cafe's (#1280); the menu board (street/aboard) topples as the street's own.
+	'boxes/tote': 'an empty tray on the pavement, knee high: kicked through',
+	'furniture/stool': 'a cafe stool on the pavement, knee high: kicked through',
 	// The heaps the breaking props leave (#1210): broken already, flat on the street.
 	...Object.fromEntries(
 		BREAK_PROPS.map((id) => [
@@ -353,7 +356,8 @@ export class Breakables {
 		for (const p of placements) {
 			const kind = breakKindOf(p.item);
 			// Already knocked over (Placement.tip: #1212's cart on its side): nothing left to topple.
-			if (!kind || p.tip) continue;
+			// Or drawn only (Placement.still, #1280: an alley's garbage can).
+			if (!kind || p.tip || p.still) continue;
 			total[kind]++;
 			if (kind === 'car') {
 				bottom = Math.min(bottom, p.y);

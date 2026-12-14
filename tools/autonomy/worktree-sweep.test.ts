@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
 	decide,
+	issueOfWorktree,
 	normPath,
+	RECENT_HOURS,
 	parseWorktreeList,
 	scopeOf,
 	sweep,
@@ -23,7 +25,9 @@ const clean: WorktreeFacts = {
 	dirty: false,
 	unpushed: 0,
 	merged: true,
-	github: { openPr: null, claim: null, inProgress: false }
+	ageHours: 48,
+	privateFiles: 0,
+	github: { openPr: null, claim: null, followUp: null, inProgress: false }
 };
 const keepReason = (f: Partial<WorktreeFacts>) => {
 	const v = decide({ ...clean, ...f });
@@ -59,9 +63,35 @@ describe('decide', () => {
 		expect(keepReason({ github: { ...gh, openPr: 12 } })).toBe('open PR #12');
 		expect(keepReason({ github: { ...gh, claim: 'tower run=x' } })).toBe('live claim: tower run=x');
 		expect(keepReason({ github: { ...gh, inProgress: true } })).toBe('issue is in-progress');
+		expect(keepReason({ github: { ...gh, followUp: 'tower run=f' } })).toBe(
+			'live follow-up: tower run=f'
+		);
+	});
+	it('keeps a freshly touched worktree and one holding private downloads (#1339)', () => {
+		expect(keepReason({ ageHours: 0.25 })).toBe(`modified 0.3 h ago (under ${RECENT_HOURS} h)`);
+		expect(keepReason({ ageHours: RECENT_HOURS })).toBe('remove');
+		expect(keepReason({ ageHours: null })).toMatch(/file times/);
+		expect(keepReason({ privateFiles: 1 })).toBe('1 ignored file under assets/private/');
+		expect(keepReason({ privateFiles: 3 })).toBe('3 ignored files under assets/private/');
+		expect(keepReason({ privateFiles: null })).toMatch(/assets\/private/);
+		// Kept even when GitHub says nobody holds it.
+		expect(keepReason({ ageHours: 1, github: null })).toMatch(/modified/);
 	});
 	it('leaves a worktree whose folder is gone to git worktree prune', () => {
 		expect(decide({ ...clean, prunable: true, dirty: null })).toEqual({ action: 'prune' });
+	});
+});
+
+describe('issueOfWorktree', () => {
+	it('reads the issue from the branch, else from the folder', () => {
+		expect(issueOfWorktree('issue-1295', '/x/Robotech-a')).toBe(1295);
+		expect(issueOfWorktree('issue-1295-b', '/x/Robotech-a')).toBe(1295);
+		expect(issueOfWorktree('issue-1295b', '/x/Robotech-a')).toBe(1295);
+		expect(issueOfWorktree(null, '/x/Robotech-1295')).toBe(1295);
+		expect(issueOfWorktree('codex', 'C:\\x\\Robotech-issue-1295-b\\')).toBe(1295);
+		expect(issueOfWorktree(null, '/x/Robotech-1295b')).toBe(1295);
+		expect(issueOfWorktree('main', '/x/Robotech')).toBeNull();
+		expect(issueOfWorktree(null, '/x/Robotech-refresh')).toBeNull();
 	});
 });
 
@@ -144,8 +174,12 @@ describe('sweep on temp git repos', () => {
 		if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
 		return r.stdout.trim();
 	};
+	// `git worktree list` spells paths with forward slashes on Windows too
+	// (#1328), and the sweep reports them as git printed them; keep the test's
+	// paths in the same spelling so they compare equal on both platforms.
+	const fwd = (p: string) => p.replace(/\\/g, '/');
 	const wt = (name: string, branch: string) => {
-		const p = join(root, name);
+		const p = fwd(join(root, name));
 		git(repo, 'worktree', 'add', '-q', '-b', branch, p, 'origin/main');
 		return p;
 	};
@@ -156,6 +190,9 @@ describe('sweep on temp git repos', () => {
 	};
 	const branches = () => git(repo, 'branch', '--format=%(refname:short)').split('\n');
 	const paths: Record<string, string> = {};
+	// Every worktree here was just made; the #1270 cases read them on a clock
+	// past RECENT_HOURS, so only the #1339 cases see them as fresh.
+	const later = new Date(Date.now() + (RECENT_HOURS + 1) * 3_600_000);
 
 	beforeAll(() => {
 		root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-sweep-')));
@@ -191,17 +228,19 @@ describe('sweep on temp git repos', () => {
 		paths.gone = wt('Robotech-issue-7', 'issue-7');
 		rmSync(paths.gone, { recursive: true, force: true });
 		git(repo, 'fetch', '-q', 'origin');
-	});
+		// ~40 git spawns: about 1 s alone, but slow on Windows under ci:fast's load.
+	}, 60_000);
 	afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 	const github: GithubFacts = async (branch) => ({
 		openPr: branch === 'issue-6' ? 66 : null,
 		claim: null,
+		followUp: null,
 		inProgress: false
 	});
 
 	it('plans without changing anything on --dry-run', async () => {
-		const r = await sweep({ repo, github, dryRun: true, caseless: false });
+		const r = await sweep({ repo, github, dryRun: true, caseless: false, now: later });
 		expect(r.removed.map((x) => x.branch).sort()).toEqual(['issue-1', 'issue-2', 'issue-4']);
 		expect(
 			Object.values(paths)
@@ -212,13 +251,19 @@ describe('sweep on temp git repos', () => {
 	});
 
 	it('keeps it all when GitHub cannot be read', async () => {
-		const r = await sweep({ repo, github: async () => null, dryRun: true, caseless: false });
+		const r = await sweep({
+			repo,
+			github: async () => null,
+			dryRun: true,
+			caseless: false,
+			now: later
+		});
 		expect(r.removed).toEqual([]);
 		expect(r.kept.find((k) => k.branch === 'issue-1')?.reason).toBe('could not read GitHub');
 	});
 
 	it('removes only the safe ones, deletes only merged branches, and says why it kept the rest', async () => {
-		const r = await sweep({ repo, github, dryRun: false, caseless: false });
+		const r = await sweep({ repo, github, dryRun: false, caseless: false, now: later });
 		expect(r.failed).toEqual([]);
 		expect(r.removed).toEqual([
 			{ path: paths.merged, branch: 'issue-1', branchDeleted: true },
@@ -249,8 +294,114 @@ describe('sweep on temp git repos', () => {
 			cwd: paths.pr!,
 			github: async () => clean.github,
 			dryRun: true,
-			caseless: false
+			caseless: false,
+			now: later
 		});
 		expect(r.kept.find((k) => k.branch === 'issue-6')?.reason).toBe('this sweep runs in it');
+	});
+});
+
+// #1339: a live builder's fresh worktree, and ignored downloads, are never swept.
+describe('sweep keeps live and private worktrees (#1339)', () => {
+	let root: string;
+	let repo: string;
+	const git = (cwd: string, ...args: string[]) => {
+		const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+		if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+		return r.stdout.trim();
+	};
+	const fwd = (p: string) => p.replace(/\\/g, '/');
+	const wt = (name: string, branch: string) => {
+		const p = fwd(join(root, name));
+		git(repo, 'worktree', 'add', '-q', '-b', branch, p, 'origin/main');
+		return p;
+	};
+	const later = new Date(Date.now() + (RECENT_HOURS + 1) * 3_600_000);
+	const paths: Record<string, string> = {};
+	const asked: (number | null)[] = [];
+	// GitHub as the dispatcher would read it: a live claim on 21 and 22, a live
+	// follow-up lease on one of 23's PRs, nothing on the rest.
+	const github: GithubFacts = async (_branch, issue) => {
+		asked.push(issue);
+		return {
+			openPr: null,
+			claim: issue === 21 || issue === 22 ? `tower-local run=ov-${issue} until later` : null,
+			followUp: issue === 23 ? 'tower-cloud run=f-23 until later' : null,
+			inProgress: false
+		};
+	};
+
+	beforeAll(() => {
+		root = realpathSync(mkdtempSync(join(tmpdir(), 'wt-sweep-live-')));
+		const origin = join(root, 'origin.git');
+		git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+		repo = join(root, 'Robotech');
+		git(root, 'clone', '-q', origin, repo);
+		git(repo, 'config', 'user.name', 'test');
+		git(repo, 'config', 'user.email', 'test@example.invalid');
+		git(repo, 'config', 'commit.gpgsign', 'false');
+		git(repo, 'checkout', '-q', '-b', 'main');
+		writeFileSync(join(repo, '.gitignore'), 'assets/private/\n');
+		git(repo, 'add', '.gitignore');
+		git(repo, 'commit', '-q', '-m', 'ignore private');
+		git(repo, 'push', '-q', '-u', 'origin', 'main');
+
+		paths.fresh = wt('Robotech-issue-20', 'issue-20');
+		paths.claimed = wt('Robotech-issue-21-b', 'issue-21-b');
+		paths.folder = wt('Robotech-22', 'wip');
+		paths.followUp = wt('Robotech-issue-23b', 'issue-23b');
+		paths.private = wt('Robotech-issue-24', 'issue-24');
+		mkdirSync(join(paths.private, 'assets', 'private', 'kit'), { recursive: true });
+		writeFileSync(join(paths.private, 'assets', 'private', 'kit', 'model.glb'), 'download');
+		writeFileSync(join(paths.private, 'assets', 'private', 'LICENSE.txt'), 'standard');
+		paths.stale = wt('Robotech-issue-25', 'issue-25');
+	}, 60_000);
+	afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+	const why = (r: Awaited<ReturnType<typeof sweep>>) =>
+		Object.fromEntries(r.kept.map((k) => [k.branch ?? k.path, k.reason]));
+
+	it('keeps a worktree made minutes ago, before its builder claims or commits', async () => {
+		const r = await sweep({ repo, github, dryRun: true, caseless: false });
+		expect(r.removed).toEqual([]);
+		expect(why(r)['issue-20']).toMatch(/^modified 0\.\d h ago/);
+		expect(why(r)['issue-25']).toMatch(/^modified/);
+	});
+
+	it('keeps the private one even when GitHub cannot be read, and keeps all then', async () => {
+		const r = await sweep({
+			repo,
+			github: async () => null,
+			dryRun: true,
+			caseless: false,
+			now: later
+		});
+		expect(r.removed).toEqual([]);
+		expect(why(r)['issue-24']).toBe('2 ignored files under assets/private/');
+		expect(why(r)['issue-25']).toBe('could not read GitHub');
+	});
+
+	it('keeps claimed, followed-up and private worktrees, reports why, and removes the stale one', async () => {
+		const r = await sweep({ repo, github, dryRun: false, caseless: false, now: later });
+		expect(r.failed).toEqual([]);
+		// Past the recent window, the unclaimed fresh one is stale too.
+		expect(r.removed).toEqual([
+			{ path: paths.fresh, branch: 'issue-20', branchDeleted: true },
+			{ path: paths.stale, branch: 'issue-25', branchDeleted: true }
+		]);
+		expect(why(r)).toEqual({
+			main: 'main checkout',
+			'issue-21-b': 'live claim: tower-local run=ov-21 until later',
+			wip: 'live claim: tower-local run=ov-22 until later',
+			'issue-23b': 'live follow-up: tower-cloud run=f-23 until later',
+			'issue-24': '2 ignored files under assets/private/'
+		});
+		// The private worktree is never even asked about on GitHub.
+		expect(asked).not.toContain(24);
+		expect(asked).toEqual(expect.arrayContaining([20, 21, 22, 23, 25]));
+		for (const k of ['claimed', 'folder', 'followUp', 'private'])
+			expect(existsSync(paths[k]!)).toBe(true);
+		expect(existsSync(join(paths.private!, 'assets', 'private', 'kit', 'model.glb'))).toBe(true);
+		expect(existsSync(paths.stale!)).toBe(false);
 	});
 });

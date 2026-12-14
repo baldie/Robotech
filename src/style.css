@@ -300,6 +300,39 @@ body.ended #target {
 		gap: var(--ui-space-3);
 	}
 }
+/* The MIA screen hides the green phosphor HUD (#1286, ui/hud/mia): every
+   instrument, mark and button, until the next run. On touch, MENU stays, as a
+   caption of the panel (ui/theme.css); the tap on the panel is the restart. */
+body.mia-screen #instruments,
+body.mia-screen #sight,
+body.mia-screen #reticle,
+body.mia-screen #target,
+body.mia-screen #lock,
+body.mia-screen #machine-mark,
+body.mia-screen .shop-mark,
+body.mia-screen #alert-mark,
+body.mia-screen .song-mark,
+body.mia-screen #fps,
+body.mia-screen #radar,
+body.mia-screen #carried,
+body.mia-screen #waves,
+body.mia-screen #pickup-word,
+body.mia-screen #repair-ring,
+body.mia-screen #repair-radial,
+body.mia-screen #speed-lines,
+body.mia-screen #reset,
+body.mia-screen:not(.mia-touch) #menu,
+body.mia-screen #transform,
+body.mia-screen #battloid,
+body.mia-screen #fire,
+body.mia-screen #missile,
+body.mia-screen #hop,
+body.mia-screen #crouch,
+body.mia-screen #exit,
+body.mia-screen #drop,
+body.mia-screen #drive {
+	visibility: hidden;
+}
 /* The comic panel's border (#460), round the whole screen; never takes a touch of its own. */
 #mia .panel {
 	position: absolute;
