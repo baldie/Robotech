@@ -42,27 +42,38 @@ describe('creaseNormals (#1256)', () => {
 		return creaseNormals(positions, [0, 1, 2, 3, 4, 5], 50);
 	}
 
-	it('gives a flat facet its face normal, in Babylon winding', () => {
+	it('gives a flat facet its face normal, in glTF winding', () => {
 		const n = fold(0);
-		// Babylon's (p1 - p2) x (p3 - p2) for these facets points up +y.
-		for (let v = 0; v < 6; v++) near(n.subarray(v * 3, v * 3 + 3), [0, 1, 0]);
+		// (p2 - p1) x (p3 - p1) for these facets points down -y.
+		for (let v = 0; v < 6; v++) near(n.subarray(v * 3, v * 3 + 3), [0, -1, 0]);
 	});
 
 	it('smooths across a shallow fold, at the shared corners only', () => {
 		const n = fold(30);
 		const half = (15 * Math.PI) / 180;
 		// The edge's vertices (0, 1 and 3, 5) lean halfway between the facets.
-		const mid = [-Math.sin(half), Math.cos(half), 0];
+		const mid = [Math.sin(half), -Math.cos(half), 0];
 		near(n.subarray(0, 3), mid);
 		near(n.subarray(3, 6), mid);
 		near(n.subarray(9, 12), mid);
 		// A vertex off the edge keeps its own facet's normal.
-		near(n.subarray(6, 9), [0, 1, 0]);
+		near(n.subarray(6, 9), [0, -1, 0]);
 	});
 
 	it('keeps a sharp fold hard', () => {
 		const n = fold(90);
-		near(n.subarray(0, 3), [0, 1, 0]);
-		near(n.subarray(9, 12), [-1, 0, 0]);
+		near(n.subarray(0, 3), [0, -1, 0]);
+		near(n.subarray(9, 12), [1, 0, 0]);
+	});
+});
+
+describe('creaseNormals, degenerate corners (#1256)', () => {
+	it('never leaves a used vertex with a zero normal', () => {
+		// The same triangle twice, once each way round: its vertices' faces cancel.
+		const positions = [0, 0, 0, 1, 0, 0, 0, 0, 1];
+		const n = creaseNormals(positions, [0, 1, 2, 0, 2, 1], 50);
+		for (let v = 0; v < 3; v++) {
+			expect(Math.hypot(n[v * 3]!, n[v * 3 + 1]!, n[v * 3 + 2]!)).toBeCloseTo(1, 5);
+		}
 	});
 });

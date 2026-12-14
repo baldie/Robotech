@@ -29,8 +29,10 @@ export const CREASE_DEGREES = 50;
 const WELD = 1e-4;
 
 /**
- * Per-vertex normals for an indexed triangle list, in Babylon's winding
- * (VertexData.ComputeNormals: `(p1 - p2) x (p3 - p2)`). Each vertex averages,
+ * Per-vertex normals for an indexed triangle list, in glTF's winding (front
+ * faces counter-clockwise: `(p2 - p1) x (p3 - p1)`; the loader's root flip
+ * turns them with the mesh, so Babylon's own ComputeNormals winding would
+ * point them inward). Each vertex averages,
  * by area, the faces at its corner (at its position, whichever vertex they
  * use) that lie within `crease` degrees of its own faces' mean.
  */
@@ -53,9 +55,9 @@ export function creaseNormals(
 		const vx = positions[c]! - positions[b]!,
 			vy = positions[c + 1]! - positions[b + 1]!,
 			vz = positions[c + 2]! - positions[b + 2]!;
-		faces[f * 3] = uy * vz - uz * vy;
-		faces[f * 3 + 1] = uz * vx - ux * vz;
-		faces[f * 3 + 2] = ux * vy - uy * vx;
+		faces[f * 3] = uz * vy - uy * vz;
+		faces[f * 3 + 1] = ux * vz - uz * vx;
+		faces[f * 3 + 2] = uy * vx - ux * vy;
 	}
 	// Each vertex's own faces, and each corner's (vertices welded by position).
 	const own: number[][] = Array.from({ length: vertexCount }, () => []);
@@ -105,6 +107,14 @@ export function creaseNormals(
 			sx += fx;
 			sy += fy;
 			sz += fz;
+		}
+		// A vertex whose own faces cancel out (a sliver folded back on itself)
+		// keeps the first face it has: never a zero normal, which draws black.
+		if (sx * sx + sy * sy + sz * sz === 0 && own[v]!.length > 0) {
+			const f = own[v]![0]!;
+			sx = faces[f * 3]!;
+			sy = faces[f * 3 + 1]!;
+			sz = faces[f * 3 + 2]!;
 		}
 		const [x, y, z] = unit(sx, sy, sz);
 		normals[v * 3] = x;
