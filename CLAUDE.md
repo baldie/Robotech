@@ -250,6 +250,15 @@ or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
 the spec file and slice: Tower files or reopens each. So when a slice is
 ticketed, write its number into the heading (`### Slice 7. Interiors (#1290)`);
 an idea that another issue overtook gets a comment `<!-- overtaken: #N -->`.
+Its **Waiting on David** section (#1354) lists everything that waits on his
+word, each with how long it has waited and the one thing he must do: open
+`decision` cards with no verdict, draft PRs from `issue-*` and `claude/*`
+branches, tickets held on him (a hold reason naming David or "his OK"; marked
+**needs a card** when no open decision card links the ticket, and Tower then
+files one), issues and PRs whose latest release says `Waiting on #<card>` while
+that card is open, and red PRs whose last builder comment says only David or
+Tower can unblock (a workflow edit, say). Tower reads this section on every sweep and
+messages David whenever it is not empty and has changed since the last message.
 
 **Hold a ticket** (#1178) that waits on David's word or a download (deleting his
 files, an asset pack not yet downloaded): post a comment on the issue with
@@ -257,7 +266,8 @@ files, an asset pack not yet downloaded): post a comment on the issue with
 The dispatcher lists it under Skipped as `held: <reason>` and never under Next.
 Lift it with a comment holding `<!-- unhold -->`. The latest hold or unhold
 marker wins, reading the issue body first, then trusted comments (David's or
-the app's) in order; never edit an old comment to lift a hold.
+the app's) in order; never edit an old comment to lift a hold. A marker quoted
+in backticks or a code block is prose, not a hold (#1354), so quote it freely.
 
 **Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
 queue sweep. Builders remove their own worktree once their PR merges.
