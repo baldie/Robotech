@@ -16,7 +16,11 @@
  *
  * Where: a line `standoff` in front of each end door's leaves (endDoors, the
  * walls core/world/city seals), on the highway's deck for its doors; and on
- * the street across each tunnel mouth, just short of its ramp's top. A piece
+ * the street across each tunnel mouth, just short of its ramp's top, until
+ * the player can drive (#1246, David: "when the player can drive, lets remove
+ * the barriers preventing them from going in the tunnel"). With `driving` on,
+ * the mouths stand open and the tunnel is a road through town; the end doors'
+ * lines stay, as those roads end at a sealed bulkhead anyway. A piece
  * that would stand in anything already there (a car, a tree, a kerb, a
  * gantry's post, the deck's barrier) or off level ground is left out, so a
  * checkpoint never moves anything else in the city.
@@ -274,6 +278,12 @@ export function checkpointSites(layout: CityLayout): Site[] {
 export interface CheckpointOptions {
 	/** Low power leaves out the chain-link gate and the cones. */
 	readonly lowPower: boolean;
+	/**
+	 * The player can drive (#1246; the cars themselves are #810): no checkpoint
+	 * across the tunnel's mouths, so a car can go down the ramp and through.
+	 * Every other checkpoint stands where it would without it.
+	 */
+	readonly driving: boolean;
 }
 
 /** How deep a piece may meet what is there before it is left out: touching faces, a hair. */
@@ -287,13 +297,15 @@ const TOUCH = 0.02;
 export function checkpoints(
 	layout: CityLayout,
 	blocked: readonly Box[],
-	{ lowPower }: CheckpointOptions
+	{ lowPower, driving }: CheckpointOptions
 ): Checkpoint[] {
 	const rnd = seeded((layout.seed * 53 + 1211) >>> 0);
 	const out: Checkpoint[] = [];
 	for (const s of checkpointSites(layout)) {
 		const flip = rnd() < 0.5;
 		const runSeed = Math.floor(rnd() * 2 ** 31);
+		// Drawn first, so an open mouth moves nothing in the checkpoints after it.
+		if (driving && s.site === 'mouth') continue;
 		const place = (flipped: boolean, opts: Parameters<typeof plan>[3]) => {
 			const { pieces, gapAt } = plan(s.half, s.margin, seeded(runSeed), opts);
 			const placed: Placement[] = [];

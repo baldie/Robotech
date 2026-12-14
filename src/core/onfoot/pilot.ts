@@ -26,7 +26,7 @@
 import { localTop, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
-import { stepSuitRadar, type SuitRadar } from './suitRadar';
+import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 
 export interface PilotTuning {
 	/** Metres, feet to the top of the helmet. */
@@ -274,6 +274,12 @@ export function stepPilot(
 	boxes: readonly Box[]
 ): PilotStep {
 	const dt = dtMs / 1000;
+	// The suit's radar held (#1236, ./suitRadar): a slow walk and a slow turn,
+	// no sprint, jump or crouch, from the step the press is made to the step
+	// it is let go.
+	const radar = withRadar(pilot, intent, dtMs);
+	const scoped = scoping(radar.radar);
+	if (scoped) intent = scopeIntent(intent, dt);
 	const yaw = pilot.yaw + intent.turn;
 	const pitch = clamp(pilot.pitch + intent.tilt, tuning.pitchMin, tuning.pitchMax);
 
@@ -288,7 +294,8 @@ export function stepPilot(
 	// Crouched (#416): down over crouchTime, slow, and no sprint.
 	const crouch = approach(pilot.crouch ?? 0, intent.crouch ? 1 : 0, dtMs, tuning.crouchTime / 3);
 	const upright = intent.sprint ? tuning.sprint : tuning.jog;
-	const speed = upright + (Math.min(upright, tuning.crouchSpeed) - upright) * crouch;
+	const crouched = upright + (Math.min(upright, tuning.crouchSpeed) - upright) * crouch;
+	const speed = scoped ? Math.min(crouched, SCOPE_WALK.speed) : crouched;
 	const f = ahead(yaw);
 	const r = rightOf(yaw);
 	const wantX = (f.x * fwd + r.x * side) * speed;
@@ -298,8 +305,9 @@ export function stepPilot(
 	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
 	const pressed = !!intent.jump;
 	const kept = pressed ? tuning.jumpBuffer : (pilot.jumpBuffer ?? 0);
-	const jumped = pilot.grounded && (pressed || kept > 1e-9);
-	const jumpBuffer = jumped ? 0 : pressed ? kept : Math.max(0, kept - dt);
+	// A jump kept from before the radar's press is dropped (#1236).
+	const jumped = !scoped && pilot.grounded && (pressed || kept > 1e-9);
+	const jumpBuffer = jumped || scoped ? 0 : pressed ? kept : Math.max(0, kept - dt);
 
 	// Quake's (#1008): friction on the ground, then a capped push toward the
 	// stick. Jumping this step counts as the air, so a hop keeps its speed.
@@ -390,7 +398,7 @@ export function stepPilot(
 			crouch,
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
-			...withRadar(pilot, intent, dtMs)
+			...radar
 		},
 		footfall,
 		landed,
@@ -530,6 +538,23 @@ export function ridePilot(
 		gait: approach(pilot.gait, 0, dtMs, 0.12),
 		crouch: approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3),
 		...withRadar(pilot, intent, dtMs)
+	};
+}
+
+/**
+ * The intent while the suit's radar is held (#1236): the look turned no
+ * faster than `SCOPE_WALK.turnRate`, and no sprint, jump or crouch. The stick
+ * is kept; the step caps the speed it asks for.
+ */
+export function scopeIntent(intent: FootIntent, dt: number): FootIntent {
+	const most = SCOPE_WALK.turnRate * Math.max(0, dt);
+	return {
+		...intent,
+		turn: clamp(intent.turn, -most, most),
+		tilt: clamp(intent.tilt, -most, most),
+		sprint: false,
+		jump: false,
+		crouch: false
 	};
 }
 

@@ -50,7 +50,7 @@ export function worstFrame(
 	}
 	// The checkpoints at the road exits (#1211), standard: laid round the street as it stands.
 	const world = cityWorld(layout, { extraCars: cars, placements: placed });
-	placed = [...placed, ...checkpointPlacements(checkpointsIn(world, { lowPower }))];
+	placed = [...placed, ...checkpointPlacements(checkpointsIn(world, { lowPower, driving: false }))];
 	// The alleys' bins, bags, meters and stains (#1216), standard: laid round the same world.
 	placed = [...placed, ...alleyPlacements(alleysIn(world, { lowPower }))];
 	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.

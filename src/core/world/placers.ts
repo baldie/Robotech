@@ -461,7 +461,7 @@ export const PLACERS = {
 			standing(
 				c,
 				'checkposts',
-				checkpointPlacements(checkpointsIn(c.world, { lowPower: false })),
+				checkpointPlacements(checkpointsIn(c.world, { lowPower: false, driving: false })),
 				['grounded', 'noOverlap'],
 				true
 			)

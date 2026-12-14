@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { FOOT_INPUT, footLook, footStick, lockOnClick, lockOnFoot } from './foot';
+import {
+	FOOT_INPUT,
+	footLook,
+	footStick,
+	isHold,
+	isTap,
+	lockOnClick,
+	lockOnFoot,
+	TAP
+} from './foot';
 import { PILOT } from '../onfoot/pilot';
 
 const none = { x: 0, y: 0 };
@@ -78,5 +87,18 @@ describe('the mouse looks on foot (#397)', () => {
 		expect(lockOnClick(false, true, false)).toBe(false);
 		expect(lockOnClick(true, false, false)).toBe(false);
 		expect(lockOnClick(true, true, true)).toBe(false);
+	});
+});
+
+describe('a finger held still on the look half (#1236): the suit radar held', () => {
+	const f = { x0: 100, y0: 100, x: 100, y: 100, t0: 0 };
+	it('is a hold once longer than a tap and still within its slop', () => {
+		expect(isHold(f, TAP.ms)).toBe(false);
+		expect(isHold(f, TAP.ms + 1)).toBe(true);
+		expect(isHold({ ...f, x: 100 + TAP.px + 1 }, TAP.ms + 1)).toBe(false);
+	});
+	it('is never both a tap and a hold', () => {
+		for (const now of [0, TAP.ms, TAP.ms + 1, 1000])
+			expect(isTap(f, now) && isHold(f, now)).toBe(false);
 	});
 });

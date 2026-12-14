@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
 import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK, STEREO_LOOK } from '../../core/onfoot/loot';
-import { createRadarHud, drawRadar } from './radar';
+import { RADAR } from '../../core/onfoot/radar';
+import { createRadarHud, drawRadar, radarRangeAt } from './radar';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
 function fakeDoc() {
@@ -316,5 +317,140 @@ describe('the enemy on the scope (#654)', () => {
 				);
 				expect(used, `${rim ? 'rim' : 'scope'} ${kinds}`).toContain(STEREO_LOOK.colour);
 			}
+	});
+});
+
+/** A 2D context that records the line widths set and the arcs' radii. */
+function sizes() {
+	const widths: number[] = [];
+	const g = new Proxy(
+		{},
+		{
+			get: () => () => {},
+			set: (_, key, v) => {
+				if (key === 'lineWidth') widths.push(Number(v));
+				return true;
+			}
+		}
+	);
+	return { g: g as CanvasRenderingContext2D, widths };
+}
+
+describe('the enlarged radar (#1236): more range, the marks their size', () => {
+	const p = {
+		phos: '#8dffa8',
+		phosDim: '#6fe08c',
+		amber: '#ffb43c',
+		frame: '#2fbf5a',
+		frameDim: '#1d6b36',
+		fill: '#04150b',
+		ink: '#000'
+	};
+	const one = frame(false);
+
+	it('reaches RADAR.range on the default scope and further, at the same metres a pixel, enlarged', () => {
+		expect(radarRangeAt(1)).toBe(RADAR.range);
+		expect(radarRangeAt(3)).toBeGreaterThan(3 * RADAR.range);
+		// A contact d metres off is drawn the same pixels from the middle at either size.
+		const base = 120;
+		const unit = base / 120;
+		const reach = (scale: number) => (base * scale) / 2 - 10 * unit;
+		const d = 45;
+		for (const scale of [1.5, 2, 3])
+			expect((d / radarRangeAt(scale)) * reach(scale)).toBeCloseTo((d / RADAR.range) * reach(1), 9);
+	});
+
+	it('draws the marks at the default size on the enlarged panel', () => {
+		const small = sizes();
+		drawRadar(small.g, 120, one, p);
+		const big = sizes();
+		drawRadar(big.g, 360, one, p, true, { unit: 1 });
+		expect(new Set(big.widths)).toEqual(new Set(small.widths));
+		const zoomed = sizes();
+		drawRadar(zoomed.g, 360, one, p);
+		expect(Math.max(...zoomed.widths)).toBeGreaterThan(Math.max(...small.widths));
+	});
+
+	it('draws the map under it only when given one', () => {
+		const plan = {
+			streets: [
+				[
+					[-1, -0.1],
+					[1, -0.1],
+					[1, 0.1],
+					[-1, 0.1]
+				] as const
+			],
+			buildings: [
+				[
+					[0.2, 0.2],
+					[0.4, 0.2],
+					[0.4, 0.4],
+					[0.2, 0.4]
+				] as const
+			]
+		};
+		const bare = sizes();
+		drawRadar(bare.g, 360, one, p, true, { unit: 1 });
+		const mapped = sizes();
+		drawRadar(mapped.g, 360, one, p, true, { unit: 1, plan, mapAlpha: 1 });
+		expect(mapped.widths.length).toBeGreaterThan(bare.widths.length);
+		const faded = sizes();
+		drawRadar(faded.g, 360, one, p, true, { unit: 1, plan, mapAlpha: 0 });
+		expect(faded.widths.length).toBe(bare.widths.length);
+	});
+
+	it('grows the panel itself while held, hands the scope the wider range, and gives both back on release', () => {
+		const data: Record<string, string> = {};
+		const el = {
+			id: '',
+			hidden: false,
+			dataset: {},
+			clientWidth: 120,
+			offsetLeft: 12,
+			offsetTop: 40,
+			width: 0,
+			height: 0,
+			style: { width: '', height: '', transform: '' },
+			setAttribute() {},
+			getContext: () => null
+		};
+		const doc = {
+			body: { dataset: data, appendChild: () => {} },
+			documentElement: {},
+			defaultView: {
+				innerWidth: 1600,
+				innerHeight: 1000,
+				devicePixelRatio: 1,
+				getComputedStyle: () => null
+			},
+			createElement: () => el,
+			querySelectorAll: () => []
+		} as unknown as Document;
+		const ranges: (number | undefined)[] = [];
+		const radar = {
+			...fakeRadar(one, false),
+			foot(_a: unknown, _y: number, _d: number, _f: unknown, _s: unknown, range?: number) {
+				ranges.push(range);
+				return one;
+			}
+		};
+		const hud = createRadarHud(doc, () => {});
+		const kit = { protoculture: {} as never, radar: () => radar as never };
+		const at = { position: { x: 0, y: 0, z: 0 }, yaw: 0 };
+		hud.frame(kit, at, null, 16);
+		expect(ranges.at(-1)).toBe(RADAR.range);
+		const held = { ...at, radar: { on: true, held: true, presses: 1, sinceMs: 0 } };
+		for (let i = 0; i < 30; i++) hud.frame(kit, held, null, 16);
+		expect(data['radarZoom']).toBe('3.00');
+		expect(el.style.width).toBe('360.0px');
+		expect(el.style.transform).toBe('');
+		expect(ranges.at(-1)).toBeCloseTo(radarRangeAt(3), 6);
+		expect(data['radarRange']).toBe(radarRangeAt(3).toFixed(0));
+		const let_go = { ...at, radar: { on: false, held: false, presses: 1, sinceMs: 500 } };
+		for (let i = 0; i < 30; i++) hud.frame(kit, let_go, null, 16);
+		expect(data['radarZoom']).toBe('1.00');
+		expect(el.style.width).toBe('');
+		expect(ranges.at(-1)).toBe(RADAR.range);
 	});
 });

@@ -144,6 +144,11 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 		}
 	});
 
+	it('never plants the dark orange maple (#1245): the other trees stay', () => {
+		expect(dressed.some((p) => p.item.startsWith('jsprops/maple'))).toBe(false);
+		expect(ACCENT_TREES).toEqual(['jsprops/sakura', 'jsprops/niwaki']);
+	});
+
 	it('stands one landmark at most per place, each far from the next', () => {
 		const marks = dressed.filter((p) => LANDMARK_ITEMS.includes(p.item));
 		expect(marks.length).toBeGreaterThan(0);

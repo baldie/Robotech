@@ -75,6 +75,7 @@ import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
+import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
@@ -717,9 +718,12 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 			if (now === points) return;
 			points = now;
 			// With the kinds' colours off (`?radarloot=off`), still the kinds always shown (#998).
+			// The tape on its shelf and the stereo are the cassette's own targets; a dropped tape is loot (#1247).
 			forRadar = now.filter(
 				(p) =>
-					p.kind !== 'protoculture' && p.kind !== 'cassette' && (marked || ALWAYS_SHOWN[p.kind])
+					p.kind !== 'protoculture' &&
+					!p.id.startsWith('cassette.') &&
+					(marked || ALWAYS_SHOWN[p.kind])
 			);
 		},
 		radar: () => forRadar,
@@ -884,7 +888,15 @@ function footKit(
 		protoculture,
 		radar: () =>
 			protoculture
-				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
+				? createRadar(
+						protoculture,
+						world,
+						(id) => pickupGuess(layout, id),
+						cassette,
+						loot,
+						// The enlarged radar's map (#1236); `?radarmap=off` takes it away.
+						pickRadarMap(search) ? createRadarPlanner(layout, world.at) : null
+					)
 				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {

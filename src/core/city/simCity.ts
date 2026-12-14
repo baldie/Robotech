@@ -163,7 +163,9 @@ export function citySim(
 	});
 	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
 	// the pilot. Laid round everything the pilot meets already.
-	const posts = checkpoints ? checkpointsIn(base, { lowPower }) : [];
+	// Their tunnel mouths open once the player can drive (#1246): nothing drives yet (#810), so
+	// they stand. #810 passes its Drivable cars pick here.
+	const posts = checkpoints ? checkpointsIn(base, { lowPower, driving: false }) : [];
 	const checkpointPieces = checkpointPlacements(posts);
 	const world = withFurniture(base, checkpointPieces);
 	const proxies = solidBoxes(world);
