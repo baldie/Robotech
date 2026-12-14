@@ -70,3 +70,8 @@ export function parseRuleList(text: string): string[] {
 		.map((l) => l.trim())
 		.filter((l) => l && !/^# /.test(l));
 }
+
+/** Whitespace-separated words, as `wc -w` counts them: code and table pipes included. */
+export function wordCount(text: string): number {
+	return text.split(/\s+/).filter(Boolean).length;
+}

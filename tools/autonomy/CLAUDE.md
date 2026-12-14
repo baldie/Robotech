@@ -1,7 +1,7 @@
 # tools/autonomy
 
-Rules for merging, holds, follow-ups, review, decision cards and the runner, moved here from the root `CLAUDE.md` (#1422). The root
-file and `CONSTITUTION.md` still apply.
+Merging, holds, follow-ups, review, decision cards and the runner. The root
+`CLAUDE.md` and `CONSTITUTION.md` still apply.
 
 ## Commands
 
@@ -12,11 +12,25 @@ file and `CONSTITUTION.md` still apply.
 
 ## Merging
 
-**How PRs merge** (David, 2026-12-12). Tower merges green PRs back to back, 6 AM to 10 PM Pacific, keeping the rolling 24 h under 90 deploys (Vercel Hobby allows 100). A PR that falls behind `main` is brought up to date by the merge runner: it merges `main`, keeps both sides of the append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs `ci:fast` and pushes. Only a conflict that needs judgement comes back to its author. So builders should not refresh PRs themselves, and should accept visual baselines once, to show the intended look. If a later refresh changes the shots, they are re-accepted just before the merge. That refresh is `npm run pr:refresh -- <pr>` (#1189): a PNG or append-only conflict and a re-accept of the PR's own shots need no builder; a code conflict, a red `ci` or a shot the PR never accepted still does. The merge sweep runs the merge half itself (#1415, `tools/autonomy/sweep-refresh.ts`, sharing `refresh-merge.ts`): as soon as an `issue-*` PR is `behind` or `dirty`, it merges main's head, takes main's PNGs, keeps both sides of the append-only files, runs `ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2 PRs a run and once per PR head per main head. It trusts the real merge, not GitHub's `dirty`: GitHub ignores the `union` driver `.gitattributes` gives `Taste.md` and `CutList.md` (#1412). Shot re-accepts still need `pr:refresh` by hand.
+**How PRs merge**. Tower merges green PRs back to back, 6 AM to 10 PM Pacific,
+keeping the rolling 24 h under 90 deploys (Vercel Hobby allows 100). Builders do
+not refresh their own PRs, and accept visual baselines once, to show the
+intended look; if a later refresh changes the shots, they are re-accepted just
+before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
+sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
+up to date: it merges main's head, takes main's PNGs, keeps both sides of the
+append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs
+`ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
+PRs a run and once per PR head per main head. It trusts the real merge, not
+GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
+`Taste.md` and `CutList.md` (#1412). Shot re-accepts still need
+`npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
+or a shot the PR never accepted comes back to its author.
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap.
+`visual` green, under the deploy cap. It skips drafts, so a stray draft never
+merges until marked ready.
 
 **Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
 names a tier other than Opus, an agent PR with no such line, and any PR whose
@@ -27,20 +41,19 @@ A new push needs a new review. Every builder PR body states its `Built by:` line
 follow-ups and before new tickets; Tower starts each reviewer on Opus with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session
-cannot write statuses (its proxy refuses them), so the app sets the record from
-the reviewer's comment. `failure` (changes requested) sends the PR to a follow-up.
-Waiting on review is not stuck. Reviewers read `docs/review/orientation.md`.
+cannot write statuses, so the app sets the record from the reviewer's comment.
+`failure` (changes requested) sends the PR to a follow-up. Waiting on review is
+not stuck. Reviewers read `docs/review/orientation.md`.
 
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run, and the stuck key recorded in the
-PR's status comment, #1414) every open `issue-*` PR that
-conflicts with `main` or has `ci` / `visual` red and has had no commit or PR
-comment for 30 minutes. The label comes off on a new commit or once green and
-clean. When the sweep's own refresh (#1415) hits a code conflict or a red
-`ci:fast`, it labels `stuck` at once, without the 30 minutes, and its comment
-names the cause; a refresh that could not run gets a note and no label. Tower's
-queue sweep starts a follow-up for every PR labelled `stuck`,
-briefed with `tools/autonomy/follow-up-brief.md`.
+PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`
+or has `ci` / `visual` red and has had no commit or PR comment for 30 minutes.
+The label comes off on a new commit or once green and clean. When the sweep's
+own refresh (#1415) hits a code conflict or a red `ci:fast`, it labels `stuck`
+at once and its comment names the cause; a refresh that could not run gets a
+note and no label. Tower's queue sweep starts a follow-up for every PR labelled
+`stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
 ## Holds, follow-ups and worktrees
 
@@ -48,23 +61,19 @@ briefed with `tools/autonomy/follow-up-brief.md`.
 ticket: `npm run status -- <n> hold "<reason>"`, which adds `held`. The
 dispatcher lists it under Skipped as `held: <reason>` and never under Next; a
 `held` label with no status counts too. Lift it with `npm run status -- <n> unhold`.
-**Every wait on David is a decision card** (#1414): a hold whose reason names
-David (or "his OK") is refused without `--card <n>`, an open `decision` card,
-so file the card first, e.g.
-`npm run status -- <n> hold "deletes David's files: waiting on his OK" --card <card>`.
-A ticket filed already held may carry a hold tag in its body, outside code;
-a later status supersedes it.
+A ticket filed already held may carry a hold tag in its body, outside code; a
+later status supersedes it, as it does any old-style claim or hold tag.
 
 **Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
 queue sweep. Builders remove their own worktree once their PR merges.
 
 **Mark a running follow-up** (#1182). When Tower starts a follow-up builder or
-reviewer on a PR, it first runs `npm run status -- <pr> follow-up --run <id>`,
-setting the PR's status comment. While that lease is live the dispatcher counts
-the PR as in flight (`follow-up running`) and never lists it under Next. The
-builder renews it (the same command, same run id) while it works and ends it
-with `npm run status -- <pr> follow-up-done --run <id>` before its final
-comment; an expired lease frees the PR too.
+reviewer on a PR, it first runs `npm run status -- <pr> follow-up --run <id>`.
+While that lease is live the dispatcher counts the PR as in flight
+(`follow-up running`) and never lists it under Next. The builder renews it (the
+same command, same run id) while it works and ends it with
+`npm run status -- <pr> follow-up-done --run <id>` before its final comment; an
+expired lease frees the PR too.
 
 ## Decision cards
 
@@ -79,26 +88,24 @@ the body — without it, nothing locks:
 David answers with a lone letter on the first line; a note may follow. The
 `Lock decision verdict` Action then labels it `decided:<letter>`, confirms with
 the option's title and a hash of the card body, and closes it. Do not edit a
-card's options after it is answered: the hash is how a change is caught.
+card's options after it is answered: the hash is how a change is caught. The
+lock ignores app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
 
-**Fewer cards** (David, 2026-12-08, #256). In `colour-lighting`, `silhouettes`
-and `pacing` his verdict has matched the recommendation every time (`Taste.md`).
-There, ship your best guess, log it in the PR and in `Taste.md` as a guess not
-yet seen by David, and file no card unless it is `blocking`. Cards still go to
-him for `materials`, `ui` and `audio`. He plays every merge; silence means
-aligned.
+**Fewer cards** (#256). In `colour-lighting`, `silhouettes` and `pacing`, ship
+your best guess, log it in the PR and in `Taste.md` as a guess not yet seen by
+David, and file no card unless it is `blocking`. Cards still go to him for
+`materials`, `ui` and `audio`. He plays every merge; silence means aligned.
 
 **Images for cards** go on the `decision-media` branch, never `main`:
 `tools/autonomy/game-card.ts` screenshots the real game under two to five URL
 variants (`?battle=c`, `?battle=d`, …) from the same spawn pose and composes
-one labelled A|B PNG. It serves `dist/` itself on a free port, so `npm run build` first. (The comparison
-page and its `card-image.ts` were deleted in #13; both are in git history if an
-asset-rung comparison is ever needed again.) Upload it as the app with the contents API (`branch=decision-media`) and
-link the `raw.githubusercontent.com` URL. The repo is public, so it renders in
-the GitHub mobile app. When a look must be judged at several ranges,
-`tools/autonomy/range-card.ts` lays variants out as rows against the spawn, a
-close pass about 150 m off the hull (`?at=close`) and the deck shot, stepped on
-the fake clock like the visual check.
+one labelled A|B PNG. It serves `dist/` itself on a free port, so
+`npm run build` first. Upload it as the app with the contents API
+(`branch=decision-media`) and link the `raw.githubusercontent.com` URL; the
+repo is public, so it renders in the GitHub mobile app. When a look must be
+judged at several ranges, `tools/autonomy/range-card.ts` lays variants out as
+rows against the spawn, a close pass about 150 m off the hull (`?at=close`) and
+the deck shot, stepped on the fake clock like the visual check.
 
 ## Pause and resume
 
