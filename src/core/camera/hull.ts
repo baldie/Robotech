@@ -24,6 +24,7 @@ import { CITY, WINDOW_DEPTH, type CityLayout } from '../city/layout';
 import { TUNNEL, tunnelFloor, tunnelPlan, type Tunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
 import { bunkersOf, roomAir, type Bunker } from '../city/bunker';
+import { hullFaces, wallDepth, type Hull, type HullWall } from '../city/hull';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
@@ -86,6 +87,72 @@ export function holdVolume(s: HoldShape): HullVolume {
 }
 
 /**
+ * The hold with the hull's rounded corners and bulges (#672) cut out of it
+ * (#1401). David, 2026-12-14: "camera is still extending beyond sdf1 hull".
+ * The hold's own shape has straight long walls, but since #672 a corner
+ * rounds 150 m in and a bulge stands up to 120 m off its wall, each a face
+ * drawn floor to ceiling from the city's side only (render/city/build): an
+ * eye behind one kept the box's clearance and drew space through it.
+ *
+ * The faces are the polylines render/city/build draws (core/city/hull
+ * hullFaces), so the volume is what is drawn: the depth is the nearer of the
+ * hold's and the signed distance on plan to those polylines (exact, as the
+ * faces stand floor to ceiling), negative behind a face. A face too far off
+ * to matter is skipped by a cheap bound first, so mid-city costs no more.
+ */
+export function hullEdgeVolume(hold: HullVolume, hull: Hull | null | undefined): HullVolume {
+	if (!hull) return hold;
+	const faces = hullFaces(hull).map((f) => {
+		const xs = f.points.map((q) => q.x);
+		const ds = f.points.map((q) => q.depth);
+		return {
+			wall: f.wall as HullWall,
+			xs,
+			ds,
+			x0: Math.min(...xs),
+			x1: Math.max(...xs),
+			deepest: Math.max(...ds)
+		};
+	});
+	return {
+		depth(p) {
+			let best = hold.depth(p);
+			for (const f of faces) {
+				const w = wallDepth(f.wall, p.z);
+				const gapX = Math.max(f.x0 - p.x, 0, p.x - f.x1);
+				// No point of the face is nearer than this; positive, the point is not behind it.
+				const lower = Math.max(w - f.deepest, gapX);
+				if (lower > 0 && (best <= 0 || lower >= best)) continue;
+				let near = Infinity;
+				let behind = false;
+				const { xs, ds } = f;
+				for (let i = 1; i < xs.length; i++) {
+					const ax = xs[i - 1]!,
+						aw = ds[i - 1]!,
+						bx = xs[i]!,
+						bw = ds[i]!;
+					if (Math.min(ax, bx) - p.x > near || p.x - Math.max(ax, bx) > near) continue;
+					const ex = bx - ax,
+						ew = bw - aw;
+					const l2 = ex * ex + ew * ew;
+					const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * ex + (w - aw) * ew) / l2)) : 0;
+					near = Math.min(near, Math.hypot(p.x - (ax + ex * t), w - (aw + ew * t)));
+					// Behind the face: under the polyline where it spans this x.
+					const lo = Math.min(ax, bx),
+						hi = Math.max(ax, bx);
+					if (p.x >= lo && p.x <= hi && hi > lo) {
+						const face = aw + ((p.x - ax) / (bx - ax)) * (bw - aw);
+						if (w < face) behind = true;
+					}
+				}
+				best = Math.min(best, behind ? -near : near);
+			}
+			return best;
+		}
+	};
+}
+
+/**
  * The hold with the tunnel's air (#671, core/city/tunnel): inside either, by
  * the deeper of the two, which never overstates the union's depth. The
  * tunnel's air is wall to wall from its road up to the street, the whole
@@ -142,13 +209,14 @@ export function bunkerVolume(hold: HullVolume, bunkers: readonly Bunker[]): Hull
 }
 
 /**
- * A city's whole hold as the camera meets it: the hold, its tunnel's air
- * (#671) and its depots' bunkers' rooms (#1074). render/city/biome hands
+ * A city's whole hold as the camera meets it: the hold less its hull's
+ * corners and bulges (#672, #1401), its tunnel's air (#671) and its depots'
+ * bunkers' rooms (#1074). render/city/biome hands
  * main.ts this; the cutscenes' checks (#1126) build the same.
  */
 export function cityVolume(layout: CityLayout): HullVolume {
 	return bunkerVolume(
-		tunnelVolume(holdVolume(cityHold()), layout.tunnel),
+		tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
 		bunkersOf(layout).map((e) => e.bunker)
 	);
 }
