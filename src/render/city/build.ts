@@ -39,7 +39,7 @@ import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble, RUBBLE_MAX_TRIS } from './rubble';
-import { PREFABS } from '../../core/city/prefabs';
+import { PREFABS, placeRect } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
@@ -706,12 +706,20 @@ function prefabStandIn(g: Geo, b: Building, seed: number) {
 	const prefab = PREFABS[b.prefab!.id];
 	const start = g.indices.length;
 	const s = prefab.inset;
-	b.parts.forEach((p, i) => {
-		if (prefab.parts[i]?.solidOnly) return;
-		const walls = face(palette[p.color]!, P.plain, { seed });
-		const roof = face(scaleRGB(palette[p.color]!, 0.95), P.roof, { seed });
-		g.box(p.x0 + s, p.x1 - s, p.y0, p.y1 - s, p.z0 + s, p.z1 - s, walls, roof);
-	});
+	const walls = face(palette[b.parts[0]!.color]!, P.plain, { seed });
+	const roof = face(scaleRGB(palette[b.parts[0]!.color]!, 0.95), P.roof, { seed });
+	if (prefab.standIn) {
+		// An open-sided one's own (the parking garage): its boxes inside the model's concrete, as they are.
+		const { x, y, z, yaw } = b.prefab!;
+		for (const q of prefab.standIn) {
+			const r = placeRect(q, x, z, yaw);
+			g.box(r.x0, r.x1, y + q.y0, y + q.y1, r.z0, r.z1, walls, roof);
+		}
+	} else
+		b.parts.forEach((p, i) => {
+			if (prefab.parts[i]?.solidOnly) return;
+			g.box(p.x0 + s, p.x1 - s, p.y0, p.y1 - s, p.z0 + s, p.z1 - s, walls, roof);
+		});
 	const drawn = (g.indices.length - start) / 3;
 	const blank = face(palette[b.parts[0]!.color]!, P.plain, { seed });
 	// A centimetre square, deep inside the stand-in's closed box: never seen.
