@@ -3309,6 +3309,15 @@ engine.runRenderLoop(() => {
 			driveAudioWanted();
 			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 		}
+		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
+		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
+		for (const struck of step.cars ?? []) {
+			graze.spark(struck.at, CAR_BLAST.sparkSize);
+			const a = struck.at;
+			const ear = earAt ?? a;
+			const distance = Math.hypot(a.x - ear.x, a.y - ear.y, a.z - ear.z);
+			cityAudio?.hear([{ event: 'carHit', distance }]);
+		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const treeShots =
