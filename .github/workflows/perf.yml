@@ -1,0 +1,57 @@
+# The frame-time trend (#1431). On every push to main: build, fly the fixed
+# seeded route (`npm run perf -- --record`, tools/perf), append the run to
+# perf/main.jsonl on the decision-media branch, and when p95 frame time or draw
+# calls rise more than 25% against the median of the last 10 main runs, post
+# one comment on the pinned performance issue naming the commit range.
+#
+# A trend, never a gate: runner timing is noisy. Its own workflow, so CI, the
+# merge sweep, the deploy catch-up and the release gate never wait on it, and
+# no branch protection names it. Runs queue, never cancel, so each main commit
+# gets its own line in the store.
+name: Perf trend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push perf/main.jsonl to decision-media
+  issues: write # comment on the pinned performance issue
+
+concurrency:
+  group: perf-trend
+  cancel-in-progress: false
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Playwright (headless shell and OS deps)
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && npx playwright install --with-deps --only-shell chromium && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
+      - run: npm run build
+      - run: npm run perf -- --record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PERF_ISSUE: '1454' # the "Performance trend" issue
