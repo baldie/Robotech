@@ -270,9 +270,9 @@ export interface CityBiome {
 	 */
 	readonly lanterns: LanternView | null;
 	/**
-	 * Shelves that shake (#1061, Options > Experimental > Shelves shake): the
-	 * shop units' stocked shelves, whose goods every shake knocks off. Null
-	 * unless `?shelves=on` and the pilot can walk.
+	 * Shelves that shake (#1061, standard since #1305): the shop units'
+	 * stocked shelves, whose goods every shake knocks off. Null with
+	 * `?shelves=off` or when the pilot cannot walk.
 	 */
 	readonly shelfGoods: ShelfGoodsView | null;
 	/**
@@ -612,7 +612,7 @@ export function loadCityBiome(
 					inside: (id) => foot?.world.interiors?.peek(id) ?? null
 				})
 			: null;
-	// The shop shelves (#1061): only where the pilot can walk indoors, and only when switched on.
+	// The shop shelves (#1061): only where the pilot can walk indoors; `?shelves=off` drops them.
 	const shelfGoods =
 		pickShelves(search) && pickFoot(search)
 			? createShelfGoodsView(scene, layout, look, {

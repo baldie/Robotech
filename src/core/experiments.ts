@@ -229,17 +229,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
-	// `?shelves=on` (core/onfoot/shelfGoods pickShelves, render/city/shelfGoodsView): the shop
-	// units get stocked wall shelves, and every shake that sifts ceiling dust knocks goods
-	// off them. `sim`: the shelves are solid to the pilot (core/onfoot/world).
-	toggle({
-		param: 'shelves',
-		on: 'on',
-		label: 'Shelves shake',
-		about:
-			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
-		issue: 1061
-	}),
 	// `?canopy=soft` (render/canopy pickCanopy): what the canopy glass refracts in
 	// the city (#1240). Fighter only ships; the whole city cost a second city draw every other frame.
 	choice({
