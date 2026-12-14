@@ -171,15 +171,17 @@ describe('the city intruder at large (#411)', () => {
 		expect(run.actions).toContain('havoc');
 		const pulses = run.shots.filter((s) => s.shot.kind === 'pulse');
 		expect(pulses.length).toBeGreaterThan(30);
-		// Every round lands on a building's wall: on a box of the building it chose.
+		// Every round lands on a building's wall: on a box of the building it
+		// chose, or on what stands out from its front (a canopy, a sign) when
+		// that is in the way from the forearm it left (#1331).
 		for (const { shot } of pulses) {
 			expect(shot.lands).toBe('world');
 			const inside = world.buildings.some(
 				(b) =>
-					shot.to.x > b.lot.x0 - 2 &&
-					shot.to.x < b.lot.x1 + 2 &&
-					shot.to.z > b.lot.z0 - 2 &&
-					shot.to.z < b.lot.z1 + 2
+					shot.to.x > b.lot.x0 - 5 &&
+					shot.to.x < b.lot.x1 + 5 &&
+					shot.to.z > b.lot.z0 - 5 &&
+					shot.to.z < b.lot.z1 + 5
 			);
 			expect(inside, JSON.stringify(shot)).toBe(true);
 		}
@@ -596,9 +598,22 @@ describe('fires only once faced (#1241)', () => {
 			l = step.lead;
 			const f = rotateVector(l.orientation, { x: 0, y: 0, z: 1 });
 			for (const shot of step.shots) {
-				const d = { x: shot.to.x - l.position.x, z: shot.to.z - l.position.z };
-				const off = Math.abs(Math.atan2(f.x * d.z - f.z * d.x, f.x * d.x + f.z * d.z));
-				const side = shot.kind === 'cannon' ? Math.atan2(2.2, Math.hypot(d.x, d.z)) : 0;
+				// A round leaves a forearm at its side (#1331), so it crosses the
+				// torso's line on its way: where it comes closest to it.
+				let off = Infinity;
+				let far = 0;
+				for (let i = 0; i <= 200; i++) {
+					const k = i / 200;
+					const d = {
+						x: shot.from.x + (shot.to.x - shot.from.x) * k - l.position.x,
+						z: shot.from.z + (shot.to.z - shot.from.z) * k - l.position.z
+					};
+					far = Math.hypot(d.x, d.z);
+					if (far < 20) continue;
+					off = Math.min(off, Math.abs(Math.atan2(f.x * d.z - f.z * d.x, f.x * d.x + f.z * d.z)));
+				}
+				if (off === Infinity) continue;
+				const side = shot.kind === 'cannon' ? Math.atan2(2.2, far) : 0;
 				out.push(off - side);
 			}
 		}

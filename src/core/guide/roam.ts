@@ -64,7 +64,19 @@ import { view, type World, type WorldBox } from '../world/world';
 import { OPEN_BOUNDS } from '../world/bounds';
 import { occluders as occludersOf, overFloor, ray, type Occluders } from '../world/occlusion';
 import { healthFraction, isDown } from '../combat/damage';
-import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import {
+	add,
+	clamp,
+	decay,
+	dot,
+	length,
+	rotateVector,
+	slerp,
+	sub,
+	type Quat,
+	type Vec3
+} from '../math';
+import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
 import {
@@ -213,6 +225,21 @@ export const ROAM = {
 	 */
 	charge: { speed: 46, stalk: 170, ceiling: 160, past: 300 },
 
+	/**
+	 * The boss flies higher (#1331, split from #1289; David, 2026-12-13): her
+	 * heights by action, her join height (`clear`) and her climb toward a
+	 * Fighter (`ceiling`), in place of the three above for role `boss`. Up in
+	 * the clear air over the tallest roofs (city/layout MAX_TOP, 202 m) and
+	 * well under the ceiling's girders (422 m), so she stays in the hold, in
+	 * reach of your guns and on the radar (a plan scope: height never hides a
+	 * foe). A taste guess (pacing), not yet seen by David.
+	 */
+	boss: {
+		height: { wander: 120, havoc: 96, wary: 150, hunt: 80 } satisfies Record<CityAction, number>,
+		clear: 260,
+		ceiling: 320
+	},
+
 	/** Its mood: a new one every this many ms, least and most, eased in over `whimTau` s. */
 	whimMs: [6000, 12000] as const,
 	whimTau: 2,
@@ -243,8 +270,25 @@ export const ROAM = {
  */
 export type RoamTuning = Omit<
 	typeof ROAM,
-	'nearest' | 'telegraphMs' | 'firstMiss' | 'missStep' | 'huntGapMs'
+	| 'nearest'
+	| 'telegraphMs'
+	| 'firstMiss'
+	| 'missStep'
+	| 'huntGapMs'
+	| 'height'
+	| 'clear'
+	| 'charge'
+	| 'boss'
 > & {
+	readonly height: Readonly<Record<CityAction, number>>;
+	readonly clear: number;
+	readonly charge: { readonly [K in keyof (typeof ROAM)['charge']]: number };
+	/** The boss's heights (#1331); absent or null, she flies a flyer's. */
+	readonly boss?: {
+		readonly height: Readonly<Record<CityAction, number>>;
+		readonly clear: number;
+		readonly ceiling: number;
+	} | null;
 	readonly nearest: number;
 	readonly huntGapMs: number;
 	readonly telegraphMs: number;
@@ -1216,7 +1260,11 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	if (learned) return learned;
 	// Its unit type's skill (#909, guide/skill): the one mind, used as well as it can.
 	const skill = skilled(given, lead.role);
-	const rules = skill.rules;
+	// The boss flies higher (#1331): her own heights over the same rules.
+	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
+	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
+	// power armour and fires from its forearms; a pod from its old point.
+	const guns = lead.walker ? null : (FOE_MUZZLES.queadluun ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
@@ -1447,7 +1495,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 						w,
 						muzzleOf(
 							{ x: lead.position.x, y: perchBase + lift, z: lead.position.z },
-							lead.orientation
+							lead.orientation,
+							guns
 						),
 						prey
 					),
@@ -1698,7 +1747,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		r,
 		skill.spread,
 		plan?.mark ?? null,
-		tell
+		tell,
+		guns
 	);
 	// Ms since it last fired on a hunt (#1150, guide/retell).
 	const firedMs =
@@ -2083,10 +2133,52 @@ function onward(muzzle: Vec3, aim: Vec3, past: number): Vec3 {
 	return { x: aim.x + dir.x * past, y: aim.y + dir.y * past, z: aim.z + dir.z * past };
 }
 
-/** The muzzle: forward of its centre, where its arms are. */
-function muzzleOf(position: Vec3, orientation: Quat): Vec3 {
+/**
+ * Where its rounds leave (#1331): its `k`th gun of `guns` (core/foes/muzzles),
+ * or with no `k` the middle of them, which its line of sight is judged from.
+ * Without guns (a pod), a point forward of its centre, where its arms are.
+ */
+export function muzzleOf(
+	position: Vec3,
+	orientation: Quat,
+	guns: readonly Vec3[] | null = null,
+	k?: number
+): Vec3 {
+	if (guns?.length) {
+		if (k !== undefined) return muzzleAt(position, orientation, guns, k);
+		return add(position, rotateVector(orientation, mean3(guns)));
+	}
 	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 	return { x: position.x + f.x * 5, y: position.y - 1, z: position.z + f.z * 5 };
+}
+
+const mean3 = (ps: readonly Vec3[]): Vec3 => ({
+	x: ps.reduce((n, p) => n + p.x, 0) / ps.length,
+	y: ps.reduce((n, p) => n + p.y, 0) / ps.length,
+	z: ps.reduce((n, p) => n + p.z, 0) / ps.length
+});
+
+const ALOFT = new WeakMap<RoamRules, RoamRules>();
+/** `rules` with the boss's heights (#1331, ROAM `boss`) in place of a flyer's; made once per rules. */
+export function aloft(rules: RoamRules): RoamRules {
+	let out = ALOFT.get(rules);
+	if (!out) {
+		const t = rules.tuning;
+		const b = t.boss;
+		out = b
+			? {
+					...rules,
+					tuning: {
+						...t,
+						height: b.height,
+						clear: b.clear,
+						charge: { ...t.charge, ceiling: b.ceiling }
+					}
+				}
+			: rules;
+		ALOFT.set(rules, out);
+	}
+	return out;
 }
 
 function fire(
@@ -2101,7 +2193,8 @@ function fire(
 	r: () => number,
 	spread = 0,
 	mark: Mark | null = null,
-	tell: number = rules.tuning.telegraphMs
+	tell: number = rules.tuning.telegraphMs,
+	guns: readonly Vec3[] | null = null
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
@@ -2132,18 +2225,20 @@ function fire(
 	if (!(action === 'havoc' && left > 0)) ammo = Math.min(1, ammo + (t.cool * dtMs) / 1000);
 	if (spent && ammo >= 1) spent = false;
 	waitMs -= dtMs;
-	const muzzle = muzzleOf(position, orientation);
-	// The impact cannon's pair, either side of `about`.
+	// What it sees its marks from: the middle of its guns.
+	const muzzle = muzzleOf(position, orientation, guns);
+	// The impact cannon's pair, either side of `about`: one shell from each gun.
 	const pair = (about: Vec3) => {
-		for (const side of [-1, 1]) {
+		for (const [k, side] of [-1, 1].entries()) {
+			const gun = muzzleOf(position, orientation, guns, k);
 			const at = landing(
 				w,
-				muzzle,
+				gun,
 				{ x: about.x + side * 1.5, y: about.y + (r() - 0.5) * 2, z: about.z + side * 1.5 },
 				bodies
 			);
-			const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
-			shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
+			const travelMs = (length(sub(at, gun)) / t.shellSpeed) * 1000;
+			shots.push({ from: gun, to: at, travelMs, lands: 'world', kind: 'cannon' });
 			shells.push({ leftMs: travelMs, at });
 		}
 	};
@@ -2225,17 +2320,22 @@ function fire(
 		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
 		const aim =
 			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
+		// Its guns take turns, round by round (#1331).
+		const gun = muzzleOf(position, orientation, guns, left);
 		// Every round stops on the first thing in its way (#971 S2): up a wall,
 		// on its mark, at the pilot or past the machine.
+		// A havoc round that meets nothing on its way lands on the wall it was
+		// aimed at, seen from the middle of its guns (#1331): from a forearm
+		// at its side, a point at a facade's edge can lie just past the corner.
 		const to =
 			action === 'havoc'
-				? landing(w, muzzle, onward(muzzle, aim, 1), bodies)
+				? (ray(w.occluders, gun, onward(gun, aim, 1), 'enemyRound', { bodies })?.point ?? aim)
 				: machine
-					? through(w, muzzle, aim, t.charge.past, bodies)
-					: landing(w, muzzle, aim, bodies);
-		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
+					? through(w, gun, aim, t.charge.past, bodies)
+					: landing(w, gun, aim, bodies);
+		const travelMs = (length(sub(to, gun)) / t.roundSpeed) * 1000;
 		shots.push({
-			from: muzzle,
+			from: gun,
 			to,
 			travelMs,
 			lands: 'world',
