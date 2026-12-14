@@ -1,5 +1,5 @@
 import type { Bunker } from './bunker';
-import type { PrefabId } from './kits';
+import type { PrefabId, TowerId } from './kits';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
@@ -298,14 +298,15 @@ export interface Building {
 	 * the lot in a generated building's place, sealed shut (exterior only).
 	 * `parts` are boxes approximating it, so collision, sight, ruin and radar
 	 * read it as any building; the model is drawn over them (render/city/
-	 * prefabView). Absent on every other building and with `?prefabs=old`.
+	 * prefabView). River City's landmark towers (#1294) are prefabs too. Absent on
+	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
 }
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
-	readonly id: PrefabId;
+	readonly id: PrefabId | TowerId;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;

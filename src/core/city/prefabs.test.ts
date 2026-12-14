@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withDepots } from '../depot/depots';
 import { interiorFor, streetDoorsOf } from './interior';
-import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS } from './kits';
+import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS, TOWER_IDS } from './kits';
 import { MAX_TOP, type CityLayout } from './layout';
 import { macrossCity } from './levels';
 import {
@@ -11,10 +11,16 @@ import {
 	PREFABS,
 	pickPrefabLots,
 	pickPrefabs,
+	pickTowers,
 	placeRect,
+	prefabKit,
 	prefabPicks,
-	withPrefabs
+	TOWERS,
+	towerPicks,
+	withPrefabs,
+	withTowers
 } from './prefabs';
+import { frontOf } from '../depot/depots';
 import { cityLayout } from './simCity';
 import { roofHoles } from './stairFrame';
 
@@ -36,18 +42,22 @@ describe('pre-built buildings (#1295)', () => {
 		expect(pickPrefabs('?prefabs=old')).toBe('old');
 		const with5 = cityLayout('', 5).buildings.filter((b) => b.prefab).length;
 		expect(with5).toBeGreaterThan(0);
-		expect(cityLayout('?prefabs=old', 5).buildings.some((b) => b.prefab)).toBe(false);
+		expect(cityLayout('?prefabs=old&landmarks=off', 5).buildings.some((b) => b.prefab)).toBe(false);
+		// The Tactical City ones alone go with `?prefabs=old`: the landmark towers stay (#1294).
+		const old = cityLayout('?prefabs=old', 5).buildings.filter((b) => b.prefab);
+		expect(old.length).toBeGreaterThan(0);
+		expect(old.every((b) => prefabKit(b.prefab!.id) === 'towers')).toBe(true);
 	});
 
 	it("each prefab's part list matches its baked model", () => {
 		const kits = JSON.parse(
 			readFileSync(join(__dirname, '../../../public/assets/kits/kits.json'), 'utf8')
 		) as { id: string; items: { id: string; size: number[]; triangles: number }[] }[];
-		const items = kits.find((k) => k.id === 'prefabs')!.items;
-		for (const id of PREFAB_IDS) {
-			const item = items.find((i) => i.id === id)!;
-			expect(ITEM_SIZES[`prefabs/${id}`]).toEqual(item.size);
-			expect(ITEM_TRIANGLES[`prefabs/${id}`]).toBe(item.triangles);
+		for (const id of [...PREFAB_IDS, ...TOWER_IDS]) {
+			const kit = prefabKit(id);
+			const item = kits.find((k) => k.id === kit)!.items.find((i) => i.id === id)!;
+			expect(ITEM_SIZES[`${kit}/${id}`]).toEqual(item.size);
+			expect(ITEM_TRIANGLES[`${kit}/${id}`]).toBe(item.triangles);
 			const p = PREFABS[id];
 			// Its foot holds every part, and is the model's own footprint (to 0.1 m).
 			for (const q of p.parts) expect(within(q, p.foot), id).toBe(true);
@@ -97,6 +107,79 @@ describe('pre-built buildings (#1295)', () => {
 			const laid = withPrefabs(city);
 			for (const { id, kind } of picks) expect(laid.buildings[id]!.prefab?.id).toBe(kind);
 		});
+
+	for (const seed of SEEDS)
+		it(`seed ${seed}: three or four landmark towers (#1294), one of each kind, downtown, apart`, () => {
+			const city = withPrefabs(cityOf(seed));
+			const picks = towerPicks(city);
+			const kinds = picks.map((p) => p.kind);
+			expect(new Set(kinds).size).toBe(kinds.length);
+			expect(kinds.length).toBeGreaterThanOrEqual(3);
+			expect(kinds.length).toBeLessThanOrEqual(TOWERS.max);
+			// Their own stream: the same every time (the Tactical City picks, drawn first, stay: below).
+			expect(towerPicks(city)).toEqual(picks);
+			const laid = withTowers(city);
+			for (const { id, kind } of picks) {
+				const old = city.buildings[id]!;
+				expect(old.prefab).toBeUndefined();
+				expect(old.depot).toBeUndefined();
+				// On a downtown street; a tower in a tall building's place, the town hall in any.
+				expect(frontOf(city, old)!.width).toBeGreaterThanOrEqual(TOWERS.street);
+				if (kind !== 'town_hall')
+					expect(Math.max(...old.parts.map((p) => p.y1))).toBeGreaterThanOrEqual(TOWERS.tall);
+				const b = laid.buildings[id]!;
+				expect(b.prefab?.id).toBe(kind);
+				expect(b.parts.length).toBe(PREFABS[kind].parts.length);
+				for (const p of b.parts) {
+					expect(within(p, b.lot)).toBe(true);
+					expect(p.y1).toBeLessThan(MAX_TOP);
+				}
+			}
+			// No two within TOWERS.spacing of each other, wall to wall.
+			for (const a of picks)
+				for (const c of picks) {
+					if (a === c) continue;
+					const la = city.buildings[a.id]!.lot,
+						lc = city.buildings[c.id]!.lot;
+					const gap = Math.max(la.x0 - lc.x1, lc.x0 - la.x1, la.z0 - lc.z1, lc.z0 - la.z1);
+					expect(gap).toBeGreaterThanOrEqual(TOWERS.spacing - 1e-6);
+				}
+			// Only their lots changed.
+			laid.buildings.forEach((b, id) => {
+				if (!picks.some((p) => p.id === id)) expect(b).toBe(city.buildings[id]);
+			});
+			expect(laid.streets).toBe(city.streets);
+		});
+
+	it('the landmark towers are standard, `?landmarks=off` the generated towers', () => {
+		expect(pickTowers('')).toBe('on');
+		expect(pickTowers('?landmarks=off')).toBe('off');
+		const on = cityLayout('', 5).buildings.filter(
+			(b) => b.prefab && prefabKit(b.prefab.id) === 'towers'
+		);
+		expect(on.length).toBeGreaterThanOrEqual(3);
+		expect(
+			cityLayout('?landmarks=off', 5).buildings.some(
+				(b) => b.prefab && prefabKit(b.prefab.id) === 'towers'
+			)
+		).toBe(false);
+	});
+
+	it("a landmark tower's parts stand in bands, bottom to top, the last its main roof", () => {
+		for (const id of TOWER_IDS) {
+			const parts = PREFABS[id].parts;
+			let band = 0;
+			for (const q of parts) {
+				// Each box at least 2 m across, so its stand-in set in 0.5 m is a box.
+				expect(Math.min(q.x1 - q.x0, q.z1 - q.z0), id).toBeGreaterThanOrEqual(2);
+				// Bands stack: each starts where one before it ends, never below.
+				expect(q.y0, id).toBeGreaterThanOrEqual(band);
+				band = q.y0;
+			}
+			// Its main roof is under the model's top and every part under the girders.
+			expect(parts.at(-1)!.y1).toBeLessThanOrEqual(ITEM_SIZES[`towers/${id}`]![1]!);
+		}
+	});
 
 	it('turns a rect a quarter at a time about its origin', () => {
 		const r = { x0: -1, x1: 2, z0: 0, z1: 3 };

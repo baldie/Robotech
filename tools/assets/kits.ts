@@ -40,6 +40,8 @@ import {
 	type RoomPiece,
 	type RoomShellPiece,
 	PREFAB_IDS,
+	TOWER_FAR_TRIANGLES,
+	TOWER_IDS,
 	type PrefabId,
 	type ShopFixture,
 	type RoofPlantItem,
@@ -1895,6 +1897,63 @@ export const KITS: readonly KitConfig[] = [
 			TC_Glass: { color: '#5d7896' },
 			TC_Leaf: { drop: true },
 			TC_LeafDark: { drop: true }
+		}
+	},
+	// River City's landmark towers (#1294, core/city/prefabs): the twist, the sail,
+	// the diagrid and the town hall, whole, each on a downtown lot in place of a
+	// generated tower (David's A on #1310). Sealed and exterior only, as the
+	// prefabs: they have no rooms to cut (the towers' lobbies are a glass box,
+	// the town hall a shell). The pack's own frame and size. No slots: their
+	// glass is baked opaque in shades of the city's own (render/city/build
+	// `C.glass`), never see-through (#1081), so no stand-in shows through it, and
+	// their windows' night glow is left off (the `_lit` panes the same as the
+	// rest). The roofs' see-through rails are dropped; the helipads' lamps glow.
+	// Past the model's reach a coarse copy (`.far`) holds the silhouette over the
+	// city, then the shell's stand-in (core/city/budget STAND_INS).
+	{
+		id: 'towers',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'four landmark buildings whole (the twist, sail and diagrid towers, the town hall), recoloured'
+		),
+		sealed: { title: 'Landmark towers, from River City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: withStandIns(
+			TOWER_IDS.map((id): KitItem => ({
+				id,
+				file:
+					id === 'town_hall'
+						? 'buildings_old_town/town_hall/town_hall.glb'
+						: `skyscrapers/tower_${id}/tower_${id}.glb`
+			})),
+			{ '.far': TOWER_FAR_TRIANGLES }
+		),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [],
+		materials: {
+			// The twist's pale teal, the sail's grey-blue, the diagrid's smoked glass: each
+			// toward the city's glass (#5d7896), its two tones kept a step apart.
+			RC_tga1: { color: '#6f8ea6' },
+			RC_tga1_lit: { color: '#6f8ea6' },
+			RC_tga2: { color: '#5d7896' },
+			RC_tga2_lit: { color: '#5d7896' },
+			RC_tgs1: { color: '#7a8fa6' },
+			RC_tgs1_lit: { color: '#7a8fa6' },
+			RC_tgs2: { color: '#687e96' },
+			RC_tgs2_lit: { color: '#687e96' },
+			RC_tgk1: { color: '#4f6680' },
+			RC_tgk1_lit: { color: '#4f6680' },
+			RC_tgk2: { color: '#455a72' },
+			RC_tgk2_lit: { color: '#455a72' },
+			// The lobbies' shopfronts and the town hall's windows.
+			RC_shop: { color: '#4f6784' },
+			RC_win: { color: '#4a6078' },
+			RC_win_lit: { color: '#4a6078' },
+			RC_rail_glass: { drop: true }
 		}
 	}
 ];

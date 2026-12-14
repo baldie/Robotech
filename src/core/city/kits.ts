@@ -38,6 +38,7 @@ export const KIT_IDS = [
 	'shopfit',
 	'rooms',
 	'prefabs',
+	'towers',
 	'venue'
 ] as const;
 
@@ -106,6 +107,7 @@ export const SEALED_KITS: readonly KitId[] = [
 	'shopfit',
 	'rooms',
 	'prefabs',
+	'towers',
 	'venue'
 ];
 
@@ -411,6 +413,18 @@ export const PREFAB_IDS = [
 	'parking_garage'
 ] as const;
 export type PrefabId = (typeof PREFAB_IDS)[number];
+
+/**
+ * River City's landmark towers (#1294, core/city/prefabs): the `towers` kit's
+ * items, a few on downtown lots in a generated tower's place, sealed shut
+ * (exterior only). The twist, the sail, the diagrid and the town hall: David's
+ * A on #1310, as its recommendation scoped it (no needle: 275 m, past MAX_TOP).
+ */
+export const TOWER_IDS = ['twist', 'sail', 'diagrid', 'town_hall'] as const;
+export type TowerId = (typeof TOWER_IDS)[number];
+
+/** The most triangles a landmark tower's coarse copy (`<id>.far`) keeps: its silhouette over the city. */
+export const TOWER_FAR_TRIANGLES = 1200;
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -893,6 +907,14 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'prefabs/warehouse': [36.315, 8.8, 33.6],
 	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601],
 	'prefabs/parking_garage': [20.027, 10.5, 34.61],
+	'towers/twist': [33.236, 155.2, 33.236],
+	'towers/twist.far': [32.952, 155.2, 32.951],
+	'towers/sail': [36.095, 140.8, 23.812],
+	'towers/sail.far': [36.095, 140.8, 23.299],
+	'towers/diagrid': [35.438, 147.65, 35.438],
+	'towers/diagrid.far': [35.436, 140.15, 35.436],
+	'towers/town_hall': [30.4, 44.34, 19.58],
+	'towers/town_hall.far': [30.4, 41.74, 19.58],
 	'venue/planter': [1.6, 2.929, 1.6],
 	'venue/potted-tree': [1.383, 2.476, 1.453],
 	'venue/sofa': [3.4, 0.87, 0.85],
@@ -1303,6 +1325,14 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'prefabs/warehouse': 5708,
 	'prefabs/cafe_pavilion': 4108,
 	'prefabs/parking_garage': 6254,
+	'towers/twist': 5512,
+	'towers/twist.far': 1132,
+	'towers/sail': 8088,
+	'towers/sail.far': 1640,
+	'towers/diagrid': 13268,
+	'towers/diagrid.far': 3784,
+	'towers/town_hall': 9669,
+	'towers/town_hall.far': 1072,
 	'venue/planter': 188,
 	'venue/potted-tree': 188,
 	'venue/sofa': 96,

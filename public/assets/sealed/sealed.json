@@ -1272,6 +1272,33 @@
 		}
 	},
 	{
+		"id": "towers",
+		"title": "Landmark towers, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "16f083c449046c98",
+		"file": "model.bin",
+		"bytes": 135920,
+		"hash": "e883102d92ab25ee",
+		"plainBytes": 135884,
+		"plainHash": "02ef5f4eba1fd6bd",
+		"kit": true,
+		"runtime": {
+			"nodes": 8,
+			"meshes": 8,
+			"primitives": 8,
+			"triangles": 44165,
+			"vertices": 40566,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				36.09,
+				155.44,
+				35.44
+			]
+		}
+	},
+	{
 		"id": "venue",
 		"title": "Shop and lobby furniture, from River City (EH98)",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",

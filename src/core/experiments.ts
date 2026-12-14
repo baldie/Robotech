@@ -188,6 +188,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?landmarks=off` (core/city/prefabs pickTowers): a `sim` switch. A few downtown lots take River
+	// City's landmark towers whole, sealed (#1294, David's A on #1310); this keeps the generated towers.
+	choice({
+		param: 'landmarks',
+		label: 'Landmark towers',
+		about:
+			"Landmarks: a few downtown lots hold one of River City's towers whole (the twist, the sail, the diagrid) or its town hall, sealed shut. Off: the generator's towers there",
+		issue: 1294,
+		options: [
+			{ value: 'on', label: 'Landmarks' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
 	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
 	choice({

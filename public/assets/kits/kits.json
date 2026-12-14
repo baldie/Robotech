@@ -4276,6 +4276,95 @@
 		]
 	},
 	{
+		"id": "towers",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "16f083c449046c98",
+		"configHash": "c1d4b109fc105cf2",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 454,
+		"sourceTriangles": 36697,
+		"triangles": 44165,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "twist",
+				"triangles": 5512,
+				"size": [
+					33.236,
+					155.2,
+					33.236
+				]
+			},
+			{
+				"id": "twist.far",
+				"triangles": 1132,
+				"size": [
+					32.952,
+					155.2,
+					32.951
+				]
+			},
+			{
+				"id": "sail",
+				"triangles": 8088,
+				"size": [
+					36.095,
+					140.8,
+					23.812
+				]
+			},
+			{
+				"id": "sail.far",
+				"triangles": 1640,
+				"size": [
+					36.095,
+					140.8,
+					23.299
+				]
+			},
+			{
+				"id": "diagrid",
+				"triangles": 13268,
+				"size": [
+					35.438,
+					147.65,
+					35.438
+				]
+			},
+			{
+				"id": "diagrid.far",
+				"triangles": 3784,
+				"size": [
+					35.436,
+					140.15,
+					35.436
+				]
+			},
+			{
+				"id": "town_hall",
+				"triangles": 9669,
+				"size": [
+					30.4,
+					44.34,
+					19.58
+				]
+			},
+			{
+				"id": "town_hall.far",
+				"triangles": 1072,
+				"size": [
+					30.4,
+					41.74,
+					19.58
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "trees",
 		"source": "assets/source/props/free_pack_-_tree/scene.gltf",
 		"private": false,

@@ -25,14 +25,31 @@
  * (KitItem.hollow). A sealed building shows no enterable door: the model's own
  * doorways look onto the stand-in's wall just behind them.
  *
+ * River City's landmark towers (#1294, David's A on #1310) are prefabs too, of
+ * the `towers` kit: the twist, the sail, the diagrid and the town hall, one of
+ * each at most, on downtown lots (a lot on a downtown street, in a generated
+ * tower's place; the town hall any building's), from a stream of their own
+ * drawn after the Tactical City picks, so no other pick moves. Their parts are
+ * stacked boxes, each band of their height cut to what is solid through it
+ * (core/city/towerParts, derived from and held to the baked model).
+ *
  * Standard; `?prefabs=old` (Options > Experimental) the generated buildings
- * everywhere, as before. `sim`: the parts are solid. Engine-free and seeded.
+ * everywhere, as before, and `?landmarks=off` the generated towers in the
+ * landmarks' place. `sim`: the parts are solid. Engine-free and seeded.
  */
 import { seeded } from '../breach/random';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
-import { PREFAB_IDS, type PrefabId } from './kits';
-import type { Building, CityLayout, Part, Rect } from './layout';
+import { PREFAB_IDS, TOWER_IDS, type KitId, type PrefabId, type TowerId } from './kits';
+import { CITY, type Building, type CityLayout, type Part, type Rect } from './layout';
 import { spread } from './placement';
+import { TOWER_PARTS } from './towerParts';
+
+/** Any pre-built building: Tactical City's (`prefabs` kit) or a River City landmark (`towers` kit). */
+export type PrefabKind = PrefabId | TowerId;
+
+/** The kit a prefab's model is an item of. */
+export const prefabKit = (id: PrefabKind): KitId =>
+	(TOWER_IDS as readonly string[]).includes(id) ? 'towers' : 'prefabs';
 
 /** A box of a prefab's part list, in its own frame (metres, front +z, ground y = 0). */
 export interface PrefabBox extends Rect {
@@ -135,7 +152,7 @@ function garageStandIn(): PrefabBox[] {
  * cornice at 9.05 m, and a portico of two columns under a canopy, 1.4 m out
  * over its steps. Its roof mast is no part: a pilot passes it.
  */
-export const PREFABS: Readonly<Record<PrefabId, Prefab>> = {
+export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	bank: {
 		foot: { x0: -10.25, x1: 10.25, z0: -7.25, z1: 8.66 },
 		parts: [
@@ -240,8 +257,29 @@ export const PREFABS: Readonly<Record<PrefabId, Prefab>> = {
 		inset: 0.5,
 		slack: { along: 12, deep: 16 },
 		standIn: garageStandIn()
-	}
+	},
+	// River City's landmark towers (#1294): each its baked model's footprint, its parts
+	// TOWER_PARTS. They are in no stand-in's way: each band's boxes lie inside its
+	// skin all its height, so set in by `inset` they stay hidden behind it.
+	// The twist: a 25.5 m square plan turning as it rises, white floor edges and
+	// pale glass, to its roof at 152.3 m (a helipad) under a glass rail to 155.2 m.
+	twist: tower('twist', { x0: -16.62, x1: 16.62, z0: -16.62, z1: 16.62 }, 9),
+	// The sail: a rounded plan narrowing as it rises, two sky gardens cut into its
+	// side, to its roof at 137.9 m (a helipad) inside a parapet to 140.8 m.
+	sail: tower('sail', { x0: -18.05, x1: 18.05, z0: -11.91, z1: 11.91 }, 9),
+	// The diagrid: the gherkin, its steel lattice over smoked glass, swelling to
+	// 35.4 m across at 66 m and closing to a point at 147.65 m; parts to 144 m.
+	diagrid: tower('diagrid', { x0: -17.72, x1: 17.72, z0: -17.72, z1: 17.72 }, 11),
+	// The town hall: a 30 x 18 m block of three tall storeys to its eaves at 13.8 m
+	// under a pitched roof, and a clock tower over its front to the belfry at
+	// 30.5 m, its copper spire to 44.3 m no part.
+	town_hall: tower('town_hall', { x0: -15.2, x1: 15.2, z0: -9.79, z1: 9.79 }, 2)
 };
+
+/** A landmark tower (#1294): its footprint, its parts from TOWER_PARTS, sealed like any prefab. */
+function tower(id: TowerId, foot: Rect, color: number): Prefab {
+	return { foot, parts: TOWER_PARTS[id], color, inset: 0.5, slack: { along: 12, deep: 16 } };
+}
 
 export const PREFAB = {
 	/** At most this many prefabs in a city (one of each kind)... */
@@ -302,11 +340,16 @@ export function placeRect(r: Rect, x: number, z: number, yaw: number): Rect {
 const alongOf = (side: Side, r: Rect) => (side[0] === 'x' ? r.z1 - r.z0 : r.x1 - r.x0);
 const deepOf = (side: Side, r: Rect) => (side[0] === 'x' ? r.x1 - r.x0 : r.z1 - r.z0);
 
-/** The prefabs that fit building `b`'s lot, facing `side`, in `PREFAB_IDS` order. */
-function fitting(b: Building, side: Side, t = PREFAB): PrefabId[] {
+/** The prefabs of `ids` that fit building `b`'s lot, facing `side`, in their order. */
+function fitting<K extends PrefabKind>(
+	b: Building,
+	side: Side,
+	t: { readonly margin: number },
+	ids: readonly K[]
+): K[] {
 	const la = alongOf(side, b.lot),
 		ld = deepOf(side, b.lot);
-	return PREFAB_IDS.filter((id) => {
+	return ids.filter((id) => {
 		const p = PREFABS[id];
 		const along = p.foot.x1 - p.foot.x0 + 2 * t.margin;
 		const deep = p.foot.z1 - p.foot.z0 + t.margin;
@@ -342,7 +385,7 @@ export function prefabCandidates(layout: CityLayout, t = PREFAB): number[] {
 		if (b.depot || b.prefab) return;
 		if (Math.abs(Math.min(...b.parts.map((p) => p.y0))) > 0.01) return;
 		const front = frontOf(layout, b);
-		if (!front || !fitting(b, front.side, t).length) return;
+		if (!front || !fitting(b, front.side, t, PREFAB_IDS).length) return;
 		out.push(id);
 	});
 	return out;
@@ -371,7 +414,7 @@ export function prefabPicks(layout: CityLayout, t = PREFAB): PrefabPick[] {
 	const fitsOf = new Map<number, PrefabId[]>();
 	for (const id of prefabCandidates(layout, t)) {
 		const b = layout.buildings[id]!;
-		fitsOf.set(id, fitting(b, frontOf(layout, b)!.side, t));
+		fitsOf.set(id, fitting(b, frontOf(layout, b)!.side, t, PREFAB_IDS));
 	}
 	const out: PrefabPick[] = [];
 	for (const kind of kinds) {
@@ -391,7 +434,7 @@ export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
 }
 
 /** Building `b` as prefab `id` on its lot, its front on `side`: flush with the lot's front, centred along it. */
-export function prefabBuilding(b: Building, id: PrefabId, side: Side): Building {
+export function prefabBuilding(b: Building, id: PrefabKind, side: Side): Building {
 	const p = PREFABS[id];
 	const yaw = YAW[side];
 	const [ox, oz] = OUT[side];
@@ -443,16 +486,110 @@ export function withPrefabs(layout: CityLayout, picked?: readonly number[]): Cit
 		for (const id of picked) {
 			const b = layout.buildings[id]!;
 			const front = frontOf(layout, b);
-			const fits = front ? fitting(b, front.side) : [];
+			const fits = front ? fitting(b, front.side, PREFAB, PREFAB_IDS) : [];
 			if (!front || !fits.length) continue;
 			const prefab = choose(fits, used, layout.seed, id);
 			used.set(prefab, (used.get(prefab) ?? 0) + 1);
 			made.set(id, prefabBuilding(b, prefab, front.side));
 		}
 	}
+	return withMade(layout, made);
+}
+
+/** The city with the buildings in `made` in their old ones' places, and what stood on or against those gone. */
+function withMade(layout: CityLayout, made: ReadonlyMap<number, Building>): CityLayout {
 	if (!made.size) return layout;
 	return {
 		...withoutDressingOf(layout, [...made.keys()]),
 		buildings: layout.buildings.map((b, id) => made.get(id) ?? b)
 	};
+}
+
+export const TOWERS = {
+	/** At most this many landmark towers in a city (one of each kind)... */
+	max: 4,
+	/** ...no two closer than this, wall to wall (m): each a landmark of its own to steer by. */
+	spacing: 150,
+	/** A downtown lot: on a street at least this wide (core/city/roadMarks' downtown: the boulevard, the avenue-wide streets). */
+	street: 32,
+	/** A tower takes a tall building's place (m), never a low one's, so the skyline is not punched up out of a low street. */
+	tall: 30,
+	/**
+	 * Downtown: the lot's middle within this of the city's centre, in the measure
+	 * the generator raises its towers by (core/city/layout heightAt: 0 at the
+	 * centre, 1 where the centre's lift has gone): the middle of the city.
+	 */
+	downtown: 0.5,
+	/** Lot to keep clear round the model (m), as PREFAB's. */
+	margin: PREFAB.margin
+} as const;
+
+/** How far (x, z) is from the city's centre, as core/city/layout heightAt reads it: 1 where its lift ends. */
+export function fromCentre(x: number, z: number): number {
+	return Math.hypot(x / (CITY.x1 - CITY.x0), (z / (CITY.z1 - CITY.z0)) * 1.4) * 1.6;
+}
+
+/** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, Options > Experimental). `sim`: their parts are solid. */
+export function pickTowers(search: string): 'on' | 'off' {
+	const raw = new URLSearchParams(search).get('landmarks')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'on';
+}
+
+/**
+ * The buildings a landmark tower may replace, with the towers that fit each:
+ * an ordinary building on the street's own level, its lot on a downtown street
+ * and holding a tower with little to spare; for the twist, the sail and the
+ * diagrid a tall one (TOWERS.tall), for the town hall any.
+ */
+export function towerCandidates(layout: CityLayout, t = TOWERS): Map<number, TowerId[]> {
+	const out = new Map<number, TowerId[]>();
+	layout.buildings.forEach((b, id) => {
+		if (b.depot || b.prefab) return;
+		if (Math.abs(Math.min(...b.parts.map((p) => p.y0))) > 0.01) return;
+		const front = frontOf(layout, b);
+		if (!front || front.width < t.street) return;
+		const mx = (b.lot.x0 + b.lot.x1) / 2,
+			mz = (b.lot.z0 + b.lot.z1) / 2;
+		if (fromCentre(mx, mz) > t.downtown) return;
+		const tall = Math.max(...b.parts.map((p) => p.y1)) >= t.tall;
+		const fits = fitting(b, front.side, t, TOWER_IDS).filter((k) => tall || k === 'town_hall');
+		if (fits.length) out.set(id, fits);
+	});
+	return out;
+}
+
+/**
+ * The city's landmark tower picks for its seed, from a stream of their own (not
+ * the Tactical City picks'): one of each kind at most, the kinds in a shuffled
+ * order, each on a lot that holds it, clear of the picks before it.
+ */
+export function towerPicks(layout: CityLayout, t = TOWERS): { id: number; kind: TowerId }[] {
+	const rnd = seeded(((layout.seed * 43 + 1294) ^ 0x6c8e9cf5) >>> 0);
+	const lot = (id: number) => layout.buildings[id]!.lot;
+	const kinds = [...TOWER_IDS];
+	for (let i = kinds.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[kinds[i], kinds[j]] = [kinds[j]!, kinds[i]!];
+	}
+	const fitsOf = towerCandidates(layout, t);
+	const out: { id: number; kind: TowerId }[] = [];
+	for (const kind of kinds) {
+		if (out.length >= t.max) break;
+		const pool = [...fitsOf].filter(([, f]) => f.includes(kind)).map(([id]) => id);
+		if (!pool.length) continue;
+		const keepFrom = out.map((p) => ({ area: lot(p.id), distance: t.spacing }));
+		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6 });
+		if (id !== undefined) out.push({ id, kind });
+	}
+	return out;
+}
+
+/** The city with its landmark towers (#1294) on their lots; everything else as it was. */
+export function withTowers(layout: CityLayout): CityLayout {
+	const made = new Map<number, Building>();
+	for (const { id, kind } of towerPicks(layout)) {
+		const b = layout.buildings[id]!;
+		made.set(id, prefabBuilding(b, kind, frontOf(layout, b)!.side));
+	}
+	return withMade(layout, made);
 }
