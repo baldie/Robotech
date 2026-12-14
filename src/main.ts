@@ -148,10 +148,14 @@ import {
 	BOOM,
 	BOOM_LOW_POWER,
 	boomShake,
+	BOOM_SIZE,
+	BOOM_SMALL,
+	BOOM_SMALL_LOW_POWER,
 	clearBooms,
 	createBooms,
 	pickBigBoom,
-	startBoom
+	startBoom,
+	type BoomKind
 } from './core/boom/boom';
 import {
 	SMOKE,
@@ -1141,13 +1145,27 @@ const hullSmoke = death
 		})()
 	: null;
 // The intruder's death explosion (#797, standard): a fireball rolling into
-// cel smoke, and a shake by how near it was. `?bigboom=off` is its kill switch.
+// cel smoke, and a shake by how near it was. Since #1303 every explosion in the
+// game is one, sized (BOOM_SIZE): the big ones on one ring, the small hits on
+// another, so a stream of hits never pushes a kill's boom off. Two draw calls.
+// `?bigboom=off` (view) draws none, for debugging.
 const bigBoom = pickBigBoom(search)
 	? (() => {
 			const booms = createBooms(isLowPower() ? BOOM_LOW_POWER : BOOM);
-			return { booms, view: createBoomView(game.scene, booms) };
+			const small = createBooms(isLowPower() ? BOOM_SMALL_LOW_POWER : BOOM_SMALL);
+			return {
+				booms,
+				view: createBoomView(game.scene, booms),
+				small,
+				smallView: createBoomView(game.scene, small)
+			};
 		})()
 	: null;
+/** An explosion at `at` (#1303), the intruder's boom at its size: a small one on the hits' ring. */
+function boom(at: Vec3, kind: BoomKind & { size: number }) {
+	if (!bigBoom) return;
+	startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, run.clock, kind);
+}
 /** Capture and test only: metres ahead of the eye to set off one boom (`?boomat=`), 0 for none. */
 let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
 /**
@@ -2309,12 +2327,16 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	const b = layout?.buildings[e.building];
 	if (!layout || !b) return;
 	const f = footprintOf(b);
-	const flashes = [
-		at,
-		{ x: f.x0 + (f.x1 - f.x0) * 0.25, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.3 },
-		{ x: f.x0 + (f.x1 - f.x0) * 0.75, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.7 }
-	];
-	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
+	// The boom (#1303), big and mostly dust, and two smaller down its sides.
+	boom(at, { size: BOOM_SIZE.collapse, dust: 0.75 });
+	for (const [u, v] of [
+		[0.25, 0.3],
+		[0.75, 0.7]
+	] as const)
+		boom(
+			{ x: f.x0 + (f.x1 - f.x0) * u, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * v },
+			{ size: BOOM_SIZE.collapse * 0.45, dust: 0.85 }
+		);
 	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, heardFrom()).pan }]);
 	const jolt = shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150);
@@ -2876,7 +2898,10 @@ function reset(again = false) {
 	missileView.reset();
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
-	if (bigBoom) clearBooms(bigBoom.booms);
+	if (bigBoom) {
+		clearBooms(bigBoom.booms);
+		clearBooms(bigBoom.small);
+	}
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	sparkMs = 0;
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
@@ -3066,7 +3091,7 @@ function hullBoom(at: Vec3, atMs: number, always: boolean) {
 	if (!always && atMs - hullBoomAt < HULL_BOOM_MS) return;
 	hullBoomAt = atMs;
 	const r = () => (Math.random() - 0.5) * 2 * HULL_BOOM_SPREAD;
-	missileView.burst([{ at: { x: at.x + r(), y: at.y + r(), z: at.z + r() }, onTarget: false }]);
+	boom({ x: at.x + r(), y: at.y + r(), z: at.z + r() }, { size: BOOM_SIZE.hull });
 }
 /** The gap between the gun's small explosions on a bare hull (#796), ms, and how far off the body's centre they pop, metres. */
 const HULL_BOOM_MS = 110;
@@ -3291,6 +3316,15 @@ engine.runRenderLoop(() => {
 			driveAudioWanted();
 			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 		}
+		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
+		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
+		for (const struck of step.cars ?? []) {
+			graze.spark(struck.at, CAR_BLAST.sparkSize);
+			const a = struck.at;
+			const ear = earAt ?? a;
+			const distance = Math.hypot(a.x - ear.x, a.y - ear.y, a.z - ear.z);
+			cityAudio?.hear([{ event: 'carHit', distance }]);
+		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const treeShots =
@@ -3426,7 +3460,7 @@ engine.runRenderLoop(() => {
 				}
 			}
 			if (step.parked.lost) {
-				missileView.burst([{ at: step.parked.lost, onTarget: true }]);
+				boom(step.parked.lost, { size: BOOM_SIZE.kill });
 				// The last one is MIA: its own kill plays below.
 				if (!step.death?.mia) engineSound.film.kill();
 				seekingSpare = !!run.hangar?.bay && !run.death.mia;
@@ -3455,7 +3489,7 @@ engine.runRenderLoop(() => {
 				if (streetHit) street?.shoot(shot.from, shot.to, shot.travelMs);
 			}
 			if (blasts.length) {
-				missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
+				for (const at of blasts) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();
 				for (const at of blasts) streetHit?.('missile', at);
 			}
@@ -3480,14 +3514,15 @@ engine.runRenderLoop(() => {
 			// Out of missiles (#989): the press met an empty bay.
 			if (step.missiles.empty) shieldSound.emptyMissiles();
 			if (step.missiles.bursts.length) {
-				missileView.burst(step.missiles.bursts);
+				for (const b of step.missiles.bursts) boom(b.at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();
 			}
 			// A dumbfire (#445): one big blast, the heaviest boom, and a shake by how near it was.
 			for (const burst of step.missiles.bursts) {
 				if (!burst.dumb) continue;
-				missileView.burst(blastPoints(burst.at).map((at) => ({ at, onTarget: true })));
 				gunView.kill(burst.at);
+				boom(burst.at, { size: BOOM_SIZE.dumbfire });
+				for (const at of blastPoints(burst.at).slice(1)) boom(at, { size: BOOM_SIZE.missile });
 				engineSound.film.kill();
 				const ear = bodyAt(run);
 				const d = Math.hypot(burst.at.x - ear.x, burst.at.y - ear.y, burst.at.z - ear.z);
@@ -3509,12 +3544,13 @@ engine.runRenderLoop(() => {
 			if (b.footfall) lanternsNow()?.kick('giant', b.footfall);
 			if (b.launched?.length) {
 				engineSound.missileLaunch();
-				missileView.burst(b.launched.slice(0, 1).map((at) => ({ at, onTarget: false })));
+				for (const at of b.launched.slice(0, 1)) boom(at, { size: BOOM_SIZE.hull });
 			}
 			const blastHit = b.landed?.length ? cityHit() : null;
 			for (const at of b.landed ?? []) {
-				missileView.burst(blastPoints(at).map((p) => ({ at: p, onTarget: true })));
 				gunView.kill(at);
+				boom(at, { size: BOOM_SIZE.dumbfire });
+				for (const p of blastPoints(at).slice(1)) boom(p, { size: BOOM_SIZE.missile });
 				engineSound.film.kill();
 				// The roof the beacon stands on never takes it (#927): the player's roof is safe.
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
@@ -3573,6 +3609,25 @@ engine.runRenderLoop(() => {
 		if (breachTorn(prev, run)) {
 			engineSound.film.breachTorn();
 			game.mission.breachBurst();
+			// The intruder's boom (#1303), the wound's size, and three round its lip.
+			const { center: c, normal: nm, up } = run.mission.ship.breach;
+			const side = {
+				x: nm.y * up.z - nm.z * up.y,
+				y: nm.z * up.x - nm.x * up.z,
+				z: nm.x * up.y - nm.y * up.x
+			};
+			const out = (u: number, v: number) => ({
+				x: c.x + nm.x * 10 + side.x * u + up.x * v,
+				y: c.y + nm.y * 10 + side.y * u + up.y * v,
+				z: c.z + nm.z * 10 + side.z * u + up.z * v
+			});
+			boom(out(0, 0), { size: BOOM_SIZE.tear });
+			for (const [u, v] of [
+				[-30, 12],
+				[28, 8],
+				[4, -24]
+			] as const)
+				boom(out(u, v), { size: BOOM_SIZE.breach });
 		}
 		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
 		// the doors high on the end wall (#594), which open for it (above); or, with
@@ -3592,13 +3647,11 @@ engine.runRenderLoop(() => {
 					y: at.y + v * (size.y ?? 0),
 					z: at.z + h.z * 8 + h.x * u * size.z
 				});
+				// The intruder's boom (#1303), and smaller ones round the tear.
 				gunView.kill(on(0, 0));
-				missileView.burst(
-					[on(-0.7, 0.3), on(0.6, -0.4), on(0.1, 0.8), on(-0.3, -0.7), on(0.8, 0.5)].map((p) => ({
-						at: p,
-						onTarget: true
-					}))
-				);
+				boom(on(0, 0), { size: BOOM_SIZE.breach });
+				for (const p of [on(-0.7, 0.3), on(0.6, -0.4), on(0.1, 0.8), on(-0.3, -0.7), on(0.8, 0.5)])
+					boom(p, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
 				graze.jolt(shieldTuning.downShake);
 			} else if (step.waves.breach !== null && throughWall(rules.arrival)) {
@@ -3610,12 +3663,9 @@ engine.runRenderLoop(() => {
 					z: hole.z + v * half.z
 				});
 				gunView.kill(below(0, 0));
-				missileView.burst(
-					[below(-0.6, 0.2), below(0.5, -0.4), below(0.1, 0.7), below(-0.3, -0.6)].map((at) => ({
-						at,
-						onTarget: true
-					}))
-				);
+				boom(below(0, 0), { size: BOOM_SIZE.breach });
+				for (const at of [below(-0.6, 0.2), below(0.5, -0.4), below(0.1, 0.7), below(-0.3, -0.6)])
+					boom(at, { size: BOOM_SIZE.breachEdge });
 				engineSound.film.breachTorn();
 				graze.jolt(shieldTuning.downShake);
 			}
@@ -3633,7 +3683,7 @@ engine.runRenderLoop(() => {
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
-			missileView.burst([{ at: step.ram.at, onTarget: true }]);
+			boom(step.ram.at, { size: BOOM_SIZE.missile });
 			graze.spark(step.ram.at, 3 + 4 * step.ram.strength);
 			graze.jolt(shieldTuning.downShake * 0.6 * step.ram.strength);
 			document.body.dataset['rams'] = String(Number(document.body.dataset['rams'] ?? 0) + 1);
@@ -3641,8 +3691,7 @@ engine.runRenderLoop(() => {
 		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
 		if (step.death?.hull && capsOf(run).body === 'machine') graze.spark(run.craft.position, 5);
 		if (step.death?.mia) {
-			if (capsOf(run).body === 'machine')
-				missileView.burst([{ at: run.craft.position, onTarget: true }]);
+			if (capsOf(run).body === 'machine') boom(run.craft.position, { size: BOOM_SIZE.kill });
 			engineSound.film.kill();
 			graze.jolt(shieldTuning.downShake * 1.5);
 			hitStop = startHitStop(
@@ -4303,6 +4352,7 @@ engine.runRenderLoop(() => {
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	bigBoom?.view.frame(fxClock, eyeNow);
+	bigBoom?.smallView.frame(fxClock, eyeNow);
 	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
 	if (boomAt > 0 && run.clock >= 500) {
 		const { eye: e, target: t } = view;
@@ -4402,7 +4452,7 @@ engine.runRenderLoop(() => {
 		for (const at of breakables.takePops()) graze.arc(at);
 		// A car going up (#479): the star and the bang from where it stood. Its blast on the street was the step's.
 		if (carBlasts.length) {
-			missileView.burst(carBlasts.map((at) => ({ at, onTarget: false })));
+			for (const at of carBlasts) boom(at, { size: BOOM_SIZE.car });
 			for (const at of carBlasts) {
 				const heard = alarmVoice(at, hearer);
 				engineSound.film.carBlast(

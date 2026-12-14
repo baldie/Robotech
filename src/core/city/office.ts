@@ -32,6 +32,7 @@ import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
 import { inShopUnits, shopUnits } from './shopUnits';
+import { homeShell } from './roomShell';
 import {
 	SKIN,
 	wellFootprints,
@@ -155,11 +156,18 @@ const MID_ITEMS = new Set(
 	].map(O)
 );
 
+/**
+ * The flats' floor tiles (#1313, core/city/roomShell): drawn as far as the mid
+ * pieces. A room's floor shows only through its doorway past that, and a big
+ * floor's tiles would overrun its line.
+ */
+const FLOOR_TILES: ReadonlySet<ItemRef> = new Set(['rooms/floor-wood', 'rooms/floor-tiles']);
+
 /** How far from the eye an item is drawn indoors. */
 export function officeReach(item: ItemRef): number {
 	return SMALL_ITEMS.has(item as Office)
 		? OFFICE_REACH_SMALL
-		: MID_ITEMS.has(item as Office)
+		: MID_ITEMS.has(item as Office) || FLOOR_TILES.has(item)
 			? OFFICE_REACH_MID
 			: OFFICE_REACH_ALL;
 }
@@ -460,7 +468,7 @@ function segmentHits(f: Footprint, a: XZ, b: XZ, m: number): boolean {
 }
 
 /** The convex outline's inward half-planes. */
-function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
+export function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
 	let cx = 0,
 		cz = 0;
 	for (const p of poly) {
@@ -484,7 +492,7 @@ function halvesOf(poly: readonly XZ[]): { n: XZ; c: number }[] {
 
 // ---------------------------------------------------------------- a floor's plan
 
-interface Wall {
+export interface Wall {
 	readonly a: XZ;
 	readonly b: XZ;
 	readonly thickness: number;
@@ -911,13 +919,11 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 	const homeUse = forceUse && (HOME_USES as readonly RoomUse[]).includes(forceUse);
 	if (homeUse || (!forceUse && isHomeFloor(inside, floor))) {
 		yield;
-		const home = planHomeFloor(
-			inside,
-			k,
-			siteOf(inside, floor),
-			homeUse ? (forceUse as HomeUse) : undefined
-		);
-		return { placements: home.placements, stamps: [], uses: home.uses };
+		const site = siteOf(inside, floor);
+		const home = planHomeFloor(inside, k, site, homeUse ? (forceUse as HomeUse) : undefined);
+		// Its finish (#1313, core/city/roomShell): the walls clad, the rooms' floors, the sills.
+		const shell = homeShell(inside, k, site, home);
+		return { placements: [...home.placements, ...shell], stamps: [], uses: home.uses };
 	}
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
@@ -1309,6 +1315,45 @@ function cladding(
 	if (family === 'none' || height < CLAD_MIN || height > CLAD_MAX) return { placements, walls };
 	const item = O(`wall-${family}-4`);
 	const length = itemSize(item)[0];
+	for (const run of cladRuns(site, PANEL)) {
+		const m = (run.from + run.to) / 2;
+		placements.push({
+			item,
+			x: run.wall.a[0] + run.u[0] * m,
+			z: run.wall.a[1] + run.u[1] * m,
+			yaw: run.yaw,
+			scale: 1,
+			stretch: (run.to - run.from) / length,
+			prop: -1
+		});
+		walls.add(run.wall);
+	}
+	return { placements, walls };
+}
+
+/** A stretch of a partition or spine wall a panel covers: metres from its `a`, along `u`. */
+export interface CladRun {
+	readonly wall: Wall;
+	readonly u: XZ;
+	readonly from: number;
+	readonly to: number;
+	/** The yaw that lays a panel's own x along `u`. */
+	readonly yaw: number;
+}
+
+/** Floor-to-ceiling heights a storey's panels fit (#417, #1313): not a double-height lobby. */
+export const cladFits = (floor: Floor): boolean =>
+	floor.ceiling - floor.y >= CLAD_MIN && floor.ceiling - floor.y <= CLAD_MAX;
+
+/**
+ * The runs a floor's partitions and spine walls are clad in (#417; the flats'
+ * kit walls, #1313): between doorways and round columns, each from the face of
+ * the wall it starts at to the face of the wall it ends at (`panel` thick where
+ * that wall is clad too), clipped to the outer walls' inner face.
+ */
+export function cladRuns(site: FloorSite, panel: number): CladRun[] {
+	const floor = site.floor;
+	const out: CladRun[] = [];
 	const clads = (w: Wall) => w.kind === 'partition' || w.kind === 'spine';
 	const halves = halvesOf(floor.outline);
 	for (const w of site.walls) {
@@ -1333,7 +1378,7 @@ function cladding(
 			const t = dot(sub(v.a, w.a), nv) / across;
 			const on = dot(sub([w.a[0] + u[0] * t, w.a[1] + u[1] * t], v.a), dv) / lv;
 			if (on < -0.4 || on > lv + 0.4) continue;
-			const face = (clads(v) ? Math.max(v.thickness, PANEL) : v.thickness) / 2 / Math.abs(across);
+			const face = (clads(v) ? Math.max(v.thickness, panel) : v.thickness) / 2 / Math.abs(across);
 			if (Math.abs(t) < 0.6) from = Math.max(from, t + face);
 			if (Math.abs(t - l) < 0.6) to = Math.min(to, t - face);
 		}
@@ -1349,7 +1394,7 @@ function cladding(
 			const rel = sub(col, w.a);
 			// Columns stand square: 0.3 m each side of their centre.
 			const reach = 0.3 * (Math.abs(u[0]) + Math.abs(u[1]));
-			if (Math.abs(dot(rel, left)) > reach + PANEL / 2) continue;
+			if (Math.abs(dot(rel, left)) > reach + panel / 2) continue;
 			const at = dot(rel, u);
 			for (let i = runs.length - 1; i >= 0; i--) {
 				const [a, b] = runs[i]!;
@@ -1368,20 +1413,10 @@ function cladding(
 			while (a < b && !inA(a)) a += 0.05;
 			while (b > a && !inA(b)) b -= 0.05;
 			if (b - a < MIN_RUN) continue;
-			const m = (a + b) / 2;
-			placements.push({
-				item,
-				x: w.a[0] + u[0] * m,
-				z: w.a[1] + u[1] * m,
-				yaw,
-				scale: 1,
-				stretch: (b - a) / length,
-				prop: -1
-			});
-			walls.add(w);
+			out.push({ wall: w, u, from: a, to: b, yaw });
 		}
 	}
-	return { placements, walls };
+	return out;
 }
 
 /** Every floor of a building, as offices. */

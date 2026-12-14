@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { importClosure, pixelInert, repoScope, scopeFor, type Scope } from './scope.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -8,6 +8,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 /** This repo's closures, read once: walking the tree is the slow part. */
 let repo: ReturnType<typeof repoScope> | undefined;
 const thisRepo = () => (repo ??= repoScope(ROOT));
+
+// Walk the tree in a hook with its own timeout, not inside whichever test runs
+// first: under a loaded ci:fast that one test timed out (#1356). The walk is
+// under a second idle; two minutes covers a machine running every suite at once.
+beforeAll(() => void thisRepo(), 120_000);
 
 /** A fake tree: path -> source. */
 function reader(files: Record<string, string>) {

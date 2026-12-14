@@ -457,10 +457,9 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				: [-(min[0]! + max[0]!) / 2, -min[1]!, -(min[2]! + max[2]!) / 2];
 		const m = rotScaleTranslate(item.yaw ?? 0, s, centre);
 		const mesh = doc.createMesh(item.id);
-		for (const p of prims) {
-			transformPrimitive(p, m);
-			mesh.addPrimitive(p);
-		}
+		for (const p of prims) transformPrimitive(p, m);
+		if (item.raiseAbove) raiseAbove(prims, item.raiseAbove);
+		for (const p of prims) mesh.addPrimitive(p);
 		made.push(doc.createNode(item.id).setMesh(mesh));
 		if (pivotNodes.size) {
 			const out: Record<string, [number, number, number]> = {};
@@ -481,6 +480,30 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
+}
+
+/**
+ * An item's upper part raised (#1313, KitItem.raiseAbove): every corner above
+ * `from` (baked metres) lifted by one amount, so the highest reaches `to`.
+ */
+export function raiseAbove(
+	prims: readonly Primitive[],
+	{ from, to }: { from: number; to: number }
+): void {
+	let top = -Infinity;
+	for (const p of prims) {
+		const a = p.getAttribute('POSITION')!.getArray()!;
+		for (let i = 1; i < a.length; i += 3) top = Math.max(top, a[i]!);
+	}
+	if (!(top > from) || to <= from)
+		throw new Error(`raiseAbove: top ${top} not above ${from}, or ${to} not above it`);
+	const lift = to - top;
+	for (const p of prims) {
+		const position = p.getAttribute('POSITION')!;
+		const a = position.getArray()!.slice() as Float32Array;
+		for (let i = 1; i < a.length; i += 3) if (a[i]! > from + 1e-4) a[i] = a[i]! + lift;
+		position.setArray(a);
+	}
 }
 
 /**

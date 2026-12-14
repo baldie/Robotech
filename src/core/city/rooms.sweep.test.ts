@@ -4,7 +4,7 @@ import type { Archetype } from './layout';
 import { macrossCity } from './levels';
 import { planOfficeFloor } from './office';
 import { HOME_USES, isHomeFloor } from './rooms';
-import { checkDoorsReach, checkHomeFloor, newRoomTally } from './rooms.checks';
+import { checkDoorsReach, checkHomeFloor, checkShell, newRoomTally } from './rooms.checks';
 
 describe('furnished flats, every home on another seed (#1290; seed 5 is the forced matrix below)', () => {
 	for (const seed of [11])
@@ -21,6 +21,7 @@ describe('furnished flats, every home on another seed (#1290; seed 5 is the forc
 					const plan = planOfficeFloor(inside, k);
 					checkHomeFloor(inside, k, plan, bad, tally);
 					checkDoorsReach(inside, k, plan.placements, bad);
+					checkShell(inside, k, plan.placements, bad);
 				});
 			}
 			expect(bad).toEqual([]);
@@ -48,6 +49,7 @@ describe('furnished flats, every home on another seed (#1290; seed 5 is the forc
 					const p = planOfficeFloor(inside, k, use);
 					checkHomeFloor(inside, k, p, bad, tally, ` (${key}) as ${use}`);
 					checkDoorsReach(inside, k, p.placements, bad, ` (${key}) as ${use}`);
+					checkShell(inside, k, p.placements, bad, ` (${key}) as ${use}`);
 				}
 			});
 		}

@@ -1,3 +1,4 @@
+import type { SmokeTuning } from '../smoke/puffs';
 import { length, sub, type Vec3 } from '../math';
 import { NEW_SDF1_LAYOUT, type Breach } from '../mission/breach';
 import { shipLength } from '../sdf1';
@@ -50,6 +51,23 @@ export function breachBudget({
 		sparkBursts: !reducedMotion,
 		sparkRate: reducedMotion ? 6 : 0,
 		backdrop: lowPower ? { width: 2048, height: 512 } : { width: 4096, height: 1024 }
+	};
+}
+
+/**
+ * The lip's smoke (#1303): the intruder's cel puffs (core/smoke/puffs), the
+ * wound's size, `capacity` of them, one laid as often as keeps the ring full.
+ * Taste call (colour-lighting): a guess, not yet seen by David.
+ */
+export function breachSmoke(capacity: number): SmokeTuning {
+	const lifeMs = 6000;
+	return {
+		lifeMs,
+		spacing: Infinity,
+		capacity,
+		radius: [10, 36],
+		rise: 6,
+		everyMs: Math.round((lifeMs / capacity) * 1.05)
 	};
 }
 

@@ -3,6 +3,10 @@ import {
 	BOOM,
 	BOOM_LOW_POWER,
 	BOOM_SHAKE,
+	BOOM_SIZE,
+	BOOM_SMALL,
+	BOOM_SMALL_LOW_POWER,
+	boomLife,
 	boomPuff,
 	boomPuffs,
 	boomShake,
@@ -87,7 +91,11 @@ describe('the big boom (#797)', () => {
 	it('is cheap on phones: fewer puffs, fewer at once', () => {
 		expect(boomPuffs(BOOM_LOW_POWER)).toBeLessThan(boomPuffs(BOOM));
 		expect(BOOM_LOW_POWER.capacity).toBeLessThan(BOOM.capacity);
-		expect(boomPuffs(BOOM) * BOOM.capacity).toBeLessThanOrEqual(120);
+		// The hard caps (#1303): every boom in the game at once, both rings, is at most 300 quads in two draw calls.
+		const all = (big: typeof BOOM, small: typeof BOOM) =>
+			boomPuffs(big) * big.capacity + boomPuffs(small) * small.capacity;
+		expect(all(BOOM, BOOM_SMALL)).toBeLessThanOrEqual(300);
+		expect(all(BOOM_LOW_POWER, BOOM_SMALL_LOW_POWER)).toBeLessThanOrEqual(100);
 	});
 
 	it('pools its booms: a hard cap, the oldest let go, the finished dropped', () => {
@@ -95,7 +103,7 @@ describe('the big boom (#797)', () => {
 		expect(liveBooms(b, 0)).toBe(0);
 		for (let i = 0; i < 10; i++) startBoom(b, at, i * 10);
 		expect(b.count).toBe(BOOM.capacity);
-		expect(b.data.length).toBe(BOOM.capacity * 5);
+		expect(b.data.length).toBe(BOOM.capacity * 7);
 		expect(liveBooms(b, 100)).toBe(BOOM.capacity);
 		expect(liveBooms(b, 90 + BOOM.lifeMs)).toBe(0);
 		startBoom(b, at, 0);
@@ -112,5 +120,33 @@ describe('the big boom (#797)', () => {
 		expect(boomShake(5000, false)).toBe(0);
 		expect(boomShake(0, true)).toBeCloseTo(BOOM_SHAKE.max * BOOM_SHAKE.reducedMotion);
 		expect(boomShake(0, true)).toBeGreaterThan(0);
+	});
+
+	it('sizes every other explosion off the kill’s (#1303): bigger reaches further and rolls on longer', () => {
+		const extent = (size: number, ms: number) => {
+			let far = 0;
+			for (let i = 0; i < boomPuffs(BOOM); i++) {
+				const p = createBoomPuff();
+				if (boomPuff(BOOM, 4, i, ms, p, size)) far = Math.max(far, Math.hypot(p.x, p.z) + p.radius);
+			}
+			return far;
+		};
+		expect(extent(BOOM_SIZE.collapse, 600)).toBeGreaterThan(extent(BOOM_SIZE.kill, 600));
+		expect(extent(BOOM_SIZE.missile, 300)).toBeLessThan(extent(BOOM_SIZE.kill, 300) / 3);
+		const b = createBooms(BOOM);
+		startBoom(b, at, 0, { size: BOOM_SIZE.collapse, dust: 0.75 });
+		expect(boomLife(b, b.head)).toBeGreaterThan(BOOM.lifeMs);
+		expect(b.data[b.head * 7 + 6]).toBe(0.75);
+		startBoom(b, at, 0, { size: BOOM_SIZE.hull, dust: 3 });
+		expect(boomLife(b, b.head)).toBeLessThan(BOOM.lifeMs);
+		expect(b.data[b.head * 7 + 6]).toBe(1);
+	});
+
+	it('a short boom over before an older long one never cuts the long one off', () => {
+		const b = createBooms(BOOM);
+		startBoom(b, at, 0, { size: BOOM_SIZE.collapse });
+		startBoom(b, at, 10, { size: BOOM_SIZE.hull });
+		expect(liveBooms(b, BOOM.lifeMs)).toBe(2);
+		expect(liveBooms(b, BOOM.lifeMs * 1.6)).toBe(0);
 	});
 });

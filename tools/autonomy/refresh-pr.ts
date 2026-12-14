@@ -5,7 +5,9 @@
 //   2. Resolves a conflict only in a baseline PNG (takes main's) or an
 //      append-only file (keeps both sides' entries); any other conflicting
 //      file stops it, with the merge aborted. Runs `npm run ci:fast`, commits,
-//      pushes (never forced).
+//      pushes (never forced). If ci:fast failed only on test files that timed
+//      out, runs each of those alone first; all passing counts as green
+//      (#1356, ci-retry.ts).
 //   3. Waits for that commit's `ci` and `visual`. If the only shots that fail
 //      are ones this PR had already accepted in a commit of its own, takes the
 //      CI renders of just those, commits, pushes, and lists them in one PR
@@ -35,6 +37,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { npmSpawn, spawnFailure } from '../npm-spawn.ts';
 import { SHOTS } from '../visual/shots.ts';
 import { CLOUD_FOOTER } from './agent-comment.ts';
+import { afterCiFast } from './ci-retry.ts';
 import {
 	acceptComment,
 	afterMerge,
@@ -61,7 +64,7 @@ const ENV = { ...process.env, GIT_LFS_SKIP_SMUDGE: '1' };
 function run(
 	cmd: string,
 	args: string[],
-	opts: { allowFail?: boolean; inherit?: boolean } = {}
+	opts: { allowFail?: boolean; inherit?: boolean; echo?: boolean } = {}
 ): { status: number; out: string } {
 	const spawn =
 		cmd === 'npm' || cmd === 'npx' ? npmSpawn(cmd, args) : { command: cmd, args, shell: false };
@@ -69,9 +72,16 @@ function run(
 		encoding: 'utf8',
 		env: ENV,
 		stdio: opts.inherit ? 'inherit' : 'pipe',
-		shell: spawn.shell
+		shell: spawn.shell,
+		maxBuffer: 256 * 1024 * 1024
 	});
 	const status = r.status ?? 1;
+	if (opts.echo) {
+		// Captured to be read, and shown as well: stdout and stderr together.
+		const all = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+		process.stdout.write(all);
+		return { status, out: all };
+	}
 	if (status !== 0 && !opts.allowFail) {
 		throw new Error(`${cmd} ${args.join(' ')} failed: ${spawnFailure(r)}`);
 	}
@@ -176,8 +186,17 @@ function mergeMain(ref: string): boolean {
 		console.log(`kept both sides of ${file}`);
 	}
 	console.log('npm run ci:fast …');
-	if (run('npm', ['run', 'ci:fast'], { allowFail: true, inherit: true }).status !== 0) {
-		abort('npm run ci:fast failed on the merge');
+	const fast = run('npm', ['run', 'ci:fast'], { allowFail: true, echo: true });
+	let retried: string[] = [];
+	if (fast.status !== 0) {
+		const verdict = afterCiFast(fast.out, (file) => {
+			console.log(`ci:fast: ${file} only timed out; running it alone …`);
+			const r = run('npm', ['test', '--', file], { allowFail: true, echo: true });
+			return { status: r.status, output: r.out };
+		});
+		if (!verdict.ok) abort(`npm run ci:fast failed on the merge: ${verdict.reason}`);
+		else retried = verdict.retried;
+		console.log(`ci:fast counted green: timed out under load, passed alone: ${retried.join(', ')}`);
 	}
 	const resolved = [...plan.baselines, ...plan.appendOnly];
 	git([
@@ -186,6 +205,9 @@ function mergeMain(ref: string): boolean {
 		`Merge origin/main into ${ref} (pr:refresh, #1189)`,
 		...(resolved.length
 			? ['-m', `Resolved without a builder:\n${resolved.map((p) => `- ${p}`).join('\n')}`]
+			: []),
+		...(retried.length
+			? ['-m', `ci:fast timed out under load on ${retried.join(', ')}; each passed alone (#1356).`]
 			: [])
 	]);
 	push(ref);

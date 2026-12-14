@@ -4,7 +4,15 @@
 // the end (#472).
 import type { Placement } from './dressing';
 import { type Interior, type XZ } from './interior';
-import { itemSize, ROOM_PIECES, type ItemRef } from './kits';
+import {
+	isShell,
+	itemSize,
+	ROOM_PIECES,
+	ROOM_SHELL,
+	type ItemRef,
+	type RoomShellPiece
+} from './kits';
+import { shellItem, SHELL_TRIANGLES } from './roomShell';
 import { drawnTriangles, floorArea, FLOOR_TRIANGLES, siteOf, type FloorSite } from './office';
 import { roomItem, type HomeUse } from './rooms';
 import { obstacle, walkable } from './walkable.checks';
@@ -92,13 +100,14 @@ export function checkHomeFloor(
 	const floor = inside.floors[k]!;
 	const site = siteOf(inside, floor);
 	const at = `building ${inside.id} floor ${k}${what}`;
-	const known = new Set(ROOM_PIECES.map(roomItem));
-	const placements = plan.placements;
+	const known = new Set([...ROOM_PIECES.map(roomItem), ...ROOM_SHELL.map(shellItem)]);
 	tally.floors++;
-	for (const p of placements) {
+	for (const p of plan.placements) {
 		tally.items.set(p.item, (tally.items.get(p.item) ?? 0) + 1);
 		if (!known.has(p.item)) bad.push(`${at}: ${p.item} is not a flat's piece`);
 	}
+	// The finish (#1313) has checks of its own (checkShell): these are the furniture's.
+	const placements = plan.placements.filter((p) => !isShell(p.item));
 	// Each use's room has its key piece, as often as the walls allow (tallied, held by the tests).
 	for (const [room, use] of plan.uses) {
 		const u = use as HomeUse;
@@ -108,9 +117,9 @@ export function checkHomeFloor(
 		);
 		if (key) tally.keyed.set(u, (tally.keyed.get(u) ?? 0) + 1);
 	}
-	// The floor's triangles under its line.
+	// The floor's triangles under its line, its finish's with them.
 	const area = floorArea(floor.outline);
-	const t = placements.reduce((n, p) => n + drawnTriangles(p.item, area), 0);
+	const t = plan.placements.reduce((n, p) => n + drawnTriangles(p.item, area), 0);
 	if (t > FLOOR_TRIANGLES) bad.push(`${at}: ${t} triangles`);
 	for (const p of placements) {
 		const solid = obstacle(p, floor);
@@ -224,4 +233,111 @@ export function checkDoorsReach(
 		}
 	}
 	return checked;
+}
+
+/**
+ * Every check on one flat floor's finish (#1313, core/city/roomShell); problems
+ * pushed onto `bad`. Each wall panel lies on a partition or the spine, along
+ * it, and crosses none of its doorways, with a skirting on its other face; each
+ * floor tile lies on the floor, off the stair core, its hole and the wells; each
+ * sill sits under a pane, as wide as it. Returns how many of each it checked.
+ */
+export function checkShell(
+	inside: Interior,
+	k: number,
+	placements: readonly Placement[],
+	bad: string[],
+	what = ''
+): { walls: number; floors: number; sills: number } {
+	const floor = inside.floors[k]!;
+	const site = siteOf(inside, floor);
+	const at = `building ${inside.id} floor ${k}${what}`;
+	const area = floorArea(floor.outline);
+	const of = (piece: RoomShellPiece) => placements.filter((p) => p.item === shellItem(piece));
+	const walls = of('wall'),
+		skirts = of('skirting'),
+		tiles = [...of('floor-wood'), ...of('floor-tiles')],
+		sills = of('sill');
+	const cost = (list: readonly Placement[]) =>
+		list.reduce((n, p) => n + drawnTriangles(p.item, area), 0);
+	if (cost([...walls, ...skirts]) > SHELL_TRIANGLES.walls)
+		bad.push(`${at}: cladding ${cost([...walls, ...skirts])} triangles`);
+	if (cost(tiles) > SHELL_TRIANGLES.floors) bad.push(`${at}: floors ${cost(tiles)} triangles`);
+	for (const p of walls) {
+		const length = itemSize(p.item)[0] * p.scale * (p.stretch ?? 1);
+		const u: XZ = [Math.cos(p.yaw), -Math.sin(p.yaw)];
+		const on = site.walls.find((w) => {
+			if (w.kind !== 'partition' && w.kind !== 'spine') return false;
+			const d = sub(w.b, w.a);
+			const l = Math.hypot(d[0], d[1]);
+			return Math.abs(Math.abs(dot(d, u)) / l - 1) < 1e-6 && segDist([p.x, p.z], w.a, w.b) < 0.01;
+		});
+		if (!on) {
+			bad.push(`${at}: a wall panel at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) on no partition`);
+			continue;
+		}
+		const d = sub(on.b, on.a);
+		const l = Math.hypot(d[0], d[1]);
+		const m = dot(sub([p.x, p.z], on.a), d) / l;
+		for (const g of on.gaps)
+			if (g.from < m + length / 2 - 0.01 && g.to > m - length / 2 + 0.01)
+				bad.push(`${at}: a wall panel across a doorway at ${m.toFixed(2)} m`);
+		if (Math.abs(p.y + itemSize(p.item)[1] * p.scale * (p.tall ?? 1) - floor.ceiling) > 0.2)
+			bad.push(`${at}: a wall panel not up to the ceiling`);
+		const twin = skirts.some(
+			(q) => Math.hypot(q.x - p.x, q.z - p.z) < 1e-6 && Math.abs(Math.cos(q.yaw - p.yaw) + 1) < 1e-6
+		);
+		if (!twin) bad.push(`${at}: a wall panel with no skirting on its other face`);
+	}
+	if (skirts.length !== walls.length)
+		bad.push(`${at}: ${skirts.length} skirtings, ${walls.length} panels`);
+	const core = inside.stair.core;
+	const holes = [
+		core,
+		...(floor.floorHole ? [floor.floorHole] : []),
+		...inside.wells.filter((w) => w.lower === k || w.upper === k).map((w) => w.footprint)
+	];
+	for (const p of tiles) {
+		const [w, , d] = itemSize(p.item);
+		const hw = (w * p.scale * (p.stretch ?? 1)) / 2,
+			hd = (d * p.scale) / 2;
+		const u: XZ = [Math.cos(p.yaw), -Math.sin(p.yaw)],
+			n: XZ = [Math.sin(p.yaw), Math.cos(p.yaw)];
+		for (const [i, j] of [
+			[0, 0],
+			[-0.95, -0.95],
+			[0.95, -0.95],
+			[-0.95, 0.95],
+			[0.95, 0.95]
+		] as const) {
+			const c: XZ = [p.x + u[0] * hw * i + n[0] * hd * j, p.z + u[1] * hw * i + n[1] * hd * j];
+			if (holes.some((r) => c[0] > r.x0 && c[0] < r.x1 && c[1] > r.z0 && c[1] < r.z1))
+				bad.push(
+					`${at}: a floor tile over the core or a hole at (${c[0].toFixed(1)}, ${c[1].toFixed(1)})`
+				);
+		}
+		if (Math.abs(p.y - floor.y) > 0.01) bad.push(`${at}: a floor tile off the floor`);
+	}
+	for (const p of sills) {
+		const width = itemSize(p.item)[0] * p.scale * (p.stretch ?? 1);
+		const pane = floor.perimeter.some((w) => {
+			const d = sub(w.b, w.a);
+			const l = Math.hypot(d[0], d[1]) || 1;
+			const s = dot(sub([p.x, p.z], w.a), d) / l;
+			const depth = -dot(sub([p.x, p.z], w.a), w.out);
+			return (
+				depth > 0 &&
+				depth < 0.6 &&
+				w.glass.some(
+					(g) =>
+						Math.abs((g.u0 + g.u1) / 2 - s) < 0.01 &&
+						width >= g.u1 - g.u0 &&
+						width <= g.u1 - g.u0 + 0.2 &&
+						Math.abs(p.y + itemSize(p.item)[1] - g.y0) < 0.1
+				)
+			);
+		});
+		if (!pane) bad.push(`${at}: a sill at (${p.x.toFixed(1)}, ${p.z.toFixed(1)}) under no pane`);
+	}
+	return { walls: walls.length, floors: tiles.length, sills: sills.length };
 }

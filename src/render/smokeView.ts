@@ -1,12 +1,16 @@
-// Soft smoke and fire (#402), drawn from core/smoke/system's pool: every puff
-// a camera-facing quad, its soft lumpy shape made in the fragment shader (no
-// texture), translucent and falling off to nothing at its edge. Smoke takes the
-// city's cel look in a few soft tone bands with a soft darker rim, never a hard
-// outline; a flame is added on (it glows) and flickers.
+// Smoke and fire (#402), drawn from core/smoke/system's pool: every puff a
+// camera-facing quad, its lumpy shape made in the fragment shader (no texture).
+// Since #1303 every puff is the intruder's boom's cel puff (render/celPuff):
+// flat, its lit side and shaded side in hard steps by the key light, an ink
+// outline in the look's rim colour; a flame is the boom's fire, a white-hot
+// centre that shrinks as it ages, cooling to the fire's orange and red-inked.
+// Before #1303 they were soft, falling off to nothing, with a soft rim and an
+// added-on glowing flame: David asked for "all explosions and smoke" in the
+// boom's look.
 //
 // One mesh, one draw call: thin instances, each a puff's 16 floats (the
 // matrix slot, read here as world0..world3, see SPRITE_STRIDE). Premultiplied
-// alpha lays smoke over what is behind it and adds flames (alpha 0) in the same
+// alpha lays smoke and flames over what is behind them in the same
 // pass; the puffs come sorted far to near, so they never flicker against each
 // other. Depth is tested (a building hides the smoke behind it) but not written.
 //
@@ -26,6 +30,7 @@ import {
 	type SmokeEye,
 	type SmokeSystem
 } from '../core/smoke/system';
+import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { WORLD_GROUP } from './groups';
 
 type RGB = readonly [number, number, number];
@@ -40,8 +45,6 @@ export interface SmokeLook {
 	/** The soft rim's colour, and how much of it shows. */
 	readonly rim: RGB;
 	readonly rimStrength: number;
-	/** A flame's hot core, its body, and the red it cools to. */
-	readonly flame: readonly [RGB, RGB, RGB];
 	/** Toward the light, world space. */
 	readonly key: RGB;
 	/** The haze colour, and its near, far (m) and amount at far. */
@@ -60,12 +63,7 @@ export const CITY_SMOKE_LOOK: Omit<SmokeLook, 'key' | 'haze' | 'hazeRange'> = {
 	shade: [0.64, 0.63, 0.74],
 	dark: [0.5, 0.49, 0.53],
 	rim: [0.36, 0.35, 0.46],
-	rimStrength: 0.45,
-	flame: [
-		[1, 0.82, 0.42],
-		[1, 0.42, 0.08],
-		[0.7, 0.14, 0.03]
-	]
+	rimStrength: 0.45
 };
 
 const f = (x: number) => x.toFixed(3);
@@ -114,46 +112,36 @@ uniform vec3 mid;
 uniform vec3 shade;
 uniform vec3 dark;
 uniform vec4 rim;
-uniform vec3 flameCore;
-uniform vec3 flameBody;
-uniform vec3 flameTail;
 uniform vec3 haze;
-uniform float time;
 varying vec2 vCorner;
 varying vec4 vPuff;
 varying vec3 vMore;
+${CEL_PUFF_GLSL}
 void main(void) {
 	float alpha = vPuff.x, tone = vPuff.y, turn = vPuff.z, seed = vPuff.w;
 	float flame = vMore.x, age = vMore.y, h = vMore.z;
+	// The lumpy edge, turning with the puff.
+	float ca = cos(turn), sa = sin(turn);
+	vec2 corner = vec2(ca * vCorner.x + sa * vCorner.y, -sa * vCorner.x + ca * vCorner.y);
+	float edge = celEdge(corner, seed);
 	float rr = length(vCorner);
-	// A lumpy round edge, turning with the puff.
-	float a = atan(vCorner.y, vCorner.x) - turn;
-	float edge = 0.84 + 0.07 * sin(a * 3.0 + seed) + 0.05 * sin(a * 5.0 + seed * 2.3)
-		+ 0.03 * sin(a * 8.0 + seed * 4.1);
 	if (alpha <= 0.003 || rr >= edge) discard;
-	// Soft: dense in the middle, falling off to nothing at the edge.
-	float soft = 1.0 - smoothstep(edge * 0.45, edge, rr);
-	if (flame > 0.5) {
-		float flick = 0.78 + 0.22 * sin(time * 19.0 + seed * 7.0) * sin(time * 13.0 + seed * 3.0);
-		float core = (1.0 - smoothstep(0.0, edge * 0.55, rr)) * (1.0 - age);
-		vec3 c = mix(mix(flameBody, flameTail, age), flameCore, core);
-		// Added on: alpha 0 in the premultiplied blend.
-		gl_FragColor = vec4(c * (alpha * soft * flick * (1.0 - h)), 0.0);
-		return;
-	}
-	// A sphere's normal across the quad, lit in soft bands like the city's.
+	// A sphere's normal across the quad, lit in hard steps like the city's.
 	vec3 right = vec3(view[0][0], view[1][0], view[2][0]);
 	vec3 up = vec3(view[0][1], view[1][1], view[2][1]);
 	vec3 back = -vec3(view[0][2], view[1][2], view[2][2]);
 	vec3 n = normalize(right * vCorner.x + up * vCorner.y + back * sqrt(max(0.0, 1.0 - rr * rr)));
 	float l = dot(n, key) * 0.5 + 0.5;
-	vec3 c = mix(shade, mid, smoothstep(0.36, 0.42, l));
-	c = mix(c, lit, smoothstep(0.6, 0.66, l));
-	c *= mix(vec3(1.0), dark, tone);
-	// A soft darker rim just inside the edge: the cel outline, without a hard line.
-	c = mix(c, rim.rgb, rim.a * smoothstep(edge - 0.26, edge - 0.08, rr) * (1.0 - h));
+	vec3 body = l > 0.64 ? lit : mid;
+	body *= mix(vec3(1.0), dark, tone);
+	vec3 s = shade * mix(vec3(1.0), dark, tone);
+	// A flame is the boom's fire: white-hot fresh, cooling to orange as it ages.
+	float heat = flame > 0.5 ? mix(1.0, 0.3, age) : 0.0;
+	vec3 c = celPuff(corner, edge, seed, heat, l < 0.4, body, s, rim.rgb, min(1.0, rim.a * 1.4), 0.07);
 	c = mix(c, haze, h);
-	float o = alpha * soft;
+	// Near solid until late in its fade, as the boom's: a see-through cel shows
+	// every outline behind it, and a column of them reads as tangled line.
+	float o = smoothstep(0.0, 0.35, alpha);
 	gl_FragColor = vec4(c * o, o);
 }`;
 
@@ -190,16 +178,13 @@ export function createSmokeView(
 				'shade',
 				'dark',
 				'rim',
-				'flameCore',
-				'flameBody',
-				'flameTail',
 				'haze',
-				'time'
+				...CEL_UNIFORMS
 			],
 			needAlphaBlending: true
 		}
 	);
-	// Laid over (smoke) and added on (flames, alpha 0) in one pass.
+	// Smoke and flames both laid over, in one pass.
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.disableDepthWrite = true;
 	material.backFaceCulling = false;
@@ -210,9 +195,7 @@ export function createSmokeView(
 	material.setVector3('shade', v3(look.shade));
 	material.setVector3('dark', v3(look.dark));
 	material.setVector4('rim', new Vector4(look.rim[0], look.rim[1], look.rim[2], look.rimStrength));
-	material.setVector3('flameCore', v3(look.flame[0]));
-	material.setVector3('flameBody', v3(look.flame[1]));
-	material.setVector3('flameTail', v3(look.flame[2]));
+	setCelFire(material);
 	material.setVector3('haze', v3(look.haze));
 	material.setVector3('hazeRange', v3(look.hazeRange));
 
@@ -266,7 +249,6 @@ export function createSmokeView(
 				mesh.thinInstanceBufferUpdated('matrix');
 			}
 			material.setVector3('eye', eyeV);
-			material.setFloat('time', now);
 		},
 		dispose() {
 			mesh.dispose(false, false);

@@ -932,6 +932,12 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/whiteDragon.ts#whiteDragonFit': 'city/whiteDragon.test.ts',
 	// The homes' flats (#1290): every piece in its room, snug to a wall or in its group, clear of the doors, every door reaching the stair.
 	'city/rooms.ts#planHomeFloor': 'city/rooms.test.ts',
+	// The flats' finish (#1313): panels on the partitions clear of every doorway, floor tiles off
+	// the core and the wells, sills under panes (rooms.checks checkShell). Drawn only: nothing solid.
+	'city/roomShell.ts#homeShell': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellWalls': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellFloors': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellSills': 'city/rooms.test.ts',
 	// The shops' things in the evacuation (#1212): the evacuation's own spots, drawn as kit items.
 	'city/evacuationGoods.ts#goodsPlacements': 'city/evacuationGoods.checks.ts',
 	// On the hold's walls, not on the ground: clear of #670's dressing, the doors and each other (#1217).
