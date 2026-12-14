@@ -34,6 +34,8 @@ import {
 	SHOP_FIXTURES,
 	ROOM_PIECES,
 	type RoomPiece,
+	PREFAB_IDS,
+	type PrefabId,
 	type ShopFixture,
 	type RoofPlantItem,
 	type KitId
@@ -147,6 +149,17 @@ export interface KitItem {
 	 * hangs on, a frame running the building's height) is left out whole.
 	 */
 	readonly crop?: {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
+	/**
+	 * A whole building sealed shut (#1295, core/city/prefabs): the parts of its
+	 * nodes that lie wholly inside this box (the pack's metres, the file's own
+	 * frame) are left out: its rooms, inner walls and furniture, which no one
+	 * sees through its opaque glass. Its outer walls, floors' edges and roof
+	 * cross the box and stay whole. The inverse of `crop`.
+	 */
+	readonly hollow?: {
 		readonly min: readonly [number, number, number];
 		readonly max: readonly [number, number, number];
 	};
@@ -461,6 +474,16 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/**
+ * Each pre-built building's rooms (#1295, KitItem.hollow): the box inside its
+ * outer walls' inner faces, from its floor to under its roof slab, in the
+ * pack's metres. Whatever lies wholly in it is cut away.
+ */
+const PREFAB_HOLLOW: Readonly<Record<PrefabId, NonNullable<KitItem['hollow']>>> = {
+	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
+	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] }
+};
 
 /** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
 const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
@@ -1679,6 +1702,39 @@ export const KITS: readonly KitConfig[] = [
 			'GlassClear.001': { drop: true },
 			// A plant pot, not a wall: no wall tint.
 			WallTerracotta: {}
+		}
+	},
+	// Pre-built buildings (#1295, core/city/prefabs): Low Poly Tactical City's whole
+	// buildings, dropped onto a lot of their size in place of a generated one.
+	// Sealed: a whole building is the nearest thing to a reusable building
+	// library the bundle holds (the audit's E9). Exterior only for now: the
+	// rooms, inner walls and furniture inside the outer walls are cut away
+	// (`hollow`), the glass baked an opaque pane of the city's own glass colour
+	// (render/city/build `C.glass`), and the plants left out (David: "just remove
+	// any cars or trees"). The pack's own frame and size: its 4 m storeys are ours.
+	{
+		id: 'prefabs',
+		source: EH98_PACKS.tactical,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Tactical City',
+			'whole buildings, their rooms, cars and trees cut away, recoloured'
+		),
+		sealed: { title: 'Pre-built buildings, from Low Poly Tactical City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: PREFAB_IDS.map((id): KitItem => ({
+			id,
+			file: `buildings/${id}.glb`,
+			hollow: PREFAB_HOLLOW[id]
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.tactical,
+		materials: {
+			TC_Glass: { color: '#5d7896' },
+			TC_Leaf: { drop: true },
+			TC_LeafDark: { drop: true }
 		}
 	}
 ];

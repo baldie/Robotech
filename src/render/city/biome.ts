@@ -96,6 +96,7 @@ import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
+import { createPrefabView } from './prefabView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
 import { isStore } from '../../core/city/depotStores';
@@ -470,6 +471,12 @@ export function loadCityBiome(
 		? createDepotStoresView(scene, sim.stores, look, { lowPower })
 		: null;
 	if (stores) props.holdSettle?.(stores.ready);
+	// Pre-built buildings (#1295): the models over their stand-ins, standard; `?prefabs=old`
+	// lays none (core/city/simCity). A fallen one's goes with it.
+	const prefabs = layout.buildings.some((b) => b.prefab)
+		? createPrefabView(scene, layout, look, { lowPower })
+		: null;
+	if (prefabs) props.holdSettle?.(prefabs.ready);
 	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
 	// standard, `?holdjoin=off` the plain wall. `view`: nothing of it is solid. Round #670's
 	// dressing as the shell drew it, so nothing stands in it.
@@ -593,7 +600,8 @@ export function loadCityBiome(
 					acUnits,
 					relief,
 					stores,
-					roofPlant: plantView
+					roofPlant: plantView,
+					prefabs
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -634,6 +642,7 @@ export function loadCityBiome(
 			...(acUnits ? [acUnits.root] : []),
 			relief.root,
 			...(stores ? [stores.root] : []),
+			...(prefabs ? [prefabs.root] : []),
 			...(join ? [join.root] : []),
 			plantView.root,
 			...(farDoors ? [farDoors.mesh] : []),

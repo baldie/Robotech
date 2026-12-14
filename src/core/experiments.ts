@@ -160,6 +160,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
+	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
+	choice({
+		param: 'prefabs',
+		label: 'Pre-built buildings',
+		about:
+			"Pre-built: a few lots hold a whole modelled building (the bank, from a pack), sealed shut. Old: every building the generator's",
+		issue: 1295,
+		options: [
+			{ value: 'prefab', label: 'Pre-built buildings' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
 	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
 	choice({

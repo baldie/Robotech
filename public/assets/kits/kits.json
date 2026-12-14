@@ -2640,6 +2640,32 @@
 		]
 	},
 	{
+		"id": "prefabs",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"private": true,
+		"sourceHash": "aeeb719fe014103a",
+		"configHash": "28dc6cdb62c1c437",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 438,
+		"sourceTriangles": 11320,
+		"triangles": 4860,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "bank",
+				"triangles": 4860,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "rcprops",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,

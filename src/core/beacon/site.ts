@@ -32,7 +32,7 @@ export function beaconSite(
 	for (let pass = 0; pass < 2; pass++)
 		for (const id of ids) {
 			const b = layout.buildings[id]!;
-			if (b.depot) continue;
+			if (b.depot || b.prefab) continue;
 			const cx = (b.lot.x0 + b.lot.x1) / 2,
 				cz = (b.lot.z0 + b.lot.z1) / 2;
 			if (pass === 0 && avoid.some((a) => Math.hypot(a.x - cx, a.z - cz) < t.apart)) continue;

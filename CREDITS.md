@@ -318,6 +318,9 @@ in its inked cel shader. The packs are kept out of git
   bookcase, plant, print, dining table and chairs, counters, sink, stove,
   fridge, wall cabinets, bed, nightstand, wardrobe, dresser), shipped sealed
   (`public/assets/sealed/rooms/`), never as a readable model.
+- The pre-built buildings (#1295): Low Poly Tactical City's bank, its rooms,
+  furniture and plants cut away and its glass made opaque, shipped sealed
+  (`public/assets/sealed/prefabs/`), never as a readable model.
 
 ## Textures
 

@@ -774,7 +774,7 @@ export const PLACERS = {
 		],
 		sites: (c, { every }) =>
 			c.layout.buildings.flatMap((b, id) => {
-				if (id % every || b.depot) return [];
+				if (id % every || b.depot || b.prefab) return [];
 				const inside = interiorFor(c.layout, id);
 				return [insideSite(c, id, inside, furnishInterior(inside))];
 			})
@@ -973,6 +973,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'drive/drive.ts#drivablePlacements':
 		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
+	'city/prefabs.ts#placeRect':
+		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
 	'city/breakables.ts#heapStacks':

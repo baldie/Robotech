@@ -264,6 +264,8 @@ export function alleyWalls(layout: CityLayout): { building: number; face: number
 	layout.buildings.forEach((b, building) => {
 		// A depot (#446) is its own prefab, its apron dressed by its stores (#1213).
 		if (b.depot || b.bunker) return;
+		// A prefab (#1295): the model's own walls, no clutter set against a stand-in's.
+		if (b.prefab) return;
 		const p = b.parts[0];
 		if (!p) return;
 		facetsOf(p, streets).forEach((f, face) => {
