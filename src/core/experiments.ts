@@ -146,6 +146,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?signs=old` (core/city/pick pickSigns): a shop's kit shopfront follows its English sign
+	// (#1292, the city upgrade's slice 8): its Japanese partner's fascia where the label has one,
+	// the awning alone where not. This brings back any shopfront on any shop. `view`: the relief
+	// has no collision.
+	choice({
+		param: 'signs',
+		label: 'Shop signs',
+		about:
+			'Partners: a noodle shop, cafe, bakery, bookshop, florist or market wears its Japanese sign beside the English one; every other shop the awning alone, so no shop says two trades. Old: any shopfront on any shop',
+		issue: 1292,
+		options: [
+			{ value: 'kit', label: 'Partners' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
 	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
 	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
