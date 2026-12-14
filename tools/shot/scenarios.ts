@@ -163,7 +163,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 			'The walk-in bank from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door, and rooms seen through its glass',
 		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:street`,
 		frame: 24,
-		camera: 'pilot,4,~180,-4'
+		camera: 'pilot,4,~0,-2'
 	},
 	'walkin-bank-upper': {
 		about:
@@ -177,7 +177,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 			'The walk-in cafe pavilion from the pavement (#1381): its door at our 2.4 m rule, the lobby through its glass',
 		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:cafe_pavilion:street`,
 		frame: 24,
-		camera: 'pilot,4,~180,-4'
+		camera: 'pilot,4,~0,-2'
 	},
 	'dragon-door': {
 		about:
