@@ -20,6 +20,8 @@
 // green and clean or gets a new commit. A conflict whose clashing files are all
 // baseline PNGs or append-only files is marked refreshable (#1189): its comment
 // says `npm run pr:refresh -- <pr>` clears it without a builder round.
+// The refresh itself, for PRs that are behind or conflict, is a second job of
+// the same workflow (sweep-refresh.ts, #1415), which needs a full checkout.
 //
 // Last it looks for agent comments under David's name (#1064): a comment from
 // the last day by `baldie` that was posted through an app or carries an agent
