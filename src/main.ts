@@ -3047,9 +3047,13 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot's hand (#918): what was put down or picked up, for a headless check.
 		if (step.hand) {
-			document.body.dataset['hand'] = step.hand.dropped
-				? `dropped:${step.hand.dropped}`
-				: `picked:${step.hand.picked}`;
+			// A swap (#1254) puts one down and picks one up: both, put down first.
+			document.body.dataset['hand'] = [
+				step.hand.dropped && `dropped:${step.hand.dropped}`,
+				step.hand.picked && `picked:${step.hand.picked}`
+			]
+				.filter(Boolean)
+				.join(' ');
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}

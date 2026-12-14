@@ -146,26 +146,37 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(createRun(off, 'chase', 150).hand).toBeUndefined();
 	});
 
-	it('holds one item at most: with the kit in hand, the tape stays on its shelf', () => {
+	it('holds one item at most: with the kit in hand, taking the tape swaps (#1254)', () => {
 		let run = kitHeld();
 		expect(heldBy(run, r)).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
 		run = at(run, sites.store.at);
-		expect(tapeNow(run, r)).toBeNull();
-		expect(handNow(run, r)).toBe('full');
-		run = step(run, { press: true }).run;
-		expect(run.cassette!.phase).toBe('shelf');
-		expect(run.repair!.toolkit).toBe(true);
+		expect(tapeNow(run, r)).toBe('take');
+		expect(handNow(run, r)).toBeNull();
+		const manual = step(run, { drop: true }).run.hand!.dropped;
+		const s = step(run, { press: true });
+		expect(s.hand).toEqual({ dropped: 'kit' });
+		expect(s.cassette?.taken).toBe(true);
+		expect(s.run.cassette!.phase).toBe('carried');
+		expect(heldBy(s.run, r)).toEqual({ kind: 'tape' });
+		// The kit lies where the drop would have put it, and its rack stays empty (#925).
+		expect(s.run.hand!.dropped).toEqual(manual);
+		expect(s.run.hand!.dropped[0]!.item).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
+		expect(racksOut(s.run)).toEqual([3]);
 	});
 
-	it('…and with the tape in hand, no kit from the rack', () => {
-		let run = step(standing(sites.store.at), { press: true }).run;
+	it('…and with the tape in hand, taking a kit from the rack swaps too', () => {
+		const base = standing(sites.store.at);
+		let run = step(base, { press: true }).run;
 		expect(run.cassette!.phase).toBe('carried');
 		run = at(run, racks[0]!.at);
-		expect(repairNow(run, r)).toBeNull();
-		expect(handNow(run, r)).toBe('full');
-		run = step(run, { press: true }).run;
-		expect(run.repair!.toolkit).toBe(false);
-		expect(heldBy(run, r)).toEqual({ kind: 'tape' });
+		expect(repairNow(run, r)).toBe('kit');
+		const s = step(run, { press: true });
+		expect(s.repair?.taken).toBe(true);
+		expect(heldBy(s.run, r)).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
+		expect(s.run.cassette!.phase).toBe('dropped');
+		expect(s.run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+		// The tape's tick of protoculture went down with it (#444).
+		expect(s.run.meters!.gun.max).toBe(base.meters!.gun.max);
 	});
 
 	it('drops the held item at the pilot’s feet, settled on the street, as a pickup in the run', () => {
@@ -186,7 +197,7 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(step(s.run, { drop: true }).hand).toBeUndefined();
 	});
 
-	it('picks a dropped item up again into an empty hand; with the hand full, refuses', () => {
+	it('picks a dropped item up again; with the hand full, one press swaps (#1254)', () => {
 		// The tape put down at the store, then the kit taken from the rack.
 		let run = step(standing(sites.store.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
@@ -194,22 +205,42 @@ describe("the pilot's hand in a run (#918)", () => {
 		const tapeAt = run.hand!.dropped[0]!.at;
 		run = step(at(run, racks[0]!.at), { press: true }).run;
 		expect(run.repair!.toolkit).toBe(true);
-		// Back at the tape with the kit: refused, the prompt says drop first.
-		run = at(run, tapeAt);
-		expect(handNow(run, r)).toBe('full');
-		run = step(run, { press: true }).run;
-		expect(run.cassette!.phase).toBe('dropped');
-		expect(run.hand!.dropped).toHaveLength(1);
-		// Drop the kit, then the press picks the nearer item up: the tape lies at the feet.
-		run = step(run, { drop: true }).run;
-		expect(run.hand!.dropped).toHaveLength(2);
+		// Back at the tape with the kit: the press puts the kit down and takes the tape.
 		run = at(run, tapeAt);
 		expect(handNow(run, r)).toBe('pick');
+		const manual = step(run, { drop: true }).run.hand!.dropped.at(-1)!;
 		const s = step(run, { press: true });
-		expect(s.hand).toEqual({ picked: 'tape' });
+		expect(s.hand).toEqual({ dropped: 'kit', picked: 'tape' });
 		expect(s.cassette?.taken).toBe(true);
 		expect(s.run.cassette!.phase).toBe('carried');
-		expect(s.run.hand!.dropped.map((d) => d.item.kind)).toEqual(['kit']);
+		expect(s.run.repair!.toolkit).toBe(false);
+		// The kit where a manual drop would put it: a pickup in the run, the tape gone from the ground.
+		expect(s.run.hand!.dropped).toEqual([manual]);
+		// The next press swaps back: the kit is at the feet now.
+		const back = step(s.run, { press: true });
+		expect(back.hand).toEqual({ dropped: 'tape', picked: 'kit' });
+		expect(back.run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+	});
+
+	it('swaps a held kit for a dropped one, each keeping its own repair progress (#1254)', () => {
+		let run = kitHeld();
+		run = { ...run, repair: { ...run.repair!, heldMs: 700 } };
+		const other = {
+			id: 9,
+			item: { kind: 'kit' as const, heldMs: 1800, rack: 4 },
+			at: { ...run.foot!.position, x: run.foot!.position.x + 1 },
+			yaw: 0,
+			downAt: 0
+		};
+		run = { ...run, hand: { dropped: [other], next: 10 } };
+		const s = step(run, { press: true });
+		expect(s.hand).toEqual({ dropped: 'kit', picked: 'kit' });
+		expect(s.run.repair).toMatchObject({ toolkit: true, heldMs: 1800, rack: 4 });
+		expect(s.run.hand!.dropped).toHaveLength(1);
+		expect(s.run.hand!.dropped[0]).toMatchObject({
+			id: 10,
+			item: { kind: 'kit', heldMs: 700, rack: 3 }
+		});
 	});
 
 	it('puts the tape’s tick of protoculture down with it, and picks it up again (#444)', () => {
@@ -236,7 +267,7 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(run.repair).toMatchObject({ toolkit: true, heldMs: progress });
 	});
 
-	it('Get in still wins over a full hand beside the Veritech', () => {
+	it('beside the Veritech, the swap wins over Get in, as Pick up does with an empty hand', () => {
 		let run = kitHeld();
 		run = step(run, { drop: true }).run;
 		const lying = run.hand!.dropped[0]!;
@@ -248,9 +279,10 @@ describe("the pilot's hand in a run (#918)", () => {
 			hand: { ...run.hand!, dropped: [{ ...lying, at: beside }] },
 			death: { ...run.death, hits: 0 }
 		};
-		expect(handNow(run, r)).toBe('full');
+		expect(handNow(run, r)).toBe('pick');
 		const s = step(run, { press: true });
-		expect(s.foot?.boarded).toBe(true);
+		expect(s.foot?.boarded).toBeUndefined();
+		expect(s.hand).toEqual({ dropped: 'kit', picked: 'kit' });
 	});
 
 	it('keeps what the pilot holds when the Veritech is lost: the item is theirs (David)', () => {
