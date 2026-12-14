@@ -12,7 +12,9 @@ describe('pickFoeShade (#1256)', () => {
 		expect(pickFoeShade('?foeshade=off')).toBe('flat');
 	});
 
-	it("Experimental > Pod shading picks the card's others (#1323); the kill switch wins", () => {
+	it('Experimental > Intruder shading picks the others (#1419); the old podshade word still works', () => {
+		expect(pickFoeShade('?foeshade=cel')).toBe('cel');
+		expect(pickFoeShade('?foeshade=smooth')).toBe('smooth');
 		expect(pickFoeShade('?podshade=cel')).toBe('cel');
 		expect(pickFoeShade('?podshade=Flat')).toBe('flat');
 		expect(pickFoeShade('?podshade=smooth')).toBe('smooth');

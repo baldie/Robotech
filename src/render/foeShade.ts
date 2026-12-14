@@ -10,24 +10,27 @@
 // (the Queadluun-Rau's, like the VF-1's) keeps them. The topology is untouched
 // (the leg rig, render/podRig.ts, finds the Glaug's pieces by it).
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
+import type { Scene } from '@babylonjs/core/scene';
+import { foeCelMaterial, inkFoeMeshes, isFoeCel } from './foeCel';
 
 export type FoeShade = 'flat' | 'smooth' | 'cel';
 
 /**
- * Smooth, the standard. Experimental > Pod shading (`?podshade=`, #1323) puts
- * card #1297's three side by side: `flat`, or `cel`, the city's inked bands
- * (render/foeCel.ts) on the pods' kit. `?foeshade=flat` (or `off`) is the debug
- * kill switch that leaves normal-less foes to the shader's flat facets, and
- * wins. `view`: only how the foes are drawn.
+ * Experimental > Intruder shading (#1419; first #1323's Pod shading): every
+ * intruder kind side by side. `smooth` (no word), the standard (#1256);
+ * `?foeshade=flat` (or `off`, the old kill switch) for flat facets; or
+ * `?foeshade=cel`, the city's inked bands (render/foeCel.ts). `?podshade=`,
+ * the old word, still works when `foeshade` is absent. `view`: only how the
+ * foes are drawn.
  */
 export function pickFoeShade(search: string): FoeShade {
 	const params = new URLSearchParams(search);
-	const kill = params.get('foeshade')?.trim().toLowerCase();
-	if (kill === 'flat' || kill === 'off') return 'flat';
-	const pick = params.get('podshade')?.trim().toLowerCase();
-	return pick === 'flat' || pick === 'cel' ? pick : 'smooth';
+	const word = (params.get('foeshade') ?? params.get('podshade'))?.trim().toLowerCase();
+	if (word === 'flat' || word === 'off') return 'flat';
+	return word === 'cel' ? 'cel' : 'smooth';
 }
 
 /** Facets meeting at less than this fold are shaded as one smooth surface. */
@@ -146,5 +149,49 @@ export function smoothFoeNormals(meshes: readonly AbstractMesh[]): void {
 		if (!positions || !indices || indices.length < 3) continue;
 		geometry.setVerticesData(VertexBuffer.NormalKind, creaseNormals(positions, indices), false, 3);
 		smoothed.add(geometry);
+	}
+}
+
+/**
+ * Flat facets (#1419): each foe mesh's normals (and the tangents built on
+ * them) taken off, so the PBR shader lights each pixel by its triangle's
+ * screen-space face normal. The pods' kit bakes none; the Queadluun-Rau ships
+ * its own, so this is what flattens it. Copies share the geometry.
+ */
+export function flattenFoeNormals(meshes: readonly AbstractMesh[]): void {
+	for (const mesh of meshes) {
+		if (!('geometry' in mesh)) continue;
+		const geometry = (mesh as { geometry: Geometry | null }).geometry;
+		if (!geometry) continue;
+		geometry.removeVerticesData(VertexBuffer.NormalKind);
+		geometry.removeVerticesData(VertexBuffer.TangentKind);
+	}
+}
+
+/** The colour map a foe's glTF material draws with, if any (the Queadluun-Rau's paint). */
+function mapOf(mesh: AbstractMesh): BaseTexture | null {
+	const material = mesh.material as {
+		albedoTexture?: BaseTexture | null;
+		diffuseTexture?: BaseTexture | null;
+	} | null;
+	return material?.albedoTexture ?? material?.diffuseTexture ?? null;
+}
+
+/**
+ * Every foe mesh shaded as `shade` says (#1419), whatever its kind: the one
+ * call on each model's load (before its leg rig and shader compile) and on
+ * each copy (render/mission foeMeshes). Smooth gives normal-less meshes
+ * smoothed normals (exactly as before); flat takes the normals off; cel inks
+ * each geometry as a city kit and dresses each mesh in the city's banded
+ * shader, keeping the mesh's own colour map. Instances share their source's
+ * geometry and material, so they are left to it.
+ */
+export function shadeFoes(scene: Scene, meshes: readonly AbstractMesh[], shade: FoeShade): void {
+	if (shade === 'smooth') return smoothFoeNormals(meshes);
+	if (shade === 'flat') return flattenFoeNormals(meshes);
+	for (const mesh of inkFoeMeshes(meshes)) {
+		if (mesh.getClassName() === 'InstancedMesh' || mesh.getTotalVertices() === 0) continue;
+		if (isFoeCel(mesh.material)) continue;
+		mesh.material = foeCelMaterial(scene, mapOf(mesh));
 	}
 }
