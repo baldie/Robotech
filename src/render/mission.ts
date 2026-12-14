@@ -176,6 +176,7 @@ export interface MissionViewOptions {
 	/**
 	 * How the foes are shaded (#1256, foeShade.ts): default `smooth`, every foe
 	 * mesh without normals given smoothed ones. `flat` (`?foeshade=flat`): left to the shader's facets.
+	 * `cel` (`?podshade=cel`, #1323, foeCel.ts): the pods' kit inked in the city's bands at load.
 	 */
 	readonly foeShade?: FoeShade;
 }

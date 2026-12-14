@@ -260,6 +260,22 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot, get into a parked car and drive it across the city: E, the Drive button, or Back on a pad. A dented car takes you but will not start',
 		issue: 810
+	}),
+	// `?podshade=` (render/foeShade pickFoeShade, render/foeCel): card #1297's three
+	// pod shadings side by side, for every intruder on the pods' kit (#1323). Smooth is
+	// the standard (#1256); Cel bands puts the city's inked, banded shader on them,
+	// bending with their walking legs. `view`: only how they are drawn.
+	choice({
+		param: 'podshade',
+		label: 'Pod shading',
+		about:
+			'Smooth: the standard, shaded like the VF-1. Flat: every facet its own shade. Cel bands: inked, three light bands, like the city',
+		issue: 1323,
+		options: [
+			{ value: 'smooth', label: 'Smooth' },
+			{ value: 'flat', label: 'Flat' },
+			{ value: 'cel', label: 'Cel bands' }
+		]
 	})
 ];
 

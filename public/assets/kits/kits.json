@@ -3511,15 +3511,15 @@
 		"id": "rooms",
 		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
 		"private": true,
-		"sourceHash": "2821580e406e87ab",
-		"configHash": "f602b34188928c5c",
+		"sourceHash": "ec80dae39e4074f9",
+		"configHash": "20b505045df6ac1f",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 427,
-		"sourceTriangles": 2928,
-		"triangles": 2916,
-		"primitives": 20,
+		"sourceTriangles": 3288,
+		"triangles": 3180,
+		"primitives": 25,
 		"items": [
 			{
 				"id": "sofa",
@@ -3699,6 +3699,51 @@
 					1.36,
 					1.543,
 					0.535
+				]
+			},
+			{
+				"id": "wall",
+				"triangles": 24,
+				"size": [
+					3,
+					3.7,
+					0.18
+				]
+			},
+			{
+				"id": "skirting",
+				"triangles": 12,
+				"size": [
+					3,
+					0.1,
+					0.03
+				]
+			},
+			{
+				"id": "floor-wood",
+				"triangles": 84,
+				"size": [
+					3.008,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "floor-tiles",
+				"triangles": 132,
+				"size": [
+					3,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "sill",
+				"triangles": 12,
+				"size": [
+					1.68,
+					0.06,
+					0.33
 				]
 			}
 		],

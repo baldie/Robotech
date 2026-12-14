@@ -9,7 +9,7 @@
 // broken or burnt is drawn as it always was.
 //
 // Burning trees (#480): a tree the gun pod shoots down, or a missile fells,
-// burns where it lies. Its flames and smoke are one pooled soft-smoke mesh
+// burns where it lies. Its flames and smoke are one pooled cel smoke mesh
 // (core/city/treeFire, render/smokeView): one draw call while anything burns,
 // none otherwise, at most 2 x the pool's capacity in triangles (504 on a
 // desktop, 132 on low power), its share of the effects slice

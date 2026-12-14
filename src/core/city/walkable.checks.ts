@@ -1,5 +1,5 @@
 import { SKIN, type Floor, type Interior, type XZ } from './interior';
-import { itemSize } from './kits';
+import { isShell, itemSize } from './kits';
 import { siteOf } from './office';
 import type { Placement } from './dressing';
 
@@ -11,6 +11,7 @@ import type { Placement } from './dressing';
 
 /** Things a pilot walks round: what stands on the floor and is not flat. */
 export function obstacle(p: Placement, floor: Floor): boolean {
+	if (isShell(p.item)) return false;
 	const [, h] = itemSize(p.item);
 	return p.y - floor.y < 0.3 && h > 0.1;
 }

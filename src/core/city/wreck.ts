@@ -25,7 +25,7 @@ import type { Placement } from './dressing';
 import { LIFT, SLAB, STOREY, wellFootprints, type Floor, type Interior } from './interior';
 import type { CityLayout } from './layout';
 import type { Vec3 } from '../math';
-import { itemSize, type ItemRef } from './kits';
+import { isShell, itemSize, type ItemRef } from './kits';
 import { drawnTriangles, floorArea, furnishOfficeFloor } from './office';
 
 /*
@@ -180,7 +180,8 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 	let paid = 0;
 	for (const p of intact) {
 		const up = p.y - floor.y;
-		if (p.item.startsWith('office/wall-')) {
+		// The walls' panels and the flats' finish (#1313) stand as they are.
+		if (isShell(p.item)) {
 			out.push(p);
 			continue;
 		}

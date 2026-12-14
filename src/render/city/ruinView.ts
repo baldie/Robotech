@@ -2,7 +2,7 @@
 // the kill switch), put together: the run's damage (core/city/ruin), the shell's
 // swap to rubble (index.ts CityRuins), the glass that goes all at once, the
 // collision brought down to the pile, the insides closed, and the smoke, dust
-// and fire on one soft-smoke pool (core/smoke/ruinSmoke), one draw call.
+// and fire on one cel smoke pool (core/smoke/ruinSmoke, render/celPuff), one draw call.
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';

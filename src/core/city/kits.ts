@@ -179,6 +179,29 @@ export const ROOM_PIECES = [
 export type RoomPiece = (typeof ROOM_PIECES)[number];
 
 /**
+ * The flats' finish (#1313, slice 7 part 2, core/city/roomShell), from the same
+ * Mega Kit `interiors/`, in the `rooms` kit: a partition's `wall` panel (its
+ * skirting on +z, run up above 2.2 m to the 3.7 m storey), the bare `skirting`
+ * for its other face, the `floor-wood` and `floor-tiles` 3 m tiles (their top
+ * at the floor, the slab under it), and `wall_window`'s `sill`, under each pane
+ * inside. Drawn only: nothing stops the pilot or falls in a wreck (`isShell`).
+ */
+export const ROOM_SHELL = ['wall', 'skirting', 'floor-wood', 'floor-tiles', 'sill'] as const;
+export type RoomShellPiece = (typeof ROOM_SHELL)[number];
+
+const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${p}`));
+
+/**
+ * Part of a room's shell, not its furniture (#1313): the office pack's wall
+ * panels (#417) and the flats' finish (`ROOM_SHELL`). Drawn only: the pilot
+ * walks past and over them (the walls behind them stop him), a wreck leaves
+ * them standing, and furniture is spaced off the walls, not off them.
+ */
+export function isShell(item: string): boolean {
+	return item.startsWith('office/wall-') || SHELL_ITEMS.has(item);
+}
+
+/**
  * The shop units' floor fixtures (#1218, the city upgrade's slice N9): the
  * `shopfit` kit's items, from the Supermarket pack (checkout, gondola, end cap,
  * bakery case, deli counter, freezer, baskets) and Tactical City (coffee bar,
@@ -834,6 +857,11 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'rooms/nightstand': [0.52, 1.04, 0.452],
 	'rooms/wardrobe': [1.26, 2.06, 0.655],
 	'rooms/dresser': [1.36, 1.543, 0.535],
+	'rooms/wall': [3, 3.7, 0.18],
+	'rooms/skirting': [3, 0.1, 0.03],
+	'rooms/floor-wood': [3.008, 0.062, 3],
+	'rooms/floor-tiles': [3, 0.062, 3],
+	'rooms/sill': [1.68, 0.06, 0.33],
 	'prefabs/bank': [20.5, 12, 15.91],
 	'prefabs/city_hall': [40.38, 12.55, 17.745],
 	'prefabs/shops_row': [55.43, 10.95, 13.9],
@@ -1232,6 +1260,11 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'rooms/nightstand': 180,
 	'rooms/wardrobe': 96,
 	'rooms/dresser': 176,
+	'rooms/wall': 24,
+	'rooms/skirting': 12,
+	'rooms/floor-wood': 84,
+	'rooms/floor-tiles': 132,
+	'rooms/sill': 12,
 	'prefabs/bank': 4860,
 	'prefabs/city_hall': 8624,
 	'prefabs/shops_row': 23232,

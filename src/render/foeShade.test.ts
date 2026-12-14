@@ -11,6 +11,14 @@ describe('pickFoeShade (#1256)', () => {
 		expect(pickFoeShade('?foeshade=Flat')).toBe('flat');
 		expect(pickFoeShade('?foeshade=off')).toBe('flat');
 	});
+
+	it("Experimental > Pod shading picks the card's others (#1323); the kill switch wins", () => {
+		expect(pickFoeShade('?podshade=cel')).toBe('cel');
+		expect(pickFoeShade('?podshade=Flat')).toBe('flat');
+		expect(pickFoeShade('?podshade=smooth')).toBe('smooth');
+		expect(pickFoeShade('?podshade=junk')).toBe('smooth');
+		expect(pickFoeShade('?podshade=cel&foeshade=flat')).toBe('flat');
+	});
 });
 
 describe('creaseNormals (#1256)', () => {

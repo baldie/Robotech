@@ -1,5 +1,5 @@
 // A car going up (#479), drawn: the fireball, its black smoke and the wreck
-// burning out, from core/smoke/carFire's pool on the soft smoke view (#402).
+// burning out, from core/smoke/carFire's pool on the smoke view (#402, cel since #1303).
 // One mesh, one draw call while anything burns, hidden (no draw call) after.
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
