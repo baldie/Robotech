@@ -38,8 +38,13 @@ import { landing, type Quarry, type RoamShot, type RoamStep, type RoamWorld } fr
 import { edgeKey } from '../city/ways';
 import { healthFraction, isDown } from '../combat/damage';
 import { rotateVector, type Quat, type Vec3 } from '../math';
+import { BOSS_GAIT } from './bossGait';
+
+export { bossGait } from './bossGait';
 
 export const BOSS_MOVES = {
+	// Its gait, drawn (core/foes/bossGait): its stride, dip, sway and stand-up.
+	...BOSS_GAIT,
 	// --- Its feet ---
 	/** Ms in the air before it next thinks of landing, between these. */
 	airMs: [8000, 15000] as const,
@@ -54,8 +59,6 @@ export const BOSS_MOVES = {
 	liftTo: 44,
 	/** M/s it walks: under a Regult's 24, an armour stalking, not running. */
 	walkSpeed: 12,
-	/** M a stride: a footfall every this many metres. */
-	stride: 7,
 	/** Ms it may stay on its feet, between these, before it takes off. */
 	walkMs: [15000, 20000] as const,
 	/** Ms it holds at its goal, facing the target, before it takes off. */
@@ -75,12 +78,6 @@ export const BOSS_MOVES = {
 	sense: 900,
 	/** M it keeps inside a street's edge as it lands and walks. */
 	kerb: 4,
-	// --- Its gait, drawn (render reads it) ---
-	/** M its body dips at each footfall, and rad it sways side to side. */
-	bob: 0.6,
-	sway: 0.05,
-	/** Ms to stand up out of its flying pose, or lean back into it. */
-	uprightMs: 900,
 	// --- Its swarm ---
 	/** Its health share at or under which it carries the salvo. */
 	threshold: 0.5,
@@ -325,18 +322,6 @@ export function pickGoal(
 	}
 	if (!best) return null;
 	return { goal: { x: best.x, y: 0, z: best.z }, why: flank ? 'flank' : 'close' };
-}
-
-/** What the render reads of its gait (#1395): the dip and sway of its stride, how far it stands up. */
-export function bossGait(boss: BossMoves | null | undefined, t: BossTuning = BOSS_MOVES) {
-	if (!boss || boss.upright <= 0) return null;
-	const phase = (boss.stride / t.stride) * Math.PI;
-	const walking = boss.feet === 'afoot' ? 1 : 0;
-	return {
-		upright: boss.upright,
-		lift: -t.bob * Math.abs(Math.sin(phase)) * walking,
-		roll: t.sway * Math.sin(phase) * walking
-	};
 }
 
 /**

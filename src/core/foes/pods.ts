@@ -17,7 +17,7 @@
  * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
  * heights and the gait are guesses, not yet seen by David.
  */
-import { bossGait } from './bossMoves';
+import { bossGait } from './bossGait';
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
