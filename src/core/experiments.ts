@@ -71,17 +71,6 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
-	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
-	// under the street. `sim`: the hall is dug out of the floor.
-	toggle({
-		param: 'unhangar',
-		on: 'on',
-		label: 'U.N. Spacy hangar',
-		about:
-			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
-		issue: 1258
-	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({
@@ -359,6 +348,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Streets and buildings' },
 			{ value: 'off', label: 'Marks only' }
 		]
+	}),
+	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
+	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
+	// under the street. `sim`: the hall is dug out of the floor.
+	toggle({
+		param: 'unhangar',
+		on: 'on',
+		label: 'U.N. Spacy hangar',
+		about:
+			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
+		issue: 1258
 	})
 ];
 
