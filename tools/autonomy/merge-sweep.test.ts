@@ -18,6 +18,8 @@ import {
 	stuckCauses,
 	stuckComment,
 	flaggedKeys,
+	isRed,
+	onlyCancelledRed,
 	STUCK_LABEL,
 	FOOTER_RULE_SINCE,
 	asDavidNote,
@@ -332,6 +334,24 @@ describe('stuckCauses', () => {
 			stuckCauses('blocked', [red('ci', 1), run('visual', 'success'), run('ci', 'success')])
 		).toEqual([]);
 	});
+	it('counts a cancelled run red, as any conclusion but success, skipped or neutral (#1443)', () => {
+		const cancelled = { ...run('ci', 'cancelled'), detailsUrl: `https://x/actions/runs/333/job/1` };
+		expect(stuckCauses('unstable', [cancelled, run('visual', 'success')])).toMatchObject([
+			{ cause: 'ci red', runId: 333 }
+		]);
+		for (const c of ['failure', 'timed_out', 'cancelled', 'action_required', 'stale', null]) {
+			expect(isRed(run('ci', c))).toBe(true);
+		}
+		for (const c of ['success', 'skipped', 'neutral']) expect(isRed(run('ci', c))).toBe(false);
+		expect(isRed(run('ci', null, 'in_progress'))).toBe(false);
+	});
+	it('tells a head whose only red checks were cancelled from one with a real failure (#1443)', () => {
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('visual', 'success')])).toBe(true);
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('visual', 'failure')])).toBe(false);
+		expect(onlyCancelledRed(GREEN())).toBe(false);
+		// A cancelled run since re-run red is a real failure.
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('ci', 'failure')])).toBe(false);
+	});
 	it('falls back to the check run id without an Actions link', () => {
 		const r = run('ci', 'failure');
 		expect(runIdOf(r)).toBe(r.id);
@@ -382,7 +402,7 @@ describe('decideStuck', () => {
 		expect(a).toEqual({ kind: 'unflag', reason: 'green and clean' });
 	});
 	it('removes the label on a new commit, even before it is green', () => {
-		const flagged = stuckComment('old0000', [{ cause: 'conflict' }]);
+		const flagged = stuckComment('0ed0000', [{ cause: 'conflict' }]);
 		const a = decideStuck({
 			...base,
 			labelled: true,
@@ -391,6 +411,37 @@ describe('decideStuck', () => {
 			activity: { lastCommitAt: AGO(1), comments: [{ createdAt: AGO(40), body: flagged }] }
 		});
 		expect(a).toEqual({ kind: 'unflag', reason: 'new commit since it was flagged' });
+	});
+	it('labels an idle PR whose ci run was cancelled (#1443)', () => {
+		const a = decideStuck({
+			...base,
+			mergeableState: 'unstable',
+			runs: [run('ci', 'cancelled'), run('visual', 'success')],
+			activity: idle()
+		});
+		expect(a).toMatchObject({ kind: 'flag', causes: [{ cause: 'ci red' }] });
+	});
+	it('ignores a marker whose commit field is not a SHA (#1443)', () => {
+		const hand = '<!-- stuck: tower ci-timeout -->';
+		expect(flaggedKeys([{ body: hand }])).toEqual([]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			mergeableState: 'unstable',
+			runs: [run('ci', 'cancelled'), run('visual', 'success')],
+			activity: idle([{ createdAt: AGO(40), body: hand }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
+	});
+	it('reads a short SHA in a marker as the head it abbreviates', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			headSha: `abc1234${'0'.repeat(33)}`,
+			labelled: true,
+			activity: idle([{ createdAt: AGO(40), body: flagged }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
 	});
 	it('leaves alone a PR whose label was removed by hand, until something changes', () => {
 		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
@@ -476,16 +527,18 @@ describe('runStuckPass', () => {
 		const png = 'tools/visual/baselines/linux/city-street.png';
 		const bodies: string[] = [];
 		const f = fake({
+			// Hex heads: the marker's commit field must look like a SHA (#1443).
+			getPr: async (n) => ({ headSha: `abc000${n}`, mergeableState: 'dirty', draft: false }),
 			comment: async (_n, body) => void bodies.push(body),
 			clashPaths: async (sha) =>
-				sha === 'sha1'
+				sha === 'abc0001'
 					? { pr: [png, 'src/a.ts'], main: [png, 'src/b.ts'] }
 					: { pr: [png, 'src/a.ts'], main: [png, 'src/a.ts'] }
 		});
 		await runStuckPass(f.deps);
 		expect(bodies[0]).toContain('npm run pr:refresh');
 		// The marker the sweep reads back is unchanged.
-		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['sha1 conflict']);
+		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['abc0001 conflict']);
 	});
 	it('leaves the plain conflict line when a code file clashes or the check fails', async () => {
 		const bodies: string[] = [];

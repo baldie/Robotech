@@ -226,8 +226,33 @@ export async function readReviewGate(
 
 export const STUCK_LABEL = 'stuck';
 export const STUCK_IDLE_MS = 30 * 60_000;
-/** Conclusions that leave a check red until someone pushes. */
-const RED = new Set(['failure', 'timed_out']);
+/** The conclusions that are not red (#1443); `skipped` and `neutral` are not green either. */
+const NOT_RED = new Set(['success', 'skipped', 'neutral']);
+
+/**
+ * The one definition of a red check (#1443): a completed run whose conclusion
+ * is anything but `success`, `skipped` or `neutral`. A `cancelled` run counts:
+ * it leaves the PR unable to merge until someone re-runs or pushes, the same
+ * as a `failure`.
+ */
+export function isRed(run: Pick<CheckRun, 'status' | 'conclusion'>): boolean {
+	return run.status === 'completed' && !NOT_RED.has(run.conclusion ?? '');
+}
+
+/** Each check's latest run, one per name. */
+function latestRuns(runs: CheckRun[]): CheckRun[] {
+	return [...new Set(runs.map((r) => r.name))].map((name) => latestRun(runs, name)!);
+}
+
+/**
+ * Whether the head has red checks and every one of them was `cancelled`
+ * (#1443): nothing a builder must fix, so the sweep's refresh may push a merge
+ * of main to start the checks again.
+ */
+export function onlyCancelledRed(runs: CheckRun[]): boolean {
+	const red = latestRuns(runs).filter(isRed);
+	return red.length > 0 && red.every((r) => r.conclusion === 'cancelled');
+}
 
 export interface StuckCause {
 	/** `conflict`, `ci red` or `visual red`. */
@@ -260,7 +285,7 @@ export function stuckCauses(mergeableState: string, runs: CheckRun[]): StuckCaus
 	if (mergeableState === 'dirty') out.push({ cause: 'conflict' });
 	for (const name of REQUIRED_CHECKS) {
 		const latest = latestRun(runs, name);
-		if (latest && latest.status === 'completed' && RED.has(latest.conclusion ?? '')) {
+		if (latest && isRed(latest)) {
 			out.push({
 				cause: `${name} red`,
 				runId: runIdOf(latest),
@@ -287,7 +312,12 @@ export function stuckKey(sha: string, causes: StuckCause[]): string {
 	return `${sha} ${causes.map((c) => c.cause.replace(' ', '-')).join(',')}`;
 }
 
-const MARKER = /<!-- stuck: (\S+) (\S+) -->/;
+/**
+ * A stuck marker. Its commit field must look like a SHA (#1443): a hand-written
+ * `<!-- stuck: tower ci-timeout -->` is not a commit, and reading it as one
+ * took the label off as "new commit since it was flagged".
+ */
+const MARKER = /<!-- stuck: ([0-9a-f]{7,40}) (\S+) -->/;
 
 /** The keys of the stuck comments already on the PR, oldest first. */
 export function flaggedKeys(comments: { body: string }[]): string[] {
@@ -346,7 +376,7 @@ export function decideStuck(input: {
 			return { kind: 'unflag', reason: 'green and clean' };
 		}
 		const last = keys.at(-1);
-		if (last && last.split(' ')[0] !== input.headSha) {
+		if (last && !input.headSha.startsWith(last.split(' ')[0]!)) {
 			return { kind: 'unflag', reason: 'new commit since it was flagged' };
 		}
 		return { kind: 'none', reason: 'still flagged' };
