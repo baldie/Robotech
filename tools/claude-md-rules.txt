@@ -50,6 +50,7 @@
 **Overnight: merges, no builds**
 **Pause or resume the autonomous runner**
 **Per-foe state lives on that foe's record.**
+**Phone checks are off by default**
 **Planned, not queued**
 **Press edges come from the input record**
 **Read the constitution first. It is binding and it is short.**

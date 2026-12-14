@@ -6,6 +6,9 @@
 //   npm run visual:accept [run]    take CI's Linux renders as the committed baselines
 //   … -- --only spawn,boost        a subset
 //   … -- --shard 2/3               one of CI's parallel runners' share (shard.ts)
+//   … -- --phone                   add the phone-* shots (#1430; or PHONE_CHECKS=1).
+//                                  Off by default; a phone shot with no baseline
+//                                  is rendered and checked, not compared
 //
 // Needs `npm run build` first. Serves dist/ on an OS-assigned port, never the
 // pinned 5173/4173. On a failure it writes expected | actual | diff to
@@ -24,11 +27,12 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { launchChromium } from '../release/chromium.ts';
 import { unexpectedErrors } from '../release/console.ts';
+import { phoneChecksOn } from '../release/devices.ts';
 import { capture } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
 import { parseShard, shardOf, type Shard } from './shard.ts';
 import { serveDir } from './serve.ts';
-import { SHOTS } from './shots.ts';
+import { shotSet } from './shots.ts';
 
 export const BASELINES = `tools/visual/baselines/${process.platform}`;
 export const RESULTS = 'test-results/visual';
@@ -63,13 +67,16 @@ async function triptych(
 	actual: Buffer,
 	diff: Buffer
 ): Promise<Buffer> {
-	const W = 640,
-		H = 360,
+	// A tile 360 tall for a desktop shot, 720 for a phone's upright one (#1430), at its own aspect.
+	const meta = await sharp(actual).metadata();
+	const aspect = (meta.width ?? 16) / (meta.height ?? 9);
+	const H = aspect < 1 ? 720 : 360;
+	const W = Math.max(320, Math.round(H * aspect)),
 		BAR = 40,
 		GAP = 8;
 	const label = (text: string) =>
 		Buffer.from(
-			`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${BAR}"><text x="4" y="28" font-family="sans-serif" font-size="22" fill="#eee">${text}</text></svg>`
+			`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${BAR}"><text x="4" y="28" font-family="sans-serif" font-size="${W < 480 ? 16 : 22}" fill="#eee">${text}</text></svg>`
 		);
 	const tiles = await Promise.all(
 		[expected, actual, diff].map(async (png, i) => [
@@ -93,6 +100,8 @@ export interface Options {
 	update: boolean;
 	only?: string[] | undefined;
 	shard?: Shard | undefined;
+	/** Add the phone-* shots (#1430). Default: PHONE_CHECKS=1. */
+	phone?: boolean | undefined;
 	dist?: string;
 }
 
@@ -102,7 +111,16 @@ export async function runVisual(opts: Options): Promise<boolean> {
 		console.error(`No build in ${dist}/. Run \`npm run build\` first.`);
 		return false;
 	}
-	const mine = opts.shard ? shardOf(SHOTS, opts.shard.index, opts.shard.count) : SHOTS;
+	const phone = opts.phone ?? phoneChecksOn();
+	// The phone shots split on their own, so the desktop split is main's either way.
+	const desktop = shotSet(false);
+	const phones = shotSet(true).filter((s) => s.device === 'phone');
+	const mine = opts.shard
+		? [
+				...shardOf(desktop, opts.shard.index, opts.shard.count),
+				...(phone ? shardOf(phones, opts.shard.index, opts.shard.count) : [])
+			]
+		: shotSet(phone);
 	const shots = mine.filter((s) => !opts.only || opts.only.includes(s.name));
 	if (opts.shard) {
 		console.log(
@@ -117,7 +135,7 @@ export async function runVisual(opts: Options): Promise<boolean> {
 	try {
 		for (const shot of shots) {
 			const started = Date.now();
-			const { png, errors } = await capture(browser, served.url, shot);
+			const { png, errors, layout } = await capture(browser, served.url, shot);
 			const seconds = ((Date.now() - started) / 1000).toFixed(0);
 			const baseline = join(BASELINES, `${shot.name}.png`);
 			const unexpected = unexpectedErrors(errors);
@@ -127,12 +145,21 @@ export async function runVisual(opts: Options): Promise<boolean> {
 					`FAIL ${shot.name}: ${unexpected.length} console error(s)\n  ${unexpected.join('\n  ')}`
 				);
 			}
+			if (layout.length > 0) {
+				ok = false;
+				console.log(`FAIL ${shot.name}: touch controls\n  ${layout.join('\n  ')}`);
+			}
 			if (opts.update) {
 				writeFileSync(baseline, png);
 				console.log(`wrote ${baseline} (${seconds}s)`);
 				continue;
 			}
 			writeFileSync(join(RESULTS, `${shot.name}.actual.png`), png);
+			if (!existsSync(baseline) && shot.device === 'phone') {
+				// Phone baselines are not committed yet (#1430): compare only what exists.
+				console.log(`skip ${shot.name}: no baseline, rendered only (${seconds}s)`);
+				continue;
+			}
 			if (!existsSync(baseline)) {
 				ok = false;
 				console.log(
@@ -171,7 +198,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const ok = await runVisual({
 		update: args.includes('--update'),
 		only: onlyAt >= 0 ? args[onlyAt + 1]?.split(',') : undefined,
-		shard: shardAt >= 0 ? parseShard(args[shardAt + 1] ?? '') : undefined
+		shard: shardAt >= 0 ? parseShard(args[shardAt + 1] ?? '') : undefined,
+		phone: args.includes('--phone') || undefined
 	});
 	process.exit(ok ? 0 : 1);
 }

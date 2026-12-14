@@ -51,7 +51,7 @@ export const HAND = {
 	blinkLastHz: 5
 } as const;
 
-export type HandTuning = typeof HAND;
+export type HandTuning = { readonly [K in keyof typeof HAND]: number };
 
 /** Something the pilot can hold, with its own state. */
 export type Item =

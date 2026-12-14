@@ -181,12 +181,13 @@ describe('pre-built buildings (#1295)', () => {
 		}
 	});
 
-	it('turns a rect a quarter at a time about its origin', () => {
+	it("negates a rect's x as the model is drawn, then turns it a quarter at a time about its origin (#1413)", () => {
 		const r = { x0: -1, x1: 2, z0: 0, z1: 3 };
-		expect(placeRect(r, 10, 20, 0)).toEqual({ x0: 9, x1: 12, z0: 20, z1: 23 });
+		// The pack's x negated (render/city/kitView draws every kit item so): -2..1.
+		expect(placeRect(r, 10, 20, 0)).toEqual({ x0: 8, x1: 11, z0: 20, z1: 23 });
 		// Its front (+z) to +x.
-		expect(placeRect(r, 0, 0, Math.PI / 2)).toEqual({ x0: 0, x1: 3, z0: -2, z1: 1 });
-		expect(placeRect(r, 0, 0, Math.PI)).toEqual({ x0: -2, x1: 1, z0: -3, z1: 0 });
+		expect(placeRect(r, 0, 0, Math.PI / 2)).toEqual({ x0: 0, x1: 3, z0: -1, z1: 2 });
+		expect(placeRect(r, 0, 0, Math.PI)).toEqual({ x0: -1, x1: 2, z0: -3, z1: 0 });
 	});
 
 	for (const seed of SEEDS)

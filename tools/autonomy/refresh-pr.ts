@@ -28,7 +28,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { npmSpawn, spawnFailure } from '../npm-spawn.ts';
-import { SHOTS } from '../visual/shots.ts';
+import { shotSet } from '../visual/shots.ts';
 import { CLOUD_FOOTER } from './agent-comment.ts';
 import {
 	acceptComment,
@@ -168,7 +168,7 @@ function readRun(
 	}
 	return readArtifact(
 		filesUnder(dir),
-		SHOTS.map((s) => s.name)
+		shotSet(false).map((s) => s.name) // what CI renders: no phone shots (#1430)
 	);
 }
 
