@@ -15,8 +15,14 @@
 // 2. Free slots = CAP - in flight.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
-//    slots), then `critical`, then `high` issues, then `bug`, then every other
-//    `task`, each oldest (lowest number) first. An issue with a hold marker
+//    slots), then PRs waiting on review (#1424: green, needing review, with no
+//    `review` status on their head; Tower starts an Opus reviewer with
+//    tools/autonomy/review-brief.md, and a reviewer holds a slot by the
+//    follow-up lease (#1182) Tower posts first, or while its
+//    `pending` status is under REVIEW_LEASE_MS old), then `critical`, then
+//    `high` issues, then `bug`, then every other `task`, each oldest (lowest
+//    number) first. A review that requested changes sends the PR to a
+//    follow-up, like a red check. An issue with a hold marker
 //    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
 //    under Skipped with its reason. At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
@@ -36,7 +42,15 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
-import { githubDeps, STUCK_LABEL, stuckCauses, type CheckRun } from './merge-sweep.ts';
+import {
+	checksGreen,
+	githubDeps,
+	readReviewGate,
+	STUCK_LABEL,
+	stuckCauses,
+	type CheckRun
+} from './merge-sweep.ts';
+import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
@@ -85,6 +99,11 @@ export interface AgentPr {
 	comments?: IssueComment[];
 	/** ISO time it was opened. */
 	createdAt?: string;
+	/** The review gate on its head (#1424); absent when not read. */
+	review?: ReviewGate;
+	/** Head commit, and its statuses, for a review under way (#1424). */
+	headSha?: string;
+	statuses?: ReviewStatus[];
 }
 
 export interface Claim {
@@ -269,11 +288,27 @@ export function issueOfBranch(ref: string): number | null {
 	return m ? Number(m[1]) : null;
 }
 
-/** Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, or a red check. */
+/**
+ * Why an agent PR needs a follow-up builder: the `stuck` label, a conflict, a
+ * red check, or a review that requested changes on its head (#1424).
+ */
 export function prTrouble(pr: AgentPr): string[] {
 	const out = stuckCauses(pr.mergeableState, pr.runs).map((c) => c.cause);
+	if (pr.review?.needed && pr.review.state === 'changes') out.push('review requested changes');
 	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
 	return out;
+}
+
+/**
+ * Why a PR waits on a reviewer (#1424), or null: it needs review, has no
+ * `review` status on its head, nothing a builder must fix, and `ci` and
+ * `visual` green, so the review is the last gate and its code will not change
+ * under it.
+ */
+export function awaitsReview(pr: AgentPr): string | null {
+	if (pr.draft || !pr.review?.needed || pr.review.state !== 'none') return null;
+	if (prTrouble(pr).length > 0 || !checksGreen(pr.runs).green) return null;
+	return pr.review.why.join('; ');
 }
 
 // --- Waiting on David (#1354) -------------------------------------------------
@@ -447,10 +482,10 @@ export function waited(since: string | null, now: Date): string {
 	return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-export type Tier = 'follow-up' | 'critical' | 'high' | 'bug' | 'task';
-const TIERS: readonly Tier[] = ['follow-up', 'critical', 'high', 'bug', 'task'];
+export type Tier = 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
+const TIERS: readonly Tier[] = ['follow-up', 'review', 'critical', 'high', 'bug', 'task'];
 
-export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
+export function tierOf(labels: string[]): Exclude<Tier, 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
 	if (labels.includes('bug')) return 'bug';
@@ -459,8 +494,11 @@ export function tierOf(labels: string[]): Exclude<Tier, 'follow-up'> | null {
 }
 
 export interface Slot {
-	/** `follow-up`: needs a builder; `running`: a follow-up builder holds a live marker. */
-	kind: 'claim' | 'follow-up' | 'running';
+	/**
+	 * `follow-up`: needs a builder; `running`: a follow-up builder holds a live
+	 * marker; `reviewing`: a reviewer's `pending` status is live (#1424).
+	 */
+	kind: 'claim' | 'follow-up' | 'running' | 'reviewing';
 	/** The PR for a follow-up, else the issue. */
 	number: number;
 	issue: number | null;
@@ -572,6 +610,42 @@ export function plan(input: {
 		});
 	}
 
+	// Reviews (#1424): every open agent PR, `claude/*` heads too. One under
+	// way holds a slot; one waiting is started from the free slots before new
+	// tickets.
+	const reviews: Item[] = [];
+	const slotted = new Set(inFlight.filter((s) => s.kind !== 'claim').map((s) => s.number));
+	for (const pr of [...input.prs].sort((a, b) => a.number - b.number)) {
+		if (slotted.has(pr.number) || pr.draft || !pr.review?.needed) continue;
+		const issue = issueOfBranch(pr.headRef);
+		if (issue !== null && claims.has(issue)) continue;
+		if (
+			pr.review.state === 'pending' &&
+			pr.headSha &&
+			reviewRunning(pr.statuses ?? [], pr.headSha, input.now)
+		) {
+			inFlight.push({
+				kind: 'reviewing',
+				number: pr.number,
+				issue,
+				detail: pr.review.why.join('; ')
+			});
+			continue;
+		}
+		const why =
+			pr.review.state === 'pending'
+				? awaitsReview({ ...pr, review: { ...pr.review, state: 'none' } })
+				: awaitsReview(pr);
+		if (why === null) continue;
+		reviews.push({
+			tier: 'review',
+			number: pr.number,
+			issue,
+			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
+			detail: why
+		});
+	}
+
 	const skipped: { number: number; reason: string }[] = [];
 	const fresh: Item[] = [];
 	for (const i of input.issues) {
@@ -619,7 +693,7 @@ export function plan(input: {
 	);
 	const next: Item[] = [];
 	const queued: Item[] = [];
-	const take = (items: Item[], room: number) => {
+	const take = (items: Item[], room: number): number => {
 		let taken = 0;
 		for (const item of items) {
 			if (item.local && localRoom <= 0) {
@@ -630,9 +704,11 @@ export function plan(input: {
 				if (item.local) localRoom--;
 			} else queued.push(item);
 		}
+		return taken;
 	};
 	take(followUps, followRoom);
-	take(fresh, free);
+	const reviewing = take(reviews, free);
+	take(fresh, free - reviewing);
 	const queue = queued.map((item, k) => ({
 		...item,
 		position: k + 1
@@ -656,6 +732,10 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: follow-up (${item.detail}) ${item.title}`.trimEnd();
 	}
+	if (item.tier === 'review') {
+		const on = item.issue === null ? '' : ` for #${item.issue}`;
+		return `PR #${item.number}${on}: review on Opus, review-brief.md (${item.detail}) ${item.title}`.trimEnd();
+	}
 	return `#${item.number} [${item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }
 
@@ -673,7 +753,9 @@ export function render(p: Plan): string {
 				? `  #${s.number}${s.local ? ' [local]' : ''} claimed: ${s.detail}`
 				: s.kind === 'running'
 					? `${pr} follow-up running: ${s.detail}`
-					: `${pr} needs a follow-up: ${s.detail}`
+					: s.kind === 'reviewing'
+						? `${pr} review under way: ${s.detail}`
+						: `${pr} needs a follow-up: ${s.detail}`
 		);
 	}
 	out.push('', `Free slots: ${p.free}`, '', 'Next (start these, nothing else):');
@@ -791,10 +873,25 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			prs.push({ ...base, draft: true, mergeableState: 'draft', runs: [] });
 			continue;
 		}
+		const statuses: ReviewStatus[] = [];
+		const gate = await readReviewGate(
+			{
+				prFiles: (n) => sweep.prFiles(n),
+				reviewStatuses: async (sha) => {
+					statuses.push(...(await sweep.reviewStatuses(sha)));
+					return statuses;
+				}
+			},
+			pr,
+			fresh.headSha
+		);
 		prs.push({
 			...base,
 			mergeableState: fresh.mergeableState,
-			runs: await sweep.checkRuns(fresh.headSha)
+			runs: await sweep.checkRuns(fresh.headSha),
+			headSha: fresh.headSha,
+			statuses,
+			review: { needed: gate.needed, why: gate.why, state: gate.state }
 		});
 	}
 	return plan({

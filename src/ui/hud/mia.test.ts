@@ -28,7 +28,10 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 	it('hides every instrument, mark and button of the page under it', () => {
 		const buttons = [...html.matchAll(/<button id="([a-z-]+)"/g)]
 			.map((m) => m[1])
-			.filter((id) => !['music', 'sound', 'experiments-reload', 'build', 'resume'].includes(id!));
+			.filter(
+				(id) =>
+					!['music', 'sound', 'experiments-reload', 'build', 'resume', 'crash-clear'].includes(id!)
+			);
 		const hud = [
 			'instruments',
 			'sight',

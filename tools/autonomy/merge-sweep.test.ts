@@ -8,6 +8,7 @@ import {
 	decide,
 	deploysAdded,
 	deploysInLastDay,
+	readReviewGate,
 	runSweep,
 	runStuckPass,
 	decideStuck,
@@ -17,6 +18,8 @@ import {
 	stuckCauses,
 	stuckComment,
 	flaggedKeys,
+	isRed,
+	onlyCancelledRed,
 	STUCK_LABEL,
 	FOOTER_RULE_SINCE,
 	asDavidNote,
@@ -31,6 +34,7 @@ import {
 	type OpenPr,
 	type SweepDeps
 } from './merge-sweep.ts';
+import type { ReviewGate, ReviewStatus } from './review-gate.ts';
 import { AGENT_MARKERS, CLOUD_FOOTER, DAVID_ID } from './agent-comment.ts';
 
 const REPO = 'baldie/Robotech';
@@ -201,6 +205,8 @@ describe('runSweep', () => {
 			checkRuns: async () => GREEN(),
 			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
 			merge: async (n, sha) => void merges.push([n, sha]),
+			prFiles: async () => ['src/render/x.ts'],
+			reviewStatuses: async () => [],
 			...over
 		};
 		return { deps, merges, sleeps, lines };
@@ -328,6 +334,24 @@ describe('stuckCauses', () => {
 			stuckCauses('blocked', [red('ci', 1), run('visual', 'success'), run('ci', 'success')])
 		).toEqual([]);
 	});
+	it('counts a cancelled run red, as any conclusion but success, skipped or neutral (#1443)', () => {
+		const cancelled = { ...run('ci', 'cancelled'), detailsUrl: `https://x/actions/runs/333/job/1` };
+		expect(stuckCauses('unstable', [cancelled, run('visual', 'success')])).toMatchObject([
+			{ cause: 'ci red', runId: 333 }
+		]);
+		for (const c of ['failure', 'timed_out', 'cancelled', 'action_required', 'stale', null]) {
+			expect(isRed(run('ci', c))).toBe(true);
+		}
+		for (const c of ['success', 'skipped', 'neutral']) expect(isRed(run('ci', c))).toBe(false);
+		expect(isRed(run('ci', null, 'in_progress'))).toBe(false);
+	});
+	it('tells a head whose only red checks were cancelled from one with a real failure (#1443)', () => {
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('visual', 'success')])).toBe(true);
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('visual', 'failure')])).toBe(false);
+		expect(onlyCancelledRed(GREEN())).toBe(false);
+		// A cancelled run since re-run red is a real failure.
+		expect(onlyCancelledRed([run('ci', 'cancelled'), run('ci', 'failure')])).toBe(false);
+	});
 	it('falls back to the check run id without an Actions link', () => {
 		const r = run('ci', 'failure');
 		expect(runIdOf(r)).toBe(r.id);
@@ -378,7 +402,7 @@ describe('decideStuck', () => {
 		expect(a).toEqual({ kind: 'unflag', reason: 'green and clean' });
 	});
 	it('removes the label on a new commit, even before it is green', () => {
-		const flagged = stuckComment('old0000', [{ cause: 'conflict' }]);
+		const flagged = stuckComment('0ed0000', [{ cause: 'conflict' }]);
 		const a = decideStuck({
 			...base,
 			labelled: true,
@@ -387,6 +411,37 @@ describe('decideStuck', () => {
 			activity: { lastCommitAt: AGO(1), comments: [{ createdAt: AGO(40), body: flagged }] }
 		});
 		expect(a).toEqual({ kind: 'unflag', reason: 'new commit since it was flagged' });
+	});
+	it('labels an idle PR whose ci run was cancelled (#1443)', () => {
+		const a = decideStuck({
+			...base,
+			mergeableState: 'unstable',
+			runs: [run('ci', 'cancelled'), run('visual', 'success')],
+			activity: idle()
+		});
+		expect(a).toMatchObject({ kind: 'flag', causes: [{ cause: 'ci red' }] });
+	});
+	it('ignores a marker whose commit field is not a SHA (#1443)', () => {
+		const hand = '<!-- stuck: tower ci-timeout -->';
+		expect(flaggedKeys([{ body: hand }])).toEqual([]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			mergeableState: 'unstable',
+			runs: [run('ci', 'cancelled'), run('visual', 'success')],
+			activity: idle([{ createdAt: AGO(40), body: hand }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
+	});
+	it('reads a short SHA in a marker as the head it abbreviates', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			headSha: `abc1234${'0'.repeat(33)}`,
+			labelled: true,
+			activity: idle([{ createdAt: AGO(40), body: flagged }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
 	});
 	it('leaves alone a PR whose label was removed by hand, until something changes', () => {
 		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
@@ -472,16 +527,18 @@ describe('runStuckPass', () => {
 		const png = 'tools/visual/baselines/linux/city-street.png';
 		const bodies: string[] = [];
 		const f = fake({
+			// Hex heads: the marker's commit field must look like a SHA (#1443).
+			getPr: async (n) => ({ headSha: `abc000${n}`, mergeableState: 'dirty', draft: false }),
 			comment: async (_n, body) => void bodies.push(body),
 			clashPaths: async (sha) =>
-				sha === 'sha1'
+				sha === 'abc0001'
 					? { pr: [png, 'src/a.ts'], main: [png, 'src/b.ts'] }
 					: { pr: [png, 'src/a.ts'], main: [png, 'src/a.ts'] }
 		});
 		await runStuckPass(f.deps);
 		expect(bodies[0]).toContain('npm run pr:refresh');
 		// The marker the sweep reads back is unchanged.
-		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['sha1 conflict']);
+		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['abc0001 conflict']);
 	});
 	it('leaves the plain conflict line when a code file clashes or the check fails', async () => {
 		const bodies: string[] = [];
@@ -617,5 +674,159 @@ describe('agent comments under David’s name (#1064)', () => {
 			return [];
 		};
 		expect(await runAsDavidPass(d)).toEqual([6]);
+	});
+});
+
+// --- The review gate (#1424) -----------------------------------------------
+
+describe('the review gate in decide (#1424)', () => {
+	const base = (review?: ReviewGate) => ({
+		mergeableState: 'clean',
+		headSha: 'abc',
+		checkedSha: 'abc',
+		runs: GREEN(),
+		deploys: 0,
+		...(review ? { review } : {})
+	});
+	const gate = (state: ReviewGate['state'], needed = true): ReviewGate => ({
+		needed,
+		why: needed ? ['built by Sonnet tier'] : [],
+		state
+	});
+
+	it('merges a PR that needs no review as today', () => {
+		expect(decide(base(gate(null, false))).merge).toBe(true);
+	});
+
+	it('merges a PR that needs review once the review passed on its head', () => {
+		const v = decide(base(gate('passed')));
+		expect(v.merge).toBe(true);
+		expect(v.reason).toMatch(/review passed/);
+	});
+
+	it('holds a PR waiting on review, under way, or with changes requested, without stopping the run', () => {
+		for (const [state, why] of [
+			['none', /waiting for review/],
+			['pending', /review under way/],
+			['changes', /requested changes/]
+		] as const) {
+			const v = decide(base(gate(state)));
+			expect(v).toMatchObject({ merge: false });
+			expect(v.reason).toMatch(why);
+			expect('stop' in v && v.stop).toBeFalsy();
+		}
+	});
+
+	it('fails closed when the statuses could not be read', () => {
+		expect(decide(base(gate(null))).merge).toBe(false);
+	});
+
+	it('is not a stuck cause: waiting on review never labels a PR stuck', () => {
+		expect(stuckCauses('clean', GREEN())).toEqual([]);
+	});
+});
+
+describe('runSweep with the review gate (#1424)', () => {
+	const status = (over: Partial<ReviewStatus>): ReviewStatus => ({
+		id: 1,
+		sha: 'sha1',
+		context: 'review',
+		state: 'success',
+		creator: 'baldie',
+		...over
+	});
+	function setup(
+		body: string,
+		statuses: (sha: string) => ReviewStatus[],
+		files: string[] = ['tools/x.ts']
+	) {
+		const merges: number[] = [];
+		const lines: string[] = [];
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => [pr(1, { headRef: 'issue-1', body })],
+			getPr: async () => ({ headSha: 'sha1', mergeableState: 'clean', draft: false }),
+			checkRuns: async () => GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: [] }),
+			merge: async (n) => void merges.push(n),
+			prFiles: async () => files,
+			reviewStatuses: async (sha) => statuses(sha)
+		};
+		return { deps, merges, lines };
+	}
+	const SONNET = 'Closes #1\n\nBuilt by: Claude Sonnet 5.5 (Sonnet tier)';
+	const OPUS = 'Closes #1\n\nBuilt by: Claude Opus 5.5 (Opus tier)';
+
+	it('merges an Opus PR that leaves src/core alone with no review', async () => {
+		const { deps, merges } = setup(OPUS, () => []);
+		expect(await runSweep(deps)).toEqual([1]);
+		expect(merges).toEqual([1]);
+	});
+
+	it('holds a Sonnet PR with no review and logs why', async () => {
+		const { deps, merges, lines } = setup(SONNET, () => []);
+		expect(await runSweep(deps)).toEqual([]);
+		expect(merges).toEqual([]);
+		expect(lines.join('\n')).toMatch(/#1: skip, waiting for review \(built by Sonnet tier\)/);
+	});
+
+	it('merges it once a trusted review passed on the head commit', async () => {
+		const { deps } = setup(SONNET, (sha) => [status({ sha })]);
+		expect(await runSweep(deps)).toEqual([1]);
+	});
+
+	it('a review that passed on an older head is not enough', async () => {
+		const { deps } = setup(SONNET, () => [status({ sha: 'older' })]);
+		expect(await runSweep(deps)).toEqual([]);
+	});
+
+	it('holds a PR whose review requested changes', async () => {
+		const { deps, lines } = setup(SONNET, (sha) => [
+			status({ id: 1, sha }),
+			status({ id: 2, sha, state: 'failure' })
+		]);
+		expect(await runSweep(deps)).toEqual([]);
+		expect(lines.join('\n')).toMatch(/requested changes/);
+	});
+
+	it('holds an Opus PR that touches src/core until it is reviewed', async () => {
+		const files = ['src/core/run.ts'];
+		expect(await runSweep(setup(OPUS, () => [], files).deps)).toEqual([]);
+		expect(await runSweep(setup(OPUS, (sha) => [status({ sha })], files).deps)).toEqual([1]);
+	});
+
+	it('fails closed when it cannot read the statuses or the file list', async () => {
+		const a = setup(SONNET, () => {
+			throw new Error('403');
+		});
+		expect(await runSweep(a.deps)).toEqual([]);
+		expect(a.lines.join('\n')).toMatch(/review gate read failed, 403/);
+		const b = setup(OPUS, () => []);
+		b.deps.prFiles = async () => {
+			throw new Error('500');
+		};
+		expect(await runSweep(b.deps)).toEqual([]);
+	});
+});
+
+describe('readReviewGate', () => {
+	it('reads no statuses for a PR that needs no review', async () => {
+		let read = false;
+		const g = await readReviewGate(
+			{
+				prFiles: async () => ['docs/x.md'],
+				reviewStatuses: async () => {
+					read = true;
+					return [];
+				}
+			},
+			{ number: 5, headRef: 'issue-5', body: 'Built by: Claude Opus 5.5 (Opus tier)' },
+			'h'
+		);
+		expect(g).toMatchObject({ needed: false });
+		expect(read).toBe(false);
 	});
 });

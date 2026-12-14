@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flaggedKeys, type OpenPr } from './merge-sweep';
+import { flaggedKeys, type CheckRun, type OpenPr } from './merge-sweep';
 import { Stop } from './refresh-merge';
 import {
 	MAX_PER_RUN,
@@ -75,6 +75,18 @@ describe('decideRefresh (#1415)', () => {
 		}
 	});
 
+	it('refreshes an unstable PR only when every red check was cancelled (#1443)', () => {
+		expect(decideRefresh(input({ mergeableState: 'unstable', cancelledOnly: true })).kind).toBe(
+			'refresh'
+		);
+		expect(decideRefresh(input({ mergeableState: 'unstable', cancelledOnly: false })).kind).toBe(
+			'skip'
+		);
+		expect(
+			decideRefresh(input({ mergeableState: 'unstable', cancelledOnly: true, behindBy: 0 })).kind
+		).toBe('skip');
+	});
+
 	it('keeps off a PR a follow-up builder holds, a draft, a fork, a non-agent branch, a moved head', () => {
 		expect(decideRefresh(input({ followUp: true })).kind).toBe('skip');
 		expect(decideRefresh(input({ draft: true })).kind).toBe('skip');
@@ -110,9 +122,9 @@ describe('outcomeOf (#1415)', () => {
 
 describe('markers (#1415)', () => {
 	it('the stuck comment records the attempt and a stuck key the stuck pass reads', () => {
-		const body = stuckRefreshComment('sha1', MAIN, 'code conflicts with main: src/a.ts');
-		expect(refreshMarks([{ body }])).toEqual([{ head: 'sha1', main: MAIN, outcome: 'stopped' }]);
-		expect(flaggedKeys([{ body }])).toEqual(['sha1 refresh']);
+		const body = stuckRefreshComment('abc1234', MAIN, 'code conflicts with main: src/a.ts');
+		expect(refreshMarks([{ body }])).toEqual([{ head: 'abc1234', main: MAIN, outcome: 'stopped' }]);
+		expect(flaggedKeys([{ body }])).toEqual(['abc1234 refresh']);
 		expect(body).toContain('code conflicts with main: src/a.ts');
 	});
 
@@ -143,7 +155,13 @@ interface Fake {
 }
 
 function fake(
-	prs: { pr: OpenPr; state: string; behind?: number; comments?: PrComment[] }[],
+	prs: {
+		pr: OpenPr;
+		state: string;
+		behind?: number;
+		comments?: PrComment[];
+		runs?: CheckRun[];
+	}[],
 	refresh: (ref: string) => { merged: boolean; resolved?: string[] }
 ): Fake {
 	const f: Fake = { refreshed: [], labelled: [], comments: [], deps: undefined as never };
@@ -160,6 +178,7 @@ function fake(
 		mainSha: async () => MAIN,
 		behindBy: async (sha) => [...by.values()].find((p) => p.pr.headSha === sha)?.behind ?? 2,
 		prComments: async (n) => by.get(n)?.comments ?? [],
+		checkRuns: async (sha) => [...by.values()].find((p) => p.pr.headSha === sha)?.runs ?? [],
 		ensureLabel: async () => undefined,
 		addLabel: async (n) => void f.labelled.push(n),
 		comment: async (n, body) => void f.comments.push({ n, body }),
@@ -231,6 +250,38 @@ describe('runRefreshPass (#1415)', () => {
 		);
 		expect(await runRefreshPass(f.deps)).toEqual([]);
 		expect(f.refreshed).toEqual([]);
+	});
+
+	it('refreshes an unstable PR whose only red check was cancelled, not one with a real failure (#1443)', async () => {
+		const check = (id: number, name: string, conclusion: string): CheckRun => ({
+			id,
+			name,
+			status: 'completed',
+			conclusion
+		});
+		const f = fake(
+			[
+				{
+					pr: pr(3),
+					state: 'unstable',
+					runs: [check(1, 'ci', 'failure'), check(2, 'visual', 'success')]
+				},
+				{
+					pr: pr(4),
+					state: 'unstable',
+					runs: [check(3, 'ci', 'cancelled'), check(4, 'visual', 'success')]
+				},
+				{
+					pr: pr(5),
+					state: 'unstable',
+					runs: [check(5, 'ci', 'cancelled'), check(6, 'visual', 'failure')]
+				}
+			],
+			() => ({ merged: true })
+		);
+		const out = await runRefreshPass(f.deps);
+		expect(f.refreshed).toEqual(['issue-4']);
+		expect(out.map((o) => o.outcome.kind)).toEqual(['pushed']);
 	});
 
 	it('does nothing with a cap of 0', async () => {

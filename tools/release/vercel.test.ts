@@ -204,7 +204,7 @@ describe('vercelClient.promote', () => {
 	});
 });
 
-describe('vercelClient morning-deploy calls (#944)', () => {
+describe('vercelClient deploy-workflow calls (#944, #1416)', () => {
 	it('listProductionDeployments asks v6 for the project production rows and maps them', async () => {
 		const f = fakeFetch(200, {
 			deployments: [

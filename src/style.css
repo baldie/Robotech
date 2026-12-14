@@ -555,6 +555,72 @@ body[data-usekey='old'] #drop {
 	font-weight: normal;
 	overflow-wrap: anywhere;
 }
+/* The crash line (#1429): quiet, at the top of the menu, only while errors are
+   stored. Its link reads as written, like the builds' PR links. */
+#crash-line {
+	display: flex;
+	gap: var(--ui-space-3);
+	margin-top: var(--ui-space-3);
+	flex-wrap: wrap;
+}
+#crash-line[hidden] {
+	display: none;
+}
+#crash-line > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+#crash-line > #crash-report {
+	flex: 3 1 14rem;
+	justify-content: flex-start;
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	color: var(--ui-phos-dim);
+}
+#crash-line > #crash-clear {
+	flex: 1 1 6rem;
+}
+/* The boot fallback (#1429): plain HTML in place of a frozen canvas, only when
+   the game failed to boot (src/ui/crash/catcher.ts). */
+#boot-fail {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-3);
+	padding: max(1rem, env(safe-area-inset-top)) 1rem;
+	text-align: center;
+	color: var(--ui-phos);
+	background: #000;
+	font-family: var(--ui-font);
+}
+#boot-fail h2,
+#boot-fail p {
+	margin: 0;
+}
+#boot-fail .boot-fail-actions {
+	display: flex;
+	gap: var(--ui-space-3);
+	flex-wrap: wrap;
+	justify-content: center;
+}
+#boot-fail a,
+#boot-fail button {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 1.2rem;
+	font: inherit;
+	color: var(--ui-phos);
+	background: var(--ui-fill, #111);
+	border: 2px solid var(--ui-frame, currentColor);
+	text-decoration: none;
+}
 #settings .settings-actions {
 	display: flex;
 	justify-content: space-between;

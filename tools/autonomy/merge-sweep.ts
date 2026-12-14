@@ -11,7 +11,12 @@
 //      this run's merges may add, stay under 90. Without Vercel credentials it
 //      falls back to main's first-parent commits in the last 24 h made
 //      06:00-21:59 Pacific (overnight merges do not deploy, #944);
-//   4. a merge commit, pinned to the head SHA we checked, 30 s between merges.
+//   4. the review gate (#1424, review-gate.ts): a PR built below the Opus
+//      tier, an agent PR with no "Built by" line, or any PR touching
+//      `src/core/` merges only once a trusted `review` commit status on its
+//      head commit is `success`. Waiting on review is not stuck; a status it
+//      cannot read holds the PR (fails closed);
+//   5. a merge commit, pinned to the head SHA we checked, 30 s between merges.
 //
 // Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
@@ -30,7 +35,7 @@
 // hour. Signed cloud comments are skipped: they are known, not a regression.
 //
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
-// tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
+// tools/release/catch-up.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
 // VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
 // ever sent in a request header, never printed.
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -41,6 +46,13 @@ import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
 import { refreshable } from './refresh.ts';
+import {
+	needsReview,
+	reviewAllows,
+	reviewState,
+	type ReviewGate,
+	type ReviewStatus
+} from './review-gate.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
 export const DEPLOY_CAP = 90;
@@ -57,6 +69,8 @@ export interface OpenPr {
 	/** Head branch name, e.g. `issue-1024`. */
 	headRef?: string;
 	labels?: string[];
+	/** The PR body, read for its "Built by" line (#1424). */
+	body?: string;
 }
 
 export interface CheckRun {
@@ -151,6 +165,8 @@ export function decide(input: {
 	checkedSha: string;
 	runs: CheckRun[];
 	deploys: number;
+	/** The review gate (#1424); absent when not read yet. */
+	review?: ReviewGate;
 }): Verdict {
 	if (input.headSha !== input.checkedSha) {
 		return { merge: false, reason: 'head moved since it was listed' };
@@ -160,6 +176,8 @@ export function decide(input: {
 	}
 	const checks = checksGreen(input.runs);
 	if (!checks.green) return { merge: false, reason: checks.reason };
+	const review = input.review ? reviewAllows(input.review) : null;
+	if (review && !review.ok) return { merge: false, reason: review.reason };
 	if (!capAllows(input.deploys)) {
 		return {
 			merge: false,
@@ -167,15 +185,74 @@ export function decide(input: {
 			reason: `deploy cap: ${input.deploys} deploys in 24 h, cap ${DEPLOY_CAP}`
 		};
 	}
-	return { merge: true, reason: checks.reason };
+	return { merge: true, reason: review ? `${checks.reason}, ${review.reason}` : checks.reason };
+}
+
+export interface ReviewDeps {
+	/** Changed paths of the PR, both names of a rename. */
+	prFiles(n: number): Promise<string[]>;
+	/** The commit statuses on `sha`, any order. */
+	reviewStatuses(sha: string): Promise<ReviewStatus[]>;
+}
+
+/**
+ * The review gate for one PR at `headSha` (#1424). Never throws: a file list
+ * it cannot read counts as touching `src/core` and statuses it cannot read
+ * leave the state null, so the gate holds the PR either way.
+ */
+export async function readReviewGate(
+	deps: ReviewDeps,
+	pr: { number: number; headRef?: string; body?: string },
+	headSha: string
+): Promise<ReviewGate & { error?: string }> {
+	let paths: string[];
+	let error: string | undefined;
+	try {
+		paths = await deps.prFiles(pr.number);
+	} catch (e) {
+		paths = ['src/core/(unreadable file list)'];
+		error = (e as Error).message;
+	}
+	const need = needsReview({ body: pr.body ?? '', headRef: pr.headRef ?? '', paths });
+	if (!need.needed) return { ...need, state: null, ...(error ? { error } : {}) };
+	try {
+		return { ...need, state: reviewState(await deps.reviewStatuses(headSha), headSha) };
+	} catch (e) {
+		return { ...need, state: null, error: (e as Error).message };
+	}
 }
 
 // --- Stuck agent PRs (#1024) -----------------------------------------------
 
 export const STUCK_LABEL = 'stuck';
 export const STUCK_IDLE_MS = 30 * 60_000;
-/** Conclusions that leave a check red until someone pushes. */
-const RED = new Set(['failure', 'timed_out']);
+/** The conclusions that are not red (#1443); `skipped` and `neutral` are not green either. */
+const NOT_RED = new Set(['success', 'skipped', 'neutral']);
+
+/**
+ * The one definition of a red check (#1443): a completed run whose conclusion
+ * is anything but `success`, `skipped` or `neutral`. A `cancelled` run counts:
+ * it leaves the PR unable to merge until someone re-runs or pushes, the same
+ * as a `failure`.
+ */
+export function isRed(run: Pick<CheckRun, 'status' | 'conclusion'>): boolean {
+	return run.status === 'completed' && !NOT_RED.has(run.conclusion ?? '');
+}
+
+/** Each check's latest run, one per name. */
+function latestRuns(runs: CheckRun[]): CheckRun[] {
+	return [...new Set(runs.map((r) => r.name))].map((name) => latestRun(runs, name)!);
+}
+
+/**
+ * Whether the head has red checks and every one of them was `cancelled`
+ * (#1443): nothing a builder must fix, so the sweep's refresh may push a merge
+ * of main to start the checks again.
+ */
+export function onlyCancelledRed(runs: CheckRun[]): boolean {
+	const red = latestRuns(runs).filter(isRed);
+	return red.length > 0 && red.every((r) => r.conclusion === 'cancelled');
+}
 
 export interface StuckCause {
 	/** `conflict`, `ci red` or `visual red`. */
@@ -208,7 +285,7 @@ export function stuckCauses(mergeableState: string, runs: CheckRun[]): StuckCaus
 	if (mergeableState === 'dirty') out.push({ cause: 'conflict' });
 	for (const name of REQUIRED_CHECKS) {
 		const latest = latestRun(runs, name);
-		if (latest && latest.status === 'completed' && RED.has(latest.conclusion ?? '')) {
+		if (latest && isRed(latest)) {
 			out.push({
 				cause: `${name} red`,
 				runId: runIdOf(latest),
@@ -235,7 +312,12 @@ export function stuckKey(sha: string, causes: StuckCause[]): string {
 	return `${sha} ${causes.map((c) => c.cause.replace(' ', '-')).join(',')}`;
 }
 
-const MARKER = /<!-- stuck: (\S+) (\S+) -->/;
+/**
+ * A stuck marker. Its commit field must look like a SHA (#1443): a hand-written
+ * `<!-- stuck: tower ci-timeout -->` is not a commit, and reading it as one
+ * took the label off as "new commit since it was flagged".
+ */
+const MARKER = /<!-- stuck: ([0-9a-f]{7,40}) (\S+) -->/;
 
 /** The keys of the stuck comments already on the PR, oldest first. */
 export function flaggedKeys(comments: { body: string }[]): string[] {
@@ -294,7 +376,7 @@ export function decideStuck(input: {
 			return { kind: 'unflag', reason: 'green and clean' };
 		}
 		const last = keys.at(-1);
-		if (last && last.split(' ')[0] !== input.headSha) {
+		if (last && !input.headSha.startsWith(last.split(' ')[0]!)) {
 			return { kind: 'unflag', reason: 'new commit since it was flagged' };
 		}
 		return { kind: 'none', reason: 'still flagged' };
@@ -505,6 +587,9 @@ export interface SweepDeps {
 	/** Defaults to BATCH_MINUTES. */
 	batchMinutes?: number;
 	merge(n: number, sha: string): Promise<void>;
+	/** The review gate's reads (#1424). Absent: every PR that needs review is held. */
+	prFiles?: ReviewDeps['prFiles'];
+	reviewStatuses?: ReviewDeps['reviewStatuses'];
 }
 
 export async function runSweep(deps: SweepDeps): Promise<number[]> {
@@ -539,13 +624,28 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			deps.log(`#${pr.number}: skip, now a draft`);
 			continue;
 		}
-		const verdict = decide({
+		const input = {
 			mergeableState: fresh.mergeableState,
 			headSha: fresh.headSha,
 			checkedSha: pr.headSha,
 			runs: await deps.checkRuns(pr.headSha),
 			deploys
-		});
+		};
+		let verdict = decide(input);
+		// The review gate is read only for a PR that could merge now (#1424).
+		if (verdict.merge) {
+			const gate = await readReviewGate(
+				{
+					prFiles: deps.prFiles ?? (() => Promise.reject(new Error('no file reader'))),
+					reviewStatuses:
+						deps.reviewStatuses ?? (() => Promise.reject(new Error('no status reader')))
+				},
+				pr,
+				pr.headSha
+			);
+			if (gate.error) deps.log(`#${pr.number}: review gate read failed, ${gate.error}`);
+			verdict = decide({ ...input, review: gate });
+		}
 		if (!verdict.merge) {
 			deps.log(`#${pr.number}: skip, ${verdict.reason}`);
 			if (verdict.stop) break;
@@ -573,7 +673,7 @@ export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps & StuckDeps & AsDavidDeps {
+): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -599,6 +699,7 @@ export function githubDeps(
 		head: { sha: string; ref: string; repo: { full_name: string } | null };
 		labels?: { name: string }[];
 		mergeable_state?: string;
+		body?: string | null;
 	};
 
 	return {
@@ -617,7 +718,8 @@ export function githubDeps(
 						headSha: r.head.sha,
 						headRepo: r.head.repo?.full_name ?? null,
 						headRef: r.head.ref,
-						labels: (r.labels ?? []).map((l) => l.name)
+						labels: (r.labels ?? []).map((l) => l.name),
+						body: r.body ?? ''
 					});
 				}
 				if (rows.length < 100) break;
@@ -779,6 +881,46 @@ export function githubDeps(
 			const pr = await api<Compare>(`/compare/main...${sha}`);
 			const main = await api<Compare>(`/compare/${pr.merge_base_commit.sha}...main`);
 			return { pr: names(pr), main: names(main) };
+		},
+		async prFiles(n) {
+			type RawFile = { filename: string; previous_filename?: string };
+			const out: string[] = [];
+			for (let page = 1; page <= 30; page++) {
+				const rows = await api<RawFile[]>(`/pulls/${n}/files?per_page=100&page=${page}`);
+				for (const r of rows)
+					out.push(r.filename, ...(r.previous_filename ? [r.previous_filename] : []));
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async reviewStatuses(sha) {
+			type RawStatus = {
+				id: number;
+				state: string;
+				context: string;
+				creator: { login: string } | null;
+				created_at?: string;
+				description?: string | null;
+				target_url?: string | null;
+			};
+			const out: ReviewStatus[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawStatus[]>(`/commits/${sha}/statuses?per_page=100&page=${page}`);
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						sha,
+						context: r.context,
+						state: r.state,
+						creator: r.creator?.login ?? null,
+						...(r.created_at ? { createdAt: r.created_at } : {}),
+						description: r.description ?? null,
+						targetUrl: r.target_url ?? null
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
 		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });

@@ -142,6 +142,15 @@
 		<dialog id="settings" aria-labelledby="settings-title">
 			<div class="settings-body">
 				<h2 id="settings-title">Paused</h2>
+				<!-- A stored crash (#1429): shown only while this device has errors
+				     kept (src/ui/crash/menuLine.ts). Nothing is sent unless the
+				     player opens the link and submits the issue. -->
+				<div id="crash-line" hidden>
+					<a id="crash-report" href="#" target="_blank" rel="noopener">
+						Something broke. Report it
+					</a>
+					<button id="crash-clear" type="button">Clear</button>
+				</div>
 				<!-- The build (#936): the last builds and their PRs, baked in at build time
 				     (src/ui/settings/build.ts). Shown by the Build button in the actions
 				     row below (#943), between Credits and Resume. -->
@@ -314,6 +323,6 @@
 				true
 			);
 		</script>
-		<script type="module" src="/src/main.ts"></script>
+		<script type="module" src="/src/boot.ts"></script>
 	</body>
 </html>

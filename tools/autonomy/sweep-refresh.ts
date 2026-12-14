@@ -5,7 +5,8 @@
 // waiting 30 minutes for `stuck` and a builder:
 //
 //   1. Plan: each open `issue-*` PR, oldest first, whose mergeable_state is
-//      `behind` or `dirty`, that does not already hold main's head, has no live
+//      `behind` or `dirty` (or `unstable` with every red check `cancelled`,
+//      #1443), that does not already hold main's head, has no live
 //      follow-up builder on it (#1182), and was not already tried at this PR
 //      head and this main head. At most MAX_PER_RUN a run.
 //   2. Refresh each in one full checkout (refresh-merge.ts, shared with
@@ -34,7 +35,13 @@ import { pathToFileURL } from 'node:url';
 import { npmSpawn } from '../npm-spawn.ts';
 import { DAVID_ID } from './agent-comment.ts';
 import { ensureDeps } from './deps-stamp.ts';
-import { githubDeps, isAgentPr, type OpenPr } from './merge-sweep.ts';
+import {
+	githubDeps,
+	isAgentPr,
+	onlyCancelledRed,
+	type CheckRun,
+	type OpenPr
+} from './merge-sweep.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
 
 /** A busy main must not turn each sweep into a long queue of refreshes. */
@@ -101,18 +108,30 @@ export function decideRefresh(input: {
 	behindBy: number;
 	marks: readonly RefreshMark[];
 	followUp: boolean;
+	/**
+	 * Every red check on the head is `cancelled` (#1443): an `unstable` PR then
+	 * needs only a push to run its checks again, so it is refreshed too.
+	 */
+	cancelledOnly?: boolean;
 }): RefreshPlan {
 	if (!isAgentPr(input.pr, input.repo) || input.draft) {
 		return { kind: 'skip', reason: 'not an agent PR' };
 	}
 	if (input.headSha !== input.pr.headSha) return { kind: 'skip', reason: 'head moved' };
-	if (!(REFRESH_STATES as readonly string[]).includes(input.mergeableState)) {
+	const unstableCancelled = input.mergeableState === 'unstable' && input.cancelledOnly === true;
+	if (!unstableCancelled && !(REFRESH_STATES as readonly string[]).includes(input.mergeableState)) {
 		return { kind: 'skip', reason: `mergeable_state ${input.mergeableState}` };
 	}
 	if (input.behindBy <= 0) return { kind: 'skip', reason: "already holds main's head" };
 	if (input.followUp) return { kind: 'skip', reason: 'a follow-up builder is on it' };
 	if (input.marks.some((m) => m.head === input.headSha && m.main === input.mainSha)) {
 		return { kind: 'skip', reason: 'already tried at this head and this main' };
+	}
+	if (unstableCancelled) {
+		return {
+			kind: 'refresh',
+			reason: 'its only red checks were cancelled; a merge of main runs them again'
+		};
 	}
 	return input.mergeableState === 'behind'
 		? { kind: 'refresh', reason: `behind main by ${input.behindBy}` }
@@ -186,6 +205,8 @@ export interface RefreshDeps {
 	mainSha(): Promise<string>;
 	behindBy(sha: string): Promise<number>;
 	prComments(n: number): Promise<PrComment[]>;
+	/** The head's check runs, read only for an `unstable` PR (#1443). */
+	checkRuns(sha: string): Promise<CheckRun[]>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
@@ -214,6 +235,9 @@ export async function runRefreshPass(
 		try {
 			const fresh = await deps.getPr(pr.number);
 			// The cheap reads first: most PRs are neither behind nor dirty.
+			const cancelledOnly =
+				fresh.mergeableState === 'unstable' &&
+				onlyCancelledRed(await deps.checkRuns(fresh.headSha));
 			const quick = decideRefresh({
 				pr,
 				repo: deps.repo,
@@ -223,7 +247,8 @@ export async function runRefreshPass(
 				mainSha,
 				behindBy: 1,
 				marks: [],
-				followUp: false
+				followUp: false,
+				cancelledOnly
 			});
 			if (quick.kind === 'skip') continue;
 			const comments = await deps.prComments(pr.number);
@@ -236,7 +261,8 @@ export async function runRefreshPass(
 				mainSha,
 				behindBy: await deps.behindBy(fresh.headSha),
 				marks: refreshMarks(comments),
-				followUp: followUpLive(comments, now)
+				followUp: followUpLive(comments, now),
+				cancelledOnly
 			});
 			if (plan.kind === 'skip') {
 				deps.log(`#${pr.number}: no refresh, ${plan.reason}`);
@@ -347,6 +373,7 @@ export function githubRefreshDeps(repo: string, token: string, cwd: string): Ref
 		log: base.log,
 		listOpenPrs: () => base.listOpenPrs(),
 		getPr: (n) => base.getPr(n),
+		checkRuns: (sha) => base.checkRuns(sha),
 		ensureLabel: () => base.ensureLabel(),
 		addLabel: (n) => base.addLabel(n),
 		comment: (n, body) => base.comment(n, body),
