@@ -528,6 +528,44 @@ const VENUE_ITEMS: Readonly<Record<VenuePiece, Omit<KitItem, 'id'>>> = {
 	'dining-set': {
 		file: `${VENUE_DIR}/restaurant_la_riva/restaurant_la_riva.glb`,
 		crop: box([-5.95, -0.01, 2.2], [-4.85, 1.0, 4.15])
+	},
+	// The long pieces (#1313, part 3): wider than a lobby section or a 6 m shop.
+	// The tower lobby's curved oak desk, its open side (the receptionist's) on -z;
+	// the screen floating in front of it is left out.
+	'desk-curved': {
+		file: `${VENUE_DIR}/tower_lobby/tower_lobby.glb`,
+		crop: box([-3.8, -0.01, 2.0], [3.8, 1.2, 4.95])
+	},
+	// The Grand Hotel's front desk: wainscot, a marble top and a brass rail.
+	'desk-long': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-4.06, -0.01, -4.17], [4.06, 1.12, -3.27])
+	},
+	// Cafe Rosa's counter with its cups, coffee machine and pastry case: the
+	// case's glass left out (drawn opaque it would hide the pastries).
+	'cafe-counter': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-5.56, -0.01, -3.97], [2.16, 1.62, -3.06]),
+		skip: /^RC_clear$/
+	},
+	// Its cup shelf on the wall behind, three boards of cups from 1.6 m: the
+	// syrup bottles left out (3,000 triangles for a row of bottles).
+	'cup-shelf': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-5.56, 1.55, -6.2], [2.16, 3.2, -5.7]),
+		skip: /^RC_bottle/
+	},
+	// La Riva's bar with its four velvet stools in front.
+	bar: {
+		file: `${VENUE_DIR}/restaurant_la_riva/restaurant_la_riva.glb`,
+		crop: box([1.44, -0.01, -4.36], [7.26, 1.12, -2.8])
+	},
+	// The bakery's display counter: its pastries under a glass case (the glass
+	// left out) and the till at its end.
+	'bakery-display': {
+		file: `${VENUE_DIR}/bakery/bakery.glb`,
+		crop: box([-3.06, -0.01, -1.67], [4.66, 1.62, -0.77]),
+		skip: /^RC_clear$/
 	}
 };
 
@@ -1848,7 +1886,7 @@ export const KITS: readonly KitConfig[] = [
 		private: true,
 		licence: EH98_LICENCE(
 			'River City',
-			'a planter, a potted tree, a sofa, a coffee table and two table sets from its venues, recoloured'
+			'a planter, a potted tree, a sofa, a coffee table, two table sets, two front desks, two counters, a cup shelf and a bar from its venues, recoloured'
 		),
 		sealed: { title: 'Shop and lobby furniture, from River City (EH98)' },
 		scale: 1,

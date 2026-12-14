@@ -232,10 +232,15 @@ export type ShopFixture = (typeof SHOP_FIXTURES)[number];
  * from River City's venues with interiors: the tower lobby's tree planter, the
  * Grand Hotel's potted tree, velvet sofa and marble coffee table, Cafe Rosa's
  * bistro table with its two chairs, and La Riva's dining table with its two
- * chairs and candle. Each centred on its footprint, facing +z as baked (a
- * table set's chairs on -z and +z). Lobbies take the lounge and the plants
- * (core/city/office); cafes and diners the bistro sets, noodle bars the dining
- * sets (core/city/shopFit).
+ * chairs and candle. And the long pieces (part 3): the tower lobby's curved
+ * front desk and the hotel's long one, Cafe Rosa's counter with its pastry case
+ * and the cup shelf from the wall behind it (its lowest board at its foot), La
+ * Riva's bar with four stools, the bakery's display. Each centred on its
+ * footprint, facing +z as baked (a table set's chairs on -z and +z, a desk's
+ * and a counter's customers on +z). Lobbies take the lounge, the plants and a
+ * front desk (core/city/office); cafes and diners the bistro sets and a
+ * counter or the bar, noodle bars the dining sets, bakeries the display
+ * (core/city/shopFit).
  */
 export const VENUE_PIECES = [
 	'planter',
@@ -243,7 +248,13 @@ export const VENUE_PIECES = [
 	'sofa',
 	'coffee-table',
 	'bistro-set',
-	'dining-set'
+	'dining-set',
+	'desk-curved',
+	'desk-long',
+	'cafe-counter',
+	'cup-shelf',
+	'bar',
+	'bakery-display'
 ] as const;
 export type VenuePiece = (typeof VENUE_PIECES)[number];
 
@@ -920,7 +931,13 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'venue/sofa': [3.4, 0.87, 0.85],
 	'venue/coffee-table': [1.6, 0.42, 0.8],
 	'venue/bistro-set': [0.76, 0.92, 1.68],
-	'venue/dining-set': [1, 0.92, 1.88]
+	'venue/dining-set': [1, 0.92, 1.88],
+	'venue/desk-curved': [7.518, 1.14, 2.906],
+	'venue/desk-long': [8.08, 1.1, 0.86],
+	'venue/cafe-counter': [7.68, 1.59, 0.86],
+	'venue/cup-shelf': [7.6, 1.02, 0.35],
+	'venue/bar': [5.78, 1.1, 1.529],
+	'venue/bakery-display': [7.68, 1.45, 0.86]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1338,7 +1355,13 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'venue/sofa': 96,
 	'venue/coffee-table': 44,
 	'venue/bistro-set': 216,
-	'venue/dining-set': 204
+	'venue/dining-set': 204,
+	'venue/desk-curved': 336,
+	'venue/desk-long': 74,
+	'venue/cafe-counter': 1908,
+	'venue/cup-shelf': 1996,
+	'venue/bar': 376,
+	'venue/bakery-display': 2644
 };
 
 /**

@@ -13,14 +13,18 @@ import {
 	FLOOR_TRIANGLES,
 	furnishOfficeFloor,
 	overlaps,
-	siteOf
+	siteOf,
+	type Footprint
 } from './office';
 import {
+	CUP_SHELF,
 	FIXTURE_ITEMS,
 	fitOf,
 	fixtureItem,
 	footprintOf,
+	inUnit,
 	laneOf,
+	LONG_FIXTURES,
 	SHOP_FITS,
 	shopFitOf,
 	shopUnits
@@ -65,7 +69,8 @@ export function checkShopFit(
 		if (!fitOf(inside.shop).length && fit.length)
 			bad.push(`${at}: ${inside.shop} keeps its own dressing, but has ${fit.length} fixtures`);
 		const first = fitOf(inside.shop)[0];
-		if (first && fit.some((p) => p.item === fixtureItem(first.item))) tally.kinds.add(inside.shop);
+		const firsts = first ? [first.item, ...(first.or ? [first.or] : [])].map(fixtureItem) : [];
+		if (fit.some((p) => firsts.includes(p.item))) tally.kinds.add(inside.shop);
 		const site = siteOf(inside, floor);
 		const units = shopUnits(inside, k);
 		const lanes = units.map(laneOf);
@@ -74,8 +79,29 @@ export function checkShopFit(
 		for (const [i, p] of fit.entries()) {
 			tally.items.set(p.item, (tally.items.get(p.item) ?? 0) + 1);
 			if (!known.has(p.item)) bad.push(`${at}: ${p.item} is not a shop fixture`);
-			if (p.y !== floor.y) bad.push(`${at}: ${p.item} at y ${p.y}, not on its floor`);
+			// Cafe Rosa's cup shelf (#1313) hangs on the wall behind its counter, the rest stand.
+			const hung = p.item === CUP_SHELF.item;
+			const y = floor.y + (hung ? CUP_SHELF.hang : 0);
+			if (p.y !== y) bad.push(`${at}: ${p.item} at y ${p.y}, not on its floor`);
 			const f = foot(p);
+			if (hung) {
+				if (!fit.some((q) => shelfBehind(p, q))) bad.push(`${at}: a cup shelf behind no counter`);
+				// Clear of every doorway it hangs by: nothing across a door.
+				for (const w of site.walls)
+					for (const g of w.gaps) {
+						const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+						const m = (g.from + g.to) / 2 / l;
+						const door: Footprint = {
+							c: [w.a[0] + (w.b[0] - w.a[0]) * m, w.a[1] + (w.b[1] - w.a[1]) * m],
+							u: [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l],
+							hw: (g.to - g.from) / 2,
+							hd: 0.5
+						};
+						if (overlaps(door, f)) bad.push(`${at}: a cup shelf across a doorway`);
+					}
+				if (!units.some((u) => inUnit(u, f))) bad.push(`${at}: a cup shelf in no unit`);
+				continue;
+			}
 			// In a unit, out of its lane from the street door to the back door.
 			const unit = units.findIndex((u) => {
 				const q: XZ = [p.x - u.door[0], p.z - u.door[1]];
@@ -97,7 +123,8 @@ export function checkShopFit(
 			for (const o of office)
 				if (overlaps(foot(o), f)) bad.push(`${at}: ${p.item} on the office's ${o.item}`);
 			for (const q of fit.slice(i + 1))
-				if (overlaps(foot(q), f)) bad.push(`${at}: ${p.item} on ${q.item}`);
+				if (q.item !== CUP_SHELF.item && overlaps(foot(q), f))
+					bad.push(`${at}: ${p.item} on ${q.item}`);
 			for (const s of shelvesOf(inside, k))
 				if (overlaps(foot(s), f)) bad.push(`${at}: ${p.item} on #1061's shelf`);
 		}
@@ -135,6 +162,22 @@ export function checkShopFit(
 	});
 }
 
+/**
+ * Is cup shelf `p` (#1313) on the wall behind counter `q`: square with it,
+ * behind its back, no farther than `CUP_SHELF.reach` and overlapping it along the wall?
+ */
+export function shelfBehind(p: Placement, q: Placement): boolean {
+	if (q.item !== CUP_SHELF.over || Math.abs(q.yaw - p.yaw) > 1e-6) return false;
+	const front: XZ = [Math.sin(p.yaw), Math.cos(p.yaw)];
+	const along: XZ = [Math.cos(p.yaw), -Math.sin(p.yaw)];
+	const d: XZ = [q.x - p.x, q.z - p.z];
+	const [cw, , cd] = itemSize(q.item);
+	const [sw, , sd] = itemSize(p.item);
+	const gap = d[0] * front[0] + d[1] * front[1] - cd / 2 - sd / 2;
+	const side = Math.abs(d[0] * along[0] + d[1] * along[1]);
+	return gap > -0.01 && gap < CUP_SHELF.reach + 0.2 && side < (cw + sw) / 2;
+}
+
 /** The cassette's shops keep their desk clear (#655): no fixture on it. */
 export function checkCassetteDesks(
 	layout: CityLayout,
@@ -151,12 +194,21 @@ export function checkCassetteDesks(
 	}
 }
 
-/** Every kind's fit names only the kit's items, each smaller than a unit. */
+/**
+ * Every kind's fit names only the kit's items, each smaller than a 6 m unit,
+ * or (#1313) a long venue piece under 12 m with a stand-in that is.
+ */
 export function checkFits(bad: string[]): void {
 	for (const [kind, fit] of Object.entries(SHOP_FITS))
 		for (const piece of fit) {
 			const [w, , d] = itemSize(fixtureItem(piece.item));
-			if (!(w > 0 && d > 0 && w < 6 && d < 6)) bad.push(`${kind}: ${piece.item} ${w} x ${d}`);
+			const long = LONG_FIXTURES.has(piece.item);
+			if (!(w > 0 && d > 0 && w < (long ? 12 : 6) && d < 6))
+				bad.push(`${kind}: ${piece.item} ${w} x ${d}`);
+			if (long) {
+				const [ow, , od] = piece.or ? itemSize(fixtureItem(piece.or)) : [0, 0, 0];
+				if (!(ow > 0 && ow < 6 && od < 6)) bad.push(`${kind}: ${piece.item} has no stand-in`);
+			}
 			if (piece.count[0] > piece.count[1]) bad.push(`${kind}: ${piece.item} count`);
 		}
 }
