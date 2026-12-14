@@ -288,6 +288,7 @@ import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
 import type {
 	CarCondition,
+	CarSeat,
 	CarStrike,
 	CarStruck,
 	Drive,
@@ -955,9 +956,15 @@ export interface RunStep {
 	/**
 	 * The car this step (#810): got in (`in`, and whether it started), got out,
 	 * and what driving did (a bump, the slide, dying). Absent: none of it.
+	 * Getting in (#1333) says the seat taken, from the side they got in (from
+	 * the passenger's no key is turned), and `shut` when its open door closed.
 	 */
 	readonly drive?: {
-		readonly in?: { readonly runs: boolean };
+		readonly in?: {
+			readonly runs: boolean;
+			readonly seat?: CarSeat;
+			readonly shut?: true;
+		};
 		readonly out?: true;
 		readonly step?: DriveEvent;
 		/** It took a hit this step. */
@@ -2565,7 +2572,7 @@ function playerRacket(step: RunStep, rules: RunRules): Noise[] {
 			car: run.drive
 				? {
 						speed: Math.hypot(run.drive.vx, run.drive.vz),
-						runs: !run.drive.dead,
+						runs: rules.drive?.code.engineOn(run.drive) ?? !run.drive.dead,
 						...(step.drive?.step?.bump !== undefined ? { bump: step.drive.step.bump } : {})
 					}
 				: null
@@ -4579,7 +4586,13 @@ function drive(
 		STEP_MS,
 		tuning
 	);
-	const event = { in: { runs: offer.runs } };
+	const event = {
+		in: {
+			runs: offer.runs,
+			seat: boarded.seat,
+			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {})
+		}
+	};
 	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
 }
 

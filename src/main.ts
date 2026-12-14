@@ -3842,7 +3842,13 @@ engine.runRenderLoop(() => {
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
 	// Driving (#810): the chase seat behind the car, the pilot put away.
-	footStage?.drive(!!run.drive);
+	// In a car (#810), the pilot sat in the seat they took (#1333): core's seat, the car's size.
+	const driveCar = run.drive && rules.drive ? rules.drive.cars[run.drive.id] : undefined;
+	footStage?.drive(
+		run.drive && driveCar && rules.drive
+			? { seat: run.drive.seat, ...rules.drive.code.seatSpot(driveCar, run.drive.seat) }
+			: null
+	);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
 	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
@@ -3873,7 +3879,7 @@ engine.runRenderLoop(() => {
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
 					rules.drive.tuning.classes[run.drive.cls].top,
-					!run.drive.dead
+					rules.drive.code.engineOn(run.drive)
 				)
 			: null
 	);
