@@ -39,6 +39,14 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 20,
 		hud: true
 	},
+	'menu-crash': {
+		about:
+			"The menu with an error stored on the device (#1429, `?crashtest=run` throws one): its quiet 'Something broke. Report it' line on top",
+		query: 'intro=0&crashtest=run',
+		steps: [{ frame: 10, press: ['Escape'] }],
+		frame: 16,
+		hud: true
+	},
 	'breach-doors': {
 		about:
 			"The fighter's arrival through the end wall's doors (#1398): it flies in out of the space diorama's depth, from inside the hold looking up at the doorway",
