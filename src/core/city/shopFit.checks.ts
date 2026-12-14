@@ -5,7 +5,7 @@ import { cassetteSites, OWN_DESK } from '../cassette/sites';
 import { shelvesOf } from '../onfoot/shelfGoods';
 import type { Placement } from './dressing';
 import { type Interior, type XZ } from './interior';
-import { itemSize, itemTriangles, SHOP_FIXTURES } from './kits';
+import { itemSize, itemTriangles } from './kits';
 import type { CityLayout } from './layout';
 import {
 	drawnTriangles,
@@ -16,6 +16,7 @@ import {
 	siteOf
 } from './office';
 import {
+	FIXTURE_ITEMS,
 	fitOf,
 	fixtureItem,
 	footprintOf,
@@ -50,7 +51,7 @@ export function checkShopFit(
 	bad: string[],
 	tally: FitTally
 ): void {
-	const known = new Set(SHOP_FIXTURES.map(fixtureItem));
+	const known = new Set(FIXTURE_ITEMS);
 	inside.floors.forEach((floor, k) => {
 		const fit = shopFitOf(inside, k);
 		const at = `seed ${layout.seed} building ${inside.id} floor ${k}`;

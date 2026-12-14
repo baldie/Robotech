@@ -1003,6 +1003,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		'reads where `?shotpilot=` stands the pilot (#1315): places nothing',
 	'city/shotSpots.ts#roomSpot':
 		"reads a furnished room's key piece for the pilot's shot (#1315): places nothing",
+	'city/shotSpots.ts#venueSpot':
+		"reads a lobby's lounge or a cafe's table set for the pilot's shot (#1313): places nothing",
 	'city/shotSpots.ts#bunkerStairSpot':
 		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
 	'city/ruin.ts#wallSpots': 'where a hurt building puffs smoke: effect points',

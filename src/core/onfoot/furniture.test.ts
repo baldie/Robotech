@@ -105,32 +105,38 @@ describe('office furniture as colliders (#374)', () => {
 
 	it('stops the pilot at a desk and lets them slide off its edge', () => {
 		const inside = offices.interior(736);
-		const desk = furnitureBoxes(inside, 0).find((b) => b.half.x * b.half.z > 0.3)!;
 		const floor = inside.floors[0]!;
-		// Straight at its middle, off-centre, from whichever side has room to start.
-		const q = desk.orientation;
-		const along = rotateVector(q, { x: 0.3, y: 0, z: 0 });
-		const near = offices
-			.near(desk.center.x, desk.center.z, 6, floor.y + 0.5, floor.y + 1.6)
-			.filter((b) => b.center.y + b.half.y > floor.y + 0.5);
+		// The first big piece with a side clear to start from (a lobby's lounge, #1313,
+		// is two sofas and a table close together: none of its sides is clear).
 		let walked: ReturnType<typeof walkTo> | null = null;
-		for (const [sx, sz] of [
-			[0, -1],
-			[0, 1],
-			[-1, 0],
-			[1, 0]
-		] as const) {
-			const back = rotateVector(q, { x: sx * (desk.half.x + 2), y: 0, z: sz * (desk.half.z + 2) });
-			const from = { x: desk.center.x + back.x, y: floor.y, z: desk.center.z + back.z };
-			if (near.some((b) => b !== desk && distance(b, from.x, from.z) < 1.5)) continue;
-			const into = { x: desk.center.x + along.x, z: desk.center.z + along.z, within: 0.01 };
-			walked = walkTo(createPilot(from, 0), [into], offices, PILOT, { seconds: 8 });
-			break;
+		let desk: Box | null = null;
+		for (const box of furnitureBoxes(inside, 0).filter((b) => b.half.x * b.half.z > 0.3)) {
+			// Straight at its middle, off-centre, from whichever side has room to start.
+			const q = box.orientation;
+			const along = rotateVector(q, { x: 0.3, y: 0, z: 0 });
+			const near = offices
+				.near(box.center.x, box.center.z, 6, floor.y + 0.5, floor.y + 1.6)
+				.filter((b) => b.center.y + b.half.y > floor.y + 0.5);
+			for (const [sx, sz] of [
+				[0, -1],
+				[0, 1],
+				[-1, 0],
+				[1, 0]
+			] as const) {
+				const back = rotateVector(q, { x: sx * (box.half.x + 2), y: 0, z: sz * (box.half.z + 2) });
+				const from = { x: box.center.x + back.x, y: floor.y, z: box.center.z + back.z };
+				if (near.some((b) => b !== box && distance(b, from.x, from.z) < 1.5)) continue;
+				const into = { x: box.center.x + along.x, z: box.center.z + along.z, within: 0.01 };
+				walked = walkTo(createPilot(from, 0), [into], offices, PILOT, { seconds: 8 });
+				desk = box;
+				break;
+			}
+			if (desk) break;
 		}
 		expect(walked, 'a side to come at it from').not.toBeNull();
 		const p = walked!.pilot.position;
-		expect(distance(desk, p.x, p.z)).toBeGreaterThan(PILOT.radius - 0.05);
-		expect(distance(desk, p.x, p.z)).toBeLessThan(PILOT.radius + 0.4);
+		expect(distance(desk!, p.x, p.z)).toBeGreaterThan(PILOT.radius - 0.05);
+		expect(distance(desk!, p.x, p.z)).toBeLessThan(PILOT.radius + 0.4);
 	});
 
 	for (const id of SAMPLE) {

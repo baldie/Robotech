@@ -35,6 +35,8 @@ import {
 	SHOP_FIXTURES,
 	ROOM_PIECES,
 	ROOM_SHELL,
+	VENUE_PIECES,
+	type VenuePiece,
 	type RoomPiece,
 	type RoomShellPiece,
 	PREFAB_IDS,
@@ -484,6 +486,48 @@ Model License:
 * requirements:	Use and modify inside a product; no attribution required; the source files
   are never redistributed. This is a modified, game-ready derivative.
 `;
+
+/**
+ * The venue pieces (#1313, core/city/kits VENUE_PIECES): each cut from one
+ * River City venue (one mesh, its furniture merged into its walls) by a box in
+ * the file's frame (KitItem.crop, the pack's metres, its root's offset
+ * applied), so only the parts wholly inside it come. Measured off the parts'
+ * bounds. The hotel's sofa faces -z in the pack, so it is turned. The cafe
+ * table's glass vase and its flowers are left out: our bake draws glass opaque.
+ */
+const VENUE_DIR = 'venues_with_interiors';
+const box = (
+	min: readonly [number, number, number],
+	max: readonly [number, number, number]
+): NonNullable<KitItem['crop']> => ({ min, max });
+const VENUE_ITEMS: Readonly<Record<VenuePiece, Omit<KitItem, 'id'>>> = {
+	planter: {
+		file: `${VENUE_DIR}/tower_lobby/tower_lobby.glb`,
+		crop: box([-20.85, -0.01, -9.9], [-19.15, 3.1, -8.2])
+	},
+	'potted-tree': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-14.7, -0.01, -6.2], [-13.2, 2.6, -4.65])
+	},
+	sofa: {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-13.05, -0.01, 2.65], [-9.55, 0.9, 3.6]),
+		yaw: 180
+	},
+	'coffee-table': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-10.62, -0.01, 0.75], [-8.98, 0.45, 1.6])
+	},
+	'bistro-set': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-3.32, -0.01, 2.4], [-2.48, 1.2, 4.15]),
+		skip: /^RC_(clear|fl_|leaf)/
+	},
+	'dining-set': {
+		file: `${VENUE_DIR}/restaurant_la_riva/restaurant_la_riva.glb`,
+		crop: box([-5.95, -0.01, 2.2], [-4.85, 1.0, 4.15])
+	}
+};
 
 /**
  * Each pre-built building's rooms (#1295, KitItem.hollow): the box inside its
@@ -1766,6 +1810,31 @@ export const KITS: readonly KitConfig[] = [
 			'GlassClear.001': { drop: true },
 			// A plant pot, not a wall: no wall tint.
 			WallTerracotta: {}
+		}
+	},
+	// Shops' and lobbies' furniture (#1313, slice 7 part 2, core/city/kits
+	// VENUE_PIECES): cut from River City's venues with interiors, each venue one
+	// mesh with its furniture merged in, so every piece is a crop. The pack's
+	// own size and colours, pastel-lifted; the wainscot and the cafe chairs'
+	// wood keep their colour rather than take a building's tint slot. Sealed, as
+	// the bundle's other cuts are.
+	{
+		id: 'venue',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'a planter, a potted tree, a sofa, a coffee table and two table sets from its venues, recoloured'
+		),
+		sealed: { title: 'Shop and lobby furniture, from River City (EH98)' },
+		scale: 1,
+		items: VENUE_PIECES.map((id): KitItem => ({ id, ...VENUE_ITEMS[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.river,
+		materials: {
+			RC_wainscot: {},
+			RC_door_w: {}
 		}
 	},
 	// Pre-built buildings (#1295, core/city/prefabs): Low Poly Tactical City's whole

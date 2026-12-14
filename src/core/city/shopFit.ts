@@ -31,7 +31,7 @@
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import type { Interior, XZ } from './interior';
-import { itemSize, type ItemRef, type ShopFixture } from './kits';
+import { itemSize, SHOP_FIXTURES, type ItemRef, type ShopFixture, type VenuePiece } from './kits';
 import {
 	AISLE,
 	drawnTriangles,
@@ -43,24 +43,33 @@ import {
 	type Footprint
 } from './office';
 
+/**
+ * A fixture: the `shopfit` kit's, by its name, or a venue piece (#1313, the
+ * `venue` kit, cut from River City's cafe and restaurant), by its kit path.
+ */
+export type Fixture = ShopFixture | `venue/${VenuePiece}`;
+
+/** The venue pieces a shop takes (#1313). */
+const VENUE_FIXTURES = ['venue/bistro-set', 'venue/dining-set', 'venue/potted-tree'] as const;
+
 /** Where a fixture stands in its unit. */
 type Spot = 'back' | 'free';
 
 /** One line of a kind's fit: a fixture, where, and how many (fewest, most). */
 interface Piece {
-	readonly item: ShopFixture;
+	readonly item: Fixture;
 	readonly at: Spot;
 	readonly count: readonly [number, number];
 	/** A free piece turned side-on to the street (an aisle running back from the door). */
 	readonly across?: boolean;
 }
 
-const back = (item: ShopFixture, n: readonly [number, number] = [1, 1]): Piece => ({
+const back = (item: Fixture, n: readonly [number, number] = [1, 1]): Piece => ({
 	item,
 	at: 'back',
 	count: n
 });
-const free = (item: ShopFixture, n: readonly [number, number] = [1, 1], across = false): Piece => ({
+const free = (item: Fixture, n: readonly [number, number] = [1, 1], across = false): Piece => ({
 	item,
 	at: 'free',
 	count: n,
@@ -81,9 +90,11 @@ export const SHOP_FITS: Readonly<Record<string, readonly Piece[]>> = {
 	],
 	BAKERY: [back('bakery', [1, 2]), free('counter')],
 	DELI: [back('deli', [1, 2]), free('freezer')],
-	CAFE: [back('coffeebar'), free('cafetable', [2, 4])],
-	DINER: [back('coffeebar'), free('cafetable', [2, 4])],
-	NOODLES: [back('deli'), free('cafetable', [1, 3])],
+	// A cafe's and a diner's tables are Cafe Rosa's bistro sets, a noodle bar's La
+	// Riva's dining sets (#1313): the venues' own, in place of Tactical City's table.
+	CAFE: [back('coffeebar'), free('venue/bistro-set', [2, 4]), back('venue/potted-tree', [0, 1])],
+	DINER: [back('coffeebar'), free('venue/bistro-set', [2, 4])],
+	NOODLES: [back('deli'), free('venue/dining-set', [1, 3])],
 	PHARMACY: [back('counter'), free('gondola', [1, 2], true), free('baskets')],
 	TOYS: [back('counter'), free('endcap', [1, 2])],
 	GAMES: [back('counter'), free('endcap', [1, 2])],
@@ -92,7 +103,7 @@ export const SHOP_FITS: Readonly<Record<string, readonly Piece[]>> = {
 	PHOTO: [back('counter'), free('barberchair')],
 	TAILOR: [back('counter'), free('barberchair')],
 	SHOES: [back('counter'), free('endcap')],
-	FLOWERS: [back('counter'), free('baskets', [1, 2])],
+	FLOWERS: [back('counter'), free('baskets', [1, 2]), back('venue/potted-tree', [1, 2])],
 	// The record store and the radio shop keep their own dressing (#655): nothing.
 	RECORDS: [],
 	RADIO: []
@@ -119,7 +130,14 @@ export const SHOP_FIT = {
 } as const;
 
 /** The kit's name for a fixture. */
-export const fixtureItem = (f: ShopFixture): ItemRef => `shopfit/${f}`;
+export const fixtureItem = (f: Fixture): ItemRef =>
+	f.startsWith('venue/') ? (f as ItemRef) : `shopfit/${f}`;
+
+/** Every item a shop unit may hold: the `shopfit` kit's and the venue pieces (#1313). */
+export const FIXTURE_ITEMS: readonly ItemRef[] = [
+	...SHOP_FIXTURES.map(fixtureItem),
+	...VENUE_FIXTURES
+];
 
 /** One shop unit, on plan: the door's middle, inward and along the front, and its extent. */
 export interface ShopUnit {

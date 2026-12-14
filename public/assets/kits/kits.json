@@ -4371,5 +4371,76 @@
 				]
 			}
 		]
+	},
+	{
+		"id": "venue",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "1800d1e0ebf77c4b",
+		"configHash": "862fd5b34d6d2ee6",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 456,
+		"sourceTriangles": 67493,
+		"triangles": 936,
+		"primitives": 6,
+		"items": [
+			{
+				"id": "planter",
+				"triangles": 188,
+				"size": [
+					1.6,
+					2.929,
+					1.6
+				]
+			},
+			{
+				"id": "potted-tree",
+				"triangles": 188,
+				"size": [
+					1.383,
+					2.476,
+					1.453
+				]
+			},
+			{
+				"id": "sofa",
+				"triangles": 96,
+				"size": [
+					3.4,
+					0.87,
+					0.85
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 44,
+				"size": [
+					1.6,
+					0.42,
+					0.8
+				]
+			},
+			{
+				"id": "bistro-set",
+				"triangles": 216,
+				"size": [
+					0.76,
+					0.92,
+					1.68
+				]
+			},
+			{
+				"id": "dining-set",
+				"triangles": 204,
+				"size": [
+					1,
+					0.92,
+					1.88
+				]
+			}
+		],
+		"sealed": true
 	}
 ]

@@ -28,7 +28,7 @@ import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
-import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
+import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
 import { homeShell } from './roomShell';
@@ -51,6 +51,9 @@ type Office = `office/${string}`;
 
 /** The office kit's items, by the name its config gives them. */
 const O = (id: string): Office => `office/${id}`;
+/** The shops' and lobbies' furniture (#1313), cut from River City's venues. */
+type Venue = `venue/${VenuePiece}`;
+const V = (id: VenuePiece): Venue => `venue/${id}`;
 
 // ---------------------------------------------------------------- tuning
 
@@ -101,7 +104,10 @@ export function officeKits(inside: Pick<Interior, 'shop' | 'home'>): readonly Ki
 		...(tvsLeftOn() ? (['furniture'] as const) : []),
 		...(inside.shop !== undefined ? (['shopfit'] as const) : []),
 		// A home's flats (#1290): their furniture.
-		...(inside.home ? (['rooms'] as const) : [])
+		...(inside.home ? (['rooms'] as const) : []),
+		// The lobbies' lounges and plants and the shops' table sets (#1313): every
+		// building has a lobby or shop floor somewhere, and the kit is 9 KB.
+		'venue'
 	];
 }
 
@@ -210,7 +216,8 @@ const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> =
 };
 
 /** What stands against a room's walls, by use: item (or a kind of item) and weight. */
-type WallPiece = Office | 'files' | 'art' | 'carton' | 'vending/vending' | `run:${TemplateName}`;
+type WallPiece =
+	Office | Venue | 'files' | 'art' | 'carton' | 'vending/vending' | `run:${TemplateName}`;
 const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number])[]>> = {
 	desks: [
 		['files', 3],
@@ -261,9 +268,11 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		['files', 1],
 		[O('plant'), 1]
 	],
+	// A lobby's plants are the venues' (#1313): the tower lobby's planter, the hotel's potted tree.
 	lobby: [
 		['run:chair_01', 2],
-		[O('plant'), 4],
+		[V('planter'), 2],
+		[V('potted-tree'), 2],
 		['vending/vending', 2],
 		[O('cooler'), 1],
 		[O('armchair-blue'), 1],
@@ -309,7 +318,7 @@ type TemplateName =
 const TEMPLATES = new Map<string, GroupTemplate>(OFFICE_GROUPS.map((t) => [t.name, t]));
 
 /** What stands free in a section: a Group prefab, or one of the few arrangements the pack lacks. */
-export type Group = TemplateName | 'cartons' | 'reception' | 'litter';
+export type Group = TemplateName | 'cartons' | 'reception' | 'litter' | 'lounge';
 /** What a section holds, by room use: a group and its weight. */
 const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>> = {
 	// Desk banks in rows: four booths, four corner desks, two rows, pairs, a single.
@@ -352,10 +361,10 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 		['litter', 3],
 		['desk_04', 1]
 	],
+	// A front desk, and the venues' lounge (#1313) where the office pack's sofas and high tables stood.
 	lobby: [
 		['reception', 2],
-		['table_01', 2],
-		['sofa_01', 2],
+		['lounge', 4],
 		['litter', 1]
 	],
 	living: [],
@@ -363,10 +372,13 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 	bedroom: []
 };
 
+/** A lounge's sofas' middles off its coffee table's (#1313): a knee's room between. */
+const LOUNGE_ACROSS = 1.35;
+
 /** Most lounge groups in one room: past it a room reads as a hotel, not an office. */
 export const GROUP_CAP = 2;
 /** The arrangements that count towards it: the break areas' soft seating and high tables. */
-export const LOUNGES: ReadonlySet<string> = new Set(['table_01', 'table_02', 'sofa_01']);
+export const LOUNGES: ReadonlySet<string> = new Set(['table_01', 'table_02', 'sofa_01', 'lounge']);
 /** What takes a capped spot: a working office's mix, or nothing. */
 const OFFICE_MIX: readonly (readonly [Group, number])[] = [
 	['desk_01', 2],
@@ -758,6 +770,23 @@ function build(group: Group, rnd: Rnd): Built {
 				parts.push({ item: O('phone'), x: jitter(rnd, 0.8), z: 0.2, y: 0.76, yaw: Math.PI });
 			return { parts, x0: -1.5, x1: 1.5, z0: -0.5, z1: 1.55 };
 		}
+		case 'lounge': {
+			// A lobby's lounge (#1313): the hotel's two velvet sofas facing across its
+			// marble coffee table, as the venues set them, a little left as they were.
+			const across = LOUNGE_ACROSS;
+			parts.push({ item: V('sofa'), x: jitter(rnd, 0.1), z: -across, yaw: jitter(rnd, 0.06) });
+			parts.push({
+				item: V('sofa'),
+				x: jitter(rnd, 0.1),
+				z: across,
+				yaw: Math.PI + jitter(rnd, 0.06)
+			});
+			parts.push({ item: V('coffee-table'), x: jitter(rnd, 0.1), z: 0, yaw: jitter(rnd, 0.08) });
+			const [sw, , sd] = itemSize(V('sofa'));
+			const hw = sw / 2 + 0.1,
+				hd = across + sd / 2 + 0.05;
+			return { parts, x0: -hw, x1: hw, z0: -hd, z1: hd };
+		}
 		case 'litter': {
 			// What fell in the rush: papers, a dropped cup, a chair left in the open.
 			const n = 2 + Math.floor(rnd() * 4);
@@ -1099,7 +1128,7 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 					group = weighted(rnd, OFFICE_MIX);
 				}
 				// One front desk to a lobby.
-				if (group === 'reception' && reception) group = 'sofa_01';
+				if (group === 'reception' && reception) group = 'lounge';
 				// Boxes are rationed: past the floor's spots a carton section becomes litter.
 				if (group === 'cartons' && boxSpots >= MAX_BOX_SPOTS) group = weighted(rnd, OFFICE_MIX);
 				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) continue;

@@ -4,7 +4,7 @@ import { withDepots } from '../depot/depots';
 import { isHome } from './homes';
 import { buildingAt } from './interior';
 import { macrossCity } from './levels';
-import { bunkerStairSpot, pickShotPilot, roomSpot, shotPilotSpot } from './shotSpots';
+import { bunkerStairSpot, pickShotPilot, roomSpot, shotPilotSpot, venueSpot } from './shotSpots';
 
 const city = withDepots(macrossCity(5));
 
@@ -31,6 +31,17 @@ describe('?shotpilot= (#1315)', () => {
 		expect(spot.at.y).toBeGreaterThan(city.buildings[id]!.parts[0]!.y0 + 2);
 		expect(roomSpot(city, 'kitchen')).toEqual(spot);
 		expect(shotPilotSpot(city, { kind: 'room', use: 'kitchen' })).toEqual(spot);
+	});
+
+	it('stands in a lobby by its lounge and in a cafe by its tables (#1313)', () => {
+		expect(pickShotPilot('?shotpilot=venue:lobby')).toEqual({ kind: 'venue', use: 'lobby' });
+		expect(pickShotPilot('?shotpilot=venue:bar')).toBeNull();
+		for (const use of ['lobby', 'cafe'] as const) {
+			const spot = venueSpot(city, use)!;
+			expect(spot, use).not.toBeNull();
+			expect(buildingAt(city, spot.at.x, spot.at.z), use).toBeGreaterThanOrEqual(0);
+			expect(shotPilotSpot(city, { kind: 'venue', use })).toEqual(spot);
+		}
 	});
 
 	it("stands on the bunker's flight, below the street, facing down it", () => {
