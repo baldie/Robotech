@@ -30,7 +30,7 @@
 // hour. Signed cloud comments are skipped: they are known, not a regression.
 //
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
-// tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
+// tools/release/catch-up.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
 // VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
 // ever sent in a request header, never printed.
 import { setTimeout as sleep } from 'node:timers/promises';
