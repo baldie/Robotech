@@ -348,20 +348,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Streets and buildings' },
 			{ value: 'off', label: 'Marks only' }
 		]
-	}),
-	// `?podshade=smooth` (render/podShade pickPodShade): the battle pods' kit has no normals, so
-	// the PBR shader lights each facet flat (#1256); this gives them crease-smoothed normals.
-	// `view`: only how they are lit. A `materials` guess, on a card for David.
-	choice({
-		param: 'podshade',
-		label: 'Pod shading',
-		about:
-			'Flat: the battle pods lit facet by facet, every triangle its own shade. Smooth: rounded surfaces shaded smoothly like the VF-1, sharp folds kept',
-		issue: 1256,
-		options: [
-			{ value: 'flat', label: 'Flat' },
-			{ value: 'smooth', label: 'Smooth' }
-		]
 	})
 ];
 
