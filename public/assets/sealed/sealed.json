@@ -311,7 +311,7 @@
 			"nodes": 7,
 			"meshes": 7,
 			"primitives": 7,
-			"triangles": 73542,
+			"triangles": 73534,
 			"vertices": 38637,
 			"materials": 1,
 			"textures": [],
@@ -551,7 +551,7 @@
 			"nodes": 13,
 			"meshes": 13,
 			"primitives": 13,
-			"triangles": 37228,
+			"triangles": 37186,
 			"vertices": 76075,
 			"materials": 13,
 			"textures": [
