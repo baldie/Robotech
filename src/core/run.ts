@@ -245,6 +245,7 @@ import {
 	DAMAGE,
 	hitMany,
 	INCOMING,
+	VERITECH,
 	type Health,
 	type HitEvent,
 	type Tier
@@ -285,7 +286,16 @@ import {
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type * as DriveCode from './drive';
-import type { CarCondition, Drive, DriveEvent, DriveTuning, MovedCar, ParkedCar } from './drive';
+import type {
+	CarCondition,
+	CarStrike,
+	CarStruck,
+	Drive,
+	DriveEvent,
+	DriveTuning,
+	MovedCar,
+	ParkedCar
+} from './drive';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
 import {
@@ -758,6 +768,11 @@ export interface Run {
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
 	/**
+	 * Fire on its way to a moved car (#810, drive/fire): booked when fired,
+	 * landing on the step its `due` comes round. Absent: none.
+	 */
+	readonly carStrikes?: readonly CarStrike[];
+	/**
 	 * How long each train's doors have been held open (#1016, core/city/trams
 	 * holdTrams), ms, one per track: the trains run that much later. Absent: none.
 	 */
@@ -886,6 +901,8 @@ export interface RunStep {
 	 */
 	readonly gun?: {
 		readonly shots: readonly Shot[];
+		/** Where this step's rounds left the gun's line (#810: the cars on it take them). Absent: none fired. */
+		readonly from?: Vec3;
 		readonly events: readonly HitEvent[];
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
@@ -946,6 +963,12 @@ export interface RunStep {
 		/** It took a hit this step. */
 		readonly hit?: true;
 	};
+	/**
+	 * Fire that landed on a car the player moved and left (#810, drive/fire)
+	 * this step: where each hit struck, for the spark and the clang, and the
+	 * one that killed it. Absent: none.
+	 */
+	readonly cars?: readonly CarStruck[];
 	readonly foot?: {
 		readonly exited: boolean;
 		readonly boarded: boolean;
@@ -1267,7 +1290,52 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return acquired(was, alarmed(was, heard, rules), body.run);
+	return acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run);
+}
+
+/**
+ * The cars the player moved and left (#810, drive/fire), under this step's
+ * fire as a parked car is (#479): the player's rounds from the gun's line and
+ * missiles at their share, the dumbfire whole, the foe's rounds and shells.
+ * Booked when fired, worn off the car when they land.
+ */
+export function movedStruck(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const { run } = step;
+	if (!kit || (!run.cars?.length && !run.carStrikes?.length)) return step;
+	const driving = run.drive?.id ?? null;
+	const rounds: { from: Vec3; to: Vec3; travelMs: number; damage: number }[] = [];
+	const bursts: { at: Vec3; reach: number; damage: number }[] = [];
+	const fire = kit.code.CAR_FIRE;
+	const from = step.gun?.from;
+	if (from)
+		for (const shot of step.gun!.shots)
+			if (shot.lands !== 'target')
+				rounds.push({ from, to: shot.to, travelMs: shot.travelMs, damage: VERITECH.round });
+	for (const burst of step.missiles?.bursts ?? [])
+		if (burst.dumb) bursts.push({ at: burst.at, reach: fire.dumbReach, damage: fire.dumbDamage });
+		else if (!burst.onTarget)
+			bursts.push({
+				at: burst.at,
+				reach: fire.burstReach,
+				damage: fire.burstDamage * VERITECH.missile
+			});
+	for (const shot of step.intruderFire?.shots ?? [])
+		rounds.push({ from: shot.from, to: shot.to, travelMs: shot.travelMs, damage: fire.foeRound });
+	for (const at of step.intruderFire?.blasts ?? [])
+		bursts.push({ at, reach: fire.burstReach, damage: fire.burstDamage });
+	const booked = kit.code.aimAtCars(kit.cars, run.cars, driving, rounds, bursts, run.clock);
+	const all = booked.length ? [...(run.carStrikes ?? []), ...booked] : (run.carStrikes ?? []);
+	const landed = kit.code.landStrikes(run.cars, all, run.clock, driving);
+	if (!booked.length && !landed.struck.length) return step;
+	const next: Run = {
+		...run,
+		...(landed.cars ? { cars: landed.cars } : {}),
+		carStrikes: landed.pending
+	};
+	return landed.struck.length
+		? { ...step, run: next, cars: landed.struck }
+		: { ...step, run: next };
 }
 
 /** First contact (#266): the step the mission went from free flight to contact. */
@@ -4001,6 +4069,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		run: { ...hitRun, gun: shot.gun, meters },
 		gun: {
 			shots: shot.shots,
+			...(shot.shots.length ? { from: origin } : {}),
 			events,
 			...(hull ? { hull: [hull] } : {}),
 			...(cue ? { cue } : {})
