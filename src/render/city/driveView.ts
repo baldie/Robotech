@@ -168,7 +168,8 @@ export function createDriveView(
 							hd: size.hd
 						}),
 						cls: drive.cls,
-						gas: drive.gas
+						gas: drive.gas,
+						boost: drive.boost
 					}
 				: null;
 		if (!source && !exhaust.busy && !smoke.drawn) return;

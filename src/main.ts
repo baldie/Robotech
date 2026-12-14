@@ -3900,7 +3900,8 @@ engine.runRenderLoop(() => {
 		observerView.eye,
 		run.clock
 	);
-	// ...and its idle (#810): the car's or the van's, climbing with its speed; quiet paused, over or dead.
+	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
+	// it (#1393, the car record's boost); quiet paused, over or dead.
 	if (rules.drive && run.foot) driveAudioWanted();
 	driveAudio?.frame(
 		run.drive && rules.drive && !paused && ended === null
@@ -3908,7 +3909,8 @@ engine.runRenderLoop(() => {
 					run.drive.cls,
 					Math.hypot(run.drive.vx, run.drive.vz),
 					rules.drive.tuning.classes[run.drive.cls].top,
-					rules.drive.code.engineOn(run.drive)
+					rules.drive.code.engineOn(run.drive),
+					run.drive.boost
 				)
 			: null
 	);
