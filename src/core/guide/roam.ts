@@ -128,6 +128,7 @@ import {
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
+import { SPACING, TURN_IN, fileLat, spacerOf, stepFile, type File, type Spacings } from './spacing';
 import {
 	CORNERS,
 	CORNER_DEPTH_STEP,
@@ -598,6 +599,12 @@ export interface RoamRules {
 	 */
 	readonly retell?: Retells | null;
 	/**
+	 * Spacing (#1150, guide/spacing): two foes coming down one street at a
+	 * machine take opposite sides of it, by unit type. Absent or null
+	 * (`?spacing=off`): they walk its centre line in a column.
+	 */
+	readonly spacing?: Spacings | null;
+	/**
 	 * Fire only when faced (#1241, David: "Before an enemy can shoot in a
 	 * direction, require the torso to be fully facing that direction already"):
 	 * a round, or a cannon pair, leaves only when the way the foe faces is
@@ -720,6 +727,7 @@ export function roamRules(
 		flank: FLANK,
 		corners: CORNERS,
 		retell: RETELL,
+		spacing: SPACING,
 		faceFire: FACE_FIRE,
 		foeGlass: true
 	};
@@ -875,6 +883,8 @@ export interface Roam {
 	 */
 	readonly firedMs?: number;
 	readonly tell?: number;
+	/** Its side of the street in a column (#1150, guide/spacing), given by `spacingOrders`; absent, none. */
+	readonly file?: File;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1807,6 +1817,36 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				: 0;
 		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
 	}
+	// Spacing (#1150, guide/spacing): in a column down its street, it walks
+	// its side of it, easing back to the centre line to turn at the next
+	// intersection. Not while it side-steps, peeks, goes round or holds a plan.
+	const spacer = rules.spacing ? spacerOf(rules.spacing, lead.role) : null;
+	const file = spacer ? stepFile(roam0.file, dtMs) : undefined;
+	if (
+		file &&
+		joined &&
+		!stepping &&
+		!corner &&
+		!round &&
+		!plan &&
+		!climbFirst &&
+		now.axis === lane.axis &&
+		now.at === lane.at
+	) {
+		const toNode = Math.abs(
+			lane.axis === 'x' ? target.x - lead.position.x : target.z - lead.position.z
+		);
+		const ease = clamp((toNode - t.arrive) / TURN_IN, 0, 1);
+		const lat = fileLat(file, spacer, lane.width) * ease;
+		if (ease > 0 && (lat !== 0 || Math.abs(across(lead.position)) > 0.2)) {
+			const err = lat - across(lead.position);
+			const side =
+				Math.abs(err) > 0.2
+					? Math.sign(err) * Math.min(spacer!.sideSpeed, Math.sqrt(2 * t.accel * Math.abs(err)))
+					: 0;
+			want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
+		}
+	}
 	if (cornering && peek && places) {
 		// Its corner (#1150, guide/corner): to the mouth of the cross street, into
 		// it behind the corner, or back into its own street; past its kerb only
@@ -1989,7 +2029,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(perch ? { perch } : {}),
 		...(flank ? { flank } : {}),
 		...(peek ? { peek } : {}),
-		...(retell && firedMs !== undefined ? { firedMs, tell } : {})
+		...(retell && firedMs !== undefined ? { firedMs, tell } : {}),
+		...(file ? { file } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
