@@ -5,7 +5,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createHolePool, HOLE_CAP, HOLE_LIFE, pushHole } from '../core/gun/holes';
-import { DECAL_STEPS } from './decalDepth';
+import { overlayKindOf, overlayPull } from './coplanar';
 import { WORLD_GROUP } from './groups';
 import { createHoleView, HOLE_LOOK } from './holeView';
 
@@ -31,7 +31,7 @@ const mark = (x: number, born = 0) => ({
 	kind: 'hole' as const
 });
 
-it('lays over the surface: blended, depth tested, never written, pulled forward by decalDepth (#483, #486)', () => {
+it('lays over the surface: blended, depth tested, never written, pulled forward by the coplanar rule (#1028) (#483, #486)', () => {
 	const view = createHoleView(scene, 8, look);
 	const m = view.material;
 	expect(m.needAlphaBlending()).toBe(true);
@@ -39,7 +39,8 @@ it('lays over the surface: blended, depth tested, never written, pulled forward 
 	// Writing no depth, overlapping marks blend: they cannot fight each other.
 	expect(m.disableDepthWrite).toBe(true);
 	expect(m.zOffset).toBeLessThan(0);
-	expect(m.zOffsetUnits).toBe(-DECAL_STEPS);
+	expect(m.zOffsetUnits).toBe(overlayPull('bulletHole').zOffsetUnits);
+	expect(overlayKindOf(m)).toBe('bulletHole');
 	expect(view.mesh.renderingGroupId).toBe(WORLD_GROUP);
 });
 

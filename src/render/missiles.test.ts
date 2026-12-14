@@ -24,7 +24,7 @@ const craft: FlightState = {
 	orientation: { x: 0, y: 0, z: 0, w: 1 },
 	speed: 150
 };
-const world = { boxes: [], target: { x: 0, y: 0, z: 700 } };
+const world = { occluders: null, target: { x: 0, y: 0, z: 700 } };
 const mesh = (name: string) => scene.getMeshByName(name) as Mesh;
 const visible = (name: string) => mesh(name).isEnabled(false);
 

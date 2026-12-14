@@ -1,0 +1,612 @@
+import { describe, expect, it } from 'vitest';
+import {
+	DEPLOY_CAP,
+	MERGE_GAP_MS,
+	candidates,
+	capAllows,
+	checksGreen,
+	decide,
+	deploysAdded,
+	deploysInLastDay,
+	runSweep,
+	runStuckPass,
+	decideStuck,
+	isAgentPr,
+	isIdle,
+	runIdOf,
+	stuckCauses,
+	stuckComment,
+	flaggedKeys,
+	STUCK_LABEL,
+	FOOTER_RULE_SINCE,
+	asDavidNote,
+	notedIds,
+	runAsDavidPass,
+	unsignedAgentComments,
+	type AsDavidDeps,
+	type RecentComment,
+	type StuckDeps,
+	type CheckRun,
+	type MainCommit,
+	type OpenPr,
+	type SweepDeps
+} from './merge-sweep.ts';
+import { AGENT_MARKERS, CLOUD_FOOTER, DAVID_ID } from './agent-comment.ts';
+
+const REPO = 'baldie/Robotech';
+const pr = (number: number, over: Partial<OpenPr> = {}): OpenPr => ({
+	number,
+	draft: false,
+	headSha: `sha${number}`,
+	headRepo: REPO,
+	...over
+});
+let nextId = 1;
+const run = (name: string, conclusion: string | null, status = 'completed'): CheckRun => ({
+	id: nextId++,
+	name,
+	status,
+	conclusion
+});
+const GREEN = (): CheckRun[] => [run('ci', 'success'), run('visual', 'success')];
+
+describe('candidates', () => {
+	it('drops drafts (Tower holds a PR by marking it draft) and fork heads, oldest first', () => {
+		const got = candidates(
+			[
+				pr(9),
+				pr(3, { draft: true }),
+				pr(5, { headRepo: 'stranger/Robotech' }),
+				pr(6, { headRepo: null }),
+				pr(2)
+			],
+			REPO
+		);
+		expect(got.map((p) => p.number)).toEqual([2, 9]);
+	});
+});
+
+describe('checksGreen', () => {
+	it('needs both ci and visual to have succeeded', () => {
+		expect(checksGreen(GREEN()).green).toBe(true);
+		expect(checksGreen([run('ci', 'success')])).toEqual({
+			green: false,
+			reason: 'no visual check'
+		});
+		expect(checksGreen([run('ci', 'failure'), run('visual', 'success')]).reason).toBe('ci failure');
+		expect(checksGreen([run('ci', 'success'), run('visual', null, 'in_progress')]).reason).toBe(
+			'visual in_progress'
+		);
+	});
+	it('ignores the visual shards and other checks', () => {
+		const runs = [...GREEN(), run('visual 1/3', 'failure'), run('lock', 'skipped')];
+		expect(checksGreen(runs).green).toBe(true);
+	});
+	it('judges a re-run check by its latest run', () => {
+		expect(
+			checksGreen([run('ci', 'failure'), run('visual', 'success'), run('ci', 'success')]).green
+		).toBe(true);
+		expect(
+			checksGreen([run('ci', 'success'), run('visual', 'success'), run('ci', 'failure')]).green
+		).toBe(false);
+	});
+});
+
+/** A first-parent chain, newest first, each with a side parent like a merge. */
+function chain(dates: string[]): MainCommit[] {
+	return dates.map((date, i) => ({
+		sha: `m${i}`,
+		parents: [`m${i + 1}`, `branch${i}`],
+		date
+	}));
+}
+
+describe('deploysInLastDay', () => {
+	// 2026-07-15 20:00 UTC is 13:00 PDT.
+	const NOW = new Date('2026-07-15T20:00:00Z');
+
+	it('counts first-parent commits from 06:00 to 21:59 Pacific within 24 h', () => {
+		const commits = chain([
+			'2026-07-15T19:00:00Z', // 12:00 PDT, counts
+			'2026-07-15T13:30:00Z', // 06:30 PDT, counts
+			'2026-07-15T12:59:00Z', // 05:59 PDT, quiet
+			'2026-07-15T05:00:00Z', // 22:00 PDT the day before, quiet
+			'2026-07-15T04:59:00Z', // 21:59 PDT, counts
+			'2026-07-14T20:30:00Z', // 13:30 PDT yesterday, counts (23.5 h ago)
+			'2026-07-14T19:59:00Z' // 24 h + 1 min ago, out of the window
+		]);
+		expect(deploysInLastDay(commits, 'm0', NOW)).toBe(4);
+	});
+	it('reads the hour with daylight saving: 14:00 UTC is 06:00 PST in winter', () => {
+		const winterNow = new Date('2026-01-15T20:00:00Z');
+		expect(deploysInLastDay(chain(['2026-01-15T14:00:00Z']), 'm0', winterNow)).toBe(1);
+		expect(deploysInLastDay(chain(['2026-01-15T13:59:00Z']), 'm0', winterNow)).toBe(0);
+	});
+	it('does not count commits merged in from side branches', () => {
+		const commits = [
+			...chain(['2026-07-15T19:00:00Z']),
+			{ sha: 'branch0', parents: ['x'], date: '2026-07-15T18:00:00Z' }
+		];
+		expect(deploysInLastDay(commits, 'm0', NOW)).toBe(1);
+	});
+	it('stops at a commit it was not given', () => {
+		expect(deploysInLastDay([], 'm0', NOW)).toBe(0);
+	});
+});
+
+describe('capAllows', () => {
+	it('merges only while count + 1 stays under the cap', () => {
+		expect(capAllows(DEPLOY_CAP - 2)).toBe(true);
+		expect(capAllows(DEPLOY_CAP - 1)).toBe(false);
+		expect(capAllows(DEPLOY_CAP)).toBe(false);
+	});
+});
+
+describe('deploysAdded', () => {
+	it('one per merge without batching', () => {
+		expect([0, 1, 2].map((n) => deploysAdded(n, 0))).toEqual([1, 1, 1]);
+	});
+	it("two for a run's first merge with batching, then none", () => {
+		expect([0, 1, 2].map((n) => deploysAdded(n, 8))).toEqual([2, 0, 0]);
+	});
+});
+
+describe('decide', () => {
+	const base = { mergeableState: 'clean', headSha: 'a', checkedSha: 'a', deploys: 0 };
+	it('merges a clean, green PR under the cap', () => {
+		expect(decide({ ...base, runs: GREEN() }).merge).toBe(true);
+	});
+	it('skips a PR whose head moved, that is not clean, or not green', () => {
+		expect(decide({ ...base, headSha: 'b', runs: GREEN() }).merge).toBe(false);
+		for (const state of ['behind', 'dirty', 'blocked', 'unstable', 'unknown']) {
+			expect(decide({ ...base, mergeableState: state, runs: GREEN() })).toEqual({
+				merge: false,
+				reason: `mergeable_state ${state}`
+			});
+		}
+		expect(decide({ ...base, runs: [run('ci', 'success')] }).merge).toBe(false);
+	});
+	it('stops the sweep at the cap', () => {
+		const v = decide({ ...base, deploys: DEPLOY_CAP - 1, runs: GREEN() });
+		expect(v).toMatchObject({ merge: false, stop: true });
+	});
+});
+
+describe('runSweep', () => {
+	function fake(over: Partial<SweepDeps> & { states?: Record<number, string> } = {}) {
+		const merges: [number, string][] = [];
+		const sleeps: number[] = [];
+		const lines: string[] = [];
+		const prs = [pr(1), pr(2), pr(3, { draft: true })];
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async (ms) => void sleeps.push(ms),
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => prs,
+			getPr: async (n) => ({
+				headSha: `sha${n}`,
+				mergeableState: over.states?.[n] ?? 'clean',
+				draft: false
+			}),
+			checkRuns: async () => GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
+			merge: async (n, sha) => void merges.push([n, sha]),
+			...over
+		};
+		return { deps, merges, sleeps, lines };
+	}
+
+	it('merges every ready PR pinned to its head SHA, 30 s apart, skipping drafts', async () => {
+		const f = fake();
+		expect(await runSweep(f.deps)).toEqual([1, 2]);
+		expect(f.merges).toEqual([
+			[1, 'sha1'],
+			[2, 'sha2']
+		]);
+		expect(f.sleeps).toEqual([MERGE_GAP_MS]);
+	});
+	it('skips a PR that is not clean and carries on', async () => {
+		const f = fake({ states: { 1: 'behind' } });
+		expect(await runSweep(f.deps)).toEqual([2]);
+		expect(f.sleeps).toEqual([]);
+		expect(f.lines).toContain('#1: skip, mergeable_state behind');
+	});
+	it('counts its own merges toward the cap and stops there', async () => {
+		const commits = chain(Array.from({ length: DEPLOY_CAP - 2 }, () => '2026-07-15T19:00:00Z'));
+		const f = fake({ batchMinutes: 0, mainCommits: async () => ({ headSha: 'm0', commits }) });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		expect(f.lines.some((l) => l.startsWith('#2: skip, deploy cap'))).toBe(true);
+	});
+	it('counts Vercel production builds, not merges, when it can (#1014)', async () => {
+		// 120 merges today, but batching made only 40 builds: the sweep goes on.
+		const commits = chain(Array.from({ length: 120 }, () => '2026-07-15T19:00:00Z'));
+		let sinceAsked: Date | null = null;
+		const f = fake({
+			mainCommits: async () => ({ headSha: 'm0', commits }),
+			vercelDeploys: async (since) => {
+				sinceAsked = since;
+				return 40;
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([1, 2]);
+		expect(sinceAsked).toEqual(new Date('2026-07-14T20:00:00Z'));
+		expect(f.lines[0]).toBe('40 production builds on Vercel in the last 24 h (cap 90)');
+	});
+	it('stops at the cap counted in Vercel builds', async () => {
+		const f = fake({ vercelDeploys: async () => DEPLOY_CAP - 1 });
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines.some((l) => l.startsWith('#1: skip, deploy cap: 89 deploys'))).toBe(true);
+	});
+	it('with batching, a run reserves two builds for its first merge and none after', async () => {
+		// 87 + 2 = 89 after #1; #2 checks 89 + 1 < 90 and stops.
+		const f = fake({ vercelDeploys: async () => DEPLOY_CAP - 3 });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		const g = fake({ vercelDeploys: async () => DEPLOY_CAP - 4 });
+		expect(await runSweep(g.deps)).toEqual([1, 2]);
+	});
+	it('falls back to counting merges when Vercel cannot be read', async () => {
+		const commits = chain(Array.from({ length: DEPLOY_CAP }, () => '2026-07-15T19:00:00Z'));
+		const f = fake({
+			mainCommits: async () => ({ headSha: 'm0', commits }),
+			vercelDeploys: async () => {
+				throw new Error('Vercel GET /v6/deployments failed: 500');
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines[0]).toMatch(/could not count Vercel deploys .*counting merges instead/);
+	});
+	it('carries on when GitHub refuses a merge', async () => {
+		const f = fake({
+			merge: async (n) => {
+				if (n === 1) throw new Error('409 Head branch was modified');
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([2]);
+	});
+	it('reads nothing more when there is nothing to sweep', async () => {
+		let read = false;
+		const f = fake({
+			listOpenPrs: async () => [pr(3, { draft: true })],
+			mainCommits: async () => {
+				read = true;
+				return { headSha: 'm0', commits: [] };
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(read).toBe(false);
+	});
+});
+
+// --- Stuck agent PRs (#1024) -------------------------------------------------
+
+const NOW = new Date('2026-12-12T18:00:00Z');
+const AGO = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString();
+const red = (name: string, runId: number): CheckRun => ({
+	...run(name, 'failure'),
+	detailsUrl: `https://github.com/${REPO}/actions/runs/${runId}/job/9`
+});
+const idle = (comments: { createdAt: string; body: string }[] = []) => ({
+	lastCommitAt: AGO(45),
+	comments
+});
+
+describe('isAgentPr', () => {
+	it('takes only non-draft issue-* branches in this repo', () => {
+		expect(isAgentPr(pr(1, { headRef: 'issue-1024' }), REPO)).toBe(true);
+		expect(isAgentPr(pr(1, { headRef: 'david/tweak' }), REPO)).toBe(false);
+		expect(isAgentPr(pr(1, { headRef: 'issue-1', draft: true }), REPO)).toBe(false);
+		expect(isAgentPr(pr(1, { headRef: 'issue-1', headRepo: 'x/Robotech' }), REPO)).toBe(false);
+	});
+});
+
+describe('stuckCauses', () => {
+	it('names a conflict, a red ci and a red visual, with the run id', () => {
+		expect(stuckCauses('dirty', GREEN())).toEqual([{ cause: 'conflict' }]);
+		const ci = stuckCauses('blocked', [red('ci', 111), run('visual', 'success')]);
+		expect(ci).toMatchObject([{ cause: 'ci red', runId: 111 }]);
+		const both = stuckCauses('dirty', [run('ci', 'success'), red('visual', 222)]);
+		expect(both.map((c) => c.cause)).toEqual(['conflict', 'visual red']);
+		expect(both[1]?.runId).toBe(222);
+	});
+	it('finds nothing in a wait: behind, running, green, or a red run since re-run green', () => {
+		expect(stuckCauses('behind', GREEN())).toEqual([]);
+		expect(
+			stuckCauses('blocked', [run('ci', null, 'in_progress'), run('visual', null, 'queued')])
+		).toEqual([]);
+		expect(stuckCauses('clean', GREEN())).toEqual([]);
+		expect(
+			stuckCauses('blocked', [red('ci', 1), run('visual', 'success'), run('ci', 'success')])
+		).toEqual([]);
+	});
+	it('falls back to the check run id without an Actions link', () => {
+		const r = run('ci', 'failure');
+		expect(runIdOf(r)).toBe(r.id);
+	});
+});
+
+describe('isIdle', () => {
+	it('needs 30 minutes since the last commit and the last comment', () => {
+		expect(isIdle(AGO(30), [], NOW)).toBe(true);
+		expect(isIdle(AGO(29), [], NOW)).toBe(false);
+		expect(isIdle(AGO(90), [{ createdAt: AGO(10) }], NOW)).toBe(false);
+		expect(isIdle(AGO(90), [{ createdAt: AGO(40) }], NOW)).toBe(true);
+		expect(isIdle('', [], NOW)).toBe(false);
+	});
+});
+
+describe('decideStuck', () => {
+	const base = {
+		labelled: false,
+		headSha: 'abc1234',
+		mergeableState: 'dirty',
+		runs: GREEN(),
+		now: NOW
+	};
+	it('flags an idle conflicting PR', () => {
+		const a = decideStuck({ ...base, activity: idle() });
+		expect(a).toMatchObject({ kind: 'flag', causes: [{ cause: 'conflict' }] });
+	});
+	it('waits while the PR saw a commit or comment in the last 30 min', () => {
+		expect(decideStuck({ ...base, activity: { lastCommitAt: AGO(5), comments: [] } }).kind).toBe(
+			'none'
+		);
+		expect(
+			decideStuck({ ...base, activity: idle([{ createdAt: AGO(5), body: 'working on it' }]) }).kind
+		).toBe('none');
+	});
+	it('does not comment again while the label is on', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			activity: idle([{ createdAt: AGO(40), body: flagged }])
+		});
+		expect(a).toEqual({ kind: 'none', reason: 'still flagged' });
+	});
+	it('removes the label once green and clean', () => {
+		const a = decideStuck({ ...base, labelled: true, mergeableState: 'clean', activity: idle() });
+		expect(a).toEqual({ kind: 'unflag', reason: 'green and clean' });
+	});
+	it('removes the label on a new commit, even before it is green', () => {
+		const flagged = stuckComment('old0000', [{ cause: 'conflict' }]);
+		const a = decideStuck({
+			...base,
+			labelled: true,
+			mergeableState: 'blocked',
+			runs: [run('ci', null, 'in_progress')],
+			activity: { lastCommitAt: AGO(1), comments: [{ createdAt: AGO(40), body: flagged }] }
+		});
+		expect(a).toEqual({ kind: 'unflag', reason: 'new commit since it was flagged' });
+	});
+	it('leaves alone a PR whose label was removed by hand, until something changes', () => {
+		const flagged = stuckComment('abc1234', [{ cause: 'conflict' }]);
+		const comments = [{ createdAt: AGO(40), body: flagged }];
+		expect(decideStuck({ ...base, activity: idle(comments) }).kind).toBe('none');
+		// Same commit, a new cause: flagged again.
+		const again = decideStuck({
+			...base,
+			runs: [red('ci', 5), run('visual', 'success')],
+			activity: idle(comments)
+		});
+		expect(again.kind).toBe('flag');
+	});
+});
+
+describe('stuckComment', () => {
+	it('names each cause and the failing run, behind a marker the sweep reads back', () => {
+		const body = stuckComment('abc1234def', [
+			{ cause: 'conflict' },
+			{ cause: 'visual red', runId: 77, url: 'https://x/actions/runs/77/job/1' }
+		]);
+		expect(body).toContain('**conflict**');
+		expect(body).toContain('**visual red**: [run 77](https://x/actions/runs/77/job/1)');
+		expect(flaggedKeys([{ body }])).toEqual(['abc1234def conflict,visual-red']);
+	});
+});
+
+describe('runStuckPass', () => {
+	function fake(over: Partial<StuckDeps> = {}) {
+		const calls: string[] = [];
+		const deps: StuckDeps = {
+			repo: REPO,
+			now: () => NOW,
+			log: () => {},
+			listOpenPrs: async () => [
+				pr(1, { headRef: 'issue-1' }),
+				pr(2, { headRef: 'issue-2', labels: [STUCK_LABEL] }),
+				pr(3, { headRef: 'david/x' }),
+				pr(4, { headRef: 'issue-4' })
+			],
+			getPr: async (n) => ({
+				headSha: `sha${n}`,
+				mergeableState: n === 2 ? 'clean' : 'dirty',
+				draft: false
+			}),
+			checkRuns: async () => GREEN(),
+			prActivity: async (n) => {
+				calls.push(`activity ${n}`);
+				return n === 4 ? { lastCommitAt: AGO(2), comments: [] } : idle();
+			},
+			ensureLabel: async () => void calls.push('ensure'),
+			addLabel: async (n) => void calls.push(`label ${n}`),
+			removeLabel: async (n) => void calls.push(`unlabel ${n}`),
+			comment: async (n, body) => void calls.push(`comment ${n} ${body.split('\n')[0]}`),
+			...over
+		};
+		return { deps, calls };
+	}
+	it('flags idle stuck agent PRs, unflags fixed ones, and skips others', async () => {
+		const f = fake();
+		await runStuckPass(f.deps);
+		expect(f.calls).toEqual([
+			'activity 1',
+			'ensure',
+			'label 1',
+			'comment 1 <!-- stuck: sha1 conflict -->',
+			'activity 2',
+			'unlabel 2',
+			'activity 4'
+		]);
+	});
+	it('skips PRs this run merged, and carries on past a failing PR', async () => {
+		const f = fake({
+			getPr: async (n) => {
+				if (n === 2) throw new Error('500');
+				return { headSha: `sha${n}`, mergeableState: 'dirty', draft: false };
+			}
+		});
+		await runStuckPass(f.deps, [1]);
+		expect(f.calls).toEqual(['activity 4']);
+	});
+	it('marks a conflict only in baseline PNGs refreshable (#1189)', async () => {
+		const png = 'tools/visual/baselines/linux/city-street.png';
+		const bodies: string[] = [];
+		const f = fake({
+			comment: async (_n, body) => void bodies.push(body),
+			clashPaths: async (sha) =>
+				sha === 'sha1'
+					? { pr: [png, 'src/a.ts'], main: [png, 'src/b.ts'] }
+					: { pr: [png, 'src/a.ts'], main: [png, 'src/a.ts'] }
+		});
+		await runStuckPass(f.deps);
+		expect(bodies[0]).toContain('npm run pr:refresh');
+		// The marker the sweep reads back is unchanged.
+		expect(flaggedKeys([{ body: bodies[0] ?? '' }])).toEqual(['sha1 conflict']);
+	});
+	it('leaves the plain conflict line when a code file clashes or the check fails', async () => {
+		const bodies: string[] = [];
+		const f = fake({
+			comment: async (_n, body) => void bodies.push(body),
+			clashPaths: async () => {
+				throw new Error('500');
+			}
+		});
+		await runStuckPass(f.deps);
+		expect(bodies[0]).toContain('**conflict**: the branch conflicts with `main`.');
+		expect(bodies[0]).not.toContain('pr:refresh');
+	});
+});
+
+describe('agent comments under David’s name (#1064)', () => {
+	const NOW = new Date('2026-12-14T12:00:00Z');
+	let cid = 1000;
+	const c = (over: Partial<RecentComment> = {}): RecentComment => {
+		const id = cid++;
+		return {
+			id,
+			issue: 7,
+			userId: DAVID_ID,
+			body: 'Refreshed.',
+			viaApp: null,
+			createdAt: '2026-12-14T11:00:00Z',
+			url: `https://github.com/baldie/Robotech/issues/7#issuecomment-${id}`,
+			...over
+		};
+	};
+
+	it('flags a comment posted through the claude app without the footer', () => {
+		const hit = c({ viaApp: 'claude' });
+		expect(unsignedAgentComments([hit], NOW)).toEqual([hit]);
+	});
+
+	it.each(AGENT_MARKERS.filter((m) => !m.includes('cloud builder')).map((m) => [m] as const))(
+		'flags a hand-looking comment carrying %j',
+		(marker) => {
+			const hit = c({ body: `done\n${marker} 12` });
+			expect(unsignedAgentComments([hit], NOW)).toEqual([hit]);
+		}
+	);
+
+	it('skips a comment signed with the cloud footer, however it was posted', () => {
+		const signed = [
+			c({ viaApp: 'claude', body: `Refreshed.\n\n${CLOUD_FOOTER}` }),
+			c({ body: `<!-- claim: tower-cloud run=x -->\n\n${CLOUD_FOOTER}` })
+		];
+		expect(unsignedAgentComments(signed, NOW)).toEqual([]);
+	});
+
+	it('skips a comment signed with any agent’s #1064 footer (#1223)', () => {
+		const nightly = '— posted by Tower’s nightly pipeline review (shows as baldie: #1064)';
+		const signed = [
+			c({ viaApp: 'claude', body: `PR #1163 report.\n\n${nightly}` }),
+			c({ viaApp: 'claude', body: 'Closes #9\n- posted by Lark (shows as baldie: #1064)' })
+		];
+		expect(unsignedAgentComments(signed, NOW)).toEqual([]);
+		const quoted = c({ viaApp: 'claude', body: `As it said: ${nightly}` });
+		expect(unsignedAgentComments([quoted], NOW)).toEqual([quoted]);
+	});
+
+	it('skips David’s own words, other authors, old comments and ones before the rule', () => {
+		const skipped = [
+			c({ body: 'A\nlooks right' }),
+			c({ userId: 12345, viaApp: 'claude', body: '<!-- claim: x -->' }),
+			c({ viaApp: 'claude', createdAt: '2026-12-13T11:59:00Z' }),
+			c({ viaApp: 'claude', createdAt: '2026-12-12T23:00:00Z' })
+		];
+		expect(unsignedAgentComments(skipped, NOW)).toEqual([]);
+		expect(
+			unsignedAgentComments(
+				[c({ viaApp: 'claude', createdAt: '2026-12-12T23:00:00Z' })],
+				new Date('2026-12-13T01:00:00Z')
+			)
+		).toEqual([]);
+		expect(Date.parse(FOOTER_RULE_SINCE)).not.toBeNaN();
+	});
+
+	it('the note names the comment, carries its id and the footer to use', () => {
+		const hit = c({ id: 77, viaApp: 'claude' });
+		const note = asDavidNote(hit);
+		expect(notedIds([{ body: note }])).toEqual([77]);
+		expect(note).toContain(hit.url);
+		expect(note).toContain(CLOUD_FOOTER);
+		expect(note).toContain('`claude` app');
+	});
+
+	const deps = (comments: RecentComment[], existing: Record<number, string[]> = {}) => {
+		const calls: string[] = [];
+		const d: AsDavidDeps = {
+			now: () => NOW,
+			log: () => {},
+			recentComments: async () => comments,
+			issueComments: async (n) => (existing[n] ?? []).map((body) => ({ body })),
+			ensureLabel: async () => {
+				calls.push('ensure');
+			},
+			addLabel: async (n) => {
+				calls.push(`label #${n}`);
+			},
+			comment: async (n, body) => {
+				calls.push(`comment #${n} ${notedIds([{ body }]).join(',')}`);
+			}
+		};
+		return { d, calls };
+	};
+
+	it('labels and notes each unsigned comment once', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const b = c({ id: 6, issue: 4, body: 'PR #9 refreshed' });
+		const signed = c({ id: 8, issue: 4, viaApp: 'claude', body: `ok\n${CLOUD_FOOTER}` });
+		const { d, calls } = deps([b, signed, a]);
+		expect(await runAsDavidPass(d)).toEqual([5, 6]);
+		expect(calls).toEqual(['ensure', 'label #3', 'comment #3 5', 'label #4', 'comment #4 6']);
+	});
+
+	it('does not note a comment twice', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const { d, calls } = deps([a], { 3: [asDavidNote(a)] });
+		expect(await runAsDavidPass(d)).toEqual([]);
+		expect(calls).toEqual([]);
+	});
+
+	it('a failure on one issue does not stop the next', async () => {
+		const a = c({ id: 5, issue: 3, viaApp: 'claude' });
+		const b = c({ id: 6, issue: 4, viaApp: 'claude' });
+		const { d } = deps([a, b]);
+		d.issueComments = async (n) => {
+			if (n === 3) throw new Error('boom');
+			return [];
+		};
+		expect(await runAsDavidPass(d)).toEqual([6]);
+	});
+});

@@ -70,7 +70,15 @@ void main() {
 	gl_FragColor = texture2D(textureSampler, uv);
 }`;
 
-/** Lives as long as the camera: nothing in the game turns it off once on. */
+/**
+ * Lives as long as the camera: nothing in the game turns it off once on.
+ *
+ * With no plume to wobble the pass is a plain copy of the frame, so it stands
+ * aside (#795): taken off the camera, with its samples handed to the pass
+ * behind it (bloom's first), which then takes the scene as it took the copy,
+ * the same pixels. Back on the frame a plume is projected again. Only when a
+ * pass stands behind it: alone, it keeps the scene off the canvas.
+ */
 export function createShimmer(scene: Scene, camera: Camera, burners: readonly CraftBurner[]): void {
 	const engine = scene.getEngine();
 	const postProcess = new PostProcess(
@@ -88,11 +96,50 @@ export function createShimmer(scene: Scene, camera: Camera, burners: readonly Cr
 	let packed: PackedShimmer | undefined;
 	const plumes: ProjectedPlume[] = [];
 	let time = 0;
-	postProcess.onApply = (effect) => {
-		time = (time + Math.min(engine.getDeltaTime(), 100) / 1000) % 600;
+	const pack = () => {
 		plumes.length = 0;
 		for (const burner of burners) burner.project(scene, plumes);
 		packed = packShimmer(plumes, packed);
+		return packed;
+	};
+	let attached = true;
+	/** The pass given the shimmer's samples while it stands aside. */
+	let handed: PostProcess | null = null;
+	const takeBack = () => {
+		if (handed && camera._postProcesses.includes(handed)) handed.samples = 1;
+		handed = null;
+	};
+	scene.onBeforeRenderObservable.add(() => {
+		// Every frame, drawn or not, so the ripples run on as they always did.
+		time = (time + Math.min(engine.getDeltaTime(), 100) / 1000) % 600;
+		const next = camera._postProcesses.find((p) => !!p && p !== postProcess) ?? null;
+		if (!next) {
+			if (!attached) {
+				camera.attachPostProcess(postProcess, 0);
+				attached = true;
+			}
+			handed = null;
+			return;
+		}
+		// This frame's view, as the pass would project with it.
+		scene.setTransformMatrix(camera.getViewMatrix(), camera.getProjectionMatrix());
+		const plume = pack().count > 0;
+		if (plume && !attached) {
+			takeBack();
+			camera.attachPostProcess(postProcess, 0);
+			attached = true;
+		} else if (!plume && attached) {
+			camera.detachPostProcess(postProcess);
+			attached = false;
+		}
+		if (!attached && next !== handed) {
+			takeBack();
+			handed = next;
+			next.samples = postProcess.samples;
+		}
+	});
+	postProcess.onApply = (effect) => {
+		const packed = pack();
 		effect.setFloatArray4('segments', packed.segments);
 		effect.setFloatArray2('shape', packed.shape);
 		effect.setFloat('count', packed.count);

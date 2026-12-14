@@ -15,7 +15,7 @@ import { METERS } from '../meters/meters';
  * blast before one full charge of the pod runs out.
  */
 
-const car: Placement = { item: 'car3/puma', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 };
+const car: Placement = { item: 'rivercars/classic', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 };
 /** A Battloid's muzzle up the street, aiming at the car's flank to the ground past it. */
 const muzzle = { x: 0, y: 6, z: -60 };
 // Low enough through the car that it still passes through it dented to half its height.

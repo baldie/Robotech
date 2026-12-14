@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-	BLIP,
-	CHIME,
-	RECHARGE,
-	SHIELD_HIT_GAP_S,
-	shieldHitGain,
-	WARNING
-} from '../core/audio/shield';
+import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain, WARNING } from '../core/audio/shield';
+import { emptyMissilesGain } from '../core/audio/emptyMissiles';
+import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
@@ -164,6 +159,19 @@ describe('the shield-down warning (#227)', () => {
 		audio.warn();
 		expect(ctx().oscillators).toHaveLength(0);
 	});
+
+	it('keeps one warning voice: a second asked for while one sounds is dropped (#1173)', () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		audio.warn();
+		ctx().currentTime = 0.1;
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(1);
+		// Once the two beeps are over, the next one plays.
+		ctx().currentTime = 2 * WARNING.beep + WARNING.gap + 0.03;
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(2);
+	});
 });
 
 describe('the protoculture chime (#361)', () => {
@@ -194,25 +202,6 @@ describe('the protoculture chime (#361)', () => {
 	});
 });
 
-describe('the shield recharge cue (#692)', () => {
-	it('rings the chime synth as a rising triad, lower than the chime, and nothing muted', () => {
-		const { audio, ctx, loaded } = setup();
-		audio.resume();
-		const before = loaded.length;
-		audio.recharge();
-		expect(loaded).toHaveLength(before);
-		const tones = ctx().oscillators;
-		expect(tones.map((t) => t.frequency.value)).toEqual([...RECHARGE.notes]);
-		expect(tones.every((t) => t.type === 'sine')).toBe(true);
-		expect(RECHARGE.notes[0]).toBeLessThan(CHIME.notes[0]);
-		const voice = tones[0]!.connected[0] as FakeGain;
-		expect(Math.max(...voice.gain.events.map(([v]) => v))).toBeCloseTo(RECHARGE.gain);
-		audio.setMuted(true);
-		audio.recharge();
-		expect(ctx().oscillators).toHaveLength(tones.length);
-	});
-});
-
 describe('the shield hit sound (#190)', () => {
 	it('makes nothing with ?shield=off', () => {
 		const load = vi.fn();
@@ -234,7 +223,9 @@ describe('the shield hit sound (#190)', () => {
 			expect.stringContaining('shield_hit'),
 			expect.stringContaining('radar_blip'),
 			expect.stringContaining('gun_barrel_overheat'),
-			expect.stringContaining('trigger_pulled_but_not_cooled')
+			expect.stringContaining('trigger_pulled_but_not_cooled'),
+			expect.stringContaining('empty_missiles'),
+			expect.stringContaining('suit_button')
 		]);
 		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
 		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
@@ -383,12 +374,16 @@ describe('the shield probe for the audio check (#241)', () => {
 	it('lists both codecs of the hit, for the check to decode', () => {
 		const { probe } = probed();
 		expect(Object.keys(probe().files).sort()).toEqual([
+			'empty_missiles.m4a',
+			'empty_missiles.ogg',
 			'gun_barrel_overheat.m4a',
 			'gun_barrel_overheat.ogg',
 			'radar_blip.m4a',
 			'radar_blip.ogg',
 			'shield_hit.m4a',
 			'shield_hit.ogg',
+			'suit_button.m4a',
+			'suit_button.ogg',
 			'trigger_pulled_but_not_cooled.m4a',
 			'trigger_pulled_but_not_cooled.ogg'
 		]);
@@ -542,6 +537,62 @@ describe("the gun's overheat sounds (#799)", () => {
 		audio.hush(true);
 		audio.overheat();
 		audio.dry();
+		expect(ctx().sources).toHaveLength(0);
+	});
+});
+
+describe('the out-of-missiles click (#989)', () => {
+	it("plays David's empty_missiles once, at its level, through the master", async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.emptyMissiles();
+		const [voice, more] = voices(ctx());
+		expect(more).toBeUndefined();
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(/empty_missiles/);
+		expect(voice!.gain.gain.value).toBeCloseTo(emptyMissilesGain(), 9);
+		expect(voice!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('makes nothing before the press, while muted, or while hushed', async () => {
+		const { audio, made, ctx } = setup();
+		audio.emptyMissiles();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.emptyMissiles();
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.emptyMissiles();
+		expect(ctx().sources).toHaveLength(0);
+	});
+});
+
+describe('the suit radar button (#1158)', () => {
+	it("plays David's suit_button once, at its level, through the master", async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.suitButton();
+		const [voice, more] = voices(ctx());
+		expect(more).toBeUndefined();
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(/suit_button/);
+		expect(voice!.gain.gain.value).toBeCloseTo(suitButtonGain(), 9);
+		expect(voice!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('makes nothing before the press, while muted, or while hushed', async () => {
+		const { audio, made, ctx } = setup();
+		audio.suitButton();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.suitButton();
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.suitButton();
 		expect(ctx().sources).toHaveLength(0);
 	});
 });

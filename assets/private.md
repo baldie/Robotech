@@ -14,10 +14,6 @@ the backup's copy of the original download zip is the source.
 
 | Kit | Folder | Download (Sketchfab, glTF) |
 |---|---|---|
-| `car1` | `assets/private/low_poly_car_1/` | https://sketchfab.com/3d-models/low-poly-car-1-1632e7f111964c6f90ac99a66e51113f |
-| `car2` | `assets/private/low_poly_car_2/` | https://sketchfab.com/3d-models/gol-quadrado-low-poly-0c78e3afb5144218aade8864bccf92fa |
-| `car4` | `assets/private/low_poly_car_4/` | https://sketchfab.com/3d-models/low-poly-car-4-926bd3ccadfa4d04b7a69a0a127226b3 |
-| `suv` | `assets/private/low_poly_suv/` | https://sketchfab.com/3d-models/low-poly-suv-90045d08b56a46e595070bbd18438800 |
 | `lights` | `assets/private/3d_traffic_lights_low_poy/` | https://sketchfab.com/3d-models/3d-traffic-lights-low-poy-2efcb7a9c75d412da86ac2ae5ae24acc |
 | `street` | `assets/private/free_lowpoly_city_props_pack__by_maha/` | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | `vending` | `assets/private/pixel_vendine_machine/` | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |
@@ -56,7 +52,7 @@ folder.
 |---|---|---|---|
 | `tape` | `assets/private/minmei_disc/` | `minmei_disc.zip` | https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca |
 | `boombox` | `assets/private/boombox/` | `boombox.zip` | https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e |
-| `fuel` | `assets/private/fuel_tank/` | `fuel_tank.zip` | https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f |
+| `fuel` (no longer baked: fuel cut, #1135) | `assets/private/fuel_tank/` | `fuel_tank.zip` | https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f |
 | `missiles` | `assets/private/missile_box_small/` | `missile_box_small.zip` | https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c |
 | `dumbfire` | `assets/private/missile_box_large/` | `missile_box_large.zip` | https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f |
 
@@ -74,6 +70,16 @@ by a few texels.
 in `CREDITS.md`. Kept here like the pickups: only the baked kit is committed.
 Its credit is written from `tools/assets/kits.ts`, as the download has no
 licence file.
+
+## The targeting beacon and the Destroid (#927)
+
+Two **CC-BY-4.0** Sketchfab downloads supplied by David (credited in
+`CREDITS.md`), kept here like the pickups: only the baked kits are committed.
+
+| Kit | Folder | Zip | Source |
+|---|---|---|---|
+| `beacon` | `assets/private/beacon/` | `beacon.zip` | https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef |
+| `destroid` | `assets/private/destroid/` | `destroid.zip` | https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e |
 
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
@@ -136,6 +142,39 @@ To re-bake:
    (`src/render/sealedModel.ts`) and any changed sizes into `ITEM_SIZES` and
    `ITEM_TRIANGLES` (`src/core/city/kits.ts`); the tests say which.
 
+## The Low Poly Everything Bundle by EH98 (#1043)
+
+The city upgrade (`docs/superpowers/specs/2026-12-12-city-upgrade-audit.md`)
+cuts its cars, street props, facade relief and rooms from EH98's bundle,
+bought by David on Fab. Its licence allows using, modifying and shipping the
+models inside the game, with no attribution required, but **never
+redistributing the source files** (.blend, .fbx, .obj, .glb) as they are or in
+another pack. So the bundle lives only here, every kit cut from it is
+`private: true`, and only the baked kits are committed. `tools/assets/kit.test.ts`
+fails if any file under `assets/private/eh98/`, any copy of a pack's folder, or
+any tracked model sharing a name with one of the packs' models is ever tracked.
+The add-on scripts (`CityKitGenerator/`, `JapaneseStreetKit/`) are design-time
+only: run them, if ever, inside Blender with `--disable-autoexec`, never in the
+build.
+
+| Pack | Folder | Used for |
+|---|---|---|
+| Low Poly City Mega Kit | `assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/` | Street props (the `megaprops` kit, #1045, from `street_props/`), relief, rooms |
+| Low Poly Japanese Street | `assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/` | Low-rise shopfronts, street dressing and accent trees (the `jsprops` kit, #1045, from `structures/`, `props/` and `nature/`), the air conditioner (`acunit`, #1060), the facade relief's shopfronts and balcony (`relief`, #1051, cut from `buildings/`) |
+| River City | `assets/private/eh98/RiverCity_Models_v1.1/RiverCity/` | Cars (the `rivercars` kit, #1044, from `models/vehicles_city/`), towers, plaza props (the `rcprops` kit, #1045: a lamp, a bench and four landmarks) |
+| City Kit and Japanese Street add-ons | `assets/private/eh98/CityKitGenerator/`, `assets/private/eh98/JapaneseStreetKit/` | Read for their parameters only |
+| Low Poly Supermarket | `assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/` | The shop shelves and their goods (the `shopgoods` kit, #1061, from `fixtures/` and `products/`), the depots' boxed pallet (`depotstores`, #1213, from `props/`); the evacuation's carts, baskets, hand trucks and boxes (the `marketprops` kit, #1212, from `props/`); the shop units' floor fixtures (the `shopfit` kit, #1218, from `fixtures/`) |
+| Low Poly Zombies & Military Checkpoint | `assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/` | From its `checkpoint/` folder only: the evacuation checkpoints (the `checkposts` kit, #1211, from `barriers/`, `fences/`, `structures/` and `props/`) and the UN Spacy stores on the depots' aprons (the `depotstores` kit, #1213, from `structures/`, `props/` and `vehicles/`). Its `zombies/` folder is never read |
+| Low Poly Destructible Props | `assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/` | The crates, carton, pallet and barrier that break into heaps (the `breakprops` kit, #1210) |
+| Low Poly Utilities & Grime | `assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/` | The alleys' bin bags, cartons, litter, meter and junction boxes and floor stains (the `alleyprops` kit, #1216, from `clutter/`, `electrical/` and `decals/`). Never its wall grime |
+| Low Poly Tactical City | `assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/` | The alleys' dumpster (the `alleyprops` kit, #1216, from `street/`); the shop units' coffee bar, cafe table, barber chair and counter (the `shopfit` kit, #1218, from `interior/`). Never its buildings, signs or vehicles |
+| Low Poly Hard-Surface Kitbash, Low Poly Utilities & Grime | `assets/private/eh98/LowPolyKitbashKit_Blender_GLB_FBX_OBJ/LowPolyKitbashKit/GLB/`, `assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/` | The depot bunker's room (the `bunkerdress` kit, #1214); the hold's wall base and end doors (the `holdjoin` kit, #1217: Kitbash's `Panels/`, `Vents_Exhausts/`, `Greebles/` and `Hydraulics/`, Utilities' `pipes/pipe_l_200`). The Kitbash `.blend` is never opened |
+| Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
+
+What each pack's materials become (a tint slot, unlit, dropped) is one table,
+`tools/assets/eh98.ts`. To re-bake an EH98 kit, extract the bundle's zips into
+the folders above, keeping their names, then follow the steps below.
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in
@@ -153,12 +192,15 @@ CI never has these sources: `npm run assets` there keeps the committed kits
 byte for byte, so `assets:verify` passes, and every other asset is still
 rebuilt and checked as before.
 
-## Known gap: a config change CI cannot see
+## A config change without the source fails (#1043)
 
 Without a private kit's source, the pipeline keeps the kit's committed output.
-So if you change that kit's entry in `tools/assets/kits.ts` (its items, scale,
-recolour or limits) on a machine that lacks the source, the output goes stale
-and nothing fails: CI keeps the old bake and `assets:verify` passes. Whoever
-edits a private kit's config must re-bake it with the source present and commit
-the result. Storing a hash of each kit's config in `kits.json`, and refusing to
-keep a kit whose hash has changed, would close this gap (#318 review).
+So a change to that kit's entry in `tools/assets/kits.ts` (its items, scale,
+recolour, rules or limits) on a machine that lacks the source would leave the
+bake stale. To stop that, `kits.json` records each kit's `configHash` (a hash
+of its config, `kitConfigHash` in `tools/assets/kit.ts`): `npm run assets`
+refuses to keep a kit whose config no longer matches it, and
+`tools/assets/kit.test.ts` fails in `ci:fast` until the kit is re-baked with
+its source present. Whoever edits a private kit's config must re-bake it and
+commit the result. A repaint function counts by its name only; a change inside
+one still needs a re-bake by hand.

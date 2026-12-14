@@ -1,12 +1,23 @@
-import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/input/bindings';
-import { createTapHold } from '../../core/input/tapHold';
+import { MODE_CAPS, type PlayerMode } from '../../core/playerMode';
+import {
+	FLIGHT_KEYS,
+	KEYS,
+	PAD,
+	PAD_AXES,
+	useKeyScheme,
+	type KeyAction
+} from '../../core/input/bindings';
+import { createTapHold, HOLD_MS } from '../../core/input/tapHold';
 import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
+import { keyYawRoll } from '../../core/input/fighterKeys';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
 import {
 	defaultTouchTuning,
+	formScheme,
+	tiltHandover,
 	touchCommands,
 	type TouchCommands,
 	type TouchScheme
@@ -15,6 +26,7 @@ import {
 	footLook,
 	footStick,
 	FOOT_INPUT,
+	isHold,
 	isTap,
 	lockOnClick,
 	lockOnFoot,
@@ -109,7 +121,7 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E, X and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
-	/** On foot is on (#222, Options > Experimental): G and the pad's B get out, where Guardian is. */
+	/** On foot (#222): F (#920) and the pad's B get out, where Guardian is. */
 	foot?: boolean;
 	/** The mouse looks on foot, pointer locked (#397); false with `?mouseaim=off`. Default on. */
 	mouseLook?: boolean;
@@ -119,11 +131,18 @@ export interface FlightInputOptions {
 	 */
 	strafe?: boolean;
 	/**
+	 * The fighter's keys (#908, core/input/fighterKeys): in Fighter the arrows
+	 * roll and A/D yaw. False with `?fighterkeys=old`. Default on.
+	 */
+	fighterKeys?: boolean;
+	/**
 	 * The trigger outside Guardian too (#855): the left button and Q fire the
 	 * Fighter's gun in space, as they do in the city. False with
 	 * `?mousefire=off` (a debug kill switch): only where Guardian is, as before.
 	 */
 	mouseFire?: boolean;
+	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
+	tiltAll?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -135,6 +154,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** The gun's trigger is taken (#220): where Guardian is, or everywhere (#855). */
 	const triggerLive = () => guardian || triggerEverywhere;
 	const strafe = opts.strafe ?? true;
+	const fighterKeys = opts.fighterKeys ?? true;
+	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
+	let fighterKeysForm = true;
+	const tiltAll = opts.tiltAll ?? false;
+	/** The scheme the fingers steer by in this form (#931): tilt only in Fighter. */
+	const formTouch = () => formScheme(scheme, fighterKeysForm, tiltAll);
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
@@ -164,6 +189,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			role: 'steer' | 'lever' | 'extra' | 'move' | 'look';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
+			/** Held still past a tap on the look half (#1236, core/input/foot isHold): the suit's radar held. */
+			hold?: boolean;
 		}
 	>();
 	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
@@ -175,13 +202,32 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let mouseY = 0;
 	const mouseLook = opts.mouseLook ?? true;
 	const locked = () => document.pointerLockElement === canvas;
-	/** Ask for the lock (#397); a refusal (no gesture yet) waits for a click. */
+	/**
+	 * Ask for the lock (#397); a refusal (no gesture yet) waits for a click.
+	 * Raw travel (#1008): `unadjustedMovement` leaves out the OS's pointer
+	 * acceleration, so the same hand travel always turns the same, as in
+	 * Quake. A browser without it rejects with NotSupportedError, or ignores
+	 * the option; then the plain lock.
+	 */
 	function requestLock() {
+		const plain = () => {
+			try {
+				const asked = canvas.requestPointerLock?.() as unknown;
+				if (asked instanceof Promise) asked.catch(() => {});
+			} catch {
+				// No gesture yet: a click on the canvas asks again.
+			}
+		};
 		try {
-			const asked = canvas.requestPointerLock?.() as unknown;
-			if (asked instanceof Promise) asked.catch(() => {});
+			const lock = canvas.requestPointerLock as
+				((options?: { unadjustedMovement?: boolean }) => unknown) | undefined;
+			const asked = lock?.call(canvas, { unadjustedMovement: true });
+			if (asked instanceof Promise)
+				asked.catch((error: unknown) => {
+					if ((error as { name?: string } | null)?.name === 'NotSupportedError') plain();
+				});
 		} catch {
-			// No gesture yet: a click on the canvas asks again.
+			plain();
 		}
 	}
 	function releaseLock() {
@@ -195,15 +241,39 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let exitPending = false;
 	// The on-screen button held down (#446: hold to repair).
 	let buttonExitHeld = false;
+	// The Use key's tap and hold (#920): how long the press has been down, over
+	// the steps, and a short one's tap, once. Beside the damaged Veritech with a
+	// kit a tap gets in and a hold (HOLD_MS, the transform's) repairs.
+	let useDownMs = 0;
+	let useArmed = false;
+	let useTapPending = false;
+	/** A press of the Use: G's, F's, the pad's B or the on-screen button. */
+	const useDown = () => {
+		exitPending = true;
+		useArmed = true;
+	};
 	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
 	let jumpPending = false;
 	let padCrouch = false;
+	// The thumb's Crouch button held (#416, #971 S5): touch's crouch, on foot and in Battloid (#1108).
+	let buttonCrouch = false;
 	const padJumpHeld = new Set<number>();
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
 	let usePending = false;
 	const padUseHeld = new Set<number>();
+	// The suit's radar button (#1158): the same press, read as held for the step's
+	// edge (core/onfoot/suitRadar). The left button held since its use click, and
+	// a latch so a click or a tap between steps still reads as held for one.
+	let mouseUse = false;
+	let radarLatch = false;
+	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
+	let dropPending = false;
+	const padDropHeld = new Set<number>();
 	const footKey = (code: string) =>
-		foot && ([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire] as readonly string[]).includes(code);
+		foot &&
+		([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire, ...KEYS.drop] as readonly string[]).includes(
+			code
+		);
 	const padExitHeld = new Set<number>();
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
@@ -237,6 +307,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let armed = false;
 	/** Armed in Fighter (#547): the right trigger stays the throttle, and B fires. */
 	let armedFighter = false;
+	/** In Fighter, or no Guardian at all: main.ts says so each frame through setArmed. */
+	let fighterForm = true;
 	let mouseFire = false;
 	let buttonFire = false;
 	let padFire = false;
@@ -254,6 +326,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		guardian && !foot && (KEYS.jump as readonly string[]).includes(code);
 	let hopPending = false;
 	const padHopHeld = new Set<number>();
+	// Battloid's crouch (#1108): the pilot's C (#416), held, where Guardian is
+	// and the pilot is in the machine; the pad's left stick pressed in (its LB
+	// turns a Battloid); on a phone the thumb's Crouch button, held.
+	const machineCrouchKey = (code: string) =>
+		guardian && !foot && (KEYS.crouch as readonly string[]).includes(code);
+	let padMachineCrouch = false;
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -281,11 +359,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		missilePending = false;
 		hopPending = false;
 		exitPending = false;
+		dropPending = false;
+		buttonCrouch = false;
 		buttonExitHeld = false;
+		useDownMs = 0;
+		useArmed = false;
+		useTapPending = false;
 		lookX = 0;
 		lookY = 0;
 		padTilt = 0;
 		mouseFire = false;
+		mouseUse = false;
+		radarLatch = false;
 		buttonFire = false;
 		padFire = false;
 		tapHold.clear();
@@ -310,8 +395,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.button === 0 &&
 				foot &&
 				!lockOnClick(foot, mouseLook, locked())
-			)
+			) {
 				usePending = true;
+				mouseUse = true;
+				radarLatch = true;
+			}
 			// The mouse's left button holds the gun's trigger (#220): in the city, and
 			// in space too (#855), where the Fighter's gun fires down the nose.
 			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
@@ -358,14 +446,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const lift = (event: PointerEvent) => {
 		const finger = fingers.get(event.pointerId);
 		// On foot, a tap on the look half presses what the reticle is on (#577).
-		if (finger && foot && finger.role === 'look' && isTap(finger, performance.now()))
+		if (finger && foot && finger.role === 'look' && isTap(finger, performance.now())) {
 			usePending = true;
+			radarLatch = true;
+		}
 		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
 	};
 	canvas.addEventListener('pointerup', lift, options);
 	// Let go anywhere: a drag off the canvas must not leave the gun firing.
 	const releaseMouse = (event: PointerEvent) => {
-		if (event.pointerType === 'mouse' && event.button === 0) mouseFire = false;
+		if (event.pointerType === 'mouse' && event.button === 0) {
+			mouseFire = false;
+			mouseUse = false;
+		}
 	};
 	window.addEventListener('pointerup', releaseMouse, options);
 	window.addEventListener('pointercancel', releaseMouse, options);
@@ -521,7 +614,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					missileKey(event.code) ||
 					exitKey(event.code) ||
 					footKey(event.code) ||
-					hopKey(event.code)
+					hopKey(event.code) ||
+					machineCrouchKey(event.code)
 				)
 			)
 				return;
@@ -529,8 +623,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!event.repeat) {
 				keys.add(event.code);
 				if (foot && (KEYS.jump as readonly string[]).includes(event.code)) jumpPending = true;
-				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) usePending = true;
-				if (exitKey(event.code)) exitPending = true;
+				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) {
+					usePending = true;
+					radarLatch = true;
+				}
+				if (foot && (KEYS.drop as readonly string[]).includes(event.code)) dropPending = true;
+				if (exitKey(event.code)) useDown();
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
 				if (hopKey(event.code)) hopPending = true;
@@ -574,12 +672,22 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			pads = [];
 		}
 		const connected = new Map<number, Commands>();
+		padMachineCrouch = false;
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch, armed && !armedFighter);
 			connected.set(pad.index, commands);
+			// On foot (#918) Y drops what the pilot holds: once a press, never a transform.
+			// Held on into the machine, it stays the drop's until let go.
+			const padDrop = PAD.drop.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (foot && padDrop && !padDropHeld.has(pad.index)) {
+				if (!awaitRelease) dropPending = true;
+				padDropHeld.add(pad.index);
+			} else if (!padDrop) padDropHeld.delete(pad.index);
 			const transform =
-				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
+				guardian &&
+				!padDropHeld.has(pad.index) &&
+				PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (transform && !padTransformHeld.has(pad.index)) {
 				// A button held through a reset needs a fresh press: it is marked held, not pressed.
 				if (!awaitRelease) pressDown(`pad${pad.index}`);
@@ -593,7 +701,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				!(armed && armedFighter) &&
 				PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (exit && !padExitHeld.has(pad.index)) {
-				if (!awaitRelease) exitPending = true;
+				if (!awaitRelease) useDown();
 				padExitHeld.add(pad.index);
 			} else if (!exit) padExitHeld.delete(pad.index);
 			// The pad's X launches the missiles (#221): once a press.
@@ -609,6 +717,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) hopPending = true;
 				padHopHeld.add(pad.index);
 			} else if (!hop) padHopHeld.delete(pad.index);
+			// The pad's left stick pressed in, held, kneels a Battloid (#1108).
+			if (
+				guardian &&
+				!foot &&
+				PAD.battloidCrouch.some((index) => pad.buttons[index]?.pressed ?? false)
+			)
+				padMachineCrouch = true;
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -631,6 +746,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
 		for (const index of padMissileHeld) if (!connected.has(index)) padMissileHeld.delete(index);
 		for (const index of padHopHeld) if (!connected.has(index)) padHopHeld.delete(index);
+		for (const index of padDropHeld) if (!connected.has(index)) padDropHeld.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
 			activePad = null;
@@ -667,6 +783,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const use = PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 			if (use && !padUseHeld.has(pad.index)) {
 				usePending = true;
+				radarLatch = true;
 				padUseHeld.add(pad.index);
 			} else if (!use) padUseHeld.delete(pad.index);
 		} else {
@@ -701,12 +818,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		// Tilt that is wanted and not yet known impossible holds level until it has
 		// a reading and a centre, so the fingers do what the tilt hint says
 		// (#182 review). Once it is known impossible, drag steers.
-		const tilt = !tiltReady()
-			? null
-			: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
+		const inForm = formTouch();
+		const tilt =
+			inForm !== 'tilt' || !tiltReady()
+				? null
+				: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
 		const commands = touchCommands(
 			{
-				scheme,
+				scheme: inForm,
 				fingers: [...fingers.values()].flatMap((f) =>
 					f.role === 'move' || f.role === 'look'
 						? []
@@ -738,6 +857,46 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		usePending = false;
 		return pressed;
 	}
+	/**
+	 * A finger held still on the look half (#1236): the suit's radar button
+	 * held on a phone until it lifts, as the mouse's button is held.
+	 */
+	function touchRadarHeld(): boolean {
+		if (!foot) return false;
+		const now = performance.now();
+		let held = false;
+		for (const f of fingers.values()) {
+			if (f.role !== 'look') continue;
+			if (!f.hold && isHold(f, now)) f.hold = true;
+			held ||= !!f.hold;
+		}
+		return held;
+	}
+	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
+	function readRadar() {
+		const held = radarLatch || mouseUse || down('fire') || padUseHeld.size > 0 || touchRadarHeld();
+		radarLatch = false;
+		return held;
+	}
+	/**
+	 * The look's travel gathered since the last step, not consumed (#1008):
+	 * the mouse's and the look thumb's, so the frame can turn the view every
+	 * rendered frame. The step still takes the same travel (`sampleFoot`), so
+	 * nothing is counted twice. The stick and the arrows are rates, and the
+	 * step's alone.
+	 */
+	function pendingLook(): { turn: number; tilt: number } {
+		if (!foot) return { turn: 0, tilt: 0 };
+		return footLook(
+			{
+				thumb: { x: lookX, y: lookY },
+				stick: { x: 0, y: 0 },
+				keys: { x: 0, y: 0 },
+				mouse: { x: mouseX, y: mouseY }
+			},
+			0
+		);
+	}
 	/** The on-foot stick and look for one step (#222), the look's travel consumed. */
 	function sampleFoot(dtMs: number): FootIntent {
 		if (!foot) {
@@ -745,13 +904,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			mouseX = mouseY = 0;
 			jumpPending = false;
 			usePending = false;
+			radarLatch = false;
 			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
 		}
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * FOOT_INPUT.thumbFraction);
 		const mover = [...fingers.values()].find((f) => f.role === 'move');
 		const touch = mover ? footStick(mover.x - mover.x0, mover.y - mover.y0, radius) : null;
-		const keysF = held('pitchForward') - held('pitchBack');
+		// ↑/↓ run too (#920): the throttle's arrows, on foot, as W/S.
+		const arrowsF = walkArrows() ? held('throttleUp') - held('throttleDown') : 0;
+		const keysF = clampAxis(held('pitchForward') - held('pitchBack') + arrowsF);
 		const keysR = held('rollRight') - held('rollLeft');
 		const forward = clampAxis(keysF + (touch?.forward ?? 0) + padMove.y);
 		const right = clampAxis(keysR + (touch?.right ?? 0) + padMove.x);
@@ -775,22 +937,57 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
 			jump: consumeJump(),
 			use: consumeUse(),
-			crouch: down('crouch') || padCrouch
+			radar: readRadar(),
+			crouch: down('crouch') || padCrouch || buttonCrouch
 		};
+	}
+	/**
+	 * The throttle's arrows walk rather than throttle (#920): on foot, or in
+	 * Guardian or Battloid, where the throttle means nothing. Not under
+	 * `?usekey=old`, where the arrows pitch (walk) already and R/F throttle.
+	 */
+	function walkArrows(): boolean {
+		return useKeyScheme() !== 'old' && (foot || (guardian && !fighterForm));
+	}
+	/** Held now, whatever the scheme: the key, the pad's button or the on-screen one. */
+	function useHeldNow(): boolean {
+		if (!footOn || !guardian) return false;
+		if (buttonExitHeld || padExitHeld.size > 0) return true;
+		return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
+	}
+	/** The Use's press over one step (#920): its time down, and a tap on a short release. */
+	function stepUse(dtMs: number) {
+		if (useHeldNow()) {
+			useDownMs += dtMs;
+			if (useDownMs >= HOLD_MS) useArmed = false;
+			return;
+		}
+		if (useArmed) useTapPending = true;
+		useArmed = false;
+		useDownMs = 0;
 	}
 	function sampleStep(dtMs: number): InputIntent {
 		tapHold.step(dtMs);
+		stepUse(dtMs);
 		const steer = pointer === 'touch' && !foot ? touchNow() : null;
+		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
+		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
+		const walk = walkArrows();
 		const commands = padCommands ?? {
 			pitch: clampAxis(
-				(steer?.pitch ?? 0) + keyPitch(down('pitchForward'), down('pitchBack'), invertPitch)
+				(steer?.pitch ?? 0) +
+					keyPitch(
+						down('pitchForward') || (walk && down('throttleUp')),
+						down('pitchBack') || (walk && down('throttleDown')),
+						invertPitch
+					)
 			),
-			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('yawRight') - held('yawLeft')),
-			roll: held('rollRight') - held('rollLeft'),
+			yaw: clampAxis((steer ? steer.yaw : reticle.x) + turnRoll.yaw),
+			roll: turnRoll.roll,
 			boost: !!steer?.boost || down('boost'),
-			// R/F hold the throttle at the old W/S rate, for players without a wheel.
+			// ↑/↓ (#920; R/F before) hold the throttle at the old W/S rate, for players without a wheel.
 			throttleRate: clampAxis(
-				(steer?.throttleRate ?? 0) + held('throttleUp') - held('throttleDown')
+				(steer?.throttleRate ?? 0) + (walk ? 0 : held('throttleUp') - held('throttleDown'))
 			)
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
@@ -798,7 +995,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		// The hop's press (#705), consumed here: the run reads it from the intent.
 		const hop = hopPending && guardian && !foot;
 		hopPending = false;
-		const pressed = hop ? { hop } : {};
+		// The crouch (#1108), held: the run reads it from the intent too.
+		const crouch = guardian && !foot && (down('crouch') || padMachineCrouch || buttonCrouch);
+		const pressed = { ...(hop ? { hop } : {}), ...(crouch ? { crouch } : {}) };
 		if (!strafe) return { pitch, yaw, roll, boost, throttle, ...pressed };
 		// Guardian and Battloid (#657): the same devices, read for the ground.
 		const keysGround = keyGround({
@@ -841,6 +1040,30 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		setArmed(on: boolean, fighter = false) {
 			armed = on;
 			armedFighter = fighter;
+			fighterForm = fighter;
+		},
+		/**
+		 * What the player is (#971 S5, core/playerMode): main.ts says so each
+		 * frame, and the mode's input row decides how the keys, sticks and
+		 * fingers read: the pilot's (`foot`), the fighter's (`flight`), or the walker's.
+		 */
+		setMode(mode: PlayerMode) {
+			const map = MODE_CAPS[mode].input.map;
+			this.setFoot(map === 'foot');
+			this.setFighter(map === 'flight');
+		},
+		/** The Veritech is a fighter now (#908): the arrows roll and A/D yaw. Guardian, Battloid and on foot keep the table's reading. */
+		setFighter(on: boolean) {
+			const before = formTouch();
+			fighterKeysForm = on;
+			// Tilt steers only the fighter (#931): hand the fingers over cleanly.
+			const handover = tiltHandover(before, formTouch());
+			if (handover.reanchor)
+				for (const f of fingers.values()) {
+					f.x0 = f.x;
+					f.y0 = f.y;
+				}
+			if (handover.recentre) recentre();
 		},
 		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
 		pressFire(down: boolean) {
@@ -854,9 +1077,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressTransform() {
 			transformPending = true;
 		},
-		/** The on-screen Hop button's tap (#705). */
+		/** The on-screen Hop button's tap (#705); on foot (#416, #971 S5), the pilot's jump. */
 		pressHop() {
-			hopPending = true;
+			if (foot) jumpPending = true;
+			else hopPending = true;
+		},
+		/** The on-screen Crouch button held down or let go (#416, #971 S5): on foot, and Battloid's (#1108). */
+		pressCrouch(down: boolean) {
+			buttonCrouch = down;
 		},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {
@@ -874,15 +1102,27 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The on-foot step's stick and look (#222). */
 		sampleFoot,
+		/** The look's travel since the last step, for the frame (#1008); not consumed. */
+		pendingLook,
 		/** A get-out or get-in press since the last call (#222): G, the pad's B, the button. */
 		consumeExit(): boolean {
 			const pressed = exitPending;
 			exitPending = false;
 			return pressed;
 		},
+		/** A drop press since the last call (#918): G (#924), the pad's Y on foot, the Drop button. */
+		consumeDrop(): boolean {
+			const pressed = dropPending;
+			dropPending = false;
+			return pressed;
+		},
+		/** The on-screen Drop button (#918). */
+		pressDrop() {
+			dropPending = true;
+		},
 		/** The on-screen Get out / Get in button (#222). */
 		pressExit() {
-			exitPending = true;
+			useDown();
 		},
 		/** The on-screen button held down, or let go (#446: hold to repair). */
 		holdExit(on: boolean) {
@@ -893,9 +1133,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		 * B or the on-screen button. Read, not consumed.
 		 */
 		exitHeld(): boolean {
-			if (!footOn || !guardian) return false;
-			if (buttonExitHeld || padExitHeld.size > 0) return true;
-			return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
+			if (!useHeldNow()) return false;
+			// The new scheme (#920): held, once it is past a tap.
+			return useKeyScheme() === 'old' || useDownMs >= HOLD_MS;
+		},
+		/**
+		 * A tap of the Use since the last call (#920): let go before HOLD_MS.
+		 * Never under `?usekey=old`, where a press is all there is.
+		 */
+		consumeExitTap(): boolean {
+			const tapped = useTapPending;
+			useTapPending = false;
+			return tapped && useKeyScheme() !== 'old';
 		},
 		/**
 		 * On foot or not (#222): main.ts says so as the pilot gets out and back
@@ -909,9 +1158,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (lock === 'request') requestLock();
 			else if (lock === 'release') releaseLock();
 			foot = on;
+			dropPending = false;
+			buttonCrouch = false;
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;
+			mouseUse = false;
+			radarLatch = false;
 		},
 		get onFoot() {
 			return foot;
@@ -963,9 +1216,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			invertPitch = prefs.invertPitch;
 			invertWheel = prefs.invertWheel;
 		},
-		/** The touch scheme in force: tilt only while a usable reading exists. */
+		/** The touch scheme in force: tilt only while a usable reading exists, and only in Fighter (#931). */
 		get touchScheme(): TouchScheme {
-			return tiltReady() ? 'tilt' : 'drag';
+			return formTouch() === 'tilt' && tiltReady() ? 'tilt' : 'drag';
 		},
 		/** Tilt was wanted, but motion is refused or the sensor silent: drag steers (#182). */
 		get tiltUnavailable() {

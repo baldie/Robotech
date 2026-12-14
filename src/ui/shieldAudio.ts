@@ -6,8 +6,14 @@ import overheatOgg from '../../assets/audio/sfx/gun_barrel_overheat.ogg?url';
 import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
 import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
 import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
+import emptyOgg from '../../assets/audio/sfx/empty_missiles.ogg?url';
+import emptyAac from '../../assets/audio/sfx/empty_missiles.m4a?url';
+import suitOgg from '../../assets/audio/sfx/suit_button.ogg?url';
+import suitAac from '../../assets/audio/sfx/suit_button.m4a?url';
+import { emptyMissilesGain } from '../core/audio/emptyMissiles';
+import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
-import { BLIP, CHIME, RECHARGE, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -21,19 +27,28 @@ export interface ShieldAudio extends Sfx {
 	 * SHIELD_HIT_GAP_S of the last is dropped, so rapid fire does not stack.
 	 */
 	hit(strength: number): void;
-	/** The shield is down and a hit landed (#227): two short beeps. */
+	/**
+	 * The machine's warning (#227, #1173 core/death/alarm): two short beeps.
+	 * Asked for while one still sounds, nothing: never two voices at once.
+	 */
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
-	/** The shield starts to refill, out of the fight (#692): the chime's synth, a rising triad. */
-	recharge(): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
 	overheat(): void;
 	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
 	dry(): void;
-	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
+	/** A missile press with the bay empty (#989): David's empty_missiles, once. */
+	emptyMissiles(): void;
+	/** The suit's radar button pressed on foot (#1158): David's suit_button, once. */
+	suitButton(): void;
+	/**
+	 * A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting).
+	 * David's clip replaced it (#1007, core/audio/film alertSound); it plays
+	 * only under `?alertsfx=off`, `?newsfx=off` or `?film=off`.
+	 */
 	sting(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
@@ -119,10 +134,11 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
-	recharge() {},
 	blip() {},
 	overheat() {},
 	dry() {},
+	emptyMissiles() {},
+	suitButton() {},
 	sting() {},
 	stop() {},
 	hush() {}
@@ -154,6 +170,14 @@ export function createShieldAudio(
 	dryFile.catch(() => {});
 	let overheatBuffer: AudioBuffer | null = null;
 	let dryBuffer: AudioBuffer | null = null;
+	// David's out-of-missiles click (#989): loaded with the hit, decoded the same way.
+	const emptyFile = load(ogg ? emptyOgg : emptyAac);
+	emptyFile.catch(() => {});
+	let emptyBuffer: AudioBuffer | null = null;
+	// David's suit radar button (#1158): loaded with the hit, decoded the same way.
+	const suitFile = load(ogg ? suitOgg : suitAac);
+	suitFile.catch(() => {});
+	let suitBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -163,6 +187,8 @@ export function createShieldAudio(
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
+	/** When the warning sounding now ends (context seconds): one voice at a time (#1173). */
+	let warnUntil = -Infinity;
 	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
 	let lastAt: number | null = null;
 	let codec: 'ogg' | 'aac' | null = null;
@@ -210,9 +236,23 @@ export function createShieldAudio(
 				dryBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Trigger-click sound unavailable:', error));
+		void emptyFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? emptyAac : emptyOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				emptyBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Empty-missiles sound unavailable:', error));
+		void suitFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? suitAac : suitOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				suitBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Suit button sound unavailable:', error));
 	}
 
-	/** One of David's gun-lock files, once, at its level (#799); not ready, or muted, nothing. */
+	/** One of David's empty-weapon files, once, at its level (#799, #989); not ready, or muted, nothing. */
 	function once(buffer: AudioBuffer | null, gain: number) {
 		if (!ctx || !master || !buffer || muted || hushed) return;
 		const voice = ctx.createGain();
@@ -242,7 +282,11 @@ export function createShieldAudio(
 			'gun_barrel_overheat.ogg': overheatOgg,
 			'gun_barrel_overheat.m4a': overheatAac,
 			'trigger_pulled_but_not_cooled.ogg': dryOgg,
-			'trigger_pulled_but_not_cooled.m4a': dryAac
+			'trigger_pulled_but_not_cooled.m4a': dryAac,
+			'empty_missiles.ogg': emptyOgg,
+			'empty_missiles.m4a': emptyAac,
+			'suit_button.ogg': suitOgg,
+			'suit_button.m4a': suitAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -271,7 +315,7 @@ export function createShieldAudio(
 		}
 	});
 
-	/** Soft sine notes, one after another (the pickup chime, the recharge cue): synthesised, no file. */
+	/** Soft sine notes, one after another (the pickup chime): synthesised, no file. */
 	function notes(spec: {
 		readonly notes: readonly number[];
 		gain: number;
@@ -341,7 +385,10 @@ export function createShieldAudio(
 			// Synthesised, so it needs no decode; muted, it is not started at all.
 			if (!ctx || !master || muted || hushed) return;
 			const t = ctx.currentTime;
+			// One warning voice at a time (#1173): asked for again while it sounds, nothing.
+			if (t < warnUntil) return;
 			const { beep, gap, gain, hz } = WARNING;
+			warnUntil = t + 2 * beep + gap + 0.02;
 			const voice = ctx.createGain();
 			voice.gain.value = 0;
 			voice.gain.setValueAtTime(gain, t);
@@ -364,15 +411,17 @@ export function createShieldAudio(
 			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
 			notes(CHIME);
 		},
-		recharge() {
-			// The chime's synth again (#692): a rising triad, lower and quicker.
-			notes(RECHARGE);
-		},
 		overheat() {
 			once(overheatBuffer, overheatGain('gun_barrel_overheat'));
 		},
 		dry() {
 			once(dryBuffer, overheatGain('trigger_pulled_but_not_cooled'));
+		},
+		emptyMissiles() {
+			once(emptyBuffer, emptyMissilesGain());
+		},
+		suitButton() {
+			once(suitBuffer, suitButtonGain());
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.

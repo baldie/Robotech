@@ -36,7 +36,9 @@
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
+| `npm run audio:add -- <file> [name]` | **All new audio comes in through this** (#1187). Copies the file (never moves it) into `assets/audio/sfx/` as the WAV master, registers it as a one-shot in `tools/audio/sfx-loops.ts`, then runs `audio:sfx` for it alone: silence trimmed at both ends (a hand-written `trim` wins; loops and `autoTrim: false` clips are left whole), encoded at the current settings (`tools/audio/encode-settings.ts`), the container squeezed losslessly, and a size report printed. Needs ffmpeg on PATH |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
+| `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
 | `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
 
@@ -45,23 +47,34 @@
 another browser binary; with it unset, a container's newest
 `/opt/pw-browsers/chromium*` is used only when Playwright's own is missing.
 
-**What a PR re-checks** (#287). `tools/ci/scope.ts` reads the PR's diff. The
-asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only when the
-pipeline, `assets/`, `public/assets/`, `public/decoders/`, the deps, or a file
-they import changed. The visual shots run only when something the built game or
-its harness is made of changed (`src/` but its tests, `public/`, `index.html`,
-the build config, the deps, `tools/visual`, `tools/release`, a `tools/` file the
-game imports). A push to `main`, or a change to `ci.yml` or `tools/ci/`, runs
-everything. A skipped tier skips its steps, never its job, so `ci` and `visual`
-always report; never give `ci.yml` a `paths:` filter. A test that bakes real
-models is named `*.bake.test.ts`, so the edit loop leaves it out.
+**What a PR re-checks** (#287, #1118). `tools/ci/scope.ts` reads the PR's
+diff. The asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only
+when the pipeline, `assets/`, `public/assets/`, `public/decoders/`, the deps, or
+a file they import changed. The visual shots run only when something the built
+game or its harness is made of changed (`src/` but its tests, `public/`,
+`index.html`, the build config, the deps, `tools/visual`, `tools/release`, a
+`tools/` file the game imports), and never for a **pixel-inert** file: the shots
+are silent, so sound (`src/core/audio`, `assets/audio`, `public/audio`,
+`tools/audio`, `tools/release/audio-*`), prose, `CREDITS.md`, `tools/autonomy`
+and tests cannot move a pixel. An audio module that drawing code reads a value
+from (the car alarm times the hazard lamps, the mute prefs label the menu) is
+not inert; scope.ts finds those from the imports, outside the sound wiring
+(`src/main.ts`, `src/ui/*Audio.ts`). The sweeps run only the files whose import
+closure holds a changed file (all of them for the deps, the compiler or the
+Vitest config). A docs-only PR (`*.md` outside `src/`, `public/`, `assets/`,
+plus `docs/` and `Decisions/`; not `CREDITS.md`) runs format and lint only. A
+push to `main`, or a change to `ci.yml` or `tools/ci/`, runs everything, every
+sweep included. A skipped tier skips its steps, never its job, so `ci` and
+`visual` always report; never give `ci.yml` a `paths:` filter. A test that bakes
+real models is named `*.bake.test.ts`, so the edit loop leaves it out.
 
 **Keep the edit loop fast** (#472). No ci:fast test file should take more than
 a few seconds. When a check must cover a whole city, every seed or every
 building, test a small, seeded, representative sample in the `*.test.ts` and
 put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
-`src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test`,
-`npm run ci` and CI's `ci` job run them on every PR, whatever changed.
+`src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test` and
+`npm run ci` run them all, CI's `ci` job runs the ones a PR reaches, and every
+push to `main` runs them all (#1118).
 
 Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file
@@ -111,6 +124,12 @@ diff images in its `visual-diff` artifact: look at them, then
 fake clock frame by frame (`tools/visual/capture.ts`), so the game needs no
 capture switch.
 
+**How PRs merge** (David, 2026-12-12). Tower merges green PRs back to back, 6 AM to 10 PM Pacific, keeping the rolling 24 h under 90 deploys (Vercel Hobby allows 100). A PR that falls behind `main` is brought up to date by the merge runner: it merges `main`, keeps both sides of the append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs `ci:fast` and pushes. Only a conflict that needs judgement comes back to its author. So builders should not refresh PRs themselves, and should accept visual baselines once, to show the intended look. If a later refresh changes the shots, they are re-accepted just before the merge. That refresh is `npm run pr:refresh -- <pr>` (#1189): a PNG or append-only conflict and a re-accept of the PR's own shots need no builder; a code conflict, a red `ci` or a shot the PR never accepted still does. A `stuck` comment that names `pr:refresh` means the sweep found only PNGs and append-only files clashing.
+
+**Overnight: merges, no builds** (David, 2026-12-12, #944). Merges keep landing on `main` all night, but Vercel builds nothing from 22:00 to 06:00 America/Los_Angeles: `vercel.json`'s `ignoreCommand` runs `tools/release/quiet-hours.mjs` (plain `.mjs`, Pacific hour from `Intl`; exit 1 builds, exit 0 skips; non-`main` refs never build). A skipped build shows in Vercel as Canceled. At 06:05 Pacific, `.github/workflows/morning-deploy.yml` (cron 13:05 and 14:05 UTC, one of which is 6 AM Pacific; `tools/release/morning.ts`) asks Vercel for one production build of `main`'s head through `POST /v13/deployments`, unless that commit already has a production build that was not skipped. The release gate then boot-checks and promotes it as usual. A `workflow_dispatch` run skips the hour check, but the build it starts still meets the quiet-hours rule, so during quiet hours Vercel skips it.
+
+**Deploy batching** (#1014). In the day, a burst of merges makes at most one production build per `BATCH_MINUTES` (8, in `tools/release/batch.mjs`), not one per merge. The Ignored Build Step skips a build of `main` when another production build of `main` started inside the window, reading the commit statuses Vercel posts on GitHub (no token; if it cannot read them, it builds). `.github/workflows/deploy-catch-up.yml` (`tools/release/catch-up.ts`), on every push to `main` and CI completion on `main`, waits out the window and asks Vercel for one production build of `main`'s head if it has none, so the head deploys within about 9 minutes of its merge. The merge sweep's cap counts Vercel production builds in the last 24 h, not merges. `BATCH_MINUTES = 0` brings back one build per merge.
+
 **A red `visual` job blocks the merge**, the same as a red `ci`, unless the same
 PR commits accepted baselines and the PR shows the expected | actual | diff images
 for the change. Every shot failing at once on HUD text, with no change to the
@@ -132,6 +151,37 @@ debug/test alias. Everything applies on reload; the menu offers it in one tap.
 URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
+
+## Loop features: state in core, render only reads
+
+David's rule (#813, 2026-12-11). Single player runs as a client of a local
+server (Decision 0017, #835), so every loop feature lands in the shape that
+server needs:
+
+- **Gameplay state lives in core** (`src/core`, plain records keyed by id, no
+  ECS) and is stepped only on the fixed 60 Hz tick (`core/loop.ts`, `stepRun`).
+  Never advance it in a render kit or on frame time; never edit `run` in
+  main.ts between steps. New destruction features do not add to the
+  render-side kits (`BreakablesKit`, `RuinKit`).
+- **Render only reads.** Sound, VFX and HUD react to a core event in the
+  `RunStep` ("foe down at", "landed at", "building hit") and never read or
+  change game state to decide what happened.
+- **Timed things use the sim clock and `seeded()`**, never `performance.now()`,
+  frame time or `Math.random`.
+- **New AI takes its target as an argument**, not "the player".
+- **Per-foe state lives on that foe's record.**
+- **Press edges come from the input record**, never from a closure that
+  consumes a press: a new press is one more entry in `PRESSES`
+  (`core/net/messages.ts`), sampled by `sampleInput` in the order `stepRun`
+  reads it. A new branch of `stepRun` that reads input differently updates
+  `stepReads` beside it.
+- **Tag every new kill switch `sim` or `view`** in the comment above its picker
+  (`sim` changes the rules, `view` only looks), so the server can hash the
+  `sim` ones and players can confirm they run the same rules.
+- **The input records and core events are #835's messages**: plain,
+  serializable, no closures or render references, so they cross a worker or a
+  WebSocket unchanged. `src/core/net` holds them; the loopback test there
+  proves the same seed and inputs give the same run.
 
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
@@ -170,6 +220,27 @@ release. Whoever picks the issue back up after the verdict claims it again.
 **Keep work running.** While any unblocked `task` or `bug` exists, agents
 should be working on it. A queue with only blocked work is the one time to go
 idle, and then say which cards it is waiting on.
+
+**Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
+prints under **Next**: it counts work in flight against the cap of 6 and orders
+the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
+oldest first). A ticket David files mid-session is filed and reported with its
+queue position, never started in the same turn unless it is Next.
+
+**Hold a ticket** (#1178) that waits on David's word or a download (deleting his
+files, an asset pack not yet downloaded): post a comment on the issue with
+`<!-- hold: <reason> -->`, e.g. `<!-- hold: deletes David's files: waiting on his OK -->`.
+The dispatcher lists it under Skipped as `held: <reason>` and never under Next.
+Lift it with a comment holding `<!-- unhold -->`. The latest hold or unhold
+marker wins, reading the issue body first, then trusted comments (David's or
+the app's) in order; never edit an old comment to lift a hold.
+
+**Mark a running follow-up** (#1182). When Tower starts a follow-up builder on a
+PR, it first posts `<!-- follow-up: tower-cloud run=<id> until=<ISO-8601 UTC> -->`
+on the PR. While that lease is live the dispatcher counts the PR as in flight
+(`follow-up running`) and never lists it under Next. The builder renews it with
+a new marker while it works and ends it with `<!-- follow-up-done: tower-cloud run=<id> -->`
+in its final comment; an expired lease frees the PR too.
 
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
@@ -221,6 +292,24 @@ plain `gh`, which is David's own login, and never post anything that reads as
 his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
 works. In a cloud session the app key comes from the `ROBOTECH_APP_PEM` env var
 (the full PEM, literal `\n` allowed) instead of `~/.robotech-runner/app.pem` (#877).
+But a claude.ai cloud session's GitHub proxy swaps every API call's credentials for
+David's, so its comments and PRs show as `baldie` (through the `claude` app) even via
+`app-token.ts` (#1064). Cloud builders therefore never start a comment with a lone
+capital letter on its own line and end every comment with
+`— posted by a Tower cloud builder (shows as baldie: #1064)`; the verdict lock ignores
+app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
+
+**The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
+merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
+`visual` green, under the deploy cap. **To hold a PR back, mark it draft**; mark
+it ready for review to release it.
+
+**Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
+comment naming the cause and failing run) every open `issue-*` PR that
+conflicts with `main` or has `ci` / `visual` red and has had no commit or PR
+comment for 30 minutes. The label comes off on a new commit or once green and
+clean. Tower's queue sweep starts a follow-up for every PR labelled `stuck`,
+briefed with `tools/autonomy/follow-up-brief.md`.
 
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no

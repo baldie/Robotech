@@ -14,7 +14,11 @@
  * players know what it is they're getting"): protoculture, each supply into
  * the bar it fills, the repair kit and Minmei's disc onto their marks, or
  * where they are when the mark is not on screen.
+ *
+ * A supply left lying because its bar is full says so the same way (#868):
+ * SHIELDS FULL, smaller, dimmer and shorter, faded where it is (`full`).
  */
+import type { MaxGains } from '../../core/meters/gains';
 import type { SupplyKind } from '../../core/meters/supplies';
 import type { MeterKey } from './meterBars';
 
@@ -59,17 +63,63 @@ export function pickAnnounce(search: string): boolean {
  * (David, card #853 B). Capitals come from the word's style.
  */
 export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
-	fuel: '+Fuel',
 	missiles: '+Missiles',
 	dumbfire: '+1 Dumbfire',
 	shield: '+Shield'
 };
+
+/**
+ * The line under PROTOCULTURE (#1157, David: "+1 MAX SHLD +1 MAX MSL"): what
+ * the pickup raised, read from the gains it carried (core/meters/gains), in
+ * David's words and order, two spaces between. Only the shield and the
+ * missiles are named, as he named them; a bar it left alone is not, and with
+ * nothing gained (`?meters=off`) there is no line.
+ */
+export function gainsLine(g: MaxGains): string {
+	const parts: string[] = [];
+	if (g.shield > 0) parts.push(`+${g.shield} MAX SHLD`);
+	if (g.missiles > 0) parts.push(`+${g.missiles} MAX MSL`);
+	return parts.join('  ');
+}
 
 /** The repair kit's word (#840, card #853 B): what it is and what it is for. */
 export const KIT_WORD = 'Repair kit: mend the hull';
 
 /** The bar a supply's word flies into: a dumbfire is the bay, the missiles' row. */
 export const supplyBar = (kind: SupplyKind): MeterKey => (kind === 'dumbfire' ? 'missiles' : kind);
+
+/**
+ * Whether a supply left lying because its bar is full says so (#868, David):
+ * standard; `?fullmsg=off` is the kill switch. When it shows is
+ * core/meters/fullNotice.
+ */
+export function pickFullMsg(search: string): boolean {
+	return new URLSearchParams(search).get('fullmsg')?.trim().toLowerCase() !== 'off';
+}
+
+/**
+ * What a full supply's word says (#868): what is full, in David's words
+ * ("shields full", "missile bays full"), cased like the pickup words (card
+ * #853 B). A dumbfire goes in the missile bay, so its word is the bay's. A ui
+ * guess (Taste.md).
+ */
+export const FULL_WORD: Readonly<Record<SupplyKind, string>> = {
+	missiles: 'Missile bays full',
+	dumbfire: 'Missile bays full',
+	shield: 'Shields full'
+};
+
+/**
+ * The full word's look (#868): told apart from a pickup by never flying into a
+ * bar, a shorter hold, and dimmer (`opacity` at its peak; it is drawn smaller
+ * too, theme.css `#pickup-word.full`). A ui guess.
+ */
+export const FULL_WORD_LOOK = {
+	popMs: 120,
+	holdMs: 400,
+	fadeMs: 280,
+	opacity: 0.75
+};
 
 /** A box on screen, px: what getBoundingClientRect gives. */
 export interface Box {
@@ -133,6 +183,31 @@ export function pickupWordFlight(
 	};
 }
 
+/** The full word's keyframes (#868): in, held, and faded where it is, on twos. It lands nowhere. */
+export function fullWordFade(t = FULL_WORD_LOOK): {
+	keyframes: Frame[];
+	duration: number;
+	landsAtMs: null;
+} {
+	const total = t.popMs + t.holdMs + t.fadeMs;
+	const still = at(0, 0, 1);
+	return {
+		duration: total,
+		landsAtMs: null,
+		keyframes: [
+			{ offset: 0, opacity: 0, transform: still, easing: 'steps(2, end)' },
+			{ offset: t.popMs / total, opacity: t.opacity, transform: still, easing: 'steps(1, end)' },
+			{
+				offset: (t.popMs + t.holdMs) / total,
+				opacity: t.opacity,
+				transform: still,
+				easing: 'steps(3, end)'
+			},
+			{ offset: 1, opacity: 0, transform: still }
+		]
+	};
+}
+
 /** Whether an element is on screen to fly to. */
 function onScreen(el: HTMLElement | null): el is HTMLElement {
 	if (!el || el.hidden) return false;
@@ -167,11 +242,20 @@ export function createPickupWord(parent: HTMLElement, reducedMotion: () => boole
 		 * Shows `text` and flies it into `target`, which flashes as it lands.
 		 * With no target on screen, or under reduced motion, it fades where it
 		 * is. Returns the ms until it lands, or null when it will not.
+		 * `line`, when given, is a smaller second line under it (#1157).
 		 */
-		show(text: string, to: HTMLElement | null): number | null {
+		show(text: string, to: HTMLElement | null, line = ''): number | null {
 			flight?.cancel();
 			window.clearTimeout(landing);
 			word.textContent = text;
+			// The smaller line under it (#1157): what the pickup granted.
+			if (line) {
+				const sub = document.createElement('span');
+				sub.className = 'gains';
+				sub.textContent = line;
+				word.append(sub);
+			}
+			word.classList.remove('full');
 			word.hidden = false;
 			word.style.transform = at(0, 0, 1);
 			const target = onScreen(to) ? to : null;
@@ -190,6 +274,26 @@ export function createPickupWord(parent: HTMLElement, reducedMotion: () => boole
 			if (!target || plan.landsAtMs === null) return null;
 			landing = window.setTimeout(() => pulse(target), plan.landsAtMs);
 			return plan.landsAtMs;
+		},
+		/**
+		 * Shows a full supply's word (#868): smaller, dimmer and shorter, faded
+		 * where it is. Never over a pickup's word still in the air.
+		 */
+		full(text: string): void {
+			if (flight && !word.classList.contains('full')) return;
+			flight?.cancel();
+			word.textContent = text;
+			word.classList.add('full');
+			word.hidden = false;
+			word.style.transform = at(0, 0, 1);
+			const plan = fullWordFade();
+			flight = word.animate(plan.keyframes, { duration: plan.duration, fill: 'forwards' });
+			const done = flight;
+			done.onfinish = () => {
+				if (flight !== done) return;
+				word.hidden = true;
+				flight = null;
+			};
 		}
 	};
 }

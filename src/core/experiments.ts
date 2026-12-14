@@ -97,56 +97,257 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
+	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
+	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
-		param: 'repair',
+		param: 'hazards',
 		on: 'on',
-		label: 'Repair',
+		label: 'Car hazard lights',
 		about:
-			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
-		issue: 446
+			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		issue: 807
 	}),
-	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
-	// render/city/insideViews, the city's see-through windows): every building's inside,
-	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
+	// `?transformers=on` (core/city/blackout pickTransformers, render/city/breakablesView): a
+	// felled utility pole's transformer pops in blue sparks and its street's lamps die one by one.
+	// A `view` switch: it only looks and sounds. `?transformers=off` is the default, by link too.
 	toggle({
-		param: 'interiors',
-		on: 'all',
-		label: 'Every building inside',
-		about:
-			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
-		issue: 629
-	}),
-	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
-	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
-	// the stereo always marked); this brings back the #654 radar to compare, until decided.
-	toggle({
-		param: 'nearradar',
-		on: 'off',
-		label: 'Old radar',
-		about:
-			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
-		issue: 690
-	}),
-	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
-	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
-	toggle({
-		param: 'muffle',
+		param: 'transformers',
 		on: 'on',
-		label: 'Muffled indoors',
+		label: 'Transformer pops',
 		about:
-			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
-		issue: 719
+			'Knock over a utility pole and its transformer pops in blue sparks, then the street lamps along its block flicker and go dark one by one, for the run',
+		issue: 1055
 	}),
-	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
-	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
-	toggle({
-		param: 'shiphits',
-		on: 'on',
-		label: 'Ship hits outside',
+	// `?props=old` (core/city/pick pickProps): the EH98 packs' street props are the
+	// standard (#1045, the city upgrade's slice 2); this brings back the old kits, to compare.
+	choice({
+		param: 'props',
+		label: 'Street props',
 		about:
-			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
-		issue: 743
+			"Packs: lamps, benches, signals and clutter by the street's character (downtown, shotengai, plain), accent trees and park landmarks. Old: the kits before",
+		issue: 1045,
+		options: [
+			{ value: 'packs', label: 'Packs' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?bunkerdress=off` (core/city/pick pickBunkerDress): the depot bunker's room dressed as a
+	// room inside a warship is the standard (#1214, the city upgrade's slice N5); this leaves it
+	// bare, as #1074 built it. `sim`: the pallet rack and the power gear are solid to the pilot.
+	choice({
+		param: 'bunkerdress',
+		label: 'Bunker room',
+		about:
+			"Kit: the depot bunker's room has pipes, a cable tray, power gear, wall plating, a hatch and a pallet rack, a room inside the SDF-1. Off: the bare concrete room",
+		issue: 1214,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?holdjoin=off` (core/city/pick pickHoldJoin): the hold's wall base and end doors plated,
+	// vented and piped from the Kitbash pack is the standard (#1217, the city upgrade's slice N8);
+	// this leaves the wall as #670 and #863 built it. `view`: nothing of it is solid.
+	choice({
+		param: 'holdjoin',
+		label: 'Hold wall base',
+		about:
+			"Kit: the hold's walls wear a plated skirt at street level, and every closed end door is framed in armour plates, vents, a radiator, pistons over its lintel and a pipe. Off: the plain wall",
+		issue: 1217,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
+	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
+	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
+	choice({
+		param: 'shopfit',
+		label: 'Shop fixtures',
+		about:
+			'Kit: shop units have fixtures by their sign: aisles and a checkout in a market, a bakery case, a coffee bar and tables, a counter. Off: none',
+		issue: 1218,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?evacthings=old` (core/city/pick pickEvacThings): a `sim` switch. Shopping carts,
+	// baskets, hand trucks and boxes outside the shops join what the evacuation left
+	// (#1212, the city upgrade's slice N3); this brings back the five old kinds, to compare.
+	choice({
+		param: 'evacthings',
+		label: 'Evacuation: things left',
+		about:
+			'Shops: carts, baskets, hand trucks and boxes on the pavements outside the shops (a market most), some carts on their side. Old: suitcases, bags, bikes, papers and signs only',
+		issue: 1212,
+		options: [
+			{ value: 'shops', label: 'Shops' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?breakprops=old` (core/city/pick pickBreakProps): crates, cartons and pallets that break
+	// into a drawn heap are the standard (#1210, the city upgrade's slice N1); this brings back the old boxes.
+	choice({
+		param: 'breakprops',
+		label: 'Broken props',
+		about:
+			"Pieces: the street's crates, cartons and pallets break into a heap of their own pieces when hit or run through. Old: the boxes before, which stand whatever hits them",
+		issue: 1210,
+		options: [
+			{ value: 'pieces', label: 'Pieces' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?relief=old` (core/city/pick pickRelief): kit relief on the low-rise streets' walls is
+	// the standard (#1051, the city upgrade's slice 4, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'relief',
+		label: 'Facade relief',
+		about:
+			'Kit: window heads and sills, ledges, balconies and shopfronts on the low-rise streets, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1051,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?towers=old` (core/city/pick pickTowers): relief on the towers and downtown is the
+	// standard (#1052, the city upgrade's slice 5, David's A on #1041); this takes it off, to compare.
+	choice({
+		param: 'towers',
+		label: 'Tower relief',
+		about:
+			'Kit: fins, spandrel bands, a podium canopy and a crown on the towers and downtown, our walls and glass unchanged. Old: the painted walls alone',
+		issue: 1052,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?depotstores=off` (core/city/pick pickDepotStores, core/city/depotStores): the UN Spacy
+	// stores round each depot's blockhouse are the standard (#1213, the city upgrade's N4); this
+	// takes them off, to compare. `sim`: the big ones are solid to the pilot on foot.
+	choice({
+		param: 'depotstores',
+		label: 'Depot stores',
+		about:
+			"Stores: containers, a generator, a radio mast, a floodlight, a truck, pallets and a UN-blue flag round each depot's blockhouse, its roundel and landing room clear. Off: the bare apron",
+		issue: 1213,
+		options: [
+			{ value: 'on', label: 'Stores' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?roofplant=old` (core/city/pick pickRoofPlant): the rooftop plant from the Utilities &
+	// Grime pack is the standard (#1215, the city upgrade's slice N6); this brings back the boxes.
+	choice({
+		param: 'roofplant',
+		label: 'Rooftop plant',
+		about:
+			'Kit: duct runs, turbine vents, power cabinets and pipes on the roofs, where boxes stood. Old: the boxes',
+		issue: 1215,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
+	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
+	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
+	// `?death=off` takes it with every other death.
+	choice({
+		param: 'falldeath',
+		label: 'Fall damage',
+		about:
+			'On foot, a fall of more than three storeys is MIA; anything shorter does nothing. Off: the pilot walks away from any fall',
+		issue: 1127,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?usefacing=off` (core/onfoot/facing pickUseFacing, core/run foot): a `sim` switch.
+	// On foot, the Use (Get in, Repair, kits, pickups, the tape, the beacon's shelf, the
+	// classic tram) acts on a thing only while the pilot faces it, prompt and press alike
+	// (David, #1175). It ships on; this is its kill switch.
+	choice({
+		param: 'usefacing',
+		label: 'Use only what you face',
+		about:
+			'On foot, Get in, Repair and every pick-up show and work only while the pilot faces the thing. Off: anything in reach, facing or not',
+		issue: 1175,
+		options: [
+			{ value: 'on', label: 'Facing' },
+			{ value: 'off', label: 'Reach only' }
+		]
+	}),
+	// `?shelves=on` (core/onfoot/shelfGoods pickShelves, render/city/shelfGoodsView): the shop
+	// units get stocked wall shelves, and every shake that sifts ceiling dust knocks goods
+	// off them. `sim`: the shelves are solid to the pilot (core/onfoot/world).
+	toggle({
+		param: 'shelves',
+		on: 'on',
+		label: 'Shelves shake',
+		about:
+			'On foot in a shop, its shelves are stocked, and every shake from outside knocks a few goods off to bounce across the floor',
+		issue: 1061
+	}),
+	// `?checkpoints=off` (core/city/checkpoints pickCheckpoints, core/city/simCity): the UN
+	// Spacy's checkpoints in front of the sealed end doors and the tunnel's mouths ship on
+	// (#1211, the city upgrade's N2); this takes them away, to compare. `sim`: their pieces are
+	// solid to the pilot.
+	choice({
+		param: 'checkpoints',
+		label: 'Evacuation checkpoints',
+		about:
+			"On: a UN Spacy checkpoint across each road at the hold's sealed doors and the tunnel's mouths, a way past on foot by its booth. Off: the roads end bare",
+		issue: 1211,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?alleys=off` (core/city/alleys pickAlleys, render/city/biome): the alleys and building
+	// backs' bins, bags, meter boxes and floor stains ship on (#1216, the city upgrade's N7);
+	// this takes them away, to compare. `view`: drawn only, walked through.
+	choice({
+		param: 'alleys',
+		label: 'Alleys and building backs',
+		about:
+			'On: dumpsters, bin bags, cartons, meter boxes and oil stains, cracks and puddles behind the buildings and in the gaps between them. Off: the backs bare',
+		issue: 1216,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?canopy=soft` (render/canopy pickCanopy): what the canopy glass refracts in
+	// the city (#1240). Fighter only ships; the whole city cost a second city draw every other frame.
+	choice({
+		param: 'canopy',
+		label: 'City canopy',
+		about:
+			'What the canopy glass refracts in the city. Fighter only: its own parts. Whole scene: the city behind it too, drawn again every other frame',
+		issue: 1264,
+		options: [
+			{ value: 'fighter', label: 'Fighter only' },
+			{ value: 'soft', label: 'Whole scene' }
+		]
+	}),
+	// `?radarmap=off` (core/onfoot/radarPlan pickRadarMap, ui/hud/radar): the streets and
+	// building footprints faint under the enlarged radar while its button is held (#1236).
+	// `view`: drawn only. A `ui` guess, not yet seen by David.
+	choice({
+		param: 'radarmap',
+		label: 'Radar map underlay',
+		about:
+			'Holding the radar button on foot. Streets and buildings: their outlines faint under the marks. Marks only: the enlarged scope bare',
+		issue: 1236,
+		options: [
+			{ value: 'on', label: 'Streets and buildings' },
+			{ value: 'off', label: 'Marks only' }
+		]
 	})
 ];
 

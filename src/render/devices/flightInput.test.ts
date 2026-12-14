@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HOLD_MS } from '../../core/input/tapHold';
+import { setUseKeyScheme } from '../../core/input/bindings';
 import { createFlightInput } from './flightInput';
 import { controlsHint } from '../../ui/hud/controls';
 
@@ -49,7 +50,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it('never turns with the cursor: the arrows turn (David, 2026-12-09)', () => {
+it('never turns with the cursor: the keys turn (David, 2026-12-09; A/D in Fighter, #908)', () => {
 	emit(canvas, 'mousemove', { clientX: 170, clientY: 55 });
 	expect(input.reticle).toEqual({ x: 0, y: 0 });
 	for (let i = 0; i < 4; i++) {
@@ -58,11 +59,11 @@ it('never turns with the cursor: the arrows turn (David, 2026-12-09)', () => {
 	}
 	emit(canvas, 'mousemove', { clientX: 10, clientY: 80 });
 	expect(input.sampleStep(16).yaw).toBe(0);
-	emit(canvas, 'keydown', { code: 'ArrowRight' });
+	emit(canvas, 'keydown', { code: 'KeyD' });
 	expect(input.sampleStep(16).yaw).toBe(1);
 });
 
-it('W noses down, S noses up, and the arrows agree (#128)', () => {
+it('W noses down, S noses up (#128); the arrows are the throttle (#920)', () => {
 	emit(canvas, 'keydown', { code: 'KeyW' });
 	expect(input.sampleStep(400)).toMatchObject({ pitch: -1, throttle: 0.5 });
 	emit(canvas, 'keyup', { code: 'KeyW' });
@@ -70,18 +71,18 @@ it('W noses down, S noses up, and the arrows agree (#128)', () => {
 	expect(input.sampleStep(16).pitch).toBe(1);
 	emit(canvas, 'keyup', { code: 'KeyS' });
 	emit(canvas, 'keydown', { code: 'ArrowUp' });
-	expect(input.sampleStep(16).pitch).toBe(-1);
-	emit(canvas, 'keydown', { code: 'KeyS' });
 	expect(input.sampleStep(16).pitch).toBe(0);
+	emit(canvas, 'keydown', { code: 'KeyS' });
+	expect(input.sampleStep(16).pitch).toBe(1);
 });
 
-it('?pitch=invert flips W/S and the arrows together', () => {
+it('?pitch=invert flips W/S', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { invertPitch: true });
 	emit(canvas, 'keydown', { code: 'KeyW' });
 	expect(input.sampleStep(16).pitch).toBe(1);
 	emit(canvas, 'keyup', { code: 'KeyW' });
-	emit(canvas, 'keydown', { code: 'ArrowDown' });
+	emit(canvas, 'keydown', { code: 'KeyS' });
 	expect(input.sampleStep(16).pitch).toBe(-1);
 });
 
@@ -119,19 +120,27 @@ it('?wheel=invert flips the wheel for natural scrolling', () => {
 	expect(input.throttle).toBeCloseTo(0.55);
 });
 
-it('R and F move the throttle while held, for players without a wheel', () => {
-	emit(canvas, 'keydown', { code: 'KeyR' });
+it('↑ and ↓ move the throttle while held, for players without a wheel (#920)', () => {
+	emit(canvas, 'keydown', { code: 'ArrowUp' });
 	expect(input.sampleStep(400).throttle).toBeCloseTo(0.7);
-	emit(canvas, 'keyup', { code: 'KeyR' });
-	emit(canvas, 'keydown', { code: 'KeyF' });
+	emit(canvas, 'keyup', { code: 'ArrowUp' });
+	emit(canvas, 'keydown', { code: 'ArrowDown' });
 	expect(input.sampleStep(2000).throttle).toBe(0);
-	// Ctrl+R still reloads: modified keys are not flight keys.
-	const reload = emit(canvas, 'keydown', { code: 'KeyR', ctrlKey: true });
-	expect(reload.defaultPrevented).toBe(false);
+	emit(canvas, 'keyup', { code: 'ArrowDown' });
+	// R and F no longer: F is the Use key, R only flies again after a run.
+	for (const code of ['KeyR', 'KeyF']) {
+		emit(canvas, 'keydown', { code });
+		expect(input.sampleStep(400).throttle).toBe(0);
+		emit(canvas, 'keyup', { code });
+	}
+	// Ctrl+↑ is the page's: modified keys are not flight keys.
+	const modified = emit(canvas, 'keydown', { code: 'ArrowUp', ctrlKey: true });
+	expect(modified.defaultPrevented).toBe(false);
 });
 
 it('accumulates throttle only on steps, and clears held flight keys when focus leaves', () => {
-	for (const code of ['KeyD', 'ShiftLeft', 'ArrowUp']) emit(canvas, 'keydown', { code });
+	// → rolls the fighter (#908); W pitches, the arrows throttling since #920.
+	for (const code of ['ArrowRight', 'ShiftLeft', 'KeyW']) emit(canvas, 'keydown', { code });
 	input.pollFrame();
 	input.pollFrame();
 	expect(input.throttle).toBe(0.5);
@@ -250,7 +259,7 @@ it('drag: a second finger moves the throttle, and the keyboard still flies after
 	touch('pointercancel', 2, 180, 20);
 	touch('pointerup', 1, 100, 60);
 	// A desktop with a touchscreen: the keys still fly after a touch.
-	emit(canvas, 'keydown', { code: 'ArrowRight' });
+	emit(canvas, 'keydown', { code: 'KeyD' });
 	expect(input.device).toBe('mouse');
 	expect(input.sampleStep(16).yaw).toBe(1);
 });
@@ -288,6 +297,69 @@ it('tilt: steers relative to the attitude at calibration, one finger boosts', ()
 	// Recalibrating makes the current attitude centre.
 	input.calibrate();
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+});
+
+describe('tilt steers only the fighter (#931)', () => {
+	it('Guardian and Battloid ignore tilt and the fingers drag; Fighter tilts as before', () => {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		// A tap: the phone is what flies.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		orient(40, 20);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.3);
+		input.setFighter(false);
+		expect(input.touchScheme).toBe('drag');
+		expect(input.tiltUnavailable).toBe(false);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, ground: { turn: 0 } });
+		// The thumbs steer instead: the first finger strafes, the second turns.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointermove', 1, 115, 60);
+		expect(input.sampleStep(16)).toMatchObject({ boost: false, ground: { strafe: 1, turn: 0 } });
+	});
+
+	it('hands over cleanly: no lurch as tilt drops out, and it re-centres when Fighter comes back', () => {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		// A finger held to boost, drifted a little, as a thumb does.
+		touch('pointerdown', 1, 100, 60);
+		touch('pointermove', 1, 112, 50);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
+		// Into Guardian: the held finger is re-anchored, so it does not read as a drag.
+		input.setFighter(false);
+		expect(input.sampleStep(16)).toMatchObject({
+			pitch: 0,
+			yaw: 0,
+			ground: { turn: 0, strafe: 0 }
+		});
+		touch('pointerup', 1, 112, 50);
+		// The phone moves while walking; back in Fighter it is the new centre.
+		orient(55, 15);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		input.setFighter(true);
+		expect(input.touchScheme).toBe('tilt');
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		orient(55, 35);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.3);
+	});
+
+	it('with ?tiltall=on tilt still steers Guardian and Battloid', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			scheme: 'tilt',
+			tiltAll: true
+		});
+		orient(40, 0);
+		input.calibrate();
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		input.setFighter(false);
+		orient(40, 20);
+		expect(input.touchScheme).toBe('tilt');
+		expect(input.sampleStep(16).ground?.turn).toBeGreaterThan(0.3);
+	});
 });
 
 it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (#82 review)', () => {
@@ -624,20 +696,20 @@ it('calibrate() settles once iOS has answered, so the menu can show a refusal at
 	expect(input.tiltUnavailable).toBe(true);
 });
 
-it('leaves E inert without Guardian mode: the pad stays the device, the page keeps the key (#252 review)', () => {
+it('leaves X inert without Guardian mode: the pad stays the device, the page keeps the key (#252 review)', () => {
 	pads = [pad(0, 0, -1)];
 	input.pollFrame();
 	expect(input.device).toBe('gamepad');
-	expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(false);
+	expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(false);
 	expect(input.device).toBe('gamepad');
 	expect(input.consumeTransform()).toBe(false);
 });
 
-it('takes E as the transform with Guardian mode on, once per press (#218; a tap, on release, #315)', () => {
+it('takes X as the transform with Guardian mode on, once per press (#218; a tap, on release, #315)', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
-	expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(true);
-	emit(canvas, 'keyup', { code: 'KeyE' });
+	expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(true);
+	emit(canvas, 'keyup', { code: 'KeyX' });
 	expect(input.consumeTransform()).toBe(true);
 	expect(input.consumeTransform()).toBe(false);
 });
@@ -651,7 +723,7 @@ it('Q and the pad X never transform: not in Battloid mode either (#315; Q fires,
 	expect(input.consumeTransform()).toBe(false);
 });
 
-describe('X transforms like E, in every mode (#729)', () => {
+describe('X transforms, in every mode (#729; alone since #920)', () => {
 	const guarded = (opts: Parameters<typeof createFlightInput>[1] = {}) => {
 		input.dispose();
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true, ...opts });
@@ -687,17 +759,19 @@ describe('X transforms like E, in every mode (#729)', () => {
 		expect(input.consumeTransform()).toBe(false);
 	});
 
-	it('Battloid: a tap on X reads as the same press the run turns back into Guardian', () => {
+	it('E no longer transforms (#920): X alone, and the page keeps E', () => {
 		guarded();
-		emit(canvas, 'keydown', { code: 'KeyE' });
+		expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(false);
+		input.sampleStep(HOLD_MS);
 		emit(canvas, 'keyup', { code: 'KeyE' });
-		const viaE = input.consumeTransform();
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
 		emit(canvas, 'keydown', { code: 'KeyX' });
 		emit(canvas, 'keyup', { code: 'KeyX' });
-		expect(input.consumeTransform()).toBe(viaE);
+		expect(input.consumeTransform()).toBe(true);
 	});
 
-	it('on foot: X reads exactly as E does, and is no jump, use or get-out press', () => {
+	it('on foot: X is no jump, use or get-out press', () => {
 		guarded({ foot: true });
 		input.setFoot(true);
 		const read = (code: string) => {
@@ -710,11 +784,12 @@ describe('X transforms like E, in every mode (#729)', () => {
 				input.consumeExit()
 			];
 		};
-		expect(read('KeyX')).toEqual(read('KeyE'));
+		// The transform press is read (the run takes none on foot), and nothing else.
+		expect(read('KeyX')).toEqual([true, false, false, false]);
 		expect(input.consumeExit()).toBe(false);
 	});
 
-	it('key repeat does not restart the press, and E and X do not stack', () => {
+	it('key repeat does not restart the press', () => {
 		guarded();
 		emit(canvas, 'keydown', { code: 'KeyX' });
 		input.sampleStep(200);
@@ -726,7 +801,7 @@ describe('X transforms like E, in every mode (#729)', () => {
 	});
 });
 
-describe('E taps and holds (#315)', () => {
+describe('X taps and holds (#315)', () => {
 	beforeEach(() => {
 		input.dispose();
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
@@ -749,30 +824,30 @@ describe('E taps and holds (#315)', () => {
 	});
 
 	it('a tap fires on release, once, and is no hold', () => {
-		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keydown', { code: 'KeyX' });
 		input.sampleStep(100);
 		expect(input.consumeTransform()).toBe(false);
-		emit(canvas, 'keyup', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyX' });
 		expect(input.consumeTransform()).toBe(true);
 		expect(input.consumeTransform()).toBe(false);
 		expect(input.consumeHold()).toBe(false);
 	});
 
 	it('a hold fires at the threshold with the key down, and its release is no tap', () => {
-		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keydown', { code: 'KeyX' });
 		input.sampleStep(HOLD_MS - 1);
 		expect(input.consumeHold()).toBe(false);
 		input.sampleStep(1);
 		expect(input.consumeHold()).toBe(true);
 		expect(input.consumeHold()).toBe(false);
-		emit(canvas, 'keyup', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyX' });
 		expect(input.consumeTransform()).toBe(false);
 	});
 
 	it('key repeat does not restart the press', () => {
-		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keydown', { code: 'KeyX' });
 		input.sampleStep(200);
-		emit(canvas, 'keydown', { code: 'KeyE', repeat: true });
+		emit(canvas, 'keydown', { code: 'KeyX', repeat: true });
 		input.sampleStep(200);
 		expect(input.consumeHold()).toBe(true);
 	});
@@ -795,7 +870,7 @@ describe('E taps and holds (#315)', () => {
 		expect(input.consumeTransform()).toBe(false);
 	});
 
-	it('a pad unplugged with Y down lets go: E is not dead after (#315 review)', () => {
+	it('a pad unplugged with Y down lets go: X is not dead after (#315 review)', () => {
 		const p = pad(0);
 		pads = [p];
 		p.buttons[3] = { pressed: true, value: 1 };
@@ -803,8 +878,8 @@ describe('E taps and holds (#315)', () => {
 		pads = [];
 		input.pollFrame();
 		input.consumeTransform();
-		emit(canvas, 'keydown', { code: 'KeyE' });
-		emit(canvas, 'keyup', { code: 'KeyE' });
+		emit(canvas, 'keydown', { code: 'KeyX' });
+		emit(canvas, 'keyup', { code: 'KeyX' });
 		expect(input.consumeTransform()).toBe(true);
 	});
 
@@ -839,7 +914,7 @@ describe('E taps and holds (#315)', () => {
 	});
 
 	it('a press left over never carries across Guardian going away', () => {
-		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keydown', { code: 'KeyX' });
 		input.setGuardian(false);
 		input.setGuardian(true);
 		input.sampleStep(1000);
@@ -1020,15 +1095,20 @@ describe('on foot (#222)', () => {
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true, foot });
 	};
 
-	it('takes G and the pad’s B as one get-out press each, only where Guardian is', () => {
-		emit(canvas, 'keydown', { code: 'KeyG' });
+	it('takes F and the pad’s B as one get-out press each, only where Guardian is (#920: F, not G)', () => {
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
 		expect(input.consumeExit()).toBe(false);
 		guardianInput();
-		const key = emit(canvas, 'keydown', { code: 'KeyG' });
+		// G no longer uses: the page keeps it.
+		expect(emit(canvas, 'keydown', { code: 'KeyG' }).defaultPrevented).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+		expect(input.consumeExit()).toBe(false);
+		const key = emit(canvas, 'keydown', { code: 'KeyF' });
 		expect(key.defaultPrevented).toBe(true);
 		expect(input.consumeExit()).toBe(true);
 		expect(input.consumeExit()).toBe(false);
-		emit(canvas, 'keyup', { code: 'KeyG' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
 		const p = pad(0);
 		p.buttons[1] = { pressed: true, value: 1 };
 		pads = [p];
@@ -1040,11 +1120,11 @@ describe('on foot (#222)', () => {
 		expect(input.consumeExit()).toBe(true);
 	});
 
-	it('leaves G, the pad’s B and the wheel be with On foot off (Options > Experimental)', () => {
+	it('leaves F, the pad’s B and the wheel be with On foot off (Options > Experimental)', () => {
 		guardianInput(false);
-		const key = emit(canvas, 'keydown', { code: 'KeyG' });
+		const key = emit(canvas, 'keydown', { code: 'KeyF' });
 		expect(key.defaultPrevented).toBe(false);
-		emit(canvas, 'keyup', { code: 'KeyG' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
 		const p = pad(0);
 		p.buttons[1] = { pressed: true, value: 1 };
 		pads = [p];
@@ -1080,6 +1160,47 @@ describe('on foot (#222)', () => {
 		expect(step.tilt).toBe(0);
 		emit(canvas, 'keydown', { code: 'ArrowRight' });
 		expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
+	});
+
+	it('jumps on the Jump button and crouches while Crouch is held, on foot only (#416, #971 S5)', () => {
+		guardianInput();
+		input.setMode('foot');
+		expect(input.onFoot).toBe(true);
+		input.pressHop();
+		expect(input.sampleFoot(16).jump).toBe(true);
+		expect(input.sampleFoot(16).jump).toBe(false);
+		input.pressCrouch(true);
+		expect(input.sampleFoot(16).crouch).toBe(true);
+		input.pressCrouch(false);
+		expect(input.sampleFoot(16).crouch).toBe(false);
+		// Back in Battloid the button is the thruster hop again, and a held crouch is let go.
+		input.pressCrouch(true);
+		input.setMode('battloid');
+		expect(input.onFoot).toBe(false);
+		input.pressHop();
+		expect(input.sampleStep(16).hop).toBe(true);
+		input.setMode('foot');
+		expect(input.sampleFoot(16).crouch).toBe(false);
+		input.pressCrouch(true);
+		input.setMode('guardian');
+		input.pressCrouch(true);
+		input.setMode('foot');
+		expect(input.sampleFoot(16).crouch).toBe(false);
+	});
+
+	it('crouches a Battloid while C or the Crouch button is held, in the machine (#1108)', () => {
+		guardianInput();
+		input.setMode('battloid');
+		expect(input.sampleStep(16).crouch).toBeUndefined();
+		emit(canvas, 'keydown', { code: 'KeyC' });
+		expect(input.sampleStep(16).crouch).toBe(true);
+		expect(input.sampleStep(16).crouch).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyC' });
+		expect(input.sampleStep(16).crouch).toBeUndefined();
+		input.pressCrouch(true);
+		expect(input.sampleStep(16).crouch).toBe(true);
+		input.pressCrouch(false);
+		expect(input.sampleStep(16).crouch).toBeUndefined();
 	});
 
 	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {
@@ -1133,6 +1254,60 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).use).toBe(false);
 	});
 
+	it('shows the frame the look’s travel before the step takes it, counted once (#1008)', () => {
+		guardianInput();
+		input.setFoot(true);
+		Object.assign(page, { pointerLockElement: canvas });
+		emit(canvas, 'pointermove', {
+			pointerType: 'mouse',
+			pointerId: 9,
+			clientX: 100,
+			clientY: 50,
+			movementX: 40,
+			movementY: -10
+		});
+		const seen = input.pendingLook();
+		expect(seen.turn).toBeGreaterThan(0);
+		expect(seen.tilt).toBeGreaterThan(0);
+		// Looking does not take it: the next frame sees the same, and more travel adds on.
+		expect(input.pendingLook()).toEqual(seen);
+		const step = input.sampleFoot(16);
+		expect(step.turn).toBeCloseTo(seen.turn, 12);
+		expect(step.tilt).toBeCloseTo(seen.tilt, 12);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+		// The arrows are a rate: the step's alone.
+		emit(canvas, 'keydown', { code: 'ArrowRight' });
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+		Object.assign(page, { pointerLockElement: null });
+		input.setFoot(false);
+		expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+	});
+
+	it('asks for raw mouse travel on getting out, and the plain lock where that is not supported (#1008)', async () => {
+		const asked: unknown[] = [];
+		let supported = true;
+		Object.assign(canvas, {
+			requestPointerLock(options?: unknown) {
+				asked.push(options);
+				return options && !supported
+					? Promise.reject(Object.assign(new Error('no'), { name: 'NotSupportedError' }))
+					: Promise.resolve();
+			}
+		});
+		guardianInput();
+		input.setFoot(true);
+		expect(asked).toEqual([{ unadjustedMovement: true }]);
+		input.setFoot(false);
+		supported = false;
+		asked.length = 0;
+		input.setFoot(true);
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(asked).toEqual([{ unadjustedMovement: true }, undefined]);
+		input.setFoot(false);
+		delete (canvas as { requestPointerLock?: unknown }).requestPointerLock;
+	});
+
 	it('stands still off foot, whatever is held', () => {
 		guardianInput();
 		emit(canvas, 'keydown', { code: 'KeyW' });
@@ -1177,15 +1352,15 @@ describe('the right stick looks up and down in the machine (#546)', () => {
 });
 
 describe('strafing on the ground (#657)', () => {
-	it("reads D as the fighter's roll and the walker's strafe, never its turn", () => {
+	it("reads D as the fighter's yaw (#908) and the walker's strafe, never its turn", () => {
 		emit(canvas, 'keydown', { code: 'KeyD' });
-		expect(input.sampleStep(16)).toMatchObject({ roll: 1, ground: { turn: 0, strafe: 1 } });
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, roll: 0, ground: { turn: 0, strafe: 1 } });
 		emit(canvas, 'keyup', { code: 'KeyD' });
 		emit(canvas, 'keydown', { code: 'KeyA' });
-		expect(input.sampleStep(16)).toMatchObject({ roll: -1, ground: { turn: 0, strafe: -1 } });
-		// The arrows turn.
+		expect(input.sampleStep(16)).toMatchObject({ yaw: -1, ground: { turn: 0, strafe: -1 } });
+		// The arrows roll the fighter, and turn the walker.
 		emit(canvas, 'keydown', { code: 'ArrowRight' });
-		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 1, strafe: -1 } });
+		expect(input.sampleStep(16)).toMatchObject({ roll: 1, ground: { turn: 1, strafe: -1 } });
 	});
 
 	it("strafes on the pad's left stick and turns on its right stick", () => {
@@ -1210,6 +1385,8 @@ describe('strafing on the ground (#657)', () => {
 	it('with ?strafe=off reads no ground, so A and D turn the machine as before', () => {
 		input.dispose();
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { strafe: false });
+		// On its legs: out of Fighter, where A/D yaw (#908).
+		input.setFighter(false);
 		emit(canvas, 'keydown', { code: 'KeyD' });
 		const step = input.sampleStep(16);
 		expect(step.roll).toBe(1);
@@ -1262,5 +1439,230 @@ describe('Battloid’s thruster hop (#705)', () => {
 		input.pressHop();
 		input.clear();
 		expect(input.sampleStep(16).hop).toBeUndefined();
+	});
+});
+
+describe("the fighter's keys (#908)", () => {
+	const fly = (code: string) => {
+		emit(canvas, 'keydown', { code });
+		const step = input.sampleStep(16);
+		emit(canvas, 'keyup', { code });
+		return { yaw: step.yaw, roll: step.roll };
+	};
+
+	it('rolls on the arrows and yaws on A/D in Fighter', () => {
+		expect(fly('ArrowLeft')).toEqual({ yaw: 0, roll: -1 });
+		expect(fly('ArrowRight')).toEqual({ yaw: 0, roll: 1 });
+		expect(fly('KeyA')).toEqual({ yaw: -1, roll: 0 });
+		expect(fly('KeyD')).toEqual({ yaw: 1, roll: 0 });
+	});
+
+	it('keeps the arrows turning and A/D on the table out of Fighter', () => {
+		input.setFighter(false);
+		expect(fly('ArrowRight')).toEqual({ yaw: 1, roll: 0 });
+		expect(fly('KeyD')).toEqual({ yaw: 0, roll: 1 });
+		input.setFighter(true);
+		expect(fly('ArrowRight')).toEqual({ yaw: 0, roll: 1 });
+	});
+
+	it('flies the old way under ?fighterkeys=old', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { fighterKeys: false });
+		expect(fly('ArrowRight')).toEqual({ yaw: 1, roll: 0 });
+		expect(fly('KeyD')).toEqual({ yaw: 0, roll: 1 });
+	});
+
+	it('leaves the pad as it was: the stick yaws, the shoulders roll', () => {
+		pads = [pad(0, 1)];
+		input.pollFrame();
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, roll: 0 });
+	});
+});
+
+describe('the drop press on foot (#918)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+	});
+
+	it('G drops once a press (#924), on foot only; in the machine G stays the page’s', () => {
+		expect(emit(canvas, 'keydown', { code: 'KeyG' }).defaultPrevented).toBe(false);
+		expect(input.consumeDrop()).toBe(false);
+		input.setFoot(true);
+		expect(emit(canvas, 'keydown', { code: 'KeyG' }).defaultPrevented).toBe(true);
+		expect(input.consumeDrop()).toBe(true);
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyG', repeat: true });
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+	});
+
+	it('the pad’s Y drops on foot and does not transform; in the machine it transforms', () => {
+		input.setFoot(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(true);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+		input.setFoot(false);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(false);
+	});
+
+	it('the on-screen Drop button drops; a reset or getting in forgets a press', () => {
+		input.setFoot(true);
+		input.pressDrop();
+		expect(input.consumeDrop()).toBe(true);
+		input.pressDrop();
+		input.clear();
+		expect(input.consumeDrop()).toBe(false);
+		input.pressDrop();
+		input.setFoot(false);
+		expect(input.consumeDrop()).toBe(false);
+	});
+
+	it('`?usekey=old`: G is the Use again and V drops, never both on one key', () => {
+		setUseKeyScheme('old');
+		try {
+			input.setFoot(true);
+			emit(canvas, 'keydown', { code: 'KeyG' });
+			emit(canvas, 'keyup', { code: 'KeyG' });
+			expect(input.consumeDrop()).toBe(false);
+			emit(canvas, 'keydown', { code: 'KeyV' });
+			emit(canvas, 'keyup', { code: 'KeyV' });
+			expect(input.consumeDrop()).toBe(true);
+		} finally {
+			setUseKeyScheme('new');
+		}
+	});
+
+	it('F never drops', () => {
+		input.setFoot(true);
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		expect(input.consumeDrop()).toBe(false);
+	});
+});
+
+describe('the Use key (#920)', () => {
+	const onFoot = () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+	};
+	afterEach(() => setUseKeyScheme('new'));
+
+	it('F taps: a press let go before HOLD_MS is one tap, and no hold', () => {
+		onFoot();
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		input.sampleStep(100);
+		expect(input.exitHeld()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		input.sampleStep(16);
+		expect(input.consumeExit()).toBe(true);
+		expect(input.consumeExitTap()).toBe(true);
+		expect(input.consumeExitTap()).toBe(false);
+	});
+
+	it('F held is a hold from HOLD_MS on, and its release is no tap', () => {
+		onFoot();
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		input.sampleStep(HOLD_MS - 16);
+		expect(input.exitHeld()).toBe(false);
+		input.sampleStep(16);
+		expect(input.exitHeld()).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		input.sampleStep(16);
+		expect(input.exitHeld()).toBe(false);
+		expect(input.consumeExitTap()).toBe(false);
+	});
+
+	it('a press and release between two steps still taps', () => {
+		onFoot();
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		input.sampleStep(16);
+		expect(input.consumeExitTap()).toBe(true);
+	});
+
+	it('the pad’s B and the on-screen prompt tap and hold the same way', () => {
+		onFoot();
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[1] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.sampleStep(HOLD_MS);
+		expect(input.exitHeld()).toBe(true);
+		p.buttons[1] = { pressed: false, value: 0 };
+		input.pollFrame();
+		input.sampleStep(16);
+		expect(input.consumeExitTap()).toBe(false);
+		input.pressExit();
+		input.holdExit(true);
+		input.sampleStep(50);
+		input.holdExit(false);
+		input.sampleStep(16);
+		expect(input.consumeExitTap()).toBe(true);
+	});
+
+	it('on foot ↑/↓ run as W/S, and the parked machine’s throttle stays where it was', () => {
+		onFoot();
+		const before = input.throttle;
+		emit(canvas, 'keydown', { code: 'ArrowUp' });
+		expect(input.sampleFoot(16).forward).toBe(1);
+		input.sampleStep(400);
+		expect(input.throttle).toBe(before);
+		emit(canvas, 'keyup', { code: 'ArrowUp' });
+		emit(canvas, 'keydown', { code: 'ArrowDown' });
+		expect(input.sampleFoot(16).forward).toBe(-1);
+	});
+
+	it('on their legs ↑/↓ walk as W/S; in Fighter they throttle', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		input.setArmed(false, false);
+		emit(canvas, 'keydown', { code: 'ArrowUp' });
+		expect(input.sampleStep(400)).toMatchObject({ pitch: -1, throttle: 0.5 });
+		input.setArmed(false, true);
+		expect(input.sampleStep(400)).toMatchObject({ pitch: 0 });
+		expect(input.throttle).toBeCloseTo(0.7);
+	});
+
+	it('`?usekey=old` puts back G, R/F throttle, the arrows pitching, E and the press alone', () => {
+		setUseKeyScheme('old');
+		onFoot();
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		expect(input.consumeExit()).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyG' });
+		input.sampleStep(16);
+		expect(input.consumeExit()).toBe(true);
+		// Held at once, as before, and no tap.
+		expect(input.exitHeld()).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+		input.sampleStep(16);
+		expect(input.consumeExitTap()).toBe(false);
+		input.setFoot(false);
+		emit(canvas, 'keydown', { code: 'KeyR' });
+		expect(input.sampleStep(400).throttle).toBeCloseTo(0.7);
+		emit(canvas, 'keyup', { code: 'KeyR' });
+		emit(canvas, 'keydown', { code: 'ArrowUp' });
+		expect(input.sampleStep(16).pitch).toBe(-1);
+		emit(canvas, 'keyup', { code: 'ArrowUp' });
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		expect(input.consumeTransform()).toBe(true);
 	});
 });

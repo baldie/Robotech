@@ -3,9 +3,16 @@
 // and ink: on every crease and open edge the pipeline's barycentric coordinate
 // marks (ink.ts), a line a fixed number of pixels wide, fading out with
 // distance like the city's. Lit parts (a red light, a screen; vertex alpha 0)
-// skip the bands. A car's body vertices (core/city/carPaint) take the car's own
-// tint, a per-instance attribute, when the Car colours experiment is on (#358).
-// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
+// skip the bands. Slot tint (#1043): a vertex's `paint` weight says how much
+// of the instance's own tint, a per-instance attribute, replaces its colour: a
+// car's body vertices (core/city/carPaint, #358), or any kit's vertices whose
+// baked slot its kit tints (core/city/slots).
+// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black; a
+// street lamp takes -1 in it once its power is cut (#1055): its lit parts go dull.
+// A car's lamps (paint -1, core/city/carPaint paintTags) blink amber while
+// its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
+// See-through glass (#1081, GLASS): shaded as any part, then drawn at
+// GLASS_ALPHA over what is behind it (render/city/kitView propMaterial).
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -16,6 +23,8 @@
 // every pixel through the band (#353). Shrinking looked like props breathing.
 
 import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
+import { HAZARDS } from '../../core/city/hazards';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -25,9 +34,9 @@ attribute vec3 normal;
 attribute vec2 uv;
 attribute vec4 color;
 attribute vec3 bary;
-#ifdef CAR_TINT
-attribute float body;
-attribute vec3 tint;
+#ifdef SLOT_TINT
+attribute float paint;
+attribute vec4 tint;
 #endif
 #ifdef CHAR
 attribute float burnt;
@@ -43,8 +52,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
-#ifdef CAR_TINT
+#ifdef SLOT_TINT
 varying vec4 vPaint;
+varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -61,8 +71,9 @@ void main() {
 	vUV = uv;
 	vColor = color;
 	vBary = bary;${mode !== 'off' ? '\n\tvBase = (p.y - origin.y) / length(finalWorld[1].xyz);' : ''}
-#ifdef CAR_TINT
-	vPaint = vec4(tint, body);
+#ifdef SLOT_TINT
+	vPaint = vec4(tint.rgb, paint);
+	vHazard = tint.a;
 #endif
 #ifdef CHAR
 	vChar = burnt;
@@ -82,11 +93,24 @@ export const PROP_VERTEX = propVertex('off');
 export const PROP_LIT_CAP = 0.88;
 
 /**
- * A burnt-out car (#479): what is left of its glass, tyres and trim (a share
- * of their colour), and its body's char. Taste call (materials): a guess.
+ * How much of a car's light-blue glass covers its cabin (#1081): enough to
+ * read as glass, little enough that the seats and wheel read through it.
+ * Taste call (materials): a guess.
  */
-export const CHAR_SOOT = 0.3;
+export const GLASS_ALPHA = 0.45;
+
+/**
+ * A burnt tree's char (#480; first the burnt-out car's, #479). Taste call
+ * (materials): a guess.
+ */
 export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
+
+/**
+ * A street lamp out (#1055): the instance's char channel at -1 (render/city
+ * kitView `Charrer`), its lit parts drawn as any surface, at this share of
+ * their colour: a dead bulb, grey glass. Taste call (colour-lighting): a guess.
+ */
+export const LAMP_OUT = 0.45;
 
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
@@ -97,8 +121,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
-#ifdef CAR_TINT
+#ifdef SLOT_TINT
 varying vec4 vPaint;
+varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
@@ -109,7 +134,7 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
 float bayer(vec2 c) {
 	vec2 lo = mod(c, 2.0);
@@ -129,31 +154,46 @@ void main() {
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
-#ifdef CAR_TINT
-	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0.
-	// A burnt-out wreck (#479, render/city/kitView CHARRED, a negative red): soot
-	// over everything, the body charred near black.
-	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), vPaint.a);
-	else albedo = mix(albedo, vPaint.rgb, vPaint.a);
+	float banded = vColor.a;
+#ifdef SLOT_TINT
+	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.
+	// Any other kit's tinted slots the same way (#1043).
+	float paint = max(vPaint.a, 0.0);
+	albedo = mix(albedo, vPaint.rgb, paint);
+	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
+	if (vPaint.a < -0.5 && vHazard > 0.5) {
+		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
+		banded = 0.0;
+	}
 #endif
 #ifdef CHAR
-	// A burnt tree (#480): the burnt-out car's char (#479), a little of the bark's own shading left in it.
-	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
+	// A burnt tree (#480): charred, a little of the bark's own shading left in it.
+	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
+	// A street lamp out (#1055, a char below zero): its lit parts dull and banded, a dead bulb.
+	if (vChar < -0.5 && banded < 0.5) {
+		albedo *= ${LAMP_OUT.toFixed(2)};
+		banded = 1.0;
+	}
 #endif
 	vec3 color = albedo;
-	if (vColor.a > 0.5) {
+	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
+${COVER_AT}
+	if (banded > 0.5) {
 		albedo = min(albedo, vec3(${PROP_LIT_CAP.toFixed(2)}));
 		color = albedo;
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
-${
-	mode !== 'off'
-		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('false') : ''}
-		color *= lit;
+		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('cov > 0.5') : ''}
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
+		color *= lit;${
+			mode !== 'off'
+				? `
 		// Contact: a dark band at the prop's foot.
 		color *= 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.5, vBase));`
-		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
-}
+				: ''
+		}
 	}
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
@@ -161,7 +201,12 @@ ${
 	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
 	color = mix(color, color * 0.32, edge);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+${COVER_HAZE}
+#ifdef GLASS
+	gl_FragColor = vec4(mix(color, hz, h), ${GLASS_ALPHA.toFixed(2)});
+#else
+	gl_FragColor = vec4(mix(color, hz, h), 1.0);
+#endif
 }`;
 
 export const PROP_FRAGMENT = propFragment('off');

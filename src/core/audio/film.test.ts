@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { FOE_LOOKS } from '../foes/pods';
+import { stings } from '../body/events';
 import {
 	alarmDue,
+	alertSound,
 	breachTorn,
 	BATTLE_GAP_S,
 	BURNER_GAP_MS,
@@ -8,6 +11,7 @@ import {
 	FILM_CLIPS,
 	FILM_CLIP_NAMES,
 	FILM_USES,
+	HEARD_NEAR,
 	NEW_SFX,
 	PREVIOUS_FILM_USES,
 	PREVIOUS_SFX,
@@ -60,7 +64,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, his thirteen cleaner ones (#728), and his lift chime (#867), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), his disc insert (#881), his airlock close (#850), his lift chime (#867), his tram chime (#1016), his intruder alert (#1007) and his Zentradi chatter (#1257), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -74,7 +78,12 @@ describe("David's film clips (#310)", () => {
 				'mech_footstep',
 				'sdf1_alarm',
 				...CLEANER,
-				'elevator_has_arrived'
+				'boombox_disc_insert',
+				'airlock_close',
+				'elevator_has_arrived',
+				'arrival_and_departure_chime',
+				'intruder_alerted',
+				'zentradi_chatter'
 			].sort()
 		);
 	});
@@ -105,6 +114,15 @@ describe("David's film clips (#310)", () => {
 				expect(peak).toBeLessThan(-6);
 			}
 		}
+	});
+
+	it('plays the disc’s click where the pilot stands, loud enough to hear over the song it leads into (#993)', () => {
+		expect(HEARD_NEAR.has('discInsert')).toBe(true);
+		// David still could not hear it at #884's -28: 4 LU up, its loudest 0.4 s about -20.
+		expect(FILM_USES.discInsert.lufs).toBeGreaterThanOrEqual(-24);
+		// The world beyond the walls is never heard as if beside the pilot.
+		for (const use of ['carBlast', 'buildingBlast', 'foeGun', 'shutterSlam', 'playerGun'] as const)
+			expect(HEARD_NEAR.has(use)).toBe(false);
 	});
 
 	it('sits every use under the music (-14.8 LUFS): effects, not the score', () => {
@@ -138,6 +156,40 @@ describe('David’s cleaner effects (#728)', () => {
 		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
 		expect(PREVIOUS_SFX.uses.hop.clips).toEqual([]);
 		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
+	});
+});
+
+describe('the intruder alert (#1007)', () => {
+	it('is David’s clip, at the ear, in the shipped set', () => {
+		expect(FILM_USES.alert.clips).toEqual(['intruder_alerted']);
+		expect(setClips(NEW_SFX)).toContain('intruder_alerted');
+		expect(clipStart('intruder_alerted')).toBeGreaterThan(0);
+		expect(alertSound(NEW_SFX, 1)).toBe('clip');
+		expect(alertSound(pickFilmSet(''), 1)).toBe('clip');
+	});
+
+	it('is heard from every foe kind that spots you', () => {
+		for (const [model, look] of Object.entries(FOE_LOOKS)) {
+			expect(look.sting, model).not.toBeNull();
+			expect(stings(look.sting, 'spotted'), model).toBe(true);
+		}
+	});
+
+	it('?alertsfx=off, ?newsfx=off or ?film=off play the synthesised sting instead', () => {
+		for (const search of [
+			'?alertsfx=off',
+			'?alertsfx=OFF',
+			'?newsfx=off',
+			'?newsfx=off&alertsfx=off'
+		]) {
+			const set = pickFilmSet(search);
+			expect(alertSound(set, 1), search).toBe('sting');
+			expect(setClips(set), search).not.toContain('intruder_alerted');
+		}
+		expect(alertSound(NEW_SFX, null)).toBe('sting');
+		// Only the alert goes back: the rest of David's set stays.
+		expect(pickFilmSet('?alertsfx=off').uses.kill).toBe(NEW_SFX.uses.kill);
+		expect(pickFilmSet('?alertsfx=on')).toBe(NEW_SFX);
 	});
 });
 

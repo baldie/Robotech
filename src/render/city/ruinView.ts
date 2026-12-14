@@ -37,6 +37,7 @@ import type { Protoculture } from '../../core/onfoot/protoculture';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
+import type { AcUnitView } from './acUnitView';
 import type { GlassKit } from './glassView';
 import type { CityRuins, SinkingBuilding } from './index';
 import type { CityLook } from './looks';
@@ -64,7 +65,15 @@ export interface RuinKit {
 	/** Puffs at most: two triangles each, taken from the glass's cap (`cede`). */
 	readonly puffs: number;
 	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
-	hit(cause: string, at: Vec3, strength?: number, delayMs?: number, weight?: number): void;
+	hit(
+		cause: string,
+		at: Vec3,
+		strength?: number,
+		delayMs?: number,
+		weight?: number,
+		/** A building it never harms (#927). */
+		spare?: number
+	): void;
 	/**
 	 * Every fixed step (#813), `dtMs` of game time (0 once MIA freezes): what
 	 * changed. A building that falls takes its glass, its collision and its
@@ -102,7 +111,12 @@ export function createRuinKit(
 		shells,
 		footBoxes,
 		shadows,
-		protoculture
+		doors,
+		protoculture,
+		acUnits,
+		relief,
+		stores,
+		roofPlant
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -118,8 +132,18 @@ export function createRuinKit(
 		footBoxes: readonly Box[];
 		/** The city's cast shadows (#334): a fallen building's hull casts no more. */
 		shadows?: { fell(id: number): void; stand(): void } | null;
+		/** Every building's street doors from afar (#923): a fallen building's go with it. */
+		doors?: { fell(id: number): void; stand(): void } | null;
 		/** The protoculture on foot (#361), null with on foot off: some of a fallen building's is thrown onto its rubble (#531). */
 		protoculture?: () => Protoculture | null;
+		/** The air conditioners on the walls (#1060): a badly hurt building's come loose, a fallen one's go with it. */
+		acUnits?: AcUnitView | null;
+		/** The facade relief (#1051): a fallen building's goes with it. */
+		relief?: { fell(id: number): void; reset(): void } | null;
+		/** The stores on the depots' aprons (#1213): a fallen depot's go with it. */
+		stores?: { fell(id: number): void; reset(): void } | null;
+		/** The rooftop plant (#1215): a fallen building's goes with it. */
+		roofPlant?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -222,6 +246,7 @@ export function createRuinKit(
 		const mesh = city.sink(id);
 		if (!mesh) city.fell(id);
 		shadows?.fell(id);
+		doors?.fell(id);
 		glass?.fell(id);
 		for (const list of boxes) moved.push(...saveBoxes(layout, list, id));
 		terraces.set(id, terraceBoxes(shape));
@@ -262,9 +287,9 @@ export function createRuinKit(
 		ruins,
 		meshes: [view.mesh],
 		puffs: smoke.capacity,
-		hit(cause, at, strength = 1, delayMs = 0, weight = 1) {
+		hit(cause, at, strength = 1, delayMs = 0, weight = 1, spare = -1) {
 			if (!CAUSES.has(cause)) return;
-			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight);
+			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight, spare);
 		},
 		step(dtMs, pilot) {
 			seconds += dtMs / 1000;
@@ -275,10 +300,17 @@ export function createRuinKit(
 					// Its offices wrecked from now on (#531).
 					stream()?.wreck(e.building);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
+					// Its air conditioners come loose off the wall the hit landed on (#1060).
+					acUnits?.wound(e.building, ruins.hits(e.building).at(-1) ?? null, seconds);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
-				} else if (e.kind === 'fall') fall(e.building, pilot);
-				else settle(e.building);
+				} else if (e.kind === 'fall') {
+					fall(e.building, pilot);
+					acUnits?.fell(e.building);
+					relief?.fell(e.building);
+					stores?.fell(e.building);
+					roofPlant?.fell(e.building);
+				} else settle(e.building);
 			}
 			if (sinking.size) sink();
 			return events;
@@ -287,6 +319,7 @@ export function createRuinKit(
 			const dt = seconds - drawn;
 			drawn = seconds;
 			haze(pilot);
+			acUnits?.frame(seconds);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
 				view.frame(smoke.system, seconds, budget);
@@ -301,6 +334,7 @@ export function createRuinKit(
 			ruins.reset();
 			city.reset();
 			shadows?.stand();
+			doors?.stand();
 			restoreBoxes(moved);
 			moved.length = 0;
 			sinking.clear();
@@ -308,6 +342,10 @@ export function createRuinKit(
 			terraces.clear();
 			stream()?.reopen();
 			smoke.reset();
+			acUnits?.reset();
+			relief?.reset();
+			stores?.reset();
+			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;
 			drawn = seconds;

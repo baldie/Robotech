@@ -6,6 +6,7 @@ import { budgetChecks } from './build.checks';
 import { Geo, P } from './geometry';
 import { drawHoldDress } from './holdDress';
 import { holdDress } from '../../core/city/holdDress';
+import { hullFaces } from '../../core/city/hull';
 
 const layout = cityLayout(5);
 const full = buildCity(layout, { lowPower: false });
@@ -101,7 +102,7 @@ describe('buildCity', () => {
 		}
 	});
 
-	it('draws the tram’s train in the hold, flagged to ride the shader’s offset, and nothing else so (#297)', () => {
+	it('draws no part of the city riding the old shader offset: the trains are their own meshes (#1016)', () => {
 		const levels = buildCity(macrossCity(5), { lowPower: true });
 		const moving = (g: (typeof levels.tiles)[number]) => {
 			let n = 0;
@@ -109,14 +110,18 @@ describe('buildCity', () => {
 			for (let i = 3; i < g.faces.length; i += 4) if (Math.floor(g.faces[i]! / 4) % 2 === 1) n++;
 			return n;
 		};
-		expect(moving(levels.hold)).toBeGreaterThan(50);
+		expect(moving(levels.hold)).toBe(0);
 		for (const t of levels.tiles) expect(moving(t)).toBe(0);
-		expect(moving(full.hold)).toBe(0);
 	});
-	it('plates the three hold walls, adding no triangles (#359, standard since #368)', () => {
+	it('plates the three hold walls, adding no triangles (#359, standard since #368), and the hull faces as them (#672)', () => {
 		let n = 0;
 		for (let i = 2; i < full.hold.faces.length; i += 4) if (full.hold.faces[i] === 20) n++;
-		expect(n).toBe(12);
+		// Four corners a quad: the three walls, and each piece of the hull's curved faces.
+		const pieces = layout.hull
+			? hullFaces(layout.hull).reduce((k, f) => k + f.points.length - 1, 0)
+			: 0;
+		expect(pieces).toBeGreaterThan(0);
+		expect(n).toBe(12 + 4 * pieces);
 	});
 });
 

@@ -1,5 +1,5 @@
 import { seeded } from '../breach/random';
-import type { Building, Part } from './layout';
+import { CITY, type Building, type Part } from './layout';
 
 /**
  * Where a building's stair core stands, and whether it goes on up to the
@@ -160,6 +160,12 @@ export interface Facet {
 	/** The facade's own u at `a`, and its u per metre toward `b` (1 but on round walls). */
 	readonly u0: number;
 	readonly uScale: number;
+	/**
+	 * The facade's u at `b` when the wall ends at a corner there: its glass
+	 * closes short of it (#933, core/city/facade glassEnd). Null on a round
+	 * wall, whose u runs on round it.
+	 */
+	readonly uEnd: number | null;
 	/** The facade face's top, for the shader's last-half-storey rule. */
 	readonly faceTop: number;
 	/** Faces a street across the sidewalk. */
@@ -188,7 +194,14 @@ export function wallTopAt(p: Part, x: number, z: number): number {
 
 /** The part's walls in the order and with the u the city's geometry gives them (render/city/geometry). */
 export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): Facet[] {
-	const raw: { a: XZ; b: XZ; u0: number; uScale: number; faceTop: number }[] = [];
+	const raw: {
+		a: XZ;
+		b: XZ;
+		u0: number;
+		uScale: number;
+		uEnd: number | null;
+		faceTop: number;
+	}[] = [];
 	if (p.shape === 'cylinder') {
 		const sides = 16;
 		const cx = (p.x0 + p.x1) / 2,
@@ -212,6 +225,7 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 				b,
 				u0: (i / sides) * around,
 				uScale: around / sides / len(sub(b, a)),
+				uEnd: null,
 				faceTop: p.y1
 			});
 		}
@@ -229,8 +243,11 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 			[x0, z1 - cut]
 		];
 		// Each wall quad runs from ring[i + 1] to ring[i].
-		for (let i = 7; i >= 0; i--)
-			raw.push({ a: ring[(i + 1) % 8]!, b: ring[i]!, u0: 0, uScale: 1, faceTop: p.y1 });
+		for (let i = 7; i >= 0; i--) {
+			const a = ring[(i + 1) % 8]!,
+				b = ring[i]!;
+			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 });
+		}
 	} else {
 		const { x0, x1, z0, z1 } = p;
 		const corners: XZ[] = [
@@ -250,8 +267,9 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 			return hit ? drop : 0;
 		};
 		for (let i = 0; i < 4; i++) {
-			const a = corners[i]!;
-			raw.push({ a, b: corners[(i + 1) % 4]!, u0: 0, uScale: 1, faceTop: p.y1 - dropAt(a) });
+			const a = corners[i]!,
+				b = corners[(i + 1) % 4]!;
+			raw.push({ a, b, u0: 0, uScale: 1, uEnd: len(sub(b, a)), faceTop: p.y1 - dropAt(a) });
 		}
 	}
 	const mid = centroid(raw.map((r) => r.a));
@@ -415,6 +433,66 @@ export function chooseFrame(b: Building, rnd: () => number): { frame: Frame; par
 		},
 		parts: [0]
 	};
+}
+
+/**
+ * The flat side of part `p`'s plan square to `axis` at `at`, facing `out`, as
+ * its span across that axis, or null: a chamfer's side stops short of its cut
+ * corners, a round part has none.
+ */
+export function flatSpan(
+	p: Part,
+	axis: 'x' | 'z',
+	at: number,
+	out: 1 | -1
+): [number, number] | null {
+	const n = axis === 'x' ? [out, 0] : [0, out];
+	for (const f of facetsOf(p, () => false)) {
+		if (Math.abs(f.out[0] - n[0]!) > 1e-6 || Math.abs(f.out[1] - n[1]!) > 1e-6) continue;
+		if (Math.abs((axis === 'x' ? f.a[0] : f.a[1]) - at) > 0.01) continue;
+		const [s0, s1] = axis === 'x' ? [f.a[1], f.b[1]] : [f.a[0], f.b[0]];
+		return [Math.min(s0, s1), Math.max(s0, s1)];
+	}
+	return null;
+}
+
+/**
+ * Can a doorway up a storey open in building `b`'s part `part` (#996,
+ * core/city/openings)? Its wall is square to `axis` at `at`, facing `out`,
+ * from `c0` to `c1` across it (its frame included), its sill at world `y`. It
+ * can when one flat side of the part's plan holds all of it (not across a
+ * chamfer's cut corner) and the building has a floor on that storey line in
+ * that part (not up in a wedge's attic, nor a sealed crown): the same storeys
+ * core/city/interior lays out.
+ */
+export function takesOpening(
+	b: Building,
+	part: number,
+	axis: 'x' | 'z',
+	at: number,
+	out: 1 | -1,
+	c0: number,
+	c1: number,
+	y: number
+): boolean {
+	const p = b.parts[part];
+	if (!p) return false;
+	const flat = flatSpan(p, axis, at, out);
+	if (!flat || flat[0] > c0 + 0.01 || flat[1] < c1 - 0.01) return false;
+	// The storeys, on the building's own ground (interior.ts interiorOf).
+	const base = b.parts[0]!.y0;
+	const own = base
+		? { ...b, parts: b.parts.map((q) => ({ ...q, y0: q.y0 - base, y1: q.y1 - base })) }
+		: b;
+	if (!chooseFrame(own, () => 0).parts.includes(part)) return false;
+	const q = own.parts[part]!;
+	const k = (y - base) / CITY.floor;
+	if (Math.abs(k - Math.round(k)) > 1e-6) return false;
+	const top = q.shape === 'wedge' && q.slope ? q.y1 - q.slope.drop : q.y1;
+	const k0 = Math.round(q.y0 / CITY.floor);
+	const k1 = Math.floor(top / CITY.floor + 1e-9);
+	// Storey 1 of a double-height lobby (#633) has no floor; no bridge comes that low (CLEARANCE).
+	return Math.round(k) >= k0 && Math.round(k) < k1;
 }
 
 // ---------------------------------------------------------------- the roof
@@ -594,4 +672,33 @@ export function cellsAround(poly: readonly XZ[], holes: readonly Rect[]): XZ[][]
 			out.push(cell);
 		}
 	return out;
+}
+
+/**
+ * Where the stair passes through each part's roof (#1249), by part index: the
+ * city's shell leaves these open, so the stair's hole goes through the roof as
+ * well as the ceiling and the floor.
+ *
+ * - The top part, where the stair comes out on the roof: under the headhouse (#409).
+ * - A part the stair climbs on up from, into the part standing on it: the
+ *   stair's hole (STAIR_PLAN.hole), the flights' run across both lanes. The
+ *   roof face lies inside the slab between the lower part's top ceiling and
+ *   the upper part's bottom floor, so the lane the interior leaves closed
+ *   (the floor runs on there) keeps the shell's cut hidden: only the lane the
+ *   flight comes up, the interior's own ceiling hole, is seen through.
+ *   Both parts hold the whole core (chooseFrame), so the cut never opens to the sky.
+ *
+ * Everywhere else, null. From the city's seed and the building's index alone,
+ * as `roofAccess` is: the interior's frame, without laying the interior out.
+ */
+export function roofHoles(citySeed: number, id: number, b: Building): (Rect | null)[] {
+	const { frame, parts } = chooseFrame(b, seeded(interiorSeed(citySeed, id)));
+	const access = accessFor(b, frame, parts);
+	const H = STAIR_PLAN.hole;
+	const hole = rectToWorld(frame, H.a0, H.a1, H.b0, H.b1);
+	const last = parts.at(-1);
+	return b.parts.map((_, i) => {
+		if (access && i === b.parts.length - 1) return access.house;
+		return parts.includes(i) && i !== last ? hole : null;
+	});
 }

@@ -49,3 +49,25 @@ export function modelRack(
 	});
 	return best;
 }
+
+/**
+ * Which racks draw a kit this frame (#925), in either look. A rack holds one
+ * kit: none is drawn on a rack that has fallen or whose kit is out
+ * (`stocked` false: in a hand, or lying dropped), and none on any rack while
+ * the pilot carries one (one at a time, #620). The code box (`old`, or the
+ * model not loaded yet) stands on every other rack; the model only on the
+ * nearest of them within reach of the eye (`modelRack`).
+ */
+export function rackKits(
+	racks: readonly Vec3[],
+	standing: readonly boolean[],
+	stocked: readonly boolean[],
+	eye: Vec3,
+	carrying: boolean,
+	look: 'model' | 'old'
+): boolean[] {
+	const full = racks.map((_, i) => !carrying && !!standing[i] && stocked[i] !== false);
+	if (look === 'old') return full;
+	const i = modelRack(racks, full, eye, carrying);
+	return racks.map((_, k) => k === i);
+}

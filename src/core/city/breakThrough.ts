@@ -5,7 +5,7 @@
 import { breakKindOf, type ThroughBody } from './breakables';
 import type { Lead } from '../guide/lead';
 import { pointAt, type Path } from '../mission/path';
-import { itemSize, type ItemRef } from './kits';
+import { itemSize, shut, type ItemRef } from './kits';
 
 /** The tuning, one place. Taste call (pacing): every number is a guess. */
 export const BREAK_THROUGH = {
@@ -29,11 +29,13 @@ export const BREAK_THROUGH = {
 
 /** Mass (kg) by item at scale 1; a kit missing here takes its kind's. Guesses. */
 const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
-	'car1/truck': 3500,
-	'suv/suv': 2000,
-	'car2/boxy': 1300,
-	'car4/coupe': 1200,
-	'car3/puma': 1100,
+	// River City's (#1044): a car's kerb weight, its door left open or not (`shut`).
+	'rivercars/hatch': 1150,
+	'rivercars/ev': 1500,
+	'rivercars/classic': 1200,
+	'rivercars/sedan': 1400,
+	'rivercars/taxi': 1400,
+	'rivercars/van': 2100,
 	'lights/signal': 250,
 	'lights/crossing': 120,
 	'street/lamp': 200,
@@ -44,10 +46,29 @@ const MASS: Readonly<Partial<Record<ItemRef, number>>> = {
 	'street/basket': 15,
 	'street/sawhorse': 15,
 	'street/aboard': 10,
-	'street/cone': 3
+	'street/cone': 3,
+	// The EH98 street props (#1045): as the old item in their place, by what they are.
+	'megaprops/lamp': 200,
+	'jsprops/light': 200,
+	'rcprops/lamp': 200,
+	'jsprops/pole': 900,
+	'megaprops/signal': 250,
+	'megaprops/crossing': 120,
+	'jsprops/vending': 300,
+	'jsprops/phone': 250,
+	'jsprops/mailbox': 60,
+	'megaprops/bin': 30,
+	'jsprops/bicycle': 15,
+	// The heaps (#1210): what a full crate or a pallet weighs; the barrier is concrete.
+	'breakprops/crate': 25,
+	'breakprops/crate-large': 60,
+	'breakprops/crate-long': 40,
+	'breakprops/carton': 5,
+	'breakprops/pallet': 20,
+	'breakprops/barrier': 900
 };
 
-const KIND_MASS = { car: 1300, pole: 100, tree: 600 } as const;
+const KIND_MASS = { car: 1300, pole: 100, tree: 600, heap: 25 } as const;
 
 /**
  * An item's mass, kg. A tree grows with its height (trees/fir at scale 1 is
@@ -57,7 +78,7 @@ export function massOf(item: ItemRef, scale = 1): number {
 	const kind = breakKindOf(item);
 	if (!kind) return 0;
 	if (kind === 'tree') return KIND_MASS.tree * (itemSize(item)[1] / 9) * scale ** 3;
-	return MASS[item] ?? KIND_MASS[kind];
+	return MASS[shut(item)] ?? KIND_MASS[kind];
 }
 
 /**

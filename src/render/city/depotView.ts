@@ -17,14 +17,21 @@
 // The toolkit itself is David's model since #756 (kit `repairkit`, core/depot
 // kitModel): one drawn at a time, in the hand or on the nearest rack, a third
 // draw call. Until it loads, or with `?repairkit=old`, the code box above.
+//
+// A kit put down in the street (#918, core/hand) is drawn too: the nearest
+// one to the eye, beside the hand's or the rack's, the code box's own copy
+// till the model is in.
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
-import { modelRack } from '../../core/depot/kitModel';
+import { apronRoundel, BUNKER } from '../../core/city/bunker';
+import { KERB } from '../../core/city/ground';
+import { rackKits } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
@@ -52,23 +59,39 @@ export const DEPOT_LOOK = {
 	mark: 0.32,
 	/** The band over the doors: its foot over the doors' heads, and its depth. */
 	bandGap: 0.5,
-	bandDepth: 0.9
+	bandDepth: 0.9,
+	/** A bunker's blast door (#1074): a steel leaf slid open beside the doorway, a little wider and taller. */
+	leaf: SUPPLY_LOOK.greyDark,
+	leafGrow: 0.2,
+	/** The hazard band over the blast door: yellow, its depth. */
+	hazard: rgb('#d9a520'),
+	hazardDepth: 0.3,
+	/** Each coat's rise of the mark painted on a bunker's apron (its size: core/city/bunker APRON_MARK). */
+	coat: 0.03
 } as const;
 
-/** Each depot's fittings at most: three doors, the band, the rack, the roof mark. */
+/**
+ * Each depot's fittings at most: a shed's three doors, the band, the rack, the
+ * roof mark; a bunker's (#1074) leaf, hazard band, rack and two marks are fewer.
+ */
 export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
-/** The repair kit's model (#756): one drawn at a time, in the hand or on the nearest rack. */
+/**
+ * The repair kit's model (#756): one drawn at a time in the hand or on the
+ * nearest rack, and (#918) the nearest one put down in the street.
+ */
 export const KIT_MODEL_TRIANGLES = ITEM_TRIANGLES['repairkit/repairkit']!;
+/** A kit put down (#918) is drawn within this of the eye (m): the nearest one. */
+export const DROPPED_KIT_NEAR = 120;
 /**
  * Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks).
  * The code boxes everywhere (`?repairkit=old`, or the model not yet loaded), or
  * the fittings without them and one kit model (#756), whichever is more.
  */
 export const DEPOT_TRIANGLES = Math.max(
-	DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES,
-	DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + KIT_MODEL_TRIANGLES
+	DEPOT.max * DEPOT_FITTING_TRIANGLES + 2 * TOOLKIT_TRIANGLES,
+	DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + 2 * KIT_MODEL_TRIANGLES
 );
 
 type G = ReturnType<typeof geometry>;
@@ -90,8 +113,99 @@ function toolkit(g: G, x: number, y: number, z: number, ax: { x: number; z: numb
 	g.quad(a, b, [b[0], b[1] - up, b[2]], [a[0], a[1] - up, a[2]], L.handle);
 }
 
+/**
+ * The UN Spacy-style roundel (#446): a white ring round a blue field and a
+ * white arrowhead pointing `out`, centred on (cx, cz), lying at y, each coat
+ * `rise` over the last. 18 triangles.
+ */
+function roundel(
+	g: G,
+	cx: number,
+	cz: number,
+	y: number,
+	R: number,
+	rise: number,
+	out: { x: number; z: number }
+) {
+	const L = DEPOT_LOOK;
+	const s = { x: out.z, z: -out.x };
+	const disc = (radius: number, h: number, colour: typeof L.white) => {
+		const n = 8;
+		const at = (i: number): P => {
+			const a = ((i + 0.5) / n) * Math.PI * 2;
+			return [cx + Math.cos(a) * radius, h, cz + Math.sin(a) * radius];
+		};
+		// A fan, wound to face up; only the rim is inked.
+		for (let i = 0; i < n; i++) g.tri([cx, h, cz], at(i + 1), at(i), colour, [true, false, false]);
+	};
+	disc(R, y + rise, L.white);
+	disc(R * 0.8, y + rise * 2, L.field);
+	const h = y + rise * 3;
+	const q = (u: number, v: number): P => [
+		cx + s.x * u * R + out.x * v * R,
+		h,
+		cz + s.z * u * R + out.z * v * R
+	];
+	// The arrowhead: two halves either side of its spine, the notch at its tail.
+	g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
+	g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+}
+
+/**
+ * A bunker's fittings (#1074): the blast door slid open beside its doorway and
+ * the hazard band over it, the rack in the room, the mark on the blockhouse's
+ * roof and a bigger one painted on the apron, so it reads from the air.
+ */
+function bunkerFittings(g: G, d: Depot, top: number, kit: boolean): void {
+	const L = DEPOT_LOOK;
+	const b = d.bunker!;
+	const { out } = d;
+	const s = { x: out.z, z: -out.x };
+	const door = d.doors[0]!;
+	const p = (u: number, y: number): P => [
+		door.x + s.x * u + out.x * L.proud,
+		y,
+		door.z + s.z * u + out.z * L.proud
+	];
+	const { width, height } = BUNKER.door;
+	// The leaf, slid aside: its near edge just past the doorway's.
+	const w = width + L.leafGrow;
+	const u0 = width / 2 + 0.1;
+	const y0 = b.floor - 0.05,
+		y1 = b.floor + height + L.leafGrow;
+	g.quad(p(u0, y0), p(u0 + w, y0), p(u0 + w, y1), p(u0, y1), L.leaf);
+	g.quad(
+		p(-w / 2, y1 + 0.1),
+		p(w / 2, y1 + 0.1),
+		p(w / 2, y1 + 0.1 + L.hazardDepth),
+		p(-w / 2, y1 + 0.1 + L.hazardDepth),
+		L.hazard
+	);
+	// The rack: an olive crate against the room's far wall, a toolkit on it.
+	const r = d.rack;
+	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
+	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
+	const h = b.house;
+	roundel(
+		g,
+		(h.x0 + h.x1) / 2,
+		(h.z0 + h.z1) / 2,
+		top,
+		Math.min(h.x1 - h.x0, h.z1 - h.z0) * L.mark,
+		L.over,
+		out
+	);
+	// The apron past the blockhouse, over the room: its middle, its shorter side (core/city/bunker).
+	const mark = apronRoundel(b);
+	roundel(g, mark.x, mark.z, b.ground + KERB, mark.r, L.coat, out);
+}
+
 /** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */
 export function fittings(g: G, d: Depot, top: number, kit = true): void {
+	if (d.bunker) {
+		bunkerFittings(g, d, top, kit);
+		return;
+	}
 	const L = DEPOT_LOOK;
 	const { out, foot } = d;
 	// Along the front, left to right seen from the street.
@@ -137,29 +251,15 @@ export function fittings(g: G, d: Depot, top: number, kit = true): void {
 	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
 	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
 	// The roof mark: a white ring, a blue field, a white arrowhead pointing out of the front.
-	const cx = (foot.x0 + foot.x1) / 2,
-		cz = (foot.z0 + foot.z1) / 2;
-	const R = Math.min(foot.x1 - foot.x0, foot.z1 - foot.z0) * L.mark;
-	const disc = (radius: number, y: number, colour: typeof L.white) => {
-		const n = 8;
-		const at = (i: number): P => {
-			const a = ((i + 0.5) / n) * Math.PI * 2;
-			return [cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius];
-		};
-		// A fan, wound to face up; only the rim is inked.
-		for (let i = 0; i < n; i++) g.tri([cx, y, cz], at(i + 1), at(i), colour, [true, false, false]);
-	};
-	disc(R, top + L.over, L.white);
-	disc(R * 0.8, top + L.over * 2, L.field);
-	const y = top + L.over * 3;
-	const q = (u: number, v: number): P => [
-		cx + s.x * u * R + out.x * v * R,
-		y,
-		cz + s.z * u * R + out.z * v * R
-	];
-	// The arrowhead: two halves either side of its spine, the notch at its tail.
-	g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
-	g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);
+	roundel(
+		g,
+		(foot.x0 + foot.x1) / 2,
+		(foot.z0 + foot.z1) / 2,
+		top,
+		Math.min(foot.x1 - foot.x0, foot.z1 - foot.z0) * L.mark,
+		L.over,
+		out
+	);
 }
 
 function apply(mesh: Mesh, g: Geometry): void {
@@ -184,7 +284,18 @@ export interface DepotView {
 	 * This frame: which depots stand (a fallen one's fittings go with it), the
 	 * pilot carrying a toolkit (null when nobody is: none shown), and the eye.
 	 */
-	frame(standing: (building: number) => boolean, carrier: Carrier | null, eye: Vec3): void;
+	frame(
+		standing: (building: number) => boolean,
+		carrier: Carrier | null,
+		eye: Vec3,
+		/** The kits put down in the street (#918): the nearest within reach is drawn. */
+		dropped?: readonly LyingKit[],
+		/**
+		 * The depot's rack still holds its kit (#925): false while that kit is
+		 * in a hand or lying dropped. Absent: every rack is stocked.
+		 */
+		stocked?: (building: number) => boolean
+	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
@@ -195,6 +306,27 @@ export interface DepotView {
  * and the right fist it hangs from (#862, core/depot/carry).
  */
 export type Carrier = KitCarrier;
+/** A kit lying where it was put down (#918, core/hand): its foot and yaw. */
+export interface LyingKit {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+}
+
+/** The kit put down nearest the eye within DROPPED_KIT_NEAR, or null (#918). */
+export function nearestLying(dropped: readonly LyingKit[], eye: Vec3): LyingKit | null {
+	let best: LyingKit | null = null;
+	let bestD = DROPPED_KIT_NEAR ** 2;
+	for (const k of dropped) {
+		const d = (k.x - eye.x) ** 2 + (k.y - eye.y) ** 2 + (k.z - eye.z) ** 2;
+		if (d <= bestD) {
+			best = k;
+			bestD = d;
+		}
+	}
+	return best;
+}
 /** The rack's crate top, where its toolkit stands (m over the sidewalk). */
 const RACK_TOP = 0.7;
 const KIT_ITEM = 'repairkit/repairkit' as const;
@@ -208,7 +340,7 @@ export function createDepotView(
 	kitLook: 'model' | 'old' = 'model'
 ): DepotView {
 	const mat: ShaderMaterial = material(scene, look, 'Depots');
-	mat.zOffset = -2;
+	coplanar(mat, 'depotFittings');
 	const fixtures = new Mesh('Depots: fittings', scene);
 	fixtures.material = mat;
 	fixtures.renderingGroupId = WORLD_GROUP;
@@ -220,6 +352,13 @@ export function createDepotView(
 	kit.renderingGroupId = WORLD_GROUP;
 	kit.isPickable = false;
 	kit.setEnabled(false);
+	// A kit put down (#918), with the code box: its own copy of the carried one.
+	const lying = new Mesh('Depots: dropped toolkit', scene);
+	apply(lying, carriedGeometry());
+	lying.material = mat;
+	lying.renderingGroupId = WORLD_GROUP;
+	lying.isPickable = false;
+	lying.setEnabled(false);
 	let key = '';
 	const at = new Vector3();
 	// The kit model (#756): until it loads (or if it never does), the code boxes.
@@ -243,6 +382,7 @@ export function createDepotView(
 			.catch((e: unknown) => console.warn('Depots: repair kit model did not load', e));
 	const racks = depots.map((d) => d.rack);
 	let up: boolean[] = depots.map(() => true);
+	let full: boolean[] = depots.map(() => true);
 	const placement = (x: number, y: number, z: number, yaw: number): Placement => ({
 		item: KIT_ITEM,
 		x,
@@ -252,22 +392,32 @@ export function createDepotView(
 		scale: 1,
 		prop: -1
 	});
-	const rebuild = (standing: (building: number) => boolean) => {
+	const rebuild = (
+		standing: (building: number) => boolean,
+		stocked: (building: number) => boolean,
+		carrying: boolean,
+		eye: Vec3
+	) => {
 		up = depots.map((d) => standing(d.building));
-		const next = (model ? 'm' : '') + up.map((u) => (u ? '1' : '0')).join('');
+		// A rack holds one kit (#925): none while it is carried, or lies dropped.
+		const filled = depots.map((d) => stocked(d.building));
+		const boxes = rackKits(racks, up, filled, eye, carrying, 'old');
+		full = filled;
+		const next = (model ? 'm' : '') + up.map((u, i) => (u ? (boxes[i] ? '2' : '1') : '0')).join('');
 		if (next === key) return;
 		key = next;
 		const g = geometry();
 		depots.forEach((d, i) => {
-			if (up[i]) fittings(g, d, tops[i]!, !model);
+			if (up[i]) fittings(g, d, tops[i]!, !model && boxes[i]!);
 		});
 		if (g.positions.length) apply(fixtures, g);
 		fixtures.setEnabled(g.positions.length > 0);
 	};
 	return {
-		frame(standing, carrier, eye) {
-			rebuild(standing);
+		frame(standing, carrier, eye, dropped = [], stocked = () => true) {
+			rebuild(standing, stocked, !!carrier, eye);
 			at.set(eye.x, eye.y, eye.z);
+			const down = nearestLying(dropped, eye);
 			if (model) {
 				// One kit model at a time: in the hand, else on the nearest rack in reach.
 				const shown: Placement[] = [];
@@ -276,7 +426,7 @@ export function createDepotView(
 					const k = carriedKit(carrier);
 					shown.push(placement(k.x, k.y, k.z, k.yaw));
 				} else {
-					const i = modelRack(racks, up, eye, false);
+					const i = rackKits(racks, up, full, eye, false, 'model').indexOf(true);
 					if (i >= 0) {
 						const d = depots[i]!;
 						// Long along the front, its face to the street.
@@ -285,6 +435,7 @@ export function createDepotView(
 						);
 					}
 				}
+				if (down) shown.push(placement(down.x, down.y, down.z, down.yaw));
 				model.replace(shown);
 				model.setEye(at);
 				model.updateFixed(at);
@@ -295,12 +446,17 @@ export function createDepotView(
 				kit.position.set(k.x, k.y, k.z);
 				kit.rotation.y = k.yaw;
 			}
+			lying.setEnabled(!!down && !model);
+			if (down && !model) {
+				lying.position.set(down.x, down.y, down.z);
+				lying.rotation.y = down.yaw;
+			}
 			mat.setVector3('eye', at);
 		},
 		stats() {
 			let drawCalls = 0,
 				triangles = 0;
-			for (const m of [fixtures, kit])
+			for (const m of [fixtures, kit, lying])
 				if (m.isEnabled() && m.getTotalIndices() > 0) {
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
@@ -317,6 +473,7 @@ export function createDepotView(
 			model?.dispose();
 			fixtures.dispose();
 			kit.dispose();
+			lying.dispose();
 			mat.dispose();
 		}
 	};

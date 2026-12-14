@@ -104,7 +104,7 @@ varying float vBright;
 varying float vSide;
 varying float vFoot;
 void main() {
-	// The feet may burn in their own colours (#785): a foe's, in the player's.
+	// The feet may burn in their own colours (#785, CraftPlume.foot).
 	vec3 hot = mix(core, footCore, vFoot);
 	vec3 rim = mix(edge, footEdge, vFoot);
 	vec3 cell = mix(diamond, footDiamond, vFoot);

@@ -1,3 +1,5 @@
+import type { UseOffer } from '../../core/run';
+
 /**
  * The on-screen Get out / Get in button (#222): a tap gets the pilot out of
  * Guardian or Battloid standing still, or back in from beside it, as G and
@@ -15,35 +17,39 @@ export interface ExitPresses {
 	holdExit?(on: boolean): void;
 }
 
-/**
- * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
- * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
- * `cover` and `rise`: Battloid takes cover behind what it faces, and leaves it (#689).
- * `flip`: Battloid flips the car it faces onto its side, for cover (#704).
- * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
- */
-export type ExitOffer =
-	'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | 'cover' | 'rise' | 'flip' | 'reach' | null;
+/** What the Use does now (core/run `useOffer`, #222, #1175), or null. */
+export type ExitOffer = UseOffer;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
-	take: 'Take tape',
-	play: 'Play tape',
+	take: 'Take disc',
+	play: 'Play disc',
 	kit: 'Take repair kit',
 	repair: 'Hold: repair',
-	// Battloid's cover (#689), David's words for it.
-	cover: 'Take cover',
-	rise: 'Leave cover',
-	// #704, David's words for it on #689.
-	flip: 'Flip car',
+	// The side box is `?usekey=old`'s (#920), where no tap gets in: the hold alone.
+	inRepair: 'Hold: repair',
 	// Battloid reaches in (#701), David's words for it.
-	reach: 'Reach in'
+	reach: 'Reach in',
+	// The pilot's hand (#918): one item at a time.
+	pick: 'Pick up',
+	// The tram (#932).
+	board: 'Board tram',
+	alight: 'Get off',
+	// The targeting beacon (#927).
+	beacon: 'Take beacon',
+	plant: 'Plant beacon',
+	roof: 'Beacon: needs a rooftop'
 };
 /** The thumb column below it, in order (index.html). */
-const COLUMN = ['transform', 'battloid', 'fire', 'hop'];
+const COLUMN = ['transform', 'battloid', 'fire', 'hop', 'crouch'];
 
-export function bindExitButton(button: HTMLElement, input: ExitPresses) {
+/**
+ * A press and a hold on `button`, as the key's (#222, #446): it never takes
+ * focus or a callout and keeps its pointer. The Use prompt on touch (#920)
+ * is pressed the same way. Returns `release`, to let go of a pointer it holds.
+ */
+export function bindExitPresses(button: HTMLElement, input: ExitPresses) {
 	const cancel = (event: Event) => event.preventDefault();
 	button.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
@@ -71,6 +77,20 @@ export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 		pointer = null;
 		input.holdExit?.(false);
 	});
+	return {
+		/** Lets go: the hold ends, and a pointer held is released. */
+		release() {
+			input.holdExit?.(false);
+			if (pointer !== null) {
+				button.releasePointerCapture?.(pointer);
+				pointer = null;
+			}
+		}
+	};
+}
+
+export function bindExitButton(button: HTMLElement, input: ExitPresses) {
+	const presses = bindExitPresses(button, input);
 	let shown: ExitOffer = null;
 	let slot = -1;
 	return {
@@ -80,11 +100,7 @@ export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 				shown = offer;
 				button.hidden = !offer;
 				if (offer) button.textContent = LABEL[offer];
-				if (!offer) input.holdExit?.(false);
-				if (!offer && pointer !== null) {
-					button.releasePointerCapture?.(pointer);
-					pointer = null;
-				}
+				if (!offer) presses.release();
 			}
 			if (!offer) return;
 			const doc = button.ownerDocument;

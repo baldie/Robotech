@@ -9,6 +9,7 @@ import { NEW_SDF1_LAYOUT, type Breach } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
 import { WORLD_GROUP, tagWorld } from './groups';
+import { addFoeCaster } from './casters';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -216,6 +217,17 @@ export function createMissionView(
 		start(): void;
 	}
 	const dresses = new Map<FoeModelId, Dress>();
+	/**
+	 * The one way an enemy's meshes enter the scene (#1131), whatever its kind
+	 * and whether loaded or copied: the world's group, lit and shadowed by the
+	 * sun's cascades (`onMeshes`), and casting in the city's own shadow pass
+	 * (casters.ts) until they are disposed.
+	 */
+	function foeMeshes(meshes: readonly AbstractMesh[]) {
+		tagWorld(meshes);
+		onMeshes?.(meshes);
+		addFoeCaster(scene, meshes);
+	}
 	/** Each pod model's legs (#653), by the node it hangs from: the intruder's dress, or an escort's copy. */
 	const legs = new Map<TransformNode, PodRigView>();
 	function dressOf(id: FoeModelId): Dress {
@@ -245,8 +257,7 @@ export function createMissionView(
 				loading.then((meshes) => {
 					// Its legs (#653): skinned now, before its shaders compile below.
 					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));
-					tagWorld(meshes);
-					onMeshes?.(meshes);
+					foeMeshes(meshes);
 					// Compile its shaders now, while it is still hidden, so the first
 					// frame of contact does not stall on them (#56 review). Babylon
 					// caches the compiled effects, so the real draw reuses them.
@@ -254,7 +265,7 @@ export function createMissionView(
 						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 					);
 					// The plume's shader too: it was built hidden with the pivot.
-					if (burner && spec.source.kind === 'craft') compiling.push(burner.compiled);
+					if (burner && spec.thrusters) compiling.push(burner.compiled);
 					void Promise.all(compiling).then(() => {
 						made.loaded = true;
 						resolve();
@@ -283,7 +294,7 @@ export function createMissionView(
 		worn = id;
 		for (const [k, d] of dresses) d.node.setEnabled(k === id);
 		// The power armour's thrusters are the craft's; a pod's are not drawn (#448).
-		burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
+		burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
 	}
 
 	// Beat 7's breach: the torn hole with the city inside (#195), or the old
@@ -332,8 +343,7 @@ export function createMissionView(
 				const copied = rigCopy(source.node, copy as TransformNode);
 				if (copied) legs.set(copy as TransformNode, copied);
 				const meshes = copy.getChildMeshes(false);
-				tagWorld(meshes);
-				onMeshes?.(meshes);
+				foeMeshes(meshes);
 				escort.dressed.set(id, copy as TransformNode);
 				escort.worn = null;
 			}
@@ -341,7 +351,7 @@ export function createMissionView(
 		if (escort.worn !== id && escort.dressed.has(id)) {
 			escort.worn = id;
 			for (const [k, n] of escort.dressed) n.setEnabled(k === id);
-			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
+			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
 		}
 		return escort;
 	}
@@ -368,7 +378,7 @@ export function createMissionView(
 		hang.rotation.z = look?.roll ?? 0;
 		const rig = legs.get(hang);
 		if (!rig) return;
-		if (look?.legs) rig.pose(look.legs);
+		if (look?.legs) rig.pose(look.legs, look.gaze ?? 0);
 		else rig.rest();
 	}
 

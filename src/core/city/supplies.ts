@@ -4,6 +4,7 @@
  * spots every run. In the city's own chunk, with the layout it reads.
  * Engine-free and seeded.
  */
+import { inMouth } from './tunnel';
 import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import { rotateVector, type Quat, type Vec3 } from '../math';
@@ -91,7 +92,9 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 	const covered = (x: number, z: number) =>
 		[...levels.ramps, ...levels.overpasses].some(
 			(r) => x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3
-		);
+		) ||
+		// Not by a tunnel's mouth (#671): its parapets and the trench.
+		inMouth(layout.tunnel, x, z, 3);
 	for (const s of layout.streets) {
 		const crossing = layout.streets.filter((c) => c.axis !== s.axis);
 		for (let along = s.from + t.step; along < s.to - t.step; along += t.step) {
@@ -107,12 +110,14 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 			}
 		}
 	}
-	// The avenue's own kerbs (#664), out of its crossings.
+	// The avenue's own kerbs (#664), and the hull's bent road's (#672), out of their crossings.
 	for (const w of layout.ways ?? []) {
 		const total = wayLength(w);
 		for (let along = t.step; along < total - t.step; along += t.step) {
 			if (w.crossings.some(([a, b]) => along > a - t.junction && along < b + t.junction)) continue;
 			for (const side of [-1, 1]) {
+				// A hull way's (#672) one kerb is the city's: the other is the hull's face.
+				if (w.city && side !== w.city) continue;
 				const p = pointAt(w, along, side * (w.width / 2 - t.kerb));
 				if (covered(p.x, p.z) || p.x > CITY.x1 - CITY.esplanade) continue;
 				out.push({ x: p.x, z: p.z, yaw: p.yaw - Math.PI / 2 });
@@ -200,7 +205,6 @@ export function placeSupplies(
 	const want = { ...t.count, missiles: t.count.missiles - cached.length };
 	const free = picks.slice();
 	const mine: Record<SupplyKind, Spot[]> = {
-		fuel: [],
 		missiles: [...cached],
 		dumbfire: [],
 		shield: []
@@ -210,20 +214,6 @@ export function placeSupplies(
 	for (let i = order.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[order[i], order[j]] = [order[j]!, order[i]!];
-	}
-	// Fuel takes all its picks first: the one a run cannot do without keeps
-	// its cover however the streets fall (#664's avenue and superblocks left
-	// a far corner past rule 5's reach when it took turns with the rest).
-	const first: SupplyKind = 'fuel';
-	while (free.length && want[first] > 0) {
-		const far = (s: Spot) =>
-			Math.min(Infinity, ...mine[first].map((o) => Math.hypot(o.x - s.x, o.z - s.z)));
-		let best = Math.floor(rnd() * free.length);
-		for (let i = 0; i < free.length; i++) if (far(free[i]!) > far(free[best]!)) best = i;
-		const [spot] = free.splice(best, 1);
-		mine[first].push(spot!);
-		all.push([spot!, first]);
-		want[first]--;
 	}
 	while (free.length && order.some((k) => want[k] > 0))
 		for (const k of order) {
@@ -279,10 +269,40 @@ export function lineUp(
  * sequence every visit, so a capture is the same frame each time (#619).
  */
 export function supplySeeds(search: string, fresh: () => number = Math.random): () => number {
+	const pinned = pinnedSupplyStart(search);
+	if (pinned !== null) return supplyDraws(pinned);
+	return () => Math.floor(fresh() * 2 ** 31);
+}
+
+/** The pinned city seed's supply sequence start (#619), or null with no `?cityseed=`. */
+function pinnedSupplyStart(search: string): number | null {
 	const value = new URLSearchParams(search).get('cityseed')?.trim();
 	const n = value ? Number(value) : NaN;
-	const draw = Number.isInteger(n) ? seeded(n ^ 0x5eed5) : fresh;
+	return Number.isInteger(n) ? (n ^ 0x5eed5) >>> 0 : null;
+}
+
+/**
+ * Where a run's supply seeds start (#835 slice 5): one number, so the rules'
+ * data carries it and a server draws the same seeds as the page. From the
+ * pinned city seed as `supplySeeds` (the same sequence), a fresh draw otherwise.
+ */
+export function supplySeedStart(search: string, fresh: () => number = Math.random): number {
+	return pinnedSupplyStart(search) ?? Math.floor(fresh() * 2 ** 32) >>> 0;
+}
+
+/** The supply seeds from `start` (#443): the spare's bay pick, each run's supplies, each raid. */
+export function supplyDraws(start: number): () => number {
+	const draw = seeded(start);
 	return () => Math.floor(draw() * 2 ** 31);
+}
+
+/**
+ * The start for the page's `visit`th city (#835 slice 5): the first is
+ * `start` itself, so a pinned capture draws what it always has; a replay that
+ * comes back in starts somewhere new, never the first visit's supplies again.
+ */
+export function supplyVisit(start: number, visit: number): number {
+	return visit === 0 ? start >>> 0 : (start + Math.imul(visit, 0x9e3779b9)) >>> 0;
 }
 
 /** Whether `?supplies=lineup` asks for the capture line-up. */

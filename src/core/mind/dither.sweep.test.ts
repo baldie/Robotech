@@ -20,3 +20,14 @@ describe('the learned Regult does not twitch, three minutes (#790)', () => {
 				expect(d.perSecond).toBeLessThan(PER_SECOND);
 			});
 });
+
+/** The same sweep for the standard Regult (#898): the Glaug's mind, the rules roam, no learned net. */
+describe('the Regult on the Glaug’s mind does not twitch, three minutes (#898)', () => {
+	for (const kind of ['pilot', 'veritech'] as const)
+		for (const city of [1, 2, 3, 5, 7, 11])
+			it(`hunting the ${kind} in city ${city}`, () => {
+				const d = dither(city, kind, 180, null);
+				expect(d.worstSecond).toBeLessThanOrEqual(WORST_SECOND);
+				expect(d.perSecond).toBeLessThan(PER_SECOND);
+			});
+});

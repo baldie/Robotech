@@ -5,6 +5,7 @@ import { defaultGrazeTuning } from '../../core/collision/graze';
 import { cityProxies } from '../../core/city/biome';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
+import { withDepots } from '../../core/depot/depots';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
@@ -28,7 +29,8 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		const layout = macrossCity(3);
+		// The UN Spacy depots stand in it (#446, standard since #605 A).
+		const layout = withDepots(macrossCity(3));
 		// The jam cars of the evacuation (#376) are boxes too.
 		const jam = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true })).cars;
 		expect(city.proxies).toEqual(cityProxies(layout, jam));
@@ -39,15 +41,20 @@ describe('loadCityBiome', () => {
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		const plain = loadCityBiome(scene, '?cityseed=3', {
+		// The facade relief (#1052) and the rooftop plant (#1215) off: they build in their own time, not the interior's.
+		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old&roofplant=old', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
 		const cityMeshes = scene.meshes.length - before;
-		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1', {
-			lowPower: true,
-			graze: defaultGrazeTuning
-		});
+		const city = loadCityBiome(
+			scene,
+			'?cityseed=3&interior=4&floor=1&relief=old&towers=old&roofplant=old',
+			{
+				lowPower: true,
+				graze: defaultGrazeTuning
+			}
+		);
 		expect(plain.interior).toBeNull();
 		// Until its chunk arrives the chase seat carries on.
 		expect(city.interior!.view(16)).toBeNull();

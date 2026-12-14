@@ -18,13 +18,16 @@ import { buildInterior, HEAD_DROP, weld } from './interior';
 import { quadsOf, seamsOf, slabHeights, tJunctions } from './seams.checks';
 
 // Options > Experimental > Start in: Inside a building, on the visual check's
-// city (seed 5) and the stairwell test's (seed 1), and a spread of others.
+// city (seed 5) and the stairwell test's (seed 1), and a spread of others. Seed 1's
+// picks are in its straight-walled city (#672), where they were made: the hull cuts
+// building 0, the chamfer, down to a wedge.
+const one = cityLayout(1, { hull: false });
 const cases = [
 	...[5, 1].map((seed) => {
-		const city = cityLayout(seed);
+		const city = seed === 1 ? one : cityLayout(seed);
 		return { city, id: pickInteriorView('?at=inside', city)!.building };
 	}),
-	...[0, 31, 77, 140].map((id) => ({ city: cityLayout(1), id })),
+	...[0, 31, 77, 140].map((id) => ({ city: one, id })),
 	// Open wells and roof exits (#409): the first buildings with two wells and a
 	// headhouse, a well from the ground floor, and a well under a parapeted roof.
 	// Square-cornered ones: a chamfered tower's window heads flush with its
@@ -34,7 +37,7 @@ const cases = [
 		(i: Interior) => i.wells.some((w) => w.lower === 0),
 		(i: Interior) => i.wells.length > 0 && i.roof?.edge === 'parapet'
 	].map((want) => {
-		const city = cityLayout(1);
+		const city = one;
 		const id = city.buildings.findIndex(
 			(b, k) => b.parts.every((p) => p.shape === 'box') && want(interiorFor(city, k))
 		);
@@ -44,17 +47,18 @@ const cases = [
 	// the ceiling once met the ceiling's diagonal edges at T-junctions. The
 	// issue's own (seed 1, building 2, two open wells), one with a roof exit,
 	// one with a single well. (Building 0 above is a chamfer too.)
-	{ city: cityLayout(1), id: 2 },
+	{ city: one, id: 2 },
 	...[(i: Interior) => i.roof !== null, (i: Interior) => i.wells.length === 1].map((want) => {
-		const city = cityLayout(1);
+		const city = one;
 		const id = city.buildings.findIndex(
 			(b, k) => b.parts.some((p) => p.shape === 'chamfer') && want(interiorFor(city, k))
 		);
 		return { city, id };
 	}),
 	// A slanted roof (#745): the issue's own, its top floor's wall tops under
-	// the vault (#714), where a wall butting on another met its top at a T.
-	{ city: cityLayout(1), id: 28 }
+	// the vault (#714), where a wall butting on another met its top at a T. In the
+	// straight-walled city, where it was picked (#672).
+	{ city: one, id: 28 }
 ];
 
 describe('inside a building, seams (#408)', () => {

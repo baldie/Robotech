@@ -13,12 +13,15 @@ export const LOOP_POINTS = JSON.parse(readFileSync(join(SFX_DIR, 'loops.json'), 
 >;
 
 /**
- * Length in seconds of an Ogg Vorbis file, from its last page's granule
- * position over the identification header's rate: no decoder needed.
+ * Length in seconds of an Ogg Vorbis or Opus file, from its last page's
+ * granule position over the stream's rate: no decoder needed.
  */
 export function oggSeconds(bytes: Buffer): number {
-	const id = bytes.indexOf('\x01vorbis', 0, 'latin1');
-	const rate = bytes.readUInt32LE(id + 12);
 	const last = bytes.lastIndexOf('OggS', bytes.length, 'latin1');
-	return Number(bytes.readBigInt64LE(last + 6)) / rate;
+	const granule = Number(bytes.readBigInt64LE(last + 6));
+	// Opus (#1007): the granule counts 48 kHz samples, its pre-skip included.
+	const opus = bytes.indexOf('OpusHead', 0, 'latin1');
+	if (opus >= 0) return (granule - bytes.readUInt16LE(opus + 10)) / 48_000;
+	const id = bytes.indexOf('\x01vorbis', 0, 'latin1');
+	return granule / bytes.readUInt32LE(id + 12);
 }

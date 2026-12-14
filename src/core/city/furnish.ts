@@ -66,7 +66,9 @@ const FURNISHINGS: Readonly<Record<Plan, readonly (readonly [ItemRef | 'boxes', 
 		['furniture/plant', 2],
 		['street/bin', 1],
 		['boxes', 1]
-	]
+	],
+	// A depot's bunker (#1074): bare, the rack its one fitting (render/city/depotView).
+	bunker: []
 };
 
 /**
@@ -117,6 +119,23 @@ function insidePolygon(poly: readonly XZ[], p: XZ): boolean {
 const inRect = (r: Rect, p: XZ, m: number) =>
 	p[0] > r.x0 - m && p[0] < r.x1 + m && p[1] > r.z0 - m && p[1] < r.z1 + m;
 
+/** A column's half width on plan (interior.ts columnBoxes) and the gap kept from it (m). */
+const COLUMN = 0.3 + 0.05;
+
+/** Whether a footprint (centre c, half `hw` along u, half `hd` along n) meets the column at `col` (separating axes). */
+function onColumn(c: XZ, u: XZ, n: XZ, hw: number, hd: number, col: XZ): boolean {
+	const dx = col[0] - c[0],
+		dz = col[1] - c[1];
+	// The column's axes: x and z.
+	if (Math.abs(dx) >= COLUMN + hw * Math.abs(u[0]) + hd * Math.abs(n[0])) return false;
+	if (Math.abs(dz) >= COLUMN + hw * Math.abs(u[1]) + hd * Math.abs(n[1])) return false;
+	// The footprint's: u and n.
+	const reach = (a: XZ) => COLUMN * (Math.abs(a[0]) + Math.abs(a[1]));
+	if (Math.abs(dx * u[0] + dz * u[1]) >= hw + reach(u)) return false;
+	if (Math.abs(dx * n[0] + dz * n[1]) >= hd + reach(n)) return false;
+	return true;
+}
+
 /** The footprint's corners and edge midpoints: an item `w` wide along `u`, `d` deep along `n`. */
 function footprintPoints(c: XZ, u: XZ, n: XZ, w: number, d: number): Corners {
 	const out: XZ[] = [c];
@@ -145,6 +164,7 @@ function crosses(a: XZ, b: XZ, c: XZ, u: XZ, n: XZ, hw: number, hd: number): boo
 
 export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number): Placement[] {
 	const out: Placement[] = [];
+	if (!FURNISHINGS[floor.plan].length) return out;
 	const taken: { c: XZ; r: number }[] = [];
 	let boxSpots = 0;
 	// Every wall as a thick centre line: the outer walls' line is their outside face.
@@ -183,9 +203,11 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 			if (!insidePolygon(floor.outline, p)) return false;
 			if (inRect(core, p, 0.6)) return false;
 			if (floor.floorHole && inRect(floor.floorHole, p, 0.3)) return false;
-			for (const col of floor.columns)
-				if (Math.abs(p[0] - col[0]) < 0.4 && Math.abs(p[1] - col[1]) < 0.4) return false;
 		}
+		// The footprint against each column's square (0.3 m each way) and a hair,
+		// as shapes (#971 S6): its corners and edges' middles alone let a column
+		// stand between two of them, a turned plant 7 cm into one.
+		for (const col of floor.columns) if (onColumn(c, u, n, w / 2, d / 2, col)) return false;
 		for (const wall of walls) {
 			if (wall === own) continue;
 			if (pts.some((p) => segmentDistance(p, wall.a, wall.b) < wall.thickness / 2 + 0.03))
@@ -250,11 +272,20 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 			if (choice === 'boxes' && rnd() < 0.3) {
 				// A carton on top, turned a little.
 				const top = rnd() < 0.5 ? 'boxes/cube' : 'boxes/tote';
+				const turn = (rnd() - 0.5) * 0.5;
+				// Turned, its corners reach back further: out from the wall by as
+				// much, so none goes into it (#971 S6: a tote stood 3 cm in).
+				const [tw, , td] = itemSize(top);
+				const reach = (tw / 2) * Math.abs(Math.sin(turn)) + (td / 2) * Math.abs(Math.cos(turn));
+				const shift = Math.max(0, f.wall.thickness / 2 + BACK_GAP + reach - off);
+				const under = out.at(-1)!;
 				out.push({
-					...out.at(-1)!,
+					...under,
 					item: top,
+					x: under.x + f.n[0] * shift,
 					y: floor.y + h,
-					yaw: out.at(-1)!.yaw + (rnd() - 0.5) * 0.5
+					z: under.z + f.n[1] * shift,
+					yaw: under.yaw + turn
 				});
 			}
 			if (item === 'furniture/sideboard' && rnd() < 0.6) {

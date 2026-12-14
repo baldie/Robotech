@@ -4,23 +4,11 @@
 // its windows and ink lines without textures: its size in metres, its own
 // (u, v) in metres, the height its bottom edge stands at, and a pattern.
 import { cellsAround } from '../../core/city/stairFrame';
+import { steadySeed } from '../steadySeed';
 
-/**
- * A face's seed reaches the fragment shader as a varying: interpolated, so
- * never quite the value every corner carries, and off by a different hair at
- * every pixel as the camera moves. The shader hashes it through a sine, which
- * turns that hair into a different panel, tint or glint at every pixel: the
- * hold's plated walls and the windows flashed as the camera moved (#486). So
- * seeds are whole steps of 1/SEED_STEPS here, exact in a float, and the shader
- * rounds back to the step before it hashes (shader.ts faceSeed).
- */
-export const SEED_STEPS = 65536;
-
-/** `seed` as the shader will read it: on a whole step, in [0, 1). */
-export function steadySeed(seed: number): number {
-	const k = Math.round((seed - Math.floor(seed)) * SEED_STEPS) % SEED_STEPS;
-	return k / SEED_STEPS;
-}
+// A face's seed is hashed in the fragment shader: kept on a whole step so
+// the interpolated varying hashes the same at every pixel (render/steadySeed, #486).
+export { SEED_STEPS, steadySeed } from '../steadySeed';
 
 /** An axis-aligned rectangle on plan: a hole in a roof (#409). */
 export interface PlanRect {
@@ -79,8 +67,26 @@ export const P = {
 	 */
 	holdCeiling: 23,
 	/** Black and yellow hazard stripes, diagonal, in the face's metres (#670). */
-	hazard: 24
+	hazard: 24,
+	/**
+	 * The road's own surfaces (#1046), all on the lane paint: a zebra crossing as
+	 * one quad, its bars along u (0.5 m on, 0.5 off) and the road's asphalt between.
+	 */
+	zebra: 25,
+	/** A narrow street's kerb strip (#1046): v metres out from the kerb, the gutter, a green walk, a white line; grates along u. */
+	kerbStrip: 26,
+	/** A drain grate at the kerb (#1046): dark iron, bars along u. */
+	grate: 27,
+	/** A manhole cover (#1046): a round iron lid in its square of asphalt. */
+	manhole: 28,
+	/** A shopping street's paving (#1046): small square pavers, world metres, no texture. */
+	pavers: 29,
+	/** The painted stop word, 止まれ (#1046, stopWord.ts): u metres to the reader's right, v metres toward the stop line. */
+	word: 30
 } as const;
+
+/** The road's grey (build.ts C.road): the zebra's gaps (P.zebra) are asphalt of this colour. */
+export const ROAD_HEX = '#8e9398';
 export type Pattern = (typeof P)[keyof typeof P];
 
 export type RGB = readonly [number, number, number];
@@ -399,6 +405,39 @@ export class Geo {
 	}
 
 	/**
+	 * A flat face over a convex ring on plan at height y, less a rectangular
+	 * hole (#409, #1249): cell by cell, each a fan from its first corner
+	 * (`aroundHole`, no T-junctions). Facing up, or down for a soffit. Its
+	 * pattern runs from `mid` (local, as the ring is), as a fan cap's does.
+	 */
+	flatAround(
+		ring: readonly (readonly [number, number])[],
+		y: number,
+		hole: PlanRect,
+		style: FaceStyle,
+		mid: V3,
+		down: boolean
+	) {
+		const n: V3 = down ? [0, -1, 0] : [0, 1, 0];
+		const m = this.toWorld(mid);
+		for (const cell of aroundHole(ring, hole)) {
+			const s = this.vertexCount;
+			for (const [x, z] of cell) {
+				const p = this.toWorld([x, y, z]);
+				this.push(p, n, style, [p[0] - m[0], p[2] - m[2]], 0, 0, p[1]);
+			}
+			const [ax, az] = cell[0]!,
+				[bx, bz] = cell[1]!,
+				[cx, cz] = cell[2]!;
+			// The fan's turn follows the cell's, flipped for a face that looks down.
+			const ccw = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0;
+			for (let i = 1; i + 1 < cell.length; i++)
+				if (ccw !== down) this.tri(s, s + i, s + i + 1);
+				else this.tri(s, s + i + 1, s + i);
+		}
+	}
+
+	/**
 	 * A box with its four upright corners cut off by `cut`: eight flat walls, each
 	 * inked, and a flat octagonal roof.
 	 */
@@ -437,23 +476,8 @@ export class Geo {
 		const up: V3 = [0, 1, 0];
 		const flat = { ...roof, ink: false };
 		const mid = this.toWorld([(x0 + x1) / 2, y1, (z0 + z1) / 2]);
-		if (hole) {
-			// The roof round the hole, cell by cell, each a fan from its first corner (its winding is the ring's).
-			for (const cell of aroundHole(ring, hole)) {
-				const s = this.vertexCount;
-				for (const [x, z] of cell) {
-					const p = this.toWorld([x, y1, z]);
-					this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
-				}
-				const [ax, az] = cell[0]!,
-					[bx, bz] = cell[1]!,
-					[cx, cz] = cell[2]!;
-				const ccw = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0;
-				for (let i = 1; i + 1 < cell.length; i++)
-					if (ccw) this.tri(s, s + i, s + i + 1);
-					else this.tri(s, s + i + 1, s + i);
-			}
-		} else {
+		if (hole) this.flatAround(ring, y1, hole, flat, [(x0 + x1) / 2, y1, (z0 + z1) / 2], false);
+		else {
 			this.push(mid, up, flat, [0, 0], 0, 0, mid[1]);
 			for (const [x, z] of ring) {
 				const p = this.toWorld([x, y1, z]);
@@ -489,7 +513,9 @@ export class Geo {
 		/** Turns the ring about its axis, radians. */
 		turn = 0,
 		/** A flat underside, for a part that overhangs. */
-		under: FaceStyle | null = null
+		under: FaceStyle | null = null,
+		/** Left out of the cap: where the stair climbs on up through it (#1249). */
+		hole: PlanRect | null = null
 	) {
 		const ring: V3[] = [];
 		for (let i = 0; i <= sides; i++) {
@@ -517,7 +543,10 @@ export class Geo {
 			this.tri(a, a + 1, b);
 			this.tri(a + 1, b + 1, b);
 		}
-		if (cap) {
+		if (cap && hole) {
+			const plan = ring.slice(0, sides).map((p) => [p[0], p[2]] as const);
+			this.flatAround(plan, y1, hole, { ...cap, ink: false }, [cx, y1, cz], false);
+		} else if (cap) {
 			const centre = this.toWorld([cx, y1, cz]);
 			const up: V3 = [0, 1, 0];
 			const c0 = this.vertexCount;

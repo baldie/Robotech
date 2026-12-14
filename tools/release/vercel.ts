@@ -58,6 +58,61 @@ export interface ProjectState {
 	/** The deployment robotech.baldie.ai serves now, if Vercel says. */
 	productionDeploymentId: string | null;
 	lastAliasRequest: AliasRequest | null;
+	/** The project's name, which a new deployment must carry. */
+	name: string | null;
+}
+
+/** A row of GET /v6/deployments. */
+export interface DeploymentSummary {
+	id: string;
+	target: string | null;
+	/** QUEUED, BUILDING, READY, ERROR, CANCELED… An ignored build is CANCELED. */
+	state: string;
+	sha: string | null;
+	/** When Vercel created it, epoch ms; null if the row did not say. */
+	createdAt: number | null;
+}
+
+type RawDeploymentRow = {
+	uid: string;
+	target?: string | null;
+	state?: string;
+	readyState?: string;
+	created?: number;
+	createdAt?: number;
+	meta?: { githubCommitSha?: string };
+};
+
+function summary(d: RawDeploymentRow): DeploymentSummary {
+	return {
+		id: d.uid,
+		target: d.target ?? null,
+		state: d.readyState ?? d.state ?? 'UNKNOWN',
+		sha: d.meta?.githubCommitSha ?? null,
+		createdAt: d.createdAt ?? d.created ?? null
+	};
+}
+
+/**
+ * Production deployments that Vercel actually built, created after `since`.
+ * A build the Ignored Build Step skipped is CANCELED and does not count
+ * toward the daily limit, so it is not counted here either.
+ */
+export function countBuiltSince(rows: DeploymentSummary[], since: number): number {
+	return rows.filter(
+		(d) =>
+			d.target === 'production' &&
+			d.state !== 'CANCELED' &&
+			d.createdAt !== null &&
+			d.createdAt > since
+	).length;
+}
+
+/** Where a new git deployment comes from (POST /v13/deployments gitSource). */
+export interface GitHubSource {
+	repoId: number;
+	ref: string;
+	sha: string;
 }
 
 /** What promote() did: moved production, or found it already there. */
@@ -80,37 +135,43 @@ export function vercelClient(opts: {
 	async function call(
 		method: string,
 		path: string,
-		query: Record<string, string> = {}
+		query: Record<string, string> = {},
+		body?: unknown
 	): Promise<unknown> {
 		const qs = new URLSearchParams({ ...query, teamId: opts.teamId });
+		const headers: Record<string, string> = { Authorization: `Bearer ${opts.token}` };
+		if (body !== undefined) headers['Content-Type'] = 'application/json';
 		const res = await doFetch(`${API}${path}?${qs}`, {
 			method,
-			headers: { Authorization: `Bearer ${opts.token}` }
+			headers,
+			...(body !== undefined ? { body: JSON.stringify(body) } : {})
 		});
 		const text = await res.text();
-		let body: unknown = null;
+		let parsed: unknown = null;
 		try {
-			body = text ? JSON.parse(text) : null;
+			parsed = text ? JSON.parse(text) : null;
 		} catch {
 			// Not JSON; the status line below is still useful.
 		}
 		if (!res.ok) {
 			const message =
-				(body as { error?: { message?: string } } | null)?.error?.message ?? res.statusText;
+				(parsed as { error?: { message?: string } } | null)?.error?.message ?? res.statusText;
 			throw new VercelError(res.status, message, `${method} ${path}`);
 		}
-		return body;
+		return parsed;
 	}
 	async function getProject(projectId: string): Promise<ProjectState> {
 		const p = (await call('GET', `/v9/projects/${encodeURIComponent(projectId)}`, {
 			rollbackInfo: 'true'
 		})) as {
+			name?: string;
 			targets?: { production?: { id?: string } | null } | null;
 			lastAliasRequest?: AliasRequest | null;
 		} | null;
 		return {
 			productionDeploymentId: p?.targets?.production?.id ?? null,
-			lastAliasRequest: p?.lastAliasRequest ?? null
+			lastAliasRequest: p?.lastAliasRequest ?? null,
+			name: p?.name ?? null
 		};
 	}
 	return {
@@ -131,6 +192,66 @@ export function vercelClient(opts: {
 			};
 		},
 		getProject,
+		/** The project's newest production deployments, any state. */
+		async listProductionDeployments(projectId: string, limit = 50): Promise<DeploymentSummary[]> {
+			const r = (await call('GET', '/v6/deployments', {
+				projectId,
+				target: 'production',
+				limit: String(limit)
+			})) as { deployments?: RawDeploymentRow[] } | null;
+			return (r?.deployments ?? []).map(summary);
+		},
+		/**
+		 * Every production deployment created after `since` (epoch ms), newest
+		 * first, following Vercel's `pagination.next` cursor up to `maxPages`.
+		 */
+		async listProductionDeploymentsSince(
+			projectId: string,
+			since: number,
+			maxPages = 5
+		): Promise<DeploymentSummary[]> {
+			const out: DeploymentSummary[] = [];
+			let until: number | null = null;
+			for (let page = 0; page < maxPages; page++) {
+				const query: Record<string, string> = {
+					projectId,
+					target: 'production',
+					limit: '100',
+					since: String(since)
+				};
+				if (until !== null) query['until'] = String(until);
+				const r = (await call('GET', '/v6/deployments', query)) as {
+					deployments?: RawDeploymentRow[];
+					pagination?: { next?: number | null } | null;
+				} | null;
+				out.push(...(r?.deployments ?? []).map(summary));
+				const next = r?.pagination?.next ?? null;
+				if (next === null || (r?.deployments ?? []).length === 0) break;
+				until = next;
+			}
+			return out;
+		},
+		/**
+		 * Asks Vercel to build a production deployment of a GitHub commit, as a
+		 * push would. The Ignored Build Step still runs on it.
+		 */
+		async createProductionDeployment(
+			project: { id: string; name: string },
+			source: GitHubSource
+		): Promise<{ id: string; url: string }> {
+			const d = (await call(
+				'POST',
+				'/v13/deployments',
+				{},
+				{
+					name: project.name,
+					project: project.id,
+					target: 'production',
+					gitSource: { type: 'github', repoId: source.repoId, ref: source.ref, sha: source.sha }
+				}
+			)) as { id: string; url: string };
+			return { id: d.id, url: `https://${d.url}` };
+		},
 		/**
 		 * Points production at deploymentId and waits for the alias job. While
 		 * Vercel's auto-assign is still on, a passing build is already production;

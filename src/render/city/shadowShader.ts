@@ -25,6 +25,8 @@ export const SHADOW_UNIFORMS: readonly string[] = [
 	'shadowM1',
 	'shadowInfo0',
 	'shadowInfo1',
+	'shadowM2',
+	'shadowInfo2',
 	'shadowTone',
 	'contactBox'
 ];
@@ -43,15 +45,25 @@ float groundContact(vec3 pos) {
 	return (1.0 - 0.34 * (1.0 - smoothstep(0.0, 0.62, f.r))) * (1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.7, f.g)));
 }`;
 
-/** The two cascades' maps and the test against them. Needs the shader's `key`. */
+/** The samplers a fully shadowed shader reads: the two cascades and the pilot's map (#935). */
+export const SHADOW_SAMPLERS: readonly string[] = ['shadowMap0', 'shadowMap1', 'shadowMap2'];
+
+/**
+ * The two cascades' maps, the pilot's (#935: the pilot alone, in a few metres
+ * round them, so the cascades never redraw for a walking pilot), and the test
+ * against them. Needs the shader's `key`.
+ */
 export const SHADOW_DECL = /* glsl */ `
 uniform sampler2D shadowMap0;
 uniform sampler2D shadowMap1;
+uniform sampler2D shadowMap2;
 uniform mat4 shadowM0;
 uniform mat4 shadowM1;
-// Per cascade: x texels across, y metres a texel, z depth bias (0-1), w 1 if in use.
+uniform mat4 shadowM2;
+// Per map: x texels across, y metres a texel, z depth bias (0-1), w 1 if in use.
 uniform vec4 shadowInfo0;
 uniform vec4 shadowInfo1;
+uniform vec4 shadowInfo2;
 // rgb: the colour a shadow multiplies in, a: the most light a shadowed face keeps.
 uniform vec4 shadowTone;
 ${UNPACK}
@@ -72,12 +84,8 @@ float litIn(sampler2D map, vec3 q, vec4 info) {
 	float d = step(z, unpackDepth(texture2D(map, t + vec2(e, e))));
 	return step(0.5, mix(mix(a, b, f.x), mix(c, d, f.x), f.y));
 }
-// 0 lit, 1 in shadow. A face turned from the light is shadowed by its normal,
-// so the map is only asked about the faces the sun reaches.
-float cityShadow(vec3 pos, vec3 n) {
-	float ndl = dot(n, key);
-	if (ndl < 0.08) return 1.0;
-	float lean = 1.0 - ndl;
+// 0 lit, 1 in shadow by the city: the cascades.
+float cascadeShadow(vec3 pos, vec3 n, float lean) {
 	if (shadowInfo0.w > 0.5) {
 		vec3 q = (shadowM0 * vec4(pos + n * (shadowInfo0.y * 1.6 * lean + 0.04), 1.0)).xyz;
 		vec2 m = abs(q.xy - 0.5);
@@ -90,6 +98,21 @@ float cityShadow(vec3 pos, vec3 n) {
 		if (edge < 0.49) return (1.0 - litIn(shadowMap1, q, shadowInfo1)) * (1.0 - smoothstep(0.36, 0.49, edge));
 	}
 	return 0.0;
+}
+// 0 lit, 1 in shadow. A face turned from the light is shadowed by its normal,
+// so the maps are only asked about the faces the sun reaches. The pilot's map
+// covers the pilot whole: outside its square nothing of theirs casts.
+float cityShadow(vec3 pos, vec3 n) {
+	float ndl = dot(n, key);
+	if (ndl < 0.08) return 1.0;
+	float lean = 1.0 - ndl;
+	float s = cascadeShadow(pos, n, lean);
+	if (shadowInfo2.w > 0.5 && s < 1.0) {
+		vec3 q = (shadowM2 * vec4(pos + n * (shadowInfo2.y * 1.6 * lean + 0.01), 1.0)).xyz;
+		vec2 m = abs(q.xy - 0.5);
+		if (max(m.x, m.y) < 0.49) s = max(s, 1.0 - litIn(shadowMap2, q, shadowInfo2));
+	}
+	return s;
 }
 `;
 
@@ -127,6 +150,25 @@ void main() {
 export const CASTER_FRAGMENT = /* glsl */ `
 precision highp float;
 ${WRITE}`;
+
+/**
+ * The pilot on foot casting (#935): the hull's vertex shader with the skin, so
+ * the shadow takes the run cycle's pose. Babylon's bones includes move each corner.
+ */
+export const SKIN_CASTER_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+#include<bonesDeclaration>
+uniform mat4 world;
+uniform mat4 shadowM;
+varying float vZ;
+void main() {
+	mat4 finalWorld = world;
+#include<bonesVertex>
+	vec3 q = (shadowM * (finalWorld * vec4(position, 1.0))).xyz;
+	vZ = q.z;
+	gl_Position = vec4(q.xy * 2.0 - 1.0, q.z * 2.0 - 1.0, 1.0);
+}`;
 
 /** A prop's stand-in for casting, over its thin instances: the hull's vertex shader, instanced. */
 export const INSTANCE_CASTER_VERTEX = /* glsl */ `

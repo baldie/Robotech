@@ -1,5 +1,167 @@
 [
 	{
+		"id": "acunit",
+		"title": "Air conditioner, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/props/",
+		"sourceHash": "cce1cc71cbdafb3f",
+		"file": "model.bin",
+		"bytes": 1596,
+		"hash": "cf0347177e20918e",
+		"plainBytes": 1560,
+		"plainHash": "26783c09f2689d85",
+		"kit": true,
+		"runtime": {
+			"nodes": 1,
+			"meshes": 1,
+			"primitives": 1,
+			"triangles": 72,
+			"vertices": 44,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				1.2,
+				0.93,
+				0.47
+			]
+		}
+	},
+	{
+		"id": "alleyprops",
+		"title": "Alley clutter, from Low Poly Utilities & Grime and Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "71781efe4dc5e989",
+		"file": "model.bin",
+		"bytes": 15740,
+		"hash": "2cafe26887c3abad",
+		"plainBytes": 15704,
+		"plainHash": "3c50a2b07eec9254",
+		"kit": true,
+		"runtime": {
+			"nodes": 12,
+			"meshes": 12,
+			"primitives": 12,
+			"triangles": 2312,
+			"vertices": 1516,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.27,
+				1.38,
+				1.87
+			]
+		}
+	},
+	{
+		"id": "breakprops",
+		"title": "Breakable crates and barrier, from Low Poly Destructible Props (EH98)",
+		"source": "assets/private/eh98/LowPolyDestructibleProps_GLB_FBX_OBJ_BLEND/LowPolyDestructibleProps/",
+		"sourceHash": "e6d89c63870d6d51",
+		"file": "model.bin",
+		"bytes": 18464,
+		"hash": "a4e43ba850d0fd69",
+		"plainBytes": 18428,
+		"plainHash": "e11b8ae8d94abd98",
+		"kit": true,
+		"runtime": {
+			"nodes": 12,
+			"meshes": 12,
+			"primitives": 12,
+			"triangles": 2325,
+			"vertices": 2221,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.04,
+				1.01,
+				2.01
+			]
+		}
+	},
+	{
+		"id": "bunkerdress",
+		"title": "Bunker pipes, power gear and plating, from three EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "509026454afbcd3f",
+		"file": "model.bin",
+		"bytes": 39600,
+		"hash": "1740151a3b892761",
+		"plainBytes": 39564,
+		"plainHash": "661fecc85873215a",
+		"kit": true,
+		"runtime": {
+			"nodes": 29,
+			"meshes": 29,
+			"primitives": 29,
+			"triangles": 8064,
+			"vertices": 4810,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.45,
+				4.02,
+				1.87
+			]
+		}
+	},
+	{
+		"id": "checkposts",
+		"title": "Checkpoint pieces, from Low Poly Military Checkpoint (EH98)",
+		"source": "assets/private/eh98/LowPolyZombiesCheckpoint_FBX_GLB_OBJ/LowPolyZombiesCheckpoint/checkpoint/",
+		"sourceHash": "f290b62e92f0290b",
+		"file": "model.bin",
+		"bytes": 30032,
+		"hash": "a8c9c908b242e7d0",
+		"plainBytes": 29996,
+		"plainHash": "093d0ee04e21ad39",
+		"kit": true,
+		"runtime": {
+			"nodes": 15,
+			"meshes": 15,
+			"primitives": 15,
+			"triangles": 7434,
+			"vertices": 4777,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.29,
+				7.08,
+				2.64
+			]
+		}
+	},
+	{
+		"id": "depotstores",
+		"title": "UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "5a35aedb9c8aad18",
+		"file": "model.bin",
+		"bytes": 24180,
+		"hash": "d4955e6e01533746",
+		"plainBytes": 24144,
+		"plainHash": "154d6fba1c502379",
+		"kit": true,
+		"runtime": {
+			"nodes": 13,
+			"meshes": 13,
+			"primitives": 13,
+			"triangles": 6816,
+			"vertices": 4386,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.43,
+				10.01,
+				7.38
+			]
+		}
+	},
+	{
 		"id": "grove",
 		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
 		"source": "assets/private/lux_vegetation/grove.glb",
@@ -23,6 +185,195 @@
 				6.88,
 				10.71,
 				6.81
+			]
+		}
+	},
+	{
+		"id": "holdjoin",
+		"title": "The hold's wall plating, vents and pistons, from two EH98 packs",
+		"source": "assets/private/eh98/",
+		"sourceHash": "9aff633260d21727",
+		"file": "model.bin",
+		"bytes": 9392,
+		"hash": "be3e05b613e102ae",
+		"plainBytes": 9356,
+		"plainHash": "4d8beea8c477d6cb",
+		"kit": true,
+		"runtime": {
+			"nodes": 8,
+			"meshes": 8,
+			"primitives": 8,
+			"triangles": 1576,
+			"vertices": 918,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.5,
+				0.51,
+				1
+			]
+		}
+	},
+	{
+		"id": "jsprops",
+		"title": "Street props and trees, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"sourceHash": "00216f329a016e0f",
+		"file": "model.bin",
+		"bytes": 33276,
+		"hash": "8d6220c493616d02",
+		"plainBytes": 33240,
+		"plainHash": "24ea9ab740e4b6ed",
+		"kit": true,
+		"runtime": {
+			"nodes": 18,
+			"meshes": 18,
+			"primitives": 20,
+			"triangles": 6475,
+			"vertices": 3733,
+			"materials": 2,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.66,
+				10.5,
+				6.38
+			]
+		}
+	},
+	{
+		"id": "marketprops",
+		"title": "Carts, baskets and boxes, from Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/props/",
+		"sourceHash": "a709f8d710cc96d3",
+		"file": "model.bin",
+		"bytes": 7396,
+		"hash": "5e29e1c73e408534",
+		"plainBytes": 7360,
+		"plainHash": "6138bad9aab0447a",
+		"kit": true,
+		"runtime": {
+			"nodes": 5,
+			"meshes": 5,
+			"primitives": 5,
+			"triangles": 1212,
+			"vertices": 788,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				0.61,
+				1.31,
+				1.06
+			]
+		}
+	},
+	{
+		"id": "megaprops",
+		"title": "Street props, from Low Poly City Mega Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"sourceHash": "11b67de7bbf07847",
+		"file": "model.bin",
+		"bytes": 18928,
+		"hash": "6ca67541ba680a52",
+		"plainBytes": 18892,
+		"plainHash": "d2b604b56a596544",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 11,
+			"triangles": 1606,
+			"vertices": 1845,
+			"materials": 2,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.48,
+				7.5,
+				2.9
+			]
+		}
+	},
+	{
+		"id": "rcprops",
+		"title": "Street props and landmarks, from River City (EH98)",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"sourceHash": "7e6f1f936f20763f",
+		"file": "model.bin",
+		"bytes": 17276,
+		"hash": "37200df0ae51406c",
+		"plainBytes": 17240,
+		"plainHash": "23ff03173ede9018",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 3084,
+			"vertices": 1844,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				17.86,
+				18.94,
+				11.6
+			]
+		}
+	},
+	{
+		"id": "relief",
+		"title": "Shopfronts and balconies, from Low Poly Japanese Street (EH98)",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
+		"sourceHash": "43902c0d08132f81",
+		"file": "model.bin",
+		"bytes": 16176,
+		"hash": "85d97cc89eeb6db6",
+		"plainBytes": 16140,
+		"plainHash": "7b3805e1049d97ad",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 1499,
+			"vertices": 1027,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6,
+				1.6,
+				1.33
+			]
+		}
+	},
+	{
+		"id": "roofplant",
+		"title": "Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyUtilitiesGrimeKit_GLB_FBX_OBJ_BLEND/LowPolyUtilitiesGrimeKit/",
+		"sourceHash": "b76b0ad59d552bfd",
+		"file": "model.bin",
+		"bytes": 14800,
+		"hash": "0f0ee13d47fc7e06",
+		"plainBytes": 14764,
+		"plainHash": "936e51d8cf18ac7e",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 2572,
+			"vertices": 1538,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.66,
+				2.06,
+				0.86
 			]
 		}
 	},
@@ -809,6 +1160,60 @@
 					44.2,
 					79.7
 				]
+			]
+		}
+	},
+	{
+		"id": "shopfit",
+		"title": "Shop fixtures, from Low Poly Supermarket and Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/",
+		"sourceHash": "c13c30e6e494318e",
+		"file": "model.bin",
+		"bytes": 20344,
+		"hash": "31269f6ec8191e22",
+		"plainBytes": 20308,
+		"plainHash": "e9ccaac5fe8c4765",
+		"kit": true,
+		"runtime": {
+			"nodes": 11,
+			"meshes": 11,
+			"primitives": 11,
+			"triangles": 5460,
+			"vertices": 3592,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				3.1,
+				2.4,
+				1.72
+			]
+		}
+	},
+	{
+		"id": "shopgoods",
+		"title": "Shop shelf and goods, from Low Poly Supermarket (EH98)",
+		"source": "assets/private/eh98/LowPolySupermarket_FBX_GLB_OBJ/LowPolySupermarket/",
+		"sourceHash": "1943e1a1c89534de",
+		"file": "model.bin",
+		"bytes": 8492,
+		"hash": "dd0784cdc85a08cd",
+		"plainBytes": 8456,
+		"plainHash": "b4847d4991162bfe",
+		"kit": true,
+		"runtime": {
+			"nodes": 9,
+			"meshes": 9,
+			"primitives": 9,
+			"triangles": 624,
+			"vertices": 416,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.46,
+				2.35,
+				0.53
 			]
 		}
 	}

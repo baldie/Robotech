@@ -8,7 +8,7 @@ import {
 	SMOKE_TOP,
 	type Evacuation
 } from './evacuation';
-import { itemSize } from './kits';
+import { isCar, itemSize } from './kits';
 import { CITY, cityLayout } from './layout';
 import { levelsOf, macrossCity } from './levels';
 
@@ -21,7 +21,6 @@ const runs = SEEDS.map((seed) => {
 	return { seed, layout, full, lite };
 });
 
-const isCar = (item: string) => /^(car[1-4]|suv)\//.test(item);
 const box = (c: { item: string; x: number; z: number; yaw: number }) => ({
 	x: c.x,
 	z: c.z,

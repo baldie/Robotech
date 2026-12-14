@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { facadeGlass, windowRects } from './facade';
 import { interiorFor, SLAB, STOREY } from './interior';
-import { CITY, cityLayout } from './layout';
+import { type Archetype, CITY, cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { liftFor } from './lifts';
 import { Panes } from './glass';
@@ -14,9 +14,12 @@ import {
 	hasTallLobby,
 	STOREY_HEIGHT,
 	TALL_LOBBY,
+	isHighRise,
+	tallLobbyChance,
 	withoutTallLobbies,
 	withTallLobbies
 } from './tallLobby';
+import { tallLobbyChecks } from './tallLobby.checks';
 
 const city = macrossCity(1);
 const tall = city.buildings.map((b, id) => ({ b, id })).filter(({ b }) => hasTallLobby(b));
@@ -38,27 +41,43 @@ describe('which buildings have a double-height ground floor (#633)', () => {
 		expect(withTallLobbies(city)).toEqual(city);
 	});
 
-	it('gives some buildings one, not most', () => {
+	it('gives every high-rise one (#1095), and some mid-rises', () => {
 		for (const seed of [1, 2, 3]) {
 			const l = macrossCity(seed);
-			const share = l.buildings.filter(hasTallLobby).length / l.buildings.length;
-			expect(share, `city ${seed}`).toBeGreaterThan(0.15);
-			expect(share, `city ${seed}`).toBeLessThan(0.4);
+			const high = l.buildings.filter(isHighRise);
+			expect(high.length, `city ${seed}`).toBeGreaterThan(100);
+			expect(high.every(hasTallLobby), `city ${seed}`).toBe(true);
+			const mid = l.buildings.filter((b) => !isHighRise(b) && canHaveTallLobby(b));
+			const share = mid.filter(hasTallLobby).length / mid.length;
+			expect(share, `city ${seed}`).toBeGreaterThan(0.1);
+			expect(share, `city ${seed}`).toBeLessThan(0.5);
 		}
 	});
 
-	it('never gives a low or narrow building one; likelier in a lobby or podium than a wedge', () => {
-		for (const { b } of tall) {
-			expect(canHaveTallLobby(b)).toBe(true);
+	it('gives a slender high-rise one too, never a narrow mid-rise (#1095)', () => {
+		const slender = city.buildings.find((b) => {
 			const g = b.parts[0]!;
-			expect(Math.min(g.x1 - g.x0, g.z1 - g.z0)).toBeGreaterThanOrEqual(TALL_LOBBY.minWidth);
-		}
-		const share = (a: string) => {
-			const all = city.buildings.filter((b) => b.archetype === a);
-			return all.filter(hasTallLobby).length / all.length;
-		};
-		expect(share('lobby')).toBeGreaterThan(share('wedge'));
-		expect(share('podium')).toBeGreaterThan(share('wedge'));
+			return isHighRise(b) && Math.min(g.x1 - g.x0, g.z1 - g.z0) < TALL_LOBBY.minWidth;
+		});
+		expect(slender && hasTallLobby(slender)).toBe(true);
+		const g = slender!.parts[0]!;
+		// The same ground, four storeys tall: a mid-rise, too narrow for one.
+		const mid = { ...slender!, parts: [{ ...g, y1: g.y0 + 4 * STOREY_HEIGHT }] };
+		expect(isHighRise(mid)).toBe(false);
+		expect(canHaveTallLobby(mid)).toBe(false);
+	});
+
+	it('never gives a low building one; among mid-rises likelier in a lobby or podium than a wedge', () => {
+		for (const { b } of tall) expect(canHaveTallLobby(b)).toBe(true);
+		// A mid-rise's odds by archetype (too few mid-rise podiums in a city to count them).
+		const block = city.buildings.find((b) => !isHighRise(b) && canHaveTallLobby(b))!;
+		const chance = (archetype: Archetype) => tallLobbyChance({ ...block, archetype });
+		expect(chance('lobby')).toBeGreaterThan(chance('wedge'));
+		expect(chance('podium')).toBeGreaterThan(chance('wedge'));
+		expect(chance('lobby')).toBeLessThan(1);
+		// A high-rise's are 1 whatever its archetype.
+		const tower = city.buildings.find((b) => isHighRise(b) && canHaveTallLobby(b))!;
+		expect(tallLobbyChance({ ...tower, archetype: 'wedge' })).toBe(1);
 	});
 
 	it('counts a wedge to its eaves, not its ridge: a stair would climb to a floor left out (#664)', () => {
@@ -85,6 +104,16 @@ describe('which buildings have a double-height ground floor (#633)', () => {
 	it('is gone with the kill switch, and never on a depot', () => {
 		expect(withoutTallLobbies(city).buildings.some(hasTallLobby)).toBe(false);
 		expect(hasTallLobby({ ...tall[0]!.b, depot: true })).toBe(false);
+	});
+});
+
+describe('every high-rise has one, a sample of city 1 (#1095)', () => {
+	tallLobbyChecks({
+		city,
+		inside: tall
+			.filter(({ b }) => isHighRise(b))
+			.filter((_, i) => i % 25 === 0)
+			.map(({ id }) => id)
 	});
 });
 

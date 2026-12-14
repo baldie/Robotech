@@ -20,10 +20,13 @@ concurrency:
 
 jobs:
   lock:
-    # Issues only (not PRs), labelled decision, commented by David's numeric id.
+    # Issues only (not PRs), labelled decision, commented by David's numeric id,
+    # by hand: a claude.ai cloud session posts as David through the `claude`
+    # app (#1064), and verdict.ts also ignores agent-marked comments.
     if: >-
       github.event.issue.pull_request == null &&
       github.event.comment.user.id == 3288637 &&
+      github.event.comment.performed_via_github_app == null &&
       contains(github.event.issue.labels.*.name, 'decision')
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +42,7 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
           COMMENT_USER_ID: ${{ github.event.comment.user.id }}
+          COMMENT_VIA_APP: ${{ github.event.comment.performed_via_github_app.slug }}
 
       - name: Lock it
         if: steps.verdict.outputs.result == 'locked'

@@ -6,6 +6,8 @@ import { STEP_CLIP_NAMES } from '../core/audio/steps';
 import { DOOR_CLIP_NAMES } from '../core/audio/doors';
 import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
+import { BEACON_CLIP } from '../core/audio/beacon';
+import { TRAM_CLIP } from '../core/audio/tram';
 
 describe('lazySfxFiles (#570)', () => {
 	it('names both codecs of every sound the game loads only where it is needed', () => {
@@ -18,7 +20,9 @@ describe('lazySfxFiles (#570)', () => {
 			...STEP_CLIP_NAMES,
 			...DOOR_CLIP_NAMES,
 			BLAST_CLIP.name,
-			REPAIR_CLIP.name
+			REPAIR_CLIP.name,
+			BEACON_CLIP.name,
+			TRAM_CLIP.name
 		];
 		for (const name of names) {
 			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);

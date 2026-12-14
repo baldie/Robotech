@@ -29,10 +29,52 @@ export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascad
 	];
 }
 
+/**
+ * The pilot's own map (#935): square on the light round the pilot's middle,
+ * `middle` metres over the feet, `half` metres each way, which holds a 1.8 m
+ * pilot whole however the sun stands (the pilot seen down the light is never
+ * wider than they are tall). A texel is about 1.3 cm on a
+ * desktop: the fingers show.
+ */
+export const PILOT_MAP = {
+	middle: 0.95,
+	half: 1.7,
+	size: 256,
+	sizeLowPower: 128,
+	/** Metres of depth bias: well under a boot's thickness. */
+	bias: 0.03
+} as const;
+
+export function pilotMapFor(lowPower: boolean): Pick<Cascade, 'size' | 'half' | 'bias'> {
+	return {
+		size: lowPower ? PILOT_MAP.sizeLowPower : PILOT_MAP.size,
+		half: PILOT_MAP.half,
+		bias: PILOT_MAP.bias
+	};
+}
+
 /** Triangles of the craft a shadow pass draws, and the most any one part may have. */
 export const CRAFT_BUDGET = 45_000;
 export const CRAFT_BUDGET_LOW_POWER = 18_000;
 export const CRAFT_PART_MAX = 9_000;
+/**
+ * Where a cascade's square centres: on `focus`, slid `ahead` of its half
+ * toward where the camera looks on plan (`forward`, level and of unit
+ * length). The focus is what a cutscene frames, else the craft (#1244).
+ */
+export function cascadeCenter(
+	out: [number, number, number],
+	focus: { readonly x: number; readonly y: number; readonly z: number },
+	forward: { readonly x: number; readonly z: number },
+	cascade: Pick<Cascade, 'half' | 'ahead'>
+): [number, number, number] {
+	const off = cascade.half * cascade.ahead;
+	out[0] = focus.x + forward.x * off;
+	out[1] = focus.y;
+	out[2] = focus.z + forward.z * off;
+	return out;
+}
+
 /**
  * The light-space matrix of one cascade, row-vector as Babylon's: a world point
  * lands at x, y in 0-1 across the square and z in 0-1 along the light, 0
@@ -101,3 +143,12 @@ export function boxInSquare(
 	}
 	return x1 >= 0 && x0 <= 1 && y1 >= 0 && y0 <= 1;
 }
+
+/**
+ * Triangles of the enemies a shadow pass draws (#1131): the nearest first,
+ * whole, until it is spent. A pod is about 7k, the power armour 40k in parts
+ * of up to 10k; a part over the cap is left out.
+ */
+export const FOE_BUDGET = 60_000;
+export const FOE_BUDGET_LOW_POWER = 24_000;
+export const FOE_PART_MAX = 12_000;

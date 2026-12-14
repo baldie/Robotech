@@ -20,6 +20,12 @@ export interface InputIntent {
 	 * step, consumed by the run. Absent reads as none.
 	 */
 	hop?: boolean;
+	/**
+	 * Battloid's crouch (#1108, core/guardian/cover): held this step, as on
+	 * foot (#416): C, the pad's left stick pressed in, the thumb's Crouch
+	 * button. Absent reads as not held.
+	 */
+	crouch?: boolean;
 }
 
 /** What the player is flying with: it picks the prompts and the HUD's reticle. */

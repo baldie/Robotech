@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { box } from '../collision/proxy';
 import { createMode, type ModeState } from '../guardian/mode';
 import { STEP_MS } from '../loop';
@@ -14,11 +15,13 @@ import {
 	stepGun,
 	type Aim,
 	type GunState,
+	pickAimHelp,
+	withAimHelp,
 	type GunWorld
 } from './gun';
 
 const ahead: Aim = { origin: { x: 0, y: 10, z: 0 }, direction: { x: 0, y: 0, z: 1 } };
-const open: GunWorld = { boxes: [], target: null };
+const open: GunWorld = { occluders: null, target: null };
 
 /** Holds the trigger for `ms`, returning every shot and hit. */
 function hold(ms: number, world = open, ready = true, gun: GunState = createGun()) {
@@ -121,30 +124,37 @@ describe('in Fighter (#547)', () => {
 	});
 	it('the round arrives sooner for the speed it carries', () => {
 		const wall = box({ x: 0, y: 10, z: 600 }, { x: 50, y: 50, z: 5 });
-		const still = aimAt(ahead, { boxes: [wall], target: null });
-		const fast = aimAt({ ...ahead, carry: 500 }, { boxes: [wall], target: null });
+		const still = aimAt(ahead, { occluders: boxOccluders([wall]), target: null });
+		const fast = aimAt({ ...ahead, carry: 500 }, { occluders: boxOccluders([wall]), target: null });
 		expect(fast.to).toEqual(still.to);
 		expect(fast.travelMs).toBeCloseTo((595 / (GUN.roundSpeed + 500)) * 1000);
 	});
-	it('finds the intruder only in a round cone about the nose, not the walker’s tall one', () => {
-		const nose = { ...ahead, assistDeg: GUN.fighterAssistDeg };
-		// 20 degrees above the line at 400 m: the walker's cone takes it, the nose's does not.
-		const high = { x: 0, y: 10 + 400 * Math.tan((20 * Math.PI) / 180), z: 400 };
-		expect(aimAt(ahead, { boxes: [], target: high }).lands).toBe('target');
-		expect(aimAt(nose, { boxes: [], target: high }).lands).toBe('none');
-		// 3 degrees off, up or to the side: found.
+	it('hits only what the nose’s line crosses (#1032); the old round cone only with ?aimhelp=on', () => {
+		const nose = fighterAim({ ...east, orientation: { x: 0, y: 0, z: 0, w: 1 } });
+		const o = nose.origin;
+		const on = { x: o.x, y: o.y + GUN.targetRadius - 0.1, z: o.z + 400 };
+		const just = { x: o.x, y: o.y + GUN.targetRadius + 0.1, z: o.z + 400 };
 		const off = 400 * Math.tan((3 * Math.PI) / 180);
-		expect(aimAt(nose, { boxes: [], target: { x: 0, y: 10 + off, z: 400 } }).lands).toBe('target');
-		expect(aimAt(nose, { boxes: [], target: { x: off, y: 10, z: 400 } }).lands).toBe('target');
+		const three = { x: o.x + off, y: o.y, z: o.z + 400 };
+		expect(aimAt(nose, { occluders: null, target: on }).lands).toBe('target');
+		expect(aimAt(nose, { occluders: null, target: just }).lands).toBe('none');
+		expect(aimAt(nose, { occluders: null, target: three }).lands).toBe('none');
+		// The kill switch: 3 degrees off is inside the old 4-degree nose cone.
+		const help = withAimHelp();
+		expect(aimAt(nose, { occluders: null, target: three }, help).lands).toBe('target');
+		const high = { x: o.x, y: o.y + 400 * Math.tan((20 * Math.PI) / 180), z: o.z + 400 };
+		expect(aimAt(nose, { occluders: null, target: high }, help).lands).toBe('none');
 		// Behind: never.
-		expect(aimAt(nose, { boxes: [], target: { x: 0, y: 10, z: -400 } }).lands).toBe('none');
+		expect(aimAt(nose, { occluders: null, target: { ...o, z: o.z - 400 } }, help).lands).toBe(
+			'none'
+		);
 	});
 });
 
 describe('where a round lands', () => {
 	it('down the line ahead, on the first building in the way', () => {
 		const wall = box({ x: 0, y: 10, z: 300 }, { x: 20, y: 20, z: 5 });
-		const shot = aimAt(ahead, { boxes: [wall], target: null });
+		const shot = aimAt(ahead, { occluders: boxOccluders([wall]), target: null });
 		expect(shot.lands).toBe('world');
 		expect(shot.to.z).toBeCloseTo(295);
 		expect(shot.travelMs).toBeCloseTo((295 / GUN.roundSpeed) * 1000);
@@ -152,30 +162,42 @@ describe('where a round lands', () => {
 
 	it('nowhere past its range', () => {
 		const far = box({ x: 0, y: 10, z: GUN.range + 50 }, { x: 20, y: 20, z: 5 });
-		const shot = aimAt(ahead, { boxes: [far], target: null });
+		const shot = aimAt(ahead, { occluders: boxOccluders([far]), target: null });
 		expect(shot.lands).toBe('none');
 		expect(shot.to.z).toBeCloseTo(GUN.range);
 	});
 
 	it('on the intruder straight ahead', () => {
-		const shot = aimAt(ahead, { boxes: [], target: { x: 0, y: 10, z: 400 } });
+		const shot = aimAt(ahead, { occluders: null, target: { x: 0, y: 10, z: 400 } });
 		expect(shot.lands).toBe('target');
 		expect(shot.to.z).toBeCloseTo(400 - GUN.targetRadius);
 	});
 
-	it('on the intruder well above the line, if it is ahead: the player cannot pitch', () => {
-		const shot = aimAt(ahead, { boxes: [], target: { x: 0, y: 150, z: 300 } });
-		expect(shot.lands).toBe('target');
+	it('not on an intruder above the line (#1032): the player aims', () => {
+		expect(aimAt(ahead, { occluders: null, target: { x: 0, y: 150, z: 300 } }).lands).toBe('none');
+	});
+
+	it('with ?aimhelp=on, the old tall cone finds it above the line', () => {
+		expect(pickAimHelp('?aimhelp=on')).toBe(true);
+		expect(pickAimHelp('')).toBe(false);
+		expect(pickAimHelp('?aimhelp=off')).toBe(false);
+		const help = withAimHelp();
+		expect(aimAt(ahead, { occluders: null, target: { x: 0, y: 150, z: 300 } }, help).lands).toBe(
+			'target'
+		);
+		expect(aimAt(ahead, { occluders: null, target: { x: 120, y: 10, z: 300 } }, help).lands).toBe(
+			'none'
+		);
 	});
 
 	it('not on an intruder off to the side, or behind', () => {
-		expect(aimAt(ahead, { boxes: [], target: { x: 120, y: 10, z: 300 } }).lands).toBe('none');
-		expect(aimAt(ahead, { boxes: [], target: { x: 0, y: 10, z: -300 } }).lands).toBe('none');
+		expect(aimAt(ahead, { occluders: null, target: { x: 120, y: 10, z: 300 } }).lands).toBe('none');
+		expect(aimAt(ahead, { occluders: null, target: { x: 0, y: 10, z: -300 } }).lands).toBe('none');
 	});
 
 	it('not through a building between', () => {
 		const wall = box({ x: 0, y: 10, z: 200 }, { x: 20, y: 200, z: 5 });
-		const shot = aimAt(ahead, { boxes: [wall], target: { x: 0, y: 40, z: 400 } });
+		const shot = aimAt(ahead, { occluders: boxOccluders([wall]), target: { x: 0, y: 40, z: 400 } });
 		expect(shot.lands).toBe('world');
 		expect(shot.to.z).toBeCloseTo(195);
 	});
@@ -183,7 +205,7 @@ describe('where a round lands', () => {
 
 describe('a hit registers when the round gets there', () => {
 	const target = { x: 0, y: 10, z: 307 };
-	const world = { boxes: [], target };
+	const world = { occluders: null, target };
 	it('lands each round on the intruder after its flight, not before', () => {
 		const flight = ((307 - GUN.targetRadius) / GUN.roundSpeed) * 1000;
 		const first = stepGun(createGun(), true, true, ahead, world, STEP_MS);

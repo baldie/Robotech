@@ -3,11 +3,7 @@
 // per item. Engine-free: the names only, so core and the pipeline agree on them.
 
 export const KIT_IDS = [
-	'car1',
-	'car2',
-	'car3',
-	'car4',
-	'suv',
+	'rivercars',
 	'lights',
 	'street',
 	'vending',
@@ -20,10 +16,26 @@ export const KIT_IDS = [
 	'tape',
 	'doll',
 	'boombox',
-	'fuel',
 	'missiles',
 	'dumbfire',
-	'repairkit'
+	'repairkit',
+	'destroid',
+	'beacon',
+	'acunit',
+	'megaprops',
+	'jsprops',
+	'rcprops',
+	'relief',
+	'shopgoods',
+	'bunkerdress',
+	'marketprops',
+	'checkposts',
+	'depotstores',
+	'breakprops',
+	'holdjoin',
+	'roofplant',
+	'alleyprops',
+	'shopfit'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -32,7 +44,7 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office'];
+export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress', 'shopfit'];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -47,19 +59,248 @@ export const VIEWER_KITS: readonly KitId[] = ['sd_macross'];
 export const PICKUP_KITS: readonly KitId[] = [
 	'tape',
 	'boombox',
-	'fuel',
 	'missiles',
 	'dumbfire',
 	'doll',
-	'repairkit'
+	'repairkit',
+	'beacon'
 ];
+
+/**
+ * The targeting beacon's Destroid (#927): a whole mech, not a pickup, fetched
+ * only once a beacon is planted, never with the street's.
+ */
+export const STRIKE_KITS: readonly KitId[] = ['destroid'];
 
 /**
  * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
  * player could extract, so the game fetches an encrypted blob and opens it in
  * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
  */
-export const SEALED_KITS: readonly KitId[] = ['grove'];
+export const SEALED_KITS: readonly KitId[] = [
+	'grove',
+	'acunit',
+	'megaprops',
+	'jsprops',
+	'rcprops',
+	'relief',
+	'shopgoods',
+	'bunkerdress',
+	'marketprops',
+	'checkposts',
+	'depotstores',
+	'breakprops',
+	'holdjoin',
+	'roofplant',
+	'alleyprops',
+	'shopfit'
+];
+
+/**
+ * The street props of the city upgrade's slice 2 (#1045): one kit from each
+ * EH98 pack, picked by the street's character (core/city/streets).
+ */
+export const STREET_PROP_KITS: readonly KitId[] = ['megaprops', 'jsprops', 'rcprops'];
+
+/** How tall every street lamp stands, metres: the city's own T-lamp, and each pack's lamp baked to it (#1045). */
+export const LAMP_HEIGHT = 7.5;
+
+/** The Japanese Street pack's accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
+export const JS_TREES = ['sakura', 'maple', 'niwaki'] as const;
+
+/**
+ * The Japanese Street pack's shops whose street storeys the facade relief
+ * cuts into shopfronts (#1051, core/city/relief): one item each, `relief/shop-<kind>`.
+ */
+export const JS_SHOPFRONTS = [
+	'ramen',
+	'cafe',
+	'bakery',
+	'greengrocer',
+	'flowers',
+	'books',
+	'barber',
+	'laundromat'
+] as const;
+export type Shopfront = (typeof JS_SHOPFRONTS)[number];
+
+/** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
+export const RELIEF_SHOP_TRIANGLES = 200;
+
+/**
+ * The shop units' floor fixtures (#1218, the city upgrade's slice N9): the
+ * `shopfit` kit's items, from the Supermarket pack (checkout, gondola, end cap,
+ * bakery case, deli counter, freezer, baskets) and Tactical City (coffee bar,
+ * cafe table, barber chair, shop counter). Placed by core/city/shopFit.
+ */
+export const SHOP_FIXTURES = [
+	'checkout',
+	'gondola',
+	'endcap',
+	'bakery',
+	'deli',
+	'freezer',
+	'baskets',
+	'coffeebar',
+	'cafetable',
+	'barberchair',
+	'counter'
+] as const;
+export type ShopFixture = (typeof SHOP_FIXTURES)[number];
+
+/** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
+export const SHOP_GOODS = [
+	'can',
+	'soda',
+	'cereal',
+	'juice',
+	'milk',
+	'pasta',
+	'chips',
+	'jam'
+] as const;
+
+/**
+ * The depot bunker's room dressed as a room inside a warship (#1214, the city
+ * upgrade's slice N5, core/city/bunkerDress): the `bunkerdress` kit's items, cut
+ * from EH98's Utilities & Grime (pipes on a 0.25 m grid, cable trays, power
+ * gear, lamps, two floor marks), Kitbash (panels, rungs, a kick plate) and the
+ * Supermarket (the pallet rack and its boxes). Each keeps the pack's own pivot:
+ * a pipe runs from its origin along +x, a wall item stands on the plane z = 0
+ * facing +z, a Kitbash part lies on y = 0 facing +y.
+ */
+export const BUNKER_DRESS = [
+	'pipe-m-050',
+	'pipe-m-100',
+	'pipe-m-200',
+	'pipe-m-elbow',
+	'pipe-m-tee',
+	'pipe-m-clamp',
+	'pipe-m-hanger',
+	'valve-m-gate',
+	'pipe-l-200',
+	'pipe-l-elbow',
+	'pipe-l-tee',
+	'pipe-l-clamp',
+	'tray',
+	'tray-cables',
+	'tray-hanger',
+	'breaker-panel',
+	'cabinet',
+	'meter-box',
+	'wall-lamp',
+	'beacon',
+	'panel-access',
+	'panel-vented',
+	'panel-hatch',
+	'ladder-rungs',
+	'kick-plate',
+	'pallet-rack',
+	'pallet-boxes',
+	'oil-stain',
+	'crack'
+] as const;
+export type BunkerDressItem = (typeof BUNKER_DRESS)[number];
+
+/**
+ * The hold's wall base and its end doors in plated, vented, piped detail
+ * (#1217, the city upgrade's slice N8, core/city/holdJoin): the `holdjoin`
+ * kit's items, cut from EH98's Hard-Surface Kitbash (armour plates, a vented
+ * panel, a louvre, a radiator, a greeble block, a long piston) and Utilities &
+ * Grime (the flanged 0.4 m pipe). Each keeps the pack's own pivot: a Kitbash
+ * part lies on y = 0 facing +y, the pipe runs from its origin along +x. Hand
+ * sized in the packs, so they are placed 3 to 8 times over.
+ */
+export const HOLD_JOIN_ITEMS = [
+	'plate',
+	'plate-b',
+	'plate-vented',
+	'louvre',
+	'radiator',
+	'greeble',
+	'piston',
+	'pipe'
+] as const;
+export type HoldJoinItem = (typeof HOLD_JOIN_ITEMS)[number];
+
+/**
+ * The UN Spacy stores round each depot's blockhouse (#1213, core/city/depotStores):
+ * the `depotstores` kit's items, from the Military Checkpoint pack and the
+ * Supermarket's boxed pallet.
+ */
+export const DEPOT_STORES = [
+	'office',
+	'container',
+	'generator',
+	'mast',
+	'floodlight',
+	'flag',
+	'crate',
+	'pallet',
+	'ammo',
+	'drum',
+	'can',
+	'truck',
+	'boxes'
+] as const;
+export type DepotStore = (typeof DEPOT_STORES)[number];
+
+/**
+ * The props that break into a drawn heap (#1210, the city upgrade's slice N1):
+ * the `breakprops` kit's items, each with its `.broken` heap (`brokenOf`).
+ */
+export const BREAK_PROPS = [
+	'crate',
+	'crate-large',
+	'crate-long',
+	'carton',
+	'pallet',
+	'barrier'
+] as const;
+
+/** A heap's triangles at most, as a share of its prop's whole (#1210, the slice's budget). */
+export const BROKEN_PER_WHOLE = 2.5;
+
+/**
+ * The item a heap's budget is reckoned on (#1210): its own prop whole, but the
+ * concrete barrier's, which is 28 triangles: its seven chunks cut to 70 read as
+ * crumpled paper, so it is reckoned on the old `street/jersey` (200) it stands for.
+ */
+export function heapBudgetOf(item: ItemRef): number {
+	const whole = item.replace(/\.broken$/, '') as ItemRef;
+	const on = whole === 'breakprops/barrier' ? 'street/jersey' : whole;
+	return Math.floor(BROKEN_PER_WHOLE * ITEM_TRIANGLES[on]!);
+}
+
+/** The heap a breaking prop leaves (#1210), or null for any other item. */
+export function brokenOf(item: string): ItemRef | null {
+	if (!item.startsWith('breakprops/') || item.includes('.')) return null;
+	return `${item}.broken` as ItemRef;
+}
+
+/**
+ * The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+ * the Utilities & Grime pack's ducts, turbine vents, cabinets and L pipes, the
+ * `roofplant` kit's items. Each lies along +x from its origin where the pack
+ * put it, so a run is a list of snapped placements.
+ */
+export const ROOF_PLANT_ITEMS = [
+	'duct-2',
+	'duct-up',
+	'duct-end',
+	'louvre',
+	'ventilator',
+	'transformer',
+	'cabinet',
+	'pipe-2',
+	'pipe-elbow',
+	'pipe-stand',
+	'pipe-cap'
+] as const;
+export type RoofPlantItem = (typeof ROOF_PLANT_ITEMS)[number];
+
+/** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
+export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
 
 /**
  * The grove's trees (#632): Lux Art Studios' ten stylized broadleaves, as
@@ -67,12 +308,19 @@ export const SEALED_KITS: readonly KitId[] = ['grove'];
  */
 export const GROVE_TREES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
 
-/** The kits whose items are trees: the old pack's (`?trees=old`) and the grove (#632). */
+/**
+ * The kits whose items are trees: the old pack's (`?trees=old`) and the grove
+ * (#632). The Japanese Street pack's accent trees (#1045) are in a kit of
+ * street props too: `isTreeItem` knows them by name.
+ */
 export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
 
-/** Whether an item is a tree, of either kit: it breaks, falls, burns and sounds as one. */
+/** The accent trees (#1045), each with its `.mid` and `.far`. */
+const JS_TREE_ITEM = new RegExp(`^jsprops/(${JS_TREES.join('|')})(\\.mid|\\.far)?$`);
+
+/** Whether an item is a tree, of any kit: it breaks, falls, burns and sounds as one. */
 export function isTreeItem(item: string): boolean {
-	return item.startsWith('trees/') || item.startsWith('grove/');
+	return item.startsWith('trees/') || item.startsWith('grove/') || JS_TREE_ITEM.test(item);
 }
 
 /** Where the game fetches a kit from. */
@@ -83,12 +331,48 @@ export function kitUrl(id: KitId): string {
 /** An item in a kit, as `kit/item`: the name a placement asks for. */
 export type ItemRef = `${KitId}/${string}`;
 
-/** The cars, one per kit, that stand in for the city's wedges, sedans and vans. */
-export const CARS = {
-	car: ['car3/puma', 'car2/boxy'],
-	sedan: ['car4/coupe', 'car3/puma'],
-	van: ['suv/suv', 'car1/truck']
-} as const satisfies Record<string, readonly ItemRef[]>;
+/** The car shapes the layout and the dressing ask for. */
+export type CarShape = 'car' | 'sedan' | 'van';
+export type CarSet = Readonly<Record<CarShape, readonly ItemRef[]>>;
+
+/**
+ * River City's six cars (#1044, David's answer 7 on the city upgrade: every
+ * car is one of these, no kei cars): a hatch, an EV or a classic for a car,
+ * a sedan most often or a taxi for a sedan, the van for a van.
+ */
+export const RIVER_CARS = {
+	car: ['rivercars/hatch', 'rivercars/ev', 'rivercars/classic'],
+	sedan: ['rivercars/sedan', 'rivercars/sedan', 'rivercars/taxi'],
+	van: ['rivercars/van']
+} as const satisfies CarSet;
+
+/** The kits whose items are cars. */
+export const CAR_KITS: readonly KitId[] = ['rivercars'];
+
+/**
+ * What a blown River City car leaves (#1044, answer 7: scorch and rubble,
+ * nothing else): a low heap built in code (core/city/carRubble), one of
+ * three by the car.
+ */
+export const CAR_RUBBLE = [
+	'rivercars/rubble-a',
+	'rivercars/rubble-b',
+	'rivercars/rubble-c'
+] as const;
+
+/** Whether an item is a car (any kit's, a door left open or a far hull too): not its rubble. */
+export function isCar(item: string): boolean {
+	const kit = item.slice(0, item.indexOf('/'));
+	return (CAR_KITS as readonly string[]).includes(kit) && !item.includes('/rubble-');
+}
+
+/** A River City car with its driver's door left open (#1044, #336's cut). */
+export const openDoor = (item: ItemRef): ItemRef =>
+	item.startsWith('rivercars/') && !item.includes('.') ? (`${item}.open` as ItemRef) : item;
+
+/** The car shut for one with its door open: what it stands, is spaced and collides as. */
+export const shut = (item: ItemRef): ItemRef =>
+	item.endsWith('.open') ? (item.slice(0, -'.open'.length) as ItemRef) : item;
 
 /**
  * Each item's width (x), height (y) and depth (z) in metres, as baked: for
@@ -98,19 +382,15 @@ export const CARS = {
 export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, number]>> = {
 	'doll/doll': [0.345, 0.447, 0.205],
 	'repairkit/repairkit': [0.56, 0.315, 0.277],
+	'beacon/beacon': [0.445, 0.499, 0.36],
+	'destroid/legA': [6.649, 9.465, 11.63],
+	'destroid/legB': [5.79, 9.424, 11.652],
+	'destroid/body': [23.098, 17.143, 30.727],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
 	'boxes/crate': [0.589, 0.455, 0.723],
 	'boxes/cube': [0.337, 0.307, 0.337],
 	'boxes/tote': [0.614, 0.282, 0.319],
-	'car1/truck': [2.488, 3.055, 5.5],
-	'car1/truck.far': [2.488, 3.055, 5.5],
-	'car2/boxy': [1.968, 1.637, 3.9],
-	'car2/boxy.far': [1.968, 1.637, 3.9],
-	'car3/puma': [1.752, 1.244, 4.2],
-	'car3/puma.far': [1.752, 1.244, 4.2],
-	'car4/coupe': [1.898, 1.508, 4.3],
-	'car4/coupe.far': [1.898, 1.508, 4.3],
 	'furniture/sofa': [2.102, 0.836, 0.874],
 	'furniture/armchair': [1.005, 0.836, 0.874],
 	'furniture/table': [1.394, 0.426, 0.9],
@@ -149,8 +429,24 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'street/sawhorse.far': [1.716, 0.75, 0.331],
 	'street/cafe': [2.12, 1.132, 2.013],
 	'street/cafe.far': [2.12, 1.132, 2.013],
-	'suv/suv': [2.065, 1.888, 4.7],
-	'suv/suv.far': [2.065, 1.888, 4.7],
+	'rivercars/hatch': [2.081, 1.5, 4.044],
+	'rivercars/hatch.open': [2.709, 1.5, 4.044],
+	'rivercars/hatch.far': [2.081, 1.5, 4.044],
+	'rivercars/ev': [2.038, 1.52, 3.894],
+	'rivercars/ev.open': [2.734, 1.52, 3.894],
+	'rivercars/ev.far': [2.038, 1.52, 3.894],
+	'rivercars/classic': [1.99, 1.47, 4.494],
+	'rivercars/classic.open': [2.869, 1.47, 4.494],
+	'rivercars/classic.far': [1.99, 1.47, 4.494],
+	'rivercars/sedan': [2.082, 1.47, 4.794],
+	'rivercars/sedan.open': [2.82, 1.47, 4.794],
+	'rivercars/sedan.far': [2.082, 1.47, 4.794],
+	'rivercars/taxi': [2.082, 1.69, 4.794],
+	'rivercars/taxi.open': [2.82, 1.69, 4.794],
+	'rivercars/taxi.far': [2.082, 1.69, 4.794],
+	'rivercars/van': [2.388, 2.044, 5.044],
+	'rivercars/van.open': [3.017, 2.044, 5.044],
+	'rivercars/van.far': [2.388, 2.044, 5.044],
 	'trees/pine': [2.912, 8.045, 3.022],
 	'trees/pine.mid': [2.912, 7.882, 3.022],
 	'trees/pine.far': [2.498, 8.045, 2.602],
@@ -270,28 +566,199 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'tape/tape': [0.15, 0.024, 0.124],
 	'boombox/boombox': [1.395, 1.014, 0.468],
 	'boombox/display': [0.892, 0.173, 0],
-	'fuel/fuel': [3.2, 2.936, 1.665],
 	'missiles/missiles': [2.8, 1.344, 2.454],
-	'dumbfire/dumbfire': [3.6, 3.202, 2.077]
+	'dumbfire/dumbfire': [3.6, 3.202, 2.077],
+	'acunit/unit': [1.2, 0.933, 0.467],
+	'shopgoods/shelf': [2.46, 2.35, 0.532],
+	'shopgoods/can': [0.082, 0.11, 0.082],
+	'shopgoods/soda': [0.066, 0.123, 0.066],
+	'shopgoods/cereal': [0.2, 0.3, 0.072],
+	'shopgoods/juice': [0.084, 0.24, 0.073],
+	'shopgoods/milk': [0.092, 0.25, 0.092],
+	'shopgoods/pasta': [0.18, 0.24, 0.062],
+	'shopgoods/chips': [0.2, 0.27, 0.082],
+	'shopgoods/jam': [0.084, 0.1, 0.084],
+	// The bunker's dressing (#1214): the packs' own sizes, as baked.
+	'bunkerdress/pipe-m-050': [0.5, 0.238, 0.25],
+	'bunkerdress/pipe-m-100': [1, 0.238, 0.25],
+	'bunkerdress/pipe-m-200': [2, 0.238, 0.25],
+	'bunkerdress/pipe-m-elbow': [0.375, 0.238, 0.375],
+	'bunkerdress/pipe-m-tee': [0.5, 0.238, 0.375],
+	'bunkerdress/pipe-m-clamp': [0.14, 0.237, 0.368],
+	'bunkerdress/pipe-m-hanger': [0.092, 0.618, 0.237],
+	'bunkerdress/valve-m-gate': [0.5, 0.57, 0.297],
+	'bunkerdress/pipe-l-200': [2, 0.51, 0.51],
+	'bunkerdress/pipe-l-elbow': [0.755, 0.51, 0.755],
+	'bunkerdress/pipe-l-tee': [1, 0.51, 0.755],
+	'bunkerdress/pipe-l-clamp': [0.2, 0.437, 0.718],
+	'bunkerdress/tray': [2, 0.08, 0.34],
+	'bunkerdress/tray-cables': [2.001, 0.037, 0.252],
+	'bunkerdress/tray-hanger': [0.061, 0.54, 0.49],
+	'bunkerdress/breaker-panel': [0.615, 0.9, 0.195],
+	'bunkerdress/cabinet': [0.515, 0.7, 0.245],
+	'bunkerdress/meter-box': [0.24, 0.42, 0.133],
+	'bunkerdress/wall-lamp': [0.31, 0.359, 0.375],
+	'bunkerdress/beacon': [0.114, 0.18, 0.16],
+	'bunkerdress/panel-access': [1, 0.07, 0.7],
+	'bunkerdress/panel-vented': [1, 0.043, 1],
+	'bunkerdress/panel-hatch': [1, 0.1, 1],
+	'bunkerdress/ladder-rungs': [0.321, 0.064, 0.524],
+	'bunkerdress/kick-plate': [1, 0.016, 0.15],
+	'bunkerdress/pallet-rack': [2.9, 3.713, 1.08],
+	'bunkerdress/pallet-boxes': [1.2, 1.214, 0.8],
+	'bunkerdress/oil-stain': [1.632, 0, 1.873],
+	'bunkerdress/crack': [1.514, 0, 0.842],
+	'marketprops/cart': [0.58, 1.015, 1.057],
+	'marketprops/basket': [0.492, 0.409, 0.357],
+	'marketprops/handtruck': [0.56, 1.314, 0.45],
+	'marketprops/box': [0.61, 0.405, 0.405],
+	'marketprops/boxopen': [0.61, 0.423, 0.724],
+	'checkposts/jersey': [3, 0.81, 0.626],
+	'checkposts/water': [2.04, 1.01, 0.5],
+	'checkposts/block': [1.24, 0.668, 0.64],
+	'checkposts/barrel': [0.72, 1.02, 0.702],
+	'checkposts/cone': [0.4, 0.72, 0.4],
+	'checkposts/boom': [5.1, 1, 0.5],
+	'checkposts/twall': [1.5, 3.68, 1.2],
+	'checkposts/booth': [2.4, 2.96, 2.478],
+	'checkposts/booth.far': [2.4, 2.96, 2.478],
+	'checkposts/floodlight': [3.75, 7.08, 2.64],
+	'checkposts/floodlight.far': [3.75, 7.08, 2.64],
+	'checkposts/gate': [6.289, 2.34, 0.129],
+	'checkposts/gate.far': [6.271, 2.3, 0.071],
+	'checkposts/sign': [1.6, 2.1, 0.084],
+	'checkposts/sign.far': [1.6, 2.1, 0.067],
+	// The hold's join (#1217): the packs' own sizes, as baked; placed 3 to 8 times over.
+	'holdjoin/plate': [1, 0.12, 1],
+	'holdjoin/plate-b': [1, 0.151, 0.9],
+	'holdjoin/plate-vented': [1, 0.043, 1],
+	'holdjoin/louvre': [0.6, 0.06, 0.5],
+	'holdjoin/radiator': [0.7, 0.12, 0.4],
+	'holdjoin/greeble': [0.4, 0.14, 0.3],
+	'holdjoin/piston': [0.96, 0.123, 0.097],
+	'holdjoin/pipe': [2, 0.51, 0.51],
+	'depotstores/office': [6.43, 4.39, 3.13],
+	'depotstores/container': [6.17, 2.602, 2.58],
+	'depotstores/generator': [2.1, 1.819, 1],
+	'depotstores/mast': [6.189, 10.006, 5.4],
+	'depotstores/floodlight': [3.75, 7.08, 2.64],
+	'depotstores/flag': [1.8, 6.08, 0.5],
+	'depotstores/crate': [1.7, 0.57, 0.62],
+	'depotstores/pallet': [1.2, 1.032, 1],
+	'depotstores/ammo': [0.8, 0.32, 0.39],
+	'depotstores/drum': [0.6, 0.9, 0.585],
+	'depotstores/can': [0.359, 0.5, 0.194],
+	'depotstores/truck': [2.94, 3.208, 7.382],
+	'depotstores/boxes': [1.2, 1.214, 0.8],
+	'jsprops/light': [0.361, 7.5, 2.291],
+	'jsprops/pole': [1.8, 10.5, 1.563],
+	'jsprops/pole.far': [1.8, 9.56, 1.555],
+	'jsprops/phone': [1.1, 2.42, 1.119],
+	'jsprops/phone.far': [1.1, 2.34, 1.119],
+	'jsprops/vending': [1, 1.83, 0.745],
+	'jsprops/vending.far': [1, 1.83, 0.74],
+	'jsprops/lantern': [0.475, 1.14, 0.505],
+	'jsprops/bench': [2, 0.85, 0.47],
+	'jsprops/mailbox': [0.5, 1.39, 0.42],
+	'jsprops/bicycle': [0.577, 1.094, 1.795],
+	'jsprops/plants': [1.895, 0.705, 0.417],
+	'jsprops/sakura': [6.656, 5.825, 6.379],
+	'jsprops/sakura.far': [4.382, 5.381, 5.19],
+	'jsprops/maple': [3.625, 4.834, 3.34],
+	'jsprops/maple.far': [2.787, 4.469, 3.127],
+	'jsprops/niwaki': [3.204, 4.295, 1.646],
+	'jsprops/niwaki.far': [2.145, 4.124, 1.556],
+	'megaprops/lamp': [0.559, 7.5, 2.326],
+	'megaprops/signal': [1.077, 6.5, 0.962],
+	'megaprops/signal.far': [1.077, 6.5, 0.635],
+	'megaprops/crossing': [0.635, 3.83, 0.567],
+	'megaprops/crossing.far': [0.635, 3.83, 0.374],
+	'megaprops/bench': [1.8, 0.95, 0.57],
+	'megaprops/bin': [0.556, 0.93, 0.57],
+	'megaprops/shelter': [3.48, 2.9, 1.6],
+	'megaprops/shelter.far': [3.47, 2.9, 1.6],
+	'rcprops/lamp': [0.559, 7.5, 2.772],
+	'rcprops/bench': [2.517, 0.864, 0.6],
+	'rcprops/bandstand': [11.6, 6.6, 11.6],
+	'rcprops/bandstand.far': [11.6, 6.6, 11.6],
+	'rcprops/rotunda': [10.4, 9, 10.4],
+	'rcprops/rotunda.far': [10.046, 9, 10.046],
+	'rcprops/statue': [1.6, 3.79, 1.6],
+	'rcprops/ring': [17.859, 18.935, 9.892],
+	'rcprops/ring.far': [17.81, 18.021, 9.711],
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': [5.72, 1.602, 0.37],
+	'relief/shop-cafe': [5.7, 1.54, 1.334],
+	'relief/shop-bakery': [5.7, 1.54, 1.334],
+	'relief/shop-greengrocer': [6, 1.16, 0.22],
+	'relief/shop-flowers': [5.7, 1.54, 1.334],
+	'relief/shop-books': [5.7, 1.54, 1.328],
+	'relief/shop-barber': [5.6, 1.16, 0.22],
+	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/balcony': [2, 0.95, 0.928],
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': [0.6, 0.612, 0.622],
+	'breakprops/crate.broken': [0.986, 0.43, 1.169],
+	'breakprops/crate-large': [1, 1.012, 1.022],
+	'breakprops/crate-large.broken': [1.741, 0.674, 1.972],
+	'breakprops/crate-long': [1.54, 0.4, 0.56],
+	'breakprops/crate-long.broken': [2.249, 0.402, 1.016],
+	'breakprops/carton': [0.51, 0.366, 0.41],
+	'breakprops/carton.broken': [0.952, 0.244, 0.799],
+	'breakprops/pallet': [1.2, 0.145, 1.2],
+	'breakprops/pallet.broken': [2.065, 0.145, 1.856],
+	'breakprops/barrier': [2, 0.8, 0.6],
+	'breakprops/barrier.broken': [3.043, 0.6, 1.08],
+	// The rooftop plant (#1215): the pack's own sizes, each from its own origin.
+	'roofplant/duct-2': [2, 0.35, 0.55],
+	'roofplant/duct-up': [0.691, 0.691, 0.55],
+	'roofplant/duct-end': [0.255, 0.36, 0.56],
+	'roofplant/louvre': [1.04, 0.78, 0.118],
+	'roofplant/ventilator': [0.5, 0.72, 0.5],
+	'roofplant/transformer': [1.32, 1.56, 0.72],
+	'roofplant/cabinet': [0.515, 0.7, 0.245],
+	'roofplant/pipe-2': [2, 0.51, 0.51],
+	'roofplant/pipe-elbow': [0.755, 0.51, 0.755],
+	'roofplant/pipe-stand': [0.3, 0.714, 0.52],
+	'roofplant/pipe-cap': [0.175, 0.51, 0.51],
+	'alleyprops/dumpster': [2.1, 1.38, 1.5],
+	'alleyprops/bags': [1.438, 0.786, 1.232],
+	'alleyprops/bag': [0.574, 0.6, 0.561],
+	'alleyprops/baggreen': [0.579, 0.586, 0.572],
+	'alleyprops/cardboard': [1.025, 0.09, 0.835],
+	'alleyprops/box': [0.781, 0.433, 0.4],
+	'alleyprops/litter': [1.312, 0.089, 1.277],
+	'alleyprops/meter': [0.24, 0.42, 0.133],
+	'alleyprops/junction': [0.21, 0.235, 0.097],
+	'alleyprops/oil': [1.632, 0, 1.873],
+	'alleyprops/crack': [1.922, 0, 1.485],
+	'alleyprops/puddle': [2.267, 0, 1.796],
+	'shopfit/checkout': [3.1, 2.4, 1.585],
+	'shopfit/gondola': [2.46, 1.84, 1],
+	'shopfit/endcap': [1.16, 1.95, 0.612],
+	'shopfit/bakery': [1.84, 1.35, 0.81],
+	'shopfit/deli': [2.4, 1.45, 1.02],
+	'shopfit/freezer': [2, 0.884, 0.9],
+	'shopfit/baskets': [0.66, 1.12, 0.44],
+	'shopfit/coffeebar': [3.06, 1.5, 0.76],
+	'shopfit/cafetable': [1.315, 0.92, 1.725],
+	'shopfit/barberchair': [0.7, 1.25, 0.62],
+	'shopfit/counter': [2.46, 1.4, 0.76]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
 export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'doll/doll': 978,
 	'repairkit/repairkit': 220,
+	'beacon/beacon': 890,
+	'destroid/legA': 764,
+	'destroid/legB': 764,
+	'destroid/body': 5528,
 	'boxes/open': 396,
 	'boxes/carton': 350,
 	'boxes/crate': 76,
 	'boxes/cube': 168,
 	'boxes/tote': 282,
-	'car1/truck': 7791,
-	'car1/truck.far': 36,
-	'car2/boxy': 2034,
-	'car2/boxy.far': 36,
-	'car3/puma': 3092,
-	'car3/puma.far': 36,
-	'car4/coupe': 5420,
-	'car4/coupe.far': 36,
 	'furniture/sofa': 756,
 	'furniture/armchair': 452,
 	'furniture/table': 76,
@@ -330,8 +797,24 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'street/sawhorse.far': 214,
 	'street/cafe': 1352,
 	'street/cafe.far': 532,
-	'suv/suv': 2980,
-	'suv/suv.far': 36,
+	'rivercars/hatch': 2322,
+	'rivercars/hatch.open': 2322,
+	'rivercars/hatch.far': 36,
+	'rivercars/ev': 2764,
+	'rivercars/ev.open': 2764,
+	'rivercars/ev.far': 36,
+	'rivercars/classic': 3212,
+	'rivercars/classic.open': 3212,
+	'rivercars/classic.far': 36,
+	'rivercars/sedan': 3246,
+	'rivercars/sedan.open': 3246,
+	'rivercars/sedan.far': 36,
+	'rivercars/taxi': 3230,
+	'rivercars/taxi.open': 3230,
+	'rivercars/taxi.far': 36,
+	'rivercars/van': 3328,
+	'rivercars/van.open': 3328,
+	'rivercars/van.far': 36,
 	'trees/pine': 1212,
 	'trees/pine.mid': 197,
 	'trees/pine.far': 24,
@@ -451,9 +934,184 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'tape/tape': 153,
 	'boombox/boombox': 398,
 	'boombox/display': 105,
-	'fuel/fuel': 355,
 	'missiles/missiles': 92,
-	'dumbfire/dumbfire': 995
+	'dumbfire/dumbfire': 995,
+	'acunit/unit': 72,
+	'shopgoods/shelf': 180,
+	'shopgoods/can': 96,
+	'shopgoods/soda': 48,
+	'shopgoods/cereal': 36,
+	'shopgoods/juice': 72,
+	'shopgoods/milk': 32,
+	'shopgoods/pasta': 24,
+	'shopgoods/chips': 56,
+	'shopgoods/jam': 80,
+	// The bunker's dressing (#1214).
+	'bunkerdress/pipe-m-050': 108,
+	'bunkerdress/pipe-m-100': 108,
+	'bunkerdress/pipe-m-200': 108,
+	'bunkerdress/pipe-m-elbow': 208,
+	'bunkerdress/pipe-m-tee': 216,
+	'bunkerdress/pipe-m-clamp': 160,
+	'bunkerdress/pipe-m-hanger': 144,
+	'bunkerdress/valve-m-gate': 412,
+	'bunkerdress/pipe-l-200': 276,
+	'bunkerdress/pipe-l-elbow': 444,
+	'bunkerdress/pipe-l-tee': 480,
+	'bunkerdress/pipe-l-clamp': 160,
+	'bunkerdress/tray': 144,
+	'bunkerdress/tray-cables': 516,
+	'bunkerdress/tray-hanger': 92,
+	'bunkerdress/breaker-panel': 854,
+	'bunkerdress/cabinet': 506,
+	'bunkerdress/meter-box': 192,
+	'bunkerdress/wall-lamp': 276,
+	'bunkerdress/beacon': 136,
+	'bunkerdress/panel-access': 308,
+	'bunkerdress/panel-vented': 128,
+	'bunkerdress/panel-hatch': 704,
+	'bunkerdress/ladder-rungs': 204,
+	'bunkerdress/kick-plate': 152,
+	'bunkerdress/pallet-rack': 384,
+	'bunkerdress/pallet-boxes': 456,
+	'bunkerdress/oil-stain': 58,
+	'bunkerdress/crack': 130,
+	'marketprops/cart': 684,
+	'marketprops/basket': 204,
+	'marketprops/handtruck': 180,
+	'marketprops/box': 60,
+	'marketprops/boxopen': 84,
+	'checkposts/jersey': 88,
+	'checkposts/water': 100,
+	'checkposts/block': 160,
+	'checkposts/barrel': 276,
+	'checkposts/cone': 152,
+	'checkposts/boom': 332,
+	'checkposts/twall': 448,
+	'checkposts/booth': 932,
+	'checkposts/booth.far': 124,
+	'checkposts/floodlight': 556,
+	'checkposts/floodlight.far': 140,
+	'checkposts/gate': 2136,
+	'checkposts/gate.far': 394,
+	'checkposts/sign': 1496,
+	'checkposts/sign.far': 100,
+	// The hold's join (#1217).
+	'holdjoin/plate': 24,
+	'holdjoin/plate-b': 148,
+	'holdjoin/plate-vented': 128,
+	'holdjoin/louvre': 260,
+	'holdjoin/radiator': 220,
+	'holdjoin/greeble': 220,
+	'holdjoin/piston': 300,
+	'holdjoin/pipe': 276,
+	'depotstores/office': 644,
+	'depotstores/container': 748,
+	'depotstores/generator': 492,
+	'depotstores/mast': 780,
+	'depotstores/floodlight': 556,
+	'depotstores/flag': 212,
+	'depotstores/crate': 84,
+	'depotstores/pallet': 396,
+	'depotstores/ammo': 72,
+	'depotstores/drum': 296,
+	'depotstores/can': 128,
+	'depotstores/truck': 1952,
+	'depotstores/boxes': 456,
+	'jsprops/light': 124,
+	'jsprops/pole': 1102,
+	'jsprops/pole.far': 50,
+	'jsprops/phone': 1622,
+	'jsprops/phone.far': 50,
+	'jsprops/vending': 1563,
+	'jsprops/vending.far': 70,
+	'jsprops/lantern': 192,
+	'jsprops/bench': 132,
+	'jsprops/mailbox': 140,
+	'jsprops/bicycle': 468,
+	'jsprops/plants': 272,
+	'jsprops/sakura': 288,
+	'jsprops/sakura.far': 18,
+	'jsprops/maple': 132,
+	'jsprops/maple.far': 18,
+	'jsprops/niwaki': 220,
+	'jsprops/niwaki.far': 14,
+	'megaprops/lamp': 108,
+	'megaprops/signal': 276,
+	'megaprops/signal.far': 18,
+	'megaprops/crossing': 276,
+	'megaprops/crossing.far': 18,
+	'megaprops/bench': 132,
+	'megaprops/bin': 156,
+	'megaprops/shelter': 524,
+	'megaprops/shelter.far': 98,
+	'rcprops/lamp': 128,
+	'rcprops/bench': 40,
+	'rcprops/bandstand': 314,
+	'rcprops/bandstand.far': 104,
+	'rcprops/rotunda': 1416,
+	'rcprops/rotunda.far': 102,
+	'rcprops/statue': 158,
+	'rcprops/ring': 710,
+	'rcprops/ring.far': 112,
+	// The facade relief (#1051): its balcony and shopfronts.
+	'relief/shop-ramen': 198,
+	'relief/shop-cafe': 217,
+	'relief/shop-bakery': 164,
+	'relief/shop-greengrocer': 192,
+	'relief/shop-flowers': 162,
+	'relief/shop-books': 174,
+	'relief/shop-barber': 180,
+	'relief/shop-laundromat': 188,
+	'relief/balcony': 24,
+	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
+	'breakprops/crate': 192,
+	'breakprops/crate.broken': 466,
+	'breakprops/crate-large': 192,
+	'breakprops/crate-large.broken': 435,
+	'breakprops/crate-long': 72,
+	'breakprops/crate-long.broken': 161,
+	'breakprops/carton': 36,
+	'breakprops/carton.broken': 82,
+	'breakprops/pallet': 132,
+	'breakprops/pallet.broken': 301,
+	'breakprops/barrier': 28,
+	'breakprops/barrier.broken': 228,
+	// The rooftop plant (#1215).
+	'roofplant/duct-2': 48,
+	'roofplant/duct-up': 76,
+	'roofplant/duct-end': 144,
+	'roofplant/louvre': 156,
+	'roofplant/ventilator': 288,
+	'roofplant/transformer': 404,
+	'roofplant/cabinet': 296,
+	'roofplant/pipe-2': 276,
+	'roofplant/pipe-elbow': 444,
+	'roofplant/pipe-stand': 232,
+	'roofplant/pipe-cap': 208,
+	'alleyprops/dumpster': 104,
+	'alleyprops/bags': 960,
+	'alleyprops/bag': 160,
+	'alleyprops/baggreen': 160,
+	'alleyprops/cardboard': 140,
+	'alleyprops/box': 48,
+	'alleyprops/litter': 84,
+	'alleyprops/meter': 192,
+	'alleyprops/junction': 144,
+	'alleyprops/oil': 58,
+	'alleyprops/crack': 212,
+	'alleyprops/puddle': 50,
+	'shopfit/checkout': 412,
+	'shopfit/gondola': 636,
+	'shopfit/endcap': 900,
+	'shopfit/bakery': 616,
+	'shopfit/deli': 204,
+	'shopfit/freezer': 1404,
+	'shopfit/baskets': 700,
+	'shopfit/coffeebar': 184,
+	'shopfit/cafetable': 244,
+	'shopfit/barberchair': 112,
+	'shopfit/counter': 48
 };
 
 /**
@@ -463,7 +1121,27 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
  * holds these to the geometry.
  */
 export const PROCEDURAL_ITEMS = {
-	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 }
+	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 },
+	// The T-lamp's lit head alone (#1045, render/city/build lampHeadGeometry): a pack lamp's farthest copy.
+	'street/lamp-head': { size: [0.7, 0.3, 1], triangles: 4 },
+	// A blown car's rubble (#1044, core/city/carRubble): carRubble.test holds these to the geometry.
+	'rivercars/rubble-a': { size: [2.026, 0.577, 3.601], triangles: 32 },
+	'rivercars/rubble-b': { size: [2.302, 0.49, 3.957], triangles: 38 },
+	'rivercars/rubble-c': { size: [2.064, 0.581, 3.409], triangles: 32 },
+	// The facade relief's head and sill (#1051, core/city/relief RELIEF_BOXES): relief.test holds these to the geometry.
+	'relief/head': { size: [1, 0.2, 0.16], triangles: 10 },
+	'relief/sill': { size: [1, 0.12, 0.22], triangles: 10 },
+	// The towers' fin, band, podium canopy and crown (#1052, core/city/towerRelief), the same boxes.
+	'relief/fin': { size: [1, 1, 0.45], triangles: 10 },
+	'relief/band': { size: [1, 1, 0.2], triangles: 10 },
+	'relief/canopy': { size: [1, 0.3, 1.4], triangles: 10 },
+	'relief/crown': { size: [1, 1, 0.4], triangles: 12 },
+	// The rooftop plant's boxes past its reach (#1215, core/city/roofPlant PLANT_BOXES): roofPlant.test holds these to the geometry.
+	'roofplant/duct-2.far': { size: [2, 0.35, 0.55], triangles: 10 },
+	'roofplant/ventilator.far': { size: [0.5, 0.72, 0.5], triangles: 10 },
+	'roofplant/transformer.far': { size: [1.32, 1.56, 0.72], triangles: 10 },
+	'roofplant/cabinet.far': { size: [0.515, 0.7, 0.245], triangles: 10 },
+	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;
@@ -471,8 +1149,41 @@ export const PROCEDURAL_ITEMS = {
 /** The street lamp's item name. */
 export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
 
-/** An item's size, or a throw for a name no kit has. */
+/** The T-lamp's lit head alone (#1045): a pack lamp's farthest copy (core/city/budget). */
+export const LAMP_HEAD = 'street/lamp-head' as const satisfies ItemRef;
+
+/**
+ * Where each item's front really is in its baked model, as a yaw from +z
+ * (#1155): the one place an item's facing is set. Every item is meant to be
+ * baked facing +z (tools/assets/kit.ts), and the dressing turns that +z to
+ * where the front belongs (dressing.ts `facing`). These were baked the other
+ * way round: the packs' benches and bus stop already faced +z, and the bake's
+ * `yaw: 180` turned them away (the old pack's bench by its `yaw: 90`, River
+ * City's lamp by its `yaw: 90`, its head over the pavement and its post out
+ * toward the road). Measured from the baked geometry, and held to it, by
+ * fronts.test.ts: the back of a bench or a shelter, the lit head of a lamp.
+ * At the next bake with the packs' sources, fold each into its bake `yaw`
+ * and drop it here; that test then says so.
+ */
+export const ITEM_FRONTS: Partial<Record<ItemRef, number>> = {
+	'street/bench': Math.PI,
+	'megaprops/bench': Math.PI,
+	'jsprops/bench': Math.PI,
+	'rcprops/bench': Math.PI,
+	'megaprops/shelter': Math.PI,
+	'rcprops/lamp': Math.PI
+};
+
+/** The turn from an item's baked +z to its front (#1155): 0 for all but `ITEM_FRONTS`. */
+export const frontYaw = (item: ItemRef): number => ITEM_FRONTS[item] ?? 0;
+
+/**
+ * An item's size, or a throw for a name no kit has. A car with its door open
+ * (#1044) is the car shut: the door is no wall, and the car stands, is
+ * spaced and collides as it would shut (ITEM_SIZES keeps its true bounds).
+ */
 export function itemSize(item: ItemRef): readonly [number, number, number] {
+	if (item.endsWith('.open')) item = shut(item);
 	const size =
 		ITEM_SIZES[item] ??
 		(PROCEDURAL_ITEMS as Partial<Record<ItemRef, { size: readonly [number, number, number] }>>)[

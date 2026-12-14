@@ -1,3 +1,4 @@
+import { tramState } from './trams';
 import { describe, expect, it } from 'vitest';
 import { arrivalRoute, ARRIVAL } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
@@ -12,9 +13,10 @@ import {
 	groundAt,
 	levelsOf,
 	macrossCity,
+	stairOf,
 	TERRACE_RISE,
 	TRAM,
-	trainAt,
+	tramPylons,
 	type Ramp,
 	type Terrace
 } from './levels';
@@ -116,7 +118,8 @@ describe('macrossCity with levels (#297)', () => {
 				expect(b.parts[k]!.y0).toBeCloseTo(b.parts[k - 1]!.y1, 6);
 			const inside = interiorFor(city, i);
 			expect(inside.floors[0]!.y).toBeCloseTo(g + GROUND, 6);
-			for (const d of inside.doors) expect(d.y0).toBeCloseTo(g + GROUND, 6);
+			// Its street doors: a door up a storey onto a footbridge (#996) is on its deck.
+			for (const d of inside.doors.filter((d) => !d.onto)) expect(d.y0).toBeCloseTo(g + GROUND, 6);
 		}
 		// Each building's interior is the flat city's, raised onto its terrace.
 		const { i } = lifted[0]!;
@@ -217,6 +220,7 @@ describe('macrossCity with levels (#297)', () => {
 	it('shuttles its train between the stations: waits at each, never past the ends, never over its speed', () => {
 		const t = levelsOf(city).tram!;
 		const stops = t.stations.map((s) => (s.x0 + s.x1) / 2);
+		const trainAt = (t: Parameters<typeof tramState>[0], s: number) => tramState(t, 0, s).x;
 		expect(trainAt(t, 0)).toBe(stops[0]);
 		expect(trainAt(t, TRAM.dwell - 0.1)).toBe(stops[0]);
 		let was = trainAt(t, 0);
@@ -249,13 +253,21 @@ describe('macrossCity with levels (#297)', () => {
 		}
 	});
 
-	it('gives the collision a box for every terrace, ramp step, road bridge and the tram’s beam, pylons and stations', () => {
+	it('gives the collision a box for every terrace, ramp step, road bridge and the tram’s beam, pylons, stations and stairs', () => {
 		const lv = levelsOf(city);
 		// Without the hold's dressing (#670), which differs city to city.
 		const boxes = cityProxies(city, [], { holdDress: false });
 		const plain = cityProxies(cityLayout(7), [], { holdDress: false });
 		const steps = lv.ramps.reduce((n, r) => n + Math.ceil((r.y1 - r.y0) / r.riser - 1e-9), 0);
-		const tram = lv.tram ? 1 + 2 * lv.tram.pylons.length + 3 * lv.tram.stations.length : 0;
+		// Each station with its stair (#932): its steps, landings and posts.
+		const stairs = (lv.tram?.stations ?? []).reduce((n, s) => {
+			const p = stairOf(lv.tram!, s);
+			return n + p.steps.length + p.landings.length + p.posts.length;
+		}, 0);
+		// Two beams (#1016), a column and a head for each pylon, each station's island and canopy.
+		const tram = lv.tram
+			? 2 + 2 * tramPylons(lv.tram).length + 2 * lv.tram.stations.length + stairs
+			: 0;
 		const bridges = city.bridges.length - flatBridges(7);
 		// The cars differ too: one on every road bridge (#322), and the stopped ones on streets a ramp is not built into (#331).
 		const cars = parkedCars(city).length - parkedCars(cityLayout(7)).length;

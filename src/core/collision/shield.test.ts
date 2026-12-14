@@ -15,7 +15,6 @@ import {
 	lowerShield,
 	oldShieldTuning,
 	pickShieldRegen,
-	refillStarts,
 	watched,
 	pickShield,
 	raiseShield,
@@ -494,18 +493,6 @@ describe('out of the fight, the shield comes back (#692)', () => {
 		expect(shieldFraction(held, mid, health)).toBeCloseTo(level, 9);
 		expect(shieldFraction(held, mid + health.regenDelayMs - 1, health)).toBeCloseTo(level, 9);
 		expect(holdShield(held, mid, health)).toBe(held);
-	});
-
-	it('cues the refill once, on the step it starts, and only with something to refill', () => {
-		const shield = drained(2);
-		const start = health.regenDelayMs;
-		expect(refillStarts(shield, start - STEP_MS, start, health)).toBe(true);
-		expect(refillStarts(shield, start, start + STEP_MS, health)).toBe(false);
-		expect(refillStarts(shield, start - 2 * STEP_MS, start - STEP_MS, health)).toBe(false);
-		expect(refillStarts(createShield(), start - STEP_MS, start, health)).toBe(false);
-		// Held by a foe, it waits: no cue until the line breaks.
-		const held = holdShield(shield, start - 100, health);
-		expect(refillStarts(held, start - STEP_MS, start, health)).toBe(false);
 	});
 
 	describe('a foe watching', () => {

@@ -1,28 +1,45 @@
-import { clamp, type Vec3 } from '../math';
+import type { Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
-import { box, shapeExtent, shapeReach, type Box } from '../collision/proxy';
+import { shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
-import {
-	CITY,
-	overhangs,
-	PILASTER,
-	pilasters,
-	WINDOW_DEPTH,
-	type CityLayout,
-	type Part
-} from './layout';
-import { breakKindOf, TRUNK } from './breakables';
-import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
+import { CITY, overhangs, pilasters, type CityLayout } from './layout';
+import { breakKindOf } from './breakables';
+import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
+import { pickEvacThings } from './pick';
+import { roadSurfaceOf } from './ground';
+import { endDoors } from './endDoors';
+import { ALLEY_ITEMS, alleys } from './alleys';
+import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
+import { bunkersOf } from './bunker';
 import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
-import { itemSize } from './kits';
-import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
-import { holdDress, holdDressSolids } from './holdDress';
+import { levelsOf, stairOf } from './levels';
+import { streetCharacters } from './streets';
+import { cityRelief } from './relief';
+import { cityTowers } from './towerRelief';
+import { roofPlant } from './roofPlant';
+import { FOOTBRIDGE_DECK } from './decks';
+import {
+	BARRIER,
+	hullBoxes,
+	pilasterHidden,
+	carBoxes,
+	CITY_BOUNDS,
+	cityBounds,
+	cityWorld,
+	partBox,
+	placementBoxes,
+	postsByBox,
+	PYLON,
+	solidBoxes,
+	steps
+} from '../world/city';
+import type { WorldBounds } from '../world/bounds';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -32,15 +49,20 @@ import { holdDress, holdDressSolids } from './holdDress';
  * window wall, `highway` back along the elevated highway facing its curve,
  * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
  * toward its road bridge, and `tram` along
- * the tram's street (#297, with the levels on), `deck` low over the
+ * the tram's street (#297, with the levels on), `tramstair` low beside the first
+ * station's stair (#932), `deck` low over the
  * highway's road at Guardian height toward the cars left on it, `roofline` a fighter's
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
- * roof's low side, level with the air over it (#793).
+ * roof's low side, level with the air over it (#793). `shoplane` low down the
+ * longest shotengai street (#1045). `lowrise` low down the street whose walls
+ * wear the most facade relief (#1051), and `towers` the street whose towers
+ * wear the most of theirs (#1052). `roofplant` a Guardian stood on the roof that
+ * carries the most rooftop plant (#1215).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -52,14 +74,48 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	// +90 degrees about +Y: the nose (+Z) points down +X.
 	const half = Math.SQRT1_2;
 	const orientation = { x: 0, y: half, z: 0, w: half };
-	if (at === 'street') {
+	if (at === 'street' || at === 'guardianstreet') {
 		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
 		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
 		let x = CITY.x0 + 260;
 		while (layout.gantries.some((g) => g.x0 > x - 70 && g.x0 < x + 31)) x += 10;
+		// Capture pose (#983): Guardian stood in the same lane, the pivot its
+		// foot height (guardian/mode, 6.47 m) over the street, still.
+		if (at === 'guardianstreet')
+			return { position: { x, y: 6.47, z: lane }, orientation, stood: 'guardian' };
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	// Capture pose (#1045): low down a shotengai street, the longest, toward its far end,
+	// for its lamps, utility poles, bicycles and lanterns.
+	if (at === 'shoplane') {
+		const characters = streetCharacters(layout);
+		const s = layout.streets
+			.filter((_, i) => characters[i] === 'shotengai')
+			.sort((a, b) => b.to - b.from - (a.to - a.from))[0];
+		if (s) {
+			const lane = s.at + s.width / 2 - 4;
+			const along = s.from + 40;
+			return s.axis === 'x'
+				? { position: { x: along, y: 5, z: lane }, orientation }
+				: { position: { x: lane, y: 5, z: along }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+		}
+	}
+	// Capture and debug poses (#671, with the tunnel on): `tunnel` low over the boulevard short
+	// of the west mouth, nose at it; `intunnel` flying inside, past the west portal, down its length.
+	const tunnel = layout.tunnel;
+	if (tunnel && at === 'tunnel') {
+		const m = tunnel.mouths[0];
+		// Off the median: a signal gantry's post can stand in it short of the mouth.
+		return { position: { x: m.x0 - 90, y: 14, z: tunnel.z - 12 }, orientation };
+	}
+	if (tunnel && at === 'intunnel') {
+		const m = tunnel.mouths[0];
+		return {
+			position: { x: m.portal + 90, y: tunnel.road + 8, z: tunnel.z - 6 },
+			orientation
+		};
 	}
 	if (at === 'slant') {
 		// Capture pose (#793): off a slanted roof's low side, level with the air
@@ -98,8 +154,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// from 9 m up the street and a little above, a touch off to one side of the fighter.
 		const d = depotsOf(layout)[0];
 		if (d) {
-			const from = 9,
-				height = d.rack.y + 3.2;
+			// In a bunker (#1074) the rack is in its room: from closer, under its ceiling.
+			const from = d.bunker ? 4.5 : 9,
+				height = d.rack.y + (d.bunker ? 2.2 : 3.2);
 			const yaw = Math.atan2(-d.out.x, -d.out.z) + 0.35;
 			const pitch = Math.atan2(height - (d.rack.y + 0.8), from);
 			return {
@@ -123,9 +180,11 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			const from = air ? 70 : 24;
 			const height = d.ground + (air ? 85 : 9);
 			const front = d.doors[Math.floor(d.doors.length / 2)]!;
-			const tx = air ? cx : front.x,
-				tz = air ? cz : front.z;
-			const yaw = Math.atan2(-d.out.x, -d.out.z);
+			// A bunker (#1074): its blockhouse, looked at a touch off to one side of the fighter.
+			const house = d.bunker?.house;
+			const tx = air ? (house ? (house.x0 + house.x1) / 2 : cx) : front.x,
+				tz = air ? (house ? (house.z0 + house.z1) / 2 : cz) : front.z;
+			const yaw = Math.atan2(-d.out.x, -d.out.z) + (house ? 0.4 : 0);
 			const pitch = Math.atan2(height - (air ? d.ground + 9 : d.ground + 4), from);
 			return {
 				position: { x: tx + d.out.x * from, y: height, z: tz + d.out.z * from },
@@ -136,7 +195,11 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
 		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;
 		// the first queue of jammed cars from 55 m; the first thing left behind from 18 m. The last two look down.
-		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
+		const e = evacuate(
+			layout,
+			{ lowPower: false, things: pickEvacThings(search) },
+			dressCity(layout, { lowPower: false })
+		);
 		// `&thing=<kind>` picks which left-behind thing, for a capture.
 		const kind = new URLSearchParams(search).get('thing');
 		const burning = e.smokes.filter((s) => s.kind === 'car').length;
@@ -159,9 +222,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			const pitch = Math.atan2(height - 1, from);
 			// Looking along +x or -x, whichever has the room behind.
 			// A touch off to one side, so the fighter is not in front of it.
-			const front = thing?.kind === 'shutter' ? thing.yaw + Math.PI : null;
 			const yaw =
-				(front ?? (target.x < 0 ? Math.PI / 2 : -Math.PI / 2)) +
+				(target.x < 0 ? Math.PI / 2 : -Math.PI / 2) +
 				(at === 'smoke' ? 0 : at === 'fire' ? 0.42 : 0.2);
 			const [cy, sy, cx, sx] = [
 				Math.cos(yaw / 2),
@@ -172,9 +234,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			return {
 				position: {
 					// Behind it along the way it looks.
-					x: target.x - (front === null ? Math.sign(Math.sin(yaw)) : Math.sin(yaw)) * from,
+					x: target.x - Math.sign(Math.sin(yaw)) * from,
 					y: height,
-					z: target.z - (front === null ? 0 : Math.cos(yaw)) * from
+					z: target.z
 				},
 				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
 			};
@@ -202,12 +264,122 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	const look = lookPose(layout, at);
 	if (look) return look;
-	if (at === 'breakables') {
+	// Capture pose (#1051): low down the street whose walls wear the most facade relief,
+	// for its window heads and sills, balconies and shopfronts (`?relief=old` to compare).
+	if (at === 'lowrise' || at === 'towers') {
+		// `towers` (#1052): the same, by the towers' fins, bands and canopies.
+		const pieces =
+			at === 'lowrise' ? cityRelief(layout) : cityTowers(layout).filter((p) => p.kind !== 'crown');
+		let best: { s: (typeof layout.streets)[number]; n: number } | null = null;
+		for (const s of layout.streets) {
+			if (s.median > 0) continue;
+			let n = 0;
+			for (const p of pieces) {
+				const [along, across] =
+					s.axis === 'x' ? [p.placement.x, p.placement.z] : [p.placement.z, p.placement.x];
+				if (
+					along > s.from + 20 &&
+					along < s.from + 160 &&
+					Math.abs(across - s.at) < s.width / 2 + 10
+				)
+					n++;
+			}
+			if (!best || n > best.n) best = { s, n };
+		}
+		if (best) {
+			const s = best.s;
+			const lane = s.at + s.width / 4;
+			if (at === 'towers') {
+				// A Guardian stood still in the lane (#1052), to look up the towers' walls.
+				const position =
+					s.axis === 'x'
+						? { x: s.from + 10, y: 6.47, z: lane }
+						: { x: lane, y: 6.47, z: s.from + 10 };
+				return {
+					position,
+					orientation: s.axis === 'x' ? orientation : { x: 0, y: 0, z: 0, w: 1 },
+					stood: 'guardian'
+				};
+			}
+			return s.axis === 'x'
+				? { position: { x: s.from + 10, y: 7, z: lane }, orientation }
+				: { position: { x: lane, y: 7, z: s.from + 10 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+		}
+	}
+	if (at === 'roofplant') {
+		// Capture pose (#1215): a Guardian stood on the roof with the most rooftop plant on it,
+		// for its ducts, turbines and cabinets (`?roofplant=old` to compare).
+		const count = new Map<number, number>();
+		for (const p of roofPlant(layout).pieces)
+			count.set(p.building, (count.get(p.building) ?? 0) + 1);
+		let best = -1;
+		for (const [id, n] of count)
+			if (layout.buildings[id]!.parts.at(-1)!.y1 < 60 && (best < 0 || n > count.get(best)!))
+				best = id;
+		const top = layout.buildings[best]?.parts.at(-1);
+		if (top) {
+			const cz = (top.z0 + top.z1) / 2;
+			// A Guardian stood still at the roof's -x edge (as `towers`), looking across it.
+			return {
+				position: { x: top.x0 + 4, y: top.y1 + 6.47, z: cz },
+				orientation,
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'shotengai' || at === 'shotengaiover') {
+		// Capture poses (#1046): toward a shopping street's crossing with its stop word,
+		// the kerb strips, the stop line, the zebra and the small pavers.
+		const word = roadSurfaceOf(layout).marks.find((m) => m.kind === 'word');
+		if (word) {
+			const s = word.street;
+			const yaw =
+				s.axis === 'x' ? (word.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : word.dir > 0 ? 0 : Math.PI;
+			const turn = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+			const spot = (a: number, o: number, y: number) =>
+				s.axis === 'x' ? { x: a, y, z: s.at + o } : { x: s.at + o, y, z: a };
+			if (at === 'shotengaiover') {
+				// 22 m up over the middle of the street, nose 29 degrees down (hold it with `?perf=hold`).
+				const p = 0.5;
+				const position = spot(word.a1 - word.dir * 22, 0, 22);
+				const orientation = {
+					x: turn.w * Math.sin(p / 2),
+					y: turn.y * Math.cos(p / 2),
+					z: -turn.y * Math.sin(p / 2),
+					w: turn.w * Math.cos(p / 2)
+				};
+				return { position, orientation };
+			}
+			// A Guardian stood still (as `guardianstreet`): a fighter here would be at the wall in
+			// a second. In the other lane, so the word shows beside it rather than behind it.
+			return {
+				position: spot(word.a1 - word.dir * 26, -(word.o0 + word.o1) / 2, 6.47),
+				orientation: turn,
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'breakables' || at === 'cars') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
+		// `cars` (#1044): the same corner from 45 m back, close enough to read a car's wheels.
 		const spot = breakablesSpot(layout);
 		return {
-			position: { x: spot.x - 100, y: 7, z: spot.z },
+			position: { x: spot.x - (at === 'cars' ? 45 : 100), y: 7, z: spot.z },
 			orientation: { x: 0, y: half, z: 0, w: half }
+		};
+	}
+	if (at === 'carside' || at === 'carpass') {
+		// Capture poses (#1081): that corner's car up close, to see into its cabin.
+		// `carside` a Guardian stood 10 m west of it, to get out on foot (F) beside it;
+		// `carpass` a fighter 6 m up, 16 m west and 6 m to its side, nosed down past it (with `perf=hold`, still).
+		const spot = breakablesSpot(layout);
+		if (at === 'carside')
+			return { position: { x: spot.x - 10, y: 6.47, z: spot.z }, orientation, stood: 'guardian' };
+		const pitch = Math.atan2(5, 16);
+		const [c, s] = [Math.cos(pitch / 2), Math.sin(pitch / 2)];
+		return {
+			position: { x: spot.x - 16, y: 6, z: spot.z + 6 },
+			orientation: { x: half * s, y: half * c, z: -half * s, w: half * c }
 		};
 	}
 	const hw = layout.highway;
@@ -216,6 +388,90 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		const curve = hw.spans.filter((s) => Math.abs(Math.sin(2 * s.yaw)) > 0.2);
 		const mid = curve[Math.floor(curve.length / 2)] ?? hw.spans[0]!;
 		return { position: { x: mid.x - 200, y: hw.y + 30, z: hw.spans[0]!.z }, orientation };
+	}
+	if (at === 'enddoor' && hw) {
+		// Capture pose (#863): beside the highway's deck, 200 m out from the end wall, nose
+		// toward the closed door where the deck meets it, the street's door under it.
+		const first = hw.spans[0]!;
+		return {
+			position: { x: CITY.x0 + 200, y: hw.y + 8, z: first.z + 26 },
+			orientation: aim(-Math.PI / 2 + 0.08, 0.03)
+		};
+	}
+	if (at === 'checkpoint') {
+		// Capture pose (#1211): a Guardian stood in a street 30 m out from the end wall, toward the
+		// UN Spacy checkpoint in front of its closed door. The street door nearest 120 m north
+		// of the boulevard: a plain street, off its median.
+		const walls = holdWalls();
+		const want = boulevard.at + 120;
+		const door = endDoors(layout, walls)
+			.filter((d) => d.road === 'street')
+			.map((d) => ({ d, w: walls[d.wall]! }))
+			.sort(
+				(a, b) =>
+					Math.abs(a.w.a.z + a.w.along.z * a.d.s - want) -
+					Math.abs(b.w.a.z + b.w.along.z * b.d.s - want)
+			)[0];
+		if (door) {
+			// A Guardian stood off to one side of the road, turned a little past the line, so it
+			// stands beside the checkpoint in the chase camera's view, not in front of it.
+			const { d, w } = door;
+			const out = 30,
+				side = -d.half * 0.55;
+			const x = w.a.x + w.along.x * (d.s + side) + w.inward.x * out;
+			const z = w.a.z + w.along.z * (d.s + side) + w.inward.z * out;
+			const yaw = Math.atan2(
+				-w.inward.x * out - w.along.x * side,
+				-w.inward.z * out - w.along.z * side
+			);
+			return {
+				position: { x, y: d.y0 + 6.47, z },
+				orientation: aim(yaw - 0.5, 0),
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'alley') {
+		// Capture pose (#1216): a Guardian stood down a building's back, toward the clutter
+		// on its wall: the wall with a dumpster and the most else on it, with open ground
+		// 7 m out from it and 22 m along it (a lot gap, not a slot between two walls),
+		// nearest the boulevard's middle.
+		const inBuilding = (x: number, z: number) =>
+			layout.buildings.some((b) =>
+				b.parts.some((q) => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5)
+			);
+		const best = alleys(layout, [], { lowPower: false })
+			.map((a) => {
+				const d = a.pieces.find((p) => p.item === ALLEY_ITEMS.dumpster);
+				if (!d) return null;
+				const ox = Math.sin(d.yaw),
+					oz = Math.cos(d.yaw);
+				for (const k of [1, -1]) {
+					let open = true;
+					for (let u = 0; u <= 22 && open; u += 2)
+						for (let v = 1; v <= 7 && open; v += 2)
+							if (inBuilding(d.x + oz * u * k + ox * v, d.z - ox * u * k + oz * v)) open = false;
+					if (open)
+						return { a, d, k, score: a.pieces.length * 40 - Math.hypot(d.x, d.z - boulevard.at) };
+				}
+				return null;
+			})
+			.filter((x) => x !== null)
+			.sort((p, q) => q.score - p.score)[0];
+		if (best) {
+			// 20 m along the wall and 4.5 m out, turned toward the dumpster and a little past it.
+			const { d, k } = best;
+			const ox = Math.sin(d.yaw),
+				oz = Math.cos(d.yaw);
+			const x = d.x + oz * 20 * k + ox * 4.5;
+			const z = d.z - ox * 20 * k + oz * 4.5;
+			const yaw = Math.atan2(d.x - x, d.z - z);
+			return {
+				position: { x, y: best.a.y + 6.47, z },
+				orientation: aim(yaw - 0.75 * k, 0),
+				stood: 'guardian'
+			};
+		}
 	}
 	if (at === 'deck' && hw) {
 		// Capture pose (#322): on a straight run, 60 m short of a car left on the road.
@@ -285,6 +541,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
 		const s = lv.tram.stations[0]!;
 		return { position: { x: s.x0 - 140, y: lv.tram.y + 16, z: lv.tram.z }, orientation };
+	}
+	if (at === 'tramstair' && lv.tram) {
+		// Capture pose (#932): a Battloid stood in the far lane of the tram's
+		// street, 50 m on from the first station's stair, turned to it.
+		const s = lv.tram.stations[0]!;
+		const r = stairOf(lv.tram, s).rect;
+		const cx = (r.x0 + r.x1) / 2;
+		const x = cx + s.stair.dir * 50,
+			z = lv.tram.z - s.stair.side * 9;
+		return {
+			position: { x, y: 11.37, z },
+			orientation: aim(Math.atan2(cx - x, (r.z0 + r.z1) / 2 - z), 0),
+			stood: true
+		};
 	}
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
@@ -372,6 +642,36 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
+	if (at === 'backtowall') {
+		// Capture pose (#864): a Battloid stood on the pavement with its back to the
+		// record store's door, 12 m out, so the chase seat would sit inside the store.
+		const store = cassetteSites(layout)?.store;
+		if (store) {
+			const { a, b, out, y0 } = store.door;
+			const from = 12;
+			return {
+				position: {
+					x: (a[0] + b[0]) / 2 + out[0] * from,
+					y: y0 + 11.37,
+					z: (a[1] + b[1]) / 2 + out[1] * from
+				},
+				orientation: aim(Math.atan2(out[0], out[1]), 0),
+				stood: true
+			};
+		}
+	}
+	if (at === 'backtohull') {
+		// Capture pose (#954): a Battloid stood 8 m off the +z hull wall, between
+		// two pilasters, turned down the hold and away from the wall, so its seat
+		// behind and right of it would sit past the wall, showing space and the
+		// Earth (David's shot): the seat must stay in the hold, only city in frame.
+		const x = pilasters().find((p) => p > 0)! - 80;
+		return {
+			position: { x, y: 11.37, z: CITY.z1 - 8 },
+			orientation: aim(-2, 0),
+			stood: true
+		};
+	}
 	if (at === 'reach') {
 		// Capture pose (#701): a Battloid stood on the pavement before the record
 		// store's door, facing it, with the tape in reach.
@@ -439,7 +739,7 @@ function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undef
 	// height down the diagonal avenue toward the window wall.
 	if (at === 'overview')
 		return { position: { x: -1150, y: 260, z: 0 }, orientation: aim(Math.PI / 2, -0.42) };
-	const way = layout.ways?.[0];
+	const way = layout.ways?.find((w) => w.kind === 'avenue');
 	if (at === 'avenue' && way) {
 		const p = pointAt(way, 140);
 		return { position: { x: p.x, y: 16, z: p.z }, orientation: aim(p.yaw, 0.02) };
@@ -511,7 +811,7 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	let best = { score: -1, x: 0, z: 0 };
 	for (const c of found) {
 		if (breakKindOf(c.item) !== 'car') continue;
-		const count = { car: 0, pole: 0, tree: 0 };
+		const count = { car: 0, pole: 0, tree: 0, heap: 0 };
 		for (const p of found) if (Math.hypot(p.x - c.x, p.z - c.z) < 10) count[breakKindOf(p.item)!]++;
 		const score = Math.min(count.car, 3) + 2 * Math.min(count.pole, 2) + Math.min(count.tree, 1);
 		if (score > best.score) best = { score, x: c.x, z: c.z };
@@ -519,31 +819,19 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	return best;
 }
 
-/** A footbridge's deck, its walkway down to its underside, metres (render/city/build draws it). */
-export const FOOTBRIDGE_DECK = 1.2;
-
-const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
-	box(
-		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
-		{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
-	);
-
-/**
- * A building part's collision box: its rect from y0 to y1, a cylinder or a
- * chamfer by its bounding box. A wedge's box keeps its slant (#793), so the
- * air over a slanted roof is air to rounds, marks, landings and the sweep,
- * not the top storey of a flat-roofed box.
- */
-export function partBox(p: Part): Box {
-	const b = span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1);
-	if (p.shape === 'wedge' && p.slope && p.slope.drop > 0)
-		b.slope = {
-			axis: p.slope.side[0] === 'x' ? 'x' : 'z',
-			sign: p.slope.side[1] === '0' ? -1 : 1,
-			drop: Math.min(p.slope.drop, p.y1 - p.y0)
-		};
-	return b;
-}
+export { FOOTBRIDGE_DECK };
+// The city's boxes are built once, by layer, in core/world/city (#971 S1); these names stay for their readers.
+export {
+	BARRIER,
+	carBoxes,
+	hullBoxes,
+	partBox,
+	pilasterHidden,
+	placementBoxes,
+	postsByBox,
+	PYLON,
+	steps
+};
 
 /**
  * Collision boxes for the city: every building part (partBox: a cylinder or
@@ -556,193 +844,23 @@ export function partBox(p: Part): Box {
  *
  * `cars: false` (breakables standing, #413) leaves the cars out: a car that
  * breaks is run through and slows you (core/city/breakThrough), never a wall.
+ *
+ * A view of the city's one box set (core/world/city, #971 S1): its SOLID layers.
  */
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress: dressed = true }: SolidOptions = {}
+	{
+		cars = true,
+		holdDress = true,
+		endDoors = true,
+		tramStairs = true,
+		twinTracks = true
+	}: SolidOptions = {}
 ): Box[] {
-	const out: Box[] = [];
-	for (const b of layout.buildings) for (const p of b.parts) out.push(partBox(p));
-	// A footbridge from its deck's underside as drawn (render/city/build bridge(), #721) up over its rails.
-	for (const b of layout.bridges)
-		out.push(span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y + 1.5, b.z0, b.z1));
-	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
-	if (cars) out.push(...carBoxes(layout), ...placementBoxes(extraCars));
-	const { z0, z1, ceiling } = CITY;
-	for (const x of pilasters()) {
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
-	}
-	// The hold's dressing (#670): what stands out of the walls, and what hangs below the girders.
-	if (dressed)
-		for (const e of holdDressSolids(holdDress(layout)))
-			out.push(span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1));
-	out.push(...holdSlabs());
-	return out;
-}
-
-/** How high the highway's barriers stand over its deck (render/city/build draws them). */
-export const BARRIER = 1.2;
-/** A highway pylon's half-width. */
-export const PYLON = 1.5;
-
-/** A highway barrier's width (render/city/build draws them 0.5 m at each edge of the deck). */
-const BARRIER_WIDTH = 0.5;
-
-/**
- * The highway (#243): each deck span a road slab (deck underside to road
- * surface) turned to its heading, with a barrier box along each edge standing
- * BARRIER above it, and each pylon a column from the street to the deck. The
- * Guardian stands on the road, not the barrier tops, and walks into the
- * barriers and the columns like any wall.
- */
-function highwayBoxes(layout: CityLayout): Box[] {
-	const hw = layout.highway;
-	if (!hw) return [];
-	const y0 = hw.y - hw.depth;
-	const out: Box[] = [];
-	for (const s of hw.spans) {
-		const yaw = { x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) };
-		const at = (across: number) => ({
-			x: s.x + across * Math.cos(s.yaw),
-			z: s.z - across * Math.sin(s.yaw)
-		});
-		out.push(
-			box(
-				{ x: s.x, y: (y0 + hw.y) / 2, z: s.z },
-				{ x: hw.width / 2, y: hw.depth / 2, z: s.length / 2 },
-				yaw
-			)
-		);
-		for (const side of [-1, 1]) {
-			const c = at(side * (hw.width / 2 - BARRIER_WIDTH / 2));
-			out.push(
-				box(
-					{ x: c.x, y: hw.y + BARRIER / 2, z: c.z },
-					{ x: BARRIER_WIDTH / 2, y: BARRIER / 2, z: s.length / 2 },
-					yaw
-				)
-			);
-		}
-	}
-	for (const p of hw.pylons)
-		out.push(span(p.x - PYLON, p.x + PYLON, 0, y0, p.z - PYLON, p.z + PYLON));
-	return out;
-}
-
-/**
- * Every abandoned car (dressing.ts parkedCars): its baked footprint and
- * height, turned to its heading, standing on its street or deck. One box a
- * car, in parkedCars' order, so a car knocked over later (#224) takes its box
- * with it. A fighter flying the street at 16 m clears them all; below about
- * 10 m it grazes them like any kerb.
- */
-export function carBoxes(layout: CityLayout): Box[] {
-	return placementBoxes(parkedCars(layout));
-}
-
-/** The boxes of cars placed beside the layout's (#336's jams), by the same rule. */
-export function placementBoxes(cars: readonly Placement[]): Box[] {
-	return cars.map((c) => {
-		const [w, h, d] = itemSize(c.item);
-		return box(
-			{ x: c.x, y: c.y + h / 2, z: c.z },
-			{ x: w / 2, y: h / 2, z: d / 2 },
-			{ x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }
-		);
+	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors, tramStairs, twinTracks }), {
+		cars
 	});
-}
-
-/** Each signal gantry's beam, and its posts from the street up to it. */
-function gantryBoxes(layout: CityLayout): Box[] {
-	const out: Box[] = [];
-	for (const g of layout.gantries) {
-		out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
-		const x = (g.x0 + g.x1) / 2;
-		for (const z of g.posts) out.push(span(x - 0.4, x + 0.4, 0, g.y0, z - 0.4, z + 0.4));
-	}
-	return out;
-}
-
-/**
- * The levels (#297): each terrace and deck solid from the street up, each road
- * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
- * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
- * legs' reach stays under its step), and the tram's beam, pylons and stations.
- * The train itself is no box: see `Tram` (levels.ts).
- */
-function levelBoxes(layout: CityLayout): Box[] {
-	const lv = levelsOf(layout);
-	const out: Box[] = [];
-	for (const t of lv.terraces) out.push(span(t.x0, t.x1, 0, t.y, t.z0, t.z1));
-	for (const o of lv.overpasses) out.push(span(o.x0, o.x1, o.y - OVERPASS.depth, o.y, o.z0, o.z1));
-	for (const r of lv.ramps) out.push(...steps(r));
-	const tram = lv.tram;
-	if (tram) {
-		const { y, z } = tram;
-		const half = TRAM.beam / 2;
-		const under = y - TRAM.depth;
-		out.push(span(tram.x0, tram.x1, under, y, z - half, z + half));
-		for (const x of tram.pylons) {
-			out.push(span(x - TRAM.pylon, x + TRAM.pylon, 0, under, z - TRAM.pylon, z + TRAM.pylon));
-			out.push(span(x - 1, x + 1, under - 1.4, under, z - 3, z + 3));
-		}
-		const edge = half + 0.3;
-		for (const s of tram.stations) {
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
-			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
-			const roof = y + TRAM.canopy;
-			out.push(
-				span(
-					s.x0 + 2,
-					s.x1 - 2,
-					roof,
-					roof + 0.6,
-					z - edge - TRAM.platform,
-					z + edge + TRAM.platform
-				)
-			);
-		}
-	}
-	return out;
-}
-
-/**
- * A ramp's or a flight's staircase: one box per riser, from the street up to
- * that step's top, each covering its own run along the climb. Stairs are drawn
- * as exactly these steps; a road ramp is drawn smooth over them.
- */
-export function steps(r: Ramp): Box[] {
-	const n = Math.max(1, Math.ceil((r.y1 - r.y0) / r.riser - 1e-9));
-	const alongX = r.high[0] === 'x';
-	const up = r.high[1] === '1';
-	const a = alongX ? r.x0 : r.z0;
-	const b = alongX ? r.x1 : r.z1;
-	const run = (b - a) / n;
-	const out: Box[] = [];
-	for (let k = 0; k < n; k++) {
-		const top = r.y0 + ((k + 1) * (r.y1 - r.y0)) / n;
-		const s0 = up ? a + k * run : b - (k + 1) * run;
-		const s1 = s0 + run;
-		out.push(alongX ? span(s0, s1, 0, top, r.z0, r.z1) : span(r.x0, r.x1, 0, top, s0, s1));
-	}
-	return out;
-}
-
-const SLAB = 60;
-function holdSlabs(): Box[] {
-	const t = SLAB;
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const end = x1 - WINDOW_DEPTH;
-	return [
-		span(x0 - t, x1 + t, -t, 0, z0 - t, z1 + t),
-		span(x0 - t, x1 + t, ceiling - girderDepth, ceiling + t, z0 - t, z1 + t),
-		span(x0 - t, x0, 0, ceiling, z0 - t, z1 + t),
-		span(end, end + t, 0, ceiling, z0 - t, z1 + t),
-		span(x0, end, 0, ceiling, z0 - t, z0),
-		span(x0, end, 0, ceiling, z1, z1 + t)
-	];
 }
 
 /** A box's half-size along world x and z: turned about +y only (the highway's spans). */
@@ -783,7 +901,25 @@ export function cityCollider(
 	extraCars: readonly Placement[] = [],
 	solid: SolidOptions = {}
 ): CityCollider {
-	const proxies = cityProxies(layout, extraCars, solid);
+	return colliderOver(
+		cityProxies(layout, extraCars, solid),
+		tuning,
+		cityBounds(
+			layout.tunnel,
+			bunkersOf(layout).map((e) => e.bunker)
+		)
+	);
+}
+
+/**
+ * `cityCollider` over boxes already made: a view of the city's box set
+ * (core/world/city solidBoxes, #971 S1), its hold's six slabs last.
+ */
+export function colliderOver(
+	proxies: readonly Box[],
+	tuning: GrazeTuning,
+	bounds: WorldBounds = CITY_BOUNDS
+): CityCollider {
 	const slabs = proxies.length - 6;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
@@ -811,15 +947,8 @@ export function cityCollider(
 		}
 		return graze;
 	};
-	// Inside this box (by the craft's radius and a margin) no slab can touch it.
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const clear = (p: Vec3, r: number) =>
-		p.x > x0 + r &&
-		p.x < x1 - WINDOW_DEPTH - r &&
-		p.z > z0 + r &&
-		p.z < z1 - r &&
-		p.y > r &&
-		p.y < ceiling - girderDepth - r;
+	// Inside the hold (by the craft's radius and a margin) no slab can touch it.
+	const clear = (p: Vec3, r: number) => bounds.inside(p, r);
 	const graze: Graze = (previous, next, dtMs, shape) => {
 		const a = previous.position;
 		const b = next.position;
@@ -831,7 +960,11 @@ export function cityCollider(
 		if (clear(a, r) && clear(first.state.position, r)) return first;
 		const walls = hold(previous, first.state, dtMs, shape);
 		const result = walls.contact ? walls : first;
-		return contain(result, shape ? shapeExtent(shape, result.state.orientation) : tuning.radius);
+		return contain(
+			result,
+			shape ? shapeExtent(shape, result.state.orientation) : tuning.radius,
+			bounds
+		);
 	};
 	return { near, graze, proxies };
 }
@@ -842,16 +975,17 @@ export function cityCollider(
  * kept. Silently: the gap is ours, so the correction is no contact of its own
  * and costs no shield; a contact the sweep found passes on unchanged.
  */
-export function contain(result: GrazeResult, radius: number | Vec3): GrazeResult {
+export function contain(
+	result: GrazeResult,
+	radius: number | Vec3,
+	bounds: WorldBounds = CITY_BOUNDS
+): GrazeResult {
 	const p = result.state.position;
-	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	// A shape (#721) reaches its own way along each axis; the sphere, the same way along all.
-	const r = typeof radius === 'number' ? { x: radius, y: radius, z: radius } : radius;
-	const x = clamp(p.x, x0 + r.x, x1 - WINDOW_DEPTH - r.x);
-	const y = clamp(p.y, r.y, ceiling - girderDepth - r.y);
-	const z = clamp(p.z, z0 + r.z, z1 - r.z);
-	if (x === p.x && y === p.y && z === p.z) return result;
-	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
+	// The tunnel's air too (#671): a craft in it is inside, never lifted through the street.
+	const back = bounds.clamp(p, radius);
+	if (back === p) return result;
+	return { state: { ...result.state, position: back }, contact: result.contact };
 }
 
 export function createCityGraze(
@@ -869,28 +1003,12 @@ export interface SolidOptions {
 	readonly cars?: boolean;
 	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
-}
-
-/** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */
-const TRUNK_HEIGHT = 3;
-
-/**
- * The street's poles and trees as boxes, for the pilot on foot (#412): a
- * person cannot knock over a lamp post or a tree, so each stops them, as a
- * car does. A pole by its post's footprint, a tree by its trunk. Each box
- * maps to its prop, so `standingPosts` can drop it once the prop is down.
- */
-export function postsByBox(placements: readonly Placement[]): Map<Box, Placement> {
-	const out = new Map<Box, Placement>();
-	for (const p of placements) {
-		const kind = breakKindOf(p.item);
-		if (kind !== 'pole' && kind !== 'tree') continue;
-		const [w, h, d] = itemSize(p.item);
-		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
-		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
-		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
-	}
-	return out;
+	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
+	/** Each tram station's stair from the street (#932): standard; false only to compare with the world before it. */
+	readonly tramStairs?: boolean;
+	/** The tram's two tracks (#1016): standard; false only to compare with the world before it. */
+	readonly twinTracks?: boolean;
 }
 
 /** `postsByBox`'s boxes alone. */

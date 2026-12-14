@@ -21,7 +21,13 @@
  * it builds it there and then, as before #410, and keeps the last few of
  * those (`keep`). Engine-free.
  */
-import { interiorBuild, type Interior, type Interiors, type StreetDoor } from './interior';
+import {
+	interiorBuild,
+	walkDoor,
+	type Interior,
+	type Interiors,
+	type StreetDoor
+} from './interior';
 import type { CityLayout } from './layout';
 
 export interface StreamTuning {
@@ -44,7 +50,7 @@ export const INTERIOR_STREAM: StreamTuning = { load: 45, drop: 70, keep: 6 };
 export const NO_STREAM: StreamTuning = { load: 0, drop: 0, keep: 6 };
 
 /**
- * Every building's inside (#629, the Experimental switch): built out to where
+ * Every building's inside (#629, standard since #919): built out to where
  * a window still reads from the street (the haze starts at 90 m), and let go
  * a little past it. Low power reaches less far: fewer insides held and drawn.
  * Pacing guess, not yet seen by David; the PR measures what it costs.
@@ -106,7 +112,8 @@ export interface InteriorStream extends Interiors {
 	readonly pending: number;
 	/**
 	 * The street doors of the held buildings within `reach` metres on plan of
-	 * (x, z), nearest first. Where a shutter (#420) or a door cut goes.
+	 * (x, z), nearest first. Where a shutter (#420) or a door cut goes. With
+	 * them the party-wall doorways (#1065), which take a cut but no shutter.
 	 */
 	doorsNear(x: number, z: number, reach: number): NearDoor[];
 	/** Metres on plan from (x, z) to a building's lot: 0 on it. */
@@ -286,7 +293,8 @@ export function createInteriorStream(
 			for (const [id, inside] of held) {
 				if (lotDistance(id, x, z) > reach) continue;
 				for (const door of inside.doors) {
-					if (!door.street) continue;
+					// And the party-wall doorways (#1065): the lobby through one is drawn, its facade cut.
+					if (!walkDoor(door) && door.party === undefined) continue;
 					const d = distanceToDoor(door, x, z);
 					if (d <= reach) out.push({ id, door, d });
 				}
@@ -371,6 +379,8 @@ export function pickLobbies(
 	for (const n of stream.doorsNear(x, z, LOBBIES.close)) {
 		if (out.length >= max) break;
 		if (n.id === current || out.includes(n.id)) continue;
+		// A door up a storey (#996) opens onto no lobby: its floor is no ground floor.
+		if (n.door.onto) continue;
 		if (Math.abs(n.door.y0 - y) > LOBBIES.height) continue;
 		if (n.d <= LOBBIES.open || before.includes(n.id)) out.push(n.id);
 	}

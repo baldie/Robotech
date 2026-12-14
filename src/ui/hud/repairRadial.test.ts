@@ -29,9 +29,9 @@ function fake() {
 }
 
 describe('the repair radial (#754)', () => {
-	it("goes round the Use key's own letter: G, the pad's B, a plain ring on touch", () => {
+	it("goes round the Use key's own letter: F (#920), the pad's B, a plain ring on touch", () => {
 		expect(repairKey('mouse')).toBe(KEYS.exit[0].replace('Key', ''));
-		expect(repairKey('mouse')).toBe('G');
+		expect(repairKey('mouse')).toBe('F');
 		expect(repairKey('gamepad')).toBe('B');
 		expect(PAD.exit[0]).toBe(1);
 		expect(repairKey('touch')).toBeNull();
@@ -49,7 +49,7 @@ describe('the repair radial (#754)', () => {
 		show(false);
 		expect(f.attrs.get('hidden')).toBe(false);
 		expect(f.offsets.at(-1)).toBe('100');
-		expect(f.letter.textContent).toBe('G');
+		expect(f.letter.textContent).toBe('F');
 		expect(f.classes.has('held')).toBe(false);
 		// Held for 2 s of the 5 s hold: two fifths round.
 		for (let t = 0; t < 2000; t += step) {

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_REACH, buildingParts, groundSurface, surfaceAt } from './surface';
-import type { CityLayout, Part } from './layout';
+import {
+	SURFACE_REACH,
+	buildingParts,
+	footSurface,
+	groundSurface,
+	indoorsAt,
+	surfaceAt
+} from './surface';
+import { cityLayout, type CityLayout, type Part } from './layout';
+import { gardenRoof, grassAreas } from './grass';
 
 const part = (over: Partial<Part>): Part =>
 	({ x0: 0, x1: 20, z0: 0, z1: 20, y0: 0, y1: 40, ...over }) as Part;
@@ -44,32 +52,82 @@ describe('which surface a hit is on (#225)', () => {
 });
 
 describe('what the pilot’s foot comes down on (#416)', () => {
-	const layout = {
-		open: [
-			{ kind: 'park', x0: 100, x1: 160, z0: 0, z1: 40 },
-			{ kind: 'plaza', x0: 200, x1: 260, z0: 0, z1: 40 }
-		],
-		streets: [{ axis: 'x', at: -50, width: 40, median: 6, from: 0, to: 600 }],
-		buildings: [
-			{ roof: 'garden', parts: [part({ x0: 300, x1: 320, z0: 0, z1: 20, y1: 30 })] },
-			{ roof: 'bare', parts: [part({ x0: 400, x1: 420, z0: 0, z1: 20, y1: 30 })] }
-		]
-	} as unknown as CityLayout;
+	const layout = cityLayout(5);
 	const at = (x: number, y: number, z: number) => groundSurface(layout, { x, y, z });
+	const areas = grassAreas(layout);
+	const park = areas.find((a) => a.kind === 'park')!;
+	const median = areas.find((a) => a.kind === 'median' && !a.poly)!;
+	const garden = layout.buildings.find((b) => gardenRoof(b))!;
+	const roof = gardenRoof(garden)!;
+	const bare = layout.buildings.find((b) => b.roof === 'bare' && !b.depot)!.parts.at(-1)!;
+	const plaza = layout.open.find((o) => o.kind === 'plaza')!;
+	const mid = (r: { x0: number; x1: number; z0: number; z1: number }) => ({
+		x: (r.x0 + r.x1) / 2,
+		z: (r.z0 + r.z1) / 2
+	});
+	const boulevard = layout.streets.find((s) => s.median > 0)!;
+
+	it('finds what it tests', () => {
+		expect([park, median, roof, bare, plaza, boulevard].every(Boolean)).toBe(true);
+	});
 
 	it('is grass on a park, the median and a garden roof', () => {
-		expect(at(130, 0.35, 20)).toBe('grass');
-		expect(at(130, 6.35, 20)).toBe('grass');
-		expect(at(300, 0.6, -50)).toBe('grass');
-		expect(at(310, 30, 10)).toBe('grass');
+		const p = mid(park);
+		expect(at(p.x, park.y, p.z)).toBe('grass');
+		expect(at(p.x, park.y + 6, p.z)).toBe('grass');
+		const m = mid(median);
+		expect(at(m.x, median.y, m.z)).toBe('grass');
+		const r = mid(roof);
+		expect(at(r.x, roof.y1, r.z)).toBe('grass');
 	});
 
 	it('is concrete on a plaza, the lanes, a bare roof, and up on the highway over the median', () => {
-		expect(at(230, 0.25, 20)).toBe('concrete');
-		expect(at(300, 0, -60)).toBe('concrete');
-		expect(at(410, 30, 10)).toBe('concrete');
-		expect(at(300, 8, -50)).toBe('concrete');
+		const q = mid(plaza);
+		expect(at(q.x, 0.25, q.z)).toBe('concrete');
+		const m = mid(median);
+		const lane = boulevard.median / 2 + 4;
+		if (boulevard.axis === 'x') expect(at(m.x, 0, m.z + lane)).toBe('concrete');
+		else expect(at(m.x + lane, 0, m.z)).toBe('concrete');
+		const b = mid(bare);
+		expect(at(b.x, bare.y1, b.z)).toBe('concrete');
+		expect(at(m.x, 8, m.z)).toBe('concrete');
 		// Inside the garden building, floors below the roof.
-		expect(at(310, 12, 10)).toBe('concrete');
+		const r = mid(roof);
+		expect(at(r.x, roof.y1 - 6, r.z)).toBe('concrete');
+	});
+});
+
+describe('what the pilot’s foot comes down on (#1257)', () => {
+	const lot = { x0: -5, x1: 25, z0: -5, z1: 25 };
+	const layout = {
+		buildings: [{ lot, parts: [part({ y1: 12 })] }],
+		medians: [],
+		parks: []
+	} as unknown as CityLayout;
+
+	it('is indoors on any floor inside a building’s walls, under its roof', () => {
+		expect(indoorsAt(layout, { x: 10, y: 0, z: 10 })).toBe(true);
+		expect(indoorsAt(layout, { x: 10, y: 8, z: 10 })).toBe(true);
+		// On its roof, out on the lot beside it, or in the street: outdoors.
+		expect(indoorsAt(layout, { x: 10, y: 12, z: 10 })).toBe(false);
+		expect(indoorsAt(layout, { x: -3, y: 0, z: 10 })).toBe(false);
+		expect(indoorsAt(layout, { x: 40, y: 0, z: 10 })).toBe(false);
+	});
+
+	it('is metal in a lift or a tram car, wherever that is; else indoors; else the ground', () => {
+		expect(footSurface(layout, { x: 10, y: 4, z: 10 }, true)).toBe('metal');
+		expect(footSurface(layout, { x: 40, y: 0, z: 10 }, true)).toBe('metal');
+		expect(footSurface(layout, { x: 10, y: 4, z: 10 })).toBe('indoor');
+	});
+
+	it('finds the indoors of a real city', () => {
+		const city = cityLayout(7);
+		const b = city.buildings.find((x) => !x.bunker && x.parts[0]!.y1 > 10)!;
+		const p = b.parts[0]!;
+		const mid = { x: (p.x0 + p.x1) / 2, y: p.y0 + 0.1, z: (p.z0 + p.z1) / 2 };
+		expect(footSurface(city, mid)).toBe('indoor');
+		// On its roof, the ground's own.
+		const roof = { ...mid, y: p.y1 + 0.05 };
+		expect(footSurface(city, roof)).toBe(groundSurface(city, roof));
 	});
 });

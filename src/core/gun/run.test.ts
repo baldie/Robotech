@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { DAMAGE, TIERS, type Tier } from '../combat/damage';
+import { FOE_SHIELDS } from '../combat/foeShield';
+import { shieldLook } from '../collision/shield';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { LOOK, lookLimits } from '../guardian/look';
 import { createHealth } from '../combat/damage';
+import type { Role } from '../waves/waves';
+import type { Vec3 } from '../math';
 import { leadAlive, type Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
@@ -15,7 +20,7 @@ import { Glass } from '../city/glass';
 import type { Building, CityLayout } from '../city/layout';
 import { rotateVector } from '../math';
 import { aimLimits, clampAim, screenToAim, type Sight } from './aim';
-import { fighterAim, GUN, type Shot } from './gun';
+import { fighterAim, GUN, withAimHelp, type Shot } from './gun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -32,6 +37,7 @@ function rules(battloid = false, fighterGun = true): RunRules {
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 		intro: null,
 		spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+		occluders: boxOccluders([street]),
 		guardian: {
 			tuning,
 			ground: [street],
@@ -53,6 +59,21 @@ const intruder = (tier: Tier = 'leader', z = 300, y = 40): Lead => {
 		moving: false,
 		health: createHealth(tier)
 	};
+};
+
+/**
+ * The intruder hanging still `d` m down the walker's gun line (#1032: no aim
+ * help, so a round hits only what its line passes through).
+ */
+const sighted = (run: Run, tier: Tier = 'leader', d = 300): Lead => {
+	const { origin, direction } = gunAim(run.craft, run.mode?.stand ?? 0);
+	const lead = intruder(tier);
+	const at = {
+		x: origin.x + direction.x * d,
+		y: origin.y + direction.y * d,
+		z: origin.z + direction.z * d
+	};
+	return { ...lead, position: at, before: at };
 };
 
 function pilot(opts: { transform?: number[]; hold?: number[]; fire: (i: number) => boolean }) {
@@ -113,13 +134,50 @@ describe('the gun pod in the run (#220)', () => {
 	it('wears a grunt down to its kill, through the damage model, in Guardian (48 rounds, #638)', () => {
 		const r = rules();
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
-		const armed = { ...landed.run, lead: intruder('grunt') };
+		const armed = { ...landed.run, lead: sighted(landed.run, 'grunt') };
 		const out = play(armed, pilot({ fire: () => true }), 60 * 4, r);
 		expect(out.events[0]).toBe('hit');
 		expect(out.events).toContain('smoking');
 		expect(out.events.filter((e) => e === 'killed')).toHaveLength(1);
 		expect(out.events).toHaveLength(TIERS.grunt / DAMAGE.round);
 		expect(leadAlive(out.run.lead)).toBe(false);
+	});
+
+	it("takes a shielded grunt's shield first, then its hull: still 48 rounds to the kill (#796)", () => {
+		const r = { ...rules(), foeShields: FOE_SHIELDS };
+		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+		let run: Run = { ...landed.run, lead: sighted(landed.run, 'grunt') };
+		const input = pilot({ fire: () => true });
+		let hullSteps = 0;
+		let lit = false;
+		const events: string[] = [];
+		for (let k = 0; k < 60 * 4; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			events.push(...(step.gun?.events ?? []).map(String));
+			if (step.gun?.hull) hullSteps++;
+			if (run.lead?.shield && shieldLook(run.lead.shield, run.clock, FOE_SHIELDS.shield).flare > 0)
+				lit = true;
+		}
+		expect(lit).toBe(true);
+		// The shield's 16 rounds raise no hull events; the hull's 32 do, the last the kill.
+		expect(events).toHaveLength(TIERS.grunt / DAMAGE.round - 16);
+		expect(events.at(-1)).toBe('killed');
+		expect(hullSteps).toBeGreaterThan(0);
+		expect(leadAlive(run.lead)).toBe(false);
+	});
+
+	it('leaves the foes bare with ?foeshields=off: no shield, no hull bursts (#796)', () => {
+		const r = rules();
+		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+		let run: Run = { ...landed.run, lead: sighted(landed.run, 'grunt') };
+		const input = pilot({ fire: () => true });
+		for (let k = 0; k < 60; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			expect(step.gun?.hull).toBeUndefined();
+		}
+		expect(run.lead?.shield).toBeUndefined();
 	});
 
 	it('the same gun in Battloid', () => {
@@ -131,7 +189,7 @@ describe('the gun pod in the run (#220)', () => {
 			r
 		);
 		expect(up.run.mode).toMatchObject({ form: 'battloid', stand: 1 });
-		const out = play({ ...up.run, lead: intruder() }, pilot({ fire: () => true }), 60, r);
+		const out = play({ ...up.run, lead: sighted(up.run) }, pilot({ fire: () => true }), 60, r);
 		expect(out.shots).toBe(20);
 		expect(out.events.length).toBeGreaterThan(15);
 	});
@@ -237,6 +295,135 @@ describe('the gun pod in space (#855)', () => {
 		expect(hits).toBeGreaterThan(0);
 		expect(run.intruderHealth.left).toBe(1);
 	});
+
+	it('misses the space intruder just outside its sphere (#1032): no cone round the nose', () => {
+		const r = space();
+		const start = createRun(r, 'deck');
+		const side = fighterAim(start.craft).origin.x - start.craft.position.x;
+		let run = start;
+		let hits = 0;
+		const input = pilot({ fire: () => true });
+		const beside = (at: Run): Run => {
+			const c = chasing(at, at.craft.position.z + 800);
+			const i = c.mission.intruder!;
+			const x = at.craft.position.x + side + GUN.targetRadius + 1;
+			return {
+				...c,
+				mission: { ...c.mission, intruder: { ...i, position: { ...i.position, x } } }
+			};
+		};
+		for (let k = 0; k < 60 * 3; k++) {
+			const step = stepRun(beside(run), input, r);
+			run = step.run;
+			hits += step.gun?.events.length ?? 0;
+		}
+		expect(hits).toBe(0);
+	});
+});
+
+describe('no aim help (#1032): a round hits only what its line passes through', () => {
+	type Mode = 'guardian' | 'battloid' | 'fighter';
+	/** A run in `mode`, ready to fire, and the gun's line there. */
+	function ready(mode: Mode, help = false) {
+		const base = rules(mode === 'battloid');
+		const r = help ? { ...base, gun: withAimHelp() } : base;
+		const deck = createRun(r, 'deck');
+		if (mode === 'fighter') {
+			const { origin, direction } = fighterAim(deck.craft);
+			return { r, run: deck, origin, direction, d: 700 };
+		}
+		const run = play(
+			deck,
+			pilot({ transform: [0], hold: mode === 'battloid' ? [240] : [], fire: () => false }),
+			mode === 'battloid' ? 360 : 240,
+			r
+		).run;
+		const { origin, direction } = gunAim(run.craft, run.mode?.stand ?? 0);
+		return { r, run, origin, direction, d: 300 };
+	}
+	/** Every kind of foe the gun can be pointed at: the lead in each role, a heavy, an escort. */
+	const kinds: readonly { name: string; tier: Tier; role?: Role; escort?: boolean }[] = [
+		{ name: 'the city intruder', tier: 'leader' },
+		{ name: 'a wave grunt', tier: 'grunt', role: 'tactical' },
+		{ name: 'an officer', tier: 'heavy', role: 'officer' },
+		{ name: 'the boss', tier: 'leader', role: 'boss' },
+		{ name: 'an escort (a Regult beside the lead)', tier: 'grunt', role: 'tactical', escort: true }
+	];
+	function foeAt(at: Vec3, tier: Tier, role?: Role): Lead {
+		return { ...intruder(tier), position: at, before: at, ...(role ? { role } : {}) };
+	}
+	/** Fires for 0.75 s at a foe `side` m right of the line and `up` m above it: its hits. */
+	function hitsOn(
+		mode: Mode,
+		kind: (typeof kinds)[number],
+		side: number,
+		up: number,
+		help = false
+	) {
+		const { r, run, origin, direction, d } = ready(mode, help);
+		const at = {
+			x: origin.x + direction.x * d + side,
+			y: origin.y + direction.y * d + up,
+			z: origin.z + direction.z * d
+		};
+		const foe = foeAt(at, kind.tier, kind.role);
+		// The escort's lead stands far off to the side, never on the line.
+		const armed: Run = kind.escort
+			? {
+					...run,
+					lead: foeAt({ x: at.x + 400, y: at.y, z: at.z }, 'leader'),
+					waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: [foe] }
+				}
+			: { ...run, lead: foe };
+		const out = play(armed, pilot({ fire: () => true }), 45, r);
+		expect(out.shots).toBeGreaterThan(10);
+		return out.events.filter((e) => e === 'hit').length;
+	}
+	const modes: readonly Mode[] = ['guardian', 'battloid', 'fighter'];
+	for (const mode of modes) {
+		for (const kind of kinds) {
+			it(`${mode}, ${kind.name}: hits inside the sphere, misses just outside it`, () => {
+				expect(hitsOn(mode, kind, GUN.targetRadius - 1, 0)).toBeGreaterThan(0);
+				expect(hitsOn(mode, kind, GUN.targetRadius + 1, 0)).toBe(0);
+				expect(hitsOn(mode, kind, -(GUN.targetRadius + 1), 0)).toBe(0);
+			});
+		}
+	}
+	it('a walker no longer finds a foe above its line (the old 40-degree cone), unless ?aimhelp=on', () => {
+		const kind = kinds[0]!;
+		for (const mode of ['guardian', 'battloid'] as const) {
+			expect(hitsOn(mode, kind, 0, GUN.targetRadius + 1)).toBe(0);
+			expect(hitsOn(mode, kind, 0, 60)).toBe(0);
+			expect(hitsOn(mode, kind, 0, 60, true)).toBeGreaterThan(0);
+		}
+	});
+	it('Fighter no longer finds a foe 3 degrees off the nose, unless ?aimhelp=on', () => {
+		const kind = kinds[0]!;
+		const off = 700 * Math.tan((3 * Math.PI) / 180);
+		expect(hitsOn('fighter', kind, off, 0)).toBe(0);
+		expect(hitsOn('fighter', kind, off, 0, true)).toBeGreaterThan(0);
+	});
+	it('a round lands on the foe its line passes through, not one nearer the line by angle', () => {
+		const { r, run, origin, direction } = ready('guardian');
+		const on = (d: number, side: number) => ({
+			x: origin.x + direction.x * d + side,
+			y: origin.y + direction.y * d,
+			z: origin.z + direction.z * d
+		});
+		// Close by, the line runs through its sphere, though wide of its middle by angle...
+		const near = foeAt(on(40, GUN.targetRadius - 1), 'leader', 'tactical');
+		// ...and far off, nearer the line by angle, but outside its sphere.
+		const far = foeAt(on(400, GUN.targetRadius + 1), 'leader', 'tactical');
+		const armed: Run = {
+			...run,
+			lead: far,
+			waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: [near] }
+		};
+		const out = play(armed, pilot({ fire: () => true }), 60, r);
+		expect(out.events.filter((e) => e === 'hit').length).toBeGreaterThan(0);
+		expect(out.run.lead?.health.left).toBe(far.health.left);
+		expect(out.run.waves?.escorts[0]?.health.left).toBeLessThan(near.health.left);
+	});
 });
 
 describe('aiming with the mouse (#397)', () => {
@@ -333,7 +520,11 @@ describe('aiming with the mouse (#397)', () => {
 			]
 		} as Building;
 		const wall = box({ x: 0, y: 60, z: z0 + 15 }, { x: 30, y: 60, z: 15 });
-		const r: RunRules = { ...base, guardian: { ...base.guardian!, ground: [street, wall] } };
+		const r: RunRules = {
+			...base,
+			occluders: boxOccluders([street, wall]),
+			guardian: { ...base.guardian!, ground: [street, wall] }
+		};
 		const level = shotsOf(run, aiming(null), 3, r)[0]!;
 		const up = shotsOf(run, aiming(sightAt(0, -0.8)), 3, r)[0]!;
 		expect(level.lands).toBe('world');

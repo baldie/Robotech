@@ -12,6 +12,7 @@ import {
 	slowLead
 } from './breakThrough';
 import { dressCity, MODELLED_KINDS, parkedCars, plantedTrees, shellLayout } from './dressing';
+import { isLampItem, UTILITY_POLE_ITEM } from './streetProps';
 import type { Placement } from './dressing';
 import { macrossCity } from './levels';
 import { createHealth } from '../combat/damage';
@@ -34,7 +35,7 @@ const at = (item: Placement['item'], x = 0, z = 0, yaw = 0, scale = 1): Placemen
 
 describe('breakThrough (#413): slowed, never stopped', () => {
 	it('costs more the heavier the object, and more speed the faster you go', () => {
-		const car = massOf('car2/boxy');
+		const car = massOf('rivercars/hatch');
 		const bin = massOf('street/bin');
 		expect(breakThrough(car, 100)).toBeLessThan(breakThrough(bin, 100));
 		const lostSlow = 20 - breakThrough(car, 20);
@@ -46,7 +47,7 @@ describe('breakThrough (#413): slowed, never stopped', () => {
 	});
 
 	it('never stops: at least minKept of the speed, however much is in the way', () => {
-		const truck = massOf('car1/truck');
+		const truck = massOf('rivercars/van');
 		expect(breakThrough(truck * 100, 50)).toBeCloseTo(50 * BREAK_THROUGH.minKept);
 		expect(breakThroughAll([truck, truck, truck, truck, truck], 50)).toBeGreaterThanOrEqual(
 			50 * BREAK_THROUGH.minKept
@@ -70,7 +71,7 @@ describe('breakThrough (#413): slowed, never stopped', () => {
 
 describe('Breakables.crossed and knock (#413)', () => {
 	it('finds a car driven through, not one passed by or flown over', () => {
-		const car = at('car2/boxy', 0, 0, Math.PI / 2);
+		const car = at('rivercars/hatch', 0, 0, Math.PI / 2);
 		const b = new Breakables([car], { lowPower: false });
 		const legs = legsBody(4);
 		expect(b.crossed({ x: -10, y: 4, z: 0 }, { x: 10, y: 4, z: 0 }, legs)).toEqual([car]);
@@ -176,8 +177,8 @@ describe('one kind of street object, one behaviour (#412)', () => {
 		});
 		const boxes = postBoxes(placed);
 		expect(boxes).toHaveLength(posts.length);
-		// A lamp's post: thin, and as tall as the lamp.
-		const lamp = placed.findIndex((p) => p.item === 'street/lamp');
+		// A lamp's post: thin, and as tall as the lamp (a pack's lamp, #1045; not the taller utility pole).
+		const lamp = placed.findIndex((p) => isLampItem(p.item) && p.item !== UTILITY_POLE_ITEM);
 		const box = boxes[posts.indexOf(placed[lamp]!)]!;
 		expect(box.half.x).toBeLessThan(0.5);
 		expect(box.half.y * 2).toBeCloseTo(7.5);

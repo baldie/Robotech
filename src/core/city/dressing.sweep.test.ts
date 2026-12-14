@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { furnishFloor, MAX_BOX_SPOTS } from './furnish';
 import { createInteriors } from './interior';
+import { dressingClearChecks } from './dressing.checks';
 import { cityLayout } from './layout';
+import { macrossCity } from './levels';
 
 // Every floor of the first 40 buildings (#472): the sweep behind
 // dressing.test.ts's sample. Slow, so not in ci:fast; `npm test`, `npm run ci`
@@ -23,5 +25,12 @@ describe('boxes as set dressing, every floor of 40 buildings (#331)', () => {
 			}
 		}
 		expect(crowded).toEqual([]);
+	});
+});
+
+describe('the ways in stay open, six cities (#1045)', () => {
+	dressingClearChecks({
+		cities: [1, 2, 7, 9, 16, 29].map((seed) => macrossCity(seed)),
+		minProps: 20_000
 	});
 });

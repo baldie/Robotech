@@ -71,8 +71,8 @@ export function doorway(breach: CeilingBreach): { u: number; v: number } {
  * superellipse) just outside the frame, its radius wandering out by up to a
  * third, so the wound is ragged and the frame sits square in it.
  */
-export function woundRim(breach: CeilingBreach): { u: number; v: number }[] {
-	const rnd = seeded(5940);
+export function woundRim(breach: CeilingBreach, seed = 5940): { u: number; v: number }[] {
+	const rnd = seeded(seed);
 	const out: { u: number; v: number }[] = [];
 	const A = breach.half.z;
 	const B = breach.half.y ?? 0;
@@ -89,11 +89,19 @@ export function woundRim(breach: CeilingBreach): { u: number; v: number }[] {
 	return out;
 }
 
-/** The wound and the frame: drawn once, never moving. */
-export function wallGeometry(breach: CeilingBreach): HoleGeometry {
+/**
+ * The wound and the frame: drawn once, never moving. A raid's hole (#834)
+ * passes its own `seed`, so no two tear alike, and no `frame`: its shutter
+ * (./raidHole) slams straight into the torn plating.
+ */
+export function wallGeometry(
+	breach: CeilingBreach,
+	options: { readonly frame?: boolean; readonly seed?: number } = {}
+): HoleGeometry {
 	const g = new Builder();
 	const at = frameOf(breach);
-	const rim = woundRim(breach);
+	const seed = options.seed ?? 5940;
+	const rim = woundRim(breach, seed);
 	// The dark: a fan from the middle out to a sooty ring, then a band to the
 	// rim that warms to the glow of hot metal at its very edge.
 	const v = (p: number[], c: readonly number[]) => g.vertex(p[0]!, p[1]!, p[2]!, c);
@@ -106,7 +114,7 @@ export function wallGeometry(breach: CeilingBreach): HoleGeometry {
 		g.indices.push(inner[i]!, edge[i]!, edge[j]!, inner[i]!, edge[j]!, inner[j]!);
 	}
 	// Torn plates: one off each stretch of rim, peeled back into the hold and out.
-	const rnd = seeded(5941);
+	const rnd = seeded(seed + 1);
 	for (let i = 0; i < RIM; i++) {
 		const a = rim[i]!;
 		const b = rim[(i + 1) % RIM]!;
@@ -130,6 +138,7 @@ export function wallGeometry(breach: CeilingBreach): HoleGeometry {
 		);
 		g.indices.push(p, q, t);
 	}
+	if (options.frame === false) return g;
 	// The frame: four bars standing proud, hazard-striped across the top and
 	// the foot, plain steel up the sides, each with its reveal into the doorway.
 	const A = breach.half.z;
@@ -202,5 +211,44 @@ export function edgeGeometry(halfHeight: number, width = 1.6): HoleGeometry {
 			k % 2 ? BLACK : YELLOW
 		);
 	}
+	return g;
+}
+
+/**
+ * A raid's emergency shutter (#834) in its own frame, a unit tall: x into
+ * the hold, y from 0 at its top down to -1, z across from -`half` to `half`.
+ * The view scales y to how far it has slammed down. The doors' pale ribbed
+ * slats (the shutter rule, #420), running across.
+ */
+export function shutterGeometry(half: number): HoleGeometry {
+	const g = new Builder();
+	const pitch = 1 / SLATS;
+	for (let k = 0; k < SLATS; k++) {
+		const y0 = -k * pitch;
+		const groove = y0 - pitch * 0.12;
+		g.quad([0, y0, -half], [0, y0, half], [0, groove, half], [0, groove, -half], GROOVE);
+		g.quad(
+			[0, groove, -half],
+			[0, groove, half],
+			[0, y0 - pitch, half],
+			[0, y0 - pitch, -half],
+			SLAT
+		);
+	}
+	return g;
+}
+
+/** The shutter's foot, not scaled with it: a bar `depth` tall, black-and-yellow stripes across. */
+export function shutterFootGeometry(half: number, depth = 2.4): HoleGeometry {
+	const g = new Builder();
+	const step = 4;
+	for (let z = -half, k = 0; z < half - 1e-6; z += step, k++)
+		g.quad(
+			[0.05, 0, z],
+			[0.05, 0, Math.min(half, z + step)],
+			[0.05, -depth, Math.min(half, z + step)],
+			[0.05, -depth, z],
+			k % 2 ? BLACK : YELLOW
+		);
 	return g;
 }

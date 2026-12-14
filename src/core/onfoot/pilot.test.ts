@@ -11,8 +11,10 @@ import {
 	strideLengthAt,
 	turnBetween,
 	type FootIntent,
-	type Pilot
+	type Pilot,
+	type PilotTuning
 } from './pilot';
+import { strafeHop } from './strafeHop';
 
 const floor: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
 const run = (forward = 1, right = 0, sprint = false): FootIntent => ({
@@ -329,5 +331,251 @@ describe('riding a lift car (#634)', () => {
 		// The look turns with the mouse; the pitch keeps to its limits.
 		expect(pilot.yaw).toBeCloseTo(createPilot({ x: 0, y: 0, z: 0 }, 1 + 6).yaw - 2 * Math.PI, 6);
 		expect(pilot.pitch).toBe(PILOT.pitchMax);
+	});
+});
+
+/**
+ * Quake III's movement (#1008), at 1 unit = 1 inch: friction 6, accelerate 10,
+ * stop speed 2.5 m/s, air accelerate 1, gravity 20, jump 6.8 m/s. The
+ * spike's reference figures (#1008's report, section 9), regenerated here
+ * from `stepPilot` itself at the run's 60 Hz.
+ */
+describe('Quake III feel on foot (#1008)', () => {
+	const big: Box = box({ x: 0, y: -1, z: 0 }, { x: 5000, y: 1, z: 5000 });
+	const at = () => createPilot({ x: 0, y: 0, z: 0 }, 0);
+	const speed = (p: Pilot) => Math.hypot(p.vx, p.vz);
+	const step = (p: Pilot, intent: FootIntent, tuning: PilotTuning = PILOT, dtMs = STEP_MS) =>
+		stepPilot(p, intent, dtMs, tuning, [big]);
+	const sprinting = { ...run(1, 0, true) };
+	/** Steps until `done`, at most `most`: how many it took, and the pilot then. */
+	function until(p: Pilot, intent: FootIntent, done: (p: Pilot) => boolean, most = 600) {
+		let n = 0;
+		while (!done(p) && n < most) {
+			p = step(p, intent).pilot;
+			n++;
+		}
+		return { n, pilot: p };
+	}
+	const atSprint = () => until(at(), sprinting, (p) => speed(p) >= PILOT.sprint).pilot;
+
+	it('sprints off the line: over half speed in 4 steps, exactly a sprint at step 9 (0.15 s), 0.81 m on', () => {
+		let p = at();
+		for (let i = 0; i < 4; i++) p = step(p, sprinting).pilot;
+		expect(speed(p)).toBeGreaterThan(PILOT.sprint / 2);
+		const off = until(at(), sprinting, (q) => speed(q) >= PILOT.sprint - 1e-9);
+		expect(off.n).toBe(9);
+		expect(off.pilot.position.z).toBeCloseTo(0.81, 2);
+		// Exactly the wished speed, not 99% of it.
+		const on = go(off.pilot, sprinting, 1, [big]).pilot;
+		expect(Math.abs(speed(on) - PILOT.sprint)).toBeLessThan(1e-9);
+	});
+
+	it('jogs off at a jog by step 10 (0.167 s)', () => {
+		expect(until(at(), run(), (q) => speed(q) >= PILOT.jog - 1e-9).n).toBe(10);
+	});
+
+	it('stops dead: from a sprint in 22 steps (0.37 s) over 1.09 m, from a jog in 17 over 0.59 m', () => {
+		const fast = atSprint();
+		const stop = until(fast, STAND_STILL, (q) => speed(q) === 0);
+		expect(stop.n).toBe(22);
+		expect(stop.pilot.position.z - fast.position.z).toBeCloseTo(1.09, 1);
+		const jog = until(at(), run(), (q) => speed(q) >= PILOT.jog - 1e-9).pilot;
+		const halt = until(jog, STAND_STILL, (q) => speed(q) === 0);
+		expect(halt.n).toBe(17);
+		expect(halt.pilot.position.z - jog.position.z).toBeCloseTo(0.59, 1);
+	});
+
+	it('snaps round: from a sprint to 90% the other way in 0.2 s', () => {
+		const back = until(atSprint(), run(-1, 0, true), (q) => q.vz <= -0.9 * PILOT.sprint);
+		expect(back.n * STEP_MS).toBeLessThanOrEqual(200 + 1e-6);
+	});
+
+	it('crouched, it reaches the crouch’s pace in under 0.3 s, under the stop speed', () => {
+		const down = go(at(), { ...STAND_STILL, crouch: true }, 0.5, [big]).pilot;
+		const sneak = until(
+			down,
+			{ ...run(1), crouch: true },
+			(q) => speed(q) >= PILOT.crouchSpeed - 1e-9
+		);
+		expect(sneak.n * STEP_MS).toBeLessThan(300);
+	});
+
+	it('hops 1.16 m and is down in 41 steps (0.68 s), landing at 6.8 m/s', () => {
+		let s = step(at(), { ...STAND_STILL, jump: true });
+		let p = s.pilot;
+		let n = 1;
+		let top = 0;
+		let landed: number | null = null;
+		while (!p.grounded && n < 200) {
+			s = step(p, STAND_STILL);
+			p = s.pilot;
+			top = Math.max(top, p.position.y);
+			landed = s.landed ?? landed;
+			n++;
+		}
+		expect(top).toBeGreaterThan(1.1);
+		expect(top).toBeLessThan(1.17);
+		expect(n).toBe(41);
+		expect(landed).toBeCloseTo(6.8, 0);
+		expect(landed!).toBeGreaterThan(PILOT.landSpeed);
+		expect(landed!).toBeLessThan(PILOT.landFull);
+	});
+
+	it('keeps its speed through the air: a sprint jump let go lands at a sprint, 5.8 m on', () => {
+		const fast = atSprint();
+		const push = step(fast, { ...STAND_STILL, jump: true });
+		expect(push.jumped).toBe(true);
+		// No friction on the step it jumps.
+		expect(speed(push.pilot)).toBeCloseTo(PILOT.sprint, 9);
+		const down = until(push.pilot, STAND_STILL, (q) => q.grounded).pilot;
+		expect(speed(down)).toBeCloseTo(PILOT.sprint, 9);
+		expect(down.position.z - fast.position.z).toBeCloseTo(5.8, 1);
+	});
+
+	it('steers a little in the air: a standing jump held forward lands at 5.8 m/s sprinting, 3.6 jogging', () => {
+		for (const [sprint, want] of [
+			[true, 5.8],
+			[false, 3.55]
+		] as const) {
+			const p = step(at(), { ...run(1, 0, sprint), jump: true }).pilot;
+			const down = until(p, run(1, 0, sprint), (q) => q.grounded).pilot;
+			expect(speed(down)).toBeCloseTo(want, 1);
+		}
+		// A sprint jump with the stick pulled back is still going forward when it lands.
+		const p = step(atSprint(), { ...run(-1, 0, true), jump: true }).pilot;
+		const down = until(p, run(-1, 0, true), (q) => q.grounded).pilot;
+		expect(down.vz).toBeGreaterThan(2);
+	});
+
+	it('keeps a jump pressed in the air for 0.1 s: 5 steps before landing jumps, 10 does not', () => {
+		const up = step(at(), { ...STAND_STILL, jump: true }).pilot;
+		// The step it lands on, with nothing pressed.
+		const fall = until(up, STAND_STILL, (q) => q.grounded).n;
+		const pressAt = (before: number) => {
+			let p = up;
+			let jumped = false;
+			for (let i = 1; i <= fall + 3; i++) {
+				const s = step(p, { ...STAND_STILL, jump: i === fall - before });
+				p = s.pilot;
+				if (s.jumped) jumped = true;
+				if (s.jumped) expect(i).toBe(fall + 1);
+			}
+			return jumped;
+		};
+		expect(pressAt(5)).toBe(true);
+		expect(pressAt(0)).toBe(true);
+		expect(pressAt(10)).toBe(false);
+	});
+
+	it('gains speed strafe-jumping, as in Quake (David, 2026-12-12)', () => {
+		const hop = strafeHop(PILOT, [big], 10);
+		expect(hop.hops).toBeGreaterThan(10);
+		// Faster every second it keeps it up, well past a sprint.
+		for (let i = 1; i < hop.perSecond.length; i++)
+			expect(hop.perSecond[i]!).toBeGreaterThan(hop.perSecond[i - 1]!);
+		expect(hop.perSecond[0]!).toBeGreaterThan(PILOT.sprint * 1.5);
+		expect(hop.top).toBeGreaterThan(PILOT.sprint * 4);
+		// The same at 120 Hz: the gain is the step rate's own, as the fixed step makes it.
+		const fine = strafeHop(PILOT, [big], 10, { dtMs: 1000 / 120 });
+		expect(fine.top / hop.top).toBeGreaterThan(0.98);
+		expect(fine.top / hop.top).toBeLessThan(1.02);
+	});
+
+	it('never passes a sprint hopping straight ahead, nor running, whatever the stick', () => {
+		let p = at();
+		let top = 0;
+		for (let i = 0; i < 600; i++) {
+			p = step(p, { ...sprinting, jump: true }).pilot;
+			top = Math.max(top, speed(p));
+		}
+		expect(top).toBeLessThanOrEqual(PILOT.sprint + 1e-9);
+		// On the ground, turning and strafing every way: never past the wished speed.
+		let q = at();
+		let fastest = 0;
+		for (let i = 0; i < 600; i++) {
+			const a = i * 0.37;
+			q = step(q, {
+				forward: Math.cos(a),
+				right: Math.sin(a * 1.3),
+				turn: 0.05,
+				tilt: 0,
+				sprint: true
+			}).pilot;
+			fastest = Math.max(fastest, speed(q));
+		}
+		expect(fastest).toBeLessThanOrEqual(PILOT.sprint + 1e-9);
+	});
+
+	it('runs and jumps the same at 120 Hz as at 60', () => {
+		const script = (dtMs: number) => {
+			let p = at();
+			let top = 0;
+			for (let t = 0; t < 2000 - 1e-6; t += dtMs) {
+				p = step(p, { ...run(1, 0.3, true), jump: t >= 500 && t < 500 + dtMs }, PILOT, dtMs).pilot;
+				top = Math.max(top, p.position.y);
+			}
+			return { p, top };
+		};
+		const a = script(STEP_MS);
+		const b = script(STEP_MS / 2);
+		const da = Math.hypot(a.p.position.x, a.p.position.z);
+		const db = Math.hypot(b.p.position.x, b.p.position.z);
+		expect(Math.abs(da - db) / da).toBeLessThan(0.02);
+		expect(Math.abs(a.top - b.top) / a.top).toBeLessThan(0.01);
+	});
+
+	it('meets a thin wall at speed in a substep, never passing it', () => {
+		const wall = box({ x: 0, y: 2, z: 3 }, { x: 20, y: 2, z: 0.05 });
+		for (const v of [9, 18, 30, 60, 120]) {
+			for (const z0 of [1.9, 2.1, 2.35, 2.55]) {
+				const p = { ...createPilot({ x: 0, y: 0, z: z0 }, 0), vz: v, grounded: false };
+				const out = go(p, STAND_STILL, 0.3, [big, wall]).pilot;
+				expect(out.position.z, `${v} m/s from ${z0}`).toBeLessThanOrEqual(
+					3 - 0.05 - PILOT.radius + 1e-6
+				);
+			}
+		}
+	});
+
+	it('hard falls find the floor as ground, never as a wall to be pushed off', () => {
+		const slab = box({ x: 0, y: -0.15, z: 0 }, { x: 10, y: 0.15, z: 10 });
+		for (const h of [10, 40, 120]) {
+			const out = go(createPilot({ x: 0, y: h, z: 0 }, 0), STAND_STILL, 6, [slab]);
+			expect(out.pilot.position).toEqual({ x: 0, y: 0, z: 0 });
+			expect(out.pilot.grounded).toBe(true);
+		}
+	});
+});
+
+describe('a ceiling stops a rising head (#1137)', () => {
+	// A slab whose underside is 2.4 m up: a metre's jump puts the head (1.6) into it.
+	const slab: Box = box({ x: 0, y: 2.6, z: 0 }, { x: 1.8, y: 0.2, z: 1.8 });
+
+	it('jumping under it, the pilot stops under it and comes down where they jumped', () => {
+		let p = createPilot({ x: 0.4, y: 0, z: -0.3 }, 0);
+		p = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor, slab]).pilot;
+		let top = 0;
+		for (let n = 0; n < 120; n++) {
+			p = stepPilot(p, STAND_STILL, STEP_MS, PILOT, [floor, slab]).pilot;
+			top = Math.max(top, p.position.y);
+			// Never shoved sideways out from under it.
+			expect(Math.hypot(p.position.x - 0.4, p.position.z + 0.3)).toBeLessThan(1e-9);
+		}
+		expect(top).toBeLessThanOrEqual(2.4 - PILOT.headroom + 1e-9);
+		expect(top).toBeGreaterThan(0.6);
+		expect(p.grounded).toBe(true);
+		expect(p.position.y).toBe(0);
+	});
+
+	it('a ceiling the head starts above, or a wall beside, is not one', () => {
+		const wall: Box = box({ x: 1.5, y: 1.5, z: 0 }, { x: 0.1, y: 1.5, z: 2 });
+		let p = createPilot({ x: 1.15, y: 0, z: 0 }, 0);
+		p = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor, wall]).pilot;
+		let top = 0;
+		for (let n = 0; n < 30; n++) {
+			p = stepPilot(p, STAND_STILL, STEP_MS, PILOT, [floor, wall]).pilot;
+			top = Math.max(top, p.position.y);
+		}
+		expect(top).toBeGreaterThan(0.9);
 	});
 });

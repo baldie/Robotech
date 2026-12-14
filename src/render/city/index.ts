@@ -22,22 +22,36 @@ import {
 	ROOF_LABELS,
 	SIGN_LABELS,
 	WHITE_DRAGON,
-	type CityLayout
+	type CityLayout,
+	type Sign
 } from '../../core/city/layout';
-import { levelsOf, trainAt } from '../../core/city/levels';
+import { levelsOf, TRACKS } from '../../core/city/levels';
+import { NO_HOLDS, tramState } from '../../core/city/trams';
+import { openEndsOn } from '../../core/city/facade';
+import { doorCutBox } from '../../core/city/doorCut';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
+import { LEAF_SLIDE, trainGeometry } from './trains';
 import { Geo, rgb } from './geometry';
-import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import {
+	cityFragment,
+	CITY_VERTEX,
+	GLASS_FRAGMENT,
+	SIGN_FRAGMENT,
+	SIMPLE_VERTEX,
+	TRAIN_GLASS_FRAGMENT
+} from './shader';
 import { rigOf } from './shadowRig';
-import { SHADOW_UNIFORMS } from './shadowShader';
+import { coverMaterial, coverOptions } from './cover';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { IndexEditor } from './indexEditor';
+import { fitAspect, letter, onSignFonts, signFace, signWords, type LetteredQuad } from './signText';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -71,6 +85,15 @@ export interface CityView {
 	 * lights blink in a ripple from it. Null, or a hit over, puts them back.
 	 */
 	shipHit?(hit: ShipHit | null): void;
+	/**
+	 * The trams' time (#932, #1016): from this frame each train is drawn where
+	 * the run puts it `seconds` in, its doors held `holds` (ms, one per track,
+	 * core/city/trams), so a pilot in a car stands in the car drawn. Their own
+	 * clock runs on from there between calls (and slows with MIA, #460).
+	 */
+	tramAt?(seconds: number, holds?: readonly [number, number]): void;
+	/** Each train's state as drawn this frame (#1016), by track; empty with no tram. For the sound and the checks. */
+	readonly trams?: () => readonly import('../../core/city/trams').TramState[];
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -115,6 +138,10 @@ export interface CityOptions {
 	readonly see?: boolean;
 	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
+	readonly bridgeDoors?: boolean;
+	/** Closed doors where the roads meet the hold's walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
 }
 
 const uniforms = [
@@ -173,6 +200,8 @@ export function cityMaterial(
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
+	// The street's takes the covered spaces (#1085, cover.ts); an interior's never.
+	const cover = shaded ? coverOptions(scene) : { defines: [], uniforms: [] };
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -182,6 +211,7 @@ export function cityMaterial(
 			uniforms: [
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
 				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
+				...cover.uniforms,
 				...(see ? ['seeRect'] : [])
 			],
 			samplers: [
@@ -189,12 +219,15 @@ export function cityMaterial(
 					? ['asphalt']
 					: mode === 'contact'
 						? ['asphalt', 'contact']
-						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']),
+						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
 				...(see ? ['seeMask'] : [])
 			],
 			defines: [
+				...cover.defines,
 				...(hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []),
-				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : [])
+				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : []),
+				// `?glassfix=off` (#933): the facades' glass open to their far corners, as before.
+				...(openEndsOn() ? ['#define GLASS_OPEN_ENDS'] : [])
 			]
 		}
 	);
@@ -203,6 +236,7 @@ export function cityMaterial(
 		m.setVector4('seeRect', see.rect);
 	}
 	rig?.receive(m, 'city');
+	if (shaded) coverMaterial(scene, m);
 	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
@@ -286,20 +320,24 @@ export function createCity(
 		look,
 		ruins: withRuins = false,
 		see: seeOn = false,
-		holdDress: dressed = true
+		holdDress: dressed = true,
+		bridgeDoors = true,
+		endDoors = true
 	}: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
 		ruins: withRuins,
-		holdDress: dressed
+		holdDress: dressed,
+		bridgeDoors,
+		endDoors
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
 	const material = cityMaterial(scene, 'City', look, { shaded: true, see });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
-	decalDepth(paint);
+	coplanar(paint, 'lanePaint');
 	// Daylight for the PBR fighter, which the space lights leave dark in here.
 	// Only the world in here: not the backdrop seen through the window.
 	const lit = scene.meshes.filter((m) => m.renderingGroupId === WORLD_GROUP);
@@ -354,15 +392,24 @@ export function createCity(
 	const eye = new Vector3();
 	// A hit on the hull outside (#743): none until one lands.
 	const shipHitNow = new Vector4(0, 0, 0, 0);
-	// The tram's train (#297) runs on the frame clock, from its first station.
+	// The trams' trains (#297, #1016) run on the frame clock: each its own meshes.
 	const line = levelsOf(layout).tram;
-	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
+	const trains = line ? createTrains(scene, line, material, look) : null;
+	if (trains) meshes.push(...trains.meshes);
 	let seconds = 0;
+	// The trains' own time (#932): the run's when it gives it, running on between.
+	let tramSeconds = 0;
+	let tramSet: number | null = null;
+	let tramHolds: readonly [number, number] = NO_HOLDS;
+	let tramStates: import('../../core/city/trams').TramState[] = [];
 	scene.onBeforeRenderObservable.add(() => {
-		seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
-		if (line) {
-			material.setFloat('tram', trainAt(line, seconds) - rest);
-			holed?.setFloat('tram', trainAt(line, seconds) - rest);
+		const dt = Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+		seconds += dt;
+		tramSeconds = tramSet ?? tramSeconds + dt;
+		tramSet = null;
+		if (line && trains) {
+			tramStates = TRACKS.map((k) => tramState(line, k, tramSeconds, tramHolds[k]));
+			trains.place(tramStates);
 		}
 		beacons?.setTime(seconds);
 		const camera = scene.activeCamera;
@@ -393,6 +440,11 @@ export function createCity(
 			material.setVector4('shipHit', shipHitNow);
 			holed?.setVector4('shipHit', shipHitNow);
 		},
+		tramAt(at, holds) {
+			tramSet = at;
+			if (holds) tramHolds = holds;
+		},
+		trams: () => tramStates,
 		...(see
 			? {
 					seeInto(ids: ReadonlySet<number>) {
@@ -409,11 +461,10 @@ export function createCity(
 			holeData.fill(0);
 			axesData.fill(0);
 			list.slice(0, DOOR_CUTS).forEach((door, i) => {
-				const [ax, az] = door.a,
-					[bx, bz] = door.b;
-				const w = Math.hypot(bx - ax, bz - az) || 1;
-				holeData.splice(i * 4, 4, (ax + bx) / 2, (door.y0 + door.y1) / 2, (az + bz) / 2, w / 2);
-				axesData.splice(i * 4, 4, (bx - ax) / w, (bz - az) / w, (door.y1 - door.y0) / 2, 0.8);
+				// A hair inside the doorway (#1250): the jambs, deck and lintel on its edges stay whole.
+				const c = doorCutBox(door);
+				holeData.splice(i * 4, 4, c.center[0], c.center[1], c.center[2], c.halfWidth);
+				axesData.splice(i * 4, 4, c.along[0], c.along[1], c.halfHeight, c.halfDepth);
 			});
 			holed.setArray4('holes', holeData);
 			holed.setArray4('holeAxes', axesData);
@@ -423,6 +474,66 @@ export function createCity(
 		cut = want;
 		for (const tile of tiles) tile.material = want ? holed : material;
 	}
+}
+
+/**
+ * The trams' trains (#1016): each train's body (the city's material), its
+ * island-side leaves in two meshes that slide apart, and its glass, all moved
+ * along x each frame to where the clock puts it (`place`).
+ */
+function createTrains(
+	scene: Scene,
+	line: NonNullable<ReturnType<typeof levelsOf>['tram']>,
+	material: ShaderMaterial,
+	look: CityLook
+): { meshes: Mesh[]; place(states: readonly { x: number; doors: number }[]): void } {
+	const glass = new ShaderMaterial(
+		'Tram glass',
+		scene,
+		{ vertexSource: SIMPLE_VERTEX, fragmentSource: TRAIN_GLASS_FRAGMENT },
+		{
+			attributes: ['position', 'uv', 'color'],
+			uniforms: ['world', 'viewProjection', 'tint', 'alpha'],
+			needAlphaBlending: true
+		}
+	);
+	glass.setVector3('tint', new Vector3(...look.windowTint));
+	glass.setFloat('alpha', 0.3);
+	glass.alphaMode = Constants.ALPHA_COMBINE;
+	glass.backFaceCulling = false;
+	const moving = (mesh: Mesh) => {
+		mesh.unfreezeWorldMatrix();
+		// Wherever the train is, it is drawn: six meshes a train cost nothing to keep.
+		mesh.alwaysSelectAsActiveMesh = true;
+		return mesh;
+	};
+	const trains = TRACKS.map((k) => {
+		const geo = trainGeometry(line, k);
+		const body = moving(toMesh(geo.body, `Tram ${k}`, scene));
+		body.material = material;
+		const leaves = geo.leaves.map((g, i) => {
+			const m = moving(toMesh(g, `Tram ${k} doors ${i ? '+' : '-'}`, scene));
+			m.material = material;
+			return m;
+		});
+		const pane = moving(toMesh(geo.glass, `Tram ${k} windows`, scene));
+		pane.material = glass;
+		return { body, leaves, pane };
+	});
+	const slide = LEAF_SLIDE;
+	return {
+		meshes: trains.flatMap((t) => [t.body, ...t.leaves, t.pane]),
+		place(states) {
+			trains.forEach((t, k) => {
+				const s = states[k];
+				if (!s) return;
+				t.body.position.x = s.x;
+				t.pane.position.x = s.x;
+				t.leaves[0]!.position.x = s.x - s.doors * slide;
+				t.leaves[1]!.position.x = s.x + s.doors * slide;
+			});
+		}
+	};
 }
 
 function windowGlass(scene: Scene, layout: CityLayout, look: CityLook): Mesh {
@@ -475,25 +586,55 @@ function signAtlas(scene: Scene): DynamicTexture {
 		true
 	);
 	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
-	ctx.clearRect(0, 0, ATLAS_W, ATLAS_H);
-	ctx.fillStyle = '#ffffff';
-	ctx.textAlign = 'center';
-	ctx.textBaseline = 'middle';
-	LABELS.forEach((label, i) => {
-		const cx = (i % 4) * CELL_W + CELL_W / 2;
-		const cy = Math.floor(i / 4) * CELL_H + CELL_H / 2;
-		let size = 46;
-		ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
-		const fit = (CELL_W - 20) / Math.max(1, ctx.measureText(label).width);
-		if (fit < 1) {
-			size = Math.floor(size * fit);
-			ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
-		}
-		ctx.fillText(label, cx, cy + 2);
-	});
-	texture.update(true);
+	const draw = () => {
+		drawSignAtlas(ctx);
+		texture.update(true);
+	};
+	draw();
+	// Drawn again in the signs' own faces when they arrive (signText.ts).
+	onSignFonts(draw);
 	texture.hasAlpha = true;
 	return texture;
+}
+
+/** The city signs' atlas: each label in its own face, white on clear, centred in its cell (signText.ts). */
+export function drawSignAtlas(ctx: CanvasRenderingContext2D): void {
+	ctx.clearRect(0, 0, ATLAS_W, ATLAS_H);
+	LABELS.forEach((label, i) => {
+		const face = signFace(label);
+		letter(
+			ctx,
+			signWords(label, face),
+			face,
+			{
+				cx: (i % 4) * CELL_W + CELL_W / 2,
+				cy: Math.floor(i / 4) * CELL_H + CELL_H / 2,
+				w: CELL_W - 20,
+				h: CELL_H - 12
+			},
+			{ fill: '#ffffff' }
+		);
+	});
+}
+
+/**
+ * Where a sign's lettering sits on its board (#995): the cell's own 4:1,
+ * fitted inside the board's face and centred, so a long low board never
+ * stretches its letters wide.
+ */
+export function signLettering(s: Pick<Sign, 'width' | 'height'>): { w: number; h: number } {
+	return fitAspect(CELL_W / CELL_H, s.width * 0.92, s.height * 0.9);
+}
+
+/** Every city sign's lettered quad, for signText.test.ts. */
+export function citySignQuads(signs: readonly Sign[]): LetteredQuad[] {
+	return signs
+		.filter((s) => LABELS.includes(s.label))
+		.map((s) => {
+			const { w, h } = signLettering(s);
+			const kind = s.roof ? 'roof sign' : s.label === WHITE_DRAGON ? 'White Dragon' : 'shop sign';
+			return { kind, label: s.label, w, h, cellW: CELL_W, cellH: CELL_H };
+		});
 }
 
 /** The shell's side of building destruction (#454): which triangles go, and what takes their place. */
@@ -596,9 +737,8 @@ function signMesh(
 		// DynamicTexture is flipped: row 0 is the top of the canvas.
 		const v1 = 1 - (Math.floor(i / 4) * CELL_H) / ATLAS_H;
 		const v0 = v1 - CELL_H / ATLAS_H;
-		// Lettering fills the board's width at the cell's 4:1, centred.
-		const w = s.width * 0.92;
-		const h = Math.min(s.height * 0.9, w / 4);
+		// Lettering at the cell's own 4:1, as large as the board holds, centred (#995).
+		const { w, h } = signLettering(s);
 		const z = SIGN_DEPTH + 0.06;
 		const y = s.height / 2;
 		g.place = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, size: 1 };
@@ -608,7 +748,7 @@ function signMesh(
 			[-w / 2, y + h / 2, z],
 			[w / 2, y + h / 2, z],
 			{
-				color: rgb(SIGN_INKS[s.style] ?? '#ffffff'),
+				color: rgb(SIGN_INKS[s.style] ?? '#dde1e6'),
 				pattern: 0
 			},
 			[
@@ -633,7 +773,7 @@ function signMesh(
 	m.setTexture('atlas', signAtlas(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
-	decalDepth(m, 1);
+	coplanar(m, 'sign');
 	mesh.material = m;
 	return mesh;
 }

@@ -7,13 +7,16 @@
 // Playwright's fake clock owns both, and steps the page one 16 ms frame at a
 // time. Frame N of a shot is then the same frame on every run, and nothing
 // about it reaches a friend's build.
-import type { Browser, Page } from 'playwright';
+import type { Browser } from 'playwright';
 import {
 	BACKDROP_SETTLED,
 	BREACH_SETTLED,
 	CITY_PROPS_SETTLED,
 	settleWithin
 } from '../../src/render/settle.ts';
+
+/** What the menu's build line reads in every shot (#936). */
+export const FIXED_BUILD_LABEL = 'Build 412 · Dec 12 02:41';
 
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;
@@ -25,6 +28,8 @@ export interface Step {
 	press?: string[];
 	/** Keys to hold down from that frame on. */
 	down?: string[];
+	/** Moves the mouse there once that frame is reached: a fraction of the viewport's width and height (#983). */
+	mouse?: { x: number; y: number };
 }
 
 export interface Shot {
@@ -47,39 +52,76 @@ export interface Shot {
 	frameMs?: number;
 }
 
-/** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
-interface ReadyFlags {
-	__robotechReady?: boolean;
-	__robotechFrames?: number;
+/** The part of a Playwright page `stepTo` drives; narrow so a test can stand in for it. */
+export interface SteppedPage {
+	evaluate(expression: string): Promise<unknown>;
+	clock: { runFor(ms: number): Promise<unknown>; fastForward(ms: number): Promise<unknown> };
 }
 
-const frames = (page: Page): Promise<number> =>
-	page.evaluate(() => (globalThis as ReadyFlags).__robotechFrames ?? 0);
+const frames = async (page: SteppedPage): Promise<number> =>
+	Number((await page.evaluate('globalThis.__robotechFrames ?? 0')) ?? 0);
 
-/** Advances fake time one frame at a time until `target` frames have rendered. */
-async function stepTo(
-	page: Page,
+/**
+ * How long a shot may go without drawing a new frame before it counts as
+ * stuck (#1203). The first frame compiles the scene's shaders: ~10 s for the
+ * heaviest city shot here, ~5x that on CI's slowest runner, so 90 s.
+ */
+export const STALL_MS = 90_000;
+
+/**
+ * Advances fake time one frame at a time until `target` frames have rendered.
+ *
+ * Two different failures (#1203): `stuck` means no new frame for `STALL_MS`,
+ * a page that has stopped drawing; `too slow` means it was still drawing when
+ * the shot's whole budget ran out. Before, any shot past its budget was
+ * "stuck", so a heavy city shot on a slow runner read as a hang.
+ */
+export async function stepTo(
+	page: SteppedPage,
 	target: number,
 	deadline: number,
-	frameMs = FRAME_MS
+	frameMs = FRAME_MS,
+	now: () => number = Date.now
 ): Promise<void> {
+	let last = -1;
+	let lastAt = now();
 	for (;;) {
 		const n = await frames(page);
 		if (n === target) return;
 		if (n > target) throw new Error(`overshot: frame ${n}, wanted ${target}`);
-		if (Date.now() > deadline) throw new Error(`stuck at frame ${n}, wanted ${target}`);
+		const t = now();
+		if (n !== last) {
+			last = n;
+			lastAt = t;
+		}
+		if (t - lastAt > STALL_MS) {
+			throw new Error(
+				`stuck at frame ${n}, wanted ${target}: no new frame in ${STALL_MS / 1000} s`
+			);
+		}
+		if (t > deadline) {
+			throw new Error(
+				`too slow: frame ${n} of ${target} when the shot's budget ran out, still drawing`
+			);
+		}
 		if (frameMs === FRAME_MS) await page.clock.runFor(FRAME_MS);
 		else await page.clock.fastForward(frameMs);
 	}
 }
 
 /**
- * Each shot's capture deadline, scaled to the frames it steps (#150). A flat
+ * Each shot's capture budget, scaled to the frames it steps (#150). A flat
  * 180 s let the 60-frame deck shot time out on a slow runner (~3.2 s a frame)
  * while a 10-frame shot had ten times the room it needed.
+ *
+ * Doubled from 7 s a frame in #1203: a city frame costs ten sky frames
+ * (city-towers 84 s for 12 frames where boost took 41 s for 50), and CI's
+ * runners differ by 2x (city-guardian 55 s to 117 s), so city-towers, 65 to
+ * 84 s on a fast runner, ran past its 114 s on a slow one while still
+ * drawing. A page that stops drawing still fails within `STALL_MS`.
  */
-export const DEADLINE_BASE_MS = 30_000;
-export const DEADLINE_PER_FRAME_MS = 7_000;
+export const DEADLINE_BASE_MS = 60_000;
+export const DEADLINE_PER_FRAME_MS = 14_000;
 
 export function shotDeadlineMs(shot: Pick<Shot, 'frame'>): number {
 	return DEADLINE_BASE_MS + shot.frame * DEADLINE_PER_FRAME_MS;
@@ -191,8 +233,18 @@ export async function capture(
 			await stepTo(page, step.frame, deadline, shot.frameMs);
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
+			if (step.mouse) {
+				const size = page.viewportSize() ?? { width: 1280, height: 720 };
+				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);
+			}
 		}
 		await stepTo(page, shot.frame, deadline, shot.frameMs);
+		// The build line (#936) names the commit and its time, which change on
+		// every merge: the shot shows a fixed one, so baselines do not churn.
+		await page.evaluate(`(() => {
+			const label = document.querySelector('#build-label');
+			if (label) label.textContent = ${JSON.stringify(FIXED_BUILD_LABEL)};
+		})()`);
 		const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
 		return { png, errors };
 	} finally {

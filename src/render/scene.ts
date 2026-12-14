@@ -8,6 +8,7 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
 import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
+import { createCraftFade } from './bodyFade';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -30,6 +31,7 @@ import { createEarth } from './earth';
 import { pickEarthRes } from './earth/files';
 import { pickEarth } from './earth/looks';
 import { announceSettled, BREACH_SETTLED } from './settle';
+import { loadSignFonts } from './city/signText';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { pickCanopy, tuneCanopy } from './canopy';
@@ -53,12 +55,14 @@ import type { Biome } from '../core/city/pick';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { Vec3 } from '../core/math';
-import { rectOfCorners, type AimRect } from '../core/gun/clearCraft';
+import { createReticleView, markCraft, type ReticleView } from './reticle';
+import { hasStencil } from './stencil';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
+	CAMERA_FOV,
 	CAMERA_NEAR,
 	NEW_SDF1_ID,
 	pickSdf1Tone,
@@ -69,10 +73,11 @@ import {
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
+import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
-const FOV = 0.83;
+const FOV = CAMERA_FOV;
 
 export interface GameScene {
 	readonly scene: Scene;
@@ -113,14 +118,20 @@ export interface GameScene {
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
 		} | null,
-		engines?: boolean
+		engines?: boolean,
+		/** The eye follows the craft (#1090): it fades as the camera comes in on it. False on foot or in a cutscene. */
+		follows?: boolean
 	): void;
+	/** 1 .. 0: how much of the craft drew last frame (#1090), for a headless check. */
+	readonly craftShown: number;
 	/**
 	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
 	 * Inside the city they are all around the fighter, never in view; a replay
 	 * brings them back as they were.
 	 */
 	showSpace(on: boolean): void;
+	/** Tips the backdrop battle up about +z (#1013, core/city/skyBattle): the city raises it over its roofs. */
+	tiltBattle(radians: number): void;
 	/**
 	 * Fetches another variant of the player's craft, out of the scene: Guardian's
 	 * (#302), for a run that arrives in the city after booting in space. The
@@ -135,11 +146,11 @@ export interface GameScene {
 	 */
 	muzzle(): Vec3 | null;
 	/**
-	 * The player's craft on the screen as last drawn (#891): one rectangle per
-	 * visible part, in the aim's tangents off the view's centre (core/gun/aim),
-	 * written into `into` (cleared first), for the reticle to keep off it.
+	 * The gun reticle in the world (#983, render/reticle): hidden by the
+	 * player's craft where it is nearer, by nothing else. Null without a
+	 * stencil buffer: main.ts then keeps the HUD's 2D mark.
 	 */
-	craftRects(into: AimRect[]): void;
+	readonly reticle: ReticleView | null;
 	/** Where Battloid's left fist is while it reaches in (#701), else null: for a headless check. */
 	fist(): Vec3 | null;
 	/**
@@ -248,6 +259,8 @@ export async function createScene(
 	});
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
+	// The craft dissolves when the camera is pulled in on it (#1090).
+	const craftFade = createCraftFade(fighter);
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const autopilot = pickAutopilot(search) !== null;
@@ -338,8 +351,11 @@ export async function createScene(
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
+	// The city signs' faces (#995): loading from boot, so they are in before
+	// the city letters its signs; a sign drawn first is drawn again (signText.ts).
+	const signFonts = loadSignFonts();
 	// Decorative loads the capture waits for, and play never does (settle.ts).
-	void announceSettled([earth?.ready, battle.hulls]);
+	void announceSettled([earth?.ready, battle.hulls, signFonts]);
 	// The breach's city paints a few frames in, so it has its own flag (settle.ts).
 	void announceSettled([mission.breachReady], undefined, BREACH_SETTLED);
 	// Speed motes (#154; `?motes=a|b|off`).
@@ -366,7 +382,7 @@ export async function createScene(
 	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
-	const canopyLook = pickCanopy(search, lowPower);
+	const canopyLook = pickCanopy(search, lowPower, biome === 'city');
 	let heroMeshes: readonly AbstractMesh[] = [];
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;
@@ -379,8 +395,8 @@ export async function createScene(
 	const muzzleAt: Vec3 = { x: 0, y: 0, z: 0 };
 	const barrel = new Vector3();
 	const breech = new Vector3();
-	// The craft's part corners in the camera's view space (#891), reused every frame.
-	const partCorners = Array.from({ length: 8 }, () => new Vector3());
+	// The gun reticle (#983): drawn behind the craft where the craft is nearer.
+	const reticle = hasStencil(scene) ? createReticleView(scene, camera) : null;
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
 	let snapshot: CraftSnapshot | null = null;
 	function fit(
@@ -391,11 +407,14 @@ export async function createScene(
 	) {
 		heroMeshes = meshes;
 		setCraftMeshes(scene, meshes);
+		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
 		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
 		tagWorld(meshes);
 		lighting.shade(meshes);
+		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
+		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
 		// Its shadow cast through one stand-in while it holds a pose (#795).
 		lighting.standIn(meshes, fighter);
@@ -454,8 +473,11 @@ export async function createScene(
 				}
 			}
 		}
-		// The deck the game starts on, plated at the fighter's scale (#636; `?deckdetail=off`).
-		if (pickDeckDetail(search)) applyDeckDetail(scene, newCarrier.materials);
+		// The deck the game starts on and the hull round it, plated at the fighter's
+		// scale (#907, #636): armour plates (#915 A), `?deckdetail=off` for none.
+		if (pickDeckDetail(search)) {
+			applyDeckDetail(scene, newCarrier.materials, hullDetail(lowPower));
+		}
 	}
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
@@ -500,19 +522,8 @@ export async function createScene(
 			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
 			return muzzleAt;
 		},
-		craftRects(into) {
-			into.length = 0;
-			const view = camera.getViewMatrix();
-			for (const mesh of heroMeshes) {
-				if (!mesh.isEnabled() || !mesh.isVisible || mesh.getTotalVertices() === 0) continue;
-				const box = mesh.getBoundingInfo().boundingBox.vectorsWorld;
-				if (box.length !== 8) continue;
-				for (let i = 0; i < 8; i++)
-					Vector3.TransformCoordinatesToRef(box[i]!, view, partCorners[i]!);
-				const rect = rectOfCorners(partCorners);
-				if (rect) into.push(rect);
-			}
-		},
+		reticle,
+		tiltBattle: (radians) => battle.tilt(radians),
 		jets(into, burst) {
 			burner?.jets(into, burst);
 			for (const b of footBurners) b.jets(into, burst);
@@ -531,7 +542,10 @@ export async function createScene(
 				hidden = null;
 			}
 		},
-		render(pose, chase, thrust, gear, form, engines = true) {
+		get craftShown() {
+			return craftFade.shown;
+		},
+		render(pose, chase, thrust, gear, form, engines = true, follows = true) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			// The gear first: the clip then takes back the parts it holds (the main
 			// gear doors ride on the legs), so its pose wins while it transforms.
@@ -586,6 +600,8 @@ export async function createScene(
 					? Camera.FOVMODE_VERTICAL_FIXED
 					: Camera.FOVMODE_HORIZONTAL_FIXED;
 			camera.getViewMatrix(true);
+			// The camera pulled in on the craft (#1090): it dissolves, its shadow stays.
+			craftFade.frame(follows ? chase.eye : null, camera.minZ, camera.fov, engine.getDeltaTime());
 			scene.render();
 		}
 	};

@@ -14,6 +14,7 @@ import {
 	pickLiftRide,
 	pickShutters,
 	pickOffices,
+	pickTunnel,
 	wantsChase,
 	wantsSong,
 	wantsInterior
@@ -110,7 +111,7 @@ describe('pickCityShadows (#334)', () => {
 	});
 });
 
-describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pickLiftRide (David, 2026-12-09, 2026-12-10)', () => {
+describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts, pickLiftRide and pickTunnel (David, 2026-12-09 to 2026-12-12)', () => {
 	it('are on unless the debug kill switch says off', () => {
 		for (const [pick, param] of [
 			[pickFoot, 'foot'],
@@ -118,7 +119,8 @@ describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pick
 			[pickInteriors, 'interiors'],
 			[pickShutters, 'shutters'],
 			[pickLifts, 'elevators'],
-			[pickLiftRide, 'liftride']
+			[pickLiftRide, 'liftride'],
+			[pickTunnel, 'tunnel']
 		] as const) {
 			expect(pick('')).toBe(true);
 			expect(pick(`?${param}=on`)).toBe(true);
@@ -131,11 +133,16 @@ describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pick
 
 describe('pickAllInteriors (#629)', () => {
 	it('is off unless the link or the Experimental switch says all', () => {
-		expect(pickAllInteriors('')).toBe(false);
-		expect(pickAllInteriors('?interiors=on')).toBe(false);
-		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		// Standard since #919: on by default, off with the kill switch.
+		expect(pickAllInteriors('')).toBe(true);
+		expect(pickAllInteriors('?interiors=on')).toBe(true);
 		expect(pickAllInteriors('?biome=city&interiors=all')).toBe(true);
 		expect(pickAllInteriors('?interiors=ALL')).toBe(true);
+		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		expect(pickAllInteriors('?interiors=0')).toBe(false);
+		// #410's stream round the pilot alone, without the far insides.
+		expect(pickAllInteriors('?interiors=near')).toBe(false);
+		expect(pickInteriors('?interiors=near')).toBe(true);
 	});
 
 	it('streams the insides as ever when all', () => {

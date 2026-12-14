@@ -47,7 +47,13 @@ export const POSES: readonly (readonly [string, PilotBodyInput])[] = [
 		(s) => [`crouch_${s}`, { stride: s, gait: 0.3, crouch: 1, air: 0, vy: 0, moving: 1 }] as const
 	),
 	['jump', { stride: 0, gait: 0.5, crouch: 0, air: 1, vy: 4, moving: 1 }],
-	['fall', { stride: 0, gait: 0.5, crouch: 0, air: 1, vy: -4, moving: 1 }]
+	['fall', { stride: 0, gait: 0.5, crouch: 0, air: 1, vy: -4, moving: 1 }],
+	// The suit's radar button (#1158): the right fist on the left cuff, standing and walking.
+	['suit_button', { stride: 0, gait: 0, crouch: 0, air: 0, vy: 0, moving: 0, press: 1 }],
+	[
+		'suit_button_walk',
+		{ stride: 0.5, gait: 0.25, crouch: 0, air: 0, vy: 0, moving: 1, pace: 1.3, press: 1 }
+	]
 ];
 
 if (

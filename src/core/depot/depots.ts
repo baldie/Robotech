@@ -16,15 +16,25 @@
  * size. David (2026-12-10): when only one is left standing, it takes 1.5
  * times the hits (`toughenLastDepot`). A depot that falls is gone for the run.
  *
- * Only with Options > Experimental > Repair (`?repair=on`): with it off the
- * city is laid out exactly as before. Engine-free and seeded.
+ * Standard since David kept it (#605 A); `?repair=off` is the kill switch,
+ * and with it off the city is laid out exactly as before. Engine-free and seeded.
+ *
+ * Underground bunkers since #1074 (David, 2026-12-12): the building in the
+ * picked one's place is only the blockhouse over a stair down to a room under
+ * the apron, the rack inside (core/city/bunker). Only a lot on the street's
+ * level, deep enough for the room, takes one. `?depot=shed` brings back the
+ * sheds, rack on the sidewalk, as #446 built them.
  */
+import { groundTop } from '../city/ground';
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
 import { spread } from '../city/placement';
 import { deadEndLot, lotOnLegs } from '../city/reach';
-import type { Ruins } from '../city/ruin';
+import { toughness, type Ruins } from '../city/ruin';
+import { bunkerFits, bunkerPlan, type Bunker, type DepotKind } from '../city/bunker';
+
+export { pickDepotKind, type DepotKind } from '../city/bunker';
 
 export const DEPOT = {
 	/** At most this many depots in the city... */
@@ -68,13 +78,16 @@ export interface Depot {
 	readonly out: { readonly x: number; readonly z: number };
 	/** The roll-up doors' middles along the front, at the wall, on the ground. */
 	readonly doors: readonly Vec3[];
-	/** The toolkit rack on the sidewalk before the front: where the pilot takes one. */
+	/** The toolkit rack: on the sidewalk before a shed, inside a bunker's room (#1074). Where the pilot takes one. */
 	readonly rack: Vec3;
+	/** The bunker (#1074), or null for a shed (`?depot=shed`). */
+	readonly bunker: Bunker | null;
 }
 
-/** `?repair=on` (Options > Experimental > Repair, #446): the depots and the repair. Off by default. */
+/** The depots and the repair (#446, standard since #605 A): false with `?repair=off`, the kill switch. */
 export function pickRepair(search: string): boolean {
-	return new URLSearchParams(search).get('repair')?.trim().toLowerCase() === 'on';
+	const word = new URLSearchParams(search).get('repair')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 const OUT: Record<Side, { x: number; z: number }> = {
@@ -154,7 +167,11 @@ export function drawnAtLeast(b: Building): number {
  * The buildings that may become depots: on a wide street, a long enough
  * front, and costlier to draw than a depot's shell.
  */
-export function depotCandidates(layout: CityLayout, t: DepotTuning = DEPOT): number[] {
+export function depotCandidates(
+	layout: CityLayout,
+	t: DepotTuning = DEPOT,
+	kind: DepotKind = 'bunker'
+): number[] {
 	const out: number[] = [];
 	layout.buildings.forEach((b, id) => {
 		if (b.depot) return;
@@ -163,6 +180,9 @@ export function depotCandidates(layout: CityLayout, t: DepotTuning = DEPOT): num
 		const front = frontOf(layout, b);
 		if (!front || front.width < t.street) return;
 		if (along(front.side, footOf(b)) < t.front) return;
+		// A bunker (#1074): dug from the street's level, never a terrace, its room within the lot.
+		if (kind === 'bunker' && (Math.abs(groundOf(b)) > 0.01 || !bunkerFits(footOf(b), front.side)))
+			return;
 		out.push(id);
 	});
 	return out;
@@ -172,10 +192,14 @@ export function depotCandidates(layout: CityLayout, t: DepotTuning = DEPOT): num
  * The city's depots for its seed (#439 `spread`): the same city, the same
  * picks, spread evenly, each reached on foot and off any dead end.
  */
-export function pickDepots(layout: CityLayout, t: DepotTuning = DEPOT): number[] {
+export function pickDepots(
+	layout: CityLayout,
+	t: DepotTuning = DEPOT,
+	kind: DepotKind = 'bunker'
+): number[] {
 	const rnd = seeded(((layout.seed * 37 + 446) ^ 0x68e31da4) >>> 0);
 	const lot = (id: number) => layout.buildings[id]!.lot;
-	return spread(depotCandidates(layout, t), lot, rnd, {
+	return spread(depotCandidates(layout, t, kind), lot, rnd, {
 		spacing: t.spacing,
 		max: t.max,
 		// #439 rule 5: even cover, no wide hole without a depot.
@@ -185,11 +209,15 @@ export function pickDepots(layout: CityLayout, t: DepotTuning = DEPOT): number[]
 	});
 }
 
-/** A depot in a building's place: one squat box on its footprint, at its ground. */
-function depotBuilding(b: Building, t: DepotTuning): Building {
+/**
+ * A depot in a building's place: a shed, one squat box on its footprint at
+ * its ground; or a bunker (#1074), only its blockhouse on the lot's front,
+ * as tough as the shed would have been.
+ */
+function depotBuilding(layout: CityLayout, b: Building, t: DepotTuning, kind: DepotKind): Building {
 	const f = footOf(b);
 	const y0 = groundOf(b);
-	return {
+	const shed: Building = {
 		lot: b.lot,
 		archetype: 'block',
 		roof: 'bare',
@@ -207,6 +235,14 @@ function depotBuilding(b: Building, t: DepotTuning): Building {
 			}
 		]
 	};
+	if (kind === 'shed') return shed;
+	const front = frontOf(layout, b)?.side ?? 'z1';
+	const bunker = bunkerPlan(f, front, y0, toughness(shed));
+	return {
+		...shed,
+		bunker,
+		parts: [{ ...shed.parts[0]!, ...bunker.house, y1: bunker.top }]
+	};
 }
 
 const within = (r: Rect, x: number, z: number, margin: number) =>
@@ -222,9 +258,11 @@ const touches = (a: Rect, b: Rect, margin: number) =>
  */
 export function withDepots(
 	layout: CityLayout,
-	ids: readonly number[] = pickDepots(layout),
-	t: DepotTuning = DEPOT
+	picked?: readonly number[],
+	t: DepotTuning = DEPOT,
+	kind: DepotKind = 'bunker'
 ): CityLayout {
+	const ids = picked ?? pickDepots(layout, t, kind);
 	if (!ids.length) return layout;
 	const chosen = new Set(ids);
 	const old = ids.map((id) => {
@@ -239,7 +277,9 @@ export function withDepots(
 		old.some((o) => within(o.foot, x, z, 1.6) && y >= o.ground - 1 && y <= o.top + 1);
 	return {
 		...layout,
-		buildings: layout.buildings.map((b, id) => (chosen.has(id) ? depotBuilding(b, t) : b)),
+		buildings: layout.buildings.map((b, id) =>
+			chosen.has(id) ? depotBuilding(layout, b, t, kind) : b
+		),
 		props: layout.props.filter((p) => !onRoof(p.x, p.y, p.z)),
 		signs: layout.signs.filter((s) => !onRoof(s.x, s.y, s.z) && !onWall(s.x, s.y, s.z)),
 		awnings: layout.awnings.filter((a) => !onWall(a.x, a.y, a.z)),
@@ -252,6 +292,29 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 	const out: Depot[] = [];
 	layout.buildings.forEach((b, building) => {
 		if (!b.depot) return;
+		const bunker = b.bunker;
+		if (bunker) {
+			// A bunker (#1074): the lot is its foot, the blast door its one door, the rack in its room.
+			const foot = bunker.foot;
+			const o = { x: bunker.out[0], z: bunker.out[1] };
+			const front = (o.x < 0 ? 'x0' : o.x > 0 ? 'x1' : o.z < 0 ? 'z0' : 'z1') as Side;
+			const door = {
+				x: (bunker.door.a[0] + bunker.door.b[0]) / 2,
+				y: bunker.ground,
+				z: (bunker.door.a[1] + bunker.door.b[1]) / 2
+			};
+			out.push({
+				building,
+				foot,
+				ground: bunker.ground,
+				front,
+				out: o,
+				doors: [door],
+				rack: { ...bunker.rack },
+				bunker
+			});
+			return;
+		}
 		const foot = footOf(b);
 		const ground = groundOf(b);
 		const front = frontOf(layout, b)?.side ?? 'z1';
@@ -270,8 +333,11 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 		// The rack: out on the sidewalk, beside the middle door, toward the front's end.
 		const mid = len / 2 + (n % 2 ? t.door.pitch / 2 : 0);
 		const base = at(Math.min(len - 2, mid));
-		const rack = { x: base.x + o.x * t.rackOut, y: ground, z: base.z + o.z * t.rackOut };
-		out.push({ building, foot, ground, front, out: o, doors, rack });
+		// On the paving's top, not the road's level under it (#971 S6).
+		const rx = base.x + o.x * t.rackOut,
+			rz = base.z + o.z * t.rackOut;
+		const rack = { x: rx, y: groundTop(layout, rx, rz), z: rz };
+		out.push({ building, foot, ground, front, out: o, doors, rack, bunker: null });
 	});
 	return out;
 }

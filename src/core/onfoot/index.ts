@@ -22,3 +22,17 @@ export {
 	machineSolids,
 	type FootSurroundings
 } from './exit';
+export {
+	ridingPilot,
+	tramAlighting,
+	tramBoarding,
+	tramSpot,
+	tramStopped,
+	trainFootprint,
+	TRAM_RIDE,
+	type TramRide
+} from './tram';
+export { faces, pickUseFacing, spot, USE_FACING, USE_SPOT, type Footprint } from './facing';
+export { fatalFall, FALL_DEATH, pickFallDeath } from './fall';
+export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';
+export { aboard, boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';

@@ -64,7 +64,12 @@ export type CityEvent =
 	| 'ground'
 	| 'grass'
 	| 'treeHit'
-	| 'collapse';
+	| 'collapse'
+	/** A utility pole's transformer bursting as the pole goes over (#1055). */
+	| 'transformerPop'
+	/** A street lamp dying after its transformer popped (#1055). */
+	| 'lampFizz'
+	| 'goodsFall';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -114,7 +119,31 @@ export const CITY_USES = {
 	 * A building sinking into the ground (#581), from where it stands: the
 	 * loudest thing in the city, heard across it. Taste call (audio), a guess.
 	 */
-	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 }
+	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 },
+	/**
+	 * Transformer pops (#1055): a sharp crack as the transformer bursts, then a
+	 * small fizz from each lamp as it dies. STAND-INS until David's own arrive
+	 * (#1186: `transformer_pop_1..2`, `lamp_fizz_out_1..2`): the small crunch
+	 * pitched up, a crack, and further up and quieter, a fizz. When his land,
+	 * add them to CITY_CLIPS and CITY_URLS and name them here; nothing else changes.
+	 */
+	transformerPop: { clips: ['small_generic_damage'], lufs: -22, rate: 1.6, vary: 0.1 },
+	lampFizz: { clips: ['small_generic_damage'], lufs: -29, rate: 2.4, vary: 0.2, halfAt: 30 },
+	/**
+	 * Goods knocked off a shop's shelves hitting the floor (#1061): a tin or a
+	 * box, near the pilot. A stand-in until David's own "goods fall" (#1186):
+	 * the small knock, pitched up and quieter. When that file is in, give it a
+	 * CityClip (`goods_fall`) and put it here in place of this one.
+	 * Taste call (audio), a guess.
+	 */
+	goodsFall: {
+		clips: ['small_generic_damage'],
+		lufs: -29,
+		rate: 1.6,
+		vary: 0.25,
+		halfAt: 6,
+		farthest: 30
+	}
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -132,7 +161,10 @@ export type CityClass =
 	| 'roof'
 	| 'ground'
 	| 'treeHit'
-	| 'collapse';
+	| 'collapse'
+	| 'transformer'
+	| 'fizz'
+	| 'goods';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -145,7 +177,10 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	ground: 'ground',
 	grass: 'ground',
 	treeHit: 'treeHit',
-	collapse: 'collapse'
+	collapse: 'collapse',
+	transformerPop: 'transformer',
+	lampFizz: 'fizz',
+	goodsFall: 'goods'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -163,7 +198,13 @@ export const CITY_LIMITS: Readonly<
 	ground: { gapMs: 110, voices: { desktop: 3, lowPower: 2 } },
 	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
 	// Two buildings coming down at once are both heard; one sound a building.
-	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } }
+	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } },
+	// A missile felling two poles at once: both pops heard.
+	transformer: { gapMs: 120, voices: { desktop: 2, lowPower: 1 } },
+	// The lamps die 120 ms apart: every other one fizzes, never a buzz.
+	fizz: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
+	// A handful of goods landing at once (#1061): a patter, never a wash.
+	goods: { gapMs: 60, voices: { desktop: 3, lowPower: 1 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;

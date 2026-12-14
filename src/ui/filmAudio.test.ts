@@ -6,12 +6,14 @@ import {
 	FILM_FADE_IN_S,
 	FILM_USES,
 	FOOTSTEP_OFFSET,
+	HEARD_NEAR,
 	LANDING_RATE,
 	NEW_SFX,
 	PLAYER_GUN,
 	PREVIOUS_GUN_TAKES,
 	PREVIOUS_SFX,
 	clipStart,
+	pickFilmSet,
 	filmGain,
 	setClips,
 	type FilmClip,
@@ -106,13 +108,21 @@ function setup({
 	const ctx = new Context();
 	const master = new Node();
 	const far = new Node();
+	/** The master itself, past the outside bus (#993): where the pilot's own sounds land. */
+	const room = new Node();
 	const attach = async () => {
-		film.attach(ctx as unknown as AudioContext, master as never, far as never);
+		film.attach(
+			ctx as unknown as AudioContext,
+			master as never,
+			far as never,
+			undefined,
+			room as never
+		);
 		await settle();
 		await settle();
 	};
 	const played = () => ctx.sources.map((s) => s.buffer!.clip);
-	return { film, ctx, master, far, loaded, attach, played, clock };
+	return { film, ctx, master, far, room, loaded, attach, played, clock };
 }
 
 describe('createFilmAudio (#310)', () => {
@@ -406,6 +416,27 @@ describe('createFilmAudio (#310)', () => {
 			expect(low.ctx.sources.filter((s) => s.stoppedAt === null)).toHaveLength(2);
 		});
 
+		it('fetches the film’s footstep for a pod’s step heard on foot, then plays it (#960)', async () => {
+			const { film, attach, played, loaded } = setup({ ambience: null, footsteps: true });
+			await attach();
+			expect(loaded).not.toContain('mech_footstep');
+			const step = {
+				kind: 'step' as const,
+				clip: 'mech_footstep' as FilmClip,
+				gain: 0.8,
+				pan: 0,
+				rate: 0.75,
+				offset: 0.28,
+				lowpass: 900
+			};
+			film.foes([step], false); // asks for it while it loads
+			await settle();
+			await settle();
+			expect(loaded.filter((c) => c === 'mech_footstep')).toHaveLength(1);
+			film.foes([step], false);
+			expect(played()).toEqual(['mech_footstep']);
+		});
+
 		it('counts the actuator apart from the guns', async () => {
 			const { film, attach, played } = setup({ ambience: null });
 			await attach();
@@ -462,6 +493,94 @@ describe('createFilmAudio (#310)', () => {
 				9
 			);
 			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
+		});
+
+		it('clicks Minmei’s disc into the boombox once, by its distance and side, and not with ?newsfx=off (#881)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.discInsert(0.5, 0.3);
+			film.discInsert(0, 0);
+			expect(played()).toEqual(['boombox_disc_insert']);
+			// From its first sample: the click is at the very top of the file.
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('boombox_disc_insert', FILM_USES.discInsert.lufs) * 0.5,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.3);
+			expect(film.plays().discInsert).toBe(1);
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.discInsert(1, 0);
+			expect(off.played()).toEqual([]);
+		});
+
+		it('plays what the pilot sets off by hand onto the master, never through the walls (#993)', async () => {
+			const { film, ctx, attach, master, room } = setup({ ambience: null });
+			await attach();
+			const lands = () => {
+				const env = ctx.sources.at(-1)!.connected[0] as Gain;
+				const next = env.connected[0];
+				return next instanceof Panner ? next.connected[0] : next;
+			};
+			// The disc at the boombox, the lift on the pilot's floor, climbing out: where the pilot stands.
+			film.discInsert(1, 0.3);
+			expect(lands()).toBe(room);
+			film.liftChime(1, 0);
+			expect(lands()).toBe(room);
+			film.exit();
+			expect(lands()).toBe(room);
+			expect([...HEARD_NEAR].sort()).toEqual(['discInsert', 'exit', 'liftChime']);
+			// The world beyond the walls stays on the outside bus: a raid shutter in the hold, a car going up.
+			film.shutterSlam(1, 0);
+			expect(lands()).toBe(master);
+			film.carBlast(1, 0);
+			expect(lands()).toBe(master);
+			film.transform();
+			expect(lands()).toBe(master);
+		});
+
+		it('slams a raid shutter with David’s airlock close, by the hole’s distance and side (#850 C)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.shutterSlam(0.6, 0.25);
+			film.shutterSlam(0, 0);
+			expect(played()).toEqual(['airlock_close']);
+			// Played from its first sample: the trim that lands the clang is in the file as shipped.
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('airlock_close', FILM_USES.shutterSlam.lufs) * 0.6,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.25);
+			expect(film.plays().shutterSlam).toBe(1);
+			// ?newsfx=off: silent, as before the card.
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.shutterSlam(1, 0);
+			expect(off.played()).toEqual([]);
+		});
+
+		it('sounds the intruder alert at the ear, at its level, and none with the clip off (#1007)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.alert();
+			expect(played()).toEqual(['intruder_alerted']);
+			expect(ctx.sources[0]!.started).toEqual([0, clipStart('intruder_alerted')]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('intruder_alerted', FILM_USES.alert.lufs),
+				9
+			);
+			expect(film.plays().alert).toBe(1);
+			for (const set of [PREVIOUS_SFX, pickFilmSet('?alertsfx=off')]) {
+				const off = setup({ ambience: null, set });
+				await off.attach();
+				off.film.alert();
+				expect(off.played()).toEqual([]);
+			}
 		});
 
 		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {

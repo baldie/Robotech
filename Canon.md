@@ -99,6 +99,7 @@ that makes a scene feel real or feel like toys, and all three of these are
 | SDF-1 | **1,210 m** | length | [solid] |
 | VF-1 Valkyrie, Fighter mode | **14.23 m** | length | [solid] |
 | Female Power Armor | **16.75 m** | height | [contested] |
+| Destroid Monster | **22.5 m** | height | [solid] |
 
 - **SDF-1: 1,210 m.** The Macross Compendium gives 1210 × 496 × 312
   (L × W × H), and RPG reference material repeats 1,210 m. A figure of
@@ -438,6 +439,39 @@ Macross-only name in player-facing text. The licence's required credit in
 `credits.txt` quotes the author's title, "Nupetitet Vergnitz", verbatim. That
 is attribution, not naming a ship in the game.
 
+### The Destroid Monster (#927)
+
+The heavy artillery Destroid of the RDF / UEDF: a walking gun platform,
+nothing like the Veritech's transforming fighter.
+
+- **Names.** Robotech calls it the **Destroid Monster** (also "MAC II
+  Monster", "Heavy Artillery Destroid"); its designation is **HWR-00-Mk II**.
+  Macross calls it the HWR-00 Monster. Use the Robotech names in the game.
+  Sources: <https://robotech.com/roboverse/mecha/destroid-monster>,
+  <https://kent.net/robotech/mecha/rdf/macii.shtml> [solid]
+- **Size and weight.** 22.5 m tall to the gun muzzles (the Compendium gives
+  22.46 m), 24.0 m wide, 22.1 m deep without the barrels and 41.1 m with them.
+  285.5 t dry without the barrels, 378.5 t combat ready. Crew of three.
+  Sources: the Robotech database (above) and
+  <https://macross.anime.net/mecha/united_nations/armour_artillery/hwr00/index.html>
+  [solid]
+- **Guns.** Four 406 mm cannons on its back, 28 rounds; two triple launch
+  tubes on its arms for 530 mm missiles. Kent's page gives the cannons as
+  40 cm, the same calibre rounded. Sources as above, and
+  <https://macross.anime.net/wiki/HWR-00_Monster> [solid]
+- **Where it served.** Fielded by the RDF / UEDF. No source found says a
+  Monster fought inside Macross City in the hold. [unverified]
+- **In the game (#927, behind Options > Experimental > Targeting beacon).**
+  It is called in by the targeting beacon the pilot plants on a rooftop. As a
+  cutscene (#1030): a floor hatch opens in a street far off, a lift raises the
+  Monster, it turns a few steps and fires one barrage of shells and missiles
+  across the city at the marked Zentraedi, then rides back down, its barrels
+  smoking (`?destroidcut=off`: it steps out from a side street a few blocks
+  off, fires, and walks back, as #927 had it). Its being in the hold at all is
+  invented, as are the beacon, the hatch and the lift. The model is a fan's "SD" (chibi)
+  Monster, scaled to 22.5 m: its proportions are stubbier than the show's,
+  which is the model's style, not canon.
+
 ### Missiles in the battle
 
 What the backdrop battle's missile salvos (#197, `src/render/battle/salvos.ts`)
@@ -585,6 +619,9 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
     They carry only the name, "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
     (invented), and an abstract sunburst. They show no character, no likeness
     and nothing copied from the show.
+  - **On a TV left on (#1059, Options > Experimental):** the broadcast's title
+    card in an office break room, the same name, year and sunburst with a
+    "LIVE" tab (invented). The same rule: no character, no likeness, no song.
 - **The March 2011 assault badly damages it** (see Timeline above). The
   game's city is shown intact and evacuated in a rush, before the damage.
 
@@ -605,7 +642,10 @@ agents must treat it as settled rather than reinventing it.
   median, the widest street, crossing the boulevard at an open square and
   ending on the esplanade) and broken by two or three superblocks (a hall, a
   court of buildings round a plaza, or a park), and one end of the hold a window wall onto
-  space, through which the battle shows. Street props are scaled to the
+  space, through which the battle shows. The hold's corners are rounded and
+  the ship's structure bulges in from its long walls two or three times a
+  side, the perimeter street curving round each (#672, invented: the city was
+  rebuilt inside the ship, and its edges show it). Street props are scaled to the
   mecha: streets at least two Guardians (11.3 m) wide, walkways high enough
   for one beneath. The shop names other than the White Dragon are invented.
 - **Macross City's levels and tram (#297, behind Options > Experimental > City
@@ -615,7 +655,11 @@ agents must treat it as settled rather than reinventing it.
   The raised districts, cuts and road bridges follow the stills' raised decks
   (`Reference/city-exteriors/robotech_com_macross_city_streets.jpg`,
   `city_street.jpg`); the hold's floor is a deck, so every change of level is
-  built structure and nothing goes below the street.
+  built structure and nothing goes below the street, with one exception: the
+  road tunnel (#671, David's word, kept by David 2026-12-12, #1027),
+  invented, runs under the boulevard from near the -x end to near the
+  esplanade, 40 m wall to wall and 16 m clear, open to the street only at its
+  two mouths and sealed everywhere else.
 - **Macross City is evacuated: nothing moves in it (#331, David).** The
   civilians left in a rush before the fight reached the hold. No moving
   traffic, no pedestrians: every car stands where its driver left it, some

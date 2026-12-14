@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { strideFall } from '../body/gait';
+import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -19,7 +20,7 @@ import {
 } from './pods';
 
 const layout = cityLayout(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 const rules = roamRules(world);
 
 function foe(at: { x: number; y: number; z: number }, role = SLOTS.tactical.role): Lead {
@@ -77,10 +78,12 @@ describe('the battle pods (#448)', () => {
 		let wasGrounded = false;
 		let highest = 0;
 		for (let k = 0; k < Math.round(60000 / STEP_MS); k++) {
+			const w0 = l.walker;
 			const out = stepRoam(l, rules, far, STEP_MS);
 			l = out.lead;
-			if (out.stepped === 'step') steps++;
-			if (out.stepped === 'land') lands++;
+			const fell = strideFall(w0, l.walker);
+			if (fell === 'step') steps++;
+			if (fell === 'land') lands++;
 			// The push off is said, for its thrusters' sound (#728).
 			if (out.jumped) pushes++;
 			const grounded = l.walker!.grounded;

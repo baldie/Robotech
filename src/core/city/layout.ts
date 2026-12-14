@@ -1,8 +1,19 @@
+import type { Bunker } from './bunker';
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
+import type { Tunnel } from './tunnel';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
+import {
+	HULL_EDGE,
+	hullCut,
+	hullWays as bentWays,
+	inBand,
+	inHull,
+	makeHull,
+	type Hull
+} from './hull';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -51,7 +62,7 @@ export function pilasters(): number[] {
 /** Clear air kept between the highest thing on any roof and the girders. */
 export const AIRSPACE = 220;
 /** The tallest roof, clutter included, stays under this. */
-const MAX_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
+export const MAX_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
 
 export const SIDEWALK = 6;
 const STREET = 26;
@@ -91,8 +102,12 @@ export interface WayPoint {
  * a grid street crosses another; its median is planted between them.
  */
 export interface Way {
-	/** `avenue`: the city's diagonal main drag (#664). */
-	readonly kind: 'avenue';
+	/**
+	 * `avenue`: the city's diagonal main drag (#664). `hull`: the perimeter
+	 * street bent round a rounded corner or a bulge of the hull (#672,
+	 * core/city/hull), the hull on one side of it, the city on its `city` side.
+	 */
+	readonly kind: 'avenue' | 'hull';
 	/** The centre line, start to end. */
 	readonly path: readonly WayPoint[];
 	/** Kerb to kerb. */
@@ -105,6 +120,8 @@ export interface Way {
 	readonly crossings: readonly (readonly [number, number])[];
 	/** Where the median is planted: [from, to] along the centre line, open across the crossings. */
 	readonly medianRuns: readonly (readonly [number, number])[];
+	/** A hull way's (#672): the side of it the city lies on, as the sign of `across` (core/city/ways locate). */
+	readonly city?: 1 | -1;
 }
 
 /**
@@ -165,6 +182,36 @@ export interface Slope {
 }
 
 /** The city with every slanted roof the old shortcut (`?slantroof=old`, #714). */
+/** The city with street doors only (#1065's kill switch, `?deadends=on`): no back doors nor party doorways. */
+export function withDeadEnds(layout: CityLayout): CityLayout {
+	return layout.deadEnds ? layout : { ...layout, deadEnds: true };
+}
+
+/** The new road with the sidewalks' old 2 m grid (`?roads=grid`, debug, #1046's paving card). */
+export function withGridPaving(layout: CityLayout): CityLayout {
+	return layout.gridPaving ? layout : { ...layout, gridPaving: true };
+}
+
+/** The city with the old street props (#1045's switch, `?props=old`): the kits before the EH98 packs'. */
+export function withOldProps(layout: CityLayout): CityLayout {
+	return layout.oldProps ? layout : { ...layout, oldProps: true };
+}
+
+/** The depots' bunker rooms left bare (#1214's switch, `?bunkerdress=off`): no pipes, gear or rack. */
+export function withPlainBunkers(layout: CityLayout): CityLayout {
+	return layout.plainBunkers ? layout : { ...layout, plainBunkers: true };
+}
+
+/** The shop units with no floor fixtures (#1218's switch, `?shopfit=off`): only the office pack's pieces. */
+export function withPlainShops(layout: CityLayout): CityLayout {
+	return layout.plainShops ? layout : { ...layout, plainShops: true };
+}
+
+/** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
+export function withOldBreakProps(layout: CityLayout): CityLayout {
+	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
+}
+
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -217,6 +264,12 @@ export interface Building {
 	 * > Repair on; absent on every ordinary building.
 	 */
 	readonly depot?: true;
+	/**
+	 * The depot as an underground bunker (#1074, core/city/bunker): its one
+	 * part is the blockhouse over the stair; the room is under the apron.
+	 * Absent on a shed (`?depot=shed`) and every ordinary building.
+	 */
+	readonly bunker?: Bunker;
 	/**
 	 * A double-height ground floor (#633, core/city/tallLobby): its lobby's
 	 * ceiling two storeys up, the floor between left out, the two storeys
@@ -303,6 +356,22 @@ export interface Sign {
 	 * RECORDS shop, the stereo in a RADIO one). Absent on a roof's billboard.
 	 */
 	readonly building?: number;
+	/**
+	 * What the seeded stream drew for it, set only where that is not what it
+	 * reads: a building is one business (#1094), so its later signs repeat its
+	 * first's name. The cassette shops are still picked by the drawn names
+	 * (cassette/sites), so they stand where they stood before.
+	 */
+	readonly drawn?: string;
+}
+
+/** The name the seeded stream drew for a sign, before its building was made one business (#1094). */
+export const drawnLabel = (s: Sign): string => s.drawn ?? s.label;
+
+function withoutDrawn(s: Sign): Sign {
+	const out: { -readonly [K in keyof Sign]: Sign[K] } = { ...s };
+	delete out.drawn;
+	return out;
 }
 
 /** A straight piece of the elevated highway's deck: its centre, heading and length. */
@@ -392,15 +461,67 @@ export interface CityLayout {
 	readonly superblocks?: readonly Superblock[];
 	/** Where the avenue crosses the boulevard (#664), or null. */
 	readonly square?: Square | null;
+	/**
+	 * The hull at the city's edges (#672, core/city/hull): rounded corners and
+	 * bulges, the perimeter street bent round them (its `hull` ways). Null or
+	 * absent with `?hulledge=off`: straight walls.
+	 */
+	readonly hull?: Hull | null;
+	/**
+	 * The road tunnel under the boulevard (#671, core/city/tunnel): its line
+	 * and two mouths. Null or absent with the Experimental switch off.
+	 */
+	readonly tunnel?: Tunnel | null;
+	/**
+	 * The kill switch for #1065 (`?deadends=on`): street doors only, as before,
+	 * no back or side doors. Absent in the standard city.
+	 */
+	readonly deadEnds?: true;
+	/** `?roads=grid` (debug, #1046's paving card): the new road, but every sidewalk the old 2 m grid. */
+	readonly gridPaving?: true;
+	/**
+	 * The old street props (#1045, `?props=old`, Options > Experimental) in
+	 * place of the EH98 packs': kept until David decides. Absent in the standard city.
+	 */
+	readonly oldProps?: true;
+	/**
+	 * The depots' bunker rooms bare (#1214, `?bunkerdress=off`, Options >
+	 * Experimental), as #1074 built them: no pipes, power gear, plating or
+	 * pallet rack (core/city/bunkerDress). Absent in the standard city.
+	 */
+	readonly plainBunkers?: true;
+	/**
+	 * The shop units without their floor fixtures (#1218, `?shopfit=off`, Options
+	 * > Experimental): no checkouts, aisles, counters or cases (core/city/shopFit).
+	 * Absent in the standard city.
+	 */
+	readonly plainShops?: true;
+	/**
+	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
+	 * Experimental) in place of the crates, cartons and pallets that break into
+	 * a heap: kept until David decides. Absent in the standard city.
+	 */
+	readonly oldBreakProps?: true;
 }
 
 /**
  * How the city is laid out: `avenue` false is the plain grid of before #664.
  * Tests only (#717): their fixtures and the check that the avenue moves none
  * of the grid's streets (ways.checks.ts). The game always lays the avenue.
+ * `hull` false the straight walls of before #672 (`?hulledge=off`).
  */
 export interface CityOptions {
 	readonly avenue?: boolean;
+	readonly hull?: boolean;
+	/** The road tunnel (#671), placed after the levels (core/city/levels macrossCity): off by default. */
+	readonly tunnel?: boolean;
+	/**
+	 * Footbridges only where both ends land on a floor (#996): standard. False
+	 * keeps every footbridge #866 laid, a few of them ending on a wall with no
+	 * floor behind it (a wedge's attic, a chamfer's corner): the city the world's
+	 * goldens (core/world/golden) were captured from.
+	 */
+	readonly landings?: boolean;
 }
 
 /**
@@ -874,20 +995,48 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		}))
 	];
 	const grid = highway(rnd, zLines, xLines, mid);
+	// The hull at the edges (#672), on a stream of its own, kept off the avenue
+	// where it meets a wall and off the highway: made once the avenue's line is
+	// drawn, before the superblocks, which keep off it.
+	let hull = null as Hull | null;
+	const hullOf = (avenue: Way | null) =>
+		(hull = options.hull === false ? null : makeHull(seed, { avenue, highway: grid }));
 	// The diagonal avenue and the superblocks (#664), on a stream of their own:
 	// every draw the grid's city took is still taken, in order, so with them
 	// off (`?avenue=off`) this is the city of before, and with them on it is
 	// that city cut, not another one.
 	const shape =
-		options.avenue === false ? null : cityShape(seed, streets, zLines, xLines, mid, grid);
+		options.avenue === false ? null : cityShape(seed, streets, zLines, xLines, mid, grid, hullOf);
+	if (!shape) hullOf(null);
 	const ways = shape ? [shape.avenue] : [];
+	const bent = hull ? bentWays(hull, streets) : [];
+	// The hull's own: its cut lots, their pockets, its road's clutter.
+	const hullRnd = seeded((seed ^ 0x672e0a11) >>> 0);
 	const square = shape?.square ?? null;
 	const supers = shape?.superblocks ?? [];
 	// The highway's columns never stand in the avenue: its deck spans it.
+	// Nor in the hull (#672), nor its bent road.
 	const road =
-		grid && ways.length
-			? { ...grid, pylons: grid.pylons.filter((p) => !ways.some((w) => onWay(w, p.x, p.z, 4))) }
+		grid && (ways.length || hull)
+			? {
+					...grid,
+					pylons: grid.pylons.filter(
+						(p) => !ways.some((w) => onWay(w, p.x, p.z, 4)) && !(hull && inBand(hull, p.x, p.z, 4))
+					)
+				}
 			: grid;
+	const walled = (r: Rect) => !!hull && hullCut(hull, r) !== 'keep';
+	// A lot by the hull, cut back off its bent road; checked against the road as
+	// drawn, in straight pieces, and cut back further where a piece's corner reaches it.
+	const tooNear = (r: Rect) => bent.some((w) => hitsWay(w, r, w.width / 2 + SIDEWALK + 0.05));
+	const bentLot = (lot: Rect) => {
+		for (const extra of [0, 3, 8]) {
+			const got = hullCut(hull!, lot, AVENUE_WAY.minLot, extra);
+			if (!got) return null;
+			if (!tooNear(got === 'keep' ? lot : got.lot)) return got;
+		}
+		return null;
+	};
 	const underDeck = (r: Rect) => !!road && road.spans.some((s) => hitsSpan(s, road.width + 6, r));
 	const side = seeded((seed ^ 0x664b10c5) >>> 0);
 
@@ -933,7 +1082,7 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 			const kind = rnd();
 			// A park or plaza the avenue runs through is paving now, its trees either side.
 			const cut = (r: Rect) =>
-				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r);
+				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r) || walled(r);
 			if (kind < 0.06) {
 				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'park' });
 				for (let t = 0; t < 14; t++) {
@@ -980,6 +1129,25 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 						(l.x0 <= ground.x0 + 0.01 || l.x1 >= ground.x1 - 0.01) &&
 						(l.z0 <= ground.z0 + 0.01 || l.z1 >= ground.z1 - 0.01);
 					const b = building(rnd, lot, true, isCorner(lot));
+					// By the hull (#672): cut back behind its bent road's sidewalk, or left open.
+					const bend = hull && !merged ? bentLot(lot) : 'keep';
+					if (bend !== 'keep') {
+						spendRoofDraws(rnd, b);
+						if (b.parts[0]!.shops) shopSigns(rnd, b, -1, ground, lost.signs, lost.awnings);
+						if (rnd() < 0.12) roofSign(rnd, b, ground, lost.signs);
+						const built = bend && lotFate(ways, square, bend.lot, ground) === 'keep' ? bend : null;
+						if (built) {
+							const lean = hullRnd() < 0.25 ? built.side : undefined;
+							keep(
+								hullRnd,
+								building(hullRnd, built.lot, true, isCorner(built.lot), lean),
+								ground,
+								false
+							);
+						}
+						pocket(hullRnd, props, ways, square, lot, built ? built.lot : null, hull);
+						continue;
+					}
 					const fate = merged ? null : lotFate(ways, square, lot, ground);
 					if (fate === 'keep') {
 						keep(rnd, b, ground, true);
@@ -1060,7 +1228,14 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		.map((s, i) => ({ s, i }))
 		.filter(({ s }) => !s.roof && Math.abs(Math.abs(s.z - mid.at) - mid.width / 2 - SIDEWALK) < 2);
 	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
-	if (signs[dragon]) signs[dragon] = { ...signs[dragon], label: WHITE_DRAGON, style: 0 };
+	// Every shopfront sign on its building reads it (#1094): one business per building.
+	const dragonAt = signs[dragon]?.building;
+	signs.forEach((s, i) => {
+		// The dragon's own sign was always read as the White Dragon: it keeps no drawn name.
+		if (i === dragon) signs[i] = { ...withoutDrawn(s), label: WHITE_DRAGON, style: 0 };
+		else if (dragonAt !== undefined && dragonAt >= 0 && !s.roof && s.building === dragonAt)
+			signs[i] = { ...s, label: WHITE_DRAGON, style: 0, drawn: drawnLabel(s) };
+	});
 
 	signals(zLines, xLines, props);
 	const gantries = signalGantries(
@@ -1080,8 +1255,14 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 					? m.closed.some((c) => inRect(c, p.x, p.z, 1.6))
 					: inRect(m, p.x, p.z, -0.01)
 			));
-	const kept = [...props.filter(clear).filter(offShape), ...superProps.filter(clear)];
-	if (shape) kept.push(...avenueProps(side, shape.avenue, square, streets, buildings));
+	// Off the hull and its bent road (#672): the grid's perimeter clutter stood there.
+	const offHull = (p: Prop) => p.y > 0 || !hull || !inBand(hull, p.x, p.z, 1.5);
+	const kept = [...props.filter(clear).filter(offShape), ...superProps.filter(clear)].filter(
+		offHull
+	);
+	if (shape)
+		kept.push(...avenueProps(side, shape.avenue, square, streets, buildings).filter(offHull));
+	if (hull) kept.push(...hullProps(hullRnd, hull, bent, streets, buildings, ways).filter(clear));
 	// Its double-height lobbies (#633), each building's own draw: nothing above moves.
 	return withTallLobbies({
 		seed,
@@ -1089,15 +1270,16 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		buildings,
 		open,
 		props: kept,
-		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b)),
+		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b) && !walled(b)),
 		signs,
 		windowWall: windowWall(),
 		highway: road,
 		gantries,
 		awnings,
-		ways,
+		ways: [...ways, ...bent],
 		superblocks: supers,
-		square
+		square,
+		hull
 	});
 }
 
@@ -1159,7 +1341,8 @@ function cityShape(
 	zLines: readonly Line[],
 	xLines: readonly Line[],
 	mid: Line,
-	road: Highway | null
+	road: Highway | null,
+	hullOf: (avenue: Way) => Hull | null
 ): { avenue: Way; square: Square; superblocks: Superblock[] } {
 	const rnd = seeded((seed ^ 0x664a7e01) >>> 0);
 	const blockEnd = CITY.x1 - CITY.esplanade;
@@ -1181,7 +1364,22 @@ function cityShape(
 	const ex = blockEnd - (width / 2) * Math.abs(uz);
 	// Its start: back up the line to the long wall or the end wall, whichever it meets first.
 	const zWall = dir > 0 ? CITY.z0 : CITY.z1;
-	const sx = Math.max(xc + (zWall - zb) / (dir * tan), CITY.x0);
+	let sx = Math.max(xc + (zWall - zb) / (dir * tan), CITY.x0);
+	// The hull (#672) keeps off it where it meets a wall; where a rounded corner
+	// still stands there, the avenue starts at the corner's face.
+	const hull = hullOf({
+		kind: 'avenue',
+		path: [
+			{ x: sx, z: zAt(sx) },
+			{ x: ex, z: zAt(ex) }
+		],
+		width,
+		median,
+		lanes,
+		crossings: [],
+		medianRuns: []
+	});
+	if (hull) while (sx < ex - 400 && inHull(hull, sx, zAt(sx))) sx += 1;
 	const avenueLine: Way = {
 		kind: 'avenue',
 		path: [
@@ -1206,7 +1404,11 @@ function cityShape(
 	if (total - 6 > at + 8) runs.push([at, total - 6]);
 	const avenue: Way = { ...avenueLine, crossings, medianRuns: runs };
 	const square: Square = { x: xc, z: zb, radius: AVENUE_WAY.square };
-	return { avenue, square, superblocks: pickSuperblocks(rnd, zLines, xLines, mid, avenue, road) };
+	return {
+		avenue,
+		square,
+		superblocks: pickSuperblocks(rnd, zLines, xLines, mid, avenue, road, hull)
+	};
 }
 
 /** Where the grid's streets cross a way's road: [from, to] along its centre line, merged, in order. */
@@ -1263,7 +1465,8 @@ function pickSuperblocks(
 	xLines: readonly Line[],
 	mid: Line,
 	avenue: Way,
-	road: Highway | null
+	road: Highway | null,
+	hull: Hull | null
 ): Superblock[] {
 	const blockAt = (i: number, j: number): Rect => ({
 		x0: xLines[i]!.at + xLines[i]!.width / 2,
@@ -1302,6 +1505,8 @@ function pickSuperblocks(
 		if (all.x1 - all.x0 > 380) continue;
 		if (hitsWay(avenue, grow(all, 30), avenueClear(avenue))) continue;
 		if (nearRoad(all)) continue;
+		// Off the hull and its bent road (#672), with a block's room to spare.
+		if (hull && hullCut(hull, grow(all, 40)) !== 'keep') continue;
 		if (out.some((m) => overlapsRect(grow(m, 60), all))) continue;
 		const closed: Rect[] = [];
 		for (let k = 1; k < n; k++) {
@@ -1388,10 +1593,13 @@ function pocket(
 	ways: readonly Way[],
 	square: Square | null,
 	lot: Rect,
-	built: Rect | null
+	built: Rect | null,
+	hull: Hull | null = null
 ) {
 	const roadside = (x: number, z: number) =>
-		ways.some((w) => onWay(w, x, z, 4)) || (square && Math.hypot(x - square.x, z - square.z) < 18);
+		ways.some((w) => onWay(w, x, z, 4)) ||
+		(square && Math.hypot(x - square.x, z - square.z) < 18) ||
+		(hull && inBand(hull, x, z, 4));
 	for (let x = lot.x0 + 6; x < lot.x1 - 4; x += 13)
 		for (let z = lot.z0 + 6; z < lot.z1 - 4; z += 13) {
 			if (built && inRect(built, x, z, 4)) continue;
@@ -1637,6 +1845,83 @@ function avenueProps(
 	return out;
 }
 
+/**
+ * The hull's bent road's clutter (#672), from its own stream: a few cars
+ * stopped in its lanes along the curve, and lamps and trees down its one
+ * sidewalk, the city's side; the other side is the hull.
+ */
+function hullProps(
+	rnd: Rnd,
+	hull: Hull,
+	ways: readonly Way[],
+	streets: readonly Street[],
+	buildings: readonly Building[],
+	avenues: readonly Way[]
+): Prop[] {
+	const out: Prop[] = [];
+	const free = (x: number, z: number, r: number) =>
+		x > CITY.x0 + 6 &&
+		x < CITY.x1 - CITY.esplanade &&
+		!inBand(hull, x, z, 0.5) &&
+		!avenues.some((w) => onWay(w, x, z, r + 1)) &&
+		!inStreet(streets, x, z, r) &&
+		!buildings.some((b) => inRect(b.lot, x, z, r));
+	for (const way of ways) {
+		const total = wayLength(way);
+		const city = way.city ?? 1;
+		const inCrossing = (t: number, pad: number) =>
+			way.crossings.some(([a, b]) => t > a - pad && t < b + pad);
+		// Its cars, stopped in their lanes along the curve, off its leads on the grid's street.
+		const lead = HULL_EDGE.lead;
+		const n = Math.floor((total / 90) * range(rnd, 0.5, 1.1));
+		for (let i = 0; i < n; i++) {
+			const t = range(rnd, lead + 10, total - lead - 10);
+			const side = rnd() < 0.5 ? -1 : 1;
+			const o = side * range(rnd, 2.5, way.width / 2 - 2.5);
+			const shape = rnd();
+			const yawJitter = range(rnd, -0.3, 0.3);
+			const color = Math.floor(rnd() * PALETTE.length);
+			if (inCrossing(t, 3)) continue;
+			const p = pointAt(way, t, o);
+			if (inHull(hull, p.x, p.z, 2.5)) continue;
+			const kind: PropKind = shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van';
+			out.push({
+				kind,
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: p.yaw + (side > 0 ? 0 : Math.PI) + yawJitter,
+				size: 1,
+				height: kind === 'van' ? 2.5 : kind === 'sedan' ? 1.3 : 1.6,
+				color
+			});
+		}
+		// Its sidewalk, the city's side: lamps at the kerb, trees behind them.
+		for (let t = 10; t < total - 6; t += 30) {
+			const p = pointAt(way, t, city * (way.width / 2 + 1.2));
+			if (!free(p.x, p.z, 1)) continue;
+			out.push({
+				kind: 'lamp',
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: p.yaw + Math.PI / 2,
+				size: 1,
+				height: 7.5,
+				color: 9
+			});
+		}
+		for (let t = 25; t < total - 6; t += 36) {
+			const p = pointAt(way, t, city * (way.width / 2 + 2.6));
+			const size = range(rnd, 0.85, 1.2);
+			const yaw = rnd() * 6.28;
+			if (!free(p.x, p.z, 2)) continue;
+			out.push({ kind: 'tree', x: p.x, y: 0, z: p.z, yaw, size, height: 9, color: 10 });
+		}
+	}
+	return out;
+}
+
 const HIGHWAY = { width: 14, y: 27, depth: 2.4, radius: 70, piece: 48, pylonStep: 46 } as const;
 
 /** Does a deck span, `width` wide, overlap an upright rectangle (seen from above)? */
@@ -1817,6 +2102,11 @@ function shopSigns(
 		sides.push({ yaw: -Math.PI / 2, x: base.x0, z: cz, span: base.z1 - base.z0 });
 	if (base.x1 >= ground.x1 - 0.01)
 		sides.push({ yaw: Math.PI / 2, x: base.x1, z: cz, span: base.z1 - base.z0 });
+	// One business per building (#1094): its first sign names it, and every
+	// later sign repeats that name and style. The later draws still happen and
+	// are thrown away, so the seeded stream, and every other part of the city,
+	// stays as it was.
+	let named: { label: string; style: number } | null = null;
 	for (const s of sides) {
 		// A striped awning over the shop windows, now and then (inside_sdf_1_4_large.jpg).
 		if (rnd() < 0.22) {
@@ -1849,6 +2139,16 @@ function shopSigns(
 			style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1)),
 			building
 		});
+		const sign = signs[signs.length - 1]!;
+		if (named && named.label !== sign.label)
+			signs[signs.length - 1] = {
+				...sign,
+				label: named.label,
+				style: named.style,
+				drawn: sign.label
+			};
+		else if (named) signs[signs.length - 1] = { ...sign, style: named.style };
+		else named = { label: sign.label, style: sign.style };
 	}
 }
 

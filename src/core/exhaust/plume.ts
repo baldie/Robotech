@@ -31,7 +31,7 @@ export interface CraftPlume {
 	 * `length`: a foe's feet (#785) flare as long as the player's (#398).
 	 */
 	readonly footLength?: number;
-	/** The `foot` nozzles' colours, if not this plume's: a foe's feet (#785) in the player's. */
+	/** The `foot` nozzles' colours, if not this plume's (#785). */
 	readonly foot?: Pick<CraftPlume, 'core' | 'edge' | 'diamond'>;
 }
 

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChaseView } from '../core/camera/chase';
 import { defaultGrazeTuning } from '../core/collision/graze';
 import { sdf1Proxies } from '../core/collision/sdf1';
-import { createGrazeFeedback } from './graze';
+import { ARC, arcSparks, createGrazeFeedback } from './graze';
 import { WORLD_GROUP } from './groups';
 
 const view: ChaseView = {
@@ -46,6 +46,22 @@ describe('graze feedback', () => {
 		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
 		expect(feedback.frame(view, 16)).toBe(view);
 		expect(lit()).toHaveLength(0);
+	});
+
+	it('shakes another view, the on-foot camera, as the last frame left it, without advancing it (#960)', () => {
+		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		const foot = { ...view, eye: { x: 0, y: 1.9, z: -3 }, floor: 0 };
+		expect(feedback.shake(foot)).toBe(foot);
+		feedback.jolt(2.2);
+		const chase = feedback.frame(view, 16);
+		const shaken = feedback.shake(foot);
+		expect(shaken.target).not.toEqual(foot.target);
+		expect(shaken.floor).toBe(0);
+		// The same offset the chase view took, and asking twice does not move it on.
+		expect(shaken.target).toEqual(chase.target);
+		expect(feedback.shake(foot)).toEqual(shaken);
+		for (let i = 0; i < 200; i++) feedback.frame(view, 16);
+		expect(feedback.shake(foot)).toBe(foot);
 	});
 
 	it('flashes at the contact point and shakes the aim, then both fade', () => {
@@ -97,5 +113,24 @@ describe('graze feedback', () => {
 		expect(compile.mock.calls[0]![0].name).toMatch(/^Graze spark/);
 		scene.render();
 		expect(compile).toHaveBeenCalledTimes(1);
+	});
+
+	it('an arc (#1055) lights a white core and a ring of blue-white sparks round it, from the pool', () => {
+		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		feedback.arc({ x: 1, y: 8, z: 2 });
+		const lit = scene.meshes.filter((m) => m.name.startsWith('Graze spark') && m.isEnabled());
+		expect(lit).toHaveLength(ARC.ring + 1);
+		const names = lit.map((m) => m.material?.name).sort();
+		expect(names.filter((n) => n === 'Arc core')).toHaveLength(1);
+		expect(names.filter((n) => n === 'Arc spark')).toHaveLength(ARC.ring);
+		// The ring sits round the core, and above it.
+		for (const p of arcSparks({ x: 1, y: 8, z: 2 })) {
+			expect(Math.hypot(p.x - 1, p.z - 2)).toBeCloseTo(ARC.out, 6);
+			expect(p.y).toBeGreaterThan(8);
+		}
+		// A plain spark after it is the hot orange again, whatever slot it takes.
+		feedback.spark({ x: 0, y: 0, z: 0 }, 1);
+		const last = scene.meshes.filter((m) => m.name.startsWith('Graze spark'))[ARC.ring + 1]!;
+		expect(last.material?.name).toBe('Graze spark');
 	});
 });

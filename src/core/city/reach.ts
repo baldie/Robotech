@@ -3,7 +3,7 @@
 // answers to the same map:
 //
 // - **Rule 7, on legs**: the pilot on foot, or the machine in Guardian or
-//   Battloid (which burn no fuel), walks the streets, climbs a terrace's road
+//   Battloid, walks the streets, climbs a terrace's road
 //   ramps and stairs (#297), and crosses its road bridges, but never jumps an
 //   8 m retaining wall. `onLegs` is the ground they reach from the street.
 // - **Rule 6, dead ends**: a place with one way in. Two kinds in this city:

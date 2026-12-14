@@ -13,6 +13,7 @@
 
 import {
 	frameExpression,
+	GLASS_END_GLSL,
 	glassExpression,
 	glassGate,
 	lobbyExpression,
@@ -24,8 +25,11 @@ import {
 } from '../../core/city/facade';
 import { SHIP_HITS } from '../../core/city/shipHits';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
-import { SEED_STEPS } from './geometry';
+import { rgb, ROAD_HEX, SEED_STEPS } from './geometry';
+import { ROAD, WORD_LENGTH } from '../../core/city/roadMarks';
+import { STOP_WORD, STROKE_HALF } from './stopWord';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -307,6 +311,79 @@ void main() {
 	gl_Position = viewProjection * p;
 }`;
 
+const glslVec3 = (hex: string) => `vec3(${rgb(hex).map(f).join(', ')})`;
+
+/** The stop word's strokes (stopWord.ts) as GLSL: the distance in metres from p to the nearest. */
+const STOP_WORD_GLSL = STOP_WORD.map((strokes, k) => {
+	const { width: w, length: l, gap } = ROAD.word;
+	// v metres toward the stop line: the first character's top is the word's far end.
+	const base = WORD_LENGTH - k * (l + gap) - l;
+	return strokes
+		.map(
+			([u0, v0, u1, v1]) =>
+				`\t\td = min(d, seg(q, vec2(${f(u0 * w)}, ${f(base + v0 * l)}), vec2(${f(u1 * w)}, ${f(base + v1 * l)})));`
+		)
+		.join('\n');
+}).join('\n');
+
+/**
+ * The road's own surfaces (#1046, core/city/roadMarks), on the lane paint:
+ * patterns 25-30. Where a mark leaves the road showing (the zebra's gaps, a
+ * manhole's corners, round the stop word) it draws the road's own asphalt,
+ * as pattern 9 does, so the quad is the road with paint on it.
+ */
+const ROAD_SURFACES = /* glsl */ `
+		vec3 road = ${glslVec3(ROAD_HEX)} * (1.0 + 0.16 * (grain - 0.5) + 0.5 * (wear - 0.5) + 0.5 * (broad - 0.5));
+		vec3 iron = vec3(0.36, 0.37, 0.39);
+		if (pattern < 25.5) {
+			// A zebra crossing: bars 0.5 m on, 0.5 m off across it (the kits' proportions).
+			float stripe = pulse(uv.x, 0.0, 0.5, 1.0, fw.x);
+			albedo = mix(road, vColor, stripe);
+		} else if (pattern < 26.5) {
+			// A shopping street's kerb strip, v out from the kerb: the gutter and its grates, the green walk, a white line.
+			float gutter = 1.0 - pulse(uv.y, 0.5, 2.2, 1000.0, fw.y);
+			float line = pulse(uv.y, 2.0, 2.2, 1000.0, fw.y);
+			float grate = pulse(uv.x, 0.0, 0.8, 10.0, fw.x) * pulse(uv.y, 0.07, 0.43, 1000.0, fw.y);
+			float slots = pulse(uv.x, 0.0, 0.06, 0.12, fw.x);
+			vec3 walk = mix(vColor, vec3(${f(0.957)}, ${f(0.957)}, ${f(0.933)}), line);
+			vec3 kerb = mix(vec3(0.78, 0.77, 0.73), iron * (1.0 - 0.5 * slots), grate);
+			albedo = mix(walk, kerb, gutter);
+		} else if (pattern < 27.5) {
+			// A drain grate at the kerb: an iron frame, dark slots across it.
+			vec2 e = min(uv, vFace.xy - uv);
+			float frame = 1.0 - clamp((min(e.x, e.y) - 0.06) / max(max(fw.x, fw.y), 1e-4) + 0.5, 0.0, 1.0);
+			float slots = pulse(uv.x, 0.0, 0.07, 0.14, fw.x);
+			albedo = mix(vColor * (1.0 - 0.6 * slots), vColor, frame);
+		} else if (pattern < 28.5) {
+			// A manhole cover: a round iron lid, its rim and a cross-hatch, on the asphalt.
+			vec2 d = uv - vFace.xy * 0.5;
+			float r = length(d);
+			float px = max(max(fw.x, fw.y), 1e-4);
+			float lid = clamp((0.315 - r) / px + 0.5, 0.0, 1.0);
+			float rim = clamp((r - 0.27) / px + 0.5, 0.0, 1.0);
+			float hatch = max(bar(d.x + d.y, 0.09, 0.03, px), bar(d.x - d.y, 0.09, 0.03, px));
+			vec3 top = vColor * (1.0 - 0.22 * hatch) * (1.0 - 0.25 * rim);
+			albedo = mix(road, top, lid);
+		} else if (pattern < 29.5) {
+			// A shopping street's small square pavers: seams every half metre and a tint each, fading to flat with range.
+			float px = fwidth(vPos.x) + fwidth(vPos.z);
+			float seams = max(pulse(vPos.x, 0.0, 0.035, 0.5, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.035, 0.5, fwidth(vPos.z)));
+			float tint = hash(floor(vPos.xz / 0.5)) - 0.5;
+			albedo *= (1.0 - 0.14 * seams) * (1.0 + 0.08 * tint * (1.0 - smoothstep(0.08, 0.3, px)));
+		} else {
+			// The stop word (stopWord.ts): round-capped strokes, u to the reader's right, v toward the stop line.
+			vec2 q = uv;
+			float d = 1e3;
+${STOP_WORD_GLSL}
+			// Antialiased across the stroke as the pixel lies on it, so a word seen low along the road stays crisp.
+			float px = max(fwidth(d), 1e-4);
+			float r = ${f(STROKE_HALF * ROAD.word.width)};
+			float ink = clamp((r - d) / px + 0.5, 0.0, 1.0);
+			// Once a stroke is under a pixel across, its share of the word's ground: no shimmer far off.
+			ink = mix(ink, 0.22 * step(d, 1.0), smoothstep(1.0, 2.0, px / r));
+			albedo = mix(road, vColor, ink);
+		}`;
+
 /** The shopfronts' pale sea-glass, shared with the panes seen from the street (#650, interiorView). */
 export const SHOP_GLASS = [0.42, 0.62, 0.66] as const;
 
@@ -342,7 +419,7 @@ uniform float clock;
 // A hit on the hull outside (#743): xy where on plan, z seconds since, w its seed (0: none).
 uniform vec4 shipHit;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
-uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
+uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
 #ifdef SEE
 // Every building inside (#629): the plan of the lots whose insides are drawn
 // (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window
@@ -378,6 +455,13 @@ float bar(float v, float period, float width, float fw) {
 	return mix(cover, width / period, smoothstep(0.2, 0.5, fw / period));
 }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+// Distance from p to the segment a-b (the stop word's strokes, #1046).
+float seg(vec2 p, vec2 a, vec2 b) {
+	vec2 ab = b - a;
+	float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+	return length(p - a - ab * t);
+}
+${GLASS_END_GLSL}
 ${SHIP_DIP}
 
 void main() {
@@ -528,6 +612,8 @@ void main() {
 		${HOLD_CEILING}
 	} else if (pattern > 23.5 && pattern < 24.5) {
 		${HAZARD}
+	} else if (pattern > 24.5 && pattern < 30.5) {
+${ROAD_SURFACES}
 	} else if (pattern > 18.5 && pattern < 19.5) {
 		// Foliage: two greens, a darker underside.
 		albedo *= 0.9 + 0.15 * step(0.2, n.y);
@@ -536,22 +622,33 @@ void main() {
 	}
 
 	vec3 color = albedo;
+	// Under a roof (#1085, cover.ts): the roof's own light, never the sun's.
+${COVER_AT}
 	if (!emissive) {
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
+		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));
 ${
 	mode !== 'off'
-		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('((pattern > 12.5 && pattern < 13.5) || (pattern > 22.5 && pattern < 23.5))') : ''}
+		? `${mode === 'full' ? shade('(cov > 0.5 || (pattern > 12.5 && pattern < 13.5) || (pattern > 22.5 && pattern < 23.5))') : ''}
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
 		color *= lit;
 		// Contact: a dark band where the street meets a foot, and up a wall's first storey.
 		float touch = 1.0;
-		if (n.y > 0.5) {
+		if (cov > 0.5) {
+		} else if (n.y > 0.5) {
 			if (vPos.y < 1.0) touch = groundContact(vPos);
 		} else if (abs(n.y) < 0.5) {
 			touch = 1.0 - 0.3 * (1.0 - smoothstep(0.2, 3.4, vPos.y));
 		}
 		color *= touch;`
-		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
+		: `
+#ifdef COVER
+		if (cov > 0.5) lit = coverLit(n);
+#endif
+		color *= lit;`
 }
 	}
 
@@ -570,7 +667,8 @@ ${
 
 	float far = length(vPos - eye);
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
-	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+${COVER_HAZE}
+	gl_FragColor = vec4(mix(color, hz, h), 1.0);
 }`;
 
 export const CITY_FRAGMENT = cityFragment('off');
@@ -586,6 +684,22 @@ void main() {
 	float s = fract((vUV.x + vUV.y * 0.8) / 140.0);
 	float glint = step(0.08, s) * step(s, 0.12) + 0.6 * step(0.16, s) * step(s, 0.175);
 	gl_FragColor = vec4(mix(tint, vec3(1.0), glint), alpha + 0.16 * glint);
+}`;
+
+/**
+ * The trams' windows (#1016): a pale tint, seen through from either side,
+ * with a soft diagonal sheen every few metres so the pane reads as glass.
+ */
+export const TRAIN_GLASS_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+uniform vec3 tint;
+uniform float alpha;
+void main() {
+	float s = fract((vUV.x + vUV.y * 0.7 + 0.9) / 3.2);
+	float sheen = smoothstep(0.0, 0.05, s) * (1.0 - smoothstep(0.08, 0.16, s));
+	gl_FragColor = vec4(mix(tint, vec3(1.0), 0.25 + 0.5 * sheen), alpha + 0.18 * sheen);
 }`;
 
 /** The shop signs' letters: the atlas's alpha in the sign's ink, unlit, hazed. */

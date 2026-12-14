@@ -28,6 +28,25 @@ describe('instanceMatrix', () => {
 		expect(z.z).toBeCloseTo(-2);
 	});
 
+	it('runs only the item’s own y up by its tall: a tower fin up its storeys (#1052)', () => {
+		const out = new Float32Array(16);
+		instanceMatrix(out, 0, 5, 1, -2, Math.PI / 2, 1, 2, 0, 30);
+		const m = Matrix.FromArray(out);
+		const y = Vector3.TransformCoordinates(new Vector3(0, 1, 0), m);
+		expect(y.x).toBeCloseTo(5);
+		expect(y.y).toBeCloseTo(31);
+		expect(y.z).toBeCloseTo(-2);
+		const x = Vector3.TransformCoordinates(new Vector3(1, 0, 0), m);
+		expect(x.z).toBeCloseTo(-4);
+		expect(x.y).toBeCloseTo(1);
+		const tipped = new Float32Array(16);
+		instanceMatrix(tipped, 0, 0, 0, 0, 0, 1, 1, Math.PI / 2, 3);
+		// On its face, its top toward its front: its own y, 3 m long, now along +z.
+		const t = Vector3.TransformCoordinates(new Vector3(0, 1, 0), Matrix.FromArray(tipped));
+		expect(t.z).toBeCloseTo(3);
+		expect(t.y).toBeCloseTo(0);
+	});
+
 	it('stretches only the item’s own x: a wall panel cut to its run (#417)', () => {
 		const m = place(Math.PI / 2, 1, 3);
 		const x = Vector3.TransformCoordinates(new Vector3(1, 0, 0), m);
@@ -114,5 +133,117 @@ describe('InstanceSet made again and again (#675)', () => {
 		expect(drawn).toHaveLength(1);
 		expect((drawn[0] as Mesh).geometry).toBe(box.geometry);
 		expect((drawn[0] as Mesh).thinInstanceCount).toBe(1);
+	});
+
+	it('a stand-in two items share gets its own buffers in each (#1044)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const hull = CreateBox('hull', { size: 1 }, scene);
+		hull.setEnabled(false);
+		const shut = 'office/desk' as ItemRef;
+		const open = 'office/chair' as ItemRef;
+		const far = 'office/lamp' as ItemRef;
+		const sources: KitItems = new Map([
+			[shut, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }],
+			[open, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }],
+			[far, { parts: [{ mesh: hull as Mesh, map }], triangles: 12 }]
+		]);
+		const at = (item: ItemRef, x: number) => ({ item, x, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 });
+		// Three shut, one open: the far hull draws 3 in one group and 1 in the other.
+		new InstanceSet(scene, sources, [at(shut, 300), at(shut, 310), at(shut, 320), at(open, 330)], {
+			name: 'Test',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 50,
+			standIns: () => [{ item: far, reach: 1000, near: 50 }]
+		}).updateFixed(new Vector3(0, 0, 0));
+		const hulls = scene.meshes.filter(
+			(m) => m !== hull && m.isEnabled() && m.name.includes(far)
+		) as Mesh[];
+		expect(hulls.map((m) => m.thinInstanceCount).sort()).toEqual([1, 3]);
+		expect(hulls[0]!.geometry).not.toBe(hulls[1]!.geometry);
+	});
+
+	it('two sets of one item at once each draw their own instances, either disposed first (#1251)', () => {
+		const { scene, box, make } = setup();
+		const eye = new Vector3(0, 0, 0);
+		/** A set's drawn mesh: does the geometry it draws hold its own live matrices? */
+		const drawsOwn = (m: Mesh) => {
+			const world = m.getVertexBuffer('world0')?.getWrapperBuffer();
+			const own = (m as unknown as { _thinInstanceDataStorage: { matrixBuffer: unknown } })
+				._thinInstanceDataStorage.matrixBuffer;
+			return !!world && world === own && world.getBuffer() !== null;
+		};
+		const meshesOf = (before: Set<unknown>) =>
+			scene.meshes.filter((m) => m !== box && !before.has(m)) as Mesh[];
+		// A building's offices, then the next one's while the first is still up.
+		const a = make();
+		const [inA] = meshesOf(new Set());
+		const b = make();
+		const [inB] = meshesOf(new Set([inA]));
+		a.updateFixed(eye);
+		b.updateFixed(eye);
+		expect(inA!.geometry).not.toBe(inB!.geometry);
+		expect(drawsOwn(inA!)).toBe(true);
+		expect(drawsOwn(inB!)).toBe(true);
+		// The first one's list outgrows its buffer: it must not take the second's place.
+		const two = [1, 2].map((x) => ({
+			item: 'office/desk' as ItemRef,
+			x,
+			y: 0,
+			z: 0,
+			yaw: 0,
+			scale: 1,
+			prop: -1
+		}));
+		a.replace(two);
+		a.updateFixed(eye);
+		expect(drawsOwn(inB!)).toBe(true);
+		// The first one goes: the second still draws.
+		a.dispose();
+		expect(drawsOwn(inB!)).toBe(true);
+		expect(inB!.thinInstanceCount).toBe(1);
+		// A third, made after the first went: shares the kit's geometry again, the second unharmed.
+		const c = make();
+		const [inC] = meshesOf(new Set([inB]));
+		c.updateFixed(eye);
+		expect(inC!.geometry).toBe(box.geometry);
+		expect(drawsOwn(inC!)).toBe(true);
+		b.dispose();
+		expect(drawsOwn(inC!)).toBe(true);
+	});
+
+	it('draws a glass part blended, writing no depth, and the rest of the item opaque (#1081)', () => {
+		const { scene, box } = setup();
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const pane = CreateBox('pane', { size: 1 }, scene);
+		pane.setEnabled(false);
+		const car = 'rivercars/sedan' as ItemRef;
+		const sources: KitItems = new Map([
+			[
+				car,
+				{
+					parts: [
+						{ mesh: box as Mesh, map },
+						{ mesh: pane as Mesh, map, glass: true }
+					],
+					triangles: 24
+				}
+			]
+		]);
+		new InstanceSet(scene, sources, [{ item: car, x: 1, y: 0, z: 2, yaw: 0, scale: 1, prop: -1 }], {
+			name: 'Glass',
+			look: CITY_LOOK,
+			parent: null,
+			reach: () => 100
+		}).updateFixed(new Vector3(0, 0, 0));
+		const drawn = scene.meshes.filter((m) => m.isEnabled() && m.name.startsWith('Glass'));
+		expect(drawn).toHaveLength(2);
+		const [body, glass] = drawn.map((m) => m.material!);
+		expect(body!.needAlphaBlending()).toBe(false);
+		expect(glass!.needAlphaBlending()).toBe(true);
+		expect(glass!.disableDepthWrite).toBe(true);
+		expect(body!.disableDepthWrite).toBe(false);
+		expect(glass).not.toBe(body);
 	});
 });

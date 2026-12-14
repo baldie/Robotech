@@ -1,10 +1,20 @@
-import { holdDress, holdDressSolids } from './holdDress';
+import { endDoors, endDoorSolids } from './endDoors';
+import { holdDress, holdDressSolids, holdWalls } from './holdDress';
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
 import { heightAbove } from '../gear/gear';
 import { defaultGuardianTuning } from '../guardian/guardian';
-import { BARRIER, carBoxes, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
+import {
+	BARRIER,
+	carBoxes,
+	cityCollider,
+	cityProxies,
+	citySpawn,
+	createCityGraze,
+	hullBoxes,
+	pilasterHidden
+} from './biome';
 import { parkedCars } from './dressing';
 import { pickBiome, pickCitySeed } from './pick';
 import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
@@ -46,6 +56,16 @@ describe('citySpawn', () => {
 		expect(pose.position.y).toBeLessThan(CITY.ceiling - CITY.girderDepth - 60);
 		const nose = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
 		expect(nose.x).toBeCloseTo(1, 6);
+	});
+
+	it("has a Guardian stood in the street pose's lane (#983)", () => {
+		const street = citySpawn(city, '?at=street');
+		const pose = citySpawn(city, '?at=guardianstreet');
+		expect(pose.stood).toBe('guardian');
+		expect(pose.position.x).toBe(street.position.x);
+		expect(pose.position.z).toBe(street.position.z);
+		expect(pose.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 6);
+		expect(pose.orientation).toEqual(street.orientation);
 	});
 
 	it('has a capture pose looking at the highway, above its deck', () => {
@@ -117,10 +137,15 @@ describe('the city collision', () => {
 				hw.pylons.length +
 				hw.spans.length * 2 +
 				gantries +
-				pilasters().length * 2 +
+				// The pilasters but those inside the hull (#672), and the hull's own boxes.
+				pilasters().filter((x) => !pilasterHidden(city.hull, 'south', x)).length +
+				pilasters().filter((x) => !pilasterHidden(city.hull, 'north', x)).length +
+				(city.hull ? hullBoxes(city.hull).length : 0) +
 				parkedCars(city).length +
 				// The hold's dressing (#670): what stands out of the walls and hangs deep.
 				holdDressSolids(holdDress(city)).length +
+				// The roads' closed doors in the walls (#863).
+				endDoorSolids(holdWalls(), endDoors(city, holdWalls())).length +
 				6
 		);
 	});

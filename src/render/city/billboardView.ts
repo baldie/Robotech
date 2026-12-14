@@ -15,7 +15,8 @@ import { Geo } from './geometry';
 import { toMesh } from './index';
 import { SIMPLE_VERTEX } from './shader';
 import type { CityLook } from './looks';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
+import { letter, onSignFonts, type LetteredQuad, type SignFace } from './signText';
 
 /** The texture's side: the board's art in the top half, two posters below. */
 export const ART_SIZE = 512;
@@ -28,7 +29,6 @@ const CREAM = '#f7eedb';
 const PINK = '#f3aec0';
 const ROSE = '#d23c6c';
 const LAVENDER = '#c4bbef';
-const FONT = '"Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
 
 /** Texture cells, in canvas pixels: [x, y, w, h]. */
 const CELLS = {
@@ -87,7 +87,7 @@ export function createBillboardView(
 	m.setTexture('art', artTexture(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
-	decalDepth(m, 1);
+	coplanar(m, 'billboard');
 	mesh.material = m;
 	const eye = new Vector3();
 	mesh.onBeforeRenderObservable.add(() => {
@@ -185,8 +185,12 @@ function artTexture(scene: Scene): DynamicTexture {
 		true
 	);
 	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
-	drawArt(ctx);
-	texture.update(true);
+	const draw = () => {
+		drawArt(ctx);
+		texture.update(true);
+	};
+	draw();
+	onSignFonts(draw);
 	return texture;
 }
 
@@ -209,9 +213,7 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 		glow(ctx, x, y, w, h, x + w / 2, y + h * 0.95, 'rgba(255, 214, 170, 0.75)');
 		inked(ctx, 'MISS MACROSS', x + w / 2, y + 92, w - 56, 76);
 		band(ctx, x + 40, y + 168, w - 80, 46);
-		ctx.fillStyle = CREAM;
-		ctx.font = `bold 24px ${FONT}`;
-		ctx.fillText('MACROSS CITY PAGEANT  2009', x + w / 2, y + 192, w - 160);
+		small(ctx, 'MACROSS CITY PAGEANT  2009', x + w / 2, y + 192, w - 160, 24, CREAM);
 		microphone(ctx, x + 64, y + 191);
 		microphone(ctx, x + w - 64, y + 191);
 		border(ctx, x, y, w, h, 10);
@@ -223,23 +225,49 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 		inked(ctx, 'MISS', x + w / 2, y + 70, w - 50, 64);
 		inked(ctx, 'MACROSS', x + w / 2, y + 132, w - 34, 46);
 		band(ctx, x + 28, y + 176, w - 56, 40);
-		ctx.fillStyle = CREAM;
-		ctx.font = `bold 24px ${FONT}`;
-		ctx.fillText('2009', x + w / 2, y + 197);
+		small(ctx, '2009', x + w / 2, y + 197, w - 96, 24, CREAM);
 		border(ctx, x, y, w, h, 8);
 	}
 	// Poster B: cream and lavender, the final night.
 	{
 		const [x, y, w, h] = CELLS.posterB;
 		sunburst(ctx, x, y, w, h, x + w / 2, y - h * 0.1, CREAM, LAVENDER, 16);
-		ctx.fillStyle = INK;
-		ctx.font = `bold 22px ${FONT}`;
-		ctx.fillText('FINAL NIGHT', x + w / 2, y + 52);
+		small(ctx, 'FINAL NIGHT', x + w / 2, y + 52, w - 40, 22, INK);
 		inked(ctx, 'MISS', x + w / 2, y + 110, w - 50, 58);
 		inked(ctx, 'MACROSS', x + w / 2, y + 166, w - 34, 44);
 		microphone(ctx, x + w / 2, y + 216);
 		border(ctx, x, y, w, h, 8);
 	}
+}
+
+/** The TV card's canvas (#1059): a TV's 16:9-ish glass. */
+export const BROADCAST_SIZE = { width: 256, height: 160 } as const;
+
+/**
+ * The Miss Macross broadcast's title card on a TV left on (#1059), in the
+ * billboard's hand: the name over a sunburst, a LIVE mark, the pageant's
+ * line on an ink band. Lettering and a sunburst only: no character, no
+ * likeness, nothing from the show.
+ */
+export function drawBroadcast(ctx: CanvasRenderingContext2D): void {
+	const { width: w, height: h } = BROADCAST_SIZE;
+	ctx.clearRect(0, 0, w, h);
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.lineJoin = 'round';
+	sunburst(ctx, 0, 0, w, h, w / 2, h * 1.1, CREAM, PINK, 18);
+	glow(ctx, 0, 0, w, h, w / 2, h, 'rgba(255, 214, 170, 0.75)');
+	inked(ctx, 'MISS MACROSS', w / 2, 74, w - 36, 48);
+	band(ctx, 22, 112, w - 44, 26);
+	small(ctx, 'MACROSS CITY PAGEANT  2009', w / 2, 125, w - 70, 15, CREAM);
+	// The LIVE mark, top left: a rose tab with a cream dot.
+	ctx.fillStyle = ROSE;
+	ctx.fillRect(14, 12, 58, 22);
+	ctx.fillStyle = CREAM;
+	ctx.beginPath();
+	ctx.arc(25, 23, 4.5, 0, Math.PI * 2);
+	ctx.fill();
+	small(ctx, 'LIVE', 49, 23, 34, 15, CREAM);
 }
 
 /** Rays from (cx, cy) in two alternating colours, clipped to the cell. */
@@ -300,6 +328,10 @@ function glow(
 	ctx.restore();
 }
 
+/** The pageant's name's face, and its small print's (signText.ts). */
+const NAME_FACE: SignFace = 'round';
+const SMALL_FACE: SignFace = 'condensed';
+
 /** Rose lettering with a thick ink outline, fitted to `maxWidth`. */
 function inked(
 	ctx: CanvasRenderingContext2D,
@@ -309,14 +341,50 @@ function inked(
 	maxWidth: number,
 	size: number
 ) {
-	ctx.font = `bold ${size}px ${FONT}`;
-	const fit = maxWidth / Math.max(1, ctx.measureText(text).width);
-	if (fit < 1) ctx.font = `bold ${Math.floor(size * fit)}px ${FONT}`;
-	ctx.lineWidth = Math.max(4, size * 0.14);
-	ctx.strokeStyle = INK;
-	ctx.strokeText(text, cx, cy);
-	ctx.fillStyle = ROSE;
-	ctx.fillText(text, cx, cy);
+	letter(
+		ctx,
+		text,
+		NAME_FACE,
+		{ cx, cy, w: maxWidth, h: size * 1.1 },
+		{ fill: ROSE, stroke: { colour: INK, share: 0.14, min: 4 }, max: size }
+	);
+}
+
+/** A line of small print, up to `size`, fitted to `maxWidth`. */
+function small(
+	ctx: CanvasRenderingContext2D,
+	text: string,
+	cx: number,
+	cy: number,
+	maxWidth: number,
+	size: number,
+	colour: string
+) {
+	letter(
+		ctx,
+		text,
+		SMALL_FACE,
+		{ cx, cy, w: maxWidth, h: size * 1.25 },
+		{ fill: colour, max: size }
+	);
+}
+
+/** The board's and each poster's lettered face, for signText.test.ts: each quad shows its whole cell. */
+export function billboardQuads(placed: MissMacross): LetteredQuad[] {
+	const quad = (kind: string, b: WallBoard, cell: Cell): LetteredQuad => ({
+		kind,
+		label: 'MISS MACROSS',
+		w: b.width,
+		h: b.height,
+		cellW: cell[2],
+		cellH: cell[3]
+	});
+	return [
+		...(placed.billboard ? [quad('Miss Macross board', placed.billboard, CELLS.board)] : []),
+		...placed.posters.map((p, i) =>
+			quad('Miss Macross poster', p, i % 2 ? CELLS.posterB : CELLS.posterA)
+		)
+	];
 }
 
 /** A rounded ink band for a line of small cream lettering. */

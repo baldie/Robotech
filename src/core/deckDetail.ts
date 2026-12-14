@@ -1,4 +1,3 @@
-import { seeded } from './breach/random';
 import { SDF1_SCALE } from './sdf1';
 
 /**
@@ -12,28 +11,14 @@ import { SDF1_SCALE } from './sdf1';
  * a little relief. Its every channel averages to neutral, so as it shrinks
  * into its mips it fades to the paint below and shows no repeat from afar.
  *
- * Engine-free: the pixels are made here, scene.ts hands them to Babylon.
+ * The #636 plating itself was replaced by core/hullPlating's armour plates
+ * (#907, decided #915 A); this keeps the scale, the switch and the seams.
  */
 export const DECK_DETAIL = {
-	/** Metres of deck (world, at SDF1_SCALE) one tile of the detail spans. A guess, not yet seen by David. */
+	/** Metres of deck (world, at SDF1_SCALE) one tile of the detail spans. */
 	tileMetres: 64,
-	/** The tile's pixels a side: 8 px a metre at 64 m. A power of two, for mips and wrapping. */
-	size: 512,
-	/** The plating's rows across the deck, metres. */
-	rowMetres: 8,
-	/** A plate's length down the runway, metres: drawn between these per plate. */
-	plateMetres: [10, 22] as const,
-	/** How far a plate's tone strays from neutral (detail red, 0.5 = none). */
-	plateTone: 0.035,
-	/** How much darker a seam is. */
-	seamTone: 0.09,
-	/** The fine grain's reach either side of neutral. */
-	grain: 0.03,
-	/** Babylon's blend levels (DetailMapConfiguration). */
-	diffuseBlend: 1,
-	roughnessBlend: 0.8,
-	bumpLevel: 0.6,
-	seed: 636
+	/** The #636 tile's pixels a side: 8 px a metre at 64 m. The low-power plating matches it (core/hullPlating). */
+	size: 512
 } as const;
 
 /**
@@ -81,113 +66,4 @@ export function cuts(length: number, min: number, max: number, rnd: () => number
 		at += (piece * length) / total;
 	}
 	return [...new Set(out)].sort((p, q) => p - q);
-}
-
-/** Periodic value noise on a `cells`-cell lattice over a tile of `size` px, in -1..1. */
-function valueNoise(size: number, cells: number, rnd: () => number): Float32Array {
-	const lattice = Float32Array.from({ length: cells * cells }, () => rnd() * 2 - 1);
-	const out = new Float32Array(size * size);
-	const step = size / cells;
-	for (let y = 0; y < size; y++) {
-		const gy = y / step,
-			y0 = Math.floor(gy),
-			fy = gy - y0,
-			ty = fy * fy * (3 - 2 * fy);
-		const r0 = (y0 % cells) * cells,
-			r1 = ((y0 + 1) % cells) * cells;
-		for (let x = 0; x < size; x++) {
-			const gx = x / step,
-				x0 = Math.floor(gx),
-				fx = gx - x0,
-				tx = fx * fx * (3 - 2 * fx);
-			const c0 = x0 % cells,
-				c1 = (x0 + 1) % cells;
-			const a = lattice[r0 + c0]!,
-				b = lattice[r0 + c1]!,
-				c = lattice[r1 + c0]!,
-				d = lattice[r1 + c1]!;
-			const top = a + (b - a) * tx;
-			const bottom = c + (d - c) * tx;
-			out[y * size + x] = top + (bottom - top) * ty;
-		}
-	}
-	return out;
-}
-
-/**
- * The detail tile's RGBA pixels, Babylon's layout: red the albedo detail, green
- * and alpha the normal's y and x, blue the roughness detail, 128 neutral in each.
- * Rows of plates run along u (down the runway), staggered, each plate its own
- * tone; it wraps seamlessly both ways.
- */
-export function paintDeckDetail(look: typeof DECK_DETAIL = DECK_DETAIL): Uint8Array {
-	const { size } = look;
-	const pxPerMetre = size / look.tileMetres;
-	const rnd = seeded(look.seed);
-	const rows = Math.max(1, Math.round(look.tileMetres / look.rowMetres));
-	const rowPx = size / rows;
-	const tone = new Float32Array(size * size);
-	const rough = new Float32Array(size * size);
-	const nx = new Float32Array(size * size);
-	const ny = new Float32Array(size * size);
-	for (let row = 0; row < rows; row++) {
-		const top = Math.round(row * rowPx);
-		const bottom = Math.round((row + 1) * rowPx);
-		const seams = cuts(
-			size,
-			look.plateMetres[0] * pxPerMetre,
-			look.plateMetres[1] * pxPerMetre,
-			rnd
-		);
-		// Each plate's tone and roughness, from one seam to the next (wrapping).
-		const plateTone = seams.map(() => (rnd() * 2 - 1) * look.plateTone);
-		const plateRough = seams.map(() => (rnd() * 2 - 1) * 0.08);
-		// Which plate each column lies on: the last seam at or before it, wrapping.
-		const plateOf = new Int32Array(size);
-		const isSeam = new Uint8Array(size);
-		for (const seam of seams) isSeam[seam] = 1;
-		for (let x = 0, plate = seams.length - 1; x < size; x++) {
-			if (isSeam[x]) plate = seams.indexOf(x);
-			plateOf[x] = plate;
-		}
-		for (let y = top; y < bottom; y++) {
-			for (let x = 0; x < size; x++) {
-				const i = y * size + x;
-				tone[i] = plateTone[plateOf[x]!]!;
-				rough[i] = plateRough[plateOf[x]!]!;
-				// Seams: a dark, rough groove a pixel wide, its two lips leaning in.
-				const onSeamX = isSeam[x] === 1;
-				const onSeamY = y === top;
-				if (onSeamX || onSeamY) {
-					tone[i] = -look.seamTone;
-					rough[i] = 0.25;
-				}
-				if (isSeam[(x + 1) % size]) nx[i] = 0.5;
-				if (onSeamX) nx[i] = -0.5;
-				if (y === bottom - 1) ny[i] = 0.5;
-				if (onSeamY) ny[i] = -0.5;
-			}
-		}
-	}
-	// A fine grain over it all: a coarse and a fine octave, plus a little white noise.
-	const coarse = valueNoise(size, size / 8, rnd);
-	const fine = valueNoise(size, size / 2, rnd);
-	for (let i = 0; i < tone.length; i++) {
-		const g = (0.45 * coarse[i]! + 0.35 * fine[i]! + 0.2 * (rnd() * 2 - 1)) * look.grain;
-		tone[i]! += g;
-		rough[i]! += g * 2;
-	}
-	// Neutral on average, so the mips fade to the paint below.
-	const mean = (a: Float32Array) => a.reduce((s, v) => s + v, 0) / a.length;
-	const toneMean = mean(tone),
-		roughMean = mean(rough);
-	const out = new Uint8Array(size * size * 4);
-	const byte = (v: number) => Math.max(0, Math.min(255, Math.round(127.5 + v * 255)));
-	for (let i = 0; i < tone.length; i++) {
-		out[i * 4] = byte(tone[i]! - toneMean);
-		out[i * 4 + 1] = byte(ny[i]! * 0.5);
-		out[i * 4 + 2] = byte(rough[i]! - roughMean);
-		out[i * 4 + 3] = byte(nx[i]! * 0.5);
-	}
-	return out;
 }

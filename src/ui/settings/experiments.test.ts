@@ -83,6 +83,7 @@ describe('the Experimental section as it ships (#302)', () => {
 		const labels = EXPERIMENTS.map((e) => e.label);
 		for (const gone of [
 			'Autopilot and arrival',
+			'Battle outside',
 			'Battloid mode',
 			'Building facades',
 			'Car colours',
@@ -97,6 +98,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Macross City',
 			'Meter look',
 			'Miss Macross billboard',
+			'Officer and boss tactics',
 			'Pinpoint barrier',
 			'Plated hold walls',
 			'Protoculture',
@@ -104,7 +106,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Slipstream',
 			'Speed lines',
 			'Stray salvo',
-			'Tactical intruder'
+			'Tactical intruder',
+			'Tunnel'
 		]) {
 			expect(labels).not.toContain(gone);
 		}

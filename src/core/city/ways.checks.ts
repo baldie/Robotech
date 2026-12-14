@@ -12,7 +12,8 @@ const overlaps = (a: Rect, b: Rect, slack = 0) =>
 export function avenueFaults(seed: number, layout: CityLayout = cityLayout(seed)): string[] {
 	const out: string[] = [];
 	const bad = (what: string) => out.push(`seed ${seed}: ${what}`);
-	const ways = layout.ways ?? [];
+	// The avenue's own: the hull's bent perimeter street (#672) has its checks in hull.checks.ts.
+	const ways = (layout.ways ?? []).filter((w) => w.kind === 'avenue');
 	if (ways.length !== 1) return [`seed ${seed}: ${ways.length} avenues`];
 	const w = ways[0]!;
 	const boulevard = layout.streets.find((s) => s.median > 0);
@@ -88,7 +89,8 @@ export function avenueFaults(seed: number, layout: CityLayout = cityLayout(seed)
 export function gridFaults(seed: number, on: CityLayout = cityLayout(seed)): string[] {
 	const off = cityLayout(seed, { avenue: false });
 	const out: string[] = [];
-	if ((off.ways ?? []).length) out.push(`seed ${seed}: the grid city has an avenue`);
+	if ((off.ways ?? []).some((w) => w.kind === 'avenue'))
+		out.push(`seed ${seed}: the grid city has an avenue`);
 	if ((off.superblocks ?? []).length) out.push(`seed ${seed}: the grid city has superblocks`);
 	if (JSON.stringify(off.streets) !== JSON.stringify(on.streets))
 		out.push(`seed ${seed}: the avenue moved the grid's streets`);

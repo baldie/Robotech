@@ -4,9 +4,12 @@ import {
 	BREACH_WAIT_FRAME,
 	breachWaitFrame,
 	shotDeadlineMs,
+	STALL_MS,
+	stepTo,
 	waitForBackdrop,
 	waitForFlag
 } from './capture.ts';
+import { shardOf } from './shard.ts';
 import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
@@ -25,12 +28,59 @@ describe('shotDeadlineMs', () => {
 		}
 	});
 
-	it('all shots together fit inside the visual job with room for setup', () => {
-		// The job's timeout-minutes is 40 (ci.yml): 10 left for npm ci, the
-		// browser install and the build. Raised from 25 of 35 for the city's
-		// three shots (#244); real runs take a third of their deadlines.
-		const total = SHOTS.reduce((sum, s) => sum + shotDeadlineMs(s), 0);
-		expect(total).toBeLessThanOrEqual(30 * 60_000);
+	it('the shots of every shard fit inside its visual job with room for setup', () => {
+		// Each shard job's timeout-minutes is 40 (ci.yml): 10 left for npm ci,
+		// the browser install and the build. Raised from 25 of 35 for the city's
+		// three shots (#244); real runs take a third of their deadlines. The
+		// shots split over three shard jobs (ci.yml's matrix), so the budget is
+		// a shard's, not the whole list's (#1046).
+		for (let i = 1; i <= 3; i++) {
+			const total = shardOf(SHOTS, i, 3).reduce((sum, s) => sum + shotDeadlineMs(s), 0);
+			expect(total).toBeLessThanOrEqual(30 * 60_000);
+		}
+	});
+});
+
+describe('stepTo (#1203)', () => {
+	/**
+	 * A page under a fake wall clock: frame k (from 1) costs `costs(k)` ms of
+	 * real time to draw, and it draws none past `stopsAt`.
+	 */
+	const slowPage = (costs: (frame: number) => number, stopsAt = Infinity) => {
+		let wall = 0;
+		let drawn = 0;
+		const step = async () => {
+			if (drawn >= stopsAt) {
+				wall += 1_000;
+				return;
+			}
+			drawn++;
+			wall += costs(drawn);
+		};
+		return {
+			now: () => wall,
+			page: { evaluate: async () => drawn, clock: { runFor: step, fastForward: step } }
+		};
+	};
+
+	it('finishes a heavy shot on a slow runner that is still drawing (main, 2026-12-13)', async () => {
+		// city-towers on that runner: ~46 s for the first frame, ~6.5 s a frame
+		// after, so past its old 114 s budget, which called it stuck, by frame 12.
+		const shot = SHOTS.find((s) => s.name === 'city-towers')!;
+		const { page, now } = slowPage((k) => (k === 1 ? 46_000 : 6_500));
+		await stepTo(page, shot.frame, shotDeadlineMs(shot), 16, now);
+		expect(now()).toBeGreaterThan(30_000 + shot.frame * 7_000);
+	});
+
+	it('calls a page that stops drawing stuck within STALL_MS, long before the budget', async () => {
+		const { page, now } = slowPage(() => 2_000, 3);
+		await expect(stepTo(page, 12, 10 * 60_000, 16, now)).rejects.toThrow(/stuck at frame 3/);
+		expect(now()).toBeLessThan(STALL_MS + 10_000);
+	});
+
+	it('calls a page still drawing at the budget too slow, not stuck', async () => {
+		const { page, now } = slowPage(() => 5_000);
+		await expect(stepTo(page, 100, 30_000, 16, now)).rejects.toThrow(/too slow: frame 7 of 100/);
 	});
 });
 

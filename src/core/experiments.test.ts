@@ -74,6 +74,81 @@ describe('switches David has decided (#302)', () => {
 		// Nothing reaches the link: the stray salvo is gone, the rest need no word.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the entries David kept on 2026-12-12 (#1027): tunnel, battle outside, tactics', () => {
+		for (const stale of [
+			{ tunnel: 'on' },
+			{ skybattle: 'low' },
+			{ skybattle: 'high' },
+			{ tactics: 'off' },
+			{ tactics: 'on' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['tunnel', 'skybattle', 'tactics']) expect(params).not.toContain(gone);
+	});
+	it('drops the switches made standard in #919 (muffle, ship hits, every inside), harmlessly', () => {
+		const stored = loadExperiments(
+			memory(JSON.stringify({ muffle: 'on', shiphits: 'on', interiors: 'all' }))
+		);
+		expect(stored).toEqual({});
+		// No word reaches the link: each is on by default now.
+		expect(experimentSearch('', stored)).toBe('');
+	});
+	it('drops the five entries David kept on 2026-12-12 (#1082), harmlessly', () => {
+		for (const stale of [
+			{ footfeel: 'off' },
+			{ cars: 'old' },
+			{ raids: 'on' },
+			{ beacon: 'on' },
+			{ nearradar: 'off' },
+			{ footfeel: 'off', cars: 'old', raids: 'on', beacon: 'on', nearradar: 'off' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard: raids and the beacon on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['footfeel', 'cars', 'raids', 'beacon', 'nearradar'])
+			expect(params).not.toContain(gone);
+	});
+	it('drops the four entries David kept on 2026-12-13 (#1176), harmlessly', () => {
+		for (const stale of [
+			{ lookaround: 'on' },
+			{ hopcracks: 'on' },
+			{ roads: 'old' },
+			{ acunits: 'off' },
+			{ lookaround: 'on', hopcracks: 'on', roads: 'old', acunits: 'off' }
+		]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard: look-around,
+			// hop cracks, the Japanese street's road and the falling AC units all on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of ['lookaround', 'hopcracks', 'roads', 'acunits'])
+			expect(params).not.toContain(gone);
+	});
+	it('drops the local-server switch made standard in #1176, harmlessly', () => {
+		for (const stale of [{ netloop: 'on' }, { netloop: 'off' }, { netloop: 42 }]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link: every run goes through the local server now.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('netloop');
+	});
+	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
+		expect(stored).toEqual({});
+		// No word reaches the link: the dust is on by default now.
+		expect(experimentSearch('', stored)).toBe('');
+	});
 });
 
 describe('the experiment registry (#255)', () => {
@@ -111,12 +186,6 @@ describe('the experiment registry (#255)', () => {
 			expect(experimentState(e, '', {}).index, e.param).toBe(0);
 		}
 	});
-	it("offers every building's inside (#629) as the interiors kill switch's other word", () => {
-		const all = EXPERIMENTS.find((e) => e.param === 'interiors');
-		expect(all?.kind).toBe('switch');
-		expect(all?.options[1]?.value).toBe('all');
-		expect(all?.issue).toBe(629);
-	});
 	it('no longer offers what David has decided or removed', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Decided, and how the game plays now (alphabetical: add yours in its
@@ -130,8 +199,8 @@ describe('the experiment registry (#255)', () => {
 		// protoculture (#361), the alert marks and spotted sting (#469), the
 		// dumbfire crate's look (#445, replaced by David's model in #539), and
 		// death, the spare, the run meters, building destruction and the battle
-		// pods (#619), Minmei's cassette (#623), and the gun fire look (#608 A,
-		// Kanada kept, #638).
+		// pods (#619), Minmei's cassette (#623), the gun fire look (#608 A,
+		// Kanada kept, #638), and repair (#605 A).
 		for (const decided of [
 			'alertmark',
 			'autopilot',
@@ -155,15 +224,19 @@ describe('the experiment registry (#255)', () => {
 			'guardian',
 			'herolite',
 			'impact',
+			'interiors',
 			'levels',
 			'meterlook',
 			'meters',
+			'muffle',
 			'office',
 			'plated',
 			'pods',
 			'protoculture',
 			'radar',
+			'repair',
 			'scent',
+			'shiphits',
 			'slipstream',
 			'spare',
 			'speedlines',
@@ -228,6 +301,12 @@ describe('stored experiments', () => {
 		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
 		expect(EXPERIMENTS.some((e) => e.param === 'cassette')).toBe(false);
+	});
+	it('ignores a stored Repair switch: standard now (#605 A)', () => {
+		const old = { repair: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		expect(EXPERIMENTS.some((e) => e.param === 'repair')).toBe(false);
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});

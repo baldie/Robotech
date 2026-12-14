@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { strideFall } from '../body/gait';
+import { cityWorld } from '../world/city';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import { EXPERIMENTS } from '../experiments';
@@ -26,7 +28,6 @@ import {
 	type PodWalk
 } from './podGait';
 import { asWalker, FOE_LOOKS, foeLook, GAIT, PODS } from './pods';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { roamRules, roamWorld, startRoam, stepRoam, type Quarry } from '../guide/roam';
 import { createBody, move, type RegultBody } from '../mind/regult';
@@ -203,7 +204,6 @@ describe("a battle pod's walk (#653)", () => {
 		const at = (x: number, y: number, z: number) => BONES[boneOf(REGULT_RIG, x, y, z)];
 		expect(at(0, 12, 0)).toBe('body');
 		expect(at(2, 14, 1)).toBe('body');
-		expect(at(0.3, 2, 0)).toBe('body');
 		expect(at(1.7, 7, -1)).toBe('thighA');
 		expect(at(2.2, 5, -1.4)).toBe('shankA');
 		expect(at(2.5, 0.5, -1.5)).toBe('footA');
@@ -213,6 +213,58 @@ describe("a battle pod's walk (#653)", () => {
 		expect(at(-2.5, 0.5, 2)).toBe('footB');
 		// The guns under its front stay with the body.
 		expect(at(1, 7.6, 3)).toBe('body');
+		// Its left knee comes within 0.6 m of the centre line: still the leg (#1154).
+		expect(at(-0.7, 6.0, -2.5)).toBe('shankB');
+		expect(at(-0.75, 6.7, -2.1)).toBe('thighB');
+		expect(at(-0.3, 7.4, -0.1)).toBe('thighB');
+	});
+
+	it.each(WALKERS)(
+		'binds nothing under the knee to the body but what the rig keeps, so a lean leaves the legs ($name, #1154)',
+		({ rig }) => {
+			// Every point under the knee cut, on either leg, from heel to toe.
+			for (let y = 0; y < rig.kneeCut; y += 0.25)
+				for (let z = -5; z <= 8; z += 0.25)
+					for (const x of [-4, -3, -2, -1, -0.6, -0.3, 0.3, 0.6, 1, 2, 3, 4]) {
+						if (
+							rig.keep?.some(
+								(b) =>
+									x >= b.x[0] &&
+									x <= b.x[1] &&
+									y >= b.y[0] &&
+									y <= b.y[1] &&
+									z >= b.z[0] &&
+									z <= b.z[1]
+							)
+						)
+							continue;
+						expect(BONES[boneOf(rig, x, y, z)], `${x} ${y} ${z}`).not.toBe('body');
+					}
+		}
+	);
+
+	it("keeps the Glaug's left shin knob on its shank: a lean of the hull leaves it on the leg (#1154)", () => {
+		// The red knob low on its left shin, a piece of its own, centred 2.06 m
+		// forward (its left foot stands further forward than its right).
+		const knob = [
+			[-3.38, 2.61, 1.77],
+			[-2.71, 2.61, 2.35],
+			[-3.04, 3.17, 2.06]
+		];
+		const parts = bonesOf(GLAUG_RIG, knob.flat(), [0, 1, 2]);
+		expect([...parts].map((b) => BONES[b])).toEqual(['shankB', 'shankB', 'shankB']);
+		// The hull leans 0.2 rad about its hips while the legs hold the street:
+		// only what is bound to the body moves.
+		const hip = GLAUG_RIG.legB!.hip;
+		const lean = (y: number, z: number, bone: number) => {
+			if (bone !== 0) return { y, z };
+			const [dy, dz] = [y - hip.y, z - hip.z];
+			return {
+				y: hip.y + dy * Math.cos(0.2) - dz * Math.sin(0.2),
+				z: hip.z + dy * Math.sin(0.2) + dz * Math.cos(0.2)
+			};
+		};
+		knob.forEach(([, y, z], i) => expect(lean(y!, z!, parts[i]!)).toEqual({ y, z }));
 	});
 
 	it("cuts the Glaug's figure piece by piece, its arms and guns kept with the body (#663)", () => {
@@ -327,7 +379,7 @@ describe("a battle pod's walk (#653)", () => {
 			([0, 1] as const).some((s) => legPhase(stride, step, s) * 2 * step <= ground + 1e-6);
 		// guide/roam's walker.
 		const layout = cityLayout(7);
-		const world = roamWorld(layout, cityProxies(layout));
+		const world = roamWorld(layout, cityWorld(layout));
 		const rules = roamRules(world);
 		const far: Quarry = { position: { x: 5000, y: 4, z: 5000 }, afoot: true, forward: null };
 		const at = { x: world.xs[3]!, y: 52, z: world.zs[3]! };
@@ -349,9 +401,10 @@ describe("a battle pod's walk (#653)", () => {
 		let steps = 0;
 		for (let k = 0; k < Math.round(20000 / STEP_MS); k++) {
 			const was = l.walker!.stride;
+			const w0 = l.walker;
 			const out = stepRoam(l, rules, far, STEP_MS);
 			l = out.lead;
-			if (out.stepped !== 'step') continue;
+			if (strideFall(w0, l.walker) !== 'step') continue;
 			steps++;
 			expect(landed(l.walker!.stride, l.walker!.stride - was)).toBe(true);
 		}
@@ -376,9 +429,10 @@ describe("a battle pod's walk (#653)", () => {
 		let glaugSteps = 0;
 		for (let k = 0; k < Math.round(20000 / STEP_MS); k++) {
 			const was = g.walker!.stride;
+			const w0 = g.walker;
 			const out = stepRoam(g, rules, far, STEP_MS);
 			g = out.lead;
-			if (out.stepped !== 'step') continue;
+			if (strideFall(w0, g.walker) !== 'step') continue;
 			glaugSteps++;
 			const stride = g.walker!.stride;
 			expect(landed(stride, stride - was)).toBe(true);
@@ -403,8 +457,13 @@ describe("a battle pod's walk (#653)", () => {
 		for (let k = 0; k < Math.round(3000 / STEP_MS); k++) {
 			const was = body.stride;
 			const moved = move(body, mw, STEP_MS);
+			// Its legs, as a pod's (core/body/gait): the one footfall source.
+			const fell = strideFall(
+				{ stand: 13, grounded: body.grounded, stride: was, hopMs: 0 },
+				{ stand: 13, grounded: moved.body.grounded, stride: moved.body.stride, hopMs: 0 }
+			);
 			body = moved.body;
-			if (moved.stepped !== 'step') continue;
+			if (fell !== 'step') continue;
 			mindSteps++;
 			expect(landed(body.stride, body.stride - was)).toBe(true);
 		}

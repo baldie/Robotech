@@ -15,7 +15,7 @@
  * the mark. One at a time is the rules' (core/depot/repair `repairOffer`): a
  * rack offers nothing while one is carried, and the mark is the reason why.
  *
- * Only with Repair (Options > Experimental > Repair). `?kithud=off` is the
+ * Only with Repair (standard since #605 A). `?kithud=off` is the
  * kill switch; `?kitshow=1` shows it without a kit, for a capture. The markup
  * is index.html #kit, the place style.css #carried, the look ui/theme.css.
  */

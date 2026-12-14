@@ -107,7 +107,8 @@ const TABLE = {
 	 * backward. These positions are the least certain of any craft: a scan-like
 	 * mesh hides its nozzles, so check them in the game. The sole nozzles are
 	 * its feet (#785): they burn on their own, while it is well off the ground
-	 * (core/exhaust/footJets), as long as the player's feet do (#398).
+	 * (core/exhaust/footJets), as long as the player's feet do (#398), in the
+	 * armour's own blue (#808 B).
 	 *
 	 * It is not a jet (Canon.md): its thrusters are drawn as short, wide, cool
 	 * flares with a single weak cell rather than a long diamond train.
@@ -126,11 +127,10 @@ const TABLE = {
 			diamonds: 1,
 			length: 10,
 			width: 1.4,
-			// The feet (#785) burn as the player's do (render/exhaust/feet, #398):
-			// as long, and in the Veritech's white-gold, which reads against the
-			// hold's pale ceiling where this cool blue is lost.
-			footLength: 20,
-			foot: VERITECH_FLAME
+			// The feet (#785) burn as long as the player's do (render/exhaust/feet,
+			// #398), in this same cool blue: David's pick on #808 (B), one blue
+			// family true to the armour, over the Veritech's white-gold.
+			footLength: 20
 		}
 	})
 } satisfies Record<string, Craft>;

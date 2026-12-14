@@ -311,6 +311,23 @@ nav button:focus-visible::before,
 #repair-radial.plain .cap {
 	fill-opacity: 0.5;
 }
+/* The Use prompt (#920): no ring round the cap until a hold fills it, and the
+   action's words in the HUD's own type, paper white, ink-edged like the
+   letter so they read over sky or street. */
+#repair-radial.bare :is(.edge, .track, .fill) {
+	display: none;
+}
+#repair-radial .say {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the
@@ -548,7 +565,8 @@ nav button:focus-visible::before,
 		center / contain no-repeat;
 }
 /* Minmei's disc and the stereo while you fly (#690): the radar's own marks,
-   the tape's pink star and the stereo's pink boombox, ink-outlined. Small and
+   the tape's pink star and the stereo's pink boombox, ink-outlined; the
+   targeting beacon the radar's mint X (#998). Small and
    quiet: 1.3rem, a touch see-through, never blinking. Out of view the mark
    rides the edge with a small dart pointing its way. A guess for a taste:ui card. */
 .shop-mark {
@@ -564,6 +582,10 @@ nav button:focus-visible::before,
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M10 10V6h12v4' fill='none' stroke='%23000' stroke-width='5' stroke-linejoin='round'/%3E%3Cpath d='M10 10V6h12v4' fill='none' stroke='%23ffa3e6' stroke-width='2' stroke-linejoin='round'/%3E%3Crect x='3' y='10' width='26' height='16' rx='2' fill='%23ffa3e6' stroke='%23000' stroke-width='3' paint-order='stroke'/%3E%3Ccircle cx='10' cy='18' r='3.6' fill='%23000'/%3E%3Ccircle cx='22' cy='18' r='3.6' fill='%23000'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+.shop-mark.beacon {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 7l18 18M25 7L7 25' fill='none' stroke='%23000' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M7 7l18 18M25 7L7 25' fill='none' stroke='%233dffc8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 .shop-mark.arrow::after {
 	content: '';
 	position: absolute;
@@ -573,6 +595,11 @@ nav button:focus-visible::before,
 	height: 0.8rem;
 	transform: translate(-50%, -50%) rotate(var(--angle, 0deg)) translateX(1.1rem);
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffa3e6' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+/* The targeting beacon's dart in its own mint (#998). */
+.shop-mark.beacon.arrow::after {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%233dffc8' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1047,6 +1074,21 @@ body.impact #scene {
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
+/* A full supply's word (#868): the pickup word, smaller, so it reads as a
+   notice, not a gain. Its dimness is in its keyframes (FULL_WORD_LOOK). */
+#pickup-word.full {
+	font-size: clamp(1.1rem, 3.4vmin, 1.9rem);
+}
+/* The line under PROTOCULTURE (#1157): what it granted, the same look, about
+   half the size. `pre` keeps David's two spaces between the gains. */
+#pickup-word .gains {
+	display: block;
+	margin-top: 0.35em;
+	font-size: 0.5em;
+	letter-spacing: 0.1em;
+	text-align: center;
+	white-space: pre;
+}
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
@@ -1161,12 +1203,16 @@ body[data-telemetry='boot'] #lock {
 		background: var(--ui-focus);
 	}
 	/* The thumb buttons: spaced uppercase, a size down. */
-	:root:root :is(#transform, #battloid, #fire, #missile, #hop, #exit) {
+	:root:root :is(#transform, #battloid, #fire, #missile, #hop, #exit, #drop) {
 		font-size: var(--ui-step--1);
 		font-weight: var(--ui-weight);
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 	}
+}
+/* The spare's takeoff line (#769) goes out on twos once it rolls, on every device. */
+:root:root #controls[data-takeoff='out'] {
+	animation: hud-hint-out 360ms steps(3, end) both;
 }
 @keyframes hud-hint-out {
 	from {

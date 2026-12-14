@@ -18,8 +18,22 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
-import { CARS, GROVE_TREES, itemSize, LAMP_ITEM, type ItemRef } from './kits';
 import {
+	frontYaw,
+	RIVER_CARS,
+	GROVE_TREES,
+	isCar,
+	itemSize,
+	LAMP_ITEM,
+	openDoor,
+	type CarSet,
+	type ItemRef
+} from './kits';
+import { overlapDepth, standingBox } from '../world/placement';
+import { groundTop } from './ground';
+import {
+	CITY,
+	PILASTER,
 	SIDEWALK,
 	type CityLayout,
 	type Prop,
@@ -27,8 +41,25 @@ import {
 	type Rect,
 	type Street
 } from './layout';
-import { groundAt, levelsOf, OVERPASS } from './levels';
+import { groundAt, levelsOf, OVERPASS, tramPylons, tramStairRects } from './levels';
 import { locate, openRoad } from './ways';
+import { inBand } from './hull';
+import { inMouth, tunnelCarSpots } from './tunnel';
+import { PLANTER } from './solids';
+import { characterAt } from './streets';
+import {
+	ACCENT_SHARE,
+	ACCENT_TREES,
+	inParkCluster,
+	isLampItem,
+	OLD_PROPS,
+	propFor,
+	propStream,
+	type PropRole
+} from './streetProps';
+import { landmarks } from './landmarks';
+import { breakKindOf } from './breakables';
+import { offDoorways } from './doorways';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -41,6 +72,8 @@ export interface Placement {
 	readonly scale: number;
 	/** Its own x scaled by this as well, past `scale`: a wall panel cut to its run (#417). 1 if absent. */
 	readonly stretch?: number;
+	/** Its own y scaled by this as well, past `scale`: a tower's fin run up its storeys (#1052). 1 if absent. */
+	readonly tall?: number;
 	/** The layout prop it stands in for, or -1. */
 	readonly prop: number;
 	/**
@@ -52,6 +85,11 @@ export interface Placement {
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
 	readonly char?: number;
+	/**
+	 * The item whose room it keeps, if not its own (#1210): a heap's crate stands
+	 * where an old box stood and is spaced as that box, so nothing else moves.
+	 */
+	readonly clearAs?: ItemRef;
 }
 
 /**
@@ -77,8 +115,8 @@ export function shellLayout(layout: CityLayout): CityLayout {
 	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };
 }
 
-/** A planter's box is this tall at size 1 (render/city/build.ts draws it). */
-export const PLANTER_TOP = 1;
+/** A planter's box is this tall at size 1 (render/city/build.ts draws it; core/city/solids holds its box). */
+export const PLANTER_TOP = PLANTER.top;
 /** How tall a planter's tree stands over its soil at size 1, metres: the shell's baked one's crown. */
 const PLANTER_TREE = 7.8;
 
@@ -139,6 +177,29 @@ export function pickTree(rnd: () => number): { item: ItemRef; clearAs: ItemRef }
 	const old = TREES[Math.floor(r * TREES.length)]!;
 	return { item: GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
 }
+/**
+ * The tree for a spot after `pickTree` (#1045, the spec's E5: the grove stays
+ * the street tree): about one in five on a shotengai street, and the trees of
+ * a park's clusters, are the Japanese Street pack's sakura, maple or garden
+ * pine. From `rnd`, the street props' own stream. The old props keep the grove.
+ */
+export function accentTree(
+	layout: CityLayout,
+	item: ItemRef,
+	x: number,
+	z: number,
+	rnd: () => number
+): ItemRef {
+	if (layout.oldProps) return item;
+	const inPark = layout.open.some(
+		(o) => o.kind === 'park' && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1
+	);
+	const accent = inPark
+		? inParkCluster(layout.seed, x, z)
+		: characterAt(layout, x, z) === 'shotengai' && rnd() < ACCENT_SHARE;
+	return accent ? pick(rnd, ACCENT_TREES) : item;
+}
+
 const BOXES: readonly ItemRef[] = [
 	'boxes/open',
 	'boxes/carton',
@@ -148,6 +209,26 @@ const BOXES: readonly ItemRef[] = [
 ];
 const pick = <T>(rnd: () => number, list: readonly T[]): T =>
 	list[Math.floor(rnd() * list.length)]!;
+
+/**
+ * The street's heaps from the Destructible Props pack (#1210, the city
+ * upgrade's slice N1): what stands in each old box's place, no heavier than it
+ * and spaced as it was (its clearance kept), so nothing else in the city moves.
+ * A heap's open box is a pallet, its crate the olive military one, its carton
+ * and cube a taped carton, its tote a crate, small or large by `heapRnd`.
+ */
+export function heapItem(box: ItemRef, heapRnd: () => number): ItemRef {
+	switch (box) {
+		case 'boxes/open':
+			return 'breakprops/pallet';
+		case 'boxes/crate':
+			return 'breakprops/crate-long';
+		case 'boxes/tote':
+			return heapRnd() < 0.5 ? 'breakprops/crate' : 'breakprops/crate-large';
+		default:
+			return 'breakprops/carton';
+	}
+}
 
 /** Radius an item keeps clear of others: half its footprint's diagonal. */
 export function footprint(item: ItemRef, scale = 1): number {
@@ -216,7 +297,10 @@ export function towardStreet(
 	return dir;
 }
 
-/** The yaw that turns an item's front (+z) to face `dir`. */
+/**
+ * The yaw that turns an item's front (+z) to face `dir`. An item baked facing
+ * another way is turned once more, at the end of `dressCity` (#1155, kits.ts `ITEM_FRONTS`).
+ */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
 export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
@@ -225,12 +309,27 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const clear = new Clearance();
 	const ramps = levelsOf(layout).ramps;
 	const tram = levelsOf(layout).tram;
-	/** Ground at y, off every ramp and stair, and off the tram's pylons. */
+	const stairs = tramStairRects(tram, 1);
+	/** Ground at y, off every ramp and stair, and off the tram's pylons and its stations' stairs (#932). */
 	const standable = (x: number, z: number, y: number, r: number) =>
 		groundAt(layout, x, z) === y &&
-		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
+		// Not in the hull, nor out on its bent road (#672).
+		!(layout.hull && inBand(layout.hull, x, z, r)) &&
+		// Nor over a tunnel's mouth (#671).
+		!inMouth(layout.tunnel, x, z, r + 2) &&
+		![...ramps, ...stairs].some(
+			(q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r
+		) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
+	// The heaps' crates and cartons that break (#1210): their own stream, so nothing else moves.
+	const breaking = !layout.oldProps && !layout.oldBreakProps;
+	const heapRnd = seeded(layout.seed * 41 + 1210);
+	const heapOf = (box: ItemRef): ItemRef => (breaking ? heapItem(box, heapRnd) : box);
+	// The street's props by its character (#1045), each spaced as the old item in its place.
+	const props = propStream(layout);
+	const swap = (role: PropRole, x: number, z: number): ItemRef =>
+		layout.oldProps ? OLD_PROPS[role] : propFor(role, characterAt(layout, x, z), props);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
@@ -252,27 +351,40 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		switch (p.kind) {
 			case 'signal': {
 				// The pack's lamps face +z; the shell's head faced across its arm (+x).
-				put({ ...at, item: 'lights/signal', yaw: p.yaw + Math.PI / 2, scale: 1 });
+				put(
+					{ ...at, item: swap('signal', p.x, p.z), yaw: p.yaw + Math.PI / 2, scale: 1 },
+					OLD_PROPS.signal
+				);
 				return;
 			}
 			case 'tree': {
 				const { item, clearAs } = pickTree(rnd);
-				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
+				const tree = accentTree(layout, item, p.x, p.z, props);
+				put({ ...at, item: tree, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}
 			case 'bench': {
-				put({ ...at, item: 'street/bench', yaw: facing(towardStreet(layout, p)), scale: 1 });
+				put(
+					{ ...at, item: swap('bench', p.x, p.z), yaw: facing(towardStreet(layout, p)), scale: 1 },
+					OLD_PROPS.bench
+				);
 				return;
 			}
 			case 'crate': {
 				if (!heaps.has(i) || (lowPower && rnd() < 0.5)) return;
 				// A carton, often a second on top.
-				const base = pick(rnd, BOXES);
-				put({ ...at, item: base, yaw: p.yaw, scale: 1 });
+				const box = pick(rnd, BOXES);
+				const base = heapOf(box);
+				put(
+					{ ...at, item: base, yaw: p.yaw, scale: 1, ...(base !== box ? { clearAs: box } : {}) },
+					box
+				);
 				if (rnd() < 0.55) {
-					const top = pick(rnd, ['boxes/cube', 'boxes/tote', 'boxes/carton'] as const);
+					const was = pick(rnd, ['boxes/cube', 'boxes/tote', 'boxes/carton'] as const);
+					const top = heapOf(was);
 					out.push({
 						...at,
+						...(top !== was ? { clearAs: was } : {}),
 						item: top,
 						y: p.y + itemSize(base)[1],
 						yaw: p.yaw + (rnd() - 0.5) * 0.6,
@@ -312,7 +424,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		if (!clear.free(x, p.z, 0.8) || !standable(x, p.z, p.y, 0.8)) continue;
 		// Facing across that street, at the people waiting on the far kerb.
 		const yaw = facing([Math.sign(street.at - x), 0]);
-		put({ item: 'lights/crossing', x, y: p.y, z: p.z, yaw, scale: 1, prop: -1 });
+		put(
+			{ item: swap('crossing', x, p.z), x, y: p.y, z: p.z, yaw, scale: 1, prop: -1 },
+			OLD_PROPS.crossing
+		);
 	}
 
 	// New things along the kerbs, hung off the lamps.
@@ -332,17 +447,26 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				p.z + along[1] * a - dir[1] * (inFromKerb - 1.2)
 			];
 			const roll = rnd();
-			const tryPut = (item: ItemRef, a: number, inFromKerb: number, yaw: number) => {
+			// Spaced as the old item in its place (#1045), whatever stands there now.
+			const tryPut = (role: PropRole, a: number, inFromKerb: number, yaw: number) => {
 				const [x, z] = spot(a, inFromKerb);
-				const r = footprint(item) * 0.8;
+				const old = OLD_PROPS[role];
+				const r = footprint(old) * 0.8;
 				if (!clear.free(x, z, r) || !standable(x, z, p.y, r)) return;
-				put({ item, x, y: p.y, z, yaw, scale: 1, prop: -1 });
+				// Round an avenue's corner the spot is beside another street than the
+				// lamp's (#1155): a shelter, a machine or a post box faced the lamp's way
+				// would turn its back on that one. The rest have no front to turn.
+				if (FACED.has(role)) {
+					const [sx, sz] = towardStreet(layout, { x, z, yaw: facing(dir) });
+					if (sx * dir[0] + sz * dir[1] < 0.7) return;
+				}
+				put({ item: swap(role, x, z), x, y: p.y, z, yaw, scale: 1, prop: -1 }, old);
 			};
-			if (roll < 0.2) tryPut(rnd() < 0.6 ? 'street/bin' : 'street/basket', 1.5, 1.2, facing(dir));
-			else if (roll < 0.27) tryPut('street/shelter', 7, 3.2, facing(dir));
-			else if (roll < 0.34) tryPut('vending/vending', 4 + rnd() * 6, SIDEWALK - 0.5, facing(dir));
-			else if (roll < 0.38) tryPut('street/postbox', -2.5, 1.1, facing([-dir[0], -dir[1]]));
-			else if (roll < 0.44) tryPut('street/aboard', 3 + rnd() * 6, SIDEWALK - 1.4, facing(along));
+			if (roll < 0.2) tryPut(rnd() < 0.6 ? 'bin' : 'basket', 1.5, 1.2, facing(dir));
+			else if (roll < 0.27) tryPut('shelter', 7, 3.2, facing(dir));
+			else if (roll < 0.34) tryPut('vending', 4 + rnd() * 6, SIDEWALK - 0.5, facing(dir));
+			else if (roll < 0.38) tryPut('postbox', -2.5, 1.1, facing([-dir[0], -dir[1]]));
+			else if (roll < 0.44) tryPut('aboard', 3 + rnd() * 6, SIDEWALK - 1.4, facing(along));
 		}
 	}
 
@@ -360,17 +484,120 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		}
 	}
 
+	// One landmark in each plaza, park and the square (#1045), where it has room:
+	// after the cafes, on its own stream, so nothing above moves.
+	if (!layout.oldProps)
+		for (const m of landmarks(layout, (item, x, z, yaw) => {
+			const y = groundAt(layout, x, z);
+			const [w, , d] = itemSize(item);
+			const r = Math.hypot(w, d) / 2;
+			// On paving or lawn at every corner: never out on a road.
+			const corners = [-1, 1].flatMap((i) =>
+				[-1, 1].map((k): [number, number] => [
+					x + (i * w * Math.cos(yaw)) / 2 + (k * d * Math.sin(yaw)) / 2,
+					z - (i * w * Math.sin(yaw)) / 2 + (k * d * Math.cos(yaw)) / 2
+				])
+			);
+			return (
+				clear.free(x, z, r) &&
+				standable(x, z, y, r) &&
+				[[x, z] as const, ...corners].every(
+					([cx, cz]) =>
+						groundAt(layout, cx, cz) === y && groundTop(layout, cx, cz) === groundTop(layout, x, z)
+				) &&
+				groundTop(layout, x, z) > y
+			);
+		}))
+			put({
+				item: m.item,
+				x: m.x,
+				y: groundAt(layout, m.x, m.z),
+				z: m.z,
+				yaw: m.yaw,
+				scale: 1,
+				prop: -1
+			});
+
 	// The street lamps (#386, always since #412): each at the layout's own spot
 	// and heading, and on low power every other one, as the shell kept them
-	// (render/city/build.ts). Last, so nothing above moves.
+	// (render/city/build.ts). Last, so nothing above moves. On a desktop each is
+	// its street's pack lamp (#1045), drawn as the T-lamp past its reach
+	// (core/city/budget); on low power, the T-lamp, as before.
 	let n = 0;
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'lamp') return;
 		if (lowPower && n++ % 2) return;
-		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
+		// A street's or a terrace's, not a roof's: those stay the T-lamp.
+		const onGround = p.y === groundAt(layout, p.x, p.z);
+		const item = lowPower || !onGround ? LAMP_ITEM : swap('lamp', p.x, p.z);
+		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
 	});
-	out.push(...plantedTrees(layout));
-	return out;
+	// Up onto the paving (#971 S6): the layout stands its props on the road's
+	// level, and the paving (#483) is a kerb over it, so every one stood a kerb
+	// deep in it. Not the cars, which keep to the road, nor the planters' trees,
+	// which stand on the shell's planter where it stands.
+	// Each item turned so its real front is where its yaw points (#1155, kits.ts ITEM_FRONTS).
+	const fronted = out.map((p) => (frontYaw(p.item) ? { ...p, yaw: p.yaw + frontYaw(p.item) } : p));
+	const kept = layout.oldProps ? fronted : offTheDoorways(layout, fronted);
+	const lifted = kept.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
+	lifted.push(...plantedTrees(layout));
+	return lifted;
+}
+
+/**
+ * The dressing slid off the ground outside every street and back door
+ * (#1045, core/city/doorways): each ground prop that would stand in a way out
+ * moved along the facade past the door, what is stacked on it with it. One
+ * that cannot clear is left out. Not the cars, which keep to the road, nor
+ * the lamps, whose light the layout places.
+ */
+function offTheDoorways(layout: CityLayout, out: readonly Placement[]): Placement[] {
+	const fixed = (p: Placement) =>
+		isCar(p.item) || isLampItem(p.item) || p.y > groundAt(layout, p.x, p.z) + STACK;
+	const spot = (p: Placement) => `${p.x},${p.z}`;
+	// A stack clears as its widest box.
+	const widest = new Map<string, number>();
+	for (const p of out)
+		if (!fixed(p)) widest.set(spot(p), Math.max(widest.get(spot(p)) ?? 0, doorRadius(p)));
+	const moved = new Map<string, { x: number; z: number } | null>();
+	const kept: Placement[] = [];
+	for (const p of out) {
+		if (fixed(p)) {
+			kept.push(p);
+			continue;
+		}
+		const at = spot(p);
+		let to = moved.get(at);
+		if (to === undefined) moved.set(at, (to = offDoorways(layout, p.x, p.z, widest.get(at)!)));
+		if (to) kept.push(to.x === p.x && to.z === p.z ? p : { ...p, x: to.x, z: to.z });
+	}
+	return kept;
+}
+
+/** How wide a prop stands in a doorway: a tree or a pole by its trunk, else its footprint. */
+export function doorRadius(p: Placement): number {
+	const kind = breakKindOf(p.item);
+	return kind === 'tree' || kind === 'pole'
+		? 0.4 * p.scale
+		: footprint(p.clearAs ?? p.item, p.scale) * 0.8;
+}
+
+/** A stack's height over its ground (a carton on a carton): lifted with what it stands on. */
+const STACK = 2;
+
+/** The kerb props with a front to face their street (#1155): the rest are kept wherever they fit. */
+const FACED: ReadonlySet<PropRole> = new Set(['shelter', 'vending', 'postbox']);
+
+/**
+ * `p` raised onto the paving, lawn or median under it (core/city/ground
+ * groundTop), when it stands on (or within a stack's height over) the ground
+ * under that: the same placement when nothing raised is under it.
+ */
+export function onPaving(layout: CityLayout, p: Placement): Placement {
+	const base = groundAt(layout, p.x, p.z);
+	if (p.y < base - 1e-6 || p.y > base + STACK) return p;
+	const lift = groundTop(layout, p.x, p.z) - base;
+	return lift > 0 ? { ...p, y: p.y + lift } : p;
 }
 
 /**
@@ -380,10 +607,12 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
  */
 export function plantedTrees(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 31 + 412);
+	// The accent trees' own stream (#1045), so the planters' grove trees do not move.
+	const accents = seeded(layout.seed * 47 + 1045);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'planter') return;
-		const { item } = pickTree(rnd);
+		const item = accentTree(layout, pickTree(rnd).item, p.x, p.z, accents);
 		const yaw = rnd() * Math.PI * 2;
 		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
 		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];
@@ -401,19 +630,100 @@ export function plantedTrees(layout: CityLayout): Placement[] {
  */
 export function parkedCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'car' && p.kind !== 'sedan' && p.kind !== 'van') return;
-		const item = pick(rnd, CARS[p.kind]);
+		const item = pick(rnd, cars[p.kind]);
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
-	out.push(...stoppedCars(layout, out), ...deckCars(layout));
-	// Never across the way up (#322): drawn above, so the stream is not shifted.
-	const aprons = entryAprons(layout);
+	out.push(...stoppedCars(layout, out), ...deckCars(layout), ...tunnelCars(layout));
+	// Never across the way up (#322), nor in a tram station's stair (#932):
+	// dropped after, so the stream is not shifted.
+	const aprons = [...entryAprons(layout), ...tramStairRects(levelsOf(layout).tram, 1)];
 	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
-	return out.filter(
-		(c) => !aprons.some((a) => carOverlaps(c, a)) && (c.y > 1 || openRoad(layout, c.x, c.z, 2.5))
+	// Nor in the long walls' pilasters and dressing (#971 S6: the outer streets
+	// run along the walls, and a car on the far lane stood in them).
+	aprons.push(...WALL_BANDS);
+	const kept = out.filter(
+		(c) =>
+			!aprons.some((a) => carOverlaps(c, a)) &&
+			(c.y > 1 || openRoad(layout, c.x, c.z, 2.5)) &&
+			// Nor over a tunnel's mouth (#671): the street there is a trench.
+			(c.y < 0 || !inMouth(layout.tunnel, c.x, c.z, 3)) &&
+			// Nor up on the boulevard's median or a kerb (#971 S6): a car keeps to the road.
+			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
 	);
+	// Nor in another car (#971 S6): each street's cars are drawn on their own
+	// stream, so two could land in one place; the first stands.
+	const boxes: ReturnType<typeof carBox>[] = [];
+	const standing = kept.filter((c) => {
+		const b = carBox(c);
+		if (boxes.some((o) => overlapDepth(o, b) > 0)) return false;
+		boxes.push(b);
+		return true;
+	});
+	return leftOpen(standing, seeded(layout.seed * 37 + 1044), OPEN_DOORS.street);
+}
+
+/**
+ * How often a River City car was left with its driver's door open (#1044,
+ * #336's "door left open"): about one in six on the streets, more in the
+ * evacuation's jams, where people got out and ran. Pacing guess.
+ */
+export const OPEN_DOORS = { street: 1 / 6, jam: 1 / 3 } as const;
+
+/**
+ * `cars` with some doors left open, on a stream of their own drawn once per
+ * car after every car is placed, so nothing moves (#1044). The old kits have
+ * no open door: unchanged.
+ */
+export function leftOpen(
+	cars: readonly Placement[],
+	rnd: () => number,
+	share: number
+): Placement[] {
+	return cars.map((c) => {
+		const open = rnd() < share ? openDoor(c.item) : c.item;
+		return open === c.item ? c : { ...c, item: open };
+	});
+}
+
+/** A car's box: its baked size, turned to its heading, on its surface. */
+function carBox(c: Placement) {
+	const [w, h, d] = itemSize(c.item);
+	return standingBox(c.x, c.y, c.z, w, h, d, c.yaw);
+}
+
+/**
+ * The bands along the walls a car keeps out of: the pilasters stand
+ * PILASTER.depth out of them, the hold's dressing less (core/city/holdDress).
+ */
+export const WALL_BANDS: readonly Rect[] = [
+	// The end wall, its dressing and its doors (#863): the window end has no road.
+	{ x0: CITY.x0 - 10, x1: CITY.x0 + PILASTER.depth + 0.5, z0: CITY.z0, z1: CITY.z1 },
+	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z0 - 10, z1: CITY.z0 + PILASTER.depth + 0.5 },
+	{ x0: CITY.x0, x1: CITY.x1, z0: CITY.z1 - PILASTER.depth - 0.5, z1: CITY.z1 + 10 }
+];
+
+/**
+ * The tunnel's stopped cars (#671): a few left in its lanes in the rush out
+ * (#331), never two abreast (core/city/tunnel tunnelCarSpots).
+ */
+export function tunnelCars(layout: CityLayout): Placement[] {
+	const t = layout.tunnel;
+	if (!t) return [];
+	const rnd = seeded(layout.seed * 23 + 671);
+	const cars = RIVER_CARS;
+	return tunnelCarSpots(t).map((s) => ({
+		item: pick(rnd, cars[rnd() < 0.2 ? 'van' : rnd() < 0.5 ? 'sedan' : 'car']),
+		x: s.x,
+		y: t.road,
+		z: s.z,
+		yaw: s.yaw,
+		scale: 1,
+		prop: -1
+	}));
 }
 
 /** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */
@@ -482,13 +792,14 @@ function lastStreetsOut(layout: CityLayout): Street[] {
  */
 function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placement[] {
 	const rnd = seeded(layout.seed * 23 + 331);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	const posts: [number, number][] = [
 		...(layout.highway?.pylons.map((p): [number, number] => [p.x, p.z]) ?? []),
 		...layout.gantries.flatMap((g) => g.posts.map((z): [number, number] => [(g.x0 + g.x1) / 2, z]))
 	];
 	const tram = levelsOf(layout).tram;
-	if (tram) posts.push(...tram.pylons.map((x): [number, number] => [x, tram.z]));
+	if (tram) posts.push(...tramPylons(tram).map((p): [number, number] => [p.x, p.z]));
 	const clear = (x: number, z: number) =>
 		[...others, ...out].every((c) => c.y > 1 || Math.hypot(c.x - x, c.z - z) >= STOPPED_CLEAR) &&
 		posts.every(([px, pz]) => Math.hypot(px - x, pz - z) >= STOPPED_CLEAR);
@@ -504,7 +815,7 @@ function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placemen
 				const along = dir > 0 ? s.from + d : s.to - d;
 				const across = lane + (rnd() - 0.5) * 1.2;
 				const heading = (dir > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5;
-				const item = carItem(rnd);
+				const item = carItem(rnd, cars);
 				const [x, z] = s.axis === 'x' ? [along, across] : [across, along];
 				if (groundAt(layout, x, z) !== 0 || !clear(x, z)) continue;
 				out.push({
@@ -523,9 +834,9 @@ function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placemen
 }
 
 /** Street cars, by layout.ts cars(): a wedge most often, then a sedan, then a van. */
-function carItem(rnd: () => number): ItemRef {
+function carItem(rnd: () => number, cars: CarSet): ItemRef {
 	const shape = rnd();
-	return pick(rnd, CARS[shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van']);
+	return pick(rnd, cars[shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van']);
 }
 
 /** Highway cars: one in about this many metres of deck (the streets: one in about 78). */
@@ -543,6 +854,7 @@ const DECK_GAP = 14;
  */
 export function deckCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 19 + 322);
+	const cars = RIVER_CARS;
 	const out: Placement[] = [];
 	const hw = layout.highway;
 	if (hw) {
@@ -568,7 +880,7 @@ export function deckCars(layout: CityLayout): Placement[] {
 			const sin = Math.sin(s.yaw),
 				cos = Math.cos(s.yaw);
 			out.push({
-				item: carItem(rnd),
+				item: carItem(rnd, cars),
 				x: s.x + sin * t + cos * across,
 				y: hw.y,
 				z: s.z + cos * t - sin * across,
@@ -588,7 +900,7 @@ export function deckCars(layout: CityLayout): Placement[] {
 		const across = mid + side * (OVERPASS.width / 2 - 2.9 + rnd() * 0.6);
 		const heading = (side > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.4;
 		out.push({
-			item: carItem(rnd),
+			item: carItem(rnd, cars),
 			x: alongX ? d : across,
 			y: o.y,
 			z: alongX ? across : d,

@@ -11,6 +11,9 @@ import {
 	CAR_HEIGHT,
 	CORE_WALL,
 	SKIN,
+	PANE_DEPTH,
+	REVEAL_FRONT,
+	paneQuad,
 	SLAB,
 	cellsAround,
 	ceilingAt,
@@ -98,7 +101,9 @@ const FLOORS: Record<string, RGB> = {
 	corridor: rgb('#b8b0a0'),
 	offices: rgb('#b4c0cb'),
 	open: rgb('#cfccc4'),
-	hall: rgb('#c9c2ae')
+	hall: rgb('#c9c2ae'),
+	// A depot's bunker (#1074): bare concrete. Taste: materials, a guess not yet seen by David.
+	bunker: rgb('#a3a39b')
 };
 
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
@@ -235,7 +240,9 @@ function perimeter(
 	style: FaceStyle,
 	ceiling: number,
 	lite = false,
-	pane: FaceStyle = face(C.glass, P.plain, { ink: false })
+	pane: FaceStyle = face(C.glass, P.plain, { ink: false }),
+	/** A storey under this one (paneQuad). */
+	storeyBelow = false
 ) {
 	const l = len(sub(w.b, w.a));
 	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
@@ -271,10 +278,15 @@ function perimeter(
 			// Jambs, head and sill: the wall's depth round each opening.
 			const t0 = below(h.u0, h.y1),
 				t1 = below(h.u1, h.y1);
-			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, 0.02), h.y0, t0, dir, reveal);
+			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, REVEAL_FRONT), h.y0, t0, dir, reveal);
 			if (t1 - h.y0 > 1e-3)
-				panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, t1, [-dir[0], -dir[1]], reveal);
-			const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
+				panel(g, at(h.u1, SKIN), at(h.u1, REVEAL_FRONT), h.y0, t1, [-dir[0], -dir[1]], reveal);
+			const head = [
+				at(h.u0, SKIN),
+				at(h.u1, SKIN),
+				at(h.u1, REVEAL_FRONT),
+				at(h.u0, REVEAL_FRONT)
+			] as const;
 			// A head flush with the ceiling drops a hair under it. In the ceiling's
 			// own plane it fought the ceiling, and on a chamfered tower its corners
 			// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
@@ -287,18 +299,25 @@ function perimeter(
 			if (!door && h.y0 - w.y0 > 1e-3) {
 				const [s0, s1] = sillSpan(h, line);
 				if (s1 - s0 > 1e-3)
-					g.flat([at(s0, SKIN), at(s1, SKIN), at(s1, 0.02), at(s0, 0.02)], h.y0, true, reveal);
+					g.flat(
+						[at(s0, SKIN), at(s1, SKIN), at(s1, REVEAL_FRONT), at(s0, REVEAL_FRONT)],
+						h.y0,
+						true,
+						reveal
+					);
 			}
 		}
 	}
-	for (const p of w.glass) {
+	// Each pane reaches into the frame round it (#933, paneQuad), in front of the reveals.
+	for (const g0 of w.glass) {
+		const p = paneQuad(w, g0, storeyBelow);
 		if (!slant) {
-			panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
+			panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
 			continue;
 		}
 		const cut = clipUnder(p, line);
 		if (cut.length >= 3)
-			uprightPoly(glass, cut, (m) => at(m, 0.06), inward, pane, {
+			uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, pane, {
 				u0: p.u0,
 				u1: p.u1,
 				v0: p.y0,
@@ -800,7 +819,8 @@ export function* buildInteriorSteps(
 		// milliseconds on a phone, a hitch on its own.
 		yield;
 		const pane = paneStyle(building, f.part, f.level);
-		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite, pane);
+		for (const w of f.perimeter)
+			perimeter(solid, glass, w, wall, f.ceiling, lite, pane, f.level > 0);
 		yield;
 		const faces: WallFace[] = [];
 		const caps: Cap[] = [];
@@ -890,7 +910,9 @@ export function* buildInteriorSteps(
 			}
 		);
 	}
-	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
+	if (leaves && (!wanted || wanted.has(0)))
+		// A party-wall doorway (#1065) is open: no leaves.
+		for (const d of inside.doors) if (!d.onto && d.party === undefined) streetDoor(solid, d);
 	return { solid, glass, lights };
 }
 

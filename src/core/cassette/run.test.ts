@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { defaultShieldTuning, shieldCapacity } from '../collision/shield';
@@ -30,10 +30,11 @@ import {
 import { length, scale, sub, type Vec3 } from '../math';
 import { createLearned, loadRegultMind } from '../mind/learned';
 import { createBody, REGULT } from '../mind/regult';
-import { CASSETTE, cutsceneOn, holdPoint } from './cassette';
+import { beatOver, CASSETTE, cutsceneOn, holdPoint, songOn } from './cassette';
 import { PODS } from '../foes/pods';
 import { WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
+import { clearLine } from './songRun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -41,7 +42,7 @@ const breach = ceilingBreach(layout);
 const route = leadRoute(breach, boulevardZ(layout, breach));
 const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 
 const shop = (building: number, at: Vec3): Shop => ({
 	building,
@@ -85,11 +86,17 @@ const r: RunRules = {
 	foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
 	shield: defaultShieldTuning,
 	meters: METERS,
-	// No beat (#748) here: these watch what the song does once it is noticed; the beat has its own below.
-	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0 } }
+	// No beat (#748) and no insert click (#881) here: these watch what the song does once it is
+	// noticed; the beat and the click have their own below.
+	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0, insertMs: 0 } }
 };
-/** The same, with the song's beat alone first (#748), as it ships. */
-const beat: RunRules = { ...r, cassette: { sites, tops: () => 0, tuning: CASSETTE } };
+/** The same, with the song's beat alone first (#748), but no insert click (#881). */
+const beat: RunRules = {
+	...r,
+	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, insertMs: 0 } }
+};
+/** As it ships: the disc's insert click (#881), then the song, its beat alone first. */
+const shipped: RunRules = { ...r, cassette: { sites, tops: () => 0, tuning: CASSETTE } };
 
 /** Parked on the boulevard, the pilot out at `at`, the intruder loose `away` metres up the street. */
 function standing(at: Vec3, away = 300, over: Partial<Run> = {}): Run {
@@ -165,7 +172,6 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const { run: after, seen } = go(run, press([0]), 2);
 		expect(seen.taken).toBe(1);
 		expect(after.cassette!.phase).toBe('carried');
-		expect(after.meters!.fuel.max).toBe(base.fuel.max + 1);
 		expect(after.meters!.missiles.max).toBe(base.missiles.max + 1);
 		expect(after.meters!.gun.max).toBe(base.gun.max + 1);
 		expect(shieldCapacity(after.shield, defaultShieldTuning)).toBe(
@@ -181,7 +187,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const { run: on, seen } = go(run, press([0]), 1);
 		expect(seen.played).toBe(1);
 		expect(on.cassette).toMatchObject({ phase: 'playing', playedAt: run.clock + STEP_MS });
-		expect(on.meters!.fuel.max).toBe(METERS.fuel.base);
+		expect(on.meters!.gun.max).toBe(METERS.gun.base);
 		expect(shieldCapacity(on.shield, defaultShieldTuning)).toBe(defaultShieldTuning.capacity);
 		expect(on.lead!.transfix!.state).toBe('held');
 		expect(on.cassette!.shot!.foe).toBe(0);
@@ -235,6 +241,64 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(cutsceneOn(run.cassette, at + CASSETTE.leadMs + CASSETTE.cutsceneMs, CASSETTE)).toBe(
 			false
 		);
+	});
+
+	it('puts the disc in with its click first: the song, and everything timed off it, start when the click ends (#881)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		const before = run.clock;
+		const pressed = go(run, press([0]), 1, shipped);
+		run = pressed.run;
+		// The press: the disc is in (the tick spent, the display lit), the click plays...
+		expect(pressed.seen.played).toBe(1);
+		expect(run.cassette!.phase).toBe('playing');
+		const pressAt = before + STEP_MS;
+		expect(run.clock).toBeCloseTo(pressAt, 6);
+		// ...and the song is set to start when the click ends, its whole length on.
+		expect(CASSETTE.insertMs).toBe(687);
+		const songAt = run.cassette!.playedAt!;
+		expect(songAt - pressAt).toBeCloseTo(CASSETTE.insertMs, 6);
+		// While the click plays: no song, so nobody hears it.
+		expect(songOn(run.cassette, run.clock)).toBe(false);
+		const clickSteps = Math.ceil(CASSETTE.insertMs / STEP_MS);
+		const clicking = go(run, press([]), clickSteps - 1, shipped).run;
+		expect(clicking.clock).toBeLessThan(songAt);
+		expect(songOn(clicking.cassette, clicking.clock)).toBe(false);
+		expect(clicking.lead!.transfix).toBeUndefined();
+		// The click over: the song is on, and its beat (#748) counts from here, not the press.
+		const sung = go(clicking, press([]), 1, shipped).run;
+		expect(sung.clock).toBeGreaterThanOrEqual(songAt);
+		expect(songOn(sung.cassette, sung.clock)).toBe(true);
+		expect(beatOver(sung.cassette, pressAt + CASSETTE.leadMs, CASSETTE)).toBe(false);
+		// Nobody notices until the beat has played out after the song started...
+		const beatSteps = Math.ceil((songAt + CASSETTE.leadMs - sung.clock) / STEP_MS);
+		const waiting = go(sung, press([]), beatSteps - 1, shipped).run;
+		expect(waiting.clock - songAt).toBeLessThan(CASSETTE.leadMs);
+		expect(waiting.lead!.transfix).toBeUndefined();
+		expect(cutsceneOn(waiting.cassette, waiting.clock, CASSETTE)).toBe(false);
+		// ...then the nearest turns to it (#786's hold starts its clock now) and the cutscene is on it.
+		const heard = go(waiting, press([]), 1, shipped).run;
+		expect(heard.clock - songAt).toBeGreaterThanOrEqual(CASSETTE.leadMs - 1e-6);
+		expect(heard.clock - songAt).toBeLessThan(CASSETTE.leadMs + STEP_MS);
+		expect(heard.lead!.transfix!.state).toBe('held');
+		expect(heard.lead!.transfix!.ms).toBe(0);
+		expect(heard.cassette!.shot!.foe).toBe(0);
+		expect(cutsceneOn(heard.cassette, heard.clock, CASSETTE)).toBe(true);
+		expect(
+			cutsceneOn(heard.cassette, songAt + CASSETTE.leadMs + CASSETTE.cutsceneMs + 1, CASSETTE)
+		).toBe(false);
+	});
+
+	it('cuts the click short with the stereo: blown up before the song starts, it never plays (#881)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 1, shipped).run;
+		run = buildingFell(run, shipped, sites.stereo.building);
+		expect(run.cassette!.phase).toBe('silent');
+		run = go(run, press([]), Math.ceil(CASSETTE.insertMs / STEP_MS) + 2, shipped).run;
+		expect(songOn(run.cassette, run.clock)).toBe(false);
 	});
 
 	it('leaves a Zentraedi out of earshot be, and takes it when it comes within', () => {
@@ -395,5 +459,63 @@ describe("Minmei's cassette in a run (#450)", () => {
 						stood[i]!.position.z - stood[j]!.position.z
 					)
 				).toBeGreaterThanOrEqual(CASSETTE.holdSpread - 0.01);
+	});
+	it('runs a pod down the streets to its spot, round the buildings, its feet landing as it goes (#892)', () => {
+		const tops = (x: number, z: number) => {
+			let top = 0;
+			for (const b of layout.buildings) {
+				const l = b.lot;
+				if (x >= l.x0 && x <= l.x1 && z >= l.z0 && z <= l.z1)
+					for (const part of b.parts) top = Math.max(top, part.y1);
+			}
+			return top;
+		};
+		const rp: RunRules = {
+			...r,
+			pods: PODS,
+			waves: WAVES,
+			cassette: { sites, tops, tuning: { ...CASSETTE, leadMs: 0 }, streets: world }
+		};
+		const start = createRun(rp, 'chase', 150);
+		// On its feet at an intersection blocks off, buildings between it and the shop.
+		const hold = holdPoint(sites, 0);
+		const corners = world.xs.flatMap((x) => world.zs.map((z) => ({ x, y: 13, z })));
+		const at = corners.find(
+			(c) =>
+				Math.hypot(c.x - hold.x, c.z - hold.z) > 250 &&
+				Math.hypot(c.x - hold.x, c.z - hold.z) < 600 &&
+				!clearLine(c, hold, tops)
+		)!;
+		const pod = {
+			...startRoam({ ...start.lead!, position: at, before: at, travelled: route.total }, rp.roam!),
+			walker: { stand: 13, grounded: true, stride: 0, hopMs: 9000 }
+		};
+		let run: Run = {
+			...standing(sites.stereo.at),
+			lead: pod,
+			cassette: { phase: 'playing', playedAt: 0, shot: null }
+		};
+		let s = stepRun(run, press([]), rp);
+		run = s.run;
+		const way = run.lead!.transfix!.route!;
+		expect(way.length).toBeGreaterThan(2);
+		let feet = 0;
+		for (let k = 0; k < Math.floor(60_000 / STEP_MS); k++) {
+			const was = run.lead!.position;
+			s = stepRun(run, press([]), rp);
+			run = s.run;
+			feet += s.events?.filter((e) => e.kind === 'step' || e.kind === 'land').length ?? 0;
+			const now = run.lead!.position;
+			// Its route is the one worked out when it heard the song.
+			expect(run.lead!.transfix!.route).toBe(way);
+			// On the street, never over a building's lot.
+			expect(now.y).toBeCloseTo(13, 3);
+			expect(tops((was.x + now.x) / 2, (was.z + now.z) / 2)).toBe(0);
+		}
+		expect(run.lead!.position.x).toBeCloseTo(hold.x, 1);
+		expect(run.lead!.position.z).toBeCloseTo(hold.z, 1);
+		// A footfall every stride it ran.
+		expect(feet).toBeGreaterThan(Math.floor(run.lead!.walker!.stride / 9) - 2);
+		expect(feet).toBeGreaterThan(10);
 	});
 });

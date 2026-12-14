@@ -88,3 +88,9 @@ assets/audio/**/*.wav    filter=lfs diff=lfs merge=lfs -text
 # merge of main, but that merge no longer needs a hand.
 Taste.md    merge=union
 CutList.md  merge=union
+
+# Append-only ledgers: parallel PRs each add rows, so a merge keeps both sides
+# instead of conflicting. Git's built-in union driver; GitHub's own
+# mergeability check ignores it, but every local and agent merge uses it.
+Taste.md    merge=union
+CutList.md  merge=union

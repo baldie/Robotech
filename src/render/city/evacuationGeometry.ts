@@ -1,5 +1,5 @@
 // The evacuation's shapes (#336): suitcases, bags, a bike on its side, papers,
-// a leaning sign, a half-down shutter, the scorch under each fire, rubble and
+// a leaning sign, the scorch under each fire, rubble and
 // glass, all as flat triangle lists in the city's own palette. No Babylon here,
 // so the counts are testable in node; evacuationView.ts gives them the prop
 // shader's bands, ink and haze. The smoke and the fires are soft puffs now
@@ -8,6 +8,7 @@
 // Colours are RGBA: alpha 1 is lit in the shader's bands, alpha 0 is a light,
 // drawn unlit.
 import type { Debris, Evacuation, Smoke, Thing } from '../../core/city/evacuation';
+import { goodsItem } from '../../core/city/evacuationGoods';
 import { COLUMN_CAP, FIRE_CAP } from '../../core/smoke/column';
 
 export type RGB = readonly [number, number, number];
@@ -214,7 +215,8 @@ export function propGeometry(evac: Evacuation): Soup {
 	const g = new Soup();
 	for (const s of evac.smokes) addScorch(g, s);
 	for (const d of evac.debris) addDebris(g, d);
-	for (const t of evac.things) addThing(g, t);
+	// The shops' things (#1212) are kit instances (core/city/evacuationGoods), not shapes.
+	for (const t of evac.things) if (!goodsItem(t)) addThing(g, t);
 	return g;
 }
 
@@ -296,17 +298,6 @@ function addThing(g: Soup, t: Thing) {
 			box(g, lean, [-0.05, 0.05], [0, 2.4], [-0.05, 0.05], [0.66, 0.7, 0.76]);
 			box(g, lean, [-0.45, 0.45], [2.2, 2.85], [-0.04, 0.12], [0.3, 0.58, 0.88]);
 			box(g, lean, [-0.33, 0.33], [2.3, 2.75], [0.12, 0.14], [0.97, 0.97, 0.94]);
-			return;
-		}
-		case 'shutter': {
-			// Against a shopfront, +z out from the wall: rolled up above, half down.
-			const slat: RGB = [0.66, 0.72, 0.82];
-			box(g, f, [-1.6, 1.6], [3.55, 3.95], [0, 0.4], [0.5, 0.56, 0.68]);
-			for (let i = 0; i < 5; i++)
-				box(g, f, [-1.5, 1.5], [3.55 - 0.3 * (i + 1), 3.55 - 0.3 * i - 0.02], [0.05, 0.15], slat);
-			box(g, f, [-1.55, 1.55], [1.95, 2.1], [0.03, 0.2], [0.98, 0.8, 0.34]);
-			box(g, f, [-1.6, -1.5], [1.95, 3.55], [0, 0.22], [0.5, 0.56, 0.68]);
-			box(g, f, [1.5, 1.6], [1.95, 3.55], [0, 0.22], [0.5, 0.56, 0.68]);
 			return;
 		}
 	}

@@ -8,16 +8,43 @@ import {
 	entryAprons,
 	MODELLED_KINDS,
 	parkedCars,
-	shellLayout
+	shellLayout,
+	WALL_BANDS,
+	type Placement
 } from './dressing';
+import { dressingClearChecks } from './dressing.checks';
+import { groundTop } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
-import { CARS, itemSize } from './kits';
-import { cityLayout } from './layout';
+import { itemSize, RIVER_CARS, shut, type ItemRef } from './kits';
+import { cityLayout, type CityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
 
 const flat = cityLayout(5);
+
+/**
+ * A layout car parkedCars may leave out (#971 S6): one standing in a car kept
+ * before it, in a wall's band of pilasters, or up on the median.
+ */
+function carDropped(layout: CityLayout, i: number): boolean {
+	const p = layout.props[i]!;
+	const kept = parkedCars(layout);
+	const as: Placement = {
+		item: 'rivercars/classic',
+		x: p.x,
+		y: p.y,
+		z: p.z,
+		yaw: p.yaw,
+		scale: 1,
+		prop: i
+	};
+	return (
+		WALL_BANDS.some((b) => carOverlaps(as, b)) ||
+		groundTop(layout, p.x, p.z) > groundAt(layout, p.x, p.z) ||
+		kept.some((c) => c.prop !== i && Math.hypot(c.x - p.x, c.z - p.z) < 7)
+	);
+}
 const raised = macrossCity(5);
 
 describe('dressCity (#318)', () => {
@@ -33,7 +60,7 @@ describe('dressCity (#318)', () => {
 		flat.props.forEach((p, i) => {
 			if (!MODELLED_KINDS.has(p.kind)) return;
 			if (p.kind === 'crate' || p.kind === 'canister') return;
-			expect(covered.has(i), `${p.kind} ${i}`).toBe(true);
+			expect(covered.has(i) || carDropped(flat, i), `${p.kind} ${i}`).toBe(true);
 		});
 		expect(shellLayout(flat).props.some((p) => MODELLED_KINDS.has(p.kind))).toBe(false);
 	});
@@ -43,11 +70,17 @@ describe('dressCity (#318)', () => {
 		// The decks' cars (#322) stand on the highway and the bridges, over the ground.
 		const decked = new Set(deckCars(raised).map((p) => `${p.x} ${p.z}`));
 		const added = placed.filter(
-			(p) => p.prop === -1 && !p.item.startsWith('boxes/') && !decked.has(`${p.x} ${p.z}`)
+			(p) =>
+				p.prop === -1 &&
+				// A box stacked on a heap's (#1210: or the crate or carton that stands for it).
+				!p.item.startsWith('boxes/') &&
+				!p.item.startsWith('breakprops/') &&
+				!decked.has(`${p.x} ${p.z}`)
 		);
 		expect(added.length).toBeGreaterThan(50);
 		expect(added.some((p) => p.y > 0)).toBe(true);
-		for (const p of added) expect(p.y, p.item).toBe(groundAt(raised, p.x, p.z));
+		// On the paving over that ground (#971 S6), not a kerb deep in it.
+		for (const p of added) expect(p.y, p.item).toBe(groundTop(raised, p.x, p.z));
 	});
 
 	it('keeps everything off the ramps and the tram pylons', () => {
@@ -72,7 +105,7 @@ describe('dressCity (#318)', () => {
 });
 
 describe('the cars on the raised road decks (#322)', () => {
-	const ALL = new Set<string>([...CARS.car, ...CARS.sedan, ...CARS.van]);
+	const ALL = new Set<string>([...RIVER_CARS.car, ...RIVER_CARS.sedan, ...RIVER_CARS.van]);
 	const hw = raised.highway!;
 	const onDeck = deckCars(raised);
 	const local = (x: number, z: number) => {
@@ -138,7 +171,10 @@ describe('the cars on the raised road decks (#322)', () => {
 			const drawn = new Set(dressCity(raised, { lowPower }).map(key));
 			for (const p of parked) expect(drawn.has(key(p)), key(p)).toBe(true);
 		}
-		for (const p of onDeck) expect(parked.map(key)).toContain(key(p));
+		// A deck car may have been left with its door open (#1044): the same car, shut.
+		const shutKey = (p: { item: string; x: number; z: number }) =>
+			`${shut(p.item as ItemRef)} ${p.x} ${p.z}`;
+		for (const p of onDeck) expect(parked.map(shutKey)).toContain(key(p));
 	});
 
 	it('parks nothing on a deck the city has none of', () => {
@@ -177,7 +213,7 @@ describe('an evacuated city: nothing moves (#331)', () => {
 		const parked = new Set(parkedCars(raised).map((p) => p.prop));
 		raised.props.forEach((p, i) => {
 			if (p.kind === 'car' || p.kind === 'sedan' || p.kind === 'van')
-				expect(parked.has(i), `${p.kind} ${i}`).toBe(true);
+				expect(parked.has(i) || carDropped(raised, i), `${p.kind} ${i}`).toBe(true);
 		});
 	});
 });
@@ -248,4 +284,8 @@ describe('parkedCars keep the way up clear (#322)', () => {
 				for (const a of aprons) expect(carOverlaps(c, a), `seed ${seed}`).toBe(false);
 		}
 	});
+});
+
+describe('the ways in stay open, one city (#1045)', () => {
+	dressingClearChecks({ cities: [raised], minProps: 3_000 });
 });

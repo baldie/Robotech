@@ -2,21 +2,35 @@
 // `?biome=city`, so its code (layout, collision, geometry, shaders) is a
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
+import { footStream, footWorldOf, simHoldSpots, simTops } from '../../core/city/simFoot';
+import { carsOnHatch } from '../../core/beacon/hatch';
+import { floorIndex } from '../../core/collision/floor';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
+import { standingPosts } from '../../core/city/biome';
+import { citySim, type CitySim } from '../../core/city/simCity';
+import { spareBays, supplyPlacer } from '../../core/city/simSupplies';
+import { buildCityRules } from '../../core/net/cityRules';
+import type { CityRulesData, GuardianCode } from '../../core/net/rules';
+import type { RunRules } from '../../core/run';
 import {
-	cityCollider,
-	cityProxies,
-	citySpawn,
-	postsByBox,
-	standingPosts
-} from '../../core/city/biome';
+	footBoxes,
+	groundBoxes,
+	landBoxes,
+	carsOf,
+	heapsOf,
+	postsOf,
+	type CityWorld
+} from '../../core/world/city';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
-import { pickHoldDress } from '../../core/city/holdDress';
+import { holdDress, pickHoldDress } from '../../core/city/holdDress';
+import { holdJoin, holdJoinPlacements } from '../../core/city/holdJoin';
+import { pickBridgeDoors } from '../../core/city/bridgeDoor';
+import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
-import { macrossCity } from '../../core/city/levels';
+import { type CityLayout } from '../../core/city/layout';
 import {
 	pickBreakables,
 	pickTreeFire,
@@ -30,92 +44,137 @@ import {
 	pickLifts,
 	pickLiftRide,
 	pickShutters,
+	pickFarDoors,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
-	pickTallLobbies,
-	pickSlantRoof,
+	pickRelief,
+	pickTowers,
+	pickHoldJoin,
+	pickRoofPlant,
 	wantsInterior
 } from '../../core/city/pick';
-import { withoutTallLobbies } from '../../core/city/tallLobby';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
-import { dressCity, shellLayout } from '../../core/city/dressing';
-import { evacuate, type Evacuation } from '../../core/city/evacuation';
+import { shellLayout } from '../../core/city/dressing';
+import { roofPlant, withoutReplaced } from '../../core/city/roofPlant';
+import type { Evacuation } from '../../core/city/evacuation';
+import { goodsPlacements } from '../../core/city/evacuationGoods';
+import { alleyPlacements, alleysIn, pickAlleys } from '../../core/city/alleys';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
+import { dimUnderCover, setCover } from './cover';
+import { coveredSpaces } from '../../core/city/covered';
 import type { InteriorDebug } from './interiorDebug';
 import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
-import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
-import { allInteriors, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import type { FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import {
-	createRadar,
-	pickNearRadar,
-	type Radar,
-	type Target as RadarTarget
-} from '../../core/onfoot/radar';
+import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
+import { createRadarPlanner, pickRadarMap } from '../../core/onfoot/radarPlan';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
+import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
+import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
+import { isLantern, pickLanterns } from '../../core/city/lanterns';
+import { createLanternView, type LanternView } from './lanternView';
+import { pickShelves } from '../../core/onfoot/shelfGoods';
+import { createShelfGoodsView, type ShelfGoodsView } from './shelfGoodsView';
+import { prefersReducedMotion } from '../motes';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { createAcUnitView, type AcUnitView } from './acUnitView';
+import { createReliefView, type ReliefView } from './reliefView';
+import { createDepotStoresView } from './depotStoresView';
+import { createHoldJoinView } from './holdJoinView';
+import { isStore } from '../../core/city/depotStores';
+import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
+import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
-import {
-	clearOf,
-	lineUp,
-	placeSupplies,
-	likelyFights,
-	wantsLineUp,
-	type Blocked
-} from '../../core/city/supplies';
-import { SUPPLIES, type Supply } from '../../core/meters/supplies';
-import { cityEntry, pickEntry } from '../../core/arrival/wall';
+import type { Supply } from '../../core/meters/supplies';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import {
+	ALWAYS_SHOWN,
 	pickLootBeams,
 	pickSharpBeam,
 	pickRadarLoot,
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
-import { pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickRadarZoom } from '../../core/onfoot/suitRadar';
+import type { Floor } from '../../core/guardian/floor';
+import { cityVolume, type HullVolume } from '../../core/camera/hull';
+import { pickPilotShadow } from '../../core/onfoot/shadow';
 import { createBayView, type BayView } from './bayView';
-import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickHazards } from '../../core/city/hazards';
+import { pickTransformers } from '../../core/city/blackout';
 import { pickCarBlast } from '../../core/city/carBlast';
+import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
-import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../core/cassette/sites';
+import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { pickDeadRadio } from '../../core/cassette/deadRadio';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
-import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
+import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
-import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
+import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
+import type { LearnedRules } from '../../core/guide/roam';
 
 export interface CityBiome {
 	readonly seed: number;
+	/** What the sim stands on (#835 slice 4): the rules are built from it, the page's and a server's alike. */
+	readonly sim: CitySim;
+	/**
+	 * The city's rules from their data (#835 slice 4, core/net/cityRules), on
+	 * this city's own sim and the space rules `base`: here, in the city's
+	 * chunk, so the space boot never loads them. `learned`: the learned minds'
+	 * code (#627), if its chunk is in yet.
+	 */
+	rules(
+		data: CityRulesData,
+		code: GuardianCode | null,
+		base: RunRules,
+		learned?: LearnedCode | null
+	): RunRules;
+	/**
+	 * The learned minds in this city (#627, core/mind/cityLearned), hearing
+	 * its street's car alarms: the same ones its rules carry. Null without
+	 * `code`, or unless `?regultai=off`.
+	 */
+	learned(code: LearnedCode | null): LearnedRules | null;
 	/** The city as laid out, its levels (#297) included when they are on. */
 	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
 	/** The hull graze, against the city's buildings, walkways and hold. */
 	readonly graze: Graze;
+	/** The city's one box set (#971 S1, core/world/city): `proxies`, `solid` and the foot world are views of it. */
+	readonly world: CityWorld;
+	/**
+	 * The floor (#902) a standing machine is kept on: the street, or with the
+	 * tunnel (#671) the ramps and its road where they are (core/city/tunnel tunnelFloor).
+	 */
+	readonly floor: Floor;
+	/** The hold as a volume the camera keeps inside (#954), with the tunnel's air (#671). */
+	readonly holdVolume: HullVolume;
 	/** The city's boxes, every car among them: what missiles burst on, and the debug overlay (render/graze). */
 	readonly proxies: readonly Box[];
 	/**
@@ -146,13 +205,6 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
-		/**
-		 * What a Battloid can reach in for (#701, core/guardian/reachTargets):
-		 * the protoculture behind the windows and doors of the buildings still
-		 * standing (`fallen` says which are not), and out on the rubble. Null
-		 * with `?protoculture=off`.
-		 */
-		reach(fallen: (building: number) => boolean): ReachFinder | null;
 		stage(tuning: PilotTuning): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
@@ -183,6 +235,38 @@ export interface CityBiome {
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
+	/**
+	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
+	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
+	 * the buildings' destruction off.
+	 */
+	readonly acUnits: AcUnitView | null;
+	/**
+	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
+	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
+	 * canopies and crowns. Null with both `?relief=old` and `?towers=old`.
+	 */
+	readonly relief: ReliefView | null;
+	/** The rooftop plant (#1215, standard): ducts, turbines and cabinets on the roofs. Null with `?roofplant=old`. */
+	readonly roofPlant: RoofPlantView | null;
+	/**
+	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
+	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
+	 * or when the pilot cannot walk.
+	 */
+	readonly ceilingDust: CeilingDustView | null;
+	/**
+	 * The shotengai's paper lanterns (#1056, standard): every shake that
+	 * reaches the street swings them. Null on low power, where none hang;
+	 * with `?lanterns=off` or reduced motion they hang still.
+	 */
+	readonly lanterns: LanternView | null;
+	/**
+	 * Shelves that shake (#1061, Options > Experimental > Shelves shake): the
+	 * shop units' stocked shelves, whose goods every shake knocks off. Null
+	 * unless `?shelves=on` and the pilot can walk.
+	 */
+	readonly shelfGoods: ShelfGoodsView | null;
 	/**
 	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -223,10 +307,10 @@ export interface CityBiome {
 		boardView(): ShopBoardsView | null;
 	};
 	/**
-	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * The UN Spacy depots (#446, standard since #605 A): each
 	 * in an ordinary building's place, its rack where a toolkit is taken, and
 	 * what draws their doors, racks, roof marks and the carried toolkit, made
-	 * the first time it is asked for. None with Repair off.
+	 * the first time it is asked for. None with `?repair=off`.
 	 */
 	readonly depots: {
 		readonly list: readonly Depot[];
@@ -271,27 +355,27 @@ export function loadCityBiome(
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
-	const repairOn = pickRepair(search);
-	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
-	// The diagonal avenue and the superblocks (#664) are the city's own.
-	const laid = macrossCity(seed);
-	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
-	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
-	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
-	const layout = repairOn ? withDepots(city) : city;
+	// What the sim stands on (#835 slice 4, core/city/simCity): the layout, its one box set
+	// and the views of it, from the query and the seed, as a server builds it from the same data.
+	const sim = citySim(search, seed, { lowPower, graze });
+	const layout = sim.layout;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
+	// Under a roof, out of the sun (#1085): every material made from here on takes the city's covered spaces.
+	const covered = coveredSpaces(layout);
+	setCover(scene, covered);
+	// The PBR fighter and foes, lit by Babylon's lights: dimmed while the eye is under a roof. Lives as long as the scene.
+	dimUnderCover(scene, covered);
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
 	const cassette = cassetteKit(
 		scene,
 		layout,
 		look,
-		pickNearRadar(search),
 		pickShopBoards(search),
-		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
-		() => standSolids
+		pickDeadRadio(search),
+		// Where held Zentraedi may stand (#786) and the roofs, from the sim side (core/city/simFoot).
+		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look, pickRepairKit(search));
@@ -303,20 +387,45 @@ export function loadCityBiome(
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
 	const holdDressOn = pickHoldDress(search);
-	const shell = createCity(scene, shellLayout(layout), {
-		lowPower,
-		look,
-		ruins: ruinsOn,
-		holdDress: holdDressOn,
-		// Every building inside (#629): windows that show the rooms behind them.
-		see: pickAllInteriors(search)
-	});
+	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
+	const endDoorsOn = pickEndDoors(search);
+	// The rooftop plant (#1215, the city upgrade's slice N6): standard, `?roofplant=old` the
+	// boxes. Its pieces stand in for roof props the shell then leaves out; the world's boxes stay.
+	const plant = pickRoofPlant(search) === 'kit' ? roofPlant(layout) : null;
+	const shell = createCity(
+		scene,
+		plant ? withoutReplaced(shellLayout(layout), plant) : shellLayout(layout),
+		{
+			lowPower,
+			look,
+			ruins: ruinsOn,
+			holdDress: holdDressOn,
+			// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+			bridgeDoors: pickBridgeDoors(search),
+			endDoors: endDoorsOn,
+			// Every building inside (#629): windows that show the rooms behind them.
+			see: pickAllInteriors(search)
+		}
+	);
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
-	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
+	const evacuation: Evacuation = sim.evacuation;
+	// Alleys and building backs (#1216): standard, `?alleys=off` the kill switch (`view`: drawn
+	// only, walked through, so the sim is the same either way).
+	const alleyProps = pickAlleys(search) ? alleyPlacements(alleysIn(sim.world, { lowPower })) : [];
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		extra: evacuation.cars
+		// The evacuation's jam cars (#336), what the shops left on the pavements (#1212), and
+		// the UN Spacy's checkpoints at the road exits (#1211): drawn (and broken) as props.
+		// And the alleys' bins, bags, meters and stains (#1216): drawn only, laid round the world.
+		extra: [
+			...evacuation.cars,
+			...goodsPlacements(evacuation.things),
+			...sim.checkpointPieces,
+			...alleyProps
+		],
+		// The same props the world's boxes were made from (core/city/simCity): one object each.
+		dressing: sim.dressing
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -326,11 +435,60 @@ export function loadCityBiome(
 		`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
-	rig?.setPlacements(props.placements);
+	// Not the lanterns (#1056): they hang over the pavement, touching nothing.
+	rig?.setPlacements(props.placements.filter((p) => !isLantern(p)));
 	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
+	// The city's one box set (#971 S1): every list below is a view of it.
+	const world = sim.world;
+	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
+	const land = floorIndex(landBoxes(world));
+	// Air conditioners on the walls (#1060): standard, `?acunits=off` the kill switch. They fall
+	// when a building is badly hurt, so only with the buildings' destruction on.
+	const acUnits =
+		ruinsOn && pickAcUnits(search)
+			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
+			: null;
+	if (acUnits) props.holdSettle?.(acUnits.ready);
+	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
+	// towers and downtown (#1052, slice 5): standard, `?relief=old` and `?towers=old` the walls
+	// as they were. A fallen building's goes with it.
+	const lowRelief = pickRelief(search) === 'kit';
+	const towerRelief = pickTowers(search) === 'kit';
+	const relief =
+		lowRelief || towerRelief
+			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
+			: null;
+	if (relief) props.holdSettle?.(relief.ready);
+	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard,
+	// `?depotstores=off` the bare aprons (core/city/simCity). A fallen depot's go with it.
+	const stores = sim.stores.length
+		? createDepotStoresView(scene, sim.stores, look, { lowPower })
+		: null;
+	if (stores) props.holdSettle?.(stores.ready);
+	// The hold's wall base and end doors plated, vented and piped (#1217, the city upgrade's N8):
+	// standard, `?holdjoin=off` the plain wall. `view`: nothing of it is solid. Round #670's
+	// dressing as the shell drew it, so nothing stands in it.
+	const join =
+		pickHoldJoin(search) === 'kit'
+			? createHoldJoinView(
+					scene,
+					holdJoinPlacements(
+						holdJoin(layout, holdDressOn ? holdDress(layout, { endDoors: endDoorsOn }) : null, {
+							lowPower,
+							endDoors: endDoorsOn
+						})
+					),
+					look,
+					{ lowPower }
+				)
+			: null;
+	if (join) props.holdSettle?.(join.ready);
+	// A fallen building's plant goes with it.
+	const plantView = plant ? createRoofPlantView(scene, plant.pieces, look, { lowPower }) : null;
+	if (plantView) props.holdSettle?.(plantView.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -339,7 +497,9 @@ export function loadCityBiome(
 				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
 				panes: pickPanes(search),
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
-				see: shell.seen ?? null
+				see: shell.seen ?? null,
+				// Its shards land on the real floor under them: steps, ramps, kerbs (#1039).
+				floor: land
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
@@ -351,7 +511,15 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
+				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
+				hazards: pickHazards(search),
+				// Transformer pops (#1055): Options > Experimental, off by default (`?transformers=on`).
+				transformers: pickTransformers(search),
 				blast: carFires,
+				// River City's cars (#1044, answer 7): a blown one leaves scorch and rubble, its box gone.
+				gone: world.gone!,
+				// A car the Destroid's hatch clears (#1129) leaves the world too.
+				world: world.gone!,
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -365,32 +533,47 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = cityProxies(layout, evacuation.cars, { holdDress: holdDressOn });
-	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable, holdDress: holdDressOn };
-	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
-	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
+	const { proxies, solid, collider } = sim;
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
 	// them, while it stands. Once it is down, its box goes with it.
-	const posts = postsByBox(props.placements);
-	const footProxies = [...proxies, ...posts.keys()];
-	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
-	const standSolids: readonly Box[] = [...proxies.slice(0, -6), ...posts.keys()];
+	// A car blown to rubble (#1044) leaves the world: its box goes too (World.gone).
+	// A crate or the barrier broken into a heap (#1210) leaves it the same way.
+	const posts = new Map([...postsOf(world), ...carsOf(world), ...heapsOf(world)]);
+	const gone = world.gone!;
+	const footProxies = footBoxes(world);
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
 	const shells = new Set<Box>();
+	// A fallen depot's stores (#1213) leave the foot world with it.
+	const storeBoxes = new Map(
+		world.boxes.flatMap((e) =>
+			e.placement && isStore(e.placement.item) ? [[e.box, e.placement] as const] : []
+		)
+	);
+	const storeOwner = new Map(sim.stores.map((p) => [p.placement, p.building]));
 	const standing = (world: FootWorld) => {
+		const kept =
+			ruinsOn && storeBoxes.size
+				? standingPosts(world, storeBoxes, (p) => !!ruins?.ruins.fallen(storeOwner.get(p) ?? -1))
+				: world;
 		const up = breakables
 			? standingPosts(
-					world,
+					kept,
 					posts,
-					(p) => breakables.isDown(p),
+					(p) => {
+						const kind = breakKindOf(p.item);
+						return kind === 'car' || kind === 'heap' ? gone.has(p) : breakables.isDown(p);
+					},
 					(x, z, reach) => breakables.lyingNear(x, z, reach)
 				)
-			: world;
+			: kept;
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
+	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
+	const farDoors = pickFarDoors(search)
+		? createFarDoorView(scene, layout, look, { lowPower })
+		: null;
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -403,9 +586,38 @@ export function loadCityBiome(
 					shells,
 					footBoxes: footProxies,
 					shadows: rig,
-					protoculture: () => foot?.protoculture ?? null
+					doors: farDoors,
+					protoculture: () => foot?.protoculture ?? null,
+					acUnits,
+					relief,
+					stores,
+					roofPlant: plantView
 				})
 			: null;
+	// Ceiling dust (#806): only where the pilot can walk indoors.
+	const ceilingDust =
+		pickCeilingDust(search) && pickFoot(search)
+			? createCeilingDustView(scene, layout, look, {
+					lowPower,
+					inside: (id) => foot?.world.interiors?.peek(id) ?? null
+				})
+			: null;
+	// The shop shelves (#1061): only where the pilot can walk indoors, and only when switched on.
+	const shelfGoods =
+		pickShelves(search) && pickFoot(search)
+			? createShelfGoodsView(scene, layout, look, {
+					lowPower,
+					inside: (id) => foot?.world.interiors?.peek(id) ?? null,
+					gone: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+				})
+			: null;
+	// The paper lanterns (#1056): swung by every shake that reaches the street, gone with their building.
+	const lanterns = props.placements.some(isLantern)
+		? createLanternView(props, layout, {
+				on: pickLanterns(search, prefersReducedMotion()),
+				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
+			})
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -416,7 +628,14 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
-			...(ruins?.meshes ?? [])
+			...(ruins?.meshes ?? []),
+			...(acUnits ? [acUnits.root] : []),
+			...(relief ? [relief.root] : []),
+			...(stores ? [stores.root] : []),
+			...(join ? [join.root] : []),
+			...(plantView ? [plantView.root] : []),
+			...(farDoors ? [farDoors.mesh] : []),
+			...(ceilingDust?.meshes ?? [])
 		]
 	};
 	console.info(
@@ -428,6 +647,7 @@ export function loadCityBiome(
 				scene,
 				layout,
 				footProxies,
+				groundBoxes(world),
 				view,
 				search,
 				standing,
@@ -436,14 +656,38 @@ export function loadCityBiome(
 				ruinsOn,
 				loot.radar,
 				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
-				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null
+				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null,
+				farDoors
 			)
 		: null;
+	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
+	const alarms = () => breakables?.alarms?.list() ?? [];
 	return {
 		seed,
 		layout,
-		spawn: citySpawn(layout, search),
+		sim,
+		// On foot (#835 slice 6): its rules stand on the page's foot world, which the street's
+		// breakables and ruins change, and a hatch's cars come off the page's breakables.
+		// Reach (#835 slice 7) reads the protoculture the pilot collects and skips the fallen;
+		// the learned minds hear the street's car alarms.
+		rules: (data, code, base, learned) =>
+			buildCityRules(data, code, {
+				sim,
+				base,
+				foot: foot?.world ?? null,
+				clearHatch: (site) => breakables?.clear((all) => carsOnHatch(all, site)),
+				protoculture: foot?.protoculture ?? null,
+				fallen: (id) => ruins?.ruins.fallen(id) ?? false,
+				learned: learned ?? null,
+				alarms
+			}),
+		learned: (code) => cityLearned(sim, code, search, alarms),
+		spawn: sim.spawn,
 		graze: collider.graze,
+		world,
+		floor: sim.floor,
+		// And the depots' bunkers' rooms (#1074).
+		holdVolume: cityVolume(layout),
 		proxies,
 		solid,
 		view,
@@ -453,22 +697,19 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
-		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
+		acUnits,
+		relief,
+		roofPlant: plantView,
+		ceilingDust,
+		lanterns,
+		shelfGoods,
+		// Where each run's supplies lie and the spare's bays (#835 slice 5, core/city/simSupplies):
+		// asked of the sim side, as a server's rules ask it.
+		supplies: suppliesKit(scene, look, supplyPlacer(sim, search)),
 		cassette,
 		depots,
 		loot: { show: loot.show, beams: loot.beams },
-		spare: spareKit(
-			scene,
-			layout,
-			[
-				...evacuation.cars,
-				...evacuation.things,
-				...evacuation.debris,
-				...evacuation.smokes,
-				...props.placements
-			],
-			look
-		)
+		spare: spareKit(scene, () => spareBays(sim, lowPower), look)
 	};
 }
 
@@ -488,9 +729,14 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 		show(now: readonly LootPoint[]) {
 			if (now === points) return;
 			points = now;
-			forRadar = marked
-				? now.filter((p) => p.kind !== 'protoculture' && p.kind !== 'cassette')
-				: [];
+			// With the kinds' colours off (`?radarloot=off`), still the kinds always shown (#998).
+			// The tape on its shelf and the stereo are the cassette's own targets; a dropped tape is loot (#1247).
+			forRadar = now.filter(
+				(p) =>
+					p.kind !== 'protoculture' &&
+					!p.id.startsWith('cassette.') &&
+					(marked || ALWAYS_SHOWN[p.kind])
+			);
 		},
 		radar: () => forRadar,
 		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower, sharpBeam)) : null)
@@ -498,16 +744,10 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 }
 
 /** The spare's bays and their doors (#451): nothing is worked out until a run asks. */
-function spareKit(
-	scene: Scene,
-	layout: CityLayout,
-	clutter: readonly { readonly x: number; readonly z: number }[],
-	look: CityLook
-): CityBiome['spare'] {
-	let bays: readonly Vec3[] | null = null;
+function spareKit(scene: Scene, bays: () => readonly Vec3[], look: CityLook): CityBiome['spare'] {
 	let view: BayView | null = null;
 	return {
-		bays: () => (bays ??= bayCandidates(layout, clutter)),
+		bays,
 		view: () => (view ??= createBayView(scene, look))
 	};
 }
@@ -537,15 +777,14 @@ function cassetteKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	/** The near radar (#690): the stereo marked from the start; false is #654's, the stereo only while the tape is carried. */
-	near: boolean,
 	/** The shops' rooftop billboards (#690). */
 	boardsOn: boolean,
-	/** The city's solid boxes, the hold's slabs left out: what held Zentraedi stand clear of (#786). */
-	solids: () => readonly Box[]
+	/** The dead radio (#787): false is `?deadradio=off`. */
+	deadRadio: boolean,
+	/** The city's sim side: its roofs and where held Zentraedi stand (#786), core/city/simFoot. */
+	sim: CitySim
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
-	let spots: readonly Vec3[] | undefined;
 	let view: CassetteView | null | undefined;
 	let boards: readonly ShopBoard[] | undefined;
 	let boardView: ShopBoardsView | null | undefined;
@@ -569,41 +808,25 @@ function cassetteKit(
 	});
 	return {
 		sites: placed,
-		spots() {
-			if (spots === undefined) {
-				const s = placed();
-				spots = s ? holdSpots(s, solids()) : [];
-			}
-			return spots;
-		},
+		spots: () => simHoldSpots(sim),
 		show(now) {
 			phase = now;
 		},
 		targets() {
-			const s = phase === 'shelf' || phase === 'carried' ? placed() : null;
+			const s = phase === 'shelf' || phase === 'carried' || phase === 'dropped' ? placed() : null;
 			if (!s) return [];
 			// The near radar (#690): the disc till it is taken, the stereo till it plays or falls.
-			if (near) {
-				const stereo = target('cassette.stereo', s.stereo, 'stereo');
-				return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
-			}
-			return [
-				phase === 'shelf' ? target('cassette.tape', s.store) : target('cassette.stereo', s.stereo)
-			];
+			const stereo = target('cassette.stereo', s.stereo, 'stereo');
+			return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
 		},
-		tops(x, z) {
-			let top = 0;
-			for (const b of layout.buildings) {
-				const l = b.lot;
-				if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
-				for (const p of b.parts) top = Math.max(top, p.y1);
-			}
-			return top;
-		},
+		// Looked up by cell (#892), the one table the rules' song run reads (core/city/simFoot).
+		tops: (x, z) => simTops(sim)(x, z),
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look, true, storeSigns(layout, s.store)) : null;
+				view = s
+					? createCassetteView(scene, s, look, true, storeSigns(layout, s.store), deadRadio)
+					: null;
 			}
 			return view;
 		},
@@ -618,30 +841,12 @@ function cassetteKit(
 /** The supplies' placement and view (#443): nothing is built until a run asks. */
 function suppliesKit(
 	scene: Scene,
-	layout: CityLayout,
-	proxies: readonly Box[],
 	look: CityLook,
-	search: string,
-	sites: () => CassetteSites | null,
-	depots: readonly Depot[] = []
+	place: (seed: number) => readonly Supply[]
 ): CityBiome['supplies'] {
-	let blocked: Blocked | null = null;
 	let view: SupplyView | null = null;
-	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
-	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
-		place: (seed) =>
-			lined ??
-			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
-				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
-				fights: likelyFights(
-					layout,
-					cassetteEnabled(search) ? sites() : null,
-					cityEntry(layout, pickEntry(search))
-				),
-				// ...and a missile crate by each UN Spacy depot's rack (#446), with Repair on.
-				caches: depots.map((d) => ({ x: d.rack.x, z: d.rack.z }))
-			}),
+		place,
 		view: () => (view ??= createSupplyView(scene, look))
 	};
 }
@@ -651,6 +856,8 @@ function footKit(
 	scene: Scene,
 	layout: CityLayout,
 	proxies: readonly Box[],
+	/** The raised ground (#592): the world's GROUND layer. */
+	ground: readonly Box[],
 	view: CityView,
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
@@ -661,20 +868,18 @@ function footKit(
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
 	loot: () => readonly LootPoint[] = () => [],
 	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
-	lights: CeilingLights | null = null
+	lights: CeilingLights | null = null,
+	/** Every building's street doors from afar (#923): the near shutters take theirs over. */
+	farDoors: FarDoorView | null = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
 	const stream = pickInteriors(search);
 	// Every building inside (#629): streamed far wider, and drawn whole round the Veritech too.
 	const allOn = stream && pickAllInteriors(search);
-	const tuning = allOn ? allInteriors(lowPower) : stream ? INTERIOR_STREAM : NO_STREAM;
-	const world = standing(
-		createFootWorld(layout, proxies, {
-			offices: pickOffices(search),
-			stream: tuning
-		})
-	);
+	const tuning = footStream(search, lowPower);
+	// The city at human scale as a server builds it (core/city/simFoot), the street's breakables and ruins on top.
+	const world = standing(footWorldOf(layout, proxies, ground, search, lowPower));
 	const all = allOn
 		? createAllInsides(scene, world, view, CITY_LOOK, tuning, {
 				offices: pickOffices(search),
@@ -701,11 +906,10 @@ function footKit(
 						(id) => pickupGuess(layout, id),
 						cassette,
 						loot,
-						pickNearRadar(search)
+						// The enlarged radar's map (#1236); `?radarmap=off` takes it away.
+						pickRadarMap(search) ? createRadarPlanner(layout, world.at) : null
 					)
 				: null,
-		reach: (fallen) =>
-			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
@@ -715,6 +919,9 @@ function footKit(
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
 				pilotLean: pickPilotLean(search),
+				breath: pickBreath(search),
+				radarZoom: pickRadarZoom(search),
+				pilotShadow: pickPilotShadow(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
@@ -723,7 +930,8 @@ function footKit(
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
 				wrecks,
 				lights,
-				all
+				all,
+				farDoors
 			}),
 		...(all
 			? {

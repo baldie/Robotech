@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
-import { SUPPLIES, type Supply, type SupplyKind } from '../meters/supplies';
+import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from '../meters/supplies';
 import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { citySpawn } from './biome';
 import { clearOf, lineUp, placeSupplies, supplySeeds, wantsLineUp } from './supplies';
+import { onAnyWay } from './ways';
 
 const city = cityLayout(1234);
 const open = () => false;
@@ -14,8 +15,18 @@ const byKind = (list: readonly Supply[], kind: SupplyKind) => list.filter((s) =>
 describe('supplies around Macross City (#443)', () => {
 	it('lays out the tuned count of each kind', () => {
 		const list = placeSupplies(city, open, 7);
-		for (const kind of ['fuel', 'missiles', 'shield'] as const)
-			expect(byKind(list, kind)).toHaveLength(SUPPLIES.count[kind]);
+		for (const kind of SUPPLY_KINDS) expect(byKind(list, kind)).toHaveLength(SUPPLIES.count[kind]);
+	});
+
+	it('lays out no fuel (#1135): every pickup is a missile crate, a dumbfire or a shield pack', () => {
+		expect(SUPPLY_KINDS as readonly string[]).not.toContain('fuel');
+		for (const seed of [1, 2, 3]) {
+			const kinds = new Set<string>(placeSupplies(city, open, seed).map((s) => s.kind));
+			expect(kinds.has('fuel')).toBe(false);
+			expect([...kinds].sort()).toEqual(['dumbfire', 'missiles', 'shield']);
+		}
+		const spawn = citySpawn(city, '?at=street');
+		expect(lineUp(city, spawn).map((s) => s.kind as string)).not.toContain('fuel');
 	});
 
 	it('moves every run: another seed, other spots, the same city', () => {
@@ -38,7 +49,7 @@ describe('supplies around Macross City (#443)', () => {
 
 	it('spreads each kind across the city, not into one corner', () => {
 		const list = placeSupplies(city, open, 11);
-		for (const kind of ['fuel', 'missiles'] as const) {
+		for (const kind of ['missiles', 'shield'] as const) {
 			const xs = byKind(list, kind).map((s) => s.x);
 			expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(800);
 		}
@@ -56,7 +67,8 @@ describe('supplies around Macross City (#443)', () => {
 				const along = st.axis === 'x' ? s.x : s.z;
 				return Math.abs(across - st.at) <= st.width / 2 && along >= st.from && along <= st.to;
 			});
-			expect(onStreet).toBe(true);
+			// Or on a street off the grid: the avenue (#664), the hull's bent road (#672).
+			expect(onStreet || onAnyWay(city, s.x, s.z)).toBe(true);
 		}
 	});
 
@@ -79,7 +91,7 @@ describe('the capture line-up (?supplies=lineup)', () => {
 	it('puts one of each on the street ahead of the spawn', () => {
 		const spawn = citySpawn(city, '?at=street');
 		const list = lineUp(city, spawn);
-		expect(list.map((s) => s.kind)).toEqual(['fuel', 'missiles', 'dumbfire', 'shield']);
+		expect(list.map((s) => s.kind)).toEqual(['missiles', 'dumbfire', 'shield']);
 		for (const s of list) {
 			expect(s.x - spawn.position.x).toBeGreaterThan(30);
 			expect(Math.abs(s.z - spawn.position.z)).toBeLessThan(10);

@@ -8,9 +8,14 @@
  * so the two cannot drift.
  */
 import { box, type Box } from '../collision/proxy';
-import { CITY, type CityLayout, type Rect } from './layout';
+import { CITY, type CityLayout, type Rect, type Street } from './layout';
+import { mouthFootprints } from './tunnel';
 import { groundAt, levelsOf } from './levels';
-import { band, clipRect, segments, wayCrossings, type XZ } from './ways';
+import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
+import { hullPaving } from './hull';
+import { bunkerPits } from './bunker';
+import { near, topOver } from '../world/placement';
+import { roadSurface, type RoadSurface } from './roadMarks';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -110,9 +115,11 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	}
 	for (const s of layout.streets.filter((m) => m.median > 0)) {
 		// Open where a way crosses it (#664): its road, 6 m each side.
-		const gaps = ways
-			.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 6))
-			.sort((a, b) => a[0] - b[0]);
+		const gaps = [
+			...ways.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 6)),
+			// And over the tunnel's mouths (#671): the trench, its head and an apron.
+			...mouthGaps(layout, s)
+		].sort((a, b) => a[0] - b[0]);
 		for (let x = s.from; x < s.to; x += MEDIAN_PIECE) {
 			const end = Math.min(s.to, x + MEDIAN_PIECE);
 			let a = x + 6;
@@ -168,7 +175,79 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 		for (const g of paving(layout, { x0: from, x1, z0: za, z1: zb }))
 			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
+	// The depots' bunkers (#1074): the paving open over each stair's well, inside its blockhouse.
+	const pits = bunkerPits(layout);
+	return pits.length ? out.flatMap((g) => (g.kind === 'paving' ? openPaving(g, pits) : [g])) : out;
+}
+
+/** Inside `r`, on plan? */
+const overlaps = (g: GroundSlab, r: Rect) =>
+	g.x0 < r.x1 && g.x1 > r.x0 && g.z0 < r.z1 && g.z1 > r.z0;
+
+/** The polygon's part on one side of a line: inside where `side(p)` is >= 0 (Sutherland-Hodgman). */
+function clipSide(poly: readonly XZ[], side: (p: XZ) => number): XZ[] {
+	const out: XZ[] = [];
+	for (let i = 0; i < poly.length; i++) {
+		const a = poly[i]!,
+			b = poly[(i + 1) % poly.length]!;
+		const sa = side(a),
+			sb = side(b);
+		if (sa >= 0) out.push(a);
+		if (sa >= 0 !== sb >= 0) {
+			const t = sa / (sa - sb);
+			out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+		}
+	}
 	return out;
+}
+
+/** A convex polygon less a rect: its parts west and east of it, then south and north of it between. */
+function polyLess(poly: readonly XZ[], r: Rect): XZ[][] {
+	const between = clipSide(
+		clipSide(poly, (p) => p[0] - r.x0),
+		(p) => r.x1 - p[0]
+	);
+	return [
+		clipSide(poly, (p) => r.x0 - p[0]),
+		clipSide(poly, (p) => p[0] - r.x1),
+		clipSide(between, (p) => r.z0 - p[1]),
+		clipSide(between, (p) => p[1] - r.z1)
+	].filter((p) => p.length >= 3 && Math.abs(area(p)) > 1e-4);
+}
+
+const area = (p: readonly XZ[]) =>
+	p.reduce((s, a, i) => {
+		const b = p[(i + 1) % p.length]!;
+		return s + a[0] * b[1] - b[0] * a[1];
+	}, 0) / 2;
+
+/** A paving slab with the bunkers' wells taken out of it: itself where none is under it. */
+function openPaving(g: GroundSlab, pits: readonly Rect[]): GroundSlab[] {
+	const hit = pits.filter((r) => overlaps(g, r));
+	if (!hit.length) return [g];
+	const square: XZ[] = [
+		[g.x0, g.z0],
+		[g.x0, g.z1],
+		[g.x1, g.z1],
+		[g.x1, g.z0]
+	];
+	let polys: XZ[][] = [g.poly ? [...g.poly] : square];
+	for (const r of hit) polys = polys.flatMap((p) => polyLess(p, r));
+	return polys.map((poly) => {
+		const b = bounds(poly);
+		const rect = poly.length === 4 && sameRect(poly, b);
+		const at: [number, number] = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
+		return rect
+			? { kind: 'paving' as const, ...b, y0: g.y0, y1: g.y1, at }
+			: { kind: 'paving' as const, ...b, y0: g.y0, y1: g.y1, at, poly };
+	});
+}
+
+/** Where a street's median opens over the tunnel's mouths (#671): [from, to] along it. */
+function mouthGaps(layout: CityLayout, s: Street): [number, number][] {
+	const t = layout.tunnel;
+	if (!t || s.axis !== 'x' || s.at - s.median / 2 > t.z1 || s.at + s.median / 2 < t.z0) return [];
+	return mouthFootprints(t, 4).map((r) => [r.x0, r.x1]);
 }
 
 /** A polygon's bounds, as a slab's. */
@@ -181,10 +260,25 @@ function bounds(poly: readonly XZ[]): { x0: number; x1: number; z0: number; z1: 
 /**
  * The paving of one block (or the esplanade's third): the rectangle, or where
  * a way's road crosses it (#664), what is left either side, cut on its kerbs.
+ * By the hull (#672), what stands clear of it and its bent road, cut on that
+ * road's kerb (core/city/hull hullPaving): the hull's ways are cut there, not
+ * here.
  */
 function paving(layout: CityLayout, r: Rect): GroundSlab[] {
-	const ways = layout.ways ?? [];
-	const pieces = ways.length ? clipRect(r, ways, (w) => w.width / 2, 2) : null;
+	const ways = (layout.ways ?? []).filter((w) => w.kind !== 'hull');
+	const bent = layout.hull ? hullPaving(layout.hull, r) : null;
+	const square: XZ[] = [
+		[r.x0, r.z0],
+		[r.x0, r.z1],
+		[r.x1, r.z1],
+		[r.x1, r.z0]
+	];
+	const pieces =
+		ways.length || bent
+			? (bent ?? [square]).flatMap((p) =>
+					ways.length ? clipPoly(p, ways, (w) => w.width / 2, 2) : [p]
+				)
+			: null;
 	if (!pieces || (pieces.length === 1 && pieces[0]!.length === 4 && sameRect(pieces[0]!, r)))
 		return [
 			{
@@ -307,4 +401,29 @@ export function footGround(layout: CityLayout): Box[] {
 		out.push(...slabBoxes(g, g.y0, g.y1, w));
 	}
 	return out;
+}
+
+const footGrounds = new WeakMap<CityLayout, Box[]>();
+
+/**
+ * The top of what a thing set down at (x, z) stands on (#971 S6): the paving,
+ * a lawn or the median over the ground there (groundAt), else that ground.
+ * The layout stands its props on the road's level; drawn there, each stood a
+ * kerb deep in the paving.
+ */
+export function groundTop(layout: CityLayout, x: number, z: number): number {
+	const base = groundAt(layout, x, z);
+	let boxes = footGrounds.get(layout);
+	if (!boxes) footGrounds.set(layout, (boxes = footGround(layout)));
+	let top = base;
+	for (const g of near(boxes, x, z)) {
+		const t = topOver(g, x, z);
+		if (t !== null && t > top && t - base <= MEDIAN_TOP + 1e-6) top = t;
+	}
+	return top;
+}
+
+/** The road's own surfaces (#1046, core/city/roadMarks): its marks. They add no ground. */
+export function roadSurfaceOf(layout: CityLayout): RoadSurface {
+	return roadSurface(layout, groundSlabs(layout));
 }

@@ -11,20 +11,33 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
-import { stepDoors } from '../../core/arrival/doors';
-import { cityEntry, pickEntry } from '../../core/arrival/wall';
+import { pickDoorSpace, stepDoors } from '../../core/arrival/doors';
+import { stepShutter, type RaidHall } from '../../core/waves/raid';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
-import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
+import { coplanar, type OverlayKind } from '../coplanar';
 import { WORLD_GROUP } from '../groups';
 import { holeGeometry, type HoleGeometry } from './hole';
-import { doorway, edgeGeometry, LEAF_PROUD, leafGeometry, wallGeometry } from './wall';
+import {
+	doorway,
+	edgeGeometry,
+	LEAF_PROUD,
+	leafGeometry,
+	shutterFootGeometry,
+	shutterGeometry,
+	wallGeometry
+} from './wall';
+import { spaceDiorama } from './space';
+import { cityHaze } from '../city/hazePlugin';
 
 export interface ArrivalCity {
 	readonly city: CityBiome;
 	readonly breach: CeilingBreach;
+	/** The hold's walls, for a raid's holes (#834, core/waves/raid). */
+	readonly hall: RaidHall;
 	/** The way the intruder leads the arrival on through the city (#226, core/guide/route). */
 	readonly route: Path;
 	/** Shows or hides the whole city, its light included: a replay goes back to space. */
@@ -38,10 +51,17 @@ export interface ArrivalCity {
 	 * (the ceiling's hole): the blast doors' sound follows it (#658).
 	 */
 	doors(want: boolean, dtMs: number, snap: boolean): number | null;
+	/**
+	 * A raid's holes (#834, core/waves/raid), as the run has them: each torn
+	 * open with space through it, its shutter `dtMs` on toward open or shut
+	 * as `open` says. A replay's empty list takes them all away.
+	 */
+	holes(holes: readonly CeilingBreach[], open: readonly boolean[], dtMs: number): void;
 }
 
+/** Unlit, and hazed with the city (#1134): everything the arrival draws in the hold fades as its walls do. */
 function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
-	const m = new StandardMaterial(name, scene);
+	const m = cityHaze(new StandardMaterial(name, scene));
 	m.disableLighting = true;
 	m.diffuseColor = Color3.Black();
 	m.specularColor = Color3.Black();
@@ -50,7 +70,14 @@ function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
 	return m;
 }
 
-function coloured(scene: Scene, name: string, geometry: HoleGeometry): Mesh {
+/** A mesh of vertex colours under a white emissive. Exported for the coplanar guard's tests (#1028). */
+export function coloured(
+	scene: Scene,
+	name: string,
+	geometry: HoleGeometry,
+	/** What it lies on, flush or a hand's breadth off (#1028): the coplanar rule orders the stack. */
+	kind?: OverlayKind
+): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geometry.positions;
@@ -58,23 +85,25 @@ function coloured(scene: Scene, name: string, geometry: HoleGeometry): Mesh {
 	data.indices = geometry.indices;
 	data.applyToMesh(mesh, false);
 	// Vertex colours times a white emissive: the colours are the look, no light needed.
-	mesh.material = unlit(scene, name);
+	const material = unlit(scene, name);
+	if (kind) coplanar(material, kind);
+	mesh.material = material;
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	return mesh;
 }
 
-/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. */
-function wallDoors(scene: Scene, breach: CeilingBreach) {
+/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. Exported for the coplanar guard's tests (#1028). */
+export function wallDoors(scene: Scene, breach: CeilingBreach) {
 	const { u, v } = doorway(breach);
 	const leaf = leafGeometry(v);
 	const edge = edgeGeometry(v);
 	const x = breach.hole.x + LEAF_PROUD;
 	// Left (-z) and right (+z): the right is the left mirrored across the doorway.
 	const sides = [-1, 1].map((side) => {
-		const l = coloured(scene, `Wall door ${side}`, leaf);
-		const e = coloured(scene, `Wall door edge ${side}`, edge);
+		const l = coloured(scene, `Wall door ${side}`, leaf, 'doorLeaf');
+		const e = coloured(scene, `Wall door edge ${side}`, edge, 'doorEdge');
 		l.position.set(x, breach.hole.y, breach.hole.z + side * u);
 		e.position.set(x, breach.hole.y, 0);
 		e.scaling.z = -side;
@@ -106,6 +135,55 @@ function wallDoors(scene: Scene, breach: CeilingBreach) {
 	};
 }
 
+/** A raid's hole (#834): the torn wound, space through it, and the shutter that slams across it. Exported for the coplanar guard's tests (#1028). */
+export function raidHole(scene: Scene, breach: CeilingBreach, index: number) {
+	const h = breach.heading;
+	const u = breach.half.z;
+	const v = breach.half.y ?? 0;
+	const wound = coloured(
+		scene,
+		`Raid hole ${index}`,
+		wallGeometry(breach, { frame: false, seed: 8340 + index * 17 }),
+		'breachWound'
+	);
+	const space = spaceDiorama(scene, `Raid hole space ${index}`, breach, u, v, index + 1);
+	// The shutter in the hole's own frame: x into the hold, y up, z across.
+	const frame = new TransformNode(`Raid shutter ${index}`, scene);
+	frame.position.set(
+		breach.hole.x + h.x * LEAF_PROUD,
+		breach.hole.y + v,
+		breach.hole.z + h.z * LEAF_PROUD
+	);
+	frame.rotation.y = Math.atan2(-h.z, h.x);
+	const leaf = coloured(scene, `Raid shutter leaf ${index}`, shutterGeometry(u), 'doorLeaf');
+	const foot = coloured(scene, `Raid shutter foot ${index}`, shutterFootGeometry(u), 'doorEdge');
+	leaf.parent = frame;
+	foot.parent = frame;
+	let shut = 0;
+	const pose = () => {
+		const on = shut > 1e-3;
+		leaf.setEnabled(on);
+		foot.setEnabled(on);
+		leaf.scaling.y = Math.max(1e-3, shut * 2 * v);
+		foot.position.y = -shut * 2 * v;
+	};
+	pose();
+	return {
+		breach,
+		step(open: boolean, dtMs: number) {
+			shut = stepShutter(shut, open, dtMs);
+			pose();
+		},
+		dispose() {
+			for (const m of [wound, space, leaf, foot]) {
+				m.material?.dispose();
+				m.dispose();
+			}
+			frame.dispose();
+		}
+	};
+}
+
 /**
  * Builds the city in `scene` now, hidden: main.ts calls this under the black,
  * where its half-second of main-thread work cannot be seen, then `show`s it.
@@ -118,14 +196,19 @@ export function loadArrivalCity(
 	const lightsBefore = new Set(scene.lights);
 	const city = loadCityBiome(scene, search, options);
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
-	// Where the ceiling's bays are, over the city as built.
-	const layout = city.layout;
-	const breach = cityEntry(layout, pickEntry(search));
+	// Where it comes in, and the route on (#835 slice 4): the sim's, as a server builds it.
+	const { breach } = city.sim;
 	const wall = breach.kind === 'wall';
 	const hole = wall
-		? coloured(scene, 'Wall breach', wallGeometry(breach))
-		: coloured(scene, 'Ceiling breach', holeGeometry(breach));
+		? coloured(scene, 'Wall breach', wallGeometry(breach), 'breachWound')
+		: coloured(scene, 'Ceiling breach', holeGeometry(breach), 'breachWound');
 	const doors = wall ? wallDoors(scene, breach) : null;
+	// Space through the doors (#834), not a black void; `?doorspace=off` keeps the black.
+	const doorSpace =
+		wall && pickDoorSpace(search)
+			? spaceDiorama(scene, 'Wall door space', breach, doorway(breach).u, doorway(breach).v)
+			: null;
+	let raidHoles: ReturnType<typeof raidHole>[] = [];
 	const pieces = looseDebris(breach);
 	const plateMaterial = unlit(scene, 'Ceiling debris', new Color3(0.22, 0.24, 0.24));
 	const plates = pieces.map((piece, i) => {
@@ -140,19 +223,24 @@ export function loadArrivalCity(
 		plate.setEnabled(false);
 		return plate;
 	});
-	const own: Mesh[] = [...city.view.meshes, hole];
+	const own: Mesh[] = [...city.view.meshes, hole, ...(doorSpace ? [doorSpace] : [])];
 	const show = (on: boolean) => {
 		for (const mesh of own) mesh.setEnabled(on);
 		// The doors show as far as they are shut.
 		doors?.show(on);
 		for (const light of lights) light.setEnabled(on);
 		if (!on) for (const plate of plates) plate.setEnabled(false);
+		if (!on) {
+			for (const r of raidHoles) r.dispose();
+			raidHoles = [];
+		}
 	};
 	show(false);
 	return {
 		city,
 		breach,
-		route: leadRoute(breach, boulevardZ(layout, breach)),
+		hall: city.sim.hall,
+		route: city.sim.route,
 		show,
 		frame(arrival) {
 			const t = arrival && debrisClock(arrival);
@@ -167,6 +255,15 @@ export function loadArrivalCity(
 		},
 		doors(want, dtMs, snap) {
 			return doors ? doors.step(want, dtMs, snap) : null;
+		},
+		holes(list, open, dtMs) {
+			// A hole the run no longer has (a replay) goes; a new one is torn.
+			const keep = raidHoles.filter((r, i) => list[i] === r.breach);
+			for (const r of raidHoles) if (!keep.includes(r)) r.dispose();
+			raidHoles = keep;
+			for (let i = raidHoles.length; i < list.length; i++)
+				raidHoles.push(raidHole(scene, list[i]!, i));
+			raidHoles.forEach((r, i) => r.step(open[i] ?? false, dtMs));
 		}
 	};
 }

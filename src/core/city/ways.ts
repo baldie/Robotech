@@ -22,6 +22,7 @@
  * transform, so paint laid in a way's frame lands where these say.
  */
 import type { CityLayout, Rect, Way } from './layout';
+import { hullOverlaps, inHull } from './hull';
 
 /** A point on plan. */
 export type XZ = readonly [number, number];
@@ -214,14 +215,33 @@ export function area(poly: readonly XZ[]): number {
  * cuts as cleanly as a straight avenue. Slivers under `min` m^2 are dropped.
  */
 export function clipRect(r: Rect, ways: readonly Way[], half: (w: Way) => number, min = 1): XZ[][] {
-	let pieces: XZ[][] = [
+	return clipPoly(
 		[
 			[r.x0, r.z0],
 			[r.x0, r.z1],
 			[r.x1, r.z1],
 			[r.x1, r.z0]
-		]
-	];
+		],
+		ways,
+		half,
+		min
+	);
+}
+
+/** `clipRect` for any convex polygon (#672: the paving the hull's road already cut). */
+export function clipPoly(
+	poly: readonly XZ[],
+	ways: readonly Way[],
+	half: (w: Way) => number,
+	min = 1
+): XZ[][] {
+	const r: Rect = {
+		x0: Math.min(...poly.map((p) => p[0])),
+		x1: Math.max(...poly.map((p) => p[0])),
+		z0: Math.min(...poly.map((p) => p[1])),
+		z1: Math.max(...poly.map((p) => p[1]))
+	};
+	let pieces: XZ[][] = [[...poly]];
 	for (const way of ways) {
 		const h = half(way);
 		const list = segments(way);
@@ -271,16 +291,21 @@ const grow = (r: Rect, by: number): Rect => ({
 	z1: r.z1 + by
 });
 
-/** Is (x, z) in a closed piece of the grid (a superblock's), `pad` metres more all round? */
+/**
+ * Is (x, z) in a closed piece of the grid (a superblock's), `pad` metres more
+ * all round, or inside the hull where it bulges in or rounds a corner (#672)?
+ */
 export function closedAt(layout: CityLayout, x: number, z: number, pad = 0): boolean {
+	if (layout.hull && inHull(layout.hull, x, z, pad)) return true;
 	for (const s of layout.superblocks ?? [])
 		for (const c of s.closed)
 			if (x >= c.x0 - pad && x <= c.x1 + pad && z >= c.z0 - pad && z <= c.z1 + pad) return true;
 	return false;
 }
 
-/** Does rectangle `r` overlap a closed piece of the grid? */
+/** Does rectangle `r` overlap a closed piece of the grid, or the hull (#672)? */
 export function closedRect(layout: CityLayout, r: Rect): boolean {
+	if (layout.hull && hullOverlaps(layout.hull, r)) return true;
 	return (layout.superblocks ?? []).some((s) =>
 		s.closed.some((c) => c.x0 < r.x1 && r.x0 < c.x1 && c.z0 < r.z1 && r.z0 < c.z1)
 	);
@@ -346,7 +371,9 @@ export function edgeKey(i: number, j: number, i2: number, j2: number): number {
  * The grid's street graph's closed edges (#664): the runs between two
  * intersections a superblock built over, for whatever walks the grid by its
  * intersections (`xs` the streets along z, `zs` those along x, as the
- * walkers keep them). The avenue closes nothing: it crosses the grid.
+ * walkers keep them). The avenue closes nothing: it crosses the grid. The
+ * hull (#672) closes every run any of which it stands in, so a node inside it
+ * is left with no way out: the walkers never start from one (`openNodes`).
  */
 export function closedEdges(
 	layout: CityLayout,
@@ -354,13 +381,47 @@ export function closedEdges(
 	zs: readonly number[]
 ): ReadonlySet<number> {
 	const out = new Set<number>();
-	if (!layout.superblocks?.length) return out;
+	const hull = layout.hull;
+	if (!layout.superblocks?.length && !hull) return out;
+	// Any of the run in the hull, its face grown 2 m: sampled every 5 m, both ends too.
+	const walled = (ax: number, az: number, bx: number, bz: number) => {
+		if (!hull) return false;
+		const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
+		for (let k = 0; k <= n; k++)
+			if (inHull(hull, ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, 2)) return true;
+		return false;
+	};
 	for (let i = 0; i < xs.length; i++)
 		for (let j = 0; j < zs.length; j++) {
-			if (j + 1 < zs.length && closedAt(layout, xs[i]!, (zs[j]! + zs[j + 1]!) / 2))
+			if (
+				j + 1 < zs.length &&
+				(closedAt(layout, xs[i]!, (zs[j]! + zs[j + 1]!) / 2) ||
+					walled(xs[i]!, zs[j]!, xs[i]!, zs[j + 1]!))
+			)
 				out.add(edgeKey(i, j, i, j + 1));
-			if (i + 1 < xs.length && closedAt(layout, (xs[i]! + xs[i + 1]!) / 2, zs[j]!))
+			if (
+				i + 1 < xs.length &&
+				(closedAt(layout, (xs[i]! + xs[i + 1]!) / 2, zs[j]!) ||
+					walled(xs[i]!, zs[j]!, xs[i + 1]!, zs[j]!))
+			)
 				out.add(edgeKey(i, j, i + 1, j));
 		}
 	return out;
+}
+
+/**
+ * Whether intersection (i, j) of a grid walker's graph has a run out of it
+ * that is not closed: false inside the hull (#672), where every run is.
+ */
+export function openNode(
+	closed: ReadonlySet<number> | undefined,
+	xs: readonly number[],
+	zs: readonly number[],
+	i: number,
+	j: number
+): boolean {
+	if (!closed?.size) return true;
+	const open = (i2: number, j2: number) =>
+		i2 >= 0 && j2 >= 0 && i2 < xs.length && j2 < zs.length && !closed.has(edgeKey(i, j, i2, j2));
+	return open(i - 1, j) || open(i + 1, j) || open(i, j - 1) || open(i, j + 1);
 }

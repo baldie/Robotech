@@ -90,5 +90,54 @@ export const SHOTS: VisualShot[] = [
 		about: "Macross City's window wall, with the battle and the Earth through the glass",
 		query: `biome=city&cityseed=${CITY_SEED}&at=window`,
 		frame: 12
+	},
+	{
+		name: 'city-guardian',
+		seconds: 15,
+		about:
+			"A Guardian stood in the boulevard, the mouse's reticle on its backpack (#983): the brackets the craft is nearer than are hidden, the rest show over the street",
+		query: `biome=city&cityseed=${CITY_SEED}&at=guardianstreet`,
+		steps: [{ frame: 8, mouse: { x: 0.53, y: 0.6 } }],
+		frame: 14
+	},
+	{
+		name: 'city-shotengai',
+		seconds: 15,
+		about:
+			'A Guardian stood down a shopping street toward a crossing (#1046): the kerb strips, the stop word, the stop line, the zebra, the small pavers',
+		query: `biome=city&cityseed=${CITY_SEED}&at=shotengai`,
+		frame: 12
+	},
+	{
+		name: 'city-towers',
+		seconds: 15,
+		about:
+			'A Guardian stood down the street whose towers wear the most relief (#1052): fins, spandrel bands, the podium canopy and the crowns on our painted walls, the glass unchanged',
+		query: `biome=city&cityseed=${CITY_SEED}&at=towers`,
+		frame: 12
+	},
+	{
+		name: 'city-checkpoint',
+		seconds: 14,
+		about:
+			"Low toward a UN Spacy checkpoint in front of a street's closed door in the end wall (#1211): the booth, boom gate, chain-link gate, barriers, sign and floodlight",
+		query: `biome=city&cityseed=${CITY_SEED}&at=checkpoint`,
+		frame: 12
+	},
+	{
+		name: 'city-depot',
+		seconds: 15,
+		about:
+			"A UN Spacy depot from the air (#1213): the blockhouse and its roundels, the stores along the apron's edges, the landing room clear",
+		query: `biome=city&cityseed=${CITY_SEED}&at=depotair`,
+		frame: 12
+	},
+	{
+		name: 'city-hullseat',
+		seconds: 14,
+		about:
+			"A Battloid with its back to the hold's +z wall (#954): the seat stays inside the SDF-1, only city in frame",
+		query: `biome=city&cityseed=${CITY_SEED}&at=backtohull`,
+		frame: 12
 	}
 ];

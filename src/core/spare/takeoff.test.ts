@@ -6,10 +6,12 @@ import {
 	headingOn,
 	levelAt,
 	parkedWheels,
+	pickTakeoffHint,
 	runwayHeading,
 	stepRoll,
 	blockedOver,
 	TAKEOFF,
+	waitingOnBrakes,
 	wantsGo,
 	type Wheels
 } from './takeoff';
@@ -92,6 +94,21 @@ describe('the spare on its wheels (#674)', () => {
 			expect(r.airborne).toBe(false);
 		}
 		expect(craft.position.z).toBeLessThan(20 - 7 + 1);
+	});
+});
+
+describe('the takeoff line (#769)', () => {
+	it('asks only for a pilot aboard whose brakes still hold', () => {
+		expect(waitingOnBrakes(null)).toBe(false);
+		expect(waitingOnBrakes(parkedWheels())).toBe(false);
+		expect(waitingOnBrakes({ rolling: false, throttle: 0.2 })).toBe(true);
+		expect(waitingOnBrakes({ rolling: true, throttle: 0.2 })).toBe(false);
+	});
+
+	it('is standard, with ?takeoffhint=off as the kill switch', () => {
+		expect(pickTakeoffHint('')).toBe(true);
+		expect(pickTakeoffHint('?takeoffhint=off')).toBe(false);
+		expect(pickTakeoffHint('?takeoffhint=0')).toBe(false);
 	});
 });
 

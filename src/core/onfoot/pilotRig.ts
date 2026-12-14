@@ -22,7 +22,16 @@
  * `strideLengthAt`, so the planted foot keeps pace with the ground rather
  * than skating, at any pace.
  */
-import { approach, clamp, multiply, rotateVector, smoothstep, type Quat, type Vec3 } from '../math';
+import {
+	approach,
+	clamp,
+	multiply,
+	rotateVector,
+	slerp,
+	smoothstep,
+	type Quat,
+	type Vec3
+} from '../math';
 
 /** The rig's joints, in the model's skin order. */
 export const PILOT_JOINTS = [
@@ -127,6 +136,227 @@ export interface PilotBodyInput {
 	 * as 0, as `?carrypose=off` has it.
 	 */
 	readonly carry?: number;
+	/**
+	 * The breathing idle (#1001), from the stage's `stepBreath`: `phase` in
+	 * breaths so far, `idle` 0 moving .. 1 stood still a moment. The chest and
+	 * shoulders rise and the head bobs with each breath, by `idle` and only on
+	 * its feet (not kneeling, crouch-walking or in the air). Absent reads as
+	 * none, as `?breath=off` has it.
+	 */
+	readonly breath?: { readonly phase: number; readonly idle: number };
+	/**
+	 * 0 .. 1 into the MIA guard (#1102, `GUARD`), eased by the stage: both
+	 * forearms up and crossed before the helmet, the body braced. At 1 it is
+	 * the whole pose, whatever else the input says, so it holds dead still.
+	 * Absent reads as 0.
+	 */
+	readonly guard?: number;
+	/**
+	 * 0 .. 1 into the suit's radar button (#1158, `BUTTON_POSE`), from the
+	 * press's beats (./suitRadar suitPressAt): the right hand on the left
+	 * cuff, the head down to it. An upper-body layer: the legs, the hips and
+	 * the spine go on as they were, so it walks, runs and kneels with it.
+	 * Absent reads as 0.
+	 */
+	readonly press?: number;
+}
+
+/**
+ * The breathing idle (#1001), a pacing guess (Taste.md): one breath every
+ * `period` s; `pause` s stood still before it eases in over about three
+ * `easeIn` s, gone over about three `easeOut` s the moment the pilot moves.
+ * At the top of a breath the chest tips back `chest` rad, the arms rise
+ * `shoulder` rad from where they hang, and the head bobs `head` rad. Tiny on
+ * purpose: the camera follows the body's position, never these joints, so the
+ * aim and reticle never move.
+ */
+export const BREATH = {
+	period: 3.6,
+	pause: 0.6,
+	easeIn: 0.25,
+	easeOut: 0.05,
+	/** m/s: slower than this on the ground counts as still. */
+	still: 0.1,
+	chest: 0.035,
+	shoulder: 0.045,
+	head: 0.025
+} as const;
+
+export interface BreathState {
+	/** Breaths so far, fractional. */
+	readonly phase: number;
+	/** Seconds stood still. */
+	readonly still: number;
+	/** 0 moving .. 1 breathing. */
+	readonly idle: number;
+}
+
+export const BREATH_START: BreathState = { phase: 0, still: 0, idle: 0 };
+
+/**
+ * The breath a frame on (#1001). Still means on the ground, under
+ * `BREATH.still` m/s and not crouched; the stage calls it whatever the place
+ * (street, interior, roof, lift car), so every on-foot state breathes alike.
+ */
+export function stepBreath(s: BreathState, still: boolean, dtMs: number): BreathState {
+	const dt = Math.max(0, dtMs) / 1000;
+	const phase = (s.phase + dt / BREATH.period) % 1;
+	if (!still) return { phase, still: 0, idle: approach(s.idle, 0, dtMs, BREATH.easeOut) };
+	const held = s.still + dt;
+	const idle = held >= BREATH.pause ? approach(s.idle, 1, dtMs, BREATH.easeIn) : s.idle;
+	return { phase, still: held, idle };
+}
+
+/** Whether the pilot counts as stood still for `stepBreath`. */
+export function isStill(
+	grounded: boolean,
+	vx: number,
+	vz: number,
+	crouch: number | undefined
+): boolean {
+	return grounded && Math.hypot(vx, vz) < BREATH.still && (crouch ?? 0) < 0.5;
+}
+
+/** The breathing idle (#1001) is standard; `?breath=off` is the debug kill switch. */
+export function pickBreath(search: string): boolean {
+	const raw = new URLSearchParams(search).get('breath')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** 0 out .. 1 at the top of a breath, at `phase` breaths, eased in and out. */
+export function breathAt(phase: number): number {
+	return 0.5 - 0.5 * Math.cos(2 * Math.PI * phase);
+}
+
+/**
+ * The MIA guard (#1102, David: "a final poze of the player with their arms up
+ * blocking their head"), a silhouettes/pacing guess (Taste.md): braced against
+ * the hit, the body leans back `lean` rad from the hips, the head tucks
+ * `nod`, the knees give (`thigh` forward, `knee` bent, the soles kept flat).
+ * Each arm is rolled `roll` about its own length, lifted forward `swing` from
+ * hanging and turned `turn` about the up axis (out, so the elbow sits before
+ * the shoulder), so the forearm, folded by its `elbow`, rises slanting over to
+ * the other side: the two cross before the visor, the fists over the
+ * shoulders, the left forearm in front (it folds less, so it stands off
+ * further). Fitted to the rig's bones, not eyeballed: fists about 0.15 m over
+ * the shoulders and 0.25 m before the head. The stage blends in over `blendMs`.
+ */
+export const GUARD = {
+	blendMs: 280,
+	lean: -0.14,
+	nod: 0.55,
+	thigh: 0.32,
+	knee: 0.55,
+	swing: 1.4,
+	turn: -0.2,
+	roll: 0.8,
+	elbow: { L: 1.3, R: 1.5 },
+	curl: 1.3
+} as const;
+
+/** The guard's angles: the legs, spine and head as the other poses have them. */
+const GUARD_ANGLES = {
+	pitch: 0,
+	lean: GUARD.lean,
+	twist: 0,
+	thighL: GUARD.thigh,
+	thighR: GUARD.thigh,
+	splayL: 0,
+	splayR: 0,
+	kneeL: GUARD.knee,
+	kneeR: GUARD.knee,
+	// Soles flat on the floor: the foot turns back what the shin leans.
+	ankleL: GUARD.thigh - GUARD.knee,
+	ankleR: GUARD.thigh - GUARD.knee,
+	drop: Math.PI / 2,
+	swingL: GUARD.swing,
+	swingR: GUARD.swing,
+	elbow: GUARD.elbow.L,
+	curl: GUARD.curl,
+	nod: GUARD.nod,
+	gap: 0,
+	breath: 0
+};
+
+/** The guard's arms (#1102): rolled and lifted so the forearms cross before the helmet. */
+function guardArms(): Partial<Record<PilotJoint, Quat>> {
+	const g = GUARD;
+	// Rolled about its length, down from the T-pose, lifted forward, turned.
+	const armL = multiply(
+		about('y', g.turn),
+		multiply(about('x', -g.swing), multiply(about('z', -Math.PI / 2), about('x', g.roll)))
+	);
+	const armR = multiply(
+		about('y', -g.turn),
+		multiply(about('x', -g.swing), multiply(about('z', Math.PI / 2), about('x', g.roll)))
+	);
+	return {
+		upper_arm_L: armL,
+		upper_arm_R: armR,
+		lower_arm_L: about('y', -g.elbow.L),
+		lower_arm_R: about('y', g.elbow.R),
+		hand_L: about('z', -0.15),
+		hand_R: about('z', 0.15)
+	};
+}
+
+/**
+ * The suit's radar button (#1158, David's reference: the right index finger
+ * on a red button at the left forearm's cuff, that forearm across the body,
+ * the helmet down to it). Each arm is posed as the guard's are: rolled `roll`
+ * about its own length, down `drop` from the T-pose, lifted forward `swing`,
+ * turned `turn` about the up axis, the forearm folded by `elbow`, the hand
+ * turned `wrist` (about y, then z). The left hangs from the shoulder, its
+ * forearm forward and in at the belly, the cuff's face up toward the helmet;
+ * the right forearm comes across the chest and the fist's knuckles meet the
+ * button. Fitted to David's TRELLIS pilot's bones and skin (`BUTTON_AT`, its
+ * forearm and fist), not eyeballed; the forearms clear each other and the
+ * chest. The head nods `nod` and turns `look` (toward the left) to it, and
+ * the chest bends `hunch` over it, all on top of whatever the body is doing.
+ */
+export const BUTTON_POSE = {
+	L: { turn: 0.38, swing: 0.36, drop: 1.645, roll: 0.88, elbow: 1.02, wrist: [0, 0] },
+	R: { turn: 0.51, swing: 0.97, drop: 1.99, roll: 1.71, elbow: 1.16, wrist: [0.25, 0.59] },
+	nod: 0.5,
+	look: 0.28,
+	hunch: 0.08,
+	/** The left fist closed; the right's fingers out, the knuckles on the button. */
+	curl: { L: 1.3, R: 0.15 }
+} as const;
+
+/**
+ * The red button on David's TRELLIS pilot (#1158), in the left forearm's
+ * frame (m): 0.21 m down it from the elbow, on its front face in the T-pose,
+ * found from the texture's red on the skin bound to that bone. And how far the
+ * right fist reaches past its wrist joint (m), the knuckles' end of the skin.
+ */
+export const BUTTON_AT = { button: { x: 0.21, y: 0.0125, z: 0.06 }, fist: 0.09 } as const;
+
+/** The button's arms (#1158): the joints the layer turns, as rotations from rest. */
+function buttonArms(): Partial<Record<PilotJoint, Quat>> {
+	const { L, R, curl } = BUTTON_POSE;
+	const armL = multiply(
+		about('y', L.turn),
+		multiply(about('x', -L.swing), multiply(about('z', -L.drop), about('x', L.roll)))
+	);
+	const armR = multiply(
+		about('y', -R.turn),
+		multiply(about('x', -R.swing), multiply(about('z', R.drop), about('x', R.roll)))
+	);
+	return {
+		upper_arm_L: armL,
+		lower_arm_L: about('y', -L.elbow),
+		hand_L: multiply(about('y', L.wrist[0]), about('z', L.wrist[1])),
+		upper_arm_R: armR,
+		lower_arm_R: about('y', R.elbow),
+		hand_R: multiply(about('y', R.wrist[0]), about('z', R.wrist[1])),
+		fingers_1_L: about('z', -curl.L),
+		fingers_2_L: about('z', -curl.L * 1.2),
+		thumb_L: about('y', -curl.L * 0.6),
+		fingers_1_R: about('z', curl.R),
+		fingers_2_R: about('z', curl.R * 1.2),
+		thumb_R: about('y', curl.R * 0.6)
+	};
 }
 
 /**
@@ -318,6 +548,8 @@ interface Angles {
 	nod: number;
 	/** Metres the body rides up off the floor, both feet up at a run (#541). */
 	gap: number;
+	/** 0 .. 1 into a breath (#1001), weighted by how much the body stands. */
+	breath: number;
 }
 
 /**
@@ -422,7 +654,8 @@ function standing(
 		elbow: 0.3 + 0.95 * g,
 		curl: 0.4 + 0.5 * g,
 		nod: -0.12 * g,
-		gap: (lift + w.rise * step * g) * Math.min(L.up, R.up)
+		gap: (lift + w.rise * step * g) * Math.min(L.up, R.up),
+		breath: 0
 	};
 }
 
@@ -521,7 +754,8 @@ function crouchWalking(stride: number, travel: number): Angles {
 		elbow: 1.1,
 		curl: 0.7,
 		nod: -0.25,
-		gap: 0
+		gap: 0,
+		breath: 0
 	};
 }
 
@@ -548,7 +782,8 @@ const KNEEL: Angles = {
 	elbow: 1.0,
 	curl: 0.7,
 	nod: -0.3,
-	gap: 0
+	gap: 0,
+	breath: 0
 };
 
 /** In the air (#416): the knees tucked, one ahead, the arms out a little for balance. */
@@ -570,7 +805,8 @@ const AIRBORNE: Angles = {
 	elbow: 0.7,
 	curl: 0.6,
 	nod: 0,
-	gap: 0
+	gap: 0,
+	breath: 0
 };
 
 /** A fall reaches for the ground: the legs half out of the tuck. */
@@ -606,11 +842,16 @@ function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 	const k = clamp(carry, 0, 1);
 	const mix = (from: number, to: number) => from + (to - from) * k;
 	const swingR = a.swingR * mix(1, CARRY_ARM.swing);
-	const dropR = mix(a.drop, CARRY_ARM.drop);
+	// A breath (#1001): the chest tips back, the shoulders lift the arms, the head bobs.
+	const chestUp = BREATH.chest * a.breath;
+	const shoulders = BREATH.shoulder * a.breath;
+	const bob = BREATH.head * a.breath;
+	const drop = a.drop - shoulders;
+	const dropR = mix(a.drop, CARRY_ARM.drop) - shoulders;
 	const elbowR = mix(a.elbow, CARRY_ARM.elbow);
 	const curlR = mix(a.curl, CARRY_ARM.curl);
 	// Down from the T-pose first, then swung forward about the shoulder's x.
-	const armL = multiply(about('x', -a.swingL), about('z', -a.drop));
+	const armL = multiply(about('x', -a.swingL), about('z', -drop));
 	const armR = multiply(about('x', -swingR), about('z', dropR));
 	return {
 		// The hips never turn about the up axis: they would drag the planted foot
@@ -618,9 +859,10 @@ function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 		// much, so the legs reach where the stride puts them.
 		hips: about('x', a.pitch),
 		spine: about('x', a.lean * 0.6),
-		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4)),
-		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5),
-		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5),
+		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4 - chestUp)),
+		// The neck takes the chest's tip back out, so the head only bobs.
+		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5 + chestUp),
+		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5 + bob),
 		upper_leg_L: multiply(
 			about('x', -a.pitch),
 			multiply(about('z', a.splayL), about('x', -a.thighL))
@@ -670,6 +912,14 @@ function solve(pose: PilotBodyPose) {
 	return { at, turn };
 }
 
+/** Every joint's place and turn in the model's frame (#971 S6: the fist's frame, for the held things' check). */
+export function jointFrames(pose: PilotBodyPose): {
+	at: Record<PilotJoint, Vec3>;
+	turn: Record<PilotJoint, Quat>;
+} {
+	return solve(pose);
+}
+
 /** Every joint's place in the model's frame (m), with the hips lifted by `lift`. */
 export function jointPositions(pose: PilotBodyPose): Record<PilotJoint, Vec3> {
 	return solve(pose).at;
@@ -710,9 +960,39 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		const rising = clamp(input.vy / 4, 0, 1);
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
-	const angles = blend(parts);
-	const joints = rotations(angles, input.carry ?? 0);
+	const blended = blend(parts);
+	if (input.breath)
+		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
+	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
+	const guard = clamp(input.guard ?? 0, 0, 1);
+	const carry = (input.carry ?? 0) * (1 - guard);
+	const angles =
+		guard >= 1
+			? { ...GUARD_ANGLES }
+			: guard > 0
+				? mixAngles(blended, GUARD_ANGLES, guard)
+				: blended;
+	const joints = rotations(angles, carry);
+	if (guard > 0)
+		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
+			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
+	// The suit's radar button (#1158), over the rest: not over the guard, which is the whole pose.
+	const press = clamp(input.press ?? 0, 0, 1) * (1 - guard);
+	if (press > 0) {
+		// The arms the layer's own; nothing the body does shows through them at 1.
+		for (const [name, q] of Object.entries(buttonArms()) as [PilotJoint, Quat][])
+			joints[name] = press >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, press);
+		// The chest bends over it and the head goes down to it, on top of the body's own.
+		const b = BUTTON_POSE;
+		const on = (name: PilotJoint, q: Quat) =>
+			(joints[name] = multiply(joints[name] ?? IDENTITY, slerp(IDENTITY, q, press)));
+		on('chest', about('x', b.hunch));
+		on('neck', multiply(about('y', b.look / 2), about('x', b.nod / 2 - b.hunch)));
+		on('head', multiply(about('y', b.look / 2), about('x', b.nod / 2)));
+	}
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
-	return { joints, lift: { x: 0, y: -lowest * (1 - air) + angles.gap, z: 0 } };
+	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
+	const hang = air * (1 - guard);
+	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: 0 } };
 }

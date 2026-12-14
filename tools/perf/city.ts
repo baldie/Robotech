@@ -14,15 +14,17 @@
 //   npm run perf:city -- --dist C:/Users/David/Robotech-perf-dist   (another build)
 //   npm run perf:city -- --phone           (#675's phone path: Pixel 7, CPU 4x slower)
 //   npm run perf:city -- --headed          (if headless will not take the GPU)
+//   npm run perf:city -- --live            (no `?perf=hold`: the run steps, so `step` is real; #1176)
 //
 // Other agents share this machine, so each pose is sampled `--reps` times and
 // the spread is reported beside the median: compare before and after back to
 // back, and trust the counts over the milliseconds.
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { chromium, devices, type Browser, type Page } from 'playwright';
+import { devices, type Browser, type Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
 import { waitForFrames } from '../release/frames.ts';
+import { CHROMIUM_ARGS, chromiumPath, launchChromium } from '../release/chromium.ts';
 
 /** The city every pose is of: the visual shots' (tools/visual/shots.ts). */
 const CITY_SEED = 5;
@@ -56,6 +58,12 @@ export const POSES: readonly Pose[] = [
 	{ name: 'aerial', query: 'at=aerial' },
 	{ name: 'overview', query: 'at=overview' },
 	{ name: 'breakables', query: 'at=breakables' },
+	// Low down the street whose walls wear the most facade relief (#1051).
+	{ name: 'lowrise', query: 'at=lowrise' },
+	// Low down the street whose towers wear the most relief (#1052).
+	{ name: 'towers', query: 'at=towers' },
+	// Behind a building, toward its back wall's dumpster and bags (#1216).
+	{ name: 'alley', query: 'at=alley' },
 	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false }
 ];
 
@@ -71,6 +79,17 @@ export const GPU_ARGS = [
 	'--disable-renderer-backgrounding',
 	'--disable-backgrounding-occluded-windows'
 ];
+
+/**
+ * The bench's browser (#873): Playwright's own on the GPU, as before; or, where
+ * only a container's Chromium is installed (a cloud session, no GPU), that
+ * one on SwiftShader, uncapped all the same. Its milliseconds are the CPU's.
+ */
+export function launchBench(headless = true): Promise<Browser> {
+	const container = chromiumPath() !== undefined;
+	const uncapped = GPU_ARGS.filter((a) => !/^--(use-angle|enable-gpu)/.test(a));
+	return launchChromium({ headless, args: container ? [...CHROMIUM_ARGS, ...uncapped] : GPU_ARGS });
+}
 
 interface PerfSample {
 	frames: number;
@@ -89,6 +108,16 @@ interface PerfSample {
 	renderTargets: number;
 	postProcesses: number;
 	meshes: number;
+	/** #1240's split (render/perfProbe): a build before it leaves these out. */
+	drawCallsMin?: number;
+	drawCallsMax?: number;
+	cameraDraws?: number;
+	cameraTriangles?: number;
+	targetDraws?: number;
+	targetTriangles?: number;
+	targetFrames?: number;
+	rendersPerFrame?: number;
+	targets?: Record<string, { frames: number; draws: number }>;
 }
 
 interface PerfGroup {
@@ -111,6 +140,8 @@ export interface PoseResult {
 	pose: string;
 	samples: PerfSample[];
 	breakdown?: PerfGroup[];
+	/** The page's live JS heap after a forced GC, MB (CDP Runtime.getHeapUsage; #1176). */
+	heapMB?: number;
 	errors: string[];
 }
 
@@ -138,14 +169,10 @@ async function measure(
 		if ((m.type() === 'error' || m.type() === 'warning') && !/AudioContext/.test(m.text()))
 			errors.push(m.text());
 	});
+	const cdp = await context.newCDPSession(page);
 	// A phone's CPU, roughly (#795 asks for a throttled profile too).
-	if (opts.cpu > 1)
-		await (
-			await context.newCDPSession(page)
-		).send('Emulation.setCPUThrottlingRate', {
-			rate: opts.cpu
-		});
-	const hold = pose.hold ?? true;
+	if (opts.cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: opts.cpu });
+	const hold = !opts.live && (pose.hold ?? true);
 	const query = [
 		'biome=city',
 		`cityseed=${CITY_SEED}`,
@@ -190,7 +217,10 @@ async function measure(
 				)
 			: undefined;
 		if (opts.shots) await page.screenshot({ path: `${opts.shots}/${pose.name}.png` });
-		return { pose: pose.name, samples, ...(breakdown ? { breakdown } : {}), errors };
+		await cdp.send('HeapProfiler.collectGarbage');
+		const { usedSize } = await cdp.send('Runtime.getHeapUsage');
+		const heapMB = usedSize / (1024 * 1024);
+		return { pose: pose.name, samples, ...(breakdown ? { breakdown } : {}), heapMB, errors };
 	} finally {
 		await context.close();
 	}
@@ -214,6 +244,8 @@ interface Options {
 	cpu: number;
 	/** Emulate a Pixel 7 (and 4x CPU unless `--cpu` says otherwise). */
 	phone: boolean;
+	/** Never hold the run (`?perf=on`), so every step runs and `step` is measured. */
+	live: boolean;
 }
 
 function parse(argv: readonly string[]): Options {
@@ -242,7 +274,8 @@ function parse(argv: readonly string[]): Options {
 		url: arg('url') ?? null,
 		dist: arg('dist') ?? 'dist',
 		cpu: Number(arg('cpu') ?? (argv.includes('--phone') ? 4 : 1)),
-		phone: argv.includes('--phone')
+		phone: argv.includes('--phone'),
+		live: argv.includes('--live')
 	};
 }
 
@@ -251,7 +284,7 @@ const f1 = (x: number) => x.toFixed(1);
 export async function benchCity(opts: Options): Promise<{ gpu: string; results: PoseResult[] }> {
 	const served = opts.url ? null : await serveDir(opts.dist);
 	const base = opts.url ?? served!.url;
-	const browser = await chromium.launch({ headless: opts.headless, args: GPU_ARGS });
+	const browser = await launchBench(opts.headless);
 	try {
 		const probe = await browser.newPage();
 		// A string, run in the page: tools have no DOM types.
@@ -285,8 +318,24 @@ export async function benchCity(opts: Options): Promise<{ gpu: string; results: 
 					(gpuMs.length ? ` gpu ${f1(median(gpuMs))}` : '') +
 					`  draws ${s[0]!.drawCalls} active ${s[0]!.activeMeshes} tris ${s[0]!.triangles}` +
 					` mats ${s[0]!.materials} rtt ${s[0]!.renderTargets} pp ${s[0]!.postProcesses}` +
+					(r.heapMB !== undefined ? `  heap ${f1(r.heapMB)} MB` : '') +
 					(r.errors.length ? `  errors: ${r.errors.length}` : '')
 			);
+			// Every sample's counts (#1240): a frame that also draws a render target
+			// (a shadow map, the canopy's pass) counts its draws on top of the camera's.
+			for (const x of s)
+				console.log(
+					`    sample draws ${x.drawCalls} tris ${x.triangles}` +
+						(x.cameraDraws !== undefined
+							? ` (frames ${x.drawCallsMin}–${x.drawCallsMax})` +
+								`  camera ${x.cameraDraws} draws ${x.cameraTriangles} tris` +
+								`  targets ${x.targetDraws} draws ${x.targetTriangles} tris on ${x.targetFrames}/${x.frames} frames` +
+								(x.rendersPerFrame! > 1 ? `  renders/frame ${x.rendersPerFrame}` : '') +
+								Object.entries(x.targets ?? {})
+									.map(([n, t]) => `\n      ${n}: ${t.draws} draws on ${t.frames} frames`)
+									.join('')
+							: '')
+				);
 			if (r.breakdown)
 				for (const g of r.breakdown.slice(0, 25))
 					console.log(

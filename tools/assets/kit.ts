@@ -46,13 +46,19 @@ import {
 } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import type { KitConfig, KitItem } from './kits';
+import type { KitConfig, KitItem, MaterialStyle } from './kits';
 import { hashFile } from './manifest';
 import { checkCredit, checkLoadsInBabylon, type Finding } from './sanity';
 import { seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
+import { GLASS_SLOT, SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
+import { restingFree, scatterPlan } from './scatter';
+
+/** See-through glass's material (#1081): never the plain one a hull or an atlas takes. */
+const glassName = (kit: KitConfig): string => `${kit.id} glass`;
+const isGlass = (kit: KitConfig, m: Material): boolean => m.getName() === glassName(kit);
 
 /** Under public/assets. */
 export const KITS_DIR = 'kits';
@@ -71,6 +77,13 @@ export interface KitEntry {
 	source: string;
 	private: boolean;
 	sourceHash: string;
+	/**
+	 * A hash of the kit's config in tools/assets/kits.ts as it was baked
+	 * (`kitConfigHash`). A private kit kept without its source must still match
+	 * it, so a config change on a machine without the pack fails rather than
+	 * shipping a stale bake (#1043, assets/private.md).
+	 */
+	configHash?: string;
 	outputs: string[];
 	bytes: number;
 	sourceTriangles: number;
@@ -80,6 +93,11 @@ export interface KitEntry {
 	items: KitItemEntry[];
 	/** A sealed kit (#632): its blob is public/assets/sealed/<id>/model.bin, in sealed.json. */
 	sealed?: true;
+	/**
+	 * Its items' named pivots (#1044, KitItem.pivots): a car's doors and
+	 * wheels, in the item's baked frame (glTF's: the game mirrors x).
+	 */
+	pivots?: ItemPivots;
 }
 
 const QUIET = new Logger(Logger.Verbosity.ERROR);
@@ -168,8 +186,37 @@ const KEEP_ATTRIBUTES = new Set(['POSITION', 'TEXCOORD_0', 'COLOR_0']);
 /** A node's name in a pack of one file per prop: its file, then its own name. */
 export const fileNode = (file: string, name: string) => `${file}#${name}`;
 
+/** The names of every mesh node under the pack's node `name` (#927). */
+function meshesUnder(scene: Node[], name: string): string[] {
+	const out: string[] = [];
+	let found = false;
+	const walk = (n: Node, inside: boolean) => {
+		const here = inside || n.getName() === name;
+		if (n.getName() === name) found = true;
+		if (here && n.getMesh()) out.push(n.getName());
+		for (const c of n.listChildren()) walk(c, here);
+	};
+	for (const n of scene) walk(n, false);
+	if (!found) throw new Error(`no node named '${name}'`);
+	return out;
+}
+
 /** The mesh nodes an item is cut from, by their names in the (merged) source. */
-function itemNodes(item: KitItem, byName: ReadonlyMap<string, Node>): string[] {
+function itemNodes(
+	item: KitItem,
+	byName: ReadonlyMap<string, Node>,
+	kit?: KitConfig,
+	roots: Node[] = []
+): string[] {
+	if (item.under) return item.under.flatMap((g) => meshesUnder(roots, g));
+	if (item.rest && kit) {
+		const taken = new Set(
+			kit.items
+				.filter((i) => i !== item && !i.rest)
+				.flatMap((i) => itemNodes(i, byName, kit, roots))
+		);
+		return [...byName.keys()].filter((n) => !taken.has(n));
+	}
 	if (!item.file) return [...(item.nodes ?? [])];
 	if (item.nodes) return item.nodes.map((n) => fileNode(item.file!, n));
 	const all = [...byName.keys()].filter((n) => n.startsWith(`${item.file}#`));
@@ -238,12 +285,26 @@ function frameBounds(
 	return { min, max };
 }
 
+/** What the source material `name` becomes: its own entry, else the first rule it matches (#1043). */
+export function styleOf(
+	kit: Pick<KitConfig, 'materials' | 'rules'>,
+	name: string
+): MaterialStyle | undefined {
+	return kit.materials?.[name] ?? kit.rules?.find((r) => r.match.test(name))?.style;
+}
+
+/** Whether any of the kit's styles names a tint slot (#1043): only then is a second UV set baked. */
+export const isSlotted = (kit: Pick<KitConfig, 'materials' | 'rules'>): boolean =>
+	[...Object.values(kit.materials ?? {}), ...(kit.rules ?? []).map((r) => r.style)].some(
+		(m) => m.slot !== undefined
+	);
+
 /**
  * Bakes `kit` from its source document in place: afterwards the scene holds
  * one node per item and nothing else. Pure graph work, no I/O; textures are
  * left to the caller.
  */
-export function cutItems(doc: Document, kit: KitConfig): void {
+export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	const root = doc.getRoot();
 	const scene = root.getDefaultScene() ?? root.listScenes()[0];
 	if (!scene) throw new Error(`${kit.id}: the source has no scene`);
@@ -256,6 +317,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			throw new Error(`${kit.id}: no material named '${name}' in the source`);
 		}
 	}
+	const slotted = isSlotted(kit);
 	const shared = new Map<Texture | null, Material>();
 	const materialFor = (texture: Texture | null): Material => {
 		let m = shared.get(texture);
@@ -269,16 +331,41 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 		}
 		return m;
 	};
+	// See-through glass (#1081, core/city/slots GLASS_SLOT): a material of its own,
+	// so the join leaves it a primitive of its own, which the game draws blended.
+	let glass: Material | null = null;
+	const glassMaterial = (): Material =>
+		(glass ??= doc.createMaterial(glassName(kit)).setMetallicFactor(0).setRoughnessFactor(1));
 	const made: Node[] = [];
+	const pivots: ItemPivots = {};
 	for (const item of kit.items) {
 		const prims: Primitive[] = [];
-		for (const name of itemNodes(item, byName)) {
+		const named = (n: string) => (item.file ? fileNode(item.file, n) : n);
+		const wheels = new Set(item.wheels?.nodes.map(named) ?? []);
+		const swung = item.swing ? named(item.swing.node) : null;
+		const pivotNodes = new Map<string, readonly number[]>();
+		// A pre-fractured prop's pieces (#1210, KitItem.scatter): each node's primitives, to lay out as a heap.
+		const pieces = item.scatter ? new Map<string, Primitive[]>() : null;
+		for (const name of itemNodes(item, byName, kit, scene.listChildren())) {
 			const node = byName.get(name);
 			if (!node) throw new Error(`${kit.id}/${item.id}: no mesh node named '${name}'`);
-			const world = node.getWorldMatrix();
+			const fixed = node.getWorldMatrix();
+			if (item.pivots?.some((n) => named(n) === name))
+				pivotNodes.set(name.slice(name.indexOf('#') + 1), [fixed[12]!, fixed[13]!, fixed[14]!]);
+			// A door left open (#1044): turned outward about its own hinge, its origin.
+			const open = name === swung ? swingOutward(fixed, item.swing!.degrees) : null;
+			const stays = open ? alongTheBody(node.getMesh()!.listPrimitives()) : new Set<Primitive>();
+			// A wheel rebuilt (#1044), not simplified (#330): a tyre and a flat rim.
+			if (wheels.has(name)) {
+				prims.push(wheelPrimitive(doc, kit, node, fixed, item.wheels!, materialFor(null)));
+				continue;
+			}
 			for (const source of node.getMesh()!.listPrimitives()) {
+				const world = open && !stays.has(source) ? open : fixed;
 				const material = source.getMaterial();
-				const style = kit.materials?.[material?.getName() ?? ''];
+				if (item.skip?.test(material?.getName() ?? '')) continue;
+				const style =
+					item.materials?.[material?.getName() ?? ''] ?? styleOf(kit, material?.getName() ?? '');
 				if (style?.drop) continue;
 				const p = source.clone();
 				for (const semantic of p.listSemantics()) {
@@ -292,6 +379,8 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 				const indices = p.getIndices();
 				if (indices) p.setIndices(indices.clone());
 				transformPrimitive(p, world);
+				// A slice of a whole building (#1051): only the parts wholly inside the box.
+				if (item.crop && !cropPrimitive(p, item.crop)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -328,12 +417,30 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 							.setBuffer(root.listBuffers()[0]!)
 					);
 				}
-				p.setMaterial(materialFor(texture));
+				// Tint slots (#1043): every primitive of a slotted kit carries one, 0 where none.
+				if (slotted) {
+					const code = style?.slot ? slotCode(style.slot) : 0;
+					const slots = new Float32Array(count * 2);
+					for (let i = 0; i < count; i++) slots[i * 2] = code;
+					p.setAttribute(
+						SLOT_ATTRIBUTE,
+						doc.createAccessor().setType('VEC2').setArray(slots).setBuffer(root.listBuffers()[0]!)
+					);
+				}
+				p.setMaterial(
+					style?.slot === GLASS_SLOT && !texture ? glassMaterial() : materialFor(texture)
+				);
 				prims.push(p);
+				if (pieces) pieces.set(name, [...(pieces.get(name) ?? []), p]);
 			}
 		}
+		if (pieces) layHeap([...pieces.values()], item.scatter!);
 		if (prims.length === 0) throw new Error(`${kit.id}/${item.id}: nothing left to draw`);
-		const { min, max } = item.frame ? frameBounds(item, byName) : boundsOf(prims);
+		const { min, max } = item.frameAll
+			? frameBounds({ ...item, frame: [...byName.keys()] }, byName)
+			: item.frame
+				? frameBounds(item, byName)
+				: boundsOf(prims);
 		const dx = max[0]! - min[0]!,
 			dy = max[1]! - min[1]!,
 			dz = max[2]! - min[2]!;
@@ -353,13 +460,271 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			mesh.addPrimitive(p);
 		}
 		made.push(doc.createNode(item.id).setMesh(mesh));
+		if (pivotNodes.size) {
+			const out: Record<string, [number, number, number]> = {};
+			for (const [n, [x, y, z]] of [...pivotNodes].sort(([a], [b]) => (a < b ? -1 : 1)))
+				out[n] = [0, 1, 2].map((k) =>
+					round(m[k]! * x! + m[4 + k]! * y! + m[8 + k]! * z! + m[12 + k]!)
+				) as [number, number, number];
+			pivots[item.id] = out;
+		}
 	}
 	for (const child of scene.listChildren()) scene.removeChild(child);
+	// Every node of the pack's goes, children too: prune takes a detached root but not
+	// the meshes under it, so a file of pieces under an empty (#1210) kept its materials.
+	for (const n of root.listNodes()) if (!made.includes(n)) n.dispose();
 	for (const n of made) scene.addChild(n);
 	for (const s of root.listScenes()) if (s !== scene) s.dispose();
 	for (const a of root.listAnimations()) a.dispose();
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
+	return pivots;
+}
+
+/**
+ * A pre-fractured prop's pieces laid out as a heap (#1210, KitItem.scatter,
+ * tools/assets/scatter.ts): each piece, its primitives already in the prop's
+ * frame, pushed out and laid on the ground, and the faces it lies on left out.
+ */
+function layHeap(pieces: readonly Primitive[][], scatter: NonNullable<KitItem['scatter']>): void {
+	const shapes = pieces.map((prims) =>
+		prims.flatMap((p) => [...(p.getAttribute('POSITION')!.getArray() as Float32Array)])
+	);
+	const plan = scatterPlan(shapes, scatter.seed, scatter.spread);
+	pieces.forEach((prims, i) => {
+		for (const p of prims) {
+			transformPrimitive(p, plan[i]!);
+			const indices = p.getIndices();
+			if (!indices) continue;
+			const positions = p.getAttribute('POSITION')!.getArray()!;
+			indices.setArray(restingFree(positions, indices.getArray()!));
+		}
+	});
+}
+
+/**
+ * The triangles of `indices` as parts (#1051, KitItem.crop): runs of
+ * triangles that share a corner by place, not by index, as a flat-shaded
+ * pack splits every face's corners. Each part is its triangles' first index
+ * (a multiple of 3) in `indices`.
+ */
+export function partsByPlace(positions: ArrayLike<number>, indices: ArrayLike<number>): number[][] {
+	const key = (v: number) =>
+		`${Math.round(positions[v * 3]! * 1000)},${Math.round(positions[v * 3 + 1]! * 1000)},${Math.round(positions[v * 3 + 2]! * 1000)}`;
+	const parent = new Map<string, string>();
+	const find = (k: string): string => {
+		let r = k;
+		while (parent.get(r) !== undefined && parent.get(r) !== r) r = parent.get(r)!;
+		let c = k;
+		while (c !== r) {
+			const next = parent.get(c)!;
+			parent.set(c, r);
+			c = next;
+		}
+		return r;
+	};
+	for (let t = 0; t < indices.length; t += 3) {
+		const r0 = find(key(indices[t]!));
+		if (!parent.has(r0)) parent.set(r0, r0);
+		for (let c = 1; c < 3; c++) {
+			const r = find(key(indices[t + c]!));
+			if (r !== r0) parent.set(r, r0);
+		}
+	}
+	const parts = new Map<string, number[]>();
+	for (let t = 0; t < indices.length; t += 3) {
+		const r = find(key(indices[t]!));
+		const list = parts.get(r);
+		if (list) list.push(t);
+		else parts.set(r, [t]);
+	}
+	return [...parts.values()];
+}
+
+/**
+ * Keeps only the parts of `p` wholly inside `box` (#1051, KitItem.crop), its
+ * positions already in the file's frame. False if nothing is left.
+ */
+function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean {
+	const positions = p.getAttribute('POSITION')!.getArray()!;
+	const all = p.getIndices()?.getArray();
+	const indices = all ?? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i);
+	const kept: number[] = [];
+	const eps = 1e-3;
+	for (const part of partsByPlace(positions, indices)) {
+		let inside = true;
+		for (const t of part) {
+			for (let c = 0; c < 3 && inside; c++) {
+				const v = indices[t + c]!;
+				for (let k = 0; k < 3; k++) {
+					const x = positions[v * 3 + k]!;
+					if (x < box.min[k]! - eps || x > box.max[k]! + eps) inside = false;
+				}
+			}
+			if (!inside) break;
+		}
+		if (inside) for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
+	}
+	if (kept.length === 0) return false;
+	if (p.getIndices()) p.getIndices()!.setArray(Uint32Array.from(kept));
+	else
+		p.setIndices(
+			p.getAttribute('POSITION')!.clone().setType('SCALAR').setArray(Uint32Array.from(kept))
+		);
+	compactPrimitive(p);
+	return true;
+}
+
+/** Each item's named pivots (#1044, KitItem.pivots): node to its origin in the item's baked frame. */
+export type ItemPivots = Record<string, Record<string, [number, number, number]>>;
+
+/** Sides of a rebuilt wheel's tyre (#1044). */
+export const WHEEL_SIDES = 16;
+/** A rebuilt wheel's rim, as a share of its tyre's radius, and how far it is set into the tyre. */
+const RIM_SHARE = 0.62;
+const RIM_INSET = 0.35;
+
+/**
+ * A door's parts that run along the body past the door (#1044: the sedan's
+ * and the classic's chrome strip is parented to the front door, end to end):
+ * they stay with the body when the door swings. Longer, in z, than half
+ * again the door's other parts.
+ */
+function alongTheBody(prims: readonly Primitive[]): Set<Primitive> {
+	const length = (p: Primitive) => {
+		const a = p.getAttribute('POSITION')!;
+		return a.getMax([])[2]! - a.getMin([])[2]!;
+	};
+	const out = new Set<Primitive>();
+	for (const p of prims) {
+		const rest = Math.max(0, ...prims.filter((q) => q !== p).map(length));
+		if (rest > 0 && length(p) > rest * 1.5) out.add(p);
+	}
+	return out;
+}
+
+/** `world` turned about its own origin's +y by `degrees`, outward: away from x = 0. */
+function swingOutward(world: mat4, degrees: number): mat4 {
+	const side = world[12]! < 0 ? -1 : 1;
+	const a = (side * degrees * Math.PI) / 180;
+	const c = Math.cos(a),
+		s = Math.sin(a);
+	// world * R_y(a), column-major: R_y's columns are (c, 0, -s), (0, 1, 0), (s, 0, c).
+	const out = [...world] as number[];
+	for (let k = 0; k < 3; k++) {
+		out[k] = world[k]! * c - world[8 + k]! * s;
+		out[8 + k] = world[k]! * s + world[8 + k]! * c;
+	}
+	return out as unknown as mat4;
+}
+
+/**
+ * A wheel as the city draws it (#1044): a `WHEEL_SIDES`-sided tyre round the
+ * node's own x (its axle), as big as its tyre, its outer face (away from x = 0)
+ * a sidewall round a flat rim set a little in, its inner face one disc. About
+ * 130 triangles where the pack's are 700 to 900. Positions in the node's frame.
+ */
+export function wheelMesh(
+	radius: number,
+	halfWidth: number,
+	outward: 1 | -1
+): { positions: number[]; indices: number[]; rim: boolean[] } {
+	const n = WHEEL_SIDES;
+	const positions: number[] = [];
+	const rim: boolean[] = [];
+	const indices: number[] = [];
+	const ring = (x: number, r: number, isRim: boolean): number => {
+		const base = positions.length / 3;
+		for (let i = 0; i < n; i++) {
+			const a = (i / n) * Math.PI * 2;
+			positions.push(x, Math.cos(a) * r, Math.sin(a) * r);
+			rim.push(isRim);
+		}
+		return base;
+	};
+	const point = (x: number, isRim: boolean): number => {
+		positions.push(x, 0, 0);
+		rim.push(isRim);
+		return positions.length / 3 - 1;
+	};
+	// Wound outward on every face, seen from +x for the +x face.
+	const band = (a: number, b: number) => {
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			indices.push(a + i, b + i, b + j, a + i, b + j, a + j);
+		}
+	};
+	const fan = (centre: number, r0: number, flip: boolean) => {
+		for (let i = 0; i < n; i++) {
+			const j = (i + 1) % n;
+			if (flip) indices.push(centre, r0 + j, r0 + i);
+			else indices.push(centre, r0 + i, r0 + j);
+		}
+	};
+	const out = outward * halfWidth;
+	const inn = -outward * halfWidth;
+	const r = radius * RIM_SHARE;
+	const inset = out - outward * halfWidth * RIM_INSET;
+	const treadIn = ring(inn, radius, false);
+	const treadOut = ring(out, radius, false);
+	band(treadIn, treadOut);
+	// The outer sidewall: tyre to rim's edge, then the rim's lip down into it.
+	const wallEdge = ring(out, r, false);
+	band(treadOut, wallEdge);
+	const lipTop = ring(out, r, true);
+	const lipFoot = ring(inset, r, true);
+	band(lipTop, lipFoot);
+	fan(point(inset, true), lipFoot, outward < 0);
+	fan(point(inn, false), treadIn, outward > 0);
+	return { positions, indices, rim };
+}
+
+/** A wheel node rebuilt as `wheelMesh`, in world space, coloured as its tyre and rim materials. */
+function wheelPrimitive(
+	doc: Document,
+	kit: KitConfig,
+	node: Node,
+	world: mat4,
+	wheels: NonNullable<KitItem['wheels']>,
+	material: Material
+): Primitive {
+	const prims = node.getMesh()!.listPrimitives();
+	const of = (re: RegExp) => prims.find((p) => re.test(p.getMaterial()?.getName() ?? ''));
+	const tyre = of(wheels.tyre);
+	if (!tyre) throw new Error(`${kit.id}: wheel '${node.getName()}' has no tyre material`);
+	const colourOf = (p: Primitive | undefined, fallback: readonly number[]) =>
+		pastel(
+			(p?.getMaterial()?.getBaseColorFactor().slice(0, 3) ?? fallback).map(linearToDisplay),
+			kit.saturation,
+			kit.pastel
+		);
+	const tyreColour = colourOf(tyre, [0.02, 0.02, 0.02]);
+	const rimColour = colourOf(of(wheels.rim), [0.6, 0.6, 0.6]);
+	const pos = tyre.getAttribute('POSITION')!;
+	const lo = pos.getMin([]),
+		hi = pos.getMax([]);
+	const radius = Math.max(hi[1]! - lo[1]!, hi[2]! - lo[2]!) / 2;
+	const halfWidth = (hi[0]! - lo[0]!) / 2;
+	const mesh = wheelMesh(radius, halfWidth, world[12]! < 0 ? -1 : 1);
+	const count = mesh.positions.length / 3;
+	const colours = new Float32Array(count * 4);
+	for (let i = 0; i < count; i++) {
+		const c = mesh.rim[i] ? rimColour : tyreColour;
+		colours.set([c[0]!, c[1]!, c[2]!, 1], i * 4);
+	}
+	const buffer = doc.getRoot().listBuffers()[0]!;
+	const accessor = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array | Uint32Array) =>
+		doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+	const p = doc
+		.createPrimitive()
+		.setAttribute('POSITION', accessor('VEC3', new Float32Array(mesh.positions)))
+		.setAttribute('COLOR_0', accessor('VEC4', colours))
+		.setAttribute('TEXCOORD_0', accessor('VEC2', new Float32Array(count * 2)))
+		.setIndices(accessor('SCALAR', new Uint32Array(mesh.indices)))
+		.setMaterial(material);
+	if (isSlotted(kit)) p.setAttribute(SLOT_ATTRIBUTE, accessor('VEC2', new Float32Array(count * 2)));
+	transformPrimitive(p, world);
+	return p;
 }
 
 /**
@@ -457,6 +822,8 @@ export interface HullMesh {
 	/** RGBA per vertex, alpha 1: banded. */
 	readonly colours: number[];
 	readonly indices: number[];
+	/** Per vertex, whether it is the body's paint (#1044): its tint slot in a slotted kit. */
+	readonly body: boolean[];
 }
 
 const lumaOf = (c: readonly number[]) => 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
@@ -546,7 +913,7 @@ export function carHull(
 		const r = Math.min(Math.max(area > 0 ? up / area : h * 0.17, h * 0.1), h * 0.25);
 		return [c - r, c + r, min[1]! + 2 * r];
 	};
-	const out: HullMesh = { positions: [], colours: [], indices: [] };
+	const out: HullMesh = { positions: [], colours: [], indices: [], body: [] };
 	// Faces: +y, -x, +x, -z, +z (no floor: it is never seen).
 	const box = (
 		lo: readonly number[],
@@ -609,6 +976,7 @@ export function carHull(
 			for (const c of corners) {
 				out.positions.push(...c);
 				out.colours.push(colour[0]!, colour[1]!, colour[2]!, 1);
+				out.body.push(colour === body);
 			}
 			out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
 		}
@@ -657,7 +1025,7 @@ async function hullItems(doc: Document, kit: KitConfig): Promise<void> {
 		return sheet;
 	};
 	const plain =
-		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		root.listMaterials().find((m) => !m.getBaseColorTexture() && !isGlass(kit, m)) ??
 		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
 	for (const node of root.getDefaultScene()!.listChildren()) {
 		const mesh = node.getMesh()!;
@@ -743,6 +1111,15 @@ async function hullItems(doc: Document, kit: KitConfig): Promise<void> {
 					.setBuffer(buffer)
 			)
 			.setMaterial(plain);
+		// A slotted kit's hull (#1044): its body takes the body slot, so it is tinted as the car is.
+		if (isSlotted(kit)) {
+			const slots = new Float32Array(count * 2);
+			for (let i = 0; i < count; i++) if (hull.body[i]) slots[i * 2] = slotCode('body');
+			prim.setAttribute(
+				SLOT_ATTRIBUTE,
+				doc.createAccessor().setType('VEC2').setArray(slots).setBuffer(buffer)
+			);
+		}
 		for (const p of prims) {
 			mesh.removePrimitive(p);
 			p.dispose();
@@ -833,7 +1210,7 @@ function boundsDiagonal(prims: readonly Primitive[]): number {
 async function atlasToVertexColours(doc: Document, kit: KitConfig): Promise<void> {
 	const root = doc.getRoot();
 	const plain =
-		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		root.listMaterials().find((m) => !m.getBaseColorTexture() && !isGlass(kit, m)) ??
 		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
 	const sheets = new Map<Texture, { data: Buffer; width: number; height: number }>();
 	for (const node of root.getDefaultScene()!.listChildren())
@@ -968,10 +1345,14 @@ export async function bakeKit(
 	}
 	doc.setLogger(QUIET);
 	const sourceTriangles = countDocTriangles(doc);
-	cutItems(doc, kit);
+	const pivots = cutItems(doc, kit);
 	if (kit.atlas) await atlasToVertexColours(doc, kit);
 	await hullItems(doc, kit);
-	await doc.transform(prune({ keepLeaves: false }), weld());
+	// A slotted kit's second UV set is read by no texture, so prune must be told to keep it.
+	await doc.transform(
+		prune({ keepLeaves: false, ...(isSlotted(kit) ? { keepAttributes: true } : {}) }),
+		weld()
+	);
 	// Before the join: each of the pack's parts (a wheel, a lamp) is simplified
 	// on its own scale, so a stand-in keeps its wheels (#330).
 	await simplifyItems(doc, kit);
@@ -1083,7 +1464,8 @@ export async function bakeKit(
 			triangles,
 			primitives,
 			items,
-			...(kit.sealed ? { sealed: true as const } : {})
+			...(kit.sealed ? { sealed: true as const } : {}),
+			...(Object.keys(pivots).length ? { pivots } : {})
 		},
 		findings,
 		...(sealed ? { sealed } : {})
@@ -1107,6 +1489,42 @@ export async function readKitsManifest(outDir: string): Promise<KitEntry[]> {
 }
 
 /**
+ * A stable hash of a kit's config: every field, keys sorted, so a change to its
+ * items, scale, materials or limits changes it. A function (a repaint) counts
+ * by its name only: its body lives in its own module, under its own tests.
+ */
+export function kitConfigHash(kit: KitConfig): string {
+	const canonical = (v: unknown): unknown => {
+		if (typeof v === 'function') return `fn:${(v as { name: string }).name}`;
+		if (v instanceof RegExp) return `re:${v.toString()}`;
+		if (Array.isArray(v)) return v.map(canonical);
+		if (v && typeof v === 'object')
+			return Object.fromEntries(
+				Object.keys(v)
+					.sort()
+					.filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+					.map((k) => [k, canonical((v as Record<string, unknown>)[k])])
+			);
+		return v;
+	};
+	return createHash('sha256')
+		.update(JSON.stringify(canonical(kit)))
+		.digest('hex')
+		.slice(0, 16);
+}
+
+/** `entry` with its config hash set, in its fixed place after the source hash. */
+export function withConfigHash(entry: KitEntry, configHash: string): KitEntry {
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(entry)) {
+		if (k === 'configHash') continue;
+		out[k] = v;
+		if (k === 'sourceHash') out.configHash = configHash;
+	}
+	return out as unknown as KitEntry;
+}
+
+/**
  * What to do with one kit: bake it from its source, keep its committed output
  * (a private kit without its source), or refuse. Exported for the tests.
  */
@@ -1114,7 +1532,8 @@ export function planKit(
 	kit: Pick<KitConfig, 'id' | 'private' | 'source'>,
 	sourcePresent: boolean,
 	committed: KitEntry | undefined,
-	outputsPresent: boolean
+	outputsPresent: boolean,
+	configHash?: string
 ): 'bake' | 'keep' {
 	if (sourcePresent) return 'bake';
 	if (!kit.private) {
@@ -1124,6 +1543,17 @@ export function planKit(
 		throw new Error(
 			`${kit.id}: its source ${kit.source} is not on this machine (it is never committed: ` +
 				`see assets/private.md) and no baked output is committed either`
+		);
+	}
+	// Its config changed since the bake, and without the source nothing can bake it again (#1043).
+	if (
+		configHash !== undefined &&
+		committed.configHash !== undefined &&
+		committed.configHash !== configHash
+	) {
+		throw new Error(
+			`${kit.id}: its config in tools/assets/kits.ts changed since it was baked, and its source ` +
+				`${kit.source} is not on this machine to bake it again (see assets/private.md)`
 		);
 	}
 	return 'keep';
@@ -1149,15 +1579,23 @@ export async function buildKits(
 			committed.outputs.every((f) => existsSync(join(outDir, KITS_DIR, kit.id, f))) &&
 			(!kit.sealed ||
 				(!!sealedEntry && existsSync(join(outDir, SEALED_DIR, kit.id, sealedEntry.file))));
-		const plan = planKit(kit, existsSync(join(repoRoot, kit.source)), committed, outputsPresent);
+		const configHash = kitConfigHash(kit);
+		const plan = planKit(
+			kit,
+			existsSync(join(repoRoot, kit.source)),
+			committed,
+			outputsPresent,
+			configHash
+		);
 		if (plan === 'keep') {
-			entries.push(committed!);
+			// A kit committed before config hashes (#1043) takes its config's as it stands.
+			entries.push(withConfigHash(committed!, configHash));
 			if (sealedEntry) sealed.push(sealedEntry);
 			kept.push(kit.id);
 			continue;
 		}
 		const baked = await bakeKit(io, kit, repoRoot, outDir);
-		entries.push(baked.entry);
+		entries.push(withConfigHash(baked.entry, configHash));
 		if (baked.sealed) sealed.push(baked.sealed);
 		findings.push({ id: kit.id, findings: baked.findings });
 	}

@@ -68,6 +68,64 @@ const lobbyAcross = (facade: Facade): Band =>
 	facade === 'plain' ? GLAZING.grid.across : GLAZING[facade].across;
 const LOBBY_GLAZING = (facade: Facade): Glazing => ({ across: lobbyAcross(facade), up: LOBBY_UP });
 
+/**
+ * Closed ends (#933). A face's pattern runs from the corner its quad starts
+ * at, so that corner always gets the pattern's solid lead (a curtain wall's
+ * mullion, a grid's pier), and the far corner got whatever the face's width
+ * left: most often glass running right into the edge. With the rooms behind
+ * drawn (#629) that last pane is clear, and the next face's corner mullion
+ * and floor bands, paint on its outside only, cannot be seen from behind: the
+ * corner stood open. So a face's glass stops its lead short of its far end
+ * too, and a last pane narrower than this is left to the solid.
+ */
+const MIN_END_PANE = 0.5;
+/** `?glassfix=off` (#933, debug): the old open far ends. The shader reads GLASS_OPEN_ENDS. */
+let openEnds = false;
+export function setOpenEnds(on: boolean): void {
+	openEnds = on;
+}
+export const openEndsOn = (): boolean => openEnds;
+
+/** A band's solid lead from u 0, where its first glass starts in a period, and how wide each run of glass is. */
+function endShape(band: Band): [lead: number, start: number, width: number] {
+	return band.gap
+		? [band.a > 0 ? 0 : band.b, band.b, band.period - (band.b - band.a)]
+		: [band.a, band.a, band.b - band.a];
+}
+
+/**
+ * Where a face's glass ends (#933): `end` (the face's u at its far corner)
+ * less the band's lead, or the start of a last pane that would be narrower
+ * than MIN_END_PANE there. `null` (a round wall, its u running on round it):
+ * no end.
+ */
+export function glassEnd(band: Band, end: number | null): number {
+	if (end === null || openEnds) return Infinity;
+	const [lead, start, width] = endShape(band);
+	const cut = end - lead;
+	const s = Math.floor((cut - start) / band.period) * band.period + start;
+	return cut - s < width && cut - s < MIN_END_PANE ? s : cut;
+}
+
+/**
+ * The same in GLSL (#933): the share of a pixel at uv.x short of the face's
+ * glass end, `grow` metres on (a frame's ring), never past the face. A face
+ * of width 0 (a round wall's sides, geometry.ts cylinder) has no end.
+ */
+export const GLASS_END_GLSL = /* glsl */ `
+float glassEnd(float u, float fw, float w, float lead, float start, float width, float period, float grow) {
+#ifdef GLASS_OPEN_ENDS
+	return 1.0;
+#else
+	if (w <= 0.0) return 1.0;
+	float cut = w - lead;
+	float s = floor((cut - start) / period) * period + start;
+	if (cut - s < width && cut - s < ${MIN_END_PANE.toFixed(2)}) cut = s;
+	cut = min(cut + grow, w);
+	return clamp((cut - u) / max(fw, 1e-4) + 0.5, 0.0, 1.0);
+#endif
+}`;
+
 /** The shader glazes nothing under this, or the shops' fascia line... */
 const FIRST_GLASS = 4.2;
 /** ...nor in the last stretch under the face's top. */
@@ -83,8 +141,13 @@ const pulseOf = (x: string, w: string, band: Band) => {
 	const p = `pulse(${x}, ${glsl(band.a)}, ${glsl(band.b)}, ${glsl(band.period)}, ${w})`;
 	return band.gap ? `(1.0 - ${p})` : p;
 };
+/** The face's glass stopped short of its far end (#933), `grow` metres on: GLSL. */
+const endOf = (band: Band, grow = 0) => {
+	const [lead, start, width] = endShape(band);
+	return `glassEnd(uv.x, fw.x, vFace.x, ${glsl(lead)}, ${glsl(start)}, ${glsl(width)}, ${glsl(band.period)}, ${glsl(grow)})`;
+};
 function expression(g: Glazing): string {
-	const across = pulseOf('uv.x', 'fw.x', g.across);
+	const across = `${pulseOf('uv.x', 'fw.x', g.across)} * ${endOf(g.across)}`;
 	const up = pulseOf('y', 'fy', g.up);
 	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
 }
@@ -121,7 +184,7 @@ export function frameExpression(facade: (typeof GLAZED)[number], by: number): st
 		const grown = grownBand(band, by);
 		return grown === 'all' ? '1.0' : pulseOf(x, w, grown);
 	};
-	const across = side('uv.x', 'fw.x', g.across);
+	const across = `${side('uv.x', 'fw.x', g.across)} * ${endOf(g.across, by)}`;
 	const up = side('y', 'fy', g.up);
 	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
 }
@@ -144,7 +207,7 @@ export function lobbyFrameExpression(facade: Facade, by: number): string {
 		const grown = grownBand(band, by);
 		return grown === 'all' ? '1.0' : pulseOf(x, w, grown);
 	};
-	return `${side('uv.x', 'fw.x', g.across)} * ${side('y', 'fy', g.up)}`;
+	return `${side('uv.x', 'fw.x', g.across)} * ${endOf(g.across, by)} * ${side('y', 'fy', g.up)}`;
 }
 /** Where the shopfronts may be: GLSL. */
 export function shopGate(): string {
@@ -159,7 +222,7 @@ export function shopFrameExpression(by: number): string {
 	const across = grownBand(SHOP.across, by);
 	const up = grownBand(SHOP.up, by);
 	const side = (x: string, w: string, b: Band | 'all') => (b === 'all' ? '1.0' : pulseOf(x, w, b));
-	return `${side('uv.x', 'fw.x', across)} * ${side('y', 'fy', up)}`;
+	return `${side('uv.x', 'fw.x', across)} * ${endOf(SHOP.across, by)} * ${side('y', 'fy', up)}`;
 }
 
 const mod = (x: number, p: number) => x - p * Math.floor(x / p);
@@ -171,7 +234,8 @@ const inBand = (x: number, band: Band) => {
 
 /**
  * Is the facade glass at (u, y)? `faceTop`: the world height of the face's top
- * edge. `lobby`: the face is a double-height lobby's (#633).
+ * edge. `lobby`: the face is a double-height lobby's (#633). `uEnd`: the
+ * face's u at its far corner (#933, Facet uEnd), null on a round wall.
  */
 export function facadeGlass(
 	facade: Facade,
@@ -179,15 +243,17 @@ export function facadeGlass(
 	u: number,
 	y: number,
 	faceTop: number,
-	lobby = false
+	lobby = false,
+	uEnd: number | null = null
 ): boolean {
-	if (shops && y < SHOP_TOP && inBand(u, SHOP.across) && inBand(y, SHOP.up)) return true;
+	const across = (band: Band) => inBand(u, band) && u < glassEnd(band, uEnd);
+	if (shops && y < SHOP_TOP && across(SHOP.across) && inBand(y, SHOP.up)) return true;
 	if (lobby && !shops && y < LOBBY_TOP)
-		return y < faceTop - TOP_MARGIN && inBand(u, lobbyAcross(facade)) && inBand(y, LOBBY_UP);
+		return y < faceTop - TOP_MARGIN && across(lobbyAcross(facade)) && inBand(y, LOBBY_UP);
 	if (facade === 'plain') return false;
 	if (y < FIRST_GLASS || y >= faceTop - TOP_MARGIN) return false;
 	const g = GLAZING[facade];
-	return inBand(u, g.across) && inBand(y, g.up);
+	return across(g.across) && inBand(y, g.up);
 }
 
 export interface GlassRect {
@@ -214,6 +280,7 @@ function spans(gappy: Band, from: number, to: number): [number, number][] {
  * The facade's panes within one stretch of wall: u from `u0` to `u1`, y from
  * `y0` to `y1` (a storey, floor to ceiling). Left to right, then up. `lobby`:
  * the face is a double-height lobby's (#633), its two storeys one tall pane a bay.
+ * `uEnd`: the face's u at its far corner (#933, Facet uEnd), null on a round wall.
  */
 export function windowRects(
 	facade: Facade,
@@ -223,13 +290,15 @@ export function windowRects(
 	y0: number,
 	y1: number,
 	faceTop: number,
-	lobby = false
+	lobby = false,
+	uEnd: number | null = null
 ): GlassRect[] {
 	const out: GlassRect[] = [];
 	const grid = (g: Glazing, lo: number, hi: number) => {
 		if (hi <= lo) return;
+		const end = Math.min(u1, glassEnd(g.across, uEnd));
 		for (const [ya, yb] of spans(g.up, lo, hi))
-			for (const [ua, ub] of spans(g.across, u0, u1)) out.push({ u0: ua, u1: ub, y0: ya, y1: yb });
+			for (const [ua, ub] of spans(g.across, u0, end)) out.push({ u0: ua, u1: ub, y0: ya, y1: yb });
 	};
 	if (shops) grid(SHOP, y0, Math.min(y1, SHOP_TOP));
 	const tall = lobby && !shops;

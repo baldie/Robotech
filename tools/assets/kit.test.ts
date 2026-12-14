@@ -1,23 +1,27 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
 	PICKUP_KITS,
+	STRIKE_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
+	itemTriangles,
 	KIT_IDS,
 	SEALED_KITS,
 	type ItemRef,
 	type KitId
 } from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
+import { DEPOT_STORES as DEPOT_STORE_TUNING } from '../../src/core/city/depotStores';
 import { LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
+	kitConfigHash,
 	uniqueTriangles,
 	type HullTri,
 	KIT_FILE,
@@ -25,6 +29,7 @@ import {
 	KITS_MANIFEST,
 	MIN_PART,
 	PART_FLOOR,
+	partsByPlace,
 	partsOf,
 	partTargets,
 	pastel,
@@ -32,12 +37,15 @@ import {
 	type KitEntry
 } from './kit';
 import { KITS } from './kits';
+import { EH98_PACKS, EH98_ROOT } from './eh98';
 import { SEALED_DIR, SEALED_FILE } from './sealed';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 const OUT = join(REPO_ROOT, 'public/assets', KITS_DIR);
 const committed = JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as KitEntry[];
 const SEALED_OUT = join(REPO_ROOT, 'public/assets', SEALED_DIR);
+/** Whether a kit is cut from EH98's bundle (#1043). */
+const eh98 = (source: string) => source.startsWith(EH98_ROOT);
 
 describe('the prop kits (#318)', () => {
 	it('are the kits the game names, each committed with its credit', () => {
@@ -49,7 +57,10 @@ describe('the prop kits (#318)', () => {
 			if (e.sealed) expect(existsSync(join(SEALED_OUT, e.id, SEALED_FILE))).toBe(true);
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
-			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
+			// Sealed: the grove's Lux trees (#632), and the EH98 bundle's cuts (#1060).
+			else if (e.sealed) expect(credit).toMatch(/LUX ART STUDIOS|EH98/);
+			// EH98's bundle (#1043, #1044): its own licence, the bundle named.
+			else if (eh98(e.source)) expect(credit).toContain('EH98');
 			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com|fab\.com\/listings/);
 		}
 	});
@@ -69,7 +80,9 @@ describe('the prop kits (#318)', () => {
 			if (/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence))
 				expect(k.private, k.id).toBe(true);
 			else if (k.sealed) expect(SEALED_KITS, k.id).toContain(k.id);
-			else if (k.private) expect(PICKUP_KITS, k.id).toContain(k.id);
+			// EH98's licence forbids redistributing its source files (#1043): always private.
+			else if (eh98(k.source)) expect(k.private, k.id).toBe(true);
+			else if (k.private) expect([...PICKUP_KITS, ...STRIKE_KITS], k.id).toContain(k.id);
 		}
 	});
 
@@ -94,6 +107,54 @@ describe('the prop kits (#318)', () => {
 		);
 	});
 
+	it('never track a file of the EH98 packs (#1043): their licence forbids redistributing them', () => {
+		const tracked = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' })
+			.split('\n')
+			.filter(Boolean);
+		expect(EH98_ROOT.startsWith('assets/private/')).toBe(true);
+		expect(tracked.filter((f) => f.startsWith(EH98_ROOT))).toEqual([]);
+		// Nor a copy of a pack's folder anywhere else.
+		const folders = [
+			...Object.values(EH98_PACKS).flatMap((p) => p.slice(EH98_ROOT.length).split('/')),
+			'CityKitGenerator',
+			'JapaneseStreetKit',
+			'LowPolyVFX_Godot4'
+		].filter(Boolean);
+		for (const folder of folders)
+			expect(
+				tracked.filter((f) => f.split('/').includes(folder)),
+				folder
+			).toEqual([]);
+		// Every kit cut from them is private.
+		for (const k of KITS.filter((k) => k.source.startsWith(EH98_ROOT)))
+			expect(k.private, k.id).toBe(true);
+		// Where the packs are on this machine, no tracked model shares a name with one of theirs.
+		const models = /\.(glb|gltf|fbx|obj|blend)$/i;
+		const walk = (dir: string): string[] =>
+			readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+				e.isDirectory()
+					? walk(join(dir, e.name))
+					: models.test(e.name)
+						? [e.name.toLowerCase()]
+						: []
+			);
+		const root = join(REPO_ROOT, EH98_ROOT);
+		if (!existsSync(root)) return;
+		const names = new Set(walk(root));
+		expect(
+			tracked.filter((f) => models.test(f) && names.has(f.split('/').pop()!.toLowerCase()))
+		).toEqual([]);
+	});
+
+	it('record the config each was baked from (#1043), so a stale private kit cannot be kept', () => {
+		for (const k of KITS) {
+			const e = committed.find((c) => c.id === k.id)!;
+			expect(e.configHash, `${k.id}: re-run npm run assets with its source present`).toBe(
+				kitConfigHash(k)
+			);
+		}
+	});
+
 	it('are credited in CREDITS.md, every one', () => {
 		const credits = readFileSync(join(REPO_ROOT, 'CREDITS.md'), 'utf8');
 		for (const k of KITS) {
@@ -103,30 +164,42 @@ describe('the prop kits (#318)', () => {
 		}
 	});
 
-	it('ship small: no texture over its kit size, and 300 KB for them all', () => {
+	it('ship small: no texture over its kit size, and 515 KB for them all', () => {
 		// The viewer's kits (#436) are drawn in no run, and indoors only the office.
 		const street = committed.filter(
 			(e) =>
 				!INDOOR_KITS.includes(e.id as KitId) &&
 				!VIEWER_KITS.includes(e.id as KitId) &&
 				!PICKUP_KITS.includes(e.id as KitId) &&
+				!STRIKE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);
 		const blob = (e: KitEntry) =>
 			e.sealed ? statSync(join(SEALED_OUT, e.id, SEALED_FILE)).size : 0;
 		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
-		expect(total).toBeLessThan(300_000);
+		// 300 KB until River City's cars (#1044): the spec budgeted them about 120 KB, the
+		// old cars' 67 KB gone (#1082). Every car the city draws is in the one kit.
+		// The EH98 street props (#1045): three sealed kits, about 90 KB, fetched after the
+		// shell as every street kit is.
+		// 460 KB since their interiors came back behind see-through glass (#1081): about 20 KB.
+		// 495 KB with the evacuation checkpoints (#1211): one sealed kit, 32 KB.
+		// 505 KB with the evacuation's shop things (#1212, the `marketprops` kit): about 8 KB.
+		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
+		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
+		// 550 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
+		expect(total).toBeLessThan(550_000);
 		for (const e of street)
 			expect(
-				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size
-			).toBeLessThan(80_000);
+				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
+				e.id
+			).toBeLessThan(e.id === 'rivercars' ? 150_000 : 80_000);
 	});
 
-	it('ship the pickups small (#539): 160 KB for the five, one texture and a few hundred triangles each', () => {
+	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
 		const pickups = committed.filter((e) => PICKUP_KITS.includes(e.id as KitId));
 		expect(pickups.map((e) => e.id).sort()).toEqual([...PICKUP_KITS].sort());
-		expect(pickups.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(160_000);
+		expect(pickups.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(180_000);
 		for (const e of pickups) {
 			expect(statSync(join(OUT, e.id, KIT_FILE)).size, e.id).toBeLessThan(60_000);
 			for (const item of e.items) expect(item.triangles, `${e.id}/${item.id}`).toBeLessThan(1000);
@@ -136,7 +209,10 @@ describe('the prop kits (#318)', () => {
 	it('load the office kit only indoors, and keep it under 450 KB (#317)', () => {
 		// Fetched when a building's inside is first built, never at boot: its
 		// palette sheet is lossless at full size, the decals (keyboards, charts) intact.
-		expect(INDOOR_KITS).toEqual(['office']);
+		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
+		// And the bunker's dressing (#1214), when a depot's bunker is first built.
+		// And the shop units' fixtures (#1218), with the office kit.
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 
@@ -184,7 +260,8 @@ describe('the prop kits (#318)', () => {
 				if (/\.(mid|far)$/.test(item.id)) continue;
 				for (const lowPower of [false, true])
 					for (const s of standInsOf(`${e.id}/${item.id}` as ItemRef, lowPower)) {
-						expect(ITEM_TRIANGLES[s.item], s.item).toBeGreaterThan(0);
+						// A pack lamp's (#1045) are the T-lamp and its head, built in code.
+						expect(itemTriangles(s.item), s.item).toBeGreaterThan(0);
 						expect(s.reach).toBeGreaterThan(s.near);
 					}
 			}
@@ -206,6 +283,14 @@ describe('planKit', () => {
 		expect(() =>
 			planKit({ id: 'street', private: true, source: 'x' }, false, entry, false)
 		).toThrow();
+	});
+	it('refuses to keep a private kit whose config changed since its bake (#1043)', () => {
+		const kit = { id: 'street', private: true, source: 'x' } as const;
+		const baked = { ...entry, configHash: 'aaaa' };
+		expect(planKit(kit, false, baked, true, 'aaaa')).toBe('keep');
+		expect(() => planKit(kit, false, baked, true, 'bbbb')).toThrow(/config .* changed/);
+		// With the source here it simply bakes again.
+		expect(planKit(kit, true, baked, true, 'bbbb')).toBe('bake');
 	});
 	it('never excuses a kit that is not private: a missing source fails as for any asset', () => {
 		expect(() => planKit({ id: 'trees', private: false, source: 'x' }, false, entry, true)).toThrow(
@@ -286,6 +371,20 @@ describe('the frame budget with the kits', () => {
 	});
 });
 
+// The depots' stores (#1213), measured first: the pinned worst frames are 291,246 (desktop) and
+// 190,543 (low power). Two aprons in reach at most (core/city/depotStores.checks), each at its cap.
+describe('the frame budget with the depot stores (#1213)', () => {
+	it('holds the worst frames under their lines with two full aprons in reach', () => {
+		const desktop = worstFrame(29, false, [
+			[240, 80],
+			[-540, 140]
+		]);
+		expect(desktop.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.desktop);
+		const low = worstFrame(11, true, [[-480, 380]]);
+		expect(low.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.lowPower);
+	});
+});
+
 describe('uniqueTriangles (#330)', () => {
 	const key = (i: number) => String(i);
 	it('drops a face laid twice, in any rotation of the same winding', () => {
@@ -347,6 +446,81 @@ describe('carHull (#330)', () => {
 		for (let v = 0; v < hull.colours.length / 4; v++) {
 			if (hull.colours.slice(v * 4, v * 4 + 3).join(',') !== black.join(',')) continue;
 			expect(Math.abs(Math.abs(hull.positions[v * 3 + 2]!) - 1.3)).toBeLessThan(0.5);
+		}
+	});
+});
+
+describe('partsByPlace (#1051, KitItem.crop)', () => {
+	it('joins triangles that share a corner by place, whatever their indices, and parts nothing else', () => {
+		// Two triangles of one flat-shaded face (corners split by index, shared by place),
+		// and a third standing apart.
+		const positions = [
+			0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 5, 5, 5, 6, 5, 5, 5, 6, 5
+		];
+		const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+		const parts = partsByPlace(positions, indices).map((p) => [...p].sort((a, b) => a - b));
+		expect(parts.sort((a, b) => a[0]! - b[0]!)).toEqual([[0, 3], [6]]);
+	});
+});
+
+describe('the relief kit (#1051)', () => {
+	const relief = KITS.find((k) => k.id === 'relief')!;
+	it('is private and sealed, every item cut from the Japanese Street pack', () => {
+		expect(relief.private).toBe(true);
+		expect(relief.sealed).toBeDefined();
+		expect(relief.source).toBe(EH98_PACKS.japanese);
+	});
+	it('crops every item to a slice of its building, and simplifies the shopfronts', () => {
+		for (const item of relief.items) {
+			expect(item.crop, item.id).toBeDefined();
+			for (let k = 0; k < 3; k++)
+				expect(item.crop!.min[k]!, item.id).toBeLessThan(item.crop!.max[k]!);
+			if (item.id.startsWith('shop-')) expect(item.maxTriangles, item.id).toBeGreaterThan(0);
+		}
+	});
+});
+
+describe('the depot stores kit (#1213)', () => {
+	const stores = KITS.find((k) => k.id === 'depotstores')!;
+	it('is private and sealed, cut from the Checkpoint pack and the Supermarket pallet only', () => {
+		expect(stores.private).toBe(true);
+		expect(stores.sealed).toBeDefined();
+		for (const item of stores.items) {
+			const path = `${stores.source}${item.file}`;
+			expect(
+				path.startsWith(`${EH98_PACKS.checkpoint}checkpoint/`) ||
+					path.startsWith(EH98_PACKS.market),
+				item.id
+			).toBe(true);
+		}
+	});
+	it('ships nothing zombie, quarantine, decon, barbed wire, APC or hazard barrel', () => {
+		const off =
+			/zombie|quarantine|decon|barbed|hedgehog|spike|apc|hazard|watchtower|sandbag|sign_/i;
+		// The file's own name: the pack's folder is named for its zombies, which stay in their own folder.
+		for (const item of stores.items) {
+			const name = item.file!.split('/').pop()!;
+			expect(off.test(name), item.file).toBe(false);
+			expect(item.file!.includes('/zombies/'), item.file).toBe(false);
+		}
+	});
+});
+
+describe('the rooftop plant kit (#1215)', () => {
+	const plant = KITS.find((k) => k.id === 'roofplant')!;
+	it('is private and sealed, every item one file of the Utilities & Grime pack at its own size and origin', () => {
+		expect(plant.private).toBe(true);
+		expect(plant.sealed).toBeDefined();
+		expect(plant.source).toBe(EH98_PACKS.utilities);
+		expect(plant.origin).toBe('pack');
+		expect(plant.scale).toBe(1);
+		const ids = plant.items.map((i) => i.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const item of plant.items) {
+			expect(item.file, item.id).toMatch(/^(ducts|electrical|pipes)\/[a-z0-9_]+\.glb$/);
+			// Every triangle the pack's (#330), but what a shut cabinet hides.
+			expect(item.maxTriangles, item.id).toBeUndefined();
+			if (item.skip) expect(['transformer', 'cabinet'], item.id).toContain(item.id);
 		}
 	});
 });

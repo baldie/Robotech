@@ -19,8 +19,10 @@ import type { Scene } from '@babylonjs/core/scene';
 import { defaultGrazeTuning } from '../core/collision/graze';
 import {
 	shieldLook,
+	shieldTint,
 	type ShieldLook,
 	type ShieldState,
+	type ShieldTint,
 	type ShieldTuning
 } from '../core/collision/shield';
 import type { Vec3 } from '../core/math';
@@ -118,18 +120,42 @@ export interface ShieldBubble {
 	reset(): void;
 }
 
-/** The colours: a cool blue shell, white-hot where it was hit. */
-const TINT = new Color3(0.3, 0.7, 1);
-const HOT = new Color3(0.85, 0.95, 1);
+/**
+ * The colours by charge (#796, core/collision/shield shieldTint): the shell,
+ * and the hot core where it was hit, paler. Blue is the shield's colour since
+ * #190; yellow and red are a ui guess, not yet seen by David. Additive, so
+ * each reads as light on the fighter, never as paint.
+ */
+export const SHIELD_TINTS: Readonly<
+	Record<ShieldTint, { readonly tint: readonly number[]; readonly hot: readonly number[] }>
+> = {
+	blue: { tint: [0.3, 0.7, 1], hot: [0.85, 0.95, 1] },
+	yellow: { tint: [1, 0.78, 0.12], hot: [1, 0.96, 0.75] },
+	red: { tint: [1, 0.16, 0.1], hot: [1, 0.72, 0.6] }
+};
+
+export interface ShieldBubbleOptions {
+	/** Colour it by charge (#796); false (`?shieldtint=off`), always blue. */
+	readonly tinted?: boolean;
+	/** The bubble's radius, metres: by default the fighter's (shieldRadius). */
+	readonly radius?: number;
+	/** Where the flare's core sits (spotWindow): by default the fighter's on its graze. */
+	readonly spot?: { readonly from: number; readonly peak: number };
+	/** The mesh's name. */
+	readonly name?: string;
+}
 
 export function createShieldBubble(
 	scene: Scene,
 	tuning: ShieldTuning,
-	grazeRadius: number
+	grazeRadius: number,
+	options: ShieldBubbleOptions = {}
 ): ShieldBubble {
+	const name = options.name ?? 'Graze shield';
+	const tinted = options.tinted ?? true;
 	const mesh = CreateSphere(
-		'Graze shield',
-		{ diameter: 2 * shieldRadius(grazeRadius), segments: 24 },
+		name,
+		{ diameter: 2 * (options.radius ?? shieldRadius(grazeRadius)), segments: 24 },
 		scene
 	);
 	mesh.renderingGroupId = WORLD_GROUP;
@@ -137,7 +163,7 @@ export function createShieldBubble(
 	mesh.receiveShadows = false;
 	mesh.setEnabled(false);
 	const material = new ShaderMaterial(
-		'Graze shield',
+		name,
 		scene,
 		{ vertexSource: vertex, fragmentSource: fragment },
 		{
@@ -160,9 +186,21 @@ export function createShieldBubble(
 	// Both faces: a hit on the far side shows through, behind the fighter.
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;
-	material.setColor3('tint', TINT);
-	material.setColor3('hot', HOT);
-	const spot = spotWindow(grazeRadius);
+	const colours = Object.fromEntries(
+		Object.entries(SHIELD_TINTS).map(([band, c]) => [
+			band,
+			{ tint: Color3.FromArray(c.tint as number[]), hot: Color3.FromArray(c.hot as number[]) }
+		])
+	) as Record<ShieldTint, { tint: Color3; hot: Color3 }>;
+	let shown: ShieldTint | null = null;
+	const paint = (band: ShieldTint) => {
+		if (band === shown) return;
+		shown = band;
+		material.setColor3('tint', colours[band].tint);
+		material.setColor3('hot', colours[band].hot);
+	};
+	paint('blue');
+	const spot = options.spot ?? spotWindow(grazeRadius);
 	material.setVector2('spotAt', new Vector2(spot.from, spot.peak));
 	mesh.material = material;
 	const toward = new Vector3(0, 0, 1);
@@ -186,6 +224,7 @@ export function createShieldBubble(
 			material.setVector3('toward', toward);
 			material.setFloat('shell', look.shell);
 			material.setFloat('flare', look.flare);
+			if (tinted) paint(shieldTint(look.charge));
 			return look;
 		},
 		reset() {

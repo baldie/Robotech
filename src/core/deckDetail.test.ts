@@ -3,9 +3,7 @@ import { seeded } from './breach/random';
 import {
 	CARRIER_UV_PER_CANON_METRE,
 	cuts,
-	DECK_DETAIL,
 	deckDetailScale,
-	paintDeckDetail,
 	pickDeckDetail,
 	takesDeckDetail
 } from './deckDetail';
@@ -52,40 +50,5 @@ describe('cuts', () => {
 				expect(p).toBeLessThan(260);
 			}
 		}
-	});
-});
-
-describe('paintDeckDetail', () => {
-	const px = paintDeckDetail();
-	const { size } = DECK_DETAIL;
-	/** One channel's mean, min and max. */
-	const stats = (c: number) => {
-		let sum = 0,
-			min = 255,
-			max = 0;
-		for (let i = c; i < px.length; i += 4) {
-			sum += px[i]!;
-			min = Math.min(min, px[i]!);
-			max = Math.max(max, px[i]!);
-		}
-		return { mean: sum / (size * size), min, max };
-	};
-
-	it('is a square RGBA tile of the asked size', () => {
-		expect(px.length).toBe(size * size * 4);
-	});
-	it('averages neutral in every channel, so its mips fade to the paint (no repeat from afar)', () => {
-		for (const c of [0, 1, 2, 3]) expect(Math.abs(stats(c).mean - 127.5)).toBeLessThan(1);
-	});
-	it('stays a detail, not a repaint: albedo within a modest band of neutral', () => {
-		const { min, max } = stats(0);
-		expect(min).toBeGreaterThan(90);
-		expect(max).toBeLessThan(165);
-	});
-	it('is the same tile every run', () => {
-		const again = paintDeckDetail();
-		let same = again.length === px.length;
-		for (let i = 0; same && i < px.length; i++) same = again[i] === px[i];
-		expect(same).toBe(true);
 	});
 });

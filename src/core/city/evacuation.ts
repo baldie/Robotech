@@ -13,18 +13,26 @@
 // Everything is laid out on a random stream of its own (`seed * 31 + 336`), so
 // the layout's shared stream is never shifted (#337, layout.ts spendRoofDraws),
 // and the same seed always gives the same city, whatever the power.
+import { inMouth } from './tunnel';
+import { footGround, groundTop } from './ground';
+import { topOver } from '../world/placement';
 import { seeded } from '../breach/random';
 import {
+	carOverlaps,
 	ENTRY_APRON,
 	entryAprons,
 	facing,
 	footprint,
+	leftOpen,
+	OPEN_DOORS,
 	towardStreet,
+	WALL_BANDS,
 	type Placement
 } from './dressing';
-import { itemSize, type ItemRef } from './kits';
+import { MARKET_THINGS, shopFronts, shopThing, TIPPED_CARTS } from './evacuationGoods';
+import { isCar, itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
-import { groundAt, levelsOf } from './levels';
+import { groundAt, levelsOf, tramPylons } from './levels';
 import { openRoad, pointAt, wayLength } from './ways';
 
 /** The pavement's top (the kerb, render/city/build.ts ground). */
@@ -39,7 +47,43 @@ const SMOKE_APART = 420;
 /** Where a column's top ends: under the ceiling's girders, with room for the puffs' own height. */
 export const SMOKE_TOP = CITY.ceiling - CITY.girderDepth - 6;
 
-export type ThingKind = 'suitcase' | 'bag' | 'bike' | 'papers' | 'sign' | 'shutter';
+/**
+ * Things people left on the pavement, on the ground and clear of every wall.
+ * No roller shutter (#950): a shopfront is glass bays, sliding doors and
+ * narrow piers now (#420, #923), with no opening one could close, so one
+ * hung there floated over the glass beside the door. CutList.md.
+ */
+export type ThingKind =
+	| 'suitcase'
+	| 'bag'
+	| 'bike'
+	| 'papers'
+	| 'sign'
+	// What a shopping street left (#1212): kit items from the Supermarket pack
+	// (the `marketprops` kit), drawn as instances, not shapes (evacuationGoods.ts).
+	| 'cart'
+	| 'basket'
+	| 'handtruck'
+	| 'box';
+
+/** The five kinds of before #1212 (`?evacthings=old`): drawn as shapes (render/city/evacuationGeometry). */
+export const OLD_THING_KINDS: readonly ThingKind[] = ['suitcase', 'bag', 'bike', 'papers', 'sign'];
+
+/** Metres on plan each kind keeps clear around it. */
+export const THING_REACH: Readonly<Record<ThingKind, number>> = {
+	suitcase: 0.8,
+	bag: 0.8,
+	bike: 1.3,
+	papers: 0.8,
+	sign: 1.0,
+	// The kit's own sizes at GOODS_SCALE (evacuationGoods.ts), half the diagonal and a hand more:
+	// a cart 0.58 x 1.06 m (on its side, 0.58 x 1.02), a basket 0.49 x 0.36, a
+	// hand truck 0.56 x 0.45, the open box 0.61 x 0.72.
+	cart: 1.0,
+	basket: 0.7,
+	handtruck: 0.8,
+	box: 0.8
+};
 
 export interface Thing {
 	readonly kind: ThingKind;
@@ -52,6 +96,8 @@ export interface Thing {
 	readonly variant: number;
 	/** The block (grid cell) it lies in: i * 100 + j. */
 	readonly block: number;
+	/** Lying on its side (#1212: some carts went over as people ran). Absent: upright. */
+	readonly tipped?: true;
 }
 
 export interface Puff {
@@ -100,6 +146,12 @@ export interface Evacuation {
 
 export interface EvacuationOptions {
 	readonly lowPower: boolean;
+	/**
+	 * What was left on the pavements (#1212, core/city/pick pickEvacThings):
+	 * `shops` (the standard) adds carts, baskets, hand trucks and boxes outside
+	 * the shops; `old` the five kinds of before, every thing where it stood.
+	 */
+	readonly things?: 'shops' | 'old';
 }
 
 interface Obb {
@@ -160,19 +212,22 @@ const PROP_RADIUS: Partial<Record<string, number>> = {
 	shrub: 1.2
 };
 
-const CARS_FOR_JAMS: readonly [ItemRef, number][] = [
-	['car2/boxy', 0.35],
-	['car3/puma', 0.35],
-	['suv/suv', 0.2],
-	['car4/coupe', 0.1]
+/** River City's (#1044): the same mix of small cars, sedans and vans, one draw each. */
+const RIVER_JAMS: readonly [ItemRef, number][] = [
+	['rivercars/hatch', 0.2],
+	['rivercars/ev', 0.15],
+	['rivercars/classic', 0.1],
+	['rivercars/sedan', 0.25],
+	['rivercars/taxi', 0.1],
+	['rivercars/van', 0.2]
 ];
 
-function jamCar(rnd: () => number): ItemRef {
+function jamCar(rnd: () => number, jams: readonly [ItemRef, number][]): ItemRef {
 	let r = rnd();
-	for (const [item, w] of CARS_FOR_JAMS) {
+	for (const [item, w] of jams) {
 		if ((r -= w) < 0) return item;
 	}
-	return CARS_FOR_JAMS[0]![0];
+	return jams[0]![0];
 }
 
 /** What stands on the ground and must not be stood on or in: the one test every placement asks. */
@@ -182,6 +237,8 @@ class Obstacles {
 	private readonly rects: Rect[] = [];
 	private readonly aprons: Rect[];
 	private readonly layout: CityLayout;
+	/** The jam cars and their shares: River City's (#1044). */
+	readonly jams: readonly [ItemRef, number][] = RIVER_JAMS;
 	constructor(layout: CityLayout, placed: readonly Placement[]) {
 		this.layout = layout;
 		this.aprons = [...entryAprons(layout), ...levelsOf(layout).ramps];
@@ -198,14 +255,14 @@ class Obstacles {
 		for (const g of layout.gantries)
 			for (const z of g.posts) this.circles.push({ x: (g.x0 + g.x1) / 2, z, r: 1.4 });
 		const tram = levelsOf(layout).tram;
-		if (tram) for (const x of tram.pylons) this.circles.push({ x, z: tram.z, r: 2.2 });
+		if (tram) for (const p of tramPylons(tram)) this.circles.push({ x: p.x, z: p.z, r: 2.2 });
 		for (const p of placed) this.add(p);
 	}
 	/** A placement now stands here. */
 	add(p: Placement) {
 		if (p.y > 1 + groundAt(this.layout, p.x, p.z)) return;
-		if (/^(car[1-4]|suv)\//.test(p.item)) this.cars.push(obbOf(p));
-		else this.circles.push({ x: p.x, z: p.z, r: footprint(p.item, p.scale) * 0.9 });
+		if (isCar(p.item)) this.cars.push(obbOf(p));
+		else this.circles.push({ x: p.x, z: p.z, r: footprint(p.clearAs ?? p.item, p.scale) * 0.9 });
 	}
 	addThing(x: number, z: number, r: number) {
 		this.circles.push({ x, z, r });
@@ -334,7 +391,7 @@ function queue(
 	// `nose` is where the next car's front bumper stands along the street's axis.
 	let nose = from;
 	for (let k = 0; k < n; k++) {
-		const item = jamCar(rnd);
+		const item = jamCar(rnd, obstacles.jams);
 		const [w, , d] = itemSize(item);
 		const centre = nose - dir * (d / 2);
 		nose = centre - dir * (d / 2 + range(rnd, 0.5, 1.5));
@@ -350,10 +407,13 @@ function queue(
 
 export function evacuate(
 	layout: CityLayout,
-	{ lowPower }: EvacuationOptions,
+	{ lowPower, things: leftBehind = 'shops' }: EvacuationOptions,
 	placed: readonly Placement[]
 ): Evacuation {
 	const rnd = seeded(layout.seed * 31 + 336);
+	// The shops' things (#1212) on a stream of their own, so the old kinds' draws never shift.
+	const shopRnd = leftBehind === 'shops' ? seeded(layout.seed * 43 + 1212) : null;
+	const fronts = leftBehind === 'shops' ? shopFronts(layout) : [];
 	const obstacles = new Obstacles(layout, placed);
 	const cars: Placement[] = [];
 	const smokes: Smoke[] = [];
@@ -380,7 +440,7 @@ export function evacuate(
 		const kind: Smoke['kind'] = rnd() < 0.5 ? 'car' : 'crater';
 		let top = 0.2;
 		if (kind === 'car') {
-			const item = jamCar(rnd);
+			const item = jamCar(rnd, obstacles.jams);
 			const car = carPlacement(item, x, 0, z, rnd() * Math.PI * 2);
 			if (!obstacles.carFree(obbOf(car), 2)) continue;
 			obstacles.addCar(car);
@@ -459,7 +519,7 @@ export function evacuate(
 	}
 
 	// The avenue's (#664): a jam or two backed up from its crossings, the main drag out.
-	for (const w of layout.ways ?? []) {
+	for (const w of (layout.ways ?? []).filter((q) => q.kind === 'avenue')) {
 		const total = wayLength(w);
 		const want = lowPower ? 1 : 2;
 		const lane = (w.width - w.median) / 2 / w.lanes;
@@ -476,7 +536,7 @@ export function evacuate(
 				let nose = stop - dir * range(rnd, 0, 4);
 				const n = (lowPower ? 3 : 5) - k;
 				for (let q = 0; q < n; q++) {
-					const item = jamCar(rnd);
+					const item = jamCar(rnd, obstacles.jams);
 					const d = itemSize(item)[2];
 					const centre = nose - dir * (d / 2);
 					nose = centre - dir * (d / 2 + range(rnd, 0.5, 1.5));
@@ -503,7 +563,7 @@ export function evacuate(
 
 	// The highway's approach: a few nose to tail in one lane of the deck.
 	const hw = layout.highway;
-	const onDeck = placed.filter((p) => p.y > 1 && /^(car[1-4]|suv)\//.test(p.item));
+	const onDeck = placed.filter((p) => p.y > 1 && isCar(p.item));
 	if (hw && hw.spans.length) {
 		const n = lowPower ? 3 : 4;
 		for (let tries = 0; tries < 40; tries++) {
@@ -516,7 +576,7 @@ export function evacuate(
 			const batch: Placement[] = [];
 			let t = start;
 			for (let k = 0; k < n; k++) {
-				const item = jamCar(rnd);
+				const item = jamCar(rnd, obstacles.jams);
 				const d = itemSize(item)[2];
 				const across = lane + (rnd() - 0.5) * 0.8;
 				const sin = Math.sin(s.yaw),
@@ -543,6 +603,13 @@ export function evacuate(
 		}
 	}
 
+	const paving = footGround(layout);
+	const paved = (x: number, z: number) =>
+		paving.some((g) => {
+			const top = topOver(g, x, z);
+			return top !== null && Math.abs(top - PAVEMENT) < 0.01;
+		});
+
 	// One up on the kerb, one nosed into a lamp post.
 	const lamps = layout.props.filter(
 		(p) => p.kind === 'lamp' && p.y === 0 && groundAt(layout, p.x, p.z) === 0
@@ -551,7 +618,7 @@ export function evacuate(
 		for (let tries = 0; tries < 80 && lamps.length; tries++) {
 			const lamp = lamps[Math.floor(rnd() * lamps.length)]!;
 			const dir = towardStreet(layout, lamp);
-			const item = jamCar(rnd);
+			const item = jamCar(rnd, obstacles.jams);
 			const [w, , d] = itemSize(item);
 			let car: Placement;
 			if (nosed) {
@@ -565,18 +632,22 @@ export function evacuate(
 					facing([-dir[0], -dir[1]]) + (rnd() - 0.5) * 0.12
 				);
 			} else {
-				// Up on the pavement, askew, its tail still over the kerb.
+				// Up on the pavement, askew, its tail still over the kerb: on the
+				// pavement's side of the lamps (#971 S6: on the road's side its
+				// middle hung over the road, the whole car 25 cm in the air).
 				const along: [number, number] = [Math.abs(dir[1]), Math.abs(dir[0])];
 				const a = range(rnd, 6, 12) * (rnd() < 0.5 ? -1 : 1);
 				car = carPlacement(
 					item,
-					lamp.x + along[0] * a + dir[0] * (w / 2 + 0.3),
+					lamp.x + along[0] * a - dir[0] * (w / 2 + 0.3),
 					PAVEMENT,
-					lamp.z + along[1] * a + dir[1] * (w / 2 + 0.3),
+					lamp.z + along[1] * a - dir[1] * (w / 2 + 0.3),
 					facing(dir) + Math.PI / 2 + range(rnd, 0.6, 0.9) * (rnd() < 0.5 ? -1 : 1)
 				);
 			}
 			if (!obstacles.carFree(obbOf(car), 0.6)) continue;
+			// Up on the kerb, it stands on paving (#971 S6).
+			if (car.y === PAVEMENT && !paved(car.x, car.z)) continue;
 			obstacles.addCar(car);
 			cars.push(car);
 			return;
@@ -593,9 +664,10 @@ export function evacuate(
 		['bag', 0.2],
 		['papers', 0.18],
 		['bike', 0.12],
-		['sign', 0.1],
-		['shutter', 0.12]
+		['sign', 0.1]
 	];
+	const weight = KINDS.reduce((sum, [, w]) => sum + w, 0);
+
 	for (const b of blocksOf(layout)) {
 		const cx = (b.x0 + b.x1) / 2,
 			cz = (b.z0 + b.z1) / 2;
@@ -608,7 +680,7 @@ export function evacuate(
 		const here: Thing[] = [];
 		const block = b.i * 100 + b.j;
 		for (let tries = 0; here.length < n && tries < 40; tries++) {
-			let r = rnd();
+			let r = rnd() * weight;
 			let kind: ThingKind = 'suitcase';
 			for (const [k, w] of KINDS) {
 				if ((r -= w) < 0) {
@@ -620,80 +692,87 @@ export function evacuate(
 			const side = Math.floor(rnd() * 4);
 			const len = side < 2 ? b.x1 - b.x0 : b.z1 - b.z0;
 			const s = range(rnd, 10, len - 10);
-			if (kind === 'shutter') {
-				const wall = shopWall(layout, b, side, s);
-				if (!wall || layout.awnings.some((a) => Math.hypot(a.x - wall.x, a.z - wall.z) < 4.5))
-					continue;
-				// Checked a step out from the wall, which is the building's edge.
-				if (!obstacles.free(wall.checkX, wall.checkZ, 0.9)) continue;
-				if (here.some((t) => Math.hypot(t.x - wall.x, t.z - wall.z) < 12)) continue;
-				here.push({
-					kind,
-					x: wall.x,
-					y: PAVEMENT,
-					z: wall.z,
-					yaw: wall.yaw,
-					variant: rnd(),
-					block
-				});
-				obstacles.addThing(wall.checkX, wall.checkZ, 0.9);
-				continue;
-			}
 			const depth = range(rnd, 1.6, kind === 'sign' ? 2.4 : SIDEWALK - 1.6);
 			const x = side < 2 ? b.x0 + s : side === 2 ? b.x0 + depth : b.x1 - depth;
 			const z = side === 0 ? b.z0 + depth : side === 1 ? b.z1 - depth : b.z0 + s;
-			const reach = kind === 'bike' ? 1.3 : kind === 'sign' ? 1.0 : 0.8;
+			const reach = THING_REACH[kind];
 			if (!obstacles.free(x, z, reach)) continue;
+			// Only on paving (#971 S6): where a way's road or a superblock cut a
+			// block's pavement, a thing at PAVEMENT stood 25 cm over the road.
+			if (!paved(x, z)) continue;
 			if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
-			here.push({ kind, x, y: PAVEMENT, z, yaw: rnd() * Math.PI * 2, variant: rnd(), block });
+			const yaw = rnd() * Math.PI * 2,
+				variant = rnd();
+			// Outside a shop, what its customers dropped may stand here instead (#1212):
+			// the spot is the old thing's, so the old kinds' stream never moves.
+			const shop = shopRnd ? shopThing(shopRnd, fronts, x, z) : null;
+			if (shop && obstacles.free(x, z, THING_REACH[shop.kind])) {
+				here.push({ kind: shop.kind, x, y: PAVEMENT, z, yaw, variant, block, ...shop.tipped });
+				obstacles.addThing(x, z, THING_REACH[shop.kind]);
+				continue;
+			}
+			here.push({ kind, x, y: PAVEMENT, z, yaw, variant, block });
 			obstacles.addThing(x, z, reach);
 		}
 		things.push(...here);
 	}
 
-	return { smokes, cars, things, debris };
-}
-
-/**
- * The shopfront at a block's kerb `s` metres along, if there is a plain box
- * wall to hang a shutter on: its point on the wall, the yaw that faces the
- * street, and a point a little way out from it to check for clearance.
- */
-function shopWall(
-	layout: CityLayout,
-	b: Block,
-	side: number,
-	s: number
-): { x: number; z: number; yaw: number; checkX: number; checkZ: number } | null {
-	const alongX = side < 2;
-	const kerb = side === 0 ? b.z0 : side === 1 ? b.z1 : side === 2 ? b.x0 : b.x1;
-	const inward = side === 0 || side === 2 ? 1 : -1;
-	const pos = (alongX ? b.x0 : b.z0) + s;
-	const out: readonly [number, number] = alongX ? [0, -inward] : [-inward, 0];
-	for (let d = 1.5; d <= SIDEWALK + 6; d += 0.25) {
-		const x = alongX ? pos : kerb + inward * d;
-		const z = alongX ? kerb + inward * d : pos;
-		for (const bd of layout.buildings)
-			for (const p of bd.parts) {
-				if (p.y0 !== 0 || p.shape !== 'box' || !p.shops) continue;
-				if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
-				// A long flat stretch of it: the wall plane is the part's own edge.
-				const lo = alongX ? p.x0 : p.z0,
-					hi = alongX ? p.x1 : p.z1;
-				if (pos - lo < 2.4 || hi - pos < 2.4) return null;
-				const face = side === 0 ? p.z0 : side === 1 ? p.z1 : side === 2 ? p.x0 : p.x1;
-				const wx = alongX ? pos : face,
-					wz = alongX ? face : pos;
-				return {
-					x: wx,
-					z: wz,
-					yaw: facing(out),
-					checkX: wx + out[0] * 1.1,
-					checkZ: wz + out[1] * 1.1
+	// Outside a MARKET (#1212): a cart or a basket on its pavement, after every other
+	// thing is laid, on the shops' own stream, within the block's cap.
+	if (shopRnd) {
+		const blocks = blocksOf(layout);
+		const perBlock = new Map<number, Thing[]>();
+		for (const t of things) perBlock.set(t.block, [...(perBlock.get(t.block) ?? []), t]);
+		for (const f of layout.signs) {
+			if (f.roof || f.building === undefined || f.label !== 'MARKET') continue;
+			if (shopRnd() >= MARKET_THINGS.chance[lowPower ? 'lowPower' : 'desktop']) continue;
+			const kind: ThingKind = shopRnd() < MARKET_THINGS.cart ? 'cart' : 'basket';
+			const tipped = kind === 'cart' && shopRnd() < TIPPED_CARTS;
+			const reach = THING_REACH[kind];
+			// Out from the shop's front, a few steps to one side of its sign (and its door).
+			const out = [Math.sin(f.yaw), Math.cos(f.yaw)] as const;
+			for (let tries = 0; tries < 6; tries++) {
+				const depth = range(shopRnd, 2, 3.6);
+				const side = range(shopRnd, 2, 5) * (shopRnd() < 0.5 ? -1 : 1);
+				const x = f.x + out[0] * depth + out[1] * side,
+					z = f.z + out[1] * depth - out[0] * side;
+				const b = blocks.find((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+				if (!b || parks.some((o) => x > o.x0 && x < o.x1 && z > o.z0 && z < o.z1)) continue;
+				const block = b.i * 100 + b.j;
+				const here = perBlock.get(block) ?? [];
+				if (here.length >= cap) break;
+				if (!obstacles.free(x, z, reach) || !paved(x, z)) continue;
+				if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
+				const t: Thing = {
+					kind,
+					x,
+					y: PAVEMENT,
+					z,
+					yaw: shopRnd() * Math.PI * 2,
+					variant: shopRnd(),
+					block,
+					...(tipped ? { tipped: true as const } : {})
 				};
+				perBlock.set(block, [...here, t]);
+				things.push(t);
+				obstacles.addThing(x, z, reach);
+				break;
 			}
+		}
 	}
-	return null;
+
+	// Nothing stands over a tunnel's mouth (#671): the street there is a trench.
+	const clear = <T extends { readonly x: number; readonly z: number }>(list: T[]) =>
+		layout.tunnel ? list.filter((p) => !inMouth(layout.tunnel, p.x, p.z, 4)) : list;
+	// Never in the walls' pilasters, nor up on the median (#971 S6), as the parked cars.
+	const kept = cars.filter(
+		(c) =>
+			!WALL_BANDS.some((b) => carOverlaps(c, b)) &&
+			(c.y !== 0 || groundTop(layout, c.x, c.z) <= groundAt(layout, c.x, c.z) + 1e-6)
+	);
+	// Doors left open (#1044), more often than on the streets: people got out and ran.
+	const left = leftOpen(clear(kept), seeded(layout.seed * 41 + 1044), OPEN_DOORS.jam);
+	return { smokes: clear(smokes), cars: left, things: clear(things), debris: clear(debris) };
 }
 
 /**

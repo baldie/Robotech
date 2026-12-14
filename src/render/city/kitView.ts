@@ -16,6 +16,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -24,9 +25,17 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { bodyWeights, carTint, isCarItem } from '../../core/city/carPaint';
+import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
-import { kitUrl, SEALED_KITS, type ItemRef, type KitId } from '../../core/city/kits';
+import {
+	kitUrl,
+	LAMP_HEAD,
+	LAMP_ITEM,
+	SEALED_KITS,
+	type ItemRef,
+	type KitId
+} from '../../core/city/kits';
+import { isGlassPart } from '../../core/city/slots';
 import { openSealedModel } from '../sealedModel';
 import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
@@ -34,11 +43,20 @@ import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
 import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
-import { SHADOW_UNIFORMS } from './shadowShader';
+import { coverMaterial, coverOptions } from './cover';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 
-/** One item, ready to instance: a mesh per texture, disabled, never drawn itself. */
+/**
+ * One item, ready to instance: a mesh per texture, disabled, never drawn
+ * itself. `glass` (#1081): the part is see-through glass (core/city/slots
+ * isGlassPart), drawn blended over what is behind it.
+ */
 export interface ItemSource {
-	readonly parts: readonly { readonly mesh: Mesh; readonly map: BaseTexture }[];
+	readonly parts: readonly {
+		readonly mesh: Mesh;
+		readonly map: BaseTexture;
+		readonly glass?: boolean;
+	}[];
 	readonly triangles: number;
 }
 
@@ -56,7 +74,10 @@ function whiteTexture(scene: Scene): RawTexture {
  */
 const CREASE: Partial<Record<KitId, number>> = { trees: 70, grove: 70 };
 
-function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGeometry> | null {
+function vertexData(
+	mesh: AbstractMesh,
+	crease: number
+): (ReturnType<typeof inkGeometry> & { readonly uv2: Float32Array | null }) | null {
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
 	if (!positions || !indices || indices.length < 3) return null;
@@ -69,7 +90,7 @@ function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGe
 		flipped[i + 1] = indices[i + 2]!;
 		flipped[i + 2] = indices[i + 1]!;
 	}
-	return inkGeometry(
+	const g = inkGeometry(
 		{
 			positions: mirrored,
 			indices: flipped,
@@ -78,6 +99,14 @@ function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGe
 		},
 		crease
 	);
+	// The baked slot codes (core/city/slots), one corner per vertex as inkGeometry lays them out.
+	const slots = mesh.getVerticesData('uv2');
+	let uv2: Float32Array | null = null;
+	if (slots) {
+		uv2 = new Float32Array(flipped.length * 2);
+		for (let k = 0; k < flipped.length; k++) uv2[k * 2] = slots[flipped[k]! * 2]!;
+	}
+	return { ...g, uv2 };
 }
 
 /**
@@ -162,7 +191,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 		const prims = [node as AbstractMesh, ...node.getChildMeshes(false)].filter(
 			(m) => typeof m.getTotalVertices === 'function' && m.getTotalVertices() > 0
 		);
-		const parts: { mesh: Mesh; map: BaseTexture }[] = [];
+		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
 		let triangles = 0;
 		prims.forEach((prim, k) => {
 			const g = vertexData(prim, CREASE[id] ?? 40);
@@ -176,15 +205,19 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			data.indices = g.indices;
 			data.applyToMesh(mesh, false);
 			mesh.setVerticesData('bary', g.bary, false, 3);
-			if (isCarItem(`${id}/${node.name}`))
-				mesh.setVerticesData('body', bodyWeights(`${id}/${node.name}`, g.uvs, g.colors), false, 1);
+			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
+			const ref: ItemRef = `${id}/${node.name}`;
+			const paint =
+				paintTags(ref, g.colors, g.uv2, g.indices.length) ??
+				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
+			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
 				?.albedoTexture;
 			if (albedo) kept.add(albedo);
 			const map = albedo ?? (white ??= whiteTexture(scene));
-			parts.push({ mesh, map });
+			parts.push(isGlassPart(g.uv2, g.indices.length) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
 		if (parts.length) items.set(`${id}/${node.name}`, { parts, triangles });
@@ -214,12 +247,15 @@ export function propMaterial(
 	look: CityLook,
 	reach: number,
 	near = 0,
-	carPaint = false,
+	slotTint = false,
 	shaded = false,
-	charred = false
+	charred = false,
+	glass = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
+	// A car stopped in the tunnel is under its roof (#1085, cover.ts).
+	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -231,10 +267,15 @@ export function propMaterial(
 				'uv',
 				'color',
 				'bary',
-				...(carPaint ? ['body', 'tint'] : []),
+				...(slotTint ? ['paint', 'tint'] : []),
 				...(charred ? ['burnt'] : [])
 			],
-			defines: [...(carPaint ? ['#define CAR_TINT'] : []), ...(charred ? ['#define CHAR'] : [])],
+			defines: [
+				...cover.defines,
+				...(slotTint ? ['#define SLOT_TINT'] : []),
+				...(charred ? ['#define CHAR'] : []),
+				...(glass ? ['#define GLASS'] : [])
+			],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -246,12 +287,16 @@ export function propMaterial(
 				'hazeRange',
 				'ink',
 				'bands',
-				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
+				...cover.uniforms
 			],
-			samplers: mode === 'full' ? ['map', 'shadowMap0', 'shadowMap1'] : ['map']
+			samplers: mode === 'full' ? ['map', ...SHADOW_SAMPLERS] : ['map'],
+			needAlphaBlending: glass
 		}
 	);
 	rig?.receive(m, 'prop');
+	// The props' bands sit above the city's: the roof's light lifted by as much.
+	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setFloat('reach', reach);
 	m.setFloat('near', near);
@@ -263,6 +308,15 @@ export function propMaterial(
 	// Some packs' parts are single planes (a screen, a lamp's face): seen from both sides.
 	m.backFaceCulling = false;
 	m.alphaMode = Constants.ALPHA_DISABLE;
+	if (glass) {
+		// See-through glass (#1081): blended after the opaque props, writing no
+		// depth. Every pane is the one colour at the one alpha, so the order the
+		// panes blend in (within a car, or one car's behind another's) does not
+		// change the result, and nothing needs sorting; the body's depth still
+		// hides the glass behind it.
+		m.alphaMode = Constants.ALPHA_COMBINE;
+		m.disableDepthWrite = true;
+	}
 	return m;
 }
 
@@ -277,7 +331,7 @@ export const PROP_BANDS = [0.82, 1] as const;
 /**
  * Row-major, as Babylon's: the yaw about +y, a uniform scale, then the
  * position. `stretch` scales the item's own x on top (a wall panel cut to its
- * run, #417).
+ * run, #417), and `tall` its own y (a tower's fin run up its storeys, #1052).
  */
 export function instanceMatrix(
 	out: Float32Array,
@@ -288,12 +342,16 @@ export function instanceMatrix(
 	yaw: number,
 	scale: number,
 	stretch = 1,
-	tip = 0
+	tip = 0,
+	tall = 1
 ): void {
 	const c = Math.cos(yaw) * scale;
 	const s = Math.sin(yaw) * scale;
 	if (!tip) {
-		out.set([c * stretch, 0, -s * stretch, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
+		out.set(
+			[c * stretch, 0, -s * stretch, 0, 0, scale * tall, 0, 0, s, 0, c, 0, x, y, z, 1],
+			at * 16
+		);
 		return;
 	}
 	// Knocked over (#531): turned about its own x by `tip`, then by the yaw.
@@ -305,9 +363,9 @@ export function instanceMatrix(
 			0,
 			-s * stretch,
 			0,
-			s * st,
-			scale * ct,
-			c * st,
+			s * st * tall,
+			scale * ct * tall,
+			c * st * tall,
 			0,
 			s * ct,
 			-scale * st,
@@ -322,9 +380,9 @@ export function instanceMatrix(
 	);
 }
 
-/** A placement's matrix into `out` slot `at`: its yaw, scale and stretch, and (#531) its tip and rise. */
+/** A placement's matrix into `out` slot `at`: its yaw, scale, stretch and tall (#1052), and (#531) its tip and rise. */
 export function placementMatrix(out: Float32Array, at: number, p: Placement): void {
-	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip);
+	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip, p.tall);
 }
 
 /**
@@ -333,19 +391,18 @@ export function placementMatrix(out: Float32Array, at: number, p: Placement): vo
  */
 export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
-/** Burnt trees (#480): how charred a placement is, 0 to 1. */
+/** Burnt trees (#480): how charred a placement is, 0 to 1; -1, a street lamp out (#1055). */
 export type Charrer = (p: Placement) => number;
-/**
- * A car's tint in place of its paint (#479): CHARRED for a burnt-out wreck,
- * null (the common case) for its own colour.
- */
-export type Tinter = (p: Placement) => readonly [number, number, number] | null;
+/** A slot tint of its own (#1051): the facade relief's trim, per building; null keeps the car paint. */
+export type Tinter = (p: Placement) => readonly number[] | null;
+/** Car hazard lights (#807): 1 while a car's lamps are lit amber, else 0. */
+export type Hazard = (p: Placement) => number;
 
 /**
- * The tint that marks a car burnt out (#479): a negative red, which no paint
- * has, tells the prop shader to char the whole car (propShader CAR_TINT).
+ * Placements not drawn now (#1044): a car blown to rubble, and the rubble of
+ * a car still standing. A hidden one is not uploaded at all: no triangles.
  */
-export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
+export type Hider = (p: Placement) => boolean;
 
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
@@ -363,7 +420,12 @@ interface Group {
 	readonly meshes: Mesh[];
 	fixed: Placement[];
 	buffer: Float32Array;
-	/** Car colours (#358): one tint (rgb) per instance, in the matrices' order; null off. */
+	/**
+	 * Slot tint: one tint (rgb) per instance, in the matrices' order, and (a)
+	 * whether its hazards are lit (#807); null for items with nothing tinted.
+	 * A car's paint (#358); a kit's tinted slots (core/city/slots, #1043) take
+	 * the same tint until their slice gives them their own.
+	 */
 	tints: Float32Array | null;
 	/** Burnt trees (#480): one char (0-1) per instance, in the matrices' order; null for items that never burn. */
 	chars: Float32Array | null;
@@ -409,6 +471,10 @@ export class InstanceSet {
 	private poser: Poser | null = null;
 	private charrer: Charrer | null = null;
 	private tinter: Tinter | null = null;
+	private hazard: Hazard | null = null;
+	private hider: Hider | null = null;
+	/** The kit geometries this set draws shared, its claim on each freed with it (#1251). */
+	private readonly claims: Geometry[] = [];
 
 	constructor(
 		scene: Scene,
@@ -430,17 +496,25 @@ export class InstanceSet {
 			for (const s of options.standIns?.(item) ?? [])
 				if (sources.has(s.item)) plan.push({ item, drawn: s.item, reach: s.reach, near: s.near });
 		}
+		// Thin instances' matrices live on the geometry, not the mesh: two groups
+		// drawing one geometry draw each other's instances, and the one set last
+		// disposes the other's buffer. So the first group of any live set to draw
+		// a kit model shares its geometry (#675: no copy in the common case), and
+		// every other gets its own: a second group of this set (a car's far hull
+		// stands in for it shut and open, #1044), or another set drawing the same
+		// item at once (two buildings' offices, the street's vending machines and
+		// an office's: #1251, pieces solid but not drawn).
 		for (const { item, drawn, reach, near } of plan) {
 			const source = sources.get(drawn);
 			if (!source) continue;
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
-			const paint = isCarItem(drawn);
-			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
+			const paint = isPaintedItem(drawn);
+			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
-			const meshes = source.parts.map(({ mesh, map }, k) => {
+			const meshes = source.parts.map(({ mesh, map, glass }, k) => {
 				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
-				if (options.ownGeometry) m.makeGeometryUnique();
+				if (options.ownGeometry || !this.claim(mesh.geometry)) m.makeGeometryUnique();
 				const material = sharedMaterial(
 					scene,
 					`${options.name} ${drawn} ${k}`,
@@ -450,7 +524,8 @@ export class InstanceSet {
 					near,
 					paint,
 					!!options.shaded,
-					!!chars
+					!!chars,
+					!!glass
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -459,7 +534,7 @@ export class InstanceSet {
 				m.alwaysSelectAsActiveMesh = true;
 				m.doNotSyncBoundingInfo = true;
 				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
-				if (tints) m.thinInstanceSetBuffer('tint', tints, 3, false);
+				if (tints) m.thinInstanceSetBuffer('tint', tints, 4, false);
 				if (chars) m.thinInstanceSetBuffer('burnt', chars, 1, false);
 				m.thinInstanceCount = 0;
 				m.setEnabled(false);
@@ -472,10 +547,12 @@ export class InstanceSet {
 		for (const [item, fixed] of byItem) {
 			const reach = rig.castReach(item.split('/')[0]!);
 			if (reach <= 0) continue;
-			// A shadow is a silhouette: the coarsest model the kit has will do.
+			// A shadow is a silhouette: the coarsest model the kit has will do. Its own
+			// copy only: a pack lamp's far T-lamp and lit head (#1045) are no lamp's shadow.
 			const drawn =
 				(options.standIns?.(item) ?? [])
 					.map((s) => s.item)
+					.filter((i) => i !== LAMP_ITEM && i !== LAMP_HEAD)
 					.reverse()
 					.find((i) => sources.has(i)) ?? item;
 			const source = sources.get(drawn);
@@ -517,8 +594,8 @@ export class InstanceSet {
 				g.buffer = new Float32Array(g.fixed.length * 2 * 16);
 				for (const m of g.meshes) m.thinInstanceSetBuffer('matrix', g.buffer, 16, false);
 				if (g.tints) {
-					g.tints = new Float32Array(g.fixed.length * 2 * 3);
-					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 3, false);
+					g.tints = new Float32Array(g.fixed.length * 2 * 4);
+					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 4, false);
 				}
 				if (g.chars) {
 					g.chars = new Float32Array(g.fixed.length * 2);
@@ -534,13 +611,23 @@ export class InstanceSet {
 	}
 
 	/** Burnt trees (#480): a charrable placement is drawn as charred as this says. None set, none is. */
+	/** Each placement's own slot tint (#1051); none set, the car paint. */
+	setTinter(tinter: Tinter | null): void {
+		this.tinter = tinter;
+	}
+
 	setCharrer(charrer: Charrer | null): void {
 		this.charrer = charrer;
 	}
 
-	/** Burnt-out cars (#479): a car the tinter names is drawn with that tint. None set, no change. */
-	setTinter(tinter: Tinter | null): void {
-		this.tinter = tinter;
+	/** Car hazard lights (#807): a car the hazard lights is drawn with its lamps amber. None set, none is. */
+	setHazard(hazard: Hazard | null): void {
+		this.hazard = hazard;
+	}
+
+	/** Blown cars and their rubble (#1044): a placement the hider names is not drawn. None set, all are. */
+	setHider(hider: Hider | null): void {
+		this.hider = hider;
 	}
 
 	/**
@@ -550,6 +637,8 @@ export class InstanceSet {
 	updateFixed(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
 		const poser = this.poser;
 		const charrer = this.charrer;
+		const hazard = this.hazard;
+		const hider = this.hider;
 		for (const g of this.groups) {
 			if (only && !only.has(g.item)) continue;
 			let n = 0;
@@ -561,8 +650,11 @@ export class InstanceSet {
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
 				const d2 = dx * dx + dy * dy + dz * dz;
-				if (d2 > r2 || d2 < n2) continue;
-				if (g.tints) g.tints.set(this.tinter?.(p) ?? carTint(p), n * 3);
+				if (d2 > r2 || d2 < n2 || hider?.(p)) continue;
+				if (g.tints) {
+					g.tints.set(this.tinter?.(p) ?? carTint(p), n * 4);
+					g.tints[n * 4 + 3] = hazard ? hazard(p) : 0;
+				}
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
 				if (!poser || !poser(p, g.buffer, n)) placementMatrix(g.buffer, n, p);
 				n++;
@@ -586,6 +678,7 @@ export class InstanceSet {
 	/** Uploads the shadow casters within reach of `eye`. */
 	private updateCasters(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
 		const poser = this.poser;
+		const hider = this.hider;
 		for (const c of this.casters) {
 			if (only && !c.fixed.some((p) => only.has(p.item))) continue;
 			let n = 0;
@@ -594,7 +687,7 @@ export class InstanceSet {
 				const dx = p.x - eye.x,
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
-				if (dx * dx + dy * dy + dz * dz > r2) continue;
+				if (dx * dx + dy * dy + dz * dz > r2 || hider?.(p)) continue;
 				if (!poser || !poser(p, c.buffer, n)) placementMatrix(c.buffer, n, p);
 				n++;
 			}
@@ -624,7 +717,18 @@ export class InstanceSet {
 		return { drawCalls, triangles };
 	}
 
+	/** Takes `geometry` for this set's thin instances if no live set has: false, it must draw a copy. */
+	private claim(geometry: Geometry | null): boolean {
+		if (!geometry || claimed.has(geometry)) return false;
+		claimed.set(geometry, this);
+		this.claims.push(geometry);
+		return true;
+	}
+
 	dispose(): void {
+		for (const geometry of this.claims)
+			if (claimed.get(geometry) === this) claimed.delete(geometry);
+		this.claims.length = 0;
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
 		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);
 		for (const m of this.materials) releaseMaterial(m.getScene(), m);
@@ -638,6 +742,9 @@ export class InstanceSet {
  * InstanceSet makes a few hundred, and on a phone the copies alone took
  * hundreds of milliseconds on walking up to a building.
  */
+/** Which live InstanceSet draws its thin instances on a kit geometry itself (#1251). */
+const claimed = new WeakMap<Geometry, InstanceSet>();
+
 function shareMesh(source: Mesh, name: string, parent: Mesh | null): Mesh {
 	const m = new Mesh(name, source.getScene(), parent);
 	source.geometry?.applyToMesh(m);
@@ -668,18 +775,30 @@ function sharedMaterial(
 	look: CityLook,
 	reach: number,
 	near: number,
-	carPaint: boolean,
+	slotTint: boolean,
 	shaded: boolean,
-	charred: boolean
+	charred: boolean,
+	glass: boolean
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+carPaint}|${+shaded}|${+charred}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
 	if (!shared || shared.material.getScene() !== scene) {
-		const material = propMaterial(scene, name, map, look, reach, near, carPaint, shaded, charred);
+		const material = propMaterial(
+			scene,
+			name,
+			map,
+			look,
+			reach,
+			near,
+			slotTint,
+			shaded,
+			charred,
+			glass
+		);
 		shared = { material, users: 0 };
 		byKey.set(key, shared);
 		sharedByMaterial.set(material, { key, shared });

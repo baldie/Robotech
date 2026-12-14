@@ -42,15 +42,38 @@ export function songFalloff(distance: number): number {
 	return roll * fade;
 }
 
-/** Its level and pan from the camera (`ear`): silent with no ear. */
-export function songVoice(at: Vec3, ear: Ear | null): { gain: number; pan: number } {
-	if (!ear) return { gain: 0, pan: 0 };
+/** How far `at` is from the camera, and to which side (-1 left .. 1 right). */
+function heardFrom(at: Vec3, ear: Ear): { distance: number; side: number } {
 	const d = sub(at, ear.eye);
 	const distance = length(d);
 	const r = cross(ear.up, sub(ear.target, ear.eye));
 	const rl = length(r);
 	const side = distance > 1e-6 && rl > 1e-9 ? dot(r, d) / (rl * distance) : 0;
+	return { distance, side };
+}
+
+/** Its level and pan from the camera (`ear`): silent with no ear. */
+export function songVoice(at: Vec3, ear: Ear | null): { gain: number; pan: number } {
+	if (!ear) return { gain: 0, pan: 0 };
+	const { distance, side } = heardFrom(at, ear);
 	return { gain: SONG_VOICE.level * songFalloff(distance), pan: SONG_VOICE.panWidth * side };
+}
+
+/**
+ * Within this (m) of the camera the disc's insert click (#881) is heard at its
+ * full level; past it, as 1/distance. The pilot is at arm's length from the
+ * boombox when it goes in and the camera a few metres behind, so it is full.
+ */
+export const INSERT_NEAR = 6;
+
+/**
+ * The disc's insert click (#881) from the camera: its scale (0..1 of
+ * FILM_USES.discInsert) and pan, at the boombox like the song. Silent with no ear.
+ */
+export function insertVoice(at: Vec3, ear: Ear | null): { scale: number; pan: number } {
+	if (!ear) return { scale: 0, pan: 0 };
+	const { distance, side } = heardFrom(at, ear);
+	return { scale: INSERT_NEAR / Math.max(distance, INSERT_NEAR), pan: SONG_VOICE.panWidth * side };
 }
 
 /** The soundtrack's volume (0-1) while the song is heard at `gain` (songVoice's). */

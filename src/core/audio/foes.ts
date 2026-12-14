@@ -24,6 +24,11 @@
  *   an enemy's step never reads as your own. `?podstep=off` plays the plain
  *   footstep (debug kill switch).
  *
+ * - On foot (#960, David's direct call): a foe's footfall heard by the pilot
+ *   out of the machine is the film's mech_footstep itself (ONFOOT_STEP),
+ *   very loud up close, a heavy thud over the guns, falling off with
+ *   distance, its peak held under full scale. In the machine it is as above.
+ *
  * - Cannon and jump (#728): a foe's impact cannon firing its pair plays
  *   David's heavy laser beam; a battle pod jumping on its sole thrusters, his
  *   two mech jumps in turn. Both at the foe, by the same law.
@@ -40,6 +45,7 @@ import { ROAM } from '../guide/roam';
 import { CITY_DISTANCE } from './city';
 import {
 	FILM_CLIPS,
+	FOOTSTEP_OFFSET,
 	NEW_SFX,
 	clipEnd,
 	clipStart,
@@ -51,7 +57,7 @@ import {
 import { pickLevel } from './engine';
 import { voiceAt, type Ear } from './intruder';
 
-export type FoeSoundKind = 'gun' | 'actuator' | 'step' | 'cannon' | 'jump';
+export type FoeSoundKind = 'gun' | 'actuator' | 'step' | 'cannon' | 'jump' | 'chatter';
 
 /** Which film use each kind plays (core/audio/film FILM_USES). */
 export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
@@ -59,13 +65,16 @@ export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
 	actuator: 'foeActuator',
 	step: 'foeStep',
 	cannon: 'foeCannon',
-	jump: 'foeJump'
+	jump: 'foeJump',
+	chatter: 'foeChatter'
 };
 
 /** Something a foe did that is heard: a burst opened, or a turn started, at `at`. */
 export interface FoeHeard {
 	readonly kind: FoeSoundKind;
 	readonly at: Vec3;
+	/** How loud, as a share of its kind's level (#971 S4: a footfall by its weight, core/body/stomp). Absent: 1. */
+	readonly loud?: number;
 }
 
 /** Seconds a foe's burst lasts: its rounds (guide/roam ROAM), and a breath of tail. */
@@ -135,8 +144,38 @@ export const FOE_SOUND = {
 		farthest: 600,
 		voices: { desktop: 2, lowPower: 1 },
 		gapMs: 200
+	},
+	/**
+	 * An intruder calling to the others (#1257): one voice at a time, and none
+	 * within `gapMs` of the last, across every foe, so a wave spotting you at
+	 * once is one call-out and the radio never runs on. A voice over its
+	 * loudspeaker carries less than gunfire.
+	 */
+	chatter: {
+		farthest: 400,
+		voices: { desktop: 1, lowPower: 1 },
+		gapMs: 8000
 	}
 } as const;
+
+/**
+ * The call-outs in zentradi_chatter (#1257): six stretches David's 30 s of
+ * chatter was cut to, each a phrase between the recording's own pauses
+ * (from 0, 2.25, 3.45, 8.03, 10.05 and 12.08 s in the original), where each
+ * starts in the shipped file and how long it runs. Played in turn, so the same
+ * one never comes twice running.
+ */
+export const CHATTER_TAKES: readonly FoeTake[] = [
+	{ clip: 'zentradi_chatter', from: 0, seconds: 2.15 },
+	{ clip: 'zentradi_chatter', from: 2.4, seconds: 1.13 },
+	{ clip: 'zentradi_chatter', from: 3.78, seconds: 2.27 },
+	{ clip: 'zentradi_chatter', from: 6.3, seconds: 1.82 },
+	{ clip: 'zentradi_chatter', from: 8.37, seconds: 1.95 },
+	{ clip: 'zentradi_chatter', from: 10.57, seconds: 0.97 }
+];
+
+/** The order the call-outs come in: shuffled once, so neighbours in the file are not neighbours in play. */
+const CHATTER_ORDER = [0, 3, 1, 4, 2, 5] as const;
 
 /**
  * How a battle pod's step differs from the Guardian's (#647, #611 B): the same
@@ -163,6 +202,40 @@ export function pickPodStep(search: string): PodStep | null {
 		: POD_STEP;
 }
 
+/**
+ * An intruder's footfall heard on foot (#960, David: "the footsteps should be
+ * very loud mech_footstep.ogg"): the film's mech_footstep, not David's
+ * cleaner take the machine hears, as heavy as POD_STEP makes a pod's (its rate
+ * and low-pass), and loud. Within `near` it is at `lufs`, 4 LU over a foe's
+ * guns (foeGun -18) and 7 over the Veritech's own feet (footfall -21); past
+ * it, half by `halfAt` metres more, so a pod down the street is a thud and
+ * one across the city a far knock. Its gain never takes the clip's sample
+ * peak over `peakDb`, whatever the `?foesound=` trim, so it cannot clip alone
+ * and leaves headroom for what plays with it (`npm run audio:check`).
+ * Taste: the level is David's call; the ranges are guesses.
+ */
+export const ONFOOT_STEP = {
+	take: { clip: 'mech_footstep', from: FOOTSTEP_OFFSET } as FoeTake,
+	/** Integrated loudness up close, LUFS. */
+	lufs: -14,
+	/** Within this (m) of the ear it is at full level: a foot beside you (core/onfoot/footShake heavyRange). */
+	near: 12,
+	/** Metres past `near` at which it is at half. */
+	halfAt: 30,
+	/** The clip's sample peak never goes past this, dBFS. */
+	peakDb: -3
+} as const;
+
+/** 0-1: an on-foot footfall's fall with distance (ONFOOT_STEP), nothing past `farthest`. */
+export function onFootStepFalloff(
+	distance: number,
+	farthest: number = FOE_SOUND.step.farthest
+): number {
+	if (!(distance >= 0) || distance > farthest) return 0;
+	const past = Math.max(0, distance - ONFOOT_STEP.near);
+	return ONFOOT_STEP.halfAt / (ONFOOT_STEP.halfAt + past);
+}
+
 /** One sound to play. `gain` is linear, before the `?film=` trim; `offset` and `duration` are seconds of the clip. */
 export interface FoePlay {
 	readonly kind: FoeSoundKind;
@@ -182,6 +255,8 @@ export interface FoeSoundState {
 	readonly gunTurn: number;
 	/** Jumps sounded so far (#728): which of the two is next. */
 	readonly jumpTurn?: number;
+	/** Call-outs sounded so far (#1257): which of CHATTER_TAKES is next. */
+	readonly chatterTurn?: number;
 	/** When each kind last sounded, ms. */
 	readonly lastMs: Readonly<Record<FoeSoundKind, number>>;
 }
@@ -189,12 +264,14 @@ export interface FoeSoundState {
 export const FOE_SOUND_IDLE: FoeSoundState = {
 	gunTurn: 0,
 	jumpTurn: 0,
+	chatterTurn: 0,
 	lastMs: {
 		gun: -Infinity,
 		actuator: -Infinity,
 		step: -Infinity,
 		cannon: -Infinity,
-		jump: -Infinity
+		jump: -Infinity,
+		chatter: -Infinity
 	}
 };
 
@@ -210,7 +287,8 @@ export function foeFalloff(distance: number, farthest: number): number {
  * `?foesound=` trim; `random` (0..1) jitters the pitch; `podStep` makes a
  * pod's step heavy (null with `?podstep=off`); `set` is which effects play
  * (#728, core/audio/film pickFilmSet): a kind its set has no sound for is
- * skipped.
+ * skipped. `afoot`: the pilot is out of the machine (#960), so a footfall is
+ * ONFOOT_STEP's.
  */
 export function hearFoes(
 	state: FoeSoundState,
@@ -220,7 +298,8 @@ export function hearFoes(
 	level = 1,
 	random: () => number = Math.random,
 	podStep: PodStep | null = POD_STEP,
-	set: FilmSet = NEW_SFX
+	set: FilmSet = NEW_SFX,
+	afoot = false
 ): { state: FoeSoundState; plays: FoePlay[] } {
 	if (!ear || !(level > 0) || !heard.length) return { state, plays: [] };
 	const near = heard
@@ -231,11 +310,13 @@ export function hearFoes(
 		.sort((a, b) => a.d - b.d);
 	let { gunTurn } = state;
 	let jumpTurn = state.jumpTurn ?? 0;
+	let chatterTurn = state.chatterTurn ?? 0;
 	const lastMs = { ...FOE_SOUND_IDLE.lastMs, ...state.lastMs };
 	const plays: FoePlay[] = [];
 	for (const { h, d } of near) {
 		const spec = FOE_SOUND[h.kind];
-		const fall = foeFalloff(d, spec.farthest);
+		const onFoot = afoot && h.kind === 'step';
+		const fall = onFoot ? onFootStepFalloff(d, spec.farthest) : foeFalloff(d, spec.farthest);
 		const use = set.uses[FOE_USE[h.kind]];
 		if (!use.clips.length) continue;
 		if (fall <= 0 || nowMs - lastMs[h.kind] < spec.gapMs) continue;
@@ -244,15 +325,29 @@ export function hearFoes(
 		const take: FoeTake =
 			h.kind === 'gun'
 				? guns[gunTurn++ % guns.length]!
-				: h.kind === 'step'
-					? set.footstep
-					: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
+				: h.kind === 'chatter'
+					? CHATTER_TAKES[CHATTER_ORDER[chatterTurn++ % CHATTER_ORDER.length]!]!
+					: onFoot
+						? ONFOOT_STEP.take
+						: h.kind === 'step'
+							? set.footstep
+							: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
 		const far = Math.min(1, d / 200);
 		const heavy = h.kind === 'step' ? podStep : null;
+		const gain = onFoot
+			? Math.min(
+					filmGain(take.clip, ONFOOT_STEP.lufs) * fall * level * (h.loud ?? 1),
+					10 ** ((ONFOOT_STEP.peakDb - FILM_CLIPS[take.clip].peakDb) / 20)
+				)
+			: filmGain(take.clip, use.lufs) *
+				fall *
+				level *
+				(h.loud ?? 1) *
+				(heavy ? 10 ** (heavy.gainDb / 20) : 1);
 		plays.push({
 			kind: h.kind,
 			clip: take.clip,
-			gain: filmGain(take.clip, use.lufs) * fall * level * (heavy ? 10 ** (heavy.gainDb / 20) : 1),
+			gain,
 			pan: voiceAt(h.at, ear).pan,
 			rate:
 				(heavy?.rate ?? 1) *
@@ -263,7 +358,7 @@ export function hearFoes(
 			...(heavy ? { lowpass: heavy.lowpassHz } : {})
 		});
 	}
-	return { state: { gunTurn, jumpTurn, lastMs }, plays };
+	return { state: { gunTurn, jumpTurn, chatterTurn, lastMs }, plays };
 }
 
 /**

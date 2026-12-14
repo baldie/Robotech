@@ -14,12 +14,17 @@
  * A landing from a jump or a fall is the floor's step played heavier: louder
  * and a little slower, harder the faster it came down.
  *
+ * Indoors (every floor inside a building, the depots' bunkers too) the foot
+ * plays David's `footsteps_indoor`, and on metal (a lift car's floor) his
+ * `footsteps_metal` (#1257): both runs time-stretched to the concrete's
+ * cadence (STEP_STRETCH).
+ *
  * Taste call (taste:audio): the sounds are David's; the levels, the slices and
  * the landing's weight are our guesses, cheap to change.
  */
 
 /** What the foot comes down on. */
-export type StepSurface = 'concrete' | 'grass' | 'glass';
+export type StepSurface = 'concrete' | 'grass' | 'glass' | 'indoor' | 'metal';
 
 /**
  * The files as supplied (assets/audio/sfx/<name>.wav; 48 kHz stereo),
@@ -30,12 +35,38 @@ export const STEP_CLIPS = {
 	footsteps_concrete: { lufs: -28.8, seconds: 2.25 },
 	footsteps_grass: { lufs: -37.0, seconds: 3.0 },
 	single_footstep_on_broken_glass: { lufs: -27.1, seconds: 0.4865 },
+	// David's indoor and metal runs (#1257), time-stretched with ffmpeg's
+	// atempo (pitch kept) to the concrete run's cadence (STEP_STRETCH), and
+	// measured the same way on the stretched masters.
+	footsteps_indoor: { lufs: -32.3, seconds: 2.548 },
+	footsteps_metal: { lufs: -27.1, seconds: 5.678 },
 	// The pilot's jump (#757): David's `pilot_jump.wav`, 1 s, the push itself
 	// in its first 0.31 s; peaks -10.8 dBFS. Rides with the steps: same bus, same fetch.
 	pilot_jump: { lufs: -24.7, seconds: 1 }
 } as const;
 export type StepClip = keyof typeof STEP_CLIPS;
 export const STEP_CLIP_NAMES = Object.keys(STEP_CLIPS) as StepClip[];
+
+/**
+ * How #1257's runs were made to step at the concrete run's cadence, the one
+ * that fits the walk (#416): one step every 0.28 s in footsteps_concrete
+ * (heel strikes 0.41 to 1.53 s, read off a 10 ms envelope). David's
+ * footsteps_indoor stepped every 0.305 s (nine strikes, 0.31 to 2.75 s), his
+ * footsteps_metal every 0.547 s (nineteen, 0.79 to 10.63 s). Each was sped up
+ * by the ratio with ffmpeg's atempo, which keeps the pitch: `atempo=1.0893`
+ * and `atempo=1.9524`. Re-measured, both step every 0.28 s.
+ */
+export const STEP_STRETCH = {
+	period: 0.28,
+	footsteps_indoor: { period: 0.305, atempo: 1.0893 },
+	footsteps_metal: { period: 0.5467, atempo: 1.9524 }
+} as const;
+
+/** The runs sliced at times measured on their masters, which the encode must not trim (tools/audio/sfx-loops). */
+export const STEP_UNTRIMMED: ReadonlySet<string> = new Set<StepClip>([
+	'footsteps_indoor',
+	'footsteps_metal'
+]);
 
 /**
  * Where each step starts in its file (s), read off a 20 ms envelope of the
@@ -56,7 +87,23 @@ export const STEP_SLICES: Readonly<
 		starts: [0, 0.3, 0.64, 1.0, 1.36, 1.72, 2.06, 2.36, 2.66],
 		length: 0.3
 	},
-	glass: { clip: 'single_footstep_on_broken_glass', starts: [0], length: 0.4865 }
+	glass: { clip: 'single_footstep_on_broken_glass', starts: [0], length: 0.4865 },
+	// Stretched (STEP_STRETCH): eight strikes; the ninth, at 2.52 s, is cut short by the file's end.
+	indoor: {
+		clip: 'footsteps_indoor',
+		starts: [0.27, 0.53, 0.79, 1.08, 1.36, 1.66, 1.96, 2.25],
+		length: 0.24
+	},
+	// Stretched (STEP_STRETCH): the strike at 1.25 s is left out (a scuff rings
+	// into it), and the last, cut short by the file's end.
+	metal: {
+		clip: 'footsteps_metal',
+		starts: [
+			0.04, 0.38, 0.65, 0.95, 1.53, 1.81, 2.09, 2.38, 2.68, 2.94, 3.24, 3.51, 3.77, 4.03, 4.3, 4.56,
+			4.85, 5.13
+		],
+		length: 0.24
+	}
 };
 
 /**
@@ -68,7 +115,10 @@ export const STEP_SLICES: Readonly<
 export const STEP_LUFS: Readonly<Record<StepSurface, number>> = {
 	concrete: -31,
 	grass: -36,
-	glass: -29
+	glass: -29,
+	// Indoors (#1257) at the concrete's level; metal rings, a shade over it.
+	indoor: -31,
+	metal: -30
 };
 
 /** A landing this fast (m/s down) and over is the heaviest (a drop of about 3 m). */

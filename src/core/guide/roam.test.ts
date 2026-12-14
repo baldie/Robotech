@@ -4,13 +4,16 @@ import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
-import { length, sub, type Vec3 } from '../math';
+import { length, rotateVector, sub, type Vec3 } from '../math';
 import type { Lead } from './lead';
 import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine, segmentDistance } from '../death/death';
 import { lookRotation } from '../mission/sequencer';
 import { ALERT } from './alert';
 import { DWELL_MS, HAVOC_SHARE, spread, STREETS } from './roam.checks';
 import {
+	FACE_FIRE,
+	faceFireEnabled,
+	faces,
 	nearestNode,
 	pickWall,
 	ROAM,
@@ -178,7 +181,7 @@ describe('the city intruder at large (#411)', () => {
 					shot.to.z > b.lot.z0 - 2 &&
 					shot.to.z < b.lot.z1 + 2
 			);
-			expect(inside).toBe(true);
+			expect(inside, JSON.stringify(shot)).toBe(true);
 		}
 		// Bursts: rounds 70 ms apart, then a pause of half a second or more.
 		const times = pulses.map((s) => s.at);
@@ -552,5 +555,86 @@ describe('the city intruder at large (#411)', () => {
 
 	it('scores its four actions from the table the editor edits', () => {
 		expect(Object.keys(CITY_BEHAVIOUR).sort()).toEqual([...CITY_ACTIONS].sort());
+	});
+});
+
+describe('fires only once faced (#1241)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+	const ahead = { x: 0, y: 0, z: 0, w: 1 };
+
+	it('is on unless ?facefire=off, and the rules carry it', () => {
+		expect(faceFireEnabled('')).toBe(true);
+		expect(faceFireEnabled('?facefire=off')).toBe(false);
+		expect(rules.faceFire).toBe(FACE_FIRE);
+	});
+
+	it('faces a point within the tolerance on plan, whatever its height', () => {
+		const off = (deg: number) => ({
+			x: Math.sin((deg * Math.PI) / 180) * 100,
+			y: 80,
+			z: Math.cos((deg * Math.PI) / 180) * 100
+		});
+		expect(faces(at, ahead, off(0), FACE_FIRE)).toBe(true);
+		expect(faces(at, ahead, off(5.9), FACE_FIRE)).toBe(true);
+		expect(faces(at, ahead, off(-5.9), FACE_FIRE)).toBe(true);
+		expect(faces(at, ahead, off(6.1), FACE_FIRE)).toBe(false);
+		expect(faces(at, ahead, off(180), FACE_FIRE)).toBe(false);
+		expect(faces(at, ahead, { x: 0, y: -40, z: 0 }, FACE_FIRE)).toBe(true);
+	});
+
+	/**
+	 * How far off its torso, on plan, each round and shell of `seconds` left
+	 * (rad), less what the shot's own spread allows: a round leaves from the
+	 * muzzle, a few metres ahead of where it turns, and a cannon shell goes
+	 * 1.5 m to one side of the burst's line.
+	 */
+	function offs(r: RoamRules, quarry: Quarry, start: Lead, seconds: number): number[] {
+		let l = start;
+		const out: number[] = [];
+		for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
+			const step = stepRoam(l, r, quarry, STEP_MS);
+			l = step.lead;
+			const f = rotateVector(l.orientation, { x: 0, y: 0, z: 1 });
+			for (const shot of step.shots) {
+				const d = { x: shot.to.x - l.position.x, z: shot.to.z - l.position.z };
+				const off = Math.abs(Math.atan2(f.x * d.z - f.z * d.x, f.x * d.x + f.z * d.z));
+				const side = shot.kind === 'cannon' ? Math.atan2(2.2, Math.hypot(d.x, d.z)) : 0;
+				out.push(off - side);
+			}
+		}
+		return out;
+	}
+	const moody = (l: Lead): Lead => ({
+		...l,
+		roam: { ...l.roam!, whim: 0.9, whimTarget: 0.9, whimMs: 1e9 }
+	});
+	const start = { x: 200, y: 48, z: boulevard };
+	const veritech: Quarry = {
+		position: { x: start.x - 260, y: 70, z: boulevard + 10 },
+		afoot: false,
+		forward: { x: 1, y: 0, z: 0 }
+	};
+	// A hair over the tolerance: a round leaves from the muzzle, 5 m ahead of where it turns.
+	const SLACK = (1 * Math.PI) / 180;
+
+	it('hunting the Veritech, every round leaves with its torso on the line', () => {
+		const shots = offs(rules, veritech, moody(startRoam(lead(start), rules)), 20);
+		expect(shots.length).toBeGreaterThan(30);
+		for (const off of shots) expect(off).toBeLessThanOrEqual(FACE_FIRE + SLACK);
+	});
+
+	it('in a spell of havoc, every round and cannon shell too', () => {
+		const shots = offs(rules, far, startRoam(lead(start), rules), 40);
+		expect(shots.length).toBeGreaterThan(30);
+		for (const off of shots) expect(off).toBeLessThanOrEqual(FACE_FIRE + SLACK);
+	});
+
+	it('switched off, it fires while it still turns', () => {
+		const loose = { ...rules, faceFire: null };
+		const shots = [
+			...offs(loose, veritech, moody(startRoam(lead(start), loose)), 20),
+			...offs(loose, far, startRoam(lead(start), loose), 40)
+		];
+		expect(Math.max(...shots)).toBeGreaterThan(FACE_FIRE + SLACK);
 	});
 });

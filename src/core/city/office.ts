@@ -27,7 +27,8 @@
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
-import { itemSize, itemTriangles, type ItemRef } from './kits';
+import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
+import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import {
 	SKIN,
@@ -82,6 +83,23 @@ export const FLOOR_TRIANGLES = 63_000;
  * floor its reach covers, which is what a frame can draw of it at most.
  */
 export const OFFICE_REACH_SMALL = 12;
+
+/**
+ * The kits an office floor's pieces come from, which the view loads
+ * (render/city/officeView): the pack's, the vending machines, with TVs left
+ * on (#1059) the living-room kit's TVs and their stands, and where the
+ * building has shop units (#1218) their floor fixtures. A piece from any other
+ * kit would stand solid in the pilot's way and never be drawn (#1251).
+ */
+export function officeKits(inside: Pick<Interior, 'shop'>): readonly KitId[] {
+	return [
+		'office',
+		'vending',
+		...(tvsLeftOn() ? (['furniture'] as const) : []),
+		...(inside.shop !== undefined ? (['shopfit'] as const) : [])
+	];
+}
+
 /** Metres past its reach an item is still uploaded (the view regathers as the eye moves): counted in the budget too. */
 export const OFFICE_SLACK = 3;
 export const OFFICE_REACH_MID = 19;
@@ -174,7 +192,9 @@ const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> =
 	open: { desks: 12, meeting: 1, break: 1 },
 	corridor: { private: 4, meeting: 2, desks: 1, storage: 2, break: 1, cleared: 2 },
 	offices: { private: 3, desks: 3, meeting: 2, storage: 1, break: 1, cleared: 1 },
-	hall: { meeting: 3, desks: 2, break: 1, storage: 1, cleared: 2 }
+	hall: { meeting: 3, desks: 2, break: 1, storage: 1, cleared: 2 },
+	// A depot's bunker (#1074): no offices in it, only its rack.
+	bunker: {}
 };
 
 /** What stands against a room's walls, by use: item (or a kind of item) and weight. */
@@ -775,25 +795,80 @@ export interface Stamp {
 export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): Placement[] {
 	if (forceUse) return planOfficeFloor(inside, k, forceUse).placements;
 	// The same floor is asked for by the view, the pilot's collision and the pickups (#374): plan it once.
-	let floors = planned.get(inside);
-	if (!floors) planned.set(inside, (floors = new Map()));
-	let placements = floors.get(k);
-	if (!placements) floors.set(k, (placements = planOfficeFloor(inside, k).placements));
+	let placements = planned.get(inside)?.get(k);
+	if (!placements) {
+		// Begun a slice at a time (planOfficeWithin): finished here, the same plan.
+		const plan = begun.get(inside)?.get(k) ?? officeFloorPlan(inside, k);
+		let step = plan.next();
+		while (!step.done) step = plan.next();
+		placements = keep(inside, k, step.value.placements);
+	}
 	return placements;
 }
 const planned = new WeakMap<Interior, Map<number, Placement[]>>();
+const begun = new WeakMap<Interior, Map<number, OfficePlan>>();
+type OfficePlan = Generator<void, PlannedFloor, void>;
+
+/** A floor's plan: its placements, the groups stamped, and what each room is for. */
+export interface PlannedFloor {
+	readonly placements: Placement[];
+	readonly stamps: Stamp[];
+	readonly uses: ReadonlyMap<string, RoomUse>;
+}
+
+function keep(inside: Interior, k: number, placements: Placement[]): Placement[] {
+	let floors = planned.get(inside);
+	if (!floors) planned.set(inside, (floors = new Map()));
+	floors.set(k, placements);
+	begun.get(inside)?.delete(k);
+	return placements;
+}
 
 /** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
 export const officePlanned = (inside: Interior, k: number): boolean =>
 	planned.get(inside)?.has(k) ?? false;
 
-/** One floor of offices: its placements and the groups stamped. */
-export function planOfficeFloor(
+/**
+ * Plans a floor's offices a slice at a time (#795): a wall or a section cell
+ * a slice, until `deadline` (a `now()` time) passes, at least one slice a
+ * call. True once the floor is planned; then `furnishOfficeFloor` costs
+ * nothing. The plan is the one `furnishOfficeFloor` makes at once: the same
+ * slices in the same order, from the same seed.
+ */
+export function planOfficeWithin(
 	inside: Interior,
 	k: number,
-	forceUse?: RoomUse
-): { placements: Placement[]; stamps: Stamp[] } {
+	deadline: number,
+	now: () => number = () => performance.now()
+): boolean {
+	if (officePlanned(inside, k)) return true;
+	let floors = begun.get(inside);
+	if (!floors) begun.set(inside, (floors = new Map()));
+	let plan = floors.get(k);
+	if (!plan) floors.set(k, (plan = officeFloorPlan(inside, k)));
+	do {
+		const step = plan.next();
+		if (step.done) {
+			keep(inside, k, step.value.placements);
+			return true;
+		}
+	} while (now() < deadline);
+	return false;
+}
+
+/** One floor of offices: its placements and the groups stamped. */
+export function planOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): PlannedFloor {
+	const plan = officeFloorPlan(inside, k, forceUse);
+	let step = plan.next();
+	while (!step.done) step = plan.next();
+	return step.value;
+}
+
+/** `planOfficeFloor`, yielding between slices: after the cladding, each wall, each section cell. */
+function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
 	const floor = inside.floors[k]!;
+	// A depot's bunker (#1074): bare, no office in it.
+	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [], uses: new Map() };
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];
@@ -850,6 +925,7 @@ export function planOfficeFloor(
 
 	// Against the walls.
 	for (const w of site.walls) {
+		yield;
 		const d = sub(w.b, w.a);
 		const l = len(d);
 		if (l < 1.5 || w.kind === 'lift') continue;
@@ -974,6 +1050,7 @@ export function planOfficeFloor(
 	];
 	for (let b = b0 + 2.6 + rnd() * 0.8; b < b1 - 2.4; b += SECTION_B)
 		for (let a = a0 + 2.6 + rnd() * 0.8; a < a1 - 2.4; a += SECTION_A) {
+			yield;
 			const cell: XZ = [site.along[0] * a + site.out[0] * b, site.along[1] * a + site.out[1] * b];
 			const use = useOf(cell);
 			if (rnd() > FREE_CHANCE[use]) continue;
@@ -1021,7 +1098,121 @@ export function planOfficeFloor(
 				if (done) break;
 			}
 		}
-	return { placements: out, stamps };
+	// TVs left on (#1059, standard since #1139): last, so the rest of the floor is as it was.
+	if (tvsLeftOn()) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
+	return { placements: out, stamps, uses };
+}
+
+/** Walking room kept in front of a TV unit (m): somewhere to stand and watch. */
+const TV_FRONT = 1;
+
+/**
+ * One TV on a sideboard in each break room (#1059), its back to a wall,
+ * clear of the doors, the windows, and everything already on the floor
+ * (what hangs on the walls too), with walking room in front. Then, made
+ * standard 1.5x as common (#1139), one in some of the floor's other
+ * rooms where a set would stand (tvs `TV_EXTRA_USES`), each room drawn
+ * at `TV_EXTRA_CHANCE`. At most one to a room. Its own seeds, so the
+ * floor's other draws are untouched, and the break rooms' TVs stand where
+ * they stood before the extras.
+ */
+function tvUnits(
+	inside: Interior,
+	k: number,
+	site: FloorSite,
+	clad: ReadonlySet<Wall>,
+	uses: ReadonlyMap<string, RoomUse>,
+	taken: readonly Footprint[],
+	placed: readonly Placement[]
+): Placement[] {
+	const floor = inside.floors[k]!;
+	const y = floor.y;
+	const [sw, sh, sd] = itemSize(TV_STAND);
+	const [, th, td] = itemSize(TV_ITEM);
+	const out: Placement[] = [];
+	const done = new Set<string>();
+	// Everything standing or hanging on the floor now, on plan.
+	const others: Footprint[] = [
+		...taken,
+		...placed
+			.filter((p) => !p.item.startsWith('office/wall-'))
+			.map((p) => {
+				const [w, , d] = itemSize(p.item);
+				return {
+					c: [p.x, p.z] as XZ,
+					u: [Math.cos(p.yaw), -Math.sin(p.yaw)] as XZ,
+					hw: (w * p.scale) / 2,
+					hd: (d * p.scale) / 2
+				};
+			})
+	];
+	/**
+	 * One TV in each room `wanted` says, where one fits, drawing its spots from
+	 * `rnd`. What it stands takes room from the next pass, not its own: so the
+	 * break rooms' TVs are where they were before the extras (#1139).
+	 */
+	const pass = (rnd: () => number, wanted: (room: string) => boolean) => {
+		const stood: Footprint[] = [];
+		for (const w of site.walls) {
+			if (w.kind === 'lift') continue;
+			const d = sub(w.b, w.a);
+			const l = len(d);
+			if (l < sw + 1.4) continue;
+			const u: XZ = [d[0] / l, d[1] / l];
+			const left: XZ = [-u[1], u[0]];
+			for (const n of [left, [-left[0], -left[1]] as XZ]) {
+				const mid: XZ = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.6, (w.a[1] + w.b[1]) / 2 + n[1] * 0.6];
+				if (!insideOutline(floor.outline, mid)) continue;
+				const half = clad.has(w) ? Math.max(w.thickness, PANEL) / 2 : w.thickness / 2;
+				for (let s = 0.7 + sw / 2 + rnd() * 0.6; s < l - 0.7 - sw / 2; s += 0.8) {
+					const spot: XZ = [w.a[0] + u[0] * s + n[0] * 1, w.a[1] + u[1] * s + n[1] * 1];
+					const room = site.roomOf(spot);
+					if (done.has(room) || !wanted(room)) continue;
+					// Under a window only if the TV's top is under its sill.
+					if (
+						w.holes.some((h) => h.u0 < s + sw / 2 && h.u1 > s - sw / 2 && h.y0 < y + sh + th + 0.05)
+					)
+						continue;
+					const off = half + BACK_GAP + sd / 2;
+					const c: XZ = [w.a[0] + u[0] * s + n[0] * off, w.a[1] + u[1] * s + n[1] * off];
+					const f: Footprint = { c, u, hw: sw / 2, hd: sd / 2 };
+					const fc: XZ = [
+						c[0] + n[0] * (sd / 2 + TV_FRONT / 2),
+						c[1] + n[1] * (sd / 2 + TV_FRONT / 2)
+					];
+					const front: Footprint = { c: fc, u, hw: sw / 2, hd: TV_FRONT / 2 };
+					if (!site.fits(f, w) || !site.fits(front, null)) continue;
+					if (others.some((t) => overlaps(t, f, 0.05) || overlaps(t, front, 0))) continue;
+					const yaw = Math.atan2(n[0], n[1]);
+					out.push({ item: TV_STAND, x: c[0], y, z: c[1], yaw, scale: 1, prop: -1 });
+					// The set against the wall, on the sideboard's top.
+					const back = half + BACK_GAP + td / 2;
+					out.push({
+						item: TV_ITEM,
+						x: w.a[0] + u[0] * s + n[0] * back,
+						y: y + sh,
+						z: w.a[1] + u[1] * s + n[1] * back,
+						yaw,
+						scale: 1,
+						prop: -1
+					});
+					stood.push(f, front);
+					done.add(room);
+					break;
+				}
+			}
+		}
+		others.push(...stood);
+	};
+	const seed = ((inside.seed * 41 + 1059) ^ Math.imul(k + 3, 0x85ebca6b)) >>> 0;
+	pass(seeded(seed), (room) => uses.get(room) === 'break');
+	// The extras (#1139): which rooms, drawn in the floor's own room order, then where.
+	const pick = seeded((seed ^ 0x1139) >>> 0);
+	const extra = new Set<string>();
+	for (const [room, use] of uses)
+		if (TV_EXTRA_USES.has(use) && pick() < TV_EXTRA_CHANCE) extra.add(room);
+	if (extra.size) pass(pick, (room) => extra.has(room));
+	return out;
 }
 
 function insideOutline(poly: readonly XZ[], p: XZ): boolean {

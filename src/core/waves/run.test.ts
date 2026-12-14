@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -11,13 +11,17 @@ import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
-import { roamRules, roamWorld } from '../guide/roam';
+import { roamRules, roamWorld, startRoam } from '../guide/roam';
 import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
-import { PODS } from '../foes/pods';
+import { foeLook, PODS } from '../foes/pods';
+import { CRAFTS } from '../craft';
+import { existsSync } from 'node:fs';
+import { POD_WALK } from '../foes/podGait';
+import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
 import { rotateVector, type Vec3 } from '../math';
 import { METERS } from '../meters/meters';
 
@@ -38,14 +42,14 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 		gravity: { ...defaultGravity },
 		arrival: breach,
 		lead: route,
-		roam: roamRules(roamWorld(layout, cityProxies(layout))),
+		roam: roamRules(roamWorld(layout, cityWorld(layout))),
 		guardian: {
 			tuning: { ...defaultGuardianTuning },
 			ground: [street],
 			step: stepGuardian,
 			aim: gunAim
 		},
-		missiles: { boxes: [] },
+		missiles: true,
 		waves: WAVES,
 		...over
 	};
@@ -135,6 +139,22 @@ describe('the waves in a run (#447)', () => {
 		expect(off.lead!.walker).toBeUndefined();
 	});
 
+	it('with the pods looking around (#805), a walker carries its gaze, within its arc', () => {
+		const r = rules({ pods: PODS, lookAround: LOOK_AROUND });
+		const run = until(createRun(r, 'arrival', 150), r, () => false, 60 * 3).run;
+		const gaze = run.lead!.gaze;
+		expect(gaze).toBeTruthy();
+		expect(Math.abs(gaze!.yaw)).toBeLessThanOrEqual(LOOK_AROUND.alertArc);
+		// The kill switch (`?lookaround=off`): inert, no gaze, the body drawn in line.
+		for (const search of ['?lookaround=off']) {
+			const off = rules({ pods: PODS, lookAround: pickLookAround(search) });
+			const lead = until(createRun(off, 'arrival', 150), off, () => false, 60).run.lead!;
+			expect(lead.walker).toBeTruthy();
+			expect(lead.gaze).toBeUndefined();
+			expect(foeLook(lead, PODS, POD_WALK).gaze).toBeUndefined();
+		}
+	});
+
 	it('aims the missiles at the foe off the nose, an escort as well as the lead', () => {
 		const r = rules();
 		let run = createRun(r, 'chase', 150);
@@ -178,10 +198,18 @@ describe('the waves in a run (#447)', () => {
 			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
 			60 * 15
 		).run;
+		// Inside the hold (#971 S3: a body is kept inside its bounds), mid-air.
+		const middle = { x: 0, y: 120, z: 0 };
+		run = {
+			...run,
+			craft: { ...run.craft, position: middle },
+			craftBefore: { ...run.craft, position: middle }
+		};
 		// The three of the wave bunched 200 m off the nose, each one hit from down.
 		const ahead = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
 		const at = (k: number) => ({
-			x: run.craft.position.x + ahead.x * 200 + k * 4,
+			// Side by side, never inside each other (#971 S3: bodies are pushed apart).
+			x: run.craft.position.x + ahead.x * 200 + k * 9,
 			y: run.craft.position.y + ahead.y * 200,
 			z: run.craft.position.z + ahead.z * 200
 		});
@@ -201,7 +229,7 @@ describe('the waves in a run (#447)', () => {
 		for (let k = 0; k < 120 && !downed.length; k++) {
 			const step = stepRun(cur, { ...pilot, missile: () => k === 0 }, r);
 			cur = step.run;
-			downed = step.missiles?.downed ?? [];
+			downed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 		}
 		expect(downed).toHaveLength(3);
 		// Each where it was hit: in the bunch, give or take their few steps on.
@@ -211,7 +239,8 @@ describe('the waves in a run (#447)', () => {
 	});
 
 	it('ends in victory after the boss, the world held under the stamp', () => {
-		const r = rules();
+		// The pods on, as in a normal run (#448): each role wears its own model.
+		const r = rules({ pods: PODS });
 		let run = createRun(r, 'chase', 150);
 		for (let wave = 0; wave < WAVES.lineup.length; wave++) {
 			run = until(run, r, (now) => now.waves!.index === wave).run;
@@ -224,6 +253,12 @@ describe('the waves in a run (#447)', () => {
 			if (wave === 1) expect(run.lead!.role).toBe('officer');
 			if (wave === 2) expect(run.lead!.role).toBe('boss');
 			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
+			// The boss wears the Meltrandi, the Queadluun-Rau David picked (#1151).
+			if (wave === 2) {
+				expect(foeLook(run.lead!, PODS).model).toBe('queadluun');
+				expect(CRAFTS.queadluun.model).toBe('meltrandi');
+				expect(existsSync('public/assets/meltrandi/slice/scene.gltf')).toBe(true);
+			}
 		}
 		const won = until(run, r, (now) => now.waves!.phase === 'won', 60 * 2);
 		expect(won.events.some((e) => e.won)).toBe(true);
@@ -242,5 +277,61 @@ describe('a run opened on a later wave (#447, ?wave=)', () => {
 		const broke = until(run, r, (now) => now.waves!.phase === 'fighting', 60 * 10);
 		expect(broke.run.waves!.index).toBe(2);
 		expect(broke.run.lead!.role).toBe('boss');
+	});
+});
+
+describe('the flank in a run (#1150, guide/flank)', () => {
+	const world = roamWorld(layout, cityWorld(layout));
+	const I = 8;
+	const J = 4;
+	const x = world.xs[I]!;
+	const z = world.zs[J]!;
+	/** Wave 2, its Glaug behind one of its Regults on a street, the Veritech on its legs up it. */
+	function column(r: RunRules): Run {
+		let run = until(createRun(r, 'chase', 150), r, (now) => now.waves!.index === 0).run;
+		run = {
+			...run,
+			lead: down(run.lead!),
+			waves: { ...run.waves!, escorts: run.waves!.escorts.map(down) }
+		};
+		run = until(run, r, (now) => now.waves!.index === 1 && now.waves!.phase === 'fighting').run;
+		const place = (foe: Lead, dz: number): Lead => {
+			const position = { x, y: foe.walker?.stand ?? foe.position.y, z: z - dz };
+			const loose = startRoam({ ...foe, drop: null, position, before: position }, r.roam!, 1);
+			return {
+				...loose,
+				roam: {
+					...loose.roam!,
+					node: { i: I, j: J },
+					from: { i: I, j: J - 1 },
+					joined: true,
+					brain: { ...loose.roam!.brain, action: 'hunt' }
+				}
+			};
+		};
+		const at = { x, y: 8, z: z + 240 };
+		return {
+			...run,
+			lead: place(run.lead!, 40),
+			waves: {
+				...run.waves!,
+				escorts: run.waves!.escorts.map((e, k) => (k === 0 ? place(e, 5) : down(e)))
+			},
+			mode: { ...run.mode!, form: 'guardian', progress: 1 },
+			craft: { ...run.craft, position: at },
+			craftBefore: { ...run.craft, position: at }
+		} as Run;
+	}
+
+	it('the officer behind a grunt on its street is sent round; with it off, it is not', () => {
+		const on = rules({ pods: PODS });
+		const run = column(on);
+		expect(run.lead!.role).toBe('officer');
+		expect(run.waves!.escorts[0]!.role).toBe('tactical');
+		const stepped = stepRun(run, pilot, on).run;
+		expect(stepped.lead!.roam!.flank?.goals).toHaveLength(2);
+		expect(stepped.waves!.escorts[0]!.roam!.flank).toBeUndefined();
+		const off = rules({ pods: PODS, roam: { ...on.roam!, flank: null } });
+		expect(stepRun(column(off), pilot, off).run.lead!.roam!.flank).toBeUndefined();
 	});
 });

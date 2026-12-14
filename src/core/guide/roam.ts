@@ -54,14 +54,19 @@ import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
 import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
-import { closedEdges, edgeKey } from '../city/ways';
+import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
+import { decksOf, type Decks } from '../city/decks';
+import { cityDecks, deckBoxes } from '../world/structure';
 import { raycast, type Box } from '../collision/proxy';
+import { LAYER, SOLID } from '../world/layers';
+import { view, type World, type WorldBox } from '../world/world';
+import { OPEN_BOUNDS } from '../world/bounds';
+import { occluders as occludersOf, overFloor, ray, type Occluders } from '../world/occlusion';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
-import { GAIT } from '../foes/pods';
 import {
 	ALERT,
 	createAlert,
@@ -73,7 +78,60 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
+import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
+import { SKILLS, skilled, type Skills } from './skill';
+import { HIGHGROUND, createPerch, highOf, stepPerch, type Highs, type Perch } from './highground';
+import { streetField, streetsTo } from './wayfind';
+import {
+	FOOTWORK,
+	createFooting,
+	footOf,
+	freeHalf,
+	markOf,
+	stepFooting,
+	type Footing,
+	type Footworks
+} from './footwork';
+import {
+	FALLBACK,
+	createRetreat,
+	fallOf,
+	hiding,
+	running,
+	stepRetreat,
+	withdrawing,
+	type Fallbacks,
+	type Retreat
+} from './fallback';
+import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
+import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
+import { RETELL, retellOf, tellOf, type Retells } from './retell';
+import {
+	CORNERS,
+	CORNER_DEPTH_STEP,
+	CORNER_THERE,
+	cornerOf,
+	createPeek,
+	peeking,
+	stepPeek,
+	type Corner,
+	type CornerAt,
+	type Corners,
+	type Peek
+} from './corner';
+import { FOE_SHIELDS } from '../combat/foeShield';
+import { parkedCars } from '../city/dressing';
+import {
+	TACTICS,
+	createTactic,
+	stepTactic,
+	tactical,
+	toRect,
+	type Mark,
+	type Plan,
+	type Tactic,
+	type TacticsTuning
+} from './tactics';
 
 export const ROAM = {
 	/**
@@ -179,8 +237,20 @@ export const ROAM = {
 	}
 } as const;
 
-/** `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the way in. */
-export type RoamTuning = Omit<typeof ROAM, 'nearest'> & { readonly nearest: number };
+/**
+ * `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the
+ * way in. The skill levers (#909, guide/skill) are numbers too.
+ */
+export type RoamTuning = Omit<
+	typeof ROAM,
+	'nearest' | 'telegraphMs' | 'firstMiss' | 'missStep' | 'huntGapMs'
+> & {
+	readonly nearest: number;
+	readonly huntGapMs: number;
+	readonly telegraphMs: number;
+	readonly firstMiss: number;
+	readonly missStep: number;
+};
 
 /** A building as it reads it: the lot, the roof's height, and its boxes (what rounds land on). */
 export interface RoamBuilding {
@@ -215,6 +285,22 @@ export interface RoamWorld {
 	 * flat rects with their tops, for a pod that hovers over them. Absent: none.
 	 */
 	readonly lows?: Lows;
+	/**
+	 * The decks over the street (#934, city/decks): the bridges', the
+	 * highway's, the tram's. They stop its rounds and its looks from either
+	 * side, as a wall does. Absent: none.
+	 */
+	readonly decks?: Decks;
+	/**
+	 * The parked cars (#910, city/dressing parkedCars): where each stands, for
+	 * the boss to smash where it thinks you hide. Absent: none.
+	 */
+	readonly cars?: readonly Vec3[];
+	/**
+	 * The city's one box set indexed for fire and sight (#971 S2,
+	 * core/world/occlusion): what its rounds, shells and looks stop on.
+	 */
+	readonly occluders: Occluders;
 }
 
 /** Low things by `GRID` m cell (#770): each rect, and its top. */
@@ -295,10 +381,20 @@ export function buildingsNear(w: RoamWorld, x: number, z: number): readonly numb
 }
 
 /**
- * `proxies` is core/city/biome `cityProxies(layout)`, whose first boxes are
- * the buildings' parts, building by building, part by part.
+ * `from` is the city's one box set (core/world/city cityWorld, #971 S1), or,
+ * for a layout made by hand in a test, its solid boxes (core/city/biome
+ * `cityProxies(layout)`): the buildings' parts first, building by building,
+ * part by part, then the rest, read as structure, with the layout's decks.
+ * `legacy` is `?occlusion=off` (#971 S2).
  */
-export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows = true): RoamWorld {
+export function roamWorld(
+	layout: CityLayout,
+	from: World | readonly Box[],
+	windows = true,
+	{ legacy = false }: { legacy?: boolean } = {}
+): RoamWorld {
+	const world = 'boxes' in from ? from : handWorld(layout, from);
+	const proxies = view(world, SOLID);
 	const along = (axis: 'x' | 'z') =>
 		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
 	const zRunning = along('z');
@@ -339,8 +435,28 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows =
 		buildings,
 		seed: layout.seed,
 		lows: lowsOf(proxies.slice(n)),
-		...(windows ? { glazing: glazingOf(layout) } : {})
+		// The world's own decks (#1016): the same as the layout's, unless it was built otherwise.
+		decks: 'boxes' in from ? decksOf(view(world, LAYER.DECK)) : cityDecks(layout),
+		cars: parkedCars(layout).map((c) => ({ x: c.x, y: c.y, z: c.z })),
+		...(windows ? { glazing: glazingOf(layout) } : {}),
+		occluders: occludersOf(world, { legacy })
 	};
+}
+
+/** A world for a layout's hand-made solids: its buildings' parts, the rest as structure, its decks. */
+function handWorld(layout: CityLayout, proxies: readonly Box[]): World {
+	const owners: { building: number; part: number }[] = [];
+	layout.buildings.forEach((b, building) =>
+		b.parts.forEach((_, part) => owners.push({ building, part }))
+	);
+	const boxes: WorldBox[] = proxies.map((box, k) => {
+		const owner = owners[k];
+		return owner
+			? { box, layers: LAYER.BUILDING | LAYER.GLASS, ...owner }
+			: { box, layers: LAYER.STRUCTURE };
+	});
+	for (const box of deckBoxes(layout)) boxes.push({ box, layers: LAYER.DECK });
+	return { biome: 'city', boxes, bounds: OPEN_BOUNDS };
 }
 
 /** What it roams with: where, by what rules, how. */
@@ -362,6 +478,76 @@ export interface RoamRules {
 	 * legs, or the mind not loaded yet) roams by these rules. Absent or null: off.
 	 */
 	readonly learned?: LearnedRules | null;
+	/**
+	 * Instinct skill levels (#909, guide/skill): how well each unit type uses
+	 * this mind, by wave role. Absent or null (`?skill=off`): every unit the
+	 * officer's full kit.
+	 */
+	readonly skill?: Skills | null;
+	/**
+	 * Officer and boss tactics (#910, guide/tactics): the ambush, the callout,
+	 * the siege, the cars, the sweep. Absent or null (`?tactics=off`): none.
+	 */
+	readonly tactics?: TacticsTuning | null;
+	/**
+	 * Street routes (#1150, guide/wayfind): it ranks its next intersection by
+	 * the metres of street on to its goal. Absent or false (`?foepath=off`): as
+	 * the crow flies.
+	 */
+	readonly routes?: boolean;
+	/**
+	 * High ground (#1150, guide/highground): its line of fire blocked on a hunt,
+	 * the boss climbs for one and the Glaug pops up on its boosters. Absent or
+	 * null (`?highground=off`): no foe takes height for a shot.
+	 */
+	readonly highground?: Highs | null;
+	/**
+	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
+	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
+	 */
+	readonly footwork?: Footworks | null;
+	/**
+	 * Falling back on low shields (#1150, guide/fallback), by unit type. Absent
+	 * or null (`?fallback=off`): shield gone, it fights on where it stands.
+	 */
+	readonly fallback?: Fallbacks | null;
+	/**
+	 * World noise (#1150, guide/worldNoise): the foes' guns and deaths, shells
+	 * and the Destroid's rounds are heard too, each unit type heeding its own.
+	 * Absent or null (`?worldnoise=off`): it hears only the player.
+	 */
+	readonly worldNoise?: WorldNoiseTuning | null;
+	/**
+	 * The flank (#1150, guide/flank): behind another foe on its street, a unit
+	 * type that flanks goes round by the parallel one. Absent or null
+	 * (`?flank=off`): they come down the one street in a column.
+	 */
+	readonly flank?: Flanks | null;
+	/**
+	 * The corner (#1150, guide/corner): at its stand-off with a cross street at
+	 * hand, a unit type that does it fires from the corner and steps behind it
+	 * between bursts. Absent or null (`?corners=off`): it stands in its street.
+	 */
+	readonly corners?: Corners | null;
+	/**
+	 * The second look (#1150, guide/retell): a hunt begun soon after it last
+	 * fired on one stands a share of its telegraph, by unit type. Absent or
+	 * null (`?retell=off`): every hunt stands the whole of it.
+	 */
+	readonly retell?: Retells | null;
+	/**
+	 * Fire only when faced (#1241, David: "Before an enemy can shoot in a
+	 * direction, require the torso to be fully facing that direction already"):
+	 * a round, or a cannon pair, leaves only when the way the foe faces is
+	 * within this many radians of its line, on plan; while it turns the round
+	 * waits. Absent or null (`?facefire=off`): it fires wherever it faces.
+	 */
+	readonly faceFire?: number | null;
+	/**
+	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
+	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
+	 */
+	readonly bodies?: readonly Box[];
 }
 
 /** A learned mind for the foes it drives (#627, core/mind/learned createLearned). */
@@ -387,7 +573,59 @@ export function roamRules(
 	whim: number | null = null,
 	alert: AlertTuning | null = null
 ): RoamRules {
-	return { world, behaviour, tuning: ROAM, brain: defaultBrainTuning, whim, alert };
+	return {
+		world,
+		behaviour,
+		tuning: ROAM,
+		brain: defaultBrainTuning,
+		whim,
+		alert,
+		skill: SKILLS,
+		tactics: TACTICS,
+		highground: HIGHGROUND,
+		footwork: FOOTWORK,
+		fallback: FALLBACK,
+		routes: true,
+		worldNoise: WORLD_NOISE,
+		flank: FLANK,
+		corners: CORNERS,
+		retell: RETELL,
+		faceFire: FACE_FIRE
+	};
+}
+
+/**
+ * How far off its line a foe's torso may face and still fire (#1241), radians:
+ * 6 degrees, on plan. A taste guess (pacing), not yet seen by David. Its turn
+ * (`turnTau`) closes the last of it, so a burst opens a few frames later than
+ * it picked its line.
+ */
+export const FACE_FIRE = (6 * Math.PI) / 180;
+
+/** `?facefire=off` (#1241): the kill switch; a foe fires wherever it faces, as before. On otherwise. */
+export function faceFireEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('facefire')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Whether a foe at `position`, turned to `orientation`, faces `aim` within
+ * `tol` radians on plan (#1241). A walker never pitches, and its guns take the
+ * height, so only the turn about the vertical counts. Right over it: faced.
+ */
+export function faces(position: Vec3, orientation: Quat, aim: Vec3, tol: number): boolean {
+	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+	const dx = aim.x - position.x;
+	const dz = aim.z - position.z;
+	if (Math.hypot(dx, dz) < 1e-6 || Math.hypot(f.x, f.z) < 1e-6) return true;
+	return Math.abs(Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz)) <= tol;
+}
+
+/** The point the next round of a burst under way is aimed along (before a grunt's scatter). */
+function burstPoint(roam: Roam, t: RoamTuning): Vec3 | null {
+	if (roam.left <= 0 || !roam.aimFrom || !roam.aimTo) return null;
+	const k = 1 - (roam.left - 1) / Math.max(1, t.burstRounds - 1);
+	return lerp3(roam.aimFrom, roam.aimTo, k);
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -432,6 +670,11 @@ export interface Roam {
 	readonly actionMs: number;
 	/** Shells in flight: where each lands and when. */
 	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+	/**
+	 * This burst's cannon pair waits on its first round (#1241, `faceFire`):
+	 * the shells leave with it, once the torso faces the line. Absent: none due.
+	 */
+	readonly cannonDue?: boolean;
 	/** Its joints (#482, guide/creak): mid-turn or not, and how long since its actuator sounded. */
 	readonly creak?: Creak;
 	/** What it knows of you (#449); absent while its rules have no `alert`. */
@@ -440,6 +683,27 @@ export interface Roam {
 	readonly parked?: Sighting;
 	/** Its learned mind's body and memory (#627); absent while the rules drive it. */
 	readonly mind?: MindState;
+	/** Its tactics (#910, guide/tactics): an officer's or the boss's, or an order it was given. */
+	readonly tactic?: Tactic;
+	/** Its footing (#1150, guide/footwork): backing up, or where across its street it steps to. */
+	readonly footing?: Footing;
+	/** Its retreat (#1150, guide/fallback): shield beaten down, getting away or waiting for it. */
+	readonly retreat?: Retreat;
+	/** Its perch (#1150, guide/highground): risen, or rising, for a line of fire. */
+	readonly perch?: Perch;
+	/** Its flank (#1150, guide/flank): the way round it was given, or its rest after one. */
+	readonly flank?: Flank;
+	/** Its corner (#1150, guide/corner): the one it fires from and steps behind, or none. */
+	readonly peek?: Peek;
+	/**
+	 * Its second look (#1150, guide/retell): sim ms since it last fired on a
+	 * hunt (absent: never), and how long this hunt stands before its first
+	 * burst (absent: its whole telegraph).
+	 */
+	readonly firedMs?: number;
+	readonly tell?: number;
+	/** The action it acted on last step, when a retreat may have overridden its brain's. */
+	readonly acted?: CityAction;
 }
 
 /**
@@ -475,8 +739,6 @@ export interface Quarry {
 	readonly parked?: Vec3 | null;
 	/** This quarry is the parked machine itself, spotted (#451): it charges it, whatever its mood. */
 	readonly wreck?: boolean;
-	/** Kneeling behind cars it flipped (#704): their shelters (guardian/flipCar). Absent: none. */
-	readonly behind?: readonly Box[];
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
@@ -501,8 +763,6 @@ export interface RoamStep {
 	readonly creaked?: boolean;
 	/** It fired on the parked Veritech this step (#451): the alert. */
 	readonly onParked?: boolean;
-	/** A walker's foot came down this step (#448), or it landed from a jump or a drop. */
-	readonly stepped?: 'step' | 'land' | null;
 	/** A walker pushed off its feet into a jump this step (#728): its thrusters' sound. */
 	readonly jumped?: boolean;
 }
@@ -528,7 +788,10 @@ const at = (w: RoamWorld, n: Node2) => ({ x: w.xs[n.i]!, z: w.zs[n.j]! });
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.z - b.z);
 
-/** The intersection nearest `p`. */
+/**
+ * The intersection nearest `p` with a street out of it: never one inside the
+ * hull (#672), whose every run is closed.
+ */
 export function nearestNode(w: RoamWorld, p: { x: number; z: number }): Node2 {
 	const near = (list: readonly number[], v: number) => {
 		let best = 0;
@@ -536,7 +799,19 @@ export function nearestNode(w: RoamWorld, p: { x: number; z: number }): Node2 {
 			if (Math.abs(list[k]! - v) < Math.abs(list[best]! - v)) best = k;
 		return best;
 	};
-	return { i: near(w.xs, p.x), j: near(w.zs, p.z) };
+	const n = { i: near(w.xs, p.x), j: near(w.zs, p.z) };
+	if (openNode(w.closed, w.xs, w.zs, n.i, n.j)) return n;
+	let best = n,
+		bestD = Infinity;
+	for (let i = 0; i < w.xs.length; i++)
+		for (let j = 0; j < w.zs.length; j++) {
+			const d = Math.hypot(w.xs[i]! - p.x, w.zs[j]! - p.z);
+			if (d < bestD && openNode(w.closed, w.xs, w.zs, i, j)) {
+				bestD = d;
+				best = { i, j };
+			}
+		}
+	return best;
 }
 
 function neighbours(w: RoamWorld, n: Node2): Node2[] {
@@ -573,7 +848,7 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	return {
 		...lead,
 		roam: {
-			brain: createBrain<CityAction>(0, rules.brain),
+			brain: createBrain<CityAction>(0, skilled(rules, lead.role).rules.brain),
 			node,
 			from,
 			joined: false,
@@ -613,6 +888,31 @@ export function shelterOf(w: RoamWorld, p: Vec3): number {
 	return -1;
 }
 
+/**
+ * Whether nothing its rounds stop on stands between `from` and the quarry
+ * (#971 S2, core/world/occlusion): a building, a deck (#934), the highway's
+ * barriers and pylons, a car. For a pilot, their middle or their head: one
+ * crouched behind a car's bonnet still shows it their head. The fire gate
+ * and the hunt read this, so it never stops to fire at what its rounds can't reach.
+ */
+export function inLine(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+	const p = quarry.position;
+	const marks = quarry.afoot
+		? [
+				{ x: p.x, y: p.y + 0.9, z: p.z },
+				{ x: p.x, y: p.y + 1.6, z: p.z }
+			]
+		: [p];
+	return marks.some(
+		(at) => !ray(w.occluders, from, overFloor(w.occluders, at), 'enemyRound', { short: 0.5 })
+	);
+}
+
+/** Whether a deck, or anything else its rounds stop on, stands between `from` and the quarry (#934, #971 S2). */
+export function deckBetween(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+	return !inLine(w, from, quarry);
+}
+
 /** How squarely, 0-1, a Veritech's nose is on it: inside 30 degrees, and closer is more. */
 const AIM = {
 	kind: 'ramp',
@@ -630,8 +930,9 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 	// Hearing you (#449), it knows only what it has seen: no hunt till it has
 	// spotted you, and no stopping to shoot up a street while it looks for you.
 	const exposed =
-		!!quarry.wreck ||
-		(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position));
+		(!!quarry.wreck ||
+			(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position))) &&
+		!deckBetween(w, lead.position, quarry);
 	const looking = !!alert && alert.state !== 'unaware';
 	// It has you (#585): spotted, or #411's, who always knows; or the parked machine, found.
 	const spotted = !!quarry.wreck || !alert || alert.state === 'spotted';
@@ -653,6 +954,31 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		can: { thrusters: true, flying: true, boss: false }
 	};
 }
+
+/** How squarely, 0-1, the machine's nose is on something at `p`, and how near (`threat`, as `senseRoam` has it). */
+function aimedAt(p: Vec3, quarry: Quarry): number {
+	const toward = sub(p, quarry.position);
+	const distance = length(toward);
+	if (!quarry.forward || distance < 1e-6) return 0;
+	return curve(AIM, dot(quarry.forward, toward) / distance) * curve(RANGE, distance);
+}
+
+/**
+ * How well going from `p` to `to` leads away from `threat`, on plan: 1 dead
+ * away, -1 straight at it; of two ways as good, the one that ends further off.
+ */
+function awayFrom(p: Vec3, threat: Vec3, to: { x: number; z: number }): number {
+	const tx = threat.x - p.x;
+	const tz = threat.z - p.z;
+	const gx = to.x - p.x;
+	const gz = to.z - p.z;
+	const l = Math.hypot(tx, tz) * Math.hypot(gx, gz);
+	const far = Math.hypot(to.x - threat.x, to.z - threat.z) * 1e-4;
+	return (l > 1e-6 ? -(tx * gx + tz * gz) / l : 0) + far;
+}
+
+/** Whether a footing asks for anything: backing up, or a place across its street. */
+const footed = (f: Footing): boolean => f.backing || f.lat !== 0;
 
 const TREES = new WeakMap<Behaviour<CityAction>, Node<CityAction>>();
 /** The city's tree: one utility leaf over its four actions, so the brain's commitment holds. */
@@ -678,7 +1004,7 @@ function choose(
 	w: RoamWorld,
 	node: Node2,
 	from: Node2,
-	score: ((n: Node2) => number) | null,
+	score: Ranker | null,
 	rnd: () => number
 ): Node2 {
 	const all = neighbours(w, node);
@@ -688,12 +1014,14 @@ function choose(
 	let best = pool[0]!;
 	let top = -Infinity;
 	for (const n of pool) {
-		const s = score(n) + rnd() * 1e-3;
+		const s = score(n, node) + rnd() * 1e-3;
 		if (s > top) {
 			top = s;
 			best = n;
 		}
 	}
+	// No street on leads to its goal (#1150, street routes): this once, it must turn back.
+	if (top <= NO_WAY && all.some((n) => same(n, from))) return from;
 	return best;
 }
 
@@ -704,21 +1032,62 @@ function ranker(
 	quarry: Quarry,
 	gap: number,
 	t: RoamTuning,
-	alert: Alert | undefined
-): ((n: Node2) => number) | null {
+	alert: Alert | undefined,
+	routes = false
+): Ranker | null {
 	const q = quarry.position;
+	const to = routes
+		? (p: Vec3) => byStreet(w, p)
+		: (p: Vec3): Ranker =>
+				(n) =>
+					-flat(at(w, n), p);
 	// It heard you, or had you and lost you (#449): it makes for where.
 	const lead = alert?.at;
-	if (lead && action === 'wander') return (n) => -flat(at(w, n), lead);
-	if (action === 'hunt') return (n) => -flat(at(w, n), q);
+	if (lead && action === 'wander') return to(lead);
+	if (action === 'hunt') return to(q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
-	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
-		return (n) => -flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed)) return to(q);
 	return null;
 }
 
+/**
+ * How near an intersection is to `p` by the streets (#1150, guide/wayfind):
+ * the metres of street on to the intersection nearest `p`, then straight to
+ * `p`. Higher is nearer. Asked from an intersection it stands at (`here`,
+ * `choose`), by the way that does not come back through it, the street there
+ * counted. An intersection no street leads on from ranks under `NO_WAY`, by
+ * the crow. The fields are found on the first asking: a foe ranks only when
+ * it decides or arrives.
+ */
+function byStreet(w: RoamWorld, p: Vec3): Ranker {
+	let goal: Node2 | null = null;
+	let last = 0;
+	return (n, here) => {
+		if (!goal) {
+			goal = nearestNode(w, p);
+			last = flat(at(w, goal), p);
+		}
+		// At its goal's own intersection every street leads away: the one nearest `p`, as before.
+		if (here && same(here, goal)) return -flat(at(w, n), p);
+		const field = streetField(w, goal.i, goal.j, here);
+		const d = streetsTo(w, field, n.i, n.j) + (here ? flat(at(w, here), at(w, n)) : 0);
+		// Of two as near by street, the one nearer as the crow flies: the last steps to `p`.
+		const crow = flat(at(w, n), p);
+		return d === Infinity ? NO_WAY - crow : -(d + last) - crow * 1e-3;
+	};
+}
+
+/** A rank at or under this: no street leads on to the goal (#1150). */
+const NO_WAY = -1e9;
+
+/** How an action ranks an intersection, higher first; from `here`, when it stands at one. */
+type Ranker = (n: Node2, here?: Node2) => number;
+
 /** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
-function street(w: RoamWorld, roam: Roam): { axis: 'x' | 'z'; at: number; width: number } {
+function street(
+	w: RoamWorld,
+	roam: Pick<Roam, 'from' | 'node'>
+): { axis: 'x' | 'z'; at: number; width: number } {
 	const { from, node } = roam;
 	if (from.i === node.i) return { axis: 'z', at: w.xs[node.i]!, width: w.xw[node.i]! };
 	return { axis: 'x', at: w.zs[node.j]!, width: w.zw[node.j]! };
@@ -778,6 +1147,7 @@ export function pickWall(
 						y,
 						z: clamp(muzzle.z + (rnd() - 0.5) * 120, lot.z0 + 3, lot.z1 - 3)
 					};
+		// Where it aims on the wall; its rounds stop on whatever is in the way (`landing`, #971 S2).
 		const hit = (p: Vec3) => {
 			const to = sub(p, muzzle);
 			const dir = unit(to);
@@ -802,59 +1172,51 @@ export function pickWall(
 	return null;
 }
 
-/** Where a round aimed at `aim` lands: on a building in the way near it, else there. */
-function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
-	const to = sub(aim, muzzle);
-	const reach = length(to);
-	const dir = unit(to);
-	let best = reach;
-	for (const k of buildingsNear(w, aim.x, aim.z)) {
-		const b = w.buildings[k]!;
-		const { lot } = b;
-		// Only the buildings near where it lands: the rest of the line is the street it flies over.
-		if (aim.x < lot.x0 - 30 || aim.x > lot.x1 + 30 || aim.z < lot.z0 - 30 || aim.z > lot.z1 + 30)
-			continue;
-		const d = raycast(b.boxes, muzzle, dir, best);
-		if (d !== null && d < best) best = d;
-	}
-	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+/**
+ * Where a round aimed at `aim` lands (#971 S2): on the first thing in its way
+ * its rounds stop on (core/world/occlusion MASKS.enemyRound: a building
+ * anywhere on the line, a deck, a car, a barrier, another foe's body in
+ * `bodies`), else there.
+ */
+export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3, bodies: readonly Box[] = []): Vec3 {
+	return ray(w.occluders, muzzle, aim, 'enemyRound', { bodies })?.point ?? aim;
 }
 
 /**
  * Where a round aimed at `aim`, at a machine that may be in the air (#585),
- * stops: it flies `past` metres beyond, and lands on the first building in
- * its way, or the ground, or flies on out of sight.
+ * stops: it flies `past` metres beyond, and lands on the first thing in its
+ * way (as `landing`), or the street, or flies on out of sight.
  */
-export function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+export function through(
+	w: RoamWorld,
+	muzzle: Vec3,
+	aim: Vec3,
+	past: number,
+	bodies: readonly Box[] = []
+): Vec3 {
 	const dir = unit(sub(aim, muzzle));
 	let reach = length(sub(aim, muzzle)) + past;
-	// The ground.
+	// The street, where the hold's slab is not in the world (a layout made by hand).
 	if (dir.y < -1e-6) reach = Math.min(reach, muzzle.y / -dir.y);
-	// The buildings near the line: a sample every half cell, each building once.
-	const seen = new Set<number>();
-	const samples = Math.ceil(reach / (GRID / 2));
-	let best = reach;
-	for (let k = 0; k <= samples; k++) {
-		const f = (k / samples) * reach;
-		if (f > best + GRID) break;
-		for (const b of buildingsNear(w, muzzle.x + dir.x * f, muzzle.z + dir.z * f)) {
-			if (seen.has(b)) continue;
-			seen.add(b);
-			const d = raycast(w.buildings[b]!.boxes, muzzle, dir, best);
-			if (d !== null && d < best) best = d;
-		}
-	}
-	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+	const end = {
+		x: muzzle.x + dir.x * reach,
+		y: muzzle.y + dir.y * reach,
+		z: muzzle.z + dir.z * reach
+	};
+	return ray(w.occluders, muzzle, end, 'enemyRound', { bodies })?.point ?? end;
 }
 
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
-export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
+export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
 	const roam0 = lead.roam!;
 	if (isDown(lead.health))
 		return { lead: { ...lead, before: lead.position, moving: false }, shots: [], blasts: [] };
 	// Learned enemies (#627): its mind first, if it drives this one.
-	const learned = rules.learned?.step(lead, rules, quarry, dtMs);
+	const learned = given.learned?.step(lead, given, quarry, dtMs);
 	if (learned) return learned;
+	// Its unit type's skill (#909, guide/skill): the one mind, used as well as it can.
+	const skill = skilled(given, lead.role);
+	const rules = skill.rules;
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
@@ -879,7 +1241,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			lead.orientation,
 			quarry,
 			dtMs,
-			rules.alert
+			rules.alert,
+			rules.worldNoise ? heedOf(rules.worldNoise, lead.role) : null
 		);
 	// ...and of your parked Veritech (#451), which only its eyes can find.
 	const parked = quarry.parked
@@ -903,6 +1266,38 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	// A sighting holds only while there is a parked machine to see.
 	if (parked) roamNow = { ...roamNow, parked };
 	else if (roamNow.parked) roamNow = withoutSighting(roamNow);
+	// Its tactics (#910, guide/tactics): an officer's or the boss's, or an order it was given.
+	const tacticked =
+		rules.tactics && (tactical(lead.role) || roam0.tactic)
+			? stepTactic(
+					roam0.tactic ?? createTactic(),
+					{
+						role: lead.role,
+						world: w,
+						eye: lead.position,
+						quarry,
+						alert: roamNow.alert,
+						raised: aware?.raised ?? null,
+						ear: rules.alert?.ear ?? 1,
+						dtMs
+					},
+					rules.tactics
+				)
+			: null;
+	// Its flank (#1150, guide/flank): the way round it was given, walked as a plan.
+	const flanker = rules.flank ? flankOf(rules.flank, lead.role) : null;
+	const flank =
+		flanker && roam0.flank
+			? stepFlank(roam0.flank, {
+					flanker,
+					eye: lead.position,
+					at: quarry.afoot ? null : roamNow.alert ? roamNow.alert.at : quarry.position,
+					dtMs
+				})
+			: undefined;
+	const round = tacticked?.plan ? undefined : flank?.goals[0];
+	const plan: Plan | null =
+		tacticked?.plan ?? (round ? { goal: round, stand: 0, face: round, mark: null } : null);
 	// What it goes for: the pilot, unless it has found the parked machine and
 	// not the pilot in the open, and then the machine.
 	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
@@ -925,29 +1320,222 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		roamTree(rules.behaviour),
 		rules.brain
 	);
-	const action: CityAction = brain.action ?? 'wander';
-	const changed = action !== (roam0.brain.action ?? 'wander');
+	// A plan (#910) says what it does: makes its way, holds, or shoots its mark.
+	const toPlan = plan
+		? plan.lot
+			? toRect(plan.lot, lead.position)
+			: flat(lead.position, plan.goal)
+		: 0;
+	const holding = !!plan && toPlan <= plan.stand && !(plan.mark && roam0.tactic?.blocked);
+	// Its retreat (#1150, guide/fallback): shield beaten down in a fight with a
+	// machine, it may break off till it has it back.
+	const fall = rules.fallback && !plan ? fallOf(rules.fallback, lead.role) : null;
+	const was = roam0.retreat;
+	const retreat = fall
+		? stepRetreat(was ?? createRetreat(), {
+				fall,
+				shield: lead.shield,
+				tuning: FOE_SHIELDS.shield,
+				fighting:
+					charging &&
+					roamNow.joined &&
+					(brain.action === 'hunt' || (!!was && was.phase !== 'none' && brain.action !== 'havoc')),
+				inLine: () =>
+					inLine(w, prey.position, { position: lead.position, afoot: false, forward: null }),
+				dtMs,
+				r
+			})
+		: undefined;
+	const fled = running(fall, retreat);
+	const withdrawn = withdrawing(fall, retreat);
+	const hidden = hiding(fall, retreat);
+	const action: CityAction = plan
+		? plan.mark && toPlan <= plan.stand + MARK_REACH
+			? 'havoc'
+			: 'wander'
+		: fled
+			? // The grunt's: it turns and runs.
+				'wary'
+			: withdrawn || hidden
+				? // The officer's: its guns stay on the machine.
+					'hunt'
+				: (brain.action ?? 'wander');
+	const changed =
+		action !==
+		((roam0.tactic?.last as CityAction | undefined) ??
+			roam0.acted ??
+			roam0.brain.action ??
+			'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
 	const gap = flat(lead.position, prey.position);
+	// Its second look (#1150, guide/retell): a hunt begun soon after it last
+	// fired on one stands a share of its telegraph; set as the hunt begins.
+	const retell = rules.retell ? retellOf(rules.retell, lead.role) : null;
+	const tell = !retell
+		? t.telegraphMs
+		: changed && action === 'hunt'
+			? tellOf(t.telegraphMs, retell, roam0.firedMs)
+			: (roam0.tell ?? t.telegraphMs);
+	// The street it is on, and how far across it something is from its centre line.
+	const lane = street(w, roamNow);
+	const across = (p: { x: number; z: number }) => (lane.axis === 'x' ? p.z : p.x) - lane.at;
+	// Its corner (#1150, guide/corner): at its stand-off from a machine it has
+	// spotted, a cross street at hand, it fires from the corner and steps behind
+	// it between bursts.
+	const cornering = rules.corners ? cornerOf(rules.corners, lead.role) : null;
+	const peekWas = roam0.peek;
+	const spots = peekWas?.at ? cornerSpots(w, lane, peekWas.at, lead.position) : null;
+	const peek = cornering
+		? stepPeek(peekWas ?? createPeek(), {
+				corner: cornering,
+				engaged:
+					action === 'hunt' &&
+					charging &&
+					!plan &&
+					roamNow.joined &&
+					(!roamNow.alert || roamNow.alert.state === 'spotted') &&
+					!fled &&
+					!withdrawn &&
+					!hidden &&
+					!(roam0.perch && roam0.perch.lift > 0),
+				held:
+					!!spots &&
+					flat(spots.centre, prey.position) >= cornering.near * t.charge.stalk - 6 &&
+					flat(spots.centre, prey.position) <= t.charge.stalk + cornering.slack + 15,
+				there:
+					!!spots &&
+					flat(lead.position, peekWas?.phase === 'in' ? spots.in : spots.out) < CORNER_THERE,
+				inStreet: Math.abs(across(lead.position)) <= freeHalf(lane.width) + 1,
+				bursts: roam0.bursts,
+				left: roam0.left,
+				find: () => findCorner(w, roamNow, lane, lead.position, prey, cornering, t.charge.stalk),
+				hidden: () => !!spots && !inLine(w, spots.in, prey),
+				dtMs,
+				r
+			})
+		: undefined;
+	// The corner it has this step, and its places there.
+	const corner = peeking(peek) ? peek.at : null;
+	const places = corner ? cornerSpots(w, lane, corner, lead.position) : null;
+	// Where a flyer flies on this action, before any climb for a line.
+	const cruise =
+		action === 'hunt' && charging
+			? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
+			: t.height[action];
+	// High ground (#1150, guide/highground): its line blocked on a hunt, the
+	// body that can goes up for one. A flyer climbs; a walker with a
+	// boost-hover pops up; a walker without keeps the street.
+	const body = lead.walker;
+	const highs = rules.highground && !plan ? highOf(rules.highground, lead.role) : null;
+	const high = highs && (highs.style === 'climb' ? !body : !!body?.boosters?.hover) ? highs : null;
+	const perchBase = body ? body.stand + (body.ground ?? 0) : cruise;
+	const perch = high
+		? stepPerch(roam0.perch ?? createPerch(), {
+				high,
+				active:
+					action === 'hunt' &&
+					roamNow.joined &&
+					!fled &&
+					!withdrawn &&
+					!hidden &&
+					// Behind a corner by its own choice (#1150, guide/corner): no line is the point.
+					!corner &&
+					(!roamNow.alert || roamNow.alert.state === 'spotted' || !!prey.wreck) &&
+					!(prey.afoot && !prey.wreck && sheltered(w, prey.position)),
+				clear: (lift) =>
+					inLine(
+						w,
+						muzzleOf(
+							{ x: lead.position.x, y: perchBase + lift, z: lead.position.z },
+							lead.orientation
+						),
+						prey
+					),
+				dtMs
+			})
+		: undefined;
+	const lift = perch?.lift ?? 0;
 
 	// Where it goes: along the streets, intersection to intersection.
 	let { node, from, joined } = roamNow;
-	const rank = ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
+	// Its footwork (#1150, guide/footwork): at its stand-off from a machine it
+	// has charged, it backs up and side-steps rather than stand to be shot.
+	const foot = rules.footwork ? footOf(rules.footwork, lead.role) : null;
+	const mark = markOf(lead.health.left, lead.shield?.hitAt);
+	const footing =
+		foot &&
+		stepFooting(roam0.footing ?? createFooting(mark), {
+			foot,
+			holding:
+				action === 'hunt' &&
+				charging &&
+				!plan &&
+				joined &&
+				gap < t.charge.stalk &&
+				!withdrawn &&
+				!hidden &&
+				!corner,
+			gap,
+			standoff: t.charge.stalk,
+			half: freeHalf(lane.width),
+			off: across(lead.position),
+			threat: prey.forward ? aimedAt(lead.position, prey) : 0,
+			mark,
+			dtMs,
+			r
+		});
+	const backing = !!footing?.backing || withdrawn;
+	const goalOf = plan?.goal;
+	// The way that leads away from the machine, not the far end past it.
+	const away = (n: Node2) => awayFrom(lead.position, prey.position, at(w, n));
+	const rank: Ranker | null = goalOf
+		? // A plan's post, lane or mark (#910): by the streets too (#1150).
+			rules.routes
+			? byStreet(w, goalOf)
+			: (n: Node2) => -flat(at(w, n), goalOf)
+		: backing
+			? away
+			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert, rules.routes);
+	// It turns its path the step it starts to back up or stops (its body stays
+	// on the machine), and the step it breaks and runs (#1150).
+	const pivots =
+		backing !== (!!roam0.footing?.backing || withdrawing(fall, was)) ||
+		(fled && !running(fall, was));
+	const by = fled ? away : rank;
+	// At a corner (#1150, guide/corner) it makes for that intersection, and stays by it.
+	if (corner && same(from, corner)) [node, from] = [from, node];
+	if (joined && by && pivots && !corner && by(from) > by(node)) [node, from] = [from, node];
 	// On a decision, a hunt, a back-off or a sound to look into may turn it
 	// round mid-street. Its prowl back toward the player never does (#691):
 	// at the edge of the prowl, the intersection it was made to go on to from
 	// the nearest ranked worse, so it turned back, and back, and sat there.
-	const turns = action !== 'wander' || !!roamNow.alert?.at;
-	if (decided && joined && turns && rank && rank(from) > rank(node)) [node, from] = [from, node];
+	const turns = action !== 'wander' || !!roamNow.alert?.at || !!plan;
+	// A grunt (#909) is less tactical: often it plods on to the next intersection first.
+	if (
+		decided &&
+		joined &&
+		turns &&
+		!corner &&
+		rank &&
+		rank(from) > rank(node) &&
+		(skill.tactics >= 1 || r() < skill.tactics)
+	)
+		[node, from] = [from, node];
 	const goal = at(w, node);
 	const joining = !joined;
-	if (flat(lead.position, goal) < t.arrive) {
+	// Backing up off its centre line (#1150), it has reached the intersection abreast of it.
+	const abreast =
+		backing &&
+		Math.abs(lane.axis === 'x' ? lead.position.x - goal.x : lead.position.z - goal.z) < t.arrive &&
+		Math.abs(across(lead.position)) <= lane.width / 2;
+	if (!corner && (flat(lead.position, goal) < t.arrive || abreast)) {
 		const next = choose(w, node, from, rank, r);
 		from = node;
 		node = next;
 		joined = true;
 	}
-	const target = at(w, node);
+	// A plan's goal on the street it walks (#910): straight to it, off the line if need be.
+	const target = plan && !plan.lot && onStreet(w, from, node, plan.goal) ? plan.goal : at(w, node);
 	// Joining the grid from below the roofs and off the street to it: up first.
 	const onLine =
 		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
@@ -957,17 +1545,56 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	let speed = pace[action];
 	if (action === 'hunt' && charging)
 		speed = gap < t.charge.stalk ? 0 : lead.walker ? t.legs.charge : t.charge.speed;
-	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
+	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < tell)) speed = 0;
 	if (action === 'wary' && gap > t.standoff * 1.3) speed = pace.wander;
+	// Going round (#1150, guide/flank): at its charge, not its prowl.
+	if (round) speed = lead.walker ? t.legs.charge : t.charge.speed;
+	if (holding) speed = 0;
 	if (climbFirst) speed = 0;
+	// At its stand-off (#1150): backwards down its street, or not along it at all.
+	const stepping = !!foot && !!footing && speed === 0 && !climbFirst && !holding && footed(footing);
+	if (stepping && backing) speed = foot.backSpeed;
+	// Falling back (#1150): away at its own pace, then still, out of the machine's line.
+	if (fall && withdrawn && !climbFirst) speed = fall.speed;
+	if (hidden) speed = 0;
 	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
 	const dist = Math.hypot(toward.x, toward.z);
 	// Ease into the intersection rather than overshoot it.
 	const cap = Math.min(speed, Math.sqrt(2 * t.accel * dist));
-	const want =
+	let want =
 		dist > 1e-6
 			? { x: (toward.x / dist) * cap, y: 0, z: (toward.z / dist) * cap }
 			: { x: 0, y: 0, z: 0 };
+	const now = street(w, { node, from });
+	if (stepping && now.axis === lane.axis && now.at === lane.at) {
+		// Its footwork (#1150): along its street only as it backs up, and across
+		// it to where it steps, easing in.
+		const err = footing.lat - across(lead.position);
+		const side =
+			Math.abs(err) > 0.2
+				? Math.sign(err) * Math.min(foot.sideSpeed, Math.sqrt(2 * t.accel * Math.abs(err)))
+				: 0;
+		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
+	}
+	if (cornering && peek && places) {
+		// Its corner (#1150, guide/corner): to the mouth of the cross street, into
+		// it behind the corner, or back into its own street; past its kerb only
+		// abreast of the cross street, never through the corner building.
+		const free = freeHalf(lane.width);
+		const s = lane.axis === 'x' ? lead.position.x : lead.position.z;
+		const off = across(lead.position);
+		const leaving = peek.phase === 'leave';
+		const abreastOf = Math.abs(places.along - s) < places.mouth;
+		const to =
+			peek.phase === 'in' && abreastOf
+				? places.inAcross
+				: clamp(leaving ? off : places.outAcross, -free, free);
+		const ea = leaving ? 0 : places.along - s;
+		const ec = to - off;
+		const d = Math.hypot(ea, ec);
+		const v = d > 0.2 ? Math.min(cornering.speed, Math.sqrt(2 * t.accel * d)) / d : 0;
+		want = lane.axis === 'x' ? { x: ea * v, y: 0, z: ec * v } : { x: ec * v, y: 0, z: ea * v };
+	}
 	const dv = { x: want.x - roam0.velocity.x, z: want.z - roam0.velocity.z };
 	const dl = Math.hypot(dv.x, dv.z);
 	const step = Math.min(dl, t.accel * dt);
@@ -978,7 +1605,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	let legs: Walk | null = null;
 	if (walker && !(joining && !onLine)) {
 		legs = stride(
-			walker,
+			// At a corner (#1150, guide/corner) it keeps its feet on the street: a hop would show it over the roofs.
+			corner ? { ...walker, hopMs: Math.max(walker.hopMs, 500) } : walker,
 			roam0.velocity.y,
 			lead.position.y,
 			Math.hypot(vx, vz),
@@ -987,7 +1615,7 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			t,
 			dt,
 			r,
-			walker.boosters ? ahead(w, lead.position, vx, vz, walker.boosters) : null
+			walker.boosters ? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift) : null
 		);
 		vy = legs.vy;
 	} else {
@@ -995,13 +1623,27 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			? t.clear + 10
 			: walker
 				? Math.max(lead.position.y, t.clear + 10)
-				: action === 'hunt' && charging
-					? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
-					: t.height[action];
+				: lift > 0
+					? Math.min(t.clear, cruise + lift)
+					: action === 'hunt' && charging
+						? cruise
+						: plan?.height !== undefined
+							? clamp(plan.height, t.height[action], t.clear)
+							: t.height[action];
 		vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
 	}
 	// In the air on its own boosters it goes faster over the ground (#770).
 	const surge = legs && !legs.walker.grounded && walker?.boosters ? walker.boosters.surge : 1;
+	// Backing up (#1150), against where it faces: its legs run in reverse.
+	if (legs && walker) {
+		const f = rotateVector(lead.orientation, { x: 0, y: 0, z: 1 });
+		const going = Math.hypot(vx, vz);
+		const reverse = (backing || !!corner) && going > 1 && (vx * f.x + vz * f.z) / going < -0.5;
+		const walked = legs.walker.stride - walker.stride;
+		if (reverse)
+			legs = { ...legs, walker: { ...legs.walker, stride: walker.stride - walked, reverse } };
+		else if (legs.walker.reverse) legs = { ...legs, walker: { ...legs.walker, reverse: false } };
+	}
 	const position = {
 		x: lead.position.x + vx * surge * dt,
 		y: legs ? legs.y : lead.position.y + vy * dt,
@@ -1013,10 +1655,27 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	const actionMs = changed ? 0 : roam0.actionMs + dtMs;
 	const ground = Math.hypot(vx, vz);
 	let look: Vec3 | null = null;
-	if (action === 'hunt') look = sub(prey.position, position);
+	// A burst under way, firing only when faced (#1241): its torso turns onto the next round's line.
+	const next =
+		rules.faceFire != null && !changed && (action === 'hunt' || action === 'havoc')
+			? burstPoint(roam0, t)
+			: null;
+	// Ahead by its own drift over one turn's lag (`turnTau`), so a pod firing as it
+	// goes keeps up with the line sliding past it, rather than trailing it.
+	if (next)
+		look = {
+			x: next.x - position.x - vx * surge * t.turnTau,
+			y: next.y - position.y,
+			z: next.z - position.z - vz * surge * t.turnTau
+		};
+	else if (action === 'hunt') look = sub(prey.position, position);
 	else if (action === 'havoc' && roam0.aimFrom) look = sub(roam0.aimFrom, position);
+	// Holding to a plan (#910): its door, its building, its car.
+	else if (plan && (holding || action === 'havoc')) look = sub(plan.face, position);
 	// It turns to the sound, or to where it had you (#449).
-	else if (action === 'wander' && roamNow.alert?.at) look = sub(roamNow.alert.at, position);
+	// ...but going round (#1150, guide/flank) it faces the way it goes.
+	else if (action === 'wander' && roamNow.alert?.at && !round)
+		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
 	// A walker stays upright on its legs: it turns, it never pitches (#448).
 	const tilt = walker ? 0 : 0.3;
@@ -1036,15 +1695,55 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		prey,
 		rules,
 		dtMs,
-		r
+		r,
+		skill.spread,
+		plan?.mark ?? null,
+		tell
 	);
+	// Ms since it last fired on a hunt (#1150, guide/retell).
+	const firedMs =
+		action === 'hunt' && fired.shots.length
+			? 0
+			: roam0.firedMs === undefined
+				? undefined
+				: roam0.firedMs + dtMs;
 	// Its joints (#482): a sharp turn, a pivot or an aim swung starts the actuator.
 	const creak = stepCreak(
 		roam0.creak ?? CREAK_IDLE,
 		turnRate(lead.orientation, orientation, dtMs),
 		dtMs
 	);
-	const roam: Roam = { ...fired.roam, velocity, seed: rnd.state, creak: creak.creak };
+	const tactic = tacticked && {
+		...tacticked.tactic,
+		last: action,
+		blocked: fired.blocked
+			? true
+			: fired.marked
+				? false
+				: tacticked.tactic.blocked && action === 'havoc',
+		// A burst on a car run out (#910): that car is done with.
+		smashed:
+			plan?.mark?.kind === 'car' &&
+			action === 'havoc' &&
+			!changed &&
+			roam0.left > 0 &&
+			fired.roam.left === 0
+				? [...tacticked.tactic.smashed, plan.mark.car]
+				: tacticked.tactic.smashed
+	};
+	const roam: Roam = {
+		...fired.roam,
+		velocity,
+		seed: rnd.state,
+		creak: creak.creak,
+		...(tactic ? { tactic } : {}),
+		...(footing ? { footing } : {}),
+		...(retreat ? { retreat, acted: action } : {}),
+		...(perch ? { perch } : {}),
+		...(flank ? { flank } : {}),
+		...(peek ? { peek } : {}),
+		...(retell && firedMs !== undefined ? { firedMs, tell } : {})
+	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
 		lead: {
@@ -1061,9 +1760,89 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		...(aware?.raised ? { raised: aware.raised } : {}),
 		...(creak.sounds ? { creaked: true } : {}),
 		...(onParked ? { onParked } : {}),
-		...(legs?.stepped ? { stepped: legs.stepped } : {}),
 		...(legs?.jumped ? { jumped: true } : {})
 	};
+}
+
+/** Half a pod's hull across, metres: it keeps this off a corner building's walls. */
+const CORNER_BODY = 5;
+
+/**
+ * A corner's places on the street `lane` (#1150, guide/corner): the
+ * intersection's centre; where along the street it is, and how near that a
+ * foe is abreast of the cross street's mouth; where it fires from (`out`,
+ * inside its own street, toward the corner) and where it hides (`in`, in the
+ * cross street, the corner's `depth` past its own street's edge), as points
+ * at `p`'s height and as metres across the street.
+ */
+function cornerSpots(
+	w: RoamWorld,
+	lane: { axis: 'x' | 'z'; at: number; width: number },
+	c: CornerAt,
+	p: Vec3
+) {
+	const x = lane.axis === 'x';
+	const along = x ? w.xs[c.i]! : w.zs[c.j]!;
+	const mouth = Math.max(2, (x ? w.xw[c.i]! : w.zw[c.j]!) / 2 - CORNER_BODY);
+	const outAcross = c.side * freeHalf(lane.width);
+	const inAcross = c.side * (lane.width / 2 + c.depth);
+	const point = (off: number): Vec3 =>
+		x ? { x: along, y: p.y, z: lane.at + off } : { x: lane.at + off, y: p.y, z: along };
+	return {
+		centre: point(0),
+		along,
+		mouth,
+		outAcross,
+		inAcross,
+		out: point(outAcross),
+		in: point(inAcross)
+	};
+}
+
+/**
+ * A corner at hand (#1150, guide/corner): an end of its run of street within
+ * `reach`, the nearer first, the machine neither too near it nor too far,
+ * with a cross street open to one side, a place behind the corner there the
+ * machine has no line to (the shallowest, with `margin` to spare), and a line
+ * to the machine from its mouth. The side
+ * it stands nearer first. Null for none.
+ */
+function findCorner(
+	w: RoamWorld,
+	roam: Pick<Roam, 'node' | 'from'>,
+	lane: { axis: 'x' | 'z'; at: number; width: number },
+	p: Vec3,
+	prey: Quarry,
+	corner: Corner,
+	standoff: number
+): CornerAt | null {
+	const x = lane.axis === 'x';
+	const s = x ? p.x : p.z;
+	const alongOf = (n: Node2) => (x ? w.xs[n.i]! : w.zs[n.j]!);
+	const ends = [roam.node, roam.from]
+		.filter((n) => Math.abs(alongOf(n) - s) <= corner.reach)
+		.sort((a, b) => Math.abs(alongOf(a) - s) - Math.abs(alongOf(b) - s));
+	const first = (x ? p.z : p.x) - lane.at < 0 ? -1 : 1;
+	// From where its guns are, a little under its middle.
+	const eye = { x: p.x, y: p.y - 1, z: p.z };
+	for (const n of ends) {
+		const far = flat(at(w, n), prey.position);
+		if (far < corner.near * standoff || far > standoff + corner.slack) continue;
+		for (const side of [first, -first]) {
+			const m = x ? { i: n.i, j: n.j + side } : { i: n.i + side, j: n.j };
+			if (m.i < 0 || m.j < 0 || m.i >= w.xs.length || m.j >= w.zs.length) continue;
+			if (w.closed?.has(edgeKey(n.i, n.j, m.i, m.j))) continue;
+			// The nearest place behind the corner that is out of the machine's line, with room to spare.
+			for (let depth = corner.depth; depth <= corner.deepest; depth += CORNER_DEPTH_STEP) {
+				const c = { i: n.i, j: n.j, side, depth };
+				const spots = cornerSpots(w, lane, c, eye);
+				if (!inLine(w, spots.out, prey)) break;
+				const shy = cornerSpots(w, lane, { ...c, depth: depth - corner.margin }, eye);
+				if (!inLine(w, spots.in, prey) && !inLine(w, shy.in, prey)) return c;
+			}
+		}
+	}
+	return null;
 }
 
 /**
@@ -1074,6 +1853,18 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 interface Ahead {
 	readonly under: number;
 	readonly ahead: number;
+	/** A pop-up for a line of fire (#1150, guide/highground): it takes off from a stand. */
+	readonly pop?: true;
+}
+
+/**
+ * `low` with a pop-up to `lift` metres (#1150, guide/highground): its hover
+ * holds its soles there as it would over something that tall, while its
+ * hover time lasts. No lift, or no hover: `low` as it was.
+ */
+function popUp(low: Ahead | null, lift: number): Ahead | null {
+	if (!low || lift <= 0) return low;
+	return { under: Math.max(low.under, lift), ahead: Math.max(low.ahead, lift), pop: true };
 }
 
 /** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
@@ -1097,7 +1888,6 @@ interface Walk {
 	readonly y: number;
 	readonly vy: number;
 	readonly walker: Walker;
-	readonly stepped: 'step' | 'land' | null;
 	/** It pushed off into a jump this step (#728). */
 	readonly jumped?: boolean;
 }
@@ -1122,20 +1912,18 @@ function stride(
 	if (was.boosters)
 		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low);
 	const w = t.legs;
-	const floor = was.stand;
+	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? w.urgentHopMs : w.hopMs;
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
 		if (hopMs <= 0 && ground > 2) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + w.hop * dt,
 				vy: w.hop,
 				walker: { ...was, grounded: false, stride: walked, hopMs },
-				stepped: null,
 				jumped: true
 			};
 		}
@@ -1143,8 +1931,7 @@ function stride(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs },
-			stepped: step ? 'step' : null
+			walker: { ...was, grounded: true, stride: walked, hopMs }
 		};
 	}
 	const vy = Math.max(-w.fall, vy0 - w.gravity * dt);
@@ -1154,18 +1941,17 @@ function stride(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs },
-			stepped: 'land'
+			walker: { ...was, grounded: true, hopMs }
 		};
 	}
-	return { y, vy, walker: { ...was, grounded: false }, stepped: null };
+	return { y, vy, walker: { ...was, grounded: false } };
 }
 
 /**
  * A walker on its own boosters (#770, core/mind/boosters): the Glaug. It
  * walks and hops as the Regult does, its hops higher and its flight faster;
  * and with something low on its way, a parked car or a low wall, it takes
- * off and boost-hovers over it, legs tucked, while its fuel lasts.
+ * off and boost-hovers over it, legs tucked, while its hover time lasts.
  */
 function boosted(
 	was: Walker,
@@ -1180,24 +1966,29 @@ function boosted(
 	r: () => number,
 	low: Ahead | null
 ): Walk {
-	const floor = was.stand;
+	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? t.legs.urgentHopMs : t.legs.hopMs;
-	const fuel = was.fuel ?? 1;
+	const hover = was.hover ?? 1;
 	const h = b.hover;
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
-		const filled = refuel(fuel, b, dt);
-		// Something low on its way, and fuel for it: up on its boosters.
-		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
-			const lift = airStep({ feet: 0, vy: 0, fuel: filled }, low.ahead, b, dt);
+		const filled = refill(hover, b, dt);
+		// Something low on its way, and hover time for it: up on its boosters.
+		if (h && low && low.ahead > 0 && (ground > 2 || low.pop) && filled >= h.ready) {
+			const lift = airStep({ feet: 0, vy: 0, hover: filled }, low.ahead, b, dt);
 			return {
 				y: floor + lift.feet,
 				vy: lift.vy,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: lift.fuel, hovering: true },
-				stepped: null,
+				walker: {
+					...was,
+					grounded: false,
+					stride: walked,
+					hopMs,
+					hover: lift.hover,
+					hovering: true
+				},
 				jumped: true
 			};
 		}
@@ -1206,8 +1997,7 @@ function boosted(
 			return {
 				y: y0 + b.hop * dt,
 				vy: b.hop,
-				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: filled, hovering: false },
-				stepped: null,
+				walker: { ...was, grounded: false, stride: walked, hopMs, hover: filled, hovering: false },
 				jumped: true
 			};
 		}
@@ -1215,28 +2005,25 @@ function boosted(
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false },
-			stepped: step ? 'step' : null
+			walker: { ...was, grounded: true, stride: walked, hopMs, hover: filled, hovering: false }
 		};
 	}
 	// In the air: a hover holds over what is low under it or just ahead; else it falls.
 	const over = was.hovering && low ? Math.max(low.under, low.ahead) : null;
-	const lift = airStep({ feet: y0 - floor, vy: vy0, fuel }, over, b, dt);
-	const hovering = over !== null && over > 0 && fuel > 0;
+	const lift = airStep({ feet: y0 - floor, vy: vy0, hover }, over, b, dt);
+	const hovering = over !== null && over > 0 && hover > 0;
 	if (lift.feet <= 0 && lift.vy <= 0) {
 		const hopMs = gap[0] + r() * (gap[1] - gap[0]);
 		return {
 			y: floor,
 			vy: 0,
-			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false },
-			stepped: 'land'
+			walker: { ...was, grounded: true, hopMs, hover: lift.hover, hovering: false }
 		};
 	}
 	return {
 		y: floor + lift.feet,
 		vy: lift.vy,
-		walker: { ...was, grounded: false, fuel: lift.fuel, hovering },
-		stepped: null
+		walker: { ...was, grounded: false, hover: lift.hover, hovering }
 	};
 }
 
@@ -1275,6 +2062,27 @@ export function sightParked(
 	return { at, seeMs, lookMs, spotted: seeMs >= t.spotMs };
 }
 
+/**
+ * A round's aim `line` thrown up to `spread` metres off level, at random
+ * (#909, a grunt's aim); pushed back out to `nearest` of `q` if it falls inside.
+ */
+function scatter(line: Vec3, q: Vec3, spread: number, t: RoamTuning, r: () => number): Vec3 {
+	const a = r() * Math.PI * 2;
+	const d = Math.sqrt(r()) * spread;
+	const p = { x: line.x + Math.cos(a) * d, y: line.y, z: line.z + Math.sin(a) * d };
+	const off = Math.hypot(p.x - q.x, p.z - q.z);
+	if (off >= t.nearest) return p;
+	if (off < 1e-6) return line;
+	const k = t.nearest / off;
+	return { x: q.x + (p.x - q.x) * k, y: p.y, z: q.z + (p.z - q.z) * k };
+}
+
+/** `aim` carried `past` metres on from `muzzle`: a round aimed at a wall's face reaches it. */
+function onward(muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+	const dir = unit(sub(aim, muzzle));
+	return { x: aim.x + dir.x * past, y: aim.y + dir.y * past, z: aim.z + dir.z * past };
+}
+
 /** The muzzle: forward of its centre, where its arms are. */
 function muzzleOf(position: Vec3, orientation: Quat): Vec3 {
 	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
@@ -1290,11 +2098,17 @@ function fire(
 	quarry: Quarry,
 	rules: RoamRules,
 	dtMs: number,
-	r: () => number
-): { roam: Roam; shots: RoamShot[]; blasts: Vec3[] } {
+	r: () => number,
+	spread = 0,
+	mark: Mark | null = null,
+	tell: number = rules.tuning.telegraphMs
+): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
+	const bodies = rules.bodies ?? [];
 	const shots: RoamShot[] = [];
 	const blasts: Vec3[] = [];
+	let marked = false;
+	let blocked = false;
 	// Shells land.
 	const shells: { leftMs: number; at: Vec3 }[] = [];
 	for (const s of roam.shells) {
@@ -1303,6 +2117,9 @@ function fire(
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;
+	// Fire only when faced (#1241): null, wherever it faces.
+	const faceTol = rules.faceFire ?? null;
+	let cannonDue = !!roam.cannonDue;
 	if (changed) {
 		left = 0;
 		bursts = 0;
@@ -1316,16 +2133,47 @@ function fire(
 	if (spent && ammo >= 1) spent = false;
 	waitMs -= dtMs;
 	const muzzle = muzzleOf(position, orientation);
+	// The impact cannon's pair, either side of `about`.
+	const pair = (about: Vec3) => {
+		for (const side of [-1, 1]) {
+			const at = landing(
+				w,
+				muzzle,
+				{ x: about.x + side * 1.5, y: about.y + (r() - 0.5) * 2, z: about.z + side * 1.5 },
+				bodies
+			);
+			const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
+			shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
+			shells.push({ leftMs: travelMs, at });
+		}
+	};
 	// Only a hunt asks whether the pilot is in the open, or the machine spotted (#585).
 	const machine = !quarry.afoot;
+	// A deck between its guns and you (#934) hides you as a roof does.
 	const exposed =
 		action === 'hunt' &&
 		(!!quarry.wreck ||
-			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position)));
+			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position))) &&
+		!deckBetween(w, muzzle, quarry);
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.
-		if (action === 'havoc') {
+		if (action === 'havoc' && mark) {
+			// Its mark (#910): a building it brings down, a car it smashes. Its
+			// guns never rest for it, and its cannon fire every burst.
+			const wall = markLine(w, mark, muzzle, r);
+			if (wall) {
+				({ target, from: aimFrom, to: aimTo } = wall);
+				left = t.burstRounds;
+				bursts++;
+				marked = true;
+				if (faceTol == null) pair(aimFrom);
+				else cannonDue = true;
+			} else {
+				blocked = true;
+				waitMs = 400;
+			}
+		} else if (action === 'havoc') {
 			const wall = pickWall(w, roam, muzzle, t, r);
 			if (wall && !spent) {
 				({ target, from: aimFrom, to: aimTo } = wall);
@@ -1334,23 +2182,15 @@ function fire(
 				if (ammo < t.burstHeat) spent = true;
 				bursts++;
 				if (bursts === t.cannonBurst) {
-					for (const side of [-1, 1]) {
-						const at = landing(w, muzzle, {
-							x: aimFrom.x + side * 1.5,
-							y: aimFrom.y + (r() - 0.5) * 2,
-							z: aimFrom.z + side * 1.5
-						});
-						const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
-						shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
-						shells.push({ leftMs: travelMs, at });
-					}
+					if (faceTol == null) pair(aimFrom);
+					else cannonDue = true;
 				}
 			} else {
 				// Nothing here to shoot: it moves on, and its next spell is a full cooling away.
 				spent = true;
 				waitMs = 400;
 			}
-		} else if (exposed && roam.actionMs >= t.telegraphMs) {
+		} else if (exposed && roam.actionMs >= tell) {
 			// The hunt: walk in from wide of the pilot, a little closer every burst.
 			const miss = Math.max(t.nearest, t.firstMiss - t.missStep * bursts);
 			const q = quarry.position;
@@ -1371,15 +2211,28 @@ function fire(
 			bursts++;
 		}
 	}
-	if (left > 0 && waitMs <= 0 && aimFrom && aimTo && (action === 'havoc' || exposed)) {
-		const k = 1 - (left - 1) / Math.max(1, t.burstRounds - 1);
-		const aim = lerp3(aimFrom, aimTo, k);
+	const line =
+		left > 0 && aimFrom && aimTo
+			? lerp3(aimFrom, aimTo, 1 - (left - 1) / Math.max(1, t.burstRounds - 1))
+			: null;
+	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
+	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
+	if (turning && waitMs <= 0 && (action === 'havoc' || exposed)) waitMs = 0;
+	else if (line && waitMs <= 0 && (action === 'havoc' || exposed)) {
+		// Its cannon pair leaves with the burst's first round, now it faces the line.
+		if (cannonDue && left === t.burstRounds && aimFrom) pair(aimFrom);
+		cannonDue = false;
+		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
+		const aim =
+			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
+		// Every round stops on the first thing in its way (#971 S2): up a wall,
+		// on its mark, at the pilot or past the machine.
 		const to =
 			action === 'havoc'
-				? aim
+				? landing(w, muzzle, onward(muzzle, aim, 1), bodies)
 				: machine
-					? through(w, muzzle, aim, t.charge.past)
-					: landing(w, muzzle, aim);
+					? through(w, muzzle, aim, t.charge.past, bodies)
+					: landing(w, muzzle, aim, bodies);
 		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
 		shots.push({
 			from: muzzle,
@@ -1399,10 +2252,106 @@ function fire(
 		left = 0;
 	}
 	if (!firing) left = 0;
+	if (left === 0) cannonDue = false;
 	if (waitMs < -1000) waitMs = 0;
 	return {
-		roam: { ...roam, ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target, shells },
+		roam: {
+			...roam,
+			ammo,
+			spent,
+			waitMs,
+			left,
+			bursts,
+			aimFrom,
+			aimTo,
+			target,
+			shells,
+			...(cannonDue || roam.cannonDue !== undefined ? { cannonDue } : {})
+		},
 		shots,
-		blasts
+		blasts,
+		...(marked ? { marked } : {}),
+		...(blocked ? { blocked } : {})
 	};
+}
+
+/** How far past a plan's `stand` it opens fire on its mark (#910), metres. */
+const MARK_REACH = 60;
+
+/** Whether `p` lies on the street from `from` to `node`, between its ends (#910). */
+function onStreet(w: RoamWorld, from: Node2, node: Node2, p: { x: number; z: number }): boolean {
+	const a = at(w, from);
+	const b = at(w, node);
+	if (from.i === node.i) {
+		const half = w.xw[node.i]! / 2 + 1;
+		return (
+			Math.abs(p.x - a.x) <= half &&
+			p.z >= Math.min(a.z, b.z) - half &&
+			p.z <= Math.max(a.z, b.z) + half
+		);
+	}
+	const half = w.zw[node.j]! / 2 + 1;
+	return (
+		Math.abs(p.z - a.z) <= half &&
+		p.x >= Math.min(a.x, b.x) - half &&
+		p.x <= Math.max(a.x, b.x) + half
+	);
+}
+
+/**
+ * The line a burst walks over its mark (#910), seen clear from `muzzle`: up a
+ * wall or across the roof of the building it brings down, or across the car it
+ * smashes. Null when nothing else stands in the way of none of its tries.
+ */
+export function markLine(
+	w: RoamWorld,
+	mark: Mark,
+	muzzle: Vec3,
+	rnd: () => number
+): { target: number; from: Vec3; to: Vec3 } | null {
+	if (mark.kind === 'car') {
+		const c = w.cars?.[mark.car];
+		if (!c) return null;
+		const aim = { x: c.x, y: c.y + 0.8, z: c.z };
+		const hit = landing(w, muzzle, aim);
+		if (length(sub(hit, aim)) > 2.5) return null;
+		const side = unit({ x: -(aim.z - muzzle.z), y: 0, z: aim.x - muzzle.x });
+		return {
+			target: -1,
+			from: { x: aim.x - side.x * 1.5, y: aim.y, z: aim.z - side.z * 1.5 },
+			to: { x: aim.x + side.x * 1.5, y: aim.y, z: aim.z + side.z * 1.5 }
+		};
+	}
+	const b = w.buildings[mark.building];
+	if (!b?.boxes.length) return null;
+	const onIt = (p: Vec3 | null) => {
+		if (!p) return null;
+		const got = landing(w, muzzle, p);
+		return length(sub(got, p)) < 1.5 ? got : null;
+	};
+	const strike = (p: Vec3) => {
+		const to = sub(p, muzzle);
+		const d = raycast(b.boxes, muzzle, unit(to), length(to) + 60);
+		if (d === null) return null;
+		const dir = unit(to);
+		return { x: muzzle.x + dir.x * d, y: muzzle.y + dir.y * d, z: muzzle.z + dir.z * d };
+	};
+	for (let tries = 0; tries < 4; tries++) {
+		const box = b.boxes[Math.floor(rnd() * b.boxes.length)]!;
+		const { center: c, half: h } = box;
+		// Its upper half: the roof and the floors under it, where the blows tell.
+		const point = {
+			x: c.x + (rnd() - 0.5) * h.x * 1.6,
+			y: c.y + rnd() * h.y * 0.9,
+			z: c.z + (rnd() - 0.5) * h.z * 1.6
+		};
+		const start = onIt(strike(point));
+		if (!start) continue;
+		const end =
+			onIt(
+				strike({ x: point.x + (rnd() - 0.5) * 12, y: point.y - 3, z: point.z + (rnd() - 0.5) * 12 })
+			) ?? start;
+		return { target: mark.building, from: start, to: end };
+	}
+	return null;
 }

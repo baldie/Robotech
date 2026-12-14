@@ -10,6 +10,7 @@ import { DEATH, MIA_TIMELINE } from './death/death';
 import { createArcadeModel } from './flight/arcade';
 import { defaultTuning } from './flight/model';
 import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
+import { createMode } from './guardian/mode';
 import { boulevardZ, leadRoute } from './guide/route';
 import { STEP_MS } from './loop';
 import { defaultMissionTuning } from './mission/sequencer';
@@ -17,7 +18,18 @@ import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { createRun, type Run, type RunRules } from './run';
 import type { Vec3 } from './math';
-import { breakThroughStreet, buildingDown, worldStepMs } from './worldStep';
+import {
+	askStreet,
+	breakThroughStreet,
+	buildingDown,
+	fallenBox,
+	streetCrossings,
+	worldStepMs
+} from './worldStep';
+import { applyAct, isRunAct, type RunAct } from './net/acts';
+import { createHealth } from './combat/damage';
+import type { Lead } from './guide/lead';
+import { LEGACY_CONTACT } from './world/contact';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -53,6 +65,53 @@ function flying(from: Vec3, to: Vec3, speed: number, over: Partial<Run> = {}): [
 		{ ...prev, craftBefore: prev.craft, craft: { ...prev.craft, position: to }, ...over }
 	];
 }
+
+describe('walkers knock the street over (#971 S3)', () => {
+	const walker = (role: 'tactical' | 'officer', hovering = false): Lead =>
+		({
+			position: { x: 10, y: 13, z: 4 },
+			before: { x: 10, y: 13, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			role,
+			health: createHealth('grunt'),
+			roam: {} as Lead['roam'],
+			walker: { stand: 13, grounded: true, stride: 0, hopMs: 0, hovering }
+		}) as Lead;
+	const podRules: RunRules = {
+		...rules,
+		pods: { models: { tactical: 'regult', officer: 'glaug', boss: 'queadluun' }, boosters: true }
+	};
+
+	it('runs every walking pod’s legs through the street, as the table says', () => {
+		const [prev, now0] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 0 }, 0);
+		const now = { ...now0, lead: walker('tactical') };
+		const seen: { from: Vec3; to: Vec3; body: Body }[] = [];
+		const out = breakThroughStreet(prev, now, podRules, (from, to, body) => {
+			if (from !== prev.craft.position) seen.push({ from, to, body });
+			return [1400];
+		});
+		expect(seen).toEqual([
+			{ from: now.lead.before, to: now.lead.position, body: { reach: 3, below: 13, above: 2 } }
+		]);
+		// It loses no pace to a car.
+		expect(out.run.lead).toBe(now.lead);
+	});
+
+	it('not a Glaug hovering over them, nor any walker with the switch off', () => {
+		const [prev, now0] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 0 }, 0);
+		const count = (lead: Lead, r: RunRules) => {
+			let n = 0;
+			breakThroughStreet(prev, { ...now0, lead }, r, (from) => {
+				if (from !== prev.craft.position) n++;
+				return [];
+			});
+			return n;
+		};
+		expect(count(walker('officer'), podRules)).toBe(1);
+		expect(count(walker('officer', true), podRules)).toBe(0);
+		expect(count(walker('tactical'), { ...podRules, contact: LEGACY_CONTACT })).toBe(0);
+	});
+});
 
 describe('the destructible city on the fixed step (#813)', () => {
 	it('moves a step of game time each step, and none once MIA freezes the frame', () => {
@@ -103,13 +162,28 @@ describe('the destructible city on the fixed step (#813)', () => {
 		const out = breakThroughStreet(prev, now, rules, () => []);
 		expect(out.run).toBe(now);
 		expect(out.lost).toBe(0);
-		const legged = { ...now, mode: { form: 'guardian', progress: 1 } } as Run;
+		const legged = { ...now, mode: { ...createMode(), form: 'guardian', progress: 1 } } as Run;
 		const bodies: Body[] = [];
 		breakThroughStreet(prev, legged, rules, (_, __, body) => {
 			bodies.push(body);
 			return [];
 		});
 		expect(bodies).toEqual([legsBody(defaultGuardianTuning.footHeight)]);
+	});
+
+	it("reaches with Battloid's own legs, not Guardian's (#966 §2.4, #971 S5)", () => {
+		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 30);
+		const stood = {
+			...now,
+			mode: { ...createMode(), form: 'battloid', progress: 1, stand: 1 }
+		} as Run;
+		const bodies: Body[] = [];
+		breakThroughStreet(prev, stood, rules, (_, __, body) => {
+			bodies.push(body);
+			return [];
+		});
+		expect(bodies).toEqual([legsBody(defaultGuardianTuning.battloid.footHeight)]);
+		expect(bodies[0]!.below).toBeGreaterThan(defaultGuardianTuning.footHeight + 4);
 	});
 
 	it('knocks nothing over for the craft on foot or on the autopilot', () => {
@@ -153,5 +227,46 @@ describe('the destructible city on the fixed step (#813)', () => {
 		expect(buildingDown(roof, rules, layout, id).death.mia).toBeNull();
 		const inside = afoot({ ...middle, y: 1 });
 		expect(buildingDown(inside, rules, layout, layout.buildings.length + 5)).toBe(inside);
+	});
+
+	// #835, the no-amends slice: the client sends what happened as plain data
+	// and core applies it, the same rule as the direct call.
+	it('a `through` act of what the street answered is the direct call, and crosses as data', () => {
+		const [prev, now] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 3 }, 120);
+		const answer = () => [1400, 900];
+		const direct = breakThroughStreet(prev, now, rules, answer);
+		const act: RunAct = {
+			kind: 'through',
+			...askStreet(streetCrossings(prev, now, rules), answer)
+		};
+		expect(act).toEqual({ kind: 'through', craft: [1400, 900], lead: [] });
+		const copy = JSON.parse(JSON.stringify(structuredClone(act))) as unknown;
+		expect(isRunAct(copy)).toBe(true);
+		expect(applyAct(now, rules, copy as RunAct)).toEqual(direct.run);
+	});
+
+	it("a `fell` act carries the building's box and kills the pilot under its roof as the call does", () => {
+		const inside = afoot({ ...middle, y: 1 });
+		const box = fallenBox(layout, id)!;
+		expect(box).toEqual({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, top });
+		expect(fallenBox(layout, layout.buildings.length + 5)).toBeNull();
+		const act = structuredClone({ kind: 'fell', building: id, box } as RunAct);
+		expect(isRunAct(act)).toBe(true);
+		expect(applyAct(inside, rules, act)).toEqual(buildingDown(inside, rules, layout, id));
+		expect(applyAct(inside, rules, act).death.mia).not.toBeNull();
+	});
+
+	it('refuses an act of the wrong shape', () => {
+		for (const bad of [
+			null,
+			{ kind: 'amend' },
+			{ kind: 'collect' },
+			{ kind: 'through', craft: [1], lead: ['x'] },
+			{ kind: 'through', craft: [Infinity], lead: [] },
+			{ kind: 'fell', building: 1, box: { x0: 0 } }
+		])
+			expect(isRunAct(bad)).toBe(false);
+		expect(isRunAct({ kind: 'suspend' })).toBe(true);
+		expect(isRunAct({ kind: 'collect', id: 'p1' })).toBe(true);
 	});
 });

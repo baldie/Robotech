@@ -17,8 +17,28 @@
 // the pipeline keeps the committed output as it is instead of failing; see
 // `tools/assets/kit.ts` and `assets/private.md`. A kit that is not private must
 // have its source, as every other asset must.
-import { GROVE_TREES, type KitId } from '../../src/core/city/kits';
+import {
+	GROVE_TREES,
+	JS_SHOPFRONTS,
+	JS_TREES,
+	LAMP_HEIGHT,
+	RC_LANDMARKS,
+	DEPOT_STORES,
+	RELIEF_SHOP_TRIANGLES,
+	SHOP_GOODS,
+	BUNKER_DRESS,
+	HOLD_JOIN_ITEMS,
+	BREAK_PROPS,
+	heapBudgetOf,
+	ROOF_PLANT_ITEMS,
+	SHOP_FIXTURES,
+	type ShopFixture,
+	type RoofPlantItem,
+	type KitId
+} from '../../src/core/city/kits';
+import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
+import { CHECKPOST_RULES, EH98_PACKS, EH98_ROOT, EH98_RULES } from './eh98';
 
 /** What a source material becomes, by its name in the pack. */
 export interface MaterialStyle {
@@ -28,6 +48,22 @@ export interface MaterialStyle {
 	readonly lit?: boolean;
 	/** Leave it out of every item. */
 	readonly drop?: boolean;
+	/**
+	 * Its role, for a per-instance tint (#1043, src/core/city/slots): baked per
+	 * vertex into the second UV set. A kit none of whose materials has one is
+	 * baked with no second UV set, as before.
+	 */
+	readonly slot?: Slot;
+}
+
+/**
+ * A style for every source material whose name matches (#1043): a pack that
+ * names its materials by role (tools/assets/eh98.ts) needs one rule per role,
+ * not one entry per material. The first match wins; `materials` outranks it.
+ */
+export interface MaterialRule {
+	readonly match: RegExp;
+	readonly style: MaterialStyle;
 }
 
 export interface KitItem {
@@ -59,7 +95,9 @@ export interface KitItem {
 	 * the same nodes, that the city draws past the item's reach (budget.ts). It
 	 * is simplified toward this many triangles: part by part, or whole under 100.
 	 * Every other item is the pack's own, every triangle of it (#330: the
-	 * simplifier crushed the cars' wheels and folded away their lights).
+	 * simplifier crushed the cars' wheels and folded away their lights), but
+	 * for a cut slice of a building that is itself the simplified bake (#1051:
+	 * a shopfront's 3D lettering, a thousand triangles of it, drawn by the dozen).
 	 */
 	readonly maxTriangles?: number;
 	/**
@@ -74,11 +112,70 @@ export interface KitItem {
 	 */
 	readonly frame?: readonly string[];
 	/**
+	 * Cut from every mesh under these nodes of the pack, by exact name (a
+	 * model's leg group, #927): for a model of a hundred meshes, not one name each.
+	 */
+	readonly under?: readonly string[];
+	/** Cut from every mesh no other item of the kit takes (the rest of a model whose limbs are their own items). */
+	readonly rest?: true;
+	/**
+	 * Centred and scaled by the whole pack's bounds (#927): the parts of one
+	 * model cut into items (its body and legs) keep their places on it.
+	 */
+	readonly frameAll?: true;
+	/**
 	 * Simplified whole, not part by part: a dense prop of hundreds of UV
 	 * islands (the pickups' crates, #539), where every island's floor of
 	 * triangles alone overruns `maxTriangles`.
 	 */
 	readonly whole?: boolean;
+	/** Source materials this item leaves out, by name: a car shut, its interior (#1044). */
+	readonly skip?: RegExp;
+	/**
+	 * Styles for this item alone, by source material name, outranking the kit's
+	 * (#1213): a flag's cloth retinted where the same material elsewhere in the
+	 * pack keeps its colour.
+	 */
+	readonly materials?: Readonly<Record<string, MaterialStyle>>;
+	/**
+	 * Only the parts of its nodes that lie wholly inside this box (the pack's
+	 * metres, the file's own frame, before `yaw`): a slice of a whole building
+	 * (#1051: a shop's awning and sign, an apartment's balcony), each part a run
+	 * of triangles sharing corners. A part that crosses the box (the wall it
+	 * hangs on, a frame running the building's height) is left out whole.
+	 */
+	readonly crop?: {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
+	/**
+	 * Wheels rebuilt, not simplified (#1044; #330 found a simplified car lost
+	 * its wheels): each of these nodes is drawn as a `WHEEL_SIDES`-sided tyre
+	 * and a flat rim on its outer face (`wheelMesh` in kit.ts), as big as the
+	 * node's tyre, in the colours of the source's `tyre` and `rim` materials.
+	 */
+	readonly wheels?: {
+		readonly nodes: readonly string[];
+		readonly tyre: RegExp;
+		readonly rim: RegExp;
+	};
+	/** A node turned about its own pivot (+y, degrees outward from the body): a door left open (#1044). */
+	readonly swing?: { readonly node: string; readonly degrees: number };
+	/**
+	 * Nodes whose pivots (their origins, in the item's baked frame) are written
+	 * to kits.json, as `pivots`: a car's doors and wheels, for a later
+	 * drivable car with no re-bake (#1044). Not read by the game yet.
+	 */
+	readonly pivots?: readonly string[];
+	/**
+	 * A pre-fractured prop's pieces laid out as one static heap (#1210,
+	 * tools/assets/scatter.ts): each mesh node of its file one piece, pushed out
+	 * from the prop's middle by `spread` of its half-diagonal (drawn from 0.4 to
+	 * 1 of that), laid on its broadest face on the ground and spun, all by a
+	 * draw from `seed`; the faces the pieces lie on are left out. Damage is
+	 * drawn, not simulated (#804): a hit swaps the whole prop for this.
+	 */
+	readonly scatter?: { readonly seed: number; readonly spread: number };
 }
 
 export interface KitConfig {
@@ -134,6 +231,8 @@ export interface KitConfig {
 	/** Saturation multiplier before the lift. */
 	readonly saturation: number;
 	readonly materials?: Readonly<Record<string, MaterialStyle>>;
+	/** Styles by name pattern, for materials `materials` does not name. */
+	readonly rules?: readonly MaterialRule[];
 }
 
 /**
@@ -170,6 +269,28 @@ Changes: rescaled to the game's repair kit, textures shrunk to 256 and restyled 
 This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 `;
 
+/** The Destroid Monster's canon height (m, #927, Canon.md), and the turn that faces the model +z. */
+const DESTROID_HEIGHT = 22.5;
+const DESTROID_YAW = -136.6;
+
+/**
+ * The Japanese Street pack's credit (#1060), shipped beside each kit cut from
+ * it: the pack's folders carry no licence file of their own.
+ */
+const EH98_JAPANESE_CREDIT = `Model Information:
+* title:	Low Poly Japanese Street (part of the Low Poly Everything Bundle)
+* source:	https://eh98.itch.io
+* author:	EH98
+
+Model License:
+* license type:	the bundle's own licence (bought by David)
+* requirements:	Use and modify inside a product; no attribution required. The source files
+  (.blend, .fbx, .obj, .glb) are never redistributed: only this baked, recoloured cut ships.
+
+Changes: cut to single props, scaled to the game's metres, recoloured toward the city's pastels,
+Draco-compressed and drawn in the game's inked cel shader.
+`;
+
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
 const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
 
@@ -190,9 +311,6 @@ const withStandIns = (
 			...(lod === 'hull' ? { hull: true } : { maxTriangles: lod })
 		}))
 	]);
-
-const range = (prefix: string, ids: readonly (string | number)[], suffix: string) =>
-	ids.map((i) => `${prefix}${i}${suffix}`);
 
 /** Office items, one prop file each: id to its file's name under Prop/. */
 const officeProps = (props: Readonly<Record<string, string>>): KitItem[] =>
@@ -266,124 +384,272 @@ Model License:
 * requirements:	Use in a built product; the raw asset files are not redistributed. This is a modified, game-ready derivative.
 `;
 
+/** River City's city cars (#1044): our item, its folder and file, its body node and its door nodes. */
+const FOUR_DOORS = ['Door_L_swing', 'Door_R_swing', 'Door_L2_swing', 'Door_R2_swing'];
+const RIVER_CARS: readonly (readonly [string, string, string, readonly string[]])[] = [
+	['hatch', 'city_hatch', 'CityHatch', FOUR_DOORS],
+	['ev', 'city_ev', 'CityEV', FOUR_DOORS],
+	['classic', 'old_town_classic', 'OldTownClassic', ['Door_L_swing', 'Door_R_swing']],
+	['sedan', 'city_sedan', 'CitySedan', FOUR_DOORS],
+	['taxi', 'city_taxi', 'CityTaxi', FOUR_DOORS],
+	['van', 'city_van', 'CityVan', ['Door_L_swing', 'Door_R_swing', 'Door_L2_slide', 'Door_R2_slide']]
+];
+const RIVER_WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const;
+/** What the far hull leaves out: everything seen only through the glass. */
+const RIVER_INTERIOR = /^(Interior|.*_Seat|DashScreen|DashGlow)$/;
+
+/** The UN blue of the depots' band and roundel (#446, render/city/supplyView SUPPLY_LOOK.blue). */
+const UN_BLUE = '#3f6fae';
+
+/** The depot stores' files (#1213), under EH98_ROOT, and what each leaves out. */
+const CHECKPOINT = `${EH98_PACKS.checkpoint.slice(EH98_ROOT.length)}checkpoint/`;
+const DEPOT_STORE_FILES: Readonly<Record<(typeof DEPOT_STORES)[number], Partial<KitItem>>> = {
+	office: { file: `${CHECKPOINT}structures/container_office.glb`, skip: /^CK_White$/ },
+	container: { file: `${CHECKPOINT}structures/container_blue.glb`, skip: /^CK_White$/ },
+	generator: { file: `${CHECKPOINT}structures/generator.glb`, skip: /^CK_Yellow$/ },
+	mast: { file: `${CHECKPOINT}structures/radio_mast.glb` },
+	floodlight: { file: `${CHECKPOINT}structures/floodlight_tower.glb` },
+	flag: {
+		file: `${CHECKPOINT}props/flag_pole.glb`,
+		skip: /^CK_Yellow$/,
+		materials: { CK_Olive: { color: UN_BLUE }, CK_Tan: { color: UN_BLUE } }
+	},
+	crate: { file: `${CHECKPOINT}props/supply_crate.glb`, skip: /^CK_Black$/ },
+	pallet: { file: `${CHECKPOINT}props/supply_pallet.glb` },
+	ammo: { file: `${CHECKPOINT}props/ammo_crate.glb`, skip: /^CK_Yellow$/ },
+	drum: { file: `${CHECKPOINT}props/fuel_drum.glb`, skip: /^CK_Yellow$/ },
+	can: { file: `${CHECKPOINT}props/jerry_can.glb` },
+	truck: { file: `${CHECKPOINT}vehicles/military_truck.glb`, skip: /^CK_White$/ },
+	boxes: {
+		file: `${EH98_PACKS.market.slice(EH98_ROOT.length)}props/pallet_boxes.glb`
+	}
+};
+
+/**
+ * The alleys' props (#1216, the city upgrade's N7): each item's file, under the
+ * bundle's folder. The Utilities pack's bags, cartons, litter, meters and floor
+ * stains, and Tactical City's dumpster. One of each kind of stain: every item
+ * is a draw call wherever one is in reach, so near copies (the second oil
+ * stain, the other cracks and puddles, the grey bag) stay out (cut variety, not
+ * volume). Never the wall grime: rust streaks, damp, grime patches, wall cracks.
+ */
+export const ALLEY_PROP_FILES: Readonly<Record<string, string>> = {
+	dumpster: `${EH98_PACKS.tactical.slice(EH98_ROOT.length)}street/dumpster.glb`,
+	bags: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bags_pile.glb`,
+	bag: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_black.glb`,
+	baggreen: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/trash_bag_green.glb`,
+	cardboard: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_flat_stack.glb`,
+	box: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/cardboard_box_open.glb`,
+	litter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}clutter/paper_litter.glb`,
+	meter: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/meter_box.glb`,
+	junction: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}electrical/junction_box.glb`,
+	oil: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/oil_stain_large.glb`,
+	crack: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/crack_floor_b.glb`,
+	puddle: `${EH98_PACKS.utilities.slice(EH98_ROOT.length)}decals/puddle_medium.glb`
+};
+
+/** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
+const EH98_LICENCE = (pack: string, what: string) => `Model Information:
+* title:	${pack}, from the Low Poly Everything Bundle (${what})
+* source:	https://eh98.itch.io (bought by David)
+* author:	EH98
+
+Model License:
+* license type:	The bundle's own licence
+* requirements:	Use and modify inside a product; no attribution required; the source files
+  are never redistributed. This is a modified, game-ready derivative.
+`;
+
+/** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
+const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
+	const mk = (file: string) => `${EH98_PACKS.market.slice(EH98_ROOT.length)}fixtures/${file}.glb`;
+	const tc = (file: string) => `${EH98_PACKS.tactical.slice(EH98_ROOT.length)}interior/${file}.glb`;
+	return {
+		checkout: mk('checkout_counter'),
+		gondola: mk('shelf_gondola'),
+		endcap: mk('shelf_end_cap'),
+		bakery: mk('bakery_case'),
+		deli: mk('deli_counter'),
+		freezer: mk('freezer_chest'),
+		baskets: mk('basket_stack'),
+		coffeebar: tc('coffee_bar'),
+		cafetable: tc('cafe_table'),
+		barberchair: tc('barber_chair'),
+		counter: tc('shop_counter')
+	};
+})();
+
+/** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
+const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
+	const under = (pack: keyof typeof EH98_PACKS, file: string) =>
+		`${EH98_PACKS[pack].slice(EH98_ROOT.length)}${file}.glb`;
+	const ut = (file: string) => under('utilities', file);
+	const kb = (file: string) => under('kitbash', file);
+	return {
+		'pipe-m-050': ut('pipes/pipe_m_050'),
+		'pipe-m-100': ut('pipes/pipe_m_100'),
+		'pipe-m-200': ut('pipes/pipe_m_200'),
+		'pipe-m-elbow': ut('pipes/pipe_m_elbow'),
+		'pipe-m-tee': ut('pipes/pipe_m_tee'),
+		'pipe-m-clamp': ut('pipes/pipe_m_clamp'),
+		'pipe-m-hanger': ut('pipes/pipe_m_hanger'),
+		'valve-m-gate': ut('pipes/valve_m_gate'),
+		'pipe-l-200': ut('pipes/pipe_l_200'),
+		'pipe-l-elbow': ut('pipes/pipe_l_elbow'),
+		'pipe-l-tee': ut('pipes/pipe_l_tee'),
+		'pipe-l-clamp': ut('pipes/pipe_l_clamp'),
+		tray: ut('electrical/cable_tray_200'),
+		'tray-cables': ut('electrical/tray_cables_200'),
+		'tray-hanger': ut('electrical/tray_hanger'),
+		'breaker-panel': ut('electrical/breaker_panel'),
+		cabinet: ut('electrical/electrical_cabinet'),
+		'meter-box': ut('electrical/meter_box'),
+		'wall-lamp': ut('electrical/wall_lamp'),
+		beacon: ut('electrical/warning_beacon'),
+		'panel-access': kb('Panels/kb_panel_access'),
+		'panel-vented': kb('Panels/kb_panel_vented'),
+		'panel-hatch': kb('Panels/kb_panel_hatch_round'),
+		'ladder-rungs': kb('Trims/kb_ladder_rungs'),
+		'kick-plate': kb('Trims/kb_kick_plate'),
+		'pallet-rack': under('market', 'props/pallet_rack'),
+		'pallet-boxes': under('market', 'props/pallet_boxes'),
+		'oil-stain': ut('decals/oil_stain_large'),
+		crack: ut('decals/crack_floor_a')
+	};
+})();
+
+/** The hold join's files (#1217), by our name: each under its pack's folder. */
+const HOLD_JOIN_FILES: Readonly<Record<(typeof HOLD_JOIN_ITEMS)[number], string>> = (() => {
+	const under = (pack: keyof typeof EH98_PACKS, file: string) =>
+		`${EH98_PACKS[pack].slice(EH98_ROOT.length)}${file}.glb`;
+	const kb = (file: string) => under('kitbash', file);
+	return {
+		plate: kb('Panels/kb_panel_armor_a'),
+		'plate-b': kb('Panels/kb_panel_armor_b'),
+		'plate-vented': kb('Panels/kb_panel_vented'),
+		louvre: kb('Vents_Exhausts/kb_vent_louvre'),
+		radiator: kb('Vents_Exhausts/kb_radiator'),
+		greeble: kb('Greebles/kb_greeble_boxes_a'),
+		piston: kb('Hydraulics/kb_piston_long'),
+		pipe: under('utilities', 'pipes/pipe_l_200')
+	};
+})();
+
+/** The Destructible Props pack's files (#1210), by our name: each whole, and `<file>_fractured` its pieces. */
+const BREAK_PROP_FILES: Readonly<Record<(typeof BREAK_PROPS)[number], string>> = {
+	crate: 'wood/crate_small',
+	'crate-large': 'wood/crate_large',
+	'crate-long': 'wood/crate_long',
+	carton: 'misc/cardboard_box',
+	pallet: 'wood/pallet',
+	barrier: 'stone/concrete_barrier'
+};
+
+/** The rooftop plant's files (#1215), by our name, under the Utilities & Grime pack. */
+const ROOF_PLANT_FILES: Readonly<Record<RoofPlantItem, string>> = {
+	'duct-2': 'ducts/duct_200',
+	'duct-up': 'ducts/duct_elbow_up',
+	'duct-end': 'ducts/duct_grille_end',
+	louvre: 'ducts/vent_louvre_large',
+	ventilator: 'ducts/roof_ventilator',
+	transformer: 'electrical/transformer_cabinet',
+	cabinet: 'electrical/electrical_cabinet',
+	'pipe-2': 'pipes/pipe_l_200',
+	'pipe-elbow': 'pipes/pipe_l_elbow',
+	'pipe-stand': 'pipes/pipe_l_stand',
+	'pipe-cap': 'pipes/pipe_l_cap'
+};
+
+/**
+ * What stands inside a cabinet behind its shut doors (#1215): the breakers,
+ * labels and cable ends no one sees, left out. Each material named only inside.
+ */
+const ROOF_PLANT_INSIDES: Partial<Record<RoofPlantItem, RegExp>> = {
+	transformer: /^UT_(BoxDark|White)$/,
+	cabinet: /^UT_(BoxDark|White|Cable|CableRed|CableOrange)$/
+};
+
+/** The products' files (#1061), by our name. */
+const SHOP_GOOD_FILES: Readonly<Record<(typeof SHOP_GOODS)[number], string>> = {
+	can: 'canned_food',
+	soda: 'soda_can',
+	cereal: 'cereal_box',
+	juice: 'juice_bottle',
+	milk: 'milk_carton',
+	pasta: 'pasta_box',
+	chips: 'chips_bag',
+	jam: 'jam_jar'
+};
+
+/** The accent trees' files (#1045), by our name. */
+const JS_TREE_FILES: Readonly<Record<(typeof JS_TREES)[number], string>> = {
+	sakura: 'sakura_tree',
+	maple: 'maple_tree',
+	niwaki: 'pine_niwaki'
+};
+/** The landmarks' folders (#1045), by our name. */
+const RC_LANDMARK_FILES: Readonly<Record<(typeof RC_LANDMARKS)[number], string>> = {
+	bandstand: 'bandstand',
+	rotunda: 'rotunda',
+	statue: 'statue',
+	ring: 'ring_sculpture'
+};
+
 export const KITS: readonly KitConfig[] = [
-	// Traffic (#318): parked and moving cars. Real car lengths.
+	// River City's six cars (#1044, David's answer 7 on the city upgrade: every car
+	// is one of these). Real size, as the pack made them. Each is cut three ways:
+	//  - `<car>`: doors shut, its wheels rebuilt as tyres and flat rims (not
+	//    simplified: #330);
+	//  - `<car>.open`: the driver's door swung 60 degrees on its hinge (#336's
+	//    "door left open");
+	//  - `<car>.far`: the box hull past the car's reach, as every car has: no
+	//    interior, its glass an opaque colour of the box.
+	// Both near cuts keep the pack's interior (seats, dash, wheel) behind
+	// see-through light-blue glass (#1081, David's B on #1078).
+	// The pack's fronts are at -z (its README says +z): turned half round.
+	// Driver's seat on the pack's -x, kept: left-hand drive, as EH98 drew them.
 	{
-		id: 'car1',
-		source: 'assets/private/low_poly_car_1/scene.gltf',
+		id: 'rivercars',
+		source: `${EH98_PACKS.river}models/vehicles_city/`,
 		private: true,
 		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'truck',
-					nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
-					length: 5.5,
-					yaw: -90
-				}
-			],
-			{ '.far': 'hull' }
+		licence: EH98_LICENCE(
+			'River City',
+			'the six city cars, cut into a closed car, a car with its door open and a box hull'
 		),
-		maxTextureSize: 256,
+		items: RIVER_CARS.flatMap(([id, file, body, doors]) => {
+			const car: KitItem = {
+				id,
+				file: `${file}/${file}.glb`,
+				yaw: 180,
+				wheels: { nodes: RIVER_WHEELS, tyre: /^Tire$/, rim: /_Rim/ }
+			};
+			return [
+				{ ...car, pivots: [...doors, ...RIVER_WHEELS] },
+				// Framed by the car shut, so its body stands where the shut car's does.
+				{
+					...car,
+					id: `${id}.open`,
+					swing: { node: 'Door_L_swing', degrees: 60 },
+					frame: [body, ...doors, ...RIVER_WHEELS]
+				},
+				{ ...car, id: `${id}.far`, skip: RIVER_INTERIOR, hull: true }
+			];
+		}),
+		maxTextureSize: 64,
 		...SOFT,
-		materials: { Collider: { drop: true } }
-	},
-	{
-		id: 'car2',
-		source: 'assets/private/low_poly_car_2/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'boxy',
-					nodes: [
-						'Cube_Material.001_0',
-						'Cube.001_Materiais_0',
-						'Cube.002_Materiais_0',
-						'Cube.003_Materiais_0',
-						'Cube.004_Materiais_0',
-						'Cube.005_farois 3_0',
-						'Cube.006_farois f_0',
-						'Cube.007_Materiais_0'
-					],
-					length: 3.9
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
-	},
-	{
-		id: 'car3',
-		source: 'assets/source/props/low_poly_car_3/scene.gltf',
-		private: false,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'puma',
-					nodes: [
-						'carroceria_vidros_0',
-						'carroceria.001_Materiais.001_0',
-						'carroceria.002_Materiais.001_0',
-						'carroceria.003_carroceria_0'
-					],
-					length: 4.2
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
-	},
-	{
-		id: 'car4',
-		source: 'assets/private/low_poly_car_4/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'coupe',
-					nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
-					length: 4.3,
-					yaw: -90
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 256,
-		...SOFT,
-		materials: { Collider: { drop: true } }
-	},
-	{
-		id: 'suv',
-		source: 'assets/private/low_poly_suv/scene.gltf',
-		private: true,
-		scale: 1,
-		items: withStandIns(
-			[
-				{
-					id: 'suv',
-					nodes: [
-						...range(
-							'car_Material',
-							['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
-							'_0'
-						),
-						...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
-							range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
-						)
-					],
-					length: 4.7
-				}
-			],
-			{ '.far': 'hull' }
-		),
-		maxTextureSize: 64,
-		...SOFT
+		rules: EH98_RULES.river,
+		materials: {
+			// Light blue, the old cars' (#1081): see-through on the near cars (its own
+			// primitive, drawn blended), an opaque colour of the far hull's box.
+			FlyerGlass: { color: '#9ccce3', slot: 'glass' },
+			// Lit for the hazards (#807): head, tail and the taxi's roof sign.
+			Headlight: { lit: true },
+			Taillight: { lit: true },
+			// The dash, seen through the glass: not a lamp.
+			DashScreen: { lit: false },
+			DashGlow: { lit: false }
+		}
 	},
 	// Intersections: the corner signal and a crossing light, every one held on
 	// red (Taste.md, #243: a city stopped in a rush), the amber and green dark.
@@ -441,7 +707,7 @@ export const KITS: readonly KitConfig[] = [
 		// Past 60 m (budget.ts), each at most 120 triangles: a few pixels high.
 		items: withStandIns(
 			[
-				{ id: 'bench', nodes: ['Object_80'], yaw: 90 },
+				{ id: 'bench', nodes: ['Object_80'], yaw: 90 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
 				{ id: 'bin', nodes: ['Object_12'] },
 				{ id: 'basket', nodes: ['Object_16'] },
 				{ id: 'shelter', nodes: ['Object_25'], yaw: 90 },
@@ -756,29 +1022,51 @@ export const KITS: readonly KitConfig[] = [
 		licence: REPAIRKIT_CREDIT,
 		...SOFT
 	},
-	// The fuel supply (#443): "Ammo Box" by nikita_panchenko, the stand-in tank's length.
+	// The targeting beacon (#927): "Antenna SciFi" by Luciano O. Mollo
+	// (CC-BY-4.0, CREDITS.md), a dish on a squat base, cut to a few hundred
+	// triangles and its 2048 texture shrunk; sized to be carried in one hand.
 	{
-		id: 'fuel',
-		source: 'assets/private/fuel_tank/scene.gltf',
+		id: 'beacon',
+		source: 'assets/private/beacon/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [{ id: 'beacon', nodes: ['Object_2'], height: 0.5, maxTriangles: 900, whole: true }],
+		maxTextureSize: 256,
+		...SOFT
+	},
+	// The Destroid of the targeting beacon's strike (#927): David's download of
+	// "Sd Macross Monster Destroid" by tipatat (CC-BY-4.0, CREDITS.md), the same
+	// artist's SD style as the battle pods. About 7,000 triangles in 141 meshes,
+	// six flat colours, no rig. Cut into its body and its two legs, each framed
+	// by the whole model so they keep their places on it, for the game's
+	// procedural stride (render/city/destroidView). Scaled to the Monster's
+	// canon 22.5 m (Canon.md), turned to face +z.
+	{
+		id: 'destroid',
+		source: 'assets/private/destroid/scene.gltf',
 		private: true,
 		scale: 1,
 		items: [
 			{
-				id: 'fuel',
-				nodes: [
-					'pPlane2_1001_0',
-					'pCube6_1001_0',
-					'pCube7_1001_0',
-					'polySurface5_1001_0',
-					'polySurface3 polySurface1 pCube1_1001_0'
-				],
-				length: 3.2,
-				maxTriangles: 360,
-				whole: true
-			}
+				id: 'legA',
+				under: ['group_710544676'],
+				height: DESTROID_HEIGHT,
+				frameAll: true,
+				yaw: DESTROID_YAW
+			},
+			{
+				id: 'legB',
+				under: ['group_855618026'],
+				height: DESTROID_HEIGHT,
+				frameAll: true,
+				yaw: DESTROID_YAW
+			},
+			{ id: 'body', rest: true, height: DESTROID_HEIGHT, frameAll: true, yaw: DESTROID_YAW }
 		],
-		maxTextureSize: 512,
-		...SOFT
+		maxTextureSize: 64,
+		// Its own flat colours, unlifted, as the SD pods keep theirs.
+		pastel: 0,
+		saturation: 1
 	},
 	// The guided salvo's crate (#443): "Ammo Box" by danbanana, the stand-in crate's length.
 	{
@@ -821,5 +1109,515 @@ export const KITS: readonly KitConfig[] = [
 		],
 		maxTextureSize: 512,
 		...SOFT
+	},
+	// Air conditioners on the apartment walls (#1060): the Japanese Street pack's
+	// ac_unit (EH98, private), 72 triangles of white plastic and steel, its fan
+	// grille facing +z. Baked at 4/3 of its 0.9 m, as the facade relief is
+	// (the city's 4 m storey to the kits' 3 m; the spec, B2), so it reads from a
+	// Veritech's height. Under fire it comes loose and falls (core/city/acUnits).
+	{
+		id: 'acunit',
+		source: `${EH98_PACKS.japanese}props/`,
+		private: true,
+		licence: EH98_JAPANESE_CREDIT,
+		// Sealed, as the grove is (#632): the bundle's licence forbids passing its
+		// models on, so the game ships no readable glb of it, only the blob.
+		sealed: { title: 'Air conditioner, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [{ id: 'unit', file: 'ac_unit.glb', length: 1.2 }],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese
+	},
+	// Slice 2 of the city upgrade (#1045): the street's props from the three EH98
+	// packs, one kit each, picked by the street's character (core/city/streets).
+	// Sealed, as the air conditioners are: the bundle's licence forbids passing
+	// its models on. Lamps keep the pack's pivot (the pole's foot) and turn their
+	// arm to +z, over the road, as the city's own T-lamp does; each is baked to
+	// that lamp's 7.5 m. Everything else is the pack's own size.
+	{
+		id: 'megaprops',
+		source: EH98_PACKS.mega,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly City Mega Kit',
+			'street lamp, traffic light, bench, bin and bus stop, cut and recoloured'
+		),
+		sealed: { title: 'Street props, from Low Poly City Mega Kit (EH98)' },
+		scale: 1,
+		items: [
+			// Past its reach a lamp is the city's own T-lamp, then its lit head (core/city/budget).
+			{ id: 'lamp', file: megaProp('street_lamp'), height: LAMP_HEIGHT, origin: 'pack', yaw: 180 },
+			...withStandIns(
+				[
+					// The corner signal at the old one's 6.5 m (its lamps face the pack's -z), and the
+					// crossing light at the old crossing's 3.8 m.
+					{ id: 'signal', file: megaProp('traffic_light'), height: 6.5, yaw: 180 },
+					{ id: 'crossing', file: megaProp('traffic_light'), height: 3.83, yaw: 180 }
+				].map((i) => ({ ...i, whole: true })),
+				// A post and its lit red head: simplified part by part, its many small parts' floors overran this.
+				{ '.far': 24 }
+			),
+			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
+			{ id: 'bench', file: megaProp('bench'), yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
+			{ id: 'bin', file: megaProp('trash_bin') },
+			// The bus stop too: its back wall is on +z as baked (#1155, core/city/kits ITEM_FRONTS).
+			...withStandIns([{ id: 'shelter', file: megaProp('bus_stop'), yaw: 180 }], { '.far': 40 })
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.mega,
+		materials: {
+			LampGlow: { lit: true },
+			// Held on red, as the old signals were (Taste.md, #243): the amber and green dark.
+			LightRed: { lit: true },
+			LightYellow: { lit: false, color: '#5a4a24' },
+			LightGreen: { lit: false, color: '#24493a' }
+		}
+	},
+	{
+		id: 'jsprops',
+		source: EH98_PACKS.japanese,
+		private: true,
+		licence: EH98_JAPANESE_CREDIT,
+		sealed: { title: 'Street props and trees, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [
+			{
+				id: 'light',
+				file: 'structures/street_light.glb',
+				height: LAMP_HEIGHT,
+				origin: 'pack',
+				yaw: 180
+			},
+			...withStandIns(
+				[
+					// The utility pole, without wires (the spec, E7): low-rise side streets only.
+					{ id: 'pole', file: 'structures/utility_pole.glb', origin: 'pack', yaw: 180 },
+					{ id: 'phone', file: 'props/phone_booth.glb' }
+				],
+				{ '.far': 60 }
+			),
+			// Simplified part by part, its front panel folded away: whole, as the pickups' crates (#539).
+			...withStandIns([{ id: 'vending', file: 'props/vending_machine.glb', whole: true }], {
+				'.far': 80
+			}),
+			// Small and light: no coarser copy, each drawn whole a little farther (core/city/budget).
+			// The paper lantern, its red shade lit, hung under the shotengai's awnings
+			// and swung by every shake that reaches the street (#1056): simplified from
+			// 728 triangles toward 200, as a hundred hang in a city.
+			{ id: 'lantern', file: 'props/lantern_paper.glb', maxTriangles: 200 },
+			{ id: 'bench', file: 'props/bench.glb', yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
+			{ id: 'mailbox', file: 'props/mailbox.glb' },
+			{ id: 'bicycle', file: 'props/bicycle.glb', yaw: 90 },
+			{ id: 'plants', file: 'props/potted_plants.glb' },
+			// The accent trees (the spec, E5: the grove stays the street tree): each one's
+			// `.far` no heavier than a grove tree's, from the grove's near reach.
+			...withStandIns(
+				JS_TREES.map((id) => ({ id, file: `nature/${JS_TREE_FILES[id]}.glb` })),
+				{ '.far': 20 }
+			)
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese,
+		materials: {
+			JS_Lamp: { lit: true },
+			// The machines' and the booth's light panels, lit as the old vending machine's display.
+			JS_SignLight: { lit: true },
+			// The paper lantern's shade, lit (its own glow is too faint to read as a light).
+			JS_LanternRed: { lit: true }
+		}
+	},
+	{
+		id: 'rcprops',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'the future lamp and bench, and four landmarks for the plazas, parks and the square'
+		),
+		sealed: { title: 'Street props and landmarks, from River City (EH98)' },
+		scale: 1,
+		items: [
+			// One arm, not two (#1155): baked, its head hangs over -z and its post stands 1.1 m
+			// out on +z, so it is turned at placement (core/city/kits ITEM_FRONTS).
+			{
+				id: 'lamp',
+				file: 'street_props/lamp_future/lamp_future.glb',
+				height: LAMP_HEIGHT,
+				origin: 'pack',
+				yaw: 90
+			},
+			// 40 triangles: no lighter copy past its reach.
+			{ id: 'bench', file: 'street_props/bench_future/bench_future.glb', yaw: 180 }, // Faces -z as baked: turned at placement (#1155, core/city/kits ITEM_FRONTS).
+			// One landmark each in the plazas, the parks and the square (core/city/landmarks).
+			// The statue is 158 triangles, drawn whole as far as the others' stand-ins.
+			...RC_LANDMARKS.flatMap((id) => {
+				const item = {
+					id,
+					file: `landmarks/${RC_LANDMARK_FILES[id]}/${RC_LANDMARK_FILES[id]}.glb`
+				};
+				return id === 'statue' ? [item] : withStandIns([item], { '.far': 120 });
+			})
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.river,
+		materials: {
+			// The lamp's LEDs, lit as a lamp (EH98_RULES.river holds RC_led unlit for the towers' night glow).
+			RC_led: { lit: true }
+		}
+	},
+	// Slice 4 of the city upgrade (#1051, David's A on #1041): kit relief on the
+	// low-rise streets' painted walls, cut from the Japanese Street pack's
+	// buildings. Our walls, glass and rooms stay; these stand on them
+	// (core/city/relief). Sealed, as the bundle's other kits.
+	//  - `shop-<kind>`: a shop's street storey above its glass (awning, fascia,
+	//    signs, lanterns), its walls, glass and the storey over it left out. The
+	//    pack's lettering is a thousand triangles a shop, and the street draws
+	//    them by the dozen (the E1 mockup's 230,000 near the eye): simplified.
+	//  - `balcony`: the apartment's slab and rail, turned to face +z.
+	{
+		id: 'relief',
+		source: EH98_PACKS.japanese,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Japanese Street',
+			'shopfront awnings and signs, and a balcony, cut from its buildings and recoloured'
+		),
+		sealed: { title: 'Shopfronts and balconies, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [
+			...JS_SHOPFRONTS.map((kind): KitItem => ({
+				id: `shop-${kind}`,
+				file: `buildings/shop_${kind}.glb`,
+				// The front 1.6 m of the shop, from its glass's head to under the storey above.
+				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.78, 5.6] },
+				maxTriangles: RELIEF_SHOP_TRIANGLES
+			})),
+			{
+				id: 'balcony',
+				file: 'buildings/apartment.glb',
+				// Its west bay's first-floor balcony; the air conditioner on it left out.
+				crop: { min: [-4.5, 0.15, -4.95], max: [-2.45, 1.2, -3.95] },
+				skip: /^JS_(Glass|PlasticWhite|Steel|SteelDark)$/,
+				yaw: 180
+			}
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese,
+		materials: {
+			JS_SignLight: { lit: true },
+			JS_LanternRed: { lit: true }
+		}
+	},
+	// Shelves that shake (#1061): the Supermarket pack's empty wall shelf and
+	// eight of its products, stocked on the shop units' walls and knocked off by
+	// every shake that reaches the shop (core/onfoot/shelfGoods). Sealed, as the
+	// other EH98 cuts are. The pack's own sizes and pivots: the shelf's boards
+	// stand where core/onfoot/shelfGoods SHELF.boards says.
+	{
+		id: 'shopgoods',
+		source: EH98_PACKS.market,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket',
+			'the empty wall shelf and eight products, recoloured'
+		),
+		sealed: { title: 'Shop shelf and goods, from Low Poly Supermarket (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'shelf', file: 'fixtures/shelf_wall.glb' },
+			...SHOP_GOODS.map((id) => ({ id, file: `products/${SHOP_GOOD_FILES[id]}.glb` }))
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.market
+	},
+	// The depot bunker's room as a room inside a warship (#1214, the city
+	// upgrade's slice N5): pipes, cable trays, power gear and lamps from
+	// Utilities & Grime, plating, rungs and a kick plate from Kitbash, and the
+	// Supermarket's pallet rack and boxes, placed by core/city/bunkerDress. One
+	// kit across three of the bundle's packs, so its source is the bundle's
+	// folder and each file is under its pack's. The packs' own sizes and pivots,
+	// so the pipes snap on their 0.25 m grid. The boxes' stretch wrap is
+	// see-through in the pack, and our bake draws everything opaque: dropped.
+	// Sealed, as the bundle's other kits are.
+	{
+		id: 'bunkerdress',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime, Low Poly Hard-Surface Kitbash and Low Poly Supermarket',
+			'pipes, cable trays, power gear, lamps, wall plating and a pallet rack for the depot bunker, recoloured'
+		),
+		sealed: { title: 'Bunker pipes, power gear and plating, from three EH98 packs' },
+		scale: 1,
+		origin: 'pack',
+		items: BUNKER_DRESS.map((id) => ({ id, file: BUNKER_DRESS_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.kitbash, ...EH98_RULES.market],
+		materials: { MK_StretchWrap: { drop: true } }
+	},
+	// The hold's wall base and end doors in plated, vented, piped detail (#1217,
+	// the city upgrade's slice N8): Kitbash's armour plates, vented panel,
+	// louvre, radiator, greeble block and long piston, and Utilities & Grime's
+	// flanged 0.4 m pipe, placed 3 to 8 times over by core/city/holdJoin. One kit
+	// across two of the bundle's packs, so its source is the bundle's folder.
+	// The packs' own sizes and pivots. The plating's grey (KB_Base) is the
+	// hold's own housing grey (render/city/holdDress), so the plates read as the
+	// hull's: a colour-lighting guess. Sealed, as the bundle's other kits are.
+	{
+		id: 'holdjoin',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Hard-Surface Kitbash and Low Poly Utilities & Grime',
+			"armour plates, vents, a radiator, greebles, pistons and a flanged pipe for the hold's walls and end doors, recoloured"
+		),
+		sealed: { title: "The hold's wall plating, vents and pistons, from two EH98 packs" },
+		scale: 1,
+		origin: 'pack',
+		items: HOLD_JOIN_ITEMS.map((id) => ({ id, file: HOLD_JOIN_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.kitbash, ...EH98_RULES.utilities],
+		materials: { KB_Base: { color: '#7c8b8c' } }
+	},
+	// What a shopping street left in the evacuation (#1212, the city upgrade's
+	// slice N3, core/city/evacuationGoods): the Supermarket pack's cart, basket,
+	// hand truck and two cardboard boxes, on the pavements outside the shops.
+	// The pack's own sizes and pivots, every triangle (180 to 684 each), no
+	// stand-ins: they are drawn only near the eye. Sealed, as the other EH98 cuts.
+	{
+		id: 'marketprops',
+		source: `${EH98_PACKS.market}props/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket',
+			'a shopping cart, a basket, a hand truck and two cardboard boxes, recoloured'
+		),
+		sealed: { title: 'Carts, baskets and boxes, from Low Poly Supermarket (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'cart', file: 'shopping_cart.glb' },
+			{ id: 'basket', file: 'shopping_basket.glb' },
+			{ id: 'handtruck', file: 'hand_truck.glb' },
+			{ id: 'box', file: 'cardboard_box.glb' },
+			{ id: 'boxopen', file: 'box_open.glb' }
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.market
+	},
+	// Evacuation checkpoints (#1211): the Military Checkpoint pack's checkpoint
+	// half, never its zombies, its quarantine, warning or decontamination
+	// pieces, its barbed wire, hedgehogs, spike strips, sandbag bunker,
+	// watchtower or APC. The UN Spacy closed the city's road exits as it
+	// emptied (core/city/checkpoints). Sealed, as every EH98 cut is. The pack's
+	// own sizes; each faces +z as baked (the booth's window, the sign's words,
+	// the floodlight's lamps), its length along x. The boom gate's arm is down
+	// and the gate's two leaves shut, as the pack draws them; their hinges are
+	// written to kits.json for a later opening, not read yet. The sign reads
+	// CHECKPOINT, STOP and SHOW ID - ENGINE OFF, the booth CHECKPOINT, a T-wall
+	// ZONE B: plain words, kept (the spec, G2).
+	{
+		id: 'checkposts',
+		source: `${EH98_PACKS.checkpoint}checkpoint/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Zombies & Military Checkpoint',
+			'eleven of its checkpoint pieces, recoloured; none of its zombies'
+		),
+		sealed: { title: 'Checkpoint pieces, from Low Poly Military Checkpoint (EH98)' },
+		scale: 1,
+		items: [
+			{ id: 'jersey', file: 'barriers/jersey_barrier.glb' },
+			{ id: 'water', file: 'barriers/water_barrier.glb' },
+			{ id: 'block', file: 'barriers/concrete_block.glb' },
+			{ id: 'barrel', file: 'barriers/traffic_barrel.glb' },
+			{ id: 'cone', file: 'barriers/traffic_cone.glb' },
+			{ id: 'boom', file: 'barriers/boom_gate.glb', pivots: ['boom_gate_arm'] },
+			{ id: 'twall', file: 'barriers/t_wall.glb' },
+			// The heavy four, each with a coarse copy for past their reach (core/city/budget):
+			// the sign's words and the gate's mesh are lost on it, its shape kept.
+			...withStandIns(
+				[
+					{ id: 'booth', file: 'structures/guard_booth.glb' },
+					{ id: 'floodlight', file: 'structures/floodlight_tower.glb' },
+					{
+						id: 'gate',
+						file: 'fences/chainlink_gate.glb',
+						pivots: ['chainlink_gate_leaf_left', 'chainlink_gate_leaf_right']
+					},
+					{ id: 'sign', file: 'props/sign_checkpoint.glb' }
+				],
+				{ '.far': 160 }
+			)
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: CHECKPOST_RULES
+	},
+	// UN Spacy stores round each depot's blockhouse (#1213, the city upgrade's N4):
+	// the Military Checkpoint pack's containers, generator, mast, flag, floodlight,
+	// a parked truck and small stores, and the Supermarket pack's boxed pallet,
+	// laid on the apron by core/city/depotStores. Sealed, as the bundle's other
+	// cuts are. Nothing from the pack's zombies, quarantine, decon or barbed wire.
+	// The pack's own sizes, each centred on its footprint, its front on +z as the
+	// pack drew it. Its 3D stencils and lettering (the white on the containers and
+	// the truck's plate, the yellow on the generator, ammo box and drum, the black
+	// on the crate) are left out: unreadable at a street's range, and most of each
+	// item's triangles. The flag's cloth is UN blue, its emblem left out.
+	{
+		id: 'depotstores',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Zombies & Military Checkpoint and Low Poly Supermarket',
+			'containers, a generator, a radio mast, a flag pole, a floodlight, a truck and stores, recoloured; nothing zombie'
+		),
+		sealed: {
+			title: 'UN Spacy depot stores, from Military Checkpoint and Low Poly Supermarket (EH98)'
+		},
+		scale: 1,
+		items: DEPOT_STORES.map((id): KitItem => ({ id, ...DEPOT_STORE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.checkpoint, ...EH98_RULES.market],
+		materials: {
+			// Blended in the pack: an opaque dark pane, as every bake draws glass (the spec, A13).
+			CK_Glass: { color: '#4d5c66' },
+			// The pallet's film, see-through in the pack: left off, its boxes bare.
+			MK_StretchWrap: { drop: true }
+		}
+	},
+	// Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
+	// Destructible Props pack's crates, carton, pallet and concrete barrier, each
+	// whole (`<prop>`) and as its pre-fractured pieces laid out on the ground at
+	// design time (`<prop>.broken`, KitItem.scatter): one static item a hit swaps
+	// in, as a blown car swaps for its rubble (#1044). The pack's own sizes, and
+	// its pivots, so a heap lies where its prop stood. Sealed, as the bundle's
+	// other kits are.
+	{
+		id: 'breakprops',
+		source: EH98_PACKS.destructible,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Destructible Props',
+			'three crates, a carton, a pallet and a concrete barrier, whole and broken, recoloured'
+		),
+		sealed: { title: 'Breakable crates and barrier, from Low Poly Destructible Props (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: BREAK_PROPS.flatMap((id, i): KitItem[] => [
+			{ id, file: `${BREAK_PROP_FILES[id]}.glb` },
+			{
+				id: `${id}.broken`,
+				file: `${BREAK_PROP_FILES[id]}_fractured.glb`,
+				scatter: { seed: 1210 * 10 + i, spread: 0.5 },
+				// The slice's budget (core/city/kits heapBudgetOf): BROKEN_PER_WHOLE times its prop whole.
+				maxTriangles: heapBudgetOf(`breakprops/${id}`)
+			}
+		]),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.destructible
+	},
+	// The rooftop plant (#1215, the city upgrade's slice N6, core/city/roofPlant):
+	// the Utilities & Grime pack's ducts, turbine vent, cabinets and L pipes, each
+	// at the pack's own size and origin (its run starts at the origin and goes
+	// along +x, every open end on a 0.25 m grid), so a duct run is a list of
+	// snapped placements. Moving parts (the vent's head, the cabinets' doors) baked
+	// still, shut. Past their reach the long and tall pieces are boxes the game
+	// builds (core/city/roofPlant PLANT_BOXES): the simplifier crushed a cabinet to
+	// a sliver. Sealed, as the bundle's other kits are.
+	{
+		id: 'roofplant',
+		source: EH98_PACKS.utilities,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime Kit',
+			'duct pieces, a turbine vent, a louvre, two cabinets and pipe pieces, recoloured'
+		),
+		sealed: { title: 'Rooftop plant, from Low Poly Utilities & Grime Kit (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: ROOF_PLANT_ITEMS.map((id) => ({
+			id,
+			file: `${ROOF_PLANT_FILES[id]}.glb`,
+			...(ROOF_PLANT_INSIDES[id] ? { skip: ROOF_PLANT_INSIDES[id] } : {})
+		})),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.utilities
+	},
+	// Alleys and building backs (#1216, the city upgrade's slice N7,
+	// core/city/alleys): bin bags, a dumpster, cartons, litter, meter and
+	// junction boxes on the walls, and flat floor stains, from the Utilities &
+	// Grime and Tactical City packs. The pack's own sizes, every triangle (40 to
+	// 960 each), no stand-ins: drawn only near the eye. The stains are opaque,
+	// as the pack draws them, a shade lifted off black so they read as wet or
+	// worn ground and not as holes (a colour-lighting guess, Taste.md). Sealed,
+	// as the bundle's other kits are.
+	{
+		id: 'alleyprops',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Utilities & Grime and Low Poly Tactical City',
+			'bin bags, cartons, litter, meter and junction boxes, floor stains and a dumpster, recoloured'
+		),
+		sealed: {
+			title: 'Alley clutter, from Low Poly Utilities & Grime and Low Poly Tactical City (EH98)'
+		},
+		scale: 1,
+		items: Object.entries(ALLEY_PROP_FILES).map(([id, file]): KitItem => ({ id, file })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.utilities, ...EH98_RULES.tactical],
+		materials: {
+			UT_Oil: { color: '#4b4741' },
+			UT_Crack: { color: '#57524d' },
+			UT_Puddle: { color: '#5f6b76' }
+		}
+	},
+	// Shop floor fixtures by shop kind (#1218, the city upgrade's slice N9,
+	// core/city/shopFit): the Supermarket pack's checkout, empty gondola, end cap,
+	// bakery case, deli counter, freezer chest and basket stack, and Tactical
+	// City's coffee bar, cafe table, barber chair and shop counter. Each centred
+	// on its footprint, its front on +z as the pack drew it, every triangle (48
+	// to 1,428 each). The cases' and lids' glass is see-through in the packs and
+	// our bake draws everything opaque: dropped, so the bread, cheese and ice
+	// cream show. Sealed, as the bundle's other cuts are.
+	{
+		id: 'shopfit',
+		source: EH98_ROOT,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Supermarket and Low Poly Tactical City',
+			'shop counters, cases, a checkout, shelving, a coffee bar, tables and a barber chair, recoloured'
+		),
+		sealed: { title: 'Shop fixtures, from Low Poly Supermarket and Low Poly Tactical City (EH98)' },
+		scale: 1,
+		items: SHOP_FIXTURES.map((id) => ({ id, file: SHOP_FIXTURE_FILES[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [...EH98_RULES.market, ...EH98_RULES.tactical],
+		materials: {
+			MK_ClearGlass: { drop: true },
+			MK_WindowGlass: { drop: true },
+			TC_Glass: { drop: true }
+		}
 	}
 ];
+
+/** A Mega Kit street prop's file, under the pack. */
+function megaProp(name: string): string {
+	return `street_props/${name}/${name}.glb`;
+}

@@ -15,7 +15,8 @@ import { stairwellChecks } from './stairwell.checks';
 // 88 the tall shop building (90 in the grid city, before #664's avenue);
 // 90 a 26-storey tower whose stair comes out on its roof (#680).
 const BUILDINGS = [0, 2, 4, 28, 88, 90];
-const city = cityLayout(1);
+// With straight hold walls (#672), where they were picked.
+const city = cityLayout(1, { hull: false });
 const sample: Interior[] = BUILDINGS.map((id) => interiorFor(city, id));
 
 describe('the stairwell and the walls round it (#311)', () => {

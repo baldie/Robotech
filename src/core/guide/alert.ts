@@ -22,10 +22,13 @@
  * Engine-free and deterministic. Standard since David kept it (#545); with
  * `?hear=off`, guide/roam steps none of this and the intruder is #411's.
  */
-import { raycast, type Box } from '../collision/proxy';
-import { dot, length, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
+import { raycast } from '../collision/proxy';
+import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
 import { holds, intoWindow } from '../city/windowSight';
+import { overFloor, ray } from '../world/occlusion';
+import type { WorldBox } from '../world/world';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
+import { heardWorld } from './worldNoise';
 
 export const ALERT = {
 	/**
@@ -61,17 +64,53 @@ export const ALERT = {
 	/** Spotted and out of sight this long, ms, it has lost you: back to searching where it had you. */
 	lostMs: 5000,
 	/** Heard and nothing more this long, ms, it goes back about its sweep. */
-	heardMs: 9000
+	heardMs: 9000,
+	/**
+	 * How far it hears, as a share of each noise's earshot: 1, all of it. A
+	 * grunt's is less (#909, guide/skill).
+	 */
+	ear: 1
 } as const;
 
-export type AlertTuning = typeof ALERT;
+/** ALERT, its skill levers (#909, guide/skill) widened to numbers. */
+export type AlertTuning = Omit<
+	typeof ALERT,
+	'spotMs' | 'sight' | 'cone' | 'lostMs' | 'heardMs' | 'ear'
+> & {
+	readonly spotMs: number;
+	readonly sight: { readonly foot: number; readonly machine: number };
+	readonly cone: number;
+	readonly lostMs: number;
+	readonly heardMs: number;
+	readonly ear: number;
+};
 
 export type Awareness = 'unaware' | 'heard' | 'spotted';
 
-/** A sound the player made: where, and how far it carries. */
+/**
+ * Who caused a sound (#1253): the player and what the player did, or the
+ * intruders themselves. Only the player's raise an alert.
+ */
+export type Cause = 'player' | 'foe';
+
+/** A sound the player did not make directly (#1150, guide/worldNoise). */
+export type WorldSound = 'guns' | 'blast' | 'death' | 'strike';
+
+/** A sound: where, and how far it carries. The player's, unless `world` says otherwise. */
 export interface Noise {
 	readonly at: Vec3;
 	readonly reach: number;
+	/**
+	 * A sound of the world (#1150, guide/worldNoise): what it was, the foe
+	 * that made it (its slot in `allFoes`), who does not hear it, and who
+	 * caused it (#1253): `foe` for the intruders' own guns and shells, which
+	 * raise no alert. Absent: the player's.
+	 */
+	readonly world?: {
+		readonly kind: WorldSound;
+		readonly foe?: number;
+		readonly by: Cause;
+	};
 }
 
 export interface Alert {
@@ -88,6 +127,16 @@ export interface Alert {
 	readonly lookMs: number;
 	/** What its last look found. */
 	readonly sees: boolean;
+	/** Heard, and what it heard was a sound of the world, not the player (#1150, guide/worldNoise). */
+	readonly world?: true;
+}
+
+/** `alert` as a lead on the player (#1150): whatever it heard before, this is not a world sound. */
+export function onPlayer(alert: Alert): Alert {
+	if (!alert.world) return alert;
+	const out: { -readonly [K in keyof Alert]?: Alert[K] } = { ...alert };
+	delete out.world;
+	return out as Alert;
 }
 
 export function createAlert(): Alert {
@@ -149,14 +198,19 @@ export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
 	return out;
 }
 
-/** The noise it hears from `ear`, the nearest of those whose earshot reaches it; null for none. */
-export function heard(ear: Vec3, all: readonly Noise[] | undefined): Noise | null {
+/**
+ * The player's noise it hears from `ear`, the nearest of those whose earshot
+ * reaches it; null for none. `share` of each earshot reaches it (#909: a
+ * grunt's ear). The world's sounds (#1150) are guide/worldNoise `heardWorld`'s.
+ */
+export function heard(ear: Vec3, all: readonly Noise[] | undefined, share = 1): Noise | null {
 	if (!all) return null;
 	let best: Noise | null = null;
 	let gap = Infinity;
 	for (const n of all) {
+		if (n.world) continue;
 		const d = length(sub(n.at, ear));
-		if (d <= n.reach && d < gap) {
+		if (d <= n.reach * share && d < gap) {
 			gap = d;
 			best = n;
 		}
@@ -164,28 +218,19 @@ export function heard(ear: Vec3, all: readonly Noise[] | undefined): Noise | nul
 	return best;
 }
 
-/** Whether nothing of the city stands between `from` and `to`. */
-export function clearLine(w: RoamWorld, from: Vec3, to: Vec3): boolean {
-	const line = sub(to, from);
-	const reach = length(line);
-	if (reach < 1e-6) return true;
-	const dir = { x: line.x / reach, y: line.y / reach, z: line.z / reach };
-	// The buildings near the line: a sample every half cell, each building once.
-	const seen = new Set<number>();
-	const samples = Math.ceil(reach / 32);
-	for (let k = 0; k <= samples; k++) {
-		const f = k / samples;
-		for (const b of buildingsNear(w, from.x + line.x * f, from.z + line.z * f)) {
-			if (seen.has(b)) continue;
-			seen.add(b);
-			const building = w.buildings[b]!;
-			// Under the line along its whole run over the lot: it cannot be in the way.
-			if (Math.min(from.y, to.y) > building.top) continue;
-			// Short of the far end, so a pilot at a wall's foot is not hidden by it.
-			if (raycast(building.boxes, from, dir, reach - 0.5) !== null) return false;
-		}
-	}
-	return true;
+/**
+ * Whether nothing stands between `from` and `to` (#971 S2, core/world/occlusion):
+ * for `use` 'enemySight' (its eyes, the default) every built thing, decks
+ * (#934), the hold's dressing; 'enemyRound' adds the cars. Short of the far
+ * end, so a pilot at a wall's foot is not hidden by it.
+ */
+export function clearLine(
+	w: RoamWorld,
+	from: Vec3,
+	to: Vec3,
+	use: 'enemySight' | 'enemyRound' = 'enemySight'
+): boolean {
+	return !ray(w.occluders, from, to, use, { short: 0.5 });
 }
 
 /**
@@ -193,10 +238,10 @@ export function clearLine(w: RoamWorld, from: Vec3, to: Vec3): boolean {
  * or `window`, in through a window of the building `to` stands in. Rounds and
  * cover (#689) keep `clearLine`, where every building is a solid box.
  *
- * The same walk as `clearLine`, and the same cost, but for a building `to` is
- * inside: there each part it is inside must be entered through glass on its
- * storey (city/windowSight), and every other part missed. Without the city's
- * glazing (`?windowsight=off`) it is `clearLine`.
+ * `clearLine`, but for a building `to` is inside: there each part it is inside
+ * must be entered through glass on its storey (city/windowSight), and every
+ * other part missed. Without the city's glazing (`?windowsight=off`) it is
+ * `clearLine`.
  */
 export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clear' | 'window' {
 	const glazing = w.glazing;
@@ -210,34 +255,21 @@ export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clea
 	for (const b of buildingsNear(w, to.x, to.z))
 		for (const g of glazing[b] ?? []) if (holds(g, to.x, to.y, to.z)) home = b;
 	if (home < 0) return clearLine(w, from, to) ? 'clear' : 'blocked';
-	let through = false;
-	const seen = new Set<number>();
-	const samples = Math.ceil(reach / 32);
-	for (let k = 0; k <= samples; k++) {
-		const f = k / samples;
-		for (const b of buildingsNear(w, from.x + line.x * f, from.z + line.z * f)) {
-			if (seen.has(b)) continue;
-			seen.add(b);
-			const building = w.buildings[b]!;
-			if (Math.min(from.y, to.y) > building.top) continue;
-			if (b !== home) {
-				if (raycast(building.boxes, from, dir, reach - 0.5) !== null) return 'blocked';
-				continue;
-			}
-			const parts = glazing[b] ?? [];
-			for (let j = 0; j < parts.length; j++) {
-				const g = parts[j]!;
-				if (holds(g, to.x, to.y, to.z)) {
-					if (!intoWindow(g, from.x, from.y, from.z, to.x, to.y, to.z)) return 'blocked';
-				} else {
-					const box = building.boxes[j];
-					if (box && raycast([box], from, dir, reach - 0.5) !== null) return 'blocked';
-				}
-			}
-			through = true;
+	// Everything else in the way, the home building aside (#971 S2).
+	const skip = (e: WorldBox) => e.building === home;
+	if (ray(w.occluders, from, to, 'enemySight', { short: 0.5, skip })) return 'blocked';
+	const building = w.buildings[home]!;
+	const parts = glazing[home] ?? [];
+	for (let j = 0; j < parts.length; j++) {
+		const g = parts[j]!;
+		if (holds(g, to.x, to.y, to.z)) {
+			if (!intoWindow(g, from.x, from.y, from.z, to.x, to.y, to.z)) return 'blocked';
+		} else {
+			const box = building.boxes[j];
+			if (box && raycast([box], from, dir, reach - 0.5) !== null) return 'blocked';
 		}
 	}
-	return through ? 'window' : 'clear';
+	return 'window';
 }
 
 /** The player, as its eyes and ears read them. */
@@ -245,8 +277,6 @@ export interface Seen {
 	readonly position: Vec3;
 	readonly afoot: boolean;
 	readonly noise?: readonly Noise[];
-	/** The shelters of the cars it kneels behind (#704, guardian/flipCar): a line across one is blocked. */
-	readonly behind?: readonly Box[];
 }
 
 /** Whether, from `eye` facing `orientation`, it sees the player. */
@@ -258,9 +288,12 @@ export function sees(
 	t: AlertTuning = ALERT
 ): boolean {
 	// The pilot's chest, or the machine.
-	const target = quarry.afoot
-		? { x: quarry.position.x, y: quarry.position.y + 1.4, z: quarry.position.z }
-		: quarry.position;
+	const target = overFloor(
+		w.occluders,
+		quarry.afoot
+			? { x: quarry.position.x, y: quarry.position.y + 1.4, z: quarry.position.z }
+			: quarry.position
+	);
 	const toward = sub(target, eye);
 	const d = length(toward);
 	if (d > (quarry.afoot ? t.sight.foot : t.sight.machine)) return false;
@@ -277,13 +310,6 @@ export function sees(
 			if (cos < Math.cos((t.cone * Math.PI) / 180)) return false;
 		} else if (dot(forward, toward) < 0) return false;
 	}
-	// Behind a car it flipped (#704): the car's shelter, crossed on the way in, hides it.
-	if (
-		quarry.behind?.length &&
-		d > 1e-6 &&
-		raycast(quarry.behind, eye, scale(toward, 1 / d), d) !== null
-	)
-		return false;
 	const line = sightLine(w, eye, target);
 	return under ? line === 'window' : line !== 'blocked';
 }
@@ -294,7 +320,11 @@ export interface AlertStep {
 	readonly raised: 'heard' | 'spotted' | null;
 }
 
-/** One fixed step of its awareness, from where it is and faces. */
+/**
+ * One fixed step of its awareness, from where it is and faces. `heeds`: the
+ * world's sounds it comes to look at (#1150, guide/worldNoise); absent or
+ * null, it hears only the player.
+ */
 export function stepAlert(
 	alert: Alert,
 	w: RoamWorld,
@@ -302,7 +332,8 @@ export function stepAlert(
 	orientation: Quat,
 	quarry: Seen,
 	dtMs: number,
-	t: AlertTuning = ALERT
+	t: AlertTuning = ALERT,
+	heeds: readonly WorldSound[] | null = null
 ): AlertStep {
 	let { lookMs, sees: seeing } = alert;
 	lookMs -= dtMs;
@@ -312,7 +343,7 @@ export function stepAlert(
 		if (lookMs <= 0) lookMs = t.lookMs;
 	}
 	const seeMs = seeing ? alert.seeMs + dtMs : 0;
-	const noise = heard(eye, quarry.noise);
+	const noise = heard(eye, quarry.noise, t.ear);
 	const base = { lookMs, sees: seeing, seeMs };
 
 	if (seeing && seeMs >= t.spotMs) {
@@ -350,10 +381,24 @@ export function stepAlert(
 			raised: alert.state === 'unaware' ? 'heard' : null
 		};
 	}
+	// A sound of the world (#1150): it raises a foe that knows nothing, or moves
+	// a lead that was one too. A lead on the player it never takes.
+	const far =
+		heeds && (alert.state === 'unaware' || alert.world)
+			? heardWorld(eye, quarry.noise, t.ear, heeds)
+			: null;
+	if (far) {
+		return {
+			alert: { ...base, state: 'heard', at: far.at, ms: 0, unseenMs: 0, world: true },
+			raised: alert.state === 'unaware' ? 'heard' : null
+		};
+	}
 	if (alert.state === 'heard') {
 		const ms = alert.ms + dtMs;
-		if (ms < t.heardMs)
-			return { alert: { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 }, raised: null };
+		if (ms < t.heardMs) {
+			const held: Alert = { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 };
+			return { alert: alert.world ? { ...held, world: true } : held, raised: null };
+		}
 	}
 	return {
 		alert: {

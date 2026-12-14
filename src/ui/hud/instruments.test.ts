@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint } from './controls';
+import { controlsHint, takeoffHint } from './controls';
 import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
 import { createInstruments, type Readings } from './instruments';
 
@@ -78,6 +78,15 @@ describe('the flight instruments', () => {
 		expect(parts.controls.textContent).toBe(controlsHint('gamepad', 'drag'));
 	});
 
+	it('hides its 2D mark while the reticle is drawn in the world (#983)', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, worldReticle: true });
+		expect(parts.reticle.hidden).toBe(true);
+		hud.update({ ...flying, worldReticle: false });
+		expect(parts.reticle.hidden).toBe(false);
+	});
+
 	it('writes nothing on a frame where nothing changed', () => {
 		const { parts, writes } = elements();
 		const hud = createInstruments(parts);
@@ -126,5 +135,37 @@ describe('the flight instruments', () => {
 		// A transform is a change of controls too.
 		hud.update({ ...flying, form: 'guardian' });
 		expect(hint.dataset.hint).toBe('shown');
+	});
+
+	it('says to throttle up while the spare waits, fades once it rolls, and stays gone (#769)', () => {
+		const { parts } = elements();
+		let now = 0;
+		const hint = { dataset: {} as { hint?: string; takeoff?: string } };
+		const hud = createInstruments({ ...parts, hint, clock: () => now });
+		hud.update(flying);
+		expect(parts.controls.textContent).toBe(controlsHint('mouse', 'drag'));
+		hud.update({ ...flying, takeoff: true });
+		expect(parts.controls.textContent).toBe(takeoffHint('mouse'));
+		// It holds for as long as the spare waits, past the usual hold.
+		now += HINT_HOLD_MS * 3;
+		hud.update({ ...flying, takeoff: true });
+		expect(hint.dataset).toEqual({ hint: 'shown', takeoff: 'waiting' });
+		// It rolls: the line fades, then the controls line is back.
+		hud.update(flying);
+		expect(hint.dataset).toEqual({ hint: 'fading', takeoff: 'out' });
+		expect(parts.controls.textContent).toBe(takeoffHint('mouse'));
+		now += HINT_FADE_MS;
+		hud.update(flying);
+		expect(hint.dataset.takeoff).toBe('');
+		expect(parts.controls.textContent).toBe(controlsHint('mouse', 'drag'));
+		// Never again once it has rolled (the run no longer asks for it).
+		hud.update(flying);
+		expect(parts.controls.textContent).toBe(controlsHint('mouse', 'drag'));
+	});
+
+	it('never shows the takeoff line on foot', () => {
+		const { parts } = elements();
+		createInstruments(parts).update({ ...flying, foot: true, takeoff: true });
+		expect(parts.controls.textContent).not.toBe(takeoffHint('mouse'));
 	});
 });

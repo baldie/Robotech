@@ -11,12 +11,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { OFFICE_SLACK, officeReach } from '../../core/city/office';
+import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
+import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
+import { tvsLeftOn } from '../../core/city/tvs';
+import { createTvView, type TvView } from './tvView';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -58,6 +61,14 @@ export function visiblePlacements(
 	return out;
 }
 
+/** A floor's offices and its shop fixtures (#1218), as one list: the offices' own when there are none. */
+function withFit(office: readonly Placement[], fit: readonly Placement[]): readonly Placement[] {
+	return fit.length ? [...office, ...fit] : office;
+}
+
+/** Milliseconds a frame for planning the floors two off the eye's (#795). */
+const AHEAD_MS = 2;
+
 export interface OfficeView {
 	readonly ready: Promise<void>;
 	/** Triangles drawn this frame, for the budget check. */
@@ -76,6 +87,9 @@ export function officeView(
 	wrecked?: () => boolean
 ): OfficeView {
 	let set: InstanceSet | null = null;
+	// TVs left on (#1059): the break rooms' TVs come from the furniture kit, their screens lit.
+	const tvs = tvsLeftOn();
+	let screens: TvView | null = null;
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -83,12 +97,32 @@ export function officeView(
 	const floorOf = (k: number) => floors.get(k);
 	let wreck = wrecked?.() ?? false;
 	const furnish = (k: number) => {
-		if (!floors.has(k)) floors.set(k, officeFloor(inside, k, wreck));
+		// The shop units' fixtures (#1218) with the floor's offices: none off a shop floor.
+		if (!floors.has(k)) floors.set(k, withFit(officeFloor(inside, k, wreck), shopFitOf(inside, k)));
 		return floors.get(k)!;
 	};
-	const ready = Promise.all([loadKit(scene, 'office'), loadKit(scene, 'vending')])
+	const ready = Promise.all(
+		officeKits(inside).map((id) =>
+			id === 'shopfit'
+				? // The shop fixtures (#1218): if they do not load, the offices are drawn without them.
+					loadKit(scene, id).catch((error: unknown) => {
+						console.warn('The shop fixtures kit did not load: shops drawn without them.', error);
+						return new Map() as Awaited<ReturnType<typeof loadKit>>;
+					})
+				: loadKit(scene, id)
+		)
+	)
 		.then((loaded) => {
 			if (disposed) return;
+			if (tvs) {
+				screens = createTvView(scene);
+				if (wreck) screens?.kill(false);
+			}
+			/** What the frame draws: the pieces, and the screens of the TVs among them. */
+			const show = (list: readonly Placement[]) => {
+				set?.replace(list);
+				screens?.show(list);
+			};
 			const sources = new Map(loaded.flatMap((k) => [...k]));
 			// One instance group per item the kits have, filled per floor.
 			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
@@ -125,13 +159,16 @@ export function officeView(
 				// Badly hurt while it is drawn (#531): every floor again, wrecked.
 				if (wrecked && wrecked() !== wreck) {
 					wreck = !wreck;
+					// The power dies with it (#1059): the TVs roll, show static and go dark.
+					if (wreck) screens?.kill(true);
+					else screens?.revive();
 					floors.clear();
 					shown = -1;
 				}
 				if (k !== shown) {
 					furnish(k);
 					shown = k;
-					set.replace(visiblePlacements(inside, k, floorOf));
+					show(visiblePlacements(inside, k, floorOf));
 					set.updateFixed(eye);
 					gathered.copyFrom(eye);
 					ahead.length = 0;
@@ -143,12 +180,17 @@ export function officeView(
 					set.updateFixed(eye);
 					gathered.copyFrom(eye);
 				}
-				const next = ahead.shift();
+				const next = ahead[0];
+				// Two floors off, out of sight through the stair hole: planned a slice at a
+				// time (#795), so a floor's plan never takes a frame. One off, at once.
+				const sliced = next !== undefined && Math.abs(next - k) > 1;
+				if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
 				if (next !== undefined) {
+					ahead.shift();
 					furnish(next);
 					// A neighbour shows through the stair hole: redraw with it.
 					if (Math.abs(next - k) === 1) {
-						set.replace(visiblePlacements(inside, k, floorOf));
+						show(visiblePlacements(inside, k, floorOf));
 						set.updateFixed(eye);
 					}
 				}
@@ -167,6 +209,7 @@ export function officeView(
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
 			set?.dispose();
+			screens?.dispose();
 			fallback?.dispose();
 		}
 	};

@@ -12,7 +12,8 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { buttonCell, LIFT_BUTTONS, type ButtonPanel } from '../../core/city/liftButtons';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
+import { cityHaze } from './hazePlugin';
 import { WORLD_GROUP } from '../groups';
 
 /** The grid's colours on screen (ui/theme.css), painted on the wall. */
@@ -59,13 +60,13 @@ export function createLiftButtonsView(scene: Scene): LiftButtonsView {
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.setEnabled(false);
-	const material = new StandardMaterial('Lift buttons', scene);
+	const material = cityHaze(new StandardMaterial('Lift buttons', scene));
 	material.disableLighting = true;
 	material.emissiveColor = Color3.White();
 	material.diffuseColor = Color3.Black();
 	material.specularColor = Color3.Black();
 	material.backFaceCulling = false;
-	decalDepth(material);
+	coplanar(material, 'liftButtons');
 	mesh.material = material;
 	const canvas =
 		typeof document === 'undefined' && typeof OffscreenCanvas === 'undefined'

@@ -18,6 +18,7 @@
  * Engine-free, stepped on fixed steps by core/run.ts.
  */
 import type { Arrival } from '../arrival/arrival';
+import type { ShieldState } from '../collision/shield';
 import {
 	createHealth,
 	DAMAGE,
@@ -28,13 +29,15 @@ import {
 	type Tier
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
-import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
+import { add, clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
 import type { Role } from '../waves/waves';
 import type { Transfix } from '../cassette/cassette';
 import type { Boosters } from '../mind/boosters';
+import type { Gaze } from '../foes/lookAround';
+import type { Stuck } from '../foes/unstick';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -63,6 +66,11 @@ export interface Lead {
 	 */
 	readonly health: Health;
 	/**
+	 * Its shield (#796, core/combat/foeShield): set, carved out of `health`,
+	 * the first time it is hit with the foes' shields on. Absent or null: bare.
+	 */
+	readonly shield?: ShieldState | null;
+	/**
 	 * Loose in the city (#411, guide/roam): set once its lead-in is over, and
 	 * from then on it roams instead of following its route. Absent or null: on
 	 * its route.
@@ -86,16 +94,34 @@ export interface Lead {
 	 * guide/roam keeps it on the street and makes it jump. Absent or null: it flies.
 	 */
 	readonly walker?: Walker | null;
+	/**
+	 * A walker's look around (#805, core/foes/lookAround): its body's turn on
+	 * its hips, drawn only. Absent or null: in line with its facing.
+	 */
+	readonly gaze?: Gaze | null;
+	/**
+	 * Its stuck watchdog (#1104, core/foes/unstick): how far it gets of what
+	 * it asks to move, and the recoveries it took. Absent or null: none yet.
+	 */
+	readonly stuck?: Stuck | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
 export interface Walker {
 	/** Its body's centre over its soles, metres: `position.y` on the street. */
 	readonly stand: number;
+	/**
+	 * The floor under its soles (#971 S3), metres: what the contact step
+	 * (core/world/contact) found under it last step, a terrace, a ramp, the
+	 * sidewalk. Absent: the street, at 0.
+	 */
+	readonly ground?: number;
 	/** On its feet; false in a jump or a drop. */
 	readonly grounded: boolean;
-	/** Metres walked, for its stride: the footfalls and the bob. */
+	/** Metres walked, for its stride: the footfalls and the bob. Walking backwards (#1150) runs it down. */
 	readonly stride: number;
+	/** It walked backwards this step (#1150, guide/footwork): its legs run in reverse. */
+	readonly reverse?: boolean;
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
 	/**
@@ -103,8 +129,8 @@ export interface Walker {
 	 * its boost-hover. Absent or null: it hops as a Regult does.
 	 */
 	readonly boosters?: Boosters | null;
-	/** Its hover's fuel, 0-1 (#770). */
-	readonly fuel?: number;
+	/** Its hover time left, 0-1 (#770). */
+	readonly hover?: number;
 	/** Hovering on its boosters over something low (#770): legs tucked. */
 	readonly hovering?: boolean;
 }
@@ -122,6 +148,25 @@ export interface Drop {
 	readonly to: Vec3;
 	/** Its fall, m/s down (eases off near `to`). */
 	readonly speed: number;
+	/**
+	 * A raid (#834, core/waves/raid): the blasted hole it comes through, an
+	 * index into the run's holes. Absent: the doors, or the ceiling's hole.
+	 */
+	readonly hole?: number;
+	/** Its flight in, m/s, in place of the waves' `fall` (#834). Absent: `fall`. */
+	readonly pace?: number;
+	/**
+	 * Its touchdown (#1033, core/waves LANDING): the height its body's centre
+	 * stands at on the street under `to`. Set, it does not level out at `to`:
+	 * it comes on down onto the street, stands there while the cutscene holds
+	 * it, and lifts off when control returns. Absent or null: it levels out
+	 * at `to` and roams from there (the doors' waves, `?landing=off`).
+	 */
+	readonly land?: number | null;
+	/** Its landing (#1033): coming down onto the street, standing on it, or lifting off. Absent: still flying in. */
+	readonly stage?: 'down' | 'landed' | 'lift';
+	/** Ms it has stood on the street (#1033). */
+	readonly landedMs?: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */
@@ -129,6 +174,28 @@ export const LEAD_TIER: Tier = 'leader';
 
 function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 	return { position: pointAt(path, s), orientation: lookRotation(tangentAt(path, s)) };
+}
+
+/**
+ * A foe where the contact step (core/world/contact resolve) put it: moved by
+ * its push, and a walker given the floor it found under it, standing on it
+ * when on its feet (in the air, it lands on it). The same objects back when
+ * nothing changed.
+ */
+export function settleFoe(
+	position: Vec3,
+	walker: Walker | null | undefined,
+	push: Vec3,
+	floor: number | null
+): { position: Vec3; walker: Walker | null | undefined } {
+	const moved = push.x !== 0 || push.y !== 0 || push.z !== 0;
+	let at = moved ? add(position, push) : position;
+	let legs = walker;
+	if (legs && floor !== null && legs.ground !== floor) {
+		legs = { ...legs, ground: floor };
+		if (legs.grounded) at = { ...at, y: floor + legs.stand };
+	}
+	return { position: at, walker: legs };
 }
 
 /**

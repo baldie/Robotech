@@ -71,7 +71,7 @@ export interface GuardianTuning {
 	canopySeconds: number;
 	/** Battloid (#219): the third form, what changes as Guardian stands up into it. */
 	battloid: BattloidTuning;
-	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
+	/** Battloid's crouch (#689, #1108, ./cover); absent or null with `?crouch=off`. */
 	cover?: CoverTuning | null;
 	/** Battloid's thruster hop (#705, ./hop); absent or null with `?hop=off`. */
 	hop?: HopTuning | null;
@@ -322,7 +322,11 @@ export function battloidForm(mode: ModeState): ModeState {
 	return { ...mode, form: mode.form === 'battloid' ? 'guardian' : 'battloid' };
 }
 
-/** Whether this module steps the craft: anything but a fighter at rest. */
+/**
+ * Whether this module steps the craft: anything but a fighter at rest. Not
+ * "on the ground": a Fighter on the spare's wheels is not grounded (#1140,
+ * run.ts `airborne`), and Guardian hovering is.
+ */
 export function grounded(mode: ModeState | null): boolean {
 	return !!mode && (mode.form !== 'fighter' || mode.progress > 0 || mode.stand > 0);
 }

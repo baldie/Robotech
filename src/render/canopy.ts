@@ -63,11 +63,19 @@ export const CANOPY_LOOKS: Readonly<Record<CanopyId, CanopyLook>> = {
 
 export const DEFAULT_CANOPY: CanopyId = 'soft';
 export const LOW_POWER_CANOPY: CanopyId = 'fighter';
+/**
+ * The city's (#1240). `soft` was tuned on the deck and over the Earth (#165),
+ * where the whole scene is a few dozen draws. In the city it is the whole
+ * city: every other frame drew it a second time (about 140 more draws and
+ * 0.7 M more triangles at the street pose), the frames `perf:city` read as
+ * double. Behind the glass the city is a few pixels of a 256 px target.
+ */
+export const CITY_CANOPY: CanopyId = 'fighter';
 
-export function pickCanopy(search: string, lowPower: boolean): CanopyLook {
+export function pickCanopy(search: string, lowPower: boolean, city = false): CanopyLook {
 	const id = new URLSearchParams(search).get('canopy');
 	if (id && id in CANOPY_LOOKS) return CANOPY_LOOKS[id as CanopyId];
-	return CANOPY_LOOKS[lowPower ? LOW_POWER_CANOPY : DEFAULT_CANOPY];
+	return CANOPY_LOOKS[lowPower ? LOW_POWER_CANOPY : city ? CITY_CANOPY : DEFAULT_CANOPY];
 }
 
 function refracts(mesh: AbstractMesh): boolean {

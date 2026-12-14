@@ -25,6 +25,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Heard } from '../../core/audio/glass';
 import {
 	Debris,
+	flakeCorners,
 	GLASS,
 	Glass,
 	type Break,
@@ -32,11 +33,12 @@ import {
 	type Pane
 } from '../../core/city/glass';
 import type { CityLayout } from '../../core/city/layout';
+import type { FloorIndex } from '../../core/collision/floor';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { SEED_STEPS, steadySeed } from './geometry';
 import type { CityLook } from './looks';
-import { decalDepth } from '../decalDepth';
+import { coplanar } from '../coplanar';
 import { FAR, SHARD_POINTS, SHARDS } from '../../core/city/shards';
 import { SEE_INWARD } from '../../core/city/seeMask';
 
@@ -615,9 +617,12 @@ export function createGlassKit(
 		lowPower,
 		cede = 0,
 		panes: paneLook = 'shards',
-		see = null
+		see = null,
+		floor = null
 	}: {
 		lowPower: boolean;
+		/** What the shards land on (#1039, core/collision floorIndex): the old street and kerb when null. */
+		floor?: FloorIndex | null;
 		cede?: number;
 		panes?: 'shards' | 'round';
 		/**
@@ -630,6 +635,7 @@ export function createGlassKit(
 ): GlassKit {
 	const glass = new Glass(layout, { lowPower, cede });
 	const debris = new Debris({ lowPower });
+	debris.floor = floor;
 	const maxPanes = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
 	const key = new Vector3(...look.key).normalize();
 
@@ -679,7 +685,7 @@ export function createGlassKit(
 	let insideOf = NO_INSIDE;
 	paneMaterial.setFloat('insideOf', insideOf);
 	// Pulled toward the eye in depth as well as lifted: never fights its wall.
-	decalDepth(paneMaterial);
+	coplanar(paneMaterial, 'glassPane');
 	panes.mesh.material = paneMaterial;
 	let paneCount = 0;
 
@@ -727,7 +733,7 @@ export function createGlassKit(
 	flakeMaterial.setVector3('tint', new Vector3(...GLASS_LOOK.glitter));
 	flakeMaterial.setFloat('sparkle', GLASS_LOOK.sparkle);
 	// Lies on the pavement: pulled forward in depth, like the lane paint.
-	decalDepth(flakeMaterial);
+	coplanar(flakeMaterial, 'glassFlake');
 	flakes.mesh.material = flakeMaterial;
 
 	const materials = [paneMaterial, shardMaterial, flakeMaterial];
@@ -872,20 +878,38 @@ export function createGlassKit(
 		for (const i of slots) {
 			const seed = g.seed[i]!;
 			const yaw = seed * Math.PI * 2;
-			const size = g.size[i]!;
-			// Tilted a little off flat, each its own way, so each catches the light at its own angle.
-			const tx = Math.cos(yaw * 3.7) * 0.35,
-				tz = Math.sin(yaw * 5.3) * 0.35;
-			const l = Math.hypot(tx, 1, tz);
+			// Laid on the floor where it landed (#1039): flat on a tread, tilted to a ramp.
+			const c = flakeCorners(seed, g.size[i]!);
+			const y0 = g.cy[i * 3]!,
+				y1 = g.cy[i * 3 + 1]!,
+				y2 = g.cy[i * 3 + 2]!;
+			// The floor's normal, from its corners: up on the flat.
+			const ex = c[1]![0] - c[0]![0],
+				ey = y1 - y0,
+				ez = c[1]![1] - c[0]![1];
+			const fx = c[2]![0] - c[0]![0],
+				fy = y2 - y0,
+				fz = c[2]![1] - c[0]![1];
+			let nx = ey * fz - ez * fy,
+				ny = ez * fx - ex * fz,
+				nz = ex * fy - ey * fx;
+			const nl = Math.hypot(nx, ny, nz) || 1;
+			const sign = ny < 0 ? -1 : 1;
+			nx = (sign * nx) / nl;
+			ny = (sign * ny) / nl;
+			nz = (sign * nz) / nl;
+			// Tilted a little off its floor, each its own way, so each catches the light at its own angle.
+			const tx = nx + Math.cos(yaw * 3.7) * 0.35,
+				tz = nz + Math.sin(yaw * 5.3) * 0.35;
+			const l = Math.hypot(tx, ny, tz);
+			const ys = [y0, y1, y2];
 			for (let k = 0; k < 3; k++) {
-				const a = yaw + (k * Math.PI * 2) / 3 + (k === 1 ? 0.4 * seed : 0);
-				const reach = size * (k === 2 ? 0.6 : 1);
 				const o = (i * 3 + k) * 3;
-				pos[o] = g.x[i]! + Math.cos(a) * reach;
-				pos[o + 1] = g.y[i]!;
-				pos[o + 2] = g.z[i]! + Math.sin(a) * reach;
+				pos[o] = g.x[i]! + c[k]![0];
+				pos[o + 1] = ys[k]!;
+				pos[o + 2] = g.z[i]! + c[k]![1];
 				nor[o] = tx / l;
-				nor[o + 1] = 1 / l;
+				nor[o + 1] = ny / l;
 				nor[o + 2] = tz / l;
 				uv[(i * 3 + k) * 2] = seed;
 				uv[(i * 3 + k) * 2 + 1] = 0;

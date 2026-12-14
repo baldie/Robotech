@@ -10,7 +10,7 @@
  * Engine-free.
  */
 import type { Interior } from '../city/interior';
-import { furnishOfficeFloor, officePlanned } from '../city/office';
+import { officePlanned, planOfficeWithin } from '../city/office';
 import type { InteriorStream } from '../city/stream';
 import type { Protoculture } from './protoculture';
 
@@ -60,8 +60,10 @@ export function warmAround(
 			for (const k of floorsAt(inside, y)) {
 				if (officePlanned(inside, k)) continue;
 				if (spent()) return slices;
-				furnishOfficeFloor(inside, k);
+				// A floor's plan itself a slice at a time (#795): the rest next frame.
+				const done = planOfficeWithin(inside, k, t0 + budgetMs, now);
 				slices++;
+				if (!done) return slices;
 			}
 		if (protoculture && !protoculture.known(id)) {
 			if (spent()) return slices;

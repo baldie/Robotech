@@ -9,7 +9,14 @@ import { Scene } from '@babylonjs/core/scene';
 import { TransmissionHelper } from '@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper';
 import { PBRMaterialLoadingAdapter } from '@babylonjs/loaders/glTF/2.0/pbrMaterialLoadingAdapter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CANOPY_LOOKS, DEFAULT_CANOPY, LOW_POWER_CANOPY, pickCanopy, tuneCanopy } from './canopy';
+import {
+	CANOPY_LOOKS,
+	CITY_CANOPY,
+	DEFAULT_CANOPY,
+	LOW_POWER_CANOPY,
+	pickCanopy,
+	tuneCanopy
+} from './canopy';
 
 let engine: NullEngine;
 let scene: Scene;
@@ -182,6 +189,41 @@ describe('tuneCanopy (#164)', () => {
 		const hull = box('hull');
 		expect(() => tuneCanopy(scene, [hull], CANOPY_LOOKS.fighter)).not.toThrow();
 		expect(drawsPerFrame([hull])).toEqual([1]);
+	});
+});
+
+describe('the city canopy (#1240)', () => {
+	/** Each frame's draws of `mesh` over `frames` frames, after the first (which compiles). */
+	function drawsOverFrames(mesh: Mesh, frames: number): number[] {
+		scene.render();
+		const out: number[] = [];
+		let n = 0;
+		const o = mesh.onBeforeRenderObservable.add(() => n++);
+		for (let f = 0; f < frames; f++) {
+			n = 0;
+			scene.render();
+			out.push(n);
+		}
+		mesh.onBeforeRenderObservable.remove(o);
+		return out;
+	}
+
+	it('draws the city once every frame, never a second time behind the glass', async () => {
+		const { hull, canopy } = fighterAndBackdrop();
+		const block = box('city block');
+		tuneCanopy(scene, [hull, canopy], pickCanopy('', false, true));
+		await tick();
+		// On main the `soft` look drew it again every other frame: [2, 1, 2, 1, ...].
+		expect(drawsOverFrames(block, 6)).toEqual([1, 1, 1, 1, 1, 1]);
+	});
+
+	it('still refracts the fighter, and ?canopy= still wins', () => {
+		expect(pickCanopy('', false, true)).toBe(CANOPY_LOOKS[CITY_CANOPY]);
+		expect(CANOPY_LOOKS[CITY_CANOPY].everything).toBe(false);
+		expect(pickCanopy('?canopy=soft', false, true)).toBe(CANOPY_LOOKS.soft);
+		expect(pickCanopy('', true, true)).toBe(CANOPY_LOOKS[LOW_POWER_CANOPY]);
+		// Off the city (the deck, over the Earth), today's look.
+		expect(pickCanopy('', false, false)).toBe(CANOPY_LOOKS[DEFAULT_CANOPY]);
 	});
 });
 

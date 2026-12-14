@@ -6,13 +6,13 @@
  *   parked Veritech makes no noise, so it only draws them by being seen
  *   (guide/roam: the intruder's eyes, the same spotting as #449);
  * - you are alerted when it is under attack, so you can get back to it
- *   (`underAttack`: main.ts sounds it and marks the machine);
+ *   (`underAttack`: core/death/alarm sounds it, main.ts marks the machine);
  * - if it is destroyed, bay doors open in the ground on the far side of the
  *   city and a spare Veritech is pushed up (`placeBay`, `riseOf`); you make
  *   it all the way there on foot;
  * - one spare a run: lose the second and the run ends in MIA (core/run);
- * - the spare keeps your protoculture ticks but comes up nearly empty: base
- *   fuel and the gun pod, no missiles and no toolkit (`spareMeters`).
+ * - the spare keeps your protoculture ticks but comes up nearly empty: the
+ *   gun pod charged, no missiles and no toolkit (`spareMeters`).
  *
  * Standard since David kept it (#619); `?spare=off` is the kill switch. It
  * needs Death (#441, `?death=off` turns both off): losing a machine is death's,
@@ -235,13 +235,12 @@ export function bayWithRunway(
 
 /**
  * What the spare comes up with (David): the protoculture ticks kept (every
- * bar's max as it was), but nearly empty: base fuel, the gun pod charged, no
+ * bar's max as it was), but nearly empty: the gun pod charged, no
  * missiles, the bay back on what a run starts with. The toolkit (#446) is not carried over either.
  */
 export function spareMeters(m: Meters, t: MeterTuning): Meters {
 	const base = baseMeters(t);
 	return {
-		fuel: { max: m.fuel.max, level: Math.min(m.fuel.max, base.fuel.level) },
 		missiles: { max: m.missiles.max, level: 0 },
 		// Empty, so it holds what a new machine starts with (#445).
 		bay: base.bay,

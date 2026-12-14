@@ -1,6 +1,6 @@
 /**
- * Learned enemies in the game (#627, Options > Experimental > Learned
- * enemies, off by default): a Regult on its legs in Macross City is driven by
+ * Learned enemies in the game (#627; standard from #733 until #898, now only
+ * with `?regultai=off`, core/mind/enabled): a Regult on its legs in Macross City is driven by
  * its learned mind (core/mind/net, trained headless by tools/mind/train.ts)
  * through its hand-built body (core/mind/regult), instead of the rules AI
  * (core/ai, guide/roam). Anything else, a Glaug, the boss, a pod still
@@ -30,6 +30,7 @@ import { createAlert, stepAlert, type Noise } from '../guide/alert';
 import { CREAK_IDLE, stepCreak, turnRate } from '../guide/creak';
 import type { Lead } from '../guide/lead';
 import {
+	faces,
 	startRoam,
 	stepRoam,
 	through,
@@ -58,6 +59,7 @@ import {
 	type Sound
 } from './regult';
 import { mindWorld, type MindWorld } from './world';
+import { playerCaused } from '../guide/worldNoise';
 
 /** A learned foe's own state, on its roam: its body, and ms since its guns last spoke. */
 export interface MindState {
@@ -122,9 +124,7 @@ export function actorsOf(q: Quarry): Actor[] {
 		return out;
 	}
 	const p = q.position;
-	// Kneeling behind a car it flipped (#704): the car's shelter goes with it.
-	const behind = q.behind?.length ? { behind: q.behind } : {};
-	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech', ...behind }];
+	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech' }];
 }
 
 const soundOf = (n: Noise, kind: Sound['kind']): Sound => ({
@@ -206,7 +206,10 @@ export function stepLearned(
 		};
 	}
 	if (body.decideMs <= 0) {
-		const sounds: Sound[] = (quarry.noise ?? []).map((n) => soundOf(n, 'player'));
+		// Only the player's doing (#1253): the intruders' own guns and shells are not heard.
+		const sounds: Sound[] = (quarry.noise ?? [])
+			.filter(playerCaused)
+			.map((n) => soundOf(n, 'player'));
 		for (const a of alarms()) sounds.push(soundOf({ at: a.at, reach: ALARM_REACH }, 'alarm'));
 		body = decide(body, net, world, actors, sounds, healthFraction(lead.health), scratch).body;
 	}
@@ -241,8 +244,12 @@ export function stepLearned(
 	if (moved.fired) {
 		const muzzle = muzzleOf(body);
 		const on = actors.find((a) => onTarget(body, world, a));
-		const aim = on
-			? { x: on.x, y: on.y + on.height * 0.5, z: on.z }
+		const at = on && { x: on.x, y: on.y + on.height * 0.5, z: on.z };
+		// Fire only when faced (#1241): a target off its torso's line gets the round straight ahead.
+		const faced =
+			at && (rules.faceFire == null || faces(position, orientation, at, rules.faceFire));
+		const aim = faced
+			? at
 			: { x: muzzle.x + Math.sin(heading) * AHEAD, y: 1, z: muzzle.z + Math.cos(heading) * AHEAD };
 		const to = through(rules.world, muzzle, aim, PAST);
 		shots.push({
@@ -296,7 +303,6 @@ export function stepLearned(
 		shots,
 		blasts: [],
 		...(aware?.raised ? { raised: aware.raised } : {}),
-		...(creak.sounds ? { creaked: true } : {}),
-		...(moved.stepped ? { stepped: moved.stepped } : {})
+		...(creak.sounds ? { creaked: true } : {})
 	};
 }

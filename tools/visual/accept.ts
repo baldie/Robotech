@@ -11,18 +11,17 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { npmSpawn, spawnFailure } from '../npm-spawn.ts';
 import { SHOTS } from './shots.ts';
 import { pickRun, REPO, type ApiRun } from './accept-run.ts';
 
 const LINUX = 'tools/visual/baselines/linux';
 
 function gh(args: string[]): string {
-	const result = spawnSync('npx', ['tsx', 'tools/autonomy/app-token.ts', 'gh', ...args], {
-		encoding: 'utf8',
-		shell: process.platform === 'win32'
-	});
+	const npx = npmSpawn('npx', ['tsx', 'tools/autonomy/app-token.ts', 'gh', ...args]);
+	const result = spawnSync(npx.command, npx.args, { encoding: 'utf8', shell: npx.shell });
 	if (result.status !== 0) {
-		console.error(result.stderr || result.stdout);
+		console.error(`visual:accept: gh ${args.join(' ')} failed: ${spawnFailure(result)}`);
 		process.exit(1);
 	}
 	return result.stdout.trim();

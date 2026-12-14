@@ -1,0 +1,810 @@
+// Tower's merge sweeper (#816), moved off David's PC into a scheduled workflow
+// (.github/workflows/merge-sweep.yml) so a nightly Windows Update restart no
+// longer stops it. Every 5 minutes it merges each green PR, oldest first:
+//
+//   1. open PRs, not drafts (Tower holds a PR by marking it draft), head in
+//      this repo (a fork's head is never merged unattended);
+//   2. mergeable_state `clean`, and the check runs `ci` and `visual` on the
+//      head SHA both `success`;
+//   3. under Vercel's daily deploy cap: the production builds Vercel actually
+//      made in the last 24 h (#1014; skipped builds do not count), plus what
+//      this run's merges may add, stay under 90. Without Vercel credentials it
+//      falls back to main's first-parent commits in the last 24 h made
+//      06:00-21:59 Pacific (overnight merges do not deploy, #944);
+//   4. a merge commit, pinned to the head SHA we checked, 30 s between merges.
+//
+// Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
+// main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
+// label and one comment, so Tower's queue sweep starts a follow-up builder
+// with tools/autonomy/follow-up-brief.md. The label comes off when the PR is
+// green and clean or gets a new commit. A conflict whose clashing files are all
+// baseline PNGs or append-only files is marked refreshable (#1189): its comment
+// says `npm run pr:refresh -- <pr>` clears it without a builder round.
+//
+// Last it looks for agent comments under David's name (#1064): a comment from
+// the last day by `baldie` that was posted through an app or carries an agent
+// marker, and lacks the cloud builder footer, gets the `stuck` label on its
+// issue and one note, so a builder that forgot the footer is seen within the
+// hour. Signed cloud comments are skipped: they are known, not a regression.
+//
+// Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
+// tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
+// VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
+// ever sent in a request header, never printed.
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { BATCH_MINUTES } from '../release/batch.mjs';
+import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
+import { countBuiltSince, vercelClient } from '../release/vercel.ts';
+import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
+import { LABELS } from './labels.ts';
+import { refreshable } from './refresh.ts';
+
+/** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
+export const DEPLOY_CAP = 90;
+export const REQUIRED_CHECKS = ['ci', 'visual'] as const;
+export const MERGE_GAP_MS = 30_000;
+const DAY_MS = 86_400_000;
+
+export interface OpenPr {
+	number: number;
+	draft: boolean;
+	headSha: string;
+	/** `owner/name` of the head branch's repo; null when the fork was deleted. */
+	headRepo: string | null;
+	/** Head branch name, e.g. `issue-1024`. */
+	headRef?: string;
+	labels?: string[];
+}
+
+export interface CheckRun {
+	id: number;
+	name: string;
+	status: string;
+	conclusion: string | null;
+	/** Link to the run; for an Actions job, `.../actions/runs/<run>/job/<job>`. */
+	detailsUrl?: string | null;
+}
+
+export interface MainCommit {
+	sha: string;
+	parents: string[];
+	/** Committer date, ISO-8601: when it landed on main for a merge commit. */
+	date: string;
+}
+
+/** PRs worth a closer look, oldest (lowest number) first. */
+export function candidates(prs: OpenPr[], repo: string): OpenPr[] {
+	return prs.filter((pr) => !pr.draft && pr.headRepo === repo).sort((a, b) => a.number - b.number);
+}
+
+/** A check's latest run (a re-run has a higher id). */
+function latestRun(runs: CheckRun[], name: string): CheckRun | null {
+	return runs
+		.filter((r) => r.name === name)
+		.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+}
+
+/**
+ * Whether each required check passed. A check that ran more than once (a
+ * re-run) counts by its latest run, the one with the highest id.
+ */
+export function checksGreen(runs: CheckRun[]): { green: boolean; reason: string } {
+	for (const name of REQUIRED_CHECKS) {
+		const latest = latestRun(runs, name);
+		if (!latest) return { green: false, reason: `no ${name} check` };
+		if (latest.status !== 'completed') return { green: false, reason: `${name} ${latest.status}` };
+		if (latest.conclusion !== 'success') {
+			return { green: false, reason: `${name} ${latest.conclusion ?? 'no conclusion'}` };
+		}
+	}
+	return { green: true, reason: 'ci and visual green' };
+}
+
+/**
+ * main's first-parent commits in the 24 h before `now` that would have
+ * deployed: those made outside quiet hours (06:00-21:59 Pacific). Walks parent
+ * 0 from `headSha` through `commits`, stopping at the window's edge or the
+ * first commit it was not given.
+ */
+export function deploysInLastDay(commits: MainCommit[], headSha: string, now: Date): number {
+	const bySha = new Map(commits.map((c) => [c.sha, c]));
+	const since = now.getTime() - DAY_MS;
+	let count = 0;
+	let at = bySha.get(headSha);
+	while (at) {
+		const t = Date.parse(at.date);
+		if (!(t > since)) break;
+		if (!isQuietHour(pacificHour(new Date(t)))) count++;
+		const parent = at.parents[0];
+		at = parent ? bySha.get(parent) : undefined;
+	}
+	return count;
+}
+
+/**
+ * How many deploys this run's merge may add. Without batching every daytime
+ * merge builds. With batching (#1014) a run's merges land within one batch
+ * window, so they cost at most two builds between them: one at once if the
+ * window is clear, and the catch-up of main's head. The first merge reserves
+ * both; the rest add nothing.
+ */
+export function deploysAdded(mergedBefore: number, batchMinutes: number = BATCH_MINUTES): number {
+	if (batchMinutes <= 0) return 1;
+	return mergedBefore === 0 ? 2 : 0;
+}
+
+/** Merge only while this merge, too, stays under the cap. */
+export function capAllows(deploys: number): boolean {
+	return deploys + 1 < DEPLOY_CAP;
+}
+
+export type Verdict =
+	{ merge: true; reason: string } | { merge: false; reason: string; stop?: boolean };
+
+/** The whole decision for one PR, given what GitHub says about it now. */
+export function decide(input: {
+	mergeableState: string;
+	headSha: string;
+	checkedSha: string;
+	runs: CheckRun[];
+	deploys: number;
+}): Verdict {
+	if (input.headSha !== input.checkedSha) {
+		return { merge: false, reason: 'head moved since it was listed' };
+	}
+	if (input.mergeableState !== 'clean') {
+		return { merge: false, reason: `mergeable_state ${input.mergeableState}` };
+	}
+	const checks = checksGreen(input.runs);
+	if (!checks.green) return { merge: false, reason: checks.reason };
+	if (!capAllows(input.deploys)) {
+		return {
+			merge: false,
+			stop: true,
+			reason: `deploy cap: ${input.deploys} deploys in 24 h, cap ${DEPLOY_CAP}`
+		};
+	}
+	return { merge: true, reason: checks.reason };
+}
+
+// --- Stuck agent PRs (#1024) -----------------------------------------------
+
+export const STUCK_LABEL = 'stuck';
+export const STUCK_IDLE_MS = 30 * 60_000;
+/** Conclusions that leave a check red until someone pushes. */
+const RED = new Set(['failure', 'timed_out']);
+
+export interface StuckCause {
+	/** `conflict`, `ci red` or `visual red`. */
+	cause: string;
+	/** The failing Actions run id (or check run id) for a red check. */
+	runId?: number;
+	url?: string;
+	/** A conflict only in baseline PNGs and append-only files (#1189). */
+	refreshable?: boolean;
+}
+
+/** The Actions run id in a check run's details URL, else the check run's own id. */
+export function runIdOf(run: CheckRun): number {
+	const m = /\/actions\/runs\/(\d+)/.exec(run.detailsUrl ?? '');
+	return m ? Number(m[1]) : run.id;
+}
+
+/** Agent branches: the ones a builder can be sent back to. */
+export function isAgentPr(pr: OpenPr, repo: string): boolean {
+	return !pr.draft && pr.headRepo === repo && /^issue-/.test(pr.headRef ?? '');
+}
+
+/**
+ * Why this PR cannot merge without someone pushing to it: a conflict with
+ * main, or the latest `ci` / `visual` run red. Empty when nothing is wrong
+ * that a wait would not fix (behind, checks still running, green).
+ */
+export function stuckCauses(mergeableState: string, runs: CheckRun[]): StuckCause[] {
+	const out: StuckCause[] = [];
+	if (mergeableState === 'dirty') out.push({ cause: 'conflict' });
+	for (const name of REQUIRED_CHECKS) {
+		const latest = latestRun(runs, name);
+		if (latest && latest.status === 'completed' && RED.has(latest.conclusion ?? '')) {
+			out.push({
+				cause: `${name} red`,
+				runId: runIdOf(latest),
+				...(latest.detailsUrl ? { url: latest.detailsUrl } : {})
+			});
+		}
+	}
+	return out;
+}
+
+/** No new commit and no PR comment for 30 minutes. */
+export function isIdle(
+	lastCommitAt: string,
+	comments: { createdAt: string }[],
+	now: Date
+): boolean {
+	const times = [lastCommitAt, ...comments.map((c) => c.createdAt)].map((t) => Date.parse(t));
+	if (times.some((t) => Number.isNaN(t))) return false;
+	return now.getTime() - Math.max(...times) >= STUCK_IDLE_MS;
+}
+
+/** The key a stuck comment carries: one comment per head SHA and set of causes. */
+export function stuckKey(sha: string, causes: StuckCause[]): string {
+	return `${sha} ${causes.map((c) => c.cause.replace(' ', '-')).join(',')}`;
+}
+
+const MARKER = /<!-- stuck: (\S+) (\S+) -->/;
+
+/** The keys of the stuck comments already on the PR, oldest first. */
+export function flaggedKeys(comments: { body: string }[]): string[] {
+	const out: string[] = [];
+	for (const c of comments) {
+		const m = MARKER.exec(c.body);
+		if (m) out.push(`${m[1]} ${m[2]}`);
+	}
+	return out;
+}
+
+export function stuckComment(sha: string, causes: StuckCause[]): string {
+	const lines = causes.map((c) => {
+		if (c.cause === 'conflict') {
+			return c.refreshable
+				? '- **conflict**: the branch conflicts with `main`, only in baseline PNGs and append-only files: ' +
+						'`npm run pr:refresh -- <this PR>` resolves it and re-accepts its own shots (#1189).'
+				: '- **conflict**: the branch conflicts with `main`.';
+		}
+		const run = c.url ? `[run ${c.runId}](${c.url})` : `run ${c.runId}`;
+		return `- **${c.cause}**: ${run}.`;
+	});
+	return [
+		`<!-- stuck: ${stuckKey(sha, causes)} -->`,
+		`Stuck: no commit or comment for 30 minutes at \`${sha.slice(0, 7)}\`, and it cannot merge:`,
+		'',
+		...lines,
+		'',
+		'Labelled `stuck` so Tower starts a follow-up builder with `tools/autonomy/follow-up-brief.md`. ' +
+			'The label comes off on the next commit, or when the PR is green and clean.',
+		'',
+		'---',
+		'_Merge sweep (#1024)_'
+	].join('\n');
+}
+
+export type StuckAction =
+	| { kind: 'none'; reason: string }
+	| { kind: 'flag'; causes: StuckCause[]; key: string }
+	| { kind: 'unflag'; reason: string };
+
+/** What to do about one agent PR's `stuck` label, given its state now. */
+export function decideStuck(input: {
+	labelled: boolean;
+	headSha: string;
+	mergeableState: string;
+	runs: CheckRun[];
+	/** Only needed when the PR is labelled or has a cause. */
+	activity?: { lastCommitAt: string; comments: { createdAt: string; body: string }[] };
+	now: Date;
+}): StuckAction {
+	const causes = stuckCauses(input.mergeableState, input.runs);
+	const keys = flaggedKeys(input.activity?.comments ?? []);
+	if (input.labelled) {
+		if (input.mergeableState === 'clean' && checksGreen(input.runs).green) {
+			return { kind: 'unflag', reason: 'green and clean' };
+		}
+		const last = keys.at(-1);
+		if (last && last.split(' ')[0] !== input.headSha) {
+			return { kind: 'unflag', reason: 'new commit since it was flagged' };
+		}
+		return { kind: 'none', reason: 'still flagged' };
+	}
+	if (causes.length === 0) return { kind: 'none', reason: 'not stuck' };
+	if (!input.activity) return { kind: 'none', reason: 'no activity read' };
+	if (!isIdle(input.activity.lastCommitAt, input.activity.comments, input.now)) {
+		return { kind: 'none', reason: 'active in the last 30 min' };
+	}
+	const key = stuckKey(input.headSha, causes);
+	// Flagged before for this very state and the label taken off by hand:
+	// leave it be until something changes.
+	if (keys.includes(key)) return { kind: 'none', reason: 'flagged before; label removed by hand' };
+	return { kind: 'flag', causes, key };
+}
+
+export interface StuckDeps {
+	repo: string;
+	now(): Date;
+	log(line: string): void;
+	listOpenPrs(): Promise<OpenPr[]>;
+	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	checkRuns(sha: string): Promise<CheckRun[]>;
+	/** The head commit's committer date and the PR's comments, oldest first. */
+	prActivity(
+		n: number,
+		sha: string
+	): Promise<{ lastCommitAt: string; comments: { createdAt: string; body: string }[] }>;
+	ensureLabel(): Promise<void>;
+	addLabel(n: number): Promise<void>;
+	removeLabel(n: number): Promise<void>;
+	comment(n: number, body: string): Promise<void>;
+	/**
+	 * The paths the PR changed since its merge base with main, and the paths
+	 * main changed since then (#1189). Absent: no refreshable hint.
+	 */
+	clashPaths?(sha: string): Promise<{ pr: string[]; main: string[] }>;
+}
+
+/** Marks a conflict cause refreshable when only PNGs and append-only files clash. Never throws. */
+async function markRefreshable(
+	deps: StuckDeps,
+	sha: string,
+	causes: StuckCause[]
+): Promise<StuckCause[]> {
+	if (!deps.clashPaths || !causes.some((c) => c.cause === 'conflict')) return causes;
+	try {
+		const paths = await deps.clashPaths(sha);
+		if (!refreshable(paths.pr, paths.main)) return causes;
+		return causes.map((c) => (c.cause === 'conflict' ? { ...c, refreshable: true } : c));
+	} catch (e) {
+		deps.log(`clash check failed, ${(e as Error).message}`);
+		return causes;
+	}
+}
+
+/** Flags and unflags stuck agent PRs. Never throws: a failure only skips that PR. */
+export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promise<StuckAction[]> {
+	const now = deps.now();
+	const out: StuckAction[] = [];
+	let labelReady = false;
+	const prs = (await deps.listOpenPrs())
+		.filter((pr) => isAgentPr(pr, deps.repo) && !skip.includes(pr.number))
+		.sort((a, b) => a.number - b.number);
+	for (const pr of prs) {
+		try {
+			const fresh = await deps.getPr(pr.number);
+			if (fresh.draft) continue;
+			const runs = await deps.checkRuns(fresh.headSha);
+			const labelled = (pr.labels ?? []).includes(STUCK_LABEL);
+			const needsActivity = labelled || stuckCauses(fresh.mergeableState, runs).length > 0;
+			const activity = needsActivity ? await deps.prActivity(pr.number, fresh.headSha) : undefined;
+			const action = decideStuck({
+				labelled,
+				headSha: fresh.headSha,
+				mergeableState: fresh.mergeableState,
+				runs,
+				...(activity ? { activity } : {}),
+				now
+			});
+			out.push(action);
+			if (action.kind === 'flag') {
+				if (!labelReady) {
+					await deps.ensureLabel();
+					labelReady = true;
+				}
+				await deps.addLabel(pr.number);
+				const causes = await markRefreshable(deps, fresh.headSha, action.causes);
+				await deps.comment(pr.number, stuckComment(fresh.headSha, causes));
+				deps.log(`#${pr.number}: stuck (${action.causes.map((c) => c.cause).join(', ')})`);
+			} else if (action.kind === 'unflag') {
+				await deps.removeLabel(pr.number);
+				deps.log(`#${pr.number}: unstuck, ${action.reason}`);
+			}
+		} catch (e) {
+			deps.log(`#${pr.number}: stuck check failed, ${(e as Error).message}`);
+		}
+	}
+	return out;
+}
+
+// --- Agent comments under David's name (#1064) ----------------------------
+
+export interface RecentComment {
+	id: number;
+	/** The issue or PR it is on. */
+	issue: number;
+	userId: number;
+	body: string;
+	/** `performed_via_github_app.slug`, null when written by hand. */
+	viaApp: string | null;
+	createdAt: string;
+	url: string;
+}
+
+/** Comments before this predate the footer rule, so they are not flagged. */
+export const FOOTER_RULE_SINCE = '2026-12-13T00:00:00Z';
+
+/**
+ * Comments from the last day under David's name that an agent wrote and did
+ * not sign with a #1064 footer (the builder's or any agent's, #1223). Signed ones
+ * are skipped: they are the known cloud proxy, not a builder ignoring its brief.
+ */
+export function unsignedAgentComments(comments: RecentComment[], now: Date): RecentComment[] {
+	const since = Math.max(now.getTime() - DAY_MS, Date.parse(FOOTER_RULE_SINCE));
+	return comments.filter(
+		(c) =>
+			c.userId === DAVID_ID &&
+			Date.parse(c.createdAt) >= since &&
+			!hasAgentFooter(c.body) &&
+			(c.viaApp !== null || agentMarkerIn(c.body) !== null)
+	);
+}
+
+const IMPERSONATION = /<!-- as-david: (\d+) -->/g;
+
+/** The ids of the comments already noted on an issue. */
+export function notedIds(comments: { body: string }[]): number[] {
+	return comments.flatMap((c) => [...c.body.matchAll(IMPERSONATION)].map((m) => Number(m[1])));
+}
+
+export function asDavidNote(c: RecentComment): string {
+	const how = c.viaApp ? `through the \`${c.viaApp}\` app` : 'with an agent marker';
+	return [
+		`<!-- as-david: ${c.id} -->`,
+		`[This comment](${c.url}) shows as David but an agent wrote it (posted ${how}), and it lacks the cloud builder footer.`,
+		'',
+		'A claude.ai cloud session posts as `baldie` whatever token it uses (#1064). Every cloud brief must end each comment with:',
+		'',
+		`> ${CLOUD_FOOTER}`,
+		'',
+		'Labelled `stuck` so Tower sees it. Take the label off once the brief is fixed.',
+		'',
+		'---',
+		'_Merge sweep (#1064)_'
+	].join('\n');
+}
+
+export interface AsDavidDeps {
+	now(): Date;
+	log(line: string): void;
+	/** Issue and PR comments updated since then, any order. */
+	recentComments(since: Date): Promise<RecentComment[]>;
+	issueComments(n: number): Promise<{ body: string }[]>;
+	ensureLabel(): Promise<void>;
+	addLabel(n: number): Promise<void>;
+	comment(n: number, body: string): Promise<void>;
+}
+
+/** Notes each unsigned agent comment under David's name once. Returns the ids noted. */
+export async function runAsDavidPass(deps: AsDavidDeps): Promise<number[]> {
+	const now = deps.now();
+	const hits = unsignedAgentComments(
+		await deps.recentComments(new Date(now.getTime() - DAY_MS)),
+		now
+	);
+	const noted: number[] = [];
+	let labelReady = false;
+	for (const c of hits.sort((a, b) => a.id - b.id)) {
+		try {
+			if (notedIds(await deps.issueComments(c.issue)).includes(c.id)) continue;
+			if (!labelReady) {
+				await deps.ensureLabel();
+				labelReady = true;
+			}
+			await deps.addLabel(c.issue);
+			await deps.comment(c.issue, asDavidNote(c));
+			noted.push(c.id);
+			deps.log(`#${c.issue}: agent comment ${c.id} shows as David, unsigned`);
+		} catch (e) {
+			deps.log(`#${c.issue}: as-David check failed, ${(e as Error).message}`);
+		}
+	}
+	return noted;
+}
+
+export interface SweepDeps {
+	repo: string;
+	now(): Date;
+	sleep(ms: number): Promise<void>;
+	log(line: string): void;
+	listOpenPrs(): Promise<OpenPr[]>;
+	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	checkRuns(sha: string): Promise<CheckRun[]>;
+	mainCommits(since: Date): Promise<{ headSha: string; commits: MainCommit[] }>;
+	/** Production builds Vercel made since then; absent without Vercel credentials. */
+	vercelDeploys?(since: Date): Promise<number>;
+	/** Defaults to BATCH_MINUTES. */
+	batchMinutes?: number;
+	merge(n: number, sha: string): Promise<void>;
+}
+
+export async function runSweep(deps: SweepDeps): Promise<number[]> {
+	const list = candidates(await deps.listOpenPrs(), deps.repo);
+	if (list.length === 0) {
+		deps.log('no open PRs to sweep');
+		return [];
+	}
+	const start = deps.now();
+	const since = new Date(start.getTime() - DAY_MS);
+	const batchMinutes = deps.batchMinutes ?? BATCH_MINUTES;
+	let deploys: number | null = null;
+	if (deps.vercelDeploys) {
+		try {
+			deploys = await deps.vercelDeploys(since);
+			deps.log(`${deploys} production builds on Vercel in the last 24 h (cap ${DEPLOY_CAP})`);
+		} catch (e) {
+			deps.log(`could not count Vercel deploys (${(e as Error).message}); counting merges instead`);
+		}
+	}
+	if (deploys === null) {
+		const main = await deps.mainCommits(since);
+		deploys = deploysInLastDay(main.commits, main.headSha, start);
+		deps.log(`${deploys} deploying merges on main in the last 24 h (cap ${DEPLOY_CAP})`);
+	}
+
+	const merged: number[] = [];
+	for (const pr of list) {
+		// Read it fresh: an earlier merge can make it behind or conflicting.
+		const fresh = await deps.getPr(pr.number);
+		if (fresh.draft) {
+			deps.log(`#${pr.number}: skip, now a draft`);
+			continue;
+		}
+		const verdict = decide({
+			mergeableState: fresh.mergeableState,
+			headSha: fresh.headSha,
+			checkedSha: pr.headSha,
+			runs: await deps.checkRuns(pr.headSha),
+			deploys
+		});
+		if (!verdict.merge) {
+			deps.log(`#${pr.number}: skip, ${verdict.reason}`);
+			if (verdict.stop) break;
+			continue;
+		}
+		if (merged.length > 0) await deps.sleep(MERGE_GAP_MS);
+		try {
+			await deps.merge(pr.number, pr.headSha);
+		} catch (e) {
+			deps.log(`#${pr.number}: merge refused, ${(e as Error).message}`);
+			continue;
+		}
+		merged.push(pr.number);
+		if (!isQuietHour(pacificHour(deps.now()))) {
+			deploys += deploysAdded(merged.length - 1, batchMinutes);
+		}
+		deps.log(`#${pr.number}: merged ${pr.headSha.slice(0, 7)} (${verdict.reason})`);
+	}
+	return merged;
+}
+
+// --- GitHub REST, for the workflow ------------------------------------------
+
+export function githubDeps(
+	repo: string,
+	token: string,
+	vercel?: { token: string; teamId: string; projectId: string }
+): SweepDeps & StuckDeps & AsDavidDeps {
+	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
+			method: init.method ?? 'GET',
+			headers: {
+				Accept: 'application/vnd.github+json',
+				Authorization: `Bearer ${token}`,
+				'X-GitHub-Api-Version': '2022-11-28',
+				'User-Agent': 'robotech-merge-sweep',
+				...(init.body ? { 'Content-Type': 'application/json' } : {})
+			},
+			...(init.body ? { body: JSON.stringify(init.body) } : {})
+		});
+		if (!res.ok) {
+			const text = (await res.text()).slice(0, 300);
+			throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status} ${text}`);
+		}
+		return (await res.json()) as T;
+	}
+
+	type RawPr = {
+		number: number;
+		draft: boolean;
+		head: { sha: string; ref: string; repo: { full_name: string } | null };
+		labels?: { name: string }[];
+		mergeable_state?: string;
+	};
+
+	return {
+		repo,
+		now: () => new Date(),
+		sleep: (ms) => sleep(ms),
+		log: (line) => console.log(line),
+		async listOpenPrs() {
+			const out: OpenPr[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawPr[]>(`/pulls?state=open&per_page=100&page=${page}`);
+				for (const r of rows) {
+					out.push({
+						number: r.number,
+						draft: r.draft,
+						headSha: r.head.sha,
+						headRepo: r.head.repo?.full_name ?? null,
+						headRef: r.head.ref,
+						labels: (r.labels ?? []).map((l) => l.name)
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async getPr(n) {
+			// mergeable_state is computed lazily; `unknown` right after a push.
+			// One retry after a short wait settles most of those.
+			let pr = await api<RawPr>(`/pulls/${n}`);
+			if (!pr.mergeable_state || pr.mergeable_state === 'unknown') {
+				await sleep(3000);
+				pr = await api<RawPr>(`/pulls/${n}`);
+			}
+			return {
+				headSha: pr.head.sha,
+				mergeableState: pr.mergeable_state ?? 'unknown',
+				draft: pr.draft
+			};
+		},
+		async checkRuns(sha) {
+			const out: CheckRun[] = [];
+			for (let page = 1; page <= 5; page++) {
+				type RawRun = CheckRun & { details_url?: string | null };
+				const body = await api<{ check_runs: RawRun[] }>(
+					`/commits/${sha}/check-runs?per_page=100&page=${page}`
+				);
+				out.push(
+					...body.check_runs.map((r) => ({
+						id: r.id,
+						name: r.name,
+						status: r.status,
+						conclusion: r.conclusion,
+						detailsUrl: r.details_url ?? null
+					}))
+				);
+				if (body.check_runs.length < 100) break;
+			}
+			return out;
+		},
+		async mainCommits(since) {
+			type RawCommit = {
+				sha: string;
+				parents: { sha: string }[];
+				commit: { committer: { date: string } | null };
+			};
+			// Head first: a merge landing mid-listing then only adds commits
+			// newer than the head we walk from.
+			const head = await api<{ sha: string }>('/commits/main');
+			const commits: MainCommit[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawCommit[]>(
+					`/commits?sha=main&since=${since.toISOString()}&per_page=100&page=${page}`
+				);
+				for (const r of rows) {
+					commits.push({
+						sha: r.sha,
+						parents: r.parents.map((p) => p.sha),
+						date: r.commit.committer?.date ?? ''
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return { headSha: head.sha, commits };
+		},
+		...(vercel
+			? {
+					async vercelDeploys(since: Date) {
+						const client = vercelClient({ token: vercel.token, teamId: vercel.teamId });
+						const rows = await client.listProductionDeploymentsSince(
+							vercel.projectId,
+							since.getTime()
+						);
+						return countBuiltSince(rows, since.getTime());
+					}
+				}
+			: {}),
+		async prActivity(n, sha) {
+			const commit = await api<{ commit: { committer: { date: string } | null } }>(
+				`/commits/${sha}`
+			);
+			type RawComment = { created_at: string; body?: string };
+			const comments: { createdAt: string; body: string }[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
+				for (const r of rows) comments.push({ createdAt: r.created_at, body: r.body ?? '' });
+				if (rows.length < 100) break;
+			}
+			return { lastCommitAt: commit.commit.committer?.date ?? '', comments };
+		},
+		async recentComments(since) {
+			type RawComment = {
+				id: number;
+				user: { id: number } | null;
+				body?: string;
+				created_at: string;
+				html_url: string;
+				issue_url: string;
+				performed_via_github_app?: { slug: string } | null;
+			};
+			const out: RecentComment[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(
+					`/issues/comments?since=${since.toISOString()}&sort=created&direction=desc&per_page=100&page=${page}`
+				);
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						issue: Number(/\/issues\/(\d+)$/.exec(r.issue_url)?.[1] ?? 0),
+						userId: r.user?.id ?? 0,
+						body: r.body ?? '',
+						viaApp: r.performed_via_github_app?.slug ?? null,
+						createdAt: r.created_at,
+						url: r.html_url
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async issueComments(n) {
+			const out: { body: string }[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<{ body?: string }[]>(
+					`/issues/${n}/comments?per_page=100&page=${page}`
+				);
+				for (const r of rows) out.push({ body: r.body ?? '' });
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async ensureLabel() {
+			const def = LABELS.find((l) => l.name === STUCK_LABEL);
+			if (!def) return;
+			try {
+				await api('/labels', { method: 'POST', body: def });
+			} catch (e) {
+				// 422: it exists already.
+				if (!/: 422 /.test((e as Error).message)) throw e;
+			}
+		},
+		async addLabel(n) {
+			await api(`/issues/${n}/labels`, { method: 'POST', body: { labels: [STUCK_LABEL] } });
+		},
+		async removeLabel(n) {
+			try {
+				await api(`/issues/${n}/labels/${STUCK_LABEL}`, { method: 'DELETE' });
+			} catch (e) {
+				// 404: already gone.
+				if (!/: 404 /.test((e as Error).message)) throw e;
+			}
+		},
+		async comment(n, body) {
+			await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+		},
+		async clashPaths(sha) {
+			type Compare = { merge_base_commit: { sha: string }; files?: { filename: string }[] };
+			const names = (c: Compare) => (c.files ?? []).map((f) => f.filename);
+			const pr = await api<Compare>(`/compare/main...${sha}`);
+			const main = await api<Compare>(`/compare/${pr.merge_base_commit.sha}...main`);
+			return { pr: names(pr), main: names(main) };
+		},
+		async merge(n, sha) {
+			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
+		}
+	};
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+	const repo = process.env['GH_REPO'];
+	const token = process.env['GH_TOKEN'];
+	if (!repo || !token) throw new Error('GH_REPO and GH_TOKEN must be set');
+	const vToken = process.env['VERCEL_TOKEN'];
+	const vTeam = process.env['VERCEL_ORG_ID'];
+	const vProject = process.env['VERCEL_PROJECT_ID'];
+	const vercel =
+		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
+	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
+	const deps = githubDeps(repo, token, vercel);
+	const merged = await runSweep(deps);
+	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
+	try {
+		await runStuckPass(deps, merged);
+	} catch (e) {
+		console.log(`stuck pass failed: ${(e as Error).message}`);
+	}
+	try {
+		await runAsDavidPass(deps);
+	} catch (e) {
+		console.log(`as-David pass failed: ${(e as Error).message}`);
+	}
+}

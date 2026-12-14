@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from './world/city';
 import { createGraze, defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
 import {
 	createShield,
 	defaultShieldTuning,
 	shieldFraction,
+	strikeShield,
 	type ShieldTuning
 } from './collision/shield';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
@@ -27,6 +29,7 @@ import {
 } from './mission/sequencer';
 import { defaultIntruderAi } from './mission/tactics';
 import { STEP_MS } from './loop';
+import { INCOMING } from './combat/damage';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
@@ -43,15 +46,15 @@ import { ARRIVAL_STALL_MS, endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
 import { roamRules, roamWorld } from './guide/roam';
 import { ALERT } from './guide/alert';
-import { cityProxies } from './city/biome';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
+	airborne,
+	applyHit,
 	arrivalDue,
 	canReplay,
 	catapultFired,
 	controlHandedOver,
-	coverNow,
 	engineLit,
 	createRun,
 	leadInOver,
@@ -68,7 +71,9 @@ import {
 	type RunRules
 } from './run';
 import { SLIPSTREAM } from './mission/slipstream';
+import { createMissiles } from './missile/missile';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
+import { ALARM } from './death/alarm';
 import { riseOf, SPARE } from './spare/spare';
 import { TAKEOFF } from './spare/takeoff';
 import { bayCandidates } from './spare/bays';
@@ -999,8 +1004,8 @@ describe('on foot in the run (#222)', () => {
 		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
 		expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
 		const parked = run.craft.position;
-		// G: out, beside it, and a second of running.
-		const out = go(run, player({ g: [0], walk: [10, 70] }), 100, r);
+		// G: out, beside it, and most of a second of running (Quake's start, #1008, is quicker off the line).
+		const out = go(run, player({ g: [0], walk: [10, 64] }), 100, r);
 		expect(out.events.exited).toBe(1);
 		run = out.run;
 		expect(run.foot).not.toBeNull();
@@ -1336,7 +1341,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 		expect(held.lead!.before).toEqual(held.lead!.position);
 	});
 	describe('loose in the city once its lead-in is over (#411)', () => {
-		const loose = city({ roam: roamRules(roamWorld(layout, cityProxies(layout))) });
+		const loose = city({ roam: roamRules(roamWorld(layout, cityWorld(layout))) });
 
 		it('leads the way on its route while the player follows in Fighter', () => {
 			let run = createRun(loose, 'chase', 150);
@@ -1371,7 +1376,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 
 		it('hearing (#449), it gets the noise the machine makes, and knows where it was', () => {
 			const ears = city({
-				roam: roamRules(roamWorld(layout, cityProxies(layout)), undefined, null, ALERT)
+				roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT)
 			});
 			let run = createRun(ears, 'chase', 150);
 			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
@@ -1384,43 +1389,86 @@ describe('the intruder leading the arrival in (#226)', () => {
 			expect(stepRun(createRun(loose, 'chase', 150), pilot, loose).run.noise).toBeUndefined();
 		});
 
+		it('world noise (#1150): its guns are heard by the others, never by itself', () => {
+			const world = roamWorld(layout, cityWorld(layout));
+			const ears = city({ roam: roamRules(world, undefined, null, ALERT) });
+			const deaf = city({
+				roam: { ...roamRules(world, undefined, null, ALERT), worldNoise: null }
+			});
+			const guns = (r: typeof ears) => {
+				let run = createRun(r, 'chase', 150);
+				run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+				const away = { ...run.craft, position: { x: -1150, y: 300, z: -650 } };
+				for (let i = 0; i < 60 * 30; i++) {
+					const s = stepRun({ ...run, craft: away }, pilot, r);
+					run = s.run;
+					if (s.intruderFire?.shots.length) return s;
+				}
+				throw new Error('it never fired');
+			};
+			const fired = guns(ears);
+			const made = fired.run.noise!.filter((n) => n.world?.kind === 'guns');
+			expect(made).toHaveLength(1);
+			expect(made[0]!.world!.foe).toBe(0);
+			expect(made[0]!.at).toEqual(fired.run.lead!.position);
+			// Tagged as the intruders' own (#1253).
+			expect(made[0]!.world!.by).toBe('foe');
+			// Its own guns do not send it looking: the next step, its lead is not a world sound.
+			expect(stepRun(fired.run, pilot, ears).run.lead!.roam!.alert!.world).toBeUndefined();
+			// Switched off, only the player is heard.
+			expect(guns(deaf).run.noise!.some((n) => n.world)).toBe(false);
+		});
+
+		it('#1253: shooting up the city with the player far off, it raises no alert', () => {
+			const ears = city({
+				roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT)
+			});
+			let run = createRun(ears, 'chase', 150);
+			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+			const away = { ...run.craft, position: { x: -9000, y: 300, z: -9000 } };
+			let fired = 0;
+			const alerts: string[] = [];
+			for (let i = 0; i < 60 * 30; i++) {
+				const s = stepRun({ ...run, craft: away }, pilot, ears);
+				run = s.run;
+				fired += s.intruderFire?.shots.length ?? 0;
+				for (const e of s.events ?? []) if (e.kind === 'alert') alerts.push(e.level);
+			}
+			expect(fired).toBeGreaterThan(0);
+			expect(alerts).toEqual([]);
+			expect(run.lead!.roam!.alert!.state).toBe('unaware');
+		});
+
 		describe('the shield, out of the fight (#692)', () => {
 			const armed = city({
-				roam: roamRules(roamWorld(layout, cityProxies(layout))),
+				roam: roamRules(roamWorld(layout, cityWorld(layout))),
 				shield: defaultShieldTuning
 			});
-			/** Steps `seconds`, the craft held `place(run)` each step; the recharge cues' clocks. */
+			/** Steps `seconds`, the craft held `place(run)` each step. */
 			const hold = (place: (run: Run) => Run['craft']['position'], seconds: number) => {
 				let run = createRun(armed, 'chase', 150);
 				run = {
 					...run,
 					shield: { ...createShield(), spent: 3, hitAt: run.clock, calmAt: run.clock }
 				};
-				const from = run.clock;
-				const cues: number[] = [];
 				for (let i = 0; i < 60 * seconds; i++) {
 					const s = stepRun(
 						{ ...run, craft: { ...run.craft, position: place(run) } },
 						pilot,
 						armed
 					);
-					if (s.recharge) cues.push(s.run.clock - from);
 					run = s.run;
 				}
-				return { run, cues };
+				return run;
 			};
 
-			it('comes back 2.5 s after the last hit with no foe in reach, and cues it once', () => {
-				const { run, cues } = hold((r) => add(r.lead!.position, { x: 0, y: 1500, z: 0 }), 5);
-				expect(cues).toHaveLength(1);
-				expect(cues[0]).toBeGreaterThanOrEqual(defaultShieldTuning.regenDelayMs);
-				expect(cues[0]).toBeLessThan(defaultShieldTuning.regenDelayMs + 2 * STEP_MS);
+			it('comes back 2.5 s after the last hit with no foe in reach, silently (#706 B)', () => {
+				const run = hold((r) => add(r.lead!.position, { x: 0, y: 1500, z: 0 }), 5);
 				expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeGreaterThan(0.4);
 			});
 
 			it('holds while a foe has a clear line on the machine, close above it', () => {
-				const { run, cues } = hold((r) => add(r.lead!.position, { x: 0, y: 60, z: 0 }), 5);
-				expect(cues).toHaveLength(0);
+				const run = hold((r) => add(r.lead!.position, { x: 0, y: 60, z: 0 }), 5);
 				expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeCloseTo(0.4, 9);
 			});
 		});
@@ -1440,7 +1488,7 @@ describe('the parked Veritech and its spare (#451)', () => {
 	const route = leadRoute(breach, boulevardZ(layout, breach));
 	const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
-	const world = roamWorld(layout, cityProxies(layout));
+	const world = roamWorld(layout, cityWorld(layout));
 	const r = rules({
 		intro: null,
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
@@ -1524,6 +1572,27 @@ describe('the parked Veritech and its spare (#451)', () => {
 		throw new Error('it never happened');
 	}
 
+	it('beeps its warning on one cadence on foot, one hit from MIA and under fire (#1173)', () => {
+		// The hull alarm (#441) and the under-attack alarm (#451) both sound here: one beep, not two.
+		const start = { ...parked(1), death: { ...createDeath(), hits: DEATH.hullHits - 1, hitAt: 0 } };
+		const beeps: number[] = [];
+		let attacked = -1;
+		const { step } = until(start, (s) => {
+			if (s.parked?.fired && attacked < 0) attacked = s.run.clock;
+			if (s.alarm) beeps.push(s.run.clock);
+			return !!s.parked?.lost;
+		});
+		expect(beeps.length).toBeGreaterThan(2);
+		expect(attacked).toBeGreaterThanOrEqual(0);
+		// The hull alarm from the first step, then never two inside one repeat.
+		beeps
+			.slice(1)
+			.forEach((at, i) => expect(at - beeps[i]!).toBeGreaterThanOrEqual(ALARM.repeatMs - 1e-6));
+		// As many beeps as one 1.5 s alarm makes over the time, not two alarms' worth.
+		const span = step.run.clock - beeps[0]!;
+		expect(beeps.length).toBeLessThanOrEqual(Math.floor(span / ALARM.repeatMs) + 1);
+	});
+
 	it('starts every run with one spare in the bays, and none without death', () => {
 		expect(createRun(r, 'chase', 150).hangar).toMatchObject({ spares: 1, bay: null });
 		expect(createRun({ ...r, death: null }, 'chase', 150).hangar).toBeNull();
@@ -1550,8 +1619,7 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(far).toBeLessThanOrEqual(SPARE.far);
 		expect(run.craft.position.x).toBeCloseTo(bay.at.x, 6);
 		expect(run.craft.position.y).toBeLessThan(0);
-		// Nearly empty: base fuel, no missiles, the gun charged.
-		expect(run.meters!.fuel.level).toBe(METERS.fuel.base);
+		// Nearly empty: no missiles, the gun charged.
 		expect(run.meters!.missiles.level).toBe(0);
 		expect(run.meters!.gun.level).toBe(run.meters!.gun.max);
 		// A full shield, as big as it had grown.
@@ -1768,6 +1836,82 @@ describe('the parked Veritech and its spare (#451)', () => {
 				g.craft.position.y - (g.mode!.park > 0 ? defaultGuardianTuning.parkFootHeight : foot);
 			expect(sole).toBeCloseTo(bay.at.y, 1);
 		});
+
+		describe('fires no missile while its wheels are on the street (#1140)', () => {
+			const rm: RunRules = { ...r, missiles: true };
+			/** Missiles aboard: the pods, and a full bay of salvos. */
+			const armed = (run: Run): Run => ({
+				...run,
+				missiles: createMissiles(),
+				meters: { ...run.meters!, bay: 'salvo', missiles: { ...run.meters!.missiles, level: 3 } }
+			});
+			const firing = (throttle: number): RunInput => flying(throttle, { missile: () => true });
+			/** Steps on, holding the missile button, counting what went. */
+			function hold(run: Run, input: RunInput, n: number, until?: (run: Run) => boolean) {
+				let launched = 0;
+				let salvos = 0;
+				let empty = 0;
+				// What went on a step that ended with its wheels still on the street.
+				let onWheels = 0;
+				for (let k = 0; k < n && !until?.(run); k++) {
+					const s = stepRun(run, input, rm);
+					run = s.run;
+					launched += s.missiles?.launched ?? 0;
+					if (s.missiles?.salvo) salvos++;
+					if (s.missiles?.empty) empty++;
+					if (s.missiles && run.wheels) onWheels++;
+				}
+				return { run, launched, salvos, empty, onWheels };
+			}
+
+			it('on its brakes: held for seconds, nothing launches, nothing is spent, nothing locks', () => {
+				const run = armed(boarded(0.5));
+				expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+				expect(airborne(run)).toBe(false);
+				expect(missileReady(run)).toBe(false);
+				const out = hold(run, firing(0.5), 180);
+				expect(out.run.wheels).toEqual({ rolling: false, throttle: 0.5 });
+				expect(out).toMatchObject({ launched: 0, salvos: 0, empty: 0 });
+				expect(out.run.meters!.missiles.level).toBe(3);
+				expect(out.run.missiles!.salvos).toBe(0);
+				expect(out.run.missiles!.lock.progress).toBe(0);
+			});
+
+			it('nothing on the take-off roll until the wheels leave the street, then a press fires', () => {
+				const rolled = hold(armed(boarded(0.5)), firing(0.8), 400, (run) => !run.wheels);
+				expect(rolled.run.wheels).toBeNull();
+				// Not a missile, a salvo or an empty click while the wheels are down...
+				expect(rolled.onWheels).toBe(0);
+				// ...and the press still held fires the step it rotates, off the street.
+				expect(rolled.salvos).toBeLessThanOrEqual(1);
+				expect(airborne(rolled.run)).toBe(true);
+				expect(missileReady(rolled.run)).toBe(true);
+				const up = hold(rolled.run, firing(0.8), 60);
+				expect(rolled.salvos + up.salvos).toBe(1);
+				expect(rolled.launched + up.launched).toBeGreaterThan(0);
+				expect(up.run.meters!.missiles.level).toBe(2);
+			});
+			it('back on its wheels, it cannot fire again until it is off them', () => {
+				const flown = hold(armed(boarded(0.5)), flying(0.8), 400, (run) => !run.wheels).run;
+				expect(missileReady(flown)).toBe(true);
+				const down: Run = { ...flown, wheels: { rolling: true, throttle: 0.8 } };
+				expect(airborne(down)).toBe(false);
+				expect(missileReady(down)).toBe(false);
+			});
+
+			it('leaves Guardian on its feet and the pilot on foot as they were: no missiles', () => {
+				const g = steps(
+					stepRun(boarded(), flying(0.5, { transform: () => true }), r).run,
+					still,
+					120,
+					r
+				);
+				expect(g.mode).toMatchObject({ form: 'guardian', progress: 1 });
+				expect(airborne(g)).toBe(true);
+				expect(missileReady(armed(g))).toBe(false);
+				expect(missileReady(armed(beside(spareUp)))).toBe(false);
+			});
+		});
 	});
 });
 
@@ -1872,7 +2016,7 @@ describe('slipstream in the run (#267)', () => {
 	});
 });
 
-describe('Battloid takes cover in the run (#689)', () => {
+describe('Battloid crouches in the run (#689, #1108)', () => {
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 	const coverRules = (ground: Box[]) =>
 		rules({
@@ -1887,8 +2031,17 @@ describe('Battloid takes cover in the run (#689)', () => {
 			},
 			foot: { tuning: PILOT, world: { near: () => ground }, code: onFootCode }
 		});
-	/** G on the `g` steps, the stick forward on the `walk` steps, Battloid's hold on step 0. */
-	function player(script: { g?: number[]; walk?: number[]; stand?: boolean; fire?: boolean }) {
+	/**
+	 * G on the `g` steps, the stick forward on the `walk` steps, C held on the
+	 * `crouch` steps, Battloid's hold on step 0.
+	 */
+	function player(script: {
+		g?: number[];
+		walk?: number[];
+		crouch?: (step: number) => boolean;
+		stand?: boolean;
+		fire?: boolean;
+	}) {
 		let step = -1;
 		let held = 0;
 		return {
@@ -1896,7 +2049,15 @@ describe('Battloid takes cover in the run (#689)', () => {
 			intent: () => {
 				step++;
 				const pitch = script.walk?.includes(step) ? -1 : 0;
-				return { pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+				const crouch = script.crouch?.(step) ?? false;
+				return {
+					pitch,
+					yaw: 0,
+					roll: 0,
+					throttle: 0.5,
+					boost: false,
+					...(crouch ? { crouch } : {})
+				};
 			},
 			transform: () => false,
 			hold: () => !!script.stand && held++ === 0,
@@ -1914,56 +2075,58 @@ describe('Battloid takes cover in the run (#689)', () => {
 		}
 		return { run, exited };
 	};
-	/** A Battloid stood on the street, and a 20 m wall 8 m in front of its nose. */
-	function stood() {
+	/** A Battloid stood on an open street, nothing near it. */
+	function stood(ground: (at: { x: number; z: number }) => Box[] = () => []) {
 		const landed = coverRules([street]);
 		const up = go(createRun(landed, 'deck'), player({ stand: true }), 60 * 8, landed).run;
 		expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
-		const p = up.craft.position;
-		const wall = box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 });
-		const r = coverRules([street, wall]);
+		const r = coverRules([street, ...ground(up.craft.position)]);
 		return { run: up, r };
 	}
+	const always = () => true;
 
-	it('facing a wall, G takes cover: it kneels instead of getting out', () => {
+	it('C held kneels it in the open, the pivot down to footHeight; let go, it stands', () => {
 		const { run, r } = stood();
-		expect(coverNow(run, r)).toBe('cover');
-		const out = go(run, player({ g: [0] }), 60, r);
-		expect(out.exited).toBe(0);
-		expect(out.run.foot).toBeNull();
-		expect(out.run.mode?.cover).toBe(true);
-		expect(out.run.craft.position.y).toBeCloseTo(defaultCoverTuning.footHeight, 3);
-		expect(runInCover(out.run)).toBe(true);
-		expect(coverNow(out.run, r)).toBe('rise');
-		// G again stands it up.
-		const up = go(out.run, player({ g: [0] }), 60, r).run;
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		expect(down.foot).toBeNull();
+		expect(down.mode?.cover).toBe(true);
+		expect(down.craft.position.y).toBeCloseTo(defaultCoverTuning.footHeight, 3);
+		expect(runInCover(down)).toBe(true);
+		const up = go(down, player({}), 60, r).run;
 		expect(up.mode?.cover).toBe(false);
 		expect(up.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 	});
 
-	it('moving stands it up out of cover', () => {
+	it('moving stands it up, held or not', () => {
 		const { run, r } = stood();
-		const down = go(run, player({ g: [0] }), 60, r).run;
-		const moved = go(down, player({ walk: [0, 1, 2] }), 40, r).run;
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		const moved = go(down, player({ crouch: always, walk: [0, 1, 2] }), 3, r).run;
 		expect(moved.mode?.cover).toBe(false);
 		expect(runInCover(moved)).toBe(false);
 	});
 
-	it('with no wall in front, G gets out as before', () => {
-		const r = coverRules([street]);
-		const up = go(createRun(r, 'deck'), player({ stand: true }), 60 * 8, r).run;
-		expect(coverNow(up, r)).toBeNull();
-		expect(go(up, player({ g: [0] }), 30, r).exited).toBe(1);
+	it('facing a wall, G gets out: there is no take-cover offer any more', () => {
+		const { run, r } = stood((p) => [box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 })]);
+		const out = go(run, player({ g: [0] }), 30, r);
+		expect(out.exited).toBe(1);
+		expect(out.run.mode?.cover).toBeFalsy();
 	});
 
-	it('with ?crouch=off, G gets out even facing a wall', () => {
+	it('on its knee, G does not get out: it stands first', () => {
+		const { run, r } = stood();
+		const down = go(run, player({ crouch: always }), 60, r).run;
+		expect(go(down, player({ crouch: always, g: [0] }), 30, r).exited).toBe(0);
+	});
+
+	it('with ?crouch=off, C does nothing', () => {
 		const { run, r } = stood();
 		const off: RunRules = {
 			...r,
 			guardian: { ...r.guardian!, tuning: { ...r.guardian!.tuning, cover: null } }
 		};
-		expect(coverNow(run, off)).toBeNull();
-		expect(go(run, player({ g: [0] }), 30, off).exited).toBe(1);
+		const held = go(run, player({ crouch: always }), 60, off).run;
+		expect(held.mode?.cover).toBeFalsy();
+		expect(held.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 	});
 });
 
@@ -2128,5 +2291,33 @@ describe('the craft and the space intruder collide (#903)', () => {
 		}
 		expect(peak).toBeGreaterThan(5);
 		expect(length(run.ram!.foeOffset)).toBeLessThan(peak / 10);
+	});
+});
+
+describe('everything the player takes, a share off (#1241)', () => {
+	it('drains the machine shield by 0.985 of each hit, at the one damage path', () => {
+		expect(INCOMING).toBe(0.985);
+		const armed = rules({ shield: defaultShieldTuning });
+		const run = createRun(armed, 'chase');
+		const direction = { x: 0, y: 0, z: 1 };
+		const struck = applyHit(
+			run,
+			{ victim: { kind: 'machine' }, damage: 1, flare: { strength: 1, direction } },
+			armed
+		);
+		const whole = strikeShield(
+			run.shield,
+			{ strength: 1, direction, damage: 1 },
+			run.clock,
+			defaultShieldTuning
+		);
+		const share = strikeShield(
+			run.shield,
+			{ strength: 1, direction, damage: INCOMING },
+			run.clock,
+			defaultShieldTuning
+		);
+		expect(struck.run.shield).toEqual(share.shield);
+		expect(struck.run.shield).not.toEqual(whole.shield);
 	});
 });

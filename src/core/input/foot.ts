@@ -98,6 +98,25 @@ export function lockOnClick(onFoot: boolean, enabled: boolean, locked: boolean):
 /** A touch on foot shorter and stiller than this is a tap (#577): a use press, not a look. */
 export const TAP = { ms: 250, px: 12 } as const;
 
+/**
+ * Is the look finger a hold (#1236): down longer than a tap and not yet moved
+ * past a tap's slop? On foot, a hold presses the suit's radar button for as
+ * long as the finger stays down (core/onfoot/suitRadar); once it is a hold it
+ * stays one while down, and a drag then turns the look, slowly.
+ */
+export function isHold(
+	f: {
+		readonly x0: number;
+		readonly y0: number;
+		readonly x: number;
+		readonly y: number;
+		readonly t0: number;
+	},
+	now: number
+): boolean {
+	return now - f.t0 > TAP.ms && Math.hypot(f.x - f.x0, f.y - f.y0) <= TAP.px;
+}
+
 /** Was the finger that landed at (x0, y0) at `t0` and is now at (x, y) a tap, let go at `now`? */
 export function isTap(
 	f: {

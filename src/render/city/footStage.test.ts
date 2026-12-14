@@ -8,13 +8,14 @@ import { cityProxies } from '../../core/city/biome';
 import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
 import { ALL_INTERIORS, drawnAround, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
-import { SHUTTERS } from '../../core/city/shutters';
+import { SHUTTERS, shutterKey } from '../../core/city/shutters';
 import { createPilot, lookFrom, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { createFootStage } from './footStage';
+import { pilotCaster } from '../casters';
 import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
@@ -25,7 +26,7 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 }));
 
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
-const layout = macrossCity(5, { avenue: false });
+const layout = macrossCity(5, { avenue: false, hull: false });
 const proxies = cityProxies(layout);
 
 /**
@@ -217,6 +218,33 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect([...interiors()]).toEqual([id]);
 		expect(cuts.at(-1)).toEqual([door]);
 		expect(world.interiors.pending).toBe(0);
+		stage.dispose();
+	});
+
+	it('takes each doorway it draws a shutter in over from the far doors, whole, and gives it back (#923)', () => {
+		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
+		const told: ReadonlySet<string>[] = [];
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {
+			farDoors: { near: (keys) => told.push(keys) }
+		});
+		const { door } = busyDoor();
+		const mx = (door.a[0] + door.b[0]) / 2,
+			mz = (door.a[1] + door.b[1]) / 2;
+		const at = (d: number) =>
+			createPilot({ x: mx + door.out[0] * d, y: door.y0, z: mz + door.out[1] * d }, 0);
+		for (let d = 20; d >= 1; d -= 0.1) {
+			stage.frame(at(d), 16);
+			// The far doors leave out exactly the doorways the shutters draw.
+			expect(told.at(-1)!.size).toBe(stage.shutters);
+		}
+		expect(told.at(-1)!.has(shutterKey(door))).toBe(true);
+		// Drawn whole, never faded in: the far door was already there.
+		const colors = scene.getMeshByName('Shutters')!.getVerticesData('color')!;
+		for (let v = 0; v < stage.shutters * 8; v++) expect(colors[v * 4 + 3]).toBe(1);
+		// Back in the machine: every far door again.
+		stage.frame(null, 16);
+		expect(told.at(-1)!.size).toBe(0);
 		stage.dispose();
 	});
 
@@ -412,9 +440,12 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const heard: string[] = [];
 		const chimed: number[] = [];
 		const walking = { ...STAND_STILL, forward: 1, jump: true, use: true };
-		const first = stage.intent({ ...STAND_STILL, use: true });
+		const first = stage.intent({ ...STAND_STILL, use: true, radar: true });
 		expect(first.ride).toBe(ground.y);
 		expect(first.forward).toBe(0);
+		// The suit's radar button (#1158) is told the press was the lift's, held as it is.
+		expect(first.radar).toBe(true);
+		expect(first.taken).toBe(true);
 		const counted: string[] = [];
 		const ys: number[] = [];
 		let carDrawn = 0;
@@ -516,6 +547,206 @@ describe('the foot stage, streaming insides (#410)', () => {
 			expect(stage.sounds).toEqual([]);
 		}
 		expect(scene.getMeshByName('Shutters')).toBeNull();
+		stage.dispose();
+	});
+});
+
+describe("the pilot's shadow (#935)", () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	function stageWith(pilotShadow?: boolean) {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
+		return createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {
+			stream: false,
+			shutters: false,
+			lifts: false,
+			...(pilotShadow === undefined ? {} : { pilotShadow })
+		});
+	}
+
+	it('is cast whenever the pilot is on foot, from where they stand, and not once they board', () => {
+		const stage = stageWith();
+		expect(pilotCaster(scene)).toBeNull();
+		const { door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 6;
+		const z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 6;
+		stage.frame(createPilot({ x, y: door.y0, z }, 0), 16);
+		const on = pilotCaster(scene);
+		expect(on).not.toBeNull();
+		expect([on!.x, on!.y, on!.z]).toEqual([x, door.y0, z]);
+		// Walking on: the pose counts up, so the pilot's map knows to draw again.
+		stage.frame(createPilot({ x: x + 0.5, y: door.y0, z }, 0), 16);
+		expect(pilotCaster(scene)!.pose).toBeGreaterThan(on!.pose);
+		// Boarding: the stage is given no pilot, and the caster goes.
+		stage.frame(null, 16);
+		expect(pilotCaster(scene)).toBeNull();
+		// Out again, and back.
+		stage.frame(createPilot({ x, y: door.y0, z }, 0), 16);
+		expect(pilotCaster(scene)).not.toBeNull();
+		stage.dispose();
+		expect(pilotCaster(scene)).toBeNull();
+	});
+
+	it('is never cast with ?pilotshadow=off', () => {
+		const stage = stageWith(false);
+		const { door } = busyDoor();
+		stage.frame(createPilot({ x: door.a[0], y: door.y0, z: door.a[1] }, 0), 16);
+		expect(pilotCaster(scene)).toBeNull();
+		expect(scene.meshes.some((m) => m.name === 'Pilot contact shadow')).toBe(false);
+		stage.dispose();
+	});
+});
+
+describe("the suit's radar button's press through the stage (#1158)", () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('hands the held button on where no lift takes it, and the pose follows the record', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const off = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { radarZoom: false });
+		const held = { ...STAND_STILL, use: true, radar: true };
+		expect(stage.intent(held)).toMatchObject({ radar: true });
+		expect(stage.intent(held).taken).toBeUndefined();
+		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
+		expect(off.intent(held).radar).toBeFalsy();
+		const { door } = busyDoor();
+		const pilot = createPilot({ x: door.a[0], y: door.y0, z: door.a[1] }, 0);
+		stage.frame(pilot, 16);
+		expect(stage.press).toBe(0);
+		stage.frame({ ...pilot, radar: { on: true, held: true, presses: 1, sinceMs: 200 } }, 16);
+		expect(stage.press).toBe(1);
+		stage.dispose();
+		off.dispose();
+	});
+});
+
+describe('the pilot breathes standing still wherever it stands (#1001)', () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('in the street, inside, on the roof and in the lift car, and never moves the view or the aim', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const on = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const off = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { breath: false });
+		let lift: Lift | null = null;
+		for (let id = 0; id < layout.buildings.length && !lift; id++)
+			if (hasLift(layout.buildings[id]!)) {
+				const l = liftFor(layout, world.interior(id));
+				if (l?.stops.at(-1)?.label === 'R') lift = l;
+			}
+		const ground = lift!.stops[0]!;
+		const roof = lift!.stops.at(-1)!;
+		const { door } = busyDoor();
+		const mid = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
+		const out = (s: typeof ground, d: number) => {
+			const m = [(s.door.a[0] + s.door.b[0]) / 2, (s.door.a[1] + s.door.b[1]) / 2];
+			return { x: m[0]! + s.door.out[0] * d, z: m[1]! + s.door.out[1] * d };
+		};
+		const places = {
+			street: { x: mid[0] + door.out[0] * 4, y: door.y0, z: mid[1] + door.out[1] * 4 },
+			inside: { ...out(ground, 2), y: ground.y },
+			roof: { ...out(roof, 2), y: roof.y },
+			car: { x: ground.stand[0], y: ground.y, z: ground.stand[1] }
+		};
+		for (const [name, at] of Object.entries(places)) {
+			const pilot = createPilot(at, 0.3);
+			on.frame(null, 16);
+			off.frame(null, 16);
+			for (let i = 0; i < 180; i++) {
+				const a = on.frame(pilot, 16)!;
+				const b = off.frame(pilot, 16)!;
+				// The camera, so the reticle and the aim, follow the body, never the breath.
+				expect(a.eye, name).toEqual(b.eye);
+				expect(a.target, name).toEqual(b.target);
+			}
+			expect(on.breathing, name).toBeGreaterThan(0.9);
+			expect(off.breathing, name).toBe(0);
+			// Walking off, it stops at once.
+			const walking = { ...pilot, vx: 1.4 };
+			for (let i = 0; i < 20; i++) on.frame(walking, 16);
+			expect(on.breathing, name).toBeLessThan(0.01);
+		}
+	});
+});
+
+describe('downed on foot, the pilot takes the guard and holds still (#1102)', () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	it('blends in within a beat, stops breathing, and breathes again on the run after', () => {
+		const world = createFootWorld(layout, proxies, { stream: NO_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {});
+		const { door } = busyDoor();
+		const pilot = createPilot(
+			{
+				x: (door.a[0] + door.b[0]) / 2 + door.out[0] * 4,
+				y: door.y0,
+				z: (door.a[1] + door.b[1]) / 2 + door.out[1] * 4
+			},
+			0.3
+		);
+		for (let i = 0; i < 180; i++) stage.frame(pilot, 16);
+		expect(stage.breathing).toBeGreaterThan(0.9);
+		expect(stage.guard).toBe(0);
+		stage.downed(true);
+		stage.frame(pilot, 16);
+		expect(stage.guard).toBeGreaterThan(0);
+		expect(stage.guard).toBeLessThan(0.1);
+		expect(stage.breathing).toBe(0);
+		for (let i = 0; i < 22; i++) stage.frame(pilot, 16);
+		expect(stage.guard).toBe(1);
+		// Held: a second on, nothing has moved.
+		for (let i = 0; i < 60; i++) stage.frame(pilot, 16);
+		expect(stage.guard).toBe(1);
+		expect(stage.breathing).toBe(0);
+		// R, the run again: it stands at once, and breathes once it has stood a moment.
+		stage.downed(false);
+		stage.frame(pilot, 16);
+		expect(stage.guard).toBe(0);
+		for (let i = 0; i < 180; i++) stage.frame(pilot, 16);
+		expect(stage.breathing).toBeGreaterThan(0.9);
 		stage.dispose();
 	});
 });

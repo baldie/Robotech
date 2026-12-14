@@ -17,6 +17,7 @@
  */
 import { dot, length, sub, type Vec3 } from '../math';
 import type { RoamRules, RoamShot } from '../guide/roam';
+import { bodyTarget, exposure, pilotTarget, ray, type Occluders } from '../world/occlusion';
 
 export interface DeathTuning {
 	/** Shield-down hits that destroy the Veritech (David: "a few"). */
@@ -199,11 +200,6 @@ export interface FireOn {
  */
 export interface Kneeling {
 	clear(from: Vec3): boolean;
-	/**
-	 * Behind a car it flipped (#704, guardian/flipCar): whether the car's
-	 * shelter takes a round fired from `from`. Absent: no car to hide behind.
-	 */
-	behind?(from: Vec3): boolean;
 }
 
 /**
@@ -217,18 +213,31 @@ export function stoppedShort(from: Vec3, to: Vec3, at: Vec3): boolean {
 }
 
 /**
+ * How far short of the machine's middle a round's line may meet something
+ * and still be on it, metres: the machine's own reach, so what it stands
+ * against is no cover from the front.
+ */
+const MACHINE_SHORT = 3;
+
+/** The machine as a shell's blast reads it (#971 S2): a few metres about its middle. */
+const MACHINE_REACH = 3;
+
+/**
  * The city intruder's rounds and shells this step (#411) against the machine
  * at `at`: a round whose line passes within `craftRadius`, a shell that bursts
  * within `blastRadius`. Kneeling in cover (#689), a round that stopped short
  * on the way in, on the cover, misses, and so does a shell bursting on its
- * far side.
+ * far side. Through the world (#971 S2, `occluders`): a round whose gun has no
+ * line on the machine misses, and a shell does `exposure` of its hit, so a
+ * wall or a deck (#934) between them shields it. A pacing guess, in Taste.md.
  */
 export function fireOnMachine(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	at: Vec3,
 	tuning: DeathTuning,
-	kneeling?: Kneeling | null
+	kneeling?: Kneeling | null,
+	occluders?: Occluders | null
 ): FireOn {
 	let damage = 0;
 	let from: Vec3 | null = null;
@@ -238,7 +247,8 @@ export function fireOnMachine(
 		if (shot.kind !== 'pulse' || segmentDistance(shot.from, shot.to, at) > tuning.craftRadius)
 			continue;
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
-		if (kneeling?.behind?.(shot.from)) continue;
+		if (occluders && ray(occluders, shot.from, at, 'enemyRound', { short: MACHINE_SHORT }))
+			continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
 		source ??= shot.from;
@@ -247,7 +257,9 @@ export function fireOnMachine(
 	for (const blast of blasts) {
 		if (length(sub(blast, at)) > tuning.blastRadius) continue;
 		if (kneeling && !kneeling.clear(blast)) continue;
-		damage += 1;
+		const share = occluders ? exposure(occluders, blast, bodyTarget(at, MACHINE_REACH)) : 1;
+		if (share <= 0) continue;
+		damage += share;
 		from ??= toward(at, blast);
 		range = Math.min(range, length(sub(blast, at)));
 	}
@@ -263,25 +275,41 @@ export function fireKillsPilot(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	soles: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	occluders?: Occluders | null
 ): boolean {
-	return pilotKiller(shots, blasts, soles, tuning) !== null;
+	return pilotKiller(shots, blasts, soles, tuning, occluders) !== null;
 }
 
 /**
  * What killed the pilot (#771): null when nothing did; else `from`, where the
  * round that did it was fired (null for a shell: only where it burst is known).
+ * Through the world (#971 S2): a round whose gun has no line on their middle
+ * or head misses, and a shell none of whose blast reaches them (`exposure`
+ * 0: a wall, a floor, a deck between) does not kill.
  */
 export function pilotKiller(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	soles: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	occluders?: Occluders | null
 ): { readonly from: Vec3 | null } | null {
 	const middle = { x: soles.x, y: soles.y + 0.9, z: soles.z };
-	const shot = shots.find((s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius);
+	const head = { x: soles.x, y: soles.y + 1.6, z: soles.z };
+	const seen = (from: Vec3) =>
+		!occluders ||
+		!ray(occluders, from, middle, 'enemyRound', { short: 0.5 }) ||
+		!ray(occluders, from, head, 'enemyRound', { short: 0.5 });
+	const shot = shots.find(
+		(s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius && seen(s.from)
+	);
 	if (shot) return { from: shot.from };
-	return blasts.some((b) => length(sub(b, middle)) <= tuning.footBlastRadius)
+	return blasts.some(
+		(b) =>
+			length(sub(b, middle)) <= tuning.footBlastRadius &&
+			(!occluders || exposure(occluders, b, pilotTarget(soles)) > 0)
+	)
 		? { from: null }
 		: null;
 }

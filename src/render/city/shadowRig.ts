@@ -30,9 +30,11 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes } from '../casters';
+import { craftMeshes, pilotCaster, shadowFocus } from '../casters';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
@@ -50,18 +52,26 @@ import {
 	CASTER_FRAGMENT,
 	CASTER_VERTEX,
 	INSTANCE_CASTER_VERTEX,
+	SKIN_CASTER_VERTEX,
 	type ShadeMode
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
+import { gatherFoeCasters } from './foeCasters';
+import { MapState, type Drawn } from './shadowRefresh';
 import {
 	boxInSquare,
+	cascadeCenter,
 	cascadesFor,
 	CRAFT_BUDGET,
 	CRAFT_BUDGET_LOW_POWER,
 	CRAFT_PART_MAX,
 	DEPTH_RANGE,
-	lightMatrix
+	FOE_BUDGET,
+	FOE_BUDGET_LOW_POWER,
+	lightMatrix,
+	PILOT_MAP,
+	pilotMapFor
 } from './shadowMath';
 
 export interface RigOptions {
@@ -76,12 +86,15 @@ export interface RigStats {
 	readonly passes: readonly {
 		drawCalls: number;
 		triangles: number;
-		/** Of the triangles: the hulls', the props' and the craft's. */
+		/** Of the triangles: the hulls', the props', the craft's and the enemies' (#1131). */
 		hull: number;
 		props: number;
 		craft: number;
+		foes: number;
 	}[];
 	readonly hullTriangles: number;
+	/** The pilot's map (#935): passes drawn since the rig was made, and whether it is in use now. */
+	readonly pilot: { readonly passes: number; readonly on: boolean };
 }
 
 export interface ShadowRig {
@@ -112,6 +125,9 @@ export function rigOf(scene: Scene): ShadowRig | null {
 }
 
 const HIDDEN_FROM_CAMERAS = 0x10000000;
+/** The mesh an instance draws through, or the mesh itself. */
+const sourceOf = (mesh: AbstractMesh): AbstractMesh =>
+	(mesh as { sourceMesh?: AbstractMesh }).sourceMesh ?? mesh;
 /** The shadow's tone: a cool multiplier, and the most light a shadowed face keeps. */
 const TONE: readonly [number, number, number] = [0.88, 0.91, 1.06];
 
@@ -124,6 +140,7 @@ export function createShadowRig(
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
+	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
@@ -159,7 +176,19 @@ export function createShadowRig(
 	const infos = cascades.map(
 		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / DEPTH_RANGE, 1)
 	);
-	const passes = cascades.map(() => ({ drawCalls: 0, triangles: 0, hull: 0, props: 0, craft: 0 }));
+	const passes = cascades.map(() => ({
+		drawCalls: 0,
+		triangles: 0,
+		hull: 0,
+		props: 0,
+		craft: 0,
+		foes: 0
+	}));
+	// Per cascade: what went into its map last, gathered once a frame, and whether its last pass left a caster out.
+	const states = cascades.map(() => new MapState());
+	const gathers: (() => readonly Drawn[])[] = [];
+	const stale = cascades.map(() => true);
+	let drawing = false;
 
 	const casterMaterials: ShaderMaterial[] = [];
 	const hullMaterial = new ShaderMaterial(
@@ -209,6 +238,8 @@ export function createShadowRig(
 	}
 
 	const propMeshes: Mesh[] = [];
+	/** Counts every change to the hulls' indices and the props' instances (#795). */
+	let edits = 0;
 	let craftVersion = 0;
 	let craftEnabled = -1;
 	let craftList: AbstractMesh[] = [];
@@ -244,6 +275,37 @@ export function createShadowRig(
 		return craftList;
 	}
 
+	/**
+	 * The enemies (#1131, foeCasters.ts): a skinned pod casts through the
+	 * pilot's skinning shader, so its shadow walks with its legs; anything
+	 * else through the props' instanced one, so an escort's instances each cast.
+	 */
+	const foeCasting = new Set<AbstractMesh>();
+	const foeMaterial = (mesh: AbstractMesh): ShaderMaterial =>
+		sourceOf(mesh).skeleton ? skinCaster : propCaster;
+	function castFoe(mesh: AbstractMesh) {
+		const source = sourceOf(mesh);
+		if (foeCasting.has(source)) return;
+		foeCasting.add(source);
+		source.onDisposeObservable.addOnce(() => foeCasting.delete(source));
+		for (const map of maps) map.setMaterialForRendering(source, foeMaterial(source));
+	}
+	const foeBox = new Float32Array(16);
+	const foeBounds: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+	const inSquare = (mesh: AbstractMesh) => {
+		const box = mesh.getBoundingInfo().boundingBox;
+		const lo = box.minimumWorld;
+		const hi = box.maximumWorld;
+		foeBounds[0] = lo.x;
+		foeBounds[1] = lo.y;
+		foeBounds[2] = lo.z;
+		foeBounds[3] = hi.x;
+		foeBounds[4] = hi.y;
+		foeBounds[5] = hi.z;
+		return boxInSquare(foeBox, foeBounds);
+	};
+	const foeList: AbstractMesh[] = [];
+
 	cascades.forEach((cascade, i) => {
 		const map = new RenderTargetTexture(`City shadow ${i}`, cascade.size, scene, {
 			generateMipMaps: false,
@@ -260,19 +322,36 @@ export function createShadowRig(
 		map.ignoreCameraViewport = true;
 		map.renderList = [];
 		const list: AbstractMesh[] = [];
-		map.getCustomRenderList = () => {
+		const drawn: Drawn[] = [];
+		gathers.push(() => {
 			list.length = 0;
+			drawn.length = 0;
 			for (const t of tiles) if (boxInSquare(raw[i]!, t.bounds)) list.push(t.mesh);
 			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
+			const fixed = list.length;
 			if (cascade.craft) list.push(...craftCasters());
-			return list;
-		};
+			// The enemies whose box reaches this cascade's square.
+			foeBox.set(raw[i]!);
+			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
+				castFoe(m);
+				list.push(m);
+			}
+			list.forEach((mesh, k) =>
+				drawn.push({ mesh, world: k < fixed ? null : mesh.computeWorldMatrix().m })
+			);
+			return drawn;
+		});
+		map.getCustomRenderList = () => list;
 		map.onBeforeRenderObservable.add(() => {
 			for (const m of casterMaterials) m.setMatrix('shadowM', matrices[i]!);
+			// A caster whose shader is still compiling is left out of this pass: draw
+			// it again next frame. Asked before the pass, since a shader compiling in
+			// parallel can turn ready during it, after the pass skipped its caster.
+			stale[i] = list.some((m) => m.isEnabled() && m.isVisible && !casterReady(m));
 		});
 		map.onAfterRenderObservable.add(() => {
 			const stat = passes[i]!;
-			stat.drawCalls = stat.triangles = stat.hull = stat.props = stat.craft = 0;
+			stat.drawCalls = stat.triangles = stat.hull = stat.props = stat.craft = stat.foes = 0;
 			for (const m of list) {
 				if (!m.isEnabled()) continue;
 				stat.drawCalls++;
@@ -281,46 +360,173 @@ export function createShadowRig(
 				stat.triangles += tris;
 				if (tiles.some((t) => t.mesh === m)) stat.hull += tris;
 				else if (propMeshes.includes(m as Mesh)) stat.props += tris;
+				else if (foeCasting.has(sourceOf(m))) stat.foes += tris;
 				else stat.craft += tris;
 			}
 		});
 		maps.push(map);
 	});
 
+	// The pilot on foot (#935): a small map of the pilot alone, square on the
+	// light round their middle. Its own, so a walking pilot redraws a few
+	// thousand triangles into 256² texels, and the cascades not at all.
+	const pilotSpec = cascades.length ? pilotMapFor(lowPower) : null;
+	const pilotMatrix = Matrix.Identity();
+	const pilotRaw = new Float32Array(16);
+	const pilotInfo = pilotSpec
+		? new Vector4(
+				pilotSpec.size,
+				(2 * pilotSpec.half) / pilotSpec.size,
+				pilotSpec.bias / DEPTH_RANGE,
+				0
+			)
+		: new Vector4(1, 1, 0, 0);
+	const pilotState = new MapState();
+	const pilotList: AbstractMesh[] = [];
+	const pilotDrawn: Drawn[] = [];
+	const pilotCasting = new Set<AbstractMesh>();
+	let pilotPose = 0;
+	let pilotPasses = 0;
+	let pilotMap: RenderTargetTexture | null = null;
+	const skinCaster = new ShaderMaterial(
+		'City shadow pilot',
+		scene,
+		{ vertexSource: SKIN_CASTER_VERTEX, fragmentSource: CASTER_FRAGMENT },
+		{ attributes: ['position'], uniforms: ['world', 'shadowM'] }
+	);
+	skinCaster.backFaceCulling = false;
+	casterMaterials.push(skinCaster);
+	if (pilotSpec) {
+		const map = new RenderTargetTexture('City shadow pilot', pilotSpec.size, scene, {
+			generateMipMaps: false,
+			type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
+			format: Constants.TEXTUREFORMAT_RGBA,
+			samplingMode: Texture.NEAREST_SAMPLINGMODE,
+			generateDepthBuffer: true,
+			generateStencilBuffer: false
+		});
+		map.wrapU = map.wrapV = Texture.CLAMP_ADDRESSMODE;
+		map.clearColor = new Color4(1, 1, 1, 1);
+		map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+		map.ignoreCameraViewport = true;
+		map.renderList = [];
+		map.getCustomRenderList = () => pilotList;
+		map.onBeforeRenderObservable.add(() => {
+			skinCaster.setMatrix('shadowM', pilotMatrix);
+			// As the cascades: a caster still compiling is drawn again next frame.
+			pilotStale = pilotList.some(
+				(m) => m.isEnabled() && m.isVisible && !(m.isReady(false) && skinCaster.isReady(m))
+			);
+		});
+		map.onAfterRenderObservable.add(() => pilotPasses++);
+		pilotMap = map;
+	}
+	let pilotStale = true;
+
+	/** This frame's pilot, into the list and the matrix; false with nobody on foot. */
+	function gatherPilot(): boolean {
+		pilotList.length = 0;
+		pilotDrawn.length = 0;
+		const pilot = pilotCaster(scene);
+		if (!pilot || !pilotSpec || !pilotMap) return false;
+		for (const mesh of pilot.meshes) {
+			if (mesh.isDisposed() || mesh.getTotalVertices() === 0) continue;
+			if (!pilotCasting.has(mesh)) {
+				pilotCasting.add(mesh);
+				pilotMap.setMaterialForRendering(mesh, skinCaster);
+			}
+			pilotList.push(mesh);
+			pilotDrawn.push({ mesh, world: mesh.computeWorldMatrix().m });
+		}
+		if (!pilotList.length) return false;
+		pilotPose = pilot.pose;
+		center[0] = pilot.x;
+		center[1] = pilot.y + PILOT_MAP.middle;
+		center[2] = pilot.z;
+		lightMatrix(pilotRaw, look.key, center, pilotSpec);
+		Matrix.FromArrayToRef(pilotRaw, 0, pilotMatrix);
+		return true;
+	}
+
+	/**
+	 * Whether a caster drew: its material for this pass compiled, for the
+	 * instances it draws.
+	 */
+	function casterReady(mesh: AbstractMesh): boolean {
+		// The props draw with their own caster; the hulls and the craft with the hulls'.
+		if (foeCasting.has(sourceOf(mesh))) {
+			const source = sourceOf(mesh);
+			const material = foeMaterial(source);
+			const instanced = material === propCaster && (source as Mesh).hasInstances === true;
+			return mesh.isReady(false) && material.isReady(source, instanced);
+		}
+		const prop = propMeshes.includes(mesh as Mesh);
+		const material = prop ? propCaster : hullMaterial;
+		return mesh.isReady(false) && material.isReady(mesh, prop);
+	}
+
 	// A cascade's square follows the player and the view, once a frame.
 	const forward = new Vector3();
 	const center: [number, number, number] = [0, 0, 0];
-	let attached = false;
-	const setAttached = (on: boolean) => {
-		if (on === attached) return;
-		attached = on;
-		for (const map of maps) {
-			const at = scene.customRenderTargets.indexOf(map);
-			if (on && at < 0) scene.customRenderTargets.push(map);
-			if (!on && at >= 0) scene.customRenderTargets.splice(at, 1);
-		}
+	const setAttached = (on: boolean, map: RenderTargetTexture) => {
+		const at = scene.customRenderTargets.indexOf(map);
+		if (on && at < 0) scene.customRenderTargets.push(map);
+		if (!on && at >= 0) scene.customRenderTargets.splice(at, 1);
+	};
+	const detachAll = () => {
+		for (const map of maps) setAttached(false, map);
+		for (const state of states) state.reset();
+		if (pilotMap) setAttached(false, pilotMap);
+		pilotState.reset();
+		pilotInfo.w = 0;
 	};
 	const frame = scene.onBeforeRenderObservable.add(() => {
 		const camera = scene.activeCamera;
 		const live = tiles.length > 0 && tiles[0]!.mesh.isEnabled();
-		setAttached(live);
-		if (!camera || !live) return;
+		drawing = !!camera && live;
+		if (!camera || !live) {
+			detachAll();
+			return;
+		}
 		eye.copyFrom(camera.globalPosition);
-		const pivot = scene.getTransformNodeByName('Flight pivot');
-		if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
+		// What a cutscene frames (#1244: a raid's wave lands far from the player), else the craft.
+		const cut = shadowFocus(scene);
+		const pivot = cut ? null : scene.getTransformNodeByName('Flight pivot');
+		if (cut) focus.set(cut.x, cut.y, cut.z);
+		else if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
 		else focus.copyFrom(eye);
 		camera.getDirectionToRef(Vector3.Forward(), forward);
 		forward.y = 0;
 		if (forward.lengthSquared() < 1e-6) forward.set(1, 0, 0);
 		forward.normalize();
 		cascades.forEach((c, i) => {
-			const off = c.half * c.ahead;
-			center[0] = focus.x + forward.x * off;
-			center[1] = focus.y;
-			center[2] = focus.z + forward.z * off;
+			cascadeCenter(center, focus, forward, c);
 			lightMatrix(raw[i]!, look.key, center, c);
 			Matrix.FromArrayToRef(raw[i]!, 0, matrices[i]!);
 		});
+	});
+
+	// A map is drawn only when what goes into it changed (#795): a pass skipped
+	// leaves its texture as the last one drew it, the very same texels.
+	// Babylon notifies once before the scene's targets and again before each
+	// camera's: only the first decides, the one the maps are drawn after.
+	let decided = -1;
+	const before = scene.onBeforeRenderTargetsRenderObservable.add(() => {
+		if (!drawing || decided === scene.getFrameId()) return;
+		decided = scene.getFrameId();
+		maps.forEach((map, i) => {
+			const drawn = gathers[i]!();
+			const changed = states[i]!.changed(raw[i]!, edits, drawn);
+			setAttached(changed || stale[i]!, map);
+		});
+		// The pilot's map (#935): drawn when the pilot moved or took another pose, else kept.
+		if (pilotMap) {
+			const on = gatherPilot();
+			pilotInfo.w = on ? 1 : 0;
+			if (!on) pilotState.reset();
+			const changed = on && pilotState.changed(pilotRaw, pilotPose, pilotDrawn);
+			setAttached(on && (changed || pilotStale), pilotMap);
+		}
 	});
 
 	const rig: ShadowRig = {
@@ -339,6 +545,9 @@ export function createShadowRig(
 				material.setMatrix('shadowM1', matrices[1] ?? matrices[0]!);
 				material.setVector4('shadowInfo0', infos[0]!);
 				material.setVector4('shadowInfo1', infos[1] ?? new Vector4(1, 1, 0, 0));
+				material.setTexture('shadowMap2', pilotMap ?? maps[0]!);
+				material.setMatrix('shadowM2', pilotMatrix);
+				material.setVector4('shadowInfo2', pilotInfo);
 			}
 			receivers.push(material);
 		},
@@ -348,13 +557,25 @@ export function createShadowRig(
 		},
 		castReach: (kit) => (cascades.length ? castReachOf(kit, lowPower) : 0),
 		cast(list) {
+			edits++;
 			for (const mesh of list) {
 				mesh.material = propCaster;
 				mesh.layerMask = HIDDEN_FROM_CAMERAS;
+				// Its instances rewritten (kitView.ts): the maps it is in are drawn again.
+				const updated = mesh.thinInstanceBufferUpdated.bind(mesh);
+				mesh.thinInstanceBufferUpdated = (kind) => {
+					edits++;
+					updated(kind);
+				};
 				propMeshes.push(mesh);
 			}
 		},
-		stats: () => ({ cascades: cascades.length, passes, hullTriangles }),
+		stats: () => ({
+			cascades: cascades.length,
+			passes,
+			hullTriangles,
+			pilot: { passes: pilotPasses, on: pilotInfo.w > 0.5 }
+		}),
 		fell(id) {
 			const touched = new Set<IndexEditor>();
 			for (const r of hullRuns)
@@ -363,17 +584,21 @@ export function createShadowRig(
 					touched.add(r.editor);
 				}
 			for (const e of touched) e.flush();
+			edits++;
 		},
 		stand() {
 			for (const r of hullRuns) {
 				r.editor.restore();
 				r.editor.flush();
 			}
+			edits++;
 		},
 		dispose() {
 			scene.onBeforeRenderObservable.remove(frame);
-			setAttached(false);
+			scene.onBeforeRenderTargetsRenderObservable.remove(before);
+			detachAll();
 			for (const map of maps) map.dispose();
+			pilotMap?.dispose();
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();

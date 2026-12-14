@@ -39,7 +39,6 @@
  * The same code steps it in the game (core/mind/learned) and in the headless
  * training sim (tools/mind/sim.ts). Engine-free and deterministic.
  */
-import { raycast, type Box } from '../collision/proxy';
 import { GLAUG_BOOSTERS, lowAhead, type Hover } from './boosters';
 import { runNet, type Net, type NetShape } from './net';
 import {
@@ -138,8 +137,6 @@ export interface Actor {
 	readonly height: number;
 	readonly radius: number;
 	readonly category: Category;
-	/** Kneeling behind cars it flipped (#704, guardian/flipCar): their shelters. Absent: none. */
-	readonly behind?: readonly Box[];
 }
 
 /** A sound in the world: where, how far it carries, and whose. */
@@ -321,8 +318,6 @@ export function look(
 			if (!nearer) return;
 			if (!clearLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z)) return;
 		}
-		if (actor && blockedBy((t as Actor).behind, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z))
-			return;
 		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]!) best[i * C + c] = d;
 		if (actor && d < sawAt) {
 			sawAt = d;
@@ -461,8 +456,6 @@ export interface Moved {
 	readonly body: RegultBody;
 	/** A round left its guns. */
 	readonly fired: boolean;
-	/** A foot came down, or it landed from the air. */
-	readonly stepped: 'step' | 'land' | null;
 }
 
 /**
@@ -495,9 +488,6 @@ function hold(j: Joint, turn: number, dtMs: number, R: PodBody): { joint: Joint;
 	}
 	return { joint: { ...j, way, ms }, turn };
 }
-
-/** The stride of its footfalls, metres (core/foes/pods GAIT). */
-const STRIDE = 9;
 
 /** One fixed step of its body on the motors it holds. */
 export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REGULT): Moved {
@@ -548,17 +538,14 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REG
 	}
 	const ground = groundAt(w, x, z, Math.max(feet0, feet));
 	let grounded = false;
-	let stepped: Moved['stepped'] = null;
 	if (feet <= ground && vy <= 0) {
 		feet = ground;
 		vy = 0;
 		grounded = true;
-		if (!b.grounded) stepped = 'land';
 	}
 	if (grounded) fuel = Math.min(1, fuel + R.refuel * dt);
 	const walked = grounded ? Math.hypot(x - b.x, z - b.z) : 0;
 	const stride = b.stride + walked;
-	if (!stepped && Math.floor(stride / STRIDE) > Math.floor(b.stride / STRIDE)) stepped = 'step';
 	// Its guns.
 	let heat = Math.max(0, b.heat - R.cool * dt);
 	let hot = b.hot && heat > R.unlock;
@@ -592,8 +579,7 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REG
 			stride,
 			decideMs: b.decideMs - dtMs
 		},
-		fired,
-		stepped
+		fired
 	};
 }
 
@@ -645,29 +631,7 @@ export function onTarget(b: RegultBody, w: MindWorld, a: Actor): boolean {
 	if (d > REGULT.range) return false;
 	const off = Math.abs(wrap(Math.atan2(dx, dz) - headingOf(b)));
 	if (off > Math.max(REGULT.spread, Math.atan2(a.radius, Math.max(d, 0.1)))) return false;
-	return (
-		clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z) &&
-		!blockedBy(a.behind, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z)
-	);
-}
-
-/** Whether the line from a to b crosses one of the shelters (#704). */
-function blockedBy(
-	behind: readonly Box[] | undefined,
-	ax: number,
-	ay: number,
-	az: number,
-	bx: number,
-	by: number,
-	bz: number
-): boolean {
-	if (!behind?.length) return false;
-	const dx = bx - ax,
-		dy = by - ay,
-		dz = bz - az;
-	const d = Math.hypot(dx, dy, dz);
-	if (d < 1e-6) return false;
-	return raycast(behind, { x: ax, y: ay, z: az }, { x: dx / d, y: dy / d, z: dz / d }, d) !== null;
+	return clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z);
 }
 
 /** The cars a body on the street stands on now: what it crushes. */

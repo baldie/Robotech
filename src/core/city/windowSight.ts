@@ -114,7 +114,8 @@ export function intoWindow(
 			f.u0 + s * f.uScale,
 			y - g.ground,
 			f.faceTop - g.ground,
-			g.lobby
+			g.lobby,
+			f.uEnd
 		);
 	}
 	// It crosses no wall: in from above or below, through the roof or the floor.

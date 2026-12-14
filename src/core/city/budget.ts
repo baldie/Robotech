@@ -7,7 +7,7 @@
 // cost is the shell's plus the kit instances within reach of the eye; the
 // reaches below are what keep that under the line (kit.test.ts measures it).
 import type { Placement } from './dressing';
-import { itemTriangles, type ItemRef } from './kits';
+import { itemTriangles, LAMP_HEAD, LAMP_ITEM, shut, STREET_PROP_KITS, type ItemRef } from './kits';
 
 /**
  * Metres within which an item's full model is drawn, by kit, on a desktop.
@@ -15,18 +15,49 @@ import { itemTriangles, type ItemRef } from './kits';
  * simplified car lost its wheels and lamps (#330), so the far ones go instead.
  */
 const REACH: Readonly<Record<string, number>> = {
-	car1: 130,
-	car2: 130,
-	car3: 130,
-	car4: 130,
-	suv: 130,
+	rivercars: 130,
 	lights: 90,
 	trees: 70,
 	grove: 70,
 	street: 60,
 	vending: 160,
+	// The air conditioners on the walls (#1060): near the eye only, as the facade relief.
+	acunit: 90,
 	boxes: 110,
-	furniture: 80
+	// The street's heaps that break (#1210): as far as the boxes they stand for.
+	breakprops: 110,
+	furniture: 80,
+	// The shop shelves and their goods (#1061): indoors, near the pilot only.
+	shopgoods: 40,
+	// The bunker's dressing (#1214): one room underground, its far wall about 10 m off.
+	bunkerdress: 30,
+	// The shop units' floor fixtures (#1218): indoors, a unit at most 18 m across.
+	shopfit: 40,
+	// What the shops left on the pavements in the evacuation (#1212): small, near the eye only.
+	marketprops: 60,
+	// The alleys' bags, dumpsters, meters and stains (#1216): small, behind the buildings, near the eye only.
+	alleyprops: 50,
+	// The checkpoints at the road exits (#1211): near the eye only, as the street's
+	// clutter; the booth, floodlight, gate and sign by ITEM_REACH, then their copies.
+	checkposts: 70,
+	// The EH98 street props (#1045): the old street kit's reach; their lamps,
+	// signals, vending machines, trees and landmarks have their own (ITEM_REACH).
+	megaprops: 60,
+	jsprops: 60,
+	rcprops: 60,
+	// The facade relief (#1051): near the eye only; past it the painted wall is all
+	// there is, and the prop shader's dissolve hands it over (render/city/propShader).
+	relief: 120,
+	// The UN Spacy depots' stores (#1213, core/city/depotStores): a few dozen on an apron, at
+	// most two aprons in reach (DEPOT.spacing 260 m); past it the apron's roundel is all there is.
+	depotstores: 150,
+	// The hold's wall base and end doors (#1217, core/city/holdJoin): the end wall's doors stand
+	// 100 to 130 m apart, so at most three are in reach; past it the hold's own wall is all there is.
+	holdjoin: 120,
+	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
+	// sees, so its pieces reach farther than the street's; past it, the long and tall
+	// ones are boxes (ITEM_STAND_INS) and the small ones go.
+	roofplant: 110
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -44,18 +75,69 @@ const TREE_STAND_INS = [
 	{ suffix: '.far', reach: 1100 }
 ] as const;
 
-const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: number }[]>> = {
+/** A stand-in by its suffix on the item's own name, or another item outright (a pack lamp's T-lamp, #1045). */
+type StandInRule =
+	| { readonly suffix: string; readonly reach: number }
+	| { readonly item: ItemRef; readonly reach: number };
+
+const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// A box hull past the car's own reach, so it does not pop in at 130 m (#330).
-	car1: CAR_HULL,
-	car2: CAR_HULL,
-	car3: CAR_HULL,
-	car4: CAR_HULL,
-	suv: CAR_HULL,
+	rivercars: CAR_HULL,
 	lights: [{ suffix: '.far', reach: 380 }],
 	street: [{ suffix: '.far', reach: 180 }],
 	trees: TREE_STAND_INS,
 	// The grove (#632): the same reaches, each stand-in no heavier than the old one's.
-	grove: TREE_STAND_INS
+	grove: TREE_STAND_INS,
+	// The EH98 street props (#1045): a coarser copy to the old street kit's 180 m,
+	// where an item has one (`baked` below); the lamps, signals, trees and
+	// landmarks by ITEM_STAND_INS.
+	megaprops: [{ suffix: '.far', reach: 180 }],
+	jsprops: [{ suffix: '.far', reach: 180 }],
+	rcprops: [{ suffix: '.far', reach: 180 }]
+};
+
+/**
+ * A pack's street lamp past its reach (#1045, the spec's slice 2): the city's
+ * own T-lamp, 28 triangles, out to 300 m; then its lit head alone, 4, out to
+ * the 1,300 m the T-lamp was drawn to (#386), so the lamps still line the
+ * streets from across the city.
+ */
+const LAMP_STAND_INS: readonly StandInRule[] = [
+	{ item: LAMP_ITEM, reach: 300 },
+	{ item: LAMP_HEAD, reach: 1300 }
+];
+
+/** Metres out to which the rooftop plant's boxes are drawn (#1215), on a desktop. */
+export const PLANT_FAR = 500;
+
+/** Stand-ins by item, ahead of their kit's. */
+const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>> = {
+	'megaprops/lamp': LAMP_STAND_INS,
+	'jsprops/light': LAMP_STAND_INS,
+	'rcprops/lamp': LAMP_STAND_INS,
+	// The utility pole, its own coarse copy out as far as the lamps' T-lamp.
+	'jsprops/pole': [{ suffix: '.far', reach: 300 }],
+	'megaprops/signal': [{ suffix: '.far', reach: 380 }],
+	'megaprops/crossing': [{ suffix: '.far', reach: 380 }],
+	// The accent trees: no `.mid`, their `.far` (20 triangles) from the grove's near reach.
+	'jsprops/sakura': [{ suffix: '.far', reach: 1100 }],
+	'jsprops/maple': [{ suffix: '.far', reach: 1100 }],
+	'jsprops/niwaki': [{ suffix: '.far', reach: 1100 }],
+	'rcprops/bandstand': [{ suffix: '.far', reach: 900 }],
+	'rcprops/rotunda': [{ suffix: '.far', reach: 900 }],
+	'rcprops/ring': [{ suffix: '.far', reach: 900 }],
+	// A checkpoint's heavy pieces (#1211): the booth, the floodlight, the gate and the sign seen
+	// down the street, their coarse copies out to where the lamps' own copies go.
+	'checkposts/booth': [{ suffix: '.far', reach: 200 }],
+	'checkposts/floodlight': [{ suffix: '.far', reach: 200 }],
+	'checkposts/gate': [{ suffix: '.far', reach: 160 }],
+	'checkposts/sign': [{ suffix: '.far', reach: 160 }],
+	// The rooftop plant (#1215): its ducts, pipes, vents and cabinets as boxes, as the roofs' old plant was.
+	'roofplant/duct-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/pipe-2': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/ventilator': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/transformer': [{ suffix: '.far', reach: PLANT_FAR }],
+	'roofplant/cabinet': [{ suffix: '.far', reach: PLANT_FAR }]
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
@@ -81,11 +163,17 @@ export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[]
 	const kit = item.split('/')[0]!;
 	const scale = lowPower ? LOW_POWER_REACH : 1;
 	let near = reachOf(item, lowPower);
-	const made = (STAND_INS[kit] ?? []).map(({ suffix, reach }) => {
-		const s = { item: `${item}${suffix}` as ItemRef, near, reach: reach * scale };
-		near = s.reach;
-		return s;
-	});
+	// A car with its door left open (#1044) is the shut car's hull past its reach; rubble has none.
+	const own = item.endsWith('.open') ? shut(item) : item;
+	const rules = item.includes('/rubble-') ? [] : (ITEM_STAND_INS[own] ?? STAND_INS[kit] ?? []);
+	const made: StandIn[] = [];
+	for (const rule of rules) {
+		const drawn = 'item' in rule ? rule.item : (`${own}${rule.suffix}` as ItemRef);
+		// The street props' own copies only where the bake made one (#1045).
+		if (STREET_PROP_KITS.includes(kit as never) && !('item' in rule) && !baked(drawn)) continue;
+		made.push({ item: drawn, near, reach: rule.reach * scale });
+		near = rule.reach * scale;
+	}
 	cache.set(item, made);
 	return made;
 }
@@ -95,7 +183,67 @@ export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[]
  * own geometry when it is off, seen across the whole city, so the instanced
  * one is too (the city is 2400 m wide).
  */
-const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = { 'street/lamp': 1300 };
+const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
+	'street/lamp': 1300,
+	// The EH98 street props (#1045): a pack's lamp, then the T-lamp past it (LAMP_STAND_INS).
+	'megaprops/lamp': 120,
+	'jsprops/light': 120,
+	'rcprops/lamp': 120,
+	'jsprops/pole': 120,
+	// As the old signals and vending machine.
+	'megaprops/signal': 90,
+	'megaprops/crossing': 90,
+	'jsprops/vending': 160,
+	// The accent trees at the grove's reach.
+	'jsprops/sakura': 70,
+	'jsprops/maple': 70,
+	'jsprops/niwaki': 70,
+	// The landmarks are seen across a park; the statue, 158 triangles, has no lighter copy.
+	'rcprops/bandstand': 200,
+	'rcprops/rotunda': 200,
+	'rcprops/ring': 200,
+	'rcprops/statue': 400,
+	// The small things on the pavement, with no coarser copy: drawn whole out to 100 m.
+	// The depot stores' big pieces (#1213): a Guardian coming in over an apron sees the
+	// office, containers, masts and truck from the air; the crates and drums stay at the kit's 150.
+	'depotstores/office': 220,
+	'depotstores/container': 220,
+	'depotstores/mast': 220,
+	'depotstores/floodlight': 220,
+	'depotstores/truck': 220,
+	'depotstores/flag': 220,
+	'megaprops/bench': 100,
+	'megaprops/bin': 100,
+	'jsprops/bench': 100,
+	'jsprops/mailbox': 100,
+	'jsprops/bicycle': 100,
+	'jsprops/plants': 100,
+	'jsprops/lantern': 100,
+	// River City's bench is 40 triangles, with no lighter copy: drawn whole as far as the others' copies.
+	'rcprops/bench': 180,
+	// The towers' relief (#1052, core/city/towerRelief): a tower is seen from farther than a
+	// shop's front, so its fins, bands and canopy reach twice the low rise's 120 m. Its crown,
+	// 12 triangles a wall and its own far copy, is drawn across the city with the skyline.
+	'relief/fin': 240,
+	'relief/band': 240,
+	'relief/canopy': 240,
+	'relief/crown': 1100,
+	// A checkpoint's heavy pieces (#1211) whole this far, then their coarse copies (ITEM_STAND_INS).
+	'checkposts/booth': 80,
+	'checkposts/floodlight': 80,
+	'checkposts/gate': 60,
+	'checkposts/sign': 60
+};
+
+/** Whether a kit item exists, baked or built. */
+function baked(item: ItemRef): boolean {
+	try {
+		itemTriangles(item);
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 export function reachOf(item: ItemRef, lowPower: boolean): number {
 	const own = ITEM_REACH[item];
@@ -114,14 +262,14 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
 const CAST_REACH: Readonly<Record<string, number>> = {
 	trees: 260,
 	grove: 260,
-	car1: 90,
-	car2: 90,
-	car3: 90,
-	car4: 90,
-	suv: 90,
+	rivercars: 90,
 	lights: 110,
 	vending: 90,
-	street: 50
+	street: 50,
+	// The EH98 street props (#1045): as the old street kit, its tall items included.
+	megaprops: 50,
+	jsprops: 50,
+	rcprops: 50
 };
 
 /** A touch device shadows trees and the tall kit only, over a shorter reach. */

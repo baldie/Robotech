@@ -1,9 +1,11 @@
 import { seeded } from '../breach/random';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
+import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
 import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
-import { edgeRails, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from './roofs';
+import { edgeRails, PARAPET, RAIL_HEIGHT } from './roofs';
+import { PROP_SOLIDS } from './solids';
 import {
 	accessFor,
 	chooseFrame,
@@ -35,6 +37,17 @@ import {
 	type XZ
 } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
+import {
+	openingApproach,
+	openingOnFacet,
+	openingsOf,
+	OPENING_APPROACH,
+	type StoreyOpening
+} from './openings';
+import { inBand, inHull } from './hull';
+import { groundAt, levelsOf, tramStairRects } from './levels';
+import { bunkerInterior } from './bunker';
+import type { Placement } from './dressing';
 
 export {
 	cellsAround,
@@ -78,6 +91,8 @@ export const PARTITION = 0.15;
 export const CORE_WALL = 0.2;
 export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
+/** A party-wall doorway (#1065): an open doorway through to the neighbour's ground floor. */
+export const PARTY_DOOR = { width: 1.8, height: 2.4 } as const;
 /** The lift's doorway (#465), centred in its shaft's inner end: cut through, into the car (#571). */
 export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
 /**
@@ -86,7 +101,8 @@ export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
  */
 export const CAR_HEIGHT = STOREY - SLAB;
 
-export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall';
+/** `bunker`: a UN Spacy depot's blockhouse and room (#1074, core/city/bunker): bare concrete. */
+export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall' | 'bunker';
 
 /** A rectangle on a wall: metres along it from its first corner, and world heights. */
 export interface Span {
@@ -163,6 +179,13 @@ export interface Floor {
 	readonly lights: readonly Rect[];
 	/** Collision for an on-foot mover: this floor's slab, walls, columns (and ceiling where it is a roof). */
 	readonly boxes: readonly Box[];
+	/**
+	 * Kit pieces fixed to its walls and ceiling, drawn as they are
+	 * (render/city/bunkerDressView): a depot bunker's room (#1214,
+	 * core/city/bunkerDress). The ones that stand in the way are in `boxes`.
+	 * Absent on every other floor.
+	 */
+	readonly dress?: readonly Placement[];
 }
 
 /**
@@ -204,15 +227,8 @@ export function vaultOf(p: Part): Vault | null {
 	};
 }
 
-export interface Flight {
-	/** Centre of the foot and the head of the flight, on plan. */
-	readonly from: XZ;
-	readonly to: XZ;
-	readonly width: number;
-	readonly y0: number;
-	readonly y1: number;
-	/** Risers. */
-	readonly steps: number;
+/** A building's flight: the one flight kind every stair shares (core/world/flight, #992). */
+export interface Flight extends StairFlight {
 	/** Out in the room, its sides drawn (#409, #533): every flight now. */
 	readonly open?: boolean;
 }
@@ -313,6 +329,32 @@ export interface StreetDoor {
 	/** A shop unit's own door, in a shopfront bay. */
 	readonly shop: boolean;
 	readonly street: boolean;
+	/**
+	 * A back or side door (#1065): a plain service door on a wall that fronts
+	 * no street, onto the walkable ground behind (an alley, a lot gap, a plaza),
+	 * so no building is a dead end. A street door in every other way (`street`
+	 * is set: it opens at the ground, shows from the Veritech, opens for the pilot).
+	 */
+	readonly back?: true;
+	/**
+	 * A doorway through a party wall (#1065): the neighbour it opens into,
+	 * where the two stand wall to wall. An open doorway at the ground floor,
+	 * no leaves; the same opening is in both buildings' walls.
+	 */
+	readonly party?: number;
+	/**
+	 * Up a storey, not onto the street: an opening in the wall at a storey
+	 * (#996, core/city/openings), and what it opens onto. Absent on a street door.
+	 */
+	readonly onto?: StoreyOpening['onto'];
+}
+
+/**
+ * A door a pilot on foot uses (#996): a street door, or one onto a footbridge
+ * up a storey. Not the headhouse's (its own) nor a lift's.
+ */
+export function walkDoor(d: StreetDoor): boolean {
+	return d.street || d.onto !== undefined;
 }
 
 export interface Interior {
@@ -325,6 +367,13 @@ export interface Interior {
 	readonly wells: readonly OpenWell[];
 	/** The way out onto the roof, or null where the stair stops at the top floor. */
 	readonly roof: RoofExit | null;
+	/**
+	 * What its shop units sell (#1218): its shopfront sign's words (`SIGN_LABELS`),
+	 * `''` for shop units under no sign. Absent where the street floor has no
+	 * shop units, or with `?shopfit=off` (layout `plainShops`): core/city/shopFit
+	 * furnishes nothing then.
+	 */
+	readonly shop?: string;
 }
 
 type Rnd = () => number;
@@ -408,11 +457,17 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 }
 
 /** Does the side a->b, facing `out`, front a street across the sidewalk? */
-function streetTest(layout: CityLayout) {
+export function streetTest(layout: CityLayout) {
+	const closed = (layout.superblocks ?? []).flatMap((m) => m.closed);
 	return (a: XZ, b: XZ, out: XZ): boolean => {
 		const alongX = Math.abs(a[1] - b[1]) < 1e-6;
 		const alongZ = Math.abs(a[0] - b[0]) < 1e-6;
 		if (!alongX && !alongZ) return false;
+		// Not onto a street a superblock closed (#664, #971 S6): a building
+		// stands there now, and a door would open onto its wall.
+		const mx = (a[0] + b[0]) / 2 + out[0] * (SIDEWALK + 1),
+			mz = (a[1] + b[1]) / 2 + out[1] * (SIDEWALK + 1);
+		if (closed.some((c) => mx > c.x0 && mx < c.x1 && mz > c.z0 && mz < c.z1)) return false;
 		for (const s of layout.streets) {
 			if (alongX && s.axis === 'x' && Math.abs(out[1]) > 0.5) {
 				const kerb = s.at - out[1] * (s.width / 2 + SIDEWALK);
@@ -431,6 +486,30 @@ function streetTest(layout: CityLayout) {
 					Math.min(a[1], b[1]) < s.to
 				)
 					return true;
+			}
+		}
+		// A lot the hull cut back (#672) fronts its bent road, or the street it was
+		// cut back from, across the paving the cut left.
+		const hull = layout.hull;
+		if (hull) {
+			const mx = (a[0] + b[0]) / 2,
+				mz = (a[1] + b[1]) / 2;
+			for (let d = SIDEWALK + 0.5; d <= SIDEWALK + 24; d += 1) {
+				const x = mx + out[0] * d,
+					z = mz + out[1] * d;
+				if (inBand(hull, x, z)) return true;
+				if (
+					layout.streets.some((s) =>
+						s.axis === 'x'
+							? Math.abs(z - s.at) < s.width / 2 && x > s.from && x < s.to
+							: Math.abs(x - s.at) < s.width / 2 && z > s.from && z < s.to
+					)
+				)
+					return true;
+				if (
+					layout.buildings.some((q) => x > q.lot.x0 && x < q.lot.x1 && z > q.lot.z0 && z < q.lot.z1)
+				)
+					return false;
 			}
 		}
 		return false;
@@ -598,6 +677,10 @@ interface DoorPlan {
 	readonly facet: number;
 	readonly span: Span;
 	readonly shop: boolean;
+	/** A back or side door (#1065), on a wall that fronts no street. */
+	readonly back?: true;
+	/** A doorway through a party wall into this building (#1065). */
+	readonly party?: number;
 }
 
 /** Facade metres along a facet to a world point on the facade plane. */
@@ -727,6 +810,437 @@ function groundFloor(
 	return { plan, doors };
 }
 
+/** How far a back door's ground outside keeps from a ground prop, by kind (m, times its size): a tree's canopy is wide, in a planter too. */
+const PROP_CLEAR: Partial<Record<string, number>> = {
+	car: 3,
+	sedan: 3,
+	van: 3.4,
+	tree: 3.8,
+	planter: 3.4
+};
+
+/**
+ * Is the ground outside a doorway walkable (#1065)? Each point a step, a
+ * stride and two strides out, across the doorway and a hand past each side:
+ * inside the hold, off the hull, on ground level with the building's own,
+ * not in another building (nor a part of its own), a ramp or the tram's
+ * stairs, and clear of the cars, trees and planters laid there.
+ */
+export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Span): boolean {
+	const base = layout.buildings[id]!.parts[0]!.y0;
+	const near = outsideIndex(layout);
+	for (const m of [span.u0 - 0.4, (span.u0 + span.u1) / 2, span.u1 + 0.4])
+		for (const d of [0.3, 1.2, 2.4]) {
+			const p = along(f, m);
+			const x = p[0] + f.out[0] * d,
+				z = p[1] + f.out[1] * d;
+			if (x < CITY.x0 + 2 || x > CITY.x1 - 2 || z < CITY.z0 + 2 || z > CITY.z1 - 2) return false;
+			if (layout.hull && inHull(layout.hull, x, z, 1)) return false;
+			if (Math.abs(groundAt(layout, x, z) - base) > 0.05) return false;
+			if (near.blocked.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return false;
+			for (const q of near.parts(x, z))
+				if (
+					q.y0 < base + 3 &&
+					x > q.x0 - 0.05 &&
+					x < q.x1 + 0.05 &&
+					z > q.z0 - 0.05 &&
+					z < q.z1 + 0.05
+				)
+					return false;
+			for (const q of near.props(x, z)) {
+				if (Math.abs(q.y - base) > 1) continue;
+				const r = (PROP_CLEAR[q.kind] ?? 1) * Math.max(1, q.size);
+				if (Math.hypot(q.x - x, q.z - z) < r) return false;
+			}
+		}
+	return true;
+}
+
+/** What `outsideClear` looks through, bucketed on a grid once per city. */
+interface OutsideIndex {
+	readonly blocked: readonly Rect[];
+	parts(x: number, z: number): readonly Part[];
+	props(x: number, z: number): readonly CityLayout['props'][number][];
+}
+
+const OUTSIDE_CELL = 16;
+const outsideIndexes = new WeakMap<CityLayout, OutsideIndex>();
+
+function outsideIndex(layout: CityLayout): OutsideIndex {
+	const got = outsideIndexes.get(layout);
+	if (got) return got;
+	const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+	const cell = (v: number) => Math.floor(v / OUTSIDE_CELL);
+	const parts = new Map<number, Part[]>();
+	const props = new Map<number, CityLayout['props'][number][]>();
+	const put = <T>(m: Map<number, T[]>, x0: number, x1: number, z0: number, z1: number, v: T) => {
+		for (let cx = cell(x0); cx <= cell(x1); cx++)
+			for (let cz = cell(z0); cz <= cell(z1); cz++) {
+				const k = key(cx, cz);
+				let list = m.get(k);
+				if (!list) m.set(k, (list = []));
+				list.push(v);
+			}
+	};
+	for (const b of layout.buildings)
+		for (const q of b.parts) put(parts, q.x0 - 1, q.x1 + 1, q.z0 - 1, q.z1 + 1, q);
+	for (const q of layout.props ?? []) {
+		const r = (PROP_CLEAR[q.kind] ?? 1) * Math.max(1, q.size);
+		put(props, q.x - r, q.x + r, q.z - r, q.z + r, q);
+	}
+	const lv = levelsOf(layout);
+	const none: never[] = [];
+	const index: OutsideIndex = {
+		blocked: [...lv.ramps, ...tramStairRects(lv.tram, 0.5)],
+		parts: (x, z) => parts.get(key(cell(x), cell(z))) ?? none,
+		props: (x, z) => props.get(key(cell(x), cell(z))) ?? none
+	};
+	outsideIndexes.set(layout, index);
+	return index;
+}
+
+/** Is the way in from a doorway, 3 m deep, clear of the walls already on the floor (the shop units)? */
+function clearOfWalls(walls: readonly Partition[], f: Facet, span: Span): boolean {
+	for (const m of [span.u0, (span.u0 + span.u1) / 2, span.u1])
+		for (const d of [0.5, 1.5, 3]) {
+			const p = along(f, m);
+			const q: XZ = [p[0] - f.out[0] * d, p[1] - f.out[1] * d];
+			for (const w of walls) {
+				const ab = sub(w.b, w.a);
+				const l2 = ab[0] * ab[0] + ab[1] * ab[1] || 1;
+				const t = Math.max(
+					0,
+					Math.min(1, ((q[0] - w.a[0]) * ab[0] + (q[1] - w.a[1]) * ab[1]) / l2)
+				);
+				const dx = q[0] - (w.a[0] + ab[0] * t),
+					dz = q[1] - (w.a[1] + ab[1] * t);
+				if (Math.hypot(dx, dz) < 0.6) return false;
+			}
+		}
+	return true;
+}
+
+/** The salt of the back doors' own stream (#1065), so every other draw stays as it was. */
+const BACK_SALT = 0x1065b0d5;
+
+/**
+ * Back and side doors (#1065): where the street doors leave a building only
+ * one side to leave by, a plain service door on another wall with walkable
+ * ground outside, the far side first, then the sides. Two where it has no
+ * street door at all. From its own stream; none with `deadEnds` (the kill switch).
+ */
+function backDoors(
+	layout: CityLayout,
+	id: number,
+	seed: number,
+	frame: Frame,
+	facets: readonly Facet[],
+	doors: readonly DoorPlan[],
+	walls: readonly Partition[],
+	shops: boolean
+): DoorPlan[] {
+	// A depot (#446) is its own prefab, roll-up doors and all.
+	if (layout.deadEnds || layout.buildings[id]!.depot) return [];
+	const sides = new Set(doors.map((d) => d.facet));
+	const want = 2 - sides.size;
+	if (want <= 0) return [];
+	const rnd = seeded((seed ^ BACK_SALT) >>> 0);
+	const front = doors.length ? facets[doors[0]!.facet]!.out : null;
+	const candidates = facets
+		.map((f, i) => ({ f, i, l: len(sub(f.b, f.a)) }))
+		.filter(
+			(x) =>
+				!sides.has(x.i) &&
+				!x.f.street &&
+				(Math.abs(x.f.out[0]) > 0.999 || Math.abs(x.f.out[1]) > 0.999) &&
+				x.l >= STREET_DOOR.width + 2
+		)
+		// The far side first (a back door), then the sides; the longer wall first.
+		.sort((p, q) => {
+			const back = (x: typeof p) => (front ? -(x.f.out[0] * front[0] + x.f.out[1] * front[1]) : 0);
+			return back(q) - back(p) || q.l - p.l;
+		});
+	const out: DoorPlan[] = [];
+	const ts = rnd() < 0.5 ? [0.5, 0.3, 0.7, 0.2, 0.8] : [0.5, 0.7, 0.3, 0.8, 0.2];
+	for (const { f, i, l } of candidates) {
+		if (out.length >= want) break;
+		// On a shop part every wall's street storey is shopfront: the door in a bay, as the lobby's is.
+		const spans: Span[] = shops
+			? Array.from({ length: Math.floor(l / SHOP_BAY) }, (_, k) => doorSpanInBay(k)).sort(
+					(p, q) => Math.abs(p.u0 + p.u1 - l) - Math.abs(q.u0 + q.u1 - l)
+				)
+			: ts.map((t) => ({
+					u0: l * t - STREET_DOOR.width / 2,
+					u1: l * t + STREET_DOOR.width / 2,
+					y0: GROUND,
+					y1: GROUND + STREET_DOOR.height
+				}));
+		for (const span of spans) {
+			if (span.u0 < 1 || span.u1 > l - 1) continue;
+			if (!approachClear(frame, f, span) || !clearOfWalls(walls, f, span)) continue;
+			if (!outsideClear(layout, id, f, span)) continue;
+			out.push({ facet: i, span, shop: false, back: true });
+			break;
+		}
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------- party walls (#1065)
+
+/** What a building's ground floor is, for a neighbour's party-wall doorway: its frame, walls and own doors. */
+interface GroundInfo {
+	readonly frame: Frame;
+	readonly facets: readonly Facet[];
+	/** The ground floor's walls when its doors are chosen (the shop units'). */
+	readonly walls: readonly Partition[];
+	/** Its own doors to the outside: street and back doors, not party ones. */
+	readonly doors: readonly DoorPlan[];
+}
+
+const groundInfos = new WeakMap<CityLayout, Map<number, GroundInfo>>();
+
+function groundInfoMap(layout: CityLayout): Map<number, GroundInfo> {
+	let m = groundInfos.get(layout);
+	if (!m) groundInfos.set(layout, (m = new Map()));
+	return m;
+}
+
+/** Building `id`'s ground floor, planned as its inside plans it (its first slice), without party doors. */
+function groundInfo(layout: CityLayout, id: number): GroundInfo {
+	const m = groundInfoMap(layout);
+	const got = m.get(id);
+	if (got) return got;
+	interiorOf(layout, lowered(layout.buildings[id]!), id, false).next();
+	return m.get(id)!;
+}
+
+/** A wall two buildings share (#1065): my facet, theirs, and the stretch they share along the axis. */
+interface Shared {
+	readonly j: number;
+	readonly mine: number;
+	readonly theirs: number;
+	readonly lo: number;
+	readonly hi: number;
+}
+
+/** The facet's along-axis coordinate: x for a wall facing z, z for one facing x. */
+const axisOf = (f: Facet): 0 | 1 => (Math.abs(f.out[0]) > 0.999 ? 1 : 0);
+
+/** The buildings standing wall to wall with `id` at its ground floor, on the same ground. */
+function sharedWalls(layout: CityLayout, id: number, me: GroundInfo): Shared[] {
+	const b = layout.buildings[id]!;
+	if (b.depot) return [];
+	const lot = b.lot;
+	const base = b.parts[0]!.y0;
+	const out: Shared[] = [];
+	layout.buildings.forEach((q, j) => {
+		if (j === id || q.depot || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
+		const l = q.lot;
+		if (l.x0 > lot.x1 + 0.1 || l.x1 < lot.x0 - 0.1 || l.z0 > lot.z1 + 0.1 || l.z1 < lot.z0 - 0.1)
+			return;
+		const them = groundInfo(layout, j);
+		me.facets.forEach((f, mi) => {
+			if (f.street || !(Math.abs(f.out[0]) > 0.999 || Math.abs(f.out[1]) > 0.999)) return;
+			const ax = axisOf(f);
+			const across = (1 - ax) as 0 | 1;
+			them.facets.forEach((g, ti) => {
+				if (f.out[0] * g.out[0] + f.out[1] * g.out[1] > -0.999) return;
+				if (Math.abs(f.a[across] - g.a[across]) > 0.05) return;
+				const lo = Math.max(Math.min(f.a[ax], f.b[ax]), Math.min(g.a[ax], g.b[ax]));
+				const hi = Math.min(Math.max(f.a[ax], f.b[ax]), Math.max(g.a[ax], g.b[ax]));
+				if (hi - lo >= PARTY_DOOR.width + 2) out.push({ j, mine: mi, theirs: ti, lo, hi });
+			});
+		});
+	});
+	return out;
+}
+
+/** A world stretch along a facet's axis as metres along the facet from its `a`. */
+function spanOn(f: Facet, w0: number, w1: number): Span {
+	const ax = axisOf(f);
+	const dir = Math.sign(f.b[ax] - f.a[ax]) || 1;
+	const m0 = (w0 - f.a[ax]) * dir,
+		m1 = (w1 - f.a[ax]) * dir;
+	return {
+		u0: Math.min(m0, m1),
+		u1: Math.max(m0, m1),
+		y0: GROUND,
+		y1: GROUND + PARTY_DOOR.height
+	};
+}
+
+/** Is a doorway on this side of a party wall clear: its way in, and of the doors already in that wall? */
+function partySideClear(g: GroundInfo, fi: number, span: Span): boolean {
+	const f = g.facets[fi]!;
+	if (!approachClear(g.frame, f, span) || !clearOfWalls(g.walls, f, span)) return false;
+	return g.doors.every((d) => d.facet !== fi || d.span.u1 + 1 < span.u0 || span.u1 + 1 < d.span.u0);
+}
+
+/**
+ * Where building `id` cuts its own party-wall doorway, if it needs one: when
+ * its own doors are fewer than two, through the wall it shares with the
+ * neighbour that has the most doors of its own (the longer wall on a tie),
+ * the doorway as near the wall's middle as both sides keep clear. The same
+ * from either side, so both buildings cut the one opening.
+ */
+function partyPick(
+	layout: CityLayout,
+	id: number,
+	me: GroundInfo
+): { readonly j: number; readonly w0: number; readonly w1: number } | null {
+	if (me.doors.length >= 2) return null;
+	const walls = sharedWalls(layout, id, me)
+		.map((s) => ({ s, n: groundInfo(layout, s.j).doors.length }))
+		.filter((x) => x.n > 0)
+		.sort((p, q) => q.n - p.n || q.s.hi - q.s.lo - (p.s.hi - p.s.lo) || p.s.j - q.s.j);
+	for (const { s } of walls) {
+		const them = groundInfo(layout, s.j);
+		for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+			const c = s.lo + (s.hi - s.lo) * t;
+			const w0 = c - PARTY_DOOR.width / 2,
+				w1 = c + PARTY_DOOR.width / 2;
+			if (w0 < s.lo + 1 || w1 > s.hi - 1) continue;
+			if (!partySideClear(me, s.mine, spanOn(me.facets[s.mine]!, w0, w1))) continue;
+			if (!partySideClear(them, s.theirs, spanOn(them.facets[s.theirs]!, w0, w1))) continue;
+			return { j: s.j, w0, w1 };
+		}
+	}
+	return null;
+}
+
+/**
+ * Building `id`'s party-wall doorways (#1065): its own, if it needs one, and
+ * each neighbour's that opens into it. None with `deadEnds` (the kill switch).
+ */
+function partyDoors(layout: CityLayout, id: number, me: GroundInfo): DoorPlan[] {
+	if (layout.deadEnds) return [];
+	const out: DoorPlan[] = [];
+	const shared = sharedWalls(layout, id, me);
+	const add = (j: number, w0: number, w1: number) => {
+		const s = shared.find((x) => x.j === j && x.lo <= w0 + 1e-6 && x.hi >= w1 - 1e-6);
+		if (!s) return;
+		const span = spanOn(me.facets[s.mine]!, w0, w1);
+		if (out.some((d) => d.facet === s.mine && Math.abs(d.span.u0 - span.u0) < 1e-6)) return;
+		out.push({ facet: s.mine, span, shop: false, party: j });
+	};
+	const mine = partyPick(layout, id, me);
+	if (mine) add(mine.j, mine.w0, mine.w1);
+	for (const j of new Set(shared.map((s) => s.j))) {
+		const them = groundInfo(layout, j);
+		const theirs = partyPick(layout, j, them);
+		if (theirs && theirs.j === id) add(j, theirs.w0, theirs.w1);
+	}
+	return out;
+}
+
+/** A door up a storey on one floor (#996): its opening, the span it cuts in a facet, and the door. */
+interface UpDoor {
+	readonly opening: StoreyOpening;
+	readonly facet: number;
+	readonly span: Span;
+	readonly door: StreetDoor;
+}
+
+/**
+ * The openings in building `id`'s walls (core/city/openings) on one floor:
+ * those in its part whose sill is its storey line, each where it falls on the
+ * floor's facets. In the building's own frame (`base` under the world's).
+ * A storey with no floor (a sealed crown, a double-height lobby's upper half)
+ * opens none: its bridge keeps the closed door #866 drew.
+ */
+function storeyDoors(
+	layout: CityLayout,
+	id: number,
+	base: number,
+	slot: { readonly level: number; readonly part: number; readonly y: number },
+	ceiling: number,
+	facets: readonly Facet[]
+): UpDoor[] {
+	const out: UpDoor[] = [];
+	for (const world of openingsOf(layout, id)) {
+		if (world.part !== slot.part || Math.abs(world.y0 - base - slot.level * STOREY) > 0.01)
+			continue;
+		const o = { ...world, y0: world.y0 - base, y1: world.y1 - base };
+		for (const [fi, f] of facets.entries()) {
+			const on = openingOnFacet(o, f);
+			if (!on) continue;
+			const span: Span = { u0: on.u0, u1: on.u1, y0: slot.y, y1: Math.min(o.y1, ceiling) };
+			out.push({
+				opening: o,
+				facet: fi,
+				span,
+				door: {
+					a: along(f, on.u0),
+					b: along(f, on.u1),
+					out: f.out,
+					y0: o.y0,
+					y1: span.y1,
+					shop: false,
+					street: false,
+					onto: o.onto
+				}
+			});
+			break;
+		}
+	}
+	return out;
+}
+
+/**
+ * `walls` with whatever crosses `r` (on plan, a wall's thickness and a pilot's
+ * width grown) cut out of it (#996): the way in from a door up a storey. The
+ * lift's shaft is never cut. A piece left shorter than 0.3 m goes; a doorway
+ * keeps its place along what is left of its wall.
+ */
+function clearOf(walls: readonly Partition[], r: Rect): Partition[] {
+	const out: Partition[] = [];
+	for (const w of walls) {
+		if (w.kind === 'lift' || w.kind === 'house') {
+			out.push(w);
+			continue;
+		}
+		const g = grow(r, w.thickness / 2 + 0.3);
+		const d = sub(w.b, w.a);
+		// The segment's stretch inside the rect, by the slab method.
+		let t0 = 0,
+			t1 = 1;
+		for (const [p, dp, lo, hi] of [
+			[w.a[0], d[0], g.x0, g.x1],
+			[w.a[1], d[1], g.z0, g.z1]
+		] as const) {
+			if (Math.abs(dp) < 1e-9) {
+				if (p < lo || p > hi) t1 = -1;
+				continue;
+			}
+			const ta = (lo - p) / dp,
+				tb = (hi - p) / dp;
+			t0 = Math.max(t0, Math.min(ta, tb));
+			t1 = Math.min(t1, Math.max(ta, tb));
+		}
+		if (t1 - t0 <= 1e-6) {
+			out.push(w);
+			continue;
+		}
+		const l = len(d);
+		for (const [m0, m1] of [
+			[0, t0 * l],
+			[t1 * l, l]
+		] as const) {
+			if (m1 - m0 < 0.3) continue;
+			out.push({
+				...w,
+				a: lerp(w.a, w.b, m0 / l),
+				b: lerp(w.a, w.b, m1 / l),
+				gaps: w.gaps
+					.filter((q) => q.from >= m0 - 1e-6 && q.to <= m1 + 1e-6)
+					.map((q) => ({ ...q, from: q.from - m0, to: q.to - m0 }))
+			});
+		}
+	}
+	return out;
+}
+
 /** An inside wall given in world points (the shop units, laid off the facade). */
 function addWorldWall(
 	ctx: PlanContext,
@@ -791,7 +1305,7 @@ function perimeterWall(
 		) -
 			r.y0 >
 			MIN_PANE;
-	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby)
+	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby, f.uEnd)
 		.map((r) => ({ u0: toM(r.u0), u1: toM(r.u1), y0: r.y0, y1: r.y1 }))
 		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05 && under(r));
 	const holes: Span[] = [];
@@ -833,6 +1347,62 @@ function slantOf(f: Facet, v: Vault): [number, number] {
 	const at = (p: XZ) =>
 		ceilingAt({ ceiling: 0, vault: v }, p[0] - f.out[0] * SKIN, p[1] - f.out[1] * SKIN);
 	return [at(f.a), at(f.b)];
+}
+
+/**
+ * How far a drawn pane runs on past its opening into the frame round it, m
+ * (#933): under every mullion, transom and floor band, so the edge the city's
+ * shader clears (the opening, to the pixel) always has glass behind it. Less
+ * than half the narrowest frame (a curtain wall's 0.2 m mullion), so two panes
+ * either side of one never meet.
+ */
+export const PANE_OVERLAP = 0.08;
+/**
+ * How far in from the facade a pane stands, m (#933): in front of its
+ * opening's reveals and the slab's edge (0.02 in), so nothing the facade
+ * leaves clear is seen past the glass, untinted. It was 0.06, behind them:
+ * slivers of reveal down every mullion and the slab's edge bare under the
+ * floor bands, and at a slant, through.
+ */
+export const PANE_DEPTH = 0.012;
+/** Where an opening's reveals (jambs, head, sill) start in from the facade, m: and the slab's edge (slabBoxes). */
+export const REVEAL_FRONT = 0.02;
+
+/**
+ * Where a wall's pane is drawn (#933): its glass grown by PANE_OVERLAP into the
+ * frame on every side, never past the wall's ends, nor into a doorway or the
+ * next piece of the same opening beside it. A pane the ceiling cuts runs on
+ * up to the next floor: the city's shader glazes a curtain wall (and fins)
+ * from its floor band to the next one, past the ceiling, and that strip, in
+ * front of the slab's edge, needs its glass too. Not under a slanted roof (#714), whose underside closes the top.
+ * `below`: a storey under this one, whose panes run up to this floor's line.
+ */
+export function paneQuad(w: PerimeterWall, p: Span, below = false): Span {
+	const l = len(sub(w.b, w.a));
+	const e = 1e-6;
+	// A side against a doorway, or against the next piece of the same opening
+	// (the glass either side of a door and over it), stays put: no frame there.
+	// Toward any other pane, half the frame between at most: they never meet.
+	const others = w.glass.filter((d) => d !== p);
+	const overU = (d: Span) => d.y0 < p.y1 - e && p.y0 < d.y1 - e;
+	const overY = (d: Span) => d.u0 < p.u1 - e && p.u0 < d.u1 - e;
+	const reach = (gaps: number[]) =>
+		gaps.reduce((r, g) => (g < -e ? r : Math.min(r, g < 1e-3 ? 0 : g / 2)), PANE_OVERLAP);
+	const left = reach([...w.doors, ...others].filter(overU).map((d) => p.u0 - d.u1));
+	const right = reach([...w.doors, ...others].filter(overU).map((d) => d.u0 - p.u1));
+	const down = reach([...w.doors, ...others].filter(overY).map((d) => p.y0 - d.y1));
+	const up = reach([...w.doors, ...others].filter(overY).map((d) => d.y0 - p.y1));
+	const cut = !w.top && p.y1 >= w.y1 - 1e-3 && up === PANE_OVERLAP;
+	// A pane down to its floor's line over another storey (the glass beside a bridge
+	// door, #1250) stops there: the storey below's pane runs up through the slab to
+	// that line (`cut`), and reaching on down past it, the two lay in one plane and fought.
+	const onFloor = below && p.y0 <= w.y0 + e;
+	return {
+		u0: Math.max(0, p.u0 - left),
+		u1: Math.min(l, p.u1 + right),
+		y0: onFloor ? p.y0 : p.y0 - down,
+		y1: cut ? Math.max(p.y1 + up, w.y1 + SLAB) : p.y1 + up
+	};
 }
 
 /** A pane cut down by a slanted roof to less than this (m) is left out, wall (#714). */
@@ -994,17 +1564,13 @@ function railBoxes(r: Rail): Box[] {
 	return [wallBox(r.a, r.b, RAIL_THICK, Math.min(r.y0, r.y1), Math.max(r.y0, r.y1) + r.height)];
 }
 
-/** How high one slice of a flight's walking surface rises (#533): fine enough to climb as a ramp. */
-export const SLICE = 0.04;
-
 /**
- * A flight's collision. What a foot stands on is a ramp (#533), from half a
- * tread before the foot, through the risers' middles, up to the head's edge,
- * in slices SLICE high, each from under the flight's foot up to its own top:
- * a pilot climbs it a few centimetres a step, not a riser at a jolt, and
- * stands within a riser of the tread drawn. On an open flight, a
- * rail's worth of wall over each tread along the sides `rails` names (-1 and
- * 1: either edge).
+ * A flight's collision. What a foot stands on is the walk surface every flight
+ * shares (core/world/flight, #533, #992): a ramp of slices a few centimetres
+ * high, so a pilot climbs it smoothly, not a riser at a jolt. On an open
+ * flight, a rail's worth of wall over each tread along the sides `rails` names
+ * (-1 and 1: either edge), where its rail is drawn: RAIL_OFF in from the edge
+ * (#1089; it stood on the edge, so the body went that far into the rail).
  */
 function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 	const d = sub(f.to, f.from);
@@ -1017,38 +1583,14 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 		f.from[0] + dir[0] * m + side[0] * s,
 		f.from[1] + dir[1] * m + side[1] * s
 	];
-	const rect = (m0: number, m1: number): Rect => {
-		const p = at(m0, -f.width / 2),
-			q = at(m1, f.width / 2);
-		return {
-			x0: Math.min(p[0], q[0]),
-			x1: Math.max(p[0], q[0]),
-			z0: Math.min(p[1], q[1]),
-			z1: Math.max(p[1], q[1])
-		};
-	};
-	const out: Box[] = [];
-	const bottom = Math.min(f.y0, f.y1) - 0.2;
-	const n = Math.max(1, Math.ceil((f.y1 - f.y0) / SLICE));
-	// From the floor half a tread before the foot, where the line through the risers'
-	// middles starts, to the head's edge at the top: the floor above begins there.
-	const m0 = -tread / 2,
-		m1 = run;
-	for (let i = 0; i < n; i++)
-		out.push(
-			rectBox(
-				rect(m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n),
-				bottom,
-				f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n
-			)
-		);
+	const out: Box[] = walkSurface(f);
 	for (let i = 0; i < f.steps - 1; i++) {
 		const top = f.y0 + (i + 1) * rise;
 		for (const s of rails)
 			out.push(
 				wallBox(
-					at(i * tread, (s * f.width) / 2),
-					at((i + 1) * tread, (s * f.width) / 2),
+					at(i * tread, s * (f.width / 2 - RAIL_OFF)),
+					at((i + 1) * tread, s * (f.width / 2 - RAIL_OFF)),
 					RAIL_THICK,
 					top,
 					top + RAIL
@@ -1235,7 +1777,7 @@ function floorBoxes(
 	wells: { readonly floor: readonly Rect[]; readonly ceiling: readonly Rect[] }
 ): Box[] {
 	const out: Box[] = [];
-	const surface = inset(floor.outline, 0.02);
+	const surface = inset(floor.outline, REVEAL_FRONT);
 	const bottom = floor.level === 0 ? 0 : floor.y - SLAB;
 	for (const piece of minusRects(surface, [floor.floorHole, ...wells.floor]))
 		out.push(...slabBoxes(piece, bottom, floor.y));
@@ -1274,7 +1816,18 @@ function floorBoxes(
 
 // ---------------------------------------------------------------- lights
 
-function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[]): Rect[] {
+function lightsFor(
+	frame: Frame,
+	room: readonly XZ[],
+	walls: readonly Partition[],
+	columns: readonly XZ[] = []
+): Rect[] {
+	// A column's square on plan (0.3 m each way, columnBoxes) in the room's frame, and a hair.
+	const posts = columns.map((c) => toLocal(frame, c));
+	const onColumn = (a: number, b: number) =>
+		posts.some(
+			(c) => Math.abs(c[0] - a) < 0.7 + 0.3 + 0.02 && Math.abs(c[1] - b) < 0.3 + 0.3 + 0.02
+		);
 	const { a0, a1, b0, b1 } = bounds(room);
 	const edge = inset(room, 0.9);
 	if (edge.length < 3) return [];
@@ -1292,7 +1845,8 @@ function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[
 	for (let a = Math.ceil(a0 / step) * step - step / 2; a < a1; a += step)
 		for (let b = Math.ceil(b0 / step) * step - step / 2; b < b1; b += step) {
 			const p: XZ = [a, b];
-			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p)) continue;
+			// Never through a column (#971 S6: only the centre was kept off the walls).
+			if (!insideConvex(edge, p) || nearCore(p, 0.4) || onWall(p) || onColumn(a, b)) continue;
 			out.push(rectToWorld(frame, a - 0.7, a + 0.7, b - 0.3, b + 0.3));
 		}
 	return out;
@@ -1328,14 +1882,17 @@ export function* interiorBuild(
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// A depot's bunker (#1074): its own blockhouse and room, every slice at once.
+	if (b.bunker) {
+		const inside = bunkerInterior(layout, id);
+		yield inside.doors;
+		return inside;
+	}
 	// On a terrace (#297): laid out on its own ground, as on the street, then
 	// raised onto the terrace, so its street doors open at the terrace's level
 	// and its windows stay where the facade (measured from that ground) paints them.
 	const base = b.parts[0]!.y0;
-	const ground: Building = base
-		? { ...b, parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base })) }
-		: b;
-	const steps = interiorOf(layout, ground, id);
+	const steps = interiorOf(layout, lowered(b), id);
 	let r = steps.next();
 	while (!r.done) {
 		yield r.value && base
@@ -1365,36 +1922,20 @@ export function streetDoorsOf(layout: CityLayout, id: number): readonly StreetDo
 	}
 }
 
-/** The boxes of what roofs.ts stood on a building's top roof: its machinery and skylight, not the rails or the headhouse. */
+/**
+ * The boxes of what roofs.ts stood on a building's top roof: every kind
+ * core/city/solids gives the roof exit (`by: 'roof'`), its machinery, dome,
+ * skylight, bushes and beacon posts. Not the rails or the headhouse, which
+ * the roof exit builds itself.
+ */
 function roofKit(layout: CityLayout, b: Building): Box[] {
 	const top = b.parts.at(-1)!;
 	const out: Box[] = [];
 	for (const p of layout.props) {
 		if (Math.abs(p.y - top.y1) > 1e-6) continue;
 		if (p.x < top.x0 || p.x > top.x1 || p.z < top.z0 || p.z > top.z1) continue;
-		// A skylight (#1259): sized in metres, a square `size` across.
-		if (p.kind === 'skylight') {
-			out.push(
-				box(
-					{ x: p.x, y: p.y + p.height / 2, z: p.z },
-					{ x: p.size / 2, y: p.height / 2, z: p.size / 2 }
-				)
-			);
-			continue;
-		}
-		const dims = (ROOF_DIMS as Record<string, { hx: number; hz: number; h: number }>)[p.kind];
-		if (!dims) continue;
-		// Masts and aerials: their pole, not the crossbar overhead.
-		const thin = p.kind === 'mast' || p.kind === 'aerial';
-		const hx = thin ? 0.2 : dims.hx * p.size,
-			hz = thin ? 0.2 : dims.hz * p.size;
-		const turned = Math.abs(Math.sin(p.yaw)) > 0.5;
-		out.push(
-			box(
-				{ x: p.x, y: p.y + p.height / 2, z: p.z },
-				{ x: turned ? hz : hx, y: p.height / 2, z: turned ? hx : hz }
-			)
-		);
+		const rule = PROP_SOLIDS[p.kind];
+		if (rule.by === 'roof') out.push(...rule.shape(p));
 	}
 	return out;
 }
@@ -1459,10 +2000,20 @@ function raised(inside: Interior, dy: number): Interior {
 	};
 }
 
+/** A building on its own ground (#297): its parts lowered by its base, as its inside is laid out. */
+function lowered(b: Building): Building {
+	const base = b.parts[0]!.y0;
+	return base
+		? { ...b, parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base })) }
+		: b;
+}
+
 function* interiorOf(
 	layout: CityLayout,
 	b: Building,
-	id: number
+	id: number,
+	/** Its party-wall doorways (#1065): off only to plan its ground floor for a neighbour's. */
+	party = true
 ): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
@@ -1507,7 +2058,7 @@ function* interiorOf(
 	const lift = liftIn(b) && slots.length >= 2;
 	// Plans, ground first: its street doors shape what fits behind them.
 	const plans: Plan[] = [];
-	let doors: { facet: number; span: Span; shop: boolean }[] = [];
+	let doors: DoorPlan[] = [];
 	const built: Omit<Floor, 'boxes'>[] = [];
 	// A double-height lobby (#633): the first storey's floor left out, where the
 	// city chose one (core/city/tallLobby), so its facade, glass and lift agree.
@@ -1517,6 +2068,19 @@ function* interiorOf(
 	const doubleLobby = hasTallLobby(b) && slots[1]?.level === 1 && slots[1].part === slots[0]!.part;
 	const skipped = doubleLobby ? slots.splice(1, 1)[0]! : null;
 	const tallGlass = hasTallLobby(b);
+	// The openings in its walls at a storey (#996): a footbridge's end, each on the floor
+	// whose storey line is its sill. Laid out on the building's own ground, as the rest is.
+	const base = layout.buildings[id]!.parts[0]!.y0;
+	const upDoors = slots.map((slot, i) =>
+		storeyDoors(
+			layout,
+			id,
+			base,
+			slot,
+			i === 0 && skipped ? skipped.ceiling : slot.ceiling,
+			facetsByPart[slot.part]!
+		)
+	);
 	let run: Plan | null = null;
 	let lastPart = -1;
 	let streetDoors: StreetDoor[] = [];
@@ -1536,10 +2100,23 @@ function* interiorOf(
 				? vaultOf(b.parts[slot.part]!)
 				: null;
 		const ctx: PlanContext = { frame, rnd, room, y: slot.y, ceiling, walls, columns, keepClear };
+		// No column in front of a door up a storey (#996).
+		for (const u of upDoors[i]!) {
+			const c = openingApproach(u.opening, OPENING_APPROACH / 2);
+			const half = Math.max(c.x1 - c.x0, c.z1 - c.z0) / 2;
+			keepClear.push({ p: toLocal(frame, [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2]), r: half + 1.5 });
+		}
 		let plan: Plan;
 		if (i === 0) {
 			const g = groundFloor(rnd, frame, b.parts[slot.part]!, facets, ctx);
-			doors = g.doors;
+			doors = [
+				...g.doors,
+				...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)
+			];
+			// What a neighbour needs of this floor for a party-wall doorway (#1065).
+			const info: GroundInfo = { frame, facets, walls: [...walls], doors };
+			groundInfoMap(layout).set(id, info);
+			if (party) doors = [...doors, ...partyDoors(layout, id, info)];
 			plan = g.plan;
 			for (const d of doors) {
 				const f = facets[d.facet]!;
@@ -1558,10 +2135,16 @@ function* interiorOf(
 			else planHall(ctx);
 		}
 		lastPart = slot.part;
+		// The way in from a door up a storey (#996): no partition across it.
+		for (const u of upDoors[i]!) {
+			const kept = clearOf(walls, openingApproach(u.opening));
+			walls.length = 0;
+			walls.push(...kept);
+		}
 		// The lift's shaft (#465), floor to ceiling on every floor; the stair has no walls (#533).
 		if (lift) walls.push(...liftWalls(frame, slot.y, ceiling));
 		plans.push(plan);
-		const doorSpans = i === 0 ? doors : [];
+		const doorSpans = [...(i === 0 ? doors : []), ...upDoors[i]!];
 		const perimeter = facets.map((f, fi) => {
 			const slant = vault ? slantOf(f, vault) : null;
 			return perimeterWall(
@@ -1588,7 +2171,7 @@ function* interiorOf(
 			perimeter,
 			walls: joinWalls(walls),
 			columns,
-			lights: lightsFor(frame, room, walls)
+			lights: lightsFor(frame, room, walls, columns)
 		});
 		// A slice a floor (#410); after the ground floor, its street doors.
 		if (i === 0) {
@@ -1601,14 +2184,25 @@ function* interiorOf(
 					y0: d.span.y0,
 					y1: d.span.y1,
 					shop: d.shop,
-					street: f.street
+					// A back door (#1065) opens at the ground as a street door does.
+					street: f.street || !!d.back,
+					...(d.back ? { back: true as const } : {}),
+					...(d.party !== undefined ? { street: false, party: d.party } : {})
 				};
 			});
+			// And every door up a storey (#996): known from the layout, before its floor is planned.
+			streetDoors.push(...upDoors.flat().map((u) => u.door));
 			yield streetDoors;
 		} else yield null;
 	}
 	// Open wells (#409), from their own stream so the plans above stay as they were.
-	const wells = openWells(seeded((seed ^ 0x2c1b3c6d) >>> 0), frame, built, streetDoors);
+	const wells = openWells(
+		seeded((seed ^ 0x2c1b3c6d) >>> 0),
+		frame,
+		built,
+		streetDoors.filter((d) => !d.onto),
+		upDoors.map((list) => list.map((u) => u.door))
+	);
 	// The stair (#533), and the hole it leaves in each floor it comes up to.
 	const stair = stairOf(
 		frame,
@@ -1645,8 +2239,29 @@ function* interiorOf(
 		if (k % 4 === 3) yield null;
 	}
 	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
-	return { id, seed, floors, stair, doors: streetDoors, wells, roof };
+	const shop = floors[0]?.plan === 'shops' && !layout.plainShops ? shopLabel(layout, id) : null;
+	return {
+		id,
+		seed,
+		floors,
+		stair,
+		doors: streetDoors,
+		wells,
+		roof,
+		...(shop !== null ? { shop } : {})
+	};
 }
+
+/** A building's shop kind (#1218): its first shopfront sign's words, as they read; `''` with none. */
+function shopLabel(layout: CityLayout, id: number): string {
+	const signs = layout.signs.filter((s) => !s.roof && s.building === id);
+	// The cassette's shops are picked by the drawn words (cassette/sites): they keep their own dressing.
+	const own = signs.find((s) => OWN_DRESSING.has(s.label) || OWN_DRESSING.has(s.drawn ?? ''));
+	if (own) return OWN_DRESSING.has(own.label) ? own.label : own.drawn!;
+	return signs[0]?.label ?? '';
+}
+/** The record store and the radio shop (#655): their desk and its tape or stereo, nothing else. */
+const OWN_DRESSING: ReadonlySet<string> = new Set(['RECORDS', 'RADIO']);
 
 const grow = (r: Rect, d: number): Rect => ({
 	x0: r.x0 - d,
@@ -1771,7 +2386,9 @@ function openWells(
 	rnd: Rnd,
 	frame: Frame,
 	floors: readonly Omit<Floor, 'boxes'>[],
-	doors: readonly StreetDoor[]
+	doors: readonly StreetDoor[],
+	/** Each floor's doors up a storey (#996): a well keeps clear of them too. */
+	upDoors: readonly (readonly StreetDoor[])[] = []
 ): OpenWell[] {
 	const wells: OpenWell[] = [];
 	if (rnd() >= WELL_SHARE) return wells;
@@ -1821,7 +2438,8 @@ function openWells(
 				};
 			};
 			const footprint = rect(-1.5, run + WELL.landing + 0.5, -H - 0.5, H + 0.5);
-			if (!wellFits(frame, footprint, room, [lower, upper], k === 0 ? doors : [])) continue;
+			const near = [...(k === 0 ? doors : []), ...(upDoors[k] ?? []), ...(upDoors[k + 1] ?? [])];
+			if (!wellFits(frame, footprint, room, [lower, upper], near)) continue;
 			used.add(k);
 			used.add(k + 1);
 			wells.push(openWell(at, rect, k, lower.y, upper.y, footprint));
@@ -2022,10 +2640,13 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
 /**
  * `well`, `above`: an open well from its lower floor, and looking down into it from
  * the upper; `roof`: in the headhouse, looking out of its door; `vista`: at the
- * roof's edge, looking out over the city (#409). Capture poses, for the checks.
+ * roof's edge, looking out over the city (#409); `corner`: out in the street at
+ * an outer corner, looking at the last bay of glass before it (#933); `frames`:
+ * a metre and a half off a wall, looking along it and up at its panes and
+ * frames (#933, the glass met its frames up close). Capture poses, for the checks.
  */
 export type InteriorAim =
-	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista';
+	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner' | 'frames';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',
@@ -2034,7 +2655,9 @@ const AIMS: readonly InteriorAim[] = [
 	'well',
 	'above',
 	'roof',
-	'vista'
+	'vista',
+	'corner',
+	'frames'
 ];
 
 export interface InteriorView {
@@ -2042,6 +2665,8 @@ export interface InteriorView {
 	readonly floor: number;
 	/** Where the camera starts: inside a street door, on the spine before the stair, or on its landing. */
 	readonly aim: InteriorAim;
+	/** Which of its doors `door` and `street` frame (`&door=<k>`, debug): the first when absent. */
+	readonly door?: number;
 }
 
 /**
@@ -2063,8 +2688,14 @@ export function pickInteriorView(search: string, layout: CityLayout): InteriorVi
 	const raw = params.get('interior')?.trim();
 	if (raw) {
 		const n = Number(raw);
+		const door = Number(params.get('door') ?? '');
 		return Number.isInteger(n) && n >= 0 && n < layout.buildings.length
-			? { building: n, floor, aim }
+			? {
+					building: n,
+					floor,
+					aim,
+					...(params.has('door') && Number.isInteger(door) ? { door } : {})
+				}
 			: null;
 	}
 	if (params.get('at')?.trim().toLowerCase() !== 'inside') return null;
@@ -2107,20 +2738,24 @@ export interface Viewpoint {
 export function interiorViewpoint(
 	inside: Interior,
 	floorIndex: number,
-	aim: InteriorAim
+	aim: InteriorAim,
+	/** The city, for `frames` to pick a wall with open ground before it. */
+	layout?: CityLayout,
+	/** Which door `door` and `street` frame (#1065's stills): the first by default. */
+	which = 0
 ): Viewpoint {
 	const k = Math.min(floorIndex, inside.floors.length - 1);
 	const floor = inside.floors[k]!;
 	const eyeY = floor.y + 1.65;
 	if (aim === 'street' && inside.doors.length) {
 		// Out on the sidewalk, looking back at the first street door.
-		const d = inside.doors[0]!;
+		const d = inside.doors[which] ?? inside.doors[0]!;
 		const m = lerp(d.a, d.b, 0.5);
 		const eye = { x: m[0] + d.out[0] * 9, y: 1.9, z: m[1] + d.out[1] * 9 };
 		return { eye, target: { x: m[0], y: 2.4, z: m[1] } };
 	}
 	if (aim === 'door' && inside.doors.length) {
-		const d = inside.doors[0]!;
+		const d = inside.doors[which] ?? inside.doors[0]!;
 		const m = lerp(d.a, d.b, 0.5);
 		const eye = {
 			x: m[0] - d.out[0] * 1.2,
@@ -2159,6 +2794,59 @@ export function interiorViewpoint(
 		const eye = { x: head[0] - u[0] * 0.9, y: f1.y1 + 1.65, z: head[1] - u[1] * 0.9 };
 		const target = { x: landing[0] + u[0] * 0.65, y: f0.y1, z: landing[1] + u[1] * 0.65 };
 		return { eye, target };
+	}
+	if (aim === 'corner') {
+		// Out in the street before the wall that ends at the floor's first outline
+		// corner (#933): 7 m out, 6 m short of the corner, looking at its edge, the
+		// last bay's glass between. Where a face's glass met the corner, open.
+		const o = floor.outline;
+		const c = o[0]!,
+			prev = o[o.length - 1]!;
+		const d = sub(c, prev);
+		const l = len(d);
+		const along: XZ = [d[0] / l, d[1] / l];
+		// Out of the building: the wall's normal, away from the outline's middle.
+		const mid = o.reduce<XZ>((m, p) => [m[0] + p[0] / o.length, m[1] + p[1] / o.length], [0, 0]);
+		let out: XZ = [along[1], -along[0]];
+		if (out[0] * (c[0] - mid[0]) + out[1] * (c[1] - mid[1]) < 0) out = [-out[0], -out[1]];
+		const eye = {
+			x: c[0] + out[0] * 7 - along[0] * 6,
+			y: floor.y + 2.6,
+			z: c[1] + out[1] * 7 - along[1] * 6
+		};
+		return { eye, target: { x: c[0], y: floor.y + 1.6, z: c[1] } };
+	}
+	if (aim === 'frames') {
+		// Close off one of the floor's walls, as David stood on a walkway (#933):
+		// 3 m out from the middle of its longest wall with open ground 8 m out,
+		// looking along it and up at the panes' edges against the frames, at
+		// the grazing angle where a gap shows.
+		const o = floor.outline;
+		const mid = o.reduce<XZ>((m, p) => [m[0] + p[0] / o.length, m[1] + p[1] / o.length], [0, 0]);
+		const walls = o.map((a, k) => {
+			const b = o[(k + 1) % o.length]!;
+			const d = sub(b, a);
+			const l = len(d);
+			const along: XZ = [d[0] / l, d[1] / l];
+			const m = lerp(a, b, 0.5);
+			let out: XZ = [along[1], -along[0]];
+			if (out[0] * (m[0] - mid[0]) + out[1] * (m[1] - mid[1]) < 0) out = [-out[0], -out[1]];
+			const p: XZ = [m[0] + out[0] * 8, m[1] + out[1] * 8];
+			const open = !layout?.buildings.some(
+				(q) => p[0] > q.lot.x0 && p[0] < q.lot.x1 && p[1] > q.lot.z0 && p[1] < q.lot.z1
+			);
+			return { l, along, m, out, open };
+		});
+		const w = walls.filter((v) => v.open).sort((p, q) => q.l - p.l)[0] ?? walls[0]!;
+		const eye = { x: w.m[0] + w.out[0] * 3, y: floor.y + 2.2, z: w.m[1] + w.out[1] * 3 };
+		return {
+			eye,
+			target: {
+				x: eye.x + w.along[0] * 6 - w.out[0] * 2.5,
+				y: floor.y + 4.6,
+				z: eye.z + w.along[1] * 6 - w.out[1] * 2.5
+			}
+		};
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {

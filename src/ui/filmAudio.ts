@@ -44,8 +44,18 @@ import veritechGunfireOgg from '../../assets/audio/sfx/veritech_gunfire.ogg?url'
 import veritechGunfireAac from '../../assets/audio/sfx/veritech_gunfire.m4a?url';
 import veritechTransformOgg from '../../assets/audio/sfx/veritech_transform.ogg?url';
 import veritechTransformAac from '../../assets/audio/sfx/veritech_transform.m4a?url';
+import discInsertOgg from '../../assets/audio/sfx/boombox_disc_insert.ogg?url';
+import discInsertAac from '../../assets/audio/sfx/boombox_disc_insert.m4a?url';
+import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
+import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
 import elevatorArrivedAac from '../../assets/audio/sfx/elevator_has_arrived.m4a?url';
+import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
+import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
+import intruderAlertedOgg from '../../assets/audio/sfx/intruder_alerted.ogg?url';
+import intruderAlertedAac from '../../assets/audio/sfx/intruder_alerted.m4a?url';
+import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter.ogg?url';
+import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import {
 	FOE_SOUND,
@@ -64,6 +74,7 @@ import {
 	FILM_FADE_IN_S,
 	FILM_FADE_OUT_S,
 	FILM_USES,
+	HEARD_NEAR,
 	NEW_SFX,
 	PLAYER_GUN,
 	LANDING_RATE,
@@ -105,7 +116,12 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		single_laser_fired_2: { ogg: singleLaserFired2Ogg, aac: singleLaserFired2Aac },
 		veritech_gunfire: { ogg: veritechGunfireOgg, aac: veritechGunfireAac },
 		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac },
-		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac }
+		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
+		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
+		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
+		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac },
+		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac },
+		zentradi_chatter: { ogg: zentradiChatterOgg, aac: zentradiChatterAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -181,10 +197,32 @@ export interface FilmControls {
 	/** A building's fall (#581, #728): its explosion at `scale` (0..1, its distance off) and `pan`. */
 	buildingBlast(scale: number, pan: number): void;
 	/**
+	 * Minmei's disc going into the boombox (#881): David's click, once, at
+	 * `scale` (0..1, the stereo's distance off) and `pan`. The song follows it.
+	 */
+	discInsert(scale: number, pan: number): void;
+	/**
+	 * A raid's shutter slams shut behind the last of a wave (#834, #850 C,
+	 * core/audio/raidShutter): David's airlock close at `scale` (0..1, the
+	 * hole's distance off) and `pan`.
+	 */
+	shutterSlam(scale: number, pan: number): void;
+	/**
 	 * A building lift opens on the pilot's floor (#867, core/audio/liftChime):
 	 * David's chime at `scale` (0..1, the doors' distance off) and `pan`.
 	 */
 	liftChime(scale: number, pan: number): void;
+	/**
+	 * A tram arriving at a station or leaving it (#1016, core/audio/tram):
+	 * David's chime at `scale` (0..1, the train's distance off) and `pan`.
+	 */
+	tramChime(scale: number, pan: number): void;
+	/**
+	 * A Zentraedi has heard or spotted you (#449, #1007): David's alert, once,
+	 * at the ear. main.ts calls it only where core/audio/film alertSound says
+	 * 'clip'; elsewhere the synthesised sting (ui/shieldAudio) plays.
+	 */
+	alert(): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -203,11 +241,20 @@ export interface FilmControls {
 export interface FilmAudio extends FilmControls {
 	/**
 	 * Inside the engine's graph build: from here clips play into `out` (the
+	 * world: the outside bus, muffled with the pilot indoors, #719, or the
 	 * engine's master, after which the mute sits), the battle's distant fire
 	 * into `far` (the ambience's low-pass, so it is as far off as the bed),
-	 * the killing blow into `own` (#637: past the MIA hush), else into `out`.
+	 * the killing blow into `own` (#637: past the MIA hush), else into `out`;
+	 * the uses heard where the pilot stands (HEARD_NEAR, #993) into `near`
+	 * (the master itself, never behind the walls), else into `out`.
 	 */
-	attach(ctx: AudioContext, out: AudioNode, far: AudioNode, own?: AudioNode): void;
+	attach(
+		ctx: AudioContext,
+		out: AudioNode,
+		far: AudioNode,
+		own?: AudioNode,
+		near?: AudioNode
+	): void;
 	/** How many times each use has started a clip, for the audio check. */
 	plays(): Readonly<Record<FilmUseName, number>>;
 }
@@ -251,6 +298,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let out: AudioNode | null = null;
 	let far: AudioNode | null = null;
 	let own: AudioNode | null = null;
+	let near: AudioNode | null = null;
 	let burner = BURNER_IDLE;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
@@ -271,17 +319,26 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	const foeVoices = new Map<Voice, { kind: FoeSoundKind; gain: number }>();
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
-	let footstepsStarted = false;
+	/**
+	 * The footsteps to fetch once wanted: the set's, and any other a step has
+	 * asked for (#960: an intruder's footfall heard on foot is the film's
+	 * mech_footstep), and those fetching or fetched.
+	 */
+	const footClips = new Set<FilmClip>([footstep]);
+	const footStarted = new Set<FilmClip>();
 
-	/** Fetches and decodes the footstep once, as soon as there is a context to decode on. */
+	/** Fetches and decodes each footstep once, as soon as there is a context to decode on. */
 	function startFootsteps() {
-		if (!footstepsWanted || footstepsStarted || !ctx) return;
-		footstepsStarted = true;
-		decodeClip(ctx, footstep).catch((error: unknown) => {
-			footstepsStarted = false;
-			fetched.delete(footstep);
-			console.warn(`Film sound ${footstep} unavailable:`, error);
-		});
+		if (!footstepsWanted || !ctx) return;
+		for (const clip of footClips) {
+			if (footStarted.has(clip)) continue;
+			footStarted.add(clip);
+			decodeClip(ctx, clip).catch((error: unknown) => {
+				footStarted.delete(clip);
+				fetched.delete(clip);
+				console.warn(`Film sound ${clip} unavailable:`, error);
+			});
+		}
 	}
 
 	function fetchClip(clip: FilmClip): Promise<ArrayBuffer> {
@@ -345,7 +402,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			rate = 1,
 			offset: from,
 			pan = 0,
-			to = out,
+			to = HEARD_NEAR.has(use) ? (near ?? out) : out,
 			clip: given,
 			gain: fixed,
 			at,
@@ -441,17 +498,19 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		voice.source.stop(t + seconds * 2);
 	}
 
-	function wantFootsteps() {
+	function wantFootsteps(clip: FilmClip = footstep) {
+		footClips.add(clip);
 		footstepsWanted = true;
 		startFootsteps();
 	}
 
 	return {
-		attach(c, master, ambience, blow) {
+		attach(c, world, ambience, blow, master) {
 			ctx = c;
-			out = master;
+			out = world;
 			far = ambience;
 			own = blow ?? null;
+			near = master ?? null;
 			for (const clip of setClips(set)) {
 				if (clip === footstep) continue;
 				decodeClip(c, clip).catch((error: unknown) =>
@@ -538,6 +597,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			if (!(scale > 0)) return;
 			playUse('carBlast', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
+		shutterSlam(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('shutterSlam', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
 		buildingBlast(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('buildingBlast', {
@@ -545,9 +608,20 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				pan: Math.max(-1, Math.min(1, pan))
 			});
 		},
+		discInsert(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('discInsert', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
 		liftChime(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('liftChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		tramChime(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('tramChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		alert() {
+			playUse('alert');
 		},
 		gun(firing) {
 			if (!firing) {
@@ -577,8 +651,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		foes(plays, lowPower) {
-			// A pod's footfall (#448) asks for the footstep, as the Veritech's own feet do.
-			if (plays.some((p) => p.kind === 'step')) wantFootsteps();
+			// A pod's footfall (#448) asks for its footstep, as the Veritech's own feet do.
+			for (const p of plays) if (p.kind === 'step') wantFootsteps(p.clip);
 			for (const play of plays) {
 				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
 				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];

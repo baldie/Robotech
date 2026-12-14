@@ -1,7 +1,7 @@
 import type { Vec3 } from '../math';
 import type { CityLayout, Part } from './layout';
 import { wallTopAt } from './stairFrame';
-import { inMedian } from './ways';
+import { grassAreas, overGrass } from './grass';
 import type { StepSurface } from '../audio/steps';
 import type { Surface } from '../audio/city';
 
@@ -45,39 +45,76 @@ export function buildingParts(layout: CityLayout): readonly Part[] {
 	return parts;
 }
 
-/** A foot this near (m) over a lawn's top or a garden roof is on it. */
+/** A foot this near (m) over a median's top or a garden roof is on it. */
 const ON_GRASS = 0.8;
 
 /**
- * What a foot at `at` comes down on (#416): grass on a park's lawn, the
- * boulevard's planted median or a garden roof (render/city/build lays the
- * grass there); concrete everywhere else, the streets, the sidewalks, the
- * plazas, the roofs and every floor indoors. Glass is the caller's: it is
- * the glitter a broken pane left, not the ground (core/city/glass).
+ * What a foot at `at` comes down on (#416): grass over a patch the city draws
+ * green (core/city/grass, #1038: a park's lawn, a piece of a median, a garden
+ * roof); concrete everywhere else, the streets, the sidewalks, the plazas,
+ * every gap in a median, the roofs (indoors is footSurface's, #1257). Glass is the
+ * caller's: it is the glitter a broken pane left, not the ground
+ * (core/city/glass).
  */
-export function groundSurface(layout: CityLayout, at: Vec3): Exclude<StepSurface, 'glass'> {
-	const inRect = (r: { x0: number; x1: number; z0: number; z1: number }) =>
-		at.x >= r.x0 && at.x <= r.x1 && at.z >= r.z0 && at.z <= r.z1;
-	// A park is an open block, nothing over its lawn, terrace or not.
-	for (const o of layout.open) if (o.kind === 'park' && inRect(o)) return 'grass';
-	// The median lies at street level: a foot up on the highway over it is not on it.
-	if (at.y <= 0.6 + ON_GRASS) {
-		for (const s of layout.streets) {
-			if (s.median <= 0) continue;
-			const half = s.median / 2;
-			const strip =
-				s.axis === 'x'
-					? { x0: s.from + 6, x1: s.to - 6, z0: s.at - half, z1: s.at + half }
-					: { x0: s.at - half, x1: s.at + half, z0: s.from + 6, z1: s.to - 6 };
-			if (inRect(strip)) return 'grass';
-		}
-		// The avenue's median (#664), turned to its heading.
-		for (const w of layout.ways ?? []) if (inMedian(w, at.x, at.z)) return 'grass';
-	}
-	for (const b of layout.buildings) {
-		if (b.roof !== 'garden') continue;
-		const top = b.parts[b.parts.length - 1];
-		if (top && inRect(top) && Math.abs(at.y - top.y1) <= ON_GRASS) return 'grass';
+export function groundSurface(layout: CityLayout, at: Vec3): 'grass' | 'concrete' {
+	for (const a of grassAreas(layout)) {
+		if (!overGrass(a, at.x, at.z)) continue;
+		// A park is an open block, nothing over its lawn, terrace or not.
+		if (a.kind === 'park') return 'grass';
+		// A median lies at street level: a foot up on the highway over it is not on it.
+		if (a.kind === 'median' ? at.y <= a.y + ON_GRASS : Math.abs(at.y - a.y) <= ON_GRASS)
+			return 'grass';
 	}
 	return 'concrete';
+}
+
+/** A foot this far (m) inside a building's walls and more under its roof is indoors. */
+const INDOORS_IN = 0.3;
+
+/**
+ * Whether a foot at `at` is on a floor inside a building (#1257): within a
+ * part's walls, under its roof (a roof is outdoors, ROOF_BAND), or down in a
+ * depot's bunker room under its apron (core/city/bunker).
+ */
+export function indoorsAt(layout: CityLayout, at: Vec3): boolean {
+	for (const b of layout.buildings) {
+		const { lot } = b;
+		if (at.x < lot.x0 || at.x > lot.x1 || at.z < lot.z0 || at.z > lot.z1) continue;
+		const room = b.bunker?.room;
+		if (
+			room &&
+			at.y < b.bunker!.ground - ROOF_BAND &&
+			at.x > room.x0 &&
+			at.x < room.x1 &&
+			at.z > room.z0 &&
+			at.z < room.z1
+		)
+			return true;
+		for (const p of b.parts)
+			if (
+				at.x > p.x0 + INDOORS_IN &&
+				at.x < p.x1 - INDOORS_IN &&
+				at.z > p.z0 + INDOORS_IN &&
+				at.z < p.z1 - INDOORS_IN &&
+				at.y >= p.y0 - ROOF_BAND &&
+				at.y < wallTopAt(p, at.x, at.z) - ROOF_BAND
+			)
+				return true;
+	}
+	return false;
+}
+
+/**
+ * What the pilot's foot comes down on (#1257): metal on a lift car's floor
+ * (`inLift`), the indoor floor inside a building (`indoorsAt`), else the
+ * ground's (`groundSurface`: grass or concrete). Glass is the caller's, over all.
+ */
+export function footSurface(
+	layout: CityLayout,
+	at: Vec3,
+	inLift = false
+): Exclude<StepSurface, 'glass'> {
+	if (inLift) return 'metal';
+	if (indoorsAt(layout, at)) return 'indoor';
+	return groundSurface(layout, at);
 }

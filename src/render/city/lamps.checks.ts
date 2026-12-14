@@ -6,10 +6,16 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { dressCity, shellLayout } from '../../core/city/dressing';
-import { isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
-import { macrossCity } from '../../core/city/levels';
+import { frontYaw, isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
+import { isLampItem } from '../../core/city/streetProps';
+import { groundAt, macrossCity } from '../../core/city/levels';
+import { groundTop } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
 import { buildCity, triangleCounts } from './build';
+
+/** Where a lamp of the layout's stands: on the paving over its ground (#971 S6), or where it is (a roof). */
+const standY = (layout: CityLayout, s: { x: number; y: number; z: number }) =>
+	s.y === groundAt(layout, s.x, s.z) ? groundTop(layout, s.x, s.z) : s.y;
 
 const total = (g: ReturnType<typeof buildCity>) =>
 	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);
@@ -37,11 +43,19 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 				const layout = city(seed);
 				const lamps = layout.props.filter((p) => p.kind === 'lamp');
 				const shellKept = lowPower ? lamps.filter((_, i) => i % 2 === 0) : lamps;
-				const placed = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
+				// The T-lamp, or on a desktop its street's pack lamp (#1045): one in every lamp's place.
+				const placed = dressCity(layout, { lowPower }).filter((p) => isLampItem(p.item));
 				if (placed.length !== shellKept.length) bad.push(`${seed}/${lowPower}: count`);
 				placed.forEach((p, i) => {
 					const s = shellKept[i]!;
-					if (p.x !== s.x || p.y !== s.y || p.z !== s.z || p.yaw !== s.yaw || p.scale !== s.size)
+					if (
+						p.x !== s.x ||
+						p.y !== standY(layout, s) ||
+						p.z !== s.z ||
+						// Turned by where its head really is (#1155, River City's lamp).
+						p.yaw !== s.yaw + frontYaw(p.item) ||
+						p.scale !== s.size
+					)
 						bad.push(`${seed}/${lowPower}: lamp ${i} differs`);
 				});
 			}
@@ -55,9 +69,9 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 			if (shellLayout(layout).props.some((p) => p.kind === 'lamp'))
 				bad.push(`${seed}: shell kept a lamp`);
 			const all = dressCity(layout, { lowPower: false });
-			const lampsAt = all.findIndex((p) => p.item === LAMP_ITEM);
+			const lampsAt = all.findIndex((p) => isLampItem(p.item));
 			// The lamps come after everything else, then the planters' trees: nothing before them moved.
-			if (all.slice(lampsAt).some((p) => p.item !== LAMP_ITEM && !isTreeItem(p.item)))
+			if (all.slice(lampsAt).some((p) => !isLampItem(p.item) && !isTreeItem(p.item)))
 				bad.push(`${seed}: something placed after the lamps`);
 		}
 		expect(bad).toEqual([]);
@@ -79,8 +93,9 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 					{ lowPower }
 				)
 			);
-			// Every lamp in reach at once: the most the instances can ever add.
-			const lamps = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
+			// Every lamp in reach at once, each as the T-lamp: a pack lamp (#1045) is the
+			// T-lamp past 120 m, and the few nearer are the budget sweep's (kit.test.ts).
+			const lamps = dressCity(layout, { lowPower }).filter((p) => isLampItem(p.item));
 			const worst = shell + lamps.length * itemTriangles(LAMP_ITEM);
 			rows.push(
 				`${seed} ${lowPower ? 'low' : 'desk'}: baked ${baked} -> ${shell} + ${lamps.length} lamps = ${worst}`

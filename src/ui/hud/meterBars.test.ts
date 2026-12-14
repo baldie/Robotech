@@ -57,11 +57,24 @@ const ticksOf = (root: Fake, key: string) => {
 };
 
 describe('the meter bars (#442)', () => {
+	it('show no fuel gauge (#1135): missiles, shield and gun pod only', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		createMeterBars(doc, root as unknown as HTMLElement);
+		const keys = root.children.map((r) => r.dataset['meter']);
+		expect(keys).toEqual(['missiles', 'shield', 'gun']);
+		expect(root.children.map((r) => r.attrs['aria-label'])).toEqual([
+			'Missiles',
+			'Shield',
+			'Gun pod'
+		]);
+	});
+
 	it('stay hidden until there are bars, and hide again without them', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		const hud = createMeterBars(doc, root as unknown as HTMLElement);
-		expect(root.children).toHaveLength(4);
+		expect(root.children).toHaveLength(3);
 		expect(root.hidden).toBe(true);
 		hud.update(bars());
 		expect(root.hidden).toBe(false);
@@ -73,20 +86,20 @@ describe('the meter bars (#442)', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		const hud = createMeterBars(doc, root as unknown as HTMLElement);
-		hud.update(bars({ fuel: { level: 6.4, max: 10 }, shield: { level: 2, max: 5 } }));
-		expect(ticksOf(root, 'fuel')).toMatchObject({ total: 10, lit: 7 });
+		hud.update(bars({ gun: { level: 6.4, max: 10 }, shield: { level: 2, max: 5 } }));
+		expect(ticksOf(root, 'gun')).toMatchObject({ total: 10, lit: 7 });
 		expect(ticksOf(root, 'shield')).toMatchObject({ total: 5, lit: 2 });
-		expect(ticksOf(root, 'fuel').row.attrs['aria-valuenow']).toBe('7');
+		expect(ticksOf(root, 'gun').row.attrs['aria-valuenow']).toBe('7');
 	});
 
 	it('reads low at a third, and empty at none', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		const hud = createMeterBars(doc, root as unknown as HTMLElement);
-		hud.update(bars({ missiles: { level: 1, max: 3 }, fuel: { level: 0, max: 10 } }));
+		hud.update(bars({ missiles: { level: 1, max: 3 }, gun: { level: 0, max: 10 } }));
 		expect(ticksOf(root, 'missiles').row.className).toBe('meter low');
-		expect(ticksOf(root, 'fuel').row.className).toBe('meter empty');
-		expect(ticksOf(root, 'gun').row.className).toBe('meter');
+		expect(ticksOf(root, 'gun').row.className).toBe('meter empty');
+		expect(ticksOf(root, 'shield').row.className).toBe('meter');
 	});
 
 	it('grows a bar when its max goes up (protoculture, #444)', () => {
@@ -148,10 +161,10 @@ describe('holdGrowth (#488)', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => 0 });
-		hud.update(bars({ fuel: { level: 10, max: 10 } }));
+		hud.update(bars({ gun: { level: 10, max: 10 } }));
 		hud.holdGrowth(500);
-		hud.update(bars({ fuel: { level: 2, max: 11 } }));
-		expect(ticksOf(root, 'fuel')).toMatchObject({ total: 10, lit: 2 });
-		expect(ticksOf(root, 'fuel').row.className).toBe('meter low');
+		hud.update(bars({ gun: { level: 2, max: 11 } }));
+		expect(ticksOf(root, 'gun')).toMatchObject({ total: 10, lit: 2 });
+		expect(ticksOf(root, 'gun').row.className).toBe('meter low');
 	});
 });

@@ -1,0 +1,70 @@
+/**
+ * The city intruder's roam brain as the rules carry it (#411, #835 slice 5):
+ * the table it roams with and the query's switches, so the page (main.ts, with
+ * the AI editor's live table) and a server's rules
+ * (core/net/cityRules, from the table in the data) make the same brain.
+ */
+import { pickDeath, deadlyRoam } from '../death/death';
+import type { CityAction } from '../ai/behaviour';
+import type { Behaviour } from '../ai/utility';
+import { ALERT, alertEnabled } from './alert';
+import { cornersEnabled } from './corner';
+import { fallbackEnabled } from './fallback';
+import { flankEnabled } from './flank';
+import { footworkEnabled } from './footwork';
+import { highGroundEnabled } from './highground';
+import {
+	faceFireEnabled,
+	roamEnabled,
+	roamRules,
+	roamWhim,
+	type LearnedRules,
+	type RoamRules,
+	type RoamWorld
+} from './roam';
+import { retellEnabled } from './retell';
+import { skillEnabled } from './skill';
+import { tacticsEnabled } from './tactics';
+import { routesEnabled } from './wayfind';
+import { worldNoiseEnabled } from './worldNoise';
+
+/**
+ * The roam brain over `world` with `behaviour`, as the query sets it; null
+ * with `?roam=off`, which keeps the intruder on its route. `learned` (#627):
+ * the learned minds (core/mind/cityLearned), once their chunk is in.
+ */
+export function cityRoam(
+	world: RoamWorld,
+	behaviour: Behaviour<CityAction>,
+	search: string,
+	learned: LearnedRules | null = null
+): RoamRules | null {
+	if (!roamEnabled(search)) return null;
+	// The Zentraedi hear you (#449, standard since #545, `?hear=off`): off, #411's, who always knows.
+	const made = roamRules(world, behaviour, roamWhim(search), alertEnabled(search) ? ALERT : null);
+	// High ground (#1150, standard; `?highground=off`, sim): the boss climbs, the Glaug pops up.
+	const grounded = highGroundEnabled(search) ? made : { ...made, highground: null };
+	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
+	const skilled = skillEnabled(search) ? grounded : { ...grounded, skill: null };
+	// Officer and boss tactics (#910, standard since #1027; `?tactics=off`, sim).
+	const tactical = tacticsEnabled(search) ? skilled : { ...skilled, tactics: null };
+	// Footwork (#1150, standard; `?footwork=off`, sim).
+	const footed = footworkEnabled(search) ? tactical : { ...tactical, footwork: null };
+	// Falling back on low shields (#1150, standard; `?fallback=off`, sim).
+	const fallen = fallbackEnabled(search) ? footed : { ...footed, fallback: null };
+	// Street routes (#1150, standard; `?foepath=off`, sim).
+	const routed = routesEnabled(search) ? fallen : { ...fallen, routes: false };
+	// World noise (#1150, standard; `?worldnoise=off`, sim): foes hear the other foes' fight too.
+	const heard = worldNoiseEnabled(search) ? routed : { ...routed, worldNoise: null };
+	// The flank (#1150, standard; `?flank=off`, sim): a Glaug behind another foe goes round.
+	const flanked = flankEnabled(search) ? heard : { ...heard, flank: null };
+	// The corner (#1150, standard; `?corners=off`, sim): a Glaug fires from a corner, steps behind it.
+	const cornered = cornersEnabled(search) ? flanked : { ...flanked, corners: null };
+	// The second look (#1150, standard; `?retell=off`, sim): a foe that fired lately stands a telegraph share.
+	const told = retellEnabled(search) ? cornered : { ...cornered, retell: null };
+	// Fire only when faced (#1241, standard; `?facefire=off`, sim): no round while its torso still turns.
+	const base = faceFireEnabled(search) ? told : { ...told, faceFire: null };
+	const rules = learned ? { ...base, learned } : base;
+	// With death on (#441) its hunt walks all the way onto a pilot in the open.
+	return pickDeath(search) ? deadlyRoam(rules) : rules;
+}

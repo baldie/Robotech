@@ -14,6 +14,7 @@
  * (pacing), logged in Taste.md.
  */
 import type { Vec3 } from '../math';
+import { bodyTarget, exposure, pilotTarget, type Occluders } from '../world/occlusion';
 
 export const DUMBFIRE = {
 	/** Metres a second it leaves the rail at, over the craft's own speed. */
@@ -54,12 +55,26 @@ function reachOf(at: Vec3, of: Vec3, radius: number): number | null {
 	return d <= radius ? d / radius : null;
 }
 
-/** Missiles' worth of damage the blast at `at` does to the intruder at `target`: 0 outside its radius. */
-export function blastHits(at: Vec3, target: Vec3 | null, t: DumbfireTuning = DUMBFIRE): number {
+/** A foe's reach about its middle, and the player's machine's, as a blast reads them (#971 S2), m. */
+const BODY_REACH = 4;
+const MACHINE_REACH = 3;
+
+/**
+ * Missiles' worth of damage the blast at `at` does to the intruder at
+ * `target`: 0 outside its radius. Through the world (#971 S2, `occluders`), by
+ * how much of it the blast reaches: none behind a wall, a deck or a floor.
+ */
+export function blastHits(
+	at: Vec3,
+	target: Vec3 | null,
+	t: DumbfireTuning = DUMBFIRE,
+	occluders: Occluders | null = null
+): number {
 	if (!target) return 0;
 	const k = reachOf(at, target, t.radius);
 	if (k === null) return 0;
-	return Math.round(t.hitsAtCentre + (t.hitsAtEdge - t.hitsAtCentre) * k);
+	const share = occluders ? exposure(occluders, at, bodyTarget(target, BODY_REACH)) : 1;
+	return Math.round((t.hitsAtCentre + (t.hitsAtEdge - t.hitsAtCentre) * k) * share);
 }
 
 /** What the blast at `at` does to the machine at `body`: full hits of shield, and whether it reaches the hull. */
@@ -70,24 +85,47 @@ export interface Backblast {
 	readonly from: Vec3;
 }
 
-/** The blast at `at` on the player's machine at `body`, or null if it is clear of it. */
-export function backblast(at: Vec3, body: Vec3, t: DumbfireTuning = DUMBFIRE): Backblast | null {
+/**
+ * The blast at `at` on the player's machine at `body`, or null if it is clear
+ * of it: out of reach, or wholly behind a wall, a deck or a floor (#971 S2).
+ * Partly behind one, it does that share of its damage, and reaches the hull
+ * point blank only if most of it gets there.
+ */
+export function backblast(
+	at: Vec3,
+	body: Vec3,
+	t: DumbfireTuning = DUMBFIRE,
+	occluders: Occluders | null = null
+): Backblast | null {
 	const k = reachOf(at, body, t.selfRadius);
 	if (k === null) return null;
+	const share = occluders ? exposure(occluders, at, bodyTarget(body, MACHINE_REACH)) : 1;
+	if (share <= 0) return null;
 	const dx = at.x - body.x,
 		dy = at.y - body.y,
 		dz = at.z - body.z;
 	const n = Math.hypot(dx, dy, dz);
 	return {
-		damage: t.selfCentre + (t.selfEdge - t.selfCentre) * k,
-		through: n <= t.throughRadius,
+		damage: (t.selfCentre + (t.selfEdge - t.selfCentre) * k) * share,
+		through: n <= t.throughRadius && share >= 0.5,
 		from: n > 1e-9 ? { x: dx / n, y: dy / n, z: dz / n } : { x: 0, y: 1, z: 0 }
 	};
 }
 
-/** Whether the blast at `at` kills the pilot on foot whose soles are at `soles`. */
-export function blastKillsPilot(at: Vec3, soles: Vec3, t: DumbfireTuning = DUMBFIRE): boolean {
-	return reachOf(at, { x: soles.x, y: soles.y + 0.9, z: soles.z }, t.footRadius) !== null;
+/**
+ * Whether the blast at `at` kills the pilot on foot whose soles are at
+ * `soles`: inside `footRadius`, and some of it reaches them (#971 S2): a pilot
+ * behind a wall, a floor or a deck lives.
+ */
+export function blastKillsPilot(
+	at: Vec3,
+	soles: Vec3,
+	t: DumbfireTuning = DUMBFIRE,
+	occluders: Occluders | null = null
+): boolean {
+	if (reachOf(at, { x: soles.x, y: soles.y + 0.9, z: soles.z }, t.footRadius) === null)
+		return false;
+	return !occluders || exposure(occluders, at, pilotTarget(soles)) > 0;
 }
 
 /**

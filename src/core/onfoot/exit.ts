@@ -31,6 +31,8 @@ export const BOARD_REACH = 2.5;
 export function canExit(mode: ModeState | null, craft: FlightState): boolean {
 	if (!mode || mode.form === 'fighter' || mode.progress < 1 || !mode.grounded) return false;
 	if (mode.form === 'guardian' ? mode.stand > 0 : mode.stand < 1) return false;
+	// Down on its knee (#689, #1108): it stands up before the pilot climbs out.
+	if (mode.cover || (mode.crouch ?? 0) > 0) return false;
 	return Math.abs(craft.speed) < STILL && Math.abs(mode.side ?? 0) < STILL;
 }
 

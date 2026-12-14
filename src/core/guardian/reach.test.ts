@@ -215,7 +215,7 @@ describe('the reach switch and the button (#701)', () => {
 		expect(row).toBeDefined();
 		expect(row!.keys).toContain(keyOf('exit'));
 		expect(row!.pad).toContain(padOf('exit'));
-		expect(row!.touch).toBe('Reach in button');
+		expect(row!.touch).toBe('Tap the prompt in the centre');
 	});
 });
 
@@ -331,7 +331,7 @@ describe('Battloid reaches in, in the run (#701)', () => {
 		expect(after.craft.position.y).toBeCloseTo(run.craft.position.y, 3);
 	});
 
-	it('a pickup in front wins over the wall it is behind; with nothing to reach, G gets out', () => {
+	it('a pickup in front wins over the wall it is behind; with nothing to reach, the Use gets out', () => {
 		const { run, r } = stood();
 		const p = run.craft.position;
 		const wall = box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 });
@@ -343,7 +343,7 @@ describe('Battloid reaches in, in the run (#701)', () => {
 		expect(go(run, player({ g: [0] }), 30, empty).exited).toBe(1);
 	});
 
-	it('with ?reach=off, G gets out even facing a pickup', () => {
+	it('with ?reach=off, the Use gets out even facing a pickup', () => {
 		const { run, r } = stood();
 		const off: RunRules = {
 			...r,

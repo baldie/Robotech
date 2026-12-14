@@ -15,13 +15,13 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { doorLeaves, type DrawnShutter } from '../../core/city/shutters';
-import { decalDepth } from '../decalDepth';
+import { leafQuads, SHUTTER_PROUD, type DrawnShutter } from '../../core/city/shutters';
+import { coplanar } from '../coplanar';
+import { cityHaze } from './hazePlugin';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_TEXELS, shutterTexels } from './shutterTexture';
 
-/** Metres a shutter stands proud of its facade, outward: clear of the wall's own face. */
-export const SHUTTER_PROUD = 0.04;
+export { SHUTTER_PROUD };
 
 export interface ShutterView {
 	/** Draws these (at most the view's slots), or none. */
@@ -73,7 +73,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 	texture.name = 'Door leaf';
 	texture.hasAlpha = true;
 	texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
-	const material = new StandardMaterial('Shutters', scene);
+	const material = cityHaze(new StandardMaterial('Shutters', scene));
 	material.diffuseTexture = texture;
 	material.useAlphaFromDiffuseTexture = true;
 	// Unlit: the face as painted (StandardMaterial then draws emissive times the texture).
@@ -83,7 +83,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 	material.specularColor = Color3.Black();
 	material.backFaceCulling = false;
 	// A few centimetres off its wall: past a kilometre that is under a depth step (#486).
-	decalDepth(material);
+	coplanar(material, 'shutter');
 	mesh.material = material;
 
 	let drawn = 0;
@@ -101,23 +101,11 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 			positions.fill(0);
 			for (let s = 0; s < drawn; s++) {
 				const { door, open, alpha } = shutters[s]!;
-				const ox = door.out[0] * SHUTTER_PROUD,
-					oz = door.out[1] * SHUTTER_PROUD;
-				const dx = door.b[0] - door.a[0],
-					dz = door.b[1] - door.a[1];
-				const leaves = doorLeaves(open);
+				const leaves = leafQuads(door, open);
 				for (let l = 0; l < 2; l++) {
-					const { from, to, uFrom, uTo } = leaves[l]!;
-					const x0 = door.a[0] + dx * from + ox,
-						z0 = door.a[1] + dz * from + oz,
-						x1 = door.a[0] + dx * to + ox,
-						z1 = door.a[1] + dz * to + oz;
 					const q = s * 2 + l;
-					positions.set(
-						[x0, door.y0, z0, x1, door.y0, z1, x1, door.y1, z1, x0, door.y1, z0],
-						q * 12
-					);
-					uvs.set([uFrom, 0, uTo, 0, uTo, 1, uFrom, 1], q * 8);
+					positions.set(leaves[l]!.positions, q * 12);
+					uvs.set(leaves[l]!.uvs, q * 8);
 					for (let k = 0; k < 4; k++) colors[q * 16 + k * 4 + 3] = alpha;
 				}
 			}
