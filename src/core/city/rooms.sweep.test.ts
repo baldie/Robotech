@@ -6,8 +6,8 @@ import { planOfficeFloor } from './office';
 import { HOME_USES, isHomeFloor } from './rooms';
 import { checkDoorsReach, checkHomeFloor, newRoomTally } from './rooms.checks';
 
-describe('furnished flats, every home on several seeds (#1290)', () => {
-	for (const seed of [5, 11])
+describe('furnished flats, every home on another seed (#1290; seed 5 is the forced matrix below)', () => {
+	for (const seed of [11])
 		it(`seed ${seed}: every flat laid out for its use, clear of doors and windows, every door reaching the stair`, () => {
 			const city = macrossCity(seed);
 			const interiors = createInteriors(city, 16);
