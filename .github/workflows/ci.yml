@@ -29,9 +29,12 @@ on:
 permissions:
   contents: read
 
+# On main every run finishes: a newer merge queues behind it instead of
+# cancelling it, so main's head is always fully checked (#1190). PR runs
+# still cancel their older ones.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # `ci` is the required check; the jobs before it are its parts, named
