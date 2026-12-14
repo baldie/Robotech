@@ -1439,7 +1439,7 @@ let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
-// Target acquire (#266, Experimental): the brackets fly in at first contact, with the seeker's pips.
+// Target acquire (#266, standard since #1326; `?acquire=off` kills it): the brackets fly in at first contact, with the seeker's pips.
 const marker = createTargetMarker(document.body, {
 	acquire: pickAcquire(search),
 	motion: () => !prefersReducedMotion(),
