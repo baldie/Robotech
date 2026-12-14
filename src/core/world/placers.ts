@@ -38,6 +38,7 @@ import { blockedOver, runway, TAKEOFF } from '../spare/takeoff';
 import { WHEELED_BODY } from '../onfoot/shape';
 import { seeded } from '../breach/random';
 import { withDepots } from '../depot/depots';
+import { withSignBands } from '../city/signBands';
 import {
 	CARRY,
 	carriedBeacon,
@@ -87,7 +88,8 @@ export interface PlacementCity {
 }
 
 export function placementCity(seed: number): PlacementCity {
-	const layout = withDepots(macrossCity(seed, { hull: pickHullEdge('') }));
+	// The signs off the windows (#1386), last, as core/city/simCity lays the city.
+	const layout = withSignBands(withDepots(macrossCity(seed, { hull: pickHullEdge('') })));
 	const dressing = dressCity(layout, { lowPower: false });
 	const evac = evacuation(layout, { lowPower: false }, dressing);
 	const stores = depotStores(layout);
@@ -467,10 +469,14 @@ export const PLACERS = {
 			)
 		]
 	},
-	/** Shop signs (#243): on their own building's wall, not past its end or top, in nothing else. */
+	/** Shop signs (#243): on their own building's wall, not past its end or top, in nothing else; off its windows where it can be (#1386). */
 	shopSigns: {
 		issue: 243,
-		covers: ['city/layout.ts#cityLayout', 'cassette/shopSigns.ts#withShopSigns'],
+		covers: [
+			'city/layout.ts#cityLayout',
+			'cassette/shopSigns.ts#withShopSigns',
+			'city/signBands.ts#placeSign'
+		],
 		sites: (c) => [
 			streetSite(
 				c,
@@ -774,7 +780,7 @@ export const PLACERS = {
 		],
 		sites: (c, { every }) =>
 			c.layout.buildings.flatMap((b, id) => {
-				if (id % every || b.depot) return [];
+				if (id % every || b.depot || b.prefab) return [];
 				const inside = interiorFor(c.layout, id);
 				return [insideSite(c, id, inside, furnishInterior(inside))];
 			})
@@ -909,6 +915,13 @@ export type PlacerName = keyof typeof PLACERS;
  * each file to exist.
  */
 export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
+	// The facade relief reacting to damage (#1291): a piece posed off its own wall (hung, rattled,
+	// sunk with its shell), a torn shopfront's rags on its shopfront's wall, and a fallen building's
+	// debris on its own heap; no collision, so none is the dressing's ground rules'.
+	'city/reliefRuin.ts#hungPlacement': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#reliefPose': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#rubbleDebris': 'city/relief.ruin.checks.ts',
+	'city/reliefRuin.ts#tornPlacement': 'city/reliefRuin.test.ts',
 	// A heap where its prop stood, on the ground of its stack (#1210): drawn once the prop is gone.
 	'city/breakables.ts#brokenHeaps': 'city/breakProps.test.ts',
 	// Hung under the awnings, off the ground: the dressing's ground rules are not theirs (#1056).
@@ -921,6 +934,16 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'onfoot/shelfGoods.ts#shelvesOf': 'onfoot/shelfGoods.test.ts',
 	// The shop units' floor fixtures (#1218): in their units, clear of the doors and lanes, every door reaching the stair.
 	'city/shopFit.ts#shopFitOf': 'city/shopFit.test.ts',
+	// The White Dragon's room (#1318): in its units, clear of the lanes and each other, through shopFitOf.
+	'city/whiteDragon.ts#whiteDragonFit': 'city/whiteDragon.test.ts',
+	// The homes' flats (#1290): every piece in its room, snug to a wall or in its group, clear of the doors, every door reaching the stair.
+	'city/rooms.ts#planHomeFloor': 'city/rooms.test.ts',
+	// The flats' finish (#1313): panels on the partitions clear of every doorway, floor tiles off
+	// the core and the wells, sills under panes (rooms.checks checkShell). Drawn only: nothing solid.
+	'city/roomShell.ts#homeShell': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellWalls': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellFloors': 'city/rooms.test.ts',
+	'city/roomShell.ts#shellSills': 'city/rooms.test.ts',
 	// The shops' things in the evacuation (#1212): the evacuation's own spots, drawn as kit items.
 	'city/evacuationGoods.ts#goodsPlacements': 'city/evacuationGoods.checks.ts',
 	// On the hold's walls, not on the ground: clear of #670's dressing, the doors and each other (#1217).
@@ -962,6 +985,12 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'drive/drive.ts#drivablePlacements':
+		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
+	'drive/drive.ts#seatSpot':
+		"where the pilot sits inside the car they drive (#1333): a pose in the car's frame, places nothing",
+	'city/prefabs.ts#placeRect':
+		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
 	'city/breakables.ts#heapStacks':
@@ -974,6 +1003,24 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',
 	'city/biome.ts#breakablesSpot': 'a capture pose for the breakables shot',
 	'city/supplies.ts#lineUp': 'the capture-only line-up (`?supplies=lineup`)',
+	'body/placeFoes.ts#placeFoes':
+		"`npm run shot`'s pods (#1315, `?shotfoes=`, capture only): foes stood on the street, not a placed prop",
+	'body/placeFoes.ts#streetSpots':
+		'where those pods stand: street middles, so clear of every building (#1315)',
+	'onfoot/placePilot.ts#placePilot':
+		"`npm run shot`'s pilot at a spot (#1315, `?shotpilot=`): a pose, not a placed thing",
+	'city/shotSpots.ts#shotPilotSpot':
+		'reads where `?shotpilot=` stands the pilot (#1315): places nothing',
+	'city/shotSpots.ts#roomSpot':
+		"reads a furnished room's key piece for the pilot's shot (#1315): places nothing",
+	'city/shotSpots.ts#venueSpot':
+		"reads a lobby's lounge or a cafe's table set for the pilot's shot (#1313): places nothing",
+	'city/shotSpots.ts#dragonSpot':
+		"reads the White Dragon's street door for the pilot's shot (#1318): places nothing",
+	'city/shotSpots.ts#bunkerStairSpot':
+		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
+	'city/shotSpots.ts#sealedRoofSpot':
+		"reads a sealed building's top roof for the pilot's shot (#1380): places nothing",
 	'city/ruin.ts#wallSpots': 'where a hurt building puffs smoke: effect points',
 	'city/ruin.ts#burstSpots': 'where a falling building bursts: effect points',
 	'city/wreck.ts#ceilingSpots': 'where ceiling haze hangs: effect points',

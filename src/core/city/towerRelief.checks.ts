@@ -239,13 +239,12 @@ export function expectTowerVariety(city: TowerCity): void {
 	}
 }
 
-/** The same city, the same relief; and none with the switch off. */
+/** The same city, the same relief. */
 export function expectTowersSteady(seed: number, pieces: readonly ReliefPiece[]): void {
 	const again = cityTowers(macrossCity(seed));
 	expect(again.length).toBe(pieces.length);
 	for (let i = 0; i < pieces.length; i += Math.max(1, Math.floor(pieces.length / 200)))
 		expect(again[i]!.placement).toEqual(pieces[i]!.placement);
-	expect(cityTowers(macrossCity(seed), false)).toEqual([]);
 }
 
 /** Coverage over one city or many: what kinds of wall, dress and piece wore the towers' relief. */

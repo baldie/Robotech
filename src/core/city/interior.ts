@@ -1,9 +1,10 @@
 import { seeded } from '../breach/random';
+import { isHome } from './homes';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
-import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
+import { CITY, SIDEWALK, WHITE_DRAGON, type Building, type CityLayout, type Part } from './layout';
 import { edgeRails, PARAPET, RAIL_HEIGHT } from './roofs';
 import { PROP_SOLIDS } from './solids';
 import {
@@ -374,6 +375,18 @@ export interface Interior {
 	 * furnishes nothing then.
 	 */
 	readonly shop?: string;
+	/**
+	 * The White Dragon's units furnished as its restaurant (#1318,
+	 * core/city/whiteDragon): set on the White Dragon's building only, and only
+	 * with layout `whiteDragonRoom` (`?whitedragon=on`). Absent, N9's counter.
+	 */
+	readonly dragon?: true;
+	/**
+	 * A home (#1290, core/city/homes): its upper `open` and `corridor` floors are
+	 * flats, furnished by core/city/rooms. Absent on every other building and
+	 * with `?rooms=old`.
+	 */
+	readonly home?: true;
 }
 
 type Rnd = () => number;
@@ -1035,7 +1048,8 @@ function sharedWalls(layout: CityLayout, id: number, me: GroundInfo): Shared[] {
 	const base = b.parts[0]!.y0;
 	const out: Shared[] = [];
 	layout.buildings.forEach((q, j) => {
-		if (j === id || q.depot || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
+		// A prefab (#1295) is sealed: no doorway through a party wall into it.
+		if (j === id || q.depot || q.prefab || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
 		const l = q.lot;
 		if (l.x0 > lot.x1 + 0.1 || l.x1 < lot.x0 - 0.1 || l.z0 > lot.z1 + 0.1 || l.z1 < lot.z0 - 0.1)
 			return;
@@ -1882,6 +1896,12 @@ export function* interiorBuild(
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// A pre-built building (#1295): sealed, no door and no inside, its walls the model's.
+	if (b.prefab) {
+		const inside = sealedInterior(b, id);
+		yield inside.doors;
+		return inside;
+	}
 	// A depot's bunker (#1074): its own blockhouse and room, every slice at once.
 	if (b.bunker) {
 		const inside = bunkerInterior(layout, id);
@@ -1906,6 +1926,46 @@ export function* interiorBuild(
 	return {
 		...inside,
 		roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] }
+	};
+}
+
+/**
+ * Whether an inside has anything in it to draw, furnish or walk (#1380): a
+ * sealed building's (a prefab or landmark tower, `sealedInterior`) has no
+ * floor at all. Every view or plan that indexes `floors` by a floor number
+ * asks this first, or checks the number against `floors.length`.
+ */
+export const hasFloors = (inside: Interior): boolean => inside.floors.length > 0;
+
+/**
+ * A sealed building's inside (#1295, a prefab, core/city/prefabs): none. No
+ * floor, no stair, no street door, no roof exit: it is a solid of its parts,
+ * which the city's boxes already hold, and a pilot on its roof stands on its
+ * top part as on any roof, coming down the way a Veritech took them up.
+ */
+export function sealedInterior(b: Building, id: number): Interior {
+	const top = b.parts.at(-1)!;
+	const at: XZ = [(top.x0 + top.x1) / 2, (top.z0 + top.z1) / 2];
+	const none: Rect = { x0: at[0], x1: at[0], z0: at[1], z1: at[1] };
+	return {
+		id,
+		seed: id,
+		floors: [],
+		stair: {
+			core: none,
+			door: at,
+			levels: [],
+			flights: [],
+			landings: [],
+			rails: [],
+			hole: none,
+			holes: [],
+			shaft: null,
+			boxes: []
+		},
+		doors: [],
+		wells: [],
+		roof: null
 	};
 }
 
@@ -2248,7 +2308,9 @@ function* interiorOf(
 		doors: streetDoors,
 		wells,
 		roof,
-		...(shop !== null ? { shop } : {})
+		...(shop !== null ? { shop } : {}),
+		...(shop === WHITE_DRAGON && layout.whiteDragonRoom ? { dragon: true as const } : {}),
+		...(isHome(layout, id) ? { home: true as const } : {})
 	};
 }
 
@@ -2643,10 +2705,23 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
  * roof's edge, looking out over the city (#409); `corner`: out in the street at
  * an outer corner, looking at the last bay of glass before it (#933); `frames`:
  * a metre and a half off a wall, looking along it and up at its panes and
- * frames (#933, the glass met its frames up close). Capture poses, for the checks.
+ * frames (#933, the glass met its frames up close); `lip`: on a floor under a
+ * stair's hole, by the flight's foot, looking up across the hole at its far
+ * side's edge (#1306, a bunker's well, where the street's level meets the
+ * inside's). Capture poses, for the checks.
  */
 export type InteriorAim =
-	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner' | 'frames';
+	| 'door'
+	| 'core'
+	| 'stair'
+	| 'street'
+	| 'well'
+	| 'above'
+	| 'roof'
+	| 'vista'
+	| 'corner'
+	| 'frames'
+	| 'lip';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',
@@ -2657,7 +2732,8 @@ const AIMS: readonly InteriorAim[] = [
 	'roof',
 	'vista',
 	'corner',
-	'frames'
+	'frames',
+	'lip'
 ];
 
 export interface InteriorView {
@@ -2698,7 +2774,13 @@ export function pickInteriorView(search: string, layout: CityLayout): InteriorVi
 				}
 			: null;
 	}
-	if (params.get('at')?.trim().toLowerCase() !== 'inside') return null;
+	const at = params.get('at')?.trim().toLowerCase();
+	// Capture pose (#1306): the first depot bunker's room, up at its well's side.
+	if (at === 'bunkerstair') {
+		const id = layout.buildings.findIndex((b) => b.bunker);
+		return id >= 0 ? { building: id, floor: 1, aim: 'lip' } : null;
+	}
+	if (at !== 'inside') return null;
 	const boulevard = layout.streets.find((s) => s.median > 0)!;
 	const kerb = (b: Building) =>
 		Math.min(
@@ -2847,6 +2929,28 @@ export function interiorViewpoint(
 				z: eye.z + w.along[1] * 6 - w.out[1] * 2.5
 			}
 		};
+	}
+	const hole = floor.ceilingHole;
+	const flight = inside.stair.flights.find((f) => Math.abs(f.y0 - floor.y) < 0.01);
+	if (aim === 'lip' && hole && flight) {
+		// By the flight's foot, back a step and toward one side, looking up across the hole at
+		// the far side's edge, where the floor above meets this one's ceiling (#1306).
+		const d = sub(flight.to, flight.from);
+		const l = len(d);
+		const u: XZ = [d[0] / l, d[1] / l];
+		const across: XZ = [-u[1], u[0]];
+		const half = flight.width / 2;
+		const eye = {
+			x: flight.from[0] - u[0] * 1.5 + across[0] * (half - 0.8),
+			y: eyeY,
+			z: flight.from[1] - u[1] * 1.5 + across[1] * (half - 0.8)
+		};
+		const target = {
+			x: flight.from[0] + u[0] * (l / 2) - across[0] * half,
+			y: floor.ceiling + 0.15,
+			z: flight.from[1] + u[1] * (l / 2) - across[1] * half
+		};
+		return { eye, target };
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {

@@ -177,7 +177,11 @@ export function keepOuts(layout: CityLayout): Extent[] {
 	const mm = missMacross(layout);
 	for (const b of [...(mm.billboard ? [mm.billboard] : []), ...mm.posters])
 		out.push(boardExtent(b));
-	for (const s of layout.signs) out.push(boardExtent(s));
+	// A sign's y is its board's foot (render/city/build board): its keep-out runs to its top (#1386).
+	for (const s of layout.signs) {
+		const e = boardExtent(s);
+		out.push({ ...e, y1: Math.max(e.y1, s.y + s.height) });
+	}
 	for (const o of storeyOpenings(layout)) {
 		const [a, b] = openingSides(o);
 		out.push({
@@ -200,7 +204,8 @@ export function keepOuts(layout: CityLayout): Extent[] {
  */
 export function buildingHoldsUnits(layout: CityLayout, building: number): boolean {
 	const b = layout.buildings[building]!;
-	if (b.depot) return false;
+	// A depot or a prefab (#1295) is its own model, walls and all.
+	if (b.depot || b.prefab) return false;
 	if (!b.parts.every((p) => AC_UNITS.shapes.includes(p.shape))) return false;
 	const ground = Math.min(...b.parts.map((q) => q.y0));
 	const top = Math.max(...b.parts.map((q) => q.y1));

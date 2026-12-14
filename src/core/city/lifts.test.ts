@@ -4,7 +4,8 @@
 // the floors counted as the car travels (#571).
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
-import { CAR_HEIGHT, interiorFor, STOREY, type Interior } from './interior';
+import { CAR_HEIGHT, interiorFor, SLAB, STOREY, type Interior } from './interior';
+import { roofAccess } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
 import { macrossCity } from './levels';
 import {
@@ -57,8 +58,18 @@ describe('the lifts (#465)', () => {
 				expect(s.door.y1 - s.door.y0).toBeCloseTo(LIFTS.height, 9);
 			}
 		}
-		// A good share have a roof to go to.
-		expect(lifts.filter((l) => l.inside.roof).length).toBeGreaterThan(lifts.length / 3);
+		// A good share have a roof to go to: glass roofs and round towers' too, since #1259.
+		expect(lifts.filter((l) => l.inside.roof).length).toBeGreaterThan(lifts.length / 2);
+	});
+
+	it('goes up to the roof wherever its stair can come out there (#1259)', () => {
+		for (const { inside } of lifts) {
+			const b = layout.buildings[inside.id]!;
+			const open = roofAccess(layout.seed, inside.id, b) !== null;
+			// No way up only where the roof cannot take one: a slope, a dome, a pad, a sealed crown, or no room.
+			expect(inside.roof !== null, `building ${inside.id}`).toBe(open);
+			if (inside.roof) expect(inside.roof.y).toBe(inside.floors.at(-1)!.ceiling + SLAB);
+		}
 	});
 
 	it('puts the doors on its own shaft at the stair’s near end, onto the landing (#533)', () => {

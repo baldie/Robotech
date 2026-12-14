@@ -26,7 +26,7 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	megaprops: 18_928,
 	jsprops: 33_276,
 	rcprops: 17_276,
-	relief: 16176,
+	relief: 21512,
 	shopgoods: 8_492,
 	bunkerdress: 39_600,
 	marketprops: 7_396,
@@ -36,7 +36,11 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	breakprops: 18_464,
 	roofplant: 14_800,
 	alleyprops: 15_740,
-	shopfit: 20_344
+	shopfit: 20_344,
+	rooms: 37_580,
+	venue: 27_752,
+	prefabs: 122_100,
+	towers: 135_920
 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */

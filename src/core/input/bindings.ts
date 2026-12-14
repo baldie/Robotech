@@ -285,7 +285,9 @@ export function controlRows(
 	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
 	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
-	fighterKeys = true
+	fighterKeys = true,
+	/** Drivable cars (#810, Options > Experimental): getting in and out (on the Use, #1383) and driving get rows. */
+	drive = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -401,6 +403,23 @@ export function controlRows(
 								}
 							]
 						: []),
+					// Drivable cars (#810): the Use gets in beside a car and out once it stops (#1383).
+					...(drive
+						? [
+								{
+									action: 'On foot: get in / out of a car',
+									keys: `${keyOf('exit')} beside a car`,
+									pad: `${padOf('exit')} beside a car`,
+									touch: 'Get in / Get out button'
+								},
+								{
+									action: 'In a car: drive',
+									keys: `${keyOf('pitchForward')} throttle · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')} ${keyOf('rollRight')} steer`,
+									pad: 'Left stick: forward throttle, back brake, sideways steer',
+									touch: 'Left thumb: up throttle, down brake, sideways steer'
+								}
+							]
+						: []),
 					// The lift's panel (#465), on a pad too (#517).
 					{
 						action: 'On foot: lift',
@@ -451,12 +470,13 @@ export function controlRows(
 			pad: padOf('boost'),
 			touch: tilt ? 'Hold one finger' : 'Second finger far up'
 		},
-		// The missiles (#221): the fighter's, in every run.
+		// The missiles (#221): the fighter's, in every run. One key fires what
+		// the bay holds: the Swarm Missiles' salvo or the Heavy Rocket (#1298).
 		{
-			action: 'Missiles',
+			action: 'Swarm Missiles / Heavy Rocket',
 			keys: `Right click · ${keyOf('missile')}`,
 			pad: padOf('missile'),
-			touch: 'Missiles button'
+			touch: 'Swarm Missiles button'
 		},
 		...transform,
 		...onFoot,

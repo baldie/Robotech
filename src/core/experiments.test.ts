@@ -134,6 +134,15 @@ describe('switches David has decided (#302)', () => {
 		for (const gone of ['lookaround', 'hopcracks', 'roads', 'acunits'])
 			expect(params).not.toContain(gone);
 	});
+	it('drops the target acquire entry David kept on 2026-12-13 (#1326), harmlessly', () => {
+		for (const stale of [{ acquire: 'on' }, { acquire: 'off' }, { acquire: 7 }]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so it boots as the kept standard: acquire on.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('acquire');
+	});
 	it('drops the local-server switch made standard in #1176, harmlessly', () => {
 		for (const stale of [{ netloop: 'on' }, { netloop: 'off' }, { netloop: 42 }]) {
 			const stored = loadExperiments(memory(JSON.stringify(stale)));
@@ -142,6 +151,37 @@ describe('switches David has decided (#302)', () => {
 			expect(experimentSearch('', stored)).toBe('');
 		}
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('netloop');
+	});
+	it('drops the ten entries David made standard on 2026-12-13 (#1252), harmlessly', () => {
+		const old = {
+			props: 'old',
+			usefacing: 'off',
+			bunkerdress: 'off',
+			evacthings: 'old',
+			relief: 'old',
+			towers: 'old',
+			depotstores: 'off',
+			roofplant: 'old',
+			checkpoints: 'off',
+			alleys: 'off'
+		};
+		for (const stale of [old, ...Object.entries(old).map(([k, v]) => ({ [k]: v }))]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of Object.keys(old)) expect(params).not.toContain(gone);
+	});
+	it('drops the radar map underlay switch made standard in #1302, harmlessly', () => {
+		for (const value of ['off', 'on']) {
+			const stored = loadExperiments(memory(JSON.stringify({ radarmap: value })));
+			expect(stored).toEqual({});
+			// No word reaches the link, so a stored "Marks only" boots with the map.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('radarmap');
 	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
@@ -410,5 +450,19 @@ describe('needsReload: the change waits for a reload', () => {
 	});
 	it('is false for a change the link overrides anyway', () => {
 		expect(needsReload('?biome=space', {}, { biome: 'city' }, registry)).toBe(false);
+	});
+});
+
+describe('Pod shading (#1323)', () => {
+	const entry = EXPERIMENTS.find((e) => e.param === 'podshade');
+	it('offers Smooth (the default), Flat and Cel bands', () => {
+		expect(entry?.kind).toBe('choice');
+		expect(entry?.options.map((o) => o.value)).toEqual([null, 'flat', 'cel']);
+		expect(entry?.options[0]?.label).toBe('Smooth');
+		expect(entry?.options[2]?.label).toBe('Cel bands');
+	});
+	it('a stored pick boots as its URL word; nothing stored adds none', () => {
+		expect(experimentSearch('', { podshade: 'cel' })).toBe('?podshade=cel');
+		expect(experimentSearch('', {})).not.toContain('podshade');
 	});
 });

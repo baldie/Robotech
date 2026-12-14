@@ -35,7 +35,11 @@ export const KIT_IDS = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'rooms',
+	'prefabs',
+	'towers',
+	'venue'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -44,7 +48,14 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress', 'shopfit'];
+export const INDOOR_KITS: readonly KitId[] = [
+	'office',
+	'shopgoods',
+	'bunkerdress',
+	'shopfit',
+	'rooms',
+	'venue'
+];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -93,7 +104,11 @@ export const SEALED_KITS: readonly KitId[] = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'rooms',
+	'prefabs',
+	'towers',
+	'venue'
 ];
 
 /**
@@ -124,8 +139,72 @@ export const JS_SHOPFRONTS = [
 ] as const;
 export type Shopfront = (typeof JS_SHOPFRONTS)[number];
 
+/**
+ * The shopfronts that also come plain (#1292, the city upgrade's slice 8):
+ * the same cut with the Japanese fascia and its lettering left off, so only
+ * the awning shows: `relief/plain-<kind>`. A shop whose English sign has no
+ * Japanese partner (layout `SIGN_PARTNERS`) wears one of these, so no ramen
+ * sign hangs over a BANK. The four with an awning: without the fascia the
+ * others are next to nothing.
+ */
+export const JS_PLAIN_SHOPFRONTS = ['cafe', 'bakery', 'flowers', 'books'] as const;
+
 /** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
 export const RELIEF_SHOP_TRIANGLES = 200;
+
+/**
+ * The homes' furniture (#1290, the city upgrade's slice 7, core/city/rooms):
+ * the `rooms` kit's items, from the Mega Kit's `interiors/`. A living room's
+ * sofa, armchair, coffee table, TV unit, rug, lamp, bookcase, plant and print;
+ * a kitchen's counters, sink, stove, fridge, wall cabinets, table and chairs;
+ * a bedroom's bed, nightstands, wardrobe and dresser. Each faces +z as baked.
+ */
+export const ROOM_PIECES = [
+	'sofa',
+	'armchair',
+	'coffee-table',
+	'tv-unit',
+	'rug',
+	'floor-lamp',
+	'bookshelf',
+	'plant',
+	'wall-art',
+	'dining-table',
+	'dining-chair',
+	'counter',
+	'sink',
+	'stove',
+	'fridge',
+	'wall-cabinet',
+	'bed',
+	'nightstand',
+	'wardrobe',
+	'dresser'
+] as const;
+export type RoomPiece = (typeof ROOM_PIECES)[number];
+
+/**
+ * The flats' finish (#1313, slice 7 part 2, core/city/roomShell), from the same
+ * Mega Kit `interiors/`, in the `rooms` kit: a partition's `wall` panel (its
+ * skirting on +z, run up above 2.2 m to the 3.7 m storey), the bare `skirting`
+ * for its other face, the `floor-wood` and `floor-tiles` 3 m tiles (their top
+ * at the floor, the slab under it), and `wall_window`'s `sill`, under each pane
+ * inside. Drawn only: nothing stops the pilot or falls in a wreck (`isShell`).
+ */
+export const ROOM_SHELL = ['wall', 'skirting', 'floor-wood', 'floor-tiles', 'sill'] as const;
+export type RoomShellPiece = (typeof ROOM_SHELL)[number];
+
+const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${p}`));
+
+/**
+ * Part of a room's shell, not its furniture (#1313): the office pack's wall
+ * panels (#417) and the flats' finish (`ROOM_SHELL`). Drawn only: the pilot
+ * walks past and over them (the walls behind them stop him), a wreck leaves
+ * them standing, and furniture is spaced off the walls, not off them.
+ */
+export function isShell(item: string): boolean {
+	return item.startsWith('office/wall-') || SHELL_ITEMS.has(item);
+}
 
 /**
  * The shop units' floor fixtures (#1218, the city upgrade's slice N9): the
@@ -147,6 +226,37 @@ export const SHOP_FIXTURES = [
 	'counter'
 ] as const;
 export type ShopFixture = (typeof SHOP_FIXTURES)[number];
+
+/**
+ * Shops' and lobbies' furniture (#1313, slice 7 part 2, the `venue` kit), cut
+ * from River City's venues with interiors: the tower lobby's tree planter, the
+ * Grand Hotel's potted tree, velvet sofa and marble coffee table, Cafe Rosa's
+ * bistro table with its two chairs, and La Riva's dining table with its two
+ * chairs and candle. And the long pieces (part 3): the tower lobby's curved
+ * front desk and the hotel's long one, Cafe Rosa's counter with its pastry case
+ * and the cup shelf from the wall behind it (its lowest board at its foot), La
+ * Riva's bar with four stools, the bakery's display. Each centred on its
+ * footprint, facing +z as baked (a table set's chairs on -z and +z, a desk's
+ * and a counter's customers on +z). Lobbies take the lounge, the plants and a
+ * front desk (core/city/office); cafes and diners the bistro sets and a
+ * counter or the bar, noodle bars the dining sets, bakeries the display
+ * (core/city/shopFit).
+ */
+export const VENUE_PIECES = [
+	'planter',
+	'potted-tree',
+	'sofa',
+	'coffee-table',
+	'bistro-set',
+	'dining-set',
+	'desk-curved',
+	'desk-long',
+	'cafe-counter',
+	'cup-shelf',
+	'bar',
+	'bakery-display'
+] as const;
+export type VenuePiece = (typeof VENUE_PIECES)[number];
 
 /** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
 export const SHOP_GOODS = [
@@ -298,6 +408,34 @@ export const ROOF_PLANT_ITEMS = [
 	'pipe-cap'
 ] as const;
 export type RoofPlantItem = (typeof ROOF_PLANT_ITEMS)[number];
+
+/**
+ * Low Poly Tactical City's whole buildings (#1295, core/city/prefabs): the
+ * `prefabs` kit's items, each dropped onto a lot of its size in place of a
+ * generated building, sealed shut (exterior only).
+ */
+export const PREFAB_IDS = [
+	'bank',
+	'city_hall',
+	'shops_row',
+	'apartments',
+	'warehouse',
+	'cafe_pavilion',
+	'parking_garage'
+] as const;
+export type PrefabId = (typeof PREFAB_IDS)[number];
+
+/**
+ * River City's landmark towers (#1294, core/city/prefabs): the `towers` kit's
+ * items, a few on downtown lots in a generated tower's place, sealed shut
+ * (exterior only). The twist, the sail, the diagrid and the town hall: David's
+ * A on #1310, as its recommendation scoped it (no needle: 275 m, past MAX_TOP).
+ */
+export const TOWER_IDS = ['twist', 'sail', 'diagrid', 'town_hall'] as const;
+export type TowerId = (typeof TOWER_IDS)[number];
+
+/** The most triangles a landmark tower's coarse copy (`<id>.far`) keeps: its silhouette over the city. */
+export const TOWER_FAR_TRIANGLES = 1200;
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -695,6 +833,10 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-books': [5.7, 1.54, 1.328],
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/plain-cafe': [5.7, 0.754, 1.334],
+	'relief/plain-bakery': [5.7, 0.754, 1.334],
+	'relief/plain-flowers': [5.7, 0.754, 1.334],
+	'relief/plain-books': [5.7, 0.748, 1.328],
 	'relief/balcony': [2, 0.95, 0.928],
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': [0.6, 0.612, 0.622],
@@ -743,7 +885,59 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopfit/coffeebar': [3.06, 1.5, 0.76],
 	'shopfit/cafetable': [1.315, 0.92, 1.725],
 	'shopfit/barberchair': [0.7, 1.25, 0.62],
-	'shopfit/counter': [2.46, 1.4, 0.76]
+	'shopfit/counter': [2.46, 1.4, 0.76],
+	'rooms/sofa': [2.1, 0.95, 0.9],
+	'rooms/armchair': [0.9, 0.95, 0.84],
+	'rooms/coffee-table': [1.1, 0.475, 0.64],
+	'rooms/tv-unit': [1.8, 1.42, 0.51],
+	'rooms/rug': [2.4, 0.018, 1.7],
+	'rooms/floor-lamp': [0.4, 1.71, 0.4],
+	'rooms/bookshelf': [1.04, 1.91, 0.36],
+	'rooms/plant': [0.939, 1.53, 0.893],
+	'rooms/wall-art': [0.92, 0.64, 0.03],
+	'rooms/dining-table': [1.6, 0.76, 0.96],
+	'rooms/dining-chair': [0.42, 0.92, 0.42],
+	'rooms/counter': [1.24, 0.92, 0.665],
+	'rooms/sink': [1.24, 1.22, 0.665],
+	'rooms/stove': [0.94, 0.925, 0.665],
+	'rooms/fridge': [0.74, 1.86, 0.73],
+	'rooms/wall-cabinet': [1.2, 0.7, 0.375],
+	'rooms/bed': [1.68, 1.02, 2.18],
+	'rooms/nightstand': [0.52, 1.04, 0.452],
+	'rooms/wardrobe': [1.26, 2.06, 0.655],
+	'rooms/dresser': [1.36, 1.543, 0.535],
+	'rooms/wall': [3, 3.7, 0.18],
+	'rooms/skirting': [3, 0.1, 0.03],
+	'rooms/floor-wood': [3.008, 0.062, 3],
+	'rooms/floor-tiles': [3, 0.062, 3],
+	'rooms/sill': [1.68, 0.06, 0.33],
+	'prefabs/bank': [20.5, 12, 15.91],
+	'prefabs/city_hall': [40.38, 12.55, 17.745],
+	'prefabs/shops_row': [55.43, 10.95, 13.9],
+	'prefabs/apartments': [36.565, 16.85, 15.825],
+	'prefabs/warehouse': [36.315, 8.8, 33.6],
+	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601],
+	'prefabs/parking_garage': [20.027, 10.5, 34.61],
+	'towers/twist': [33.236, 155.2, 33.236],
+	'towers/twist.far': [32.952, 155.2, 32.951],
+	'towers/sail': [36.095, 140.8, 23.812],
+	'towers/sail.far': [36.095, 140.8, 23.299],
+	'towers/diagrid': [35.438, 147.65, 35.438],
+	'towers/diagrid.far': [35.436, 140.15, 35.436],
+	'towers/town_hall': [30.4, 44.34, 19.58],
+	'towers/town_hall.far': [30.4, 41.74, 19.58],
+	'venue/planter': [1.6, 2.929, 1.6],
+	'venue/potted-tree': [1.383, 2.476, 1.453],
+	'venue/sofa': [3.4, 0.87, 0.85],
+	'venue/coffee-table': [1.6, 0.42, 0.8],
+	'venue/bistro-set': [0.76, 0.92, 1.68],
+	'venue/dining-set': [1, 0.92, 1.88],
+	'venue/desk-curved': [7.518, 1.14, 2.906],
+	'venue/desk-long': [8.08, 1.1, 0.86],
+	'venue/cafe-counter': [7.68, 1.59, 0.86],
+	'venue/cup-shelf': [7.6, 1.02, 0.35],
+	'venue/bar': [5.78, 1.1, 1.529],
+	'venue/bakery-display': [7.68, 1.45, 0.86]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1063,6 +1257,10 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-books': 174,
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
+	'relief/plain-cafe': 170,
+	'relief/plain-bakery': 170,
+	'relief/plain-flowers': 170,
+	'relief/plain-books': 60,
 	'relief/balcony': 24,
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': 192,
@@ -1111,7 +1309,59 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopfit/coffeebar': 184,
 	'shopfit/cafetable': 244,
 	'shopfit/barberchair': 112,
-	'shopfit/counter': 48
+	'shopfit/counter': 48,
+	'rooms/sofa': 132,
+	'rooms/armchair': 108,
+	'rooms/coffee-table': 96,
+	'rooms/tv-unit': 164,
+	'rooms/rug': 24,
+	'rooms/floor-lamp': 100,
+	'rooms/bookshelf': 768,
+	'rooms/plant': 56,
+	'rooms/wall-art': 48,
+	'rooms/dining-table': 60,
+	'rooms/dining-chair': 72,
+	'rooms/counter': 84,
+	'rooms/sink': 108,
+	'rooms/stove': 380,
+	'rooms/fridge': 72,
+	'rooms/wall-cabinet': 60,
+	'rooms/bed': 132,
+	'rooms/nightstand': 180,
+	'rooms/wardrobe': 96,
+	'rooms/dresser': 176,
+	'rooms/wall': 24,
+	'rooms/skirting': 12,
+	'rooms/floor-wood': 84,
+	'rooms/floor-tiles': 132,
+	'rooms/sill': 12,
+	'prefabs/bank': 4860,
+	'prefabs/city_hall': 8624,
+	'prefabs/shops_row': 23232,
+	'prefabs/apartments': 20748,
+	'prefabs/warehouse': 5708,
+	'prefabs/cafe_pavilion': 4108,
+	'prefabs/parking_garage': 6254,
+	'towers/twist': 5512,
+	'towers/twist.far': 1132,
+	'towers/sail': 8088,
+	'towers/sail.far': 1640,
+	'towers/diagrid': 13268,
+	'towers/diagrid.far': 3784,
+	'towers/town_hall': 9669,
+	'towers/town_hall.far': 1072,
+	'venue/planter': 188,
+	'venue/potted-tree': 188,
+	'venue/sofa': 96,
+	'venue/coffee-table': 44,
+	'venue/bistro-set': 216,
+	'venue/dining-set': 204,
+	'venue/desk-curved': 336,
+	'venue/desk-long': 74,
+	'venue/cafe-counter': 1908,
+	'venue/cup-shelf': 1996,
+	'venue/bar': 376,
+	'venue/bakery-display': 2644
 };
 
 /**
@@ -1136,12 +1386,16 @@ export const PROCEDURAL_ITEMS = {
 	'relief/band': { size: [1, 1, 0.2], triangles: 10 },
 	'relief/canopy': { size: [1, 0.3, 1.4], triangles: 10 },
 	'relief/crown': { size: [1, 1, 0.4], triangles: 12 },
+	// A torn shopfront (#1291, core/city/reliefRuin tornGeometry): a fascia and rags; reliefRuin.test holds it to the geometry.
+	'relief/torn': { size: [1, 1, 0.29], triangles: 20 },
 	// The rooftop plant's boxes past its reach (#1215, core/city/roofPlant PLANT_BOXES): roofPlant.test holds these to the geometry.
 	'roofplant/duct-2.far': { size: [2, 0.35, 0.55], triangles: 10 },
 	'roofplant/ventilator.far': { size: [0.5, 0.72, 0.5], triangles: 10 },
 	'roofplant/transformer.far': { size: [1.32, 1.56, 0.72], triangles: 10 },
 	'roofplant/cabinet.far': { size: [0.515, 0.7, 0.245], triangles: 10 },
-	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 }
+	'roofplant/pipe-2.far': { size: [2, 0.51, 0.51], triangles: 10 },
+	// A paper lantern's cord in a tall room (#1318, render/city/build cordGeometry): whiteDragon.test holds it to the geometry.
+	'jsprops/cord': { size: [0.005, 1, 0.005], triangles: 8 }
 } as const satisfies Partial<
 	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
 >;
@@ -1191,6 +1445,31 @@ export function itemSize(item: ItemRef): readonly [number, number, number] {
 		]?.size;
 	if (!size) throw new Error(`no kit item '${item}'`);
 	return size;
+}
+
+/**
+ * The pose that draws a pack piece where a placer means it (#1332). Kit items
+ * are drawn as Babylon reads glTF (render/city/kitView vertexData): the pack's
+ * x negated. A piece the pack models along its own +x from x = 0 (a pipe or
+ * duct length, a tray, an elbow, a piston) laid by its pack frame runs back
+ * from its anchor, not on from it: the roofs' duct straights stood off their
+ * runs, gaps between the elbows and the vents.
+ *
+ * Mirroring in x is a half turn about y and then a mirror across the piece's
+ * own z, so for a piece that is its own mirror across z (`'z'`: a straight,
+ * a tray, a valve, a piston) the half turn alone draws it, its tip reversed;
+ * across y (`'y'`: an elbow or a tee lying flat) the half turn and a tip over.
+ * `yaw` and `tip` are the pose meant, in the pack's frame.
+ */
+export function packPose(
+	yaw: number,
+	tip: number,
+	mirror: 'y' | 'z'
+): { readonly yaw: number; readonly tip: number } {
+	const t = mirror === 'z' ? -tip : Math.PI - tip;
+	// Back into (-π, π], so a whole turn reads as none.
+	const wrapped = Math.atan2(Math.sin(t), Math.cos(t));
+	return { yaw: yaw + Math.PI, tip: Math.abs(wrapped) < 1e-9 ? 0 : wrapped };
 }
 
 /** An item's triangles, or a throw for a name no kit has. */

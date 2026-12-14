@@ -5,9 +5,9 @@
 //                                  `npm run ci` and CI's `ci` job.
 //
 // Every city at both powers, with the shops' things and without them: the old
-// kinds' spots never move, the new kinds stand outside the shops (a MARKET's
-// most), each within its triangle budget and its reach, a tipped cart on the
-// ground. The glass and doors are evacuationWalls.checks.ts's, for every kind.
+// kinds' spots never move, the new kinds stand outside the shops (a MARKET's,
+// a bakery's and a cafe's most, #1280), each within its triangle budget and
+// its reach, a tipped cart, stool or menu board on the ground. The glass and doors are evacuationWalls.checks.ts's, for every kind.
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
@@ -23,6 +23,8 @@ import {
 	type Evacuation
 } from './evacuation';
 import {
+	FRONT_KINDS,
+	FRONT_THINGS,
 	frontAt,
 	GOODS_KINDS,
 	GOODS_SCALE,
@@ -30,7 +32,8 @@ import {
 	goodsItem,
 	goodsPlacements,
 	SHOP_NEAR,
-	shopFronts
+	shopFronts,
+	TIPPED
 } from './evacuationGoods';
 import { itemSize, itemTriangles } from './kits';
 import type { CityLayout } from './layout';
@@ -85,11 +88,11 @@ export function evacuationGoodsChecks({ cities, minGoods }: EvacuationGoodsCheck
 		expect(offenders.slice(0, 10)).toEqual([]);
 	});
 
-	it('lays the shops’ things outside the shops, a MARKET’s most, within each block’s cap', () => {
+	it('lays the shops’ things outside the shops, a MARKET’s, bakery’s and cafe’s most, within each block’s cap', () => {
 		const offenders: string[] = [];
 		let goods = 0,
 			byShops = 0,
-			byMarkets = 0;
+			byFronts = 0;
 		for (const r of runs()) {
 			const fronts = shopFronts(r.city);
 			const cap = r.lowPower ? MAX_THINGS_PER_BLOCK_LOW : MAX_THINGS_PER_BLOCK;
@@ -102,17 +105,27 @@ export function evacuationGoodsChecks({ cities, minGoods }: EvacuationGoodsCheck
 				goods++;
 				const at = frontAt(fronts, t.x, t.z);
 				if (at !== 'street') byShops++;
-				// Past the old things: laid before a MARKET, a cart or a basket.
+				// Past the old things: laid before a MARKET (a cart or a basket), a bakery
+				// (a tray or a menu board) or a cafe (a stool or a menu board), #1280.
 				if (i >= r.old.things.length) {
-					const market = r.city.signs.some(
-						(s) => !s.roof && s.label === 'MARKET' && Math.hypot(s.x - t.x, s.z - t.z) < SHOP_NEAR
+					const own = r.city.signs.filter(
+						(s) =>
+							!s.roof &&
+							FRONT_KINDS[s.label] !== undefined &&
+							Math.hypot(s.x - t.x, s.z - t.z) < SHOP_NEAR
 					);
-					if (!market) offenders.push(`${tag(r)}: ${t.kind} ${i} by no MARKET`);
-					else byMarkets++;
-					if (t.kind !== 'cart' && t.kind !== 'basket')
-						offenders.push(`${tag(r)}: a ${t.kind} before a MARKET`);
+					const fits = own.some((s) => {
+						const k = FRONT_KINDS[s.label]!;
+						const kinds: readonly string[] =
+							k === 'market' ? ['cart', 'basket'] : FRONT_THINGS[k].kinds;
+						return kinds.includes(t.kind);
+					});
+					if (!own.length) offenders.push(`${tag(r)}: ${t.kind} ${i} by no shop of its own`);
+					else byFronts++;
+					if (own.length && !fits) offenders.push(`${tag(r)}: a ${t.kind} before the wrong shop`);
 				}
-				if (t.tipped && t.kind !== 'cart') offenders.push(`${tag(r)}: a tipped ${t.kind}`);
+				if (t.tipped && TIPPED[t.kind] === undefined)
+					offenders.push(`${tag(r)}: a tipped ${t.kind}`);
 			});
 			// Fewer on a phone.
 			if (!r.lowPower) continue;
@@ -122,9 +135,9 @@ export function evacuationGoodsChecks({ cities, minGoods }: EvacuationGoodsCheck
 		}
 		expect(offenders.slice(0, 10)).toEqual([]);
 		expect(goods).toBeGreaterThanOrEqual(minGoods);
-		// Most stand outside a shop, and a MARKET's own make up a good share.
+		// Most stand outside a shop, and those laid before a shop of their own make up a good share.
 		expect(byShops / goods).toBeGreaterThan(0.6);
-		expect(byMarkets / goods).toBeGreaterThan(0.3);
+		expect(byFronts / goods).toBeGreaterThan(0.3);
 	});
 
 	it('draws each shop thing as a kit item under its budget, inside its reach, on the ground', () => {
@@ -164,10 +177,15 @@ export function evacuationGoodsChecks({ cities, minGoods }: EvacuationGoodsCheck
 						offenders.push(`${at}: not where it stands`);
 				}
 			});
-			// A cart or hand truck topples as the bicycle does; one on its side stays as it lies.
+			// A cart or hand truck topples as the bicycle does, a menu board as the street's
+			// own (#1280); one on its side stays as it lies.
 			const breaks = new Breakables(placed, { lowPower: r.lowPower });
 			const standing = placed.filter(
-				(p) => !p.tip && (p.item === 'marketprops/cart' || p.item === 'marketprops/handtruck')
+				(p) =>
+					!p.tip &&
+					(p.item === 'marketprops/cart' ||
+						p.item === 'marketprops/handtruck' ||
+						p.item === 'street/aboard')
 			).length;
 			if (breaks.total.pole !== standing)
 				offenders.push(`${tag(r)}: ${breaks.total.pole} breakable, ${standing} standing`);

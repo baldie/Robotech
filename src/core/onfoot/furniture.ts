@@ -7,7 +7,7 @@
 import type { Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
 import type { Floor } from '../city/interior';
-import { itemSize } from '../city/kits';
+import { isShell, itemSize } from '../city/kits';
 import { officeFloor } from '../city/wreck';
 import { shopFitOf } from '../city/shopFit';
 import type { Interior } from '../city/interior';
@@ -25,7 +25,8 @@ const EASE = 0.02;
 
 /** The box a piece takes, or null for one the pilot walks over or past. */
 export function boxOf(p: Placement, floor: Floor): Box | null {
-	if (p.item.startsWith('office/wall-')) return null;
+	// A wall panel or a floor tile (#1313): the walls and floor behind them already stop him.
+	if (isShell(p.item)) return null;
 	if (p.y - floor.y > ON_FLOOR) return null;
 	const [w, standing, deep] = itemSize(p.item);
 	// Knocked over (#531): it lies on its front, as tall as it was deep and as deep as it was tall.

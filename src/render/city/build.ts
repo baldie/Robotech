@@ -38,7 +38,8 @@ import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridg
 import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
-import { rubble } from './rubble';
+import { rubble, RUBBLE_MAX_TRIS } from './rubble';
+import { PREFABS, placeRect } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
@@ -419,6 +420,21 @@ export function lampHeadGeometry(): Geo {
 }
 
 /**
+ * A lantern's cord (#1318, core/city/whiteDragon `CORD_ITEM`): a dark strand a
+ * metre long, up from its foot, scaled to the drop from a tall room's ceiling
+ * to the lantern's hook. Four sides, no ends: 8 triangles.
+ */
+export function cordGeometry(): Geo {
+	const g = new Geo();
+	const cord = face(rgb('#3a2a24'), P.plain);
+	const r = CORD_HALF;
+	g.box(-r, r, 0, 1, -r, r, cord, cord, { top: false });
+	return g;
+}
+/** Half the cord's width a metre of it (m): scaled with its length, about 2 cm at 4 m. */
+const CORD_HALF = 0.0025;
+
+/**
  * One prop or sign board alone, in world metres, as the shell draws it: for the
  * check that what stands on a roof stays above that roof (#628).
  */
@@ -569,6 +585,10 @@ function building(
 		depotBody(g, b.parts[0]!, seed);
 		return;
 	}
+	if (b.prefab) {
+		prefabStandIn(g, b, seed);
+		return;
+	}
 	b.parts.forEach((p, i) => {
 		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
 		const under = overhangs(b.parts, i)
@@ -673,6 +693,41 @@ const DEPOT_COPING = 0.8;
  * roof mark are render/city/depotView's, counted in the lobbies' cap.
  */
 export const DEPOT_BODY_TRIANGLES = DEPOT.shell;
+
+/**
+ * A pre-built building's shell (#1295, core/city/prefabs): its parts drawn as
+ * plain boxes set in from the model's walls (`Prefab.inset`), the model
+ * drawn over them (render/city/prefabView). Near the eye its walls hide them;
+ * past the model's reach they stand in for it; through its doorways they read
+ * as shut doors. Padded with hidden triangles to a whole pile's count, so its
+ * rubble (#454), drawn within its own triangles, is a whole pile.
+ */
+function prefabStandIn(g: Geo, b: Building, seed: number) {
+	const prefab = PREFABS[b.prefab!.id];
+	const start = g.indices.length;
+	const s = prefab.inset;
+	const walls = face(palette[b.parts[0]!.color]!, P.plain, { seed });
+	const roof = face(scaleRGB(palette[b.parts[0]!.color]!, 0.95), P.roof, { seed });
+	if (prefab.standIn) {
+		// An open-sided one's own (the parking garage): its boxes inside the model's concrete, as they are.
+		const { x, y, z, yaw } = b.prefab!;
+		for (const q of prefab.standIn) {
+			const r = placeRect(q, x, z, yaw);
+			g.box(r.x0, r.x1, y + q.y0, y + q.y1, r.z0, r.z1, walls, roof);
+		}
+	} else
+		b.parts.forEach((p, i) => {
+			if (prefab.parts[i]?.solidOnly) return;
+			g.box(p.x0 + s, p.x1 - s, p.y0, p.y1 - s, p.z0 + s, p.z1 - s, walls, roof);
+		});
+	const drawn = (g.indices.length - start) / 3;
+	const blank = face(palette[b.parts[0]!.color]!, P.plain, { seed });
+	// A centimetre square, deep inside the stand-in's closed box: never seen.
+	const p = b.parts.at(-1)!;
+	const [x, y, z] = [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2];
+	for (let n = drawn; n < RUBBLE_MAX_TRIS; n += 2)
+		g.quad([x, y, z], [x + 0.01, y, z], [x + 0.01, y + 0.01, z], [x, y + 0.01, z], blank);
+}
 
 function depotBody(g: Geo, p: Part, seed: number) {
 	const wall = face(DEPOT_BODY.wall, P.plain, { seed });

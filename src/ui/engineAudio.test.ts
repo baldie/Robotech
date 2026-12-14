@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
+import {
+	ACQUIRE_PIP_GAP_S,
+	createEngineAudio,
+	type AudioProbe,
+	type EngineAudioDeps
+} from './engineAudio';
+import { LOCK_TONE } from '../core/audio/missile';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -8,7 +14,7 @@ import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapu
 import { ALARM_PLAYS } from '../core/audio/film';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { MUFFLE, MUFFLE_TAU, muffleMix } from '../core/audio/muffle';
-import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
+import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, FLYBY_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -655,11 +661,14 @@ describe('the audio probe (#109)', () => {
 		names.delete('catapult');
 		names.delete('whoosh');
 		// The city's bed (#225) is loaded by ui/cityAudio, the car alarms
-		// (#430) by ui/carAlarmAudio and the trams' run (#1016) by ui/tramAudio,
-		// not the engine.
+		// (#430) by ui/carAlarmAudio, the trams' run (#1016) by ui/tramAudio and
+		// the driven car's idle (#810) by ui/driveAudio, not the engine.
 		const engine = Object.keys(loops).filter(
 			(n) =>
-				n !== 'city_ambiance_loop' && n !== 'monorail_movement_loop' && !n.startsWith('car_alarm_')
+				n !== 'city_ambiance_loop' &&
+				n !== 'monorail_movement_loop' &&
+				!n.startsWith('car_alarm_') &&
+				!n.endsWith('_idling_loop')
 		);
 		expect(engine.sort()).toEqual([...names].sort());
 	});
@@ -959,7 +968,7 @@ describe('space ambience (#228)', () => {
 	it('does nothing at all with every layer off', () => {
 		const { audio, loaded } = space('?engine=off&intruder=off&ambience=off&whoosh=off');
 		audio.resume();
-		audio.bank(1, 16);
+		audio.flyby();
 		expect(loaded).toHaveLength(0);
 		expect(FakeContext.made).toHaveLength(0);
 	});
@@ -1009,20 +1018,19 @@ describe('space ambience (#228)', () => {
 		expect(source!.connected).toEqual([bare.ctx().gains[5]]);
 	});
 
-	it('whooshes once as a bank starts, through the master, scaled by the roll rate', async () => {
+	it("whooshes once per fly-by (#1382), through the master, at FLYBY_GAIN and the clip's own rate", async () => {
 		const { audio, ctx, whooshBus, whooshSources, probe } = space();
 		audio.resume();
 		await settle();
-		audio.bank(0, 16);
-		audio.bank(1, 16);
-		for (let i = 0; i < 30; i++) audio.bank(1, 16);
+		audio.flyby();
 		const shots = whooshSources();
 		expect(shots).toHaveLength(1);
+		expect(shots[0]!.playbackRate.value).toBe(1);
 		const shot = shots[0]!.connected[0] as FakeGain;
-		expect(shot.gain.value).toBeCloseTo(WHOOSH_GAIN);
+		expect(shot.gain.value).toBeCloseTo(FLYBY_GAIN);
 		expect(shot.connected).toEqual([whooshBus()]);
 		expect(whooshBus().connected).toContain(ctx().gains[0]);
-		expect(probe().whooshes()).toEqual({ count: 1, gain: WHOOSH_GAIN });
+		expect(probe().whooshes()).toEqual({ count: 1, gain: FLYBY_GAIN });
 		// Gone when it ends: nothing is left hanging on the bus.
 		shots[0]!.onended!();
 		expect(shots[0]!.disconnected).toBe(true);
@@ -1031,14 +1039,12 @@ describe('space ambience (#228)', () => {
 
 	it('is silent before the launch press, and with ?whoosh=off', async () => {
 		const before = space();
-		before.audio.bank(0, 16);
-		before.audio.bank(1, 16);
+		before.audio.flyby();
 		expect(FakeContext.made).toHaveLength(0);
 		const off = space('?whoosh=off');
 		off.audio.resume();
 		await settle();
-		off.audio.bank(0, 16);
-		off.audio.bank(1, 16);
+		off.audio.flyby();
 		expect(off.whooshSources()).toHaveLength(0);
 		expect(off.loaded.some((u) => u.includes('whoosh'))).toBe(false);
 	});
@@ -1047,9 +1053,8 @@ describe('space ambience (#228)', () => {
 		const { audio, probe } = space('?whoosh=-6');
 		audio.resume();
 		await settle();
-		audio.bank(0, 16);
-		audio.bank(1, 16);
-		expect(probe().whooshes().gain).toBeCloseTo(WHOOSH_GAIN * 10 ** (-6 / 20));
+		audio.flyby();
+		expect(probe().whooshes().gain).toBeCloseTo(FLYBY_GAIN * 10 ** (-6 / 20));
 	});
 
 	it('taps the battle apart from the master for the audio check', async () => {
@@ -1200,6 +1205,21 @@ describe('muffled indoors (#719)', () => {
 		audio.lockTone('locked', 1000);
 		const tone = ctx().oscillators.at(-1)!;
 		expect((tone.connected[0] as FakeGain).connected).toEqual([ctx().gains[0]]);
+	});
+
+	it('plays target acquire as the seeker’s two pips, seeking then locked (#266)', async () => {
+		const { audio, ctx } = setup('', {}, true);
+		audio.resume();
+		await settle();
+		ctx().state = 'running';
+		const before = ctx().oscillators.length;
+		audio.acquireTick();
+		const [first, second] = ctx().oscillators.slice(before);
+		expect(ctx().oscillators.length - before).toBe(2);
+		expect(first!.frequency.value).toBe(LOCK_TONE.seeking.hz);
+		expect(second!.frequency.value).toBe(LOCK_TONE.locked.hz);
+		expect(second!.started! - first!.started!).toBeCloseTo(ACQUIRE_PIP_GAP_S, 9);
+		expect((second!.connected[0] as FakeGain).connected).toEqual([ctx().gains[0]]);
 	});
 });
 

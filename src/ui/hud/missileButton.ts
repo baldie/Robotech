@@ -1,10 +1,18 @@
 /**
- * The on-screen Missiles button (#221): a tap launches a salvo, as X does.
+ * The on-screen Swarm Missiles button (#221, named #1298): a tap launches a salvo, as X does.
  * Like the Fire button (#220), it must never take focus: the game clears its
  * input when focus leaves the canvas. So pointerdown and mousedown are
  * cancelled, and a long press brings up no callout. While the pods reload it
  * is dimmed, and fills back up as they load (`--reload`, 0 empty to 1 loaded).
  */
+import type { Bay } from '../../core/meters/meters';
+
+/** The button's word for each bay load (#1298, David's names). */
+export const BAY_BUTTON: Readonly<Record<Bay, string>> = {
+	salvo: 'Swarm Missiles',
+	dumbfire: 'Heavy Rocket'
+};
+
 export interface MissilePresses {
 	pressMissile(): void;
 }
@@ -46,6 +54,11 @@ export function bindMissileButton(button: HTMLElement, input: MissilePresses) {
 				button.releasePointerCapture?.(pointer);
 				pointer = null;
 			}
+		},
+		/** Names it for what the bay holds (#1298): Swarm Missiles, or Heavy Rocket. */
+		bay(kind: Bay) {
+			const word = BAY_BUTTON[kind];
+			if (button.textContent !== word) button.textContent = word;
 		},
 		/** How loaded the pods are, 0 just fired to 1 ready. */
 		loaded(fraction: number) {

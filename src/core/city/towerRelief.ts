@@ -105,7 +105,7 @@ const heightOf = (parts: readonly Part[]) =>
 /** Whether a building is a tower: over the low rise's height, and no depot. */
 export function isTower(layout: CityLayout, building: number): boolean {
 	const b = layout.buildings[building]!;
-	return !b.depot && heightOf(b.parts) > TOWER_RELIEF.minHeight;
+	return !b.depot && !b.prefab && heightOf(b.parts) > TOWER_RELIEF.minHeight;
 }
 
 /** Whether a building's part wears the towers' relief on its walls. */
@@ -116,7 +116,7 @@ export function wearsTowerRelief(
 	low = wearsRelief(layout, building)
 ): boolean {
 	const b = layout.buildings[building]!;
-	if (b.depot) return false;
+	if (b.depot || b.prefab) return false;
 	const p = b.parts[part]!;
 	if (p.shape === 'cylinder' || p.facade === 'plain') return false;
 	return !low || TOWER_FACADES.has(p.facade);
@@ -151,11 +151,9 @@ function postBeaconOn(layout: CityLayout, top: Part): boolean {
 }
 
 /**
- * The towers' relief of the whole city. Deterministic for a layout. `on`
- * false (`?towers=old`): none.
+ * The towers' relief of the whole city. Deterministic for a layout.
  */
-export function cityTowers(layout: CityLayout, on = true): ReliefPiece[] {
-	if (!on) return [];
+export function cityTowers(layout: CityLayout): ReliefPiece[] {
 	const steps = towerSteps(layout);
 	for (;;) {
 		const r = steps.next();
@@ -181,7 +179,7 @@ export function towerLooks(layout: CityLayout): Map<number, TowerLook> {
 	const out = new Map<number, TowerLook>();
 	const worn: { lot: CityLayout['buildings'][number]['lot']; dress: TowerDress }[] = [];
 	layout.buildings.forEach((b, building) => {
-		if (b.depot) return;
+		if (b.depot || b.prefab) return;
 		const low = wearsRelief(layout, building);
 		const tower = isTower(layout, building);
 		const parts = b.parts.map((_, i) => wearsTowerRelief(layout, building, i, low));

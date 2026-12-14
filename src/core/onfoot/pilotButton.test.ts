@@ -129,6 +129,23 @@ describe("the suit's radar button pose (#1158), on David's TRELLIS pilot", () =>
 		}
 	});
 
+	it('holds the fist on the button through a whole slow-walk stride, the legs walking (#1304)', () => {
+		// The slow walk while the radar is held (#1236, SCOPE_WALK 1.8 m/s): a stride
+		// cycle's frames with the press held at 1, the arm never fighting the walk.
+		const legs = new Set<number>();
+		for (let i = 0; i <= 24; i++) {
+			const input = { ...STILL, stride: (i / 24) * 2, gait: 0.2, moving: 1, pace: 1.8 };
+			const { button, face, fist } = contact({ ...input, press: 1 });
+			const off = add(button, { x: face.x * 0.02, y: face.y * 0.02, z: face.z * 0.02 });
+			expect(dist(fist, off), `frame ${i}`).toBeLessThan(0.02);
+			legs.add(Math.round(pilotBody({ ...input, press: 1 }).joints.upper_leg_L!.x * 1000));
+		}
+		expect(legs.size).toBeGreaterThan(4);
+		expect(
+			pilotBody({ ...STILL, stride: 0.7, gait: 0.2, moving: 1, pace: 1.8, guard: 1, press: 1 })
+		).toEqual(pilotBody({ ...STILL, stride: 0.7, gait: 0.2, moving: 1, pace: 1.8, guard: 1 }));
+	});
+
 	it('is nothing at 0, gives way to the MIA guard, and blends in without a pop', () => {
 		expect(pilotBody({ ...STILL, press: 0 })).toEqual(pilotBody(STILL));
 		expect(pilotBody({ ...STILL, guard: 1, press: 1 })).toEqual(pilotBody({ ...STILL, guard: 1 }));

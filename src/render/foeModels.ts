@@ -9,17 +9,21 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { kitUrl } from '../core/city/kits';
-import { smoothPodNormals, type PodShade } from './podShade';
+import { foeCelMaterial, inkFoeMeshes } from './foeCel';
+import { smoothFoeNormals, type FoeShade } from './foeShade';
 
 const kits = new WeakMap<Scene, Promise<AssetContainer>>();
 
-function podKit(scene: Scene, shade: PodShade): Promise<AssetContainer> {
+function podKit(scene: Scene, shade: FoeShade): Promise<AssetContainer> {
 	let load = kits.get(scene);
 	if (!load) {
 		load = LoadAssetContainerAsync(kitUrl('sd_macross'), scene).then((kit) => {
-			// The kit has no normals (#1256, podShade.ts): smoothed here, before
-			// any copy, or left to the shader's flat facets as they were.
-			if (shade === 'smooth') smoothPodNormals(kit.meshes);
+			// The kit has no normals (#1256, foeShade.ts): smoothed here, before
+			// any copy, unless `?foeshade=flat` leaves them to the shader's facets.
+			if (shade === 'smooth') smoothFoeNormals(kit.meshes);
+			// Cel bands (#1323, foeCel.ts): inked as a city kit, before the rig
+			// weighs it and before any copy, so copies share it.
+			if (shade === 'cel') inkFoeMeshes(kit.meshes);
 			return kit;
 		});
 		kits.set(scene, load);
@@ -36,7 +40,7 @@ export async function loadPodModel(
 	scene: Scene,
 	item: string,
 	parent: TransformNode,
-	shade: PodShade = 'flat'
+	shade: FoeShade = 'smooth'
 ): Promise<AbstractMesh[]> {
 	const kit = await podKit(scene, shade);
 	const copy = kit.instantiateModelsToScene((name) => `${item} ${name}`, false, {
@@ -47,6 +51,14 @@ export async function loadPodModel(
 		if (child.name !== `${item} ${item}`) child.dispose(false, true);
 	}
 	root.parent = parent;
+	// Cel bands (#1323): the city's shader, given to the copy itself. Disposing
+	// the other items above takes the kit's shared material off every mesh using it.
+	if (shade === 'cel') {
+		const material = foeCelMaterial(scene);
+		for (const mesh of root.getChildMeshes(false)) {
+			if (mesh.getTotalVertices() > 0) mesh.material = material;
+		}
+	}
 	// The loader root is a mesh too (empty): handed back with its items, so it
 	// is tagged into the world's rendering group like them.
 	const meshes = root.getChildMeshes(false);

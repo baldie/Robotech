@@ -13,6 +13,10 @@
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 // See-through glass (#1081, GLASS): shaded as any part, then drawn at
 // GLASS_ALPHA over what is behind it (render/city/kitView propMaterial).
+// A wrecked car (#1335, core/city/breakables wreckOf) takes its wreck in the
+// char channel: its body charcoal, its wheels (paint -2) gone and its glass
+// broken into shards (CAR_WRECK) past `brokenAt`. Its lamps keep their light,
+// so the hazards still blink.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -25,6 +29,7 @@
 import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
+import { CAR_WRECK } from '../../core/city/breakables';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -58,6 +63,8 @@ varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
+varying vec3 vLocal;
+varying vec3 vLocalN;
 #endif
 void main() {
 #include<instancesVertex>
@@ -77,6 +84,8 @@ void main() {
 #endif
 #ifdef CHAR
 	vChar = burnt;
+	vLocal = position;
+	vLocalN = normal;
 #endif
 	gl_Position = viewProjection * p;
 }`;
@@ -127,6 +136,8 @@ varying float vHazard;
 #endif
 #ifdef CHAR
 varying float vChar;
+varying vec3 vLocal;
+varying vec3 vLocalN;
 #endif
 uniform sampler2D map;
 uniform vec3 eye;
@@ -141,6 +152,35 @@ float bayer(vec2 c) {
 	vec2 hi = floor(c * 0.5);
 	return 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.x;
 }
+#if defined(CHAR) && defined(GLASS)
+float shardHash(vec2 c) {
+	return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
+}
+// A broken pane (#1335): shards in a jittered grid across the pane's own plane,
+// CAR_WRECK.glassLeft of them kept. x: whether this one is kept; y: how near a crack.
+vec2 shards(vec3 p, vec3 n) {
+	vec3 a = abs(n);
+	vec2 q = (a.x > a.y && a.x > a.z ? p.zy : a.y > a.z ? p.xz : p.xy) / ${CAR_WRECK.shardM.toFixed(3)};
+	vec2 cell = floor(q);
+	vec2 f = fract(q);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	vec2 id = cell;
+	for (int j = -1; j <= 1; j++)
+		for (int i = -1; i <= 1; i++) {
+			vec2 o = vec2(float(i), float(j));
+			vec2 c = cell + o;
+			vec2 r = o + vec2(shardHash(c), shardHash(c + 17.0)) - f;
+			float d = dot(r, r);
+			if (d < d1) {
+				d2 = d1;
+				d1 = d;
+				id = c;
+			} else if (d < d2) d2 = d;
+		}
+	return vec2(step(shardHash(id + 41.0), ${CAR_WRECK.glassLeft.toFixed(2)}), 1.0 - smoothstep(0.0, 0.08, sqrt(d2) - sqrt(d1)));
+}
+#endif
 void main() {
 	// Screen-door dissolve: t in (0,1) from a 4x4 Bayer matrix. The near item
 	// keeps a pixel where its fade is over t, the stand-in where its share is
@@ -161,14 +201,30 @@ void main() {
 	float paint = max(vPaint.a, 0.0);
 	albedo = mix(albedo, vPaint.rgb, paint);
 	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
-	if (vPaint.a < -0.5 && vHazard > 0.5) {
+	if (vPaint.a < -0.5 && vPaint.a > -1.5 && vHazard > 0.5) {
 		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
 		banded = 0.0;
 	}
 #endif
 #ifdef CHAR
+	float broken = step(${CAR_WRECK.brokenAt.toFixed(2)}, vChar);
+#ifdef SLOT_TINT
+	// A wrecked car's wheels (#1335, paint -2): gone.
+	if (vPaint.a < -1.5 && broken > 0.5) discard;
+#endif
+#ifdef GLASS
+	// A wrecked car's glass (#1335): the same light blue, broken into shards, cracks inked.
+	if (broken > 0.5) {
+		vec2 shard = shards(vLocal, vLocalN);
+		if (shard.x < 0.5) discard;
+		albedo *= 1.0 - 0.6 * shard.y;
+	}
+#else
 	// A burnt tree (#480): charred, a little of the bark's own shading left in it.
-	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
+	// A wrecked car's body (#1335) the same; its lit parts (lamps) keep their light.
+	if (banded > 0.5)
+		albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, max(vChar, 0.0));
+#endif
 	// A street lamp out (#1055, a char below zero): its lit parts dull and banded, a dead bulb.
 	if (vChar < -0.5 && banded < 0.5) {
 		albedo *= ${LAMP_OUT.toFixed(2)};

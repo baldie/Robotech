@@ -1,0 +1,228 @@
+/**
+ * Where `?shotpilot=` (#1315, capture and test only) stands the pilot:
+ *
+ * - `x:y:z[:yaw]`: there (soles), looking along yaw degrees (0 = +z);
+ * - `room:<kitchen|living|bedroom>`: in the first furnished flat's room of
+ *   that use (#1290, core/city/rooms) in the city, by its key piece (`ROOM_KEY`:
+ *   the stove, the TV, the bed);
+ * - `venue:<lobby|cafe|desk|counter|bar|bakery>`: in the first lobby with a
+ *   venue lounge or front desk, or the first shop unit with a venue piece
+ *   (#1313, the `venue` kit), facing its key piece (`VENUE_KEY`: the lounge's
+ *   coffee table, a bistro set, the curved desk, Cafe Rosa's counter, La
+ *   Riva's bar, the bakery's display);
+ * - `bunker:stair`: on the first depot bunker's flight (#1074,
+ *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
+ *   where the street's level meets the bunker's ceiling (#1306);
+ * - `dragon:<door|room>`: at the White Dragon's widest shop unit (#1318,
+ *   core/city/whiteDragon), on the pavement `DRAGON_SPOT.door` out from its
+ *   street door or `DRAGON_SPOT.room` in, facing into the room;
+ * - `sealed:roof`: on the first sealed building's top roof (#1380, a prefab or
+ *   landmark tower, core/city/prefabs), at its middle, facing +z: the spot
+ *   where the foot stage once built an inside for a building with no floors.
+ *
+ * Engine-free: the page reads the spot and stages it as plain numbers.
+ */
+import type { Vec3 } from '../math';
+import { bunkersOf } from './bunker';
+import { isHome } from './homes';
+import { createInteriors } from './interior';
+import { WHITE_DRAGON, type CityLayout } from './layout';
+import { planOfficeFloor } from './office';
+import { isHomeFloor, type HomeUse } from './rooms';
+import { shopFitOf, shopUnits } from './shopFit';
+
+export interface PilotSpot {
+	readonly at: Vec3;
+	/** Radians, 0 = +z. */
+	readonly yaw: number;
+}
+
+export type ShotPilot =
+	| { readonly kind: 'point'; readonly spot: PilotSpot }
+	| { readonly kind: 'room'; readonly use: HomeUse }
+	| { readonly kind: 'venue'; readonly use: VenueUse }
+	| { readonly kind: 'bunker' }
+	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' }
+	| { readonly kind: 'sealed' };
+
+/** How far out from the White Dragon's street door `dragon:door` stands, and in `dragon:room` (m). */
+export const DRAGON_SPOT = { door: 2.5, room: 1.2 } as const;
+
+/**
+ * The piece each use is framed by, how far out from its front the pilot
+ * stands (m), and whether they face it or, with their back to it, the room.
+ */
+export const ROOM_KEY: Readonly<
+	Record<
+		HomeUse,
+		{ readonly piece: string; readonly back: number; readonly face: 'piece' | 'room' }
+	>
+> = {
+	kitchen: { piece: 'rooms/stove', back: 2.4, face: 'piece' },
+	// From in front of the TV, across the room to the sofa, the table and the rug.
+	living: { piece: 'rooms/tv-unit', back: 0.8, face: 'room' },
+	bedroom: { piece: 'rooms/bed', back: 2.6, face: 'piece' }
+};
+
+/** The venue pieces' spots (#1313): a lobby's lounge and front desk, a shop's tables and long counters. */
+export const VENUE_USES = ['lobby', 'cafe', 'desk', 'counter', 'bar', 'bakery'] as const;
+export type VenueUse = (typeof VENUE_USES)[number];
+
+/**
+ * As ROOM_KEY, for the venue pieces (#1313): the key piece, how far out the
+ * pilot stands, from its side (a quarter off its front) or its front, and
+ * whether it is a shop unit's (`shop`) or the street floor's office plan's.
+ */
+export const VENUE_KEY: Readonly<
+	Record<
+		VenueUse,
+		{
+			readonly piece: string;
+			readonly back: number;
+			readonly from: 'side' | 'front';
+			readonly shop: boolean;
+		}
+	>
+> = {
+	// From beside the lounge, across its table to both sofas.
+	lobby: { piece: 'venue/coffee-table', back: 3.4, from: 'side', shop: false },
+	cafe: { piece: 'venue/bistro-set', back: 2.6, from: 'side', shop: true },
+	// The long pieces from where a visitor or customer stands, the whole length in view.
+	desk: { piece: 'venue/desk-curved', back: 3.2, from: 'front', shop: false },
+	// City 1's first is building 29's, with Cafe Rosa's cup shelf behind it.
+	counter: { piece: 'venue/cafe-counter', back: 4, from: 'front', shop: true },
+	bar: { piece: 'venue/bar', back: 3.5, from: 'front', shop: true },
+	bakery: { piece: 'venue/bakery-display', back: 4, from: 'front', shop: true }
+};
+
+export function pickShotPilot(search: string): ShotPilot | null {
+	const raw = new URLSearchParams(search).get('shotpilot')?.trim().toLowerCase();
+	if (!raw) return null;
+	const [head, arg] = raw.split(':');
+	if (head === 'room' && (arg === 'kitchen' || arg === 'living' || arg === 'bedroom'))
+		return { kind: 'room', use: arg };
+	if (head === 'venue' && (VENUE_USES as readonly string[]).includes(arg ?? ''))
+		return { kind: 'venue', use: arg as VenueUse };
+	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
+	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
+		return { kind: 'dragon', where: arg ?? 'door' };
+	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
+	const n = raw.split(':').map(Number);
+	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
+		const [x, y, z, yaw = 0] = n as number[];
+		return { kind: 'point', spot: { at: { x: x!, y: y!, z: z! }, yaw: (yaw * Math.PI) / 180 } };
+	}
+	return null;
+}
+
+/** The spot `asked` names in `layout`, or null where the city has none. */
+export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot | null {
+	if (asked.kind === 'point') return asked.spot;
+	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
+	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
+	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
+	if (asked.kind === 'sealed') return sealedRoofSpot(layout);
+	return roomSpot(layout, asked.use);
+}
+
+/**
+ * Before the first venue key piece of `use` (#1313): a lobby's (the office
+ * plan of a street floor) or a shop unit's (its fixtures), buildings in id
+ * order. From its side, a quarter off its front, so a lounge shows both its
+ * sofas side on; or square in front of it.
+ */
+export function venueSpot(layout: CityLayout, use: VenueUse): PilotSpot | null {
+	const key = VENUE_KEY[use];
+	const interiors = createInteriors(layout, 4);
+	for (let id = 0; id < layout.buildings.length; id++) {
+		if (layout.buildings[id]!.depot) continue;
+		const inside = interiors.interiorFor(id);
+		if (!inside.floors[0]) continue;
+		const list = key.shop ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
+		const piece = list.find((p) => p.item === key.piece);
+		if (!piece) continue;
+		const side = piece.yaw + (key.from === 'side' ? Math.PI / 2 : 0);
+		return {
+			at: {
+				x: piece.x + Math.sin(side) * key.back,
+				y: piece.y,
+				z: piece.z + Math.cos(side) * key.back
+			},
+			yaw: side + Math.PI
+		};
+	}
+	return null;
+}
+
+/** In front of the first room of `use`'s key piece, facing it: buildings in id order, floors bottom up. */
+export function roomSpot(layout: CityLayout, use: HomeUse): PilotSpot | null {
+	const key = ROOM_KEY[use];
+	const interiors = createInteriors(layout, 4);
+	for (let id = 0; id < layout.buildings.length; id++) {
+		if (!isHome(layout, id)) continue;
+		const inside = interiors.interiorFor(id);
+		for (let k = 0; k < inside.floors.length; k++) {
+			if (!isHomeFloor(inside, inside.floors[k]!)) continue;
+			const piece = planOfficeFloor(inside, k).placements.find((p) => p.item === key.piece);
+			if (!piece) continue;
+			// Its front is +z turned by its yaw: out from it along that, turned to face it or the room.
+			return {
+				at: {
+					x: piece.x + Math.sin(piece.yaw) * key.back,
+					y: piece.y,
+					z: piece.z + Math.cos(piece.yaw) * key.back
+				},
+				yaw: key.face === 'piece' ? piece.yaw + Math.PI : piece.yaw
+			};
+		}
+	}
+	return null;
+}
+
+/** How far down the bunker's flight `bunker:stair` stands: the ceiling's edge just ahead, overhead. */
+export const STAIR_SHARE = 0.35;
+
+/** On the first bunker's flight, `share` of the way down from its head, facing down it. */
+export function bunkerStairSpot(layout: CityLayout, share = STAIR_SHARE): PilotSpot | null {
+	const first = bunkersOf(layout)[0];
+	if (!first) return null;
+	const f = first.bunker.flight;
+	const [hx, hz] = f.to;
+	const [fx, fz] = f.from;
+	const k = Math.min(1, Math.max(0, share));
+	return {
+		at: { x: hx + (fx - hx) * k, y: f.y1 + (f.y0 - f.y1) * k, z: hz + (fz - hz) * k },
+		yaw: Math.atan2(fx - hx, fz - hz)
+	};
+}
+
+/** At the White Dragon's widest unit's street door, out on the pavement or just in, facing in. */
+export function dragonSpot(layout: CityLayout, where: 'door' | 'room'): PilotSpot | null {
+	const id = layout.signs.find((s) => !s.roof && s.label === WHITE_DRAGON)?.building;
+	if (id === undefined || id < 0) return null;
+	const inside = createInteriors(layout, 1).interiorFor(id);
+	const units = shopUnits(inside, 0);
+	const unit = units.reduce<(typeof units)[number] | null>(
+		(best, u) => (!best || u.right - u.left > best.right - best.left + 0.01 ? u : best),
+		null
+	);
+	if (!unit) return null;
+	const v = where === 'door' ? -DRAGON_SPOT.door : DRAGON_SPOT.room;
+	return {
+		at: {
+			x: unit.door[0] + unit.n[0] * v,
+			// The pavement is the street floor's level at a shop door.
+			y: inside.floors[0]!.y,
+			z: unit.door[1] + unit.n[1] * v
+		},
+		yaw: Math.atan2(unit.n[0], unit.n[1])
+	};
+}
+
+/** On the first sealed building's top roof (#1380): the middle of its top part, facing +z. */
+export function sealedRoofSpot(layout: CityLayout): PilotSpot | null {
+	const b = layout.buildings.find((q) => q.prefab);
+	const top = b?.parts.at(-1);
+	if (!top) return null;
+	return { at: { x: (top.x0 + top.x1) / 2, y: top.y1, z: (top.z0 + top.z1) / 2 }, yaw: 0 };
+}

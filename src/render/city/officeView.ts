@@ -9,17 +9,26 @@
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
-import type { Interior } from '../../core/city/interior';
+import { hasFloors, type Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
 import { OFFICE_SLACK, officeKits, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
 import { shopFitOf } from '../../core/city/shopFit';
 import { furnishInterior } from '../../core/city/furnish';
-import { InstanceSet, loadKit } from './kitView';
+import { InstanceSet, loadKit, proceduralSource } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
 import { tvsLeftOn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
+import { LANTERN_ITEM, LanternSwing, pickLanterns } from '../../core/city/lanterns';
+import { CORD_ITEM, hungOf } from '../../core/city/whiteDragon';
+import { cordGeometry } from './build';
+import { swungMatrix } from './lanternView';
+import { roomLanterns } from './roomLanterns';
+import { prefersReducedMotion } from '../motes';
+import { floorFor } from '../../core/city/roomShell';
+import { isLowPower } from '../devices/phone';
+import { guardFrame } from '../frameGuard';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -66,6 +75,17 @@ function withFit(office: readonly Placement[], fit: readonly Placement[]): reado
 	return fit.length ? [...office, ...fit] : office;
 }
 
+/** The lanterns' and their cords' items alone: what a swing writes again. */
+const LANTERNS_ONLY: ReadonlySet<ItemRef> = new Set<ItemRef>([LANTERN_ITEM, CORD_ITEM]);
+
+/** A floor's pieces less the flats' floor tiles (#1313): what low power draws. */
+export function withoutTiles(list: readonly Placement[]): readonly Placement[] {
+	return list.some((p) => FLOOR_TILE_ITEMS.has(p.item))
+		? list.filter((p) => !FLOOR_TILE_ITEMS.has(p.item))
+		: list;
+}
+const FLOOR_TILE_ITEMS: ReadonlySet<ItemRef> = new Set([floorFor('kitchen'), floorFor('living')]);
+
 /** Milliseconds a frame for planning the floors two off the eye's (#795). */
 const AHEAD_MS = 2;
 
@@ -86,6 +106,13 @@ export function officeView(
 	 */
 	wrecked?: () => boolean
 ): OfficeView {
+	// A sealed building (#1380: a prefab or landmark tower) has no floor to furnish: nothing to draw.
+	if (!hasFloors(inside))
+		return {
+			ready: Promise.resolve(),
+			stats: () => ({ drawCalls: 0, triangles: 0 }),
+			dispose() {}
+		};
 	let set: InstanceSet | null = null;
 	// TVs left on (#1059): the break rooms' TVs come from the furniture kit, their screens lit.
 	const tvs = tvsLeftOn();
@@ -93,20 +120,31 @@ export function officeView(
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
+	/** The White Dragon's lanterns' swing (#1318), and how to let the hub go of it. */
+	let swing: LanternSwing | null = null;
+	let letGo: (() => void) | null = null;
+	let swung = false;
 	const floors = new Map<number, readonly Placement[]>();
 	const floorOf = (k: number) => floors.get(k);
 	let wreck = wrecked?.() ?? false;
+	// Low power (#1313): the flats' floors stay the building's own, no kit tiles.
+	const bare = isLowPower();
 	const furnish = (k: number) => {
 		// The shop units' fixtures (#1218) with the floor's offices: none off a shop floor.
-		if (!floors.has(k)) floors.set(k, withFit(officeFloor(inside, k, wreck), shopFitOf(inside, k)));
+		if (!floors.has(k)) {
+			const office = officeFloor(inside, k, wreck);
+			floors.set(k, withFit(bare ? withoutTiles(office) : office, shopFitOf(inside, k)));
+		}
 		return floors.get(k)!;
 	};
 	const ready = Promise.all(
 		officeKits(inside).map((id) =>
-			id === 'shopfit'
-				? // The shop fixtures (#1218): if they do not load, the offices are drawn without them.
+			id === 'shopfit' || id === 'rooms' || id === 'venue' || id === 'jsprops'
+				? // The shop fixtures (#1218), the flats' furniture (#1290), the shops' and
+					// lobbies' (#1313) and the White Dragon's lanterns (#1318): if they do not
+					// load, the rest is drawn without them.
 					loadKit(scene, id).catch((error: unknown) => {
-						console.warn('The shop fixtures kit did not load: shops drawn without them.', error);
+						console.warn(`The ${id} kit did not load: drawn without it.`, error);
 						return new Map() as Awaited<ReturnType<typeof loadKit>>;
 					})
 				: loadKit(scene, id)
@@ -124,6 +162,8 @@ export function officeView(
 				screens?.show(list);
 			};
 			const sources = new Map(loaded.flatMap((k) => [...k]));
+			// The White Dragon's lantern cords (#1318): built in code, not a kit's.
+			if (inside.dragon) sources.set(CORD_ITEM, proceduralSource(scene, CORD_ITEM, cordGeometry()));
 			// One instance group per item the kits have, filled per floor.
 			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
 				item,
@@ -144,57 +184,99 @@ export function officeView(
 				...(wrecked ? { charrable: () => true } : {})
 			});
 			if (wrecked) set.setCharrer((p) => p.char ?? 0);
+			// The White Dragon's paper lanterns (#1318): swung by the city's shakes, as the street's (#1056).
+			// Each swings from the ceiling over it, its cord with it, in a tall room.
+			const hung = inside.dragon ? hungOf(shopFitOf(inside, 0)) : [];
+			if (hung.length) {
+				const index = new Map<Placement, number>();
+				hung.forEach((h, i) => {
+					index.set(h.lantern, i);
+					if (h.cord) index.set(h.cord, i);
+				});
+				swing = new LanternSwing(
+					hung.map((h) => h.lantern),
+					inside.seed,
+					pickLanterns(globalThis.location?.search ?? '', prefersReducedMotion())
+				);
+				const s = swing;
+				letGo = roomLanterns.adopt(s);
+				set.setPoser((p, out, at) => {
+					const i = index.get(p);
+					if (i === undefined || !s.swinging().has(i)) return false;
+					const h = hung[i]!;
+					const [tx, tz] = s.tilt(i);
+					// The cord's own length is its scale: a metre unscaled.
+					swungMatrix(out, at, p, h.hook, p === h.cord ? 1 : h.drop, tx, tz);
+					return true;
+				});
+			}
 			set.replace([]);
 			const eye = new Vector3();
 			let shown = -1;
 			const gathered = new Vector3();
 			// Neighbouring floors are furnished ahead of the eye, one a frame.
 			const ahead: number[] = [];
-			observer = scene.onBeforeRenderObservable.add(() => {
-				const camera = scene.activeCamera;
-				if (!camera || !set) return;
-				eye.copyFrom(camera.globalPosition);
-				set.setEye(eye);
-				const k = floorAt(inside, eye.y);
-				// Badly hurt while it is drawn (#531): every floor again, wrecked.
-				if (wrecked && wrecked() !== wreck) {
-					wreck = !wreck;
-					// The power dies with it (#1059): the TVs roll, show static and go dark.
-					if (wreck) screens?.kill(true);
-					else screens?.revive();
-					floors.clear();
-					shown = -1;
-				}
-				if (k !== shown) {
-					furnish(k);
-					shown = k;
-					show(visiblePlacements(inside, k, floorOf));
-					set.updateFixed(eye);
-					gathered.copyFrom(eye);
-					ahead.length = 0;
-					for (const j of [k + 1, k - 1, k + 2, k - 2])
-						if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
-					return;
-				}
-				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
-					set.updateFixed(eye);
-					gathered.copyFrom(eye);
-				}
-				const next = ahead[0];
-				// Two floors off, out of sight through the stair hole: planned a slice at a
-				// time (#795), so a floor's plan never takes a frame. One off, at once.
-				const sliced = next !== undefined && Math.abs(next - k) > 1;
-				if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
-				if (next !== undefined) {
-					ahead.shift();
-					furnish(next);
-					// A neighbour shows through the stair hole: redraw with it.
-					if (Math.abs(next - k) === 1) {
+			// One building's offices never stop the game (#1380): a throw drops them, logged once.
+			const frame = guardFrame(
+				`Building ${inside.id}'s offices`,
+				() => {
+					const camera = scene.activeCamera;
+					if (!camera || !set) return;
+					eye.copyFrom(camera.globalPosition);
+					set.setEye(eye);
+					const k = floorAt(inside, eye.y);
+					// Badly hurt while it is drawn (#531): every floor again, wrecked.
+					if (wrecked && wrecked() !== wreck) {
+						wreck = !wreck;
+						// The power dies with it (#1059): the TVs roll, show static and go dark.
+						if (wreck) screens?.kill(true);
+						else screens?.revive();
+						floors.clear();
+						shown = -1;
+					}
+					if (k !== shown) {
+						furnish(k);
+						shown = k;
 						show(visiblePlacements(inside, k, floorOf));
 						set.updateFixed(eye);
+						gathered.copyFrom(eye);
+						ahead.length = 0;
+						for (const j of [k + 1, k - 1, k + 2, k - 2])
+							if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
+						return;
 					}
+					if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
+						set.updateFixed(eye);
+						gathered.copyFrom(eye);
+					} else if (swing) {
+						// The lanterns written again while any swings, and once more as the last comes to rest.
+						const moving = swing.swinging().size > 0;
+						if (moving || swung) set.updateFixed(gathered, LANTERNS_ONLY);
+						swung = moving;
+					}
+					const next = ahead[0];
+					// Two floors off, out of sight through the stair hole: planned a slice at a
+					// time (#795), so a floor's plan never takes a frame. One off, at once.
+					const sliced = next !== undefined && Math.abs(next - k) > 1;
+					if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
+					if (next !== undefined) {
+						ahead.shift();
+						furnish(next);
+						// A neighbour shows through the stair hole: redraw with it.
+						if (Math.abs(next - k) === 1) {
+							show(visiblePlacements(inside, k, floorOf));
+							set.updateFixed(eye);
+						}
+					}
+				},
+				() => {
+					if (observer) scene.onBeforeRenderObservable.remove(observer);
+					observer = null;
+					set?.replace([]);
+					screens?.show([]);
 				}
-			});
+			);
+			observer = scene.onBeforeRenderObservable.add(frame);
 		})
 		.catch((error: unknown) => {
 			if (disposed) return;
@@ -208,6 +290,7 @@ export function officeView(
 		dispose() {
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
+			letGo?.();
 			set?.dispose();
 			screens?.dispose();
 			fallback?.dispose();

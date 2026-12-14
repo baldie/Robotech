@@ -19,6 +19,7 @@
 // have its source, as every other asset must.
 import {
 	GROVE_TREES,
+	JS_PLAIN_SHOPFRONTS,
 	JS_SHOPFRONTS,
 	JS_TREES,
 	LAMP_HEIGHT,
@@ -32,6 +33,16 @@ import {
 	heapBudgetOf,
 	ROOF_PLANT_ITEMS,
 	SHOP_FIXTURES,
+	ROOM_PIECES,
+	ROOM_SHELL,
+	VENUE_PIECES,
+	type VenuePiece,
+	type RoomPiece,
+	type RoomShellPiece,
+	PREFAB_IDS,
+	TOWER_FAR_TRIANGLES,
+	TOWER_IDS,
+	type PrefabId,
 	type ShopFixture,
 	type RoofPlantItem,
 	type KitId
@@ -88,6 +99,13 @@ export interface KitItem {
 	 */
 	readonly length?: number;
 	readonly height?: number;
+	/**
+	 * Its upper part raised (#1313): after the size, every corner higher than
+	 * `from` metres moves up by the same amount, so its top reaches `to` metres
+	 * and nothing under `from` changes. A kit wall panel run up to the city's
+	 * storey with its skirting, and any door in it, kept as they are.
+	 */
+	readonly raiseAbove?: { readonly from: number; readonly to: number };
 	/** Degrees about +y to turn it so its front faces +z (a car's bonnet, a bench's seat). */
 	readonly yaw?: number;
 	/**
@@ -145,6 +163,17 @@ export interface KitItem {
 	 * hangs on, a frame running the building's height) is left out whole.
 	 */
 	readonly crop?: {
+		readonly min: readonly [number, number, number];
+		readonly max: readonly [number, number, number];
+	};
+	/**
+	 * A whole building sealed shut (#1295, core/city/prefabs): the parts of its
+	 * nodes that lie wholly inside this box (the pack's metres, the file's own
+	 * frame) are left out: its rooms, inner walls and furniture, which no one
+	 * sees through its opaque glass. Its outer walls, floors' edges and roof
+	 * cross the box and stay whole. The inverse of `crop`.
+	 */
+	readonly hollow?: {
 		readonly min: readonly [number, number, number];
 		readonly max: readonly [number, number, number];
 	};
@@ -460,6 +489,118 @@ Model License:
   are never redistributed. This is a modified, game-ready derivative.
 `;
 
+/**
+ * The venue pieces (#1313, core/city/kits VENUE_PIECES): each cut from one
+ * River City venue (one mesh, its furniture merged into its walls) by a box in
+ * the file's frame (KitItem.crop, the pack's metres, its root's offset
+ * applied), so only the parts wholly inside it come. Measured off the parts'
+ * bounds. The hotel's sofa faces -z in the pack, so it is turned. The cafe
+ * table's glass vase and its flowers are left out: our bake draws glass opaque.
+ */
+const VENUE_DIR = 'venues_with_interiors';
+const box = (
+	min: readonly [number, number, number],
+	max: readonly [number, number, number]
+): NonNullable<KitItem['crop']> => ({ min, max });
+const VENUE_ITEMS: Readonly<Record<VenuePiece, Omit<KitItem, 'id'>>> = {
+	planter: {
+		file: `${VENUE_DIR}/tower_lobby/tower_lobby.glb`,
+		crop: box([-20.85, -0.01, -9.9], [-19.15, 3.1, -8.2])
+	},
+	'potted-tree': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-14.7, -0.01, -6.2], [-13.2, 2.6, -4.65])
+	},
+	sofa: {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-13.05, -0.01, 2.65], [-9.55, 0.9, 3.6]),
+		yaw: 180
+	},
+	'coffee-table': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-10.62, -0.01, 0.75], [-8.98, 0.45, 1.6])
+	},
+	'bistro-set': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-3.32, -0.01, 2.4], [-2.48, 1.2, 4.15]),
+		skip: /^RC_(clear|fl_|leaf)/
+	},
+	'dining-set': {
+		file: `${VENUE_DIR}/restaurant_la_riva/restaurant_la_riva.glb`,
+		crop: box([-5.95, -0.01, 2.2], [-4.85, 1.0, 4.15])
+	},
+	// The long pieces (#1313, part 3): wider than a lobby section or a 6 m shop.
+	// The tower lobby's curved oak desk, its open side (the receptionist's) on -z;
+	// the screen floating in front of it is left out.
+	'desk-curved': {
+		file: `${VENUE_DIR}/tower_lobby/tower_lobby.glb`,
+		crop: box([-3.8, -0.01, 2.0], [3.8, 1.2, 4.95])
+	},
+	// The Grand Hotel's front desk: wainscot, a marble top and a brass rail.
+	'desk-long': {
+		file: `${VENUE_DIR}/grand_hotel/grand_hotel.glb`,
+		crop: box([-4.06, -0.01, -4.17], [4.06, 1.12, -3.27])
+	},
+	// Cafe Rosa's counter with its cups, coffee machine and pastry case: the
+	// case's glass left out (drawn opaque it would hide the pastries).
+	'cafe-counter': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-5.56, -0.01, -3.97], [2.16, 1.62, -3.06]),
+		skip: /^RC_clear$/
+	},
+	// Its cup shelf on the wall behind, three boards of cups from 1.6 m: the
+	// syrup bottles left out (3,000 triangles for a row of bottles).
+	'cup-shelf': {
+		file: `${VENUE_DIR}/cafe_rosa/cafe_rosa.glb`,
+		crop: box([-5.56, 1.55, -6.2], [2.16, 3.2, -5.7]),
+		skip: /^RC_bottle/
+	},
+	// La Riva's bar with its four velvet stools in front.
+	bar: {
+		file: `${VENUE_DIR}/restaurant_la_riva/restaurant_la_riva.glb`,
+		crop: box([1.44, -0.01, -4.36], [7.26, 1.12, -2.8])
+	},
+	// The bakery's display counter: its pastries under a glass case (the glass
+	// left out) and the till at its end.
+	'bakery-display': {
+		file: `${VENUE_DIR}/bakery/bakery.glb`,
+		crop: box([-3.06, -0.01, -1.67], [4.66, 1.62, -0.77]),
+		skip: /^RC_clear$/
+	}
+};
+
+/**
+ * Each pre-built building's rooms (#1295, KitItem.hollow): the box inside its
+ * outer walls' inner faces, from its floor to under its roof slab, in the
+ * pack's metres. Whatever lies wholly in it is cut away.
+ */
+const PREFAB_HOLLOW: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['hollow']>>>> = {
+	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
+	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] },
+	// Its floor's marble to the walls' inner faces, 39.4 x 11.4 m; the roof slab from 9.5 m.
+	city_hall: { min: [-19.7, -0.01, -5.7], max: [19.7, 9.48, 5.7] },
+	// The shop floors' tiles, 54.4 x 11.4 m; the upper storey's ceiling at 7.9 m.
+	shops_row: { min: [-27.2, -0.01, -5.7], max: [27.2, 7.88, 5.7] },
+	// The flats' floors, 35.4 x 13.4 m; the top storey's ceiling at 13.8 m.
+	apartments: { min: [-17.7, -0.01, -6.7], max: [17.7, 13.78, 6.7] },
+	// The shed's slab, 33.4 x 25.4 m; the roof from 8 m, its lamps hung under it kept.
+	warehouse: { min: [-16.7, -0.01, -12.7], max: [16.7, 7.98, 12.7] },
+	// The pavilion's floor, 14 x 10 m, under its roof at 4 m; its terrace stays.
+	cafe_pavilion: { min: [-7, -0.01, -5], max: [7, 3.98, 5] }
+	// The parking garage has no rooms: it is open-sided, its decks seen through.
+};
+
+/**
+ * What each pre-built building leaves out by source material (KitItem.skip).
+ * The parking garage's seven parked cars (#1295, David: "just remove any cars"):
+ * their bodies, glass, lights, tyres, wheels and trim. In this model no other
+ * part wears these (measured from the source: every one of them lies inside
+ * the parking bays, x -6.4 to -0.6 m).
+ */
+const PREFAB_SKIP: Readonly<Partial<Record<PrefabId, RegExp>>> = {
+	parking_garage: /^(TC_Car\w+|TC_GlassDark|Headlight|Taillight|TC_Black|TC_Rubber|TC_Steel)$/
+};
+
 /** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
 const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
 	const mk = (file: string) => `${EH98_PACKS.market.slice(EH98_ROOT.length)}fixtures/${file}.glb`;
@@ -478,6 +619,84 @@ const SHOP_FIXTURE_FILES: Readonly<Record<ShopFixture, string>> = (() => {
 		counter: tc('shop_counter')
 	};
 })();
+
+/**
+ * The homes' furniture's files (#1290), by our name, under the Mega Kit's
+ * `interiors/`, and the turn that faces each front to +z: the pack draws its
+ * sofas, armchairs, beds and TV toward +z but its cabinets, shelves, chairs and
+ * kitchen pieces toward -z (their handles, the oven's window and the chair's
+ * back say so: measured off the raw files).
+ */
+const ROOM_PIECE_FILES: Readonly<Record<RoomPiece, { file: string; yaw?: number }>> = (() => {
+	const mk = (name: string, yaw?: number) => ({
+		file: `interiors/${name}/${name}.glb`,
+		...(yaw !== undefined ? { yaw } : {})
+	});
+	return {
+		sofa: mk('sofa'),
+		armchair: mk('armchair'),
+		'coffee-table': mk('coffee_table'),
+		'tv-unit': mk('tv_unit'),
+		rug: mk('rug'),
+		'floor-lamp': mk('floor_lamp'),
+		bookshelf: mk('bookshelf', 180),
+		plant: mk('potted_plant'),
+		'wall-art': mk('wall_art'),
+		'dining-table': mk('dining_table'),
+		'dining-chair': mk('dining_chair', 180),
+		counter: mk('kitchen_counter', 180),
+		sink: mk('kitchen_sink', 180),
+		stove: mk('kitchen_stove', 180),
+		fridge: mk('fridge', 180),
+		'wall-cabinet': mk('wall_cabinet', 180),
+		bed: mk('bed_double'),
+		nightstand: mk('nightstand', 180),
+		wardrobe: mk('wardrobe', 180),
+		dresser: mk('dresser', 180)
+	};
+})();
+
+/**
+ * The flats' finish (#1313): the Mega Kit's wall panel, floors and window sill,
+ * each where the pack put it ('pack' origin), so a wall's body stays centred on
+ * its line and a floor tile's top on the floor. Turned so the panel's skirting
+ * faces +z. The pack draws its doorway (`wall_door`) and window (`wall_window`)
+ * shut, a plate across the opening, so only the window's sill is cut from them.
+ */
+/** The flats' walls and trim in the pack's own warm cream and oak, not the facades' tint slots. */
+const PACK_COLOURS: Readonly<Record<string, MaterialStyle>> = { WallWarm: {}, Skirting: {} };
+const ROOM_SHELL_ITEMS: Readonly<Record<RoomShellPiece, KitItem>> = {
+	wall: {
+		id: 'wall',
+		file: 'interiors/wall/wall.glb',
+		origin: 'pack',
+		yaw: 180,
+		// The pack's 2.8 m wall to our 3.7 m storey, the skirting kept as it is.
+		raiseAbove: { from: 2.2, to: 3.7 },
+		materials: PACK_COLOURS
+	},
+	skirting: {
+		id: 'skirting',
+		file: 'interiors/wall/wall.glb',
+		origin: 'pack',
+		yaw: 180,
+		skip: /^WallWarm$/,
+		materials: PACK_COLOURS
+	},
+	'floor-wood': { id: 'floor-wood', file: 'interiors/floor_wood/floor_wood.glb', origin: 'pack' },
+	'floor-tiles': {
+		id: 'floor-tiles',
+		file: 'interiors/floor_tiles/floor_tiles.glb',
+		origin: 'pack'
+	},
+	sill: {
+		id: 'sill',
+		file: 'interiors/wall_window/wall_window.glb',
+		// The sill alone: the wall, the plate behind the glass and the mullion left out.
+		crop: { min: [-0.85, 0.88, -0.17], max: [0.85, 0.96, 0.17] },
+		materials: PACK_COLOURS
+	}
+};
 
 /** The bunker dressing's files (#1214), by our name: each under its pack's folder. */
 const BUNKER_DRESS_FILES: Readonly<Record<(typeof BUNKER_DRESS)[number], string>> = (() => {
@@ -1277,6 +1496,7 @@ export const KITS: readonly KitConfig[] = [
 	//    signs, lanterns), its walls, glass and the storey over it left out. The
 	//    pack's lettering is a thousand triangles a shop, and the street draws
 	//    them by the dozen (the E1 mockup's 230,000 near the eye): simplified.
+	//  - `plain-<kind>`: the same under its fascia (#1292), the awning alone.
 	//  - `balcony`: the apartment's slab and rail, turned to face +z.
 	{
 		id: 'relief',
@@ -1294,6 +1514,14 @@ export const KITS: readonly KitConfig[] = [
 				file: `buildings/shop_${kind}.glb`,
 				// The front 1.6 m of the shop, from its glass's head to under the storey above.
 				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.78, 5.6] },
+				maxTriangles: RELIEF_SHOP_TRIANGLES
+			})),
+			// The same cut under the fascia (#1292): the awning alone, for a shop whose
+			// English sign has no Japanese partner. The fascia starts at 3.04 m.
+			...JS_PLAIN_SHOPFRONTS.map((kind): KitItem => ({
+				id: `plain-${kind}`,
+				file: `buildings/shop_${kind}.glb`,
+				crop: { min: [-3.05, 2.15, 3.9], max: [3.05, 3.0, 5.6] },
 				maxTriangles: RELIEF_SHOP_TRIANGLES
 			})),
 			{
@@ -1613,6 +1841,157 @@ export const KITS: readonly KitConfig[] = [
 			MK_ClearGlass: { drop: true },
 			MK_WindowGlass: { drop: true },
 			TC_Glass: { drop: true }
+		}
+	},
+	// The homes' furniture (#1290, the city upgrade's slice 7, core/city/rooms):
+	// the Mega Kit's living-room, kitchen and bedroom pieces, each its pack size,
+	// every triangle (24 to 768 each), centred on its footprint and turned to
+	// face +z. The pack's own oak, cream, olive and rust, pastel-lifted (a
+	// materials guess for David, #1290's PR). The lamps' shades glow; the
+	// screens stay dark; the sink's clear basin cover is left out (our bake draws
+	// everything opaque). Sealed, as the bundle's other cuts are.
+	{
+		id: 'rooms',
+		source: EH98_PACKS.mega,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly City Mega Kit',
+			'living-room, kitchen and bedroom furniture, recoloured'
+		),
+		sealed: { title: 'Home furniture, from Low Poly City Mega Kit (EH98)' },
+		scale: 1,
+		items: [
+			...ROOM_PIECES.map((id): KitItem => ({ id, ...ROOM_PIECE_FILES[id] })),
+			...ROOM_SHELL.map((id): KitItem => ROOM_SHELL_ITEMS[id])
+		],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.mega,
+		materials: {
+			LampGlow: { lit: true },
+			'GlassClear.001': { drop: true },
+			// A plant pot, not a wall: no wall tint.
+			WallTerracotta: {}
+		}
+	},
+	// Shops' and lobbies' furniture (#1313, slice 7 part 2, core/city/kits
+	// VENUE_PIECES): cut from River City's venues with interiors, each venue one
+	// mesh with its furniture merged in, so every piece is a crop. The pack's
+	// own size and colours, pastel-lifted; the wainscot and the cafe chairs'
+	// wood keep their colour rather than take a building's tint slot. Sealed, as
+	// the bundle's other cuts are.
+	{
+		id: 'venue',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'a planter, a potted tree, a sofa, a coffee table, two table sets, two front desks, two counters, a cup shelf and a bar from its venues, recoloured'
+		),
+		sealed: { title: 'Shop and lobby furniture, from River City (EH98)' },
+		scale: 1,
+		items: VENUE_PIECES.map((id): KitItem => ({ id, ...VENUE_ITEMS[id] })),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.river,
+		materials: {
+			RC_wainscot: {},
+			RC_door_w: {}
+		}
+	},
+	// Pre-built buildings (#1295, core/city/prefabs): Low Poly Tactical City's whole
+	// buildings, dropped onto a lot of their size in place of a generated one.
+	// Sealed: a whole building is the nearest thing to a reusable building
+	// library the bundle holds (the audit's E9). Exterior only for now: the
+	// rooms, inner walls and furniture inside the outer walls are cut away
+	// (`hollow`), the glass baked an opaque pane of the city's own glass colour
+	// (render/city/build `C.glass`), and the plants left out (David: "just remove
+	// any cars or trees"). The pack's own frame and size: its 4 m storeys are ours.
+	{
+		id: 'prefabs',
+		source: EH98_PACKS.tactical,
+		private: true,
+		licence: EH98_LICENCE(
+			'Low Poly Tactical City',
+			'whole buildings, their rooms, cars and trees cut away, recoloured'
+		),
+		sealed: { title: 'Pre-built buildings, from Low Poly Tactical City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: PREFAB_IDS.map((id): KitItem => {
+			const hollow = PREFAB_HOLLOW[id],
+				skip = PREFAB_SKIP[id];
+			return {
+				id,
+				file: `buildings/${id}.glb`,
+				...(hollow ? { hollow } : {}),
+				...(skip ? { skip } : {})
+			};
+		}),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.tactical,
+		materials: {
+			TC_Glass: { color: '#5d7896' },
+			TC_Leaf: { drop: true },
+			TC_LeafDark: { drop: true }
+		}
+	},
+	// River City's landmark towers (#1294, core/city/prefabs): the twist, the sail,
+	// the diagrid and the town hall, whole, each on a downtown lot in place of a
+	// generated tower (David's A on #1310). Sealed and exterior only, as the
+	// prefabs: they have no rooms to cut (the towers' lobbies are a glass box,
+	// the town hall a shell). The pack's own frame and size. No slots: their
+	// glass is baked opaque in shades of the city's own (render/city/build
+	// `C.glass`), never see-through (#1081), so no stand-in shows through it, and
+	// their windows' night glow is left off (the `_lit` panes the same as the
+	// rest). The roofs' see-through rails are dropped; the helipads' lamps glow.
+	// Past the model's reach a coarse copy (`.far`) holds the silhouette over the
+	// city, then the shell's stand-in (core/city/budget STAND_INS).
+	{
+		id: 'towers',
+		source: `${EH98_PACKS.river}models/`,
+		private: true,
+		licence: EH98_LICENCE(
+			'River City',
+			'four landmark buildings whole (the twist, sail and diagrid towers, the town hall), recoloured'
+		),
+		sealed: { title: 'Landmark towers, from River City (EH98)' },
+		scale: 1,
+		origin: 'pack',
+		items: withStandIns(
+			TOWER_IDS.map((id): KitItem => ({
+				id,
+				file:
+					id === 'town_hall'
+						? 'buildings_old_town/town_hall/town_hall.glb'
+						: `skyscrapers/tower_${id}/tower_${id}.glb`
+			})),
+			{ '.far': TOWER_FAR_TRIANGLES }
+		),
+		maxTextureSize: 64,
+		...SOFT,
+		rules: [],
+		materials: {
+			// The twist's pale teal, the sail's grey-blue, the diagrid's smoked glass: each
+			// toward the city's glass (#5d7896), its two tones kept a step apart.
+			RC_tga1: { color: '#6f8ea6' },
+			RC_tga1_lit: { color: '#6f8ea6' },
+			RC_tga2: { color: '#5d7896' },
+			RC_tga2_lit: { color: '#5d7896' },
+			RC_tgs1: { color: '#7a8fa6' },
+			RC_tgs1_lit: { color: '#7a8fa6' },
+			RC_tgs2: { color: '#687e96' },
+			RC_tgs2_lit: { color: '#687e96' },
+			RC_tgk1: { color: '#4f6680' },
+			RC_tgk1_lit: { color: '#4f6680' },
+			RC_tgk2: { color: '#455a72' },
+			RC_tgk2_lit: { color: '#455a72' },
+			// The lobbies' shopfronts and the town hall's windows.
+			RC_shop: { color: '#4f6784' },
+			RC_win: { color: '#4a6078' },
+			RC_win_lit: { color: '#4a6078' },
+			RC_rail_glass: { drop: true }
 		}
 	}
 ];

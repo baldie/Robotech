@@ -4,8 +4,9 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { AssetContainer } from '@babylonjs/core/assetContainer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createInteriors } from '../../core/city/interior';
+import { createInteriors, sealedInterior } from '../../core/city/interior';
 import { macrossCity } from '../../core/city/levels';
+import { cityLayout } from '../../core/city/simCity';
 import { furnishOfficeFloor } from '../../core/city/office';
 import { CITY_LOOK } from './looks';
 import { floorAt, officeView, visiblePlacements } from './officeView';
@@ -77,5 +78,21 @@ describe('officeView without the office kit', () => {
 		await view.ready;
 		expect(loader.urls.filter((u) => u.includes('/office/'))).toHaveLength(1);
 		view.dispose();
+	});
+
+	it('draws nothing for a sealed building, wrecked, and asks for no floor (#1380)', async () => {
+		const laid = cityLayout('', 5);
+		const id = laid.buildings.findIndex((b) => b.prefab);
+		const sealed = sealedInterior(laid.buildings[id]!, id);
+		const error = vi.spyOn(console, 'error');
+		const view = officeView(scene, sealed, CITY_LOOK, () => true);
+		await view.ready;
+		expect(() => {
+			for (let i = 0; i < 3; i++) scene.render();
+		}).not.toThrow();
+		expect(error).not.toHaveBeenCalled();
+		expect(view.stats().triangles).toBe(0);
+		view.dispose();
+		error.mockRestore();
 	});
 });

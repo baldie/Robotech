@@ -1,6 +1,6 @@
 // Ceiling dust (#806), drawn: the few trickles that sift from the ceiling
 // round the pilot indoors when the building shakes, from core/onfoot/ceilingDust's
-// pool on the soft smoke view (#402). One mesh, one draw call while any dust
+// pool on the smoke view (#402, cel since #1303). One mesh, one draw call while any dust
 // is in the air, hidden (no draw call) after. Its share of the effects' slice
 // is claimed here (#519).
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';

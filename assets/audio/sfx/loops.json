@@ -30,5 +30,13 @@
 	"car_alarm_2": {
 		"start": 0.1,
 		"end": 1.9346666666666668
+	},
+	"car_idling_loop": {
+		"start": 0.1,
+		"end": 9.593333333333334
+	},
+	"truck_idling_loop": {
+		"start": 0.1,
+		"end": 5.582666666666666
 	}
 }

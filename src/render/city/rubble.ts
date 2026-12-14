@@ -60,6 +60,9 @@ const SLAB_TRIS = 10;
 /** The most slabs, however big the pile. */
 const SLABS_MAX = 9;
 
+/** The most triangles a pile is ever drawn in: its three rings and every slab. */
+export const RUBBLE_MAX_TRIS = HEAP.reduce((n, h) => n + h.tris, 0) + SLABS_MAX * SLAB_TRIS;
+
 /** The fewest triangles a pile can be drawn in. */
 export const RUBBLE_MIN_TRIS = HEAP[HEAP.length - 1]!.tris;
 
