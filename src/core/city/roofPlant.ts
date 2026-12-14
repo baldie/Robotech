@@ -41,7 +41,10 @@ export type PlantKind = (typeof PLANT_KINDS)[number];
  */
 export const PLANT_LOW_POWER_SKIPS: ReadonlySet<PlantKind> = new Set(['duct', 'vent']);
 
-/** Each piece's bounds in its own frame, as the pack made it (metres; y up). */
+/**
+ * Each piece's bounds in its own frame, as the pack made it (metres; y up).
+ * The pack's frame, not the drawn one: `drawnExtent` mirrors it (#1332).
+ */
 export const PLANT_EXTENT: Readonly<
 	Record<RoofPlantItem, { readonly min: readonly number[]; readonly max: readonly number[] }>
 > = {
@@ -73,10 +76,24 @@ export const PLANT_BOXES = {
 >;
 export type PlantBox = keyof typeof PLANT_BOXES;
 
+/**
+ * A piece's bounds as drawn, in Babylon's frame (#1332): the pack's x negated,
+ * as render/city/kitView draws every kit item. What a placement's own frame
+ * holds of it on screen.
+ */
+export function drawnExtent(item: RoofPlantItem): {
+	readonly min: readonly number[];
+	readonly max: readonly number[];
+} {
+	const { min, max } = PLANT_EXTENT[item];
+	return { min: [-max[0]!, min[1]!, min[2]!], max: [-min[0]!, max[1]!, max[2]!] };
+}
+
 /** A far box's geometry: positions (y up, Babylon's frame) and indices, faces wound outward; no floor unless closed. */
 export function plantBoxGeometry(item: PlantBox): { positions: number[]; indices: number[] } {
 	const { of, closed } = PLANT_BOXES[item];
-	const { min, max } = PLANT_EXTENT[of];
+	// Over the near piece as it is drawn: its pack bounds mirrored in x.
+	const { min, max } = drawnExtent(of);
 	const [x0, y0, z0] = min as [number, number, number];
 	const [x1, y1, z1] = max as [number, number, number];
 	const positions: number[] = [];
@@ -199,12 +216,18 @@ function plantOf(p: Prop, rnd: () => number): Omit<Placement, 'prop'>[] {
 	} else local = [{ item: 'ventilator', u: 0, v: 0, rise: 0, yaw: 0, scale: PLANT_SCALE.vent * s }];
 	const c = Math.cos(p.yaw),
 		sn = Math.sin(p.yaw);
+	// Laid out above by the pack's frame (PLANT_EXTENT), but drawn in Babylon's,
+	// the pack's x negated (render/city/kitView vertexData): each piece came out
+	// mirrored about its own origin, the straights off the run behind its start,
+	// the elbow's turbine over air (#1332). So the whole run is mirrored end for
+	// end in its box (u and yaw negated), and every piece draws exactly where it
+	// was laid, mirrored as a whole: a run is the same either way about.
 	return local.map((l) => ({
 		item: ref(l.item),
-		x: p.x + c * l.u + sn * l.v,
+		x: p.x - c * l.u + sn * l.v,
 		y: p.y,
-		z: p.z - sn * l.u + c * l.v,
-		yaw: p.yaw + l.yaw,
+		z: p.z + sn * l.u + c * l.v,
+		yaw: p.yaw - l.yaw,
 		scale: l.scale,
 		...(l.stretch !== undefined && l.stretch !== 1 ? { stretch: l.stretch } : {}),
 		...(l.tip ? { tip: l.tip } : {}),

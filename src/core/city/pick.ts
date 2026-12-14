@@ -185,6 +185,19 @@ export function pickRooms(search: string): 'kit' | 'old' {
 }
 
 /**
+ * The shop signs' partners (#1292, the city upgrade's slice 8, core/city/relief):
+ * standard, a shop's kit shopfront follows its English sign, the Japanese
+ * partner's fascia where the label has one (layout `SIGN_PARTNERS`), the
+ * awning alone where it has none; `old` any shopfront on any shop, as before
+ * (`?signs=old`, Options > Experimental), until David decides.
+ * View: the relief has no collision, so it changes no rule.
+ */
+export function pickSigns(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('signs')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
  * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
  * N9, core/city/shopFit): standard; `off` the units with the office pack's
  * pieces only (`?shopfit=off`, Options > Experimental), until David decides.

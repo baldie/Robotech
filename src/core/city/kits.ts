@@ -134,6 +134,16 @@ export const JS_SHOPFRONTS = [
 ] as const;
 export type Shopfront = (typeof JS_SHOPFRONTS)[number];
 
+/**
+ * The shopfronts that also come plain (#1292, the city upgrade's slice 8):
+ * the same cut with the Japanese fascia and its lettering left off, so only
+ * the awning shows: `relief/plain-<kind>`. A shop whose English sign has no
+ * Japanese partner (layout `SIGN_PARTNERS`) wears one of these, so no ramen
+ * sign hangs over a BANK. The four with an awning: without the fascia the
+ * others are next to nothing.
+ */
+export const JS_PLAIN_SHOPFRONTS = ['cafe', 'bakery', 'flowers', 'books'] as const;
+
 /** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
 export const RELIEF_SHOP_TRIANGLES = 200;
 
@@ -744,6 +754,10 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'relief/shop-books': [5.7, 1.54, 1.328],
 	'relief/shop-barber': [5.6, 1.16, 0.22],
 	'relief/shop-laundromat': [5.34, 0.72, 0.132],
+	'relief/plain-cafe': [5.7, 0.754, 1.334],
+	'relief/plain-bakery': [5.7, 0.754, 1.334],
+	'relief/plain-flowers': [5.7, 0.754, 1.334],
+	'relief/plain-books': [5.7, 0.748, 1.328],
 	'relief/balcony': [2, 0.95, 0.928],
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': [0.6, 0.612, 0.622],
@@ -1133,6 +1147,10 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'relief/shop-books': 174,
 	'relief/shop-barber': 180,
 	'relief/shop-laundromat': 188,
+	'relief/plain-cafe': 170,
+	'relief/plain-bakery': 170,
+	'relief/plain-flowers': 170,
+	'relief/plain-books': 60,
 	'relief/balcony': 24,
 	// Props that break into a drawn heap (#1210): each whole, and its `.broken` heap.
 	'breakprops/crate': 192,
@@ -1284,6 +1302,31 @@ export function itemSize(item: ItemRef): readonly [number, number, number] {
 		]?.size;
 	if (!size) throw new Error(`no kit item '${item}'`);
 	return size;
+}
+
+/**
+ * The pose that draws a pack piece where a placer means it (#1332). Kit items
+ * are drawn as Babylon reads glTF (render/city/kitView vertexData): the pack's
+ * x negated. A piece the pack models along its own +x from x = 0 (a pipe or
+ * duct length, a tray, an elbow, a piston) laid by its pack frame runs back
+ * from its anchor, not on from it: the roofs' duct straights stood off their
+ * runs, gaps between the elbows and the vents.
+ *
+ * Mirroring in x is a half turn about y and then a mirror across the piece's
+ * own z, so for a piece that is its own mirror across z (`'z'`: a straight,
+ * a tray, a valve, a piston) the half turn alone draws it, its tip reversed;
+ * across y (`'y'`: an elbow or a tee lying flat) the half turn and a tip over.
+ * `yaw` and `tip` are the pose meant, in the pack's frame.
+ */
+export function packPose(
+	yaw: number,
+	tip: number,
+	mirror: 'y' | 'z'
+): { readonly yaw: number; readonly tip: number } {
+	const t = mirror === 'z' ? -tip : Math.PI - tip;
+	// Back into (-π, π], so a whole turn reads as none.
+	const wrapped = Math.atan2(Math.sin(t), Math.cos(t));
+	return { yaw: yaw + Math.PI, tip: Math.abs(wrapped) < 1e-9 ? 0 : wrapped };
 }
 
 /** An item's triangles, or a throw for a name no kit has. */

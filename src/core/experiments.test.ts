@@ -165,6 +165,15 @@ describe('switches David has decided (#302)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		for (const gone of Object.keys(old)) expect(params).not.toContain(gone);
 	});
+	it('drops the radar map underlay switch made standard in #1302, harmlessly', () => {
+		for (const value of ['off', 'on']) {
+			const stored = loadExperiments(memory(JSON.stringify({ radarmap: value })));
+			expect(stored).toEqual({});
+			// No word reaches the link, so a stored "Marks only" boots with the map.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('radarmap');
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});

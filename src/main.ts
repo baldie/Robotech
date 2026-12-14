@@ -239,6 +239,8 @@ import {
 	type Stomp
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
+import type { DriveAudio } from './ui/driveAudio';
+import { idleVoice } from './core/audio/drive';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
@@ -1271,7 +1273,7 @@ let bayView: BayView | null = null;
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
  * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
- * `?shotpilot=`, `?shotfoes=` (#1315), all but the first with `?at=chase` only. Any other run has none.
+ * `?shotpilot=`, `?shotfoes=` (#1315), `?shotdrive=` (#810), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
@@ -1302,6 +1304,10 @@ function chaseStages(): StartStage[] {
 	if (spot) stages.push({ kind: 'pilot', at: spot.at, yaw: spot.yaw });
 	const foes = shotFoes(search);
 	if (foes) stages.push({ kind: 'foes', count: foes });
+	// `?shotdrive=whole|dying` (#810, capture only; `view`): at the wheel of the nearest car.
+	const shotDrive = new URLSearchParams(search).get('shotdrive');
+	if (shotDrive === 'whole' || shotDrive === 'dying')
+		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
 	return stages;
 }
 /**
@@ -1974,6 +1980,19 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+/** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
+let driveAudio: DriveAudio | null = null;
+let driveAudioAsked = false;
+function driveAudioWanted(): void {
+	if (driveAudioAsked) return;
+	driveAudioAsked = true;
+	void import('./ui/driveAudio')
+		.then(({ createDriveAudio }) => {
+			driveAudio = createDriveAudio(engineSound);
+			driveAudio.warm();
+		})
+		.catch((error: unknown) => console.error('Car sounds could not load', error));
+}
 const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
@@ -3285,6 +3304,11 @@ engine.runRenderLoop(() => {
 			);
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
+		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
+		if (step.drive && rules.drive) {
+			driveAudioWanted();
+			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
+		}
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const treeShots =
@@ -3808,7 +3832,20 @@ engine.runRenderLoop(() => {
 		run.drive,
 		run.cars,
 		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
-		observerView.eye
+		observerView.eye,
+		run.clock
+	);
+	// ...and its idle (#810): the car's or the van's, climbing with its speed; quiet paused, over or dead.
+	if (rules.drive && run.foot) driveAudioWanted();
+	driveAudio?.frame(
+		run.drive && rules.drive && !paused && ended === null
+			? idleVoice(
+					run.drive.cls,
+					Math.hypot(run.drive.vx, run.drive.vz),
+					rules.drive.tuning.classes[run.drive.cls].top,
+					!run.drive.dead
+				)
+			: null
 	);
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {

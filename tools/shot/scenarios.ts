@@ -44,6 +44,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// Behind it and over its shoulder, down its line of fire to the marked pods.
 		camera: 'destroid,40,~-25,-14'
 	},
+	'car-dead': {
+		about:
+			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
+		query: `${SHOT_CITY}&at=chase&drive=on&shotdrive=dying&death=off`,
+		frame: 30,
+		camera: 'pilot,10,~140,-25'
+	},
 	'destroid-cut': {
 		about: "The Destroid strike's cutscene at its fire shot (#1030), the game's own eye",
 		query: `${SHOT_CITY}&at=chase&beaconpose=cut&beaconcut=fire`,

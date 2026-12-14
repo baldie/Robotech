@@ -208,6 +208,11 @@ export function withPlainShops(layout: CityLayout): CityLayout {
 	return layout.plainShops ? layout : { ...layout, plainShops: true };
 }
 
+/** The shop signs as before (#1292's switch, `?signs=old`): any shopfront on any shop. */
+export function withOldSigns(layout: CityLayout): CityLayout {
+	return layout.oldSigns ? layout : { ...layout, oldSigns: true };
+}
+
 /** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
 export function withOldRooms(layout: CityLayout): CityLayout {
 	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
@@ -527,6 +532,12 @@ export interface CityLayout {
 	 */
 	readonly oldRooms?: true;
 	/**
+	 * The shopfronts as before (#1292, `?signs=old`, Options > Experimental):
+	 * each shop building's kind of shopfront drawn at random, its Japanese
+	 * lettering whatever its English sign says. Absent in the standard city.
+	 */
+	readonly oldSigns?: true;
+	/**
 	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
 	 * Experimental) in place of the crates, cartons and pallets that break into
 	 * a heap: kept until David decides. Absent in the standard city.
@@ -598,6 +609,26 @@ export const SIGN_LABELS = [
 	'TV'
 ] as const;
 export const WHITE_DRAGON = 'WHITE DRAGON';
+export type SignLabel = (typeof SIGN_LABELS)[number];
+
+/**
+ * The shop labels with a Japanese partner (#1292, the city upgrade's slice 8):
+ * the Japanese Street pack's shop of the same trade (core/city/kits
+ * `JS_SHOPFRONTS`), whose fascia and lettering a shop of that label wears
+ * beside its English sign (core/city/relief). Six of the twenty: about one
+ * shop sign in three is bilingual. Never RECORDS or RADIO: the story's shops
+ * keep their own signs (#655, #690).
+ */
+export const SIGN_PARTNERS: Readonly<
+	Partial<Record<SignLabel, 'ramen' | 'cafe' | 'bakery' | 'books' | 'flowers' | 'greengrocer'>>
+> = {
+	NOODLES: 'ramen',
+	CAFE: 'cafe',
+	BAKERY: 'bakery',
+	BOOKS: 'books',
+	FLOWERS: 'flowers',
+	MARKET: 'greengrocer'
+};
 export const SIGN_STYLES = 6;
 /** Rooftop billboards: invented names, no real brands, no show logos. */
 export const ROOF_LABELS = [
