@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { faces, pickUseFacing, spot, USE_FACING } from './facing';
+import { faces, spot, USE_FACING } from './facing';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const half = USE_FACING;
@@ -47,11 +47,5 @@ describe('faces (#1175)', () => {
 
 	it('is facing when standing on it', () => {
 		expect(faces({ x: 0.1, z: 0 }, Math.PI, half, spot({ x: 0, z: 0 }))).toBe(true);
-	});
-
-	it('pickUseFacing: standard on, ?usefacing=off off', () => {
-		expect(pickUseFacing('')).toBe(USE_FACING);
-		expect(pickUseFacing('?usefacing=off')).toBeNull();
-		expect(pickUseFacing('?usefacing=0')).toBeNull();
 	});
 });

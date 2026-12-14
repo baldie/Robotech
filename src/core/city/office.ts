@@ -30,6 +30,7 @@ import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef, type KitId } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
+import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
 import {
 	SKIN,
 	wellFootprints,
@@ -40,8 +41,9 @@ import {
 	type XZ
 } from './interior';
 
-/** What a room is used for. */
-export type RoomUse = 'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby';
+/** What a room is used for: an office's, or (in a home, #1290, core/city/rooms) a flat's. */
+export type RoomUse =
+	'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby' | HomeUse;
 
 type Rnd = () => number;
 type Office = `office/${string}`;
@@ -91,12 +93,14 @@ export const OFFICE_REACH_SMALL = 12;
  * building has shop units (#1218) their floor fixtures. A piece from any other
  * kit would stand solid in the pilot's way and never be drawn (#1251).
  */
-export function officeKits(inside: Pick<Interior, 'shop'>): readonly KitId[] {
+export function officeKits(inside: Pick<Interior, 'shop' | 'home'>): readonly KitId[] {
 	return [
 		'office',
 		'vending',
 		...(tvsLeftOn() ? (['furniture'] as const) : []),
-		...(inside.shop !== undefined ? (['shopfit'] as const) : [])
+		...(inside.shop !== undefined ? (['shopfit'] as const) : []),
+		// A home's flats (#1290): their furniture.
+		...(inside.home ? (['rooms'] as const) : [])
 	];
 }
 
@@ -256,7 +260,11 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		[O('cooler'), 1],
 		[O('armchair-blue'), 1],
 		['art', 2]
-	]
+	],
+	// A flat's rooms (#1290) are core/city/rooms': nothing from the office pack.
+	living: [],
+	kitchen: [],
+	bedroom: []
 };
 
 /** The chance each spot along a wall takes something, by use. */
@@ -267,7 +275,10 @@ const WALL_CHANCE: Readonly<Record<RoomUse, number>> = {
 	break: 0.45,
 	storage: 0.7,
 	cleared: 0.25,
-	lobby: 0.4
+	lobby: 0.4,
+	living: 0,
+	kitchen: 0,
+	bedroom: 0
 };
 
 /** The pack's Group prefabs by name (core/city/officeGroups). */
@@ -338,7 +349,10 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 		['table_01', 2],
 		['sofa_01', 2],
 		['litter', 1]
-	]
+	],
+	living: [],
+	kitchen: [],
+	bedroom: []
 };
 
 /** Most lounge groups in one room: past it a room reads as a hotel, not an office. */
@@ -365,7 +379,10 @@ const FREE_CHANCE: Readonly<Record<RoomUse, number>> = {
 	break: 0.9,
 	storage: 0.8,
 	cleared: 0.55,
-	lobby: 0.9
+	lobby: 0.9,
+	living: 0,
+	kitchen: 0,
+	bedroom: 0
 };
 
 // ---------------------------------------------------------------- geometry
@@ -869,6 +886,19 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 	const floor = inside.floors[k]!;
 	// A depot's bunker (#1074): bare, no office in it.
 	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [], uses: new Map() };
+	// A home's flats (#1290, core/city/rooms): furnished by room use, no offices. Forced
+	// to a flat's use, any floor is laid out as flats (the tests' every plan times every use).
+	const homeUse = forceUse && (HOME_USES as readonly RoomUse[]).includes(forceUse);
+	if (homeUse || (!forceUse && isHomeFloor(inside, floor))) {
+		yield;
+		const home = planHomeFloor(
+			inside,
+			k,
+			siteOf(inside, floor),
+			homeUse ? (forceUse as HomeUse) : undefined
+		);
+		return { placements: home.placements, stamps: [], uses: home.uses };
+	}
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];

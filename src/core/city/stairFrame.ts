@@ -544,6 +544,8 @@ export interface RoofAccess {
  * apron inside the edge's rail. From the frame chooseFrame gives.
  */
 export function accessFor(b: Building, frame: Frame, parts: readonly number[]): RoofAccess | null {
+	// A prefab (#1295) is sealed: no stair, no headhouse.
+	if (b.prefab) return null;
 	const last = b.parts.length - 1;
 	if (parts.at(-1) !== last) return null;
 	const top = b.parts[last]!;
@@ -692,6 +694,7 @@ export function cellsAround(poly: readonly XZ[], holes: readonly Rect[]): XZ[][]
  * as `roofAccess` is: the interior's frame, without laying the interior out.
  */
 export function roofHoles(citySeed: number, id: number, b: Building): (Rect | null)[] {
+	if (b.prefab) return b.parts.map(() => null);
 	const { frame, parts } = chooseFrame(b, seeded(interiorSeed(citySeed, id)));
 	const access = accessFor(b, frame, parts);
 	const H = STAIR_PLAN.hole;

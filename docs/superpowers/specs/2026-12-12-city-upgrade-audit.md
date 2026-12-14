@@ -399,7 +399,7 @@ These are far lighter than the office pack's pieces.
 - **Visuals.** The `visual` job goes red on purpose. Accept baselines in the same PR with the expected, actual and diff images.
 - **Taste.** Colour-lighting, silhouettes and pacing guesses ship and are logged in `Taste.md`. Materials, UI and audio go to a card.
 
-### Slice 0. Groundwork: baseline, tint slots, pack entries
+### Slice 0. Groundwork: baseline, tint slots, pack entries (#1043)
 
 **What changes**
 
@@ -418,7 +418,7 @@ These are far lighter than the office pack's pieces.
 
 **Switch**: none. **Budget**: zero. **Risk**: low; the shader change touches every prop, so the visual job is the check.
 
-### Slice 1. Cars
+### Slice 1. Cars (#1044)
 
 **What changes**
 
@@ -465,7 +465,7 @@ These are far lighter than the office pack's pieces.
 - **This reverses #479's wreck** ("burns out to a charred wreck that stays"). Answer 7 is David's own word, so it needs no card, but the PR must say so and `Taste.md` must record it.
 - Front direction and driver's side: verify on the first bake.
 
-### Slice 2. Street props, furniture, trees
+### Slice 2. Street props, furniture, trees (#1045)
 
 **What changes**
 
@@ -502,7 +502,7 @@ These are far lighter than the office pack's pieces.
 - Utility poles inside a ship (E7).
 - Three small kits instead of one means three fetches. Bundle to one `streetkit` file if the request count shows up in boot time.
 
-### Slice 3. Road and sidewalk surfaces
+### Slice 3. Road and sidewalk surfaces (#1046)
 
 **What changes**
 
@@ -528,7 +528,7 @@ These are far lighter than the office pack's pieces.
 
 **Risks**: this is the thinnest slice. If David expected kit roads he will be surprised: say so in the PR. The new paving pattern is a materials call, so it gets a card.
 
-### Slice 4. Building exteriors, low-rise Japanese street
+### Slice 4. Building exteriors, low-rise Japanese street (#1051)
 
 **What changes**
 
@@ -580,7 +580,7 @@ These are far lighter than the office pack's pieces.
 - Ink density: fine relief inked at 40 degrees can scribble (`kitView.ts:53-56` notes this for foliage). Give relief its own crease angle.
 - The 4/3 scale makes kit trim chunky next to real-size props. Judge in play; a silhouettes guess to log.
 
-### Slice 5. Building exteriors, towers and downtown
+### Slice 5. Building exteriors, towers and downtown (#1052)
 
 **What changes**
 
@@ -610,7 +610,7 @@ These are far lighter than the office pack's pieces.
 - River City's glass is dark blue-grey; ours is tinted to the building (#432). Fins take `trim`, glass stays ours.
 - A crown seen from a fighter is where a pop would show. The far stand-in is not optional.
 
-### Slice 6. Glass and destruction on the new exteriors
+### Slice 6. Glass and destruction on the new exteriors (#1291)
 
 The no-regression half already gates slices 4 and 5. This slice is the "get better" half.
 
@@ -643,7 +643,7 @@ The no-regression half already gates slices 4 and 5. This slice is the "get bett
 
 **Risks**: ownership at shared walls and footbridges. Pieces that outlive their building would be the visible bug, so the sweep is the point.
 
-### Slice 7. Interiors
+### Slice 7. Interiors (#1290)
 
 **What changes**
 
@@ -687,7 +687,7 @@ The no-regression half already gates slices 4 and 5. This slice is the "get bett
 - Residential buildings are a new idea inside the generator, on a new stream. Small, but it is content David has not asked for by name. A pacing and silhouettes guess to log.
 - Kit ceilings carrying the light must not break #626. Test first.
 
-### Slice 8. Signs
+### Slice 8. Signs (#1292)
 
 **What changes**
 
@@ -720,7 +720,7 @@ The no-regression half already gates slices 4 and 5. This slice is the "get bett
 - Bilingual pairing is a taste call (ui or silhouettes, arguable). Ship the guess and log it.
 - All Japanese text is the pack's made-up names. A native reader should glance at it once.
 
-### Slice 9 (waits on E2). Landmark towers and prefab venues
+### Slice 9 (waits on E2). Landmark towers and prefab venues (#1294)
 
 - Use River City's curved towers (twist, sail, taper, diagrid, round, needle) and the town hall as whole models on a few lots.
 - A prefab carries its own part list in `kits.json` (stacked boxes and cylinders approximating its shape), and the layout uses those parts for that lot. Collision, interiors and glass then follow the prefab.
@@ -840,7 +840,7 @@ I would ship A's first street and show him two screenshots.
 
 Date: 2026-12-13. Repo at `fd03eaff` (main). David downloaded six more packs of the bundle, and Tower extracted them into the git-ignored `assets/private/eh98/`. I measured every GLB in them the way section B did (see the appendix). Every number in this section is **measured** unless it says **estimate**. Sizes are width by height by depth in metres, glTF axes (y up). The packs' own `ASSETS.txt` lists sizes in Blender's order (width, depth, height), so its numbers read in a different order from these.
 
-Slices 0 to 5 of section C have shipped (#1043 to #1046, #1051, #1052). Slices 6 to 9 were never filed. Nothing here changes them.
+Slices 0 to 5 of section C have shipped (#1043 to #1046, #1051, #1052). Slices 6 to 9 were filed late, on 2026-12-13, as #1291, #1290, #1292 and #1294 (#1293). Nothing here changes them.
 
 ### G0. Read this first
 

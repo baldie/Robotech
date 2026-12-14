@@ -29,7 +29,7 @@
  * `view`. Seeded on its own stream (`seed * 59 + 1216`): the city is the same
  * with them on or off.
  *
- * Standard; `?alleys=off` the kill switch. Grime is a new note in the city's
+ * Standard (David's verdict on #1252). Grime is a new note in the city's
  * look: a colour-lighting guess, not yet seen by David (Taste.md).
  */
 import { box, type Box } from '../collision/proxy';
@@ -95,12 +95,6 @@ const ITEM = ALLEY_ITEMS;
 export const STAIN_ITEMS: readonly ItemRef[] = [ITEM.oil, ITEM.crack, ITEM.puddle];
 /** Hung on the wall, not stood on the ground. */
 export const WALL_ITEMS: readonly ItemRef[] = [ITEM.meter, ITEM.junction];
-
-/** Alleys and building backs (#1216): standard, `?alleys=off` the kill switch. */
-export function pickAlleys(search: string): boolean {
-	const raw = new URLSearchParams(search).get('alleys')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
 
 /** One wall's clutter. */
 export interface Alley {
@@ -270,6 +264,8 @@ export function alleyWalls(layout: CityLayout): { building: number; face: number
 	layout.buildings.forEach((b, building) => {
 		// A depot (#446) is its own prefab, its apron dressed by its stores (#1213).
 		if (b.depot || b.bunker) return;
+		// A prefab (#1295): the model's own walls, no clutter set against a stand-in's.
+		if (b.prefab) return;
 		const p = b.parts[0];
 		if (!p) return;
 		facetsOf(p, streets).forEach((f, face) => {

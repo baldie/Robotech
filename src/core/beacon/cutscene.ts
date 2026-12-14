@@ -15,7 +15,8 @@
  * 1. `hatch`: the floor hatch (core/beacon/hatch) far off in a street; its
  *    doors part on the lift's shaft.
  * 2. `lift`: from low on the street, the lift brings the Monster up.
- * 3. `fire`: over its shoulder, it turns a few steps toward the marked area
+ * 3. `fire`: over its shoulder, it turns a few steps to face what it fires at
+ *    (the middle of where its volley lands, #1282: the marked area
  *    (footfalls on core/beacon/gait's stride), settles, and fires the volley.
  * 4. `cross`: from high over a third point, the rounds arc across the city.
  * 5. `impact`: at the marked area, the rounds land (the strike's damage,
@@ -40,6 +41,10 @@ import {
 	type BeaconTuning,
 	type DestroidPose,
 	destroidPose,
+	headingTo,
+	mountAt,
+	MUZZLES,
+	type Muzzles,
 	type Strike
 } from './beacon';
 import type { HatchSite } from './hatch';
@@ -55,10 +60,10 @@ export const DESTROID_CUT = {
 	liftMs: 3200,
 	/** The Monster's soles start this far under the street (m): the shaft's depth. */
 	depth: 27,
-	/** Shot 3: its turn toward the beacon, this long (ms), in this many strides. */
+	/** Shot 3: its turn to face its aim, this long (ms), in this many strides. */
 	turnMs: 2400,
 	steps: 3,
-	/** Its first heading is the beacon's turned this far (radians): "it turns a few steps". */
+	/** Its first heading is its aim's turned this far (radians): "it turns a few steps". */
 	turnBy: 1.4,
 	/** It settles this long (ms) before the first round leaves. */
 	settleMs: 700,
@@ -123,12 +128,13 @@ export function cutTimes(
 	const at = s.cut?.at ?? s.outAt;
 	const up = at + c.liftAt + c.liftMs;
 	const fire = s.fireAt;
-	const cross = fire + c.crossAfter;
-	const impact = cross + c.crossMs;
+	// It held fire (#1282): no rounds to watch cross or land, straight to shot 6.
+	const cross = s.held ? fire : fire + c.crossAfter;
+	const impact = s.held ? fire : cross + c.crossMs;
 	const last = s.rounds.length
 		? Math.max(...s.rounds.map((r) => r.landAt))
 		: fire + (t.maxRounds - 1) * t.spacingMs + t.shellMs * c.flight;
-	const down = Math.max(impact + c.impactMin, last + c.impactTail);
+	const down = s.held ? fire : Math.max(impact + c.impactMin, last + c.impactTail);
 	const lower = down + c.smokeMs;
 	const lowered = lower + c.lowerMs;
 	return {
@@ -177,15 +183,13 @@ export function cutWatching(
 /**
  * The planted beacon's strike made a cut (#1030), up through `hatch`: it
  * starts `leadMs` after the plant, and the volley leaves on the cut's beat.
- * The Monster comes up facing `turnBy` off the beacon, on the side the seed
- * picks, and turns to it.
+ * The Monster comes up facing `turnBy` off its aim (#1282), on the side the
+ * seed picks, and turns to it.
  */
 export function withCut(b: Beacon, hatch: HatchSite, c: CutTuning = DESTROID_CUT): Beacon {
 	const s = b.strike;
 	if (b.phase !== 'planted' || !s || !b.planted) return b;
 	const at = b.planted.clock + c.leadMs;
-	const beacon = b.planted.at;
-	const face = Math.atan2(beacon.x - hatch.at.x, beacon.z - hatch.at.z);
 	const side = (Math.round(b.planted.clock / 16) + b.planted.building) % 2 ? 1 : -1;
 	return {
 		...b,
@@ -195,7 +199,7 @@ export function withCut(b: Beacon, hatch: HatchSite, c: CutTuning = DESTROID_CUT
 			post: hatch.at,
 			outAt: at,
 			fireAt: cutFireAt(at, c),
-			cut: { at, yaw: hatch.yaw, from: face + side * c.turnBy }
+			cut: { at, yaw: hatch.yaw, turn: side * c.turnBy }
 		}
 	};
 }
@@ -226,7 +230,8 @@ const turnOf = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b 
  */
 export function cutPose(
 	s: Strike,
-	beacon: Vec3,
+	/** Unread since #1282: it faces its aim, never the beacon. */
+	_beacon: Vec3,
 	clock: number,
 	c: CutTuning = DESTROID_CUT,
 	t: BeaconTuning = BEACON
@@ -237,7 +242,10 @@ export function cutPose(
 	if (clock < k.hatch || clock >= k.lowered) return null;
 	let sinceShot = Infinity;
 	for (const r of s.rounds) if (r.launchAt <= clock) sinceShot = clock - r.launchAt;
-	const face = Math.atan2(beacon.x - s.post.x, beacon.z - s.post.z);
+	// What it fires at (#1282), and the heading it comes up at, `turn` off it.
+	// No target seen: down its hatch's street, never at the beacon.
+	const face = s.aim ? headingTo(s.post, s.aim) : cut.yaw;
+	const from = face + cut.turn;
 	const rise =
 		clock < k.lower ? smoothstep(k.lift, k.up, clock) : 1 - smoothstep(k.lower, k.lowered, clock);
 	const at = { x: s.post.x, y: s.post.y - c.depth * (1 - rise), z: s.post.z };
@@ -245,7 +253,7 @@ export function cutPose(
 	const turning = clock >= k.up && clock < k.up + c.turnMs;
 	return {
 		at,
-		yaw: cut.from + turnOf(cut.from, face) * smoothstep(0, 1, turn),
+		yaw: from + turnOf(from, face) * smoothstep(0, 1, turn),
 		walked: c.steps * t.stride * turn,
 		walking: turning ? 1 : 0,
 		sinceShot
@@ -270,9 +278,8 @@ export function cutOver(
 	c: CutTuning = DESTROID_CUT,
 	t: BeaconTuning = BEACON
 ): boolean {
-	return (
-		!!s.cut && s.rounds.length > 0 && s.landed >= s.rounds.length && clock >= cutTimes(s, c, t).end
-	);
+	const done = s.held || (s.rounds.length > 0 && s.landed >= s.rounds.length);
+	return !!s.cut && done && clock >= cutTimes(s, c, t).end;
 }
 
 /**
@@ -301,20 +308,11 @@ export function hatchAt(
 }
 
 /**
- * The Monster's four 406 mm muzzles at `pose` (Canon.md: four cannons on its
- * back): where shot 6's smoke curls from. Offsets in its own frame, forward
- * along its heading. Taste guess, matched by eye to the baked model.
+ * The Monster's four 406 mm muzzles at `pose` (core/beacon MUZZLES, #1282):
+ * where shot 6's smoke curls from, the same tips its shells left.
  */
-export const MUZZLES = { up: 20.5, forward: 15, sides: [-6.2, -2.2, 2.2, 6.2] } as const;
-
-export function cutMuzzles(pose: DestroidPose, m: typeof MUZZLES = MUZZLES): Vec3[] {
-	const fx = Math.sin(pose.yaw),
-		fz = Math.cos(pose.yaw);
-	return m.sides.map((side) => ({
-		x: pose.at.x + fx * m.forward + fz * side,
-		y: pose.at.y + m.up,
-		z: pose.at.z + fz * m.forward - fx * side
-	}));
+export function cutMuzzles(pose: DestroidPose, m: Muzzles = MUZZLES): Vec3[] {
+	return m.cannons.map((c) => mountAt(pose.at, pose.yaw, c));
 }
 
 /** The hold the cross shot's eye keeps inside, on plan and under the ceiling. */
@@ -372,10 +370,12 @@ export function cutView(
 	const h = s.post;
 	const ux = Math.sin(cut.yaw),
 		uz = Math.cos(cut.yaw);
-	const face = Math.atan2(beacon.x - h.x, beacon.z - h.z);
+	// Its shoulder is on the side away from what it fires at (#1282): its aim, else the beacon.
+	const look = s.aim ?? beacon;
+	const face = Math.atan2(look.x - h.x, look.z - h.z);
 	const fx = Math.sin(face),
 		fz = Math.cos(face);
-	// Down the street on the side toward the beacon (+1) or away from it.
+	// Down the street on the side toward its aim (+1) or away from it.
 	const toward = ux * fx + uz * fz >= 0 ? 1 : -1;
 	const pose = cutPose(s, beacon, clock, c, t);
 	const soles = pose?.at.y ?? h.y - c.depth;
@@ -441,9 +441,10 @@ export function cutView(
 	}
 }
 
-/** Where the rounds come down: the middle of where they land, or (none yet) the beacon's zone. */
+/** Where the rounds come down: the middle of where they land, or (none yet) its aim, else the beacon. */
 function centre(s: Strike, beacon: Vec3): Vec3 {
-	if (!s.rounds.length) return { x: beacon.x, y: s.post.y, z: beacon.z };
+	const or = s.aim ?? beacon;
+	if (!s.rounds.length) return { x: or.x, y: s.post.y, z: or.z };
 	let x = 0,
 		z = 0;
 	for (const r of s.rounds) {

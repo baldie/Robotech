@@ -118,6 +118,8 @@ function placeBillboardClear(
 		const onNorth = Math.abs(base.z0 - north) < 0.5;
 		const onSouth = Math.abs(base.z1 - south) < 0.5;
 		if (!onNorth && !onSouth) return;
+		// A prefab's roof (#1295) is its model's: nothing stands on it.
+		if (b.prefab) return;
 		if (top.shape !== 'box' || b.roof === 'pad' || b.roof === 'glass' || b.roof === 'dome') return;
 		if (top.z1 - top.z0 < w + inset * 2) return;
 		const y = top.y1 + legs;

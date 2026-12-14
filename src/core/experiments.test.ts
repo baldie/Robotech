@@ -143,6 +143,28 @@ describe('switches David has decided (#302)', () => {
 		}
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('netloop');
 	});
+	it('drops the ten entries David made standard on 2026-12-13 (#1252), harmlessly', () => {
+		const old = {
+			props: 'old',
+			usefacing: 'off',
+			bunkerdress: 'off',
+			evacthings: 'old',
+			relief: 'old',
+			towers: 'old',
+			depotstores: 'off',
+			roofplant: 'old',
+			checkpoints: 'off',
+			alleys: 'off'
+		};
+		for (const stale of [old, ...Object.entries(old).map(([k, v]) => ({ [k]: v }))]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of Object.keys(old)) expect(params).not.toContain(gone);
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});

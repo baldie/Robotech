@@ -38,7 +38,8 @@ import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridg
 import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
-import { rubble } from './rubble';
+import { rubble, RUBBLE_MAX_TRIS } from './rubble';
+import { PREFABS } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
@@ -569,6 +570,10 @@ function building(
 		depotBody(g, b.parts[0]!, seed);
 		return;
 	}
+	if (b.prefab) {
+		prefabStandIn(g, b, seed);
+		return;
+	}
 	b.parts.forEach((p, i) => {
 		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
 		const under = overhangs(b.parts, i)
@@ -673,6 +678,33 @@ const DEPOT_COPING = 0.8;
  * roof mark are render/city/depotView's, counted in the lobbies' cap.
  */
 export const DEPOT_BODY_TRIANGLES = DEPOT.shell;
+
+/**
+ * A pre-built building's shell (#1295, core/city/prefabs): its parts drawn as
+ * plain boxes set in from the model's walls (`Prefab.inset`), the model
+ * drawn over them (render/city/prefabView). Near the eye its walls hide them;
+ * past the model's reach they stand in for it; through its doorways they read
+ * as shut doors. Padded with hidden triangles to a whole pile's count, so its
+ * rubble (#454), drawn within its own triangles, is a whole pile.
+ */
+function prefabStandIn(g: Geo, b: Building, seed: number) {
+	const prefab = PREFABS[b.prefab!.id];
+	const start = g.indices.length;
+	const s = prefab.inset;
+	b.parts.forEach((p, i) => {
+		if (prefab.parts[i]?.solidOnly) return;
+		const walls = face(palette[p.color]!, P.plain, { seed });
+		const roof = face(scaleRGB(palette[p.color]!, 0.95), P.roof, { seed });
+		g.box(p.x0 + s, p.x1 - s, p.y0, p.y1 - s, p.z0 + s, p.z1 - s, walls, roof);
+	});
+	const drawn = (g.indices.length - start) / 3;
+	const blank = face(palette[b.parts[0]!.color]!, P.plain, { seed });
+	// A centimetre square, deep inside the stand-in's closed box: never seen.
+	const p = b.parts.at(-1)!;
+	const [x, y, z] = [(p.x0 + p.x1) / 2, (p.y0 + p.y1) / 2, (p.z0 + p.z1) / 2];
+	for (let n = drawn; n < RUBBLE_MAX_TRIS; n += 2)
+		g.quad([x, y, z], [x + 0.01, y, z], [x + 0.01, y + 0.01, z], [x, y + 0.01, z], blank);
+}
 
 function depotBody(g: Geo, p: Part, seed: number) {
 	const wall = face(DEPOT_BODY.wall, P.plain, { seed });

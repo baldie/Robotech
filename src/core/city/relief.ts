@@ -206,7 +206,8 @@ const heightOf = (parts: readonly Part[]) =>
 /** Whether a building wears relief at all: low rise, no depot, nowhere downtown. */
 export function wearsRelief(layout: CityLayout, building: number): boolean {
 	const b = layout.buildings[building]!;
-	if (b.depot) return false;
+	// A prefab (#1295) wears its model's own.
+	if (b.depot || b.prefab) return false;
 	if (heightOf(b.parts) > RELIEF.maxHeight) return false;
 	// Every wall's street, out across its sidewalk: none downtown.
 	const base = b.parts[0]!;
@@ -364,10 +365,9 @@ export function buildingTest(layout: CityLayout): (box: Extent) => boolean {
 
 /**
  * The relief of the whole city: every piece on every wall that wears it.
- * Deterministic for a layout. `on` false (`?relief=old`): none.
+ * Deterministic for a layout.
  */
-export function cityRelief(layout: CityLayout, on = true): ReliefPiece[] {
-	if (!on) return [];
+export function cityRelief(layout: CityLayout): ReliefPiece[] {
 	const steps = reliefSteps(layout);
 	for (;;) {
 		const r = steps.next();

@@ -4,7 +4,7 @@
  * break into a drawn heap stand exactly where the old boxes stood, spaced as
  * they were, so nothing else in the city moves (the evacuation's jams and
  * things included); each is no heavier than the box it stands for; and under
- * `?breakprops=old` (or `?props=old`) the heaps are the old boxes again.
+ * `?breakprops=old` (or the old props, `withOldProps`) the heaps are the old boxes again.
  */
 import { expect, it } from 'vitest';
 import { breakKindOf } from './breakables';
@@ -57,7 +57,7 @@ export function breakPropChecks(cities: readonly CityLayout[], min: number): voi
 				expect(b.debris, tag).toEqual(a.debris);
 			});
 		}
-	it('keeps the old boxes under ?props=old and ?breakprops=old', () => {
+	it('keeps the old boxes with the old props and ?breakprops=old', () => {
 		const city = cities[0]!;
 		for (const layout of [withOldProps(city), withOldBreakProps(city)])
 			expect(

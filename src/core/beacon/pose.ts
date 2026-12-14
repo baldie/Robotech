@@ -12,15 +12,35 @@
  *   shot `?beaconcut=` names (hatch, lift, fire, cross, impact, down; hatch
  *   by default), the volley already worked out from the third shot on.
  *
- * No foe on the street in any of them: the shots are of the beacon and the
- * Destroid, and one hit kills on foot. Engine-free.
+ * In `walk`, `strike`, `street` and `cut`, two battle pods stand on the
+ * streets inside the beacon's marks, off to the side of the line from the
+ * beacon to the Destroid (#1282, `staged`): what it fires at, so a capture
+ * shows it facing and shelling them, not the player's roof. The pilot on the
+ * roof looks between the Destroid and them. Engine-free.
  */
 import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
 import type { Run, RunRules } from '../run';
 import { foeSpots } from '../body/foes';
-import { BEACON, plant, roofUnder, volley, type RoofPart } from './beacon';
+import { FOE_LOOKS, foeModel } from '../foes/pods';
+import { createHealth } from '../combat/damage';
+import { startRoam } from '../guide/roam';
+import type { Lead } from '../guide/lead';
+import type { Vec3 } from '../math';
+import {
+	BEACON,
+	headingTo,
+	plant,
+	roofUnder,
+	roundsAim,
+	strikeTargets,
+	volley,
+	volleyAim,
+	type Beacon,
+	type BeaconTuning,
+	type RoofPart
+} from './beacon';
 import {
 	CUT_SHOTS,
 	cutFlight,
@@ -147,19 +167,34 @@ export function beaconPose(
 	if (kind === 'carry') return parked;
 	const near = roofNear(parked, rules);
 	if (!near) return null;
-	if (kind === 'cut') return cutPose(parked, rules, near.at, shot);
-	const post = b.post(near.at);
-	if (!post) return null;
 	const t = b.tuning ?? BEACON;
+	const post = b.post(near.at);
+	// The foes it fires at (#1282), off to the side of the beacon's line to where
+	// it fires from: the cut's hatch, or the walk-out's post.
+	const from = kind === 'cut' ? (b.cut?.hatch(near.at, foeSpots(parked))?.at ?? null) : post?.post;
+	const toward = from ? headingTo(near.at, from) : 0;
+	const foes = staged(rules, near.at, toward, street, t);
+	const posed: Run = foes.length
+		? {
+				...parked,
+				lead: foes[0]!,
+				waves: { index: 0, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) }
+			}
+		: parked;
+	if (kind === 'cut') return cutPose(posed, rules, near.at, shot);
+	if (!post) return null;
 	const walkMs =
 		(Math.hypot(post.post.x - post.from.x, post.post.z - post.from.z) / t.walkSpeed) * 1000;
 	// Planted this long ago: halfway down its street, or a beat before its volley.
 	const ago = kind === 'walk' ? t.arriveMs + walkMs * 0.5 : t.arriveMs + walkMs + t.aimMs - fireIn;
-	const planted = plant(parked.beacon!, near.at, b.roofs, run.clock - ago, post, t);
-	if (planted.phase !== 'planted' || !planted.strike) return null;
+	const plain = plant(parked.beacon!, near.at, b.roofs, run.clock - ago, post, t);
+	if (plain.phase !== 'planted' || !plain.strike || !plain.planted) return null;
+	// It faces where its volley will land on the staged foes (#1282), as core/run aims it.
+	const seed = Math.round(plain.planted.clock) + plain.planted.building * 7919;
+	const planted = aimed(plain, posed, seed, t);
 	if (kind === 'street') {
 		// Held at its post a minute for the shot, the pilot down on the street before it.
-		const held = { ...planted, strike: { ...planted.strike, fireAt: run.clock + 60_000 } };
+		const held = { ...planted, strike: { ...planted.strike!, fireAt: run.clock + 60_000 } };
 		// Down the street it walked out of, past its post: on the street, not in a building.
 		const away = Math.atan2(post.post.x - post.from.x, post.post.z - post.from.z);
 		const at = {
@@ -168,16 +203,116 @@ export function beaconPose(
 			z: post.post.z + Math.cos(away) * 70
 		};
 		const pilot = foot.code.createPilot(at, away + Math.PI);
-		return { ...parked, foot: pilot, footBefore: pilot, beacon: held };
+		return { ...posed, foot: pilot, footBefore: pilot, beacon: held };
 	}
-	// On the roof a step back from the beacon, facing where the Destroid comes from.
-	const face = Math.atan2(post.post.x - near.at.x, post.post.z - near.at.z);
+	// On the roof a step back from the beacon, facing between where the Destroid comes from and its targets.
+	const face = foes.length ? between(toward, headingTo(near.at, middleOf(foes))) : toward;
 	const back = { x: -Math.sin(face) * 3, z: -Math.cos(face) * 3 };
 	const pilot = foot.code.createPilot(
 		{ x: near.at.x + back.x, y: near.at.y, z: near.at.z + back.z },
 		face
 	);
-	return { ...parked, foot: pilot, footBefore: pilot, beacon: planted };
+	return { ...posed, foot: pilot, footBefore: pilot, beacon: planted };
+}
+
+/** Halfway from heading `a` to heading `b`, the short way round. */
+const between = (a: number, b: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) / 2;
+
+const middleOf = (foes: readonly Lead[]): Vec3 => ({
+	x: foes.reduce((n, f) => n + f.position.x, 0) / foes.length,
+	y: 0,
+	z: foes.reduce((n, f) => n + f.position.z, 0) / foes.length
+});
+
+/** Where each of `run`'s live foes stands (#1098, as core/run reckons it): a walker's soles. */
+function standing(run: Run): (Vec3 | null)[] {
+	return [run.lead, ...(run.waves?.escorts ?? [])].map((f) =>
+		f ? { ...f.position, y: f.walker ? f.position.y - f.walker.stand : f.position.y } : null
+	);
+}
+
+/** `b` (planted) with its strike's targets marked and its aim on them, as core/run's step sets them. */
+function aimed(b: Beacon, run: Run, seed: number, t: BeaconTuning): Beacon {
+	const s = b.strike;
+	if (!s || !b.planted) return b;
+	const spots = standing(run);
+	const marked = strikeTargets(b, spots, s.post, t);
+	const aim = volleyAim(
+		b.planted.at,
+		marked.map((i) => spots[i]!),
+		seed,
+		s.post.y,
+		t
+	);
+	return { ...b, marked, strike: { ...s, ...(aim ? { aim } : {}) } };
+}
+
+/** The staged foes' spots on plan: this far from the beacon (m), inside its marks, past its safe ring. */
+const STAGE = {
+	near: 100,
+	far: 160,
+	off: (55 * Math.PI) / 180,
+	apart: 50,
+	count: 2,
+	step: 10
+} as const;
+
+/**
+ * Battle pods standing in the streets round the beacon at `at` (#1282):
+ * `STAGE.near` to `STAGE.far` m out, the nearest to `STAGE.off` off the
+ * heading `toward` the Destroid's post (so it visibly turns away from the
+ * player's roof to fire), `STAGE.apart` or more apart. Each roams from where
+ * it stands. None without the city's streets to roam.
+ */
+function staged(
+	rules: RunRules,
+	at: Vec3,
+	toward: number,
+	street: number,
+	t: BeaconTuning
+): Lead[] {
+	const roam = rules.roam;
+	if (!roam) return [];
+	const w = roam.world;
+	const spots: { x: number; z: number; score: number }[] = [];
+	// Along the middle of every street, every `STAGE.step` m: on the street, not in a building.
+	const along: { x: number; z: number }[] = [];
+	const [x0, x1] = [w.xs[0]!, w.xs[w.xs.length - 1]!];
+	const [z0, z1] = [w.zs[0]!, w.zs[w.zs.length - 1]!];
+	for (const x of w.xs) for (let z = z0; z <= z1; z += STAGE.step) along.push({ x, z });
+	for (const z of w.zs) for (let x = x0; x <= x1; x += STAGE.step) along.push({ x, z });
+	for (const { x, z } of along) {
+		const d = Math.hypot(x - at.x, z - at.z);
+		if (d < Math.max(STAGE.near, t.safe) || d > Math.min(STAGE.far, t.markRadius)) continue;
+		const h = headingTo(at, { x, y: 0, z });
+		const off = Math.abs(Math.atan2(Math.sin(h - toward), Math.cos(h - toward)));
+		spots.push({ x, z, score: Math.abs(off - STAGE.off) });
+	}
+	spots.sort((a, b) => a.score - b.score);
+	const picked: { x: number; z: number }[] = [];
+	for (const p of spots) {
+		if (picked.length >= STAGE.count) break;
+		if (picked.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= STAGE.apart)) picked.push(p);
+	}
+	const role = 'tactical' as const;
+	const stand = FOE_LOOKS[foeModel(role, rules.pods)].stand;
+	return picked.map((p, k) => {
+		const position = { x: p.x, y: stand === null ? street + 40 : street + stand, z: p.z };
+		const foe: Lead = {
+			orientation: lookRotation({ x: at.x - p.x, y: 0, z: at.z - p.z }),
+			moving: false,
+			health: createHealth('grunt'),
+			role,
+			position,
+			before: position,
+			roam: null,
+			drop: null,
+			travelled: 1,
+			walker:
+				stand === null ? null : { stand, grounded: true, stride: 0, hopMs: 1e9, ground: street }
+		};
+		return startRoam(foe, roam, k + 1);
+	});
 }
 
 /** The `cut` pose (#1030): planted at `at`, the cut's clock a beat into `shot`. */
@@ -199,10 +334,18 @@ function cutPose(
 	let s = planted.strike;
 	if (!s || !planted.planted) return null;
 	const order = CUT_SHOTS.indexOf(shot);
-	// From the fire shot on, the volley is in the air: on the beacon's zone, no foe being on the street.
+	// It faces where its volley lands on the staged foes (#1282), as core/run aims it;
+	// from the fire shot on, the volley is in the air.
+	const seed = planted.planted.building * 7919;
+	planted = aimed(planted, parked, seed, t);
+	s = planted.strike!;
+	const plantedAt = planted.planted!;
 	if (order >= CUT_SHOTS.indexOf('fire')) {
-		const seed = planted.planted.building * 7919;
-		s = { ...s, rounds: volley(s.post, at, [], s.fireAt, seed, s.post.y, cutFlight(t, ct)) };
+		const spots = standing(parked);
+		const targets = planted.marked.map((i) => spots[i]!);
+		const rounds = volley(s.post, at, targets, s.fireAt, seed, s.post.y, cutFlight(t, ct));
+		const aim = roundsAim(rounds) ?? s.aim;
+		s = { ...s, rounds, ...(aim ? { aim } : {}), ...(rounds.length ? {} : { held: true }) };
 	}
 	const k = cutTimes(s, ct, t);
 	const starts: Record<CutShot, number> = {
@@ -219,7 +362,7 @@ function cutPose(
 	const shift = parked.clock - now;
 	planted = {
 		...planted,
-		planted: { ...planted.planted, clock: planted.planted.clock + shift },
+		planted: { ...plantedAt, clock: plantedAt.clock + shift },
 		strike: strikeDelayed(s, shift)
 	};
 	const pilot = foot.code.createPilot(at, 0);

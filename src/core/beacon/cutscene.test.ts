@@ -2,7 +2,16 @@
 // Monster's ride up and down, the cameras, the kill switch.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
-import { BEACON, createBeacon, plant, volley, type Beacon } from './beacon';
+import {
+	BEACON,
+	createBeacon,
+	headingTo,
+	plant,
+	roundsAim,
+	volley,
+	volleyAim,
+	type Beacon
+} from './beacon';
 import {
 	CUT_SHOTS,
 	cutFlight,
@@ -30,11 +39,17 @@ function planted(clock = 10_000): Beacon {
 	return withCut(b, hatch);
 }
 
-/** The strike with its volley fired on the beat: as core/run works it out. */
+/** Two Zentraedi inside the beacon's marks, off to one side (#1282): what it fires at. */
+const marked = [
+	{ x: 30, y: 0, z: 160 },
+	{ x: -20, y: 0, z: 150 }
+];
+
+/** The strike with its volley fired on the beat at the marked: as core/run works it out. */
 function fired(b = planted()) {
 	const s = b.strike!;
-	const rounds = volley(s.post, beaconAt, [], s.fireAt, 7, 0, cutFlight(BEACON));
-	return { ...s, rounds };
+	const rounds = volley(s.post, beaconAt, marked, s.fireAt, 7, 0, cutFlight(BEACON));
+	return { ...s, rounds, aim: roundsAim(rounds)! };
 }
 
 describe('the Destroid cutscene (#1030)', () => {
@@ -100,7 +115,8 @@ describe('the Destroid cutscene (#1030)', () => {
 		const turning = cutPose(s, beaconAt, k.up + c.turnMs / 2)!;
 		expect(turning.walking).toBe(1);
 		const faced = cutPose(s, beaconAt, k.fire)!;
-		const face = Math.atan2(beaconAt.x - hatch.at.x, beaconAt.z - hatch.at.z);
+		// Its aim: where its volley lands on the marked (#1282, below), never the beacon.
+		const face = headingTo(hatch.at, s.aim);
 		expect(Math.cos(faced.yaw - face)).toBeCloseTo(1);
 		expect(faced.walking).toBe(0);
 		expect(faced.walked).toBeCloseTo(c.steps * BEACON.stride);
@@ -135,6 +151,44 @@ describe('the Destroid cutscene (#1030)', () => {
 		const m = cutMuzzles(cutPose(fired(), beaconAt, cutTimes(fired()).down)!);
 		expect(m).toHaveLength(4);
 		for (const p of m) expect(p.y).toBeGreaterThan(15);
+	});
+
+	it('turns to face the foes its volley is fired at, not the beacon (#1282)', () => {
+		const s0 = planted().strike!;
+		const foes = marked;
+		const aim = volleyAim(beaconAt, foes, 7)!;
+		const rounds = volley(s0.post, beaconAt, foes, s0.fireAt, 7, 0, cutFlight(BEACON));
+		expect(roundsAim(rounds)).toEqual(aim);
+		const s = { ...s0, rounds, aim };
+		const k = cutTimes(s);
+		const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+		// It comes up `turnBy` off its aim and turns to it.
+		expect(turn(cutPose(s, beaconAt, k.up)!.yaw, headingTo(hatch.at, aim))).toBeCloseTo(
+			DESTROID_CUT.turnBy
+		);
+		const yaw = cutPose(s, beaconAt, k.fire)!.yaw;
+		expect(turn(yaw, headingTo(hatch.at, { x: 5, y: 0, z: 155 }))).toBeLessThan(0.1);
+		expect(turn(yaw, headingTo(hatch.at, beaconAt))).toBeGreaterThan(0.2);
+		// The smoke curls from the tips the shells left.
+		const tips = cutMuzzles(cutPose(s, beaconAt, k.fire)!);
+		for (const r of rounds.filter((r) => r.kind === 'shell')) expect(tips).toContainEqual(r.from);
+	});
+
+	it('with no foe to fire at it holds fire: no rounds, never facing the beacon, and the cut ends (#1282)', () => {
+		const s0 = planted().strike!;
+		// No target seen: it comes up and stays down its hatch's street.
+		const k0 = cutTimes(s0);
+		const yaw0 = cutPose(s0, beaconAt, k0.fire)!.yaw;
+		const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+		expect(turn(yaw0, hatch.yaw)).toBeLessThan(1e-9);
+		expect(turn(yaw0, headingTo(hatch.at, beaconAt))).toBeGreaterThan(0.2);
+		const held = { ...s0, held: true, backAt: s0.fireAt };
+		const k = cutTimes(held);
+		// Straight from the fire shot to its ride down: nothing to watch cross or land.
+		expect(k.down).toBe(held.fireAt);
+		expect(cutShot(held, held.fireAt + 1)).toBe('down');
+		expect(cutOver(held, k.end - 1)).toBe(false);
+		expect(cutOver(held, k.end)).toBe(true);
 	});
 
 	it('a raid holding it pushes every beat later together', () => {
