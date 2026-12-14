@@ -194,7 +194,9 @@ describe('the prop kits (#318)', () => {
 		// 680 KB with the parking garage (#1295): 11 KB more, its cars left out.
 		// 820 KB with River City's landmark towers (#1294, the `towers` kit): 136 KB for four whole
 		// buildings and their coarse copies, fetched after the shell, as the prefabs are.
-		expect(total).toBeLessThan(820_000);
+		// 870 KB with the walk-in prefabs (#1381, the `openprefabs` kit): 42 KB for the bank and the
+		// cafe and their opaque copies, fetched only by a city with Pre-built doors on Enterable.
+		expect(total).toBeLessThan(870_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,

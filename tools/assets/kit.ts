@@ -383,7 +383,7 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				// A slice of a whole building (#1051): only the parts wholly inside the box.
 				if (item.crop && !cropPrimitive(p, item.crop)) continue;
 				// A whole building sealed shut (#1295): its rooms and furniture left out.
-				if (item.hollow && !cropPrimitive(p, item.hollow, false)) continue;
+				if (item.hollow && !cropPrimitive(p, item.hollow, false, item.hollowKeep)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -575,25 +575,29 @@ export function partsByPlace(positions: ArrayLike<number>, indices: ArrayLike<nu
 function cropPrimitive(
 	p: Primitive,
 	box: NonNullable<KitItem['crop']>,
-	keepInside = true
+	keepInside = true,
+	/** With `keepInside` false (a hollow), the parts wholly inside one of these stay (#1381). */
+	spare: NonNullable<KitItem['hollowKeep']> = []
 ): boolean {
 	const positions = p.getAttribute('POSITION')!.getArray()!;
 	const all = p.getIndices()?.getArray();
 	const indices = all ?? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i);
 	const kept: number[] = [];
 	const eps = 1e-3;
-	for (const part of partsByPlace(positions, indices)) {
-		let inside = true;
-		for (const t of part) {
-			for (let c = 0; c < 3 && inside; c++) {
+	const within = (part: readonly number[], b: NonNullable<KitItem['crop']>) => {
+		for (const t of part)
+			for (let c = 0; c < 3; c++) {
 				const v = indices[t + c]!;
 				for (let k = 0; k < 3; k++) {
 					const x = positions[v * 3 + k]!;
-					if (x < box.min[k]! - eps || x > box.max[k]! + eps) inside = false;
+					if (x < b.min[k]! - eps || x > b.max[k]! + eps) return false;
 				}
 			}
-			if (!inside) break;
-		}
+		return true;
+	};
+	for (const part of partsByPlace(positions, indices)) {
+		let inside = within(part, box);
+		if (inside && !keepInside && spare.some((s) => within(part, s))) inside = false;
 		if (inside === keepInside)
 			for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
 	}

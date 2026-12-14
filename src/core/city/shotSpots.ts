@@ -19,6 +19,11 @@
  * - `sealed:roof`: on the first sealed building's top roof (#1380, a prefab or
  *   landmark tower, core/city/prefabs), at its middle, facing +z: the spot
  *   where the foot stage once built an inside for a building with no floors.
+ * - `walkin:<kind>:<street|door|ground|upper>`: at the first walk-in pre-built
+ *   building of that kind (#1381, `?prefabdoors=open`, core/city/prefabs):
+ *   on the pavement `WALKIN_SPOT.street` out from its street door or
+ *   `WALKIN_SPOT.door` out, facing in; `WALKIN_SPOT.ground` in on its ground
+ *   floor, facing in; or in the middle of its top floor, facing its front.
  *
  * Engine-free: the page reads the spot and stages it as plain numbers.
  */
@@ -43,7 +48,14 @@ export type ShotPilot =
 	| { readonly kind: 'venue'; readonly use: VenueUse }
 	| { readonly kind: 'bunker' }
 	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' }
-	| { readonly kind: 'sealed' };
+	| { readonly kind: 'sealed' }
+	| { readonly kind: 'walkin'; readonly prefab: string; readonly where: WalkInWhere };
+
+/** Where `walkin:` stands the pilot (#1381). */
+export type WalkInWhere = 'street' | 'door' | 'ground' | 'upper';
+
+/** How far out from a walk-in prefab's door `walkin:street` and `walkin:door` stand, and in `walkin:ground` (m). */
+export const WALKIN_SPOT = { street: 14, door: 2.5, ground: 3 } as const;
 
 /** How far out from the White Dragon's street door `dragon:door` stands, and in `dragon:room` (m). */
 export const DRAGON_SPOT = { door: 2.5, room: 1.2 } as const;
@@ -107,6 +119,9 @@ export function pickShotPilot(search: string): ShotPilot | null {
 	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
 		return { kind: 'dragon', where: arg ?? 'door' };
 	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
+	const where = raw.split(':')[2] ?? 'door';
+	if (head === 'walkin' && arg && ['street', 'door', 'ground', 'upper'].includes(where))
+		return { kind: 'walkin', prefab: arg, where: where as WalkInWhere };
 	const n = raw.split(':').map(Number);
 	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
 		const [x, y, z, yaw = 0] = n as number[];
@@ -122,6 +137,7 @@ export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot |
 	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
 	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
 	if (asked.kind === 'sealed') return sealedRoofSpot(layout);
+	if (asked.kind === 'walkin') return walkInSpot(layout, asked.prefab, asked.where);
 	return roomSpot(layout, asked.use);
 }
 
@@ -221,8 +237,35 @@ export function dragonSpot(layout: CityLayout, where: 'door' | 'room'): PilotSpo
 
 /** On the first sealed building's top roof (#1380): the middle of its top part, facing +z. */
 export function sealedRoofSpot(layout: CityLayout): PilotSpot | null {
-	const b = layout.buildings.find((q) => q.prefab);
+	const b = layout.buildings.find((q) => q.prefab && !q.prefab.open);
 	const top = b?.parts.at(-1);
 	if (!top) return null;
 	return { at: { x: (top.x0 + top.x1) / 2, y: top.y1, z: (top.z0 + top.z1) / 2 }, yaw: 0 };
+}
+
+/** At the first walk-in pre-built building of `kind` (#1381): see `walkin:` above. */
+export function walkInSpot(layout: CityLayout, kind: string, where: WalkInWhere): PilotSpot | null {
+	const id = layout.buildings.findIndex((q) => q.prefab?.open && q.prefab.id === kind);
+	if (id < 0) return null;
+	const inside = createInteriors(layout, 1).interiorFor(id);
+	const d = inside.doors[0];
+	if (!d) return null;
+	const mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
+	// Facing in: against the door's outward normal.
+	const yaw = Math.atan2(-d.out[0], -d.out[1]);
+	if (where === 'upper') {
+		const f = inside.floors.at(-1)!;
+		const n = f.outline.length;
+		const cx = f.outline.reduce((a, q) => a + q[0], 0) / n,
+			cz = f.outline.reduce((a, q) => a + q[1], 0) / n;
+		// Off to one side of the stair, which stands in the middle, facing the front's windows.
+		const side = 5;
+		return {
+			at: { x: cx - d.out[1] * side, y: f.y, z: cz + d.out[0] * side },
+			yaw: yaw + Math.PI
+		};
+	}
+	const v = where === 'ground' ? -WALKIN_SPOT.ground : WALKIN_SPOT[where];
+	const y = where === 'ground' ? inside.floors[0]!.y : 0;
+	return { at: { x: mid[0] + d.out[0] * v, y, z: mid[1] + d.out[1] * v }, yaw };
 }

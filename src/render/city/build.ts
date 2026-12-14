@@ -39,7 +39,7 @@ import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble, RUBBLE_MAX_TRIS } from './rubble';
-import { PREFABS, placeRect } from '../../core/city/prefabs';
+import { placeRect, prefabOf } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
@@ -703,7 +703,8 @@ export const DEPOT_BODY_TRIANGLES = DEPOT.shell;
  * rubble (#454), drawn within its own triangles, is a whole pile.
  */
 function prefabStandIn(g: Geo, b: Building, seed: number) {
-	const prefab = PREFABS[b.prefab!.id];
+	// A walk-in one (#1381): its own stand-in, hidden in the model's slabs, never seen through its glass.
+	const prefab = prefabOf(b.prefab!);
 	const start = g.indices.length;
 	const s = prefab.inset;
 	const walls = face(palette[b.parts[0]!.color]!, P.plain, { seed });

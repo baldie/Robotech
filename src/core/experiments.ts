@@ -134,6 +134,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank and the
+	// cafe pavilion get street doors, floors at our storey and see-through glass (#1381); sealed today.
+	choice({
+		param: 'prefabdoors',
+		label: 'Pre-built doors',
+		about:
+			'Sealed: the pre-built buildings are shut. Enterable: the bank and the cafe have a street door and floors inside, seen through their glass',
+		issue: 1381,
+		options: [
+			{ value: 'sealed', label: 'Sealed' },
+			{ value: 'open', label: 'Enterable' }
+		]
+	}),
 	// `?landmarks=off` (core/city/prefabs pickTowers): a `sim` switch. A few downtown lots take River
 	// City's landmark towers whole, sealed (#1294, David's A on #1310); this keeps the generated towers.
 	choice({

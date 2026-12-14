@@ -158,6 +158,27 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,6,~180,-20'
 	},
+	'walkin-bank-street': {
+		about:
+			'The walk-in bank from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door, and rooms seen through its glass',
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-bank-upper': {
+		about:
+			"Upstairs in the walk-in bank (#1381): the city's offices inside the model's walls, the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-8'
+	},
+	'walkin-cafe-street': {
+		about:
+			'The walk-in cafe pavilion from the pavement (#1381): its door at our 2.4 m rule, the lobby through its glass',
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:cafe_pavilion:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
 	'dragon-door': {
 		about:
 			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
