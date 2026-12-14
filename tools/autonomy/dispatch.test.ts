@@ -6,6 +6,9 @@ import {
 	issueOfBranch,
 	liveClaim,
 	liveFollowUp,
+	LOCAL_CAP,
+	LOCAL_FULL,
+	machineOnly,
 	plan,
 	render,
 	waitsOn,
@@ -358,5 +361,102 @@ describe('render', () => {
 		expect(text).toContain('1. PR #101 for #70: follow-up (ci red)');
 		expect(text).toContain('2. #10 [task] issue 10');
 		expect(text).toMatch(/Queue:\n {2}\(empty\)/);
+	});
+});
+
+describe('the local cap (#1316)', () => {
+	const local = (number: number): Issue =>
+		issue(number, ['task', 'in-progress'], { comments: [claim(LATER, 'tower-local')] });
+	const machine = (
+		number: number,
+		labels: string[] = ['task'],
+		body = 'Local builder: reads assets/private.'
+	) => issue(number, labels, { body });
+
+	it('is 2', () => expect(LOCAL_CAP).toBe(2));
+
+	it('marks a ticket machine-only from plain trusted text, not a backticked mention', () => {
+		expect(machineOnly(machine(1))).toBe(true);
+		expect(machineOnly(machine(1, ['task'], '**Machine-only.** Needs Blender.'))).toBe(true);
+		expect(
+			machineOnly(
+				issue(1, ['task'], { comments: [{ author: APP, body: 'Machine only: Downloads.' }] })
+			)
+		).toBe(true);
+		expect(
+			machineOnly(
+				machine(1, ['task'], 'A ticket whose body says `Machine-only` or `Local builder`.')
+			)
+		).toBe(false);
+		expect(machineOnly(machine(1, ['task'], 'Local builders all run on the PC.'))).toBe(false);
+		expect(machineOnly(issue(1, ['task'], { author: 'stranger', body: 'Local builder.' }))).toBe(
+			false
+		);
+		expect(
+			machineOnly(issue(1, ['task'], { comments: [{ author: 'stranger', body: 'Machine-only.' }] }))
+		).toBe(false);
+	});
+
+	it('two local in flight plus a machine-only high ticket: Next shows the next cloud-able ticket', () => {
+		const p = run([local(1), local(2), machine(30, ['task', 'high']), issue(40), issue(41)]);
+		expect(p.inFlight.filter((s) => s.local)).toHaveLength(2);
+		expect(p.free).toBe(4);
+		expect(nums(p.next)).toEqual([40, 41]);
+		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
+		expect(render(p)).toContain(`#30: ${LOCAL_FULL}`);
+		expect(render(p)).toContain('In flight: 2 (local 2 of 2)');
+	});
+
+	it('counts a cloud claim on a machine-only ticket as local too', () => {
+		const p = run([
+			local(1),
+			issue(2, ['task', 'in-progress'], { body: 'Local builder.', comments: [claim(LATER)] }),
+			machine(30),
+			issue(40)
+		]);
+		expect(nums(p.next)).toEqual([40]);
+	});
+
+	it('with one local slot free, starts one machine-only ticket and skips the next', () => {
+		const p = run([local(1), machine(30, ['task', 'high']), machine(31, ['bug']), issue(40)]);
+		expect(nums(p.next)).toEqual([30, 40]);
+		expect(p.next[0]!.local).toBe(true);
+		expect(p.skipped).toContainEqual({ number: 31, reason: LOCAL_FULL });
+		expect(render(p)).toContain('#30 [high] [local] issue 30');
+	});
+
+	it('with no local builders, starts up to two machine-only tickets', () => {
+		const p = run([machine(30), machine(31), machine(32), issue(40)]);
+		expect(nums(p.next)).toEqual([30, 31, 40]);
+		expect(p.skipped).toContainEqual({ number: 32, reason: LOCAL_FULL });
+	});
+
+	it('counts a live tower-local follow-up lease as a local slot', () => {
+		const lease: IssueComment = {
+			author: APP,
+			body: `<!-- follow-up: tower-local run=fu-2 until=${LATER} -->`
+		};
+		const p = run(
+			[local(1), issue(70), machine(30), issue(40)],
+			[pr(101, 70, { labels: ['stuck'], comments: [lease] })]
+		);
+		expect(p.inFlight.map((s) => [s.kind, s.local])).toEqual([
+			['claim', true],
+			['running', true]
+		]);
+		expect(nums(p.next)).toEqual([40]);
+		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
+	});
+
+	it('holds back a follow-up on a machine-only ticket when the local cap is full', () => {
+		const p = run([local(1), local(2), machine(70), issue(40)], [red(101, 70)]);
+		expect(nums(p.next)).toEqual([40]);
+		expect(p.skipped).toContainEqual({ number: 101, reason: LOCAL_FULL });
+	});
+
+	it('leaves machine-only tickets in the queue while a local slot stays free', () => {
+		const p = run([1, 2, 3, 4, 5].map((n) => busy(n)).concat([issue(40), machine(41)]));
+		expect(nums(p.next)).toEqual([40]);
+		expect(nums(p.queue)).toEqual([41]);
 	});
 });
