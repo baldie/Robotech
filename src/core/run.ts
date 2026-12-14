@@ -943,6 +943,11 @@ export interface RunStep {
 	 * parked Veritech under fire, aboard or on foot.
 	 */
 	readonly alarm?: true;
+	/**
+	 * First contact this step (#266): the mission left free flight for contact,
+	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
+	 */
+	readonly acquired?: true;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -1218,7 +1223,19 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return alarmed(was, heard, rules);
+	return acquired(was, alarmed(was, heard, rules));
+}
+
+/** First contact (#266): the step the mission went from free flight to contact. */
+function acquired(was: Run, step: RunStep): RunStep {
+	return firstContact(was.mission.phase, step.run.mission.phase)
+		? { ...step, acquired: true }
+		: step;
+}
+
+/** Whether a step from phase `before` to phase `after` is first contact (#266). */
+export function firstContact(before: string, after: string): boolean {
+	return before === 'free-flight' && after === 'contact';
 }
 
 /** The warning alarm (#1173, core/death/alarm): one beep cadence for the craft, whoever raised it. */

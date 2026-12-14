@@ -224,6 +224,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Streets and buildings' },
 			{ value: 'off', label: 'Marks only' }
 		]
+	}),
+	// `?acquire=on` (ui/hud/targetMarker pickAcquire): at first contact the target
+	// brackets fly in from the screen's corners and snap on with the seeker's pips. `view`.
+	toggle({
+		param: 'acquire',
+		on: 'on',
+		label: 'Target acquire',
+		about: 'At first contact the target brackets fly in from the corners and snap on.',
+		issue: 266
 	})
 ];
 
