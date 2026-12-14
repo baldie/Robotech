@@ -38,6 +38,7 @@ import type { Transfix } from '../cassette/cassette';
 import type { Boosters } from '../mind/boosters';
 import type { Gaze } from '../foes/lookAround';
 import type { Stuck } from '../foes/unstick';
+import type { BossMoves } from '../foes/bossMoves';
 import type { Mien } from '../foes/mien';
 
 export const LEAD = {
@@ -105,6 +106,12 @@ export interface Lead {
 	 * it asks to move, and the recoveries it took. Absent or null: none yet.
 	 */
 	readonly stuck?: Stuck | null;
+	/**
+	 * The boss's own moves (#1395, core/foes/bossMoves): its feet (landing,
+	 * walking, taking off) and its one-salvo swarm bay. Absent or null: not a
+	 * boss, or it has not roamed yet.
+	 */
+	readonly boss?: BossMoves | null;
 	/**
 	 * How it carries itself (#1394, core/foes/mien): its beat before acting,
 	 * a talk with another foe, a peek or a prod, its limp, and the pose they

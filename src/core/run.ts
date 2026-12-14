@@ -236,6 +236,7 @@ import {
 	type MienWorld
 } from './foes/mien';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
+import { bossDriving, stepBoss, type BossTuning } from './foes/bossMoves';
 import {
 	buildingsNear,
 	startRoam,
@@ -648,6 +649,12 @@ export interface RunRules {
 	 * nearest open street spot. Absent or null: they stay where they jam.
 	 */
 	readonly unstick?: UnstickTuning | null;
+	/**
+	 * The boss lands and walks with a reason, and once hurt fires one swarm
+	 * salvo backing away and up (#1395, standard, `?bossmoves=off`;
+	 * core/foes/bossMoves). Absent or null: it flies and fights as before.
+	 */
+	readonly bossMoves?: BossTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's, new spots each time it is called (core/meters/supplies).
@@ -2968,7 +2975,13 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt, others);
+	const out = roamed(foe, foe, rules.roam, rules, quarry, others, salt);
+	// The boss's feet and swarm (#1395, core/foes/bossMoves), its target the quarry.
+	const bossed =
+		rules.bossMoves && foe.role === 'boss'
+			? stepBoss(foe, out, quarry, rules.roam.world, rules.bossMoves, STEP_MS, salt)
+			: out;
+	return gazed(bossed, foe, rules, salt, others);
 }
 
 /**
@@ -2995,7 +3008,8 @@ function roamed(
 		};
 	const t = rules.unstick;
 	const world = occludersOf(rules);
-	if (!t || !world || !foe.roam)
+	// The boss on its feet, or backing away firing (#1395), is not stuck: it is where it chose to be.
+	if (!t || !world || !foe.roam || bossDriving(foe))
 		return stepRoam(foe, amid(roam, others, self, rules), quarry, STEP_MS);
 	const w = {
 		roam: roam.world,

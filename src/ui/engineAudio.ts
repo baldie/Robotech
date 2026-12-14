@@ -72,6 +72,12 @@ export interface EngineAudio extends Sfx {
 	/** Every frame: the missiles' seeker (#221), building a lock, locked, or quiet. */
 	lockTone(state: LockToneState, dtMs: number): void;
 	/**
+	 * Every frame: the boss's lock on the player (#1395, the `lock` body event
+	 * until its `salvo`): the seeker's own locked pips, on a clock of their
+	 * own, so the warning is the game's existing lock sound, no new audio.
+	 */
+	warnTone(on: boolean, dtMs: number): void;
+	/**
 	 * Target acquire's snap (#266): the seeker's two pips (#221), seeking then
 	 * locked, back to back. No new sound: the lock language's first word.
 	 */
@@ -300,6 +306,7 @@ const silent: EngineAudio = {
 	glint() {},
 	missileLaunch() {},
 	lockTone() {},
+	warnTone() {},
 	acquireTick() {},
 	bus: () => null,
 	hush() {},
@@ -422,6 +429,7 @@ export function createEngineAudio(
 	let whooshes = 0;
 	let whooshGain = 0;
 	let pips = createPipClock();
+	let warnPips = createPipClock();
 	/** One of the seeker's pips (#221), `delayS` from now, on the master. */
 	const pip = (state: 'seeking' | 'locked', delayS: number) => {
 		if (!ctx || !graph || ctx.state !== 'running') return;
@@ -925,6 +933,11 @@ export function createEngineAudio(
 			pips = step.clock;
 			if (!step.pip || state === 'off') return;
 			pip(state, 0);
+		},
+		warnTone(on, dtMs) {
+			const step = stepPips(warnPips, on ? 'locked' : 'off', dtMs);
+			warnPips = step.clock;
+			if (step.pip && on) pip('locked', 0);
 		},
 		acquireTick() {
 			pip('seeking', 0);

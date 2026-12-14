@@ -49,6 +49,7 @@ import { pickLookAround } from '../foes/lookAround';
 import { pickMien } from '../foes/mien';
 import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
+import { pickBossMoves } from '../foes/bossMoves';
 import { LOOK, pickLookTilt } from '../guardian/look';
 import { fighterAim } from '../gun/gun';
 import { pickMeters } from '../meters/meters';
@@ -205,6 +206,9 @@ export function buildCityRules(
 		foeShields: pickFoeShields(search),
 		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
 		unstick: pickUnstick(search),
+		// The boss lands and walks, and once hurt fires its swarm in retreat (#1395, standard):
+		// `?bossmoves=off` the kill switch (sim).
+		bossMoves: pickBossMoves(search),
 		// Guardian mode (#218) stands on the city's boxes. The gun pod (#220) fires
 		// down the street seat's line; in Fighter (#547) down the nose, unless `?fightergun=off`.
 		guardian:

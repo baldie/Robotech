@@ -57,6 +57,14 @@ export function foeEvents(
 	const raised = now.roam?.alert?.state ?? 'unaware';
 	if (raised !== 'unaware' && RANK[raised] > RANK[was.roam?.alert?.state ?? 'unaware'])
 		out.push({ kind: 'alert', who, at, level: raised });
+	// The boss's swarm (#1395, core/foes/bossMoves): the lock, then the salvo, read off its bay.
+	const bay = now.boss,
+		then = was.boss;
+	if (bay && !isDown(now.health)) {
+		if (bay.locks > (then?.locks ?? 0) && bay.lockedAt)
+			out.push({ kind: 'lock', who, at, on: bay.lockedAt });
+		if (bay.salvos > (then?.salvos ?? 0)) out.push({ kind: 'salvo', who, at });
+	}
 	// Its calls to the others (#1257), read off its own state: a find shouted,
 	// the officer's callout (its `sinceCall` starts again the step one goes out,
 	// guide/tactics), the boss's sweep laid out for a new spot.
