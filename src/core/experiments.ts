@@ -159,6 +159,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
+	// `?rooms=old` (core/city/pick pickRooms): furnished flats on the upper floors of low
+	// buildings off the boulevard are the standard (#1290, the city upgrade's slice 7); this
+	// keeps every upper floor offices, as before. `sim`: the furniture is solid to the pilot.
+	choice({
+		param: 'rooms',
+		label: 'Homes',
+		about:
+			'Kit: low buildings off the boulevard have flats upstairs, each room furnished for its use: a kitchen run along a wall, a sofa facing the TV, a bed against a wall. Old: offices on every floor',
+		issue: 1290,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?shopfit=off` (core/city/pick pickShopFit): the shop units' floor fixtures by shop
 	// kind are the standard (#1218, the city upgrade's slice N9); this leaves the units with
 	// the office pack's pieces only. `sim`: the counters, cases and aisles are solid to the pilot.
