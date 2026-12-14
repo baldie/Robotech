@@ -37,7 +37,9 @@ export type GlassCause =
 	| 'round'
 	| 'missile'
 	/** The dumbfire's blast (#445): glass for blocks around. */
-	| 'dumbfire';
+	| 'dumbfire'
+	/** A driven car into a shop front (#1343): the pane or two it hits, far below a slam. */
+	| 'ram';
 
 /** The tuning, one place. Taste call (materials, pacing): every number here is a guess. */
 export const GLASS = {
@@ -54,7 +56,8 @@ export const GLASS = {
 		landing: [9, 16],
 		round: [0.6, 0.6],
 		missile: [12, 14],
-		dumbfire: [60, 72]
+		dumbfire: [60, 72],
+		ram: [1.2, 2.2]
 	} satisfies Record<GlassCause, readonly [number, number]>,
 	/** How hard each cause throws its glass out (scales the shards' speed). */
 	force: {
@@ -65,7 +68,8 @@ export const GLASS = {
 		landing: 1,
 		round: 0.6,
 		missile: 1.2,
-		dumbfire: 1.5
+		dumbfire: 1.5,
+		ram: 0.45
 	} satisfies Record<GlassCause, number>,
 	/** Panes one hit may break, nearest first. */
 	perHit: { desktop: 28, lowPower: 16 },

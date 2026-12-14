@@ -294,7 +294,8 @@ import type {
 	DriveEvent,
 	DriveTuning,
 	MovedCar,
-	ParkedCar
+	ParkedCar,
+	StreetProp
 } from './drive';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning, TramRide } from './onfoot';
 import type { Tram } from './city/levels';
@@ -524,6 +525,12 @@ export interface RunRules {
 		 * step drives.
 		 */
 		readonly fence?: FootSurroundings | null;
+		/**
+		 * The street props a driven car breaks (#1343, drive/impact
+		 * `driveProps`), by their boxes in the foot world. Absent or null: it
+		 * bumps them all as walls.
+		 */
+		readonly props?: ReadonlyMap<Box, StreetProp> | null;
 		readonly tuning: DriveTuning;
 		readonly code: typeof DriveCode;
 	} | null;
@@ -767,6 +774,11 @@ export interface Run {
 	readonly drive?: Drive | null;
 	/** The cars the player has moved this run (#810), where each was left. Absent: none. */
 	readonly cars?: readonly MovedCar[];
+	/**
+	 * The street props a driven car has broken this run (#1343), by id
+	 * (`rules.drive.props`): out of its way from then on. Absent: none.
+	 */
+	readonly smashed?: readonly number[];
 	/**
 	 * Fire on its way to a moved car (#810, drive/fire): booked when fired,
 	 * landing on the step its `due` comes round. Absent: none.
@@ -4256,6 +4268,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		if (!lifted) step = keepOverFloor(craft, step, rolled ? TAKEOFF.rideHeight : null, guardian);
 		mode = step.mode;
 		const driven = drive(run, drivePress, footIntent, rules);
+		// The cars a driven car shoved (#1343) skid on to a stop.
+		const slid = slideMoved(driven?.cars ?? run.cars, rules, driven?.drive?.id ?? null);
 		const onFoot = driven
 			? { pilot: driven.pilot, before: driven.before, event: null, tram: run.tramRide ?? null }
 			: foot(run, mode, step.craft, exitPress, footIntent, rules, tramPress, clock);
@@ -4279,7 +4293,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
-				...(driven ? { drive: driven.drive, ...(driven.cars ? { cars: driven.cars } : {}) } : {}),
+				...(driven ? { drive: driven.drive } : {}),
+				...(slid ? { cars: slid } : {}),
+				...(driven?.smashed ? { smashed: driven.smashed } : {}),
 				...(onFoot.tram || run.tramRide ? { tramRide: onFoot.tram ?? null } : {}),
 				...(onFoot.holds && onFoot.holds !== run.tramHolds ? { tramHolds: onFoot.holds } : {}),
 				craftBefore: run.craft,
@@ -4530,6 +4546,8 @@ function drive(
 	drive: Drive | null;
 	cars: readonly MovedCar[] | undefined;
 	event: NonNullable<RunStep['drive']> | null;
+	/** The props broken so far (#1343), when this step broke more. */
+	smashed?: readonly number[];
 } | null {
 	const kit = rules.drive;
 	const foot = rules.foot;
@@ -4554,18 +4572,45 @@ function drive(
 				};
 			}
 		}
-		const stepped = code.stepDrive(
+		// The cars it may hit this step (#1343) are no walls to it: they give way (drive/impact).
+		const others = code.nearCars(kit.cars, run.cars, kit.condition, d, NEAR_CARS, tuning);
+		const open = others.length
+			? code.carsWorld(foot.world, kit.cars, run.cars, [d.id, ...others.map((o) => o.car.id)])
+			: world;
+		const ran = code.stepDrive(
 			d,
 			car,
 			intent ?? code.STILL,
-			world,
+			open,
 			STEP_MS,
 			tuning,
-			kit.fence ?? null
+			kit.fence ?? null,
+			{ props: kit.props ?? null, smashed: run.smashed?.length ? new Set(run.smashed) : null }
 		);
-		const seated = code.seatedPilot(pilot, stepped.drive, intent ?? code.STILL, STEP_MS, tuning);
-		const event = { step: stepped.event };
-		return { pilot: seated, before: pilot, drive: stepped.drive, cars: run.cars, event };
+		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning) : null;
+		let cars = run.cars;
+		for (const m of hit?.struck ?? []) cars = code.withMoved(cars, m);
+		const now = hit?.drive ?? ran.drive;
+		const step: DriveEvent = hit
+			? {
+					...ran.event,
+					...(hit.bump !== undefined ? { bump: Math.max(ran.event.bump ?? 0, hit.bump) } : {}),
+					...(hit.shoved.length ? { shoved: hit.shoved } : {}),
+					...(hit.died ? { died: true as const } : {})
+				}
+			: ran.event;
+		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, STEP_MS, tuning);
+		const smashed = ran.event.smashed?.length
+			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
+			: undefined;
+		return {
+			pilot: seated,
+			before: pilot,
+			drive: now,
+			cars,
+			event: { step },
+			...(smashed ? { smashed } : {})
+		};
 	}
 	if (!press || !pilot.grounded) return null;
 	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
@@ -4580,6 +4625,21 @@ function drive(
 	);
 	const event = { in: { runs: offer.runs } };
 	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
+}
+
+/** How far round the driven car (m) another car is checked for a hit (#1343): two car lengths. */
+const NEAR_CARS = 12;
+
+/** The shoved cars' skid (#1343, drive/impact `slideCars`), one step on; undefined when none moved. */
+function slideMoved(
+	cars: readonly MovedCar[] | undefined,
+	rules: RunRules,
+	driving: number | null
+): readonly MovedCar[] | undefined {
+	const kit = rules.drive;
+	const foot = rules.foot;
+	if (!kit || !foot || !kit.code.sliding(cars)) return cars;
+	return kit.code.slideCars(cars, kit.cars, foot.world, driving, STEP_MS, kit.tuning);
 }
 
 /** What the drive press offers now (#810): get in (a car that starts, or one that will not), get out, or nothing. */

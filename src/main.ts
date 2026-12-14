@@ -1964,7 +1964,8 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	);
 }
 type CityHit = (
-	cause: Parameters<GlassKit['hit']>[0],
+	// A driven car's ram (#1343) goes to the glass and the props alone (`carRams`): no building, lantern or thud.
+	cause: Exclude<Parameters<GlassKit['hit']>[0], 'ram'>,
 	at: Parameters<GlassKit['hit']>[1],
 	strength?: number,
 	delayMs?: number,
@@ -2188,6 +2189,24 @@ function breakGlass(
 		if (burst.dumb) hit('dumbfire', burst.at);
 		// The Veritech's rounds and missiles at their share of full damage (#638); the dumbfire whole.
 		else if (!burst.onTarget) hit('missile', burst.at, 1, 0, false, VERITECH.missile);
+}
+/**
+ * A driven car's collisions (#1343, core/drive): the props it broke go down
+ * as the street's breakables at the `ram` cause, the shop window it ran into
+ * breaks, and a car it shoved hard sparks and clangs where they met. Core
+ * decided all of it; this only hands it to the kits that draw and sound it.
+ */
+function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
+	if (!step) return;
+	const street = breakablesNow();
+	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
+	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
+	for (const s of step.shoved ?? []) {
+		graze.spark(s.at, CAR_BLAST.sparkSize);
+		const ear = earAt ?? s.at;
+		const distance = Math.hypot(s.at.x - ear.x, s.at.y - ear.y, s.at.z - ear.z);
+		cityAudio?.hear([{ event: 'carHit', distance }]);
+	}
 }
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
@@ -3323,6 +3342,7 @@ engine.runRenderLoop(() => {
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
 			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
+			carRams(step.drive.step);
 		}
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).

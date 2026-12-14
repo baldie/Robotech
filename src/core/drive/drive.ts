@@ -24,6 +24,7 @@ import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
 import { createPilot, pushClear, type FootIntent, type Pilot } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
+import type { Vec3 } from '../math';
 
 /** The three ways a car drives (core/city/kits RIVER_CARS's shapes). */
 export type CarClass = 'car' | 'sedan' | 'van';
@@ -53,6 +54,37 @@ export interface CarHandling {
 	 * second. Heavier rolls slower and less.
 	 */
 	readonly lean: { readonly roll: number; readonly pitch: number; readonly rate: number };
+	/**
+	 * Its weight against the others', tonnes (#1343): in a car-on-car hit the
+	 * heavier gives way less, so a van shoves a small car further than the reverse.
+	 */
+	readonly mass: number;
+}
+
+/**
+ * A driven car's collisions (#1343, David 2026-12-13): it breaks what stands
+ * light on the street and the shop windows it runs into, far below a
+ * Veritech's slam, and a car it hits gives way. Every number is a guess (taste:pacing).
+ */
+export interface CarImpacts {
+	/** Into a bin, a sign, a crate at this speed or faster (m/s), it breaks it and drives on; slower, it bumps. */
+	readonly smash: number;
+	/** The share of its speed a car keeps through each prop it breaks. */
+	readonly smashKeep: number;
+	/** Into a wall at this speed or faster (m/s), the glass at the contact breaks (`ram`). */
+	readonly glass: number;
+	/** The speed over the threshold (m/s) at which a ram is at full strength (still far below a Veritech's slam). */
+	readonly full: number;
+	/** Car on car: how much of the closing speed comes back (0 dead, 1 elastic). */
+	readonly restitution: number;
+	/** A struck car pushed slower than this (m/s) stays put: a parking bump moves nothing. */
+	readonly budge: number;
+	/** A shoved car skids to a stop at this, m/s², and its turn dies at `spinDrag`, rad/s². */
+	readonly friction: number;
+	readonly spinDrag: number;
+	/** The share of the impact's turning moment it takes (a little), and the most it turns, rad/s. */
+	readonly turn: number;
+	readonly spinMax: number;
 }
 
 export interface DriveTuning {
@@ -69,6 +101,8 @@ export interface DriveTuning {
 	readonly follow: number;
 	/** Falling, m/s². */
 	readonly gravity: number;
+	/** Its collisions (#1343). */
+	readonly impacts: CarImpacts;
 }
 
 export const DRIVE: DriveTuning = {
@@ -83,7 +117,8 @@ export const DRIVE: DriveTuning = {
 			turn: 2.3,
 			grip: 5,
 			health: 3,
-			lean: { roll: 0.06, pitch: 0.025, rate: 7 }
+			lean: { roll: 0.06, pitch: 0.025, rate: 7 },
+			mass: 1
 		},
 		sedan: {
 			top: 18,
@@ -94,7 +129,8 @@ export const DRIVE: DriveTuning = {
 			turn: 2,
 			grip: 4.2,
 			health: 4,
-			lean: { roll: 0.05, pitch: 0.02, rate: 5.5 }
+			lean: { roll: 0.05, pitch: 0.02, rate: 5.5 },
+			mass: 1.4
 		},
 		van: {
 			top: 14,
@@ -105,14 +141,27 @@ export const DRIVE: DriveTuning = {
 			turn: 1.6,
 			grip: 6,
 			health: 7,
-			lean: { roll: 0.04, pitch: 0.016, rate: 3.5 }
+			lean: { roll: 0.04, pitch: 0.016, rate: 3.5 },
+			mass: 2.4
 		}
 	},
 	kerb: 0.45,
 	crash: 9,
 	deadDrag: 3,
 	follow: 3.5,
-	gravity: 20
+	gravity: 20,
+	impacts: {
+		smash: 5,
+		smashKeep: 0.85,
+		glass: 8,
+		full: 12,
+		restitution: 0.25,
+		budge: 0.5,
+		friction: 6,
+		spinDrag: 2.5,
+		turn: 0.6,
+		spinMax: 1.6
+	}
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -149,6 +198,13 @@ export interface MovedCar {
 	readonly health: number;
 	/** It will not start: it came dented, or it died under the pilot. */
 	readonly dead: boolean;
+	/**
+	 * Skidding from a shove (#1343): its velocity, m/s, and its turn, rad/s,
+	 * dying on the fixed step (drive/impact `slideCars`). Absent: at rest.
+	 */
+	readonly vx?: number;
+	readonly vz?: number;
+	readonly spin?: number;
 }
 
 /** The car the pilot drives. */
@@ -310,6 +366,15 @@ export function boardCar(
 	};
 }
 
+/** A breakable street prop a driven car can run into (#1343): its id, item and where it stands. */
+export interface StreetProp {
+	readonly id: number;
+	readonly item: ItemRef;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+}
+
 /** The car left where it stands, at rest: what `run.cars` keeps of it. */
 export function parkCar(d: Drive): MovedCar {
 	return { id: d.id, x: d.x, y: d.y, z: d.z, heading: d.heading, health: d.health, dead: d.dead };
@@ -341,6 +406,37 @@ export interface DriveEvent {
 	readonly brake?: number;
 	/** Pulled away this step: under throttle, past a walking pace from near a stop. The engine revs. */
 	readonly rev?: true;
+	/**
+	 * The street props it broke this step (#1343), each where it stood and how
+	 * fast the car ran into it: the street's breakables take each (`ram`).
+	 */
+	readonly smashed?: readonly CarSmash[];
+	/** Into a wall fast enough to break the glass there (#1343): where it touched, and the ram's strength 0..1. */
+	readonly ram?: { readonly at: Vec3; readonly speed: number; readonly strength: number };
+	/** The cars it shoved this step (#1343): where they touched, how hard, and whether that killed the struck car. */
+	readonly shoved?: readonly CarShove[];
+}
+
+/** A prop a driven car broke (#1343). */
+export interface CarSmash {
+	readonly id: number;
+	readonly at: Vec3;
+	readonly speed: number;
+	/** The ram's strength 0..1 (CarImpacts `full`). */
+	readonly strength: number;
+}
+
+/** A car a driven car hit (#1343). */
+export interface CarShove {
+	readonly id: number;
+	readonly at: Vec3;
+	readonly speed: number;
+	readonly died?: true;
+}
+
+/** A ram's strength (#1343): 0 at the threshold, 1 `full` m/s over it. */
+export function ramStrength(speed: number, from: number, t: DriveTuning = DRIVE): number {
+	return clamp((speed - from) / t.impacts.full, 0, 1);
 }
 
 /** m/s under the speed the throttle asks for that is holding it, not gaining: no exhaust (#1334). */
@@ -403,7 +499,13 @@ export function stepDrive(
 	world: FootSurroundings,
 	dtMs: number,
 	t: DriveTuning = DRIVE,
-	fence: FootSurroundings | null = null
+	fence: FootSurroundings | null = null,
+	street: {
+		/** The breakable props by their boxes in `world` (#1343). */
+		readonly props?: ReadonlyMap<Box, StreetProp> | null;
+		/** The ones broken already: no longer in the way. */
+		readonly smashed?: ReadonlySet<number> | null;
+	} = {}
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
@@ -452,19 +554,54 @@ export function stepDrive(
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
 	const radius = car.hw;
-	const boxes = world.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1);
 	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
+	// The street's light props (#1343): run into fast enough, broken and driven through.
+	const near = world.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1);
+	const smashed: CarSmash[] = [];
+	const boxes = street.props
+		? near.filter((b) => {
+				const prop = street.props!.get(b);
+				if (!prop) return true;
+				if (street.smashed?.has(prop.id)) return false;
+				// Heading into it at all, at the car's speed: clipped going fast, a bin still goes.
+				const into = intoBox(b, circles, vx, vz, d.y + t.kerb, d.y + car.h, radius);
+				const speed = Math.hypot(vx, vz);
+				if (into === null || into <= 0 || speed < t.impacts.smash) return true;
+				// Struck from the car's side, half a metre back along its way: it falls ahead of the car.
+				const at = { x: prop.x - (vx / speed) * 0.5, y: prop.y, z: prop.z - (vz / speed) * 0.5 };
+				smashed.push({ id: prop.id, at, speed, strength: ramStrength(speed, t.impacts.smash, t) });
+				return false;
+			})
+		: near;
+	for (let i = 0; i < smashed.length; i++) {
+		vx *= t.impacts.smashKeep;
+		vz *= t.impacts.smashKeep;
+	}
+	if (smashed.length) {
+		x = d.x + vx * dt;
+		z = d.z + vz * dt;
+		const again = bodyCircles(x, z, heading, car.hw, car.hd);
+		circles[0] = again[0]!;
+		circles[1] = again[1]!;
+	}
 	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
 	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
 	let px = 0,
 		pz = 0;
 	let walled = false;
+	// Where the body touched a wall: the circle's edge toward it.
+	let touch: { x: number; z: number } | null = null;
 	for (const c of circles) {
 		const was = { x: c.x, z: c.z };
 		pushClear(boxes, c, d.y + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
 			wz = c.z - was.z;
-		if (wx * wx + wz * wz > 1e-12) walled = true;
+		const wl = Math.hypot(wx, wz);
+		if (wl > 1e-6) {
+			walled = true;
+			if (!touch || wl > Math.hypot(px, pz))
+				touch = { x: c.x - (wx / wl) * radius, z: c.z - (wz / wl) * radius };
+		}
 		if (fenced.length) pushClear(fenced, c, d.y + t.kerb, d.y + car.h, radius);
 		const ox = c.x - was.x,
 			oz = c.z - was.z;
@@ -474,6 +611,7 @@ export function stepDrive(
 		}
 	}
 	let bump: number | undefined;
+	let ram: DriveEvent['ram'];
 	let health = d.health;
 	const push = Math.hypot(px, pz);
 	if (push > 1e-6) {
@@ -494,6 +632,13 @@ export function stepDrive(
 				vz *= kept;
 				bump = into;
 				if (into > t.crash) health -= (into - t.crash) / t.crash;
+				// Hard into a wall (#1343): the shop window it meets breaks, a pane or two.
+				if (touch && into >= t.impacts.glass)
+					ram = {
+						at: { x: touch.x, y: d.y + car.h * 0.6, z: touch.z },
+						speed: into,
+						strength: ramStrength(into, t.impacts.glass, t)
+					};
 			}
 		}
 		// Forgiving (#413): scraping a wall swings the nose round along its face.
@@ -542,9 +687,38 @@ export function stepDrive(
 			...(bump ? { bump } : {}),
 			...(died ? { died: true } : {}),
 			...(brake ? { brake } : {}),
-			...(rev ? { rev: true } : {})
+			...(rev ? { rev: true } : {}),
+			...(smashed.length ? { smashed } : {}),
+			...(ram ? { ram } : {})
 		}
 	};
+}
+
+/**
+ * How fast (m/s) the body's circles run into box `b` (#1343): the speed along
+ * the push out of it, or null when the body does not touch it.
+ */
+function intoBox(
+	b: Box,
+	circles: readonly { x: number; z: number }[],
+	vx: number,
+	vz: number,
+	y0: number,
+	y1: number,
+	radius: number
+): number | null {
+	let best: number | null = null;
+	for (const c of circles) {
+		const p = { x: c.x, z: c.z };
+		pushClear([b], p, y0, y1, radius);
+		const ox = p.x - c.x,
+			oz = p.z - c.z;
+		const len = Math.hypot(ox, oz);
+		if (len < 1e-6) continue;
+		const into = -(vx * ox + vz * oz) / len;
+		if (best === null || into > best) best = into;
+	}
+	return best;
 }
 
 /** A hit on the car (#810): a foe's round, or a blast that would have taken the pilot. */
@@ -676,11 +850,13 @@ export function carsWorld(
 	world: FootSurroundings,
 	cars: readonly ParkedCar[],
 	moved: readonly MovedCar[] | undefined,
-	driving: number | null = null
+	driving: number | null | readonly number[] = null
 ): FootSurroundings {
-	const left = (moved ?? []).filter((m) => m.id !== driving && cars[m.id]);
+	// The cars left out whole (#1343: the driven one, and those it may shove this step).
+	const loose = driving === null ? [] : typeof driving === 'number' ? [driving] : driving;
+	const left = (moved ?? []).filter((m) => !loose.includes(m.id) && cars[m.id]);
 	const spots = left.map((m) => cars[m.id]!);
-	if (driving !== null && cars[driving]) spots.push(cars[driving]);
+	for (const id of loose) if (cars[id] && !spots.includes(cars[id])) spots.push(cars[id]);
 	if (!spots.length) return world;
 	const bare = withoutCars(world, spots);
 	const solid = left.map((m) => ({ at: m, box: carBox(cars[m.id]!, m) }));
