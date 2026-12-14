@@ -17,7 +17,11 @@
  * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
  * heights and the gait are guesses, not yet seen by David.
  */
-import { bossGait } from './bossGait';
+import { BOSS_GAIT, bossGait } from './bossGait';
+import type { KitId } from '../city/kits';
+import { STEP_MS } from '../loop';
+import { length, sub } from '../math';
+import { unit, type Nozzle } from '../exhaust/nozzles';
 import type { Lead, Walker } from '../guide/lead';
 import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
@@ -27,6 +31,8 @@ import {
 	createPodPose,
 	GLAUG_RIG,
 	GLAUG_WALK,
+	MIRIYA_RIG,
+	MIRIYA_WALK,
 	podPose,
 	REGULT_RIG,
 	strideAt,
@@ -35,12 +41,29 @@ import {
 	type PodWalk
 } from './podGait';
 
-/** A foe's look: the Female Power Armor (craft `queadluun`), or an SD kit figure (#436). */
-export type FoeModelId = 'queadluun' | 'regult' | 'glaug';
+/**
+ * A foe's look: the Female Power Armor (craft `queadluun`), an SD kit figure
+ * (#436), or Miriya's Queadluun-Rau (#1289, kit `queadluun`), the final boss.
+ */
+export type FoeModelId = 'queadluun' | 'regult' | 'glaug' | 'miriya';
 
 export interface FoeModel {
 	/** Where it comes from: the craft's own model, or an item of the `sd_macross` kit. */
-	readonly source: { readonly kind: 'craft' } | { readonly kind: 'kit'; readonly item: string };
+	readonly source:
+		| { readonly kind: 'craft' }
+		| { readonly kind: 'kit'; readonly item: string; readonly kit?: KitId };
+	/**
+	 * A flyer's hang (#1289): its soles this far under its pivot, metres, so
+	 * the pivot is its body (the marker, the lock, the guns). Walkers hang by
+	 * `stand`; a craft's model is centred on its own.
+	 */
+	readonly hang?: number;
+	/**
+	 * Its own thrusters (#1289), in its flight frame about the pivot as the
+	 * game draws it (x mirrored, as Babylon loads glTF), where the craft's
+	 * nozzles do not fit it. Absent: the craft's.
+	 */
+	readonly nozzles?: readonly Nozzle[];
 	/**
 	 * Walkers only: its body's centre over its soles, metres. The model is
 	 * hung this far below the foe's position, so the position is its body
@@ -115,6 +138,49 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 		voice: { engine: 1.1, walking: WALKING_VOICE },
 		sting: 'spotted',
 		woundSmoke: 2.5
+	},
+	// Miriya's Queadluun-Rau (#1289): the final boss, red (Canon.md). She flies
+	// as the armour did (no `stand`: never a pod walker), hung so her soles
+	// meet the street at the boss's stand height (core/foes/bossMoves), and
+	// walks on her own legs when she lands. Her burners: the backpack's vents
+	// and her boots, tucked under her as she flies.
+	miriya: {
+		source: { kind: 'kit', kit: 'queadluun', item: 'miriya' },
+		hang: BOSS_GAIT.stand,
+		stand: null,
+		rig: MIRIYA_RIG,
+		walk: MIRIYA_WALK,
+		weight: 0.6,
+		thrusters: true,
+		nozzles: [
+			{
+				position: { x: 1.4, y: 1.2, z: -4.9 },
+				direction: unit(0, -1, -0.6),
+				radius: 0.55,
+				group: 'main'
+			},
+			{
+				position: { x: -0.2, y: 1.2, z: -4.9 },
+				direction: unit(0, -1, -0.6),
+				radius: 0.55,
+				group: 'main'
+			},
+			{
+				position: { x: -3.3, y: -6.9, z: 0.6 },
+				direction: unit(0, -1, 0),
+				radius: 0.6,
+				group: 'foot'
+			},
+			{
+				position: { x: 2.05, y: -7.1, z: 1.4 },
+				direction: unit(0, -1, 0),
+				radius: 0.6,
+				group: 'foot'
+			}
+		],
+		voice: { engine: 1, walking: 1 },
+		sting: 'spotted',
+		woundSmoke: 3
 	}
 };
 
@@ -122,7 +188,7 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 export const FOE_MODELS: Readonly<Record<Role, FoeModelId>> = {
 	tactical: 'regult',
 	officer: 'glaug',
-	boss: 'queadluun'
+	boss: 'miriya'
 };
 
 /** The role of the intruder you chase in space and follow in: the first wave's lead. */
@@ -143,13 +209,26 @@ export const PODS: PodTuning = { models: FOE_MODELS, boosters: true };
 const off = (raw: string | undefined) => raw === 'off' || raw === '0' || raw === 'false';
 
 /**
+ * The boss's model (#1289): Miriya's Queadluun-Rau, or with `?boss=armour`
+ * the Female Power Armor she replaced (Options > Experimental, David's B on
+ * #1289's question). Sim: her guns are on her own forearms (core/foes/muzzles).
+ */
+export function pickBossModel(search: string): FoeModelId {
+	const raw = new URLSearchParams(search).get('boss')?.trim().toLowerCase();
+	return raw === 'armour' || raw === 'armor' ? 'queadluun' : 'miriya';
+}
+
+/**
  * The battle pods (#448, standard since #619); null with `?pods=off`, the
- * power armour everywhere. `?glaughop=off` keeps the Glaug to a Regult's hop (#770).
+ * power armour everywhere. `?glaughop=off` keeps the Glaug to a Regult's hop
+ * (#770). `?boss=armour` dresses the boss as before #1289.
  */
 export function pickPods(search: string): PodTuning | null {
 	const q = new URLSearchParams(search);
 	if (off(q.get('pods')?.trim().toLowerCase())) return null;
-	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...PODS, boosters: false } : PODS;
+	const boss = pickBossModel(search);
+	const pods = boss === PODS.models.boss ? PODS : { ...PODS, models: { ...FOE_MODELS, boss } };
+	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...pods, boosters: false } : pods;
 }
 
 /** The model a foe wears: by its role with the pods on, else the power armour. */
@@ -277,6 +356,34 @@ export function foeLook(
 			legs,
 			...(gaze ? { gaze } : {}),
 			...(pitch ? { pitch } : {})
+		};
+	}
+	// Miriya (#1289): her own legs, walked on the boss's stride when she has
+	// landed, tucked under her in the air; her body turned on her hips by her look.
+	if (walk && rig && foe.boss) {
+		const afoot = foe.boss.feet === 'afoot';
+		const v = foe.roam?.velocity;
+		const legs = podPose(
+			rig,
+			own ?? walk,
+			afoot,
+			foe.boss.stride,
+			afoot
+				? length(sub(foe.position, foe.before)) * (1000 / STEP_MS)
+				: v
+					? Math.hypot(v.x, v.z)
+					: 0,
+			BOSS_GAIT.stride,
+			createPodPose()
+		);
+		const gaze = afoot ? gazeAt(foe.gaze, alpha) : 0;
+		return {
+			model,
+			lift: legs.lift,
+			roll: legs.roll,
+			walking: afoot,
+			legs,
+			...(gaze ? { gaze } : {})
 		};
 	}
 	// The boss's procedural gait (#1395): its whole body, the scan having no joints.

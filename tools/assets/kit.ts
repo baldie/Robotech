@@ -216,6 +216,7 @@ function itemNodes(
 				.filter((i) => i !== item && !i.rest)
 				.flatMap((i) => itemNodes(i, byName, kit, roots))
 		);
+		for (const g of item.except ?? []) for (const n of meshesUnder(roots, g)) taken.add(n);
 		return [...byName.keys()].filter((n) => !taken.has(n));
 	}
 	if (!item.file) return [...(item.nodes ?? [])];

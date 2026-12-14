@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
 	PICKUP_KITS,
+	FOE_KITS,
 	STRIKE_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
@@ -82,7 +83,8 @@ describe('the prop kits (#318)', () => {
 			else if (k.sealed) expect(SEALED_KITS, k.id).toContain(k.id);
 			// EH98's licence forbids redistributing its source files (#1043): always private.
 			else if (eh98(k.source)) expect(k.private, k.id).toBe(true);
-			else if (k.private) expect([...PICKUP_KITS, ...STRIKE_KITS], k.id).toContain(k.id);
+			else if (k.private)
+				expect([...PICKUP_KITS, ...STRIKE_KITS, ...FOE_KITS], k.id).toContain(k.id);
 		}
 	});
 
@@ -172,6 +174,7 @@ describe('the prop kits (#318)', () => {
 				!VIEWER_KITS.includes(e.id as KitId) &&
 				!PICKUP_KITS.includes(e.id as KitId) &&
 				!STRIKE_KITS.includes(e.id as KitId) &&
+				!FOE_KITS.includes(e.id as KitId) &&
 				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);

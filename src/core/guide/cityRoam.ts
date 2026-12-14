@@ -28,6 +28,7 @@ import { skillEnabled } from './skill';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
 import { worldNoiseEnabled } from './worldNoise';
+import { pickBossModel } from '../foes/pods';
 
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
@@ -68,7 +69,9 @@ export function cityRoam(
 	// Foes and glass (#1391, standard; `?foeglass=off`, sim): the officer fires in through a window
 	// it sees you through, rounds fly in through broken glass, and only the boss shoots up a building.
 	const base = foeGlassEnabled(search) ? faced : { ...faced, foeGlass: false };
-	const rules = learned ? { ...base, learned } : base;
+	// The boss's model (#1289, Options > Experimental > Final boss; sim): her guns are on it.
+	const dressed = { ...base, bossModel: pickBossModel(search) };
+	const rules = learned ? { ...dressed, learned } : dressed;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;
 }

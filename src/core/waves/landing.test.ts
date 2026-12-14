@@ -13,7 +13,7 @@ import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
 import { defaultTuning } from '../flight/model';
 import { standOf } from '../foes/bodies';
-import { foeModel, PODS } from '../foes/pods';
+import { FOE_LOOKS, foeModel, PODS } from '../foes/pods';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
@@ -96,7 +96,7 @@ function watch(run: Run, r: RunRules) {
 describe('wave touchdown (#1033)', () => {
 	for (const [name, over] of [
 		['battle pods, wave 2 (Glaug, Regults)', { pods: PODS, waves: { ...WAVES, start: 1 } }],
-		['battle pods, wave 3 (power armour, Glaugs)', { pods: PODS, waves: { ...WAVES, start: 2 } }],
+		['battle pods, wave 3 (the boss, Glaugs)', { pods: PODS, waves: { ...WAVES, start: 2 } }],
 		['pods off, wave 2', { waves: { ...WAVES, start: 1 } }]
 	] as const)
 		it(`${name}: each stands its feet on the street at its spot, and the cutscene ends after`, () => {
@@ -123,7 +123,8 @@ describe('wave touchdown (#1033)', () => {
 			// A battle pod is on its legs.
 			if (r.pods)
 				for (const foe of all)
-					if (foeModel(foe.role, r.pods) !== 'queadluun') expect(foe.walker?.grounded).toBe(true);
+					if (FOE_LOOKS[foeModel(foe.role, r.pods)].stand !== null)
+						expect(foe.walker?.grounded).toBe(true);
 		});
 
 	it('its last shot looks down the street at the lead standing there, no roof in the way', () => {
@@ -151,8 +152,9 @@ describe('wave touchdown (#1033)', () => {
 		for (const foe of foes(run)) {
 			expect(foe.drop ?? null).toBeNull();
 			expect(foe.roam).toBeTruthy();
-			// The power armour flew up off the street; the pods walked off on their legs.
-			if (foeModel(foe.role, r.pods) === 'queadluun') expect(foe.walker ?? null).toBeNull();
+			// The boss (a flyer, #1289) flew up off the street; the pods walked off on their legs.
+			if (FOE_LOOKS[foeModel(foe.role, r.pods)].stand === null)
+				expect(foe.walker ?? null).toBeNull();
 			else expect(foe.walker?.grounded).toBe(true);
 		}
 	});

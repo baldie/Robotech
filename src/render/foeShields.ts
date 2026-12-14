@@ -23,7 +23,9 @@ export const FOE_SHIELD_RADIUS: Readonly<Record<FoeModelId, number>> = {
 	// 10.5 m up, 16.55 m tall.
 	glaug: 11.5,
 	// The power armour, 16.75 m, flying: its body near the middle.
-	queadluun: 10
+	queadluun: 10,
+	// Miriya (#1289), 18.67 m, flying: her pivot 8.4 m over her soles, her crest 10.3 m over it.
+	miriya: 11
 };
 
 /** Where the flare's core sits on a foe's bubble (render/shield spotWindow): on the side that was hit. */
@@ -48,8 +50,13 @@ export function createFoeShieldView(
 	tuning: ShieldTuning,
 	{ tinted = true }: { tinted?: boolean } = {}
 ): FoeShieldView {
-	const pools: Record<FoeModelId, ShieldBubble[]> = { regult: [], glaug: [], queadluun: [] };
-	const used: Record<FoeModelId, number> = { regult: 0, glaug: 0, queadluun: 0 };
+	const pools: Record<FoeModelId, ShieldBubble[]> = {
+		regult: [],
+		glaug: [],
+		queadluun: [],
+		miriya: []
+	};
+	const used: Record<FoeModelId, number> = { regult: 0, glaug: 0, queadluun: 0, miriya: 0 };
 	const bubble = (model: FoeModelId, i: number): ShieldBubble => {
 		const pool = pools[model];
 		while (pool.length <= i) {
@@ -69,7 +76,7 @@ export function createFoeShieldView(
 	};
 	return {
 		frame(foes, atMs) {
-			used.regult = used.glaug = used.queadluun = 0;
+			used.regult = used.glaug = used.queadluun = used.miriya = 0;
 			for (const foe of foes)
 				bubble(foe.model, used[foe.model]++).frame(foe.position, foe.shield, atMs);
 			for (const model of Object.keys(pools) as FoeModelId[]) {
