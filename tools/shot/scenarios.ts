@@ -51,12 +51,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'ruin-wounded': {
 		about:
-			'The nearest building down the relief street wounded: glass gone, smoke from the windows, the relief damage (#454, #1311), close up',
-		query: `${SHOT_CITY}&at=towers&shotruin=near:wounded`,
-		// 200 ms frames: 6 s on, the glass down and the smoke pouring.
-		frameMs: 200,
+			'A low block of flats over shops, wounded: glass gone, smoke from the windows, its balconies hanging and its awning (#454, #1311), close up',
+		// Building 39 of city 5: the nearest with balconies and a shopfront awning.
+		query: `${SHOT_CITY}&at=towers&shotruin=39:wounded`,
+		// 100 ms frames: 3 s on, the glass coming down.
+		frameMs: 100,
 		frame: 30,
-		camera: 'building:near,45,~0,-4'
+		camera: 'building:39,24,180,-6'
 	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',
