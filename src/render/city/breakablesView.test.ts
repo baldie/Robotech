@@ -26,9 +26,9 @@ function fakeProps(placements: Placement[] = [car]) {
 }
 
 /** Dents the car, then runs a second and a half of frames; how often its item was written. */
-function rampage(hazards: boolean) {
+function rampage(hazards: boolean, alarmShare = 1) {
 	const props = fakeProps();
-	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, hazards });
+	const kit = createBreakablesKit(props, { lowPower: false, alarms: true, alarmShare, hazards });
 	kit.hit('stomp', { x: 0, y: 0, z: 0 });
 	for (let i = 0; i < 90; i++) {
 		kit.step(16);
@@ -42,6 +42,18 @@ describe('car hazard lights in the breakables kit (#807)', () => {
 		const { props, kit } = rampage(false);
 		expect(kit.alarms?.sounding).toBe(1);
 		expect(props.setHazard).not.toHaveBeenCalled();
+	});
+
+	it('a car with no alarm (#1327) crumples silent and its lamps never light', () => {
+		const quiet = rampage(true, 0);
+		const loud = rampage(true, 1);
+		expect(quiet.kit.alarms?.sounding).toBe(0);
+		const hazard = quiet.props.setHazard.mock.calls[0]![0] as (p: Placement) => number;
+		expect(hazard(car)).toBe(0);
+		// Only the crumple writes it, not the blink.
+		const writes = (p: typeof quiet.props) =>
+			p.refresh.mock.calls.filter(([items]) => (items as Set<string>).has(car.item)).length;
+		expect(writes(quiet.props)).toBeLessThan(writes(loud.props) - 2);
 	});
 
 	it('with it on, lights the dented car and writes its item again as the lamps blink', () => {
@@ -78,7 +90,13 @@ describe('a blown River City car leaves rubble, nothing else (#1044, answer 7)',
 
 	function blow(gone: Set<Placement>, placements: Placement[]) {
 		const props = fakeProps(placements);
-		const kit = createBreakablesKit(props, { lowPower: false, alarms: true, blast: fire, gone });
+		const kit = createBreakablesKit(props, {
+			lowPower: false,
+			alarms: true,
+			alarmShare: 1,
+			blast: fire,
+			gone
+		});
 		kit.hit('dumbfire', { x: 0, y: 0.5, z: 0 });
 		const blasts = kit.step(16);
 		kit.frame();
@@ -136,6 +154,7 @@ describe('the Destroid hatch clears the cars off its footprint, silently (#1129)
 		const kit = createBreakablesKit(props, {
 			lowPower: false,
 			alarms: true,
+			alarmShare: 1,
 			hazards: true,
 			blast: fire,
 			gone,
