@@ -297,6 +297,33 @@
 		}
 	},
 	{
+		"id": "openprefabs",
+		"title": "Pre-built buildings to walk into, from Low Poly Tactical City (EH98)",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"sourceHash": "7df081ad0be48a85",
+		"file": "model.bin",
+		"bytes": 42312,
+		"hash": "78e10b2cbcff0ce3",
+		"plainBytes": 42276,
+		"plainHash": "31498c796a39660b",
+		"kit": true,
+		"runtime": {
+			"nodes": 4,
+			"meshes": 4,
+			"primitives": 6,
+			"triangles": 18080,
+			"vertices": 11160,
+			"materials": 2,
+			"textures": [],
+			"animations": [],
+			"size": [
+				20.5,
+				12,
+				16.45
+			]
+		}
+	},
+	{
 		"id": "prefabs",
 		"title": "Pre-built buildings, from Low Poly Tactical City (EH98)",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",

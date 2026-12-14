@@ -298,6 +298,22 @@ export interface PrefabPlace {
 	readonly z: number;
 	/** Radians about +y, 0 = +z (dressing Placement): the model's front turned to its street. */
 	readonly yaw: number;
+	/**
+	 * Walked into (#1381, core/city/prefabs OPEN_PREFABS): its doors open onto
+	 * the city's own inside (core/city/interior), its model the `openprefabs`
+	 * kit's, at `scale`; its last part is the body the inside fills. Absent: sealed.
+	 */
+	readonly open?: PrefabOpen;
+}
+
+/** A walk-in pre-built building's inside (#1381), as core/city/interior plans it: plain numbers. */
+export interface PrefabOpen {
+	/** Its model's scale. */
+	readonly scale: number;
+	/** Each street door's middle, in the world, on its body's front face. */
+	readonly doors: readonly (readonly [number, number])[];
+	/** Its top floor's ceiling (m over its ground), where the model's own is not a storey's. */
+	readonly ceiling?: number;
 }
 
 export type PropKind =

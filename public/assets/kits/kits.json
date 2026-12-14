@@ -2640,6 +2640,59 @@
 		]
 	},
 	{
+		"id": "openprefabs",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"private": true,
+		"sourceHash": "7df081ad0be48a85",
+		"configHash": "8957189280b6c284",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 460,
+		"sourceTriangles": 18700,
+		"triangles": 18080,
+		"primitives": 6,
+		"items": [
+			{
+				"id": "bank",
+				"triangles": 4932,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "bank.far",
+				"triangles": 4932,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "cafe_pavilion",
+				"triangles": 4108,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			},
+			{
+				"id": "cafe_pavilion.far",
+				"triangles": 4108,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "prefabs",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,

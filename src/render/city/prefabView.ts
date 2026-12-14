@@ -17,7 +17,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { Placement } from '../../core/city/dressing';
 import type { ItemRef, KitId } from '../../core/city/kits';
-import { prefabKit } from '../../core/city/prefabs';
+import { prefabItem, prefabOf } from '../../core/city/prefabs';
 import type { CityLayout } from '../../core/city/layout';
 import { WORLD_GROUP } from '../groups';
 import { InstanceSet, loadKit } from './kitView';
@@ -45,9 +45,11 @@ export function prefabPlacements(
 	layout.buildings.forEach((b, building) => {
 		const p = b.prefab;
 		if (!p) return;
-		const item = `${prefabKit(p.id)}/${p.id}` as ItemRef;
+		// A walk-in one (#1381): the `openprefabs` kit's model, at its own scale.
+		const item: ItemRef = prefabItem(p);
+		const scale = prefabOf(p).enter?.scale ?? 1;
 		out.push({
-			placement: { item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: -1 },
+			placement: { item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale, prop: -1 },
 			building
 		});
 	});
@@ -85,7 +87,12 @@ export function createPrefabView(
 			.then((kit) => {
 				if (disposed) return;
 				const set = new InstanceSet(scene, kit, placements, {
-					name: id === 'towers' ? 'Landmark towers' : 'Prefab buildings',
+					name:
+						id === 'towers'
+							? 'Landmark towers'
+							: id === 'openprefabs'
+								? 'Walk-in prefab buildings'
+								: 'Prefab buildings',
 					look,
 					parent: root,
 					shaded: true,

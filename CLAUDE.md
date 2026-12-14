@@ -170,6 +170,10 @@ URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
 
+This is also how David tests work that is not decided yet (#1407): it merges
+behind a toggle and he tries it from the menu on the live build or
+`npm run latest`. No draft PRs, no query-string-only previews.
+
 ## Loop features: state in core, render only reads
 
 David's rule (#813, 2026-12-11). Single player runs as a client of a local
@@ -250,6 +254,15 @@ or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
 the spec file and slice: Tower files or reopens each. So when a slice is
 ticketed, write its number into the heading (`### Slice 7. Interiors (#1290)`);
 an idea that another issue overtook gets a comment `<!-- overtaken: #N -->`.
+Its **Waiting on David** section (#1354) lists everything that waits on his
+word, each with how long it has waited and the one thing he must do: open
+`decision` cards with no verdict, draft PRs from `issue-*` and `claude/*`
+branches, tickets held on him (a hold reason naming David or "his OK"; marked
+**needs a card** when no open decision card links the ticket, and Tower then
+files one), issues and PRs whose latest release says `Waiting on #<card>` while
+that card is open, and red PRs whose last builder comment says only David or
+Tower can unblock (a workflow edit, say). Tower reads this section on every sweep and
+messages David whenever it is not empty and has changed since the last message.
 
 **Hold a ticket** (#1178) that waits on David's word or a download (deleting his
 files, an asset pack not yet downloaded): post a comment on the issue with
@@ -257,7 +270,8 @@ files, an asset pack not yet downloaded): post a comment on the issue with
 The dispatcher lists it under Skipped as `held: <reason>` and never under Next.
 Lift it with a comment holding `<!-- unhold -->`. The latest hold or unhold
 marker wins, reading the issue body first, then trusted comments (David's or
-the app's) in order; never edit an old comment to lift a hold.
+the app's) in order; never edit an old comment to lift a hold. A marker quoted
+in backticks or a code block is prose, not a hold (#1354), so quote it freely.
 
 **Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
 queue sweep. Builders remove their own worktree once their PR merges.
@@ -328,8 +342,12 @@ app-posted or agent-marked comments (`tools/autonomy/agent-comment.ts`).
 
 **The merge sweeper runs on GitHub** (#816): `.github/workflows/merge-sweep.yml`
 merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
-`visual` green, under the deploy cap. **To hold a PR back, mark it draft**; mark
-it ready for review to release it.
+`visual` green, under the deploy cap. **No draft PRs** (David, 2026-12-14,
+#1407): every builder opens its PR ready for review, and it merges like any
+other. Work David should try or choose between ships behind an Experimental
+toggle ("Features go behind Options toggles" above), off by default if
+undecided, never parked in a draft. The sweep still skips a draft, so a stray
+one never merges until marked ready.
 
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run) every open `issue-*` PR that
