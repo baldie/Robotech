@@ -75,7 +75,10 @@ export function dither(seed: number, kind: DitherQuarry, seconds: number, net: N
 	const world = roamWorld(layout, cityWorld(layout));
 	const rules = {
 		...roamRules(world, undefined, null, ALERT),
-		learned: net ? createLearned(net, layout, () => []) : null
+		learned: net ? createLearned(net, layout, () => []) : null,
+		// The learned mind (`?regultai=off`) predates foes and glass (#1391): its runs keep the
+		// grunt's havoc, which holds it about the pilot's circle long enough for the mind to engage.
+		...(net ? { foeGlass: false } : {})
 	};
 	const at = { x: world.xs[3]!, y: REGULT.stand, z: world.zs[3]! };
 	let lead: Lead = startRoam(
