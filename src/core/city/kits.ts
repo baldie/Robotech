@@ -378,7 +378,14 @@ export type RoofPlantItem = (typeof ROOF_PLANT_ITEMS)[number];
  * `prefabs` kit's items, each dropped onto a lot of its size in place of a
  * generated building, sealed shut (exterior only).
  */
-export const PREFAB_IDS = ['bank'] as const;
+export const PREFAB_IDS = [
+	'bank',
+	'city_hall',
+	'shops_row',
+	'apartments',
+	'warehouse',
+	'cafe_pavilion'
+] as const;
 export type PrefabId = (typeof PREFAB_IDS)[number];
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
@@ -855,7 +862,12 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'rooms/floor-wood': [3.008, 0.062, 3],
 	'rooms/floor-tiles': [3, 0.062, 3],
 	'rooms/sill': [1.68, 0.06, 0.33],
-	'prefabs/bank': [20.5, 12, 15.91]
+	'prefabs/bank': [20.5, 12, 15.91],
+	'prefabs/city_hall': [40.38, 12.55, 17.745],
+	'prefabs/shops_row': [55.43, 10.95, 13.9],
+	'prefabs/apartments': [36.565, 16.85, 15.825],
+	'prefabs/warehouse': [36.315, 8.8, 33.6],
+	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1253,7 +1265,12 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'rooms/floor-wood': 84,
 	'rooms/floor-tiles': 132,
 	'rooms/sill': 12,
-	'prefabs/bank': 4860
+	'prefabs/bank': 4860,
+	'prefabs/city_hall': 8624,
+	'prefabs/shops_row': 23232,
+	'prefabs/apartments': 20748,
+	'prefabs/warehouse': 5708,
+	'prefabs/cafe_pavilion': 4108
 };
 
 /**

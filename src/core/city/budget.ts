@@ -60,8 +60,8 @@ const REACH: Readonly<Record<string, number>> = {
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.
 	roofplant: 110,
-	// Pre-built buildings (#1295, core/city/prefabs): a whole building, at most three in a
-	// city 400 m apart, so at most two in reach; past it the shell's stand-in, the model's
+	// Pre-built buildings (#1295, core/city/prefabs): a whole building, at most one of each
+	// kind in a city 250 m apart, so two or three in reach; past it the shell's stand-in, the model's
 	// own boxes in its wall colour, takes over under the prop shader's dissolve.
 	prefabs: 600
 };

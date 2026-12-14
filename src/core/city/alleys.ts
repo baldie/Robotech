@@ -365,6 +365,13 @@ export interface AlleyOptions {
 	readonly lowPower: boolean;
 }
 
+/** A wall's own stream (#1216, #1295): its draws depend on the seed, its building and its face alone. */
+export function wallStream(seed: number, building: number, face: number): () => number {
+	return seeded(
+		(Math.imul(seed * 59 + 1216, 0x9e3779b1) ^ Math.imul(building * 8 + face + 1, 0x85ebca6b)) >>> 0
+	);
+}
+
 /** How deep a piece may meet what is there before it is left out: touching faces, a hair. */
 const TOUCH = 0.02;
 
@@ -379,7 +386,6 @@ export function alleys(
 	blocked: readonly Box[],
 	{ lowPower }: AlleyOptions
 ): Alley[] {
-	const rnd = seeded((layout.seed * 59 + 1216) >>> 0);
 	const share = lowPower ? ALLEYS.share.lowPower : ALLEYS.share.desktop;
 	const pipeShare = lowPower ? PIPES.share.lowPower : PIPES.share.desktop;
 	const runShare = lowPower ? PIPES.runShare.lowPower : PIPES.runShare.desktop;
@@ -403,9 +409,12 @@ export function alleys(
 	// Every piece down so far, all walls': two walls across a narrow alley never stack theirs.
 	const boxes: Box[] = [];
 	for (const { building, face, f } of alleyWalls(layout)) {
-		// The wall's draws first, all of them, so one wall's pieces never shift another's.
-		const take = rnd() < share;
-		const wallSeed = Math.floor(rnd() * 2 ** 31);
+		// The wall's draws first, all of them, from a stream of its own keyed by its building
+		// and face, so one wall's pieces never shift another's, and a building that leaves the
+		// list (a prefab, #1295) rerolls no other wall's clutter.
+		const wrnd = wallStream(layout.seed, building, face);
+		const take = wrnd() < share;
+		const wallSeed = Math.floor(wrnd() * 2 ** 31);
 		// Its pipes (#1280) on a stream turned from the wall's, so the clusters' never move.
 		const prnd = seeded((wallSeed ^ 0x51280) >>> 0);
 		const downpipe = prnd() < pipeShare;
