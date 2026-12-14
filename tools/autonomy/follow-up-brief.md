@@ -45,7 +45,7 @@ Do every step that applies, in this order:
 3. **`visual` red.** Download the run's `visual-diff` artifact (`gh api repos/baldie/Robotech/actions/runs/<run>/artifacts`) and look at **every** expected | actual | diff PNG with the Read tool. Accept only the diffs this PR means to cause: `npm run visual:accept` takes the CI renders of HEAD, so push your fixes first, wait for that commit's `visual` run, look at its diffs again, then accept, commit the new baselines and push. A diff the PR did not intend is a bug: fix the code. Every shot failing at once on HUD text with no UI change usually means the runner's fallback font changed: accept, and say so in the PR.
 4. **Look at the real moment.** If the fix changes how something looks or plays, `npm run build && npm run shot -- <scenario> --upload` (#1315, `--list` for the moments, `--camera` to aim) and put the printed URLs in your PR comment. Read every PNG yourself first.
 
-Then run `npm run ci` once and push to `{{BRANCH}}` (`git push origin {{BRANCH}}`). The push takes the `stuck` label off. Do not remove it by hand, open a new PR, mark the PR draft, or merge it.
+Then run `npm run ci` once and push to `{{BRANCH}}` (`git push origin {{BRANCH}}`). The push takes the `stuck` label off. Do not remove it by hand, open a new PR, mark the PR draft, or merge it. Agent PRs are always ready for review, never drafts (#1407): if this one is a draft, mark it ready (`gh api -X POST repos/baldie/Robotech/pulls/{{PR}}/ccr/ready_for_review`) and say so in your comment.
 
 Poll `gh api repos/baldie/Robotech/commits/<sha>/check-runs` until `ci` and `visual` both succeed; if one fails, go back to the step above. When both are green, post one PR comment saying what you changed and what you assumed, ending with:
 
