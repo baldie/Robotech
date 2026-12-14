@@ -10,7 +10,7 @@ import {
 	waitForFlag
 } from './capture.ts';
 import { shardOf } from './shard.ts';
-import { SHOTS } from './shots.ts';
+import { SHOTS, shotSet } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
 	it('scales with the frames a shot steps, so long shots get room (#150)', () => {
@@ -35,7 +35,7 @@ describe('shotDeadlineMs', () => {
 		// shots split over three shard jobs (ci.yml's matrix), so the budget is
 		// a shard's, not the whole list's (#1046).
 		for (let i = 1; i <= 3; i++) {
-			const total = shardOf(SHOTS, i, 3).reduce((sum, s) => sum + shotDeadlineMs(s), 0);
+			const total = shardOf(shotSet(false), i, 3).reduce((sum, s) => sum + shotDeadlineMs(s), 0);
 			expect(total).toBeLessThanOrEqual(30 * 60_000);
 		}
 	});

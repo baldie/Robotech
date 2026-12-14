@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { box } from '../collision/proxy';
 import {
 	BEACON,
 	beaconEnabled,
@@ -15,6 +16,7 @@ import {
 	volleyAim,
 	marks,
 	plant,
+	plantSpot,
 	roofUnder,
 	roundAt,
 	shellHits,
@@ -173,6 +175,46 @@ describe('the targeting beacon (#927)', () => {
 		// Never on the outermost streets, along the hold's walls.
 		expect(Math.abs(p.post.x)).toBeLessThan(600);
 		expect(Math.abs(p.post.z)).toBeLessThan(600);
+	});
+});
+
+describe('setting the beacon down (#1255)', () => {
+	// The podium's top as a box, and the tower's on half of it.
+	const podium = box({ x: 120, y: 6, z: 20 }, { x: 20, y: 6, z: 20 });
+	const tower = box({ x: 130, y: 46, z: 20 }, { x: 10, y: 34, z: 20 });
+	const world = (extra: ReturnType<typeof box>[] = []) => ({
+		near: () => [podium, tower, ...extra]
+	});
+	const facing = (position: { x: number; y: number; z: number }, f: number) => ({
+		position,
+		facing: f,
+		grounded: true
+	});
+
+	it('goes a step ahead of the pilot on the open roof', () => {
+		const at = plantSpot(facing(onRoof, 0), roofs, world());
+		expect(at).toEqual({ x: onRoof.x, y: 12, z: onRoof.z + BEACON.plantAhead });
+		// Facing +x: ahead along x.
+		const east = plantSpot(facing(onRoof, Math.PI / 2), roofs, world());
+		expect(east.x - onRoof.x).toBeCloseTo(BEACON.plantAhead, 6);
+	});
+
+	it('at the feet when a wall or a parapet is in front', () => {
+		// Against the tower's wall, facing it.
+		const wall = { x: 119.6, y: 12, z: 20 };
+		expect(plantSpot(facing(wall, Math.PI / 2), roofs, world())).toEqual(wall);
+		// A parapet knee-high just ahead.
+		const parapet = box({ x: 110, y: 12.5, z: 20.6 }, { x: 5, y: 0.5, z: 0.1 });
+		expect(plantSpot(facing(onRoof, 0), roofs, world([parapet]))).toEqual(onRoof);
+	});
+
+	it('at the feet when ahead is off the roof, and the plant stands there', () => {
+		const edge = { x: 110, y: 12, z: 39.6 };
+		expect(plantSpot(facing(edge, 0), roofs, world())).toEqual(edge);
+		const ahead = plantSpot(facing(onRoof, 0), roofs, world());
+		const b = plant(carried, onRoof, roofs, 0, post, BEACON, ahead);
+		expect(b.planted!.at).toEqual(ahead);
+		expect(b.planted!.building).toBe(4);
 	});
 });
 

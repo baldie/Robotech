@@ -87,17 +87,22 @@ export function describeProgress(p: IntroProgress): string {
 
 /**
  * The launch intro is the default opening (#65): launch the way a friend does,
- * with one press, and wait out the deck shot and the catapult. A build without
+ * with one press (a tap on a phone), and wait out the deck shot and the catapult. A build without
  * the intro (?intro=0) has no overlay and is already flying. Returns why it
  * did not reach free flight, or null. `afterPress`, if given, runs between
  * the press and the wait: the audio check listens to the stroke there.
  */
 export async function passIntro(
 	page: Page,
-	afterPress?: () => Promise<void>
+	afterPress?: () => Promise<void>,
+	/** How the launch is pressed: Space, or a phone's tap on the title (#1430). */
+	press: 'key' | 'tap' = 'key'
 ): Promise<string | null> {
 	if ((await page.locator('#intro').count()) === 0) return null;
-	await page.keyboard.press('Space');
+	if (press === 'tap') {
+		const view = page.viewportSize() ?? { width: 412, height: 839 };
+		await page.touchscreen.tap(view.width / 2, view.height / 2);
+	} else await page.keyboard.press('Space');
 	await afterPress?.();
 	const intro = await pollFrames(
 		page,

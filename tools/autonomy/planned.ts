@@ -6,6 +6,7 @@
 //
 // Pure: the GitHub and file reads live in dispatch.ts.
 import { isDavidsOwnWords } from './agent-comment.ts';
+import { findStatus, proseMatches } from './status.ts';
 
 /** Comment authors whose markers count, as in dispatch.ts. */
 const TRUSTED: readonly string[] = ['baldie', 'robotech-runner[bot]'];
@@ -42,7 +43,9 @@ export type IdeaDisposition =
 const OVERTAKEN = /<!--\s*overtaken:\s*#(\d+)\s*-->/g;
 
 /**
- * The last trusted `<!-- overtaken: #N -->` marker on an idea, or null. Only
+ * What replaced an idea: its status comment's `overtaken` field (#1414,
+ * `npm run status -- <n> overtaken <N>`), else the last trusted old
+ * `<!-- overtaken: #N -->` tag outside code, or null. Only
  * David's and the app's comments count. A cloud builder's comment shows as
  * `baldie` (#1064); it still counts, as an agent's marker, never as David's
  * own word (`isDavidsOwnWords`).
@@ -50,6 +53,11 @@ const OVERTAKEN = /<!--\s*overtaken:\s*#(\d+)\s*-->/g;
 export function overtakenBy(
 	comments: IdeaComment[]
 ): { by: number; markedBy: 'David' | 'agent' } | null {
+	// The status comment (#1414) is always an agent's record.
+	const status = findStatus(comments.filter((c) => TRUSTED.includes(c.author)));
+	if (typeof status?.record.overtaken === 'number') {
+		return { by: status.record.overtaken, markedBy: 'agent' };
+	}
 	let last: { by: number; markedBy: 'David' | 'agent' } | null = null;
 	for (const c of comments) {
 		if (!TRUSTED.includes(c.author)) continue;
@@ -57,7 +65,7 @@ export function overtakenBy(
 			c.author === 'baldie' &&
 			c.userId !== undefined &&
 			isDavidsOwnWords({ userId: c.userId, body: c.body, viaApp: c.viaApp ?? null });
-		for (const m of c.body.matchAll(OVERTAKEN)) {
+		for (const m of proseMatches(c.body, OVERTAKEN)) {
 			last = { by: Number(m[1]), markedBy: own ? 'David' : 'agent' };
 		}
 	}
@@ -171,7 +179,7 @@ export function plannedNotQueued(input: {
 			kind: 'idea',
 			number: idea.number,
 			where: `#${idea.number} ${idea.title}`,
-			detail: `decided:${d.letter}, closed, never reopened: reopen and build it, or mark it <!-- overtaken: #N -->`
+			detail: `decided:${d.letter}, closed, never reopened: reopen and build it, or mark it with npm run status -- <n> overtaken <N>`
 		});
 	}
 	for (const spec of [...input.specs].sort((a, b) => a.file.localeCompare(b.file))) {

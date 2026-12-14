@@ -32,7 +32,9 @@
  * Engine-free and seeded. Every number in BEACON is a pacing guess
  * (taste:pacing, Taste.md), not yet seen by David.
  */
+import { dropSpot, HAND, type Dropper } from '../hand/hand';
 import type { Vec3 } from '../math';
+import type { FootSurroundings } from '../onfoot/exit';
 
 export const BEACON = {
 	/** On foot, within this on plan (m) of the beacon on its shelf, the Use takes it (the tape's reach). */
@@ -43,6 +45,14 @@ export const BEACON = {
 	roofMin: 6,
 	/** The pilot's soles within this of a roof's top (m) stand on it: not the top floor under it. */
 	roofSlack: 1.2,
+	/**
+	 * Planting, the pilot crouches and sets it down this far in front of their
+	 * soles (m, #1255): a little ahead, not at their feet. Blocked, off the
+	 * roof's edge or off the open roof, at their feet as before.
+	 */
+	plantAhead: 0.9,
+	/** ...and stays down this long (ms) from the plant, the crouch's own pose (#416). */
+	plantCrouchMs: 700,
 	/** Every Zentraedi within this on plan (m) of the planted beacon is marked: a block or two. */
 	markRadius: 190,
 	/** From the plant to the Destroid stepping out (ms). */
@@ -269,14 +279,40 @@ export function beaconOffer(
 	return roofUnder(roofs, pilot, t) ? 'plant' : 'roof';
 }
 
-/** Planted on the roof under `pilot` at `clock`: the strike on its way. The same beacon off a roof. */
+/**
+ * Where the crouching pilot sets the beacon down (#1255): `plantAhead` in
+ * front of their soles, on the face there within a step (the hand's drop,
+ * core/hand `dropSpot`: a wall or a parapet ahead keeps it back), and only if
+ * that spot is still out on the same roof, open to the sky (`roofUnder`).
+ * Otherwise at their feet, as before.
+ */
+export function plantSpot(
+	pilot: Dropper,
+	roofs: readonly RoofPart[],
+	world: FootSurroundings,
+	t: BeaconTuning = BEACON
+): Vec3 {
+	const feet = { ...pilot.position };
+	const roof = roofUnder(roofs, feet, t);
+	if (!roof) return feet;
+	const spot = dropSpot(pilot, world, { ...HAND, ahead: t.plantAhead });
+	const there = roofUnder(roofs, spot, t);
+	return there && there.building === roof.building && there.y1 === roof.y1 ? spot : feet;
+}
+
+/**
+ * Planted on the roof under `pilot` at `clock`: the strike on its way. It
+ * stands at `at` (`plantSpot`, a step ahead on the same roof; the feet by
+ * default). The same beacon off a roof.
+ */
 export function plant(
 	b: Beacon,
 	pilot: Vec3,
 	roofs: readonly RoofPart[],
 	clock: number,
 	post: { from: Vec3; post: Vec3 },
-	t: BeaconTuning = BEACON
+	t: BeaconTuning = BEACON,
+	at: Vec3 = pilot
 ): Beacon {
 	const roof = b.phase === 'carried' ? roofUnder(roofs, pilot, t) : null;
 	if (!roof) return b;
@@ -285,7 +321,7 @@ export function plant(
 	const outAt = clock + t.arriveMs;
 	return {
 		phase: 'planted',
-		planted: { at: { ...pilot }, building: roof.building, clock },
+		planted: { at: { ...at }, building: roof.building, clock },
 		strike: {
 			from: post.from,
 			post: post.post,
