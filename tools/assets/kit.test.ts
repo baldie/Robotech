@@ -212,7 +212,7 @@ describe('the prop kits (#318)', () => {
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
 		// And the bunker's dressing (#1214), when a depot's bunker is first built.
 		// And the shop units' fixtures (#1218), with the office kit.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit']);
+		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit', 'rooms']);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 
