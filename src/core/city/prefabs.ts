@@ -60,6 +60,70 @@ export interface Prefab {
 	readonly inset: number;
 	/** The most lot to spare round it (m): along its front, and behind it. */
 	readonly slack: { readonly along: number; readonly deep: number };
+	/**
+	 * What the shell draws as its stand-in instead of its parts set in by
+	 * `inset`, in its own frame, as they are: for an open-sided building (the
+	 * parking garage), whose parts' boxes would show through its open decks.
+	 * Each box lies inside the model's own solid concrete (its slabs, parapets
+	 * and columns), so near the eye the model hides it.
+	 */
+	readonly standIn?: readonly PrefabBox[];
+}
+
+/** The parking garage's columns' centres, in its own frame: three lines of five, 7.8 m apart. */
+const GARAGE_COLUMNS: readonly (readonly [number, number])[] = [-9.6, 0, 9.6].flatMap((x) =>
+	[-15.6, -7.8, 0, 7.8, 15.6].map((z) => [x, z] as const)
+);
+
+/** A box in the parking garage's frame, from its centre on plan and its half sizes. */
+const square = (x: number, z: number, h: number, y0: number, y1: number): PrefabBox => ({
+	x0: x - h,
+	x1: x + h,
+	z0: z - h,
+	z1: z + h,
+	y0,
+	y1
+});
+
+/**
+ * The parking garage's stand-in (#1295): each deck's slab, its parapet ring and
+ * the columns, 3 cm inside the model's concrete. The slabs leave out the ramp's
+ * and the stairwell's openings, where the model draws its ramp and stairs.
+ * The ramps, the stair core and the booth are no part of it: past the model's
+ * reach a few metres of them are lost in the decks.
+ */
+function garageStandIn(): PrefabBox[] {
+	const e = 0.03;
+	const out: PrefabBox[] = [];
+	// Each deck: its slab (concrete under the asphalt) and its parapet on it.
+	for (const [s0, s1, p1] of [
+		[3.05, 3.38, 4.5],
+		[6.35, 6.68, 7.8]
+	] as const) {
+		const y0 = s0 + e,
+			y1 = s1 - e;
+		// The ramp's opening at x 6.4..9.7, z -11..11; the stairwell's at x -9.62..-6.88, z 10.48..14.3.
+		out.push(
+			{ x0: -10 + e, x1: 10 - e, z0: -16 + e, z1: -11 - e, y0, y1 },
+			{ x0: -10 + e, x1: 6.4 - e, z0: -11 - e, z1: 10.48 - e, y0, y1 },
+			{ x0: -6.88 + e, x1: 6.4 - e, z0: 10.48 - e, z1: 11 + e, y0, y1 },
+			{ x0: -6.88 + e, x1: 10 - e, z0: 11 + e, z1: 16 - e, y0, y1 },
+			{ x0: -10 + e, x1: -6.88 + e, z0: 14.3 + e, z1: 16 - e, y0, y1 }
+		);
+		// The parapet: a ring 0.24 m thick round the deck's edge, from the asphalt (0.02 m over the slab).
+		const q0 = s1 + 0.02 + e,
+			q1 = p1 - e,
+			t = 0.24 - e;
+		out.push(
+			{ x0: -10 + e, x1: 10 - e, z0: -16 + e, z1: -16 + t, y0: q0, y1: q1 },
+			{ x0: -10 + e, x1: 10 - e, z0: 16 - t, z1: 16 - e, y0: q0, y1: q1 },
+			{ x0: -10 + e, x1: -10 + t, z0: -16 + t, z1: 16 - t, y0: q0, y1: q1 },
+			{ x0: 10 - t, x1: 10 - e, z0: -16 + t, z1: 16 - t, y0: q0, y1: q1 }
+		);
+	}
+	// The columns, 0.6 m square, from the ground slab to under the roof's (one box through deck 2).
+	for (const [x, z] of GARAGE_COLUMNS) out.push(square(x, z, 0.3 - e, 0.1 + e, 6.35 - e));
+	return out;
 }
 
 /**
@@ -144,12 +208,44 @@ export const PREFABS: Readonly<Record<PrefabId, Prefab>> = {
 		// Its roof 0.4 m out over its glass: the stand-in 0.1 m behind the glass.
 		inset: 0.5,
 		slack: { along: 12, deep: 16 }
+	},
+	// A parking garage (`parking_garage`): open-sided, 20 x 32 m, the ground and two
+	// decks (their slabs' tops at 3.4 and 6.7 m, each under a 1.1 m parapet) on
+	// three lines of 0.6 m columns; a straight ramp up each storey in a lane down
+	// its right side (x 6.4 to 9.7 m, z -11 to 11), a stair core in its front left
+	// corner, and a ticket booth and barrier before its entrance. Its seven parked
+	// cars are left out at bake (tools/assets/kits.ts PREFAB_SKIP). Its parts are
+	// what it is solid in: the decks as slabs over open storeys, the columns, the
+	// ramp lane and the stair core whole (sealed: no one drives up), and the booth.
+	// The sign over its entrance (to 10.5 m) and the parapets are no part: a pilot
+	// passes them. Its stand-in is its own (`standIn`): its parts set in would
+	// show through its open sides.
+	parking_garage: {
+		foot: { x0: -10.02, x1: 10.01, z0: -16.01, z1: 18.6 },
+		parts: [
+			// The stair core, then the ramp lane, each from the ground to the roof deck.
+			{ x0: -9.75, x1: -6.75, z0: 10.33, z1: 15.6, y0: 0, y1: 6.7 },
+			{ x0: 6.4, x1: 10, z0: -11, z1: 11, y0: 0, y1: 6.7 },
+			// The ticket booth before the entrance.
+			{ x0: 6.3, x1: 7.5, z0: 17.2, z1: 18.6, y0: 0, y1: 2.6, solidOnly: true },
+			// The columns the stair core and the ramp lane do not hold, to under the roof deck.
+			...GARAGE_COLUMNS.filter(([x, z]) => !(x > 6 && Math.abs(z) < 11)).map(([x, z]) =>
+				square(x, z, 0.3, 0, 6.35)
+			),
+			// Deck 2's slab, then the roof deck's, the main roof.
+			{ x0: -10, x1: 10, z0: -16, z1: 16, y0: 3.05, y1: 3.4 },
+			{ x0: -10, x1: 10, z0: -16, z1: 16, y0: 6.35, y1: 6.7 }
+		],
+		color: 8,
+		inset: 0.5,
+		slack: { along: 12, deep: 16 },
+		standIn: garageStandIn()
 	}
 };
 
 export const PREFAB = {
-	/** At most this many prefabs in a city... */
-	max: 6,
+	/** At most this many prefabs in a city (one of each kind)... */
+	max: 7,
 	/** ...no two closer than this, wall to wall (m): a landmark, never a row of them. */
 	spacing: 250,
 	/** Lot to keep clear round the model (m), so it never touches a neighbour's wall. */

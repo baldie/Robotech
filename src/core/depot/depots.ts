@@ -288,8 +288,13 @@ export function withoutDressingOf(layout: CityLayout, ids: readonly number[]): C
 	// Up off its ground over its footprint: the roof's dressing, its headhouse, its roof sign.
 	// No higher than a roof's dressing stands over it: a taller neighbour's roof rail, set in
 	// RAIL_INSET from a wall on the old building's lot line, is within the margin (#1295).
+	// And not on another building's own footprint: a neighbour's rail on its side of
+	// the line, its roof within those 15 m of the old one's (#1295's garage, seed 2).
+	const gone = new Set(ids);
+	const others = layout.buildings.flatMap((b, id) => (gone.has(id) ? [] : [footOf(b)]));
 	const onRoof = (x: number, y: number, z: number) =>
-		old.some((o) => within(o.foot, x, z, 0.5) && y > o.ground + 1 && y <= o.top + 15);
+		old.some((o) => within(o.foot, x, z, 0.5) && y > o.ground + 1 && y <= o.top + 15) &&
+		!others.some((f) => x > f.x0 && x < f.x1 && z > f.z0 && z < f.z1);
 	// Against its walls: a shop sign, an awning.
 	const onWall = (x: number, y: number, z: number) =>
 		old.some((o) => within(o.foot, x, z, 1.6) && y >= o.ground - 1 && y <= o.top + 1);
