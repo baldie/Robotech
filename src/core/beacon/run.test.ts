@@ -155,6 +155,20 @@ describe('the targeting beacon in a run (#927)', () => {
 		expect(again.run.beacon!.phase).toBe('carried');
 	});
 
+	it('with the hand full, taking it off its shelf swaps: the kit put down as a drop would (#1254)', () => {
+		const base = standing(site.at);
+		const full: Run = { ...base, repair: { toolkit: true, heldMs: 400, rack: 3, gone: [] } };
+		expect(beaconNow(full, r)).toBe('take');
+		const manual = step(full, { drop: true }).run.hand!.dropped;
+		const s = step(full, { press: true });
+		expect(s.beacon?.taken).toBe(true);
+		expect(s.hand).toEqual({ dropped: 'kit' });
+		expect(heldBy(s.run, r)).toEqual({ kind: 'beacon' });
+		expect(s.run.repair!.toolkit).toBe(false);
+		expect(s.run.hand!.dropped).toEqual(manual);
+		expect(manual[0]!.item).toEqual({ kind: 'kit', heldMs: 400, rack: 3 });
+	});
+
 	it('left lying goes back to its shelf, unless its building has fallen', () => {
 		const dropped = step(taken(), { drop: true }).run;
 		const later = { ...dropped, clock: dropped.clock + HAND.homeMs + STEP_MS };

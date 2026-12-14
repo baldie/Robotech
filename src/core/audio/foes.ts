@@ -57,7 +57,7 @@ import {
 import { pickLevel } from './engine';
 import { voiceAt, type Ear } from './intruder';
 
-export type FoeSoundKind = 'gun' | 'actuator' | 'step' | 'cannon' | 'jump';
+export type FoeSoundKind = 'gun' | 'actuator' | 'step' | 'cannon' | 'jump' | 'chatter';
 
 /** Which film use each kind plays (core/audio/film FILM_USES). */
 export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
@@ -65,7 +65,8 @@ export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
 	actuator: 'foeActuator',
 	step: 'foeStep',
 	cannon: 'foeCannon',
-	jump: 'foeJump'
+	jump: 'foeJump',
+	chatter: 'foeChatter'
 };
 
 /** Something a foe did that is heard: a burst opened, or a turn started, at `at`. */
@@ -143,8 +144,38 @@ export const FOE_SOUND = {
 		farthest: 600,
 		voices: { desktop: 2, lowPower: 1 },
 		gapMs: 200
+	},
+	/**
+	 * An intruder calling to the others (#1257): one voice at a time, and none
+	 * within `gapMs` of the last, across every foe, so a wave spotting you at
+	 * once is one call-out and the radio never runs on. A voice over its
+	 * loudspeaker carries less than gunfire.
+	 */
+	chatter: {
+		farthest: 400,
+		voices: { desktop: 1, lowPower: 1 },
+		gapMs: 8000
 	}
 } as const;
+
+/**
+ * The call-outs in zentradi_chatter (#1257): six stretches David's 30 s of
+ * chatter was cut to, each a phrase between the recording's own pauses
+ * (from 0, 2.25, 3.45, 8.03, 10.05 and 12.08 s in the original), where each
+ * starts in the shipped file and how long it runs. Played in turn, so the same
+ * one never comes twice running.
+ */
+export const CHATTER_TAKES: readonly FoeTake[] = [
+	{ clip: 'zentradi_chatter', from: 0, seconds: 2.15 },
+	{ clip: 'zentradi_chatter', from: 2.4, seconds: 1.13 },
+	{ clip: 'zentradi_chatter', from: 3.78, seconds: 2.27 },
+	{ clip: 'zentradi_chatter', from: 6.3, seconds: 1.82 },
+	{ clip: 'zentradi_chatter', from: 8.37, seconds: 1.95 },
+	{ clip: 'zentradi_chatter', from: 10.57, seconds: 0.97 }
+];
+
+/** The order the call-outs come in: shuffled once, so neighbours in the file are not neighbours in play. */
+const CHATTER_ORDER = [0, 3, 1, 4, 2, 5] as const;
 
 /**
  * How a battle pod's step differs from the Guardian's (#647, #611 B): the same
@@ -224,6 +255,8 @@ export interface FoeSoundState {
 	readonly gunTurn: number;
 	/** Jumps sounded so far (#728): which of the two is next. */
 	readonly jumpTurn?: number;
+	/** Call-outs sounded so far (#1257): which of CHATTER_TAKES is next. */
+	readonly chatterTurn?: number;
 	/** When each kind last sounded, ms. */
 	readonly lastMs: Readonly<Record<FoeSoundKind, number>>;
 }
@@ -231,12 +264,14 @@ export interface FoeSoundState {
 export const FOE_SOUND_IDLE: FoeSoundState = {
 	gunTurn: 0,
 	jumpTurn: 0,
+	chatterTurn: 0,
 	lastMs: {
 		gun: -Infinity,
 		actuator: -Infinity,
 		step: -Infinity,
 		cannon: -Infinity,
-		jump: -Infinity
+		jump: -Infinity,
+		chatter: -Infinity
 	}
 };
 
@@ -275,6 +310,7 @@ export function hearFoes(
 		.sort((a, b) => a.d - b.d);
 	let { gunTurn } = state;
 	let jumpTurn = state.jumpTurn ?? 0;
+	let chatterTurn = state.chatterTurn ?? 0;
 	const lastMs = { ...FOE_SOUND_IDLE.lastMs, ...state.lastMs };
 	const plays: FoePlay[] = [];
 	for (const { h, d } of near) {
@@ -289,11 +325,13 @@ export function hearFoes(
 		const take: FoeTake =
 			h.kind === 'gun'
 				? guns[gunTurn++ % guns.length]!
-				: onFoot
-					? ONFOOT_STEP.take
-					: h.kind === 'step'
-						? set.footstep
-						: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
+				: h.kind === 'chatter'
+					? CHATTER_TAKES[CHATTER_ORDER[chatterTurn++ % CHATTER_ORDER.length]!]!
+					: onFoot
+						? ONFOOT_STEP.take
+						: h.kind === 'step'
+							? set.footstep
+							: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
 		const far = Math.min(1, d / 200);
 		const heavy = h.kind === 'step' ? podStep : null;
 		const gain = onFoot
@@ -320,7 +358,7 @@ export function hearFoes(
 			...(heavy ? { lowpass: heavy.lowpassHz } : {})
 		});
 	}
-	return { state: { gunTurn, jumpTurn, lastMs }, plays };
+	return { state: { gunTurn, jumpTurn, chatterTurn, lastMs }, plays };
 }
 
 /**

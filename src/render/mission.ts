@@ -32,6 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
+import type { PodShade } from './podShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
@@ -172,6 +173,8 @@ export interface MissionViewOptions {
 	readonly podWalk?: boolean;
 	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
 	readonly portal?: Breach;
+	/** How the pods are shaded (#1256, podShade.ts; default `flat`, today's facets). */
+	readonly podShade?: PodShade;
 }
 
 export function createMissionView(
@@ -188,7 +191,8 @@ export function createMissionView(
 		footJets = true,
 		pods = null,
 		podWalk = true,
-		portal = NEW_SDF1_LAYOUT.breach
+		portal = NEW_SDF1_LAYOUT.breach,
+		podShade = 'flat'
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -253,7 +257,7 @@ export function createMissionView(
 								result.meshes[0]!.parent = align;
 								return result.meshes;
 							})
-						: loadPodModel(scene, spec.source.item, node);
+						: loadPodModel(scene, spec.source.item, node, podShade);
 				loading.then((meshes) => {
 					// Its legs (#653): skinned now, before its shaders compile below.
 					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));

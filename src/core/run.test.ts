@@ -1411,10 +1411,32 @@ describe('the intruder leading the arrival in (#226)', () => {
 			expect(made).toHaveLength(1);
 			expect(made[0]!.world!.foe).toBe(0);
 			expect(made[0]!.at).toEqual(fired.run.lead!.position);
+			// Tagged as the intruders' own (#1253).
+			expect(made[0]!.world!.by).toBe('foe');
 			// Its own guns do not send it looking: the next step, its lead is not a world sound.
 			expect(stepRun(fired.run, pilot, ears).run.lead!.roam!.alert!.world).toBeUndefined();
 			// Switched off, only the player is heard.
 			expect(guns(deaf).run.noise!.some((n) => n.world)).toBe(false);
+		});
+
+		it('#1253: shooting up the city with the player far off, it raises no alert', () => {
+			const ears = city({
+				roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT)
+			});
+			let run = createRun(ears, 'chase', 150);
+			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+			const away = { ...run.craft, position: { x: -9000, y: 300, z: -9000 } };
+			let fired = 0;
+			const alerts: string[] = [];
+			for (let i = 0; i < 60 * 30; i++) {
+				const s = stepRun({ ...run, craft: away }, pilot, ears);
+				run = s.run;
+				fired += s.intruderFire?.shots.length ?? 0;
+				for (const e of s.events ?? []) if (e.kind === 'alert') alerts.push(e.level);
+			}
+			expect(fired).toBeGreaterThan(0);
+			expect(alerts).toEqual([]);
+			expect(run.lead!.roam!.alert!.state).toBe('unaware');
 		});
 
 		describe('the shield, out of the fight (#692)', () => {

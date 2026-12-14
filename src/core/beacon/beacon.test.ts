@@ -7,7 +7,13 @@ import {
 	createBeacon,
 	destroidPose,
 	destroidPost,
+	headingTo,
 	keepOff,
+	mountAt,
+	MUZZLES,
+	roundMount,
+	roundsAim,
+	volleyAim,
 	marks,
 	plant,
 	plantSpot,
@@ -143,7 +149,7 @@ describe('the targeting beacon (#927)', () => {
 		const there = destroidPose(s, onRoof, s.fireAt)!;
 		expect(there.at).toEqual(post.post);
 		expect(there.walking).toBe(0);
-		// It faces the beacon from its post.
+		// With no aim yet worked out (core/run keeps it), it faces the beacon from its post.
 		const toward = Math.atan2(onRoof.x - post.post.x, onRoof.z - post.post.z);
 		expect(Math.cos(there.yaw - toward)).toBeGreaterThan(0.99);
 		const done = { ...s, backAt: s.fireAt + 5000 };
@@ -207,5 +213,73 @@ describe('setting the beacon down (#1255)', () => {
 		const b = plant(carried, onRoof, roofs, 0, post, BEACON, ahead);
 		expect(b.planted!.at).toEqual(ahead);
 		expect(b.planted!.building).toBe(4);
+	});
+});
+
+describe('the Destroid faces what it fires at, and fires from its barrels (#1282)', () => {
+	const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+	// Foes marked on one side of the beacon, well off the line from the post to it.
+	const side = [
+		{ x: 60, y: 0, z: 150 },
+		{ x: 90, y: 0, z: 170 }
+	];
+
+	it('turns at its post to face the marked foes, not the beacon', () => {
+		const b = plant(carried, onRoof, roofs, 0, post);
+		const aim = volleyAim(onRoof, side, 5);
+		const s = { ...b.strike!, aim };
+		const yaw = destroidPose(s, onRoof, s.fireAt)!.yaw;
+		const toFoes = headingTo(post.post, { x: 75, y: 0, z: 160 });
+		expect(turn(yaw, toFoes)).toBeLessThan(0.1);
+		expect(turn(yaw, headingTo(post.post, onRoof))).toBeGreaterThan(0.25);
+	});
+
+	it('with none marked, faces the zone it shells: the middle of where its rounds land', () => {
+		const rounds = volley(post.post, onRoof, [], 0, 9);
+		const aim = volleyAim(onRoof, [], 9);
+		expect(aim).toEqual(roundsAim(rounds, onRoof));
+		const s = { ...plant(carried, onRoof, roofs, 0, post).strike!, aim };
+		expect(turn(destroidPose(s, onRoof, s.fireAt)!.yaw, headingTo(post.post, aim))).toBeLessThan(
+			1e-9
+		);
+	});
+
+	it('every round leaves a muzzle of the pose it fires in, none from the centre line', () => {
+		const cases = [
+			side,
+			[],
+			[{ x: 300, y: 0, z: 0 }],
+			Array.from({ length: 9 }, (_, i) => ({ x: 200 + i * 9, y: 0, z: -120 }))
+		];
+		for (const targets of cases)
+			for (const seed of [1, 2, 3]) {
+				const v = volley(post.post, onRoof, targets, 0, seed);
+				const yaw = headingTo(post.post, roundsAim(v, onRoof));
+				const used = new Set<string>();
+				v.forEach((r, i) => {
+					const mounts = r.kind === 'shell' ? MUZZLES.cannons : MUZZLES.arms;
+					const m = roundMount(i);
+					expect(mounts).toContain(m);
+					expect(r.from).toEqual(mountAt(post.post, yaw, m));
+					// Off the centre line through its soles along its heading, by a barrel's offset.
+					const dx = r.from.x - post.post.x,
+						dz = r.from.z - post.post.z;
+					const lateral = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
+					expect(lateral).toBeGreaterThan(2);
+					used.add(`${r.kind}:${m.side}`);
+				});
+				if (v.length >= 8) expect(used.size).toBe(MUZZLES.cannons.length + MUZZLES.arms.length);
+			}
+	});
+
+	it('the cannons are high on its back and forward; the arms lower, either side', () => {
+		for (const c of MUZZLES.cannons) {
+			expect(c.up).toBeGreaterThan(18);
+			expect(c.up).toBeLessThanOrEqual(22.5);
+			expect(c.forward).toBeGreaterThan(10);
+		}
+		const [a, b] = MUZZLES.arms;
+		expect(Math.sign(a!.side)).toBe(-Math.sign(b!.side));
+		for (const m of MUZZLES.arms) expect(m.up).toBeLessThan(15);
 	});
 });

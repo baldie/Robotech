@@ -6,6 +6,7 @@ import { FOE_LOOKS, FOE_MODELS, PODS, type FoeModelId } from '../foes/pods';
 import { createAlert, type Awareness } from '../guide/alert';
 import type { Lead, Walker } from '../guide/lead';
 import type { Roam } from '../guide/roam';
+import { createTactic, type Tactic } from '../guide/tactics';
 import { STEP_MS } from '../loop';
 import type { Role } from '../waves/waves';
 import {
@@ -157,15 +158,41 @@ describe('every foe reports what it does (#971 S4)', () => {
 				expect(report(a('unaware'), a('heard'), slot)).toMatchObject([
 					{ kind: 'alert', level: 'heard', who: { foe: slot } }
 				]);
+				// Spotting you, it calls to the others (#1257).
 				expect(report(a('heard'), a('spotted'), slot)).toMatchObject([
-					{ kind: 'alert', level: 'spotted' }
+					{ kind: 'alert', level: 'spotted' },
+					{ kind: 'call', why: 'spotted', who: { foe: slot } }
 				]);
 				expect(report(a('unaware'), a('spotted'), slot)).toMatchObject([
-					{ kind: 'alert', level: 'spotted' }
+					{ kind: 'alert', level: 'spotted' },
+					{ kind: 'call', why: 'spotted' }
 				]);
 				expect(report(a('spotted'), a('heard'), slot)).toEqual([]);
 				// Its model plays the sting on it.
 				expect(stings(FOE_LOOKS[id].sting, 'spotted')).toBe(FOE_LOOKS[id].sting !== null);
+			});
+
+			it(`${tag}: a callout going out and a sweep laid out are calls (#1257)`, () => {
+				const t = (over: Partial<Tactic>) =>
+					foe(id, {
+						roam: { ...alerted('heard'), tactic: { ...createTactic(), ...over } } as Roam
+					});
+				expect(report(t({ sinceCall: 400 }), t({ sinceCall: 0 }), slot)).toMatchObject([
+					{ kind: 'call', why: 'callout', who: { foe: slot, model: id } }
+				]);
+				expect(report(t({ sinceCall: 400 }), t({ sinceCall: 416 }), slot)).toEqual([]);
+				const at = { x: 40, y: 0, z: 60 };
+				expect(report(t({}), t({ swept: at }), slot)).toMatchObject([
+					{ kind: 'call', why: 'sweep' }
+				]);
+				expect(report(t({ swept: at }), t({ swept: { ...at } }), slot)).toEqual([]);
+				// A foe going down calls to no one.
+				const down = t({ sinceCall: 0 });
+				expect(
+					kinds(
+						report(t({ sinceCall: 400 }), { ...down, health: { ...down.health, left: 0 } }, slot)
+					)
+				).toEqual(['hit', 'down']);
 			});
 
 			it(`${tag}: its fire is its own`, () => {

@@ -236,7 +236,7 @@ import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
 import { easeTilt, heldTilt, pickSkyBattle, skylineFor, type SkyHold } from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -1812,13 +1812,16 @@ let blastDoorAsked = false;
 let shuttersOpen: readonly boolean[] = [];
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
-/** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
-function pilotStep(at: Vec3, landed?: number) {
+/**
+ * A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing.
+ * On metal (#1257) in a lift car or `aboard` a tram car, indoors on a building's floors.
+ */
+function pilotStep(at: Vec3, landed?: number, aboard = false) {
 	const kit = arrivalCity?.city ?? city;
 	if (!stepAudio || !kit) return;
 	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
 		? 'glass'
-		: groundSurface(kit.layout, at);
+		: footSurface(kit.layout, at, aboard || (footStage?.inCar ?? -1) >= 0);
 	stepAudio.step(surface, landed);
 }
 /**
@@ -3047,9 +3050,13 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot's hand (#918): what was put down or picked up, for a headless check.
 		if (step.hand) {
-			document.body.dataset['hand'] = step.hand.dropped
-				? `dropped:${step.hand.dropped}`
-				: `picked:${step.hand.picked}`;
+			// A swap (#1254) puts one down and picks one up: both, put down first.
+			document.body.dataset['hand'] = [
+				step.hand.dropped && `dropped:${step.hand.dropped}`,
+				step.hand.picked && `picked:${step.hand.picked}`
+			]
+				.filter(Boolean)
+				.join(' ');
 			if (step.cassette === undefined)
 				document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
@@ -3077,7 +3084,8 @@ engine.runRenderLoop(() => {
 					step.foot.fatal
 						? Math.max(step.foot.landed ?? 0, rules.foot?.tuning.landFull ?? LANDING_FULL)
 						: step.foot.landed
-				)
+				),
+				!!step.foot.aboard
 			);
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
@@ -3157,6 +3165,10 @@ engine.runRenderLoop(() => {
 				if (stung || !stings(FOE_LOOKS[e.who.model].sting, e.level)) return;
 				stung = true;
 				soundAlert();
+			},
+			// It called to the others (#1257): the Zentradi chatter, at it (core/audio/foes paces it).
+			call: (e) => {
+				if (foeSoundLevel !== null) foeHeard.push({ kind: 'chatter', at: e.at });
 			},
 			// Its guns (#482 plays their sound from the rounds): counted, for a headless check.
 			fire: () => {

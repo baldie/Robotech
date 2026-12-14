@@ -99,7 +99,15 @@ export const FILM_CLIPS = {
 	 * like the film's, and only its AAC copy is encoded (tools/audio/sfx-loops
 	 * SFX_FILM). Measured the same way. It opens on 0.1 s of near silence.
 	 */
-	intruder_alerted: { lufs: -11.4, peakDb: -0.5, seconds: 2.014, start: 0.1 }
+	intruder_alerted: { lufs: -11.4, peakDb: -0.5, seconds: 2.014, start: 0.1 },
+	/*
+	 * Zentradi radio chatter (#1257), from David's 30 s zentradi_chatter.wav:
+	 * six short call-outs cut from it with ffmpeg, each with 0.25 s of silence
+	 * after it, turned down 4 dB (tools/audio/sfx-loops SFX_ONESHOTS; never
+	 * trimmed: core/audio/foes CHATTER_TAKES seeks into it). Measured on the
+	 * files as shipped, the peak the louder codec's (the Ogg).
+	 */
+	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -239,7 +247,14 @@ export const FILM_USES = {
 	 * (taste:audio). `?alertsfx=off`, or `?newsfx=off`, plays the synthesised
 	 * sting it replaced instead (ui/sting, alertSound).
 	 */
-	alert: { clips: ['intruder_alerted'], lufs: -18 }
+	alert: { clips: ['intruder_alerted'], lufs: -18 },
+	/**
+	 * An intruder calling to the others (#1257, core/body/events 'call'):
+	 * David's Zentradi chatter, one short call-out at a time (core/audio/foes
+	 * CHATTER_TAKES), at the foe, a shade under its guns (foeGun -18), falling
+	 * off with distance as the city's sounds do. Taste call (taste:audio).
+	 */
+	foeChatter: { clips: ['zentradi_chatter'], lufs: -20 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -287,7 +302,9 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	shutterSlam: { clips: [], lufs: -22 },
 	liftChime: { clips: [], lufs: -27 },
 	tramChime: { clips: [], lufs: -25 },
-	alert: { clips: [], lufs: -18 }
+	alert: { clips: [], lufs: -18 },
+	// Not one of #728's: the chatter plays with either set.
+	foeChatter: FILM_USES.foeChatter
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */

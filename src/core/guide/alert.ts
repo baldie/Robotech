@@ -87,7 +87,13 @@ export type AlertTuning = Omit<
 
 export type Awareness = 'unaware' | 'heard' | 'spotted';
 
-/** A sound the player did not make (#1150, guide/worldNoise). */
+/**
+ * Who caused a sound (#1253): the player and what the player did, or the
+ * intruders themselves. Only the player's raise an alert.
+ */
+export type Cause = 'player' | 'foe';
+
+/** A sound the player did not make directly (#1150, guide/worldNoise). */
 export type WorldSound = 'guns' | 'blast' | 'death' | 'strike';
 
 /** A sound: where, and how far it carries. The player's, unless `world` says otherwise. */
@@ -95,10 +101,16 @@ export interface Noise {
 	readonly at: Vec3;
 	readonly reach: number;
 	/**
-	 * A sound of the world (#1150, guide/worldNoise): what it was, and the foe
-	 * that made it (its slot in `allFoes`), who does not hear it. Absent: the player's.
+	 * A sound of the world (#1150, guide/worldNoise): what it was, the foe
+	 * that made it (its slot in `allFoes`), who does not hear it, and who
+	 * caused it (#1253): `foe` for the intruders' own guns and shells, which
+	 * raise no alert. Absent: the player's.
 	 */
-	readonly world?: { readonly kind: WorldSound; readonly foe?: number };
+	readonly world?: {
+		readonly kind: WorldSound;
+		readonly foe?: number;
+		readonly by: Cause;
+	};
 }
 
 export interface Alert {

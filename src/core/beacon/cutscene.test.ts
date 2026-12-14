@@ -2,7 +2,16 @@
 // Monster's ride up and down, the cameras, the kill switch.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
-import { BEACON, createBeacon, plant, volley, type Beacon } from './beacon';
+import {
+	BEACON,
+	createBeacon,
+	headingTo,
+	plant,
+	roundsAim,
+	volley,
+	volleyAim,
+	type Beacon
+} from './beacon';
 import {
 	CUT_SHOTS,
 	cutFlight,
@@ -100,6 +109,7 @@ describe('the Destroid cutscene (#1030)', () => {
 		const turning = cutPose(s, beaconAt, k.up + c.turnMs / 2)!;
 		expect(turning.walking).toBe(1);
 		const faced = cutPose(s, beaconAt, k.fire)!;
+		// With no aim on the strike, the beacon; core/run keeps one (#1282, below).
 		const face = Math.atan2(beaconAt.x - hatch.at.x, beaconAt.z - hatch.at.z);
 		expect(Math.cos(faced.yaw - face)).toBeCloseTo(1);
 		expect(faced.walking).toBe(0);
@@ -135,6 +145,30 @@ describe('the Destroid cutscene (#1030)', () => {
 		const m = cutMuzzles(cutPose(fired(), beaconAt, cutTimes(fired()).down)!);
 		expect(m).toHaveLength(4);
 		for (const p of m) expect(p.y).toBeGreaterThan(15);
+	});
+
+	it('turns to face the foes its volley is fired at, not the beacon (#1282)', () => {
+		const s0 = planted().strike!;
+		const foes = [
+			{ x: 30, y: 0, z: 160 },
+			{ x: -20, y: 0, z: 150 }
+		];
+		const aim = volleyAim(beaconAt, foes, 7);
+		const rounds = volley(s0.post, beaconAt, foes, s0.fireAt, 7, 0, cutFlight(BEACON));
+		expect(roundsAim(rounds, beaconAt)).toEqual(aim);
+		const s = { ...s0, rounds, aim };
+		const k = cutTimes(s);
+		const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+		// It comes up `turnBy` off its aim and turns to it.
+		expect(turn(cutPose(s, beaconAt, k.up)!.yaw, headingTo(hatch.at, aim))).toBeCloseTo(
+			DESTROID_CUT.turnBy
+		);
+		const yaw = cutPose(s, beaconAt, k.fire)!.yaw;
+		expect(turn(yaw, headingTo(hatch.at, { x: 5, y: 0, z: 155 }))).toBeLessThan(0.1);
+		expect(turn(yaw, headingTo(hatch.at, beaconAt))).toBeGreaterThan(0.2);
+		// The smoke curls from the tips the shells left.
+		const tips = cutMuzzles(cutPose(s, beaconAt, k.fire)!);
+		for (const r of rounds.filter((r) => r.kind === 'shell')) expect(tips).toContainEqual(r.from);
 	});
 
 	it('a raid holding it pushes every beat later together', () => {
