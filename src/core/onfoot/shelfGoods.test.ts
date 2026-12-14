@@ -44,10 +44,11 @@ function goods(id: number, seed = 7) {
 }
 
 describe('shelves that shake (#1061)', () => {
-	it('is off by default, an Experimental switch', () => {
-		expect(pickShelves('')).toBe(false);
+	it('is on by default, `?shelves=off` the kill switch (#1305)', () => {
+		expect(pickShelves('')).toBe(true);
 		expect(pickShelves('?shelves=on')).toBe(true);
 		expect(pickShelves('?shelves=off')).toBe(false);
+		expect(pickShelves('?shelves=0')).toBe(false);
 	});
 
 	it('stands shelves in most shops, against a unit wall, clear of the furniture and the doors', () => {
