@@ -64,7 +64,7 @@ describe('the meter bars (#442)', () => {
 		const keys = root.children.map((r) => r.dataset['meter']);
 		expect(keys).toEqual(['missiles', 'shield', 'gun']);
 		expect(root.children.map((r) => r.attrs['aria-label'])).toEqual([
-			'Missiles',
+			'Swarm Missiles',
 			'Shield',
 			'Gun pod'
 		]);
@@ -121,6 +121,19 @@ describe('the meter bars (#442)', () => {
 		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('dumbfire');
 		hud.update(bars());
 		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('salvo');
+	});
+
+	it('names the load on the missiles row: Swm or Hvy (#1298)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		const label = () => ticksOf(root, 'missiles').row.children[0]!.textContent;
+		const spoken = () => ticksOf(root, 'missiles').row.attrs['aria-label'];
+		expect(label()).toBe('Swm');
+		hud.update(bars({ bay: 'dumbfire' }));
+		expect([label(), spoken()]).toEqual(['Hvy', 'Heavy Rocket']);
+		hud.update(bars());
+		expect([label(), spoken()]).toEqual(['Swm', 'Swarm Missiles']);
 	});
 
 	it('makes no new elements on a steady frame', () => {

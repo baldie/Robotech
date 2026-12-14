@@ -60,11 +60,12 @@ export function pickAnnounce(search: string): boolean {
 
 /**
  * What each supply's word says (#840): what it refills, "+" for a top-up
- * (David, card #853 B). Capitals come from the word's style.
+ * (David, card #853 B), naming the weapons as David renamed them (#1298).
+ * Capitals come from the word's style.
  */
 export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
-	missiles: '+Missiles',
-	dumbfire: '+1 Dumbfire',
+	missiles: '+Swarm Missiles',
+	dumbfire: '+1 Heavy Rocket',
 	shield: '+Shield'
 };
 
@@ -72,13 +73,14 @@ export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
  * The line under PROTOCULTURE (#1157, David: "+1 MAX SHLD +1 MAX MSL"): what
  * the pickup raised, read from the gains it carried (core/meters/gains), in
  * David's words and order, two spaces between. Only the shield and the
- * missiles are named, as he named them; a bar it left alone is not, and with
+ * missiles are named, as he named them (the missiles' MSL now SWM, the bar's
+ * label since #1298); a bar it left alone is not, and with
  * nothing gained (`?meters=off`) there is no line.
  */
 export function gainsLine(g: MaxGains): string {
 	const parts: string[] = [];
 	if (g.shield > 0) parts.push(`+${g.shield} MAX SHLD`);
-	if (g.missiles > 0) parts.push(`+${g.missiles} MAX MSL`);
+	if (g.missiles > 0) parts.push(`+${g.missiles} MAX SWM`);
 	return parts.join('  ');
 }
 
