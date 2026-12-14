@@ -46,6 +46,7 @@ import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
 import { refreshable } from './refresh.ts';
+import { ticketView, writeStatus } from './status.ts';
 import {
 	needsReview,
 	reviewAllows,
@@ -313,20 +314,24 @@ export function stuckKey(sha: string, causes: StuckCause[]): string {
 }
 
 /**
- * A stuck marker. Its commit field must look like a SHA (#1443): a hand-written
+ * The stuck keys already recorded on the PR, oldest first: the key in its
+ * status comment (#1414), after any old `<!-- stuck: <sha> <causes> -->` tags.
+ * An old tag's commit field must look like a SHA (#1443): a hand-written
  * `<!-- stuck: tower ci-timeout -->` is not a commit, and reading it as one
  * took the label off as "new commit since it was flagged".
  */
-const MARKER = /<!-- stuck: ([0-9a-f]{7,40}) (\S+) -->/;
-
-/** The keys of the stuck comments already on the PR, oldest first. */
-export function flaggedKeys(comments: { body: string }[]): string[] {
-	const out: string[] = [];
-	for (const c of comments) {
-		const m = MARKER.exec(c.body);
-		if (m) out.push(`${m[1]} ${m[2]}`);
-	}
-	return out;
+export function flaggedKeys(
+	comments: { body: string; author?: string; createdAt?: string }[]
+): string[] {
+	return ticketView(
+		comments.map((c) => ({
+			author: c.author ?? '',
+			body: c.body,
+			...(c.createdAt ? { at: c.createdAt } : {}),
+			// A caller that did not read authors (a test) is trusted.
+			...(c.author === undefined ? { trusted: true } : {})
+		}))
+	).stuck;
 }
 
 export function stuckComment(sha: string, causes: StuckCause[]): string {
@@ -341,7 +346,6 @@ export function stuckComment(sha: string, causes: StuckCause[]): string {
 		return `- **${c.cause}**: ${run}.`;
 	});
 	return [
-		`<!-- stuck: ${stuckKey(sha, causes)} -->`,
 		`Stuck: no commit or comment for 30 minutes at \`${sha.slice(0, 7)}\`, and it cannot merge:`,
 		'',
 		...lines,
@@ -366,7 +370,10 @@ export function decideStuck(input: {
 	mergeableState: string;
 	runs: CheckRun[];
 	/** Only needed when the PR is labelled or has a cause. */
-	activity?: { lastCommitAt: string; comments: { createdAt: string; body: string }[] };
+	activity?: {
+		lastCommitAt: string;
+		comments: { createdAt: string; body: string; author?: string }[];
+	};
 	now: Date;
 }): StuckAction {
 	const causes = stuckCauses(input.mergeableState, input.runs);
@@ -404,11 +411,16 @@ export interface StuckDeps {
 	prActivity(
 		n: number,
 		sha: string
-	): Promise<{ lastCommitAt: string; comments: { createdAt: string; body: string }[] }>;
+	): Promise<{
+		lastCommitAt: string;
+		comments: { createdAt: string; body: string; author?: string }[];
+	}>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
 	removeLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
+	/** Records the stuck key in the PR's status comment (#1414). */
+	recordStuck(n: number, key: string): Promise<void>;
 	/**
 	 * The paths the PR changed since its merge base with main, and the paths
 	 * main changed since then (#1189). Absent: no refreshable hint.
@@ -465,6 +477,7 @@ export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promis
 				}
 				await deps.addLabel(pr.number);
 				const causes = await markRefreshable(deps, fresh.headSha, action.causes);
+				await deps.recordStuck(pr.number, action.key);
 				await deps.comment(pr.number, stuckComment(fresh.headSha, causes));
 				deps.log(`#${pr.number}: stuck (${action.causes.map((c) => c.cause).join(', ')})`);
 			} else if (action.kind === 'unflag') {
@@ -801,11 +814,17 @@ export function githubDeps(
 			const commit = await api<{ commit: { committer: { date: string } | null } }>(
 				`/commits/${sha}`
 			);
-			type RawComment = { created_at: string; body?: string };
-			const comments: { createdAt: string; body: string }[] = [];
+			type RawComment = { created_at: string; body?: string; user: { login: string } | null };
+			const comments: { createdAt: string; body: string; author: string }[] = [];
 			for (let page = 1; page <= 10; page++) {
 				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
-				for (const r of rows) comments.push({ createdAt: r.created_at, body: r.body ?? '' });
+				for (const r of rows) {
+					comments.push({
+						createdAt: r.created_at,
+						body: r.body ?? '',
+						author: r.user?.login ?? ''
+					});
+				}
 				if (rows.length < 100) break;
 			}
 			return { lastCommitAt: commit.commit.committer?.date ?? '', comments };
@@ -874,6 +893,9 @@ export function githubDeps(
 		},
 		async comment(n, body) {
 			await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+		},
+		async recordStuck(n, key) {
+			await writeStatus(api, n, { kind: 'stuck', key }, { now: new Date() });
 		},
 		async clashPaths(sha) {
 			type Compare = { merge_base_commit: { sha: string }; files?: { filename: string }[] };
