@@ -475,16 +475,16 @@ describe('needsReload: the change waits for a reload', () => {
 	});
 });
 
-describe('Pod shading (#1323)', () => {
-	const entry = EXPERIMENTS.find((e) => e.param === 'podshade');
-	it('offers Smooth (the default), Flat and Cel bands', () => {
+describe('Intruder shading (#1419)', () => {
+	const entry = EXPERIMENTS.find((e) => e.param === 'foeshade');
+	it('offers Smooth (the default), Flat facets and Cel bands like the city', () => {
 		expect(entry?.kind).toBe('choice');
 		expect(entry?.options.map((o) => o.value)).toEqual([null, 'flat', 'cel']);
 		expect(entry?.options[0]?.label).toBe('Smooth');
-		expect(entry?.options[2]?.label).toBe('Cel bands');
+		expect(entry?.options[2]?.label).toBe('Cel bands like the city');
 	});
 	it('a stored pick boots as its URL word; nothing stored adds none', () => {
-		expect(experimentSearch('', { podshade: 'cel' })).toBe('?podshade=cel');
-		expect(experimentSearch('', {})).not.toContain('podshade');
+		expect(experimentSearch('', { foeshade: 'cel' })).toBe('?foeshade=cel');
+		expect(experimentSearch('', {})).not.toContain('foeshade');
 	});
 });

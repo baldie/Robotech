@@ -292,8 +292,8 @@ export async function createScene(
 		podWalk: pickPodWalk(search) !== null,
 		// The breach on the SDF-1 (#589).
 		portal: NEW_SDF1_LAYOUT.breach,
-		// The foes' shading (#1256): smoothed normals, standard; Experimental > Pod shading
-		// (`?podshade=flat|cel`, #1323) for the card's others; `?foeshade=flat` kills it.
+		// The foes' shading (#1256): smoothed normals, standard; Experimental >
+		// Intruder shading (`?foeshade=flat|cel`, #1419) for the others, every kind.
 		foeShade: pickFoeShade(search)
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.

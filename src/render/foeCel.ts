@@ -7,9 +7,13 @@
 // and a barycentric coordinate, as a city kit is. The rig finds the Glaug's
 // pieces by place, not by index (core/foes/podGait bonesOf), so un-indexing
 // leaves its parts as they were. Its colours are the kit's vertex colours,
-// on the white map; no new art.
+// on the white map; no new art. Experimental > Intruder shading (#1419) puts
+// every intruder kind under it: the Queadluun-Rau, textured and unskinned,
+// keeps its own colour map in place of the white one (foeShade shadeFoes).
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import type { Material } from '@babylonjs/core/Materials/material';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -52,6 +56,9 @@ export const CEL_FRAGMENT = propFragment('off');
 
 const inked = new WeakSet<Geometry>();
 
+/** What an inked geometry carries: the rest is per old vertex (skinning comes after, from the rig). */
+const KEPT = new Set(['position', 'normal', 'uv', 'color']);
+
 /**
  * Each mesh's geometry inked (once per geometry: copies share it), as a city
  * kit's: un-indexed, flat normals, the barycentric `bary`. Left in glTF's frame
@@ -79,6 +86,11 @@ export function inkFoeMeshes(meshes: readonly AbstractMesh[]): AbstractMesh[] {
 			},
 			POD_CREASE
 		);
+		// Every other attribute (the Queadluun-Rau's tangents and spare uv sets)
+		// is per old vertex: dropped, not left the wrong length.
+		for (const kind of geometry.getVerticesDataKinds()) {
+			if (!KEPT.has(kind)) geometry.removeVerticesData(kind);
+		}
 		const data = new VertexData();
 		data.positions = g.positions;
 		data.normals = g.normals;
@@ -93,12 +105,28 @@ export function inkFoeMeshes(meshes: readonly AbstractMesh[]): AbstractMesh[] {
 	return done;
 }
 
-const materials = new WeakMap<Scene, ShaderMaterial>();
+const materials = new WeakMap<Scene, Map<BaseTexture | null, ShaderMaterial>>();
+const made = new WeakSet<Material>();
 
-/** The one cel material for a scene's pods: the city props' key, bands, ink and haze. */
-export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): ShaderMaterial {
-	const made = materials.get(scene);
-	if (made) return made;
+/** Whether a material is a foe cel one (so a mesh is not dressed twice). */
+export function isFoeCel(material: Material | null | undefined): boolean {
+	return !!material && made.has(material);
+}
+
+/**
+ * The cel material for a scene's foes: the city props' key, bands, ink and
+ * haze. One per scene and colour map: `map` null is the pods' white map (their
+ * colours are in the vertices); a textured foe (the Queadluun-Rau) gives its own.
+ */
+export function foeCelMaterial(
+	scene: Scene,
+	map: BaseTexture | null = null,
+	look: CityLook = CITY_LOOK
+): ShaderMaterial {
+	let byMap = materials.get(scene);
+	if (!byMap) materials.set(scene, (byMap = new Map()));
+	const known = byMap.get(map);
+	if (known) return known;
 	const cover = coverOptions(scene);
 	const m = new ShaderMaterial(
 		'Foe cel',
@@ -126,7 +154,7 @@ export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): Shader
 	coverMaterial(scene, m, CEL_BANDS[1] / look.bands[2]);
 	m.setTexture(
 		'map',
-		RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false)
+		map ?? RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false)
 	);
 	// Never dissolved by distance: a foe stays drawn as far as it is seen.
 	m.setFloat('reach', 1e7);
@@ -144,11 +172,12 @@ export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): Shader
 	});
 	m.onDisposeObservable.addOnce(() => {
 		scene.onBeforeRenderObservable.remove(eye);
-		materials.delete(scene);
+		byMap.delete(map);
 	});
 	// The shader turns each normal toward the eye, as the props': both sides drawn.
 	m.backFaceCulling = false;
 	m.alphaMode = Constants.ALPHA_DISABLE;
-	materials.set(scene, m);
+	byMap.set(map, m);
+	made.add(m);
 	return m;
 }

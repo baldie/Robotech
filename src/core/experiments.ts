@@ -183,20 +183,22 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Intruders pause a beat before acting, look skyward at distant noises, limp when hit in a leg, face each other and point or nod when they talk, squat to peek in windows and prod cars, and hop only for a reason',
 		issue: 1394
 	}),
-	// `?podshade=` (render/foeShade pickFoeShade, render/foeCel): card #1297's three
-	// pod shadings side by side, for every intruder on the pods' kit (#1323). Smooth is
-	// the standard (#1256); Cel bands puts the city's inked, banded shader on them,
-	// bending with their walking legs. `view`: only how they are drawn.
+	// `?foeshade=` (render/foeShade pickFoeShade and shadeFoes, render/foeCel): every
+	// intruder kind (pods, officer, boss; in the city, the battle and the chase) in
+	// one of three shadings, side by side (#1419, after #1297 and #1323). Smooth is the
+	// standard (#1256); Flat facets takes the normals off; Cel bands puts the city's
+	// inked, banded shader on them, bending with the pods' walking legs. `?podshade=`,
+	// the old word, still works. `view`: only how they are drawn.
 	choice({
-		param: 'podshade',
-		label: 'Pod shading',
+		param: 'foeshade',
+		label: 'Intruder shading',
 		about:
-			'Smooth: the standard, shaded like the VF-1. Flat: every facet its own shade. Cel bands: inked, three light bands, like the city',
-		issue: 1323,
+			'Every intruder, pods and boss. Smooth: the standard, shaded like the VF-1. Flat facets: every facet its own shade. Cel bands: inked, three light bands, like the city',
+		issue: 1419,
 		options: [
 			{ value: 'smooth', label: 'Smooth' },
-			{ value: 'flat', label: 'Flat' },
-			{ value: 'cel', label: 'Cel bands' }
+			{ value: 'flat', label: 'Flat facets' },
+			{ value: 'cel', label: 'Cel bands like the city' }
 		]
 	}),
 	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
