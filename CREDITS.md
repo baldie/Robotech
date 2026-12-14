@@ -235,6 +235,25 @@ sources are kept out of git (`assets/private/beacon/`,
 The Destroid Monster is a design owned by Harmony Gold, Big West and Studio
 Nue; the licence above covers the model, not the design.
 
+### The final boss: Miriya's Queadluun-Rau (#1289)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "SD Macross Queadluun-Rau Miriya" (`public/assets/kits/queadluun/`) | tipatat (https://sketchfab.com/tipatat) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b |
+
+The game ships a **modified version**: turned to face forward, scaled to
+18.67 m (a battle pod's height, her proportions kept), the missile clusters
+sealed inside her shoulder pods left out (from about 17,400 triangles to
+6,270), her six flat colours baked into vertex colours, and stored as Draco.
+The game cuts her into a body and two legs at load for its own walk. The
+source is kept out of git (`assets/private/queadluun_miriya/`,
+`assets/private.md`); only the baked kit ships.
+
+> This work is based on "SD Macross Queadluun-Rau Miriya" (https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The Queadluun-Rau is a design owned by Harmony Gold, Big West and Studio Nue;
+the licence above covers the model, not the design.
+
 ### Macross City's upgrade: the Low Poly Everything Bundle by EH98 (#1043)
 
 | Packs | Author | Licence | Source |

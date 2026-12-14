@@ -81,6 +81,20 @@ Two **CC-BY-4.0** Sketchfab downloads supplied by David (credited in
 | `beacon` | `assets/private/beacon/` | `beacon.zip` | https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef |
 | `destroid` | `assets/private/destroid/` | `destroid.zip` | https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e |
 
+## Miriya's Queadluun-Rau, the final boss (#1289)
+
+CC-BY-4.0, so its licence would allow the source in git; it is kept here
+like the Destroid, by the same artist, and only the baked kit ships. The glb
+carries its credit in `asset.extras` only (no `license.txt`), so the kit's
+config writes it out (`MIRIYA_CREDIT` in `tools/assets/kits.ts`).
+
+| Kit | Folder | Download (Sketchfab, glb) |
+|---|---|---|
+| `queadluun` | `assets/private/queadluun_miriya/queadluun-rau_miriya.glb` | David's `Downloads/queadluun-rau_miriya.glb` (copied, never moved): https://sketchfab.com/3d-models/sd-macross-queadluun-rau-miriya-c45e5442673140cc828e38f1fed5ba2b |
+
+To re-bake: `npx tsx tools/assets/bake-one-kit.ts queadluun`. Any task that
+re-bakes or edits her model is Tower's, not a builder's (#1289).
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |

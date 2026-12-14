@@ -2156,7 +2156,9 @@ function withEvents(step: RunStep, events: readonly BodyEvent[]): RunStep {
  */
 function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
-	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning);
+	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
+	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
+	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
 	const alert = out.roam.alert;
 	return {
@@ -3088,8 +3090,16 @@ function gazed<S extends { readonly lead: Lead }>(
 	others: readonly (Lead | null)[]
 ): S {
 	const lead = minded(out.lead, foe, rules, salt);
-	if (!rules.lookAround || !lead.walker) return lead === out.lead ? out : { ...out, lead };
-	const v = lead.roam?.velocity;
+	// The boss on her feet (#1289): her body turns on her hips as a pod's does (drawn on Miriya's legs).
+	const afoot = lead.boss?.feet === 'afoot';
+	if (!rules.lookAround || !(lead.walker || afoot))
+		return lead === out.lead ? out : { ...out, lead };
+	const v = afoot
+		? {
+				x: (lead.position.x - foe.position.x) * (1000 / STEP_MS),
+				z: (lead.position.z - foe.position.z) * (1000 / STEP_MS)
+			}
+		: lead.roam?.velocity;
 	// Its mien's look (#1394): what it holds for, the other it talks to, where it points.
 	const look = rules.mien ? gazeTarget(lead, others, rules.mien) : null;
 	const gaze = stepGaze(
@@ -3098,7 +3108,7 @@ function gazed<S extends { readonly lead: Lead }>(
 			position: lead.position,
 			orientation: lead.orientation,
 			speed: v ? Math.hypot(v.x, v.z) : 0,
-			grounded: lead.walker.grounded,
+			grounded: afoot || !!lead.walker?.grounded,
 			alert: lead.roam?.alert,
 			...(look ? { at: look.at, far: look.far } : {})
 		},

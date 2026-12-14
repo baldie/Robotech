@@ -17,7 +17,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
-import { foeLook, PODS } from '../foes/pods';
+import { foeLook, pickPods, PODS } from '../foes/pods';
 import { CRAFTS } from '../craft';
 import { existsSync } from 'node:fs';
 import { POD_WALK } from '../foes/podGait';
@@ -253,9 +253,12 @@ describe('the waves in a run (#447)', () => {
 			if (wave === 1) expect(run.lead!.role).toBe('officer');
 			if (wave === 2) expect(run.lead!.role).toBe('boss');
 			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
-			// The boss wears the Meltrandi, the Queadluun-Rau David picked (#1151).
+			// The boss wears Miriya's Queadluun-Rau (#1289); Options > Experimental > Final
+			// boss: Armour keeps the Meltrandi David picked before (#1151).
 			if (wave === 2) {
-				expect(foeLook(run.lead!, PODS).model).toBe('queadluun');
+				expect(foeLook(run.lead!, PODS).model).toBe('miriya');
+				expect(foeLook(run.lead!, pickPods('?boss=armour')).model).toBe('queadluun');
+				expect(existsSync('public/assets/kits/queadluun/scene.glb')).toBe(true);
 				expect(CRAFTS.queadluun.model).toBe('meltrandi');
 				expect(existsSync('public/assets/meltrandi/slice/scene.gltf')).toBe(true);
 			}
