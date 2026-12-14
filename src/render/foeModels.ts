@@ -9,13 +9,19 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { kitUrl } from '../core/city/kits';
+import { smoothPodNormals, type PodShade } from './podShade';
 
 const kits = new WeakMap<Scene, Promise<AssetContainer>>();
 
-function podKit(scene: Scene): Promise<AssetContainer> {
+function podKit(scene: Scene, shade: PodShade): Promise<AssetContainer> {
 	let load = kits.get(scene);
 	if (!load) {
-		load = LoadAssetContainerAsync(kitUrl('sd_macross'), scene);
+		load = LoadAssetContainerAsync(kitUrl('sd_macross'), scene).then((kit) => {
+			// The kit has no normals (#1256, podShade.ts): smoothed here, before
+			// any copy, or left to the shader's flat facets as they were.
+			if (shade === 'smooth') smoothPodNormals(kit.meshes);
+			return kit;
+		});
 		kits.set(scene, load);
 	}
 	return load;
@@ -24,14 +30,15 @@ function podKit(scene: Scene): Promise<AssetContainer> {
 /**
  * A copy of one kit item, in the scene, under `parent`: its loader root
  * with the other items gone. Its soles stand at the parent's origin, its
- * front on +z.
+ * front on +z. `shade` (#1256) is the first call's for the scene: the kit loads once.
  */
 export async function loadPodModel(
 	scene: Scene,
 	item: string,
-	parent: TransformNode
+	parent: TransformNode,
+	shade: PodShade = 'flat'
 ): Promise<AbstractMesh[]> {
-	const kit = await podKit(scene);
+	const kit = await podKit(scene, shade);
 	const copy = kit.instantiateModelsToScene((name) => `${item} ${name}`, false, {
 		doNotInstantiate: true
 	});
