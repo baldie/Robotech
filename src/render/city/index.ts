@@ -287,6 +287,14 @@ function seePlan(scene: Scene, layout: CityLayout): SeePlan {
 	return { mask, texture, rect };
 }
 
+/**
+ * Whether a geometry has anything to draw (#1384). A mesh made from none is a
+ * draw call for nothing and Babylon warns 'Setting vertex data kind position
+ * with an empty array': build no mesh for it.
+ */
+export const hasGeometry = (geo: Geo): boolean =>
+	geo.positions.length > 0 && geo.indices.length > 0;
+
 export function toMesh(
 	geo: Geo,
 	name: string,
