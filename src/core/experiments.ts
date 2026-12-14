@@ -211,6 +211,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
 		issue: 1258
+	}),
+	// `?search=off` (core/guide/search searchEnabled): a `sim` switch. A foe that has lost you
+	// looks round the next corners past where it had you (#1150); this keeps it standing there.
+	choice({
+		param: 'search',
+		label: 'Intruder search',
+		about:
+			'Corners: an intruder that has lost you walks to where it had you, then on round the next corners; a Regult one, half the time, a Glaug three, the boss two. One spot: it stands where it had you',
+		issue: 1150,
+		options: [
+			{ value: 'on', label: 'Corners' },
+			{ value: 'off', label: 'One spot' }
+		]
 	})
 ];
 
