@@ -169,6 +169,12 @@ export interface Drive extends MovedCar {
 	readonly steer: number;
 	/** The seat the pilot sits in (#1333): from the passenger's, the car never starts. */
 	readonly seat: CarSeat;
+	/**
+	 * How hard the engine pulled its last step (#1334), 0..1: the throttle while
+	 * it gained speed, forward or in reverse; 0 braking, coasting, at its top
+	 * speed or dead. The tailpipe smokes by it (render/city/driveView).
+	 */
+	readonly gas: number;
 }
 
 /** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel. */
@@ -353,7 +359,8 @@ export function boardCar(
 		vz: 0,
 		vy: 0,
 		steer: 0,
-		seat: offer.seat ?? 'driver'
+		seat: offer.seat ?? 'driver',
+		gas: 0
 	};
 }
 
@@ -398,6 +405,9 @@ export interface DriveEvent {
 	/** Pulled away this step: under throttle, past a walking pace from near a stop. The engine revs. */
 	readonly rev?: true;
 }
+
+/** m/s under the speed the throttle asks for that is holding it, not gaining: no exhaust (#1334). */
+export const CRUISE = 0.25;
 
 /** A walking pace, m/s: pulling away from below it under throttle revs the engine (DriveEvent `rev`). */
 export const PULL_AWAY = 1;
@@ -456,6 +466,13 @@ export function stepDrive(
 	const brake =
 		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
 	const rev = throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY;
+	// The engine pulling (#1334): the throttle gaining speed the way it points, not
+	// braking, and not holding a speed it has reached (CRUISE under it is holding).
+	const gas =
+		(throttle > 0.05 && rolled >= -0.5 && rolled < k.top * throttle - CRUISE) ||
+		(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE)
+			? Math.abs(throttle)
+			: 0;
 	// The slide dies at the grip's rate: a quick flick round a corner slides a little.
 	vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
@@ -545,6 +562,7 @@ export function stepDrive(
 		vz,
 		vy,
 		steer,
+		gas,
 		health: Math.max(0, health),
 		dead: d.dead || died
 	};
