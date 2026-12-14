@@ -36,7 +36,9 @@ export const CAR_ALARM = {
 		landing: 3,
 		round: 1,
 		missile: 4,
-		dumbfire: 22
+		dumbfire: 22,
+		// A driven car's bump never finishes a dented car (#1343): cars shove in core/drive.
+		ram: 0
 	} satisfies Record<BreakCause, number>,
 	/** Where on the car it sounds, metres above its base. */
 	height: 1,

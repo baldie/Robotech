@@ -21,6 +21,7 @@ import { cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
 import * as driveCode from '../drive';
+import { heapsOf, postsOf } from '../world/city';
 import type { CarCondition } from '../drive';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
@@ -326,6 +327,8 @@ function footRules(
 					condition: built.carCondition ?? (() => 'whole'),
 					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
 					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
+					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
+					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					tuning: driveCode.DRIVE,
 					code: driveCode
 				}

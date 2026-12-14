@@ -32,7 +32,13 @@ export type BreakCause =
 	| 'round'
 	| 'missile'
 	/** The dumbfire's blast (#445). */
-	| 'dumbfire';
+	| 'dumbfire'
+	/**
+	 * A driven car running into it (#1343): far below a Veritech's slam. It
+	 * breaks what stands light on the pavement (`ramBreaks`) and never a tree,
+	 * a lamp post, a signal or another car (cars shove each other in core/drive).
+	 */
+	| 'ram';
 
 /**
  * How a prop breaks. A heap (#1210): a crate, carton, pallet or the concrete
@@ -112,6 +118,33 @@ export const UNBREAKABLE: Readonly<Partial<Record<ItemRef, string>>> = {
 	)
 };
 
+/**
+ * The poles a driven car cannot fell (#1343, David): lamp posts, signals and
+ * the utility pole stop it as a wall does. Only a Veritech or a blast topples them.
+ */
+export const CAR_PROOF: ReadonlySet<string> = new Set([
+	'lights/signal',
+	'lights/crossing',
+	'street/lamp',
+	'megaprops/lamp',
+	'megaprops/signal',
+	'megaprops/crossing',
+	'jsprops/light',
+	'jsprops/pole',
+	'rcprops/lamp'
+]);
+
+/**
+ * Whether a driven car breaks this item (#1343): a heap (a crate, a carton, the
+ * barrier) or a light pole-kind prop (a bin, a sign, a cone, a vending
+ * machine), not a lamp post or a signal (`CAR_PROOF`), a tree or a car.
+ */
+export function ramBreaks(item: ItemRef): boolean {
+	const kind = breakKindOf(item);
+	if (kind === 'heap') return true;
+	return kind === 'pole' && !CAR_PROOF.has(item);
+}
+
 /** How an item breaks, or null if it stands whatever hits it. */
 export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;
@@ -133,7 +166,8 @@ export const BREAKABLES = {
 			landing: [5, 10],
 			round: [0, 0],
 			missile: [6, 8],
-			dumbfire: [22, 26]
+			dumbfire: [22, 26],
+			ram: [0, 0]
 		},
 		pole: {
 			slam: [5, 10],
@@ -143,7 +177,8 @@ export const BREAKABLES = {
 			landing: [8, 14],
 			round: [0.9, 0.9],
 			missile: [10, 12],
-			dumbfire: [30, 36]
+			dumbfire: [30, 36],
+			ram: [0.6, 1.2]
 		},
 		tree: {
 			slam: [4, 8],
@@ -153,7 +188,8 @@ export const BREAKABLES = {
 			landing: [6, 10],
 			round: [0, 0],
 			missile: [8, 10],
-			dumbfire: [26, 30]
+			dumbfire: [26, 30],
+			ram: [0, 0]
 		},
 		// A heap (#1210): crates and cartons go as easily as a cone; a round has to land on one.
 		heap: {
@@ -164,7 +200,8 @@ export const BREAKABLES = {
 			landing: [6, 12],
 			round: [0.8, 0.8],
 			missile: [8, 10],
-			dumbfire: [26, 32]
+			dumbfire: [26, 32],
+			ram: [0.6, 1.2]
 		}
 	} satisfies Record<BreakKind, Record<BreakCause, readonly [number, number]>>,
 	/** The break runs outward from the hit at this speed, m/s. */
@@ -459,6 +496,7 @@ export class Breakables {
 					const kind = breakKindOf(p.item)!;
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
+					if (cause === 'ram' && !ramBreaks(p.item)) continue;
 					const [w, h, d] = itemSize(p.item);
 					const edge = Math.min(w, d) * 0.5 * p.scale;
 					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);

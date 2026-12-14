@@ -260,6 +260,34 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,8,~-35,-14'
 	},
+	'drive-smash': {
+		about:
+			'A classic car floored into a mailbox on the pavement (#1343, Drivable cars): at 20 m/s it knocks it over and drives on through, a little slower; a tree or a lamp post would have stopped it',
+		// Classic 260 of city 5, nose up the street; the mailbox at 611.3, 540.2 about 26 m on.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=586.8:0:534.4:70`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 70,
+		// Over the mailbox's spot, back down the street at the car coming through it.
+		camera: '611.3:0.5:540.2,12,-110,-22'
+	},
+	'drive-shove': {
+		about:
+			'A sedan floored into the parked taxi ahead of it (#1343, Drivable cars): the taxi gives way, shoved on and turned a little, a spark where they met; it is no immovable block',
+		// Sedan 292 of city 5; the taxi (565) about 9 m ahead, struck about 1.4 s after the throttle.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=886.1:0:517.2:287`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 44,
+		// From the pavement side, level with where they meet.
+		camera: '876.7:0.7:520.6,11,200,-18'
+	},
 	'drive-turn': {
 		about:
 			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',
