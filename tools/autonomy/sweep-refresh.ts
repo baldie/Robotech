@@ -43,6 +43,7 @@ import {
 	type OpenPr
 } from './merge-sweep.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
+import { liveLease, ticketView } from './status.ts';
 
 /** A busy main must not turn each sweep into a long queue of refreshes. */
 export const MAX_PER_RUN = 2;
@@ -73,22 +74,15 @@ export interface PrComment {
 	trusted: boolean;
 }
 
-const FOLLOW_UP = /<!--\s*follow-up:\s*\S+\s+run=\S+\s+until=(\S+?)\s*-->|<!--\s*follow-up-done:/g;
-
 /**
  * Whether a follow-up builder holds a live lease on the PR (#1182; the same
- * rule as dispatch.ts): the last trusted marker is an open lease not yet run
- * out. Its builder is on the branch, so the sweep keeps off it.
+ * rule as dispatch.ts): its status comment (#1414), or the last trusted old
+ * tag, is a follow-up lease not yet run out. Its builder is on the branch, so
+ * the sweep keeps off it.
  */
 export function followUpLive(comments: readonly PrComment[], now: Date): boolean {
-	let until: string | null = null;
-	for (const c of comments) {
-		if (!c.trusted) continue;
-		for (const m of c.body.matchAll(FOLLOW_UP)) until = m[1] ?? null;
-	}
-	if (!until) return false;
-	const t = Date.parse(until);
-	return !Number.isNaN(t) && t > now.getTime();
+	const view = ticketView(comments.map((c) => ({ author: '', body: c.body, trusted: c.trusted })));
+	return liveLease(view.followUp, now) !== null;
 }
 
 // --- The decision -------------------------------------------------------------
@@ -167,8 +161,6 @@ const clip = (s: string, n = 400) => (s.length > n ? `${s.slice(0, n)}…` : s);
 export function stuckRefreshComment(head: string, main: string, cause: string): string {
 	return [
 		`<!-- sweep-refresh: ${head} ${main} stopped -->`,
-		// Read by the stuck pass (merge-sweep.ts): a new commit takes the label off.
-		`<!-- stuck: ${head} refresh -->`,
 		`Stuck: the merge sweep tried to bring this PR up to date with \`main\` (\`${main.slice(0, 7)}\`) and stopped:`,
 		'',
 		`- **${clip(cause)}**`,
@@ -210,6 +202,11 @@ export interface RefreshDeps {
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
+	/**
+	 * Records the stuck key in the PR's status comment (#1414), where the stuck
+	 * pass reads it: a new commit takes the label off.
+	 */
+	recordStuck(n: number, key: string): Promise<void>;
 	/** Merges `mainSha` into the branch and pushes; throws Stop for a builder. */
 	refresh(ref: string, mainSha: string): Promise<{ merged: boolean; resolved?: string[] }>;
 }
@@ -302,6 +299,7 @@ export async function runRefreshPass(
 					labelReady = true;
 				}
 				await deps.addLabel(pr.number);
+				await deps.recordStuck(pr.number, `${headSha} refresh`);
 				await deps.comment(pr.number, stuckRefreshComment(headSha, mainSha, outcome.cause));
 				deps.log(`#${pr.number}: stuck, ${outcome.cause}`);
 			} else {
@@ -377,6 +375,7 @@ export function githubRefreshDeps(repo: string, token: string, cwd: string): Ref
 		ensureLabel: () => base.ensureLabel(),
 		addLabel: (n) => base.addLabel(n),
 		comment: (n, body) => base.comment(n, body),
+		recordStuck: (n, key) => base.recordStuck(n, key),
 		async mainSha() {
 			return (await api<{ sha: string }>('/commits/main')).sha;
 		},

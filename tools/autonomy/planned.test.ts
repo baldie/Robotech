@@ -11,6 +11,7 @@ import {
 	specSlices,
 	type ClosedIdea
 } from './planned.ts';
+import { renderStatus } from './status.ts';
 
 const APP = 'robotech-runner[bot]';
 
@@ -56,6 +57,18 @@ describe('ideaDisposition (#1293)', () => {
 			idea(496, { comments: [{ author: APP, body: '<!-- overtaken: #755 -->' }] })
 		);
 		expect(d).toEqual({ kind: 'overtaken', by: 755, markedBy: 'agent' });
+	});
+
+	it('takes overtaken from the status comment (#1414), and not from a quote', () => {
+		const body = renderStatus({ state: 'open', overtaken: 812 });
+		const d = ideaDisposition(
+			idea(496, { comments: [{ author: 'baldie', userId: DAVID_ID, body }] })
+		);
+		expect(d).toEqual({ kind: 'overtaken', by: 812, markedBy: 'agent' });
+		const quoted = ideaDisposition(
+			idea(496, { comments: [{ author: APP, body: 'mark it `<!-- overtaken: #755 -->`' }] })
+		);
+		expect(quoted.kind).toBe('not built');
 	});
 
 	it('ignores an overtaken marker from anyone but David or the app', () => {

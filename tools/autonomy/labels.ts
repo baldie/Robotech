@@ -2,6 +2,9 @@
 // invent labels outside this list. Create a missing one with
 // `npm run gh:app -- label create`.
 
+/** The label a held ticket carries (#1414); the reason is in its status comment. */
+export const HELD_LABEL = 'held';
+
 export interface LabelDef {
 	name: string;
 	color: string;
@@ -44,7 +47,12 @@ export const LABELS: readonly LabelDef[] = [
 	{
 		name: 'in-progress',
 		color: 'fbca04',
-		description: 'Claimed; see the claim comment for the lease'
+		description: 'Claimed; see the status comment for the lease'
+	},
+	{
+		name: 'held',
+		color: 'c2e0c6',
+		description: 'Held: waits on a decision card or a download; see the status comment'
 	},
 	{
 		name: 'needs-attention',

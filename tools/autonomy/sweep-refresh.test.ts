@@ -121,10 +121,10 @@ describe('outcomeOf (#1415)', () => {
 });
 
 describe('markers (#1415)', () => {
-	it('the stuck comment records the attempt and a stuck key the stuck pass reads', () => {
+	it('the stuck comment records the attempt, and no stuck tag (#1414: the key goes to the status)', () => {
 		const body = stuckRefreshComment('abc1234', MAIN, 'code conflicts with main: src/a.ts');
 		expect(refreshMarks([{ body }])).toEqual([{ head: 'abc1234', main: MAIN, outcome: 'stopped' }]);
-		expect(flaggedKeys([{ body }])).toEqual(['abc1234 refresh']);
+		expect(flaggedKeys([{ body }])).toEqual([]);
 		expect(body).toContain('code conflicts with main: src/a.ts');
 	});
 
@@ -152,6 +152,7 @@ interface Fake {
 	refreshed: string[];
 	labelled: number[];
 	comments: { n: number; body: string }[];
+	recorded: { n: number; key: string }[];
 }
 
 function fake(
@@ -164,7 +165,13 @@ function fake(
 	}[],
 	refresh: (ref: string) => { merged: boolean; resolved?: string[] }
 ): Fake {
-	const f: Fake = { refreshed: [], labelled: [], comments: [], deps: undefined as never };
+	const f: Fake = {
+		refreshed: [],
+		labelled: [],
+		comments: [],
+		recorded: [],
+		deps: undefined as never
+	};
 	const by = new Map(prs.map((p) => [p.pr.number, p]));
 	f.deps = {
 		repo: REPO,
@@ -182,6 +189,7 @@ function fake(
 		ensureLabel: async () => undefined,
 		addLabel: async (n) => void f.labelled.push(n),
 		comment: async (n, body) => void f.comments.push({ n, body }),
+		recordStuck: async (n, key) => void f.recorded.push({ n, key }),
 		refresh: async (ref) => {
 			f.refreshed.push(ref);
 			return refresh(ref);
@@ -223,6 +231,7 @@ describe('runRefreshPass (#1415)', () => {
 		const out = await runRefreshPass(f.deps);
 		expect(out.map((o) => o.outcome.kind)).toEqual(['stuck', 'pushed']);
 		expect(f.labelled).toEqual([3]);
+		expect(f.recorded).toEqual([{ n: 3, key: 'sha3 refresh' }]);
 		expect(f.comments).toHaveLength(1);
 		expect(f.comments[0]!.n).toBe(3);
 		expect(f.comments[0]!.body).toContain('code conflicts with main: src/core/loop.ts');
