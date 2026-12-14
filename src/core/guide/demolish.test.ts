@@ -121,7 +121,12 @@ describe('only the boss brings a building down (#1391)', () => {
 	it('the boss still brings down the building it is sure you are in', () => {
 		const sure = {
 			...createTactic(),
-			hunch: { building: k, door: doorOf(lot, { x: lot.x0 - 4, y: 0, z: midZ }), certainty: 1, ms: 0 }
+			hunch: {
+				building: k,
+				door: doorOf(lot, { x: lot.x0 - 4, y: 0, z: midZ }),
+				certainty: 1,
+				ms: 0
+			}
 		};
 		let boss = foe('boss', { x: streetX, y: 60, z: midZ - 150 }, rules);
 		boss = { ...boss, roam: { ...boss.roam!, tactic: sure } };

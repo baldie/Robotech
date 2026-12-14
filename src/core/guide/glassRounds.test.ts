@@ -63,7 +63,11 @@ const WALL_Z = 50;
 const soles = (x: number) => ({ x, y: 8.05, z: WALL_Z + 3 });
 const chest = (x: number) => ({ x, y: 8.05 + 1.4, z: WALL_Z + 3 });
 /** Out on the boulevard to the south, at a Glaug's height: its line meets storey 2's glass. */
-const street = (x: number) => ({ x, y: GLAUG.stand, z: layout.streets.find((s) => s.axis === 'x' && s.at > 0 && s.at < WALL_Z)!.at });
+const street = (x: number) => ({
+	x,
+	y: GLAUG.stand,
+	z: layout.streets.find((s) => s.axis === 'x' && s.at > 0 && s.at < WALL_Z)!.at
+});
 const north = { x: 0, y: 0, z: 1 };
 
 const afoot = (position: { x: number; y: number; z: number }): Quarry => ({
@@ -106,7 +110,12 @@ function rulesOf(w: RoamWorld, extra: Partial<RoamRules> = {}): RoamRules {
  * An officer that has spotted the pilot, stepped `ms` against them where they
  * stand, the run's broken glass carried step to step as core/run carries it.
  */
-function fight(w: RoamWorld, rules: RoamRules, at: { x: number; y: number; z: number }, ms = 20000) {
+function fight(
+	w: RoamWorld,
+	rules: RoamRules,
+	at: { x: number; y: number; z: number },
+	ms = 20000
+) {
 	let officer = foe(w, 'officer', street(GLASS_X), rules);
 	officer = { ...officer, roam: { ...officer.roam!, alert: spotted(at) } };
 	const broken = new Set<string>();
@@ -140,7 +149,9 @@ describe('foes and glass (#1391)', () => {
 			expect(paneAt(world.panes!, { x: GLASS_X, y: 9.5, z: WALL_Z }, dir)).not.toBeNull();
 			expect(paneAt(world.panes!, { x: WALL_X, y: 9.5, z: WALL_Z }, dir)).toBeNull();
 			// From inside, the same pane faces away: not struck from behind.
-			expect(paneAt(world.panes!, { x: GLASS_X, y: 9.5, z: WALL_Z }, { x: 0, y: 0, z: -1 })).toBeNull();
+			expect(
+				paneAt(world.panes!, { x: GLASS_X, y: 9.5, z: WALL_Z }, { x: 0, y: 0, z: -1 })
+			).toBeNull();
 		});
 
 		it('intact glass stops it, and the pane takes the hit', () => {
@@ -175,12 +186,20 @@ describe('foes and glass (#1391)', () => {
 			};
 			expect(pilotKiller([shot], [], soles(GLASS_X), DEATH, world.occluders)).not.toBeNull();
 			// The same round stopped on the glass does not.
-			const stopped = { ...shot, to: { ...end.point, z: WALL_Z }, through: undefined };
+			const stopped: RoamShot = {
+				from,
+				to: { ...end.point, z: WALL_Z },
+				travelMs: 100,
+				lands: 'world',
+				kind: 'pulse'
+			};
 			expect(pilotKiller([stopped], [], soles(GLASS_X), DEATH, world.occluders)).toBeNull();
 		});
 
 		it('a wall stops it, glass or no glass broken, and nothing breaks', () => {
-			const all = new Set(world.panes!.near({ x: WALL_X, y: 9.5, z: WALL_Z }, 10).map((p) => p.pane.id));
+			const all = new Set(
+				world.panes!.near({ x: WALL_X, y: 9.5, z: WALL_Z }, 10).map((p) => p.pane.id)
+			);
 			const end = roundEnd(world.occluders, street(WALL_X), chest(WALL_X), 'enemyRound', {
 				panes: world.panes!,
 				broken: all
@@ -201,12 +220,30 @@ describe('foes and glass (#1391)', () => {
 		it('the pose: the pilot is under the roof, and seen from the street through storey 2’s glass', () => {
 			expect(sheltered(world, soles(GLASS_X))).toBe(true);
 			expect(sightLine(world, street(GLASS_X), chest(GLASS_X))).toBe('window');
-			expect(firesThroughGlass(rulesOf(world), 'officer', spotted(chest(GLASS_X)), afoot(soles(GLASS_X)))).toBe(true);
+			expect(
+				firesThroughGlass(rulesOf(world), 'officer', spotted(chest(GLASS_X)), afoot(soles(GLASS_X)))
+			).toBe(true);
 			// Only the officer, only seeing, only with the rule on.
 			const seen = spotted(chest(GLASS_X));
-			expect(firesThroughGlass(rulesOf(world), 'tactical', seen, afoot(soles(GLASS_X)))).toBe(false);
-			expect(firesThroughGlass(rulesOf(world), 'officer', { ...seen, sees: false }, afoot(soles(GLASS_X)))).toBe(false);
-			expect(firesThroughGlass(rulesOf(world, { foeGlass: false }), 'officer', seen, afoot(soles(GLASS_X)))).toBe(false);
+			expect(firesThroughGlass(rulesOf(world), 'tactical', seen, afoot(soles(GLASS_X)))).toBe(
+				false
+			);
+			expect(
+				firesThroughGlass(
+					rulesOf(world),
+					'officer',
+					{ ...seen, sees: false },
+					afoot(soles(GLASS_X))
+				)
+			).toBe(false);
+			expect(
+				firesThroughGlass(
+					rulesOf(world, { foeGlass: false }),
+					'officer',
+					seen,
+					afoot(soles(GLASS_X))
+				)
+			).toBe(false);
 		});
 
 		it('fires on a pilot it sees through intact glass: the glass breaks, and later rounds come in', () => {
