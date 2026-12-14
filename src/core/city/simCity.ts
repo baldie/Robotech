@@ -51,6 +51,7 @@ import {
 	pickWhiteDragon,
 	pickRooms,
 	pickSigns,
+	pickSignBands,
 	pickBreakProps,
 	pickDeadEnds,
 	pickGlassFix,
@@ -63,6 +64,7 @@ import {
 } from './pick';
 import { withoutTallLobbies } from './tallLobby';
 import { tunnelFloor } from './tunnel';
+import { withSignBands } from './signBands';
 import { pickTvs, setTvsLeftOn } from './tvs';
 import { windowSightEnabled } from './windowSight';
 
@@ -114,7 +116,10 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
 	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
 	// Shopfronts that follow the shop's sign (#1292): standard; `?signs=old` any on any shop.
-	return pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
+	const signed = pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
+	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
+	// Last, so every wall and awning it reads is the one drawn.
+	return pickSignBands(search) ? withSignBands(signed) : signed;
 }
 
 export interface CitySim {
