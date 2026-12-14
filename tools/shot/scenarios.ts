@@ -155,5 +155,20 @@ export const SCENARIOS: Record<string, Scenario> = {
 		],
 		frame: 80,
 		camera: 'pilot,26,~200,-40'
+	},
+	'drive-turn': {
+		about:
+			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',
+		// Hatch 343 of city 5 (as drive-stairs), pulled away, then the wheel thrown right.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] },
+			{ frame: 30, down: ['KeyD'] }
+		],
+		frame: 40,
+		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
+		camera: 'pilot,9,~180,-6'
 	}
 };

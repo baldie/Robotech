@@ -25,7 +25,9 @@ const start: Drive = {
 	vx: 0,
 	vz: 0,
 	vy: 0,
-	steer: 0
+	steer: 0,
+	roll: 0,
+	pitch: 0
 };
 
 describe('streets and sidewalks only (#810)', () => {
