@@ -269,14 +269,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
 	let dropPending = false;
 	const padDropHeld = new Set<number>();
-	// The car's press (#810): E (T under `?usekey=old`), the pad's Back, the Drive button. On foot only.
-	let drivePending = false;
-	const padDriveHeld = new Set<number>();
 	const footKey = (code: string) =>
 		foot &&
-		(
-			[...KEYS.jump, ...KEYS.crouch, ...KEYS.fire, ...KEYS.drop, ...KEYS.drive] as readonly string[]
-		).includes(code);
+		([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire, ...KEYS.drop] as readonly string[]).includes(
+			code
+		);
 	const padExitHeld = new Set<number>();
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
@@ -363,7 +360,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		hopPending = false;
 		exitPending = false;
 		dropPending = false;
-		drivePending = false;
 		buttonCrouch = false;
 		buttonExitHeld = false;
 		useDownMs = 0;
@@ -632,7 +628,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					radarLatch = true;
 				}
 				if (foot && (KEYS.drop as readonly string[]).includes(event.code)) dropPending = true;
-				if (foot && (KEYS.drive as readonly string[]).includes(event.code)) drivePending = true;
 				if (exitKey(event.code)) useDown();
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
@@ -689,12 +684,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) dropPending = true;
 				padDropHeld.add(pad.index);
 			} else if (!padDrop) padDropHeld.delete(pad.index);
-			// Into a car and out (#810): the pad's Back, once a press, on foot.
-			const padDrive = PAD.drive.some((index) => pad.buttons[index]?.pressed ?? false);
-			if (foot && padDrive && !padDriveHeld.has(pad.index)) {
-				if (!awaitRelease) drivePending = true;
-				padDriveHeld.add(pad.index);
-			} else if (!padDrive) padDriveHeld.delete(pad.index);
 			const transform =
 				guardian &&
 				!padDropHeld.has(pad.index) &&
@@ -1130,16 +1119,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** The on-screen Drop button (#918). */
 		pressDrop() {
 			dropPending = true;
-		},
-		/** A car press since the last call (#810): E, the pad's Back on foot, the Drive button. */
-		consumeDrive(): boolean {
-			const pressed = drivePending;
-			drivePending = false;
-			return pressed;
-		},
-		/** The on-screen Drive button (#810). */
-		pressDrive() {
-			drivePending = true;
 		},
 		/** The on-screen Get out / Get in button (#222). */
 		pressExit() {

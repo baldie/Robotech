@@ -849,7 +849,7 @@ export function seatedPilot(
 /**
  * The fastest the car may roll for the pilot to get out, m/s (#1344): about a
  * walking pace. David (2026-12-13): "the player can only get out of a car once
- * it has nearly stopped". Above it the drive press does nothing; nothing is
+ * it has nearly stopped". Above it the Use (#1383) does nothing; nothing is
  * kept for later, so a press made at speed never fires once the car slows.
  */
 export const GET_OUT_SPEED = 1.5;
