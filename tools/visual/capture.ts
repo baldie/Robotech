@@ -182,16 +182,30 @@ export async function waitForFlag(
 export interface Captured {
 	png: Buffer;
 	errors: string[];
+	/** The strip's frames (`CaptureOptions.strip`), in order; empty without one. */
+	strip: Buffer[];
+	/** What the page says for a headless check on the shot frame: `document.body.dataset`. */
+	said: Record<string, string>;
+}
+
+/** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
+export interface CaptureOptions {
+	/** Frames before the shot's own to screenshot too, ascending: a strip of motion. */
+	strip?: readonly number[];
+	/** False shoots the 3D canvas alone, no HUD over it (default true: the page). */
+	hud?: boolean;
+	viewport?: { width: number; height: number };
 }
 
 export async function capture(
 	browser: Browser,
 	baseUrl: string,
 	shot: Shot,
-	timeoutMs = shotDeadlineMs(shot)
+	timeoutMs = shotDeadlineMs(shot),
+	opts: CaptureOptions = {}
 ): Promise<Captured> {
 	const context = await browser.newContext({
-		viewport: { width: 1280, height: 720 },
+		viewport: opts.viewport ?? { width: 1280, height: 720 },
 		deviceScaleFactor: 1,
 		reducedMotion: 'reduce'
 	});
@@ -229,8 +243,36 @@ export async function capture(
 				);
 			}
 		}
+		const strip: Buffer[] = [];
+		const stripAt = [...(opts.strip ?? [])].filter((f) => f < shot.frame && f > (breachAt ?? 0));
+		const snap = async (): Promise<Buffer> => {
+			// The build line (#936) names the commit and its time, which change on
+			// every merge: the shot shows a fixed one, so baselines do not churn.
+			await page.evaluate(`(() => {
+				const label = document.querySelector('#build-label');
+				if (label) label.textContent = ${JSON.stringify(FIXED_BUILD_LABEL)};
+			})()`);
+			// No HUD: every element over the canvas hidden for the shot, the canvas alone.
+			if (opts.hud === false)
+				await page.evaluate(`(() => {
+					if (document.querySelector('#shot-no-hud')) return;
+					const style = document.createElement('style');
+					style.id = 'shot-no-hud';
+					style.textContent = 'body > :not(#scene):not(script):not(style) { visibility: hidden !important; }';
+					document.head.append(style);
+				})()`);
+			return page.screenshot({ animations: 'disabled', caret: 'hide' });
+		};
+		// Steps to `frame`, shooting every strip frame on the way.
+		const reach = async (frame: number) => {
+			while (stripAt.length && stripAt[0]! <= frame) {
+				await stepTo(page, stripAt.shift()!, deadline, shot.frameMs);
+				strip.push(await snap());
+			}
+			await stepTo(page, frame, deadline, shot.frameMs);
+		};
 		for (const step of shot.steps ?? []) {
-			await stepTo(page, step.frame, deadline, shot.frameMs);
+			await reach(step.frame);
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
 			if (step.mouse) {
@@ -238,15 +280,10 @@ export async function capture(
 				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);
 			}
 		}
-		await stepTo(page, shot.frame, deadline, shot.frameMs);
-		// The build line (#936) names the commit and its time, which change on
-		// every merge: the shot shows a fixed one, so baselines do not churn.
-		await page.evaluate(`(() => {
-			const label = document.querySelector('#build-label');
-			if (label) label.textContent = ${JSON.stringify(FIXED_BUILD_LABEL)};
-		})()`);
-		const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
-		return { png, errors };
+		await reach(shot.frame);
+		const png = await snap();
+		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
+		return { png, errors, strip, said };
 	} finally {
 		await context.close();
 	}

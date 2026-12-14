@@ -35,7 +35,8 @@
 		"audio:check": "tsx tools/release/audio-check.ts",
 		"ai:bench": "tsx tools/ai-bench.ts",
 		"perf:city": "tsx tools/perf/city.ts",
-		"perf:same": "tsx tools/perf/same.ts"
+		"perf:same": "tsx tools/perf/same.ts",
+		"shot": "tsx tools/shot/shot.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",

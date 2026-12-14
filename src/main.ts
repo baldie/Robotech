@@ -86,6 +86,9 @@ import {
 } from './core/beacon/cutscene';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
+import { shotFoes } from './core/body/placeFoes';
+import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
+import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
 import type { BeaconAudio } from './ui/beaconAudio';
 import type { TramAudio } from './ui/tramAudio';
 import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
@@ -235,7 +238,7 @@ import type { StepAudio } from './ui/stepAudio';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
-import type { Vec3 } from './core/math';
+import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
@@ -377,6 +380,13 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
+import {
+	absoluteYaw,
+	facadePoint,
+	pickShotCam,
+	PILOT_EYE,
+	shotView as shotCamEye
+} from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import {
@@ -1242,8 +1252,8 @@ let bayView: BayView | null = null;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
- * #920), `?beaconpose=` (#927, #1030) and `?trampose=` (#1016), the last
- * three with `?at=chase` only. Any other run has none.
+ * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
+ * `?shotpilot=`, `?shotfoes=` (#1315), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
@@ -1267,7 +1277,90 @@ function chaseStages(): StartStage[] {
 		});
 	const tram = tramPoseKind(search);
 	if (tram) stages.push({ kind: 'tram', pose: tram });
+	// `npm run shot`'s moments (#1315): the pilot at a spot, then pods round the beacon or the craft.
+	const shotPilot = pickShotPilot(search);
+	const shotLayout = (arrivalCity?.city ?? city)?.layout;
+	const spot = shotPilot && shotLayout ? shotPilotSpot(shotLayout, shotPilot) : null;
+	if (spot) stages.push({ kind: 'pilot', at: spot.at, yaw: spot.yaw });
+	const foes = shotFoes(search);
+	if (foes) stages.push({ kind: 'foes', count: foes });
 	return stages;
+}
+/**
+ * `?shotcam=` (#1315, capture and debug only; `view`): the eye that draws aimed
+ * at a thing in the game for `npm run shot`. Only looks: the run never reads it.
+ */
+const shotCam = pickShotCam(search);
+function shotCamView(
+	alpha: number,
+	pilot: { position: Vec3; yaw: number } | null
+): ChaseView | null {
+	if (!shotCam) return null;
+	const t = shotCam.target;
+	const lift = shotCam.lift ?? 0;
+	const cam = () => absoluteYaw(shotCam, heading);
+	const lifted = (p: Vec3 | null | undefined, by = lift): Vec3 | null =>
+		p ? { x: p.x, y: p.y + by, z: p.z } : null;
+	let at: Vec3 | null = null;
+	// Its heading on plan (radians, 0 = +z), for a `~` yaw.
+	let heading: number | null = null;
+	const headingOf = (q: Quat) => {
+		const f = rotateVector(q, { x: 0, y: 0, z: 1 });
+		return Math.atan2(f.x, f.z);
+	};
+	switch (t.kind) {
+		case 'craft':
+			at = lifted(run.craft.position);
+			heading = headingOf(run.craft.orientation);
+			break;
+		case 'pilot':
+			at = lifted(pilot?.position, shotCam.lift ?? PILOT_EYE);
+			heading = pilot?.yaw ?? null;
+			break;
+		case 'foe': {
+			const foes = allFoes(run);
+			const foe = t.index === null ? foes.find((f) => f && leadAlive(f)) : (foes[t.index] ?? null);
+			at = lifted(foe?.position);
+			heading = foe ? headingOf(foe.orientation) : null;
+			break;
+		}
+		case 'beacon':
+			at = lifted(run.beacon?.planted?.at ?? rules.beacon?.site.at);
+			break;
+		case 'destroid': {
+			const s = run.beacon?.strike;
+			const planted = run.beacon?.planted;
+			const br = rules.beacon;
+			const pose =
+				s && planted && br
+					? strikePose(s, planted.at, run.clock + alpha * STEP_MS, br.cut?.tuning, br.tuning)
+					: null;
+			// Its body over its soles: the Monster stands about 13 m.
+			at = lifted(pose?.at, shotCam.lift ?? 8);
+			heading = pose?.yaw ?? null;
+			break;
+		}
+		case 'building': {
+			const layout = (arrivalCity?.city ?? city)?.layout;
+			if (!layout) break;
+			const id = t.id === 'near' ? nearestBuilding(layout, bodyAt(run)) : t.id;
+			const b = layout.buildings[id];
+			if (!b?.parts.length) break;
+			at = facadePoint(
+				{
+					lot: b.lot,
+					ground: b.parts[0]!.y0,
+					top: Math.max(...b.parts.map((p) => p.y1))
+				},
+				cam()
+			);
+			break;
+		}
+		case 'point':
+			at = lifted(t.at);
+			break;
+	}
+	return at && shotCamEye(cam(), at);
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
@@ -2058,6 +2151,8 @@ function breakGlass(
 /** Since the last frame (#813): the cars that blew up, and the buildings' changes, for the frame's star and sound. */
 const carBlasts: Vec3[] = [];
 const ruinEvents: RuinEvent[] = [];
+const shotRuin = pickShotRuin(search);
+let shotRuinLanded = false;
 /**
  * One fixed step of the destructible city (#813), `ms` of game time: its
  * glass, then its props, whose car blasts hit the street round them, then its
@@ -2083,6 +2178,18 @@ function stepCity(ms: number) {
 	const ruins = ruinsNow();
 	if (!ruins) return;
 	const layout = (arrivalCity?.city ?? city)?.layout;
+	// `?shotruin=` (#1315, capture only): a building brought to a ruin stage on the
+	// first step, by the rounds a gun would land on its wall.
+	if (shotRuin && !shotRuinLanded && layout) {
+		shotRuinLanded = true;
+		const id =
+			shotRuin.building === 'near'
+				? nearestBuilding(layout, feet ?? run.craft.position)
+				: shotRuin.building;
+		const at = wallPoint(layout, id);
+		const n = at ? roundsTo(ruins.health(id), shotRuin.stage) : 0;
+		for (let k = 0; k < n; k++) ruins.hit('round', at!);
+	}
 	for (const e of ruins.step(ms, feet)) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
@@ -4377,7 +4484,7 @@ engine.runRenderLoop(() => {
 			cutEye ??
 			(seat === null ? (tapeShot ?? footDrawn) : null) ??
 			view;
-		const drawn = miaView(seen);
+		const drawn = shotCamView(alpha, pilotNow) ?? miaView(seen);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);

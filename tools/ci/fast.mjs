@@ -89,4 +89,6 @@ console.log(
 		? `ci:fast: ${failed} of ${TASKS.length} failed (${seconds(started)}s)`
 		: `ci:fast: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
 );
-process.exit(failed ? 1 : 0);
+// Not process.exit(): on a pipe (CI) stdout is written asynchronously, and exiting
+// at once cut a failing stage's output off before its failure was printed (#1315).
+process.exitCode = failed ? 1 : 0;
