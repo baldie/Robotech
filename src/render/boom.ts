@@ -41,7 +41,7 @@ const VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
 attribute vec2 corner;
-attribute vec3 params;
+attribute vec4 params;
 attribute vec4 color;
 uniform mat4 viewProjection;
 uniform mat4 view;
@@ -49,6 +49,7 @@ varying vec4 vColor;
 varying vec2 vCorner;
 varying float vSeed;
 varying float vHeat;
+varying float vInk;
 void main(void) {
 	vec3 right = vec3(view[0][0], view[1][0], view[2][0]);
 	vec3 up = vec3(view[0][1], view[1][1], view[2][1]);
@@ -57,6 +58,7 @@ void main(void) {
 	vCorner = corner;
 	vSeed = params.y;
 	vHeat = params.z;
+	vInk = params.w;
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 const FRAGMENT = /* glsl */ `
@@ -67,12 +69,13 @@ varying vec4 vColor;
 varying vec2 vCorner;
 varying float vSeed;
 varying float vHeat;
+varying float vInk;
 ${CEL_PUFF_GLSL}
 void main(void) {
 	float edge = celEdge(vCorner, vSeed);
 	if (vColor.a <= 0.003 || length(vCorner) > edge) discard;
 	bool shaded = dot(vCorner, vec2(0.45, -0.75)) > 0.3;
-	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, vHeat, shaded, vColor.rgb, shade, ink, 1.0), vColor.a);
+	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, vHeat, shaded, vColor.rgb, shade, ink, 1.0, vInk), vColor.a);
 }`;
 Effect.ShadersStore['bigBoomVertexShader'] = VERTEX;
 Effect.ShadersStore['bigBoomFragmentShader'] = FRAGMENT;
@@ -98,13 +101,27 @@ export function nearFade(d2: number, radius: number): number {
 	return Math.min(1, Math.max(0, (d - radius) / ((NEAR_FADE - 1) * radius)));
 }
 
+/**
+ * A boom's outline, as a share of its puffs' radius: the intruder's 0.13, thinner
+ * on a bigger boom's bigger puffs and on dust, so a building's cloud is not
+ * drawn in ropes (#1303).
+ */
+export function boomInk(size: number, dust: number): number {
+	return (0.13 * (1 - 0.45 * dust)) / Math.sqrt(Math.max(1, size));
+}
+
+const smoothstep = (a: number, b: number, x: number) => {
+	const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+	return t * t * (3 - 2 * t);
+};
+
 export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	const { tuning } = booms;
 	const per = boomPuffs(tuning);
 	const n = tuning.capacity * per;
 	const positions = new Float32Array(n * 4 * 3);
 	const corners = new Float32Array(n * 4 * 2);
-	const params = new Float32Array(n * 4 * 3);
+	const params = new Float32Array(n * 4 * 4);
 	const colors = new Float32Array(n * 4 * 4);
 	const indices = new Uint16Array(n * 6);
 	for (let i = 0; i < n; i++) {
@@ -127,7 +144,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	const mesh = new Mesh('big boom', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
 	mesh.setVerticesData('corner', corners, false, 2);
-	mesh.setVerticesData('params', params, true, 3);
+	mesh.setVerticesData('params', params, true, 4);
 	mesh.setVerticesData(VertexBuffer.ColorKind, colors, true, 4);
 	mesh.setIndices(indices);
 	mesh.material = material;
@@ -138,8 +155,9 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	const { lit, aged } = SMOKE_LOOK;
 	// Every showing puff this frame, then the far-to-near order they are written in.
 	const puffs = Array.from({ length: n }, createBoomPuff);
-	/** Each showing puff's boom's dust share. */
+	/** Each showing puff's boom's dust share, and its outline's share of its radius. */
 	const dusts = new Float32Array(n);
+	const inks = new Float32Array(n);
 	const depth = new Float64Array(n);
 	const order = new Uint16Array(n);
 	let shown = 0;
@@ -167,6 +185,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					// Dust: barely any fire, and the smoke is plaster grey.
 					p.heat *= 1 - 0.85 * dust;
 					dusts[count] = dust;
+					inks[count] = boomInk(size, dust);
 					p.x += bx;
 					p.y += by;
 					p.z += bz;
@@ -200,20 +219,23 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					// Idle: collapse to nothing.
 					if (k >= shown) break;
 					colors.fill(0, o * 4, (o + 4) * 4);
-					params.fill(0, o * 3, (o + 4) * 3);
+					params.fill(0, o * 4, (o + 4) * 4);
 					continue;
 				}
 				const p = puffs[order[k]!]!;
 				const dust = dusts[order[k]!]!;
+				// Dust stays solid until late in its fade: a see-through cel shows every outline behind it.
+				const fade = p.alpha + (smoothstep(0, 0.5, p.alpha) - p.alpha) * dust;
 				const alpha =
-					p.alpha * (p.heat > 0.25 ? 1 : SMOKE_LOOK.alpha) * nearFade(depth[order[k]!]!, p.radius);
+					fade * (p.heat > 0.25 ? 1 : SMOKE_LOOK.alpha) * nearFade(depth[order[k]!]!, p.radius);
 				for (let v = 0; v < 4; v++) {
 					positions[(o + v) * 3] = p.x;
 					positions[(o + v) * 3 + 1] = p.y;
 					positions[(o + v) * 3 + 2] = p.z;
-					params[(o + v) * 3] = p.radius;
-					params[(o + v) * 3 + 1] = p.seed;
-					params[(o + v) * 3 + 2] = p.heat;
+					params[(o + v) * 4] = p.radius;
+					params[(o + v) * 4 + 1] = p.seed;
+					params[(o + v) * 4 + 2] = p.heat;
+					params[(o + v) * 4 + 3] = inks[order[k]!]!;
 					const c = (o + v) * 4;
 					for (let ch = 0; ch < 3; ch++) {
 						const smoke = lit[ch]! + (aged[ch]! - lit[ch]!) * p.age;

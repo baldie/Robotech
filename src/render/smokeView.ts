@@ -137,9 +137,12 @@ void main(void) {
 	vec3 s = shade * mix(vec3(1.0), dark, tone);
 	// A flame is the boom's fire: white-hot fresh, cooling to orange as it ages.
 	float heat = flame > 0.5 ? mix(1.0, 0.3, age) : 0.0;
-	vec3 c = celPuff(corner, edge, seed, heat, l < 0.4, body, s, rim.rgb, min(1.0, rim.a * 2.0));
+	vec3 c = celPuff(corner, edge, seed, heat, l < 0.4, body, s, rim.rgb, min(1.0, rim.a * 1.4), 0.07);
 	c = mix(c, haze, h);
-	gl_FragColor = vec4(c * alpha, alpha);
+	// Near solid until late in its fade, as the boom's: a see-through cel shows
+	// every outline behind it, and a column of them reads as tangled line.
+	float o = smoothstep(0.0, 0.35, alpha);
+	gl_FragColor = vec4(c * o, o);
 }`;
 
 export interface SmokeView {

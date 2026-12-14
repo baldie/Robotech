@@ -64,7 +64,7 @@ void main(void) {
 	float edge = celEdge(vCorner, vSeed);
 	if (vColor.a <= 0.003 || length(vCorner) > edge) discard;
 	bool shaded = dot(vCorner, vec2(0.45, -0.75)) > 0.3;
-	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, 0.0, shaded, vColor.rgb, shade, ink, 1.0), vColor.a);
+	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, 0.0, shaded, vColor.rgb, shade, ink, 1.0, 0.13), vColor.a);
 }`;
 Effect.ShadersStore['woundedSmokeVertexShader'] = VERTEX;
 Effect.ShadersStore['woundedSmokeFragmentShader'] = FRAGMENT;

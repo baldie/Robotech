@@ -28,7 +28,8 @@ export const CEL_UNIFORMS = ['celCore', 'celFire', 'celFireShade', 'celFireInk']
  * GLSL for a fragment shader, before main(). `celEdge(corner, seed)` is the
  * lumpy edge's radius at that corner (discard past it); `celPuff(...)` is the
  * colour inside it. `heat` runs 0 (smoke) to 1 (white-hot); `shaded` is the
- * puff's side away from the light; `body`, `shade` and `ink` are its smoke.
+ * puff's side away from the light; `body`, `shade` and `ink` are its smoke;
+ * `inkWidth` is the outline's share of the radius (0.13 on a boom's puff).
  */
 export const CEL_PUFF_GLSL = /* glsl */ `
 uniform vec3 celCore;
@@ -39,7 +40,7 @@ float celEdge(vec2 corner, float seed) {
 	float a = atan(corner.y, corner.x);
 	return 0.82 + 0.1 * sin(a * 3.0 + seed) + 0.07 * sin(a * 5.0 + seed * 2.3);
 }
-vec3 celPuff(vec2 corner, float edge, float seed, float heat, bool shaded, vec3 body, vec3 shade, vec3 ink, float inkAmount) {
+vec3 celPuff(vec2 corner, float edge, float seed, float heat, bool shaded, vec3 body, vec3 shade, vec3 ink, float inkAmount, float inkWidth) {
 	float r = length(corner);
 	float a = atan(corner.y, corner.x);
 	// Hot to cold in two flat steps, like the cels: fire, then smoke.
@@ -50,7 +51,7 @@ vec3 celPuff(vec2 corner, float edge, float seed, float heat, bool shaded, vec3 
 	// The white-hot centre, shrinking as it cools.
 	float coreR = edge * 0.75 * smoothstep(0.45, 1.0, heat);
 	if (r < coreR * (0.9 + 0.1 * sin(a * 4.0 + seed * 1.7))) c = celCore;
-	if (r > edge - 0.13) c = mix(c, mix(ink, celFireInk, hot), max(inkAmount, hot));
+	if (r > edge - inkWidth) c = mix(c, mix(ink, celFireInk, hot), max(inkAmount, hot));
 	return c;
 }`;
 

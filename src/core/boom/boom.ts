@@ -76,7 +76,7 @@ export const BOOM_SIZE = {
 	/** The SDF-1's hull torn open by the arrival (#390): the wound is 75 m across. */
 	tear: 2.2,
 	/** A building coming down: bigger, slower, mostly dust. */
-	collapse: 2,
+	collapse: 1.6,
 	/** A dumbfire's blast, or the Destroid's round landing. */
 	dumbfire: 0.8,
 	/** A car going up (#479): its fire and black smoke burn on after (core/smoke/carFire). */
