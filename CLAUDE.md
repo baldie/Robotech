@@ -35,6 +35,7 @@
 | `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it beside `ci`, split over three runners (`-- --shard i/3`), reporting as the one `visual` check |
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
+| `npm run shot -- <scenario> [--camera …] [--frames N] [--upload]` | **See what you built** (#1315). Puts the built game into a real gameplay moment and screenshots it on the fake clock: same frames on any machine. `--list` names the moments (the Destroid's volley on marked pods, a building at each ruin stage, a flat's kitchen, the bunker stair, …); a raw query works too. `--camera <target>,<dist>,<yaw>,<pitch>` aims the eye; `--frames` adds a strip; `--said beacon,foot` prints the page's data-* words; `--upload` puts the PNGs on `decision-media` and prints their URLs; `--check` is the 5-frame timing check. Serves `dist/` on a free port, so `npm run build` first |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
 | `npm run audio:add -- <file> [name]` | **All new audio comes in through this** (#1187). Copies the file (never moves it) into `assets/audio/sfx/` as the WAV master, registers it as a one-shot in `tools/audio/sfx-loops.ts`, then runs `audio:sfx` for it alone: silence trimmed at both ends (a hand-written `trim` wins; loops and `autoTrim: false` clips are left whole), encoded at the current settings (`tools/audio/encode-settings.ts`), the container squeezed losslessly, and a size report printed. Needs ffmpeg on PATH |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
@@ -113,6 +114,21 @@ node there may belong to another project. It identifies ours by the repo path on
 the holder's command line, which is why `tools/dev-server.mjs` launches Vite by
 absolute path. If it refuses, it prints the PID — `taskkill /PID <pid> /F` is
 then your call, not its.
+
+**Shots of the real moment** (#1315). A PR that changes how something looks or
+plays includes `npm run shot` captures of that moment, uploaded with `--upload`,
+and the builder reads every one before posting it. A moment is a scenario in
+`tools/shot/scenarios.ts`: URL words that core stages on the new run
+(`core/net/start`: `?beaconpose=`, `?shotfoes=N` pods round the beacon,
+`?shotpilot=room:kitchen|living|bedroom|bunker:stair|x:y:z:yaw`), then
+`stepRun` on the fixed tick; never an edit of `run` between steps. Ruin stages
+(`?shotruin=near|<id>:wounded|rumbling|falling|rubble`) land the rounds a gun
+would, on the first step. `?shotcam=` (`core/camera/shotCam`, view only) aims
+the eye: `craft`, `pilot`, `foe[:n]`, `destroid`, `beacon`, `building:<id|near>`
+or `x:y:z`, then distance, yaw (`~` from its heading), pitch, lift; distance 0
+is that thing's own eyes. A new moment is one more scenario entry. In a cloud
+session the API write is refused, so `--upload` pushes one commit to
+`decision-media` with git plumbing instead (the working tree is left alone).
 
 **Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
 it is what CI checks. A Windows render never matches it (the HUD's system fonts
