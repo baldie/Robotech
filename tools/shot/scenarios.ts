@@ -119,6 +119,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,-16'
 	},
+	'venue-desk': {
+		about: "A lobby's curved front desk from the venue kit (#1313), from a visitor's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:desk`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-counter': {
+		about: "Cafe Rosa's counter and cup shelf from the venue kit (#1313), from a customer's eyes",
+		// City 1: city 5 has no cafe whose back wall has room for the cup shelf.
+		query: `${SHOT_CITY.replace('cityseed=5', 'cityseed=1')}&at=chase&shotpilot=venue:counter`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bar': {
+		about: "A diner's bar and stools from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bar`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bakery': {
+		about: "A bakery's display counter from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bakery`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
 	'bunker-stair': {
 		about:
 			"The stair down into a depot's bunker, looking up at the ground-level edge (#1306), the pilot's eyes",

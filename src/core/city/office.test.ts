@@ -248,6 +248,48 @@ describe('office interiors (#317)', () => {
 		).toBeGreaterThan(0);
 	});
 
+	it('gives a lobby a venue front desk where one fits, the office pack’s where none does (#1313)', () => {
+		const desks = new Map<string, number>();
+		const bad: string[] = [];
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			for (let k = 0; k < Math.min(inside.floors.length, 3); k++) {
+				const { placements, stamps } = planOfficeFloor(inside, k, 'lobby');
+				const front = placements.filter(
+					(p) =>
+						p.item === 'venue/desk-curved' ||
+						p.item === 'venue/desk-long' ||
+						p.item === 'office/reception'
+				);
+				for (const p of front) desks.set(p.item, (desks.get(p.item) ?? 0) + 1);
+				// One front desk to a floor, its stamp's footprint holding the desk.
+				if (front.length > 1) bad.push(`${id}/${k}: ${front.length} front desks`);
+				const stamp = stamps.find((s) => s.group === 'reception');
+				if (front.length !== (stamp ? 1 : 0)) bad.push(`${id}/${k}: a desk with no stamp`);
+				const desk = front[0];
+				if (!desk || !stamp || desk.item === 'office/reception') continue;
+				const [w, , d] = itemSize(desk.item);
+				if (!(stamp.f.hw * 2 >= w && stamp.f.hd * 2 >= d))
+					bad.push(`${id}/${k}: ${desk.item} wider than its stamp`);
+				// The receptionist's chair behind it, on the side away from the visitors.
+				const off = (p: Placement) => Math.hypot(p.x - desk.x, p.z - desk.z);
+				const chair = placements
+					.filter((p) => p.item === 'office/chair' && off(p) < w / 2 + 1.5)
+					.sort((a, b) => off(a) - off(b))[0];
+				if (!chair) bad.push(`${id}/${k}: ${desk.item} with no chair`);
+				else if (
+					Math.sin(desk.yaw) * (chair.x - desk.x) + Math.cos(desk.yaw) * (chair.z - desk.z) >
+					0
+				)
+					bad.push(`${id}/${k}: ${desk.item}'s chair on the visitors' side`);
+			}
+		}
+		expect(bad).toEqual([]);
+		expect(
+			(desks.get('venue/desk-curved') ?? 0) + (desks.get('venue/desk-long') ?? 0)
+		).toBeGreaterThan(0);
+	});
+
 	it('leaves an aisle between sections and keeps every stamp off the walls and the stair (#356)', () => {
 		const tight: string[] = [];
 		const stuck: string[] = [];
