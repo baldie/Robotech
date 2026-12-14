@@ -302,8 +302,12 @@ export function pilotKiller(
 		!occluders ||
 		!ray(occluders, from, middle, 'enemyRound', { short: 0.5 }) ||
 		!ray(occluders, from, head, 'enemyRound', { short: 0.5 });
+	// A round that flew in through broken glass (#1391, guide/glassRounds) was
+	// followed through the world as it flew: what stood in its way, it met.
 	const shot = shots.find(
-		(s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius && seen(s.from)
+		(s) =>
+			segmentDistance(s.from, s.to, middle) <= tuning.footRadius &&
+			(!!s.through?.length || seen(s.from))
 	);
 	if (shot) return { from: shot.from };
 	return blasts.some(

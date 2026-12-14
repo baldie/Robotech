@@ -13,6 +13,7 @@ import { healthFraction, isDown, isSmoking } from '../combat/damage';
 import type { Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { FOE_LOOKS, foeModel, type PodTuning } from '../foes/pods';
+import { talkBegun } from '../foes/mien';
 import type { BodyEvent, CallEvent, FoeRef } from './events';
 import { allFoes, type FoeHolder } from './foes';
 import { gaitStep } from './gait';
@@ -61,13 +62,15 @@ export function foeEvents(
 	// guide/tactics), the boss's sweep laid out for a new spot.
 	if (!isDown(now.health)) {
 		const why = callOf(was, now, raised);
-		if (why) out.push({ kind: 'call', who, at, why });
+		// With body language on (#1394, core/foes/mien), only a call that starts a talk
+		// is heard: a lone intruder keeps its own counsel, and the chatter lands with the gestures.
+		if (why && (!now.mien || talkBegun(now))) out.push({ kind: 'call', who, at, why });
 	}
 	return out;
 }
 
 /** What `now` called to the others this step, if anything (#1257). */
-function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
+export function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
 	const then = was.roam?.tactic;
 	const tactic = now.roam?.tactic;
 	if (tactic && then && tactic.sinceCall < then.sinceCall) return 'callout';

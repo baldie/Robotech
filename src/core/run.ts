@@ -196,10 +196,10 @@ import {
 	type BeaconTuning,
 	type RoofPart
 } from './beacon/beacon';
-import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
-import { fireEvent, reportBodies, type BodyEvent } from './body/report';
+import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { exposure, bodyTarget, boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -220,8 +220,23 @@ import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
 import { headingOf, machineBox, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
+import {
+	converse,
+	createMien,
+	gazeTarget,
+	gestureOf,
+	holding,
+	holdStep,
+	facing,
+	legStruck,
+	stepMien,
+	struckAt,
+	type MienTuning,
+	type MienWorld
+} from './foes/mien';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import {
+	buildingsNear,
 	startRoam,
 	stepRoam,
 	type Quarry,
@@ -230,6 +245,7 @@ import {
 	type RoamStep
 } from './guide/roam';
 import { command } from './guide/tactics';
+import { paneAt } from './guide/glassRounds';
 import {
 	createGun,
 	crosses,
@@ -244,6 +260,7 @@ import {
 import {
 	createHealth,
 	DAMAGE,
+	healthFraction,
 	hitMany,
 	INCOMING,
 	VERITECH,
@@ -331,6 +348,15 @@ import {
 	type Wheels
 } from './spare/takeoff';
 import { seeded } from './breach/random';
+import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
+import {
+	createLift,
+	liftHold,
+	liftOffer,
+	stepLift,
+	type LiftTuning,
+	type SpacyLift
+} from './spacy/lift';
 import {
 	createWaves,
 	engaged,
@@ -603,6 +629,13 @@ export interface RunRules {
 	 */
 	readonly lookAround?: LookAround | null;
 	/**
+	 * Intruder body language (#1394, Options > Experimental, off by default,
+	 * core/foes/mien): a beat before acting, a look skyward at a far noise, a
+	 * limp, talking to each other, peeking and prodding. `sim`: the beat delays
+	 * what a foe does. Absent or null: none.
+	 */
+	readonly mien?: MienTuning | null;
+	/**
 	 * The foes' shields (#796, standard, `?foeshields=off`; core/combat/foeShield):
 	 * each city foe's shield takes the player's hits before its hull, and
 	 * refills once it is left alone. Absent or null: bare foes, as before.
@@ -630,6 +663,12 @@ export interface RunRules {
 	 * where one can open (spare/bays bayCandidates), `seed` the run's pick.
 	 * Absent or null: the parked machine takes nothing, as before.
 	 */
+	/**
+	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * its lift on a depot's apron and the hall under it (core/city/spacyHangar),
+	 * and the lift's tuning (core/spacy/lift). Absent or null: no hangar.
+	 */
+	readonly spacy?: { readonly hangar: SpacyHangar; readonly tuning: LiftTuning } | null;
 	readonly spare?: {
 		readonly tuning: SpareTuning;
 		readonly bays: readonly Vec3[];
@@ -837,11 +876,19 @@ export interface Run {
 	readonly hand?: Hand | null;
 	/** The targeting beacon and its strike this run (#927); absent or null without its rules. */
 	readonly beacon?: Beacon | null;
+	/** The U.N. Spacy hangar's lift this run (#1258); absent without its rules. */
+	readonly spacy?: SpacyLift;
 	/**
 	 * The spare on its wheels in the street (#674, spare/takeoff): a Fighter,
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
 	 */
 	readonly wheels?: Wheels | null;
+	/**
+	 * The panes of glass rounds have broken this run (#1391, guide/glassRounds),
+	 * by id (city/glass Pane), in the order they broke: a foe's round flies in
+	 * through them. Absent: none.
+	 */
+	readonly broken?: readonly string[];
 }
 
 /**
@@ -1183,7 +1230,9 @@ export function createRun(
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
 		...(rules.hand ? { hand: createHand() } : {}),
 		// The beacon back on its shelf every run (#927), a retry too.
-		...(rules.beacon ? { beacon: createBeacon() } : {})
+		...(rules.beacon ? { beacon: createBeacon() } : {}),
+		// The hangar's lift up and its door shut every run (#1258), a retry too.
+		...(rules.spacy ? { spacy: createLift() } : {})
 	};
 }
 
@@ -1299,14 +1348,26 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	run = itemsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
-	const body = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
-	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
+	const looks = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
+	// The hangar's lift (#1258): its door, lights and deck, on where the machine now stands.
+	const body = rules.spacy ? spacyStep(looks, input, rules) : looks;
+	// The foes see the run's broken glass (#1391): their rounds fly in through it.
+	const glazed = glassRules(body.run, rules);
+	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
-	const escorted = contactStep(commanded(stepEscorts(led, rules), rules), run, knocked, rules);
+	const escorted = contactStep(
+		talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
+		run,
+		knocked,
+		rules
+	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
 	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
 	const fought = scavenge(
-		backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		backblast(
+			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
+			rules
+		),
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
@@ -1317,6 +1378,62 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
 	return flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules);
+}
+
+/** Each run's broken panes as a set, made once per list (#1391): the list only ever grows by a new one. */
+const brokenSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+
+/**
+ * `rules` with the run's broken glass handed to the foes (#1391, guide/roam
+ * `RoamRules.broken`); `rules` itself with `foeGlass` off or nothing broken.
+ */
+function glassRules(run: Run, rules: RunRules): RunRules {
+	const roam = rules.roam;
+	const list = run.broken;
+	if (!roam?.foeGlass || !list?.length) return rules;
+	let broken = brokenSets.get(list);
+	if (!broken) {
+		broken = new Set(list);
+		brokenSets.set(list, broken);
+	}
+	return { ...rules, roam: { ...roam, broken } };
+}
+
+/** `run.broken` with `ids` added, the new ones only, in order; `run` itself if none is new. */
+function withBroken(run: Run, ids: readonly string[]): Run {
+	if (!ids.length) return run;
+	const had = run.broken ?? [];
+	const seen = new Set(had);
+	const added = ids.filter((id) => !seen.has(id) && (seen.add(id), true));
+	return added.length ? { ...run, broken: [...had, ...added] } : run;
+}
+
+/** The panes the foes' rounds broke this step (#1391): each round that stopped on intact glass. */
+function glassBroken(step: RunStep): RunStep {
+	const shots = step.intruderFire?.shots;
+	if (!shots?.length) return step;
+	const ids: string[] = [];
+	for (const s of shots) if (s.pane) ids.push(s.pane);
+	const run = withBroken(step.run, ids);
+	return run === step.run ? step : { ...step, run };
+}
+
+/**
+ * The panes the player's gun broke this step (#1391): each round that landed
+ * on a building's glass, so a foe's round flies in where the player's broke it.
+ */
+function gunBroken(step: RunStep, rules: RunRules): RunStep {
+	const gun = step.gun;
+	const panes = rules.roam?.foeGlass ? rules.roam.world.panes : undefined;
+	if (!panes || !gun?.from || !gun.shots.length) return step;
+	const ids: string[] = [];
+	for (const shot of gun.shots) {
+		if (shot.lands !== 'world') continue;
+		const pane = paneAt(panes, shot.to, sub(shot.to, gun.from));
+		if (pane) ids.push(pane.id);
+	}
+	const run = withBroken(step.run, ids);
+	return run === step.run ? step : { ...step, run };
 }
 
 /**
@@ -2067,6 +2184,10 @@ export type UseOffer =
 	| 'beacon'
 	| 'plant'
 	| 'roof'
+	// The U.N. Spacy hangar's lift (#1258): green at the street, a tap gets out and a hold rides
+	// it down; green in the hall, a hold rides it up.
+	| 'lower'
+	| 'raise'
 	| null;
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
@@ -2269,6 +2390,10 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (run.mode.reach) return null;
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
+	// The hangar's lift (#1258): green, the hold rides; riding or in the hall, nobody gets out.
+	const deck = spacyUse(run, rules);
+	if (deck === 'tap') return 'lower';
+	if (deck === 'none') return liftOffer(run.spacy) === 'raise' ? 'raise' : null;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
@@ -2692,6 +2817,31 @@ function commanded(step: RunStep, rules: RunRules): RunStep {
 	};
 }
 
+/**
+ * The foes talk to each other (#1394, core/foes/mien), after the orders: each
+ * that called to the others this step (#1257) turns to the nearest other and
+ * the two face each other and gesture. `was` is the run before the step.
+ */
+function talked(step: RunStep, was: Run, rules: RunRules): RunStep {
+	const t = rules.mien;
+	const { run } = step;
+	if (!t || !run.waves?.escorts.length) return step;
+	const before = allFoes(was);
+	const after = allFoes(run);
+	const calls = new Map<number, Vec3>();
+	after.forEach((now, k) => {
+		const then = before[k];
+		if (!now || !then || !now.roam) return;
+		const why = callOf(then, now, now.roam.alert?.state ?? 'unaware');
+		if (!why) return;
+		const swept = now.roam.tactic?.swept;
+		calls.set(k, (why === 'sweep' && swept) || now.roam.alert?.at || now.position);
+	});
+	if (!calls.size) return step;
+	const foes = converse(after, calls, (f) => gestureOf(foeModel(f.role, rules.pods)), t);
+	return { ...step, run: withFoes(run, foes) };
+}
+
 /** A foe fired on the parked Veritech this step (#451): the alert holds from here. */
 function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 	const { run } = step;
@@ -2817,7 +2967,7 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt);
+	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt, others);
 }
 
 /**
@@ -2835,6 +2985,13 @@ function roamed(
 	others: readonly (Lead | null)[],
 	salt: number
 ): RoamStep {
+	// Its beat, a talk, a peek or a prod (#1394, core/foes/mien): it holds, turning to face it.
+	if (rules.mien && holding(foe))
+		return {
+			lead: holdStep(foe, facing(foe, others), STEP_MS, rules.mien),
+			shots: [],
+			blasts: []
+		};
 	const t = rules.unstick;
 	const world = occludersOf(rules);
 	if (!t || !world || !foe.roam)
@@ -2862,11 +3019,14 @@ function gazed<S extends { readonly lead: Lead }>(
 	out: S,
 	foe: Lead,
 	rules: RunRules,
-	salt: number
+	salt: number,
+	others: readonly (Lead | null)[]
 ): S {
-	const lead = out.lead;
-	if (!rules.lookAround || !lead.walker) return out;
+	const lead = minded(out.lead, foe, rules, salt);
+	if (!rules.lookAround || !lead.walker) return lead === out.lead ? out : { ...out, lead };
 	const v = lead.roam?.velocity;
+	// Its mien's look (#1394): what it holds for, the other it talks to, where it points.
+	const look = rules.mien ? gazeTarget(lead, others, rules.mien) : null;
 	const gaze = stepGaze(
 		foe.gaze,
 		{
@@ -2874,13 +3034,50 @@ function gazed<S extends { readonly lead: Lead }>(
 			orientation: lead.orientation,
 			speed: v ? Math.hypot(v.x, v.z) : 0,
 			grounded: lead.walker.grounded,
-			alert: lead.roam?.alert
+			alert: lead.roam?.alert,
+			...(look ? { at: look.at, far: look.far } : {})
 		},
 		STEP_MS,
 		rules.lookAround,
 		salt
 	);
 	return { ...out, lead: { ...lead, gaze } };
+}
+
+/** What a foe's search reads of the city (#1394): its parked cars and its lots, one per world. */
+const mienWorlds = new WeakMap<RoamRules['world'], MienWorld>();
+
+function mienWorld(rules: RunRules): MienWorld | null {
+	const w = rules.roam?.world;
+	if (!w) return null;
+	let out = mienWorlds.get(w);
+	if (!out) {
+		out = {
+			...(w.cars ? { cars: w.cars } : {}),
+			lotsNear: (x, z) => buildingsNear(w, x, z).map((i) => w.buildings[i]!.lot)
+		};
+		mienWorlds.set(w, out);
+	}
+	return out;
+}
+
+/** A roaming foe's mien (#1394, core/foes/mien), after its step: `foe` before it, `lead` after. */
+function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
+	if (!rules.mien || !lead.roam) return lead;
+	const model = foeModel(lead.role, rules.pods);
+	const mien = stepMien(
+		foe,
+		lead,
+		{
+			stand: lead.walker?.stand ?? 0,
+			legs: !!lead.walker && !!FOE_LOOKS[model].rig,
+			world: mienWorld(rules)
+		},
+		STEP_MS,
+		rules.mien,
+		salt
+	);
+	return { ...lead, mien };
 }
 
 /** The waves (#447), last of all: a cleared wave, the quiet, the breach, the win. */
@@ -3038,6 +3235,8 @@ export interface Hit {
 	readonly through?: boolean;
 	/** Where it came from (#771), for the MIA camera; null when unknown. */
 	readonly source?: Vec3 | null;
+	/** Where on a foe it struck (#1394): under its hips, it lames that leg. Absent: unknown. */
+	readonly at?: Vec3;
 }
 
 /** What a hit did. */
@@ -3052,6 +3251,22 @@ export interface Struck {
 	readonly hull: boolean;
 	/** The machine's shield flare, when it had one. */
 	readonly shield: ShieldHit | null;
+}
+
+/**
+ * A blow that reached a walker's hull under its hips lames that leg (#1394,
+ * core/foes/mien): it limps on it from then on. Only with body language on,
+ * and only the first leg hurt.
+ */
+function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules): Lead {
+	const t = rules?.mien;
+	if (!t || !hit.at || !foe.walker || foe.mien?.limp != null) return foe;
+	if (healthFraction(foe.health) >= healthFraction(was.health) - 1e-9) return foe;
+	const rig = FOE_LOOKS[foeModel(foe.role, rules.pods)].rig;
+	if (!rig) return foe;
+	const limp = legStruck(foe, hit.at, foe.walker.stand, rig.leg.hip.y);
+	if (limp === null) return foe;
+	return { ...foe, mien: { ...(foe.mien ?? createMien(index, t)), limp } };
 }
 
 /**
@@ -3078,8 +3293,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const foe = allFoes(run)[v.index]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
+			const lead = lamed(foe, shot.lead, hit, v.index, rules);
 			return {
-				run: shot.lead === foe ? run : withFoe(run, v.index, shot.lead),
+				run: lead === foe ? run : withFoe(run, v.index, lead),
 				events: shot.events,
 				at: foe.position,
 				hull: shot.hull,
@@ -3322,8 +3538,10 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
-function standHeight(run: Run, rules: RunRules): number {
-	return run.wheels ? TAKEOFF.rideHeight : (rules.guardian?.tuning.parkFootHeight ?? 0);
+function standHeight(run: Run, rules: RunRules, piloted = false): number {
+	if (run.wheels) return TAKEOFF.rideHeight;
+	const t = rules.guardian?.tuning;
+	return (piloted ? t?.footHeight : t?.parkFootHeight) ?? 0;
 }
 
 /**
@@ -3461,6 +3679,57 @@ export function keepOverFloor<S extends GuardianStepOf>(
 		mode: { ...mode, vy: 0, ...(ride === null ? { grounded: true } : {}) },
 		craft: { ...craft, position: { x: at.x, y: floor + below, z: at.z } }
 	};
+}
+
+/** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
+function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
+	const s = rules.spacy;
+	const y = s ? liftHold(s.hangar, run.spacy) : null;
+	if (y === null) return null;
+	return { ...run.craft, position: { ...run.craft.position, y }, speed: 0 };
+}
+
+/**
+ * What the Use does by the hangar's lift (#1258): 'tap' green on its deck at
+ * the street (a tap gets out, the hold rides); 'none' riding it, or down in
+ * the hall (nobody gets out there); null anywhere else, as ever.
+ */
+function spacyUse(run: Run, rules: RunRules): 'tap' | 'none' | null {
+	const s = rules.spacy,
+		lift = run.spacy;
+	if (!s || !lift || playerModeOf(run) === 'foot') return null;
+	if (lift.ride || inSpacyHangar(s.hangar, run.craft.position)) return 'none';
+	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
+}
+
+/**
+ * One tick of the hangar's lift (#1258, core/spacy/lift) on the step's
+ * machine: where it stands, its form, the Use held, the live Zentradi.
+ */
+function spacyStep(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const s = rules.spacy!;
+	const run = step.run;
+	const lift = run.spacy ?? createLift();
+	const mode = playerModeOf(run);
+	const inside = mode !== 'foot' && !run.death.mia;
+	const form = !!run.mode && (run.wheels ? true : mode === 'guardian' && grounded(run.mode));
+	const next = stepLift(
+		s.hangar,
+		lift,
+		{
+			craft: inside ? run.craft.position : null,
+			soles: run.craft.position.y - standHeight(run, rules, true),
+			speed: run.craft.speed,
+			form,
+			held: inside && (input.exitHeld?.() ?? false),
+			foes: allFoes(run)
+				.filter(engaged)
+				.map((f) => f.position)
+		},
+		STEP_MS,
+		s.tuning
+	);
+	return { ...step, run: { ...run, spacy: next } };
 }
 
 /** The spare coming up its shaft (#451): held on the lift, `sink` under where it will stand. */
@@ -3799,7 +4068,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		),
 		lead,
 		rules,
-		0
+		0,
+		allFoes(run)
 	);
 	const fired = out.shots.length || out.blasts.length;
 	return firedOnParked(
@@ -4086,9 +4356,14 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	for (const tag of shot.tags) if (tag >= 0) on.set(tag, (on.get(tag) ?? 0) + 1);
 	for (const [i, n] of on) {
 		if (!foesOf(hitRun)[i]) continue;
+		const victim = foesOf(hitRun)[i]!;
+		// Where on it the rounds struck (#1394): its legs, or its body.
+		const at = rules.mien
+			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
+			: undefined;
 		const struck = applyHit(
 			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round },
+			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round, ...(at ? { at } : {}) },
 			rules
 		);
 		hitRun = struck.run;
@@ -4185,9 +4460,22 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
 	const handPress = grab === 'pick';
+	// The hangar's lift (#1258): green on its deck at the street, a tap gets out (the hold
+	// rides it); riding, or down in the hall, nobody gets out.
+	const deck = spacyUse(run, rules);
 	const exitPress =
-		(pressed && !offer && !fix && !handPress && !signalling && !reach && !reaching && !watching) ||
-		(tapped && fix === 'repair' && !watching);
+		deck === 'tap'
+			? tapped
+			: deck !== 'none' &&
+				((pressed &&
+					!offer &&
+					!fix &&
+					!handPress &&
+					!signalling &&
+					!reach &&
+					!reaching &&
+					!watching) ||
+					(tapped && fix === 'repair' && !watching));
 	// Drivable cars (#810) on the Use (#1383): in a car it gets out; on foot a
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
@@ -4227,15 +4515,18 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const press = input.transform?.() ?? false;
 	// Out of the machine (#222), nobody is at its controls: no press transforms it.
 	const out = !!run.foot;
-	let mode = run.mode && press && live && !out ? tapForm(run.mode) : run.mode;
+	// Riding the hangar's lift (#1258), the form stays as it stood on the deck.
+	const riding = !!run.spacy?.ride;
+	let mode = run.mode && press && live && !out && !riding ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
 	// The hold (#315), not on the same step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
-	if (mode && hold && !press && live && !out && guardian) mode = holdForm(mode);
+	if (mode && hold && !press && live && !out && !riding && guardian) mode = holdForm(mode);
 	// The Battloid button (#324): its own tap, so a phone needs no hold. A
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
-	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
+	if (mode && stand && !press && !hold && live && !out && !riding && guardian)
+		mode = battloidForm(mode);
 	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
 	// cone folds back to Fighter, and the autopilot takes the fighter in.
 	if (
@@ -4281,7 +4572,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
-		const lifted = out ? onLift({ ...run, clock }, rules) : null;
+		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
 			!lifted && wheels && wheeled ? onWheels(mode, craft, wheels, intent, out, guardian) : null;
 		if (rolled) wheels = rolled.wheels;

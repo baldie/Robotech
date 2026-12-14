@@ -158,6 +158,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
 		issue: 1318
 	}),
+	// `?bodytalk=on` (core/foes/mien pickMien): the intruders show what they are thinking
+	// (#1394): a beat before acting, a look skyward at a far noise, a limp on a lamed leg,
+	// facing and gesturing when two talk, peeking in windows and prodding cars, and hops
+	// only for a reason (guide/roam `reasonedHops`). `sim`: the beat delays what a foe does.
+	toggle({
+		param: 'bodytalk',
+		on: 'on',
+		label: 'Intruder body language',
+		about:
+			'Intruders pause a beat before acting, look skyward at distant noises, limp when hit in a leg, face each other and point or nod when they talk, squat to peek in windows and prod cars, and hop only for a reason',
+		issue: 1394
+	}),
 	// `?podshade=` (render/foeShade pickFoeShade, render/foeCel): card #1297's three
 	// pod shadings side by side, for every intruder on the pods' kit (#1323). Smooth is
 	// the standard (#1256); Cel bands puts the city's inked, banded shader on them,
@@ -173,6 +185,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'flat', label: 'Flat' },
 			{ value: 'cel', label: 'Cel bands' }
 		]
+	}),
+	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
+	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
+	// under the street. `sim`: the hall is dug out of the floor.
+	toggle({
+		param: 'unhangar',
+		on: 'on',
+		label: 'U.N. Spacy hangar',
+		about:
+			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
+		issue: 1258
 	})
 ];
 
