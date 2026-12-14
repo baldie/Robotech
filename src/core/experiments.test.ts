@@ -443,3 +443,17 @@ describe('needsReload: the change waits for a reload', () => {
 		expect(needsReload('?biome=space', {}, { biome: 'city' }, registry)).toBe(false);
 	});
 });
+
+describe('Pod shading (#1323)', () => {
+	const entry = EXPERIMENTS.find((e) => e.param === 'podshade');
+	it('offers Smooth (the default), Flat and Cel bands', () => {
+		expect(entry?.kind).toBe('choice');
+		expect(entry?.options.map((o) => o.value)).toEqual([null, 'flat', 'cel']);
+		expect(entry?.options[0]?.label).toBe('Smooth');
+		expect(entry?.options[2]?.label).toBe('Cel bands');
+	});
+	it('a stored pick boots as its URL word; nothing stored adds none', () => {
+		expect(experimentSearch('', { podshade: 'cel' })).toBe('?podshade=cel');
+		expect(experimentSearch('', {})).not.toContain('podshade');
+	});
+});
