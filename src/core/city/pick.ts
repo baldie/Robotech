@@ -198,6 +198,18 @@ export function pickSigns(search: string): 'kit' | 'old' {
 }
 
 /**
+ * Shop signs off the windows (#1386, core/city/signBands): standard, every
+ * shopfront sign takes its height from its wall's glass, clear of the first
+ * floor's windows where the wall has room. `?signband=off` is the debug kill
+ * switch: every sign at its old seeded height, for before-and-after shots.
+ * Sim: the signs keep the AC units off them, and those can be shot.
+ */
+export function pickSignBands(search: string): boolean {
+	const raw = new URLSearchParams(search).get('signband')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
  * N9, core/city/shopFit): standard; `off` the units with the office pack's
  * pieces only (`?shopfit=off`, Options > Experimental), until David decides.

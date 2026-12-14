@@ -38,6 +38,7 @@ import { blockedOver, runway, TAKEOFF } from '../spare/takeoff';
 import { WHEELED_BODY } from '../onfoot/shape';
 import { seeded } from '../breach/random';
 import { withDepots } from '../depot/depots';
+import { withSignBands } from '../city/signBands';
 import {
 	CARRY,
 	carriedBeacon,
@@ -87,7 +88,8 @@ export interface PlacementCity {
 }
 
 export function placementCity(seed: number): PlacementCity {
-	const layout = withDepots(macrossCity(seed, { hull: pickHullEdge('') }));
+	// The signs off the windows (#1386), last, as core/city/simCity lays the city.
+	const layout = withSignBands(withDepots(macrossCity(seed, { hull: pickHullEdge('') })));
 	const dressing = dressCity(layout, { lowPower: false });
 	const evac = evacuation(layout, { lowPower: false }, dressing);
 	const stores = depotStores(layout);
@@ -467,10 +469,14 @@ export const PLACERS = {
 			)
 		]
 	},
-	/** Shop signs (#243): on their own building's wall, not past its end or top, in nothing else. */
+	/** Shop signs (#243): on their own building's wall, not past its end or top, in nothing else; off its windows where it can be (#1386). */
 	shopSigns: {
 		issue: 243,
-		covers: ['city/layout.ts#cityLayout', 'cassette/shopSigns.ts#withShopSigns'],
+		covers: [
+			'city/layout.ts#cityLayout',
+			'cassette/shopSigns.ts#withShopSigns',
+			'city/signBands.ts#placeSign'
+		],
 		sites: (c) => [
 			streetSite(
 				c,
