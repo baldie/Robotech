@@ -51,9 +51,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// Within reach: a press gets in, a hold repairs (#920 item 4).
 	inRepair: 'Get in · Hold: Repair',
 	reach: 'Reach in',
-	// The pilot's hand (#918): one item at a time; full, the press does nothing.
+	// The pilot's hand (#918): one item at a time; full, the press swaps (#1254).
 	pick: 'Pick up',
-	full: 'Hands full: drop first',
 	// The tram (#932): beside the waiting train, and riding it at a stop.
 	board: 'Board tram',
 	alight: 'Get off',
@@ -71,13 +70,11 @@ export function dropGlyph(device: InputDevice): string | null {
 }
 
 /**
- * The words for an offer: null when the Use does nothing. With the hand full
- * the prompt names the drop's key for the device (#924): "drop first (G)".
+ * The words for an offer: null when the Use does nothing. A full hand needs
+ * no words of its own (#1254): the take swaps.
  */
-export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): string | null {
-	if (!offer) return null;
-	const drop = offer === 'full' ? dropGlyph(device) : null;
-	return drop ? `${LABEL[offer]} (${drop})` : LABEL[offer];
+export function useLabel(offer: ExitOffer): string | null {
+	return offer ? LABEL[offer] : null;
 }
 
 /**
@@ -110,7 +107,7 @@ export function useView(
 	held: boolean,
 	fill: number
 ): RadialView | null {
-	const label = useLabel(offer, device);
+	const label = useLabel(offer);
 	if (!label) return null;
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };

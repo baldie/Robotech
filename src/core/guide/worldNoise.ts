@@ -8,10 +8,10 @@
  * step's other loud things are noises too, and a foe that hears one shows it
  * (the ?, as for any sound) and comes to look, by the streets (guide/wayfind):
  *
- * - `guns`: another foe firing, at that foe.
- * - `death`: another foe going down, where it fell.
- * - `blast`: an impact-cannon shell landing.
- * - `strike`: the Destroid's rounds landing (#927).
+ * - `guns`: another foe firing, at that foe (the foe's: heard by none, #1253).
+ * - `death`: another foe going down, where it fell (the player's).
+ * - `blast`: an impact-cannon shell landing (the foe's: heard by none, #1253).
+ * - `strike`: the Destroid's rounds landing (#927; the player's).
  *
  * **Each kind heeds its own** (`heed`, a row per unit type):
  * - The Regult (a grunt) comes to look at anything, a crater included: it can
@@ -25,6 +25,16 @@
  * *you* keeps that lead; a foe that has spotted you is neither kept on you nor
  * drawn off by one. An officer's hunch about which building you are in
  * (guide/tactics) reads only your sounds. A foe never hears its own.
+ *
+ * **Only the player's doing alerts (#1253).** David, 2026-12-13: "make sure
+ * the intruders are not alerting each other by their own gunfire or their
+ * destruction of buildings ... I'm nowhere near them on the map." So each
+ * sound is tagged with who caused it (`by`, guide/alert `Cause`): a foe's
+ * guns and its shells landing are the intruders' own (`foe`) and raise no
+ * alert; a foe going down (the player's rounds felled it) and the Destroid's
+ * rounds (the player called them, #927) are the player's. `heardWorld` and
+ * the learned minds pass over a `foe` sound. The heed rows still list `guns`
+ * and `blast`, so lifting the rule is one line in `heardWorld`.
  *
  * Not here yet: a building coming down and a car alarm. Both still live in
  * render kits (`RuinKit`, `BreakablesKit`), which core cannot read (#813);
@@ -42,13 +52,30 @@
 import type { BodyEvent } from '../body/events';
 import { length, sub, type Vec3 } from '../math';
 import type { Role } from '../waves/waves';
-import type { Noise, WorldSound } from './alert';
+import type { Cause, Noise, WorldSound } from './alert';
 
 export interface WorldNoiseTuning {
 	/** Earshot of each sound, metres (the player's own gun pod is 700, guide/alert). */
 	readonly hear: Readonly<Record<WorldSound, number>>;
 	/** The sounds each unit type comes to look at. */
 	readonly heed: Readonly<Record<Role, readonly WorldSound[]>>;
+}
+
+/**
+ * Who causes each sound (#1253): the intruders' own guns and shells are
+ * theirs; a foe going down is the player's doing (no foe's fire fells
+ * another, as far as core tracks: assumed), and so is the Destroid's barrage.
+ */
+export const CAUSE: Readonly<Record<WorldSound, Cause>> = {
+	guns: 'foe',
+	blast: 'foe',
+	death: 'player',
+	strike: 'player'
+};
+
+/** Whether a sound may raise an alert (#1253): the player's own, or the player's doing. */
+export function playerCaused(n: Noise): boolean {
+	return n.world?.by !== 'foe';
 }
 
 export const WORLD_NOISE: WorldNoiseTuning = {
@@ -81,18 +108,20 @@ export interface WorldRacket {
 	readonly strikes?: readonly Vec3[] | undefined;
 }
 
-/** The world's noises of one step. */
+const sound = (kind: WorldSound, foe?: number): NonNullable<Noise['world']> =>
+	foe === undefined ? { kind, by: CAUSE[kind] } : { kind, foe, by: CAUSE[kind] };
+
+/** The world's noises of one step, each tagged with who caused it (#1253). */
 export function worldNoises(r: WorldRacket, t: WorldNoiseTuning = WORLD_NOISE): Noise[] {
 	const out: Noise[] = [];
 	for (const e of r.events ?? []) {
 		if (e.kind === 'fire')
-			out.push({ at: e.at, reach: t.hear.guns, world: { kind: 'guns', foe: e.who.foe } });
+			out.push({ at: e.at, reach: t.hear.guns, world: sound('guns', e.who.foe) });
 		else if (e.kind === 'down')
-			out.push({ at: e.at, reach: t.hear.death, world: { kind: 'death', foe: e.who.foe } });
+			out.push({ at: e.at, reach: t.hear.death, world: sound('death', e.who.foe) });
 	}
-	for (const at of r.blasts ?? []) out.push({ at, reach: t.hear.blast, world: { kind: 'blast' } });
-	for (const at of r.strikes ?? [])
-		out.push({ at, reach: t.hear.strike, world: { kind: 'strike' } });
+	for (const at of r.blasts ?? []) out.push({ at, reach: t.hear.blast, world: sound('blast') });
+	for (const at of r.strikes ?? []) out.push({ at, reach: t.hear.strike, world: sound('strike') });
 	return out;
 }
 
@@ -104,7 +133,8 @@ export function notOwn<T extends readonly Noise[] | undefined>(all: T, foe: numb
 
 /**
  * The world sound it hears from `ear`: the nearest of those it heeds whose
- * earshot (a `share` of it, #909) reaches it; null for none.
+ * earshot (a `share` of it, #909) reaches it, never one the intruders caused
+ * themselves (#1253); null for none.
  */
 export function heardWorld(
 	ear: Vec3,
@@ -116,7 +146,7 @@ export function heardWorld(
 	let best: Noise | null = null;
 	let gap = Infinity;
 	for (const n of all) {
-		if (!n.world || !heeds.includes(n.world.kind)) continue;
+		if (!n.world || !playerCaused(n) || !heeds.includes(n.world.kind)) continue;
 		const d = length(sub(n.at, ear));
 		if (d <= n.reach * share && d < gap) {
 			gap = d;

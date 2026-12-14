@@ -37,6 +37,7 @@ import {
 	withHollowSlantRoofs,
 	withOldBreakProps,
 	withPlainShops,
+	withOldRooms,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
@@ -44,6 +45,7 @@ import type { Placement } from './dressing';
 import {
 	pickBreakables,
 	pickShopFit,
+	pickRooms,
 	pickBreakProps,
 	pickDeadEnds,
 	pickGlassFix,
@@ -93,7 +95,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
 	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(roaded) : roaded;
 	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
-	return pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	const fitted = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
+	return pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
 }
 
 export interface CitySim {

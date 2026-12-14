@@ -207,6 +207,11 @@ export function withPlainShops(layout: CityLayout): CityLayout {
 	return layout.plainShops ? layout : { ...layout, plainShops: true };
 }
 
+/** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
+export function withOldRooms(layout: CityLayout): CityLayout {
+	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
+}
+
 /** The street's heaps of the old boxes (#1210's switch, `?breakprops=old`): nothing in them breaks. */
 export function withOldBreakProps(layout: CityLayout): CityLayout {
 	return layout.oldBreakProps ? layout : { ...layout, oldBreakProps: true };
@@ -496,6 +501,12 @@ export interface CityLayout {
 	 * Absent in the standard city.
 	 */
 	readonly plainShops?: true;
+	/**
+	 * No homes (#1290, `?rooms=old`, Options > Experimental): every building's upper
+	 * floors are offices, as before core/city/rooms furnished flats. Absent in the
+	 * standard city.
+	 */
+	readonly oldRooms?: true;
 	/**
 	 * The PolyOne boxes in the street's heaps (#1210, `?breakprops=old`, Options >
 	 * Experimental) in place of the crates, cartons and pallets that break into

@@ -225,7 +225,7 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 		expect(step(play, { press: true }).run.cassette!.phase).toBe('playing');
 	});
 
-	it('Pick up, and the hand-full word: only facing the item', () => {
+	it('Pick up, and the swap with the hand full: only facing the item', () => {
 		const lying = { x: 200, y: 0, z: boulevard - 40 };
 		const kit = {
 			id: 0,
@@ -241,13 +241,13 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 		const facing = withKit(at(parked(), before(lying), FACE));
 		expect(useOffer(facing, facingRules)).toBe('pick');
 		expect(step(facing, { press: true }).run.repair!.toolkit).toBe(true);
-		// The hand full (the tape carried): "drop first" only facing it too.
+		// The hand full (the tape carried): the swap (#1254) only facing it too.
 		const full = (run: Run): Run => ({
 			...run,
 			cassette: { ...run.cassette!, phase: 'carried' }
 		});
 		expect(useOffer(full(away), facingRules)).toBeNull();
-		expect(useOffer(full(facing), facingRules)).toBe('full');
+		expect(useOffer(full(facing), facingRules)).toBe('pick');
 	});
 
 	it('picks the item in front over a nearer one behind', () => {

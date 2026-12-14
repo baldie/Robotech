@@ -160,6 +160,7 @@ import {
 	itemsHome,
 	nearestDropped,
 	pickUp,
+	type Dropped,
 	type Hand,
 	type HandOffer,
 	type HandTuning,
@@ -185,6 +186,8 @@ import {
 	shellHits,
 	strikeOver,
 	volley,
+	volleyAim,
+	roundsAim,
 	type Beacon,
 	type BeaconOffer,
 	type Strike,
@@ -913,6 +916,8 @@ export interface RunStep {
 		readonly fell?: number;
 		/** That fall was further than three storeys: MIA, the heavy landing (#1127); absent for not. */
 		readonly fatal?: true;
+		/** Aboard a tram car (#1137) this step: the foot is on its metal floor (#1257); absent for not. */
+		readonly aboard?: true;
 	};
 	/**
 	 * The craft hit the space intruder this step (#903): where they touched,
@@ -1831,8 +1836,8 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
  * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
  * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
  * `inRepair`: `repair` within reach of the seat, where a tap gets in (#920).
- * `pick` and `full`: the pilot's hand (#918): pick up what lies at their feet;
- * or, the hand already full beside something, nothing: drop first.
+ * `pick`: the pilot's hand (#918): pick up what lies at their feet; with the
+ * hand full, the press swaps (#1254).
  */
 export type UseOffer =
 	| 'out'
@@ -1844,7 +1849,6 @@ export type UseOffer =
 	| 'inRepair'
 	| 'reach'
 	| 'pick'
-	| 'full'
 	| 'board'
 	| 'alight'
 	// The targeting beacon (#927): take it; on a roof, plant it; elsewhere, it says where.
@@ -1869,8 +1873,8 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	);
 	// Facing away from the Veritech (#1175), no hold repairs it.
 	if (offer === 'repair' && !facesMachine(run, rules)) return null;
-	// The hand full (#918): no second thing taken from the rack.
-	return offer === 'kit' && heldBy(run, rules) ? null : offer;
+	// The hand full (#918): the press swaps (#1254), what is held put down first.
+	return offer;
 }
 
 /**
@@ -1969,7 +1973,7 @@ export function heldBy(run: Run, rules: RunRules): Item | null {
 
 /**
  * What the context press does for Minmei's cassette now (#450): take the
- * tape, play it, or nothing. With the hand full (#918), never take it.
+ * tape, play it, or nothing. With the hand full (#918), taking it swaps (#1254).
  */
 export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
 	const c = rules.cassette;
@@ -1978,49 +1982,21 @@ export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
 	// Facing the shelf, or the stereo (#1175).
 	if (offer && !facesSpot(run, rules)(offer === 'take' ? c.sites.store.at : c.sites.stereo.at))
 		return null;
-	return offer === 'take' && heldBy(run, rules) ? null : offer;
+	return offer;
 }
 
 /**
  * What the context press does about the hand now (#918): picks up the item
- * at the pilot's feet; with the hand full beside one, or beside the tape on
- * its shelf or a depot's rack, `full` (it does nothing: drop first).
+ * at the pilot's feet, full hand or empty: with one full, the press swaps
+ * (#1254), what is held put down where the drop would put it.
  */
 export function handNow(run: Run, rules: RunRules): HandOffer {
 	const h = rules.hand;
 	const pilot = run.foot?.position ?? null;
 	if (!h || !run.hand || !pilot || run.death.mia) return null;
-	const held = heldBy(run, rules);
 	// Each only while faced (#1175), as the thing itself asks.
-	const faced = facesSpot(run, rules);
-	const lying = nearestDropped(run.hand, pilot, h.tuning, faced);
-	if (!held) return lying ? 'pick' : null;
-	if (lying) return 'full';
-	const c = rules.cassette;
-	if (
-		c &&
-		cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take' &&
-		faced(c.sites.store.at)
-	)
-		return 'full';
-	const b = rules.beacon;
-	if (b && beaconOffer(run.beacon, b.site, pilot, b.roofs, b.tuning) === 'take' && faced(b.site.at))
-		return 'full';
-	const r = rules.repair;
-	if (r && run.repair && !run.repair.toolkit) {
-		const rack = repairOffer(
-			run.repair,
-			r.racks,
-			pilot,
-			run.craft.position,
-			0,
-			r.tuning,
-			racksOut(run),
-			faced
-		);
-		if (rack === 'kit') return 'full';
-	}
-	return null;
+	const lying = nearestDropped(run.hand, pilot, h.tuning, facesSpot(run, rules));
+	return lying ? 'pick' : null;
 }
 
 /**
@@ -2064,7 +2040,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (fix === 'repair' && boardable(run, rules)) return 'inRepair';
 	if (fix) return fix;
 	if (playerModeOf(run) === 'foot') {
-		// The hand (#918): pick up what lies here; full, Get in still wins, else drop first.
+		// The hand (#918): pick up what lies here, full hand or empty (#1254: it swaps).
 		const grab = handNow(run, rules);
 		if (grab === 'pick') return grab;
 		// The targeting beacon (#927): taken from its shelf, or planted on a roof, before Get in.
@@ -2072,7 +2048,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		if (signal === 'take') return 'beacon';
 		if (signal === 'plant') return 'plant';
 		if (boardable(run, rules)) return 'in';
-		return grab ?? signal;
+		return signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
@@ -2082,7 +2058,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
-/** The pilot could climb back in from where they stand now (#222): Get in wins over `full` (#918). */
+/** The pilot could climb back in from where they stand now (#222). */
 function boardable(run: Run, rules: RunRules): boolean {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
@@ -2094,11 +2070,36 @@ function boardable(run: Run, rules: RunRules): boolean {
 }
 
 /**
+ * What the pilot holds put down at their feet (#918), keeping its state (a
+ * kit its repair progress; the tape its tick of protoculture goes with it,
+ * #444, and comes back when it is picked up). The drop press, and the first
+ * half of a swap (#1254). The same step with the hand empty.
+ */
+function dropHeld(step: RunStep, pilot: Pilot, rules: RunRules): RunStep {
+	const { run } = step;
+	const h = rules.hand;
+	const held = heldBy(run, rules);
+	if (!h || !run.hand || !held) return step;
+	const world = rules.foot?.world ?? { near: () => [] };
+	const at = dropSpot(pilot, world, h.tuning);
+	const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2, run.clock);
+	let next: Run = { ...run, hand };
+	// Its rack stays empty (#925): the kit lying here remembers it.
+	if (held.kind === 'kit' && run.repair)
+		next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
+	if (held.kind === 'tape' && run.cassette)
+		next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
+	if (held.kind === 'beacon' && run.beacon)
+		next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
+	return { ...step, run: next, hand: { dropped: held.kind } };
+}
+
+/**
  * The pilot's hand on foot (#918): the drop press puts what they hold down
- * at their feet, keeping its state (a kit its repair progress; the tape its
- * tick of protoculture goes with it, #444, and comes back when it is picked
- * up); the context press on `pick` takes the item at their feet into an
- * empty hand.
+ * at their feet (`dropHeld`); the context press on `pick` takes the item at
+ * their feet. With the hand full it swaps (#1254): the item chosen first,
+ * then what is held put down where the drop would put it, then the item
+ * taken, so the press never takes back what it just put down.
  */
 function useHand(
 	step: RunStep,
@@ -2113,23 +2114,21 @@ function useHand(
 	const pilot = run.foot;
 	if (!h || !run.hand || !pilot) return step;
 	const held = heldBy(run, rules);
-	if (dropping && held && !riding) {
-		const world = rules.foot?.world ?? { near: () => [] };
-		const at = dropSpot(pilot, world, h.tuning);
-		const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2, run.clock);
-		let next: Run = { ...run, hand };
-		// Its rack stays empty (#925): the kit lying here remembers it.
-		if (held.kind === 'kit' && run.repair)
-			next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
-		if (held.kind === 'tape' && run.cassette)
-			next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
-		if (held.kind === 'beacon' && run.beacon)
-			next = { ...next, beacon: { ...run.beacon, phase: 'dropped' } };
-		return { ...step, run: next, hand: { dropped: held.kind } };
-	}
-	if (!pressed || grab !== 'pick' || held) return step;
+	if (dropping && held && !riding) return dropHeld(step, pilot, rules);
+	// Nothing is put down riding (#634, #932), so nothing is swapped there either.
+	if (!pressed || grab !== 'pick' || (held && riding)) return step;
 	const lying = nearestDropped(run.hand, pilot.position, h.tuning, facesSpot(run, rules));
 	if (!lying) return step;
+	return pickUpItem(held ? dropHeld(step, pilot, rules) : step, lying, rules);
+}
+
+/**
+ * `lying` taken off the ground into the (now empty) hand (#918), its state
+ * with it. A swap's step (#1254) reports both: what went down, what came up.
+ */
+function pickUpItem(step: RunStep, lying: Dropped, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!run.hand) return step;
 	const hand = pickUp(run.hand, lying.id);
 	const item = lying.item;
 	if (item.kind === 'kit' && run.repair)
@@ -2141,7 +2140,7 @@ function useHand(
 				repair: { ...run.repair, toolkit: true, heldMs: item.heldMs, rack: item.rack ?? null }
 			},
 			repair: { taken: true, repaired: false },
-			hand: { picked: 'kit' }
+			hand: { ...step.hand, picked: 'kit' }
 		};
 	if (item.kind === 'tape' && run.cassette?.phase === 'dropped')
 		return {
@@ -2151,13 +2150,13 @@ function useHand(
 				rules
 			),
 			cassette: { taken: true, played: false, silenced: false },
-			hand: { picked: 'tape' }
+			hand: { ...step.hand, picked: 'tape' }
 		};
 	if (item.kind === 'beacon' && run.beacon?.phase === 'dropped')
 		return {
 			...step,
 			run: { ...run, hand, beacon: { ...run.beacon, phase: 'carried' } },
-			hand: { picked: 'beacon' }
+			hand: { ...step.hand, picked: 'beacon' }
 		};
 	return step;
 }
@@ -2165,7 +2164,7 @@ function useHand(
 /**
  * What the Use does about the targeting beacon now (#927): take it off its
  * shelf, plant it on the roof underfoot, or (carried off a roof) nothing, the
- * prompt saying it needs one. With the hand full, never take it.
+ * prompt saying it needs one. With the hand full, taking it swaps (#1254).
  */
 export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 	const b = rules.beacon;
@@ -2173,7 +2172,8 @@ export function beaconNow(run: Run, rules: RunRules): BeaconOffer {
 	const offer = beaconOffer(run.beacon, b.site, run.foot?.position ?? null, b.roofs, b.tuning);
 	// Facing its shelf (#1175); planting faces nothing, the roof is underfoot.
 	if (offer === 'take' && !facesSpot(run, rules)(b.site.at)) return null;
-	return offer === 'take' && heldBy(run, rules) ? null : offer;
+	// With the hand full, taking it swaps (#1254).
+	return offer;
 }
 
 /** The Use on foot for the beacon (#927): taken into the hand, or planted on the roof underfoot. */
@@ -2240,7 +2240,8 @@ function strike(
 				foes.map((f) => f?.position ?? null),
 				t
 			);
-	if (!rounds.length && (clock >= s.fireAt || skip)) {
+	let aim = s.aim;
+	if (!rounds.length) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
@@ -2248,10 +2249,15 @@ function strike(
 			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
-		const vt = s.cut && ct ? cutFlight(t, ct) : t;
-		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
-		fired = true;
+		// It turns to face where its volley will land on the marked (#1282), not the beacon.
+		aim = volleyAim(beaconAt, targets, seed, s.post.y, t);
+		if (clock >= s.fireAt || skip) {
+			// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
+			const vt = s.cut && ct ? cutFlight(t, ct) : t;
+			rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
+			aim = roundsAim(rounds, beaconAt);
+			fired = true;
+		}
 	}
 	const launched = skip
 		? []
@@ -2277,7 +2283,7 @@ function strike(
 		});
 	const landed = s.landed + landing.length;
 	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
-	const next: Strike = { ...s, rounds, landed, backAt };
+	const next: Strike = { ...s, rounds, landed, backAt, ...(aim ? { aim } : {}) };
 	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };
@@ -3923,13 +3929,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// The targeting beacon (#927): taken off its shelf, or planted on the roof
 	// underfoot; off a roof the prompt says it needs one and the press does nothing.
 	const signal = offer || fix || grab === 'pick' ? null : beaconNow(run, rules);
+	// A take with the hand full swaps (#1254): what is held goes down first.
+	const takes = offer === 'take' || fix === 'kit' || signal === 'take';
 	const signalling = signal === 'take' || signal === 'plant';
 	const tapped = input.exitTap?.() ?? false;
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
-	// Hand full beside the Veritech (#918): the press still gets in.
-	const handPress = grab === 'pick' || (grab === 'full' && !boardable(run, rules));
+	const handPress = grab === 'pick';
 	const exitPress =
 		(pressed && !offer && !fix && !handPress && !signalling && !reach && !reaching && !watching) ||
 		(tapped && fix === 'repair' && !watching);
@@ -4112,24 +4119,29 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(onFoot.event ? { foot: onFoot.event } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
-		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const reached = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
+		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
+		// A take with the hand full (#1254): put down first, as the drop would;
+		// riding, nothing is put down, so nothing is taken.
+		const swapper =
+			pressed && takes && !watching && heldBy(reached.run, rules) ? onFoot.pilot : null;
+		const swap = !!swapper;
+		const handed = swapper && !riding ? dropHeld(reached, swapper, rules) : reached;
+		const barred = swap && riding;
 		const taped =
-			pressed && offer && !watching && onFoot.pilot ? useTape(handed, offer, rules) : handed;
+			pressed && offer && !watching && onFoot.pilot && !barred
+				? useTape(handed, offer, rules)
+				: handed;
 		const fixed =
-			fix && !watching && onFoot.pilot ? useRepair(taped, fix, pressed, holding, rules) : taped;
+			fix && !watching && onFoot.pilot && !barred
+				? useRepair(taped, fix, pressed, holding, rules)
+				: taped;
 		const handed2 =
 			onFoot.pilot && !watching && !onFoot.event?.boarded
-				? useHand(
-						fixed,
-						grab,
-						pressed,
-						dropping,
-						// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
-						footIntent?.ride !== undefined || !!onFoot.tram,
-						rules
-					)
+				? useHand(fixed, grab, pressed, dropping, riding, rules)
 				: fixed;
-		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded
+		return pressed && signalling && onFoot.pilot && !watching && !onFoot.event?.boarded && !barred
 			? useBeacon(handed2, signal, rules)
 			: handed2;
 	}
@@ -4453,7 +4465,8 @@ function foot(
 						...(step.landed ? { landed: step.landed } : {}),
 						...(step.jumped ? { jumped: true as const } : {}),
 						...(step.fell && step.landed ? { fell: step.fell } : {}),
-						...(fatal ? { fell: step.fell!, fatal: true as const } : {})
+						...(fatal ? { fell: step.fell!, fatal: true as const } : {}),
+						...(onTram ? { aboard: true as const } : {})
 					}
 				: null
 	};

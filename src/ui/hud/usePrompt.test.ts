@@ -176,10 +176,7 @@ describe('the Drop button and the hand’s prompt (#924)', () => {
 		expect(useGlyph('mouse')).toBe('G');
 	});
 
-	it('the full hand’s prompt names the drop for the device; Pick up takes the Use', () => {
-		expect(useLabel('full', 'mouse')).toBe('Hands full: drop first (G)');
-		expect(useLabel('full', 'gamepad')).toBe('Hands full: drop first (Y)');
-		expect(useLabel('full', 'touch')).toBe('Hands full: drop first');
+	it('Pick up takes the Use; no full-hand prompt is left (#1254)', () => {
 		expect(useView('pick', 'mouse', false, 0)).toMatchObject({ key: 'F', label: 'Pick up' });
 	});
 

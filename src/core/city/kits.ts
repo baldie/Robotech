@@ -35,7 +35,8 @@ export const KIT_IDS = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'rooms'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -44,7 +45,13 @@ export type KitId = (typeof KIT_IDS)[number];
  * Kits drawn only inside a building (#317): fetched when an interior is first
  * built, never with the street's, so they cost the boot nothing.
  */
-export const INDOOR_KITS: readonly KitId[] = ['office', 'shopgoods', 'bunkerdress', 'shopfit'];
+export const INDOOR_KITS: readonly KitId[] = [
+	'office',
+	'shopgoods',
+	'bunkerdress',
+	'shopfit',
+	'rooms'
+];
 
 /**
  * Kits no run draws (#436): models kept for later, loaded only by the debug
@@ -93,7 +100,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'rooms'
 ];
 
 /**
@@ -126,6 +134,37 @@ export type Shopfront = (typeof JS_SHOPFRONTS)[number];
 
 /** Each shopfront is simplified toward this many triangles (#1051): its lettering, drawn by the dozen. */
 export const RELIEF_SHOP_TRIANGLES = 200;
+
+/**
+ * The homes' furniture (#1290, the city upgrade's slice 7, core/city/rooms):
+ * the `rooms` kit's items, from the Mega Kit's `interiors/`. A living room's
+ * sofa, armchair, coffee table, TV unit, rug, lamp, bookcase, plant and print;
+ * a kitchen's counters, sink, stove, fridge, wall cabinets, table and chairs;
+ * a bedroom's bed, nightstands, wardrobe and dresser. Each faces +z as baked.
+ */
+export const ROOM_PIECES = [
+	'sofa',
+	'armchair',
+	'coffee-table',
+	'tv-unit',
+	'rug',
+	'floor-lamp',
+	'bookshelf',
+	'plant',
+	'wall-art',
+	'dining-table',
+	'dining-chair',
+	'counter',
+	'sink',
+	'stove',
+	'fridge',
+	'wall-cabinet',
+	'bed',
+	'nightstand',
+	'wardrobe',
+	'dresser'
+] as const;
+export type RoomPiece = (typeof ROOM_PIECES)[number];
 
 /**
  * The shop units' floor fixtures (#1218, the city upgrade's slice N9): the
@@ -743,7 +782,27 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopfit/coffeebar': [3.06, 1.5, 0.76],
 	'shopfit/cafetable': [1.315, 0.92, 1.725],
 	'shopfit/barberchair': [0.7, 1.25, 0.62],
-	'shopfit/counter': [2.46, 1.4, 0.76]
+	'shopfit/counter': [2.46, 1.4, 0.76],
+	'rooms/sofa': [2.1, 0.95, 0.9],
+	'rooms/armchair': [0.9, 0.95, 0.84],
+	'rooms/coffee-table': [1.1, 0.475, 0.64],
+	'rooms/tv-unit': [1.8, 1.42, 0.51],
+	'rooms/rug': [2.4, 0.018, 1.7],
+	'rooms/floor-lamp': [0.4, 1.71, 0.4],
+	'rooms/bookshelf': [1.04, 1.91, 0.36],
+	'rooms/plant': [0.939, 1.53, 0.893],
+	'rooms/wall-art': [0.92, 0.64, 0.03],
+	'rooms/dining-table': [1.6, 0.76, 0.96],
+	'rooms/dining-chair': [0.42, 0.92, 0.42],
+	'rooms/counter': [1.24, 0.92, 0.665],
+	'rooms/sink': [1.24, 1.22, 0.665],
+	'rooms/stove': [0.94, 0.925, 0.665],
+	'rooms/fridge': [0.74, 1.86, 0.73],
+	'rooms/wall-cabinet': [1.2, 0.7, 0.375],
+	'rooms/bed': [1.68, 1.02, 2.18],
+	'rooms/nightstand': [0.52, 1.04, 0.452],
+	'rooms/wardrobe': [1.26, 2.06, 0.655],
+	'rooms/dresser': [1.36, 1.543, 0.535]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1111,7 +1170,27 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopfit/coffeebar': 184,
 	'shopfit/cafetable': 244,
 	'shopfit/barberchair': 112,
-	'shopfit/counter': 48
+	'shopfit/counter': 48,
+	'rooms/sofa': 132,
+	'rooms/armchair': 108,
+	'rooms/coffee-table': 96,
+	'rooms/tv-unit': 164,
+	'rooms/rug': 24,
+	'rooms/floor-lamp': 100,
+	'rooms/bookshelf': 768,
+	'rooms/plant': 56,
+	'rooms/wall-art': 48,
+	'rooms/dining-table': 60,
+	'rooms/dining-chair': 72,
+	'rooms/counter': 84,
+	'rooms/sink': 108,
+	'rooms/stove': 380,
+	'rooms/fridge': 72,
+	'rooms/wall-cabinet': 60,
+	'rooms/bed': 132,
+	'rooms/nightstand': 180,
+	'rooms/wardrobe': 96,
+	'rooms/dresser': 176
 };
 
 /**

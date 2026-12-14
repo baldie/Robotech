@@ -172,6 +172,18 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
+ * The homes (#1290, the city upgrade's slice 7, core/city/rooms): standard,
+ * low buildings off the boulevard have furnished flats on their upper floors
+ * (living rooms, kitchens, bedrooms); `old` every upper floor is offices, as
+ * before (`?rooms=old`, Options > Experimental), until David decides.
+ * Sim: the furniture is solid to the pilot.
+ */
+export function pickRooms(search: string): 'kit' | 'old' {
+	const raw = new URLSearchParams(search).get('rooms')?.trim().toLowerCase();
+	return raw === 'old' ? 'old' : 'kit';
+}
+
+/**
  * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
  * N9, core/city/shopFit): standard; `off` the units with the office pack's
  * pieces only (`?shopfit=off`, Options > Experimental), until David decides.

@@ -33,8 +33,6 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	reach: 'Reach in',
 	// The pilot's hand (#918): one item at a time.
 	pick: 'Pick up',
-	// `?usekey=old`'s box (#924): its drop is V.
-	full: 'Hands full: drop first (V)',
 	// The tram (#932).
 	board: 'Board tram',
 	alight: 'Get off',

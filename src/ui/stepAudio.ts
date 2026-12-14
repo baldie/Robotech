@@ -8,6 +8,10 @@ import grassOgg from '../../assets/audio/sfx/footsteps_grass.ogg?url';
 import grassAac from '../../assets/audio/sfx/footsteps_grass.m4a?url';
 import glassOgg from '../../assets/audio/sfx/single_footstep_on_broken_glass.ogg?url';
 import glassAac from '../../assets/audio/sfx/single_footstep_on_broken_glass.m4a?url';
+import indoorOgg from '../../assets/audio/sfx/footsteps_indoor.ogg?url';
+import indoorAac from '../../assets/audio/sfx/footsteps_indoor.m4a?url';
+import metalOgg from '../../assets/audio/sfx/footsteps_metal.ogg?url';
+import metalAac from '../../assets/audio/sfx/footsteps_metal.m4a?url';
 import pilotJumpOgg from '../../assets/audio/sfx/pilot_jump.ogg?url';
 import pilotJumpAac from '../../assets/audio/sfx/pilot_jump.m4a?url';
 import {
@@ -26,6 +30,8 @@ export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>>
 	footsteps_concrete: { ogg: concreteOgg, aac: concreteAac },
 	footsteps_grass: { ogg: grassOgg, aac: grassAac },
 	single_footstep_on_broken_glass: { ogg: glassOgg, aac: glassAac },
+	footsteps_indoor: { ogg: indoorOgg, aac: indoorAac },
+	footsteps_metal: { ogg: metalOgg, aac: metalAac },
 	pilot_jump: { ogg: pilotJumpOgg, aac: pilotJumpAac }
 };
 

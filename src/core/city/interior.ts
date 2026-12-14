@@ -1,4 +1,5 @@
 import { seeded } from '../breach/random';
+import { isHome } from './homes';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
@@ -374,6 +375,12 @@ export interface Interior {
 	 * furnishes nothing then.
 	 */
 	readonly shop?: string;
+	/**
+	 * A home (#1290, core/city/homes): its upper `open` and `corridor` floors are
+	 * flats, furnished by core/city/rooms. Absent on every other building and
+	 * with `?rooms=old`.
+	 */
+	readonly home?: true;
 }
 
 type Rnd = () => number;
@@ -2248,7 +2255,8 @@ function* interiorOf(
 		doors: streetDoors,
 		wells,
 		roof,
-		...(shop !== null ? { shop } : {})
+		...(shop !== null ? { shop } : {}),
+		...(isHome(layout, id) ? { home: true as const } : {})
 	};
 }
 
