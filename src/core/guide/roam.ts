@@ -279,7 +279,10 @@ export type RoamTuning = Omit<
 	| 'clear'
 	| 'charge'
 	| 'boss'
+	| 'burstRounds'
 > & {
+	/** A number, not 10: a grunt's burst is its own (#1390, guide/skill). */
+	readonly burstRounds: number;
 	readonly height: Readonly<Record<CityAction, number>>;
 	readonly clear: number;
 	readonly charge: { readonly [K in keyof (typeof ROAM)['charge']]: number };
@@ -666,10 +669,47 @@ export function faces(position: Vec3, orientation: Quat, aim: Vec3, tol: number)
 }
 
 /** The point the next round of a burst under way is aimed along (before a grunt's scatter). */
-function burstPoint(roam: Roam, t: RoamTuning): Vec3 | null {
+function burstPoint(
+	roam: Roam,
+	t: RoamTuning,
+	quarry?: Quarry,
+	track = 0,
+	nowMs = 0,
+	aheadMs = 0
+): Vec3 | null {
 	if (roam.left <= 0 || !roam.aimFrom || !roam.aimTo) return null;
 	const k = 1 - (roam.left - 1) / Math.max(1, t.burstRounds - 1);
-	return lerp3(roam.aimFrom, roam.aimTo, k);
+	const line = lerp3(roam.aimFrom, roam.aimTo, k);
+	return quarry ? tracked(line, roam.aimAt, quarry, track, nowMs, aheadMs) : line;
+}
+
+/**
+ * A tracking burst's `line` (#1390, `Skill.track`): moved on by `track` of
+ * how far the quarry has gone since the burst opened, so its rounds keep
+ * their place about the quarry as it moves; and, `aheadMs` given, on by the
+ * quarry's pace since then (at `nowMs` of `actionMs`) over that long more:
+ * where its torso turns to, a turn's lag ahead, so it faces the line it will
+ * fire along. A round itself is never led: it hits or misses the machine
+ * where it is the step it leaves (death/fireOnMachine), so a lead would
+ * throw it ahead. Untouched with no `aimAt`.
+ */
+export function tracked(
+	line: Vec3,
+	aimAt: Roam['aimAt'],
+	quarry: Pick<Quarry, 'position'>,
+	track: number,
+	nowMs = 0,
+	aheadMs = 0
+): Vec3 {
+	if (!aimAt || !(track > 0)) return line;
+	const q = quarry.position;
+	const sinceMs = nowMs - aimAt.ms;
+	const k = track * (aheadMs > 0 && sinceMs > 0 ? 1 + aheadMs / sinceMs : 1);
+	return {
+		x: line.x + (q.x - aimAt.at.x) * k,
+		y: line.y + (q.y - aimAt.at.y) * k,
+		z: line.z + (q.z - aimAt.at.z) * k
+	};
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -708,6 +748,11 @@ export interface Roam {
 	/** The burst's line: where it starts and where it walks to. */
 	readonly aimFrom: Vec3 | null;
 	readonly aimTo: Vec3 | null;
+	/**
+	 * A tracking hunt burst (#1390, `Skill.track`): where the quarry was when
+	 * it opened, and `actionMs` then. Absent: the burst walks its line as laid.
+	 */
+	readonly aimAt?: { readonly at: Vec3; readonly ms: number };
 	/** The building it shoots at, or -1. */
 	readonly target: number;
 	/** Ms in the current action. */
@@ -794,6 +839,8 @@ export interface RoamShot {
 	readonly kind: 'pulse' | 'cannon';
 	/** The first round of its burst (#482): where the burst's sound starts. */
 	readonly opens?: boolean;
+	/** What it drains from the machine's shield, as a share of a round's (#1390, `Skill.roundWeight`). Absent: 1. */
+	readonly weight?: number;
 }
 
 export interface RoamStep {
@@ -1707,7 +1754,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// A burst under way, firing only when faced (#1241): its torso turns onto the next round's line.
 	const next =
 		rules.faceFire != null && !changed && (action === 'hunt' || action === 'havoc')
-			? burstPoint(roam0, t)
+			? burstPoint(
+					roam0,
+					t,
+					action === 'hunt' ? prey : undefined,
+					skill.track,
+					actionMs,
+					t.turnTau * 1000
+				)
 			: null;
 	// Ahead by its own drift over one turn's lag (`turnTau`), so a pod firing as it
 	// goes keeps up with the line sliding past it, rather than trailing it.
@@ -1748,7 +1802,9 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		skill.spread,
 		plan?.mark ?? null,
 		tell,
-		guns
+		guns,
+		skill.roundWeight,
+		skill.track
 	);
 	// Ms since it last fired on a hunt (#1150, guide/retell).
 	const firedMs =
@@ -2194,7 +2250,9 @@ function fire(
 	spread = 0,
 	mark: Mark | null = null,
 	tell: number = rules.tuning.telegraphMs,
-	guns: readonly Vec3[] | null = null
+	guns: readonly Vec3[] | null = null,
+	weight = 1,
+	track = 0
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[]; marked?: boolean; blocked?: boolean } {
 	const { world: w, tuning: t } = rules;
 	const bodies = rules.bodies ?? [];
@@ -2210,6 +2268,7 @@ function fire(
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;
+	let aimAt = roam.aimAt;
 	// Fire only when faced (#1241): null, wherever it faces.
 	const faceTol = rules.faceFire ?? null;
 	let cannonDue = !!roam.cannonDue;
@@ -2217,6 +2276,7 @@ function fire(
 		left = 0;
 		bursts = 0;
 		aimFrom = aimTo = null;
+		aimAt = undefined;
 		target = -1;
 		waitMs = action === 'havoc' ? 300 : 0;
 	}
@@ -2253,6 +2313,7 @@ function fire(
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.
+		aimAt = undefined;
 		if (action === 'havoc' && mark) {
 			// Its mark (#910): a building it brings down, a car it smashes. Its
 			// guns never rest for it, and its cannon fire every burst.
@@ -2304,12 +2365,16 @@ function fire(
 			target = -1;
 			left = t.burstRounds;
 			bursts++;
+			// A tracking burst (#1390) keeps its place about the quarry from here.
+			if (track > 0) aimAt = { at: { x: q.x, y: q.y, z: q.z }, ms: roam.actionMs };
 		}
 	}
-	const line =
+	const laid =
 		left > 0 && aimFrom && aimTo
 			? lerp3(aimFrom, aimTo, 1 - (left - 1) / Math.max(1, t.burstRounds - 1))
 			: null;
+	// A tracking hunt burst (#1390): its next round's line moved on with the quarry.
+	const line = laid && action === 'hunt' ? tracked(laid, aimAt, quarry, track) : laid;
 	// Still turning onto the round's line (#1241): it waits, and banks no rounds while it does.
 	const turning = !!line && faceTol != null && !faces(position, orientation, line, faceTol);
 	if (turning && waitMs <= 0 && (action === 'havoc' || exposed)) waitMs = 0;
@@ -2340,7 +2405,8 @@ function fire(
 			travelMs,
 			lands: 'world',
 			kind: 'pulse',
-			...(left === t.burstRounds ? { opens: true } : {})
+			...(left === t.burstRounds ? { opens: true } : {}),
+			...(weight !== 1 ? { weight } : {})
 		});
 		left--;
 		waitMs += t.roundMs;
@@ -2353,6 +2419,7 @@ function fire(
 	}
 	if (!firing) left = 0;
 	if (left === 0) cannonDue = false;
+	if (left === 0) aimAt = undefined;
 	if (waitMs < -1000) waitMs = 0;
 	return {
 		roam: {
@@ -2366,6 +2433,7 @@ function fire(
 			aimTo,
 			target,
 			shells,
+			...(aimAt || roam.aimAt !== undefined ? { aimAt } : {}),
 			...(cannonDue || roam.cannonDue !== undefined ? { cannonDue } : {})
 		},
 		shots,
