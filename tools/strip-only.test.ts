@@ -13,6 +13,7 @@ const ENTRIES = [
 	'tools/release/plan.ts',
 	'tools/autonomy/merge-sweep.ts',
 	'tools/autonomy/nudge.ts',
+	'tools/autonomy/sweep-refresh.ts',
 	'tools/autonomy/verdict.ts',
 	'tools/ci/scope.ts'
 ];
