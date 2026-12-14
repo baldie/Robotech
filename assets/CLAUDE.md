@@ -1,7 +1,7 @@
 # assets
 
-Rules for the asset pipeline, audio and Git LFS, moved here from the root `CLAUDE.md` (#1422). The root
-file and `CONSTITUTION.md` still apply.
+The asset pipeline, audio and Git LFS. The root `CLAUDE.md` and
+`CONSTITUTION.md` still apply.
 
 ## Commands
 
@@ -13,7 +13,7 @@ file and `CONSTITUTION.md` still apply.
 
 ## Git LFS detail
 
-A test that reads an LFS file is a `*.bake.test.ts`, wherever it
-lives. Worktrees share their clone's LFS store (`.git/lfs`), so a pull in
+One full LFS pull costs about 180 MB against a metered monthly allowance.
+Worktrees share their clone's LFS store (`.git/lfs`), so a pull in
 David's checkout serves every worktree made from it with no download. Never
 turn on Vercel's Git LFS setting: the build does not need it.

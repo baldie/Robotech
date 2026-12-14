@@ -1,8 +1,7 @@
 # Tower
 
-What only Tower, the coordinating agent, does. Moved here from the root
-`CLAUDE.md` (#1422); the root file, `CONSTITUTION.md` and
-`tools/autonomy/CLAUDE.md` still apply.
+What only Tower, the coordinating agent, does. The root `CLAUDE.md`,
+`CONSTITUTION.md` and `tools/autonomy/CLAUDE.md` still apply.
 
 ## Queue
 
@@ -33,7 +32,7 @@ messages David whenever it is not empty and has changed since the last message.
 
 ## Acting on idea cards
 
-**Idea cards** (David, 2026-12-09). Lark's `idea` issues carry the `decision`
+**Idea cards**. Lark's `idea` issues carry the `decision`
 label and the marker `<!-- options: A=Build | B=Drop | C=Change -->`, so David
 watches one label. The verdict Action closes the card when he answers; the queue
 sweep then acts on it:

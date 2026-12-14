@@ -1,6 +1,9 @@
 # Every ## heading and **bold** span in the CLAUDE.md files and docs/direction/tower.md (#1422).
 # tools/claude-md.test.ts fails when one disappears: a rule may move, never vanish.
 # Add a line for each new one; remove a line only when dropping that rule is decided.
+# Dropped in #1422 PR 2, because code enforces it with a failing check:
+#   **Every wait on David is a decision card**: `npm run status -- <n> hold` refuses a
+#   reason naming David without `--card <n>` (tools/autonomy/status.ts).
 
 ## Acting on idea cards
 ## Commands
@@ -27,7 +30,6 @@
 **Claim before you start, release when you stop.**
 **Deploy batching**
 **Dispatch by script**
-**Every wait on David is a decision card**
 **Experimental**
 **Fewer cards**
 **Filing a decision card:**
