@@ -170,7 +170,6 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import { turnRate } from './core/audio/ambience';
 import {
 	alarmDue,
 	breachTorn,
@@ -1059,7 +1058,6 @@ const runInput: RunInput = {
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
 	drop: () => input.consumeDrop(),
-	drive: () => input.consumeDrive(),
 	exitTap: () => input.consumeExitTap(),
 	// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
 	skip: () => {
@@ -2144,6 +2142,8 @@ function soundAlert(): void {
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
+/** Fly-bys heard this page (#1382), for a headless check: body data-flyby. */
+let flybys = 0;
 /** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
@@ -2871,7 +2871,9 @@ function useFrame(offer: ExitOffer, fighter: boolean) {
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
-	labelThumbButtons(keyedButtons, input.device, fighter);
+	// The car's Slow down (#1383): nothing to press, so no key.
+	const slow = rules.drive && run.drive && !rules.drive.code.slowEnoughToLeave(run.drive);
+	labelThumbButtons(keyedButtons, input.device, fighter, slow ? ['drive'] : []);
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
@@ -3714,6 +3716,13 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
+		// A fly-by (#1382, core/flight/flyby): the fighter fast past a building's side,
+		// decided on the tick; the whoosh only answers it. Counted for a headless check.
+		if (step.flyby) {
+			engineSound.flyby();
+			flybys++;
+			document.body.dataset['flyby'] = String(flybys);
+		}
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
@@ -4217,7 +4226,7 @@ engine.runRenderLoop(() => {
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
-	// In a car (#810) the pilot neither jumps nor ducks: only the Drive button's Get out.
+	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
 	const thumbs =
 		(isPhone() || input.device === 'touch') &&
 		ended === null &&
@@ -4254,7 +4263,7 @@ engine.runRenderLoop(() => {
 			modeShows(playerMode, 'drop') &&
 			!!heldBy(run, rules)
 	);
-	// The Drive button (#810): beside a parked car on foot, Drive; in one, Get out.
+	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out or Slow down.
 	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
@@ -4318,8 +4327,6 @@ engine.runRenderLoop(() => {
 		const said = `${missiles.salvos}:${missiles.launched}:${missiles.hits}:${lockState}:${left}`;
 		if (document.body.dataset['missiles'] !== said) document.body.dataset['missiles'] = said;
 	}
-	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
-	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
 	const hearer = observe(camera);

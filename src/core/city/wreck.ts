@@ -272,7 +272,8 @@ const wrecked = new WeakMap<Interior, Map<number, Placement[]>>();
  */
 export function officeFloor(inside: Interior, k: number, wreck: boolean): Placement[] {
 	const intact = furnishOfficeFloor(inside, k);
-	if (!wreck) return intact;
+	// A floor the inside does not have (#1380: a sealed prefab's): nothing standing, nothing to wreck.
+	if (!wreck || !inside.floors[k]) return intact;
 	let floors = wrecked.get(inside);
 	if (!floors) wrecked.set(inside, (floors = new Map()));
 	let list = floors.get(k);

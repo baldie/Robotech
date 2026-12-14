@@ -3,11 +3,13 @@ import { ALARM_PLAYS } from '../../src/core/audio/film';
 import {
 	codecsFound,
 	insertPeakDb,
+	flybyUrl,
 	insertUrl,
 	intruderUrl,
 	judgeAudio,
 	shieldUrl,
 	type AudioMeasurements,
+	type FlybyMeasurements,
 	type Phase,
 	type ShieldMeasurements
 } from './audio-judge';
@@ -324,8 +326,8 @@ describe('space ambience (#228)', () => {
 		params: params(0.18, 0.8)
 	};
 
-	it('passes a battle heard on its tap and a roll that whooshed', () => {
-		const m = { ...measured, ambience: ambience(0.0006), roll, whooshes: { count: 1, gain: 0.3 } };
+	it('passes a battle heard on its tap and a roll that did not whoosh (#1382)', () => {
+		const m = { ...measured, ambience: ambience(0.0006), roll, rollWhooshes: 0 };
 		expect(judgeAudio(m).problems).toEqual([]);
 	});
 
@@ -342,24 +344,56 @@ describe('space ambience (#228)', () => {
 		);
 	});
 
-	it('fails a roll that never whooshed, or whooshed at no gain', () => {
-		expect(
-			judgeAudio({ ...measured, roll, whooshes: { count: 0, gain: 0 } }).problems
-		).toContainEqual('roll: a hard roll never whooshed');
-		expect(
-			judgeAudio({ ...measured, roll, whooshes: { count: 2, gain: 0 } }).problems
-		).toContainEqual('roll: the whoosh played at no gain');
+	it('fails a roll that whooshed: turns and rolls are silent since #1382', () => {
+		expect(judgeAudio({ ...measured, roll, rollWhooshes: 1 }).problems).toContainEqual(
+			expect.stringMatching(/^roll: a hard roll whooshed 1 time/)
+		);
 	});
 
-	it('fails a whoosh that is counted but never reaches its tap', () => {
-		const deaf = { ...roll, tap: { rms: 0, peak: 0, finite: true } };
-		expect(
-			judgeAudio({ ...measured, roll: deaf, whooshes: { count: 1, gain: 0.3 } }).problems
-		).toContainEqual(expect.stringMatching(/^roll: the whoosh never reached the bus/));
-		const heard = { ...roll, tap: { rms: 0.01, peak: 0.1, finite: true } };
-		expect(
-			judgeAudio({ ...measured, roll: heard, whooshes: { count: 1, gain: 0.3 } }).problems
-		).toEqual([]);
+	describe('the fly-by (#1382)', () => {
+		const heard: FlybyMeasurements = {
+			whooshes: { count: 1, gain: 0.15 },
+			expectedGain: 0.15,
+			tap: { rms: 0.01, peak: 0.1, finite: true }
+		};
+
+		it('passes one that whooshed at its gain and reached its tap', () => {
+			expect(judgeAudio({ ...measured, flyby: heard }).problems).toEqual([]);
+		});
+
+		it('fails one that never whooshed', () => {
+			expect(judgeAudio({ ...measured, flyby: null }).problems).toContainEqual(
+				'flyby: a fast pass by a building never whooshed'
+			);
+			const none = { ...heard, whooshes: { count: 0, gain: 0 } };
+			expect(judgeAudio({ ...measured, flyby: none }).problems).toContainEqual(
+				'flyby: a fast pass by a building never whooshed'
+			);
+		});
+
+		it('fails one at the wrong gain: the old bank level is too loud', () => {
+			const loud = { ...heard, whooshes: { count: 1, gain: 0.3 } };
+			expect(judgeAudio({ ...measured, flyby: loud }).problems).toContainEqual(
+				'flyby: the whoosh played at gain 0.300, not 0.150'
+			);
+		});
+
+		it('fails one counted but never at its tap, or clipping', () => {
+			expect(judgeAudio({ ...measured, flyby: { ...heard, tap: null } }).problems).toContainEqual(
+				expect.stringMatching(/^flyby: the whoosh never reached the bus/)
+			);
+			const hot = { ...heard, tap: { rms: 0.3, peak: 1.2, finite: true } };
+			expect(judgeAudio({ ...measured, flyby: hot }).problems).toContainEqual(
+				expect.stringMatching(/^flyby: clips/)
+			);
+		});
+
+		it('is listened to low in city 5, keeping the query, and not with ?whoosh=off', () => {
+			expect(flybyUrl('http://h/?whoosh=-6')).toBe(
+				'http://h/?whoosh=-6&biome=city&cityseed=5&intro=0&at=lowrise'
+			);
+			expect(flybyUrl('http://h/?whoosh=off')).toBeNull();
+		});
 	});
 
 	it('fails a roll that clips the bus', () => {

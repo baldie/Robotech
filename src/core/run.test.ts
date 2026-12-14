@@ -177,7 +177,7 @@ describe('a run with the launch intro (#65)', () => {
 		expect(next.craft.position.x).toBeGreaterThan(handover.position.x);
 		expect(next.mission.phaseMs).toBeCloseTo(STEP_MS);
 		expect(next.roll).toBe(held.roll);
-		// The yaw too: tilt and drag turn by it alone, and it whooshes (#228).
+		// The yaw too: tilt and drag turn by it alone (#228).
 		expect(next.yaw).toBe(held.yaw);
 		expect(next.boost).toBe(true);
 	});
