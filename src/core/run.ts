@@ -230,6 +230,7 @@ import {
 	type RoamStep
 } from './guide/roam';
 import { command } from './guide/tactics';
+import { paneAt } from './guide/glassRounds';
 import {
 	createGun,
 	crosses,
@@ -842,6 +843,12 @@ export interface Run {
 	 * gear down, until it lifts off or transforms. Absent or null otherwise.
 	 */
 	readonly wheels?: Wheels | null;
+	/**
+	 * The panes of glass rounds have broken this run (#1391, guide/glassRounds),
+	 * by id (city/glass Pane), in the order they broke: a foe's round flies in
+	 * through them. Absent: none.
+	 */
+	readonly broken?: readonly string[];
 }
 
 /**
@@ -1300,13 +1307,23 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const sight = input.aim?.() ?? null;
 	const knocked = unknock(run, rules);
 	const body = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
-	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
+	// The foes see the run's broken glass (#1391): their rounds fly in through it.
+	const glazed = glassRules(body.run, rules);
+	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
-	const escorted = contactStep(commanded(stepEscorts(led, rules), rules), run, knocked, rules);
+	const escorted = contactStep(
+		commanded(glassBroken(stepEscorts(led, glazed)), rules),
+		run,
+		knocked,
+		rules
+	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
 	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
 	const fought = scavenge(
-		backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		backblast(
+			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
+			rules
+		),
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
@@ -1317,6 +1334,62 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
 	return flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules);
+}
+
+/** Each run's broken panes as a set, made once per list (#1391): the list only ever grows by a new one. */
+const brokenSets = new WeakMap<readonly string[], ReadonlySet<string>>();
+
+/**
+ * `rules` with the run's broken glass handed to the foes (#1391, guide/roam
+ * `RoamRules.broken`); `rules` itself with `foeGlass` off or nothing broken.
+ */
+function glassRules(run: Run, rules: RunRules): RunRules {
+	const roam = rules.roam;
+	const list = run.broken;
+	if (!roam?.foeGlass || !list?.length) return rules;
+	let broken = brokenSets.get(list);
+	if (!broken) {
+		broken = new Set(list);
+		brokenSets.set(list, broken);
+	}
+	return { ...rules, roam: { ...roam, broken } };
+}
+
+/** `run.broken` with `ids` added, the new ones only, in order; `run` itself if none is new. */
+function withBroken(run: Run, ids: readonly string[]): Run {
+	if (!ids.length) return run;
+	const had = run.broken ?? [];
+	const seen = new Set(had);
+	const added = ids.filter((id) => !seen.has(id) && (seen.add(id), true));
+	return added.length ? { ...run, broken: [...had, ...added] } : run;
+}
+
+/** The panes the foes' rounds broke this step (#1391): each round that stopped on intact glass. */
+function glassBroken(step: RunStep): RunStep {
+	const shots = step.intruderFire?.shots;
+	if (!shots?.length) return step;
+	const ids: string[] = [];
+	for (const s of shots) if (s.pane) ids.push(s.pane);
+	const run = withBroken(step.run, ids);
+	return run === step.run ? step : { ...step, run };
+}
+
+/**
+ * The panes the player's gun broke this step (#1391): each round that landed
+ * on a building's glass, so a foe's round flies in where the player's broke it.
+ */
+function gunBroken(step: RunStep, rules: RunRules): RunStep {
+	const gun = step.gun;
+	const panes = rules.roam?.foeGlass ? rules.roam.world.panes : undefined;
+	if (!panes || !gun?.from || !gun.shots.length) return step;
+	const ids: string[] = [];
+	for (const shot of gun.shots) {
+		if (shot.lands !== 'world') continue;
+		const pane = paneAt(panes, shot.to, sub(shot.to, gun.from));
+		if (pane) ids.push(pane.id);
+	}
+	const run = withBroken(step.run, ids);
+	return run === step.run ? step : { ...step, run };
 }
 
 /**
