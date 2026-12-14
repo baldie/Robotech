@@ -3475,7 +3475,13 @@ engine.runRenderLoop(() => {
 		}
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
-			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
+			// Each gun's rounds from its own muzzle, flash and all (#1331): a pair
+			// leaves both forearms, and two foes firing in one step each their own.
+			for (const from of new Set(shots.map((s) => s.from)))
+				intruderGunView.fire(
+					shots.filter((s) => s.from === from),
+					from
+				);
 			// Each burst's first round starts its sound, at the foe that fired it (#482).
 			if (foeSoundLevel !== null)
 				for (const shot of shots) {
