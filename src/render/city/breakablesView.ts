@@ -39,7 +39,7 @@ import { createSmokeView, type SmokeLook, type SmokeView } from '../smokeView';
 import { itemSize } from '../../core/city/kits';
 import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
-import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
+import { CAR_ALARM, CAR_ALARM_SHARE, CarAlarms, hasCarAlarm } from '../../core/audio/carAlarm';
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
 import { hazardsLit } from '../../core/city/hazards';
 import { Blackout, isStreetLamp, isTransformerPole, transformerAt } from '../../core/city/blackout';
@@ -129,6 +129,8 @@ export function createBreakablesKit(
 	{
 		lowPower,
 		alarms: alarmsOn = false,
+		seed = 0,
+		alarmShare = CAR_ALARM_SHARE,
 		hazards: hazardsOn = false,
 		transformers = false,
 		fire = null,
@@ -138,6 +140,13 @@ export function createBreakablesKit(
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/**
+		 * The city's seed (#1327): with each car's index in the placements, it
+		 * decides which cars have an alarm (`hasCarAlarm`, one in four).
+		 */
+		seed?: number;
+		/** The share of cars with an alarm: CAR_ALARM_SHARE unless a test fits them all. */
+		alarmShare?: number;
 		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
 		hazards?: boolean;
 		/**
@@ -173,7 +182,10 @@ export function createBreakablesKit(
 	/** The cars taken off the street whole this run (#1129). */
 	const cleared = new Set<Placement>();
 	props.setCleared((p) => cleared.size > 0 && cleared.has(p));
-	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
+	const carIds = new Map(props.placements.map((p, i) => [p, i] as const));
+	const alarms = alarmsOn
+		? new CarAlarms<Placement>(lowPower, (p) => hasCarAlarm(seed, carIds.get(p) ?? -1, alarmShare))
+		: null;
 	const damage = blast ? new CarDamage<Placement>() : null;
 	let blasts: Vec3[] = [];
 	let sparks: Vec3[] = [];
