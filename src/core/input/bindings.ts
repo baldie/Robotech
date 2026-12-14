@@ -59,13 +59,6 @@ export const KEYS = {
 	 */
 	drop: ['KeyG'],
 	/**
-	 * Into a parked car and out of it (#810, Options > Experimental > Drivable
-	 * cars): E, beside F (the Use) under the left hand, free since #920 took the
-	 * transform off it. Taken only while the pilot is out. Under `?usekey=old`,
-	 * where E transforms, T.
-	 */
-	drive: ['KeyE'],
-	/**
 	 * On foot (#416): Space jumps, C held crouches. In the machine Space hops a
 	 * Battloid on its thrusters (#705), and C held kneels it (#1108). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -104,9 +97,7 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	transform: ['KeyE', 'KeyX'],
 	exit: ['KeyG'],
 	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
-	drop: ['KeyV'],
-	// #810: E transforms here, so the car's press is T.
-	drive: ['KeyT']
+	drop: ['KeyV']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
@@ -181,8 +172,6 @@ export const PAD = {
 	 * which does nothing out of the machine. In it, Y transforms as ever.
 	 */
 	drop: [3],
-	/** Into a car and out of it (#810), on foot: Back, the one button free on foot and in the car. */
-	drive: [8],
 	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
@@ -297,7 +286,7 @@ export function controlRows(
 	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true,
-	/** Drivable cars (#810, Options > Experimental): getting in and driving get rows. */
+	/** Drivable cars (#810, standard since #1385): getting in and out (on the Use, #1383) and driving get rows. */
 	drive = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
@@ -414,14 +403,14 @@ export function controlRows(
 								}
 							]
 						: []),
-					// Drivable cars (#810): their own press beside a car, and the on-foot stick drives.
+					// Drivable cars (#810): the Use gets in beside a car and out once it stops (#1383).
 					...(drive
 						? [
 								{
 									action: 'On foot: get in / out of a car',
-									keys: `${keyOf('drive')} beside a car`,
-									pad: `${padOf('drive')} beside a car`,
-									touch: 'Drive button'
+									keys: `${keyOf('exit')} beside a car`,
+									pad: `${padOf('exit')} beside a car`,
+									touch: 'Get in / Get out button'
 								},
 								{
 									action: 'In a car: drive',

@@ -53,7 +53,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'car-dead': {
 		about:
 			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
-		query: `${SHOT_CITY}&at=chase&drive=on&shotdrive=dying&death=off`,
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
@@ -151,6 +151,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,0'
 	},
+	'prefab-roof': {
+		about:
+			"The pilot on foot on a prefab's roof (#1380): a sealed building with no floors, where the office view once crashed the game",
+		query: `${SHOT_CITY}&at=chase&shotpilot=sealed:roof`,
+		frame: 24,
+		camera: 'pilot,6,~180,-20'
+	},
 	'dragon-door': {
 		about:
 			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
@@ -169,12 +176,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'drive-lawn': {
 		about:
-			'A van driven at a park (#810, Drivable cars): the pilot gets in on E and floors it at the lawn; the car stops at its kerb, streets and sidewalks only',
+			'A van driven at a park (#810, Drivable cars): the pilot gets in on the Use (F, #1383) and floors it at the lawn; the car stops at its kerb, streets and sidewalks only',
 		// Van 145 of city 5, parked facing a park's lawn about 35 m off; the pilot beside its driver's door.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 110,
@@ -183,11 +190,11 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-in-driver': {
 		about:
-			"Into a car on the driver's side (#1333): its door left open, the pilot gets in on E, the door shuts and they sit at the wheel, the key turned",
+			"Into a car on the driver's side (#1333): its door left open, the pilot gets in on the Use (F, #1383), the door shuts and they sit at the wheel, the key turned",
 		// Sedan 17 of city 5, its driver's door open; the pilot beside that door, facing the car's way.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-10.49:0:-559.28:244.4`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-10.49:0:-559.28:244.4`,
 		frameMs: 48,
-		steps: [{ frame: 6, press: ['KeyE'] }],
+		steps: [{ frame: 6, press: ['KeyF'] }],
 		frame: 28,
 		// Over the car's roof from its right, down through the glass to the seats.
 		camera: 'pilot,5,~150,-50'
@@ -195,10 +202,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'car-in-passenger': {
 		about:
 			"Into the same car on the passenger's side (#1333): the open door shuts, the pilot sits in the passenger's seat, no key turned; W does nothing",
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-11.91:0:-556.32:244.4`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-11.91:0:-556.32:244.4`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 28,
@@ -208,10 +215,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			'A hatchback driven at a flight of stairs up to a terrace (#810): the stairs would take it under the kerb step; the fence stops it at their foot',
 		// Hatch 343 of city 5, nose at the stairs about 15 m off.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-918.1:0:337.4:2`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 80,
@@ -236,11 +243,11 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'exhaust-car': {
 		about:
 			"A hatchback pulling away (#1334): light exhaust from its tailpipe while the throttle gains speed, and the car's shadow on the street",
-		// Hatch 343 of city 5, as drive-stairs: in on E, floored, shot 0.6 s on.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		// Hatch 343 of city 5, as drive-stairs: in on the Use, floored, shot 0.6 s on.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-918.1:0:337.4:2`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 22,
@@ -250,11 +257,11 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'exhaust-van': {
 		about:
 			"A van pulling away (#1334): heavier, darker exhaust than a car's while the throttle gains speed, and its shadow on the street",
-		// Van 145 of city 5, as drive-lawn: in on E, floored, shot 1 s on.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		// Van 145 of city 5, as drive-lawn: in on the Use, floored, shot 1 s on.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 30,
@@ -264,10 +271,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			'A classic car floored into a mailbox on the pavement (#1343, Drivable cars): at 20 m/s it knocks it over and drives on through, a little slower; a tree or a lamp post would have stopped it',
 		// Classic 260 of city 5, nose up the street; the mailbox at 611.3, 540.2 about 26 m on.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=586.8:0:534.4:70`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=586.8:0:534.4:70`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 70,
@@ -278,10 +285,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			'A sedan floored into the parked taxi ahead of it (#1343, Drivable cars): the taxi gives way, shoved on and turned a little, a spark where they met; it is no immovable block',
 		// Sedan 292 of city 5; the taxi (565) about 9 m ahead, struck about 1.4 s after the throttle.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=886.1:0:517.2:287`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=886.1:0:517.2:287`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] }
 		],
 		frame: 44,
@@ -292,15 +299,36 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',
 		// Hatch 343 of city 5 (as drive-stairs), pulled away, then the wheel thrown right.
-		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-918.1:0:337.4:2`,
 		frameMs: 48,
 		steps: [
-			{ frame: 6, press: ['KeyE'] },
+			{ frame: 6, press: ['KeyF'] },
 			{ frame: 9, down: ['KeyW'] },
 			{ frame: 30, down: ['KeyD'] }
 		],
 		frame: 40,
 		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
 		camera: 'pilot,9,~180,-6'
+	},
+	'car-get-in': {
+		about:
+			'Beside a parked van on foot, Drivable cars on (#1383): the car\'s prompt reads "Get in (F)", the Use\'s glyph, never Drive',
+		// Van 145 of city 5, as drive-lawn; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		frame: 8,
+		hud: true
+	},
+	'car-slow-down': {
+		about:
+			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, the prompt reads "Slow down", dimmed, with no glyph',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 40,
+		hud: true
 	}
 };

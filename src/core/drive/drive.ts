@@ -103,6 +103,26 @@ export interface DriveTuning {
 	readonly gravity: number;
 	/** Its collisions (#1343). */
 	readonly impacts: CarImpacts;
+	/** Flooring it on the sprint input (#1393). */
+	readonly boost: CarBoost;
+}
+
+/**
+ * The speed burst (#1393, David 2026-12-14: "extra speed burst in cars when
+ * shift is held down... player is flooring it"): the sprint input held with
+ * the throttle forward pulls harder and runs faster, on every class by the
+ * same shares, so the van stays the slowest. Every number is a guess
+ * (taste:pacing). Let go, the car rolls back down to its own top at its drag:
+ * no brake, an easing.
+ */
+export interface CarBoost {
+	/** The acceleration's multiple at full boost. */
+	readonly accel: number;
+	/** The top speed's multiple at full boost: the small car's 20 m/s becomes 25, still under Guardian's walk (26). */
+	readonly top: number;
+	/** How fast the boost comes on, and goes off, per second (0..1 a second times this). */
+	readonly rise: number;
+	readonly fall: number;
 }
 
 export const DRIVE: DriveTuning = {
@@ -161,7 +181,8 @@ export const DRIVE: DriveTuning = {
 		spinDrag: 2.5,
 		turn: 0.6,
 		spinMax: 1.6
-	}
+	},
+	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 }
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -249,6 +270,30 @@ export interface Drive extends MovedCar {
 	 * speed or dead. The tailpipe smokes by it (render/city/driveView).
 	 */
 	readonly gas: number;
+	/**
+	 * Flooring it (#1393), 0..1: eased toward 1 while the sprint input is held
+	 * with the throttle forward and the engine running, back to 0 otherwise
+	 * (`boostStep`). Its top speed and pull scale by it (DriveTuning `boost`),
+	 * and the engine's loop climbs into the red by it (core/audio/drive).
+	 */
+	readonly boost: number;
+}
+
+/** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */
+export function boostStep(boost: number, on: boolean, dt: number, t: DriveTuning = DRIVE): number {
+	return on ? Math.min(1, boost + t.boost.rise * dt) : Math.max(0, boost - t.boost.fall * dt);
+}
+
+/** A class's top speed and pull at boost `b` (#1393): its own at 0, the tuning's multiples at 1. */
+export function boosted(
+	k: Pick<CarHandling, 'top' | 'accel'>,
+	b: number,
+	t: DriveTuning = DRIVE
+): { top: number; accel: number } {
+	return {
+		top: k.top * (1 + (t.boost.top - 1) * b),
+		accel: k.accel * (1 + (t.boost.accel - 1) * b)
+	};
 }
 
 /** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel. */
@@ -436,7 +481,8 @@ export function boardCar(
 		seat: offer.seat ?? 'driver',
 		roll: 0,
 		pitch: 0,
-		gas: 0
+		gas: 0,
+		boost: 0
 	};
 }
 
@@ -597,6 +643,9 @@ export function stepDrive(
 	const throttle = off ? 0 : clamp(intent.forward, -1, 1);
 	const want = off ? 0 : clamp(intent.right, -1, 1);
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
+	// Flooring it (#1393): the sprint input held, the throttle forward, the engine running.
+	const boost = boostStep(d.boost, intent.sprint && throttle > 0.05, dt, t);
+	const { top, accel } = boosted(k, boost, t);
 	const sin = Math.sin(d.heading),
 		cos = Math.cos(d.heading);
 	// Along the nose, and across it to the right (cos, -sin).
@@ -605,7 +654,7 @@ export function stepDrive(
 	const rolled = vf;
 	if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
-		else if (vf < k.top * throttle) vf = Math.min(k.top * throttle, vf + k.accel * throttle * dt);
+		else if (vf < top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
 	} else if (throttle < -0.05) {
 		if (vf > 0.5) vf = Math.max(0, vf + k.brake * throttle * dt);
@@ -616,11 +665,13 @@ export function stepDrive(
 	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
 	const brake =
 		(throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5) ? Math.abs(rolled) : 0;
-	const rev = throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY;
+	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor.
+	const rev =
+		(throttle > 0.05 && rolled < PULL_AWAY && vf >= PULL_AWAY) || (boost > 0 && !(d.boost > 0));
 	// The engine pulling (#1334): the throttle gaining speed the way it points, not
 	// braking, and not holding a speed it has reached (CRUISE under it is holding).
 	const gas =
-		(throttle > 0.05 && rolled >= -0.5 && rolled < k.top * throttle - CRUISE) ||
+		(throttle > 0.05 && rolled >= -0.5 && rolled < top * throttle - CRUISE) ||
 		(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE)
 			? Math.abs(throttle)
 			: 0;
@@ -762,6 +813,7 @@ export function stepDrive(
 		roll: lean.roll,
 		pitch: lean.pitch,
 		gas,
+		boost,
 		health: Math.max(0, health),
 		dead: d.dead || died
 	};
@@ -849,7 +901,7 @@ export function seatedPilot(
 /**
  * The fastest the car may roll for the pilot to get out, m/s (#1344): about a
  * walking pace. David (2026-12-13): "the player can only get out of a car once
- * it has nearly stopped". Above it the drive press does nothing; nothing is
+ * it has nearly stopped". Above it the Use (#1383) does nothing; nothing is
  * kept for later, so a press made at speed never fires once the car slows.
  */
 export const GET_OUT_SPEED = 1.5;

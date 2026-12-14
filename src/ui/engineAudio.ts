@@ -16,10 +16,8 @@ import {
 	AMBIENCE_GAIN,
 	AMBIENCE_LOWPASS_HZ,
 	pickAmbienceLevel,
-	pickWhooshLevel,
-	stepWhoosh,
-	WHOOSH_IDLE,
-	type WhooshState
+	FLYBY_WHOOSH,
+	pickWhooshLevel
 } from '../core/audio/ambience';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import {
@@ -58,8 +56,11 @@ export interface EngineAudio extends Sfx {
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
-	/** Every frame: the turn (core/audio/ambience turnRate, -1..1) and the frame time; banking whooshes (#228). */
-	bank(turn: number, dtMs: number): void;
+	/**
+	 * The fighter went fast past a building (#1382, RunStep `flyby`): one
+	 * whoosh at FLYBY_GAIN. Turns and rolls no longer whoosh.
+	 */
+	flyby(): void;
 	/** The doors behind the craft meet (core/run doorsShut, #200): the catapult's hit, slowed. */
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
@@ -293,7 +294,7 @@ const silent: EngineAudio = {
 	update() {},
 	intruder() {},
 	catapult() {},
-	bank() {},
+	flyby() {},
 	doors() {},
 	stopDoors() {},
 	glint() {},
@@ -337,7 +338,7 @@ const AMBIENCE: Layer = {
 	aac: battleAac,
 	at: loops.battle_ambience_loop
 };
-/** The banking whoosh (#228): played whole, each time a bank calls for one. */
+/** The whoosh (#228): played whole, on each fly-by past a building (#1382). */
 const WHOOSH: Sound = { name: 'whoosh', ogg: whooshOgg, aac: whooshAac };
 
 /** Target acquire's two pips (#266): the second starts this long after the first, s. */
@@ -354,7 +355,7 @@ const GLINT_SOUND = { fromHz: 2400, toHz: 5200, sweep: 0.25, seconds: 1.2, gain:
  * catapult's one-shot (#168), which plays with the engine and at its trim.
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
- * The battle ambience and the banking whoosh (#228) join the same bus.
+ * The battle ambience and the fly-by whoosh (#228, #1382) join the same bus.
  * David's film clips (#310) play on the same bus too (src/ui/filmAudio.ts).
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
  * `?intruder=`, `?ambience=`, `?whoosh=` and `?film=` do the same for theirs.
@@ -445,7 +446,6 @@ export function createEngineAudio(
 		osc.start(t);
 		osc.stop(end + 0.01);
 	};
-	let bankState: WhooshState = WHOOSH_IDLE;
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
@@ -835,10 +835,8 @@ export function createEngineAudio(
 			voice = next;
 			speak(INTRUDER_GLIDE);
 		},
-		bank(turn, dtMs) {
-			const step = stepWhoosh(bankState, turn, dtMs);
-			bankState = step.state;
-			if (step.whoosh && whooshLevel !== null) playWhoosh(step.whoosh.gain, step.whoosh.rate);
+		flyby() {
+			if (whooshLevel !== null) playWhoosh(FLYBY_WHOOSH.gain, FLYBY_WHOOSH.rate);
 		},
 		doors() {
 			// Not worth catching up: a door sound that comes late is worse than none.
@@ -868,7 +866,7 @@ export function createEngineAudio(
 			doorSound = null;
 		},
 		missileLaunch() {
-			// Like a bank's whoosh: one that comes late is worse than none.
+			// Like a fly-by's whoosh: one that comes late is worse than none.
 			if (!ctx || !graph || !rush || whooshLevel === null || ctx.state !== 'running') return;
 			const t = ctx.currentTime;
 			const level = ctx.createGain();

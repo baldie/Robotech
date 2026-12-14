@@ -17,6 +17,7 @@ import { SHOP_GLASS } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
+import { guardFrame } from '../frameGuard';
 
 export interface InteriorMeshes {
 	readonly meshes: readonly Mesh[];
@@ -236,15 +237,25 @@ export function createInteriorView(
 		}
 	};
 	lightsNow();
-	const follow = scene.onBeforeRenderObservable.add(() => {
-		lightsNow();
-		if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
-		const camera = scene.activeCamera;
-		if (!camera) return;
-		eye.copyFrom(camera.globalPosition);
-		material.setVector3('eye', eye);
-		panes?.setVector3('eye', eye);
-	});
+	// One building's inside never stops the game (#1380): a throw hides it, logged once.
+	const follow = scene.onBeforeRenderObservable.add(
+		guardFrame(
+			`Building ${inside.id}'s inside`,
+			() => {
+				lightsNow();
+				if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
+				const camera = scene.activeCamera;
+				if (!camera) return;
+				eye.copyFrom(camera.globalPosition);
+				material.setVector3('eye', eye);
+				panes?.setVector3('eye', eye);
+			},
+			() => {
+				scene.onBeforeRenderObservable.remove(follow);
+				for (const m of meshes) m.setEnabled(false);
+			}
+		)
+	);
 	// Its furniture: offices from the office pack (#317, Options > Experimental >
 	// Office interiors), or the living-room pieces, boxes and vending machines
 	// (#318), when the kits are in.

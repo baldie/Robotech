@@ -34,7 +34,6 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 		if (read?.()) pressed.add(key);
 	};
 	press('exit', source.exit);
-	press('drive', source.drive);
 	const foot = reads.stick ? (source.foot?.() ?? null) : null;
 	const exitHeld = source.exitHeld?.() ?? false;
 	press('drop', source.drop);
@@ -85,7 +84,6 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		look: () => held.look,
 		missile: take('missile'),
 		exit: take('exit'),
-		drive: take('drive'),
 		exitHeld: () => held.exitHeld,
 		drop: take('drop'),
 		exitTap: take('exitTap'),

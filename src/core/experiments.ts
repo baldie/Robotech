@@ -147,8 +147,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Off' }
 		]
 	}),
-	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
-	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
 	// chairs and counters are solid to the pilot.

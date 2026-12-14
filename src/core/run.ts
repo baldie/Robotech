@@ -55,6 +55,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
+import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
@@ -200,7 +201,7 @@ import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
-import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
+import { exposure, bodyTarget, boxesNear, ray, type Occluders } from './world/occlusion';
 import {
 	BODY_KINDS,
 	CONTACT,
@@ -759,6 +760,8 @@ export interface Run {
 	readonly intruderHealth: Health;
 	/** The bounces off the space intruder (#903, collision/ram); absent until rules.ram first steps. */
 	readonly ram?: RamState;
+	/** The fly-by past a building's side (#1382, flight/flyby); absent reads as FLYBY_IDLE. */
+	readonly flyby?: FlybyState;
 	/**
 	 * The pilot out of the machine (#222); null while they are in it. The
 	 * machine stays parked in its form (`mode`) and is still the craft.
@@ -871,8 +874,6 @@ export interface RunInput {
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
-	/** Into a car beside the pilot or out of the one they drive (#810), consumed; absent reads as never. */
-	drive?(): boolean;
 	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
 	exitHeld?(): boolean;
 	/** Drop what the pilot holds (#918), consumed; absent reads as never pressed. */
@@ -1069,6 +1070,11 @@ export interface RunStep {
 	 * collect (main.ts, core/onfoot/protoculture `take`).
 	 */
 	readonly reached?: ReachTarget;
+	/**
+	 * The fighter went fast past a building's side this step (#1382,
+	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
+	 */
+	readonly flyby?: Flyby;
 }
 
 /**
@@ -1272,8 +1278,9 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
-	// Driving (#810) reads the on-foot stick as the pilot's own step does, and its press
-	// beside the Use's: no branch of its own, so the stick off the rails as ever.
+	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
+	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
+	// no branch of its own, so the stick off the rails as ever.
 	return { stick: !onRails(run), skip: false };
 }
 
@@ -1309,7 +1316,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run);
+	return flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules);
+}
+
+/**
+ * The fly-by (#1382, flight/flyby): the fighter, flown by the player, going
+ * fast past a building's side. Read from where the step left the craft, on the
+ * fixed tick; the whoosh only answers `step.flyby`.
+ */
+function flewBy(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const was = run.flyby ?? FLYBY_IDLE;
+	const world = occludersOf(rules);
+	const flying =
+		!!world &&
+		playerModeOf(run) === 'fighter' &&
+		(run.mode?.progress ?? 0) === 0 &&
+		!run.drive &&
+		!run.autopilot &&
+		!run.death.mia;
+	const p = run.craft.position;
+	const walls = flying
+		? boxesNear(world, p.x, p.z, FLYBY.leave, LAYER.BUILDING).map((e) => e.box)
+		: [];
+	const next = stepFlyby(was, run.craft, flying, walls, STEP_MS);
+	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === Infinity)
+		return step;
+	const moved = { ...step, run: { ...run, flyby: next.state } };
+	return next.pass ? { ...moved, flyby: next.pass } : moved;
 }
 
 /**
@@ -2205,7 +2239,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
-	// In a car (#810) the Use rests: the drive press gets out.
+	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
 	// riding, Get off at a stop, nothing between.
@@ -4119,11 +4153,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const read = input.intent();
 	// On foot (#222): read every step too, so a press or a look never banks up.
 	const used = input.exit?.() ?? false;
-	// Drivable cars (#810): their own press, in and out, read every step as the Use is.
-	const drivePress = input.drive?.() ?? false;
 	// The tram (#932): beside the waiting train, or in it, the press is its alone.
 	const tramUse = tramNow(run, rules);
-	// In a car (#810) the Use rests: nothing is picked up, boarded or played from the seat.
+	// In a car (#810) the Use gets out (#1383) and does nothing else: nothing is
+	// picked up, boarded or played from the seat.
 	const inCar = !!run.drive;
 	const tramPress = used && !!tramUse && !inCar;
 	const pressed = used && !tramUse && !inCar;
@@ -4155,6 +4188,21 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const exitPress =
 		(pressed && !offer && !fix && !handPress && !signalling && !reach && !reaching && !watching) ||
 		(tapped && fix === 'repair' && !watching);
+	// Drivable cars (#810) on the Use (#1383): in a car it gets out; on foot a
+	// car beside the pilot is the Use's last job, after the tram, the tape, the
+	// repair, a pickup, the beacon and getting into the Veritech.
+	const drivePress =
+		used &&
+		(inCar ||
+			(pressed &&
+				!offer &&
+				!fix &&
+				!handPress &&
+				!signalling &&
+				!reach &&
+				!reaching &&
+				!watching &&
+				!boardable(run, rules)));
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -4536,8 +4584,8 @@ function withoutBuffer(pilot: Pilot): Pilot {
 
 /**
  * Drivable cars (#810), before the pilot's own step: in the car, the stick
- * drives it and the pilot sits in it; the drive press gets them out beside
- * it. On foot beside a car, the press gets them in (a dented one takes them,
+ * drives it and the pilot sits in it; the Use (#1383) gets them out beside
+ * it. On foot beside a car, the Use gets them in (a dented one takes them,
  * but will not start). Null when none of that is happening: the pilot's own
  * step runs as ever.
  */
@@ -4657,9 +4705,11 @@ function slideMoved(
 }
 
 /**
- * What the drive press offers now (#810): get in (a car that starts, or one
- * that will not), get out, `slow` in a car still rolling too fast to get out
- * of (#1344: the press does nothing yet), or nothing.
+ * What the Use does for a car now (#810, #1383): get in (a car that starts,
+ * or one that will not), get out, `slow` in a car still rolling too fast to
+ * get out of (#1344: the press does nothing yet), or nothing. Beside a car
+ * the Use's other jobs come first (`useOffer`): while one of them takes the
+ * press, the car offers nothing.
  */
 export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | 'slow' | null {
 	const kit = rules.drive;
@@ -4667,6 +4717,9 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 	if (!kit || !pilot || run.tramRide || run.death.mia) return null;
 	if (run.drive) return kit.code.slowEnoughToLeave(run.drive) ? 'out' : 'slow';
 	if (!pilot.grounded) return null;
+	// The beacon's hint (`roof`) takes no press: the car may have it.
+	const other = useOffer(run, rules);
+	if (other && other !== 'roof') return null;
 	const offer = kit.code.carOffer(kit.cars, run.cars, kit.condition, pilot, kit.tuning);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }

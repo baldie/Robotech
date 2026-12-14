@@ -1929,6 +1929,14 @@ export function* interiorBuild(
 }
 
 /**
+ * Whether an inside has anything in it to draw, furnish or walk (#1380): a
+ * sealed building's (a prefab or landmark tower, `sealedInterior`) has no
+ * floor at all. Every view or plan that indexes `floors` by a floor number
+ * asks this first, or checks the number against `floors.length`.
+ */
+export const hasFloors = (inside: Interior): boolean => inside.floors.length > 0;
+
+/**
  * A sealed building's inside (#1295, a prefab, core/city/prefabs): none. No
  * floor, no stair, no street door, no roof exit: it is a solid of its parts,
  * which the city's boxes already hold, and a pilot on its roof stands on its

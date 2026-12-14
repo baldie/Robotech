@@ -124,7 +124,7 @@ describe('the shot stages (#1315)', () => {
 
 	it('seats the pilot in the nearest car, and a dying one dies on its first step (#810)', () => {
 		const driving = buildCityRules(
-			cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
 			code
 		);
 		const start = {
@@ -150,7 +150,7 @@ describe('the shot stages (#1315)', () => {
 
 describe('the seat the pilot gets in on (#1333)', () => {
 	const driving = buildCityRules(
-		cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+		cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
 		code
 	);
 	const kit = driving.drive!;
@@ -160,7 +160,7 @@ describe('the seat the pilot gets in on (#1333)', () => {
 		let pressed = false;
 		return {
 			...still,
-			drive: () => {
+			exit: () => {
 				if (pressed) return false;
 				pressed = true;
 				return true;

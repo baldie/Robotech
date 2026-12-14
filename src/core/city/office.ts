@@ -970,9 +970,11 @@ export function planOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse)
 
 /** `planOfficeFloor`, yielding between slices: after the cladding, each wall, each section cell. */
 function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
-	const floor = inside.floors[k]!;
+	const floor = inside.floors[k];
+	// A floor the inside does not have (#1380: a sealed prefab's, which has none): nothing on it.
 	// A depot's bunker (#1074): bare, no office in it.
-	if (floor.plan === 'bunker' && !forceUse) return { placements: [], stamps: [], uses: new Map() };
+	if (!floor || (floor.plan === 'bunker' && !forceUse))
+		return { placements: [], stamps: [], uses: new Map() };
 	// A home's flats (#1290, core/city/rooms): furnished by room use, no offices. Forced
 	// to a flat's use, any floor is laid out as flats (the tests' every plan times every use).
 	const homeUse = forceUse && (HOME_USES as readonly RoomUse[]).includes(forceUse);

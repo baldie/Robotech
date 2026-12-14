@@ -1,5 +1,5 @@
 // Getting out only once the car has nearly stopped (#1344), on a real city's
-// run stepped by `stepRun`: the drive press still comes from the input record,
+// run stepped by `stepRun`: the Use (#1383) still comes from the input record,
 // and core refuses it while the car rolls faster than GET_OUT_SPEED.
 import { describe, expect, it } from 'vitest';
 import { stepGuardian } from '../guardian/guardian';
@@ -13,15 +13,15 @@ import { GET_OUT_SPEED, slowEnoughToLeave, type Drive } from './drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules = buildCityRules(
-	cityRulesData('?cityseed=5&death=off&drive=on', { seed: 5, lowPower: false, arrival: true }),
+	cityRulesData('?cityseed=5&death=off', { seed: 5, lowPower: false, arrival: true }),
 	code
 );
 
-/** Hands off the stick; the drive press as given. */
+/** Hands off the stick; the Use as given (#1383). */
 const input = (press: boolean): RunInput => ({
 	launch: () => false,
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
-	drive: () => press
+	exit: () => press
 });
 
 /** The pilot seated in the nearest car, rolling along its nose at `speed` m/s. */

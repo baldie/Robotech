@@ -444,9 +444,11 @@ body[data-usekey='old'] #drop {
 #drive {
 	--thumb-slot: 3;
 }
-/* Too fast to get out (#1344): the button reads "Slow down", dimmed, as a press does nothing yet. */
+/* Too fast to get out (#1344): the button reads "Slow down", dimmed, as a press does
+   nothing yet; no button to press (#1383), so it takes no touch. */
 #drive.waiting {
 	opacity: 0.55;
+	pointer-events: none;
 }
 #battloid,
 #fire,
