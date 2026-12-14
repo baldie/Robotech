@@ -144,8 +144,12 @@ describe('sweep on temp git repos', () => {
 		if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
 		return r.stdout.trim();
 	};
+	// `git worktree list` spells paths with forward slashes on Windows too
+	// (#1328), and the sweep reports them as git printed them; keep the test's
+	// paths in the same spelling so they compare equal on both platforms.
+	const fwd = (p: string) => p.replace(/\\/g, '/');
 	const wt = (name: string, branch: string) => {
-		const p = join(root, name);
+		const p = fwd(join(root, name));
 		git(repo, 'worktree', 'add', '-q', '-b', branch, p, 'origin/main');
 		return p;
 	};
@@ -191,7 +195,8 @@ describe('sweep on temp git repos', () => {
 		paths.gone = wt('Robotech-issue-7', 'issue-7');
 		rmSync(paths.gone, { recursive: true, force: true });
 		git(repo, 'fetch', '-q', 'origin');
-	});
+		// ~40 git spawns: about 1 s alone, but slow on Windows under ci:fast's load.
+	}, 60_000);
 	afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 	const github: GithubFacts = async (branch) => ({
