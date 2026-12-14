@@ -399,6 +399,17 @@ export function pickFarDoors(search: string): boolean {
  * #932's ride, boarded and left on the Use key (core/onfoot/tram);
  * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
+/**
+ * Drivable cars (#810, Options > Experimental > Drivable cars): `?drive=on`
+ * lets the pilot on foot get into a parked car and drive it. Off until David
+ * has played it (#255). `sim`: it changes the rules (the checkpoints across
+ * the tunnel's mouths come out, #1246).
+ */
+export function pickDrive(search: string): boolean {
+	const raw = new URLSearchParams(search).get('drive')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';

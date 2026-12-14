@@ -44,6 +44,7 @@ import {
 	engineLit,
 	stepRun,
 	useOffer,
+	driveOffer,
 	type Run,
 	type RunInput,
 	type RunRules
@@ -181,6 +182,7 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindDropButton } from './ui/hud/dropButton';
+import { bindDriveButton } from './ui/hud/driveButton';
 import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
 import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
 import { bindRepairRing } from './ui/hud/repairRing';
@@ -931,6 +933,7 @@ const transformButton = document.querySelector<HTMLButtonElement>('#transform')!
 const exitButton = bindExitButton(document.querySelector<HTMLButtonElement>('#exit')!, input);
 // The Drop button (#918): on foot, while the pilot holds something.
 const dropButton = bindDropButton(document.querySelector<HTMLButtonElement>('#drop'), input);
+const driveButton = bindDriveButton(document.querySelector<HTMLButtonElement>('#drive'), input);
 const battloidButton = document.querySelector<HTMLButtonElement>('#battloid')!;
 const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
@@ -1038,6 +1041,7 @@ const runInput: RunInput = {
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
 	drop: () => input.consumeDrop(),
+	drive: () => input.consumeDrive(),
 	exitTap: () => input.consumeExitTap(),
 	// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
 	skip: () => {
@@ -2613,7 +2617,8 @@ const keyedButtons = {
 	missile: document.querySelector<HTMLButtonElement>('#missile'),
 	hop: document.querySelector<HTMLButtonElement>('#hop'),
 	drop: document.querySelector<HTMLButtonElement>('#drop'),
-	exit: document.querySelector<HTMLButtonElement>('#exit')
+	exit: document.querySelector<HTMLButtonElement>('#exit'),
+	drive: document.querySelector<HTMLButtonElement>('#drive')
 };
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
@@ -3574,6 +3579,8 @@ engine.runRenderLoop(() => {
 	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
+	// Driving (#810): the chase seat behind the car, the pilot put away.
+	footStage?.drive(!!run.drive);
 	// Downed on foot (#1102): the pilot takes the guard under the MIA stamp and holds still.
 	footStage?.downed(playerMode === 'foot' && down !== null);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
@@ -3588,6 +3595,13 @@ engine.runRenderLoop(() => {
 	const observe = <V extends ChaseView>(chase: V): V | NonNullable<typeof footView> =>
 		caps.observer === 'shoulder' && seat === null && footView ? footView : chase;
 	observerView = observe(camera);
+	// Drivable cars (#810): the car driven, where the pilot sits between steps, and every car moved.
+	cityNow?.drive?.frame(
+		run.drive,
+		run.cars,
+		run.drive && pilotNow ? { position: pilotNow.position, facing: pilotNow.facing } : null,
+		observerView.eye
+	);
 	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
 	if (muffleOn) {
 		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
@@ -3902,8 +3916,13 @@ engine.runRenderLoop(() => {
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
+	// In a car (#810) the pilot neither jumps nor ducks: only the Drive button's Get out.
 	const thumbs =
-		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
+		(isPhone() || input.device === 'touch') &&
+		ended === null &&
+		down === null &&
+		!paused &&
+		!run.drive;
 	hopButton.show(
 		thumbs &&
 			caps.input.touchJump &&
@@ -3934,6 +3953,8 @@ engine.runRenderLoop(() => {
 			modeShows(playerMode, 'drop') &&
 			!!heldBy(run, rules)
 	);
+	// The Drive button (#810): beside a parked car on foot, Drive; in one, Get out.
+	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
@@ -4213,6 +4234,19 @@ engine.runRenderLoop(() => {
 			(globalThis as { __robotechCraft?: Vec3 }).__robotechCraft = run.craft.position;
 		}
 	}
+	// Drivable cars (#810): a headless check's view of them, to walk to one and drive it. Dev and test builds only.
+	if (import.meta.env.MODE !== 'production' && rules.drive)
+		(globalThis as { __robotechDrive?: unknown }).__robotechDrive = {
+			drive: run.drive ?? null,
+			cars: run.cars ?? [],
+			offer: driveOffer(run, rules),
+			eye: observerView?.eye ?? null,
+			pilot: pilotNow ? { ...pilotNow.position, yaw: pilotNow.yaw } : null,
+			near: (x: number, z: number, n = 5) =>
+				[...rules.drive!.cars]
+					.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))
+					.slice(0, n)
+		};
 	carBlasts.length = 0;
 	ruinEvents.length = 0;
 	cityAudio?.frame(cityClock, inCity, ended !== null);

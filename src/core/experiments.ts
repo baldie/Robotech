@@ -224,6 +224,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'on', label: 'Streets and buildings' },
 			{ value: 'off', label: 'Marks only' }
 		]
+	}),
+	// `?drive=on` (core/city/pick pickDrive, core/drive): on foot, E (or the Drive button)
+	// beside a parked car gets in, and the stick drives it (#810). `sim`: the rules change.
+	toggle({
+		param: 'drive',
+		on: 'on',
+		label: 'Drivable cars',
+		about:
+			'On foot, get into a parked car and drive it across the city: E, the Drive button, or Back on a pad. A dented car takes you but will not start',
+		issue: 810
 	})
 ];
 

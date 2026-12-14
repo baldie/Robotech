@@ -59,6 +59,13 @@ export const KEYS = {
 	 */
 	drop: ['KeyG'],
 	/**
+	 * Into a parked car and out of it (#810, Options > Experimental > Drivable
+	 * cars): E, beside F (the Use) under the left hand, free since #920 took the
+	 * transform off it. Taken only while the pilot is out. Under `?usekey=old`,
+	 * where E transforms, T.
+	 */
+	drive: ['KeyE'],
+	/**
 	 * On foot (#416): Space jumps, C held crouches. In the machine Space hops a
 	 * Battloid on its thrusters (#705), and C held kneels it (#1108). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -97,7 +104,9 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	transform: ['KeyE', 'KeyX'],
 	exit: ['KeyG'],
 	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
-	drop: ['KeyV']
+	drop: ['KeyV'],
+	// #810: E transforms here, so the car's press is T.
+	drive: ['KeyT']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
@@ -172,6 +181,8 @@ export const PAD = {
 	 * which does nothing out of the machine. In it, Y transforms as ever.
 	 */
 	drop: [3],
+	/** Into a car and out of it (#810), on foot: Back, the one button free on foot and in the car. */
+	drive: [8],
 	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
