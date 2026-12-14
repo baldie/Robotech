@@ -13,7 +13,7 @@ import { mouthFootprints } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
-import { bunkerPits } from './bunker';
+import { bunkerPavingHoles } from './bunker';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
 
@@ -175,8 +175,9 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 		for (const g of paving(layout, { x0: from, x1, z0: za, z1: zb }))
 			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
-	// The depots' bunkers (#1074): the paving open over each stair's well, inside its blockhouse.
-	const pits = bunkerPits(layout);
+	// The depots' bunkers (#1074): the paving open over each stair's well, inside its blockhouse,
+	// stood back from the well's lip so the lip is the one face at its edge (#1306).
+	const pits = bunkerPavingHoles(layout);
 	return pits.length ? out.flatMap((g) => (g.kind === 'paving' ? openPaving(g, pits) : [g])) : out;
 }
 

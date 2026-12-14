@@ -13,6 +13,10 @@ import {
 	EMPTY_MISSILES_HEADROOM_DB
 } from '../../src/core/audio/emptyMissiles';
 import { SUIT_BUTTON_CLIP, SUIT_BUTTON_HEADROOM_DB } from '../../src/core/audio/suitButton';
+import {
+	DAMAGE_WARNING_CLIP,
+	DAMAGE_WARNING_HEADROOM_DB
+} from '../../src/core/audio/damageWarning';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { BEACON_CLIP, BEACON_HEADROOM_DB } from '../../src/core/audio/beacon';
 import { TRAM_CLIP } from '../../src/core/audio/tram';
@@ -347,7 +351,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// -3.9 dBFS. The game seeks into it (core/audio/foes CHATTER_TAKES), so it
 	// is never trimmed. It plays as a film clip (core/audio/film FILM_USES.foeChatter),
 	// so it is kept out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'zentradi_chatter', master: 'zentradi_chatter.wav', autoTrim: false }
+	{ name: 'zentradi_chatter', master: 'zentradi_chatter.wav', autoTrim: false },
+	// David's damage warning (#1269): six one-second pulses, 6 s, -4.4 LUFS, true
+	// peak +0.2 dBFS, no silence to trim. Encoded DAMAGE_WARNING_HEADROOM_DB down;
+	// core/audio/damageWarning gives it back.
+	{
+		name: DAMAGE_WARNING_CLIP.name,
+		master: `${DAMAGE_WARNING_CLIP.name}.wav`,
+		gainDb: -DAMAGE_WARNING_HEADROOM_DB
+	}
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 

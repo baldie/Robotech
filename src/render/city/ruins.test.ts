@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { macrossCity } from '../../core/city/levels';
+import { wearsRelief } from '../../core/city/relief';
+import { DEBRIS_RESERVE } from '../../core/city/reliefRuin';
 import { buildCity, triangleCounts } from './build';
 import { RUBBLE_MIN_TRIS } from './rubble';
 
@@ -36,6 +38,27 @@ describe('ruins in the city geometry (#454)', () => {
 				for (const k of r.rubble) expect(k).toBeLessThan(tile.vertexCount);
 			}
 			expect(least).toBeGreaterThanOrEqual(RUBBLE_MIN_TRIS);
+		});
+
+		// #1291: the facade relief's debris on a heap takes only what the rubble left
+		// unspent of the building's own triangles (CityRuins debrisRoom), so the swap
+		// still costs no more than the building, whatever stage it fell from.
+		it(`leaves room for the relief's debris inside each building's triangles, seed ${seed}`, () => {
+			let roomy = 0,
+				wearers = 0;
+			ruined.ruins!.forEach((r, id) => {
+				const own = r.ranges.reduce((n, range) => n + range.count, 0) / 3;
+				const room = own - r.rubble.length / 3;
+				expect(room, `building ${id}`).toBeGreaterThanOrEqual(0);
+				if (!wearsRelief(layout, id)) return;
+				wearers++;
+				// Room for a head or a sill (10) at least.
+				if (room >= 10) roomy++;
+			});
+			// Most relief-wearing buildings have room for some debris; the smallest shops, and
+			// a phone's cheaper shells, less or none (rubbleDebris leaves out what will not fit).
+			expect(roomy).toBeGreaterThan(wearers / 3);
+			expect(DEBRIS_RESERVE).toBeLessThanOrEqual(96);
 		});
 
 		it(`gives every range to a building that drew it, seed ${seed}`, () => {

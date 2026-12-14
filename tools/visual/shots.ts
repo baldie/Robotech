@@ -133,6 +133,14 @@ export const SHOTS: VisualShot[] = [
 		frame: 12
 	},
 	{
+		name: 'city-bunkerstair',
+		seconds: 15,
+		about:
+			"Down in a depot bunker's room by the stair's foot, up at the well's side (#1306): the lip from the street's level to the landing, one face, nothing fighting it",
+		query: `biome=city&cityseed=${CITY_SEED}&at=bunkerstair`,
+		frame: 5
+	},
+	{
 		name: 'city-hullseat',
 		seconds: 14,
 		about:

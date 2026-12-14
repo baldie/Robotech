@@ -57,14 +57,15 @@ export function wantsKitViewer(search: string): boolean {
 }
 
 /**
- * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
- * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
+ * Does the URL ask to look inside a building (#217)? `?interior=<building>`,
+ * `?at=inside`, or `?at=bunkerstair` (#1306: a depot bunker's room, up at its well). Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options
  * toggle (#255) is the way in for players.
  */
 export function wantsInterior(search: string): boolean {
 	const params = new URLSearchParams(search);
-	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+	const at = params.get('at')?.trim().toLowerCase();
+	return !!params.get('interior')?.trim() || at === 'inside' || at === 'bunkerstair';
 }
 
 /**
@@ -203,6 +204,19 @@ export function pickShopFit(search: string): 'kit' | 'off' {
 export function pickBreakProps(search: string): 'pieces' | 'old' {
 	const raw = new URLSearchParams(search).get('breakprops')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'pieces';
+}
+
+/**
+ * The facade relief reacts to damage (#1291, the city upgrade's slice 6,
+ * core/city/reliefRuin): standard, its pieces char, hang, rattle and sink with
+ * their building, a torn shopfront swapped for its rags, a few pieces on the
+ * rubble; `off` (`?reliefdamage=off`, Options > Experimental) they stand clean
+ * until the building falls and go with it, as before. View: relief has no
+ * collision, so it changes no rule.
+ */
+export function pickReliefDamage(search: string): boolean {
+	const raw = new URLSearchParams(search).get('reliefdamage')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === 'old' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -398,6 +412,17 @@ export function pickFarDoors(search: string): boolean {
  * #932's ride, boarded and left on the Use key (core/onfoot/tram);
  * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
+/**
+ * Drivable cars (#810, Options > Experimental > Drivable cars): `?drive=on`
+ * lets the pilot on foot get into a parked car and drive it. Off until David
+ * has played it (#255). `sim`: it changes the rules (the checkpoints across
+ * the tunnel's mouths come out, #1246).
+ */
+export function pickDrive(search: string): boolean {
+	const raw = new URLSearchParams(search).get('drive')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';

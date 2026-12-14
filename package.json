@@ -27,6 +27,7 @@
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"dispatch": "tsx tools/autonomy/dispatch.ts",
 		"pr:refresh": "tsx tools/autonomy/refresh-pr.ts",
+		"worktrees:sweep": "tsx tools/autonomy/worktree-sweep.ts",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
 		"visual": "tsx tools/visual/run.ts",
 		"visual:update": "tsx tools/visual/run.ts --update",

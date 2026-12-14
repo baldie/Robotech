@@ -8,6 +8,7 @@
 // in it, seen through their eyes (#634), and a near clip at human scale.
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
+import { driveCamera } from '../../core/drive/camera';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
@@ -206,6 +207,12 @@ export interface FootStage {
 	 */
 	tram(on: boolean): void;
 	/**
+	 * Driving a car (#810): the model is put away (the car is drawn instead,
+	 * render/city/driveView) and the camera is the chase seat behind the car
+	 * (core/drive/camera), from the next frame.
+	 */
+	drive(on: boolean): void;
+	/**
 	 * The moving solids near the pilot this frame (#1016, core/world/movers):
 	 * the trams' cars, which the camera keeps inside as it does the walls.
 	 */
@@ -282,6 +289,7 @@ export function createFootStage(
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
 	let inTram = false;
+	let inCar = false;
 	/** The trams' cars near the pilot (#1016), for the camera. */
 	let moverBoxes: readonly Box[] = [];
 	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
@@ -492,6 +500,9 @@ export function createFootStage(
 		tram(on) {
 			inTram = on;
 		},
+		drive(on) {
+			inCar = on;
+		},
 		movers(boxes) {
 			moverBoxes = boxes;
 		},
@@ -694,7 +705,7 @@ export function createFootStage(
 			bounds =
 				swing >= 0.5 ? null : pilotBounds(body.position, heightAt(pilot.crouch ?? 0, tuning));
 			pilotView.show(
-				swing >= 0.5
+				swing >= 0.5 || inCar
 					? null
 					: {
 							x,
@@ -730,7 +741,12 @@ export function createFootStage(
 			if (warped) camera = null;
 			warped = false;
 			// Riding (#634), the eye keeps to the car's floor at once, never eased behind it.
-			camera = footCamera(body, rideY !== null ? null : camera, dtMs, tuning, boxes);
+			// In a car (#810), the chase seat behind it: its own boom, its own walls.
+			if (inCar) {
+				const near = [...world.near(x, z, 10, y - 2, y + 6), ...moverBoxes];
+				camera = driveCamera(body, camera, dtMs, near);
+				bounds = null;
+			} else camera = footCamera(body, rideY !== null ? null : camera, dtMs, tuning, boxes);
 			const k = swing * swing * (3 - 2 * swing);
 			const view = k > 0 ? blendViews(camera, carCamera(body, tuning), k) : camera;
 			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.
