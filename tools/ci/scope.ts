@@ -16,7 +16,7 @@
 //           `.bake` test, wherever it lives, and ci:fast never reads LFS.
 //   sweeps  the exhaustive cases behind a ci:fast test's sample
 //           (`*.sweep.test.ts`, #472): only the sweep files whose import
-//           closure holds a changed file. The deps, the compiler and the Vitest
+//           closure holds a changed file, run in the `ci sweep` shards. The deps, the compiler and the Vitest
 //           config reach every sweep, so a change to them runs them all. Main
 //           runs every sweep on every push, so nothing exhaustive is lost.
 //   code    false for a docs-only PR (prose, docs/, Decisions/): `ci` then

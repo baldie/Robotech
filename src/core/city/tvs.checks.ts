@@ -2,6 +2,7 @@
 // sample) and tvs.sweep.test.ts (many cities): engine-free, no expect, so
 // each test asserts what it reads.
 import { createInteriors } from './interior';
+import { withOldRooms } from './layout';
 import { macrossCity } from './levels';
 import { planOfficeFloor, siteOf } from './office';
 import { TV_ITEM } from './tvs';
@@ -27,7 +28,9 @@ export function countTvs(sample: TvSample): TvCount {
 	let inBreakRooms = 0;
 	const doubled: string[] = [];
 	for (const seed of sample.seeds) {
-		const city = macrossCity(seed, { avenue: false, hull: false });
+		// The offices' TVs (#1139): counted where every upper floor is offices, as
+		// when the counts were taken, before the homes' flats (#1290) took some.
+		const city = withOldRooms(macrossCity(seed, { avenue: false, hull: false }));
 		const interiors = createInteriors(city, 8);
 		for (let id = 0; id < city.buildings.length; id += sample.stride) {
 			const inside = interiors.interiorFor(id);

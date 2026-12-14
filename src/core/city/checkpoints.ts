@@ -29,8 +29,8 @@
  * barriers' run; the city is the same with it on or off.
  *
  * Engine-free: render/city/biome draws the placements with the street's other
- * kit props. Standard; `?checkpoints=off` the kill switch (`sim`: the pieces
- * are solid to the pilot). Its look is a silhouettes guess, not yet seen by
+ * kit props. Standard (David's verdict on #1252); `sim`: the pieces
+ * are solid to the pilot. Its look is a silhouettes guess, not yet seen by
  * David (Taste.md).
  */
 import { box, type Box } from '../collision/proxy';
@@ -88,12 +88,6 @@ const ITEM = {
 
 /** The highway's barriers stand this wide inside its deck's edges (core/world/structure). */
 const HIGHWAY_BARRIER = 0.5;
-
-/** Evacuation checkpoints (#1211): standard, `?checkpoints=off` the kill switch. */
-export function pickCheckpoints(search: string): boolean {
-	const raw = new URLSearchParams(search).get('checkpoints')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
 
 /** Where a checkpoint stands. */
 export type CheckpointSite = 'door' | 'highway' | 'mouth';

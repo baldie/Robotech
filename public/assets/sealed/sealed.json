@@ -378,6 +378,33 @@
 		}
 	},
 	{
+		"id": "rooms",
+		"title": "Home furniture, from Low Poly City Mega Kit (EH98)",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"sourceHash": "2821580e406e87ab",
+		"file": "model.bin",
+		"bytes": 31928,
+		"hash": "42e1bd2d53013c87",
+		"plainBytes": 31892,
+		"plainHash": "1d2358e5b5cecee4",
+		"kit": true,
+		"runtime": {
+			"nodes": 20,
+			"meshes": 20,
+			"primitives": 20,
+			"triangles": 2916,
+			"vertices": 3399,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				2.4,
+				2.06,
+				2.18
+			]
+		}
+	},
+	{
 		"id": "sdf1b",
 		"title": "Macross SDF-1 Low-poly (CGTrader)",
 		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",

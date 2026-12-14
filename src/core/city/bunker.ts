@@ -514,7 +514,7 @@ export function bunkerInterior(layout: CityLayout, id: number): Interior {
 	const roomMid = mid(past);
 	const reach = Math.abs(inward[0]) > 0.5 ? past.x1 - past.x0 : past.z1 - past.z0;
 	const gap = Math.min(3, reach / 3);
-	// Its pipes, power gear, plating and rack (#1214), unless `?bunkerdress=off` left it bare.
+	// Its pipes, power gear, plating and rack (#1214), unless a test left it bare (`withPlainBunkers`).
 	const dress = layout.plainBunkers ? null : bunkerDress(b, bunkerDressSeed(layout.seed, id));
 	const roomFloor: Floor = {
 		level: -1,

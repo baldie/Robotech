@@ -1,5 +1,5 @@
-// The rooftop plant (#1215, the city upgrade's slice N6, standard; `?roofplant=old`
-// the roofs' boxes as they were), drawn: core/city/roofPlant says where each duct,
+// The rooftop plant (#1215, the city upgrade's slice N6, standard since
+// David's verdict on #1252), drawn: core/city/roofPlant says where each duct,
 // pipe, turbine and cabinet stands; this instances them (kitView.ts InstanceSet,
 // as the street's props) and takes a building's pieces away when it comes down.
 //

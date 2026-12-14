@@ -286,8 +286,8 @@ function footRules(
 			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
 			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
 			fall: pilot.pickFallDeath(search),
-			// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
-			facing: pilot.pickUseFacing(search)
+			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
+			facing: pilot.USE_FACING
 		},
 		// Minmei's cassette (#450, `?cassette=off`): null with no two shops far enough apart.
 		cassette:
