@@ -156,7 +156,7 @@ describe('the seat the pilot gets in on (#1333)', () => {
 		let pressed = false;
 		return {
 			...still,
-			drive: () => {
+			exit: () => {
 				if (pressed) return false;
 				pressed = true;
 				return true;

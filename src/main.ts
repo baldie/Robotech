@@ -1059,7 +1059,6 @@ const runInput: RunInput = {
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
 	drop: () => input.consumeDrop(),
-	drive: () => input.consumeDrive(),
 	exitTap: () => input.consumeExitTap(),
 	// A tap or click on the scene skips a cutscene (#1030); the Use skips one too (core/run).
 	skip: () => {
@@ -2871,7 +2870,9 @@ function useFrame(offer: ExitOffer, fighter: boolean) {
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
-	labelThumbButtons(keyedButtons, input.device, fighter);
+	// The car's Slow down (#1383): nothing to press, so no key.
+	const slow = rules.drive && run.drive && !rules.drive.code.slowEnoughToLeave(run.drive);
+	labelThumbButtons(keyedButtons, input.device, fighter, slow ? ['drive'] : []);
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
@@ -4217,7 +4218,7 @@ engine.runRenderLoop(() => {
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
-	// In a car (#810) the pilot neither jumps nor ducks: only the Drive button's Get out.
+	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
 	const thumbs =
 		(isPhone() || input.device === 'touch') &&
 		ended === null &&
@@ -4254,7 +4255,7 @@ engine.runRenderLoop(() => {
 			modeShows(playerMode, 'drop') &&
 			!!heldBy(run, rules)
 	);
-	// The Drive button (#810): beside a parked car on foot, Drive; in one, Get out.
+	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out or Slow down.
 	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
