@@ -395,7 +395,9 @@ export function stepHeld(
 	lead: Lead,
 	stereo: Vec3,
 	dtMs: number,
-	t: CassetteTuning = CASSETTE
+	t: CassetteTuning = CASSETTE,
+	/** It wears the power armour, which flies pitched (core/craft); false, a figure standing as it flies (#1289, Miriya). */
+	pitched = true
 ): Lead {
 	const tf = lead.transfix!;
 	const ms = tf.ms + dtMs;
@@ -455,7 +457,7 @@ export function stepHeld(
 	const there = away <= 0.05;
 	// The power armour stands upright at its spot, undoing the pitch it flies at (core/craft).
 	const upright =
-		!lead.walker && there
+		!lead.walker && there && pitched
 			? multiply(lookRotation(facing), conjugate(CRAFTS.queadluun.alignment))
 			: lookRotation(facing);
 	const walker = lead.walker && {

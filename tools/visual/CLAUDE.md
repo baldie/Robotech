@@ -1,7 +1,13 @@
 # tools/visual
 
-Rules for the visual check and its baselines, moved here from the root `CLAUDE.md` (#1422). The root
-file and `CONSTITUTION.md` still apply.
+The visual check and its baselines. The root `CLAUDE.md` and `CONSTITUTION.md`
+still apply.
+
+A Windows render differs from the Linux baselines only in the HUD's system
+fonts; the 3D is byte-identical. Shots step a fake clock frame by frame
+(`tools/visual/capture.ts`), so the game needs no capture switch. The `phone-*`
+shots (#1430) have no committed baselines: they are rendered and checked for
+errors and touch-control layout.
 
 ## Commands
 

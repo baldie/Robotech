@@ -1,7 +1,12 @@
 # tools/shot
 
-Rules for shot scenarios, moved here from the root `CLAUDE.md` (#1422). The root
-file and `CONSTITUTION.md` still apply.
+Shot scenarios. The root `CLAUDE.md` and `CONSTITUTION.md` still apply.
+
+Other `npm run shot` flags: `--camera <target>,<dist>,<yaw>,<pitch>` aims the
+eye; `--frames N` adds a strip; `--said beacon,foot` prints the page's data-*
+words; `--check` is the 5-frame timing check. `--list` names the moments (the
+Destroid's volley on marked pods, a building at each ruin stage, a flat's
+kitchen, the bunker stair, …); a raw query works too.
 
 ## Shot scenarios and URL words
 

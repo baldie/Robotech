@@ -1,7 +1,7 @@
 # tools/ci
 
-Rules for what CI re-checks and keeping the edit loop fast, moved here from the root `CLAUDE.md` (#1422). The root
-file and `CONSTITUTION.md` still apply.
+What CI re-checks and keeping the edit loop fast. The root `CLAUDE.md` and
+`CONSTITUTION.md` still apply.
 
 **What a PR re-checks** (#287, #1118). `tools/ci/scope.ts` reads the PR's
 diff. The asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only
@@ -34,7 +34,7 @@ push to `main` runs them all (#1118).
 
 Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file
-builds cities at load, not that Babylon is slow (#506). To see which files,
+builds cities at load (#506). To see which files,
 add `--experimental.importDurations.print`. Transformed modules are cached on
 disk between runs (`experimental.fsModuleCache`, in
 `node_modules/.experimental-vitest-cache`). The cache is keyed by file

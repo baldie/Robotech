@@ -20,6 +20,7 @@ export const KIT_IDS = [
 	'dumbfire',
 	'repairkit',
 	'destroid',
+	'queadluun',
 	'beacon',
 	'acunit',
 	'megaprops',
@@ -83,6 +84,12 @@ export const PICKUP_KITS: readonly KitId[] = [
  * only once a beacon is planted, never with the street's.
  */
 export const STRIKE_KITS: readonly KitId[] = ['destroid'];
+
+/**
+ * A foe's own model (#1289): Miriya's Queadluun-Rau, the final boss. Fetched
+ * when a wave first dresses a foe in it (render/foeModels), never with the street's.
+ */
+export const FOE_KITS: readonly KitId[] = ['queadluun'];
 
 /**
  * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
@@ -535,6 +542,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'destroid/legA': [6.649, 9.465, 11.63],
 	'destroid/legB': [5.79, 9.424, 11.652],
 	'destroid/body': [23.098, 17.143, 30.727],
+	'queadluun/miriya': [11.791, 18.67, 11.775],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
 	'boxes/crate': [0.589, 0.455, 0.723],
@@ -963,6 +971,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'destroid/legA': 764,
 	'destroid/legB': 764,
 	'destroid/body': 5528,
+	'queadluun/miriya': 6270,
 	'boxes/open': 396,
 	'boxes/carton': 350,
 	'boxes/crate': 76,
