@@ -12,6 +12,7 @@ import { buildKits } from './kit';
 import { KITS } from './kits';
 import { buildSealed } from './sealed';
 import type { ModelConfig, VariantName } from './config';
+import { emittedTriangles, writtenJson } from './emitted';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
 import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
@@ -23,7 +24,6 @@ import {
 	compressGeometry,
 	compressTextures,
 	countPrimitives,
-	countTriangles,
 	joinByMaterial,
 	makeMask,
 	makeOpaque,
@@ -339,7 +339,8 @@ async function processVariant(
 			outputs,
 			bytes,
 			sourceTriangles: source.triangles,
-			triangles: countTriangles(doc),
+			// From the written file (#1374): Draco drops degenerate faces as it encodes.
+			triangles: emittedTriangles(await writtenJson(written)),
 			primitives: countPrimitives(doc),
 			images: doc.getRoot().listTextures().length,
 			settings

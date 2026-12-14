@@ -53,6 +53,7 @@ import { seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
+import { emittedTriangles, glbJson, rootTriangles } from './emitted';
 import { GLASS_SLOT, SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
 import { restingFree, scatterPlan } from './scatter';
 
@@ -1351,6 +1352,22 @@ function hashBytes(bytes: Uint8Array): string {
 	return createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 }
 
+/**
+ * A kit's last step: Draco-compressed and written as GLB bytes, with the
+ * triangles those bytes hold (#1374), in all and under each of the scene's top
+ * nodes in order. Draco drops degenerate faces as it encodes, so a count taken
+ * before the write is what the manifest said and the mesh did not hold.
+ */
+export async function emitKit(
+	io: NodeIO,
+	doc: Document
+): Promise<{ glb: Uint8Array; triangles: number; items: number[] }> {
+	await compressGeometry(doc, 'draco');
+	const glb = await io.writeBinary(doc);
+	const json = glbJson(glb);
+	return { glb, triangles: emittedTriangles(json), items: rootTriangles(json) };
+}
+
 export async function bakeKit(
 	io: NodeIO,
 	kit: KitConfig,
@@ -1419,17 +1436,22 @@ export async function bakeKit(
 			const { min, max } = boundsOf(mesh.listPrimitives());
 			return {
 				id: node.getName(),
-				triangles: trianglesOf(mesh),
+				// Set from the written bytes below (#1374): Draco drops degenerate faces.
+				triangles: 0,
 				size: [round(max[0]! - min[0]!), round(max[1]! - min[1]!), round(max[2]! - min[2]!)]
 			};
 		});
-	const triangles = countDocTriangles(doc);
 	const primitives = doc
 		.getRoot()
 		.listMeshes()
 		.reduce((n, m) => n + m.listPrimitives().length, 0);
-	const runtime = kit.sealed ? await measure(doc) : null;
-	await compressGeometry(doc, 'draco');
+	const measured = kit.sealed ? await measure(doc) : null;
+	const emitted = await emitKit(io, doc);
+	const { glb, triangles } = emitted;
+	if (emitted.items.length !== items.length)
+		throw new Error(`${kit.id}: wrote ${emitted.items.length} items, meant ${items.length}`);
+	items.forEach((item, i) => (item.triangles = emitted.items[i]!));
+	const runtime = measured ? { ...measured, triangles } : null;
 
 	const target = join(outDir, KITS_DIR, kit.id);
 	await rm(target, { recursive: true, force: true });
@@ -1438,7 +1460,6 @@ export async function bakeKit(
 	let sealed: SealedEntry | undefined;
 	if (kit.sealed) {
 		// Never written readable (#632): sealed in memory, as the SDF-1 is.
-		const glb = await io.writeBinary(doc);
 		try {
 			const loaded = await loadGlbBytesInBabylon(glb);
 			if (loaded.vertices === 0)
@@ -1473,7 +1494,7 @@ export async function bakeKit(
 		};
 	} else {
 		const written = join(target, KIT_FILE);
-		await io.write(written, doc);
+		await writeFile(written, glb);
 		findings.push(...(await checkLoadsInBabylon(written)));
 	}
 	// An Asset Store pack has no licence file: the config's credit ships instead.

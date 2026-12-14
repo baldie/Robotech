@@ -39,6 +39,7 @@ import {
 	type SealedPose,
 	type Span
 } from './sealedPose';
+import { emittedTriangles, glbJson } from './emitted';
 import { hashFile } from './manifest';
 import type { Finding } from './sanity';
 import {
@@ -424,11 +425,12 @@ export async function bakeRuntime(
 	);
 	await resizeTextures(doc, cfg.maxTextureSize);
 	await compressTextures(doc, 'webp');
-	// Measured before Draco: the counts are the same after, and gltf-transform
-	// reads them without a decoder.
-	const runtime = await measure(doc);
+	// Measured before Draco, as gltf-transform reads it without a decoder; but
+	// the triangles from the written bytes (#1374): Draco drops degenerate faces.
+	const measured = await measure(doc);
 	await compressGeometry(doc, 'draco');
 	const glb = await io.writeBinary(doc);
+	const runtime = { ...measured, triangles: emittedTriangles(glbJson(glb)) };
 	return { glb, lossless, runtime, ...(posed ? { posed } : {}) };
 }
 
