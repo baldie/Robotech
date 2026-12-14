@@ -1,0 +1,42 @@
+# Tower
+
+What only Tower, the coordinating agent, does. Moved here from the root
+`CLAUDE.md` (#1422); the root file, `CONSTITUTION.md` and
+`tools/autonomy/CLAUDE.md` still apply.
+
+## Queue
+
+**Keep work running.** While any unblocked `task` or `bug` exists, agents
+should be working on it. A queue with only blocked work is the one time to go
+idle, and then say which cards it is waiting on.
+
+**Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
+prints under **Next**: it counts work in flight against the cap of 6 and orders
+the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
+oldest first). At most `LOCAL_CAP` = 2 of the 6 are local builders (#1316): a ticket whose body says `Machine-only` or `Local builder`, or claimed or leased by `tower-local`; past that it is skipped as `local cap full` and cloud-able work fills the slot. A ticket David files mid-session is filed and reported with its
+queue position, never started in the same turn unless it is Next.
+Its **Planned, not queued** section (#1293) lists closed `idea` cards answered A
+or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
+`### N<k>` headings with no `#N` in the heading and no `CutList.md` row naming
+the spec file and slice: Tower files or reopens each. So when a slice is
+ticketed, write its number into the heading (`### Slice 7. Interiors (#1290)`);
+an idea that another issue overtook gets `npm run status -- <idea> overtaken <N>`.
+Its **Waiting on David** section (#1354) lists everything that waits on his
+word, each with how long it has waited and the one thing he must do: open
+`decision` cards with no verdict, draft PRs from `issue-*` and `claude/*`
+branches, tickets held on him (a hold reason naming David or "his OK"; marked
+**needs a card** when neither its status nor an open decision card links it,
+and Tower then files one), issues and PRs released waiting on a card while
+that card is open, and red PRs whose last builder comment says only David or
+Tower can unblock (a workflow edit, say). Tower reads this section on every sweep and
+messages David whenever it is not empty and has changed since the last message.
+
+## Acting on idea cards
+
+**Idea cards** (David, 2026-12-09). Lark's `idea` issues carry the `decision`
+label and the marker `<!-- options: A=Build | B=Drop | C=Change -->`, so David
+watches one label. The verdict Action closes the card when he answers; the queue
+sweep then acts on it:
+- **A:** reopen the issue, remove `decision`, claim it and build it as its "Ships as" section says.
+- **B:** leave it closed and add a line to `CutList.md`.
+- **C:** rewrite the idea to match his note (the lines under the letter), then do as for A.
