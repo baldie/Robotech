@@ -24,17 +24,18 @@ import {
 	liveBooms,
 	type Booms
 } from '../core/boom/boom';
+import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { SMOKE_LOOK } from './smoke';
 import { WORLD_GROUP } from './groups';
 
-/** Taste call (colour-lighting): a guess, not yet seen by David. The cooled smoke is SMOKE_LOOK's. */
-export const BOOM_LOOK = {
-	/** The white-hot centre, the fire's lit side, its shaded side, its outline. */
-	core: [1, 0.96, 0.72],
-	fire: [1, 0.62, 0.18],
-	fireShade: [0.9, 0.3, 0.1],
-	fireInk: [0.42, 0.1, 0.08]
-} as const;
+export { BOOM_LOOK } from './celPuff';
+
+/**
+ * A dusty boom's smoke (#1303): a building coming down throws up plaster and
+ * concrete, warm grey, not the fire's cream. Taste call (colour-lighting): a
+ * guess, not yet seen by David.
+ */
+export const BOOM_DUST = [0.82, 0.77, 0.7] as const;
 
 const VERTEX = /* glsl */ `
 precision highp float;
@@ -62,30 +63,16 @@ const FRAGMENT = /* glsl */ `
 precision highp float;
 uniform vec3 shade;
 uniform vec3 ink;
-uniform vec3 core;
-uniform vec3 fire;
-uniform vec3 fireShade;
-uniform vec3 fireInk;
 varying vec4 vColor;
 varying vec2 vCorner;
 varying float vSeed;
 varying float vHeat;
+${CEL_PUFF_GLSL}
 void main(void) {
-	float a = atan(vCorner.y, vCorner.x);
-	float edge = 0.82 + 0.1 * sin(a * 3.0 + vSeed) + 0.07 * sin(a * 5.0 + vSeed * 2.3);
-	float r = length(vCorner);
-	if (vColor.a <= 0.003 || r > edge) discard;
-	// Hot to cold in two flat steps, like the cels: fire, then smoke.
-	float hot = smoothstep(0.18, 0.3, vHeat);
-	vec3 c = mix(vColor.rgb, fire, hot);
-	vec3 s = mix(shade, fireShade, hot);
-	if (dot(vCorner, vec2(0.45, -0.75)) > 0.3) c = mix(c, s, 0.85);
-	// The white-hot centre, shrinking as it cools.
-	float coreR = edge * 0.75 * smoothstep(0.45, 1.0, vHeat);
-	float coreEdge = coreR * (0.9 + 0.1 * sin(a * 4.0 + vSeed * 1.7));
-	if (r < coreEdge) c = core;
-	if (r > edge - 0.13) c = mix(ink, fireInk, hot);
-	gl_FragColor = vec4(c, vColor.a);
+	float edge = celEdge(vCorner, vSeed);
+	if (vColor.a <= 0.003 || length(vCorner) > edge) discard;
+	bool shaded = dot(vCorner, vec2(0.45, -0.75)) > 0.3;
+	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, vHeat, shaded, vColor.rgb, shade, ink, 1.0), vColor.a);
 }`;
 Effect.ShadersStore['bigBoomVertexShader'] = VERTEX;
 Effect.ShadersStore['bigBoomFragmentShader'] = FRAGMENT;
@@ -127,7 +114,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	}
 	const material = new ShaderMaterial('big boom', scene, 'bigBoom', {
 		attributes: ['position', 'corner', 'params', 'color'],
-		uniforms: ['viewProjection', 'view', 'shade', 'ink', 'core', 'fire', 'fireShade', 'fireInk'],
+		uniforms: ['viewProjection', 'view', 'shade', 'ink', ...CEL_UNIFORMS],
 		needAlphaBlending: true
 	});
 	material.alphaMode = Constants.ALPHA_COMBINE;
@@ -136,10 +123,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	const c3 = (c: readonly number[]) => new Color3(c[0], c[1], c[2]);
 	material.setColor3('shade', c3(SMOKE_LOOK.shade));
 	material.setColor3('ink', c3(SMOKE_LOOK.ink));
-	material.setColor3('core', c3(BOOM_LOOK.core));
-	material.setColor3('fire', c3(BOOM_LOOK.fire));
-	material.setColor3('fireShade', c3(BOOM_LOOK.fireShade));
-	material.setColor3('fireInk', c3(BOOM_LOOK.fireInk));
+	setCelFire(material);
 	const mesh = new Mesh('big boom', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
 	mesh.setVerticesData('corner', corners, false, 2);
@@ -154,6 +138,8 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 	const { lit, aged } = SMOKE_LOOK;
 	// Every showing puff this frame, then the far-to-near order they are written in.
 	const puffs = Array.from({ length: n }, createBoomPuff);
+	/** Each showing puff's boom's dust share. */
+	const dusts = new Float32Array(n);
 	const depth = new Float64Array(n);
 	const order = new Uint16Array(n);
 	let shown = 0;
@@ -173,9 +159,14 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 				const bz = booms.data[d + 2]!;
 				const age = now - booms.data[d + 3]!;
 				const seed = booms.data[d + 4]!;
+				const size = booms.data[d + 5]!;
+				const dust = booms.data[d + 6]!;
 				for (let i = 0; i < per; i++) {
 					const p = puffs[count]!;
-					if (!boomPuff(tuning, seed, i, age, p)) continue;
+					if (!boomPuff(tuning, seed, i, age, p, size)) continue;
+					// Dust: barely any fire, and the smoke is plaster grey.
+					p.heat *= 1 - 0.85 * dust;
+					dusts[count] = dust;
 					p.x += bx;
 					p.y += by;
 					p.z += bz;
@@ -213,6 +204,7 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					continue;
 				}
 				const p = puffs[order[k]!]!;
+				const dust = dusts[order[k]!]!;
 				const alpha =
 					p.alpha * (p.heat > 0.25 ? 1 : SMOKE_LOOK.alpha) * nearFade(depth[order[k]!]!, p.radius);
 				for (let v = 0; v < 4; v++) {
@@ -223,9 +215,10 @@ export function createBoomView(scene: Scene, booms: Booms): BoomView {
 					params[(o + v) * 3 + 1] = p.seed;
 					params[(o + v) * 3 + 2] = p.heat;
 					const c = (o + v) * 4;
-					colors[c] = lit[0] + (aged[0] - lit[0]) * p.age;
-					colors[c + 1] = lit[1] + (aged[1] - lit[1]) * p.age;
-					colors[c + 2] = lit[2] + (aged[2] - lit[2]) * p.age;
+					for (let ch = 0; ch < 3; ch++) {
+						const smoke = lit[ch]! + (aged[ch]! - lit[ch]!) * p.age;
+						colors[c + ch] = smoke + (BOOM_DUST[ch]! * (1 - 0.25 * p.age) - smoke) * dust;
+					}
 					colors[c + 3] = alpha;
 				}
 			}

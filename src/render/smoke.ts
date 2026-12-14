@@ -19,6 +19,7 @@ import {
 	puffSlot,
 	type Puffs
 } from '../core/smoke/puffs';
+import { CEL_PUFF_GLSL, CEL_UNIFORMS, setCelFire } from './celPuff';
 import { WORLD_GROUP } from './groups';
 
 /** Taste call (colour-lighting): a guess, not yet seen by David. */
@@ -58,15 +59,12 @@ uniform vec3 ink;
 varying vec4 vColor;
 varying vec2 vCorner;
 varying float vSeed;
+${CEL_PUFF_GLSL}
 void main(void) {
-	float a = atan(vCorner.y, vCorner.x);
-	float edge = 0.82 + 0.1 * sin(a * 3.0 + vSeed) + 0.07 * sin(a * 5.0 + vSeed * 2.3);
-	float r = length(vCorner);
-	if (vColor.a <= 0.003 || r > edge) discard;
-	vec3 c = vColor.rgb;
-	if (dot(vCorner, vec2(0.45, -0.75)) > 0.3) c = mix(c, shade, 0.85);
-	if (r > edge - 0.13) c = ink;
-	gl_FragColor = vec4(c, vColor.a);
+	float edge = celEdge(vCorner, vSeed);
+	if (vColor.a <= 0.003 || length(vCorner) > edge) discard;
+	bool shaded = dot(vCorner, vec2(0.45, -0.75)) > 0.3;
+	gl_FragColor = vec4(celPuff(vCorner, edge, vSeed, 0.0, shaded, vColor.rgb, shade, ink, 1.0), vColor.a);
 }`;
 Effect.ShadersStore['woundedSmokeVertexShader'] = VERTEX;
 Effect.ShadersStore['woundedSmokeFragmentShader'] = FRAGMENT;
@@ -92,7 +90,7 @@ export function createSmokeView(scene: Scene, puffs: Puffs): SmokeView {
 	}
 	const material = new ShaderMaterial('wounded smoke', scene, 'woundedSmoke', {
 		attributes: ['position', 'corner', 'params', 'color'],
-		uniforms: ['viewProjection', 'view', 'shade', 'ink'],
+		uniforms: ['viewProjection', 'view', 'shade', 'ink', ...CEL_UNIFORMS],
 		needAlphaBlending: true
 	});
 	material.alphaMode = Constants.ALPHA_COMBINE;
@@ -101,6 +99,7 @@ export function createSmokeView(scene: Scene, puffs: Puffs): SmokeView {
 	const c3 = (c: readonly number[]) => new Color3(c[0], c[1], c[2]);
 	material.setColor3('shade', c3(SMOKE_LOOK.shade));
 	material.setColor3('ink', c3(SMOKE_LOOK.ink));
+	setCelFire(material);
 	const mesh = new Mesh('wounded smoke', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, true, 3);
 	mesh.setVerticesData('corner', corners, false, 2);
