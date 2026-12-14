@@ -32,7 +32,10 @@ export const POD_CREASE = 40;
  */
 export function celVertex(): string {
 	const source = propVertex('off')
-		.replace('#include<instancesDeclaration>', '#include<instancesDeclaration>\n#include<bonesDeclaration>')
+		.replace(
+			'#include<instancesDeclaration>',
+			'#include<instancesDeclaration>\n#include<bonesDeclaration>'
+		)
 		.replace('#include<instancesVertex>', '#include<instancesVertex>\n#include<bonesVertex>');
 	if (!source.includes('#include<bonesVertex>') || !source.includes('#include<bonesDeclaration>')) {
 		throw new Error('foeCel: the prop shader lost its instance includes');
@@ -63,7 +66,12 @@ export function inkFoeMeshes(meshes: readonly AbstractMesh[]): AbstractMesh[] {
 		const indices = mesh.getIndices();
 		if (!positions || !indices || indices.length < 3) continue;
 		const g = inkGeometry(
-			{ positions, indices, uvs: mesh.getVerticesData('uv'), colors: mesh.getVerticesData('color') },
+			{
+				positions,
+				indices,
+				uvs: mesh.getVerticesData('uv'),
+				colors: mesh.getVerticesData('color')
+			},
 			POD_CREASE
 		);
 		const data = new VertexData();
@@ -111,7 +119,10 @@ export function foeCelMaterial(scene: Scene, look: CityLook = CITY_LOOK): Shader
 		}
 	);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
-	m.setTexture('map', RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false));
+	m.setTexture(
+		'map',
+		RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false)
+	);
 	// Never dissolved by distance: a foe stays drawn as far as it is seen.
 	m.setFloat('reach', 1e7);
 	m.setFloat('near', 0);
