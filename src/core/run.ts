@@ -1030,6 +1030,8 @@ export interface RunStep {
 		readonly step?: DriveEvent;
 		/** It took a hit this step. */
 		readonly hit?: true;
+		/** It was destroyed with the pilot in it this step (#1404): MIA, `death.mia` with it. */
+		readonly lost?: true;
 	};
 	/**
 	 * Fire that landed on a car the player moved and left (#810, drive/fire)
@@ -1378,7 +1380,40 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules);
+	return lostWithCar(
+		was,
+		flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+		rules
+	);
+}
+
+/** A car that is already a wreck (#1404): its health gone and it will not start. */
+export function wrecked(d: Pick<Drive, 'health' | 'dead'>): boolean {
+	return d.health <= 0 && d.dead;
+}
+
+/**
+ * The pilot lost with the car (#1404, David 2026-12-14: "if the car you're in
+ * gets destroyed, the player is MIA"). Whatever destroyed the car the pilot
+ * sat in this step, in either seat (#1333): a crash, a ram into another car
+ * (drive/impact), or the foes' fire (`applyHit`), the pilot is MIA where the
+ * car stands, on the same step, as a fatal hit on foot is. Read off the car's
+ * record, once the whole step has run: it was not a wreck when the step began,
+ * and is one now. Only with death's rules on, as every MIA. `drive.lost` says
+ * it for the ear and the eye; the HUD and the MIA screen go on `death.mia`.
+ */
+export function lostWithCar(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const a = was.drive;
+	const b = step.run.drive;
+	if (!rules.death || !a || !b || a.id !== b.id || wrecked(a) || !wrecked(b)) return step;
+	if (step.run.death.mia) return step;
+	const at = bodyAt(step.run);
+	return {
+		...step,
+		run: { ...step.run, death: pilotKilled(step.run.death, step.run.clock, at) },
+		drive: { ...step.drive, lost: true },
+		death: { hull: !!step.death?.hull, mia: true }
+	};
 }
 
 /** Each run's broken panes as a set, made once per list (#1391): the list only ever grows by a new one. */
@@ -3345,8 +3380,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 		}
 		case 'pilot': {
 			const at = bodyAt(run);
-			// In a car (#810), the car takes it: a few and it dies under them, never the pilot.
-			if (run.drive && rules?.drive) {
+			// In a car (#810), the car takes it: a few and it dies, and the pilot with it
+			// (#1404, `lostWithCar`). A wreck shields nobody: a hit on one reaches the pilot.
+			if (run.drive && rules?.drive && !(rules.death && wrecked(run.drive))) {
 				const struck = rules.drive.code.hitCar(run.drive, 1);
 				return { run: { ...run, drive: struck.drive }, events: [], at, hull: false, shield: null };
 			}

@@ -57,6 +57,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'car-lost': {
+		about:
+			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying`,
+		frame: 30,
+		camera: 'pilot,10,~140,-25'
+	},
 	'destroid-cut': {
 		about: "The Destroid strike's cutscene at its fire shot (#1030), the game's own eye",
 		query: `${SHOT_CITY}&at=chase&beaconpose=cut&beaconcut=fire`,
