@@ -39,6 +39,22 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 20,
 		hud: true
 	},
+	'breach-doors': {
+		about:
+			"The fighter's arrival through the end wall's doors (#1398): it flies in out of the space diorama's depth, from inside the hold looking up at the doorway",
+		query: `${SHOT_CITY}&at=arrival`,
+		frame: 60,
+		// City 5's doors: their centre on the -x end wall, from 170 m down the hold, a little below.
+		camera: '-1200:402:-57,170,-90,8'
+	},
+	'breach-raid': {
+		about:
+			"A raid's hole already blasted (#1398, `?shotholes=1`): the space diorama behind it, seen at a slant from inside the hold, its shutter just starting down",
+		query: `${SHOT_CITY}&at=chase&shotholes=1`,
+		frame: 3,
+		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
+		camera: '-748:406:700,120,40,4'
+	},
 	'destroid-volley': {
 		about:
 			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',

@@ -527,3 +527,32 @@ export function pickTouchdown(search: string): boolean {
 	const raw = new URLSearchParams(search).get('landing')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
+
+/** The most raid holes `?shotholes=` stages. */
+export const SHOT_HOLES_MAX = 4;
+
+/** `?shotholes=N` (#1398, capture only; `view`): N raid holes already blasted, 1 to SHOT_HOLES_MAX, else none. */
+export function shotHoles(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shotholes'));
+	return Number.isInteger(n) && n > 0 ? Math.min(n, SHOT_HOLES_MAX) : 0;
+}
+
+/**
+ * The run with `count` raid holes already blasted (#1398, for `npm run shot`):
+ * the holes waves 1 on would tear, as `pickHole` picks them from the run's
+ * raid seed, and no foe or cutscene with them. A run without raids, or with
+ * no way in through a wall, is left as it was.
+ */
+export function stageHoles<R extends { readonly raid?: Raid | null }>(
+	run: R,
+	raid: RaidRules | null | undefined,
+	doors: CeilingBreach | null | undefined,
+	count: number
+): R {
+	if (!raid || !doors || doors.kind !== 'wall' || count <= 0) return run;
+	const base = run.raid ?? createRaid(raid.seed());
+	const holes = [...base.holes];
+	for (let wave = 1; holes.length < base.holes.length + count; wave++)
+		holes.push(pickHole(raid.hall, doors, holes, base.seed, wave, raid.tuning));
+	return { ...run, raid: { ...base, holes } };
+}

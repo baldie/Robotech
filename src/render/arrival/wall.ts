@@ -4,9 +4,9 @@
 // frame with two blast doors that slide apart into the frame's sides.
 // Plain arrays, so a test can check them without a GPU.
 //
-// Not cut into the city's own wall (render/city), as the ceiling's hole is not
-// cut into its ceiling (./hole.ts): the wall hides whatever waits behind it,
-// so the fighter and every wave come out of the dark between open doors.
+// Cut into the city's own wall only inside the doorway (#1398, render/city
+// `breaches`), where the space diorama's box stands behind it (./space.ts):
+// the fighter and every wave fly in out of its depth between open doors.
 //
 // Taste call (taste:silhouettes, taste:colour-lighting): the look is a guess,
 // not yet seen by David. Hard-edged and industrial like the city's shutters
@@ -14,11 +14,12 @@
 import { seeded } from '../../core/breach/random';
 import type { CeilingBreach } from '../../core/arrival/arrival';
 import type { HoleGeometry } from './hole';
+import { breachOpening, DOOR_FRAME_BAR } from '../../core/arrival/diorama';
 
 /** Points round the wound's torn rim. */
 const RIM = 36;
 /** The frame's bars, metres wide, and how far they stand proud of the wall. */
-export const FRAME = { bar: 4, proud: 2.6 } as const;
+export const FRAME = { bar: DOOR_FRAME_BAR, proud: 2.6 } as const;
 /** The leaves' face, this far proud of the wall (behind the frame's face). */
 export const LEAF_PROUD = 1.4;
 const SOOT_PROUD = 0.3;
@@ -63,7 +64,7 @@ function frameOf(breach: CeilingBreach) {
 
 /** Half the doorway between the frame's bars: across (u) and up (v). */
 export function doorway(breach: CeilingBreach): { u: number; v: number } {
-	return { u: breach.half.z - FRAME.bar, v: (breach.half.y ?? 0) - FRAME.bar };
+	return breachOpening(breach, true);
 }
 
 /**
@@ -96,7 +97,16 @@ export function woundRim(breach: CeilingBreach, seed = 5940): { u: number; v: nu
  */
 export function wallGeometry(
 	breach: CeilingBreach,
-	options: { readonly frame?: boolean; readonly seed?: number } = {}
+	options: {
+		readonly frame?: boolean;
+		readonly seed?: number;
+		/**
+		 * The opening cut through the wall behind (#1398, core/arrival/diorama),
+		 * half across and up: the dark is a ring round it, not a fan over it,
+		 * so the space behind shows through. Absent: the dark fills the wound.
+		 */
+		readonly open?: { readonly u: number; readonly v: number };
+	} = {}
 ): HoleGeometry {
 	const g = new Builder();
 	const at = frameOf(breach);
@@ -105,12 +115,21 @@ export function wallGeometry(
 	// The dark: a fan from the middle out to a sooty ring, then a band to the
 	// rim that warms to the glow of hot metal at its very edge.
 	const v = (p: number[], c: readonly number[]) => g.vertex(p[0]!, p[1]!, p[2]!, c);
-	const centre = v(at(0, 0, SOOT_PROUD), DARK);
+	const open = options.open;
+	// Each rim point's way in, put on the opening's edge: the ring's inner side.
+	const mouth = open
+		? rim.map((p) => {
+				const k = 1 / Math.max(Math.abs(p.u) / open.u, Math.abs(p.v) / open.v);
+				return v(at(p.u * k, p.v * k, SOOT_PROUD), DARK);
+			})
+		: null;
+	const centre = mouth ? -1 : v(at(0, 0, SOOT_PROUD), DARK);
 	const inner = rim.map((p) => v(at(p.u * 0.9, p.v * 0.9, SOOT_PROUD), SOOT));
 	const edge = rim.map((p) => v(at(p.u, p.v, SOOT_PROUD), GLOW));
 	for (let i = 0; i < RIM; i++) {
 		const j = (i + 1) % RIM;
-		g.indices.push(centre, inner[i]!, inner[j]!);
+		if (mouth) g.indices.push(mouth[i]!, inner[i]!, inner[j]!, mouth[i]!, inner[j]!, mouth[j]!);
+		else g.indices.push(centre, inner[i]!, inner[j]!);
 		g.indices.push(inner[i]!, edge[i]!, edge[j]!, inner[i]!, edge[j]!, inner[j]!);
 	}
 	// Torn plates: one off each stretch of rim, peeled back into the hold and out.
