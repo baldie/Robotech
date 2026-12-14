@@ -587,6 +587,19 @@ export function seatedPilot(
 	};
 }
 
+/**
+ * The fastest the car may roll for the pilot to get out, m/s (#1344): about a
+ * walking pace. David (2026-12-13): "the player can only get out of a car once
+ * it has nearly stopped". Above it the drive press does nothing; nothing is
+ * kept for later, so a press made at speed never fires once the car slows.
+ */
+export const GET_OUT_SPEED = 1.5;
+
+/** Slow enough to get out (#1344): its ground speed at or under `GET_OUT_SPEED`. */
+export function slowEnoughToLeave(d: Pick<Drive, 'vx' | 'vz'>): boolean {
+	return Math.hypot(d.vx, d.vz) <= GET_OUT_SPEED;
+}
+
 /** Spots to step out to, in the car's frame (x right, z ahead), beyond its side: the driver's first. */
 const OUT_SPOTS: readonly [number, number][] = [
 	[-1, 0.2],
