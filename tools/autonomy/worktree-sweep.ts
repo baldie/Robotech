@@ -9,8 +9,13 @@
 //   - a locked worktree, or one whose status it cannot read;
 //   - one with tracked changes or untracked files git does not ignore;
 //   - one with commits on no `origin` branch (unpushed work);
-//   - one whose branch has an open PR, or whose issue (`issue-<n>…`) has a
-//     live claim or the `in-progress` label: an agent may still be on it;
+//   - one whose branch has an open PR, or whose issue (`issue-<n>…`, else the
+//     folder's `Robotech-<n>`) has a live claim, a live follow-up lease on any
+//     of its open PRs, or the `in-progress` label: an agent may still be on it;
+//   - one with a file modified in the last RECENT_HOURS (#1339): a builder
+//     that has just made it may not have claimed or committed yet;
+//   - one holding files under `assets/private/` (#1339): they are git-ignored
+//     downloads (Sketchfab sources, #318), so removing it would lose them;
 //   - anything at all when it cannot read GitHub (it keeps all and says so).
 // Otherwise `git worktree remove --force`, and the local branch is deleted
 // only when it is an ancestor of `origin/main`. `git worktree prune` at the
@@ -23,16 +28,34 @@
 // Plain `git` through spawnSync, no shell, so Git Bash on Windows and Linux
 // behave the same. Exit 0 when it ran (whatever it kept), 1 when it could not.
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { basename } from 'node:path';
+import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
-import { issueOfBranch, liveClaim, type IssueComment } from './dispatch.ts';
+import { issueOfBranch, liveClaim, liveFollowUp, type IssueComment } from './dispatch.ts';
 
 /** The worktree `pr:refresh` and the merge runner reuse; never swept. */
 export const REFRESH_DIR = 'Robotech-refresh';
 /** Branches never deleted, merged or not. */
 const KEEP_BRANCHES: readonly string[] = ['main', 'master'];
+/** A worktree with a file modified this recently is kept (#1339). */
+export const RECENT_HOURS = 6;
+/** Git-ignored downloads live here (#318); a worktree holding any is kept. */
+export const PRIVATE_DIR = 'assets/private';
+/** Folders not walked for modification times: only their own mtime counts. */
+const NO_WALK: readonly string[] = ['.git', 'node_modules'];
+
+/**
+ * The issue a worktree builds: from its branch (`issue-1295`, `issue-1295-b`,
+ * `issue-1295b`, through the dispatcher's `issueOfBranch`), else from its
+ * folder (`Robotech-1295`, `Robotech-issue-1295-b`). Null when neither names one.
+ */
+export function issueOfWorktree(branch: string | null, path: string): number | null {
+	const fromBranch = branch ? issueOfBranch(branch) : null;
+	if (fromBranch !== null) return fromBranch;
+	const m = /-(?:issue-)?(\d+)(?:b|-[^/\\]*)?$/.exec(path.replace(/[\\/]+$/, ''));
+	return m ? Number(m[1]) : null;
+}
 
 /** One entry of `git worktree list --porcelain`. */
 export interface WorktreeEntry {
@@ -126,11 +149,17 @@ export interface WorktreeFacts {
 	unpushed: number | null;
 	/** The branch is an ancestor of `origin/main`. */
 	merged: boolean;
+	/** Hours since its newest file changed; null when unreadable (#1339). */
+	ageHours: number | null;
+	/** Files under `assets/private/`; null when unreadable (#1339). */
+	privateFiles: number | null;
 	/** GitHub facts; null when GitHub could not be read. */
 	github: {
 		openPr: number | null;
-		/** `who run=<id>` of a live claim on the branch's issue. */
+		/** `who run=<id>` of a live claim on the worktree's issue. */
 		claim: string | null;
+		/** `who run=<id>` of a live follow-up lease on one of its issue's PRs. */
+		followUp: string | null;
 		inProgress: boolean;
 	} | null;
 }
@@ -153,9 +182,18 @@ export function decide(f: WorktreeFacts): Verdict {
 	if (f.dirty) return keep('uncommitted changes');
 	if (f.unpushed > 0)
 		return keep(`${f.unpushed} commit${f.unpushed === 1 ? '' : 's'} on no origin branch`);
+	if (f.privateFiles === null) return keep(`could not read ${PRIVATE_DIR}/`);
+	if (f.privateFiles > 0)
+		return keep(
+			`${f.privateFiles} ignored file${f.privateFiles === 1 ? '' : 's'} under ${PRIVATE_DIR}/`
+		);
+	if (f.ageHours === null) return keep('could not read its file times');
+	if (f.ageHours < RECENT_HOURS)
+		return keep(`modified ${f.ageHours.toFixed(1)} h ago (under ${RECENT_HOURS} h)`);
 	if (f.github === null) return keep('could not read GitHub');
 	if (f.github.openPr !== null) return keep(`open PR #${f.github.openPr}`);
 	if (f.github.claim) return keep(`live claim: ${f.github.claim}`);
+	if (f.github.followUp) return keep(`live follow-up: ${f.github.followUp}`);
 	if (f.github.inProgress) return keep('issue is in-progress');
 	const deleteBranch = f.branch !== null && f.merged && !KEEP_BRANCHES.includes(f.branch);
 	return { action: 'remove', deleteBranch };
@@ -184,14 +222,81 @@ export function gitIn(repo: string): Git {
 	};
 }
 
-/** GitHub facts for one branch, or null when GitHub cannot be read. */
-export type GithubFacts = (branch: string | null) => Promise<WorktreeFacts['github']>;
+/** GitHub facts for one branch and its issue, or null when GitHub cannot be read. */
+export type GithubFacts = (
+	branch: string | null,
+	issue: number | null
+) => Promise<WorktreeFacts['github']>;
+
+/**
+ * Newest modification time (ms) of anything in the worktree: files, folders,
+ * and the `.git` link, with `.git/` and `node_modules/` counted by their own
+ * mtime only. Read before any `git status`, which can touch the index. Throws
+ * on an unreadable folder; returns early once something is newer than `stopAt`.
+ */
+export function newestMtime(dir: string, stopAt = Infinity): number {
+	let newest = lstatSync(dir).mtimeMs;
+	const stack = [dir];
+	while (stack.length && newest < stopAt) {
+		const d = stack.pop()!;
+		for (const ent of readdirSync(d, { withFileTypes: true })) {
+			const p = join(d, ent.name);
+			const t = lstatSync(p).mtimeMs;
+			if (t > newest) newest = t;
+			if (ent.isDirectory() && !NO_WALK.includes(ent.name)) stack.push(p);
+		}
+	}
+	return newest;
+}
+
+/** Files under `<worktree>/assets/private/`, 0 when the folder is absent. */
+export function countPrivate(worktree: string): number {
+	const root = join(worktree, ...PRIVATE_DIR.split('/'));
+	try {
+		lstatSync(root);
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+		throw e;
+	}
+	let n = 0;
+	const stack = [root];
+	while (stack.length) {
+		const d = stack.pop()!;
+		for (const ent of readdirSync(d, { withFileTypes: true })) {
+			if (ent.isDirectory()) stack.push(join(d, ent.name));
+			else n++;
+		}
+	}
+	return n;
+}
+
+/** The two #1339 file-system facts; null for whichever cannot be read. */
+export function fileFacts(
+	path: string,
+	now: Date
+): Pick<WorktreeFacts, 'ageHours' | 'privateFiles'> {
+	const nowMs = now.getTime();
+	let ageHours: number | null = null;
+	let privateFiles: number | null = null;
+	try {
+		const newest = newestMtime(path, nowMs - RECENT_HOURS * 3_600_000);
+		ageHours = Math.max(0, (nowMs - newest) / 3_600_000);
+	} catch {
+		/* unreadable: decide() keeps it */
+	}
+	try {
+		privateFiles = countPrivate(path);
+	} catch {
+		/* unreadable: decide() keeps it */
+	}
+	return { ageHours, privateFiles };
+}
 
 /** Facts about one worktree, read with git. */
 export function gitFacts(
 	git: Git,
 	e: WorktreeEntry
-): Omit<WorktreeFacts, 'scope' | 'current' | 'github'> {
+): Omit<WorktreeFacts, 'scope' | 'current' | 'github' | 'ageHours' | 'privateFiles'> {
 	const base = { path: e.path, branch: e.branch, locked: e.locked, prunable: e.prunable };
 	if (e.prunable) return { ...base, dirty: null, unpushed: null, merged: false };
 	const status = git(['status', '--porcelain', '--untracked-files=all'], e.path);
@@ -223,7 +328,10 @@ export async function sweep(opts: {
 	/** Where this runs; never removed. Defaults to `repo`. */
 	cwd?: string;
 	caseless?: boolean;
+	/** The clock for file ages (#1339). Defaults to now. */
+	now?: Date;
 }): Promise<SweepResult> {
+	const now = opts.now ?? new Date();
 	const git = gitIn(opts.repo);
 	const caseless = opts.caseless ?? process.platform === 'win32';
 	const list = git(['worktree', 'list', '--porcelain']);
@@ -249,7 +357,9 @@ export async function sweep(opts: {
 			dirty: false,
 			unpushed: 0,
 			merged: false,
-			github: { openPr: null, claim: null, inProgress: false }
+			ageHours: Infinity,
+			privateFiles: 0,
+			github: { openPr: null, claim: null, followUp: null, inProgress: false }
 		});
 		if (early.action === 'keep') {
 			res.kept.push({ path: e.path, branch: e.branch, reason: early.reason });
@@ -259,13 +369,21 @@ export async function sweep(opts: {
 			res.pruned.push(e.path);
 			continue;
 		}
+		// File times first: git status may rewrite the index.
+		const files = fileFacts(e.path, now);
 		const facts = gitFacts(git, e);
-		const needsGithub = facts.dirty === false && facts.unpushed === 0;
+		const needsGithub =
+			facts.dirty === false &&
+			facts.unpushed === 0 &&
+			files.privateFiles === 0 &&
+			files.ageHours !== null &&
+			files.ageHours >= RECENT_HOURS;
 		const v = decide({
 			...facts,
+			...files,
 			scope,
 			current: isCurrent,
-			github: needsGithub ? await opts.github(e.branch) : null
+			github: needsGithub ? await opts.github(e.branch, issueOfWorktree(e.branch, e.path)) : null
 		});
 		if (v.action === 'keep') {
 			res.kept.push({ path: e.path, branch: e.branch, reason: v.reason });
@@ -347,6 +465,12 @@ export function githubFacts(repo: string, token: string, now: Date): GithubFacts
 		}
 		return out;
 	}
+	const comments = async (n: number): Promise<IssueComment[]> =>
+		(await pages<{ user: { login: string } | null; body?: string }>(`/issues/${n}/comments`)).map(
+			(c) => ({ author: c.user?.login ?? '', body: c.body ?? '' })
+		);
+	const lease = (c: { who: string; run: string; until: string } | null) =>
+		c ? `${c.who} run=${c.run} until ${c.until}` : null;
 	let heads: Promise<Map<string, number>> | null = null;
 	const openHeads = () =>
 		(heads ??= pages<{ number: number; head: { ref: string; repo: { full_name: string } | null } }>(
@@ -357,19 +481,24 @@ export function githubFacts(repo: string, token: string, now: Date): GithubFacts
 					rows.filter((r) => r.head.repo?.full_name === repo).map((r) => [r.head.ref, r.number])
 				)
 		));
-	return async (branch) => {
+	return async (branch, issue) => {
 		try {
-			const openPr = branch ? ((await openHeads()).get(branch) ?? null) : null;
-			const issue = branch ? issueOfBranch(branch) : null;
-			if (issue === null) return { openPr, claim: null, inProgress: false };
+			const open = await openHeads();
+			const openPr = branch ? (open.get(branch) ?? null) : null;
+			if (issue === null) return { openPr, claim: null, followUp: null, inProgress: false };
 			const row = await get<{ state: string; labels: { name: string }[] }>(`/issues/${issue}`);
-			const comments: IssueComment[] = (
-				await pages<{ user: { login: string } | null; body?: string }>(`/issues/${issue}/comments`)
-			).map((c) => ({ author: c.user?.login ?? '', body: c.body ?? '' }));
-			const c = liveClaim(comments, now);
+			const onIssue = await comments(issue);
+			// A follow-up lease sits on a PR (#1182): any open PR for this issue,
+			// whatever its head is called (`issue-1295` while this is `issue-1295-b`).
+			let followUp = lease(liveFollowUp(onIssue, now));
+			for (const [head, pr] of open) {
+				if (followUp) break;
+				if (issueOfBranch(head) === issue) followUp = lease(liveFollowUp(await comments(pr), now));
+			}
 			return {
 				openPr,
-				claim: c ? `${c.who} run=${c.run} until ${c.until}` : null,
+				claim: lease(liveClaim(onIssue, now)),
+				followUp,
 				inProgress: row.state === 'open' && row.labels.some((l) => l.name === 'in-progress')
 			};
 		} catch (e) {
