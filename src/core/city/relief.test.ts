@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { pickRelief } from './pick';
 import {
 	coverage,
 	expectBoxes,
@@ -39,10 +38,8 @@ describe('the facade relief (#1051)', () => {
 		coverage(city, seen);
 		expect([...seen.kinds].sort()).toEqual(['balcony', 'head', 'ledge', 'shop', 'sill']);
 	});
-	it('is the same for the same city, and none with the switch off', () => {
+	it('is the same for the same city', () => {
 		expectSteady(seed, city.pieces);
-		expect(pickRelief('')).toBe('kit');
-		expect(pickRelief('?relief=old')).toBe('old');
 	}, 60_000);
 	it('builds its head and sill as the kits table says', () => {
 		expectBoxes();

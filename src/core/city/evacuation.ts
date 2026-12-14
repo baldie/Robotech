@@ -66,7 +66,7 @@ export type ThingKind =
 	| 'handtruck'
 	| 'box';
 
-/** The five kinds of before #1212 (`?evacthings=old`): drawn as shapes (render/city/evacuationGeometry). */
+/** The five kinds of before #1212: drawn as shapes (render/city/evacuationGeometry). */
 export const OLD_THING_KINDS: readonly ThingKind[] = ['suitcase', 'bag', 'bike', 'papers', 'sign'];
 
 /** Metres on plan each kind keeps clear around it. */
@@ -147,8 +147,8 @@ export interface Evacuation {
 export interface EvacuationOptions {
 	readonly lowPower: boolean;
 	/**
-	 * What was left on the pavements (#1212, core/city/pick pickEvacThings):
-	 * `shops` (the standard) adds carts, baskets, hand trucks and boxes outside
+	 * What was left on the pavements (#1212, standard since #1252):
+	 * `shops` (the default) adds carts, baskets, hand trucks and boxes outside
 	 * the shops; `old` the five kinds of before, every thing where it stood.
 	 */
 	readonly things?: 'shops' | 'old';

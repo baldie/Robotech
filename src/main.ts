@@ -176,7 +176,7 @@ import { createReadySignal } from './ui/ready';
 import { pickPrecompile, precompile } from './render/precompile';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
-import { createTargetMarker } from './ui/hud/targetMarker';
+import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -1317,7 +1317,12 @@ let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
-const marker = createTargetMarker(document.body);
+// Target acquire (#266, Experimental): the brackets fly in at first contact, with the seeker's pips.
+const marker = createTargetMarker(document.body, {
+	acquire: pickAcquire(search),
+	motion: () => !prefersReducedMotion(),
+	onSnap: () => engineSound.acquireTick()
+});
 const lockReticle = createLockReticle(document.body);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
@@ -3422,10 +3427,12 @@ engine.runRenderLoop(() => {
 		// the glass due breaks, the cars due blow and the buildings due come down.
 		stepCity(worldStepMs(run, rules));
 		if (step.contact) graze.contact(step.contact);
-		// The warning alarm (#1173, core/death/alarm): one cadence for the craft, on the
-		// sim clock, for a shield-down hit, the hull one hit from MIA (#441) and the
-		// parked Veritech under fire with the pilot out (#451), never two at once.
+		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
+		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
+		// from MIA (#441) and the parked Veritech under fire with the pilot out (#451).
 		if (step.alarm) shieldSound.warn();
+		// First contact (#266): the target brackets fly in once the intruder is in view.
+		if (step.acquired) marker.acquire();
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
@@ -3453,7 +3460,7 @@ engine.runRenderLoop(() => {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
-			// Its warning beeps through step.alarm, above.
+			// Its damage warning sounds through step.alarm, above.
 			if (step.hit.down) graze.jolt(shieldTuning.downShake);
 			// A hard hit stops the world here (#263): the rest of this frame's
 			// steps are dropped, not caught up.
@@ -4378,7 +4385,8 @@ engine.runRenderLoop(() => {
 	}
 	const sensors = telemetry.update(!!run.foot);
 	marker.update(
-		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
+		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission),
+		dt
 	);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes.
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];

@@ -1,4 +1,5 @@
 import { seeded } from '../breach/random';
+import { isHome } from './homes';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
@@ -374,6 +375,12 @@ export interface Interior {
 	 * furnishes nothing then.
 	 */
 	readonly shop?: string;
+	/**
+	 * A home (#1290, core/city/homes): its upper `open` and `corridor` floors are
+	 * flats, furnished by core/city/rooms. Absent on every other building and
+	 * with `?rooms=old`.
+	 */
+	readonly home?: true;
 }
 
 type Rnd = () => number;
@@ -2287,7 +2294,8 @@ function* interiorOf(
 		doors: streetDoors,
 		wells,
 		roof,
-		...(shop !== null ? { shop } : {})
+		...(shop !== null ? { shop } : {}),
+		...(isHome(layout, id) ? { home: true as const } : {})
 	};
 }
 
@@ -2682,10 +2690,23 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
  * roof's edge, looking out over the city (#409); `corner`: out in the street at
  * an outer corner, looking at the last bay of glass before it (#933); `frames`:
  * a metre and a half off a wall, looking along it and up at its panes and
- * frames (#933, the glass met its frames up close). Capture poses, for the checks.
+ * frames (#933, the glass met its frames up close); `lip`: on a floor under a
+ * stair's hole, by the flight's foot, looking up across the hole at its far
+ * side's edge (#1306, a bunker's well, where the street's level meets the
+ * inside's). Capture poses, for the checks.
  */
 export type InteriorAim =
-	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista' | 'corner' | 'frames';
+	| 'door'
+	| 'core'
+	| 'stair'
+	| 'street'
+	| 'well'
+	| 'above'
+	| 'roof'
+	| 'vista'
+	| 'corner'
+	| 'frames'
+	| 'lip';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',
@@ -2696,7 +2717,8 @@ const AIMS: readonly InteriorAim[] = [
 	'roof',
 	'vista',
 	'corner',
-	'frames'
+	'frames',
+	'lip'
 ];
 
 export interface InteriorView {
@@ -2737,7 +2759,13 @@ export function pickInteriorView(search: string, layout: CityLayout): InteriorVi
 				}
 			: null;
 	}
-	if (params.get('at')?.trim().toLowerCase() !== 'inside') return null;
+	const at = params.get('at')?.trim().toLowerCase();
+	// Capture pose (#1306): the first depot bunker's room, up at its well's side.
+	if (at === 'bunkerstair') {
+		const id = layout.buildings.findIndex((b) => b.bunker);
+		return id >= 0 ? { building: id, floor: 1, aim: 'lip' } : null;
+	}
+	if (at !== 'inside') return null;
 	const boulevard = layout.streets.find((s) => s.median > 0)!;
 	const kerb = (b: Building) =>
 		Math.min(
@@ -2886,6 +2914,28 @@ export function interiorViewpoint(
 				z: eye.z + w.along[1] * 6 - w.out[1] * 2.5
 			}
 		};
+	}
+	const hole = floor.ceilingHole;
+	const flight = inside.stair.flights.find((f) => Math.abs(f.y0 - floor.y) < 0.01);
+	if (aim === 'lip' && hole && flight) {
+		// By the flight's foot, back a step and toward one side, looking up across the hole at
+		// the far side's edge, where the floor above meets this one's ceiling (#1306).
+		const d = sub(flight.to, flight.from);
+		const l = len(d);
+		const u: XZ = [d[0] / l, d[1] / l];
+		const across: XZ = [-u[1], u[0]];
+		const half = flight.width / 2;
+		const eye = {
+			x: flight.from[0] - u[0] * 1.5 + across[0] * (half - 0.8),
+			y: eyeY,
+			z: flight.from[1] - u[1] * 1.5 + across[1] * (half - 0.8)
+		};
+		const target = {
+			x: flight.from[0] + u[0] * (l / 2) - across[0] * half,
+			y: floor.ceiling + 0.15,
+			z: flight.from[1] + u[1] * (l / 2) - across[1] * half
+		};
+		return { eye, target };
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {

@@ -8,7 +8,6 @@ import { CITY, overhangs, pilasters, type CityLayout } from './layout';
 import { breakKindOf } from './breakables';
 import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
-import { pickEvacThings } from './pick';
 import { roadSurfaceOf } from './ground';
 import { endDoors } from './endDoors';
 import { ALLEY_ITEMS, alleys } from './alleys';
@@ -217,11 +216,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
 		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;
 		// the first queue of jammed cars from 55 m; the first thing left behind from 18 m. The last two look down.
-		const e = evacuate(
-			layout,
-			{ lowPower: false, things: pickEvacThings(search) },
-			dressCity(layout, { lowPower: false })
-		);
+		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
 		// `&thing=<kind>` picks which left-behind thing, for a capture.
 		const kind = new URLSearchParams(search).get('thing');
 		const burning = e.smokes.filter((s) => s.kind === 'car').length;
@@ -287,7 +282,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const look = lookPose(layout, at);
 	if (look) return look;
 	// Capture pose (#1051): low down the street whose walls wear the most facade relief,
-	// for its window heads and sills, balconies and shopfronts (`?relief=old` to compare).
+	// for its window heads and sills, balconies and shopfronts.
 	if (at === 'lowrise' || at === 'towers') {
 		// `towers` (#1052): the same, by the towers' fins, bands and canopies.
 		const pieces =
@@ -330,7 +325,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'roofplant') {
 		// Capture pose (#1215): a Guardian stood on the roof with the most rooftop plant on it,
-		// for its ducts, turbines and cabinets (`?roofplant=old` to compare).
+		// for its ducts, turbines and cabinets.
 		const count = new Map<number, number>();
 		for (const p of roofPlant(layout).pieces)
 			count.set(p.building, (count.get(p.building) ?? 0) + 1);

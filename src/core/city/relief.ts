@@ -365,10 +365,9 @@ export function buildingTest(layout: CityLayout): (box: Extent) => boolean {
 
 /**
  * The relief of the whole city: every piece on every wall that wears it.
- * Deterministic for a layout. `on` false (`?relief=old`): none.
+ * Deterministic for a layout.
  */
-export function cityRelief(layout: CityLayout, on = true): ReliefPiece[] {
-	if (!on) return [];
+export function cityRelief(layout: CityLayout): ReliefPiece[] {
 	const steps = reliefSteps(layout);
 	for (;;) {
 		const r = steps.next();

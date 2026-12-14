@@ -114,7 +114,7 @@ export function checkBunkerDress(layout: CityLayout): void {
 			expect(box.center.y + box.half.y).toBeLessThanOrEqual(b.ground + EPS);
 		}
 	}
-	// Bare with `?bunkerdress=off`: no pieces, no boxes in any room.
+	// Bare (`withPlainBunkers`): no pieces, no boxes in any room.
 	const plain = withPlainBunkers(layout);
 	for (const { id, b } of rooms) {
 		const room = interiorFor(plain, id).floors.find((f) => f.y === b.deep)!;

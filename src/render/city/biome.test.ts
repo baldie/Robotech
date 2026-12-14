@@ -42,24 +42,25 @@ describe('loadCityBiome', () => {
 	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		// The facade relief (#1052) and the rooftop plant (#1215) off: they build in their own time, not the interior's.
-		const plain = loadCityBiome(scene, '?cityseed=3&relief=old&towers=old&roofplant=old', {
+		// The facade relief (#1052) and the rooftop plant (#1215) build in their own time, not the
+		// interior's: each city's are awaited before its meshes are counted.
+		const settled = (c: ReturnType<typeof loadCityBiome>) =>
+			Promise.all([c.relief.ready, c.roofPlant.ready]);
+		const plain = loadCityBiome(scene, '?cityseed=3', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
+		await settled(plain);
 		const cityMeshes = scene.meshes.length - before;
-		const city = loadCityBiome(
-			scene,
-			'?cityseed=3&interior=4&floor=1&relief=old&towers=old&roofplant=old',
-			{
-				lowPower: true,
-				graze: defaultGrazeTuning
-			}
-		);
+		const city = loadCityBiome(scene, '?cityseed=3&interior=4&floor=1', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
 		expect(plain.interior).toBeNull();
 		// Until its chunk arrives the chase seat carries on.
 		expect(city.interior!.view(16)).toBeNull();
 		const debug = (await city.interior!.ready)!;
+		await settled(city);
 		expect(debug.building).toBe(4);
 		expect(debug.interiors.built).toBe(1);
 		const added = scene.meshes.length - before - 2 * cityMeshes;

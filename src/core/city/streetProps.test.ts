@@ -7,7 +7,6 @@ import { isTreeItem, itemSize, KIT_IDS, SEALED_KITS, type ItemRef } from './kits
 import { landmarkPlaces, LANDMARK_SPACING } from './landmarks';
 import { withOldProps } from './layout';
 import { macrossCity } from './levels';
-import { pickProps } from './pick';
 import {
 	ACCENT_TREES,
 	isLampItem,
@@ -171,16 +170,8 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 	});
 });
 
-describe('the switch (#1045)', () => {
-	it('is the packs by default; ?props=old brings the old props back', () => {
-		expect(pickProps('')).toBe('packs');
-		expect(pickProps('?props=old')).toBe('old');
-		expect(pickProps('?props=nonsense')).toBe('packs');
-	});
-
-	it('is an Options choice, the packs first', () => {
-		const e = EXPERIMENTS.find((x) => x.param === 'props');
-		expect(e).toBeDefined();
-		expect(e!.kind === 'choice' && e!.options.map((o) => o.value)).toEqual([null, 'old']);
+describe('the packs (#1045)', () => {
+	it('are standard (David, #1252), with no Experimental entry', () => {
+		expect(EXPERIMENTS.some((x) => x.param === 'props')).toBe(false);
 	});
 });

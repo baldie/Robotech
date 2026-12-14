@@ -3427,6 +3427,203 @@
 		"sealed": true
 	},
 	{
+		"id": "rooms",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"private": true,
+		"sourceHash": "2821580e406e87ab",
+		"configHash": "f602b34188928c5c",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 427,
+		"sourceTriangles": 2928,
+		"triangles": 2916,
+		"primitives": 20,
+		"items": [
+			{
+				"id": "sofa",
+				"triangles": 132,
+				"size": [
+					2.1,
+					0.95,
+					0.9
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 108,
+				"size": [
+					0.9,
+					0.95,
+					0.84
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 96,
+				"size": [
+					1.1,
+					0.475,
+					0.64
+				]
+			},
+			{
+				"id": "tv-unit",
+				"triangles": 164,
+				"size": [
+					1.8,
+					1.42,
+					0.51
+				]
+			},
+			{
+				"id": "rug",
+				"triangles": 24,
+				"size": [
+					2.4,
+					0.018,
+					1.7
+				]
+			},
+			{
+				"id": "floor-lamp",
+				"triangles": 100,
+				"size": [
+					0.4,
+					1.71,
+					0.4
+				]
+			},
+			{
+				"id": "bookshelf",
+				"triangles": 768,
+				"size": [
+					1.04,
+					1.91,
+					0.36
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 56,
+				"size": [
+					0.939,
+					1.53,
+					0.893
+				]
+			},
+			{
+				"id": "wall-art",
+				"triangles": 48,
+				"size": [
+					0.92,
+					0.64,
+					0.03
+				]
+			},
+			{
+				"id": "dining-table",
+				"triangles": 60,
+				"size": [
+					1.6,
+					0.76,
+					0.96
+				]
+			},
+			{
+				"id": "dining-chair",
+				"triangles": 72,
+				"size": [
+					0.42,
+					0.92,
+					0.42
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 84,
+				"size": [
+					1.24,
+					0.92,
+					0.665
+				]
+			},
+			{
+				"id": "sink",
+				"triangles": 108,
+				"size": [
+					1.24,
+					1.22,
+					0.665
+				]
+			},
+			{
+				"id": "stove",
+				"triangles": 380,
+				"size": [
+					0.94,
+					0.925,
+					0.665
+				]
+			},
+			{
+				"id": "fridge",
+				"triangles": 72,
+				"size": [
+					0.74,
+					1.86,
+					0.73
+				]
+			},
+			{
+				"id": "wall-cabinet",
+				"triangles": 60,
+				"size": [
+					1.2,
+					0.7,
+					0.375
+				]
+			},
+			{
+				"id": "bed",
+				"triangles": 132,
+				"size": [
+					1.68,
+					1.02,
+					2.18
+				]
+			},
+			{
+				"id": "nightstand",
+				"triangles": 180,
+				"size": [
+					0.52,
+					1.04,
+					0.452
+				]
+			},
+			{
+				"id": "wardrobe",
+				"triangles": 96,
+				"size": [
+					1.26,
+					2.06,
+					0.655
+				]
+			},
+			{
+				"id": "dresser",
+				"triangles": 176,
+				"size": [
+					1.36,
+					1.543,
+					0.535
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,

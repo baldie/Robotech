@@ -25,7 +25,7 @@ import { shotEye, shotView } from '../cassette/cassette';
 import { lookRotation } from '../mission/sequencer';
 import { pickHole, pickLanding, raidView, RAID } from '../waves/raid';
 import { WAVES } from '../waves/waves';
-import { BEACON, createBeacon, plant, volley, type Beacon } from '../beacon/beacon';
+import { BEACON, createBeacon, plant, roundsAim, volley, type Beacon } from '../beacon/beacon';
 import { hatchSites, pickHatch } from '../beacon/hatch';
 import { cutFlight, cutTimes, cutView, cutShot, withCut } from '../beacon/cutscene';
 import type { Lead } from '../guide/lead';
@@ -149,8 +149,17 @@ function destroidEyes(layout: CityLayout, stepMs: number): CutEye[] {
 		);
 		const s0 = b.strike;
 		if (!s0?.cut) continue;
-		const rounds = volley(s0.post, at, [], s0.fireAt, 7, 0, cutFlight(BEACON));
-		const s = { ...s0, rounds };
+		// Two Zentraedi marked 120 m off the beacon toward the city's middle (#1282): what it fires at.
+		const d = Math.hypot(at.x, at.z);
+		const ux = d > 1 ? -at.x / d : 1,
+			uz = d > 1 ? -at.z / d : 0;
+		const foes = [
+			{ x: at.x + ux * 120, y: 0, z: at.z + uz * 120 },
+			{ x: at.x + ux * 120 - uz * 40, y: 0, z: at.z + uz * 120 + ux * 40 }
+		];
+		const rounds = volley(s0.post, at, foes, s0.fireAt, 7, 0, cutFlight(BEACON));
+		const aim = roundsAim(rounds);
+		const s = { ...s0, rounds, ...(aim ? { aim } : {}) };
 		const k = cutTimes(s);
 		for (let clock = k.hatch; clock < k.end; clock += stepMs) {
 			const v = cutView(s, at, clock);

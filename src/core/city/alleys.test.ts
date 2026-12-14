@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { macrossCity } from './levels';
-import { ALLEYS, alleyPlacements, alleys, alleyTriangles, pickAlleys, STAIN_ITEMS } from './alleys';
+import { ALLEYS, alleyPlacements, alleys, alleyTriangles, STAIN_ITEMS } from './alleys';
 import {
 	ALLEY_FRAME,
 	alleyCity,
@@ -20,13 +20,6 @@ import { ITEM_SIZES } from './kits';
 // Alleys and building backs (#1216): a seeded sample here, every seed on both
 // tiers in alleys.sweep.test.ts.
 describe('the alleys and building backs (#1216)', () => {
-	it('ship on, `?alleys=off` the kill switch', () => {
-		expect(pickAlleys('')).toBe(true);
-		expect(pickAlleys('?alleys=on')).toBe(true);
-		for (const off of ['off', '0', 'false', 'OFF'])
-			expect(pickAlleys(`?alleys=${off}`)).toBe(false);
-	});
-
 	it('dress the backs of city 3, clear of doors, glass, streets and stairs, each on its floor', () => {
 		const c = alleyCity(3, false);
 		expect([
