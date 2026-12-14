@@ -2071,12 +2071,11 @@ function boardable(run: Run, rules: RunRules): boolean {
  * #444, and comes back when it is picked up). The drop press, and the first
  * half of a swap (#1254). The same step with the hand empty.
  */
-function dropHeld(step: RunStep, rules: RunRules): RunStep {
+function dropHeld(step: RunStep, pilot: Pilot, rules: RunRules): RunStep {
 	const { run } = step;
 	const h = rules.hand;
-	const pilot = run.foot;
 	const held = heldBy(run, rules);
-	if (!h || !run.hand || !pilot || !held) return step;
+	if (!h || !run.hand || !held) return step;
 	const world = rules.foot?.world ?? { near: () => [] };
 	const at = dropSpot(pilot, world, h.tuning);
 	const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2, run.clock);
@@ -2111,12 +2110,12 @@ function useHand(
 	const pilot = run.foot;
 	if (!h || !run.hand || !pilot) return step;
 	const held = heldBy(run, rules);
-	if (dropping && held && !riding) return dropHeld(step, rules);
+	if (dropping && held && !riding) return dropHeld(step, pilot, rules);
 	// Nothing is put down riding (#634, #932), so nothing is swapped there either.
 	if (!pressed || grab !== 'pick' || (held && riding)) return step;
 	const lying = nearestDropped(run.hand, pilot.position, h.tuning, facesSpot(run, rules));
 	if (!lying) return step;
-	return pickUpItem(held ? dropHeld(step, rules) : step, lying, rules);
+	return pickUpItem(held ? dropHeld(step, pilot, rules) : step, lying, rules);
 }
 
 /**
@@ -4115,8 +4114,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
 		// A take with the hand full (#1254): put down first, as the drop would;
 		// riding, nothing is put down, so nothing is taken.
-		const swap = pressed && takes && !watching && !!onFoot.pilot && !!heldBy(reached.run, rules);
-		const handed = swap && !riding ? dropHeld(reached, rules) : reached;
+		const swapper =
+			pressed && takes && !watching && heldBy(reached.run, rules) ? onFoot.pilot : null;
+		const swap = !!swapper;
+		const handed = swapper && !riding ? dropHeld(reached, swapper, rules) : reached;
 		const barred = swap && riding;
 		const taped =
 			pressed && offer && !watching && onFoot.pilot && !barred
