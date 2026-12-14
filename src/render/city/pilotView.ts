@@ -75,6 +75,8 @@ export interface PilotPose {
 	 * shadow lies on it (#935). Null or absent: none, the pilot off every floor.
 	 */
 	readonly floor?: number | null;
+	/** Sat in a car (#1333, pilotRig SEATED): the whole pose, at the wheel or beside it. Absent: on its feet. */
+	readonly seat?: 'driver' | 'passenger';
 }
 
 export interface PilotViewOptions {
@@ -454,7 +456,8 @@ export function createPilotView(
 			carry: pose.carry ?? 0,
 			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
 			...(pose.guard ? { guard: pose.guard } : {}),
-			...(pose.press ? { press: pose.press } : {})
+			...(pose.press ? { press: pose.press } : {}),
+			...(pose.seat ? { seat: pose.seat } : {})
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];

@@ -14,7 +14,8 @@ const car: Drive = {
 	vx: 0,
 	vz: 5,
 	vy: 0,
-	steer: 0
+	steer: 0,
+	seat: 'driver'
 };
 const runWith = (drive: Drive | null) => ({ drive }) as unknown as Run;
 const stepWith = (drive: Drive | null, extra: Partial<RunStep> = {}): RunStep =>

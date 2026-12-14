@@ -119,7 +119,22 @@ export interface ParkedCar {
 	readonly hw: number;
 	readonly hd: number;
 	readonly h: number;
+	/** Its driver's door was left open (#1044: the kit's `.open` cut). Absent reads as shut. */
+	readonly doorOpen?: boolean;
 }
+
+/**
+ * Which seat the pilot took (#1333), from the side they got in on: the
+ * driver's starts the car and drives it; the passenger's sits, no key turned.
+ */
+export type CarSeat = 'driver' | 'passenger';
+
+/**
+ * The driver's side, in the car's own frame (x right, as `carDistance` turns
+ * it): -1, its left. The kit keeps the pack's left-hand drive
+ * (tools/assets/kits rivercars), and the open cut's swung door is that one.
+ */
+export const DRIVER_SIDE = -1;
 
 /**
  * What a parked car is now, which the street's breakables still hold for the
@@ -139,6 +154,8 @@ export interface MovedCar {
 	readonly health: number;
 	/** It will not start: it came dented, or it died under the pilot. */
 	readonly dead: boolean;
+	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
+	readonly doorOpen?: boolean;
 }
 
 /** The car the pilot drives. */
@@ -150,6 +167,13 @@ export interface Drive extends MovedCar {
 	readonly vy: number;
 	/** The wheel, eased toward the stick: -1 left .. 1 right. */
 	readonly steer: number;
+	/** The seat the pilot sits in (#1333): from the passenger's, the car never starts. */
+	readonly seat: CarSeat;
+}
+
+/** Whether the driven car's engine runs (#1333): not dead, and somebody at the wheel. */
+export function engineOn(d: Pick<Drive, 'dead' | 'seat'>): boolean {
+	return !d.dead && d.seat === 'driver';
 }
 
 /** A car's shape class, from its item. */
@@ -183,7 +207,8 @@ export function drivableCars(placements: readonly Placement[]): ParkedCar[] {
 			heading: p.yaw,
 			hw: (w * p.scale) / 2,
 			hd: (d * p.scale) / 2,
-			h: h * p.scale
+			h: h * p.scale,
+			doorOpen: p.item.endsWith('.open')
 		});
 	}
 	return out;
@@ -212,6 +237,39 @@ export function carDistance(
 	return Math.hypot(ox, oz);
 }
 
+/** The seat on the side of the car (x, z) stands (#1333): the driver's on DRIVER_SIDE, else the passenger's. */
+export function seatSide(
+	car: { x: number; z: number; heading: number },
+	x: number,
+	z: number
+): CarSeat {
+	// Across the car to its right (cos, -sin), as carDistance turns it.
+	const lx = (x - car.x) * Math.cos(car.heading) - (z - car.z) * Math.sin(car.heading);
+	return Math.sign(lx) === DRIVER_SIDE ? 'driver' : 'passenger';
+}
+
+/**
+ * Where the pilot sits in the car (#1333), in its frame from where it stands
+ * (m: `right` across, `up` to the floor the seated pose rests on, `ahead`
+ * along the nose). A silhouettes guess (Taste.md): about the River City cars'
+ * cabins, each seat a little under half the half-width out, the hips a little
+ * behind the middle, the floor rising with the car's height (the van's high cab).
+ */
+export function seatSpot(
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>,
+	seat: CarSeat
+): { right: number; up: number; ahead: number } {
+	const side = seat === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
+	return {
+		right: side * car.hw * SEAT_SPOT.across,
+		up: car.h * SEAT_SPOT.floor,
+		ahead: -car.hd * SEAT_SPOT.back
+	};
+}
+
+/** seatSpot's shares of the car's half-width, height and half-length. */
+export const SEAT_SPOT = { across: 0.3, floor: 0.06, back: 0.08 } as const;
+
 /** A car as it stands now: where it was parked, or where it was left. */
 export function carNow(
 	car: ParkedCar,
@@ -219,7 +277,16 @@ export function carNow(
 ): ParkedCar & { readonly health: number | null; readonly dead: boolean } {
 	const m = moved?.find((c) => c.id === car.id);
 	if (!m) return { ...car, health: null, dead: false };
-	return { ...car, x: m.x, y: m.y, z: m.z, heading: m.heading, health: m.health, dead: m.dead };
+	return {
+		...car,
+		x: m.x,
+		y: m.y,
+		z: m.z,
+		heading: m.heading,
+		health: m.health,
+		dead: m.dead,
+		doorOpen: m.doorOpen ?? false
+	};
 }
 
 /** What the pilot could get into: the nearest car in reach, about level with their feet. */
@@ -227,6 +294,8 @@ export interface CarOffer {
 	readonly car: ParkedCar;
 	/** It will start (whole, or moved and alive), or not (dented, or died). */
 	readonly runs: boolean;
+	/** The seat on the side the pilot stands (#1333). Absent reads as the driver's. */
+	readonly seat?: CarSeat;
 }
 
 /**
@@ -255,12 +324,15 @@ export function carOffer(
 		const was = car.health === null ? condition(car.id) : 'whole';
 		if (was === 'gone') continue;
 		bestD = d;
-		best = { car: parked, runs: was === 'whole' && !car.dead };
+		best = { car: parked, runs: was === 'whole' && !car.dead, seat: seatSide(car, x, z) };
 	}
 	return best;
 }
 
-/** Into the car (#810): the drive starts where it stands, at rest. */
+/**
+ * Into the car (#810): the drive starts where it stands, at rest, the pilot in
+ * the seat on the side they got in (#1333), its door shut behind them.
+ */
 export function boardCar(
 	offer: CarOffer,
 	moved: readonly MovedCar[] | undefined,
@@ -276,16 +348,27 @@ export function boardCar(
 		heading: car.heading,
 		health: car.health ?? t.classes[car.cls].health,
 		dead: !offer.runs,
+		doorOpen: false,
 		vx: 0,
 		vz: 0,
 		vy: 0,
-		steer: 0
+		steer: 0,
+		seat: offer.seat ?? 'driver'
 	};
 }
 
 /** The car left where it stands, at rest: what `run.cars` keeps of it. */
 export function parkCar(d: Drive): MovedCar {
-	return { id: d.id, x: d.x, y: d.y, z: d.z, heading: d.heading, health: d.health, dead: d.dead };
+	return {
+		id: d.id,
+		x: d.x,
+		y: d.y,
+		z: d.z,
+		heading: d.heading,
+		health: d.health,
+		dead: d.dead,
+		doorOpen: d.doorOpen ?? false
+	};
 }
 
 /** `moved` with `car` in place of any older record of it. */
@@ -335,7 +418,8 @@ function bodyCircles(x: number, z: number, heading: number, hw: number, hd: numb
  * back are the throttle and the brake (reverse once stopped), left and right
  * the wheel. Walls and anything taller than a kerb push it aside along their
  * face, and slow it by the speed it had into them; a hard one hurts it. A dead
- * car takes no throttle and coasts to a stop.
+ * car takes no throttle and coasts to a stop; from the passenger's seat
+ * (#1333) nobody is at the wheel, so it takes neither and rolls to rest.
  */
 export function stepDrive(
 	d: Drive,
@@ -348,8 +432,9 @@ export function stepDrive(
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
-	const throttle = d.dead ? 0 : clamp(intent.forward, -1, 1);
-	const want = d.dead ? 0 : clamp(intent.right, -1, 1);
+	const off = !engineOn(d);
+	const throttle = off ? 0 : clamp(intent.forward, -1, 1);
+	const want = off ? 0 : clamp(intent.right, -1, 1);
 	const steer = d.steer + (want - d.steer) * Math.min(1, dt * 8);
 	const sin = Math.sin(d.heading),
 		cos = Math.cos(d.heading);
@@ -515,12 +600,15 @@ export function seatedPilot(
 	};
 }
 
-/** Spots to step out to, in the car's frame (x right, z ahead), beyond its side: the driver's first. */
+/**
+ * Spots to step out to, in the car's frame (x across from the seat's side,
+ * z ahead), beyond its side: the seat's own door first (#1333), then the far one.
+ */
 const OUT_SPOTS: readonly [number, number][] = [
-	[-1, 0.2],
 	[1, 0.2],
-	[-1, -1],
+	[-1, 0.2],
 	[1, -1],
+	[-1, -1],
 	[0, -1.4],
 	[0, 1.4]
 ];
@@ -538,8 +626,10 @@ export function leaveCar(
 ): Pilot | null {
 	const c = Math.cos(d.heading),
 		s = Math.sin(d.heading);
+	// The seat's own side first (#1333): the driver's or the passenger's door.
+	const own = (d.seat ?? 'driver') === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
 	for (const [sx, sz] of OUT_SPOTS) {
-		const lx = sx * (car.hw + pilot.radius + 0.15);
+		const lx = sx * own * (car.hw + pilot.radius + 0.15);
 		const lz = sz * (sx ? car.hd * 0.5 : car.hd + pilot.radius + 0.15);
 		const x = d.x + c * lx + s * lz;
 		const z = d.z - s * lx + c * lz;

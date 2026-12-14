@@ -9,6 +9,9 @@
 // The driven car is drawn where the pilot is drawn between steps (main.ts
 // lerps the pilot, who sits in it), so it never stutters at a high refresh.
 //
+// Its door is as core says (#1333, `doorOpen`): getting in shuts one left
+// open, so a moved car is drawn as the kit's shut cut of its item.
+//
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
 // street's dented car: the same squash core/city/breakables gives a parked car
 // a hit dents (`crumple`, `writeBroken`), seeded by its id. One that dies while
@@ -18,6 +21,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Placement } from '../../core/city/dressing';
 import { crumple, writeBroken, type BrokenState } from '../../core/city/breakables';
 import { seeded } from '../../core/breach/random';
+import { shut } from '../../core/city/kits';
 import type { Drive, MovedCar } from '../../core/drive';
 import type { Vec3 } from '../../core/math';
 import type { BreakablesKit } from './breakablesView';
@@ -68,6 +72,16 @@ export function createDriveView(
 	const alive = new Set<number>();
 	const eye = new Vector3();
 	let now = 0;
+	/** Each car's placement drawn shut (#1333), made once per id so the poser's map keeps it. */
+	const shutOnes = new Map<number, Placement>();
+	/** The placement a moved car is drawn as: its own, or its shut cut once core says the door is shut. */
+	const drawnAs = (id: number, doorOpen: boolean | undefined): Placement | undefined => {
+		const p = placements[id];
+		if (!p || doorOpen || shut(p.item) === p.item) return p;
+		let q = shutOnes.get(id);
+		if (!q) shutOnes.set(id, (q = { ...p, item: shut(p.item) }));
+		return q;
+	};
 	const dentOf = (c: MovedCar): BrokenState | null => {
 		if (!c.dead) {
 			alive.add(c.id);
@@ -108,13 +122,16 @@ export function createDriveView(
 					if (p) breakables?.clear((all) => (all.includes(p) ? [p] : []));
 				}
 			poses.clear();
+			const drawn = new Map<number, Placement>();
 			for (const c of cars ?? []) {
 				if (drive?.id === c.id) continue;
-				const p = placements[c.id];
+				const p = drawnAs(c.id, c.doorOpen);
+				if (p) drawn.set(c.id, p);
 				if (p) poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c) });
 			}
 			if (drive) {
-				const p = placements[drive.id];
+				const p = drawnAs(drive.id, drive.doorOpen);
+				if (p) drawn.set(drive.id, p);
 				const pos = pose?.position ?? drive;
 				if (p)
 					poses.set(p, {
@@ -126,14 +143,16 @@ export function createDriveView(
 					});
 			}
 			if (!kit) return;
-			const key = [...ids].sort((a, b) => a - b).join(',');
+			const key = [...drawn.entries()]
+				.sort((a, b) => a[0] - b[0])
+				.map(([id, p]) => `${id}:${p.item}`)
+				.join(',');
 			if (key !== built) {
 				set?.dispose();
 				set = null;
 				built = key;
-				const drawn = [...ids].flatMap((id) => (placements[id] ? [placements[id]] : []));
-				if (drawn.length) {
-					set = new InstanceSet(scene, kit, drawn, {
+				if (drawn.size) {
+					set = new InstanceSet(scene, kit, [...drawn.values()], {
 						name: 'Driven cars',
 						look,
 						parent: null,
