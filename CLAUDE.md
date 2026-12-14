@@ -74,7 +74,7 @@ killing it is your call.
 plays includes `npm run shot` captures of that moment, uploaded with `--upload`,
 and the builder reads every one before posting it.
 
-**Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
+**Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed.
 A Windows render never matches it, so on Windows build `main`
 first, run `npm run visual:update`, then build your change and run
 `npm run visual`. When you change visuals on purpose, look at the `visual` job's
