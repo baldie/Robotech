@@ -1,5 +1,5 @@
 /**
- * The local server's Web Worker (#835 slice 2, Decision 0017): the one
+ * The local server's Web Worker (#835 slice 2, Decision 0019): the one
  * authoritative sim off the page's thread. It loads only `src/core`, never
  * Babylon or the page (`server.worker.test.ts` walks its imports to prove it),
  * so a phone pays for no engine twice.

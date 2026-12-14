@@ -115,7 +115,7 @@ behind a toggle and he tries it from the menu on the live build or
 ## Loop features: state in core, render only reads
 
 David's rule (#813, 2026-12-11). Single player runs as a client of a local
-server (Decision 0017, #835), so every loop feature lands in the shape that
+server (Decision 0019, #835), so every loop feature lands in the shape that
 server needs:
 
 - **Gameplay state lives in core** (`src/core`, plain records keyed by id, no
