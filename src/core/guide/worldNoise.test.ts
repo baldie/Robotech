@@ -16,6 +16,7 @@ import {
 	heardWorld,
 	heedOf,
 	notOwn,
+	playerCaused,
 	worldNoiseEnabled,
 	worldNoises
 } from './worldNoise';
@@ -45,17 +46,25 @@ describe('the sounds of the world (#1150)', () => {
 		const strike = { x: 90, y: 0, z: 90 };
 		const all = worldNoises({ events, blasts: [blast], strikes: [strike] });
 		expect(all).toEqual([
-			{ at, reach: WORLD_NOISE.hear.guns, world: { kind: 'guns', foe: 2 } },
-			{ at: origin, reach: WORLD_NOISE.hear.death, world: { kind: 'death', foe: 3 } },
-			{ at: blast, reach: WORLD_NOISE.hear.blast, world: { kind: 'blast' } },
-			{ at: strike, reach: WORLD_NOISE.hear.strike, world: { kind: 'strike' } }
+			{ at, reach: WORLD_NOISE.hear.guns, world: { kind: 'guns', foe: 2, by: 'foe' } },
+			{
+				at: origin,
+				reach: WORLD_NOISE.hear.death,
+				world: { kind: 'death', foe: 3, by: 'player' }
+			},
+			{ at: blast, reach: WORLD_NOISE.hear.blast, world: { kind: 'blast', by: 'foe' } },
+			{ at: strike, reach: WORLD_NOISE.hear.strike, world: { kind: 'strike', by: 'player' } }
 		]);
 		expect(worldNoises({})).toEqual([]);
 	});
 
 	it('a foe never hears its own', () => {
-		const mine: Noise = { at: origin, reach: 400, world: { kind: 'guns', foe: 1 } };
-		const theirs: Noise = { at: origin, reach: 400, world: { kind: 'guns', foe: 2 } };
+		const mine: Noise = { at: origin, reach: 400, world: { kind: 'death', foe: 1, by: 'player' } };
+		const theirs: Noise = {
+			at: origin,
+			reach: 400,
+			world: { kind: 'death', foe: 2, by: 'player' }
+		};
 		const yours: Noise = { at: origin, reach: 400 };
 		expect(notOwn([mine, theirs, yours], 1)).toEqual([theirs, yours]);
 		// Nothing of its own: the same list, no copy.
@@ -65,14 +74,37 @@ describe('the sounds of the world (#1150)', () => {
 	});
 
 	it("the player's ears stay the player's: `heard` passes over a world sound", () => {
-		const shot: Noise = { at: { x: 40, y: 0, z: 0 }, reach: 400, world: { kind: 'guns', foe: 2 } };
+		const shot: Noise = {
+			at: { x: 40, y: 0, z: 0 },
+			reach: 400,
+			world: { kind: 'death', foe: 2, by: 'player' }
+		};
 		expect(heard(origin, [shot])).toBeNull();
-		expect(heardWorld(origin, [shot], 1, ['guns'])).toBe(shot);
-		expect(heardWorld(origin, [shot], 1, ['death'])).toBeNull();
+		expect(heardWorld(origin, [shot], 1, ['death'])).toBe(shot);
+		expect(heardWorld(origin, [shot], 1, ['guns'])).toBeNull();
 		// Out of its earshot, and a grunt's shorter ear.
-		expect(heardWorld({ x: 500, y: 0, z: 0 }, [shot], 1, ['guns'])).toBeNull();
-		expect(heardWorld({ x: 380, y: 0, z: 0 }, [shot], 1, ['guns'])).toBe(shot);
-		expect(heardWorld({ x: 380, y: 0, z: 0 }, [shot], 0.7, ['guns'])).toBeNull();
+		expect(heardWorld({ x: 500, y: 0, z: 0 }, [shot], 1, ['death'])).toBeNull();
+		expect(heardWorld({ x: 380, y: 0, z: 0 }, [shot], 1, ['death'])).toBe(shot);
+		expect(heardWorld({ x: 380, y: 0, z: 0 }, [shot], 0.7, ['death'])).toBeNull();
+	});
+
+	it("#1253: only the player's doing alerts; the intruders' own guns and shells never do", () => {
+		const all = worldNoises({
+			events: [
+				{ kind: 'fire', who: who(2), at: origin },
+				{ kind: 'down', who: who(3), at: origin }
+			],
+			blasts: [origin],
+			strikes: [origin]
+		});
+		expect(all.filter(playerCaused).map((n) => n.world!.kind)).toEqual(['death', 'strike']);
+		const [guns, death, blast, strike] = all;
+		const heeds = ['guns', 'blast', 'death', 'strike'] as const;
+		expect(heardWorld(origin, [guns!, blast!], 1, heeds)).toBeNull();
+		expect(heardWorld(origin, [guns!, death!], 1, heeds)).toBe(death);
+		expect(heardWorld(origin, [blast!, strike!], 1, heeds)).toBe(strike);
+		// The player's own sound has no `world` and is the player's.
+		expect(playerCaused({ at: origin, reach: 1 })).toBe(true);
 	});
 
 	it('each kind of foe heeds its own: the grunt anything, the officer the fight, the boss its dead', () => {
@@ -94,7 +126,8 @@ const street = { x: 0, y: 0, z: boulevard };
 const eyeUp = { x: -150, y: 50, z: boulevard };
 const behind = facing(eyeUp, { x: -400, y: 50, z: boulevard });
 const pilot: Seen = { position: street, afoot: true };
-const guns: Noise = { at: street, reach: 400, world: { kind: 'guns', foe: 2 } };
+// A friend felled by the player (#1253: the player's doing, so it may alert).
+const guns: Noise = { at: street, reach: 400, world: { kind: 'death', foe: 2, by: 'player' } };
 const ALL = ['guns', 'blast', 'death', 'strike'] as const;
 
 function run(alert: Alert, quarry: Seen, seconds: number, heeds: typeof ALL | null = ALL) {
@@ -181,14 +214,15 @@ describe('a foe at large hears the fight (#1150)', () => {
 			} as unknown as Lead,
 			with_
 		);
-	// The player far off, quiet and out of sight; a friend's guns two blocks away.
+	// The player far off, quiet and out of sight; a sound two blocks away.
 	const sound = { x: world.xs[5]!, y: 10, z: world.zs[3]! };
 	const far = { x: at.x - 3000, y: 0, z: at.z - 3000 };
-	const quarry = (kind: 'guns' | 'blast'): Quarry => ({
+	const BY = { guns: 'foe', blast: 'foe', death: 'player', strike: 'player' } as const;
+	const quarry = (kind: keyof typeof BY): Quarry => ({
 		position: far,
 		afoot: true,
 		forward: null,
-		noise: [{ at: sound, reach: 2000, world: { kind, foe: 4 } }]
+		noise: [{ at: sound, reach: 2000, world: { kind, foe: 4, by: BY[kind] } }]
 	});
 	const quiet: Quarry = { position: far, afoot: true, forward: null };
 
@@ -206,32 +240,41 @@ describe('a foe at large hears the fight (#1150)', () => {
 
 	it('the rules carry it by default, and `worldNoise: null` is the old ears', () => {
 		expect(rules.worldNoise).toBe(WORLD_NOISE);
-		const out = walk(foe('tactical', off), off, quarry('guns'), 2);
+		const out = walk(foe('tactical', off), off, quarry('death'), 2);
 		expect(out.lead.roam!.alert!.state).toBe('unaware');
 	});
 
-	it("a grunt hears a friend's guns, shows it, and comes to look", () => {
+	it("a grunt hears a friend go down to the player's guns, shows it, and comes to look", () => {
 		const start = foe('tactical', rules);
 		const gap0 = Math.hypot(sound.x - at.x, sound.z - at.z);
-		const out = walk(start, rules, quarry('guns'), 3);
+		const out = walk(start, rules, quarry('death'), 3);
 		expect(out.raised).toEqual(['heard']);
 		expect(out.lead.roam!.alert!.at).toEqual(sound);
 		const p = out.lead.position;
 		expect(Math.hypot(sound.x - p.x, sound.z - p.z)).toBeLessThan(gap0 - 20);
 	});
 
-	it('a shell landing draws the grunt, not the officer or the boss', () => {
-		expect(walk(foe('tactical', rules), rules, quarry('blast'), 1).raised).toEqual(['heard']);
-		expect(walk(foe('officer', rules), rules, quarry('blast'), 1).raised).toEqual([]);
-		expect(walk(foe('boss', rules), rules, quarry('blast'), 1).raised).toEqual([]);
-		// Guns draw the officer; the boss minds only its dead.
-		expect(walk(foe('officer', rules), rules, quarry('guns'), 1).raised).toEqual(['heard']);
-		expect(walk(foe('boss', rules), rules, quarry('guns'), 1).raised).toEqual([]);
+	it("#1253: a friend's guns or shells, the player far off, alert no kind of foe", () => {
+		for (const role of ['tactical', 'officer', 'boss'] as const)
+			for (const kind of ['guns', 'blast'] as const) {
+				const out = walk(foe(role, rules), rules, quarry(kind), 2);
+				expect(out.raised).toEqual([]);
+				expect(out.lead.roam!.alert!.state).toBe('unaware');
+			}
+	});
+
+	it("the Destroid's barrage draws the grunt, not the officer or the boss", () => {
+		expect(walk(foe('tactical', rules), rules, quarry('strike'), 1).raised).toEqual(['heard']);
+		expect(walk(foe('officer', rules), rules, quarry('strike'), 1).raised).toEqual([]);
+		expect(walk(foe('boss', rules), rules, quarry('strike'), 1).raised).toEqual([]);
+		// Every kind comes to where one of its own went down.
+		expect(walk(foe('officer', rules), rules, quarry('death'), 1).raised).toEqual(['heard']);
+		expect(walk(foe('boss', rules), rules, quarry('death'), 1).raised).toEqual(['heard']);
 	});
 
 	it('is the same run twice: seeded, no clock', () => {
-		const a = walk(foe('tactical', rules), rules, quarry('guns'), 4).lead;
-		const b = walk(foe('tactical', rules), rules, quarry('guns'), 4).lead;
+		const a = walk(foe('tactical', rules), rules, quarry('death'), 4).lead;
+		const b = walk(foe('tactical', rules), rules, quarry('death'), 4).lead;
 		expect(a.position).toEqual(b.position);
 	});
 });

@@ -59,6 +59,7 @@ import {
 	type Sound
 } from './regult';
 import { mindWorld, type MindWorld } from './world';
+import { playerCaused } from '../guide/worldNoise';
 
 /** A learned foe's own state, on its roam: its body, and ms since its guns last spoke. */
 export interface MindState {
@@ -205,7 +206,10 @@ export function stepLearned(
 		};
 	}
 	if (body.decideMs <= 0) {
-		const sounds: Sound[] = (quarry.noise ?? []).map((n) => soundOf(n, 'player'));
+		// Only the player's doing (#1253): the intruders' own guns and shells are not heard.
+		const sounds: Sound[] = (quarry.noise ?? [])
+			.filter(playerCaused)
+			.map((n) => soundOf(n, 'player'));
 		for (const a of alarms()) sounds.push(soundOf({ at: a.at, reach: ALARM_REACH }, 'alarm'));
 		body = decide(body, net, world, actors, sounds, healthFraction(lead.health), scratch).body;
 	}
