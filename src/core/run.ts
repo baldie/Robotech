@@ -55,6 +55,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
+import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
@@ -200,7 +201,7 @@ import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
 import { fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
-import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
+import { exposure, bodyTarget, boxesNear, ray, type Occluders } from './world/occlusion';
 import {
 	BODY_KINDS,
 	CONTACT,
@@ -759,6 +760,8 @@ export interface Run {
 	readonly intruderHealth: Health;
 	/** The bounces off the space intruder (#903, collision/ram); absent until rules.ram first steps. */
 	readonly ram?: RamState;
+	/** The fly-by past a building's side (#1382, flight/flyby); absent reads as FLYBY_IDLE. */
+	readonly flyby?: FlybyState;
 	/**
 	 * The pilot out of the machine (#222); null while they are in it. The
 	 * machine stays parked in its form (`mode`) and is still the craft.
@@ -1067,6 +1070,11 @@ export interface RunStep {
 	 * collect (main.ts, core/onfoot/protoculture `take`).
 	 */
 	readonly reached?: ReachTarget;
+	/**
+	 * The fighter went fast past a building's side this step (#1382,
+	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
+	 */
+	readonly flyby?: Flyby;
 }
 
 /**
@@ -1307,7 +1315,34 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run);
+	return flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules);
+}
+
+/**
+ * The fly-by (#1382, flight/flyby): the fighter, flown by the player, going
+ * fast past a building's side. Read from where the step left the craft, on the
+ * fixed tick; the whoosh only answers `step.flyby`.
+ */
+function flewBy(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const was = run.flyby ?? FLYBY_IDLE;
+	const world = occludersOf(rules);
+	const flying =
+		!!world &&
+		playerModeOf(run) === 'fighter' &&
+		(run.mode?.progress ?? 0) === 0 &&
+		!run.drive &&
+		!run.autopilot &&
+		!run.death.mia;
+	const p = run.craft.position;
+	const walls = flying
+		? boxesNear(world, p.x, p.z, FLYBY.leave, LAYER.BUILDING).map((e) => e.box)
+		: [];
+	const next = stepFlyby(was, run.craft, flying, walls, STEP_MS);
+	if (!next.pass && next.state.armed === was.armed && !run.flyby && next.state.sinceMs === Infinity)
+		return step;
+	const moved = { ...step, run: { ...run, flyby: next.state } };
+	return next.pass ? { ...moved, flyby: next.pass } : moved;
 }
 
 /**
