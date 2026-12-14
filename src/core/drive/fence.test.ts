@@ -26,6 +26,8 @@ const start: Drive = {
 	vz: 0,
 	vy: 0,
 	steer: 0,
+	roll: 0,
+	pitch: 0,
 	gas: 0
 };
 

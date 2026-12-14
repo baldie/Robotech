@@ -46,6 +46,13 @@ export interface CarHandling {
 	readonly grip: number;
 	/** Hits it takes before it dies (a foe's round is one). */
 	readonly health: number;
+	/**
+	 * The body's lean on its springs (#1342), a view effect stepped in core:
+	 * the most it rolls toward the outside of a turn and pitches under the
+	 * brake or the throttle (radians), and how fast it settles to that, per
+	 * second. Heavier rolls slower and less.
+	 */
+	readonly lean: { readonly roll: number; readonly pitch: number; readonly rate: number };
 }
 
 export interface DriveTuning {
@@ -75,7 +82,8 @@ export const DRIVE: DriveTuning = {
 			drag: 2.2,
 			turn: 2.3,
 			grip: 5,
-			health: 3
+			health: 3,
+			lean: { roll: 0.06, pitch: 0.025, rate: 7 }
 		},
 		sedan: {
 			top: 18,
@@ -85,7 +93,8 @@ export const DRIVE: DriveTuning = {
 			drag: 2,
 			turn: 2,
 			grip: 4.2,
-			health: 4
+			health: 4,
+			lean: { roll: 0.05, pitch: 0.02, rate: 5.5 }
 		},
 		van: {
 			top: 14,
@@ -95,7 +104,8 @@ export const DRIVE: DriveTuning = {
 			drag: 1.8,
 			turn: 1.6,
 			grip: 6,
-			health: 7
+			health: 7,
+			lean: { roll: 0.04, pitch: 0.016, rate: 3.5 }
 		}
 	},
 	kerb: 0.45,
@@ -150,6 +160,14 @@ export interface Drive extends MovedCar {
 	readonly vy: number;
 	/** The wheel, eased toward the stick: -1 left .. 1 right. */
 	readonly steer: number;
+	/**
+	 * The body's lean on its springs (#1342), radians, eased on the fixed step
+	 * (`leanStep`): `roll` about its length, + its right side up (a right turn
+	 * throws it out to the left), and `pitch` about its width, + its nose down
+	 * (braking). Only the view reads it: collision and physics never do.
+	 */
+	readonly roll: number;
+	readonly pitch: number;
 	/**
 	 * How hard the engine pulled its last step (#1334), 0..1: the throttle while
 	 * it gained speed, forward or in reverse; 0 braking, coasting, at its top
@@ -286,6 +304,8 @@ export function boardCar(
 		vz: 0,
 		vy: 0,
 		steer: 0,
+		roll: 0,
+		pitch: 0,
 		gas: 0
 	};
 }
@@ -328,6 +348,35 @@ export const CRUISE = 0.25;
 
 /** A walking pace, m/s: pulling away from below it under throttle revs the engine (DriveEvent `rev`). */
 export const PULL_AWAY = 1;
+
+/** Lateral acceleration (m/s²) at which the roll is about two thirds of its most: a brisk corner. */
+export const LEAN_LATERAL = 16;
+/** Braking or accelerating (m/s²) at which the pitch is about two thirds of its most. */
+export const LEAN_LONG = 12;
+
+/**
+ * The body's lean one fixed step on (#1342): toward a roll out of the turn
+ * from the lateral acceleration (speed times turn rate, + to the right) and a
+ * pitch from the change of speed along the nose (+ speeding up, which lifts
+ * the nose), each eased in at the class's rate and capped, smoothly, at its
+ * most. Straight and steady, it settles back to level.
+ */
+export function leanStep(
+	lean: { roll: number; pitch: number },
+	lateral: number,
+	along: number,
+	k: Pick<CarHandling, 'lean'>,
+	dt: number
+): { roll: number; pitch: number } {
+	const roll = k.lean.roll * Math.tanh(lateral / LEAN_LATERAL);
+	const pitch = -k.lean.pitch * Math.tanh(along / LEAN_LONG);
+	const ease = 1 - Math.exp(-k.lean.rate * dt);
+	const settle = (v: number) => (Math.abs(v) < 1e-6 ? 0 : v);
+	return {
+		roll: settle(lean.roll + (roll - lean.roll) * ease),
+		pitch: settle(lean.pitch + (pitch - lean.pitch) * ease)
+	};
+}
 
 /** The two circles the car's body is pushed out of walls as (front and back), along its length. */
 function bodyCircles(x: number, z: number, heading: number, hw: number, hd: number) {
@@ -392,7 +441,10 @@ export function stepDrive(
 	vr *= Math.exp(-k.grip * dt);
 	// The wheel turns the car only as it rolls, a little less at the top of its speed.
 	const roll = clamp(Math.abs(vf) / 5, 0, 1) * (1 - 0.35 * clamp(Math.abs(vf) / k.top, 0, 1));
-	let heading = d.heading + steer * k.turn * roll * Math.sign(vf) * dt;
+	const yawRate = steer * k.turn * roll * Math.sign(vf);
+	let heading = d.heading + yawRate * dt;
+	// The springs (#1342): read from the turn and the throttle, never the walls' shove.
+	const lean = dt > 0 ? leanStep(d, vf * yawRate, (vf - rolled) / dt, k, dt) : d;
 	// The velocity in the old frame: next step reads it against the turned nose, which is the slide.
 	let vx = sin * vf + cos * vr;
 	let vz = cos * vf - sin * vr;
@@ -477,6 +529,8 @@ export function stepDrive(
 		vz,
 		vy,
 		steer,
+		roll: lean.roll,
+		pitch: lean.pitch,
 		gas,
 		health: Math.max(0, health),
 		dead: d.dead || died
