@@ -1,0 +1,334 @@
+// The named moments `npm run shot` (#1315) can put the game into. Each is a
+// URL (the capture poses core/net/start stages on a new run, so the run is
+// built in core and stepped by `stepRun` on the fixed tick, never edited), the
+// frame to shoot on, the fake-clock frame length, any input on the way, and a
+// default `?shotcam=` aim (core/camera/shotCam). Pass `--camera` to aim
+// elsewhere, or a raw query (`npm run shot -- "biome=city&at=street"`) for a
+// moment not listed.
+import type { Step } from '../visual/capture.ts';
+
+/** The city every scenario is of, as the visual check's (tools/visual/shots.ts). */
+export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
+
+/**
+ * A city with a White Dragon (#1318): in city 5 a repair depot takes its
+ * building, so its scenes are of city 6.
+ */
+const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
+
+export interface Scenario {
+	/** What it shows, for `--list` and the report. */
+	about: string;
+	/** Query string after `?`, without `shotcam=`. */
+	query: string;
+	/** The frame the shot is taken on. */
+	frame: number;
+	/** Fake ms a frame (capture.ts `frameMs`): longer jumps the core ahead in fewer frames. */
+	frameMs?: number;
+	steps?: Step[];
+	/** The default `?shotcam=` value; absent draws the game's own eye. */
+	camera?: string;
+	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
+	hud?: boolean;
+}
+
+export const SCENARIOS: Record<string, Scenario> = {
+	spawn: {
+		about: 'Free flight at the spawn pose, as the visual check: the cheapest smoke test',
+		query: 'intro=0',
+		frame: 20,
+		hud: true
+	},
+	'destroid-volley': {
+		about:
+			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',
+		// `death=off`: the pods see the pilot on the roof, and one hit kills on foot; MIA would freeze the moment.
+		query: `${SHOT_CITY}&at=chase&beaconpose=strike&beaconfire=1400&shotfoes=3&death=off`,
+		// 48 ms frames: the volley leaves 1.4 s in, about frame 29; its rounds 240 ms apart.
+		frameMs: 48,
+		frame: 44,
+		// Behind it and over its shoulder, down its line of fire to the marked pods.
+		camera: 'destroid,40,~-25,-14'
+	},
+	'car-dead': {
+		about:
+			"A driven car that died under the pilot (#810): the street's dented car, the pilot still at the wheel",
+		query: `${SHOT_CITY}&at=chase&drive=on&shotdrive=dying&death=off`,
+		frame: 30,
+		camera: 'pilot,10,~140,-25'
+	},
+	'destroid-cut': {
+		about: "The Destroid strike's cutscene at its fire shot (#1030), the game's own eye",
+		query: `${SHOT_CITY}&at=chase&beaconpose=cut&beaconcut=fire`,
+		frame: 30
+	},
+	'ruin-wounded': {
+		about:
+			'A low block of flats over shops, wounded: glass gone, smoke from the windows, its balconies hanging and its awning (#454, #1311), close up',
+		// Building 39 of city 5: the nearest with balconies and a shopfront awning.
+		query: `${SHOT_CITY}&at=towers&shotruin=39:wounded`,
+		// 100 ms frames: 3 s on, the glass coming down.
+		frameMs: 100,
+		frame: 30,
+		camera: 'building:39,24,180,-6'
+	},
+	'ruin-rumbling': {
+		about: 'The same building finished off: rumbling, shedding dust (#581)',
+		query: `${SHOT_CITY}&at=towers&shotruin=near:rumbling`,
+		frame: 24,
+		camera: 'building:near,60,~0,-10'
+	},
+	'ruin-falling': {
+		about: 'The same building sinking under its dust burst (#581)',
+		query: `${SHOT_CITY}&at=towers&shotruin=near:falling`,
+		// 200 ms frames, so the run's clock is 6 s on: the 4 s rumble, then 2 s into the sink.
+		frameMs: 200,
+		frame: 30,
+		camera: 'building:near,70,~0,-10'
+	},
+	'ruin-rubble': {
+		about: 'The same building come down: the burning pile on its footprint',
+		query: `${SHOT_CITY}&at=towers&shotruin=near:rubble`,
+		// 250 ms frames (the most a frame feeds the core, core/loop MAX_FRAME_MS): 9 s on, settled.
+		frameMs: 250,
+		frame: 36,
+		camera: 'building:near,60,~0,-18'
+	},
+	'flat-kitchen': {
+		about: "A furnished flat's kitchen (#1290) from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'flat-living': {
+		about: "A furnished flat's living room (#1290) from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-lobby': {
+		about:
+			"A lobby's lounge from the venue kit (#1313): two velvet sofas across a marble table, planters, from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:lobby`,
+		frame: 24,
+		camera: 'pilot,0,~0,-14'
+	},
+	'venue-cafe': {
+		about: "A cafe's bistro sets from the venue kit (#1313), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:cafe`,
+		frame: 24,
+		camera: 'pilot,0,~0,-16'
+	},
+	'venue-desk': {
+		about: "A lobby's curved front desk from the venue kit (#1313), from a visitor's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:desk`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-counter': {
+		about: "Cafe Rosa's counter and cup shelf from the venue kit (#1313), from a customer's eyes",
+		// City 1: city 5 has no cafe whose back wall has room for the cup shelf.
+		query: `${SHOT_CITY.replace('cityseed=5', 'cityseed=1')}&at=chase&shotpilot=venue:counter`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bar': {
+		about: "A diner's bar and stools from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bar`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'venue-bakery': {
+		about: "A bakery's display counter from the venue kit (#1313), from a customer's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:bakery`,
+		frame: 24,
+		camera: 'pilot,0,~0,-12'
+	},
+	'bunker-stair': {
+		about:
+			"The stair down into a depot's bunker, looking up at the ground-level edge (#1306), the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
+		frame: 24,
+		camera: 'pilot,0,~0,0'
+	},
+	'prefab-roof': {
+		about:
+			"The pilot on foot on a prefab's roof (#1380): a sealed building with no floors, where the office view once crashed the game",
+		query: `${SHOT_CITY}&at=chase&shotpilot=sealed:roof`,
+		frame: 24,
+		camera: 'pilot,6,~180,-20'
+	},
+	'dragon-door': {
+		about:
+			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
+		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,0,~0,-6'
+	},
+	'dragon-room': {
+		about:
+			"Inside the White Dragon (#1318): lanterns over tables left mid-meal, the till by the door, the kitchen pass at the back, from the pilot's eyes",
+		query: `${DRAGON_CITY}&at=chase&whitedragon=on&shotpilot=dragon:room`,
+		frame: 24,
+		camera: 'pilot,0,~-35,6'
+	},
+	'drive-lawn': {
+		about:
+			'A van driven at a park (#810, Drivable cars): the pilot gets in on the Use (F, #1383) and floors it at the lawn; the car stops at its kerb, streets and sidewalks only',
+		// Van 145 of city 5, parked facing a park's lawn about 35 m off; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 110,
+		// From over the lawn, back at the car on its kerb.
+		camera: 'pilot,14,~160,-28'
+	},
+	'car-in-driver': {
+		about:
+			"Into a car on the driver's side (#1333): its door left open, the pilot gets in on the Use (F, #1383), the door shuts and they sit at the wheel, the key turned",
+		// Sedan 17 of city 5, its driver's door open; the pilot beside that door, facing the car's way.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-10.49:0:-559.28:244.4`,
+		frameMs: 48,
+		steps: [{ frame: 6, press: ['KeyF'] }],
+		frame: 28,
+		// Over the car's roof from its right, down through the glass to the seats.
+		camera: 'pilot,5,~150,-50'
+	},
+	'car-in-passenger': {
+		about:
+			"Into the same car on the passenger's side (#1333): the open door shuts, the pilot sits in the passenger's seat, no key turned; W does nothing",
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-11.91:0:-556.32:244.4`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 28,
+		camera: 'pilot,5,~150,-50'
+	},
+	'drive-stairs': {
+		about:
+			'A hatchback driven at a flight of stairs up to a terrace (#810): the stairs would take it under the kerb step; the fence stops it at their foot',
+		// Hatch 343 of city 5, nose at the stairs about 15 m off.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 80,
+		camera: 'pilot,26,~200,-40'
+	},
+	'car-parked': {
+		about: 'A parked van beside the pilot on foot, whole: the before of car-crushed (#1335)',
+		// Van 145 of city 5, as drive-lawn; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		frame: 24,
+		camera: 'pilot,9,~150,-22'
+	},
+	'car-crushed': {
+		about:
+			'The same van crushed by a stomp at the pilot’s feet (#1335): its shape kept, glass broken, wheels gone, body charcoal',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250&shotcrush=near`,
+		frameMs: 48,
+		frame: 24,
+		camera: 'pilot,9,~150,-22'
+	},
+	'exhaust-car': {
+		about:
+			"A hatchback pulling away (#1334): light exhaust from its tailpipe while the throttle gains speed, and the car's shadow on the street",
+		// Hatch 343 of city 5, as drive-stairs: in on the Use, floored, shot 0.6 s on.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 22,
+		// Behind it and off its right, low: the pipe and its trail.
+		camera: 'pilot,7,~-35,-14'
+	},
+	'exhaust-van': {
+		about:
+			"A van pulling away (#1334): heavier, darker exhaust than a car's while the throttle gains speed, and its shadow on the street",
+		// Van 145 of city 5, as drive-lawn: in on the Use, floored, shot 1 s on.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 30,
+		camera: 'pilot,8,~-35,-14'
+	},
+	'drive-smash': {
+		about:
+			'A classic car floored into a mailbox on the pavement (#1343, Drivable cars): at 20 m/s it knocks it over and drives on through, a little slower; a tree or a lamp post would have stopped it',
+		// Classic 260 of city 5, nose up the street; the mailbox at 611.3, 540.2 about 26 m on.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=586.8:0:534.4:70`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 70,
+		// Over the mailbox's spot, back down the street at the car coming through it.
+		camera: '611.3:0.5:540.2,12,-110,-22'
+	},
+	'drive-shove': {
+		about:
+			'A sedan floored into the parked taxi ahead of it (#1343, Drivable cars): the taxi gives way, shoved on and turned a little, a spark where they met; it is no immovable block',
+		// Sedan 292 of city 5; the taxi (565) about 9 m ahead, struck about 1.4 s after the throttle.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=886.1:0:517.2:287`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 44,
+		// From the pavement side, level with where they meet.
+		camera: '876.7:0.7:520.6,11,200,-18'
+	},
+	'drive-turn': {
+		about:
+			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',
+		// Hatch 343 of city 5 (as drive-stairs), pulled away, then the wheel thrown right.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] },
+			{ frame: 30, down: ['KeyD'] }
+		],
+		frame: 40,
+		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
+		camera: 'pilot,9,~180,-6'
+	},
+	'car-get-in': {
+		about:
+			'Beside a parked van on foot, Drivable cars on (#1383): the car\'s prompt reads "Get in (F)", the Use\'s glyph, never Drive',
+		// Van 145 of city 5, as drive-lawn; the pilot beside its driver's door.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		frame: 8,
+		hud: true
+	},
+	'car-slow-down': {
+		about:
+			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, the prompt reads "Slow down", dimmed, with no glyph',
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-719.4:0:64.3:250`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 40,
+		hud: true
+	}
+};

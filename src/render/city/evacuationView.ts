@@ -2,9 +2,9 @@
 // fires, and the things left behind, drawn in the prop shader's bands, ink and
 // haze (propShader.ts).
 //
-// The smoke and the fires are soft puffs (#402, core/smoke/column on
+// The smoke and the fires are the boom's cel puffs (#402, #1303, core/smoke/column on
 // render/smokeView): born at each fire, they climb the column's path, swell,
-// churn, spread under the ceiling and fade, and the flames flicker. One draw
+// churn, spread under the ceiling and fade, and the flames burn. One draw
 // call for all of it. The things left behind stand still.
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';

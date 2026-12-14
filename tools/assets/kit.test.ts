@@ -188,12 +188,20 @@ describe('the prop kits (#318)', () => {
 		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
 		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
 		// 550 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
-		expect(total).toBeLessThan(550_000);
+		// 570 KB with the pre-built buildings (#1295, the `prefabs` kit): 9 KB a building, room for two more.
+		// 660 KB with five more of them (#1295): 111 KB for the six, every triangle of the pack's
+		// outside kept (#330), fetched after the shell and only by a city that has one.
+		// 680 KB with the parking garage (#1295): 11 KB more, its cars left out.
+		// 820 KB with River City's landmark towers (#1294, the `towers` kit): 136 KB for four whole
+		// buildings and their coarse copies, fetched after the shell, as the prefabs are.
+		expect(total).toBeLessThan(820_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
 				e.id
-			).toBeLessThan(e.id === 'rivercars' ? 150_000 : 80_000);
+			).toBeLessThan(
+				e.id === 'rivercars' || e.id === 'towers' ? 150_000 : e.id === 'prefabs' ? 130_000 : 80_000
+			);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
@@ -212,7 +220,15 @@ describe('the prop kits (#318)', () => {
 		// And the shop shelves' goods (#1061), only with Options > Experimental > Shelves shake.
 		// And the bunker's dressing (#1214), when a depot's bunker is first built.
 		// And the shop units' fixtures (#1218), with the office kit.
-		expect(INDOOR_KITS).toEqual(['office', 'shopgoods', 'bunkerdress', 'shopfit']);
+		// And the homes' furniture (#1290), and the shops' and lobbies' (#1313, `venue`).
+		expect(INDOOR_KITS).toEqual([
+			'office',
+			'shopgoods',
+			'bunkerdress',
+			'shopfit',
+			'rooms',
+			'venue'
+		]);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 

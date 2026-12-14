@@ -218,6 +218,78 @@ describe('office interiors (#317)', () => {
 			expect(seen.has(g), g).toBe(true);
 	});
 
+	it('furnishes a lobby from the venues: lounges of two sofas facing a table, and plants (#1313)', () => {
+		const items = new Map<string, number>();
+		const bad: string[] = [];
+		let lounges = 0;
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			for (let k = 0; k < Math.min(inside.floors.length, 3); k++) {
+				const { placements, stamps } = planOfficeFloor(inside, k, 'lobby');
+				lounges += stamps.filter((st) => st.group === 'lounge').length;
+				for (const p of placements) items.set(p.item, (items.get(p.item) ?? 0) + 1);
+				const sofas = placements.filter((p) => p.item === 'venue/sofa');
+				for (const t of placements.filter((p) => p.item === 'venue/coffee-table')) {
+					// Its two sofas, each in front of it, facing it.
+					const facing = sofas.filter((s) => {
+						const d = Math.hypot(t.x - s.x, t.z - s.z);
+						if (d > 1.7) return false;
+						return (Math.sin(s.yaw) * (t.x - s.x) + Math.cos(s.yaw) * (t.z - s.z)) / d > 0.9;
+					});
+					if (facing.length !== 2) bad.push(`${id}/${k}: a table with ${facing.length} sofas`);
+				}
+			}
+		}
+		expect(bad).toEqual([]);
+		expect(lounges).toBeGreaterThan(0);
+		expect(items.get('venue/sofa')).toBe(lounges * 2);
+		expect(
+			(items.get('venue/planter') ?? 0) + (items.get('venue/potted-tree') ?? 0)
+		).toBeGreaterThan(0);
+	});
+
+	it('gives a lobby a venue front desk where one fits, the office pack’s where none does (#1313)', () => {
+		const desks = new Map<string, number>();
+		const bad: string[] = [];
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			for (let k = 0; k < Math.min(inside.floors.length, 3); k++) {
+				const { placements, stamps } = planOfficeFloor(inside, k, 'lobby');
+				const front = placements.filter(
+					(p) =>
+						p.item === 'venue/desk-curved' ||
+						p.item === 'venue/desk-long' ||
+						p.item === 'office/reception'
+				);
+				for (const p of front) desks.set(p.item, (desks.get(p.item) ?? 0) + 1);
+				// One front desk to a floor, its stamp's footprint holding the desk.
+				if (front.length > 1) bad.push(`${id}/${k}: ${front.length} front desks`);
+				const stamp = stamps.find((s) => s.group === 'reception');
+				if (front.length !== (stamp ? 1 : 0)) bad.push(`${id}/${k}: a desk with no stamp`);
+				const desk = front[0];
+				if (!desk || !stamp || desk.item === 'office/reception') continue;
+				const [w, , d] = itemSize(desk.item);
+				if (!(stamp.f.hw * 2 >= w && stamp.f.hd * 2 >= d))
+					bad.push(`${id}/${k}: ${desk.item} wider than its stamp`);
+				// The receptionist's chair behind it, on the side away from the visitors.
+				const off = (p: Placement) => Math.hypot(p.x - desk.x, p.z - desk.z);
+				const chair = placements
+					.filter((p) => p.item === 'office/chair' && off(p) < w / 2 + 1.5)
+					.sort((a, b) => off(a) - off(b))[0];
+				if (!chair) bad.push(`${id}/${k}: ${desk.item} with no chair`);
+				else if (
+					Math.sin(desk.yaw) * (chair.x - desk.x) + Math.cos(desk.yaw) * (chair.z - desk.z) >
+					0
+				)
+					bad.push(`${id}/${k}: ${desk.item}'s chair on the visitors' side`);
+			}
+		}
+		expect(bad).toEqual([]);
+		expect(
+			(desks.get('venue/desk-curved') ?? 0) + (desks.get('venue/desk-long') ?? 0)
+		).toBeGreaterThan(0);
+	});
+
 	it('leaves an aisle between sections and keeps every stamp off the walls and the stair (#356)', () => {
 		const tight: string[] = [];
 		const stuck: string[] = [];

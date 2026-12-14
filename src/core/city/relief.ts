@@ -14,7 +14,10 @@
  *    its rail no higher than the sill: the glass table is not changed;
  *  - a shopfront over each shop bay's glass (`relief/shop-<kind>`, cut from
  *    the Japanese Street pack's shops, tools/assets/kits.ts): awning, fascia,
- *    signs, between the glass's head and the storey over it.
+ *    signs, between the glass's head and the storey over it. Its kind follows
+ *    the shop's English sign (#1292, `shopfrontOf`): the Japanese partner's
+ *    front where the label has one (layout `SIGN_PARTNERS`), a plain one, the
+ *    awning alone (`relief/plain-<kind>`), where not.
  * Each takes its building's wall colour as a trim shade (`trimOf`), per
  * instance (core/city/slots): one item per piece, not one per pane size.
  *
@@ -42,8 +45,17 @@ import { cassetteSites } from '../cassette/sites';
 import { keepOuts, type Extent } from './acUnits';
 import type { Placement } from './dressing';
 import { windowRects, type GlassRect } from './facade';
-import { itemSize, JS_SHOPFRONTS, type ItemRef, type Shopfront } from './kits';
-import { CITY, PALETTE, SIDEWALK, WHITE_DRAGON, type CityLayout, type Part } from './layout';
+import { itemSize, JS_PLAIN_SHOPFRONTS, JS_SHOPFRONTS, type ItemRef } from './kits';
+import {
+	CITY,
+	PALETTE,
+	SIDEWALK,
+	SIGN_PARTNERS,
+	WHITE_DRAGON,
+	type CityLayout,
+	type Part,
+	type SignLabel
+} from './layout';
 import { levelsOf, tramStairRects } from './levels';
 import { characterAt } from './streets';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
@@ -206,7 +218,8 @@ const heightOf = (parts: readonly Part[]) =>
 /** Whether a building wears relief at all: low rise, no depot, nowhere downtown. */
 export function wearsRelief(layout: CityLayout, building: number): boolean {
 	const b = layout.buildings[building]!;
-	if (b.depot) return false;
+	// A prefab (#1295) wears its model's own.
+	if (b.depot || b.prefab) return false;
 	if (heightOf(b.parts) > RELIEF.maxHeight) return false;
 	// Every wall's street, out across its sidewalk: none downtown.
 	const base = b.parts[0]!;
@@ -293,6 +306,48 @@ export function signedBuildings(layout: CityLayout): Set<number> {
 	return out;
 }
 
+/** What each shop building's English sign says (#1292): one business a building (#1094), so its first sign's label. */
+export function shopLabels(layout: CityLayout): Map<number, string> {
+	const out = new Map<number, string>();
+	for (const s of layout.signs)
+		if (!s.roof && s.building !== undefined && !out.has(s.building)) out.set(s.building, s.label);
+	return out;
+}
+
+/**
+ * The shopfront a shop building wears (#1292, the city upgrade's slice 8), by
+ * its English sign's `label`: its Japanese partner's (layout `SIGN_PARTNERS`),
+ * fascia, lettering and all, beside the English sign; for a label with no
+ * partner a plain one, the awning alone, so no shop says two trades. A shop
+ * with no sign is half the time a Japanese shop with no English name, half the
+ * time plain: about one shopfront in three ends up lettered in Japanese. With
+ * `old` (`?signs=old`) any kind on any shop, as before. Never a kind a
+ * neighbour (`near`) wears, where another is left; `draw` picks among the rest.
+ */
+export function shopfrontOf(
+	label: string | undefined,
+	draw: number,
+	near: readonly { shop: ItemRef | null }[],
+	old = false
+): ItemRef {
+	const lettered = JS_SHOPFRONTS.map((k): ItemRef => `relief/shop-${k}`);
+	const plain = JS_PLAIN_SHOPFRONTS.map((k): ItemRef => `relief/plain-${k}`);
+	let all: readonly ItemRef[];
+	if (old) all = lettered;
+	else if (label !== undefined) {
+		const partner = SIGN_PARTNERS[label as SignLabel];
+		if (partner) return `relief/shop-${partner}`;
+		all = plain;
+	} else {
+		// The draw's first half a Japanese shop, its second half plain.
+		all = draw < 0.5 ? lettered : plain;
+		draw = draw < 0.5 ? draw * 2 : draw * 2 - 1;
+	}
+	const free = all.filter((i) => !near.some((w) => w.shop === i));
+	const from = free.length ? free : all;
+	return from[Math.floor(draw * from.length)]!;
+}
+
 /** The whole panes of one wall (world y), under its real top (#437: a gable's slant). */
 export function panesOf(p: Part, f: Facet, ground: number, lobby: boolean): GlassRect[] {
 	const length = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
@@ -364,10 +419,9 @@ export function buildingTest(layout: CityLayout): (box: Extent) => boolean {
 
 /**
  * The relief of the whole city: every piece on every wall that wears it.
- * Deterministic for a layout. `on` false (`?relief=old`): none.
+ * Deterministic for a layout.
  */
-export function cityRelief(layout: CityLayout, on = true): ReliefPiece[] {
-	if (!on) return [];
+export function cityRelief(layout: CityLayout): ReliefPiece[] {
 	const steps = reliefSteps(layout);
 	for (;;) {
 		const r = steps.next();
@@ -383,12 +437,19 @@ export function cityRelief(layout: CityLayout, on = true): ReliefPiece[] {
 export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]> {
 	const avoid = reliefKeepOuts(layout);
 	const signed = signedBuildings(layout);
+	const labels = shopLabels(layout);
+	// The shops whose sign forces their front (#1292): a partnered label's.
+	const forced = new Map<number, ItemRef>();
+	for (const [id, label] of labels) {
+		const partner = SIGN_PARTNERS[label as SignLabel];
+		if (partner && !signed.has(id)) forced.set(id, `relief/shop-${partner}`);
+	}
 	const pieces: ReliefPiece[] = [];
 	// What each building already dressed wears: its neighbours wear something else.
 	const worn: {
 		lot: CityLayout['buildings'][number]['lot'];
 		dress: Dress;
-		shop: Shopfront | null;
+		shop: ItemRef | null;
 	}[] = [];
 	const inABuilding = buildingTest(layout);
 	for (let building = 0; building < layout.buildings.length; building++) {
@@ -404,14 +465,17 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 		const dress = (dresses.length ? dresses : DRESSES)[
 			Math.floor(dressDraw * (dresses.length || DRESSES.length))
 		]!;
-		const shops = JS_SHOPFRONTS.filter((s) => !near.some((w) => w.shop === s));
-		const shopKind =
+		// A neighbour of a partnered trade wears its partner's front whatever comes first (#1292).
+		const nearForced = layout.oldSigns
+			? []
+			: [...forced]
+					.filter(([id]) => id !== building && touches(layout.buildings[id]!.lot, b.lot))
+					.map(([, shop]) => ({ shop }));
+		const shopItem =
 			b.parts[0]!.shops && !signed.has(building)
-				? (shops.length ? shops : JS_SHOPFRONTS)[
-						Math.floor(shopDraw * (shops.length || JS_SHOPFRONTS.length))
-					]!
+				? shopfrontOf(labels.get(building), shopDraw, [...near, ...nearForced], layout.oldSigns)
 				: null;
-		worn.push({ lot: b.lot, dress, shop: shopKind });
+		worn.push({ lot: b.lot, dress, shop: shopItem });
 		const ground = Math.min(...b.parts.map((q) => q.y0));
 		// Only what stands near its walls can be in a piece's way.
 		const bx0 = Math.min(...b.parts.map((q) => q.x0)) - 4,
@@ -478,8 +542,8 @@ export function* reliefSteps(layout: CityLayout): Generator<void, ReliefPiece[]>
 					});
 				};
 				// The shop storey: a shopfront over each bay's glass.
-				if (shopKind && p.shops && p.y0 <= ground + 1e-6) {
-					const item = `relief/shop-${shopKind}` as ItemRef;
+				if (shopItem && p.shops && p.y0 <= ground + 1e-6) {
+					const item = shopItem;
 					const [w, h, d] = itemSize(item);
 					for (const r of panes) {
 						if (r.y1 > ground + SHOP_GLASS_TOP + 1e-6 || r.u1 - r.u0 < RELIEF.shopBay) continue;

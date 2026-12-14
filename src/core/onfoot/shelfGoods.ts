@@ -535,10 +535,11 @@ export class ShelfGoods {
 }
 
 /**
- * The switch (sim: the shelves are solid to the pilot): Options > Experimental >
- * Shelves shake, `?shelves=on`. Off by default until David turns it on (#1061).
+ * The kill switch (sim: the shelves are solid to the pilot). Standard since David
+ * kept them (#1305, 2026-12-13); `?shelves=off` is a debug switch to compare. An
+ * old stored `shelves=on` from the menu is harmless.
  */
 export function pickShelves(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shelves')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

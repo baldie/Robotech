@@ -109,7 +109,7 @@ export function createFootWorld(
 		/** The flights out of doors (#992): `cityFlights(layout)` when absent. */
 		readonly flights?: readonly CityFlight[];
 		/**
-		 * The shop shelves (#1061, Options > Experimental > Shelves shake): a
+		 * The shop shelves (#1061, standard since #1305): a
 		 * floor's shelves, solid as furniture. None when absent.
 		 */
 		readonly shelves?: ((inside: Interior, k: number) => readonly Placement[]) | undefined;

@@ -2640,6 +2640,86 @@
 		]
 	},
 	{
+		"id": "prefabs",
+		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
+		"private": true,
+		"sourceHash": "1d6feb24006f17b9",
+		"configHash": "2f199accf2a2720f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 438,
+		"sourceTriangles": 148306,
+		"triangles": 73534,
+		"primitives": 7,
+		"items": [
+			{
+				"id": "bank",
+				"triangles": 4860,
+				"size": [
+					20.5,
+					12,
+					15.91
+				]
+			},
+			{
+				"id": "city_hall",
+				"triangles": 8624,
+				"size": [
+					40.38,
+					12.55,
+					17.745
+				]
+			},
+			{
+				"id": "shops_row",
+				"triangles": 23232,
+				"size": [
+					55.43,
+					10.95,
+					13.9
+				]
+			},
+			{
+				"id": "apartments",
+				"triangles": 20748,
+				"size": [
+					36.565,
+					16.85,
+					15.825
+				]
+			},
+			{
+				"id": "warehouse",
+				"triangles": 5708,
+				"size": [
+					36.315,
+					8.8,
+					33.6
+				]
+			},
+			{
+				"id": "cafe_pavilion",
+				"triangles": 4108,
+				"size": [
+					17.201,
+					5.2,
+					14.601
+				]
+			},
+			{
+				"id": "parking_garage",
+				"triangles": 6254,
+				"size": [
+					20.027,
+					10.5,
+					34.61
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "rcprops",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,
@@ -2742,14 +2822,14 @@
 		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/",
 		"private": true,
 		"sourceHash": "43902c0d08132f81",
-		"configHash": "c8a9bd1b88410d7c",
+		"configHash": "f73c8fbb1570bf40",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 456,
 		"sourceTriangles": 39010,
-		"triangles": 1499,
-		"primitives": 9,
+		"triangles": 2069,
+		"primitives": 13,
 		"items": [
 			{
 				"id": "shop-ramen",
@@ -2821,6 +2901,42 @@
 					5.34,
 					0.72,
 					0.132
+				]
+			},
+			{
+				"id": "plain-cafe",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-bakery",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-flowers",
+				"triangles": 170,
+				"size": [
+					5.7,
+					0.754,
+					1.334
+				]
+			},
+			{
+				"id": "plain-books",
+				"triangles": 60,
+				"size": [
+					5.7,
+					0.748,
+					1.328
 				]
 			},
 			{
@@ -3401,6 +3517,248 @@
 		"sealed": true
 	},
 	{
+		"id": "rooms",
+		"source": "assets/private/eh98/LowPolyCityMegaKit_v1/LowPolyCityMegaKit/",
+		"private": true,
+		"sourceHash": "ec80dae39e4074f9",
+		"configHash": "20b505045df6ac1f",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 427,
+		"sourceTriangles": 3288,
+		"triangles": 3180,
+		"primitives": 25,
+		"items": [
+			{
+				"id": "sofa",
+				"triangles": 132,
+				"size": [
+					2.1,
+					0.95,
+					0.9
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 108,
+				"size": [
+					0.9,
+					0.95,
+					0.84
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 96,
+				"size": [
+					1.1,
+					0.475,
+					0.64
+				]
+			},
+			{
+				"id": "tv-unit",
+				"triangles": 164,
+				"size": [
+					1.8,
+					1.42,
+					0.51
+				]
+			},
+			{
+				"id": "rug",
+				"triangles": 24,
+				"size": [
+					2.4,
+					0.018,
+					1.7
+				]
+			},
+			{
+				"id": "floor-lamp",
+				"triangles": 100,
+				"size": [
+					0.4,
+					1.71,
+					0.4
+				]
+			},
+			{
+				"id": "bookshelf",
+				"triangles": 768,
+				"size": [
+					1.04,
+					1.91,
+					0.36
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 56,
+				"size": [
+					0.939,
+					1.53,
+					0.893
+				]
+			},
+			{
+				"id": "wall-art",
+				"triangles": 48,
+				"size": [
+					0.92,
+					0.64,
+					0.03
+				]
+			},
+			{
+				"id": "dining-table",
+				"triangles": 60,
+				"size": [
+					1.6,
+					0.76,
+					0.96
+				]
+			},
+			{
+				"id": "dining-chair",
+				"triangles": 72,
+				"size": [
+					0.42,
+					0.92,
+					0.42
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 84,
+				"size": [
+					1.24,
+					0.92,
+					0.665
+				]
+			},
+			{
+				"id": "sink",
+				"triangles": 108,
+				"size": [
+					1.24,
+					1.22,
+					0.665
+				]
+			},
+			{
+				"id": "stove",
+				"triangles": 380,
+				"size": [
+					0.94,
+					0.925,
+					0.665
+				]
+			},
+			{
+				"id": "fridge",
+				"triangles": 72,
+				"size": [
+					0.74,
+					1.86,
+					0.73
+				]
+			},
+			{
+				"id": "wall-cabinet",
+				"triangles": 60,
+				"size": [
+					1.2,
+					0.7,
+					0.375
+				]
+			},
+			{
+				"id": "bed",
+				"triangles": 132,
+				"size": [
+					1.68,
+					1.02,
+					2.18
+				]
+			},
+			{
+				"id": "nightstand",
+				"triangles": 180,
+				"size": [
+					0.52,
+					1.04,
+					0.452
+				]
+			},
+			{
+				"id": "wardrobe",
+				"triangles": 96,
+				"size": [
+					1.26,
+					2.06,
+					0.655
+				]
+			},
+			{
+				"id": "dresser",
+				"triangles": 176,
+				"size": [
+					1.36,
+					1.543,
+					0.535
+				]
+			},
+			{
+				"id": "wall",
+				"triangles": 24,
+				"size": [
+					3,
+					3.7,
+					0.18
+				]
+			},
+			{
+				"id": "skirting",
+				"triangles": 12,
+				"size": [
+					3,
+					0.1,
+					0.03
+				]
+			},
+			{
+				"id": "floor-wood",
+				"triangles": 84,
+				"size": [
+					3.008,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "floor-tiles",
+				"triangles": 132,
+				"size": [
+					3,
+					0.062,
+					3
+				]
+			},
+			{
+				"id": "sill",
+				"triangles": 12,
+				"size": [
+					1.68,
+					0.06,
+					0.33
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,
@@ -3918,6 +4276,95 @@
 		]
 	},
 	{
+		"id": "towers",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "16f083c449046c98",
+		"configHash": "c1d4b109fc105cf2",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 454,
+		"sourceTriangles": 36697,
+		"triangles": 44165,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "twist",
+				"triangles": 5512,
+				"size": [
+					33.236,
+					155.2,
+					33.236
+				]
+			},
+			{
+				"id": "twist.far",
+				"triangles": 1132,
+				"size": [
+					32.952,
+					155.2,
+					32.951
+				]
+			},
+			{
+				"id": "sail",
+				"triangles": 8088,
+				"size": [
+					36.095,
+					140.8,
+					23.812
+				]
+			},
+			{
+				"id": "sail.far",
+				"triangles": 1640,
+				"size": [
+					36.095,
+					140.8,
+					23.299
+				]
+			},
+			{
+				"id": "diagrid",
+				"triangles": 13268,
+				"size": [
+					35.438,
+					147.65,
+					35.438
+				]
+			},
+			{
+				"id": "diagrid.far",
+				"triangles": 3784,
+				"size": [
+					35.436,
+					140.15,
+					35.436
+				]
+			},
+			{
+				"id": "town_hall",
+				"triangles": 9669,
+				"size": [
+					30.4,
+					44.34,
+					19.58
+				]
+			},
+			{
+				"id": "town_hall.far",
+				"triangles": 1072,
+				"size": [
+					30.4,
+					41.74,
+					19.58
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "trees",
 		"source": "assets/source/props/free_pack_-_tree/scene.gltf",
 		"private": false,
@@ -4067,5 +4514,130 @@
 				]
 			}
 		]
+	},
+	{
+		"id": "venue",
+		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
+		"private": true,
+		"sourceHash": "0172d89b2d8d9c83",
+		"configHash": "c50e61232bc67539",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 507,
+		"sourceTriangles": 84189,
+		"triangles": 8270,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "planter",
+				"triangles": 188,
+				"size": [
+					1.6,
+					2.929,
+					1.6
+				]
+			},
+			{
+				"id": "potted-tree",
+				"triangles": 188,
+				"size": [
+					1.383,
+					2.476,
+					1.453
+				]
+			},
+			{
+				"id": "sofa",
+				"triangles": 96,
+				"size": [
+					3.4,
+					0.87,
+					0.85
+				]
+			},
+			{
+				"id": "coffee-table",
+				"triangles": 44,
+				"size": [
+					1.6,
+					0.42,
+					0.8
+				]
+			},
+			{
+				"id": "bistro-set",
+				"triangles": 216,
+				"size": [
+					0.76,
+					0.92,
+					1.68
+				]
+			},
+			{
+				"id": "dining-set",
+				"triangles": 204,
+				"size": [
+					1,
+					0.92,
+					1.88
+				]
+			},
+			{
+				"id": "desk-curved",
+				"triangles": 336,
+				"size": [
+					7.518,
+					1.14,
+					2.906
+				]
+			},
+			{
+				"id": "desk-long",
+				"triangles": 74,
+				"size": [
+					8.08,
+					1.1,
+					0.86
+				]
+			},
+			{
+				"id": "cafe-counter",
+				"triangles": 1908,
+				"size": [
+					7.68,
+					1.59,
+					0.86
+				]
+			},
+			{
+				"id": "cup-shelf",
+				"triangles": 1996,
+				"size": [
+					7.6,
+					1.02,
+					0.35
+				]
+			},
+			{
+				"id": "bar",
+				"triangles": 376,
+				"size": [
+					5.78,
+					1.1,
+					1.529
+				]
+			},
+			{
+				"id": "bakery-display",
+				"triangles": 2644,
+				"size": [
+					7.68,
+					1.45,
+					0.86
+				]
+			}
+		],
+		"sealed": true
 	}
 ]

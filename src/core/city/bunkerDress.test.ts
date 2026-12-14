@@ -5,7 +5,6 @@ import { EXPERIMENTS } from '../experiments';
 import { bunkerDress, bunkerDressSeed, BUNKER_DRESS } from './bunkerDress';
 import { checkBunkerDress } from './bunkerDress.checks';
 import { itemTriangles } from './kits';
-import { pickBunkerDress } from './pick';
 import { cityLayout } from './simCity';
 
 // A sample of seeds (#472): every bunker of each. bunkerDress.sweep.test runs every seed.
@@ -41,14 +40,9 @@ describe("the depot bunker's room dressed as a room inside a warship (#1214)", (
 		}
 	});
 
-	it('?bunkerdress=off leaves the rooms bare; anything else dresses them, and the menu offers it', () => {
-		expect(pickBunkerDress('')).toBe('kit');
-		expect(pickBunkerDress('?bunkerdress=off')).toBe('off');
-		expect(pickBunkerDress('?bunkerdress=kit')).toBe('kit');
-		expect(cityLayout('?bunkerdress=off', 7).plainBunkers).toBe(true);
+	it('is standard (David, #1252): the old `?bunkerdress=off` dresses them too', () => {
+		expect(cityLayout('?bunkerdress=off', 7).plainBunkers).toBeUndefined();
 		expect(cityLayout('', 7).plainBunkers).toBeUndefined();
-		const entry = EXPERIMENTS.find((e) => e.param === 'bunkerdress')!;
-		expect(entry.options.map((o) => o.value)).toEqual([null, 'off']);
-		expect(entry.issue).toBe(1214);
+		expect(EXPERIMENTS.some((e) => e.param === 'bunkerdress')).toBe(false);
 	});
 });

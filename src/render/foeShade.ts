@@ -13,16 +13,21 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 
-export type FoeShade = 'flat' | 'smooth';
+export type FoeShade = 'flat' | 'smooth' | 'cel';
 
 /**
- * Smooth, the standard; `?foeshade=flat` (or `off`) is the debug kill switch
- * that leaves normal-less foes to the shader's flat facets. `view`: only how
- * the foes are lit.
+ * Smooth, the standard. Experimental > Pod shading (`?podshade=`, #1323) puts
+ * card #1297's three side by side: `flat`, or `cel`, the city's inked bands
+ * (render/foeCel.ts) on the pods' kit. `?foeshade=flat` (or `off`) is the debug
+ * kill switch that leaves normal-less foes to the shader's flat facets, and
+ * wins. `view`: only how the foes are drawn.
  */
 export function pickFoeShade(search: string): FoeShade {
-	const word = new URLSearchParams(search).get('foeshade')?.trim().toLowerCase();
-	return word === 'flat' || word === 'off' ? 'flat' : 'smooth';
+	const params = new URLSearchParams(search);
+	const kill = params.get('foeshade')?.trim().toLowerCase();
+	if (kill === 'flat' || kill === 'off') return 'flat';
+	const pick = params.get('podshade')?.trim().toLowerCase();
+	return pick === 'flat' || pick === 'cel' ? pick : 'smooth';
 }
 
 /** Facets meeting at less than this fold are shaded as one smooth surface. */

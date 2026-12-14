@@ -68,7 +68,10 @@ describe('the posed CGTrader SDF-1 (#281)', () => {
 	it('ships static: no clip, no hierarchy, one draw per material', () => {
 		expect(entry.runtime.animations).toEqual([]);
 		expect(entry.runtime.primitives).toBe(entry.runtime.materials);
-		expect(entry.runtime.triangles).toBe(entry.lossless!.triangles);
+		// Every triangle the blob decodes to (#1374): the import's, but the degenerate
+		// faces Draco drops as it encodes.
+		expect(entry.runtime.triangles).toBe(tris.length);
+		expect(entry.runtime.triangles).toBeLessThanOrEqual(entry.lossless!.triangles);
 	});
 
 	it('is at canon size: the cruiser (its rest pose) 1,210 m long, and no smaller than today’s ship', () => {

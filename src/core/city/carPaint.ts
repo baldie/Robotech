@@ -23,35 +23,97 @@ export const isCarItem = (item: ItemRef): boolean => item.startsWith('rivercars/
 /** The taxi keeps its yellow (#1044, the spec): its body takes no tint. */
 const KEEPS_ITS_PAINT = (item: ItemRef): boolean => item.startsWith('rivercars/taxi');
 
+/** A car's lamp in the shader's `paint` (#807): lit amber with its hazards. */
+export const LAMP_TAG = -1;
+/** A car's wheel in the shader's `paint` (#1335): gone once the car is wrecked. */
+export const WHEEL_TAG = -2;
+
+/**
+ * The wheels of a baked car (#1335): a corner per vertex, a triangle every
+ * three (render/city/kitView's layout), 1 for each vertex of a wheel. A wheel
+ * is a piece of the car (triangles joined by shared corners) that stands on
+ * the ground and stays under WHEEL_TOP: the baked cars' tyre-and-rim pieces
+ * (four), or the far hull's two axle boxes. Nothing else of a car touches
+ * the ground. Positions in the car's own frame, its ground at y 0.
+ */
+export function wheelVertices(positions: ArrayLike<number>, count: number): Uint8Array {
+	const out = new Uint8Array(count);
+	const tris = Math.floor(count / 3);
+	const parent = Int32Array.from({ length: tris }, (_, i) => i);
+	const find = (i: number): number => {
+		while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+		return i;
+	};
+	const corner = new Map<string, number>();
+	for (let v = 0; v < tris * 3; v++) {
+		const key = `${Math.round(positions[v * 3]! * 1e3)},${Math.round(positions[v * 3 + 1]! * 1e3)},${Math.round(positions[v * 3 + 2]! * 1e3)}`;
+		const t = (v / 3) | 0;
+		const seen = corner.get(key);
+		if (seen === undefined) corner.set(key, t);
+		else {
+			const a = find(seen),
+				b = find(t);
+			if (a !== b) parent[a] = b;
+		}
+	}
+	const low = new Map<number, number>(),
+		high = new Map<number, number>();
+	for (let v = 0; v < tris * 3; v++) {
+		const r = find((v / 3) | 0);
+		const y = positions[v * 3 + 1]!;
+		low.set(r, Math.min(low.get(r) ?? Infinity, y));
+		high.set(r, Math.max(high.get(r) ?? -Infinity, y));
+	}
+	for (let v = 0; v < tris * 3; v++) {
+		const r = find((v / 3) | 0);
+		if (low.get(r)! < WHEEL_GROUND && high.get(r)! < WHEEL_TOP) out[v] = 1;
+	}
+	return out;
+}
+
+/** A wheel touches the ground: its lowest point under this, m. */
+const WHEEL_GROUND = 0.03;
+/** ...and its top under this, m: the cars' wheels stand 0.6 to 0.7 m. */
+const WHEEL_TOP = 0.9;
+
 /**
  * A River City car's tags (#1044): 1 its body's slot (none on the taxi),
- * -1 a lamp (lit: alpha under a half), 0 the rest. `count` its vertices.
+ * LAMP_TAG a lamp (lit: alpha under a half), WHEEL_TAG a wheel (#1335, with
+ * `positions`), 0 the rest. `count` its vertices.
  */
 function riverTags(
 	item: ItemRef,
 	colours: ArrayLike<number> | null | undefined,
 	uv2: ArrayLike<number> | null | undefined,
-	count: number
+	count: number,
+	positions: ArrayLike<number> | null | undefined
 ): Float32Array {
 	const out = KEEPS_ITS_PAINT(item) ? new Float32Array(count) : slotWeights(uv2, count, ['body']);
-	if (colours) for (let i = 0; i < count; i++) if ((colours[i * 4 + 3] ?? 1) < 0.5) out[i] = -1;
+	if (colours)
+		for (let i = 0; i < count; i++) if ((colours[i * 4 + 3] ?? 1) < 0.5) out[i] = LAMP_TAG;
+	if (positions) {
+		const wheels = wheelVertices(positions, count);
+		for (let i = 0; i < count; i++) if (wheels[i]) out[i] = WHEEL_TAG;
+	}
 	return out;
 }
 
 /**
  * The prop shader's per-vertex `paint` (render/city/propShader SLOT_TINT) for
  * any item, or null when nothing of it takes a tint: a car's tags as
- * `riverTags` reads them off its slots and lamps; otherwise 1 on each vertex whose
- * baked slot (core/city/slots, `uv2`) is one its kit tints (TINTED_SLOTS).
- * `count` is the item's vertices.
+ * `riverTags` reads them off its slots, lamps and (with `positions`, a corner
+ * per vertex) wheels; otherwise 1 on each vertex whose baked slot
+ * (core/city/slots, `uv2`) is one its kit tints (TINTED_SLOTS). `count` is
+ * the item's vertices.
  */
 export function paintTags(
 	item: ItemRef,
 	colours: ArrayLike<number> | null | undefined,
 	uv2: ArrayLike<number> | null | undefined,
-	count: number
+	count: number,
+	positions?: ArrayLike<number> | null
 ): Float32Array | null {
-	if (isCarItem(item)) return riverTags(item, colours, uv2, count);
+	if (isCarItem(item)) return riverTags(item, colours, uv2, count, positions);
 	const tinted = TINTED_SLOTS[item.split('/')[0] as KitId];
 	if (!uv2 || !tinted?.length) return null;
 	return slotWeights(uv2, count, tinted);

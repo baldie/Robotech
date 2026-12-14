@@ -25,7 +25,7 @@ import type { Placement } from './dressing';
 import { LIFT, SLAB, STOREY, wellFootprints, type Floor, type Interior } from './interior';
 import type { CityLayout } from './layout';
 import type { Vec3 } from '../math';
-import { itemSize, type ItemRef } from './kits';
+import { isShell, itemSize, type ItemRef } from './kits';
 import { drawnTriangles, floorArea, furnishOfficeFloor } from './office';
 
 /*
@@ -180,7 +180,8 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 	let paid = 0;
 	for (const p of intact) {
 		const up = p.y - floor.y;
-		if (p.item.startsWith('office/wall-')) {
+		// The walls' panels and the flats' finish (#1313) stand as they are.
+		if (isShell(p.item)) {
 			out.push(p);
 			continue;
 		}
@@ -192,6 +193,21 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 			desks.push(p);
 			out.push(scorch({ ...p, yaw: p.yaw + (rnd() * 2 - 1) * WRECK.twist }));
 			continue;
+		}
+		// A flat's furniture (#1290, core/city/rooms) and a lobby's (#1313, the venue kit),
+		// by its size, not its name: a low, wide piece (a table) is shoved askew, a small
+		// one on the floor (a chair, a lamp, a nightstand) can fall; the rest stays where
+		// it stood. Nothing is added.
+		if ((p.item.startsWith('rooms/') || p.item.startsWith('venue/')) && up < ON_DESK[0]) {
+			const [w, h, d] = itemSize(p.item);
+			if (h > 0.1 && h < 0.8 && w * d > 0.5) {
+				out.push(scorch({ ...p, yaw: p.yaw + (rnd() * 2 - 1) * WRECK.twist }));
+				continue;
+			}
+			if (h > 0.1 && h <= WRECK.tipTallest && w * d < 0.6) {
+				out.push(scorch(rnd() < WRECK.tip ? fallen(p, Math.PI / 2) : p));
+				continue;
+			}
 		}
 		if (FALLS.has(p.item) && up < ON_DESK[0] && itemSize(p.item)[1] * p.scale <= WRECK.tipTallest) {
 			out.push(scorch(rnd() < WRECK.tip ? fallen(p, Math.PI / 2) : p));
@@ -256,7 +272,8 @@ const wrecked = new WeakMap<Interior, Map<number, Placement[]>>();
  */
 export function officeFloor(inside: Interior, k: number, wreck: boolean): Placement[] {
 	const intact = furnishOfficeFloor(inside, k);
-	if (!wreck) return intact;
+	// A floor the inside does not have (#1380: a sealed prefab's): nothing standing, nothing to wreck.
+	if (!wreck || !inside.floors[k]) return intact;
 	let floors = wrecked.get(inside);
 	if (!floors) wrecked.set(inside, (floors = new Map()));
 	let list = floors.get(k);

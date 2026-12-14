@@ -3,6 +3,7 @@ import { cityWorld } from '../world/city';
 import { defaultBrainTuning } from '../ai/brain';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
+import { DEATH, fireOnMachine } from '../death/death';
 import { STEP_MS } from '../loop';
 import { GLAUG_BOOSTERS } from '../mind/boosters';
 import { REGULT } from '../mind/regult';
@@ -20,7 +21,7 @@ import {
 	type Quarry,
 	type RoamRules
 } from './roam';
-import { FULL, GRUNT, SKILLS, skilled, skillEnabled, skillOf } from './skill';
+import { FULL, GRUNT, SKILLS, skilled, skillEnabled, skillOf, type Skill } from './skill';
 
 const layout = macrossCity(7);
 const world = roamWorld(layout, cityWorld(layout));
@@ -109,6 +110,9 @@ describe('instinct skill levels (#909)', () => {
 		expect(FULL.heardMs).toBe(ALERT.heardMs);
 		expect(FULL.spread).toBe(0);
 		expect(FULL.tactics).toBe(1);
+		expect(FULL.burstRounds).toBe(ROAM.burstRounds);
+		expect(FULL.roundWeight).toBe(1);
+		expect(FULL.track).toBe(0);
 	});
 
 	it('a grunt is less skilled on every lever', () => {
@@ -248,5 +252,108 @@ describe('instinct skill levels (#909)', () => {
 			was = b.lead;
 		}
 		expect(now).toEqual(was);
+	});
+});
+
+describe('the battle pod’s gun (#1390)', () => {
+	/** Rounds a burst, burst by burst, from a pod of `role` hunting a loud pilot 40 m ahead. */
+	const bursts = (role: Role): number[] => {
+		let lead = pod(role, standard, 2);
+		const out: number[] = [];
+		for (let i = 0; i < 1800; i++) {
+			const step = stepRoam(lead, standard, loud(40), STEP_MS);
+			lead = step.lead;
+			for (const s of step.shots) {
+				if (s.kind !== 'pulse') continue;
+				if (s.opens) out.push(0);
+				if (out.length) out[out.length - 1]!++;
+			}
+		}
+		// The last may be cut short by the run's end.
+		return out.slice(0, -1);
+	};
+
+	it('a burst fires half the rounds it did: 5, not 10', () => {
+		expect(GRUNT.burstRounds).toBe(5);
+		expect(GRUNT.burstRounds).toBe(ROAM.burstRounds / 2);
+		expect(skilled(standard, 'tactical').rules.tuning.burstRounds).toBe(5);
+		const grunt = bursts('tactical');
+		expect(grunt.length).toBeGreaterThan(2);
+		for (const n of grunt) expect(n).toBe(5);
+		// The Glaug keeps its 10.
+		const officer = bursts('officer');
+		expect(officer.length).toBeGreaterThan(2);
+		for (const n of officer) expect(n).toBe(10);
+	});
+
+	it('each round drains 0.245 of a shield hit, not 0.35', () => {
+		expect(DEATH.roundDamage).toBe(0.35);
+		expect(GRUNT.roundWeight).toBe(0.7);
+		const craft = { x: 0, y: 40, z: 0 };
+		const round = {
+			from: { x: 0, y: 40, z: -150 },
+			to: { x: 0, y: 40, z: 150 },
+			travelMs: 270,
+			lands: 'world' as const,
+			kind: 'pulse' as const
+		};
+		const was = fireOnMachine([round], [], craft, DEATH).damage;
+		const now = fireOnMachine([{ ...round, weight: GRUNT.roundWeight }], [], craft, DEATH).damage;
+		expect(was).toBeCloseTo(0.35, 9);
+		expect(now).toBeCloseTo(0.245, 9);
+		// A grunt's rounds carry the weight; an officer's carry none (full).
+		let lead = pod('tactical', standard, 2);
+		let seen = 0;
+		for (let i = 0; i < 1800 && seen < 5; i++) {
+			const step = stepRoam(lead, standard, loud(40), STEP_MS);
+			lead = step.lead;
+			for (const s of step.shots.filter((x) => x.kind === 'pulse')) {
+				expect(s.weight).toBe(0.7);
+				seen++;
+			}
+		}
+		expect(seen).toBeGreaterThan(0);
+	});
+
+	it('more rounds hit a Veritech circling it steadily than before, at a fixed seed', () => {
+		const withGrunt = (g: Skill): RoamRules => ({ ...standard, skill: { ...SKILLS, tactical: g } });
+		/** Rounds that hit, and rounds fired, in 60 s at 40 m/s round a 120 m circle, 30 m up. */
+		const hits = (rules: RoamRules) => {
+			let lead = pod('tactical', rules, 1);
+			let fired = 0;
+			let hit = 0;
+			for (let i = 0; i < 3600; i++) {
+				const t = (i * STEP_MS) / 1000;
+				const w = 40 / 120;
+				const position = {
+					x: at.x + Math.sin(t * w) * 120,
+					y: 30,
+					z: at.z + Math.cos(t * w) * 120
+				};
+				const q: Quarry = {
+					position,
+					afoot: false,
+					forward: { x: 0, y: 0, z: -1 },
+					noise: [{ at: position, reach: 400 }]
+				};
+				const step = stepRoam(lead, rules, q, STEP_MS);
+				lead = step.lead;
+				const rounds = step.shots
+					.filter((s) => s.kind === 'pulse')
+					.map((s) => ({ ...s, weight: 1 }));
+				fired += rounds.length;
+				hit += Math.round(fireOnMachine(rounds, [], position, DEATH).damage / DEATH.roundDamage);
+			}
+			return { hit, fired };
+		};
+		const now = hits(standard);
+		// Before #1390: 10 rounds a burst, walking the line as laid.
+		const before = hits(withGrunt({ ...GRUNT, burstRounds: 10, track: 0 }));
+		// Half the burst, but no tracking: the aim fix alone.
+		const untracked = hits(withGrunt({ ...GRUNT, track: 0 }));
+		expect(now.fired).toBeGreaterThan(20);
+		expect(now.hit).toBeGreaterThan(before.hit);
+		expect(now.hit / now.fired).toBeGreaterThan(before.hit / before.fired);
+		expect(now.hit).toBeGreaterThan(untracked.hit);
 	});
 });

@@ -19,7 +19,10 @@ import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
 import { cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
-import { pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
+import * as driveCode from '../drive';
+import { heapsOf, postsOf } from '../world/city';
+import type { CarCondition } from '../drive';
 import { simFootWorld, simHatches, simHoldSpots, simProtoculture, simTops } from '../city/simFoot';
 import { depotsOf, pickRepair } from '../depot/depots';
 import { REPAIR } from '../depot/repair';
@@ -103,6 +106,12 @@ export interface CityBuilt {
 	 * page's breakables kit (#813). Absent, none sounds.
 	 */
 	readonly alarms?: AlarmList;
+	/**
+	 * What the street's breakables hold of each drivable car nobody has moved
+	 * (#810, by `drivableCars` id): the page's breakables kit, a render kit
+	 * still (#224). Absent, every car stands whole.
+	 */
+	readonly carCondition?: (id: number) => CarCondition;
 }
 
 /**
@@ -256,7 +265,7 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 	return { targets };
 }
 
-type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon'>;
+type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon' | 'drive'>;
 
 /**
  * On foot (#222) and what hangs off it, in `sim`: the pilot out of Guardian
@@ -272,7 +281,8 @@ function footRules(
 ): FootRules {
 	const { search } = data;
 	const pilot = data.guardian && pickFoot(search) ? (code?.foot ?? null) : null;
-	if (!pilot) return { foot: null, cassette: null, repair: null, hand: null, beacon: null };
+	if (!pilot)
+		return { foot: null, cassette: null, repair: null, hand: null, beacon: null, drive: null };
 	const world = built.foot ?? simFootWorld(sim, search, data.lowPower);
 	const tramRide = pickTramRide(search);
 	const hand = handEnabled(search);
@@ -290,8 +300,8 @@ function footRules(
 			tramRide: tramRide === 'classic' ? 'classic' : 'walk',
 			// Fall damage (#1127): more than three storeys is MIA; `?falldeath=off` its kill switch.
 			fall: pilot.pickFallDeath(search),
-			// Facing what you use (#1175): the Use's cone; `?usefacing=off` its kill switch.
-			facing: pilot.pickUseFacing(search)
+			// Facing what you use (#1175): the Use's cone, standard (David's verdict on #1252).
+			facing: pilot.USE_FACING
 		},
 		// Minmei's cassette (#450, `?cassette=off`): null with no two shops far enough apart.
 		cassette:
@@ -313,8 +323,26 @@ function footRules(
 		// The pilot's hand (#918, standard, `?hand=off`): one item held, dropped and picked up.
 		hand: hand ? { tuning: HAND } : null,
 		// The targeting beacon (#927, `?beacon=off`): in hand only.
-		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null
+		beacon: hand && beaconEnabled(search) ? beaconRules(data, sim, built) : null,
+		// Drivable cars (#810, Options > Experimental): the street's cars and the jams', by id.
+		drive: pickDrive(search)
+			? {
+					cars: driveCode.drivableCars(drivingStock(sim)),
+					condition: built.carCondition ?? (() => 'whole'),
+					// Streets and sidewalks only: off the lawns, the stairs and the buildings.
+					fence: driveCode.fenceWorld(driveCode.driveFence(sim.layout)),
+					// What it breaks running into it (#1343): bins, signs, crates; not lamps or trees.
+					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
+					tuning: driveCode.DRIVE,
+					code: driveCode
+				}
+			: null
 	};
+}
+
+/** The placements drivable cars are drawn from (#810), in the order their ids count: the dressing, then the jams. */
+export function drivingStock(sim: CitySim) {
+	return [...sim.dressing, ...sim.evacuation.cars];
 }
 
 /**

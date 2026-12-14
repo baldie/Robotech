@@ -136,6 +136,8 @@ const world = roamWorld(layout, cityWorld(layout));
 /** #411's rules: it always knows where you are, so a Veritech is charged at once. */
 const standard: RoamRules = { ...roamRules(world), learned: null, whim: 1 };
 const off: RoamRules = { ...standard, highground: null };
+/** Where the boss hunts: her own height since she flies higher (#1331). */
+const BOSS_HUNT = ROAM.boss.height.hunt;
 
 /**
  * A foe on a street and a machine low behind something, inside the foe's
@@ -162,7 +164,7 @@ function scene(rise: (at: Vec3) => Vec3[], flyer = true) {
 						forward: { x: 0, y: 0, z: 1 }
 					};
 					const low = { ...at, y: REGULT.stand };
-					const flying = { ...at, y: ROAM.height.hunt };
+					const flying = { ...at, y: BOSS_HUNT };
 					if (inLine(world, low, quarry) || (flyer && inLine(world, flying, quarry))) continue;
 					if (rise(at).some((from) => inLine(world, from, quarry))) return { at, quarry };
 				}
@@ -172,7 +174,7 @@ function scene(rise: (at: Vec3) => Vec3[], flyer = true) {
 
 function foe(role: Role, rules: RoamRules, at: { x: number; y: number; z: number }): Lead {
 	const walks = role !== 'boss';
-	const start = { ...at, y: walks ? REGULT.stand : ROAM.height.hunt };
+	const start = { ...at, y: walks ? REGULT.stand : BOSS_HUNT };
 	return startRoam(
 		{
 			travelled: 0,
@@ -212,7 +214,7 @@ function fight(lead: Lead, rules: RoamRules, quarry: Quarry, seconds: number) {
 }
 
 describe('a foe at large takes the high ground (#1150)', () => {
-	const { at, quarry } = scene((p) => [{ ...p, y: ROAM.height.hunt + 84 }]);
+	const { at, quarry } = scene((p) => [{ ...p, y: BOSS_HUNT + 84 }]);
 
 	it('the rules carry it by default', () => {
 		expect(roamRules(world).highground).toBe(HIGHGROUND);
@@ -221,14 +223,14 @@ describe('a foe at large takes the high ground (#1150)', () => {
 	it('the boss, its line blocked by a building, climbs over it and fires', () => {
 		const out = fight(foe('boss', standard, at), standard, quarry, 14);
 		expect(out.lead.roam!.perch!.lift).toBeGreaterThan(0);
-		expect(out.top).toBeGreaterThan(ROAM.height.hunt + 10);
+		expect(out.top).toBeGreaterThan(BOSS_HUNT + 10);
 		expect(out.shots).toBeGreaterThan(0);
 	});
 
 	it('switched off, it stays at its height with its guns quiet', () => {
 		const out = fight(foe('boss', off, at), off, quarry, 14);
 		expect(out.lead.roam!.perch).toBeUndefined();
-		expect(out.top).toBeLessThan(ROAM.height.hunt + 10);
+		expect(out.top).toBeLessThan(BOSS_HUNT + 10);
 		expect(out.shots).toBe(0);
 	});
 

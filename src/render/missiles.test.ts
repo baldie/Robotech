@@ -62,18 +62,13 @@ it('draws a head and a smoke trail behind every missile, then lets the smoke fad
 	expect(visible('missile smoke')).toBe(false);
 });
 
-it('pops a star where a missile bursts, gone after its life', () => {
-	const view = createMissileView(scene);
-	view.burst([{ at: { x: 0, y: 0, z: 300 }, onTarget: true }]);
-	view.frame(null, 1, STEP, eye, pixel);
-	expect(visible('missile heads')).toBe(true);
-	for (let t = 0; t < MISSILE_LOOK.hitMs + 50; t += STEP) view.frame(null, 1, STEP, eye, pixel);
-	expect(visible('missile heads')).toBe(false);
+it('draws no burst of its own: a burst is a small boom (render/boom, #1303)', () => {
+	const view = createMissileView(scene) as unknown as Record<string, unknown>;
+	expect(view['burst']).toBeUndefined();
 });
 
 it('a reset clears the sky', () => {
 	const view = createMissileView(scene);
-	view.burst([{ at: { x: 0, y: 0, z: 300 }, onTarget: false }]);
 	view.reset();
 	view.frame(null, 1, STEP, eye, pixel);
 	expect(visible('missile heads')).toBe(false);

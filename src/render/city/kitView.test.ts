@@ -92,6 +92,37 @@ describe('instanceMatrix', () => {
 	});
 });
 
+describe('instanceMatrix rolled (#1280)', () => {
+	it('stands a pipe’s own x upright at roll π/2: a downpipe up its wall', () => {
+		const out = new Float32Array(16);
+		// A 2 m straight stretched 3 times, scale 0.5: 3 m, turned to face +x.
+		instanceMatrix(out, 0, 5, 1, -2, Math.PI / 2, 0.5, 3, 0, 1, Math.PI / 2);
+		const m = Matrix.FromArray(out);
+		const end = Vector3.TransformCoordinates(new Vector3(2, 0, 0), m);
+		expect(end.x).toBeCloseTo(5);
+		expect(end.y).toBeCloseTo(4);
+		expect(end.z).toBeCloseTo(-2);
+		// Its front still faces where it was turned.
+		const front = Vector3.TransformCoordinates(new Vector3(0, 0, 1), m);
+		expect(front.x).toBeCloseTo(5.5);
+		expect(front.y).toBeCloseTo(1);
+	});
+
+	it('agrees with the unrolled matrix as the roll goes to nothing', () => {
+		for (const [yaw, tip, stretch, tall] of [
+			[0.4, 0, 1.2, 1],
+			[2.1, Math.PI / 2, 1, 3],
+			[-1, Math.PI, 2, 0.5]
+		] as const) {
+			const a = new Float32Array(16),
+				b = new Float32Array(16);
+			instanceMatrix(a, 0, 1, 2, 3, yaw, 1.5, stretch, tip, tall);
+			instanceMatrix(b, 0, 1, 2, 3, yaw, 1.5, stretch, tip, tall, 1e-9);
+			for (let i = 0; i < 16; i++) expect(b[i]).toBeCloseTo(a[i]!, 6);
+		}
+	});
+});
+
 describe('InstanceSet made again and again (#675)', () => {
 	const setup = () => {
 		const scene = new Scene(new NullEngine());

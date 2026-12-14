@@ -77,7 +77,7 @@ export function drawnAround(
 ): number[] {
 	return stream
 		.held()
-		.filter((id) => !layout.buildings[id]?.depot)
+		.filter((id) => !layout.buildings[id]?.depot && !layout.buildings[id]?.prefab)
 		.map((id) => ({ id, d: stream.lotDistance(id, x, z) }))
 		.filter((n) => n.d <= reach)
 		.sort((p, q) => p.d - q.d || p.id - q.id)

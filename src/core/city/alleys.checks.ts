@@ -1,6 +1,7 @@
 // What every city's alley clutter keeps to (#1216), shared by alleys.test.ts
 // (a seeded sample) and alleys.sweep.test.ts (every seed, both tiers). Each
 // check returns its failures, so a test names them all.
+import { box, type Box } from '../collision/proxy';
 import { FOOT, LAYER } from '../world/layers';
 import { overlapDepth } from '../world/placement';
 import { view } from '../world/world';
@@ -11,7 +12,11 @@ import {
 	alleyPlacements,
 	alleysIn,
 	alleyTriangles,
+	CAN_ITEM,
 	pieceBox,
+	PIPE_ITEMS,
+	PIPE_PIECES,
+	PIPES,
 	STAIN_ITEMS,
 	WALL_ITEMS,
 	type Alley
@@ -25,6 +30,7 @@ import { streetDoorsOf, type StreetDoor } from './interior';
 import { itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout } from './layout';
 import { levelsOf, tramStairRects } from './levels';
+import { PLANT_EXTENT } from './roofPlant';
 import { cityLayout, setCitySwitches } from './simCity';
 
 export interface AlleyCity {
@@ -51,6 +57,47 @@ export function alleyCity(seed: number, lowPower: boolean): AlleyCity {
 }
 
 const KINDS = new Set<ItemRef>(Object.values(ALLEY_ITEMS));
+const isPipe = (p: Placement) => PIPE_PIECES.includes(p.item);
+const PIPE_R = PLANT_EXTENT['pipe-2'].max[1]! * PIPES.scale;
+
+/**
+ * A pipe piece's box (#1280): a straight from its origin along its own x,
+ * stood upright when rolled, else along its yaw; an elbow its whole reach
+ * round its inlet, either way.
+ */
+export function pipeBox(p: Placement): Box {
+	const yawQ = { x: 0, y: Math.sin(p.yaw / 2), z: 0, w: Math.cos(p.yaw / 2) };
+	if (p.item === PIPE_ITEMS.elbow) {
+		// Lying flat: its reach round its inlet on plan, the pipe's own thickness up.
+		const r = PLANT_EXTENT['pipe-elbow'].max[0]! * p.scale;
+		return box({ x: p.x, y: p.y, z: p.z }, { x: r, y: PIPE_R, z: r }, yawQ);
+	}
+	const len = 2 * p.scale * (p.stretch ?? 1);
+	if (p.roll)
+		return box({ x: p.x, y: p.y + len / 2, z: p.z }, { x: PIPE_R, y: len / 2, z: PIPE_R }, yawQ);
+	const dx = Math.cos(p.yaw),
+		dz = -Math.sin(p.yaw);
+	return box(
+		{ x: p.x + (dx * len) / 2, y: p.y, z: p.z + (dz * len) / 2 },
+		{ x: len / 2, y: PIPE_R, z: PIPE_R },
+		yawQ
+	);
+}
+
+/** Points along a pipe piece, every half metre, for the glass and door tests. */
+function pipePoints(p: Placement): [number, number, number][] {
+	const b = pipeBox(p);
+	if (p.item === PIPE_ITEMS.elbow) return [[p.x, p.y, p.z]];
+	const out: [number, number, number][] = [];
+	const len = 2 * p.scale * (p.stretch ?? 1);
+	for (let t = 0; t <= len + 1e-6; t += 0.5)
+		out.push(
+			p.roll
+				? [p.x, p.y + t, p.z]
+				: [p.x + Math.cos(p.yaw) * t, b.center.y, p.z - Math.sin(p.yaw) * t]
+		);
+	return out;
+}
 const at = (c: AlleyCity, p: Placement) =>
 	`seed ${c.seed}${c.lowPower ? ' low' : ''} ${p.item} at ${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 
@@ -58,6 +105,9 @@ const at = (c: AlleyCity, p: Placement) =>
 export function kinds(c: AlleyCity): string[] {
 	const out: string[] = [];
 	for (const p of c.pieces) if (!KINDS.has(p.item)) out.push(`${at(c, p)}: not an alley kind`);
+	// A garbage can is the street's bin, drawn only (#1280): nothing knocks it over.
+	for (const p of c.pieces)
+		if ((p.item === CAN_ITEM) !== !!p.still) out.push(`${at(c, p)}: still only as a can`);
 	if (c.alleys.length < 100) out.push(`seed ${c.seed}: only ${c.alleys.length} walls dressed`);
 	return out;
 }
@@ -83,6 +133,29 @@ export function doors(c: AlleyCity): string[] {
 		return d;
 	};
 	for (const p of c.pieces) {
+		// A pipe (#1280): a downpipe's foot, or a wall run, which keeps over the doors' tops.
+		if (isPipe(p)) {
+			if (p.item === PIPE_ITEMS.straight && p.roll) {
+				c.layout.buildings.forEach((_, id) => {
+					for (const door of doorsOf(id))
+						if (door.y0 <= p.y + 3 && toDoor(door, p.x, p.z) < PIPE_R * 2)
+							out.push(`${at(c, p)}: in a door of building ${id}`);
+				});
+			} else {
+				const low = pipeBox(p);
+				for (const [x, , z] of pipePoints(p))
+					c.layout.buildings.forEach((_, id) => {
+						for (const door of doorsOf(id))
+							if (
+								toDoor(door, x, z) < 0.5 &&
+								low.center.y - PIPE_R < door.y1 &&
+								low.center.y + PIPE_R > door.y0
+							)
+								out.push(`${at(c, p)}: across a door of building ${id}`);
+					});
+			}
+			continue;
+		}
 		const [w, , d] = itemSize(p.item);
 		const r = WALL_ITEMS.includes(p.item) ? w / 2 : Math.hypot(w, d) / 2;
 		c.layout.buildings.forEach((b, id) => {
@@ -113,6 +186,12 @@ export function panes(c: AlleyCity): string[] {
 	const glass = new Panes(c.layout);
 	for (const p of c.pieces) {
 		if (STAIN_ITEMS.includes(p.item)) continue;
+		if (isPipe(p)) {
+			for (const [x, y, z] of pipePoints(p))
+				for (const { pane } of glass.near({ x, y, z }, PIPE_R))
+					out.push(`${at(c, p)}: before pane ${pane.id}`);
+			continue;
+		}
 		const [w, h] = itemSize(p.item);
 		for (const { pane } of glass.near({ x: p.x, y: p.y + h / 2, z: p.z }, Math.max(w, h) / 2))
 			out.push(`${at(c, p)}: before pane ${pane.id}`);
@@ -147,6 +226,15 @@ export function backs(c: AlleyCity): string[] {
 export function grounded(c: AlleyCity): string[] {
 	const out: string[] = [];
 	for (const p of c.pieces) {
+		// A pipe (#1280): at its own scale, never tipped on its own; a downpipe's foot
+		// just into the ground, or up its wall above the one under it.
+		if (isPipe(p)) {
+			if (p.scale !== PIPES.scale) out.push(`${at(c, p)}: not at the pipe's scale`);
+			const g = groundTop(c.layout, p.x, p.z);
+			if (p.roll && p.y < g - PIPES.sink - 1e-6) out.push(`${at(c, p)}: into the ground`);
+			if (!p.roll && p.y < g + PIPES.runAt[0] - 0.6) out.push(`${at(c, p)}: a wall run too low`);
+			continue;
+		}
 		const wall = WALL_ITEMS.includes(p.item);
 		const g = wall ? null : groundTop(c.layout, p.x, p.z);
 		if (STAIN_ITEMS.includes(p.item)) {
@@ -165,28 +253,32 @@ export function clear(c: AlleyCity): string[] {
 	const solid = view(c.world, FOOT | LAYER.FOOTWAY, LAYER.RAILS);
 	// As alleys tests them (PROBE tall at least), a hair smaller: touching is not standing in.
 	const boxOf = (p: Placement) => {
-		const b = pieceBox(p.item, p.x, p.y, p.z, p.yaw);
+		const b = isPipe(p) ? pipeBox(p) : pieceBox(p.item, p.x, p.y, p.z, p.yaw);
 		return { ...b, half: { x: b.half.x - 0.03, y: b.half.y - 0.005, z: b.half.z - 0.03 } };
 	};
 	const boxes = c.pieces.map(boxOf);
 	c.pieces.forEach((p, i) => {
 		const b = boxes[i]!;
-		if (!WALL_ITEMS.includes(p.item))
+		// A wall box and a pipe (#1280) stand against their own wall.
+		if (!WALL_ITEMS.includes(p.item) && !isPipe(p))
 			for (const o of solid)
 				if (overlapDepth(b, o) > 0.02) {
 					out.push(`${at(c, p)}: in something the pilot meets`);
 					break;
 				}
-		for (let k = 0; k < i; k++)
+		for (let k = 0; k < i; k++) {
+			// A pipe's own pieces meet end to end.
+			if (isPipe(p) && isPipe(c.pieces[k]!)) continue;
 			if (overlapDepth(b, boxes[k]!) > 0.02) out.push(`${at(c, p)}: in ${c.pieces[k]!.item}`);
+		}
 	});
 	return out;
 }
 
-/** Each wall's cluster under its cap. */
+/** Each wall's cluster under its cap, its pipes apart (#1280: they are held to the frame budget). */
 export function capped(c: AlleyCity): string[] {
 	return c.alleys
-		.filter((a) => alleyTriangles(a.pieces) > ALLEYS.triangles)
+		.filter((a) => alleyTriangles(a.pieces.filter((p) => !isPipe(p))) > ALLEYS.triangles)
 		.map(
 			(a) =>
 				`seed ${c.seed} building ${a.building} wall ${a.face}: ${alleyTriangles(a.pieces)} triangles`

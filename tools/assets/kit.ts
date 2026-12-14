@@ -53,6 +53,7 @@ import { seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
+import { emittedTriangles, glbJson, rootTriangles } from './emitted';
 import { GLASS_SLOT, SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
 import { restingFree, scatterPlan } from './scatter';
 
@@ -381,6 +382,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				transformPrimitive(p, world);
 				// A slice of a whole building (#1051): only the parts wholly inside the box.
 				if (item.crop && !cropPrimitive(p, item.crop)) continue;
+				// A whole building sealed shut (#1295): its rooms and furniture left out.
+				if (item.hollow && !cropPrimitive(p, item.hollow, false)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -455,10 +458,9 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				: [-(min[0]! + max[0]!) / 2, -min[1]!, -(min[2]! + max[2]!) / 2];
 		const m = rotScaleTranslate(item.yaw ?? 0, s, centre);
 		const mesh = doc.createMesh(item.id);
-		for (const p of prims) {
-			transformPrimitive(p, m);
-			mesh.addPrimitive(p);
-		}
+		for (const p of prims) transformPrimitive(p, m);
+		if (item.raiseAbove) raiseAbove(prims, item.raiseAbove);
+		for (const p of prims) mesh.addPrimitive(p);
 		made.push(doc.createNode(item.id).setMesh(mesh));
 		if (pivotNodes.size) {
 			const out: Record<string, [number, number, number]> = {};
@@ -479,6 +481,30 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
+}
+
+/**
+ * An item's upper part raised (#1313, KitItem.raiseAbove): every corner above
+ * `from` (baked metres) lifted by one amount, so the highest reaches `to`.
+ */
+export function raiseAbove(
+	prims: readonly Primitive[],
+	{ from, to }: { from: number; to: number }
+): void {
+	let top = -Infinity;
+	for (const p of prims) {
+		const a = p.getAttribute('POSITION')!.getArray()!;
+		for (let i = 1; i < a.length; i += 3) top = Math.max(top, a[i]!);
+	}
+	if (!(top > from) || to <= from)
+		throw new Error(`raiseAbove: top ${top} not above ${from}, or ${to} not above it`);
+	const lift = to - top;
+	for (const p of prims) {
+		const position = p.getAttribute('POSITION')!;
+		const a = position.getArray()!.slice() as Float32Array;
+		for (let i = 1; i < a.length; i += 3) if (a[i]! > from + 1e-4) a[i] = a[i]! + lift;
+		position.setArray(a);
+	}
 }
 
 /**
@@ -543,9 +569,14 @@ export function partsByPlace(positions: ArrayLike<number>, indices: ArrayLike<nu
 
 /**
  * Keeps only the parts of `p` wholly inside `box` (#1051, KitItem.crop), its
- * positions already in the file's frame. False if nothing is left.
+ * positions already in the file's frame; with `keepInside` false, only the
+ * parts not wholly inside it (#1295, KitItem.hollow). False if nothing is left.
  */
-function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean {
+function cropPrimitive(
+	p: Primitive,
+	box: NonNullable<KitItem['crop']>,
+	keepInside = true
+): boolean {
 	const positions = p.getAttribute('POSITION')!.getArray()!;
 	const all = p.getIndices()?.getArray();
 	const indices = all ?? Uint32Array.from({ length: positions.length / 3 }, (_, i) => i);
@@ -563,7 +594,8 @@ function cropPrimitive(p: Primitive, box: NonNullable<KitItem['crop']>): boolean
 			}
 			if (!inside) break;
 		}
-		if (inside) for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
+		if (inside === keepInside)
+			for (const t of part) kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
 	}
 	if (kept.length === 0) return false;
 	if (p.getIndices()) p.getIndices()!.setArray(Uint32Array.from(kept));
@@ -1320,6 +1352,22 @@ function hashBytes(bytes: Uint8Array): string {
 	return createHash('sha256').update(bytes).digest('hex').slice(0, 16);
 }
 
+/**
+ * A kit's last step: Draco-compressed and written as GLB bytes, with the
+ * triangles those bytes hold (#1374), in all and under each of the scene's top
+ * nodes in order. Draco drops degenerate faces as it encodes, so a count taken
+ * before the write is what the manifest said and the mesh did not hold.
+ */
+export async function emitKit(
+	io: NodeIO,
+	doc: Document
+): Promise<{ glb: Uint8Array; triangles: number; items: number[] }> {
+	await compressGeometry(doc, 'draco');
+	const glb = await io.writeBinary(doc);
+	const json = glbJson(glb);
+	return { glb, triangles: emittedTriangles(json), items: rootTriangles(json) };
+}
+
 export async function bakeKit(
 	io: NodeIO,
 	kit: KitConfig,
@@ -1388,17 +1436,22 @@ export async function bakeKit(
 			const { min, max } = boundsOf(mesh.listPrimitives());
 			return {
 				id: node.getName(),
-				triangles: trianglesOf(mesh),
+				// Set from the written bytes below (#1374): Draco drops degenerate faces.
+				triangles: 0,
 				size: [round(max[0]! - min[0]!), round(max[1]! - min[1]!), round(max[2]! - min[2]!)]
 			};
 		});
-	const triangles = countDocTriangles(doc);
 	const primitives = doc
 		.getRoot()
 		.listMeshes()
 		.reduce((n, m) => n + m.listPrimitives().length, 0);
-	const runtime = kit.sealed ? await measure(doc) : null;
-	await compressGeometry(doc, 'draco');
+	const measured = kit.sealed ? await measure(doc) : null;
+	const emitted = await emitKit(io, doc);
+	const { glb, triangles } = emitted;
+	if (emitted.items.length !== items.length)
+		throw new Error(`${kit.id}: wrote ${emitted.items.length} items, meant ${items.length}`);
+	items.forEach((item, i) => (item.triangles = emitted.items[i]!));
+	const runtime = measured ? { ...measured, triangles } : null;
 
 	const target = join(outDir, KITS_DIR, kit.id);
 	await rm(target, { recursive: true, force: true });
@@ -1407,7 +1460,6 @@ export async function bakeKit(
 	let sealed: SealedEntry | undefined;
 	if (kit.sealed) {
 		// Never written readable (#632): sealed in memory, as the SDF-1 is.
-		const glb = await io.writeBinary(doc);
 		try {
 			const loaded = await loadGlbBytesInBabylon(glb);
 			if (loaded.vertices === 0)
@@ -1442,7 +1494,7 @@ export async function bakeKit(
 		};
 	} else {
 		const written = join(target, KIT_FILE);
-		await io.write(written, doc);
+		await writeFile(written, glb);
 		findings.push(...(await checkLoadsInBabylon(written)));
 	}
 	// An Asset Store pack has no licence file: the config's credit ships instead.

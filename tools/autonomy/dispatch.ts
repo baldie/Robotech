@@ -18,7 +18,9 @@
 //    slots), then `critical`, then `high` issues, then `bug`, then every other
 //    `task`, each oldest (lowest number) first. An issue with a hold marker
 //    (`<!-- hold: <reason> -->`, lifted by `<!-- unhold -->`, #1178) goes
-//    under Skipped with its reason.
+//    under Skipped with its reason. At most LOCAL_CAP machine-only builders
+//    run at once (#1316): a machine-only ticket past that is skipped as
+//    `local cap full` and cloud-able work takes its slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
 //    were never reopened, closed by a PR or marked `<!-- overtaken: #N -->`,
@@ -32,6 +34,15 @@ import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
+/**
+ * Of those, slots for local builders on David's PC (#1316, David 2026-12-13:
+ * "cap local builders at two"): more at once made tests time out under load.
+ */
+export const LOCAL_CAP = 2;
+/** The builder name a local (machine-only) claim or follow-up lease carries. */
+export const LOCAL_BUILDER = 'tower-local';
+/** Why a machine-only ticket past the local cap is not in Next. */
+export const LOCAL_FULL = 'local cap full: waiting for a local slot';
 /** Issue and comment authors whose words count; anyone else is untrusted. */
 export const TRUSTED_AUTHORS: readonly string[] = ['baldie', 'robotech-runner[bot]'];
 
@@ -139,6 +150,21 @@ export function hold(issue: Issue): string | null {
 	return last;
 }
 
+const MACHINE_ONLY = /\bmachine[- ]only\b|\blocal builder\b/i;
+
+/**
+ * Whether a ticket must run on David's PC (#1316): its body or a trusted
+ * comment says `Machine-only` or `Local builder` in plain text (a mention in
+ * backticks, as when a ticket describes the rule, does not count).
+ */
+export function machineOnly(issue: Issue): boolean {
+	const texts = [
+		...(TRUSTED_AUTHORS.includes(issue.author) ? [issue.body] : []),
+		...issue.comments.filter((c) => TRUSTED_AUTHORS.includes(c.author)).map((c) => c.body)
+	];
+	return texts.some((t) => MACHINE_ONLY.test(t.replace(/`[^`\n]*`/g, '')));
+}
+
 /** Any claim marker at all, live or not, from a trusted author. */
 function everClaimed(comments: IssueComment[]): boolean {
 	return comments.some(
@@ -212,6 +238,8 @@ export interface Slot {
 	number: number;
 	issue: number | null;
 	detail: string;
+	/** A local builder holds (or will hold) it (#1316). */
+	local?: boolean;
 }
 
 export interface Item {
@@ -221,12 +249,15 @@ export interface Item {
 	issue: number | null;
 	title: string;
 	detail?: string;
+	/** Machine-only: needs a local slot (#1316). */
+	local?: boolean;
 	/** Position in the queue, from 1; only on queued items. */
 	position?: number;
 }
 
 export interface Plan {
 	cap: number;
+	localCap: number;
 	at: string;
 	inFlight: Slot[];
 	free: number;
@@ -247,11 +278,17 @@ export function plan(input: {
 	open: ReadonlySet<number>;
 	now: Date;
 	cap?: number;
+	localCap?: number;
 	/** From `plannedNotQueued` (#1293). */
 	planned?: Orphan[];
 }): Plan {
 	const cap = input.cap ?? CAP;
+	const localCap = input.localCap ?? LOCAL_CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
+	const isLocal = (issue: number | null) => {
+		const i = byNumber.get(issue ?? -1);
+		return i !== undefined && machineOnly(i);
+	};
 	const claims = new Map<number, Claim>();
 	for (const i of input.issues) {
 		const c = liveClaim(i.comments, input.now);
@@ -266,7 +303,8 @@ export function plan(input: {
 				kind: 'claim',
 				number: i.number,
 				issue: i.number,
-				detail: `${c.who} run=${c.run} until ${c.until}`
+				detail: `${c.who} run=${c.run} until ${c.until}`,
+				local: c.who === LOCAL_BUILDER || machineOnly(i)
 			});
 		}
 	}
@@ -284,20 +322,23 @@ export function plan(input: {
 				kind: 'running',
 				number: pr.number,
 				issue,
-				detail: `${running.who} run=${running.run} until ${running.until}`
+				detail: `${running.who} run=${running.run} until ${running.until}`,
+				local: running.who === LOCAL_BUILDER || isLocal(issue)
 			});
 			continue;
 		}
 		const trouble = pr.draft ? [] : prTrouble(pr);
 		if (trouble.length === 0) continue;
 		const detail = trouble.join(', ');
-		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail });
+		const local = isLocal(issue);
+		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail, local });
 		followUps.push({
 			tier: 'follow-up',
 			number: pr.number,
 			issue,
 			title: pr.title ?? byNumber.get(issue ?? -1)?.title ?? '',
-			detail
+			detail,
+			local
 		});
 	}
 
@@ -326,7 +367,13 @@ export function plan(input: {
 			skipped.push({ number: i.number, reason });
 			continue;
 		}
-		fresh.push({ tier: tier!, number: i.number, issue: i.number, title: i.title });
+		fresh.push({
+			tier: tier!,
+			number: i.number,
+			issue: i.number,
+			title: i.title,
+			local: machineOnly(i)
+		});
 	}
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
@@ -334,13 +381,35 @@ export function plan(input: {
 	// Follow-ups already hold their slots in the count; they start first, up
 	// to the cap less the live claims. New work fills the free slots.
 	const followRoom = Math.max(0, cap - busy);
-	const next = [...followUps.slice(0, followRoom), ...fresh.slice(0, free)];
-	const queue = [...followUps.slice(followRoom), ...fresh.slice(free)].map((item, k) => ({
+	// Local builders already running hold local slots (#1316). A machine-only
+	// item with no local slot left is skipped, so cloud-able work moves up.
+	let localRoom = Math.max(
+		0,
+		localCap - inFlight.filter((s) => s.local && s.kind !== 'follow-up').length
+	);
+	const next: Item[] = [];
+	const queued: Item[] = [];
+	const take = (items: Item[], room: number) => {
+		let taken = 0;
+		for (const item of items) {
+			if (item.local && localRoom <= 0) {
+				skipped.push({ number: item.number, reason: LOCAL_FULL });
+			} else if (taken < room) {
+				next.push(item);
+				taken++;
+				if (item.local) localRoom--;
+			} else queued.push(item);
+		}
+	};
+	take(followUps, followRoom);
+	take(fresh, free);
+	const queue = queued.map((item, k) => ({
 		...item,
 		position: k + 1
 	}));
 	return {
 		cap,
+		localCap,
 		at: input.now.toISOString(),
 		inFlight,
 		free,
@@ -356,16 +425,21 @@ function line(item: Item): string {
 		const on = item.issue === null ? '' : ` for #${item.issue}`;
 		return `PR #${item.number}${on}: follow-up (${item.detail}) ${item.title}`.trimEnd();
 	}
-	return `#${item.number} [${item.tier}] ${item.title}`;
+	return `#${item.number} [${item.tier}]${item.local ? ' [local]' : ''} ${item.title}`;
 }
 
 export function render(p: Plan): string {
-	const out = [`Dispatch at ${p.at}, CAP ${p.cap}`, '', `In flight: ${p.inFlight.length}`];
+	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
+	const out = [
+		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}`,
+		'',
+		`In flight: ${p.inFlight.length} (local ${local} of ${p.localCap})`
+	];
 	for (const s of p.inFlight) {
-		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}`;
+		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}${s.local ? ' [local]' : ''}`;
 		out.push(
 			s.kind === 'claim'
-				? `  #${s.number} claimed: ${s.detail}`
+				? `  #${s.number}${s.local ? ' [local]' : ''} claimed: ${s.detail}`
 				: s.kind === 'running'
 					? `${pr} follow-up running: ${s.detail}`
 					: `${pr} needs a follow-up: ${s.detail}`

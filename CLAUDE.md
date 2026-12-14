@@ -27,6 +27,7 @@
 | `npm run dev` | Dev server, **always** `http://localhost:5173` |
 | `npm run preview` | Serves `dist/`, **always** `http://localhost:4173` |
 | `npm run build` | Typecheck, then Vite build into `dist/` |
+| `npm run latest` | David's always-latest copy (#1378), **always** `http://localhost:4180`, also on the LAN (it prints the phone URL). Keeps a detached worktree `Robotech-latest` beside the main checkout, fetches every 2 min, rebuilds on a new `origin/main` head (`npm ci` only when the lockfile changed) and swaps a build in only when it succeeded, so a failed build keeps the last good one live. `/__latest` and the menu's build line say which commit is live; its log is `Robotech-latest/.latest/latest.log`. `latest:install` / `latest:uninstall` register or remove a per-user logon task that starts it hidden: David runs those, agents never. `worktrees:sweep` never removes `Robotech-latest`. Not a builder's server: leave 4180 alone |
 | `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models or read raw (LFS) sources. `npm run test:sweep` runs only the `*.sweep.test.ts` files, the exhaustive cases behind a fast test's sample (#472) |
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
@@ -35,12 +36,14 @@
 | `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it beside `ci`, split over three runners (`-- --shard i/3`), reporting as the one `visual` check |
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
+| `npm run shot -- <scenario> [--camera …] [--frames N] [--upload]` | **See what you built** (#1315). Puts the built game into a real gameplay moment and screenshots it on the fake clock: same frames on any machine. `--list` names the moments (the Destroid's volley on marked pods, a building at each ruin stage, a flat's kitchen, the bunker stair, …); a raw query works too. `--camera <target>,<dist>,<yaw>,<pitch>` aims the eye; `--frames` adds a strip; `--said beacon,foot` prints the page's data-* words; `--upload` puts the PNGs on `decision-media` and prints their URLs; `--check` is the 5-frame timing check. Serves `dist/` on a free port, so `npm run build` first |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
 | `npm run audio:add -- <file> [name]` | **All new audio comes in through this** (#1187). Copies the file (never moves it) into `assets/audio/sfx/` as the WAV master, registers it as a one-shot in `tools/audio/sfx-loops.ts`, then runs `audio:sfx` for it alone: silence trimmed at both ends (a hand-written `trim` wins; loops and `autoTrim: false` clips are left whole), encoded at the current settings (`tools/audio/encode-settings.ts`), the container squeezed losslessly, and a size report printed. Needs ffmpeg on PATH |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
+| `npm run worktrees:sweep [-- --dry-run]` | Removes stale worktrees safely (#1270). Never the main checkout, `Robotech-refresh`, `Robotech-latest` (#1378), the one it runs in, or anything outside David's Robotech folders; keeps any with uncommitted or unpushed work, an open PR, a live claim, follow-up lease or `in-progress` on its issue (from `issue-<n>…` or the folder's `Robotech-<n>`), a file modified in the last 6 h, or files under `assets/private/` (#1339), and keeps all if it cannot read GitHub. Deletes a local branch only when it is in `origin/main`, prunes, and prints what it removed and kept and why |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
-| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
+| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main`, as parallel jobs named `ci <part>` (`ci fast`, `ci sweep 1/3..3/3`, `ci assets`, `ci build`) that the one required `ci` check waits on (#1116) |
 
 **Chromium for the Playwright tools** (#873). Every tool launches it through
 `launchChromium()` in `tools/release/chromium.ts`: set `CHROMIUM_PATH` to use
@@ -73,7 +76,7 @@ a few seconds. When a check must cover a whole city, every seed or every
 building, test a small, seeded, representative sample in the `*.test.ts` and
 put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test` and
-`npm run ci` run them all, CI's `ci` job runs the ones a PR reaches, and every
+`npm run ci` run them all, CI's `ci sweep` shards run the ones a PR reaches, and every
 push to `main` runs them all (#1118).
 
 Vitest's summary line counts a test file's own top-level code, including
@@ -113,6 +116,21 @@ node there may belong to another project. It identifies ours by the repo path on
 the holder's command line, which is why `tools/dev-server.mjs` launches Vite by
 absolute path. If it refuses, it prints the PID — `taskkill /PID <pid> /F` is
 then your call, not its.
+
+**Shots of the real moment** (#1315). A PR that changes how something looks or
+plays includes `npm run shot` captures of that moment, uploaded with `--upload`,
+and the builder reads every one before posting it. A moment is a scenario in
+`tools/shot/scenarios.ts`: URL words that core stages on the new run
+(`core/net/start`: `?beaconpose=`, `?shotfoes=N` pods round the beacon,
+`?shotpilot=room:kitchen|living|bedroom|bunker:stair|x:y:z:yaw`), then
+`stepRun` on the fixed tick; never an edit of `run` between steps. Ruin stages
+(`?shotruin=near|<id>:wounded|rumbling|falling|rubble`) land the rounds a gun
+would, on the first step. `?shotcam=` (`core/camera/shotCam`, view only) aims
+the eye: `craft`, `pilot`, `foe[:n]`, `destroid`, `beacon`, `building:<id|near>`
+or `x:y:z`, then distance, yaw (`~` from its heading), pitch, lift; distance 0
+is that thing's own eyes. A new moment is one more scenario entry. In a cloud
+session the API write is refused, so `--upload` pushes one commit to
+`decision-media` with git plumbing instead (the working tree is left alone).
 
 **Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
 it is what CI checks. A Windows render never matches it (the HUD's system fonts
@@ -224,7 +242,7 @@ idle, and then say which cards it is waiting on.
 **Dispatch by script** (#1161). Tower starts only what `npm run dispatch`
 prints under **Next**: it counts work in flight against the cap of 6 and orders
 the rest (follow-ups for stuck PRs, then `critical`, `high`, `bug`, `task`,
-oldest first). A ticket David files mid-session is filed and reported with its
+oldest first). At most `LOCAL_CAP` = 2 of the 6 are local builders (#1316): a ticket whose body says `Machine-only` or `Local builder`, or claimed or leased by `tower-local`; past that it is skipped as `local cap full` and cloud-able work fills the slot. A ticket David files mid-session is filed and reported with its
 queue position, never started in the same turn unless it is Next.
 Its **Planned, not queued** section (#1293) lists closed `idea` cards answered A
 or C that were never reopened or closed by a PR, and spec `### Slice <n>` /
@@ -240,6 +258,9 @@ The dispatcher lists it under Skipped as `held: <reason>` and never under Next.
 Lift it with a comment holding `<!-- unhold -->`. The latest hold or unhold
 marker wins, reading the issue body first, then trusted comments (David's or
 the app's) in order; never edit an old comment to lift a hold.
+
+**Sweep worktrees** (#1270). Tower runs `npm run worktrees:sweep` on every
+queue sweep. Builders remove their own worktree once their PR merges.
 
 **Mark a running follow-up** (#1182). When Tower starts a follow-up builder on a
 PR, it first posts `<!-- follow-up: tower-cloud run=<id> until=<ISO-8601 UTC> -->`

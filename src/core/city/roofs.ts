@@ -11,7 +11,7 @@
 // no street, lot or building.
 import { seeded } from '../breach/random';
 import type { Building, Part, Prop, PropKind } from './layout';
-import { HEADHOUSE, inset, partOutline, roofAccess, type XZ } from './stairFrame';
+import { HEADHOUSE, inset, partOutline, roofAccess, skylightBeside, type XZ } from './stairFrame';
 
 /** Size of every roof prop at `size` 1, in its own frame: half-width x, half-depth z, height. */
 export const ROOF_DIMS = {
@@ -227,18 +227,25 @@ export function roofDressing(
 	// The things the roof kinds already put in the middle.
 	const yaw = rnd() < 0.5 ? 0 : Math.PI / 2;
 	if (b.roof === 'glass') {
-		const s = Math.min(w, d) * (0.3 + rnd() * 0.25);
-		out.push({
-			kind: 'skylight',
-			x: cx,
-			z: cz,
-			y,
-			yaw,
-			size: s,
-			height: Math.min(s * 0.45, room),
-			color: 5
-		});
-		block(cx, cz, s * 0.75);
+		const s0 = Math.min(w, d) * (0.3 + rnd() * 0.25);
+		// In the middle; where the stair comes up there (#1259), beside its headhouse.
+		const sky = access
+			? skylightBeside(top, [access.house, access.apron], s0)
+			: { x: cx, z: cz, s: s0 };
+		if (sky) {
+			const { x, z, s } = sky;
+			out.push({
+				kind: 'skylight',
+				x,
+				z,
+				y,
+				yaw,
+				size: s,
+				height: Math.min(s * 0.45, room),
+				color: 5
+			});
+			block(x, z, s * 0.75);
+		}
 	}
 	if (b.roof === 'dome') {
 		// A dome on a low drum, in the middle: sized in metres, like the skylight.

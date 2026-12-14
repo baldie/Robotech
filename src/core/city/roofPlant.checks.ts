@@ -17,6 +17,7 @@ import type { CityLayout, Prop } from './layout';
 import { macrossCity } from './levels';
 import { ROOF_DIMS } from './roofs';
 import {
+	drawnExtent,
 	PLANT_BOXES,
 	PLANT_EXTENT,
 	PLANT_KINDS,
@@ -41,10 +42,15 @@ export function plantCity(seed: number): PlantCity {
 	return { layout, plant: roofPlant(layout) };
 }
 
-/** A piece's corners in the world: its extent scaled, stretched, tipped, turned, lifted and moved. */
+/**
+ * A piece's corners in the world as drawn: its extent in Babylon's frame (the
+ * pack's x negated, as render/city/kitView draws it, #1332) scaled, stretched,
+ * tipped, turned, lifted and moved. Held in the pack's frame, this passed while
+ * the duct straights stood off their runs.
+ */
 export function pieceCorners(p: Placement): [number, number, number][] {
 	const item = p.item.split('/')[1] as keyof typeof PLANT_EXTENT;
-	const { min, max } = PLANT_EXTENT[item];
+	const { min, max } = drawnExtent(item);
 	const out: [number, number, number][] = [];
 	const ct = Math.cos(p.tip ?? 0),
 		st = Math.sin(p.tip ?? 0);
@@ -99,6 +105,51 @@ export function expectInside(
 		}
 		// Something of it stands up off the roof.
 		expect(top, at).toBeGreaterThan(0.1);
+	}
+}
+
+/** What a run is made of, end to end, the turbine on its elbow too: not its stands. */
+const RUN_ITEMS = new Set([
+	'duct-2',
+	'duct-up',
+	'duct-end',
+	'louvre',
+	'ventilator',
+	'pipe-2',
+	'pipe-elbow',
+	'pipe-cap'
+]);
+
+/**
+ * Every duct and pipe run unbroken as drawn (#1332): its pieces' spans along
+ * the prop's x, end to end, with no gap between them, from one end of its box
+ * to the other. The duct straights drawn mirrored stood behind the run's start,
+ * a gap from there to the elbow and its turbine.
+ */
+export function expectUnbroken(city: PlantCity): void {
+	const byProp = new Map<number, PlantPiece[]>();
+	for (const p of city.plant.pieces)
+		if (p.kind === 'duct') byProp.set(p.prop, [...(byProp.get(p.prop) ?? []), p]);
+	for (const [index, pieces] of byProp) {
+		const p = city.layout.props[index]!;
+		const c = Math.cos(p.yaw),
+			s = Math.sin(p.yaw);
+		const spans = pieces
+			.filter((q) => RUN_ITEMS.has(q.placement.item.split('/')[1]!))
+			.map((q) => {
+				const us = pieceCorners(q.placement).map(([x, , z]) => c * (x - p.x) - s * (z - p.z));
+				return [Math.min(...us), Math.max(...us)] as const;
+			})
+			.sort((a, b) => a[0] - b[0]);
+		const at = `duct ${index}`;
+		const { hx } = propBox(p);
+		expect(spans[0]![0], `${at} start`).toBeLessThanOrEqual(-hx + 0.05);
+		let reach = spans[0]![1];
+		for (const [u0, u1] of spans.slice(1)) {
+			expect(u0, `${at} gap at ${reach.toFixed(2)}`).toBeLessThanOrEqual(reach + SLACK);
+			reach = Math.max(reach, u1);
+		}
+		expect(reach, `${at} end`).toBeGreaterThanOrEqual(hx - 0.05);
 	}
 }
 
@@ -177,7 +228,11 @@ export function expectBoxes(): void {
  * more than this many triangles: its pieces within reach and boxes past it,
  * less the boxes the shell no longer draws.
  */
-export const PLANT_BUDGET = 8_000;
+// 8,500 since #1259 (8,000 before): the plant's one stream for the whole city
+// means any roof dressed differently reshuffles every piece after it, and that
+// alone moves a seed's worst eye by thousands either way. Over seeds 0-11 #1259's
+// roof exits took the worst eye from 7,350 to 8,178 (seed 9) as the mean fell, 5,394 to 4,920.
+export const PLANT_BUDGET = 8_500;
 
 /** The shell triangles a replaced prop drew (render/city/build.ts prop), per kind; the duct's on a desktop only. */
 export const BOX_TRIANGLES: Readonly<Record<string, number>> = { duct: 30, chiller: 20, vent: 10 };

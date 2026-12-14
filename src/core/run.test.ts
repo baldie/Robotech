@@ -57,6 +57,7 @@ import {
 	controlHandedOver,
 	engineLit,
 	createRun,
+	firstContact,
 	leadInOver,
 	missileReady,
 	doorsShut,
@@ -132,6 +133,16 @@ function entryMission(): MissionState {
 
 const ended = (phaseMs = 0): MissionState => ({ ...createMission(), phase: 'ended', phaseMs });
 
+describe('first contact (#266)', () => {
+	it('is the step from free flight to contact, and no other edge', () => {
+		expect(firstContact('free-flight', 'contact')).toBe(true);
+		expect(firstContact('contact', 'contact')).toBe(false);
+		expect(firstContact('free-flight', 'free-flight')).toBe(false);
+		expect(firstContact('contact', 'chase')).toBe(false);
+		expect(firstContact('free-flight', 'chase')).toBe(false);
+	});
+});
+
 describe('a run with the launch intro (#65)', () => {
 	it('opens on the title, parked on the deck, and waits there for the launch press', () => {
 		const start = createRun(rules(), 'title');
@@ -166,7 +177,7 @@ describe('a run with the launch intro (#65)', () => {
 		expect(next.craft.position.x).toBeGreaterThan(handover.position.x);
 		expect(next.mission.phaseMs).toBeCloseTo(STEP_MS);
 		expect(next.roll).toBe(held.roll);
-		// The yaw too: tilt and drag turn by it alone, and it whooshes (#228).
+		// The yaw too: tilt and drag turn by it alone (#228).
 		expect(next.yaw).toBe(held.yaw);
 		expect(next.boost).toBe(true);
 	});
@@ -779,6 +790,7 @@ describe('the whole opening, in at the elbow (#391)', () => {
 		const seen = new Set<string>();
 		let engaged = false;
 		let contacts = 0;
+		let acquired = 0;
 		for (let i = 0; i < 60 * 900 && !arrivalDue(run); i++) {
 			const m = run.mission;
 			seen.add(m.phase);
@@ -804,6 +816,7 @@ describe('the whole opening, in at the elbow (#391)', () => {
 			}
 			const step = stepRun(run, idle, r);
 			if (step.run.autopilot && step.contact) contacts++;
+			if (step.acquired) acquired++;
 			run = step.run;
 			engaged ||= run.autopilot !== null;
 		}
@@ -811,6 +824,8 @@ describe('the whole opening, in at the elbow (#391)', () => {
 		// stand-in in on the intruder's tail, before or after it is through.
 		expect([...seen]).toEqual(expect.arrayContaining(['free-flight', 'chase', 'ended']));
 		expect(engaged).toBe(true);
+		// First contact (#266) is one step's event, once a run.
+		expect(acquired).toBe(1);
 		// The autopilot took it in before the stand-in reached the portal.
 		expect(down).toBeLessThan(wayIn.total);
 		expect(run.mission.phase).toBe('ended');
@@ -1572,25 +1587,23 @@ describe('the parked Veritech and its spare (#451)', () => {
 		throw new Error('it never happened');
 	}
 
-	it('beeps its warning on one cadence on foot, one hit from MIA and under fire (#1173)', () => {
-		// The hull alarm (#441) and the under-attack alarm (#451) both sound here: one beep, not two.
+	it('sounds its damage warning once, on foot, one hit from MIA and under fire (#1173, #1269)', () => {
+		// The hull's trouble (#441) and the attack on the parked machine (#451) are one burst: one warning.
 		const start = { ...parked(1), death: { ...createDeath(), hits: DEATH.hullHits - 1, hitAt: 0 } };
-		const beeps: number[] = [];
-		let attacked = -1;
-		const { step } = until(start, (s) => {
-			if (s.parked?.fired && attacked < 0) attacked = s.run.clock;
-			if (s.alarm) beeps.push(s.run.clock);
+		const plays: number[] = [];
+		const causes: number[] = [];
+		until(start, (s) => {
+			if (s.alarm) plays.push(s.run.clock);
+			if (s.run.alarmAt === s.run.clock) causes.push(s.run.clock);
 			return !!s.parked?.lost;
 		});
-		expect(beeps.length).toBeGreaterThan(2);
-		expect(attacked).toBeGreaterThanOrEqual(0);
-		// The hull alarm from the first step, then never two inside one repeat.
-		beeps
-			.slice(1)
-			.forEach((at, i) => expect(at - beeps[i]!).toBeGreaterThanOrEqual(ALARM.repeatMs - 1e-6));
-		// As many beeps as one 1.5 s alarm makes over the time, not two alarms' worth.
-		const span = step.run.clock - beeps[0]!;
-		expect(beeps.length).toBeLessThanOrEqual(Math.floor(span / ALARM.repeatMs) + 1);
+		expect(plays.length).toBeGreaterThanOrEqual(1);
+		// Never twice inside a burst: each warning after the first follows a quiet gap with no reason at all.
+		plays.slice(1).forEach((at) => {
+			const before = causes.filter((c) => c < at).at(-1)!;
+			expect(at - before).toBeGreaterThanOrEqual(ALARM.quietMs - 1e-6);
+		});
+		expect(plays.length).toBeLessThan(causes.length);
 	});
 
 	it('starts every run with one spare in the bays, and none without death', () => {

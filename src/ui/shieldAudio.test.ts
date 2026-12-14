@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, SHIELD_HIT_GAP_S, shieldHitGain } from '../core/audio/shield';
+import { damageWarningGain } from '../core/audio/damageWarning';
 import { emptyMissilesGain } from '../core/audio/emptyMissiles';
 import { suitButtonGain } from '../core/audio/suitButton';
 import { overheatGain } from '../core/audio/overheat';
@@ -127,50 +128,58 @@ function setup(overrides: Partial<ShieldAudioDeps> = {}, refuse: string[] = []) 
 const voices = (c: FakeContext) =>
 	c.sources.map((s) => ({ source: s, gain: s.connected[0] as FakeGain }));
 
-describe('the shield-down warning (#227)', () => {
+describe('the damage warning (#1269)', () => {
+	/** The warning's voices: sources playing David's file. */
+	const warnings = (c: FakeContext) =>
+		voices(c).filter((v) =>
+			(v.source.buffer as { data: { url: string } }).data.url.includes('veritech_damage_warning')
+		);
+
 	it('makes nothing before the launch press', () => {
 		const { audio, made } = setup();
 		audio.warn();
 		expect(made).toHaveLength(0);
 	});
 
-	it('beeps twice, short, through the master, without waiting for the hit to decode', () => {
+	it("plays David's veritech_damage_warning once, at its level, through the master: no loop, no synth", async () => {
+		const { audio, ctx, loaded } = setup();
+		expect(loaded.some((url) => url.includes('veritech_damage_warning'))).toBe(true);
+		audio.resume();
+		await settle();
+		audio.warn();
+		const [voice, more] = warnings(ctx());
+		expect(more).toBeUndefined();
+		expect(voice!.gain.gain.value).toBeCloseTo(damageWarningGain(), 9);
+		expect(voice!.gain.connected).toContain(ctx().gains[0]!);
+		expect((voice!.source as unknown as { loop?: boolean }).loop).toBeFalsy();
+		expect(ctx().oscillators).toHaveLength(0);
+		voice!.source.onended!();
+		expect(voice!.source.disconnected && voice!.gain.disconnected).toBe(true);
+	});
+
+	it('stays quiet while muted, or before the file has decoded', async () => {
 		const { audio, ctx } = setup();
 		audio.resume();
 		audio.warn();
-		const [tone] = ctx().oscillators;
-		expect(tone).toBeDefined();
-		expect(tone!.type).toBe('square');
-		expect(tone!.frequency.value).toBe(WARNING.hz);
-		const voice = tone!.connected[0] as FakeGain;
-		const master = ctx().gains[0]!;
-		expect(voice.connected).toContain(master);
-		// On, off, on, off: two beeps.
-		expect(voice.gain.events.map(([value]) => value > 0)).toEqual([true, false, true, false]);
-		expect(tone!.stopped!).toBeLessThan(0.5);
-		tone!.onended!();
-		expect(tone!.disconnected && voice.disconnected).toBe(true);
-	});
-
-	it('stays quiet while muted', () => {
-		const { audio, ctx } = setup();
-		audio.resume();
+		expect(warnings(ctx())).toHaveLength(0);
+		await settle();
 		audio.setMuted(true);
 		audio.warn();
-		expect(ctx().oscillators).toHaveLength(0);
+		expect(warnings(ctx())).toHaveLength(0);
 	});
 
-	it('keeps one warning voice: a second asked for while one sounds is dropped (#1173)', () => {
+	it('keeps one warning voice: a second asked for while one sounds is dropped (#1173)', async () => {
 		const { audio, ctx } = setup();
 		audio.resume();
+		await settle();
 		audio.warn();
-		ctx().currentTime = 0.1;
+		ctx().currentTime = 0.5;
 		audio.warn();
-		expect(ctx().oscillators).toHaveLength(1);
-		// Once the two beeps are over, the next one plays.
-		ctx().currentTime = 2 * WARNING.beep + WARNING.gap + 0.03;
+		expect(warnings(ctx())).toHaveLength(1);
+		// Once the clip is over (the fake decodes to 1 s), the next one plays.
+		ctx().currentTime = 1.01;
 		audio.warn();
-		expect(ctx().oscillators).toHaveLength(2);
+		expect(warnings(ctx())).toHaveLength(2);
 	});
 });
 
@@ -225,7 +234,8 @@ describe('the shield hit sound (#190)', () => {
 			expect.stringContaining('gun_barrel_overheat'),
 			expect.stringContaining('trigger_pulled_but_not_cooled'),
 			expect.stringContaining('empty_missiles'),
-			expect.stringContaining('suit_button')
+			expect.stringContaining('suit_button'),
+			expect.stringContaining('veritech_damage_warning')
 		]);
 		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
 		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
@@ -385,7 +395,9 @@ describe('the shield probe for the audio check (#241)', () => {
 			'suit_button.m4a',
 			'suit_button.ogg',
 			'trigger_pulled_but_not_cooled.m4a',
-			'trigger_pulled_but_not_cooled.ogg'
+			'trigger_pulled_but_not_cooled.ogg',
+			'veritech_damage_warning.m4a',
+			'veritech_damage_warning.ogg'
 		]);
 		expect(probe().files['shield_hit.ogg']).toMatch(/\.ogg/);
 		expect(probe().files['shield_hit.m4a']).toMatch(/\.m4a/);

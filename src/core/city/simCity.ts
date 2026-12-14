@@ -24,48 +24,47 @@ import type { RaidHall } from '../waves/raid';
 import { pickOcclusion } from '../world/occlusion';
 import { cityWorld, solidBoxes, withFurniture, type CityWorld } from '../world/city';
 import { citySpawn, colliderOver, type CityCollider } from './biome';
-import {
-	checkpointPlacements,
-	checkpointsIn,
-	pickCheckpoints,
-	type Checkpoint
-} from './checkpoints';
+import { checkpointPlacements, checkpointsIn, type Checkpoint } from './checkpoints';
 import { depotStores, type StorePiece } from './depotStores';
 import { dressCity } from './dressing';
 import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
+import { pickPrefabs, pickTowers, withPrefabs, withTowers } from './prefabs';
 import {
 	withDeadEnds,
 	withGridPaving,
 	withHollowSlantRoofs,
 	withOldBreakProps,
 	withPlainShops,
-	withOldProps,
-	withPlainBunkers,
+	withWhiteDragonRoom,
+	withOldRooms,
+	withOldSigns,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
 import type { Placement } from './dressing';
 import {
 	pickBreakables,
-	pickBunkerDress,
 	pickShopFit,
+	pickWhiteDragon,
+	pickRooms,
+	pickSigns,
+	pickSignBands,
 	pickBreakProps,
 	pickDeadEnds,
-	pickEvacThings,
-	pickDepotStores,
 	pickGlassFix,
 	pickHullEdge,
-	pickProps,
 	pickRoads,
 	pickSlantRoof,
 	pickTallLobbies,
-	pickTunnel
+	pickTunnel,
+	pickDrive
 } from './pick';
 import { withoutTallLobbies } from './tallLobby';
 import { tunnelFloor } from './tunnel';
+import { withSignBands } from './signBands';
 import { pickTvs, setTvsLeftOn } from './tvs';
 import { windowSightEnabled } from './windowSight';
 
@@ -95,18 +94,32 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const repaired = pickRepair(search)
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
-	// The bunker's room dressed as a room inside a warship (#1214): standard; `?bunkerdress=off` bare.
-	const dressed = pickBunkerDress(search) === 'off' ? withPlainBunkers(repaired) : repaired;
+	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
+	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
+	const prefabbed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	// River City's landmark towers (#1294, David's A on #1310): a few downtown lots take the
+	// twist, the sail, the diagrid and the town hall, sealed; standard, `?landmarks=off` the
+	// generated towers. After the Tactical City picks, from a stream of their own, so none moves.
+	const built = pickTowers(search) === 'off' ? prefabbed : withTowers(prefabbed);
+	// The bunker's room dressed as a room inside a warship (#1214): standard, David's verdict on #1252.
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
-	const ended = pickDeadEnds(search) ? withDeadEnds(dressed) : dressed;
+	const ended = pickDeadEnds(search) ? withDeadEnds(built) : built;
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.
 	const roaded = pickRoads(search) === 'grid' ? withGridPaving(ended) : ended;
-	// The EH98 packs' street props (#1045): standard; `?props=old` the kits before them.
-	const propped = pickProps(search) === 'old' ? withOldProps(roaded) : roaded;
+	// The EH98 packs' street props (#1045): standard, David's verdict on #1252.
 	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
-	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(propped) : propped;
+	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(roaded) : roaded;
 	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
-	return pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	const plain = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
+	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(plain) : plain;
+	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
+	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
+	// Shopfronts that follow the shop's sign (#1292): standard; `?signs=old` any on any shop.
+	const signed = pickSigns(search) === 'old' ? withOldSigns(homed) : homed;
+	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
+	// Last, so every wall and awning it reads is the one drawn.
+	return pickSignBands(search) ? withSignBands(signed) : signed;
 }
 
 export interface CitySim {
@@ -116,11 +129,11 @@ export interface CitySim {
 	readonly dressing: readonly Placement[];
 	/** Signs of the evacuation (#336): its jam cars stand in the world too. */
 	readonly evacuation: Evacuation;
-	/** The UN Spacy's checkpoints at the city's road exits (#1211): none with `?checkpoints=off`. */
+	/** The UN Spacy's checkpoints at the city's road exits (#1211): none with the `checkpoints` option false (tests only). */
 	readonly checkpoints: readonly Checkpoint[];
 	/** Their pieces, as the kits draw them and the world stands them. */
 	readonly checkpointPieces: readonly Placement[];
-	/** The UN Spacy stores on the depots' aprons (#1213): the big ones are solid to the pilot. None with `?depotstores=off`. */
+	/** The UN Spacy stores on the depots' aprons (#1213): the big ones are solid to the pilot. */
 	readonly stores: readonly StorePiece[];
 	/** The city's one box set (#971 S1). */
 	readonly world: CityWorld;
@@ -147,21 +160,23 @@ export interface CitySimOptions {
 	/** Low power leaves the pavement's small things out (#318): fewer boxes in the world. */
 	readonly lowPower: boolean;
 	readonly graze: GrazeTuning;
+	/** The evacuation checkpoints (#1211, standard): false only for a test comparing the city without them. */
+	readonly checkpoints?: boolean;
 }
 
 /** The city's sim side for `seed`: the same boxes on every side that builds it from the same data. */
 export function citySim(
 	search: string,
 	seed: number,
-	{ lowPower, graze }: CitySimOptions
+	{ lowPower, graze, checkpoints = true }: CitySimOptions
 ): CitySim {
 	setCitySwitches(search);
 	const layout = cityLayout(search, seed);
 	const dressing = dressCity(layout, { lowPower });
-	// What was left on the pavements (#1212): `?evacthings=old` the five kinds of before.
-	const evacuation = evacuate(layout, { lowPower, things: pickEvacThings(search) }, dressing);
-	// The depots' stores (#1213): standard, `?depotstores=off` the bare aprons. `sim`: the big ones are solid.
-	const stores = pickDepotStores(search) ? depotStores(layout) : [];
+	// What was left on the pavements (#1212): the shops' things with the rest, standard (#1252).
+	const evacuation = evacuate(layout, { lowPower }, dressing);
+	// The depots' stores (#1213): standard (#1252). `sim`: the big ones are solid.
+	const stores = depotStores(layout);
 	// The world's boxes take the dressing and the jams; never the lanterns (#1056), which touch nothing.
 	const base = cityWorld(layout, {
 		extraCars: evacuation.cars,
@@ -172,11 +187,10 @@ export function citySim(
 		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
 		stores
 	});
-	// The UN Spacy's checkpoints at the road exits (#1211): standard, `?checkpoints=off` the
-	// kill switch (`sim`: solid to the pilot). Laid round everything the pilot meets already.
-	// Their tunnel mouths open once the player can drive (#1246): nothing drives yet (#810), so
-	// they stand. #810 passes its Drivable cars pick here.
-	const posts = pickCheckpoints(search) ? checkpointsIn(base, { lowPower, driving: false }) : [];
+	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
+	// the pilot. Laid round everything the pilot meets already.
+	// Their tunnel mouths open once the player can drive (#1246): with Drivable cars on (#810).
+	const posts = checkpoints ? checkpointsIn(base, { lowPower, driving: pickDrive(search) }) : [];
 	const checkpointPieces = checkpointPlacements(posts);
 	const world = withFurniture(base, checkpointPieces);
 	const proxies = solidBoxes(world);

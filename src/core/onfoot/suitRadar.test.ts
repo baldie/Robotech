@@ -61,6 +61,64 @@ describe('the suit radar button (#1158): the press edge from the input record', 
 	});
 });
 
+describe('the press holds while the button does (#1304)', () => {
+	const reach = Math.ceil(SUIT_PRESS.reachMs / STEP);
+	const release = Math.ceil((SUIT_PRESS.restMs - SUIT_PRESS.holdMs) / STEP);
+
+	it('keeps the press at 1 for a hold of N ticks, however long, and counts it once', () => {
+		let s: SuitRadar | undefined;
+		for (let i = 0; i < 600; i++) {
+			s = stepSuitRadar(s, true, false, STEP);
+			if (i >= reach) expect(suitPressOf(s), `tick ${i}`).toBe(1);
+		}
+		expect(s).toMatchObject({ on: true, presses: 1, sinceMs: SUIT_PRESS.holdMs });
+		// Still: a held record stops changing, so nothing downstream sees a new press.
+		expect(stepSuitRadar(s, true, false, STEP)).toBe(s);
+	});
+
+	it('eases back to 0 over the release beat from the step it is let go, never jumping', () => {
+		let s = run(Array<boolean>(120).fill(true))!;
+		let last = suitPressOf(s);
+		expect(last).toBe(1);
+		for (let i = 0; i < release + 2; i++) {
+			s = stepSuitRadar(s, false, false, STEP)!;
+			const p = suitPressOf(s);
+			expect(p).toBeLessThanOrEqual(last);
+			expect(last - p).toBeLessThan(0.25);
+			last = p;
+		}
+		expect(last).toBe(0);
+		expect(s).toMatchObject({ on: false, presses: 1, sinceMs: SUIT_PRESS.restMs });
+		// Not before the beat is through.
+		const mid = run(Array<boolean>(release - 2).fill(false), run(Array<boolean>(120).fill(true)));
+		expect(suitPressOf(mid)).toBeGreaterThan(0);
+	});
+
+	it('plays a tap as the whole press, as before', () => {
+		const tap = [true, ...Array<boolean>(60).fill(false)];
+		let s: SuitRadar | undefined;
+		const seen = tap.map((h, i) => {
+			s = stepSuitRadar(s, h, false, STEP);
+			return [suitPressOf(s), suitPressAt(i * STEP)] as const;
+		});
+		for (const [got, want] of seen) expect(got).toBeCloseTo(want, 9);
+		expect(s).toMatchObject({ presses: 1, sinceMs: SUIT_PRESS.restMs });
+	});
+
+	it('plays the press through for a hold shorter than the hand on the cuff', () => {
+		const short = Math.floor(SUIT_PRESS.holdMs / STEP) - 2;
+		const a = run([...Array<boolean>(short).fill(true), ...Array<boolean>(60).fill(false)]);
+		const b = run([true, ...Array<boolean>(short + 59).fill(false)]);
+		expect(a?.sinceMs).toBe(b?.sinceMs);
+	});
+
+	it('does not hold the hand up for a press a lift took', () => {
+		const s = run([false, ...Array<boolean>(120).fill(true)], run([true, false]), [false, true]);
+		expect(s).toMatchObject({ on: false, presses: 1, sinceMs: SUIT_PRESS.restMs });
+		expect(suitPressOf(s)).toBe(0);
+	});
+});
+
 describe('the press as the pilot steps (#1158)', () => {
 	const ground = [box({ x: 0, y: -0.5, z: 0 }, { x: 50, y: 0.5, z: 50 })];
 
@@ -72,6 +130,25 @@ describe('the press as the pilot steps (#1158)', () => {
 		expect(pilot.radar).toMatchObject({ on: false, presses: 1, held: false });
 		pilot = ridePilot(pilot, { ...STAND_STILL, radar: true }, 3, STEP, PILOT);
 		expect(pilot.radar).toMatchObject({ on: true, presses: 2 });
+	});
+
+	it('holds the press while the pilot slow-walks with the button held, and lets it go on release (#1304)', () => {
+		let pilot: Pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		for (let i = 0; i < 120; i++) {
+			pilot = stepPilot(
+				pilot,
+				{ ...STAND_STILL, forward: 1, radar: true },
+				STEP,
+				PILOT,
+				ground
+			).pilot;
+			if (i * STEP >= SUIT_PRESS.reachMs) expect(suitPressOf(pilot.radar), `tick ${i}`).toBe(1);
+		}
+		expect(pilot.radar).toMatchObject({ on: true, presses: 1 });
+		for (let i = 0; i < 60; i++)
+			pilot = stepPilot(pilot, { ...STAND_STILL, forward: 1 }, STEP, PILOT, ground).pilot;
+		expect(suitPressOf(pilot.radar)).toBe(0);
+		expect(pilot.radar).toMatchObject({ on: false, presses: 1 });
 	});
 
 	it('adds nothing to a pilot who never presses it', () => {

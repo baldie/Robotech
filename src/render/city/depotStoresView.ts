@@ -1,5 +1,5 @@
 // The UN Spacy stores on each depot's apron (#1213, the city upgrade's N4,
-// standard; `?depotstores=off` the bare aprons), drawn: core/city/depotStores
+// standard since #1252), drawn: core/city/depotStores
 // says where each stands; this instances them (kitView.ts InstanceSet, as the
 // street's props) and takes a depot's away when it falls (#454).
 //

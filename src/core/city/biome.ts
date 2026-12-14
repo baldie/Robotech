@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math';
+import { withPrefabs } from './prefabs';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
@@ -7,10 +8,9 @@ import { CITY, overhangs, pilasters, type CityLayout } from './layout';
 import { breakKindOf } from './breakables';
 import { dressCity, deckCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
-import { pickEvacThings } from './pick';
 import { roadSurfaceOf } from './ground';
 import { endDoors } from './endDoors';
-import { ALLEY_ITEMS, alleys } from './alleys';
+import { ALLEY_ITEMS, alleys, PIPE_ITEMS } from './alleys';
 import { holdWalls } from './holdDress';
 import { depotsOf } from '../depot/depots';
 import { bunkersOf } from './bunker';
@@ -62,7 +62,10 @@ import type { WorldBounds } from '../world/bounds';
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
  * wear the most of theirs (#1052). `roofplant` a Guardian stood on the roof that
- * carries the most rooftop plant (#1215).
+ * carries the most rooftop plant (#1215). `prefab` a Guardian stood across the street
+ * from a pre-built building (#1295). `pipes` a Guardian stood out from a back
+ * wall toward its downpipe, and `cafe` one in the street before a bakery's or a
+ * cafe's pavement toward the stools, trays and menu boards left there (#1280).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -192,14 +195,30 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
+	if (at === 'prefab') {
+		// Capture pose (#1295): a Guardian stood across the street from a pre-built building,
+		// a touch off to one side, looking at its front: the first whose spot is in the city.
+		// With `?prefabs=old`, where it would stand: the same pick, for a before and after.
+		const laid = layout.buildings.some((q) => q.prefab) ? layout : withPrefabs(layout);
+		const from = 34;
+		for (const b of laid.buildings) {
+			const p = b.prefab;
+			if (!p) continue;
+			const out = { x: Math.round(Math.sin(p.yaw)), z: Math.round(Math.cos(p.yaw)) };
+			const top = b.parts.at(-1)!;
+			const tx = (top.x0 + top.x1) / 2,
+				tz = (top.z0 + top.z1) / 2;
+			const yaw = Math.atan2(-out.x, -out.z) + 0.35;
+			const x = tx - Math.sin(yaw) * from,
+				z = tz - Math.cos(yaw) * from;
+			if (x < CITY.x0 + 60 || x > CITY.x1 - 60 || z < CITY.z0 + 60 || z > CITY.z1 - 60) continue;
+			return { position: { x, y: p.y + 6.47, z }, orientation: aim(yaw, 0), stood: 'guardian' };
+		}
+	}
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
 		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;
 		// the first queue of jammed cars from 55 m; the first thing left behind from 18 m. The last two look down.
-		const e = evacuate(
-			layout,
-			{ lowPower: false, things: pickEvacThings(search) },
-			dressCity(layout, { lowPower: false })
-		);
+		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
 		// `&thing=<kind>` picks which left-behind thing, for a capture.
 		const kind = new URLSearchParams(search).get('thing');
 		const burning = e.smokes.filter((s) => s.kind === 'car').length;
@@ -265,7 +284,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const look = lookPose(layout, at);
 	if (look) return look;
 	// Capture pose (#1051): low down the street whose walls wear the most facade relief,
-	// for its window heads and sills, balconies and shopfronts (`?relief=old` to compare).
+	// for its window heads and sills, balconies and shopfronts.
 	if (at === 'lowrise' || at === 'towers') {
 		// `towers` (#1052): the same, by the towers' fins, bands and canopies.
 		const pieces =
@@ -308,7 +327,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'roofplant') {
 		// Capture pose (#1215): a Guardian stood on the roof with the most rooftop plant on it,
-		// for its ducts, turbines and cabinets (`?roofplant=old` to compare).
+		// for its ducts, turbines and cabinets.
 		const count = new Map<number, number>();
 		for (const p of roofPlant(layout).pieces)
 			count.set(p.building, (count.get(p.building) ?? 0) + 1);
@@ -469,6 +488,73 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			return {
 				position: { x, y: best.a.y + 6.47, z },
 				orientation: aim(yaw - 0.75 * k, 0),
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'pipes') {
+		// Capture pose (#1280): a Guardian stood out from a back wall toward its downpipe,
+		// the one with open ground 14 m out from it and the most else on its wall.
+		const inBuilding = (x: number, z: number) =>
+			layout.buildings.some((b) =>
+				b.parts.some((q) => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5)
+			);
+		const best = alleys(layout, [], { lowPower: false })
+			.map((a) => {
+				const d = a.pieces.find((p) => p.item === PIPE_ITEMS.straight && p.roll);
+				if (!d) return null;
+				const ox = Math.sin(d.yaw),
+					oz = Math.cos(d.yaw);
+				for (let v = 1; v <= 14; v += 1.5)
+					for (const u of [-4, 0, 4])
+						if (inBuilding(d.x + ox * v + oz * u, d.z + oz * v - ox * u)) return null;
+				return { a, d, score: a.pieces.length };
+			})
+			.filter((x) => x !== null)
+			.sort((p, q) => q.score - p.score)[0];
+		if (best) {
+			const { d } = best;
+			const ox = Math.sin(d.yaw),
+				oz = Math.cos(d.yaw);
+			const x = d.x + ox * 12 + oz * 5;
+			const z = d.z + oz * 12 - ox * 5;
+			return {
+				position: { x, y: best.a.y + 6.47, z },
+				orientation: aim(Math.atan2(d.x - x, d.z - z), 0),
+				stood: 'guardian'
+			};
+		}
+	}
+	if (at === 'cafe') {
+		// Capture pose (#1280): a Guardian in the street before a bakery's or a cafe's
+		// pavement, toward the most of its stools, trays and menu boards together.
+		const things = evacuate(
+			layout,
+			{ lowPower: false },
+			dressCity(layout, { lowPower: false })
+		).things;
+		const own = things.filter((t) => t.kind === 'stool' || t.kind === 'tray' || t.kind === 'menu');
+		const best = own
+			.map((t) => ({ t, n: own.filter((q) => Math.hypot(q.x - t.x, q.z - t.z) < 14).length }))
+			.sort((p, q) => q.n - p.n)[0];
+		const sign = best
+			? layout.signs
+					.filter((f) => !f.roof)
+					.sort(
+						(p, q) =>
+							Math.hypot(p.x - best.t.x, p.z - best.t.z) -
+							Math.hypot(q.x - best.t.x, q.z - best.t.z)
+					)[0]
+			: undefined;
+		if (best && sign) {
+			const ox = Math.sin(sign.yaw),
+				oz = Math.cos(sign.yaw);
+			// Turned a little past them, so the Guardian's own back does not hide them.
+			const x = best.t.x + ox * 7 + oz * 3;
+			const z = best.t.z + oz * 7 - ox * 3;
+			return {
+				position: { x, y: 6.47, z },
+				orientation: aim(Math.atan2(best.t.x - x, best.t.z - z) - 0.75, 0),
 				stood: 'guardian'
 			};
 		}

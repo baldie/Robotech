@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createInteriors, interiorFor, pickInteriorView } from './interior';
+import { roomAir } from './bunker';
+import { createInteriors, interiorFor, interiorViewpoint, pickInteriorView } from './interior';
+import { withDepots } from '../depot/depots';
 import { interiorChecks, sampleIds } from './interior.checks';
 import { cityLayout } from './layout';
 
@@ -64,5 +66,27 @@ describe('pickInteriorView', () => {
 		expect(auto).not.toBeNull();
 		const inside = interiorFor(city, auto!.building);
 		expect(inside.floors.length).toBeGreaterThanOrEqual(6);
+	});
+
+	it('?at=bunkerstair stands the eye in the first bunker room, looking up at the side of its well (#1306)', () => {
+		expect(pickInteriorView('?at=bunkerstair', city)).toBeNull();
+		const depots = withDepots(cityLayout(1));
+		const pick = pickInteriorView('?at=bunkerstair', depots)!;
+		const b = depots.buildings[pick.building]!.bunker!;
+		expect(pick).toMatchObject({ floor: 1, aim: 'lip' });
+		const v = interiorViewpoint(interiorFor(depots, pick.building), 1, 'lip', depots);
+		const air = roomAir(b);
+		const inAir = (p: { x: number; z: number }) =>
+			p.x >= air.x0 - 1e-6 && p.x <= air.x1 + 1e-6 && p.z >= air.z0 - 1e-6 && p.z <= air.z1 + 1e-6;
+		expect(inAir(v.eye)).toBe(true);
+		expect(v.eye.y).toBeCloseTo(b.deep + 1.65);
+		// The target on the well's side, at the street's level just over the room's ceiling.
+		expect(inAir(v.target)).toBe(true);
+		const p = b.pit;
+		const onSide =
+			Math.min(Math.abs(v.target.x - p.x0), Math.abs(v.target.x - p.x1)) < 1e-6 ||
+			Math.min(Math.abs(v.target.z - p.z0), Math.abs(v.target.z - p.z1)) < 1e-6;
+		expect(onSide).toBe(true);
+		expect(v.target.y).toBeCloseTo(b.ground + 0.15);
 	});
 });

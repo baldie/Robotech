@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { cityLayout } from './simCity';
 import { checkStores, storeCity } from './depotStores.checks';
 import { depotStores, storeBoxes } from './depotStores';
-import { pickDepotStores } from './pick';
 import { cityWorld } from '../world/city';
 import { LAYER } from '../world/layers';
 import { withDepots } from '../depot/depots';
@@ -44,12 +43,5 @@ describe('the UN Spacy stores on the depots aprons (#1213)', () => {
 		for (const e of tagged) expect(e.layers).toBe(LAYER.DRESSING);
 		// Off, the world is as before.
 		expect(cityWorld(layout).boxes.length).toBe(world.boxes.length - tagged.length);
-	});
-
-	it('ship standard, `?depotstores=off` the bare aprons', () => {
-		expect(pickDepotStores('')).toBe(true);
-		expect(pickDepotStores('?depotstores=on')).toBe(true);
-		for (const off of ['off', '0', 'false'])
-			expect(pickDepotStores(`?depotstores=${off}`)).toBe(false);
 	});
 });

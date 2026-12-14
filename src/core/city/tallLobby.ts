@@ -102,7 +102,7 @@ export function tallLobbyChance(b: Building): number {
 
 /** Does building `b` have a double-height ground floor (#633)? */
 export function hasTallLobby(b: Building): boolean {
-	return !!b.tallLobby && !b.depot;
+	return !!b.tallLobby && !b.depot && !b.prefab;
 }
 
 /** The building without one. */

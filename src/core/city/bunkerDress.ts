@@ -20,8 +20,8 @@
  * placements on its room floor (`Floor.dress`) and their boxes in its
  * `boxes`, so the foot world and the camera know them, and the renderer only
  * draws what it is given (render/city/bunkerDressView). Its own seeded stream
- * (`seed`), so nothing else in the city moves. `?bunkerdress=off` (Options >
- * Experimental) leaves the room bare, as it was.
+ * (`seed`), so nothing else in the city moves. Standard (David's verdict on
+ * #1252); `withPlainBunkers` (core/city/layout) leaves it bare for tests.
  *
  * Every height, side and piece is a guess (silhouettes, pacing), not yet seen
  * by David (Taste.md). The kit's colours are the packs' own, pastel-lifted.
@@ -30,7 +30,7 @@ import { box, type Box } from '../collision/proxy';
 import type { Placement } from './dressing';
 import type { Bunker } from './bunker';
 import { BUNKER } from './bunker';
-import { itemTriangles, type BunkerDressItem, type ItemRef } from './kits';
+import { itemTriangles, packPose, type BunkerDressItem, type ItemRef } from './kits';
 import { SKIN, interiorSeed, type XZ } from './stairFrame';
 import { seeded } from '../breach/random';
 
@@ -91,6 +91,27 @@ const LOCAL: Partial<Record<BunkerDressItem, { min: readonly number[]; max: read
 		'breaker-panel': { min: [-0.31, 0, 0], max: [0.305, 0.9, 0.195] },
 		cabinet: { min: [-0.26, 0, 0], max: [0.255, 0.7, 0.245] }
 	};
+
+/**
+ * The pieces the pack lays along their own +x from x = 0, and the plane each
+ * is its own mirror across (core/city/kits packPose, #1332): drawn in
+ * Babylon's frame they ran back from where they were put, the main pipe into
+ * the wall at its start and short of the far wall, the tray off the far wall.
+ * `put` takes the pose meant and draws it there.
+ */
+const ANCHORED: Partial<Record<BunkerDressItem, 'y' | 'z'>> = {
+	'pipe-m-050': 'z',
+	'pipe-m-100': 'z',
+	'pipe-m-200': 'z',
+	'pipe-m-elbow': 'y',
+	'pipe-m-tee': 'y',
+	'valve-m-gate': 'z',
+	'pipe-l-200': 'z',
+	'pipe-l-elbow': 'y',
+	'pipe-l-tee': 'y',
+	tray: 'z',
+	'tray-cables': 'z'
+};
 
 /**
  * The room's frame (#1074, core/city/bunker bunkerPlan): `u` across the room
@@ -162,7 +183,14 @@ export function bunkerDress(b: Bunker, seed: number): BunkerDress {
 	) => {
 		const x = f.o[0] + f.s[0] * u + f.into[0] * v;
 		const z = f.o[1] + f.s[1] * u + f.into[1] * v;
-		const p: Placement = { item: ref(item), x, y, z, yaw, scale: 1, prop: -1, ...extra };
+		const mirror = ANCHORED[item];
+		const meant: Placement = { item: ref(item), x, y, z, yaw, scale: 1, prop: -1, ...extra };
+		let p = meant;
+		if (mirror) {
+			const pose = packPose(yaw, meant.tip ?? 0, mirror);
+			p = { ...meant, yaw: pose.yaw, tip: pose.tip };
+			if (!pose.tip) delete (p as { tip?: number }).tip;
+		}
 		list.push({ group, p });
 		const local = LOCAL[item];
 		if (local) solids.push({ group, box: boxOf(p, local) });

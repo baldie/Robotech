@@ -124,8 +124,16 @@ export interface AudioMeasurements {
 	readonly ambience?: Phase;
 	/** The master bus while the craft rolls hard (#228); absent if not listened for. */
 	readonly roll?: Phase;
-	/** Whooshes started by that roll, and the last one's gain (#228); absent if not read. */
-	readonly whooshes?: { readonly count: number; readonly gain: number };
+	/**
+	 * Whooshes started by that roll: none since #1382, which moved the whoosh
+	 * from turns and rolls to fly-bys. Absent if not read.
+	 */
+	readonly rollWhooshes?: number;
+	/**
+	 * The fly-by (#1382), on a page started low in a city street and boosted
+	 * past its walls: null if no fly-by ever whooshed, absent if not listened for.
+	 */
+	readonly flyby?: FlybyMeasurements | null;
 	/** The shield's hit (#241): null if the build exposes no probe, absent with ?shield=off. */
 	readonly shield?: ShieldMeasurements | null;
 	/**
@@ -133,6 +141,15 @@ export interface AudioMeasurements {
 	 * null if the press never played the click, absent if not listened for.
 	 */
 	readonly insert?: InsertMeasurements | null;
+}
+
+/** The fly-by's whoosh (#1382): how many played and the last one's gain, on the whoosh's own tap. */
+export interface FlybyMeasurements {
+	readonly whooshes: { readonly count: number; readonly gain: number };
+	/** The gain the build should play it at: FLYBY_GAIN times the `?whoosh=` trim. */
+	readonly expectedGain: number;
+	/** The whoosh's own tap, held on the audio thread through the rush; null if the hold never covered it. */
+	readonly tap: Level | null;
 }
 
 /** The disc's insert click (#993) at the ear: the master bus round one real Use press at the boombox. */
@@ -275,14 +292,24 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 		if (!(level.peak < CLIP)) problems.push(`ambience: clips (peak ${fmt(level.peak)})`);
 	}
-	if (m.whooshes) {
-		if (m.whooshes.count < 1) problems.push('roll: a hard roll never whooshed');
-		else if (!(m.whooshes.gain > 0)) problems.push('roll: the whoosh played at no gain');
-		else if (m.roll?.tap && !(dB(m.roll.tap.peak) > SILENT_DBFS)) {
+	if (m.rollWhooshes !== undefined && m.rollWhooshes > 0)
+		problems.push(
+			`roll: a hard roll whooshed ${m.rollWhooshes} time(s); turns and rolls are silent since #1382`
+		);
+	if (m.flyby === null) problems.push('flyby: a fast pass by a building never whooshed');
+	if (m.flyby) {
+		const { whooshes, expectedGain, tap } = m.flyby;
+		if (whooshes.count < 1) problems.push('flyby: a fast pass by a building never whooshed');
+		else if (!(Math.abs(whooshes.gain - expectedGain) < 1e-6))
 			problems.push(
-				`roll: the whoosh never reached the bus (tap peak ${fmt(m.roll.tap.peak)}, floor ${SILENT_DBFS} dBFS)`
+				`flyby: the whoosh played at gain ${whooshes.gain.toFixed(3)}, not ${expectedGain.toFixed(3)}`
 			);
-		}
+		else if (!tap || !(dB(tap.peak) > SILENT_DBFS))
+			problems.push(
+				`flyby: the whoosh never reached the bus (tap peak ${fmt(tap?.peak ?? 0)}, floor ${SILENT_DBFS} dBFS)`
+			);
+		else if (!tap.finite) problems.push('flyby: the whoosh carries NaN or infinite samples');
+		else if (!(tap.peak < CLIP)) problems.push(`flyby: clips (peak ${fmt(tap.peak)})`);
 	}
 	if (m.shield === null) problems.push('The build exposes no window.__robotechShield');
 	if (m.shield) judgeShield(m.shield, problems);
@@ -446,11 +473,20 @@ export function shieldUrl(url: string): string | null {
 }
 
 /**
- * Where the intruder (#145) is listened to: the same build with `?engine=off`
- * (and the ambience and whoosh off, #228),
- * so the intruder is the only sound on the bus. Null when the query turns the
- * intruder off, which is then not judged at all.
+ * Where the fly-by (#1382) is listened to: the same build in city 5, started
+ * low down its street of shopfronts (`?at=lowrise`), which the check boosts
+ * along past the walls. Null when the query turns the whoosh off.
  */
+export function flybyUrl(url: string): string | null {
+	const u = new URL(url);
+	if (u.searchParams.get('whoosh')?.trim().toLowerCase() === 'off') return null;
+	u.searchParams.set('biome', 'city');
+	u.searchParams.set('cityseed', '5');
+	u.searchParams.set('intro', '0');
+	u.searchParams.set('at', 'lowrise');
+	return u.href;
+}
+
 /**
  * Where the disc's insert click (#993) is listened to: the same build started
  * on the chase with the pilot on foot in the stereo's shop, the disc in hand a
@@ -469,6 +505,12 @@ export function insertUrl(url: string): string | null {
 	return u.href;
 }
 
+/**
+ * Where the intruder (#145) is listened to: the same build with `?engine=off`
+ * (and the ambience and whoosh off, #228),
+ * so the intruder is the only sound on the bus. Null when the query turns the
+ * intruder off, which is then not judged at all.
+ */
 export function intruderUrl(url: string): string | null {
 	const u = new URL(url);
 	if (u.searchParams.get('intruder')?.trim().toLowerCase() === 'off') return null;
