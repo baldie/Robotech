@@ -349,6 +349,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'Marks only' }
 		]
 	}),
+	// `?podshade=smooth` (render/podShade pickPodShade): the battle pods' kit has no normals, so
+	// the PBR shader lights each facet flat (#1256); this gives them crease-smoothed normals.
+	// `view`: only how they are lit. A `materials` guess, on a card for David.
+	choice({
+		param: 'podshade',
+		label: 'Pod shading',
+		about:
+			'Flat: the battle pods lit facet by facet, every triangle its own shade. Smooth: rounded surfaces shaded smoothly like the VF-1, sharp folds kept',
+		issue: 1256,
+		options: [
+			{ value: 'flat', label: 'Flat' },
+			{ value: 'smooth', label: 'Smooth' }
+		]
+	}),
 	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
 	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
 	// under the street. `sim`: the hall is dug out of the floor.

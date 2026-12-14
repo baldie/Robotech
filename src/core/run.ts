@@ -186,6 +186,8 @@ import {
 	shellHits,
 	strikeOver,
 	volley,
+	volleyAim,
+	roundsAim,
 	type Beacon,
 	type BeaconOffer,
 	type Strike,
@@ -2267,7 +2269,8 @@ function strike(
 				foes.map((f) => f?.position ?? null),
 				t
 			);
-	if (!rounds.length && (clock >= s.fireAt || skip)) {
+	let aim = s.aim;
+	if (!rounds.length) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
@@ -2275,10 +2278,15 @@ function strike(
 			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
-		const vt = s.cut && ct ? cutFlight(t, ct) : t;
-		rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
-		fired = true;
+		// It turns to face where its volley will land on the marked (#1282), not the beacon.
+		aim = volleyAim(beaconAt, targets, seed, s.post.y, t);
+		if (clock >= s.fireAt || skip) {
+			// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
+			const vt = s.cut && ct ? cutFlight(t, ct) : t;
+			rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
+			aim = roundsAim(rounds, beaconAt);
+			fired = true;
+		}
 	}
 	const launched = skip
 		? []
@@ -2304,7 +2312,7 @@ function strike(
 		});
 	const landed = s.landed + landing.length;
 	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
-	const next: Strike = { ...s, rounds, landed, backAt };
+	const next: Strike = { ...s, rounds, landed, backAt, ...(aim ? { aim } : {}) };
 	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };

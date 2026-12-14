@@ -1,6 +1,7 @@
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { pickPodShade } from './podShade';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
@@ -290,7 +291,9 @@ export async function createScene(
 		// ...walking on their legs (#653); `?podwalk=off` (a kill switch) floats them on their bob.
 		podWalk: pickPodWalk(search) !== null,
 		// The breach on the SDF-1 (#589).
-		portal: NEW_SDF1_LAYOUT.breach
+		portal: NEW_SDF1_LAYOUT.breach,
+		// The pods' shading (#1256): `?podshade=smooth` gives them smoothed normals.
+		podShade: pickPodShade(search)
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).
