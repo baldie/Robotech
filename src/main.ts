@@ -199,7 +199,6 @@ import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
-import { itemLoot } from './core/hand/itemLoot';
 import { repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
@@ -254,14 +253,8 @@ import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
 import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
-import {
-	supplyLoot,
-	pickEveryBeam,
-	cassetteLoot,
-	pickRadarLoot,
-	protoculturePoints,
-	type LootPoint
-} from './core/onfoot/loot';
+import { pickEveryBeam, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
+import { freshLoot, lootNow } from './core/onfoot/lootNow';
 import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
@@ -1487,19 +1480,15 @@ let liftFadeShown = 0;
 let supplyView: SupplyView | null = null;
 /** The loot beams (#556), made the first time the run is in the city. */
 let lootBeams: LootBeams | null = null;
-/** Every pickup still to take (#556), and what it was gathered from. */
+/** Every pickup still to take (#556): the last list gathered, kept while nothing in it changed (#1400). */
 let lootPoints: readonly LootPoint[] = [];
-let lootSaid = '';
 /** Every item's beam (#840): standard; `?beams=all-off` is the set before. */
 const everyBeam = pickEveryBeam(search);
-let lootAt = -Infinity;
 /**
  * Every pickup still to take in the city (#556), for the radar and the
- * beams: the protoculture placed so far, the run's supplies, the depots'
- * toolkits (none while one is carried), the beacon, Minmei's tape, or the
- * stereo while it is carried, and every item lying where it was dropped
- * (#1247, core/hand/itemLoot). Gathered again when a pickup is taken, else twice a
- * second (a building's protoculture is placed as the pilot reaches it).
+ * beams, read off the records that hold them every frame (core/onfoot/lootNow,
+ * #1400): a new list whenever any pickup is gone, moved or new, so a beam
+ * never outlives its pickup, or stands where it used to lie.
  */
 function lootFrame(eye: Vec3, inCity: boolean) {
 	const kit = arrivalCity?.city ?? city ?? null;
@@ -1507,34 +1496,23 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 		lootBeams?.frame([], eye);
 		return;
 	}
-	const proto = kit.foot?.protoculture ?? null;
-	const r = run.repair;
-	const out = racksOut(run);
-	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}|${run.beacon?.phase}|${run.hand?.dropped.map((d) => d.id).join(',')}`;
-	const now = performance.now();
-	if (said !== lootSaid || now - lootAt > 500) {
-		lootSaid = said;
-		lootAt = now;
-		// The rubble's protoculture too, and none over a fallen building's floors (#840).
-		const down = kit.ruins?.ruins;
-		const points: LootPoint[] = proto
-			? protoculturePoints(
-					proto,
-					kit.layout.buildings.length,
-					(id) => down?.fallen(id) ?? false,
-					everyBeam
-				)
-			: [];
-		for (const s of run.supplies ?? []) points.push(supplyLoot(s));
-		// The kit, the beacon and a dropped tape (#1247): at home, where they lie, planted; never held.
-		points.push(
-			...itemLoot(run, { racks: rules.repair?.racks, beaconShelf: rules.beacon?.site.at })
-		);
-		// The stereo is used in place, so it gets no beam (#896).
-		for (const t of kit.cassette.targets()) points.push(cassetteLoot(t));
-		const key = points.map((p) => p.id).join(' ');
-		if (key !== lootPoints.map((p) => p.id).join(' ')) lootPoints = points;
-	}
+	const down = kit.ruins?.ruins;
+	lootPoints = freshLoot(
+		lootPoints,
+		lootNow(
+			run,
+			{ racks: rules.repair?.racks, beaconShelf: rules.beacon?.site.at },
+			{
+				protoculture: kit.foot?.protoculture ?? null,
+				buildings: kit.layout.buildings.length,
+				// The rubble's protoculture too, and none over a fallen building's floors (#840).
+				fallen: (id) => down?.fallen(id) ?? false,
+				every: everyBeam,
+				// The stereo is used in place, so it gets no beam (#896).
+				cassette: kit.cassette.targets()
+			}
+		)
+	);
 	kit.loot.show(lootPoints);
 	lootBeams = kit.loot.beams();
 	lootBeams?.frame(lootPoints, eye);

@@ -64,6 +64,7 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
+	legsDown,
 	battloidForm,
 	holdForm,
 	tapForm,
@@ -3832,7 +3833,8 @@ function steady(step: RunStep, rules: RunRules): RunStep {
  * the machine on its legs, takes one within reach whose bar is short of
  * full. It fills that bar, never past its max, and is gone for the run.
  * One in reach whose bar is full stays, and is reported (`full`, #868).
- * Never from the fighter, and never once the run has ended.
+ * Never from the fighter, nor partway through the transform (#1400: legs
+ * fully down, guardian/mode legsDown), and never once the run has ended.
  */
 function scavenge(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
@@ -3845,7 +3847,8 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	)
 		return step;
 	const afoot = capsOf(run).body === 'pilot';
-	if (!afoot && !grounded(run.mode)) return step;
+	// From its legs only, the transform finished (#1400): never mid-transform.
+	if (!afoot && !legsDown(run.mode)) return step;
 	const at = bodyAt(run);
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
 	let { meters, shield } = run;
