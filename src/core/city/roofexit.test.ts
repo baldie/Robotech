@@ -9,7 +9,7 @@ import { cityProxies } from './biome';
 import { interiorFor, LIFT, SLAB, type Interior, type Rect } from './interior';
 import { cityLayout } from './layout';
 import { macrossCity } from './levels';
-import { ROOF_DIMS } from './roofs';
+import { edgeRails, ROOF_DIMS } from './roofs';
 import { HEADHOUSE, ROOF_ACCESS_FROM, roofAccess } from './stairFrame';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT } from '../onfoot/pilot';
@@ -28,8 +28,9 @@ describe('the roof the stair comes out on (#409)', () => {
 		for (const inside of exits) {
 			const b = city.buildings[inside.id]!;
 			const top = b.parts.at(-1)!;
-			expect(['plant', 'bare', 'garden']).toContain(b.roof);
-			expect(['box', 'chamfer']).toContain(top.shape);
+			// Glass roofs and round towers' flat tops too (#1259); never a dome, a pad or a slope.
+			expect(['plant', 'bare', 'garden', 'glass']).toContain(b.roof);
+			expect(['box', 'chamfer', 'cylinder']).toContain(top.shape);
 			expect(top.y1 - b.parts[0]!.y0).toBeGreaterThanOrEqual(ROOF_ACCESS_FROM);
 		}
 	});
@@ -85,6 +86,41 @@ describe('the roof the stair comes out on (#409)', () => {
 		}
 	});
 
+	it('stands a glass roof’s skylight beside the headhouse, clear of it and its apron (#1259)', () => {
+		const glass = all.filter((i) => i.roof && city.buildings[i.id]!.roof === 'glass');
+		expect(glass.length).toBeGreaterThan(0);
+		for (const inside of glass) {
+			const b = city.buildings[inside.id]!;
+			const top = b.parts.at(-1)!;
+			const access = roofAccess(city.seed, inside.id, b)!;
+			const skies = city.props.filter(
+				(p) =>
+					p.kind === 'skylight' &&
+					p.y === top.y1 &&
+					p.x > top.x0 &&
+					p.x < top.x1 &&
+					p.z > top.z0 &&
+					p.z < top.z1
+			);
+			expect(skies, `building ${inside.id}`).toHaveLength(1);
+			const p = skies[0]!;
+			expect(p.size).toBeGreaterThanOrEqual(3 - 1e-9);
+			// Its frame, the glass and a walk round it, off the headhouse and the roof before its door.
+			const r = p.size * 0.75;
+			const box = { x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r };
+			expect(overlap(box, access.house, 0.7), `building ${inside.id}`).toBe(false);
+			expect(overlap(box, access.apron, 0.7), `building ${inside.id}`).toBe(false);
+			// And a pilot up there runs into it, not through it.
+			const solid = inside.roof!.boxes.some(
+				(q) =>
+					Math.abs(q.center.x - p.x) < 1e-9 &&
+					Math.abs(q.center.z - p.z) < 1e-9 &&
+					Math.abs(q.half.x - p.size / 2) < 1e-9
+			);
+			expect(solid, `building ${inside.id}`).toBe(true);
+		}
+	});
+
 	it('climbs one more storey, through the top floor’s ceiling, to land at the roof', () => {
 		for (const inside of all) {
 			const roof = inside.roof;
@@ -133,7 +169,8 @@ describe('the roof the stair comes out on (#409)', () => {
 					p.z > top.z0 &&
 					p.z < top.z1
 			);
-			expect(rails.length).toBe(top.shape === 'chamfer' ? 8 : 4);
+			// One a side of the roof's outline: 4, 8 cut corners, or a round top's facets (#1259).
+			expect(rails.length).toBe(edgeRails(top).length);
 			// End to end, the rails come back to where they started.
 			const ends = rails.flatMap((r) => {
 				const dx = (Math.cos(r.yaw) * r.size) / 2,
