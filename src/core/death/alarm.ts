@@ -1,29 +1,31 @@
 /**
- * The machine's warning alarm (#1173): the two short beeps (core/audio/shield
- * WARNING, played by src/ui/shieldAudio warn) as one cadence per craft, on the
- * sim clock.
+ * The machine's damage warning (#1173, #1269): David's veritech_damage_warning
+ * (core/audio/damageWarning, played by src/ui/shieldAudio warn), once per burst
+ * of trouble, on the sim clock.
  *
- * Three things raise it: a hit with the shield down (#227), the hull one hit
- * from MIA (#441), and, with the pilot out, the parked Veritech under fire
- * (#451). They used to be three callers in main.ts, the last two each with its
- * own frame-time 1.5 s timer; on foot, a parked Veritech one hit from MIA and
- * under fire ran both timers at once, out of phase, and the beep doubled up.
- * Here they share one clock, `Run.alarmAt`: a reason to beep sounds only if
- * the last beep is over, and the repeat runs from the last beep whoever
- * raised it, aboard or on foot.
+ * Three things raise it: a hit with the shield down (#227), the hull falling to
+ * one hit from MIA (#441), and, with the pilot out, a round at the parked
+ * Veritech (#451). They share one clock, `Run.alarmAt`: when a reason last
+ * came, whether it sounded or not.
+ *
+ * Once, not repeated (#1269, David: "only play it once - not repeated"): a
+ * reason sounds the warning only after ALARM.quietMs with no reason at all.
+ * A burst of hits, or a sustained attack on the parked machine, plays it once
+ * at its first hit; the next burst, after a quiet gap, plays it again. Nothing
+ * repeats on a timer: the critical hull no longer beeps every 1.5 s.
  */
 import { hullWarning, type DeathState, type DeathTuning } from './death';
 import { underAttack, type Hangar, type SpareTuning } from '../spare/spare';
 
 export const ALARM = {
-	/** Ms between beeps while the alarm keeps sounding: the hull critical, or the parked machine under fire. */
-	repeatMs: 1500,
 	/**
-	 * Ms the warning's two beeps take (core/audio/shield WARNING: beep, gap,
-	 * beep): no new one starts over the last. Its own number, not WARNING's,
-	 * so the sound's file stays out of the rules (tools/ci/scope pixelInert).
+	 * Ms with no reason before a new one sounds the warning again: a burst ends
+	 * after this much quiet. At least the clip's 6 s (core/audio/damageWarning
+	 * DAMAGE_WARNING_CLIP), so it never starts over itself. Its own number, not
+	 * the clip's, so the sound's file stays out of the rules (tools/ci/scope
+	 * pixelInert).
 	 */
-	beepMs: 220
+	quietMs: 6000
 } as const;
 
 /** What of the run the alarm reads. */
@@ -32,7 +34,7 @@ export interface AlarmRun {
 	readonly death: DeathState;
 	readonly foot: unknown;
 	readonly hangar: Hangar | null;
-	/** When the alarm last beeped, ms of the run; absent, never. */
+	/** When a reason for the warning last came, ms of the run, sounded or not; absent, never. */
 	readonly alarmAt?: number;
 }
 
@@ -42,8 +44,8 @@ export interface AlarmRules {
 }
 
 /**
- * The alarm keeps sounding: the hull one hit from MIA (#441), or the pilot out
- * and the parked machine under fire (#451). Never once MIA.
+ * The machine is in trouble: the hull one hit from MIA (#441), or the pilot
+ * out and the parked machine under fire (#451). Never once MIA.
  */
 export function alarmSounding(run: AlarmRun, rules: AlarmRules): boolean {
 	if (run.death.mia) return false;
@@ -53,12 +55,11 @@ export function alarmSounding(run: AlarmRun, rules: AlarmRules): boolean {
 }
 
 /**
- * The alarm beeps this step (the caller sets `alarmAt` to the clock): `was`
- * is the run before the step, `run` after it. A shield-down hit, or the first round at the parked
- * machine, beeps at once unless a beep is still sounding; while the alarm
- * keeps sounding it beeps every `repeatMs` from the last beep.
+ * A reason for the warning came this step (`was` is the run before it, `run`
+ * after): a shield-down hit, a round at the parked machine, or the machine
+ * newly in trouble. The caller sets `alarmAt` to the clock.
  */
-export function alarmStep(
+export function alarmCause(
 	was: AlarmRun,
 	run: AlarmRun,
 	events: {
@@ -67,14 +68,18 @@ export function alarmStep(
 	},
 	rules: AlarmRules
 ): boolean {
-	const at = run.alarmAt ?? -Infinity;
 	if (run.death.mia) return false;
-	const spare = rules.spare?.tuning;
-	const firstRound =
-		!!events.parked?.fired && !!spare && !!was.hangar && !underAttack(was.hangar, was.clock, spare);
-	const since = run.clock - at;
 	return (
-		((!!events.hit?.down || firstRound) && since >= ALARM.beepMs - 1e-6) ||
-		(alarmSounding(run, rules) && since >= ALARM.repeatMs - 1e-6)
+		!!events.hit?.down ||
+		!!events.parked?.fired ||
+		(alarmSounding(run, rules) && !alarmSounding(was, rules))
 	);
+}
+
+/**
+ * A reason this step sounds the warning: none came in the ALARM.quietMs before
+ * it (`run.alarmAt`, the last, not yet moved to this step).
+ */
+export function alarmDue(run: AlarmRun): boolean {
+	return run.clock - (run.alarmAt ?? -Infinity) >= ALARM.quietMs - 1e-6;
 }

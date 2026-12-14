@@ -44,7 +44,7 @@ import type { Biome } from '../city/pick';
 const old = (layout: CityLayout) => withOldProps(layout);
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
-	// The old street props (#1045's `?props=old`): the golden was taken with them, and is
+	// The old street props (#1045, `withOldProps`): the golden was taken with them, and is
 	// never retaken. The new road surfaces (#1046) add no ground (roadMarks.checks), so
 	// they stay on.
 	'cityLayout(7)': () => old(cityLayout(7, { hull: false })),

@@ -18,8 +18,8 @@
  * with it behind or out to the side, it is not. Planting the beacon (on the
  * roof underfoot) and Get out face nothing, so they ask nothing.
  *
- * The half-angle is a ui guess not yet seen by David (Taste.md); `?usefacing=off`
- * (`sim`: it changes what the Use does) takes the rule away. Engine-free.
+ * Standard: David kept it (#1252). The half-angle is a ui guess not yet seen by
+ * David (Taste.md). Engine-free.
  */
 
 /** Half the cone's angle (radians): 50°, a 100° cone in front (#1175, a ui guess). */
@@ -122,14 +122,4 @@ function rayMeetsBox(
 		if (near > far) return false;
 	}
 	return true;
-}
-
-/**
- * Facing what you use (#1175, standard): the cone's half-angle, or null with
- * `?usefacing=off` (a `sim` switch: it changes what the Use does), when reach
- * alone decides as before.
- */
-export function pickUseFacing(search: string): number | null {
-	const word = new URLSearchParams(search).get('usefacing')?.trim().toLowerCase();
-	return word === 'off' || word === '0' || word === 'false' ? null : USE_FACING;
 }

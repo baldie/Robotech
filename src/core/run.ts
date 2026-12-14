@@ -24,7 +24,7 @@
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
-import { alarmStep } from './death/alarm';
+import { alarmCause, alarmDue } from './death/alarm';
 import { bodyAt, capsOf, playerModeOf } from './playerMode';
 import {
 	ARRIVAL,
@@ -181,13 +181,13 @@ import {
 	beaconOffer,
 	createBeacon,
 	footfell as destroidFootfell,
-	marks,
 	plant,
 	shellHits,
 	strikeOver,
 	volley,
 	volleyAim,
 	roundsAim,
+	strikeTargets,
 	type Beacon,
 	type BeaconOffer,
 	type Strike,
@@ -518,7 +518,7 @@ export interface RunRules {
 		 */
 		readonly fall?: number | null;
 		/**
-		 * Facing what you use (#1175, standard, `?usefacing=off`): the cone's
+		 * Facing what you use (#1175, standard since #1252): the cone's
 		 * half-angle (radians, onfoot/facing USE_FACING) on the look's heading
 		 * that a thing must lie in for the Use to act on it, prompt and press
 		 * alike. Absent or null: reach alone decides, as before.
@@ -742,8 +742,9 @@ export interface Run {
 	 */
 	readonly noise?: readonly Noise[];
 	/**
-	 * When the machine's warning alarm last beeped (#1173, core/death/alarm),
-	 * ms of the run: one clock for every reason it sounds. Absent: never.
+	 * When a reason for the machine's damage warning last came (#1173, #1269,
+	 * core/death/alarm), ms of the run, sounded or not: one clock for every
+	 * reason. Absent: never.
 	 */
 	readonly alarmAt?: number;
 	/**
@@ -938,11 +939,16 @@ export interface RunStep {
 	 * opens in `run.hangar` unless that was the last machine, and MIA).
 	 */
 	/**
-	 * The machine's warning alarm beeps this step (#1173, core/death/alarm):
-	 * one cadence for a shield-down hit, the hull one hit from MIA and the
-	 * parked Veritech under fire, aboard or on foot.
+	 * The machine's damage warning sounds this step (#1173, #1269,
+	 * core/death/alarm): once per burst of shield-down hits, the hull falling
+	 * to one hit from MIA and rounds at the parked Veritech, aboard or on foot.
 	 */
 	readonly alarm?: true;
+	/**
+	 * First contact this step (#266): the mission left free flight for contact,
+	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
+	 */
+	readonly acquired?: true;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -1218,13 +1224,31 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return alarmed(was, heard, rules);
+	return acquired(was, alarmed(was, heard, rules));
 }
 
-/** The warning alarm (#1173, core/death/alarm): one beep cadence for the craft, whoever raised it. */
+/** First contact (#266): the step the mission went from free flight to contact. */
+function acquired(was: Run, step: RunStep): RunStep {
+	return firstContact(was.mission.phase, step.run.mission.phase)
+		? { ...step, acquired: true }
+		: step;
+}
+
+/** Whether a step from phase `before` to phase `after` is first contact (#266). */
+export function firstContact(before: string, after: string): boolean {
+	return before === 'free-flight' && after === 'contact';
+}
+
+/**
+ * The damage warning (#1173, #1269, core/death/alarm): one clock for the craft,
+ * whoever raised it. Every reason moves `alarmAt`; only the first after a quiet
+ * gap sounds, so a burst plays it once.
+ */
 function alarmed(was: Run, step: RunStep, rules: RunRules): RunStep {
-	if (!alarmStep(was, step.run, step, rules)) return step;
-	return { ...step, run: { ...step.run, alarmAt: step.run.clock }, alarm: true };
+	if (!alarmCause(was, step.run, step, rules)) return step;
+	const due = alarmDue(step.run);
+	const run = { ...step.run, alarmAt: step.run.clock };
+	return due ? { ...step, run, alarm: true } : { ...step, run };
 }
 
 /**
@@ -1879,7 +1903,7 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 
 /**
  * Whether the pilot faces `thing` (#1175, onfoot/facing): it lies in the cone
- * on the look's heading. True with no facing rule (`?usefacing=off`) or no
+ * on the look's heading. True with no facing rule (null: tests only) or no
  * pilot: reach alone decides. `pilot`: the pilot to ask, standard this step's.
  */
 function facesThing(run: Run, rules: RunRules, thing: Footprint, pilot?: Pilot | null): boolean {
@@ -2232,16 +2256,21 @@ function strike(
 	const foes = foesOf(run);
 	let rounds = s.rounds;
 	let fired = false;
-	// Marked until the volley leaves; then the marks stay on those it was fired at.
-	let marked = rounds.length
-		? b.marked.filter((i) => foes[i])
-		: marks(
+	// Its targets (#1282), marked until the volley leaves: the foes round the
+	// beacon, else the nearest in its range; then the marks stay on those it was
+	// fired at. Never the player's zone for want of a foe.
+	const waiting = !rounds.length && !s.held;
+	let marked = waiting
+		? strikeTargets(
 				b,
 				foes.map((f) => f?.position ?? null),
+				s.post,
 				t
-			);
+			)
+		: b.marked.filter((i) => foes[i]);
 	let aim = s.aim;
-	if (!rounds.length) {
+	let held = s.held;
+	if (waiting) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
 		const targets = marked.map((i) => {
 			const f = foes[i]!;
@@ -2249,13 +2278,17 @@ function strike(
 			return { x: f.position.x, y, z: f.position.z };
 		});
 		const seed = Math.round(b.planted.clock) + b.planted.building * 7919;
-		// It turns to face where its volley will land on the marked (#1282), not the beacon.
-		aim = volleyAim(beaconAt, targets, seed, s.post.y, t);
-		if (clock >= s.fireAt || skip) {
+		// It turns to face where its volley will land on its targets (#1282), never the
+		// beacon; with none in sight it keeps the last it saw.
+		aim = volleyAim(beaconAt, targets, seed, s.post.y, t) ?? aim;
+		if ((clock >= s.fireAt || skip) && !targets.length) {
+			// No Zentraedi in range (#1282): it holds fire and withdraws.
+			held = true;
+		} else if (clock >= s.fireAt || skip) {
 			// The cut's rounds (#1030) hang longer in the air; they land where, and as hard, as ever.
 			const vt = s.cut && ct ? cutFlight(t, ct) : t;
 			rounds = volley(s.post, beaconAt, targets, clock, seed, s.post.y, vt);
-			aim = roundsAim(rounds, beaconAt);
+			aim = roundsAim(rounds) ?? aim;
 			fired = true;
 		}
 	}
@@ -2282,8 +2315,16 @@ function strike(
 			events = [...events, ...struck.events];
 		});
 	const landed = s.landed + landing.length;
-	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
-	const next: Strike = { ...s, rounds, landed, backAt, ...(aim ? { aim } : {}) };
+	const backAt =
+		s.backAt ?? ((rounds.length && landed >= rounds.length) || held ? clock + t.holdMs : null);
+	const next: Strike = {
+		...s,
+		rounds,
+		landed,
+		backAt,
+		...(aim ? { aim } : {}),
+		...(held ? { held } : {})
+	};
 	const over = skip || (s.cut ? cutOver(next, clock, ct, t) : strikeOver(next, clock, t));
 	if (over) marked = [];
 	const beacon: Beacon = { ...b, phase: over ? 'spent' : 'planted', strike: next, marked };

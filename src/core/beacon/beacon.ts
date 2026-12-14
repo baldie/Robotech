@@ -15,11 +15,17 @@
  *   block or two, until the volley leaves; the marks show over them.
  * - **Then the Destroid:** `arriveMs` later a UN Spacy Destroid Monster steps
  *   out from a side street a few blocks off (`destroidPost`), each footfall
- *   shaking the ground, stops, and fires one volley of cannon shells and arm
- *   missiles onto the marked (`volley`): `perFoe` each, scattered, and a few
- *   more on the street round them. Each lands as a dumbfire-sized blast
- *   (`shellHits`): it can kill the officer or the boss, not only grunts. Then
- *   it withdraws the way it came, and the beacon is spent for the run.
+ *   shaking the ground, stops, turns to face its targets, and fires one
+ *   volley of cannon shells and arm missiles onto them (`volley`): `perFoe`
+ *   each, scattered, and a few more on the street round them. Each lands as a
+ *   dumbfire-sized blast (`shellHits`): it can kill the officer or the boss,
+ *   not only grunts. Then it withdraws the way it came, and the beacon is
+ *   spent for the run.
+ * - **Its targets are always Zentraedi (#1282, `strikeTargets`):** the marked;
+ *   with none marked, the `fallback` live foes nearest the beacon within
+ *   `range` of its post (marked then, so the player sees them). With none in
+ *   range either it holds fire (`held`) and withdraws: it never shells the
+ *   player's own zone.
  * - **The player's roof is safe:** no shell lands within `safe` m on plan of
  *   the beacon (`keepOff`), wider than any blast's reach.
  *
@@ -65,8 +71,14 @@ export const BEACON = {
 	spread: 34,
 	/** No volley is more than this many rounds. */
 	maxRounds: 18,
-	/** With no Zentraedi marked, the Destroid still shells the zone: this many rounds. */
-	empty: 6,
+	/**
+	 * With no Zentraedi marked (#1282), it fires on the `fallback` live foes
+	 * nearest the beacon within `range` on plan (m) of its post: past the
+	 * farthest hatch (core/beacon/hatch `max` 900) from a block or two off, so
+	 * in practice any foe in the city. None in range: it holds fire.
+	 */
+	range: 1200,
+	fallback: 3,
 	/** A round's blast: every foe within `blast` m takes `hitsAtCentre` dumbfire hits, falling to `hitsAtEdge`. */
 	blast: 42,
 	hitsAtCentre: 6,
@@ -154,15 +166,20 @@ export interface Strike {
 	readonly fireAt: number;
 	/** The volley, worked out when it fires; empty before. */
 	readonly rounds: readonly Round[];
+	/**
+	 * It held fire (#1282): no Zentraedi in range when it was to fire, so no
+	 * rounds, and it withdraws. Absent: it fired, or has yet to.
+	 */
+	readonly held?: boolean;
 	/** How many of `rounds` have landed. */
 	readonly landed: number;
 	/** The clock it starts back at, once the last round is down; then it walks home. */
 	readonly backAt: number | null;
 	/**
 	 * What it turns to face and fires at (#1282): the middle of where its volley
-	 * lands (`volleyAim`), kept up to date on the marked foes until the volley
-	 * leaves, then fixed. Absent (before the first step after the plant): the
-	 * beacon.
+	 * lands on its targets (`volleyAim`), kept up to date on them until the
+	 * volley leaves, then fixed. Absent (no target seen yet): it keeps the
+	 * heading it came with, never turning to the beacon.
 	 */
 	readonly aim?: Vec3;
 	/**
@@ -299,6 +316,29 @@ export function marks(
 }
 
 /**
+ * What the Destroid fires at (#1282): the marked foes (`marks`); with none,
+ * the `fallback` live foes nearest the beacon within `range` on plan of its
+ * `post`. Empty: no Zentraedi in range, and it holds fire. Never the beacon's
+ * zone for want of a foe.
+ */
+export function strikeTargets(
+	b: Beacon,
+	foes: readonly (Vec3 | null)[],
+	post: Vec3,
+	t: BeaconTuning = BEACON
+): number[] {
+	const marked = marks(b, foes, t);
+	const at = b.planted?.at;
+	if (marked.length || !at) return marked;
+	return foes
+		.flatMap((f, i) => (f && flat(f, post) <= t.range ? [{ i, d: flat(f, at) }] : []))
+		.sort((p, q) => p.d - q.d || p.i - q.i)
+		.slice(0, t.fallback)
+		.map((p) => p.i)
+		.sort((p, q) => p - q);
+}
+
+/**
  * `p` pushed out on plan to `safe` m from the beacon at `beacon` if it is
  * nearer: no round lands on the player's roof. On the street's height (`y`).
  */
@@ -385,8 +425,9 @@ export function headingTo(from: Vec3, to: Vec3): number {
  * at `targets` (where each stands: its soles, on the street or a roof, or its
  * body if it flies), within `scatter` on plan at its height (#1098: a blast
  * on the street never reached a foe high over it), and `extra` on the street
- * round them; with none marked, `empty` on the zone. None within `safe` of
- * the beacon. `ground` is the street's height.
+ * round them. No targets, no rounds: it never shells the zone for want of a
+ * foe (#1282). None within `safe` of the beacon. `ground` is the street's
+ * height.
  */
 function aimsOf(
 	beacon: Vec3,
@@ -407,13 +448,12 @@ function aimsOf(
 	if (targets.length)
 		for (let k = 0; k < t.extra; k++)
 			aims.push(around(targets[k % targets.length]!, t.spread, ground));
-	else for (let k = 0; k < t.empty; k++) aims.push(around(beacon, t.markRadius * 0.6, ground));
 	return aims.slice(0, t.maxRounds);
 }
 
-/** The middle of `points` (none: `or`). */
-function middle(points: readonly Vec3[], or: Vec3): Vec3 {
-	if (!points.length) return or;
+/** The middle of `points` (none: null). */
+function middle(points: readonly Vec3[]): Vec3 | null {
+	if (!points.length) return null;
 	let x = 0,
 		y = 0,
 		z = 0;
@@ -428,9 +468,8 @@ function middle(points: readonly Vec3[], or: Vec3): Vec3 {
 
 /**
  * What the Destroid faces and fires at (#1282): the middle of where the
- * volley for these marked foes would land (`volley`'s aims): the marked foes,
- * or with none, the zone it shells. Never the beacon itself unless that is
- * where its rounds come down.
+ * volley on these targets would land (`volley`'s aims). Null with no target:
+ * it has nothing to face, and never faces the beacon for want of one.
  */
 export function volleyAim(
 	beacon: Vec3,
@@ -438,16 +477,13 @@ export function volleyAim(
 	seed: number,
 	ground = 0,
 	t: BeaconTuning = BEACON
-): Vec3 {
-	return middle(aimsOf(beacon, targets, seed, ground, t), beacon);
+): Vec3 | null {
+	return middle(aimsOf(beacon, targets, seed, ground, t));
 }
 
-/** The aim a fired volley's rounds give: the middle of where they land. */
-export function roundsAim(rounds: readonly Round[], or: Vec3): Vec3 {
-	return middle(
-		rounds.map((r) => r.to),
-		or
-	);
+/** The aim a fired volley's rounds give: the middle of where they land; null for none. */
+export function roundsAim(rounds: readonly Round[]): Vec3 | null {
+	return middle(rounds.map((r) => r.to));
 }
 
 /**
@@ -455,7 +491,7 @@ export function roundsAim(rounds: readonly Round[], or: Vec3): Vec3 {
  * cannon shells and arm missiles in turn, `spacingMs` apart, each leaving a
  * muzzle of the Monster standing at `post` facing its aim (#1282,
  * `volleyAim`): the cannons in turn for the shells, the arms for the
- * missiles. None lands within `safe` of the beacon.
+ * missiles. None lands within `safe` of the beacon. No targets: no rounds.
  */
 export function volley(
 	post: Vec3,
@@ -468,7 +504,9 @@ export function volley(
 	m: Muzzles = MUZZLES
 ): Round[] {
 	const aims = aimsOf(beacon, targets, seed, ground, t);
-	const yaw = headingTo(post, middle(aims, beacon));
+	const mid = middle(aims);
+	if (!mid) return [];
+	const yaw = headingTo(post, mid);
 	return aims.map((to, i): Round => {
 		const shell = i % 2 === 0;
 		const launchAt = clock + i * t.spacingMs;
@@ -521,15 +559,17 @@ export interface DestroidPose {
 
 export function destroidPose(
 	s: Strike,
-	beacon: Vec3,
+	/** Unread since #1282: it faces its aim, never the beacon. */
+	_beacon: Vec3,
 	clock: number,
 	t: BeaconTuning = BEACON
 ): DestroidPose | null {
 	if (clock < s.outAt) return null;
 	const span = flat(s.from, s.post);
 	const walkMs = (span / t.walkSpeed) * 1000;
-	const face = headingTo(s.post, s.aim ?? beacon);
 	const out = Math.atan2(s.post.x - s.from.x, s.post.z - s.from.z);
+	// No target seen: it keeps the heading it walked out on (#1282), never the beacon's.
+	const face = s.aim ? headingTo(s.post, s.aim) : out;
 	const lerp = (k: number): Vec3 => ({
 		x: s.from.x + (s.post.x - s.from.x) * k,
 		y: s.post.y,

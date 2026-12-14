@@ -1,5 +1,5 @@
 // Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4,
-// standard; `?relief=old` the walls as they were), drawn: core/city/relief says
+// standard, David's verdict on #1252), drawn: core/city/relief says
 // where each piece stands; this instances them (kitView.ts InstanceSet, as the
 // street's props), each in its building's trim shade (one tint per instance,
 // core/city/slots), and takes a building's pieces away when it comes down.
@@ -16,7 +16,7 @@
 // shopfronts are the sealed `relief` kit, loaded after the city is up: until
 // then, and if it fails, the walls go without them.
 //
-// The towers' relief (#1052, core/city/towerRelief; `?towers=old` without)
+// The towers' relief (#1052, core/city/towerRelief; standard, #1252)
 // joins it: fins, bands and podium canopies gathered the same way over their
 // own reach, and the crowns, a few hundred in a city, always offered to the
 // set, which draws each within its 1,100 m (the skyline keeps them) and from
@@ -136,17 +136,11 @@ export function createReliefView(
 	look: CityLook,
 	{
 		lowPower,
-		low = true,
-		towers = true,
 		damage = false
 	}: {
 		lowPower: boolean;
 		/** The relief reacts to damage (#1291; `?reliefdamage=off` without). */
 		damage?: boolean;
-		/** The low rise's relief (#1051; `?relief=old` without). */
-		low?: boolean;
-		/** The towers' relief (#1052; `?towers=old` without). */
-		towers?: boolean;
 	}
 ): ReliefView {
 	const root = new Mesh('Facade relief', scene);
@@ -187,13 +181,9 @@ export function createReliefView(
 		reachOf(RELIEF.head, lowPower),
 		reachOf(RELIEF.balcony, lowPower),
 		reachOf('relief/shop-ramen', lowPower),
-		...(towers
-			? [
-					reachOf(TOWER_RELIEF.fin, lowPower),
-					reachOf(TOWER_RELIEF.band, lowPower),
-					reachOf(TOWER_RELIEF.canopy, lowPower)
-				]
-			: [])
+		reachOf(TOWER_RELIEF.fin, lowPower),
+		reachOf(TOWER_RELIEF.band, lowPower),
+		reachOf(TOWER_RELIEF.canopy, lowPower)
 	);
 
 	/** The pieces in the cells round `at`, within reach and its slack. */
@@ -217,17 +207,15 @@ export function createReliefView(
 		set.updateFixed(at);
 	};
 
-	// The balcony and shopfronts' kit, only for the low rise; the towers' pieces are all built here,
+	// The balcony and shopfronts' kit, for the low rise; the towers' pieces are all built here,
 	// so a kit that fails to load takes only its own pieces with it.
-	const kitLoad: Promise<KitItems> = low
-		? loadKit(scene, 'relief').catch((error: unknown) => {
-				console.warn(
-					'Macross City: the relief kit did not load; its balconies and shopfronts go.',
-					error
-				);
-				return new Map() as KitItems;
-			})
-		: Promise.resolve(new Map() as KitItems);
+	const kitLoad: Promise<KitItems> = loadKit(scene, 'relief').catch((error: unknown) => {
+		console.warn(
+			'Macross City: the relief kit did not load; its balconies and shopfronts go.',
+			error
+		);
+		return new Map() as KitItems;
+	});
 	const ready = kitLoad
 		.then(async (kit) => {
 			if (disposed) return;
@@ -244,10 +232,7 @@ export function createReliefView(
 			if (damage) sources.set(TORN, boxSource(scene, TORN));
 			// A slice of buildings a task (#675's rule): the frame is never held up for it.
 			let since = performance.now();
-			for (const steps of [
-				...(low ? [reliefSteps(layout)] : []),
-				...(towers ? [towerSteps(layout)] : [])
-			])
+			for (const steps of [reliefSteps(layout), towerSteps(layout)])
 				for (;;) {
 					const r = steps.next();
 					if (r.done) {
