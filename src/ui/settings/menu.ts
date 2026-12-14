@@ -53,6 +53,8 @@ export interface SettingsMenuOptions {
 	hand?: () => boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the list names the old ones. */
 	fighterKeys?: boolean;
+	/** Drivable cars (#810): the list gains rows for getting in and driving. */
+	drive?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -130,7 +132,8 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.foot?.(),
 				options.repair?.(),
 				options.hand?.(),
-				options.fighterKeys ?? true
+				options.fighterKeys ?? true,
+				options.drive?.()
 			)
 		);
 	}

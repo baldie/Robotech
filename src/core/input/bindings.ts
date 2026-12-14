@@ -296,7 +296,9 @@ export function controlRows(
 	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
 	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
-	fighterKeys = true
+	fighterKeys = true,
+	/** Drivable cars (#810, Options > Experimental): getting in and driving get rows. */
+	drive = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const fighter = fighterKeyLabels(fighterKeys, ' / ');
@@ -409,6 +411,23 @@ export function controlRows(
 									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
 									pad: `${padOf('exit')} / ${padOf('drop')}`,
 									touch: `${useTouch('Pick up button')} / Drop button`
+								}
+							]
+						: []),
+					// Drivable cars (#810): their own press beside a car, and the on-foot stick drives.
+					...(drive
+						? [
+								{
+									action: 'On foot: get in / out of a car',
+									keys: `${keyOf('drive')} beside a car`,
+									pad: `${padOf('drive')} beside a car`,
+									touch: 'Drive button'
+								},
+								{
+									action: 'In a car: drive',
+									keys: `${keyOf('pitchForward')} throttle · ${keyOf('pitchBack')} brake, reverse · ${keyOf('rollLeft')} ${keyOf('rollRight')} steer`,
+									pad: 'Left stick: forward throttle, back brake, sideways steer',
+									touch: 'Left thumb: up throttle, down brake, sideways steer'
 								}
 							]
 						: []),

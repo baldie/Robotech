@@ -2462,7 +2462,15 @@ function playerRacket(step: RunStep, rules: RunRules): Noise[] {
 			footLanded: step.foot?.landed ?? null,
 			rounds: step.gun?.shots.filter((s) => s.lands !== 'none').map((s) => s.to) ?? [],
 			launched: step.missiles?.launched ?? 0,
-			bursts: step.missiles?.bursts.map((b) => b.at) ?? []
+			bursts: step.missiles?.bursts.map((b) => b.at) ?? [],
+			// The car the pilot drives (#810): a pilot signal the foes hear and come to.
+			car: run.drive
+				? {
+						speed: Math.hypot(run.drive.vx, run.drive.vz),
+						runs: !run.drive.dead,
+						...(step.drive?.step?.bump !== undefined ? { bump: step.drive.step.bump } : {})
+					}
+				: null
 		},
 		rules.roam!.alert!
 	);
@@ -4432,9 +4440,8 @@ function drive(
 	const d = run.drive;
 	if (d) {
 		const car = kit.cars[d.id]!;
-		// Off the street where it was parked, and every car moved before it.
-		const moved = (run.cars ?? []).flatMap((c) => (c.id === d.id ? [] : [kit.cars[c.id]!]));
-		const world = code.withoutCars(foot.world, [car, ...moved]);
+		// Off the street where it was parked; every car moved before it solid where it was left.
+		const world = code.carsWorld(foot.world, kit.cars, run.cars, d.id);
 		if (press) {
 			const out = code.leaveCar(d, car, world, foot.tuning);
 			if (out) {
@@ -4508,7 +4515,12 @@ function foot(
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !flying(run.mission))
 		return { pilot: run.foot, before: run.foot, event: null, tram: run.tramRide ?? null };
-	const { code, tuning, world } = kit;
+	const { code, tuning } = kit;
+	// Drivable cars (#810): a car the player moved is gone from its spot and solid where it was left.
+	const world =
+		rules.drive && run.cars?.length
+			? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
+			: kit.world;
 	// The tram (#932): riding, the car carries the pilot; a press at a stop gets them off.
 	const line = kit.tram;
 	if (line && run.foot && run.tramRide) {

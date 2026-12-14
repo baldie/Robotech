@@ -7,6 +7,7 @@ import type { FootSurroundings } from '../onfoot/exit';
 import {
 	boardCar,
 	carOffer,
+	carsWorld,
 	classOf,
 	DRIVE,
 	drivableCars,
@@ -164,5 +165,29 @@ describe('drivable cars (#810)', () => {
 		expect(world.near(0, 0, 5, -1, 3)).toEqual([street]);
 		const d = drive(boardCar({ car: cars[0]!, runs: true }, []), STILL, 10, world);
 		expect(d.x).toBeCloseTo(0, 6);
+	});
+
+	it('a moved car is gone from its spot and solid where it was left, to the pilot and to the car driven', () => {
+		const own = box(
+			{ x: 0, y: cars[0]!.h / 2, z: 0 },
+			{ x: cars[0]!.hw, y: cars[0]!.h / 2, z: cars[0]!.hd }
+		);
+		const base: FootSurroundings = { near: () => [street, own] };
+		const left = { id: 0, x: 0, y: 0, z: 30, heading: Math.PI / 2, health: 3, dead: false };
+		const world = carsWorld(base, cars, [left]);
+		// Its spot is clear; where it stands now, a box turned to its heading.
+		expect(world.near(0, 0, 3, -1, 3)).toEqual([street]);
+		const there = world.near(0, 30, 3, -1, 3);
+		expect(there).toHaveLength(2);
+		expect(there[1]!.center).toEqual({ x: 0, y: cars[0]!.h / 2, z: 30 });
+		// Far off, it is not near.
+		expect(world.near(100, 100, 3, -1, 3)).toEqual([street]);
+		// The car being driven is in nobody's way, at its spot or where it was left.
+		expect(carsWorld(base, cars, [left], 0).near(0, 30, 3, -1, 3)).toEqual([street]);
+		expect(carsWorld(base, cars, [], 0).near(0, 0, 3, -1, 3)).toEqual([street]);
+		// Driving the van into the left hatch: it is pushed off, not through.
+		const van = { ...boardCar({ car: cars[1]!, runs: true }, []), x: 0, z: 18 };
+		const d = drive(van, gas, 120, carsWorld(open, cars, [left], 1));
+		expect(d.z).toBeLessThan(30 - cars[1]!.hd);
 	});
 });

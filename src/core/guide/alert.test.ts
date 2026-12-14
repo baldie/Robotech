@@ -62,6 +62,18 @@ describe('the noise the player makes (#449)', () => {
 		expect(all[1]).toEqual({ at, reach: ALERT.hear.impact });
 	});
 
+	it('a driven car (#810): louder than feet, louder as it goes, quieter than the machine', () => {
+		const idle = noises({ ...quiet, car: { speed: 0, runs: true } })[0]!.reach;
+		const flat = noises({ ...quiet, car: { speed: 20, runs: true } })[0]!.reach;
+		expect(idle).toBeGreaterThan(ALERT.hear.footLanding);
+		expect(flat).toBeGreaterThan(idle);
+		expect(flat).toBeLessThan(noises({ ...quiet, afoot: false })[0]!.reach);
+		// A dead car makes nothing, unless it hits something hard.
+		expect(noises({ ...quiet, car: { speed: 3, runs: false } })).toEqual([]);
+		const crash = noises({ ...quiet, car: { speed: 3, runs: false, bump: 10 } });
+		expect(crash[0]!.reach).toBe(ALERT.hear.carCrash);
+	});
+
 	it('missiles: the launch at the machine, each burst where it bursts', () => {
 		const burst = { x: 0, y: 0, z: 900 };
 		const all = noises({ ...quiet, afoot: false, launched: 2, bursts: [burst] });

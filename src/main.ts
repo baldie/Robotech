@@ -2971,6 +2971,7 @@ const menu = createSettingsMenu({
 	repair: () => !!rules.repair,
 	hand: () => !!rules.hand,
 	fighterKeys,
+	drive: () => !!rules.drive,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
