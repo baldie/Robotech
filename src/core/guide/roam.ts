@@ -93,7 +93,14 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
-import { airStep, lowAhead, refill, type Boosters, type LowAt } from '../mind/boosters';
+import {
+	airStep,
+	lowAhead,
+	REGULT_BOOSTERS,
+	refill,
+	type Boosters,
+	type LowAt
+} from '../mind/boosters';
 import { SKILLS, skilled, type Skills } from './skill';
 import { HIGHGROUND, createPerch, highOf, stepPerch, type Highs, type Perch } from './highground';
 import { streetField, streetsTo } from './wayfind';
@@ -598,6 +605,15 @@ export interface RoamRules {
 	 * waits. Absent or null (`?facefire=off`): it fires wherever it faces.
 	 */
 	readonly faceFire?: number | null;
+	/**
+	 * Hops only for a reason (#1394, David: "reduce the hopping unless it's for
+	 * a reason. Right now it seems random"), with body language on
+	 * (core/foes/mien): a walker no longer hops on a timer as it simply walks.
+	 * It hops closing on you fast or backing off (the urgent gap), a Regult over
+	 * a car or low wall in its way, a Glaug's boost over one (#770), and its
+	 * stuck watchdog's hop (#1104). Absent or false: a hop every few seconds.
+	 */
+	readonly reasonedHops?: boolean;
 	/**
 	 * The other foes' bodies this step (#971 S2, core/foes/bodies), set by the
 	 * run for the one stepping: its rounds and shells stop on them. Absent: none.
@@ -1830,7 +1846,12 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			t,
 			dt,
 			r,
-			walker.boosters ? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift) : null
+			walker.boosters
+				? popUp(ahead(w, lead.position, vx, vz, walker.boosters), lift)
+				: rules.reasonedHops
+					? ahead(w, lead.position, vx, vz, REGULT_LOOK)
+					: null,
+			!!rules.reasonedHops
 		);
 		vy = legs.vy;
 	} else {
@@ -2093,6 +2114,15 @@ function popUp(low: Ahead | null, lift: number): Ahead | null {
 	return { under: Math.max(low.under, lift), ahead: Math.max(low.ahead, lift), pop: true };
 }
 
+/**
+ * What a Regult looks out for in its way (#1394, `reasonedHops`): a car or a
+ * low wall (under 12 m) within 14 m ahead, which it hops; it never hovers.
+ */
+const REGULT_LOOK: Boosters = {
+	...REGULT_BOOSTERS,
+	hover: { clear: 0, look: 14, low: 12, ms: 0, refillMs: 1, ready: 1, climb: 0 }
+};
+
 /** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
 const LEG_REACH = 4;
 
@@ -2133,18 +2163,21 @@ function stride(
 	t: RoamTuning,
 	dt: number,
 	r: () => number,
-	low: Ahead | null = null
+	low: Ahead | null = null,
+	reasoned = false
 ): Walk {
 	if (was.boosters)
-		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low);
+		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low, reasoned);
 	const w = t.legs;
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
 	const gap = urgent ? w.urgentHopMs : w.hopMs;
+	// Hops only for a reason (#1394): in a hurry, or something low in its way.
+	const cause = !reasoned || urgent || (!!low && low.ahead > 0);
 	if (was.grounded) {
 		const walked = was.stride + ground * dt;
 		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
-		if (hopMs <= 0 && ground > 2) {
+		if (hopMs <= 0 && ground > 2 && cause) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + w.hop * dt,
@@ -2190,7 +2223,8 @@ function boosted(
 	t: RoamTuning,
 	dt: number,
 	r: () => number,
-	low: Ahead | null
+	low: Ahead | null,
+	reasoned = false
 ): Walk {
 	const floor = was.stand + (was.ground ?? 0);
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
@@ -2218,7 +2252,8 @@ function boosted(
 				jumped: true
 			};
 		}
-		if (hopMs <= 0 && ground > 2) {
+		// Hops only for a reason (#1394): in a hurry; something low it boosts over, above.
+		if (hopMs <= 0 && ground > 2 && (!reasoned || urgent)) {
 			hopMs = gap[0] + r() * (gap[1] - gap[0]);
 			return {
 				y: y0 + b.hop * dt,

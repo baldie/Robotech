@@ -196,10 +196,10 @@ import {
 	type BeaconTuning,
 	type RoofPart
 } from './beacon/beacon';
-import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
 import { hurt } from './body/hurt';
-import { fireEvent, reportBodies, type BodyEvent } from './body/report';
+import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
 import { exposure, bodyTarget, boxesNear, ray, type Occluders } from './world/occlusion';
 import {
@@ -220,8 +220,23 @@ import type { MoverFrame } from './world/movers';
 import { faces, spot, type Footprint } from './onfoot/facing';
 import { headingOf, machineBox, machineSolids } from './onfoot/shape';
 import { stepGaze, type LookAround } from './foes/lookAround';
+import {
+	converse,
+	createMien,
+	gazeTarget,
+	gestureOf,
+	holding,
+	holdStep,
+	facing,
+	legStruck,
+	stepMien,
+	struckAt,
+	type MienTuning,
+	type MienWorld
+} from './foes/mien';
 import { nudged, watchStuck, type UnstickTuning } from './foes/unstick';
 import {
+	buildingsNear,
 	startRoam,
 	stepRoam,
 	type Quarry,
@@ -245,6 +260,7 @@ import {
 import {
 	createHealth,
 	DAMAGE,
+	healthFraction,
 	hitMany,
 	INCOMING,
 	VERITECH,
@@ -603,6 +619,13 @@ export interface RunRules {
 	 * a walker's body turns on its hips, drawn only. Absent or null: in line.
 	 */
 	readonly lookAround?: LookAround | null;
+	/**
+	 * Intruder body language (#1394, Options > Experimental, off by default,
+	 * core/foes/mien): a beat before acting, a look skyward at a far noise, a
+	 * limp, talking to each other, peeking and prodding. `sim`: the beat delays
+	 * what a foe does. Absent or null: none.
+	 */
+	readonly mien?: MienTuning | null;
 	/**
 	 * The foes' shields (#796, standard, `?foeshields=off`; core/combat/foeShield):
 	 * each city foe's shield takes the player's hits before its hull, and
@@ -1312,7 +1335,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, glazed) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
 	const escorted = contactStep(
-		commanded(glassBroken(stepEscorts(led, glazed)), rules),
+		talked(commanded(glassBroken(stepEscorts(led, glazed)), rules), knocked, rules),
 		run,
 		knocked,
 		rules
@@ -2765,6 +2788,31 @@ function commanded(step: RunStep, rules: RunRules): RunStep {
 	};
 }
 
+/**
+ * The foes talk to each other (#1394, core/foes/mien), after the orders: each
+ * that called to the others this step (#1257) turns to the nearest other and
+ * the two face each other and gesture. `was` is the run before the step.
+ */
+function talked(step: RunStep, was: Run, rules: RunRules): RunStep {
+	const t = rules.mien;
+	const { run } = step;
+	if (!t || !run.waves?.escorts.length) return step;
+	const before = allFoes(was);
+	const after = allFoes(run);
+	const calls = new Map<number, Vec3>();
+	after.forEach((now, k) => {
+		const then = before[k];
+		if (!now || !then || !now.roam) return;
+		const why = callOf(then, now, now.roam.alert?.state ?? 'unaware');
+		if (!why) return;
+		const swept = now.roam.tactic?.swept;
+		calls.set(k, (why === 'sweep' && swept) || now.roam.alert?.at || now.position);
+	});
+	if (!calls.size) return step;
+	const foes = converse(after, calls, (f) => gestureOf(foeModel(f.role, rules.pods)), t);
+	return { ...step, run: withFoes(run, foes) };
+}
+
 /** A foe fired on the parked Veritech this step (#451): the alert holds from here. */
 function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 	const { run } = step;
@@ -2890,7 +2938,7 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt);
+	return gazed(roamed(foe, foe, rules.roam, rules, quarry, others, salt), foe, rules, salt, others);
 }
 
 /**
@@ -2908,6 +2956,13 @@ function roamed(
 	others: readonly (Lead | null)[],
 	salt: number
 ): RoamStep {
+	// Its beat, a talk, a peek or a prod (#1394, core/foes/mien): it holds, turning to face it.
+	if (rules.mien && holding(foe))
+		return {
+			lead: holdStep(foe, facing(foe, others), STEP_MS, rules.mien),
+			shots: [],
+			blasts: []
+		};
 	const t = rules.unstick;
 	const world = occludersOf(rules);
 	if (!t || !world || !foe.roam)
@@ -2935,11 +2990,14 @@ function gazed<S extends { readonly lead: Lead }>(
 	out: S,
 	foe: Lead,
 	rules: RunRules,
-	salt: number
+	salt: number,
+	others: readonly (Lead | null)[]
 ): S {
-	const lead = out.lead;
-	if (!rules.lookAround || !lead.walker) return out;
+	const lead = minded(out.lead, foe, rules, salt);
+	if (!rules.lookAround || !lead.walker) return lead === out.lead ? out : { ...out, lead };
 	const v = lead.roam?.velocity;
+	// Its mien's look (#1394): what it holds for, the other it talks to, where it points.
+	const look = rules.mien ? gazeTarget(lead, others, rules.mien) : null;
 	const gaze = stepGaze(
 		foe.gaze,
 		{
@@ -2947,13 +3005,50 @@ function gazed<S extends { readonly lead: Lead }>(
 			orientation: lead.orientation,
 			speed: v ? Math.hypot(v.x, v.z) : 0,
 			grounded: lead.walker.grounded,
-			alert: lead.roam?.alert
+			alert: lead.roam?.alert,
+			...(look ? { at: look.at, far: look.far } : {})
 		},
 		STEP_MS,
 		rules.lookAround,
 		salt
 	);
 	return { ...out, lead: { ...lead, gaze } };
+}
+
+/** What a foe's search reads of the city (#1394): its parked cars and its lots, one per world. */
+const mienWorlds = new WeakMap<RoamRules['world'], MienWorld>();
+
+function mienWorld(rules: RunRules): MienWorld | null {
+	const w = rules.roam?.world;
+	if (!w) return null;
+	let out = mienWorlds.get(w);
+	if (!out) {
+		out = {
+			...(w.cars ? { cars: w.cars } : {}),
+			lotsNear: (x, z) => buildingsNear(w, x, z).map((i) => w.buildings[i]!.lot)
+		};
+		mienWorlds.set(w, out);
+	}
+	return out;
+}
+
+/** A roaming foe's mien (#1394, core/foes/mien), after its step: `foe` before it, `lead` after. */
+function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
+	if (!rules.mien || !lead.roam) return lead;
+	const model = foeModel(lead.role, rules.pods);
+	const mien = stepMien(
+		foe,
+		lead,
+		{
+			stand: lead.walker?.stand ?? 0,
+			legs: !!lead.walker && !!FOE_LOOKS[model].rig,
+			world: mienWorld(rules)
+		},
+		STEP_MS,
+		rules.mien,
+		salt
+	);
+	return { ...lead, mien };
 }
 
 /** The waves (#447), last of all: a cleared wave, the quiet, the breach, the win. */
@@ -3111,6 +3206,8 @@ export interface Hit {
 	readonly through?: boolean;
 	/** Where it came from (#771), for the MIA camera; null when unknown. */
 	readonly source?: Vec3 | null;
+	/** Where on a foe it struck (#1394): under its hips, it lames that leg. Absent: unknown. */
+	readonly at?: Vec3;
 }
 
 /** What a hit did. */
@@ -3125,6 +3222,22 @@ export interface Struck {
 	readonly hull: boolean;
 	/** The machine's shield flare, when it had one. */
 	readonly shield: ShieldHit | null;
+}
+
+/**
+ * A blow that reached a walker's hull under its hips lames that leg (#1394,
+ * core/foes/mien): it limps on it from then on. Only with body language on,
+ * and only the first leg hurt.
+ */
+function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules): Lead {
+	const t = rules?.mien;
+	if (!t || !hit.at || !foe.walker || foe.mien?.limp != null) return foe;
+	if (healthFraction(foe.health) >= healthFraction(was.health) - 1e-9) return foe;
+	const rig = FOE_LOOKS[foeModel(foe.role, rules.pods)].rig;
+	if (!rig) return foe;
+	const limp = legStruck(foe, hit.at, foe.walker.stand, rig.leg.hip.y);
+	if (limp === null) return foe;
+	return { ...foe, mien: { ...(foe.mien ?? createMien(index, t)), limp } };
 }
 
 /**
@@ -3151,8 +3264,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const foe = allFoes(run)[v.index]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
+			const lead = lamed(foe, shot.lead, hit, v.index, rules);
 			return {
-				run: shot.lead === foe ? run : withFoe(run, v.index, shot.lead),
+				run: lead === foe ? run : withFoe(run, v.index, lead),
 				events: shot.events,
 				at: foe.position,
 				hull: shot.hull,
@@ -3872,7 +3986,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		),
 		lead,
 		rules,
-		0
+		0,
+		allFoes(run)
 	);
 	const fired = out.shots.length || out.blasts.length;
 	return firedOnParked(
@@ -4159,9 +4274,14 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	for (const tag of shot.tags) if (tag >= 0) on.set(tag, (on.get(tag) ?? 0) + 1);
 	for (const [i, n] of on) {
 		if (!foesOf(hitRun)[i]) continue;
+		const victim = foesOf(hitRun)[i]!;
+		// Where on it the rounds struck (#1394): its legs, or its body.
+		const at = rules.mien
+			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
+			: undefined;
 		const struck = applyHit(
 			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round },
+			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round, ...(at ? { at } : {}) },
 			rules
 		);
 		hitRun = struck.run;
