@@ -1,4 +1,5 @@
 import type { Vec3 } from '../math';
+import { withPrefabs } from './prefabs';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
@@ -62,7 +63,8 @@ import type { WorldBounds } from '../world/bounds';
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
  * wear the most of theirs (#1052). `roofplant` a Guardian stood on the roof that
- * carries the most rooftop plant (#1215).
+ * carries the most rooftop plant (#1215). `prefab` a Guardian stood across the street
+ * from a pre-built building (#1295).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -190,6 +192,26 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				position: { x: tx + d.out.x * from, y: height, z: tz + d.out.z * from },
 				orientation: aim(yaw, pitch)
 			};
+		}
+	}
+	if (at === 'prefab') {
+		// Capture pose (#1295): a Guardian stood across the street from a pre-built building,
+		// a touch off to one side, looking at its front: the first whose spot is in the city.
+		// With `?prefabs=old`, where it would stand: the same pick, for a before and after.
+		const laid = layout.buildings.some((q) => q.prefab) ? layout : withPrefabs(layout);
+		const from = 34;
+		for (const b of laid.buildings) {
+			const p = b.prefab;
+			if (!p) continue;
+			const out = { x: Math.round(Math.sin(p.yaw)), z: Math.round(Math.cos(p.yaw)) };
+			const top = b.parts.at(-1)!;
+			const tx = (top.x0 + top.x1) / 2,
+				tz = (top.z0 + top.z1) / 2;
+			const yaw = Math.atan2(-out.x, -out.z) + 0.35;
+			const x = tx - Math.sin(yaw) * from,
+				z = tz - Math.cos(yaw) * from;
+			if (x < CITY.x0 + 60 || x > CITY.x1 - 60 || z < CITY.z0 + 60 || z > CITY.z1 - 60) continue;
+			return { position: { x, y: p.y + 6.47, z }, orientation: aim(yaw, 0), stood: 'guardian' };
 		}
 	}
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {

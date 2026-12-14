@@ -116,7 +116,8 @@ export function createRuinKit(
 		acUnits,
 		relief,
 		stores,
-		roofPlant
+		roofPlant,
+		prefabs
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -144,6 +145,8 @@ export function createRuinKit(
 		stores?: { fell(id: number): void; reset(): void } | null;
 		/** The rooftop plant (#1215): a fallen building's goes with it. */
 		roofPlant?: { fell(id: number): void; reset(): void } | null;
+		/** The pre-built buildings' models (#1295): one goes as its building starts down, its stand-in sinking. */
+		prefabs?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -309,6 +312,7 @@ export function createRuinKit(
 					acUnits?.fell(e.building);
 					relief?.fell(e.building);
 					stores?.fell(e.building);
+					prefabs?.fell(e.building);
 					roofPlant?.fell(e.building);
 				} else settle(e.building);
 			}
@@ -345,6 +349,7 @@ export function createRuinKit(
 			acUnits?.reset();
 			relief?.reset();
 			stores?.reset();
+			prefabs?.reset();
 			roofPlant?.reset();
 			hazed = -1;
 			hazeAt = null;

@@ -188,7 +188,8 @@ describe('the prop kits (#318)', () => {
 		// 520 KB with the rooftop plant (#1215): one sealed kit, 15 KB.
 		// 540 KB with the alleys' clutter (#1216, the `alleyprops` kit): about 16 KB.
 		// 550 KB with the hold's wall base and end doors (#1217, the `holdjoin` kit): about 9 KB.
-		expect(total).toBeLessThan(550_000);
+		// 570 KB with the pre-built buildings (#1295, the `prefabs` kit): 9 KB a building, room for two more.
+		expect(total).toBeLessThan(570_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,

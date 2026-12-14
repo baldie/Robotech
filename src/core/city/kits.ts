@@ -35,7 +35,8 @@ export const KIT_IDS = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'prefabs'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -93,7 +94,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'holdjoin',
 	'roofplant',
 	'alleyprops',
-	'shopfit'
+	'shopfit',
+	'prefabs'
 ];
 
 /**
@@ -298,6 +300,14 @@ export const ROOF_PLANT_ITEMS = [
 	'pipe-cap'
 ] as const;
 export type RoofPlantItem = (typeof ROOF_PLANT_ITEMS)[number];
+
+/**
+ * Low Poly Tactical City's whole buildings (#1295, core/city/prefabs): the
+ * `prefabs` kit's items, each dropped onto a lot of its size in place of a
+ * generated building, sealed shut (exterior only).
+ */
+export const PREFAB_IDS = ['bank'] as const;
+export type PrefabId = (typeof PREFAB_IDS)[number];
 
 /** River City's landmarks (#1045): one in each plaza, park and the square (core/city/landmarks). */
 export const RC_LANDMARKS = ['bandstand', 'rotunda', 'statue', 'ring'] as const;
@@ -743,7 +753,8 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'shopfit/coffeebar': [3.06, 1.5, 0.76],
 	'shopfit/cafetable': [1.315, 0.92, 1.725],
 	'shopfit/barberchair': [0.7, 1.25, 0.62],
-	'shopfit/counter': [2.46, 1.4, 0.76]
+	'shopfit/counter': [2.46, 1.4, 0.76],
+	'prefabs/bank': [20.5, 12, 15.91]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1111,7 +1122,8 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'shopfit/coffeebar': 184,
 	'shopfit/cafetable': 244,
 	'shopfit/barberchair': 112,
-	'shopfit/counter': 48
+	'shopfit/counter': 48,
+	'prefabs/bank': 4860
 };
 
 /**

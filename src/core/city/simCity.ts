@@ -36,6 +36,7 @@ import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
+import { pickPrefabs, withPrefabs } from './prefabs';
 import {
 	withDeadEnds,
 	withGridPaving,
@@ -95,8 +96,11 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const repaired = pickRepair(search)
 		? withDepots(city, undefined, undefined, pickDepotKind(search))
 		: city;
+	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
+	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
+	const built = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
 	// The bunker's room dressed as a room inside a warship (#1214): standard; `?bunkerdress=off` bare.
-	const dressed = pickBunkerDress(search) === 'off' ? withPlainBunkers(repaired) : repaired;
+	const dressed = pickBunkerDress(search) === 'off' ? withPlainBunkers(built) : built;
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
 	const ended = pickDeadEnds(search) ? withDeadEnds(dressed) : dressed;
 	// The road's own surfaces (#1046): standard; `?roads=grid` (debug) the old sidewalk grid.

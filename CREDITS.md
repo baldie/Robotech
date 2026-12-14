@@ -313,6 +313,9 @@ in its inked cel shader. The packs are kept out of git
   stack, and Low Poly Tactical City's coffee bar, cafe table, barber chair and
   shop counter, their glass left out, shipped sealed
   (`public/assets/sealed/shopfit/`), never as a readable model.
+- The pre-built buildings (#1295): Low Poly Tactical City's bank, its rooms,
+  furniture and plants cut away and its glass made opaque, shipped sealed
+  (`public/assets/sealed/prefabs/`), never as a readable model.
 
 ## Textures
 

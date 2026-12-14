@@ -1035,7 +1035,8 @@ function sharedWalls(layout: CityLayout, id: number, me: GroundInfo): Shared[] {
 	const base = b.parts[0]!.y0;
 	const out: Shared[] = [];
 	layout.buildings.forEach((q, j) => {
-		if (j === id || q.depot || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
+		// A prefab (#1295) is sealed: no doorway through a party wall into it.
+		if (j === id || q.depot || q.prefab || Math.abs(q.parts[0]!.y0 - base) > 0.01) return;
 		const l = q.lot;
 		if (l.x0 > lot.x1 + 0.1 || l.x1 < lot.x0 - 0.1 || l.z0 > lot.z1 + 0.1 || l.z1 < lot.z0 - 0.1)
 			return;
@@ -1882,6 +1883,12 @@ export function* interiorBuild(
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// A pre-built building (#1295): sealed, no door and no inside, its walls the model's.
+	if (b.prefab) {
+		const inside = sealedInterior(b, id);
+		yield inside.doors;
+		return inside;
+	}
 	// A depot's bunker (#1074): its own blockhouse and room, every slice at once.
 	if (b.bunker) {
 		const inside = bunkerInterior(layout, id);
@@ -1906,6 +1913,38 @@ export function* interiorBuild(
 	return {
 		...inside,
 		roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] }
+	};
+}
+
+/**
+ * A sealed building's inside (#1295, a prefab, core/city/prefabs): none. No
+ * floor, no stair, no street door, no roof exit: it is a solid of its parts,
+ * which the city's boxes already hold, and a pilot on its roof stands on its
+ * top part as on any roof, coming down the way a Veritech took them up.
+ */
+export function sealedInterior(b: Building, id: number): Interior {
+	const top = b.parts.at(-1)!;
+	const at: XZ = [(top.x0 + top.x1) / 2, (top.z0 + top.z1) / 2];
+	const none: Rect = { x0: at[0], x1: at[0], z0: at[1], z1: at[1] };
+	return {
+		id,
+		seed: id,
+		floors: [],
+		stair: {
+			core: none,
+			door: at,
+			levels: [],
+			flights: [],
+			landings: [],
+			rails: [],
+			hole: none,
+			holes: [],
+			shaft: null,
+			boxes: []
+		},
+		doors: [],
+		wells: [],
+		roof: null
 	};
 }
 
