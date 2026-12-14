@@ -4163,6 +4163,7 @@ engine.runRenderLoop(() => {
 	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
+	if (run.meters) missileButton.bay(run.meters.bay);
 	// Empty from the press (the salvo rippling out) until it reloads.
 	if (missiles)
 		missileButton.loaded(

@@ -336,7 +336,8 @@ export function stepDrive(
 	intent: FootIntent,
 	world: FootSurroundings,
 	dtMs: number,
-	t: DriveTuning = DRIVE
+	t: DriveTuning = DRIVE,
+	fence: FootSurroundings | null = null
 ): { drive: Drive; event: DriveEvent } {
 	const dt = dtMs / 1000;
 	const k = t.classes[d.cls];
@@ -372,11 +373,18 @@ export function stepDrive(
 	const radius = car.hw;
 	const boxes = world.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1);
 	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
+	// Streets and sidewalks only (drive/fence): a lawn, a stair, a lobby, kept off as softly as a kerb.
+	const fenced = fence?.near(x, z, car.hd + 2, d.y - 1, d.y + car.h + 1) ?? [];
 	let px = 0,
 		pz = 0;
+	let walled = false;
 	for (const c of circles) {
 		const was = { x: c.x, z: c.z };
 		pushClear(boxes, c, d.y + t.kerb, d.y + car.h, radius);
+		const wx = c.x - was.x,
+			wz = c.z - was.z;
+		if (wx * wx + wz * wz > 1e-12) walled = true;
+		if (fenced.length) pushClear(fenced, c, d.y + t.kerb, d.y + car.h, radius);
 		const ox = c.x - was.x,
 			oz = c.z - was.z;
 		if (ox * ox + oz * oz > px * px + pz * pz) {
@@ -395,13 +403,17 @@ export function stepDrive(
 		const into = -(vx * nx + vz * nz);
 		if (into > 0) {
 			// Off the wall's face with a little bounce, and slowed along it: forgiving, never a dead stop.
-			vx += nx * into * 1.2;
-			vz += nz * into * 1.2;
-			const kept = 1 - Math.min(0.5, 0.04 * into);
-			vx *= kept;
-			vz *= kept;
-			bump = into;
-			if (into > t.crash) health -= (into - t.crash) / t.crash;
+			// A fence is no wall: stopped at its edge, no bounce, no bump, no harm.
+			const back = walled ? 1.2 : 1;
+			vx += nx * into * back;
+			vz += nz * into * back;
+			if (walled) {
+				const kept = 1 - Math.min(0.5, 0.04 * into);
+				vx *= kept;
+				vz *= kept;
+				bump = into;
+				if (into > t.crash) health -= (into - t.crash) / t.crash;
+			}
 		}
 		// Forgiving (#413): scraping a wall swings the nose round along its face.
 		const nose = { x: Math.sin(heading), z: Math.cos(heading) };

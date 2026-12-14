@@ -202,6 +202,9 @@ that makes a scene feel real or feel like toys, and all three of these are
   are invented for play, the canon pods hold sixty between them. Guardian and
   Battloid fight with the gun pod; missiles there (the FAST Pack's arm pods)
   are a later extension. `MISSILE` in `src/core/missile/missile.ts`.
+- **On screen (#1298, David):** "Swarm Missiles" and "Heavy Rocket" are the
+  game's own names for the VF-1's micro-missile salvo and its unguided rocket
+  (the code's `missile` and `dumbfire`), not canon designations.
 
 - **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
   16.75 m overall height with a bracketed alternate of 18.8 m, and the movie

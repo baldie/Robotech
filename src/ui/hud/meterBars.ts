@@ -13,10 +13,11 @@
  * `data-bay` (#445): a dumbfire's ticks light phosphor, as a salvo's, and one
  * outline rings them all, since the dumbfire is the whole bay and goes as one
  * shot (David on #504: "the 3 of them circled to indicate they are spent as
- * 1"). No word says why: the player learns the swap by doing it. Written only
+ * 1"). The row's label names the load, Swm or Hvy (#1298); no word says
+ * why: the player learns the swap by doing it. Written only
  * when a bar's lit count or max changes, so a steady frame touches no DOM.
  */
-import { litTicks, type Bar, type MeterBars } from '../../core/meters/meters';
+import { litTicks, type Bar, type Bay, type MeterBars } from '../../core/meters/meters';
 
 export type MeterKey = Exclude<keyof MeterBars, 'bay'>;
 
@@ -26,10 +27,20 @@ export const METER_ROWS: readonly {
 	readonly label: string;
 	readonly name: string;
 }[] = [
-	{ key: 'missiles', label: 'Msl', name: 'Missiles' },
+	{ key: 'missiles', label: 'Swm', name: 'Swarm Missiles' },
 	{ key: 'shield', label: 'Shld', name: 'Shield' },
 	{ key: 'gun', label: 'Gun', name: 'Gun pod' }
 ];
+
+/**
+ * The missiles' row as each bay load reads (#1298, David: "Swarm Missiles",
+ * "Heavy Rocket"): its short label and its name for a screen reader. The
+ * salvo's is METER_ROWS' own.
+ */
+export const BAY_ROW: Readonly<Record<Bay, { readonly label: string; readonly name: string }>> = {
+	salvo: { label: 'Swm', name: 'Swarm Missiles' },
+	dumbfire: { label: 'Hvy', name: 'Heavy Rocket' }
+};
 
 /** A bar at or under this fraction of its max reads low. */
 export const LOW_AT = 1 / 3;
@@ -48,6 +59,7 @@ type Doc = Pick<Document, 'createElement'>;
 
 interface Row {
 	readonly row: El;
+	readonly label: El;
 	readonly ticks: El;
 	spans: El[];
 	lit: number;
@@ -86,7 +98,7 @@ export function createMeterBars(
 		ticks.setAttribute('aria-hidden', 'true');
 		row.append(name, ticks);
 		root.append(row);
-		rows.set(key, { row, ticks, spans: [], lit: -1, max: -1, state: '' });
+		rows.set(key, { row, label: name, ticks, spans: [], lit: -1, max: -1, state: '' });
 	}
 
 	function draw(r: Row, bar: Bar, held: boolean) {
@@ -128,8 +140,13 @@ export function createMeterBars(
 			if (!bars) return;
 			const held = now() < heldUntil;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
-			const bay = rows.get('missiles')!.row;
-			if (bay.dataset['bay'] !== bars.bay) bay.dataset['bay'] = bars.bay;
+			const bay = rows.get('missiles')!;
+			if (bay.row.dataset['bay'] !== bars.bay) {
+				bay.row.dataset['bay'] = bars.bay;
+				const { label, name } = BAY_ROW[bars.bay];
+				bay.label.textContent = label;
+				bay.row.setAttribute('aria-label', name);
+			}
 		},
 		/**
 		 * For `ms`, no bar grows past the ticks it shows: protoculture's new tick

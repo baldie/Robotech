@@ -3,3 +3,4 @@
  * loaded with the city's rules, never on the space boot.
  */
 export * from './drive';
+export * from './fence';
