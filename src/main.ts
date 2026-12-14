@@ -170,7 +170,6 @@ import {
 	type SmokeTuning
 } from './core/smoke/puffs';
 import { standOf } from './core/foes/bodies';
-import { turnRate } from './core/audio/ambience';
 import {
 	alarmDue,
 	breachTorn,
@@ -2144,6 +2143,8 @@ function soundAlert(): void {
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
+/** Fly-bys heard this page (#1382), for a headless check: body data-flyby. */
+let flybys = 0;
 /** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
@@ -3714,6 +3715,13 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
+		// A fly-by (#1382, core/flight/flyby): the fighter fast past a building's side,
+		// decided on the tick; the whoosh only answers it. Counted for a headless check.
+		if (step.flyby) {
+			engineSound.flyby();
+			flybys++;
+			document.body.dataset['flyby'] = String(flybys);
+		}
 		// Rammed the intruder (#903): its hit flash and sparks where they touched, a jolt by
 		// how hard. The player's shield flashes and sounds through step.hit, below.
 		if (step.ram) {
@@ -4318,8 +4326,6 @@ engine.runRenderLoop(() => {
 		const said = `${missiles.salvos}:${missiles.launched}:${missiles.hits}:${lockState}:${left}`;
 		if (document.body.dataset['missiles'] !== said) document.body.dataset['missiles'] = said;
 	}
-	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
-	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
 	const hearer = observe(camera);

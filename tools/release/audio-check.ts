@@ -4,7 +4,8 @@
 // page, loaded with ?engine=off, waits for the intruder's flight sound (#145)
 // and listens to it alone. The catapult (#168) must have fired once in the
 // launch. The battle ambience (#228) is read on its own tap under the engine,
-// and a roll of the craft must whoosh. The shield's hit (#241), on its own
+// and a roll of the craft must not whoosh (#1382); a page started low in a city
+// street boosts past its walls, and that fly-by must whoosh, at FLYBY_GAIN. The shield's hit (#241), on its own
 // context and probe (window.__robotechShield), must run after the launch press;
 // a third page, started on a close pass that grazes the hull, must hear a hit
 // and a mute that silences it. David's film clips (#310) ride the engine's bus:
@@ -28,7 +29,9 @@ import { serveDir } from '../visual/serve.ts';
 import { launchChromium } from './chromium.ts';
 import {
 	KICK_SPAN_S,
+	flybyUrl,
 	insertUrl,
+	type FlybyMeasurements,
 	intruderUrl,
 	judgeAudio,
 	type InsertMeasurements,
@@ -43,6 +46,7 @@ import { passIntro, waitForFrames } from './frames.ts';
 import { SFX_FILM, SFX_ONESHOTS } from '../audio/sfx-loops.ts';
 import { OVERHEAT_CLIP_NAMES } from '../../src/core/audio/overheat.ts';
 import { EMPTY_MISSILES_CLIP } from '../../src/core/audio/emptyMissiles.ts';
+import { FLYBY_GAIN, pickWhooshLevel } from '../../src/core/audio/ambience.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -52,6 +56,10 @@ const LISTEN_MS = 1000;
 const STEP_TIMEOUT_MS = 20_000;
 /** How long the whoosh's tap is held past its start: it is loudest 0.2-0.4 s in (#228). */
 const WHOOSH_SPAN_S = 0.8;
+/** How long the roll is held before it is listened to: the old bank whoosh fired within a frame or two (#1382). */
+const ROLL_MS = 1500;
+/** How long the boost down the street may take to pass a wall fast, on a slow software renderer (#1382). */
+const FLYBY_TIMEOUT_MS = 60_000;
 /**
  * The intruder appears 12 s into free flight (core/mission/sequencer), about
  * 500 m ahead. Room for a slow software renderer, whose game clock can run
@@ -274,49 +282,20 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 
 	// The battle under the engine (#228), on its own tap: long since faded up.
 	const ambience = on('ambience') ? await listen(page, LISTEN_MS, 'ambience') : undefined;
-	// A hard roll whooshes (#228). The bus is listened to through it, and the
-	// whoosh's own tap is held on the audio thread: the rush is short, and a
-	// slow software renderer's 43 ms analyser windows can miss it (#238 review).
+	// A hard roll no longer whooshes (#1382: the whoosh is the fly-by's now).
+	// The bus is listened to through it, and the whooshes it started counted.
 	let roll: Phase | undefined;
-	let whooshes: { count: number; gain: number } | undefined;
+	let rollWhooshes: number | undefined;
 	if (on('whoosh')) {
-		const held = (await page
-			.evaluate("globalThis.__robotechAudio.holdPeak?.('whoosh')")
-			.catch(() => false)) as boolean;
+		const before = ((await probe('whooshes?.()')) as { count: number } | undefined)?.count;
 		await page.locator('#scene').focus();
-		// → rolls the fighter (#908).
+		// → rolls the fighter (#908): held long past where the old bank whoosh fired.
 		await page.keyboard.down('ArrowRight');
-		// Listen from the whoosh's start, not the key's: a slow software renderer
-		// can take a few frames to roll past the trigger, and the rush is short.
-		await page
-			.waitForFunction('(globalThis.__robotechAudio?.whooshes?.().count ?? 0) > 0', null, {
-				timeout: STEP_TIMEOUT_MS
-			})
-			.catch(() => {});
-		const heard = (await probe("heldPeak('whoosh')?.to")) as number | undefined;
+		await page.waitForTimeout(ROLL_MS);
 		roll = await listen(page, LISTEN_MS / 2);
 		await page.keyboard.up('ArrowRight');
-		if (held && heard !== undefined) {
-			// Through the loud part of the rush (0.2-0.4 s in) and past it.
-			const covered = await page
-				.waitForFunction(
-					`(globalThis.__robotechAudio.heldPeak('whoosh')?.to ?? 0) >= ${heard + WHOOSH_SPAN_S}`,
-					null,
-					{ timeout: STEP_TIMEOUT_MS, polling: 100 }
-				)
-				.then(
-					() => true,
-					() => false
-				);
-			const tap = covered ? ((await probe("heldPeak('whoosh')")) as Level | null) : null;
-			roll = {
-				...roll,
-				tap: tap
-					? { rms: tap.rms, peak: tap.peak, finite: tap.finite }
-					: { rms: 0, peak: 0, finite: true }
-			};
-		}
-		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
+		const after = ((await probe('whooshes?.()')) as { count: number } | undefined)?.count;
+		if (before !== undefined && after !== undefined) rollWhooshes = after - before;
 	}
 
 	// The Sound mute (src/ui/music.ts, #274) silences every effect. The buttons
@@ -361,7 +340,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		...(catapults === undefined ? {} : { catapults }),
 		...(ambience ? { ambience } : {}),
 		...(roll ? { roll } : {}),
-		...(whooshes ? { whooshes } : {}),
+		...(rollWhooshes === undefined ? {} : { rollWhooshes }),
 		...(shield === undefined ? {} : { shield })
 	};
 }
@@ -517,6 +496,58 @@ export async function measureIntruder(page: Page): Promise<Phase | null> {
 
 /** Seconds of the click held past its start: its tail is under -50 dB by 0.36 s, the song 0.69 s after the press. */
 const INSERT_SPAN_S = 0.45;
+/**
+ * On a page opened low in a city street (flybyUrl, #1382): the whoosh's own
+ * tap is held on the audio thread, then boost carries the fighter fast past
+ * the street's walls, and the first fly-by's whoosh is read through its rush.
+ * Null if no fly-by whooshed.
+ */
+export async function measureFlyby(page: Page): Promise<FlybyMeasurements | null> {
+	const probe = (fn: string) =>
+		page.evaluate(`globalThis.__robotechAudio?.${fn}`) as Promise<unknown>;
+	await page
+		.waitForFunction("globalThis.__robotechAudio?.state() === 'running'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
+	const held = (await page
+		.evaluate("globalThis.__robotechAudio.holdPeak?.('whoosh')")
+		.catch(() => false)) as boolean;
+	await page.locator('#scene').focus();
+	await page.keyboard.down('ShiftLeft');
+	const passed = await page
+		.waitForFunction('(globalThis.__robotechAudio?.whooshes?.().count ?? 0) > 0', null, {
+			timeout: FLYBY_TIMEOUT_MS,
+			polling: 50
+		})
+		.then(
+			() => true,
+			() => false
+		);
+	await page.keyboard.up('ShiftLeft');
+	if (!passed) return null;
+	const whooshes = (await probe('whooshes()')) as FlybyMeasurements['whooshes'];
+	const expectedGain = FLYBY_GAIN * (pickWhooshLevel(new URL(page.url()).search) ?? 0);
+	const heard = held ? ((await probe("heldPeak('whoosh')?.to")) as number | undefined) : undefined;
+	let tap: Level | null = null;
+	if (heard !== undefined) {
+		// Through the loud part of the rush (0.2-0.4 s in) and past it.
+		const covered = await page
+			.waitForFunction(
+				`(globalThis.__robotechAudio.heldPeak('whoosh')?.to ?? 0) >= ${heard + WHOOSH_SPAN_S}`,
+				null,
+				{ timeout: STEP_TIMEOUT_MS, polling: 100 }
+			)
+			.then(
+				() => true,
+				() => false
+			);
+		const level = covered ? ((await probe("heldPeak('whoosh')")) as Level | null) : null;
+		tap = level ? { rms: level.rms, peak: level.peak, finite: level.finite } : null;
+	}
+	return { whooshes, expectedGain, tap };
+}
+
 /** Waited after the context runs for the click's clip to fetch and decode, as a player's walk to the stereo gives it. */
 const INSERT_DECODE_MS = 3000;
 
@@ -578,7 +609,8 @@ export async function audioCheck(
 	openIntruder?: () => Promise<Page>,
 	kick?: Phase | null,
 	openShield?: () => Promise<Page>,
-	openInsert?: () => Promise<Page>
+	openInsert?: () => Promise<Page>,
+	openFlyby?: () => Promise<Page>
 ): Promise<AudioResult> {
 	const started = Date.now();
 	if (!(await page.evaluate('!!globalThis.__robotechAudio'))) {
@@ -598,6 +630,7 @@ export async function audioCheck(
 	}
 	if (openInsert)
 		measurements = { ...measurements, insert: await measureInsert(await openInsert()) };
+	if (openFlyby) measurements = { ...measurements, flyby: await measureFlyby(await openFlyby()) };
 	const { problems, notes } = judgeAudio(measurements);
 	const ms = Date.now() - started;
 	return problems.length
@@ -690,6 +723,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const alone = intruderUrl(url);
 		const close = shieldUrl(url);
 		const boombox = insertUrl(url);
+		const street = flybyUrl(url);
 		// One page at a time: each is closed as the next opens.
 		let open = page;
 		const next = async () => {
@@ -711,6 +745,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 				? async () => {
 						const page = await next();
 						await launch(page, boombox);
+						return page;
+					}
+				: undefined,
+			street
+				? async () => {
+						const page = await next();
+						await launch(page, street);
 						return page;
 					}
 				: undefined
