@@ -238,6 +238,19 @@ export function pickRelief(search: string): 'kit' | 'old' {
 }
 
 /**
+ * The facade relief reacts to damage (#1291, the city upgrade's slice 6,
+ * core/city/reliefRuin): standard, its pieces char, hang, rattle and sink with
+ * their building, a torn shopfront swapped for its rags, a few pieces on the
+ * rubble; `off` (`?reliefdamage=off`, Options > Experimental) they stand clean
+ * until the building falls and go with it, as before. View: relief has no
+ * collision, so it changes no rule. Under `?relief=old` there is nothing to damage.
+ */
+export function pickReliefDamage(search: string): boolean {
+	const raw = new URLSearchParams(search).get('reliefdamage')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === 'old' || raw === '0' || raw === 'false');
+}
+
+/**
  * The UN Spacy depots' stores on their aprons (#1213, the city upgrade's N4,
  * core/city/depotStores): standard; `?depotstores=off` (Options >
  * Experimental) the bare aprons, until David decides. `sim`: the big ones are

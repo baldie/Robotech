@@ -49,6 +49,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickRelief,
+	pickReliefDamage,
 	pickTowers,
 	pickHoldJoin,
 	pickRoofPlant,
@@ -459,7 +460,13 @@ export function loadCityBiome(
 	const towerRelief = pickTowers(search) === 'kit';
 	const relief =
 		lowRelief || towerRelief
-			? createReliefView(scene, layout, look, { lowPower, low: lowRelief, towers: towerRelief })
+			? createReliefView(scene, layout, look, {
+					lowPower,
+					low: lowRelief,
+					towers: towerRelief,
+					// It reacts to damage (#1291): standard, `?reliefdamage=off` gone at the fall as before.
+					damage: ruinsOn && pickReliefDamage(search)
+				})
 			: null;
 	if (relief) props.holdSettle?.(relief.ready);
 	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard,

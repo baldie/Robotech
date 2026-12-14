@@ -22,6 +22,8 @@ import { SEED_STEPS } from './geometry';
 import { CITY_LOOK } from './looks';
 import { SHARD_POINTS, SHARDS } from '../../core/city/shards';
 import { pickPanes } from '../../core/city/pick';
+import { macrossCity } from '../../core/city/levels';
+import { cityRelief, RELIEF } from '../../core/city/relief';
 
 const part = (over: Partial<Part>): Part => ({
 	x0: 0,
@@ -142,6 +144,58 @@ describe('the broken pane in depth (David, 2026-12-09: it flickered against its 
 		// Never past the camera's near plane at the closest a pane is seen.
 		expect(pull(5)).toBeLessThan(5);
 	});
+});
+
+// #1291 (the city upgrade's slice 6): a broken pane's hole sits behind a real
+// surround, the facade relief's head, sill, ledge, balcony or shopfront. Its
+// overlay is unchanged; its pull toward the eye is checked against the
+// surround's depth, on every facade and every kind of piece the relief puts
+// round a pane: the overlay is always nearer the eye than the surround's back,
+// and inside its opening, so a frame never clips the crack web.
+describe('the broken pane behind its relief surround (#1291)', () => {
+	const city = macrossCity(5);
+	const pieces = cityRelief(city).filter((p) => p.pane);
+	const pull = (d: number) =>
+		Math.min(OVERLAY_PULL.max, OVERLAY_PULL.base + d * OVERLAY_PULL.perMetre);
+	it("lies nearer the eye than every surround's back, inside its opening, on every facade and piece", () => {
+		const seen = new Set<string>();
+		for (const p of pieces) {
+			const b = city.buildings[p.building]!;
+			const facade = b.parts[p.part]!.facade;
+			seen.add(`${facade}/${p.kind}`);
+			const at = `${p.kind} on ${facade} building ${p.building}`;
+			const pane = p.pane!;
+			// Its opening: the pane along within the surround's run; the surround above or under it, never over it.
+			expect(pane.along[0], at).toBeGreaterThanOrEqual(p.along[0] - 0.02);
+			expect(pane.along[1], at).toBeLessThanOrEqual(p.along[1] + 0.02);
+			expect(p.up[0] >= pane.up[1] - 0.02 || p.up[1] <= pane.up[0] + 0.02, at).toBe(true);
+			// Eyes in front of the pane, near and far, square on and slantwise, in the
+			// wall's frame (out of it, along it): the overlay, lifted off the pane and
+			// slid toward the eye along its sight line, stays out past the surround's back.
+			for (const range of [3, 20, 120, 600])
+				for (const slant of [0, 0.8, 1.3]) {
+					const eyeOut = Math.cos(slant) * range,
+						eyeAlong = Math.sin(slant) * range;
+					const d = Math.hypot(eyeOut - GLASS_LOOK.lift, eyeAlong);
+					const k = pull(d) / d;
+					const out = GLASS_LOOK.lift + (eyeOut - GLASS_LOOK.lift) * k;
+					expect(out, `${at}, ${range} m at ${slant}`).toBeGreaterThan(RELIEF.off);
+					expect(k, at).toBeLessThan(1);
+				}
+		}
+		// Every facade a pane gets a surround on, and every kind of surround.
+		const all = [...seen];
+		for (const facade of ['grid', 'panel'])
+			expect(
+				all.some((k) => k.startsWith(`${facade}/`)),
+				facade
+			).toBe(true);
+		for (const kind of ['head', 'sill', 'balcony', 'shop'])
+			expect(
+				all.some((k) => k.endsWith(`/${kind}`)),
+				kind
+			).toBe(true);
+	}, 60_000);
 });
 
 describe('a broken pane from behind its wall (#438: it floated in the street)', () => {

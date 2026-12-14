@@ -226,6 +226,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?reliefdamage=off` (core/city/pick pickReliefDamage, core/city/reliefRuin): the relief
+	// reacting to damage is the standard (#1291, the city upgrade's slice 6); this takes it off, to
+	// compare. `view`: relief has no collision.
+	choice({
+		param: 'reliefdamage',
+		label: 'Relief damage',
+		about:
+			"Reacts: a hurt building's relief chars and its balconies hang, it shakes and sinks with the building, a shot tears a shopfront's awning, a few pieces lie on the rubble. Old: it stands clean until the building falls",
+		issue: 1291,
+		options: [
+			{ value: 'on', label: 'Reacts' },
+			{ value: 'off', label: 'Old' }
+		]
+	}),
 	// `?depotstores=off` (core/city/pick pickDepotStores, core/city/depotStores): the UN Spacy
 	// stores round each depot's blockhouse are the standard (#1213, the city upgrade's N4); this
 	// takes them off, to compare. `sim`: the big ones are solid to the pilot on foot.
