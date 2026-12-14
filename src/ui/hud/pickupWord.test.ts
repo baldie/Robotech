@@ -82,8 +82,8 @@ describe('every pickup announces itself (#840)', () => {
 	it('says what each supply refills (card #853 B), and flies it to the bar it fills', async () => {
 		const { KIT_WORD, SUPPLY_WORD, supplyBar } = await import('./pickupWord');
 		expect(SUPPLY_WORD).toEqual({
-			missiles: '+Missiles',
-			dumbfire: '+1 Dumbfire',
+			missiles: '+Swarm Missiles',
+			dumbfire: '+1 Heavy Rocket',
 			shield: '+Shield'
 		});
 		expect(KIT_WORD).toBe('Repair kit: mend the hull');

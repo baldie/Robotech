@@ -49,3 +49,11 @@ it('lets the pointer go when it hides mid-press', () => {
 	expect(button.hidden).toBe(true);
 	expect(released).toEqual([7]);
 });
+
+it('names itself for what the bay holds (#1298)', () => {
+	const { missile, button } = setup();
+	missile.bay('dumbfire');
+	expect(button.textContent).toBe('Heavy Rocket');
+	missile.bay('salvo');
+	expect(button.textContent).toBe('Swarm Missiles');
+});
