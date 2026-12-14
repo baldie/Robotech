@@ -1,0 +1,111 @@
+/**
+ * Where `?shotpilot=` (#1315, capture and test only) stands the pilot:
+ *
+ * - `x:y:z[:yaw]`: there (soles), looking along yaw degrees (0 = +z);
+ * - `room:<kitchen|living|bedroom>`: in the first furnished flat's room of
+ *   that use (#1290, core/city/rooms) in the city, by its key piece (`ROOM_KEY`:
+ *   the stove, the TV, the bed);
+ * - `bunker:stair`: on the first depot bunker's flight (#1074,
+ *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
+ *   where the street's level meets the bunker's ceiling (#1306).
+ *
+ * Engine-free: the page reads the spot and stages it as plain numbers.
+ */
+import type { Vec3 } from '../math';
+import { bunkersOf } from './bunker';
+import { isHome } from './homes';
+import { createInteriors } from './interior';
+import type { CityLayout } from './layout';
+import { planOfficeFloor } from './office';
+import { isHomeFloor, type HomeUse } from './rooms';
+
+export interface PilotSpot {
+	readonly at: Vec3;
+	/** Radians, 0 = +z. */
+	readonly yaw: number;
+}
+
+export type ShotPilot =
+	| { readonly kind: 'point'; readonly spot: PilotSpot }
+	| { readonly kind: 'room'; readonly use: HomeUse }
+	| { readonly kind: 'bunker' };
+
+/**
+ * The piece each use is framed by, how far out from its front the pilot
+ * stands (m), and whether they face it or, with their back to it, the room.
+ */
+export const ROOM_KEY: Readonly<
+	Record<
+		HomeUse,
+		{ readonly piece: string; readonly back: number; readonly face: 'piece' | 'room' }
+	>
+> = {
+	kitchen: { piece: 'rooms/stove', back: 2.4, face: 'piece' },
+	// From in front of the TV, across the room to the sofa, the table and the rug.
+	living: { piece: 'rooms/tv-unit', back: 0.8, face: 'room' },
+	bedroom: { piece: 'rooms/bed', back: 2.6, face: 'piece' }
+};
+
+export function pickShotPilot(search: string): ShotPilot | null {
+	const raw = new URLSearchParams(search).get('shotpilot')?.trim().toLowerCase();
+	if (!raw) return null;
+	const [head, arg] = raw.split(':');
+	if (head === 'room' && (arg === 'kitchen' || arg === 'living' || arg === 'bedroom'))
+		return { kind: 'room', use: arg };
+	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
+	const n = raw.split(':').map(Number);
+	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
+		const [x, y, z, yaw = 0] = n as number[];
+		return { kind: 'point', spot: { at: { x: x!, y: y!, z: z! }, yaw: (yaw * Math.PI) / 180 } };
+	}
+	return null;
+}
+
+/** The spot `asked` names in `layout`, or null where the city has none. */
+export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot | null {
+	if (asked.kind === 'point') return asked.spot;
+	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
+	return roomSpot(layout, asked.use);
+}
+
+/** In front of the first room of `use`'s key piece, facing it: buildings in id order, floors bottom up. */
+export function roomSpot(layout: CityLayout, use: HomeUse): PilotSpot | null {
+	const key = ROOM_KEY[use];
+	const interiors = createInteriors(layout, 4);
+	for (let id = 0; id < layout.buildings.length; id++) {
+		if (!isHome(layout, id)) continue;
+		const inside = interiors.interiorFor(id);
+		for (let k = 0; k < inside.floors.length; k++) {
+			if (!isHomeFloor(inside, inside.floors[k]!)) continue;
+			const piece = planOfficeFloor(inside, k).placements.find((p) => p.item === key.piece);
+			if (!piece) continue;
+			// Its front is +z turned by its yaw: out from it along that, turned to face it or the room.
+			return {
+				at: {
+					x: piece.x + Math.sin(piece.yaw) * key.back,
+					y: piece.y,
+					z: piece.z + Math.cos(piece.yaw) * key.back
+				},
+				yaw: key.face === 'piece' ? piece.yaw + Math.PI : piece.yaw
+			};
+		}
+	}
+	return null;
+}
+
+/** How far down the bunker's flight `bunker:stair` stands: the ceiling's edge just ahead, overhead. */
+export const STAIR_SHARE = 0.35;
+
+/** On the first bunker's flight, `share` of the way down from its head, facing down it. */
+export function bunkerStairSpot(layout: CityLayout, share = STAIR_SHARE): PilotSpot | null {
+	const first = bunkersOf(layout)[0];
+	if (!first) return null;
+	const f = first.bunker.flight;
+	const [hx, hz] = f.to;
+	const [fx, fz] = f.from;
+	const k = Math.min(1, Math.max(0, share));
+	return {
+		at: { x: hx + (fx - hx) * k, y: f.y1 + (f.y0 - f.y1) * k, z: hz + (fz - hz) * k },
+		yaw: Math.atan2(fx - hx, fz - hz)
+	};
+}

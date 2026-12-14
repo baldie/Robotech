@@ -184,6 +184,8 @@ export interface Captured {
 	errors: string[];
 	/** The strip's frames (`CaptureOptions.strip`), in order; empty without one. */
 	strip: Buffer[];
+	/** What the page says for a headless check on the shot frame: `document.body.dataset`. */
+	said: Record<string, string>;
 }
 
 /** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
@@ -250,9 +252,16 @@ export async function capture(
 				const label = document.querySelector('#build-label');
 				if (label) label.textContent = ${JSON.stringify(FIXED_BUILD_LABEL)};
 			})()`);
-			return opts.hud === false
-				? page.locator('#scene').screenshot({ animations: 'disabled', caret: 'hide' })
-				: page.screenshot({ animations: 'disabled', caret: 'hide' });
+			// No HUD: every element over the canvas hidden for the shot, the canvas alone.
+			if (opts.hud === false)
+				await page.evaluate(`(() => {
+					if (document.querySelector('#shot-no-hud')) return;
+					const style = document.createElement('style');
+					style.id = 'shot-no-hud';
+					style.textContent = 'body > :not(#scene):not(script):not(style) { visibility: hidden !important; }';
+					document.head.append(style);
+				})()`);
+			return page.screenshot({ animations: 'disabled', caret: 'hide' });
 		};
 		// Steps to `frame`, shooting every strip frame on the way.
 		const reach = async (frame: number) => {
@@ -273,7 +282,8 @@ export async function capture(
 		}
 		await reach(shot.frame);
 		const png = await snap();
-		return { png, errors, strip };
+		const said = (await page.evaluate('({ ...document.body.dataset })')) as Record<string, string>;
+		return { png, errors, strip, said };
 	} finally {
 		await context.close();
 	}

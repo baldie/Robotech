@@ -36,11 +36,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'destroid-volley': {
 		about:
 			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',
-		query: `${SHOT_CITY}&at=chase&beaconpose=strike&beaconfire=1400&shotfoes=3`,
-		// 48 ms frames: the volley leaves 1.4 s in, about frame 29.
+		// `death=off`: the pods see the pilot on the roof, and one hit kills on foot; MIA would freeze the moment.
+		query: `${SHOT_CITY}&at=chase&beaconpose=strike&beaconfire=1400&shotfoes=3&death=off`,
+		// 48 ms frames: the volley leaves 1.4 s in, about frame 29; its rounds 240 ms apart.
 		frameMs: 48,
-		frame: 31,
-		camera: 'destroid,34,~150,-6'
+		frame: 44,
+		// Behind it and over its shoulder, down its line of fire to the marked pods.
+		camera: 'destroid,40,~-25,-14'
 	},
 	'destroid-cut': {
 		about: "The Destroid strike's cutscene at its fire shot (#1030), the game's own eye",
@@ -51,8 +53,10 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			'The nearest building down the relief street wounded: glass gone, smoke from the windows, the relief damage (#454, #1311), close up',
 		query: `${SHOT_CITY}&at=towers&shotruin=near:wounded`,
-		frame: 24,
-		camera: 'building:near,22,~0,-4'
+		// 200 ms frames: 6 s on, the glass down and the smoke pouring.
+		frameMs: 200,
+		frame: 30,
+		camera: 'building:near,45,~0,-4'
 	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',
@@ -63,15 +67,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'ruin-falling': {
 		about: 'The same building sinking under its dust burst (#581)',
 		query: `${SHOT_CITY}&at=towers&shotruin=near:falling`,
-		frameMs: 48,
+		// 200 ms frames, so the run's clock is 6 s on: the 4 s rumble, then 2 s into the sink.
+		frameMs: 200,
 		frame: 30,
 		camera: 'building:near,70,~0,-10'
 	},
 	'ruin-rubble': {
 		about: 'The same building come down: the burning pile on its footprint',
 		query: `${SHOT_CITY}&at=towers&shotruin=near:rubble`,
-		frameMs: 48,
-		frame: 30,
+		// 250 ms frames (the most a frame feeds the core, core/loop MAX_FRAME_MS): 9 s on, settled.
+		frameMs: 250,
+		frame: 36,
 		camera: 'building:near,60,~0,-18'
 	},
 	'flat-kitchen': {
@@ -91,6 +97,6 @@ export const SCENARIOS: Record<string, Scenario> = {
 			"The stair down into a depot's bunker, looking up at the ground-level edge (#1306), the pilot's eyes",
 		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
 		frame: 24,
-		camera: 'pilot,0,~0,25'
+		camera: 'pilot,0,~0,0'
 	}
 };

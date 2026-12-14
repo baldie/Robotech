@@ -15,7 +15,20 @@ export interface ShotArgs {
 	out: string;
 	upload: boolean;
 	hud: boolean;
+	/** The page's data-* words to print at the shot (`--said a,b`, `all`); none by default. */
+	said: string[];
+	/** `--check`: a 5-frame shot that fails past `CHECK_BUDGET_MS`, the timing check. */
+	check: boolean;
 }
+
+/** `--check`'s shot: the spawn scenario, this many frames. */
+export const CHECK_FRAMES = 5;
+/**
+ * `--check`'s budget for its 5-frame shot, load to file: the visual check's
+ * own deadline for a shot that long (tools/visual/capture shotDeadlineMs),
+ * which already allows CI's slowest runner.
+ */
+export const CHECK_BUDGET_MS = 60_000 + CHECK_FRAMES * 14_000;
 
 export const USAGE = `usage: npm run shot -- <scenario | "query"> [options]
   --camera <spec>   aim the eye: <target>[,dist[,yaw[,pitch[,lift]]]] (core/camera/shotCam)
@@ -29,7 +42,10 @@ export const USAGE = `usage: npm run shot -- <scenario | "query"> [options]
   --hud / --no-hud  with or without the HUD over the scene
   --out <dir>       where the PNGs go (default test-results/shot)
   --upload          also put them on the decision-media branch and print the URLs
-  --list            the scenarios`;
+  --said <a,b|all>  print the page's data-* words for headless checks at the shot
+                    (data-beacon: phase:marked:landed…, data-foot: the pilot x,y,z,yaw,building)
+  --list            the scenarios
+  --check           the timing check: a 5-frame shot, failing past its budget`;
 
 /** The URL words joined, later ones winning; `shotcam=` set, dropped (null) or left (undefined). */
 export function shotQuery(base: string, extra: string, camera?: string | null): string {
@@ -61,7 +77,9 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		extra = '',
 		out = 'test-results/shot',
 		upload = false,
-		hud: boolean | undefined;
+		hud: boolean | undefined,
+		said: string[] = [],
+		check = false;
 	const num = (flag: string, v: string | undefined): number | string => {
 		const n = Number(v);
 		return Number.isInteger(n) && n > 0 ? n : `${flag} wants a whole number above 0`;
@@ -71,6 +89,9 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		switch (a) {
 			case '--list':
 				return 'list';
+			case '--check':
+				check = true;
+				break;
 			case '--camera':
 				camera = rest.shift() ?? '';
 				if (camera === 'game') camera = null;
@@ -99,6 +120,9 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 			case '--out':
 				out = rest.shift() ?? out;
 				break;
+			case '--said':
+				said = (rest.shift() ?? '').split(',').filter(Boolean);
+				break;
 			case '--upload':
 				upload = true;
 				break;
@@ -114,6 +138,10 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 				target = a;
 		}
 	}
+	if (check) {
+		target ??= 'spawn';
+		at = CHECK_FRAMES;
+	}
 	if (!target) return 'name a scenario (--list) or a query';
 	const known = SCENARIOS[target];
 	const raw = target.replace(/^\?/, '');
@@ -128,6 +156,8 @@ export function parseShotArgs(argv: readonly string[]): ShotArgs | 'list' | stri
 		every,
 		out,
 		upload,
-		hud: hud ?? scenario.hud ?? false
+		hud: hud ?? scenario.hud ?? false,
+		said,
+		check
 	};
 }

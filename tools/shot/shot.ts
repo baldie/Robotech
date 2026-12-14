@@ -19,7 +19,7 @@ import sharp from 'sharp';
 import { launchChromium } from '../release/chromium.ts';
 import { capture, FRAME_MS, shotDeadlineMs } from '../visual/capture.ts';
 import { serveDir } from '../visual/serve.ts';
-import { parseShotArgs, stripFrames, USAGE } from './args.ts';
+import { CHECK_BUDGET_MS, parseShotArgs, stripFrames, USAGE } from './args.ts';
 import { SCENARIOS } from './scenarios.ts';
 import { mediaPath, uploadShot } from './upload.ts';
 
@@ -62,6 +62,9 @@ try {
 }
 const seconds = (Date.now() - started) / 1000;
 for (const e of shot.errors) console.error(`page: ${e}`);
+// What the game says for headless checks (body data-*): the beacon's marks, the pilot's spot, …
+for (const [k, v] of Object.entries(shot.said))
+	if (args.said.includes('all') || args.said.includes(k)) console.log(`  data-${k}: ${v}`);
 
 const files: string[] = [];
 const still = join(args.out, `${args.name}.png`);
@@ -105,6 +108,13 @@ for (const f of files) console.log(`wrote ${f}`);
 console.log(
 	`${scenario.frame} frames in ${seconds.toFixed(1)} s (${((seconds * 1000) / scenario.frame).toFixed(0)} ms a frame)`
 );
+if (args.check) {
+	const ok = seconds * 1000 <= CHECK_BUDGET_MS;
+	console.log(
+		`timing check: ${scenario.frame}-frame shot in ${seconds.toFixed(1)} s, budget ${CHECK_BUDGET_MS / 1000} s: ${ok ? 'ok' : 'TOO SLOW'}`
+	);
+	if (!ok) process.exitCode = 1;
+}
 if (args.upload) {
 	const stamp = new Date().toISOString().slice(11, 19).replace(/:/g, '');
 	for (const f of files) {

@@ -976,6 +976,18 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'cassette/sites.ts#rememberSites': 'remembers the sites; places nothing',
 	'city/biome.ts#breakablesSpot': 'a capture pose for the breakables shot',
 	'city/supplies.ts#lineUp': 'the capture-only line-up (`?supplies=lineup`)',
+	'body/placeFoes.ts#placeFoes':
+		"`npm run shot`'s pods (#1315, `?shotfoes=`, capture only): foes stood on the street, not a placed prop",
+	'body/placeFoes.ts#streetSpots':
+		'where those pods stand: street middles, so clear of every building (#1315)',
+	'onfoot/placePilot.ts#placePilot':
+		"`npm run shot`'s pilot at a spot (#1315, `?shotpilot=`): a pose, not a placed thing",
+	'city/shotSpots.ts#shotPilotSpot':
+		'reads where `?shotpilot=` stands the pilot (#1315): places nothing',
+	'city/shotSpots.ts#roomSpot':
+		"reads a furnished room's key piece for the pilot's shot (#1315): places nothing",
+	'city/shotSpots.ts#bunkerStairSpot':
+		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
 	'city/ruin.ts#wallSpots': 'where a hurt building puffs smoke: effect points',
 	'city/ruin.ts#burstSpots': 'where a falling building bursts: effect points',
 	'city/wreck.ts#ceilingSpots': 'where ceiling haze hangs: effect points',
