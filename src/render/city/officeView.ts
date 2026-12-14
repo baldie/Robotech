@@ -20,6 +20,8 @@ import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
 import { tvsLeftOn } from '../../core/city/tvs';
 import { createTvView, type TvView } from './tvView';
+import { floorFor } from '../../core/city/roomShell';
+import { isLowPower } from '../devices/phone';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -66,6 +68,14 @@ function withFit(office: readonly Placement[], fit: readonly Placement[]): reado
 	return fit.length ? [...office, ...fit] : office;
 }
 
+/** A floor's pieces less the flats' floor tiles (#1313): what low power draws. */
+export function withoutTiles(list: readonly Placement[]): readonly Placement[] {
+	return list.some((p) => FLOOR_TILE_ITEMS.has(p.item))
+		? list.filter((p) => !FLOOR_TILE_ITEMS.has(p.item))
+		: list;
+}
+const FLOOR_TILE_ITEMS: ReadonlySet<ItemRef> = new Set([floorFor('kitchen'), floorFor('living')]);
+
 /** Milliseconds a frame for planning the floors two off the eye's (#795). */
 const AHEAD_MS = 2;
 
@@ -96,9 +106,14 @@ export function officeView(
 	const floors = new Map<number, readonly Placement[]>();
 	const floorOf = (k: number) => floors.get(k);
 	let wreck = wrecked?.() ?? false;
+	// Low power (#1313): the flats' floors stay the building's own, no kit tiles.
+	const bare = isLowPower();
 	const furnish = (k: number) => {
 		// The shop units' fixtures (#1218) with the floor's offices: none off a shop floor.
-		if (!floors.has(k)) floors.set(k, withFit(officeFloor(inside, k, wreck), shopFitOf(inside, k)));
+		if (!floors.has(k)) {
+			const office = officeFloor(inside, k, wreck);
+			floors.set(k, withFit(bare ? withoutTiles(office) : office, shopFitOf(inside, k)));
+		}
 		return floors.get(k)!;
 	};
 	const ready = Promise.all(

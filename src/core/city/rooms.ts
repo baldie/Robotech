@@ -215,7 +215,7 @@ export function planHomeFloor(
 	k: number,
 	site: FloorSite,
 	forceUse?: HomeUse
-): { placements: Placement[]; uses: Map<string, HomeUse> } {
+): { placements: Placement[]; uses: Map<string, HomeUse>; rooms: readonly Room[] } {
 	const floor = inside.floors[k]!;
 	const rnd = seeded(roomsSeed(inside.seed, k));
 	const rooms = roomsOf(site);
@@ -236,7 +236,7 @@ export function planHomeFloor(
 		else if (use === 'living') fit.living();
 		else fit.bedroom();
 	}
-	return { placements: out, uses };
+	return { placements: out, uses, rooms };
 }
 
 /** Where a piece went: its footprint and its turn. */
