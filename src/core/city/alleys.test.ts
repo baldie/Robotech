@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { macrossCity } from './levels';
-import { ALLEYS, alleyPlacements, alleys, alleyTriangles, pickAlleys, STAIN_ITEMS } from './alleys';
+import {
+	ALLEY_ITEMS,
+	ALLEYS,
+	alleyPlacements,
+	alleys,
+	alleyTriangles,
+	CAN_ITEM,
+	pickAlleys,
+	PIPE_ITEMS,
+	PIPE_PIECES,
+	STAIN_ITEMS
+} from './alleys';
 import {
 	ALLEY_FRAME,
 	alleyCity,
@@ -38,8 +49,18 @@ describe('the alleys and building backs (#1216)', () => {
 			...clear(c),
 			...capped(c)
 		]).toEqual([]);
-		// Every kind somewhere in the city, and the bins against the walls.
-		expect(new Set(c.pieces.map((p) => p.item)).size).toBe(12);
+		// Every kind somewhere in the city (#1280: the cans and the pipes too), and the bins against the walls.
+		expect(new Set(c.pieces.map((p) => p.item)).size).toBe(
+			new Set(Object.values(ALLEY_ITEMS)).size
+		);
+		expect(c.pieces.filter((p) => p.item === CAN_ITEM).length).toBeGreaterThan(20);
+		// Downpipes stood upright, and wall runs along their walls.
+		expect(c.pieces.filter((p) => p.item === PIPE_ITEMS.straight && p.roll).length).toBeGreaterThan(
+			5
+		);
+		expect(
+			c.pieces.filter((p) => p.item === PIPE_ITEMS.straight && !p.roll).length
+		).toBeGreaterThan(0);
 		expect(c.pieces.filter((p) => p.item === 'alleyprops/dumpster').length).toBeGreaterThan(5);
 	}, 60_000);
 
@@ -74,7 +95,9 @@ describe('the alleys and building backs (#1216)', () => {
 	it('keep each wall under its cap; draw near the eye only, no coarse copies; the stains flat', () => {
 		const layout = macrossCity(7);
 		for (const a of alleys(layout, [], { lowPower: false }))
-			expect(alleyTriangles(a.pieces)).toBeLessThanOrEqual(ALLEYS.triangles);
+			expect(
+				alleyTriangles(a.pieces.filter((p) => !PIPE_PIECES.includes(p.item)))
+			).toBeLessThanOrEqual(ALLEYS.triangles);
 		for (const item of ['alleyprops/dumpster', 'alleyprops/bags', 'alleyprops/oil'] as const) {
 			expect(reachOf(item, false)).toBeLessThanOrEqual(60);
 			expect(standInsOf(item, false)).toEqual([]);

@@ -81,6 +81,17 @@ export interface Placement {
 	 * on its face, its top toward its front. 0 or absent stands upright.
 	 */
 	readonly tip?: number;
+	/**
+	 * Turned about its own z first, before the tip and the yaw (#1280): at π/2 its
+	 * own x stands upright, a pipe's straight run up a wall as a downpipe. 0 or absent: none.
+	 */
+	readonly roll?: number;
+	/**
+	 * Drawn only (#1280): nothing breaks or topples it, whatever its item does
+	 * elsewhere. The alleys' garbage cans (core/city/alleys) are the street's bin,
+	 * but the alleys are `view`: they change nothing the pilot meets.
+	 */
+	readonly still?: true;
 	/** Metres its origin sits over `y` (#531): a piece on its side rests on its depth. */
 	readonly rise?: number;
 	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
