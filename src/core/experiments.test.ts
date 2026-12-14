@@ -183,6 +183,28 @@ describe('switches David has decided (#302)', () => {
 		}
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('radarmap');
 	});
+	it('drops the nine entries David kept on 2026-12-14 (#1385), harmlessly', () => {
+		// Each stored as its old menu would have stored it: the non-default option.
+		const old = {
+			drive: 'on',
+			canopy: 'soft',
+			falldeath: 'off',
+			reliefdamage: 'off',
+			breakprops: 'old',
+			holdjoin: 'off',
+			transformers: 'on',
+			shopfit: 'off',
+			signs: 'old'
+		};
+		for (const stale of [old, ...Object.entries(old).map(([k, v]) => ({ [k]: v }))]) {
+			const stored = loadExperiments(memory(JSON.stringify(stale)));
+			expect(stored).toEqual({});
+			// No word reaches the link, so each boots as the kept standard.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		const params = EXPERIMENTS.map((e) => e.param);
+		for (const gone of Object.keys(old)) expect(params).not.toContain(gone);
+	});
 	it('drops the ceiling dust switch made standard in #986, harmlessly', () => {
 		const stored = loadExperiments(memory(JSON.stringify({ ceilingdust: 'on' })));
 		expect(stored).toEqual({});

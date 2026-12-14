@@ -276,6 +276,11 @@ export interface TacticInput {
 	/** How far it hears, as a share of each earshot (#909 `ear`). */
 	readonly ear: number;
 	readonly dtMs: number;
+	/**
+	 * It sees you in through a window, and fires (#1391, guide/roam
+	 * firesThroughGlass): the officer has you, and waits at no door. Absent: no.
+	 */
+	readonly inView?: boolean;
 }
 
 /** The hunch from this step's signs: a sighting at a door, a noise from inside. */
@@ -355,7 +360,7 @@ export function stepTactic(
 		// The ambush: it saw you go in; it takes a post with sight of that door.
 		let { post, door, postMs } = tactic;
 		let kept = hunch;
-		if (exposed) post = door = null;
+		if (exposed || i.inView) post = door = null;
 		else if (!post && hunch && certaintyOf(hunch, t) >= t.sure) {
 			post = ambushPost(w, hunch.door, t);
 			door = post && hunch.door;

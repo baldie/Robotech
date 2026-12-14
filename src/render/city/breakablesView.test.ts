@@ -276,9 +276,9 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 	const lamp = at('jsprops/light', 40, 0);
 	const far = at('jsprops/light', 200, 0);
 
-	function felled(transformers: boolean) {
+	function felled() {
 		const props = fakeProps([pole, lamp, far]);
-		const kit = createBreakablesKit(props, { lowPower: false, transformers });
+		const kit = createBreakablesKit(props, { lowPower: false });
 		kit.hit('stomp', { x: 0, y: 0, z: 0 });
 		const eye = { x: 0, y: 2, z: 0 };
 		const heard: string[] = [];
@@ -293,18 +293,8 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 		return { props, kit, heard, pops, charrer };
 	}
 
-	it('off: no pop, no fizz, and no lamp is ever dimmed', () => {
-		const { heard, pops, props } = felled(false);
-		expect(pops).toEqual([]);
-		expect(heard).not.toContain('transformerPop');
-		expect(heard).not.toContain('lampFizz');
-		// The char channel is set for wrecked cars (#1335), but never dims a lamp.
-		const charrer = props.setCharrer.mock.calls.at(-1)?.[0] as (p: Placement) => number;
-		for (const p of [pole, lamp, far]) expect(charrer(p)).toBeGreaterThanOrEqual(0);
-	});
-
-	it('on: the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {
-		const { heard, pops, charrer, props } = felled(true);
+	it('the pole pops once, high up; its street lamp fizzes and goes out, the far one stays lit', () => {
+		const { heard, pops, charrer, props } = felled();
 		expect(pops).toHaveLength(1);
 		expect(pops[0]!.y).toBeGreaterThan(5);
 		expect(heard.filter((e) => e === 'transformerPop')).toHaveLength(1);
@@ -317,7 +307,7 @@ describe('transformer pops in the breakables kit (#1055)', () => {
 	});
 
 	it('a new run lights the street again', () => {
-		const { kit, charrer, props } = felled(true);
+		const { kit, charrer, props } = felled();
 		props.refresh.mockClear();
 		kit.reset();
 		expect(charrer!(lamp)).toBe(0);

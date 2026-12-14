@@ -26,6 +26,7 @@ import type { Vec3 } from '../math';
 import { bunkersOf, roomAir, type Bunker } from '../city/bunker';
 import { hullFaces, wallDepth, type Hull, type HullWall } from '../city/hull';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
+import type { SpacyHangar } from '../city/spacyHangar';
 
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
 export const FOOT_NEAR = 0.1;
@@ -209,15 +210,44 @@ export function bunkerVolume(hold: HullVolume, bunkers: readonly Bunker[]): Hull
 }
 
 /**
+ * The hold with the U.N. Spacy hangar's shaft and hall (#1258, core/city/spacyHangar):
+ * inside any, by the deepest, as `tunnelVolume`. The shaft is open at its head
+ * to the hold and at its foot to the hall, so in it the depth is how far to
+ * its walls; in the hall, under the shaft's opening, how far to the opening's edge.
+ */
+export function spacyVolume(hold: HullVolume, h: SpacyHangar | null | undefined): HullVolume {
+	if (!h) return hold;
+	const p = h.pad,
+		r = h.hall;
+	return {
+		depth(q) {
+			let best = hold.depth(q);
+			const inShaft = Math.min(q.x - p.x0, p.x1 - q.x, q.z - p.z0, p.z1 - q.z);
+			if (inShaft > best && q.y >= h.ceiling && q.y <= h.ground) best = inShaft;
+			const across = Math.min(q.x - r.x0, r.x1 - q.x, q.z - r.z0, r.z1 - q.z);
+			if (across > best && q.y < h.ceiling + 0.01) {
+				const toCeiling =
+					inShaft > 0 ? Math.hypot(inShaft, Math.max(0, h.ceiling - q.y)) : h.ceiling - q.y;
+				best = Math.max(best, Math.min(across, q.y - h.floor, toCeiling));
+			}
+			return best;
+		}
+	};
+}
+
+/**
  * A city's whole hold as the camera meets it: the hold less its hull's
- * corners and bulges (#672, #1401), its tunnel's air (#671) and its depots'
- * bunkers' rooms (#1074). render/city/biome hands
- * main.ts this; the cutscenes' checks (#1126) build the same.
+ * corners and bulges (#672, #1401), its tunnel's air (#671), its depots'
+ * bunkers' rooms (#1074) and the U.N. Spacy hangar (#1258).
+ * render/city/biome hands main.ts this; the cutscenes' checks (#1126) build the same.
  */
 export function cityVolume(layout: CityLayout): HullVolume {
-	return bunkerVolume(
-		tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
-		bunkersOf(layout).map((e) => e.bunker)
+	return spacyVolume(
+		bunkerVolume(
+			tunnelVolume(hullEdgeVolume(holdVolume(cityHold()), layout.hull), layout.tunnel),
+			bunkersOf(layout).map((e) => e.bunker)
+		),
+		layout.spacyHangar
 	);
 }
 

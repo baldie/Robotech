@@ -286,7 +286,7 @@ export function controlRows(
 	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true,
-	/** Drivable cars (#810, Options > Experimental): getting in and out (on the Use, #1383) and driving get rows. */
+	/** Drivable cars (#810, standard since #1385): getting in and out (on the Use, #1383) and driving get rows. */
 	drive = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';

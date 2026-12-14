@@ -141,8 +141,11 @@ describe('the second look (#1150): a foe that has just had you fires sooner', ()
 			it(`${name}: long after, it has forgotten: the whole telegraph again`, () => {
 				const first = firstBurst(foe(role, standard), standard, afoot(open));
 				const lost = lose(first.lead, standard, retellOf(RETELL, role).memoryMs / 1000 + 2);
-				// Long after, it may have roamed blocks off: a minute to come back and find you.
-				const again = firstBurst(lost, standard, afoot(open), 60);
+				// Long after, it may have roamed blocks off (further since #1391: a grunt or an
+				// officer no longer stops to shoot up a street), so the pilot steps out on its street.
+				const street = { x: lost.position.x + 40, y: 0, z: lost.position.z };
+				const there = sheltered(world, street) ? open : street;
+				const again = firstBurst(lost, standard, afoot(there), 60);
 				expect(again.stood).toBeGreaterThanOrEqual(full - STEP_MS);
 			});
 		}

@@ -3,7 +3,6 @@ import {
 	coverage,
 	expectBoxes,
 	expectFacing,
-	expectOldSigns,
 	expectRelief,
 	expectShopsMatchSigns,
 	expectSteady,
@@ -35,9 +34,6 @@ describe('the facade relief (#1051)', () => {
 		expect(share).toBeGreaterThan(0.2);
 		expect(share).toBeLessThan(0.6);
 	});
-	it('fronts any shop with any shopfront under ?signs=old (#1292)', () => {
-		expectOldSigns(seed);
-	}, 60_000);
 	it('dresses neighbours apart, one shopfront to a building', () => {
 		expectVariety(city);
 	});

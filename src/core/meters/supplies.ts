@@ -17,8 +17,9 @@
  * running low is what sends you looking. They move every run, the city does
  * not (David): a new seed each run, the same layout.
  *
- * Picked up on foot, or by the machine on its legs (Guardian or Battloid):
- * never from the fighter, so a resupply is a landing. Fuel crates went with
+ * Picked up on foot, or by the machine on its legs (Guardian or Battloid,
+ * the transform finished: guardian/mode legsDown, #1400): never from the
+ * fighter, nor partway through the transform, so a resupply is a landing. Fuel crates went with
  * the fuel meter (#1135, David): their nine went to missile crates (five)
  * and shields (four), the dumbfire kept rare.
  *

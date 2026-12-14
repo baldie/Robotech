@@ -185,19 +185,6 @@ export function pickRooms(search: string): 'kit' | 'old' {
 }
 
 /**
- * The shop signs' partners (#1292, the city upgrade's slice 8, core/city/relief):
- * standard, a shop's kit shopfront follows its English sign, the Japanese
- * partner's fascia where the label has one (layout `SIGN_PARTNERS`), the
- * awning alone where it has none; `old` any shopfront on any shop, as before
- * (`?signs=old`, Options > Experimental), until David decides.
- * View: the relief has no collision, so it changes no rule.
- */
-export function pickSigns(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('signs')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
-}
-
-/**
  * Shop signs off the windows (#1386, core/city/signBands): standard, every
  * shopfront sign takes its height from its wall's glass, clear of the first
  * floor's windows where the wall has room. `?signband=off` is the debug kill
@@ -210,12 +197,6 @@ export function pickSignBands(search: string): boolean {
 }
 
 /**
- * The shop units' floor fixtures by shop kind (#1218, the city upgrade's slice
- * N9, core/city/shopFit): standard; `off` the units with the office pack's
- * pieces only (`?shopfit=off`, Options > Experimental), until David decides.
- * Sim: the fixtures are solid to the pilot.
- */
-/**
  * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
  * family restaurant left mid-meal (core/city/whiteDragon); off by default,
  * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are
@@ -224,35 +205,6 @@ export function pickSignBands(search: string): boolean {
 export function pickWhiteDragon(search: string): boolean {
 	const raw = new URLSearchParams(search).get('whitedragon')?.trim().toLowerCase();
 	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-export function pickShopFit(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('shopfit')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
-}
-
-/**
- * Props that break into a drawn heap (#1210, the city upgrade's slice N1): the
- * street's crates, cartons and pallets, standard; `old` the PolyOne boxes that
- * stand whatever hits them (`?breakprops=old`, Options > Experimental), until
- * David decides. Sim: it changes what breaks and what a mover runs into.
- */
-export function pickBreakProps(search: string): 'pieces' | 'old' {
-	const raw = new URLSearchParams(search).get('breakprops')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'pieces';
-}
-
-/**
- * The facade relief reacts to damage (#1291, the city upgrade's slice 6,
- * core/city/reliefRuin): standard, its pieces char, hang, rattle and sink with
- * their building, a torn shopfront swapped for its rags, a few pieces on the
- * rubble; `off` (`?reliefdamage=off`, Options > Experimental) they stand clean
- * until the building falls and go with it, as before. View: relief has no
- * collision, so it changes no rule.
- */
-export function pickReliefDamage(search: string): boolean {
-	const raw = new URLSearchParams(search).get('reliefdamage')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === 'old' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -449,29 +401,18 @@ export function pickFarDoors(search: string): boolean {
  * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
 /**
- * Drivable cars (#810, Options > Experimental > Drivable cars): `?drive=on`
- * lets the pilot on foot get into a parked car and drive it. Off until David
- * has played it (#255). `sim`: it changes the rules (the checkpoints across
- * the tunnel's mouths come out, #1246).
+ * Drivable cars (#810): the pilot on foot gets into a parked car and drives
+ * it. Standard, David's verdict (#1385). `?drive=off` stays as the debug kill
+ * switch, `sim`: it changes the rules (no car takes the pilot, and the
+ * checkpoints close the tunnel's mouths again, #1246).
  */
 export function pickDrive(search: string): boolean {
 	const raw = new URLSearchParams(search).get('drive')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
 	return raw === 'classic' ? 'classic' : 'walk';
-}
-
-/**
- * The hold's wall base and its end doors in plated, vented, piped detail
- * (#1217, the city upgrade's slice N8, core/city/holdJoin): standard; `off`
- * the plain wall #670 and #863 built (`?holdjoin=off`, Options >
- * Experimental), until David decides. View: nothing of it is solid.
- */
-export function pickHoldJoin(search: string): 'kit' | 'off' {
-	const raw = new URLSearchParams(search).get('holdjoin')?.trim().toLowerCase();
-	return raw === 'off' ? 'off' : 'kit';
 }

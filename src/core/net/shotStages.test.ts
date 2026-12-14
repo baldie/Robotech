@@ -124,7 +124,7 @@ describe('the shot stages (#1315)', () => {
 
 	it('seats the pilot in the nearest car, and a dying one dies on its first step (#810)', () => {
 		const driving = buildCityRules(
-			cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+			cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
 			code
 		);
 		const start = {
@@ -138,15 +138,19 @@ describe('the shot stages (#1315)', () => {
 		const step = stepRun(run, still, driving);
 		expect(step.drive?.step?.died).toBe(true);
 		expect(step.run.drive?.dead).toBe(true);
-		// Without the toggle there is no car to sit in.
-		expect(startRun(rules, start).drive ?? null).toBeNull();
+		// With the kill switch (`?drive=off`, #1385) there is no car to sit in.
+		const walking = buildCityRules(
+			cityRulesData(`${SEARCH}&drive=off`, { seed: 5, lowPower: false, arrival: true }),
+			code
+		);
+		expect(startRun(walking, start).drive ?? null).toBeNull();
 		expect(isRunStart({ ...start, stages: [{ kind: 'drive' }] })).toBe(false);
 	});
 });
 
 describe('the seat the pilot gets in on (#1333)', () => {
 	const driving = buildCityRules(
-		cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+		cityRulesData(`${SEARCH}`, { seed: 5, lowPower: false, arrival: true }),
 		code
 	);
 	const kit = driving.drive!;
