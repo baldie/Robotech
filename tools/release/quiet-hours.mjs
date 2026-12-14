@@ -1,13 +1,14 @@
 // Vercel's Ignored Build Step (#944): exit 1 builds, exit 0 skips.
 //
 // Only `main` ever builds, and not during quiet hours, 22:00-06:00
-// America/Los_Angeles: merges keep landing overnight, and the morning-deploy
-// workflow builds main's head once at 06:xx. The hour comes from Intl, not
+// America/Los_Angeles: merges keep landing overnight, and the morning run of
+// the deploy workflow (deploy-catch-up.yml, catch-up.ts) builds main's head
+// once at 06:xx. The hour comes from Intl, not
 // `TZ=... date`, which falls back to UTC silently when tzdata is missing.
 //
 // Outside quiet hours, deploy batching (#1014, batch.mjs) may still skip a
 // build of main when another production build started inside the batch
-// window; the catch-up workflow then builds main's head when it ends.
+// window; the same workflow's catch-up runs then build main's head when it ends.
 //
 // Plain .mjs on purpose: Vercel's build image may run a Node without type
 // stripping, and this runs before `npm ci`, so node: and globals only.

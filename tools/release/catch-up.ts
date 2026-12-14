@@ -1,23 +1,37 @@
-// The catch-up deploy (#1014). Deploy batching (batch.mjs) lets the Ignored
-// Build Step skip a production build of main when another one started less
-// than BATCH_MINUTES ago, so the last merge of a burst may have no build. This
-// runs on every push to main and every CI completion on main
-// (deploy-catch-up.yml, newest run wins): it waits until the batch window has
-// passed since the last production build, then asks Vercel for one production
-// build of main's head if the head has none. The Ignored Build Step runs on
-// that build too (and lets it through: the window has passed), and the release
-// gate (release.yml) boot-checks and promotes it like any other.
+// The one deploy workflow (#1416; was morning.ts #944 and catch-up.ts #1014).
+// deploy-catch-up.yml runs this on every push to main, every CI completion on
+// main, the two morning crons and a dispatch. Every run has one job: ask
+// Vercel for one production build of main's head, unless the head already has
+// one Vercel did not skip. Only when a run may do that differs by trigger:
 //
-// Runs on plain Node 26 (erasable TypeScript, node: only), as morning.ts does.
+// - `schedule` (the morning deploy): Vercel builds nothing from 22:00 to 06:00
+//   Pacific (quiet-hours.mjs), so overnight merges wait. The crons fire at
+//   13:05 and 14:05 UTC; the one that is 06:xx Pacific builds main's head at
+//   once, the other stops before any API call.
+// - `workflow_dispatch`: as the morning run, at any hour. During quiet hours
+//   the build it starts still meets the Ignored Build Step, which skips it.
+// - `push` / `workflow_run` (the catch-up): deploy batching (batch.mjs) lets
+//   the Ignored Build Step skip a production build of main when another one
+//   started less than BATCH_MINUTES ago, so the last merge of a burst may have
+//   no build. These runs wait until the window has passed since the last
+//   production build, then build main's head if it has none. They do nothing
+//   in quiet hours (the morning run builds what landed overnight) or with
+//   BATCH_MINUTES = 0 (every merge builds itself).
+//
+// The release gate (release.yml) boot-checks and promotes the build like any
+// other.
+//
+// Runs on plain Node 26 (erasable TypeScript, node: only), as plan.ts does.
+import { execFileSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { BATCH_MINUTES } from './batch.mjs';
-import { hasProductionBuild } from './morning.ts';
-import { execFileSync } from 'node:child_process';
 import { env } from './plan.ts';
 import { isQuietHour, pacificHour } from './quiet-hours.mjs';
 import { vercelClient, type DeploymentSummary } from './vercel.ts';
 
+/** The crons fire at 13:05 and 14:05 UTC; one of them is 06:05 Pacific. */
+export const MORNING_HOUR = 6;
 /** Past the window's edge, so the Ignored Build Step agrees the window is over. */
 export const MARGIN_MS = 60_000;
 /**
@@ -29,10 +43,26 @@ export const SETTLE_MS = 2 * 60_000;
 /** Waits per run; a later push or CI completion starts a fresh run anyway. */
 export const MAX_ROUNDS = 4;
 
-export type CatchUpPlan =
-	| { plan: 'deploy' }
-	| { plan: 'wait'; ms: number }
-	| { plan: 'skip:batching-off' | 'skip:quiet-hours' | 'skip:already-deployed' };
+export type DeploySkip =
+	'skip:not-six-pacific' | 'skip:quiet-hours' | 'skip:batching-off' | 'skip:already-deployed';
+
+export type DeployPlan = { plan: 'deploy' } | { plan: 'wait'; ms: number } | { plan: DeploySkip };
+
+/** The morning cron and a dispatch build at once; every other trigger is a catch-up. */
+export function isMorningRun(event: string): boolean {
+	return event === 'schedule' || event === 'workflow_dispatch';
+}
+
+/**
+ * A production deployment of the sha that Vercel did not skip. An ignored
+ * build (a quiet-hours, batching or non-main skip) shows as CANCELED and does
+ * not count.
+ */
+export function hasProductionBuild(deployments: DeploymentSummary[], sha: string): boolean {
+	return deployments.some(
+		(d) => d.target === 'production' && d.sha === sha && d.state !== 'CANCELED'
+	);
+}
 
 /** When the newest production build Vercel did not skip was created. */
 export function lastBuildAt(deployments: DeploymentSummary[]): number | null {
@@ -44,21 +74,37 @@ export function lastBuildAt(deployments: DeploymentSummary[]): number | null {
 	return at;
 }
 
-export function planCatchUp(input: {
+/**
+ * Whether this trigger may act at all at this hour. It needs no head and no
+ * deployment list, so a run it stops makes no API call.
+ */
+export function gate(event: string, now: Date, minutes = BATCH_MINUTES): DeploySkip | null {
+	if (event === 'workflow_dispatch') return null;
+	if (event === 'schedule') {
+		return pacificHour(now) === MORNING_HOUR ? null : 'skip:not-six-pacific';
+	}
+	if (minutes <= 0) return 'skip:batching-off';
+	// The morning run builds whatever landed overnight.
+	if (isQuietHour(pacificHour(now))) return 'skip:quiet-hours';
+	return null;
+}
+
+export function planDeploy(input: {
+	event: string;
 	now: Date;
 	headSha: string;
 	/** When the head landed on main (committer date), epoch ms, if known. */
-	headMergedAt?: number | null;
+	headMergedAt?: number | null | undefined;
 	deployments: DeploymentSummary[];
-	minutes?: number;
-}): CatchUpPlan {
+	minutes?: number | undefined;
+}): DeployPlan {
 	const minutes = input.minutes ?? BATCH_MINUTES;
-	if (minutes <= 0) return { plan: 'skip:batching-off' };
-	// The morning deploy builds whatever landed overnight.
-	if (isQuietHour(pacificHour(input.now))) return { plan: 'skip:quiet-hours' };
+	const skip = gate(input.event, input.now, minutes);
+	if (skip) return { plan: skip };
 	if (hasProductionBuild(input.deployments, input.headSha)) {
 		return { plan: 'skip:already-deployed' };
 	}
+	if (isMorningRun(input.event)) return { plan: 'deploy' };
 	const now = input.now.getTime();
 	let ms = 0;
 	const last = lastBuildAt(input.deployments);
@@ -67,13 +113,15 @@ export function planCatchUp(input: {
 	return ms > 0 ? { plan: 'wait', ms } : { plan: 'deploy' };
 }
 
-export interface CatchUpDeps {
+export interface DeployDeps {
+	/** github.event_name of the run. */
+	event: string;
 	now(): Date;
 	sleep(ms: number): Promise<void>;
 	log(line: string): void;
 	projectId: string;
 	repoId: number;
-	minutes?: number;
+	minutes?: number | undefined;
 	mainHead(): { sha: string; mergedAt: number | null };
 	vercel: Pick<
 		ReturnType<typeof vercelClient>,
@@ -81,22 +129,25 @@ export interface CatchUpDeps {
 	>;
 }
 
-export type CatchUpResult = {
-	plan: Exclude<CatchUpPlan['plan'], 'wait'> | 'skip:still-in-window';
+export type DeployResult = {
+	plan: Exclude<DeployPlan['plan'], 'wait'> | 'skip:still-in-window';
 	sha?: string;
 	deployment?: { id: string; url: string };
 };
 
-export async function runCatchUp(deps: CatchUpDeps): Promise<CatchUpResult> {
+export async function runDeploy(deps: DeployDeps): Promise<DeployResult> {
 	const minutes = deps.minutes ?? BATCH_MINUTES;
-	if (minutes <= 0) return { plan: 'skip:batching-off' };
+	// The gate first: the off-hour cron run costs no API call.
+	const skip = gate(deps.event, deps.now(), minutes);
+	if (skip) return { plan: skip };
 	let sha = '';
 	for (let round = 0; round < MAX_ROUNDS; round++) {
 		// Read the head fresh each round: more merges may land while we wait.
 		const head = deps.mainHead();
 		sha = head.sha;
 		const deployments = await deps.vercel.listProductionDeployments(deps.projectId);
-		const p = planCatchUp({
+		const p = planDeploy({
+			event: deps.event,
 			now: deps.now(),
 			headSha: sha,
 			headMergedAt: head.mergedAt,
@@ -136,7 +187,10 @@ export function mainHeadWithDate(): { sha: string; mergedAt: number | null } {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const repoId = Number(env('GH_REPO_ID'));
 	if (!Number.isInteger(repoId) || repoId <= 0) throw new Error('GH_REPO_ID is not a number');
-	const result = await runCatchUp({
+	const result = await runDeploy({
+		// The pre-#1416 deploy-catch-up.yml passes no EVENT_NAME; it only ever
+		// ran the catch-up, so an unset name means a push.
+		event: process.env.EVENT_NAME || 'push',
 		now: () => new Date(),
 		sleep: (ms) => sleep(ms),
 		log: (line) => console.log(line),
