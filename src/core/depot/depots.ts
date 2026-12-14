@@ -82,6 +82,8 @@ export interface Depot {
 	readonly rack: Vec3;
 	/** The bunker (#1074), or null for a shed (`?depot=shed`). */
 	readonly bunker: Bunker | null;
+	/** The U.N. Spacy hangar's depot (#1258): its roundel is on the lift's door, not painted on the apron. */
+	readonly hangar?: true;
 }
 
 /** The depots and the repair (#446, standard since #605 A): false with `?repair=off`, the kill switch. */
@@ -311,7 +313,8 @@ export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
 				out: o,
 				doors: [door],
 				rack: { ...bunker.rack },
-				bunker
+				bunker,
+				...(layout.spacyHangar?.building === building ? { hangar: true as const } : {})
 			});
 			return;
 		}

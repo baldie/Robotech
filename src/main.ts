@@ -4266,6 +4266,12 @@ engine.runRenderLoop(() => {
 	const spacyKit = (arrivalCity?.city ?? city)?.spacy ?? null;
 	if (spacyKit && run.spacy) spacyView ??= spacyKit.view();
 	spacyView?.frame(run.spacy ?? null, eyeNow);
+	if (run.spacy) {
+		// For the capture and the checks: the lift's door, deck, light and ride.
+		const l = run.spacy;
+		const said = `${l.door.toFixed(2)}:${l.deck.toFixed(2)}:${l.light}:${l.ride ?? ''}`;
+		if (document.body.dataset['hangar'] !== said) document.body.dataset['hangar'] = said;
+	}
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.

@@ -44,7 +44,7 @@ export const SPACY = {
 	margin: 1.5,
 	gap: 1.5,
 	/** The hall: along the front, and in from the lift's near edge. */
-	hallLength: 100,
+	hallLength: 116,
 	hallDepth: 64,
 	/** The hall's floor and ceiling under the street: under the bunker's room (4.5 m down, BUNKER.depth). */
 	floor: 32,
@@ -58,12 +58,12 @@ export const SPACY = {
 	/** The lights at the door's corners: this far out from each corner, diagonally. */
 	lightOut: 0.9,
 	/** The Destroids: this far apart along the far wall, their backs this far off it. */
-	destroidPitch: 30,
+	destroidPitch: 36,
 	destroidBack: 17,
 	/** A Destroid Monster's box, on plan and up (Canon.md: 24 m wide, 22.5 m tall; the kit's SD body is about 31 m deep with its barrels). */
 	destroidBox: { width: 24, depth: 22, height: 22.5 },
 	/** The two Veritechs on their rigs: this far either side of the lift's middle, along the front. */
-	veritechOff: 30,
+	veritechOff: 34,
 	/** A fighter's box on its rig (Canon.md VF-1: about 14 m long and wide). */
 	veritechBox: { width: 15, depth: 15, height: 5 }
 } as const;
