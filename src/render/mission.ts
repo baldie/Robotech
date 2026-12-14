@@ -211,8 +211,28 @@ export function createMissionView(
 	pivot.setEnabled(false);
 	// Built now, not on load: it does not depend on the model, and the pivot
 	// hides it until the intruder shows.
-	const burner =
+	const craftBurner =
 		exhaust?.look && exhaust.craft(INTRUDER_CRAFT, pivot, nozzles, exhaust.look[INTRUDER_CRAFT]);
+	/** Each model with its own thrusters (#1289, FoeModel `nozzles`): its own burner, made on first wear. */
+	const ownBurners = new Map<FoeModelId, CraftBurner | null>();
+	function burnerOf(id: FoeModelId): CraftBurner | null | undefined {
+		const own = FOE_LOOKS[id].nozzles;
+		if (!own) return craftBurner || null;
+		if (!ownBurners.has(id)) {
+			const made =
+				exhaust?.look &&
+				exhaust.craft(
+					`${INTRUDER_CRAFT} ${id}`,
+					pivot,
+					footJetNozzles(own, footJets),
+					exhaust.look[INTRUDER_CRAFT]
+				);
+			ownBurners.set(id, made || null);
+		}
+		return ownBurners.get(id);
+	}
+	/** The burner the intruder's worn model burns. */
+	let burner = craftBurner || null;
 	// Each model a foe may wear (#448): a node under the pivot, loaded on first
 	// wear. The Queadluun-Rau (Canon.md) is the craft's own model; the pods
 	// (core/foes/pods) are SD figures from #436's kit, hung so their body is
@@ -253,7 +273,7 @@ export function createMissionView(
 			node.rotationQuaternion = Quaternion.Identity();
 			node.setEnabled(false);
 		}
-		const stand = spec.stand ?? 0;
+		const stand = spec.stand ?? spec.hang ?? 0;
 		node.position.y = -stand;
 		let begin: () => void = () => undefined;
 		const ready = new Promise<void>((resolve, reject) => {
@@ -266,7 +286,7 @@ export function createMissionView(
 								result.meshes[0]!.parent = align;
 								return result.meshes;
 							})
-						: loadPodModel(scene, spec.source.item, node, foeShade);
+						: loadPodModel(scene, spec.source.item, node, foeShade, spec.source.kit);
 				loading.then((meshes) => {
 					// Shading first (#1256, #1419), so the rig and the shaders below see it.
 					shadeFoes(scene, meshes, foeShade);
@@ -280,7 +300,8 @@ export function createMissionView(
 						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 					);
 					// The plume's shader too: it was built hidden with the pivot.
-					if (burner && spec.thrusters) compiling.push(burner.compiled);
+					const own = burnerOf(id);
+					if (own && spec.thrusters) compiling.push(own.compiled);
 					void Promise.all(compiling).then(() => {
 						made.loaded = true;
 						resolve();
@@ -308,7 +329,12 @@ export function createMissionView(
 		if (worn === id) return;
 		worn = id;
 		for (const [k, d] of dresses) d.node.setEnabled(k === id);
-		// The power armour's thrusters are the craft's; a pod's are not drawn (#448).
+		// The power armour's thrusters are the craft's; a pod's are not drawn
+		// (#448); Miriya burns her own (#1289).
+		const next = burnerOf(id) ?? null;
+		if (craftBurner && craftBurner !== next) craftBurner.mesh.setEnabled(false);
+		for (const b of ownBurners.values()) if (b && b !== next) b.mesh.setEnabled(false);
+		burner = next;
 		burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
 	}
 
@@ -366,9 +392,16 @@ export function createMissionView(
 		if (escort.worn !== id && escort.dressed.has(id)) {
 			escort.worn = id;
 			for (const [k, n] of escort.dressed) n.setEnabled(k === id);
-			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
+			// A model with its own thrusters (#1289) burns no craft plume on an escort.
+			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters && !FOE_LOOKS[id].nozzles);
 		}
 		return escort;
+	}
+
+	/** A model hung and posed under its pivot: a walker, or a flyer on legs of its own (#1289, Miriya). */
+	function posed(id: FoeModelId): boolean {
+		const spec = FOE_LOOKS[id];
+		return spec.stand !== null || (spec.source.kind === 'kit' && spec.rig !== null);
 	}
 
 	/** A pod on its legs (#448): upright whatever its flight said, bobbing with its stride. */
@@ -500,7 +533,7 @@ export function createMissionView(
 				walking ? 0 : foeThrust(moving, now.y, foeBurn),
 				feetOf(before, now, walking)
 			);
-			if (look && FOE_LOOKS[look.model].stand !== null) {
+			if (look && posed(look.model)) {
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
 			}
@@ -526,8 +559,8 @@ export function createMissionView(
 				);
 				const q = foe.orientation;
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
-				if (foe.look && FOE_LOOKS[model].stand !== null)
-					carry(node, escort.dressed.get(model), FOE_LOOKS[model].stand ?? 0, foe.look);
+				if (foe.look && posed(model))
+					carry(node, escort.dressed.get(model), dressOf(model).stand, foe.look);
 			});
 			for (let i = foes.length; i < escortPivots.length; i++)
 				escortPivots[i]!.pivot.setEnabled(false);

@@ -103,7 +103,15 @@ function setup() {
 			],
 			1
 		);
-		scene.render();
+		// The escort's model loads on its own too: wait for it, as for the intruder.
+		await vi.waitFor(
+			() => {
+				scene.render();
+				const pivot = scene.getTransformNodeByName('Escort pivot 0');
+				expect(pivot && parts(pivot).length > 0).toBe(true);
+			},
+			{ timeout: 10_000, interval: 5 }
+		);
 	}
 	/** The city pass's casters this frame. */
 	const cityCasters = () => gatherFoeCasters(scene, { x: 0, y: 0, z: 0 }, FOE_BUDGET, []);

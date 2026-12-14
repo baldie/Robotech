@@ -211,6 +211,16 @@ export const BODY_KINDS: { readonly [K in BodyKind]: BodySpec } = {
 		wall: { radius: 4.5, from: -8, to: 8 },
 		ball: 7
 	},
+	// Miriya (#1289): the armour's weight, her body about her pivot, 18.67 m
+	// from her soles 8.4 m under it to her crest (core/foes/bodies).
+	miriya: {
+		mass: 32_500,
+		biomes: CITY,
+		base: 'centre',
+		parts: FOE_BODIES.miriya,
+		wall: { radius: 5, from: -8.4, to: 10.3 },
+		ball: 8
+	},
 	...supplies()
 };
 
@@ -321,6 +331,7 @@ const supplyRow = (pilot: Rule): Row => ({
 	regult: SUPPLY_MEETS.foe,
 	glaug: SUPPLY_MEETS.foe,
 	queadluun: SUPPLY_MEETS.foe,
+	miriya: SUPPLY_MEETS.foe,
 	...toSupplies(SUPPLY_MEETS.still),
 	world: { pass: 'it lies where city/supplies laid it, clear of walls by SUPPLIES.room' }
 });
@@ -359,6 +370,7 @@ const flown = (world: string, foes: Rule, intruder: Rule, supply: Rule): Row => 
 	regult: foes,
 	glaug: foes,
 	queadluun: foes,
+	miriya: foes,
 	spaceIntruder: intruder,
 	...toSupplies(supply),
 	world: { own: world }
@@ -380,6 +392,7 @@ const foeRow = (world: WorldRule, car: Rule, machine: Rule, flier: Rule): Row =>
 	regult: 'push',
 	glaug: 'push',
 	queadluun: 'push',
+	miriya: 'push',
 	...toSupplies(SUPPLY_MEETS.foe),
 	world
 });
@@ -401,6 +414,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		miriya: 'push',
 		...toSupplies(SUPPLY_MEETS.parked),
 		world: { own: 'guardian.step with nobody at the stick: where it was left (#222)' }
 	},
@@ -416,6 +430,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		miriya: 'push',
 		// Solid to the pilot on foot (#987): it walks round a supply, which never gives way.
 		...toSupplies('push'),
 		world: { own: 'stepPilot against the foot world (core/onfoot)' }
@@ -433,6 +448,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		miriya: 'push',
 		// The supplies lie in the street under the beam (#987).
 		...toSupplies(RIDING),
 		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
@@ -457,12 +473,14 @@ export const CONTACT: ContactTable = table({
 		regult: 'broken',
 		glaug: 'broken',
 		queadluun: { pass: OVER_STREET.pass },
+		miriya: { pass: OVER_STREET.pass },
 		...toSupplies(SUPPLY_MEETS.still),
 		world: { pass: 'a world box itself (LAYER.CAR): it stands where it was left' }
 	},
 	regult: foeRow('stand', 'break', 'push', 'ram'),
 	glaug: foeRow('stand', 'break', 'push', 'ram'),
 	queadluun: foeRow('clear', OVER_STREET, 'push', 'ram'),
+	miriya: foeRow('clear', OVER_STREET, 'push', 'ram'),
 	...supplyRows('push')
 });
 
@@ -490,6 +508,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 		regult: pass,
 		glaug: pass,
 		queadluun: pass,
+		miriya: pass,
 		...toSupplies(SUPPLY_MEETS.foe),
 		world
 	});
@@ -504,6 +523,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: pass,
 			glaug: pass,
 			queadluun: pass,
+			miriya: pass,
 			world: CONTACT.parked.world
 		},
 		pilot: {
@@ -511,6 +531,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: foot,
 			glaug: foot,
 			queadluun: foot,
+			miriya: foot,
 			...toSupplies(through),
 			world: CONTACT.pilot.world
 		},
@@ -519,6 +540,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: pass,
 			glaug: pass,
 			queadluun: pass,
+			miriya: pass,
 			world: CONTACT.rider.world
 		},
 		spaceIntruder: { ...CONTACT.spaceIntruder, world: CONTACT.spaceIntruder.world },
@@ -526,6 +548,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 		regult: foe({ pass: BEFORE }),
 		glaug: foe({ pass: BEFORE }),
 		queadluun: foe({ pass: BEFORE }),
+		miriya: foe({ pass: BEFORE }),
 		...supplyRows(through)
 	});
 })();

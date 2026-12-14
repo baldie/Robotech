@@ -43,7 +43,13 @@ export const FOE_BODIES: Readonly<Record<FoeModelId, readonly BodyPart[]>> = {
 		{ center: { x: 0, y: 3.2, z: -0.5 }, half: { x: 3.6, y: 3.2, z: 3.5 } }
 	],
 	// Flying, on its bob: one block about its body.
-	queadluun: [{ center: { x: 0, y: 0, z: 0 }, half: { x: 4, y: 8.4, z: 4.2 } }]
+	queadluun: [{ center: { x: 0, y: 0, z: 0 }, half: { x: 4, y: 8.4, z: 4.2 } }],
+	// Miriya (#1289), about her pivot, her soles 8.4 m under it (11.8 x 18.7 x
+	// 11.8 m): her torso, shoulder pods and forearms; her legs under them.
+	miriya: [
+		{ center: { x: 0, y: 3.3, z: 0 }, half: { x: 5.9, y: 7, z: 5.5 } },
+		{ center: { x: 0, y: -5, z: 0 }, half: { x: 3.2, y: 3.4, z: 2.6 } }
+	]
 };
 
 /** The furthest any part reaches from a foe's position on plan, m: what `near` tests first. */
