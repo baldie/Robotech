@@ -1,0 +1,183 @@
+> Snapshot copy of Lark's discarded-ideas ledger as of 2026-12-14, kept in Scout's notes. The live list may have moved on since.
+
+# Lark's discarded ideas
+One short line per idea Lark weighed and dropped: date, idea, why cut. Started Dec 10 2026 at David's request. Lines marked "pulled by David" may be re-pitched.
+- 2026-12-10: shot shop signs flicker and die | cut: daylit city hides it, signs already lean on hit
+- 2026-12-10: office papers flutter out of a shattered window | cut: city effects budget spent (CutList), papers already strewn inside wrecks
+- 2026-12-10: street lights go dark around a fallen building | cut: daylit city, barely visible
+- 2026-12-10: electronics-store TVs still showing an evacuation broadcast | cut: faint in daylight, broadcast voice close to dropped #264
+- 2026-12-10: stomp a manhole and steam vents up | cut: repeats the hydrant plume (#496)
+- 2026-12-11: shopfront awnings tear and sag when a mech brushes them | cut: overlaps #224 breakables swap set, small payoff
+- 2026-12-11: vending machine stomped spills cans across the pavement | cut: loose debris pool, city effects budget spent (#519)
+- 2026-12-10: pigeon flock scatters as Veritech passes | cut by David: no fauna in SDF-1 city; save for future Earth biome
+- 2026-12-11: empty-city traffic lights still cycling | cut: Taste.md holds every light on red (city stopped in a rush)
+- 2026-12-11: Battloid thruster-hop landing cracks the asphalt | pulled by David Dec 11 (concrete and rooftops); filed #804
+- 2026-12-11: heavy mech footfalls set off nearby car alarms | cut: CutList #430 says near-miss trigger adds nothing yet
+- 2026-12-11: rooftop flags and laundry whip in Veritech downwash | cut: city effects budget spent, small payoff
+- 2026-12-11: shop door bell jingles when you walk in on foot | cut: minor; interior audio already covered by #719
+- 2026-12-11: Battloid leans out from a building corner to peek at the street | cut: Battloid cover (#704) and reach-in (#701) still in flight
+- 2026-12-11: pod footfalls near pilot on foot tremble the camera and loose debris | cut: overlaps #743 city shudder, effects budget spent
+- 2026-12-11: Veritech low pass flickers across shop-window reflections | cut: costly on phones, small payoff
+- 2026-12-11: hold PA voice still calling evacuation over the empty city | cut: voice close to dropped #264 and #269
+- 2026-12-11: parked Veritech engine spools down and ticks as it cools when pilot climbs out | cut: small payoff; David adds his own flight sounds
+- 2026-12-11: Regult pod's sensor eye sweeps past the windows while the pilot hides indoors | pulled by David Dec 11 as enemy body turning left/right (legs only when walking); filed #805
+- 2026-12-11: faint tape song drifting down the street near the record store | cut: billboards and radar already guide there (#690)
+- 2026-12-11: abandoned Destroid (Tomahawk) left standing at a street corner, smashable | cut: needs a new model asset; David sources models
+- 2026-12-11: inked impact frame when the Battloid shoves or grapples a pod | cut: waits on grapple (#703) landing; queue already busy
+- 2026-12-11: parked Veritech canopy swings open as pilot walks up on foot | cut: already done in #398 (canopy open while pilot out)
+- 2026-12-11: Battloid kneels so the pilot on foot can climb aboard | cut: canon unsure, touches boarding flow (core movement)
+- 2026-12-11: afterburner heat shimmer rippling over the street on a low pass | cut: costly on phones, small payoff
+- 2026-12-11: Battloid gun pod's spent casings clatter and roll on the street | cut: loose debris, city effects budget spent
+- 2026-12-11: dust sifts from indoor ceilings as a mech walks past outside | pulled by David Dec 11 (when building shakes, player inside); filed #806
+- 2026-12-11: hold's daylight ceiling panels flicker on a big outside hit | cut: already in #743 (lights blink overhead)
+- 2026-12-11: Guardian landing on a rooftop crushes its machinery | cut: overlaps #337 and #454 building damage, effects budget spent
+- 2026-12-11: pilot's footsteps crunch over broken glass on foot | cut: glass sound is #363, David supplies the glass SFX
+- 2026-12-11: smoke from wrecked buildings rises and pools under the hold ceiling | cut: smoke already in #454, effects budget spent
+- 2026-12-11: stomped cars' hazard lights left blinking | pulled by David Dec 11 (lightly damaged cars, hazards plus alarm); filed #807
+- 2026-12-11: dropped evacuee suitcases on sidewalks, kicked aside by the Battloid | cut: covered by #336 evacuation details, loose debris budget spent
+- 2026-12-11: Battloid ducks under a skybridge between buildings | cut: needs new building geometry, small payoff
+- 2026-12-11: radio store's display stereos all play the tape song together | cut: overlaps the song/stereo work (#787, #784)
+- 2026-12-11: Miss Macross posters peeling on shop walls for the pilot on foot | cut: overlaps billboard #271 and disc billboards #690
+- 2026-12-11: stomped water main floods a street the Battloid wades through | cut: hydrants cut (#755), city effects budget spent
+- 2026-12-11: gunfire and mech footfalls echo off the street canyon walls | cut: overlaps #748 song reverb; its level still open (#760)
+- 2026-12-11: toppled telephone pole drags sparking wires across the street | cut: CutList cuts poles and wires (#224 extras)
+- 2026-12-11: Veritech transforming on the street kicks up a ring of dust and litter | cut: city effects budget spent, close to cut downwash idea
+- 2026-12-11: hold's ceiling sky panels flash with the space battle outside | cut: window wall onto space already settled, #743 covers outside hits
+- 2026-12-11: downed Regult's slumped husk left in the street | cut: overlaps #797 explosion and #788 scorch, still in flight
+- 2026-12-11: Battloid gun-pod blast rattles and cracks nearby shop windows | cut: glass is #363, city effects budget spent
+- 2026-12-11: office blinds flap out through a shattered pane | cut: glass is #363, city effects budget spent
+- 2026-12-11: intruder's landing (#834) rocks nearby parked cars on their springs | cut: #834 still in flight; near-miss car reaction cut (#430)
+- 2026-12-11: pilot indoors hears pod footfalls grow louder through the walls | cut: overlaps #719 muffle and #791 footfall shake
+- 2026-12-11: gun rounds leave dents and holes on parked cars | cut: David already filed it (#890)
+- 2026-12-12: officer fires a signal flare that grunts converge on | cut: overlaps officer callout #910, still in flight
+- 2026-12-12: grunt pods back away when a Battloid looms close | cut: overlaps grunt give-up behaviour #909, in flight
+- 2026-12-12: wave arrival streaks across the hold ceiling before landing | cut: overlaps #834 arrival cutscene, still open
+- 2026-12-12: patrolling grunt pods flatten parked cars in their path | cut: boss car-smashing is #910, effects budget spent
+- 2026-12-12: toppled building's dust cloud rolls down the street, hiding the player | cut: overlaps #454 smoke and #910 topple, in flight
+- 2026-12-12: incoming Destroid shells whistle down before the beacon barrage lands | cut: part of beacon #927, still open
+- 2026-12-12: grunt pod shrugs and turns back when it gives up the search | cut: overlaps grunt give-up #909, in flight
+- 2026-12-12: pilot's visor tints red the moment a pod spots them on foot | cut: AI alert cues settled Dec 9, #909/#910 in flight
+- 2026-12-12: city tram rattles past and shakes the street near the pilot | cut: tram #932 still open, effects budget spent
+- 2026-12-12: Veritech's shadow sweeps the street on a low pass | cut: shadows work in flight (#935), small payoff
+- 2026-12-12: beacon barrage leaves smoking craters in the street | cut: part of beacon #927, still open
+- 2026-12-12: hold klaxon wails as each new intruder wave lands | cut: overlaps #834 wave cutscene and shutter sound (#850)
+- 2026-12-12: pilot carrying a repair kit walks with a heavier gait | cut: overlaps held-item work #918 and carry pose #862
+- 2026-12-12: last intruder of a wave dies in a brief slow-mo impact frame | cut: overlaps #797 explosion and shake, queue busy
+- 2026-12-12: pilot on foot crouches behind a wrecked car to break a pod's sight | cut: #941 says cars too small for cover
+- 2026-12-12: pod stops, baffled, at a lit shop window display (Zentraedi culture shock) | cut: overlaps song mesmerise #761; queue waits on #971 rework
+- 2026-12-12: Battloid punches open a locked door for the pilot | cut: reach-in #701 already covers doors
+- 2026-12-12: shop burglar-alarm bell rings when a mech smashes a storefront | cut: glass is #363, close to car alarm #430
+- 2026-12-12: indoor sprinklers spray when the pilot's building takes a hit | cut: overlaps #806 dust, queue waits on #971
+- 2026-12-12: hold's hull groans and creaks indoors after a big outside hit | cut: overlaps #743 shudder and #919 muffle, queue waits on #971
+- 2026-12-12: Guardian touchdown leaves a scorched skid mark on the asphalt | cut: overlaps #788 scorch, queue waits on #971 rework
+- 2026-12-12: Veritech roar booms and echoes flying through the road tunnel | cut: tunnel #671 in flight, queue waits on #971
+- 2026-12-12: pilot honks a driven car's horn and it echoes down empty streets | cut: car driving #810 still backlog
+- 2026-12-12: SDF-1 main gun firing dims the city's lights for a beat | cut: overlaps #743 shudder, queue waits on #971
+- 2026-12-12: parked Veritech chirps a warning when a pod nears the pilot on foot | cut: AI alert cues settled Dec 9, queue waits on #971
+- 2026-12-12: Battloid's heavy steps leave cracked footprints in the asphalt | cut: overlaps #804 hop cracks, queue waits on #971
+- 2026-12-12: pod's searchlight sweeps through shop windows while pilot hides indoors | cut: daylit city, overlaps #805 look-around
+- 2026-12-12: pilot's visor glints with space-battle flashes when looking up on foot | cut: overlaps #1013 battle above skyline, queue waits on #971
+- 2026-12-12: burning hull fragment from the space battle above falls into a street | cut: overlaps #1013 and #743, queue waits on #971
+- 2026-12-12: pilot rides the tram roof through the streets on foot | cut: tram #1016 and movement #1008 still in flight
+- 2026-12-12: footbridge deck sways as a mech stomps past beneath the pilot | cut: footbridges #996 still open, queue waits on #971
+- 2026-12-12: planted rooftop beacon trails a coloured smoke plume over the street | cut: part of beacon #927, queue waits on #971
+- 2026-12-12: new street trees shed leaves in Veritech downwash | cut: trees slice #1045 in flight, close to cut downwash idea
+- 2026-12-12: stomped River City cars spring doors and boot open | cut: car swap slice #1044 in flight, queue waits on #971
+- 2026-12-12: Battloid shoves a stack of shipping containers and they topple like blocks | cut: David dropped four bundle destruction touches today (#1054, #1057, #1058, #1062)
+- 2026-12-12: konbini aisles with lit fridges for the pilot to duck through on foot | cut: interiors are in the city plan #1043–#1046, in flight
+- 2026-12-12: depot floodlight masts topple and spark when clipped | cut: daylit city, close to recently dropped destruction touches
+- 2026-12-12: abandoned police SUV and ambulance with lightbars still flashing mid-street | cut: close to hazard lights #807, bundle batch #1055–#1061 still open
+- 2026-12-12: pilot hops into a River City car through its swinging door | cut: car driving #810 still backlog
+- 2026-12-12: clipped rooftop water tank bursts and pours down a facade | cut: David dropped four bundle destruction touches today; hydrants cut (#755)
+- 2026-12-12: shot gas-station pumps go up in a fireball | cut: close to dropped bundle touches, batch #1055–#1061 still queued
+- 2026-12-12: stepping out of a shop on foot, brief daylight glare as eyes adjust | cut: small payoff, interiors #1043–#1046 in flight
+- 2026-12-12: shop doorway noren curtains part as the pilot walks through | cut: close to lanterns #1056, small payoff
+- 2026-12-12: pod pauses to peer into the shop the pilot just ducked into | cut: overlaps officer door ambush #910
+- 2026-12-13: breach doors closing cut the space roar to near silence before the city hum | cut: settled entry sequence, overlaps #719 muffle
+- 2026-12-13: first city touchdown puffs an inked dust ring under the landing gear | cut: close to cut dust/downwash ideas, small payoff
+- 2026-12-13: TVs left on cut to live footage of your Veritech entering the city | cut: TVs #1139 just made standard, let it settle first
+- 2026-12-13: toppled building's rubble blocks a street, Battloid must climb over | cut: overlaps #454 topple, three bundle ideas still queued
+- 2026-12-13: AC unit dropped by fire (#1060) crushes a parked car below | cut: AC units just shipped (#1124), let them settle first
+- 2026-12-13: street payphone rings once as the pilot walks past on foot | cut: small payoff, close to dropped broadcast-voice ideas
+- 2026-12-13: Battloid turns sideways to squeeze down a narrow alley | cut: new animation, touches core movement, queue waits on #971
+- 2026-12-13: grunt pod flinches and sidesteps when a car blows up beside it | cut: overlaps foe-feel work #1150, in flight
+- 2026-12-13: bunker lift hums and lights strobe as the pilot rides down | cut: bunkers #1074 just landed, three bundle ideas still queued
+- 2026-12-13: UN Spacy checkpoint barrier arm at a street end, Battloid snaps it | cut: close to dropped bundle destruction touches, #1179 audit pending
+- 2026-12-13: forklift left mid-lift at a depot, pilot can climb its mast | cut: depot props still unplaced, small payoff, queue busy
+- 2026-12-13: pilot's helmet breathing quickens when a pod walks close on foot | cut: AI alert cues settled Dec 9, foe work #1150 in flight
+- 2026-12-13: gun-pod rounds chip concrete puffs off facades the pilot hides behind | cut: effects budget spent, close to dropped destruction touches
+- 2026-12-13: shop roller shutters left half-down from the rush, Battloid rips one off | cut: close to dropped destruction touches, #1179 audit pending
+- 2026-12-13: hand-written evacuation notice taped on a shop door for the pilot on foot | cut: adds words to read, small payoff
+- 2026-12-13: Skull-style squadron insignia on the player's tail fin | cut: player pilot is generic UN Spacy (settled Dec 9)
+- 2026-12-13: catapult deck lights race down the launch lane before the shot | cut: touches the first ten seconds, launch already tuned
+- 2026-12-13: VF-1 head lasers as Battloid close-range fire | cut: new weapon system, not a small touch
+- 2026-12-13: indoor ceiling lamps sway when the pilot's building shakes | cut: overlaps #1056 lanterns, #1061 shelves, #806 dust
+- 2026-12-13: inked smear lines round the Veritech's limbs mid-transformation | cut: transform feel is David's call (#251), touches core flow
+- 2026-12-13: salvo's smoke tangle lingers between towers after the missiles land | cut: #221 trail look covers it, costly on phones
+- 2026-12-13: Battloid picks up a parked car and hurls it at a pod | cut: overlaps grapple #703 and reach-in #701, new animation
+- 2026-12-13: Battloid kicks a car and it tumbles down the street | cut: tumbling needs physics, destruction is swap-states only (#10)
+- 2026-12-13: Regult knocked onto its back, legs kicking as it struggles up | cut: overlaps foe-feel work #1150, in flight
+- 2026-12-13: shopping carts left on pavements roll off when a mech stomps nearby | cut: needs physics; carts N3 #1212 in flight
+- 2026-12-13: Battloid steps over a sealed checkpoint's barriers instead of smashing them | cut: checkpoints N2 #1211 in flight, small payoff
+- 2026-12-13: alley dumpster lids bang open when a mech stomps past | cut: alleys N7 #1216 still open, small payoff
+- 2026-12-13: shop tills spring open when the pilot bumps a checkout on foot | cut: shop fixtures N9 #1218 still open, small payoff
+- 2026-12-13: vertical shop signboards swing on a big hull hit | cut: repeats lanterns #1056, kept already
+- 2026-12-13: crossing signals still chirp their walk tones over the empty street | cut: city lights held on red (Taste), crossings sound in #1186
+- 2026-12-13: Veritech downed in flight, pilot ejects and chutes into the street, runs for the spare | cut: changes loop rules (#441/#451), loop ideas not now
+- 2026-12-13: Regult booster-hops over a building to cut the pilot off | cut: overlaps foe-feel work #1150, in flight
+- 2026-12-13: cockpit HUD boots up line by line as the pilot reboards | cut: touches boarding flow, small payoff, near canopy #398
+- 2026-12-13: gun pod barrel trails smoke after a long burst | cut: invented heat with no canon source, effects budget spent
+- 2026-12-13: shot rooftop vents (N6 #1215) burst a steam jet over the roofline | cut: effects budget spent, close to dropped destruction touches
+- 2026-12-13: grunt pod stoops to peer down the alley the pilot hides in | cut: overlaps foe-feel work #1150, alleys N7 just landed
+- 2026-12-13: radar enlarge plays a sonar sweep ping as it grows | cut: on-foot radar #1236 still open, small payoff
+- 2026-12-13: kitbash hold end doors (N8) grind open as a wave enters | cut: N8 #1217 in flight, overlaps #834 wave cutscene and #850
+- 2026-12-13: pilot lands a two-storey drop in a heavy crouch with a thud and dust puff | cut: fall rules just changed (#1174), touches core movement
+- 2026-12-13: Destroid hatch lift spins amber warning lights as it rises | cut: hatch fixes #1129/#1181 just landed, small payoff
+- 2026-12-13: White Dragon restaurant fitted out inside as the canon Minmei landmark for the pilot on foot | cut: shop fixtures N9 #1218 in flight, pitch after it lands
+- 2026-12-13: pot left steaming on a flat's stove from the evacuation rush | cut: small payoff, close to kept TV #1059
+- 2026-12-13: hangar (#1258) logo door lights up as the pilot on foot walks near | cut: #1258 just filed by David, let it land first
+- 2026-12-13: full missile salvo fans out in an Itano Circus spiral at a pod group | cut: #221 trail look covers salvos, costly on phones
+- 2026-12-13: shot fuel tanker sets off a chain of car blasts down the street | cut: close to dropped gas pumps and bundle destruction touches
+- 2026-12-13: hangar (#1258) lift rises with a Veritech parked on it as the pilot arrives | cut: #1258 still open, let it land first
+- 2026-12-14: micronized Zentraedi spies (Rico, Bron, Konda) prowl streets as on-foot foes | cut: new enemy type, big system, foe work busy
+- 2026-12-14: pilot on foot finds a dropped Minmei pendant as a one-off pickup | cut: small payoff, touches item/loop rules, queue busy
+- 2026-12-14: pod's stray gunfire shatters shop glass beside the hiding pilot | cut: overlaps #1253 self-alert and glass #363
+- 2026-12-14: Queadluun-Rau boss arrives skimming low down a boulevard, streaking boost trail | cut: boss rework #1289 just filed, let it land first
+- 2026-12-14: furnished flats show the rush (drawers open, half-packed bags) for the pilot on foot | cut: overlaps #1280/#1252 evacuation things, slice 7 #1290 in flight
+- 2026-12-14: damaged Veritech trails smoke and sparks as health runs low | cut: damage warning #1269 just filed, damage model #235 open
+- 2026-12-14: plaza street-map board shows "you are here" for the pilot on foot | cut: adds words to read, on-foot radar #1236 covers it
+- 2026-12-14: Battloid smash holes a facade, furnished room inside shows through | cut: overlaps slice 6 #1291 damage and slice 7 interiors, in flight
+- 2026-12-14: Miriya boss lands and beckons the Battloid to a hand-to-hand duel | cut: boss rework #1289 in flight, grapple #703 not landed
+- 2026-12-14: starting a drivable car, its radio crackles on with the tape song | cut: drivable cars #1333 just filed, overlaps song work
+- 2026-12-14: Battloid foot on a car bursts its tyres with a hiss | cut: crushed-car rework #1335 just filed by David
+- 2026-12-14: pilot rams a pod's legs with a drivable car, pod stumbles | cut: drivable car batch #1333/#1343 just filed, let it land
+- 2026-12-14: pods turn to track a moving car's engine noise in the empty street | cut: overlaps noise alerts (Dec 9) and #1253, foe work busy
+- 2026-12-14: driven car's headlights flick on entering the road tunnel | cut: drivable cars #1333 just filed, tunnel #671 in flight
+- 2026-12-14: driven car leaves inked skid marks on hard turns | cut: drivable car batch #1342–#1344 just filed, let it land
+- 2026-12-14: pod fire spiderwebs a driven car's windscreen around the pilot | cut: overlaps #1343 car glass and #363, car batch just filed
+- 2026-12-14: monorail stops at a station, doors chime open for the pilot on foot | cut: small payoff, monorail just tuned (#1242), queue busy
+- 2026-12-14: boss forearm shots flash inked muzzle bursts and beam streaks | cut: boss fire #1331 in flight, let it land
+- 2026-12-14: town-hall landmark clock stopped at the evacuation hour | cut: landmarks #1294 still open, small payoff
+- 2026-12-14: wave cleared, hold's all-clear siren winds down over the city | cut: overlaps #834 wave cutscene and cut klaxon idea, queue busy
+- 2026-12-14: Veritech settles into a Guardian kneel when the pilot leaves it parked | cut: touches boarding flow, canopy #398 covers the parked look
+- 2026-12-14: White Dragon's dragon sign flickers back on when a wave is cleared | cut: White Dragon #1318 just accepted, let it land first
+- 2026-12-14: drivable car's horn plays a short Minmei tune riff | cut: song work busy, drivable car batch #1333/#1343 in flight
+- 2026-12-14: pilot drives a car into the road tunnel to shake a pod's sight | cut: car batch #1343 and tunnel #671 still in flight
+- 2026-12-14: Miriya boss banking low clips a rooftop billboard, which sags torn | cut: boss rework #1289 open, close to dropped destruction touches
+- 2026-12-14: pilot climbs a new landmark tower (#1294) to spot pods from the top on foot | cut: roof lifts #1259 and radar #1236 cover it
+- 2026-12-14: pod stomps or kicks aside the car the pilot is driving | cut: drivable car batch #1333/#1343 just landed, let it settle
+- 2026-12-14: White Dragon kitchen radio still playing the tape song as the pilot walks in | cut: #1318 just accepted, song work busy
+- 2026-12-14: walk-in pre-built buildings (#1381) lobby lift dings and lights its floor numbers for the pilot | cut: #1381 just filed, roof lifts #1259 cover it
+- 2026-12-14: driven car's tyres squeal on hard turns past parked wrecks | cut: car batch #1383/#1385 still landing, close to cut skid marks
+- 2026-12-14: grunt pods split down parallel streets to flank a fleeing pilot on foot | cut: overlaps boss sweep and foe work #1150/#1394, in flight
+- 2026-12-14: bridge officer's radio call warns the pilot a new wave is inbound | cut: voice close to dropped #264/#269, overlaps #834 cutscene
+- 2026-12-14: SDF-1 breach glow flickers on hold ceiling as a wave arrives | cut: breach diorama #1398 just filed, let it land first
+- 2026-12-14: pilot dives out of a burning driven car just before it blows | cut: #1404 car-destroyed rule just filed, car batch still landing
+- 2026-12-14: spare Veritech parked on the parking garage's top deck for the pilot to reach on foot | cut: garage ramp bug #1406 open, touches loop rules
+- 2026-12-14: car sprint burst (#1393) streaks inked speed lines past the windows | cut: car batch just landed, #1421 asks to wait for play
+- 2026-12-14: pod rounds stitch across the window the pilot watches it through | cut: foes shooting through glass #1391 just landed
+- 2026-12-14: walk-in building (#1381) stairwell up to a window overlooking the street | cut: #1381 still open, #1421 waits for David to play
+- 2026-12-14: cafe pavilion (#1295) parasols topple when a mech stomps past | cut: close to dropped destruction touches, #1421 waits for play
+- 2026-12-14: White Dragon back door to an alley, slip out while a pod watches the front | cut: #1318 just accepted, #1421 waits for play
+- 2026-12-14: downed pod's radio still crackling Zentraedi chatter as the pilot walks past on foot | cut: overlaps Miriya chatter #1462 just filed
+- 2026-12-14: hold's sky panels dim toward evening over a long run | cut: daylit city settled, touches lighting baseline

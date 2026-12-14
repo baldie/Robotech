@@ -12,6 +12,7 @@ GitHub issues remain the only work queue. This ledger is direction, not tasks.
 | `ledger.md` | Priorities, system sequence, work in flight, cards waiting on David, retro outcomes | Tower (David and Muse may edit) |
 | `ideas.md` | Lark's ideas, one row each, with status and the hit rate | Lark adds rows; Tower updates status as David reacts |
 | `research.md` | Lark's research notes, so each run builds on the last | Lark |
+| `lark-ledger.md` | Snapshot of Lark's discarded ideas (the live list sits in Scout's notes) | Scout, on David's request |
 
 Roles: **Tower** coordinates agents, merges and builds Lark's top ideas behind
 Options toggles. **Lark** (`.claude/agents/lark.md`) is the creative director and
