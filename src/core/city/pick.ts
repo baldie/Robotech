@@ -207,6 +207,19 @@ export function pickBreakProps(search: string): 'pieces' | 'old' {
 }
 
 /**
+ * The facade relief reacts to damage (#1291, the city upgrade's slice 6,
+ * core/city/reliefRuin): standard, its pieces char, hang, rattle and sink with
+ * their building, a torn shopfront swapped for its rags, a few pieces on the
+ * rubble; `off` (`?reliefdamage=off`, Options > Experimental) they stand clean
+ * until the building falls and go with it, as before. View: relief has no
+ * collision, so it changes no rule.
+ */
+export function pickReliefDamage(search: string): boolean {
+	const raw = new URLSearchParams(search).get('reliefdamage')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === 'old' || raw === '0' || raw === 'false');
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

@@ -173,6 +173,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
+	// `?reliefdamage=off` (core/city/pick pickReliefDamage, core/city/reliefRuin): the relief
+	// reacting to damage is the standard (#1291, the city upgrade's slice 6); this takes it off, to
+	// compare. `view`: relief has no collision.
+	choice({
+		param: 'reliefdamage',
+		label: 'Relief damage',
+		about:
+			"Reacts: a hurt building's relief chars and its balconies hang, it shakes and sinks with the building, a shot tears a shopfront's awning, a few pieces lie on the rubble. Old: it stands clean until the building falls",
+		issue: 1291,
+		options: [
+			{ value: 'on', label: 'Reacts' },
+			{ value: 'off', label: 'Old' }
+		]
+	}),
 	// `?falldeath=off` (core/onfoot/fall pickFallDeath, core/run foot): on foot, a fall of
 	// more than three storeys is MIA (David, #1127, raised in #1174). It ships on; this is its kill switch.
 	// `?death=off` takes it with every other death.

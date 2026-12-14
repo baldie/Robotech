@@ -48,6 +48,7 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
+	pickReliefDamage,
 	pickHoldJoin,
 	wantsInterior
 } from '../../core/city/pick';
@@ -448,7 +449,11 @@ export function loadCityBiome(
 	// Kit relief on the low-rise streets' walls (#1051, the city upgrade's slice 4) and on the
 	// towers and downtown (#1052, slice 5): standard (David's verdicts on #1252). A fallen
 	// building's goes with it.
-	const relief = createReliefView(scene, layout, look, { lowPower });
+	const relief = createReliefView(scene, layout, look, {
+		lowPower,
+		// It reacts to damage (#1291): standard, `?reliefdamage=off` gone at the fall as before.
+		damage: ruinsOn && pickReliefDamage(search)
+	});
 	props.holdSettle?.(relief.ready);
 	// The UN Spacy stores on the depots' aprons (#1213, the city upgrade's N4): standard
 	// (core/city/simCity, #1252). A fallen depot's go with it.
