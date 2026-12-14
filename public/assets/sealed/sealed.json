@@ -300,26 +300,26 @@
 		"id": "prefabs",
 		"title": "Pre-built buildings, from Low Poly Tactical City (EH98)",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
-		"sourceHash": "8edec2a6369992b6",
+		"sourceHash": "1d6feb24006f17b9",
 		"file": "model.bin",
-		"bytes": 110924,
-		"hash": "e2b672cfa860f46f",
-		"plainBytes": 110888,
-		"plainHash": "3355876e172f5e16",
+		"bytes": 122100,
+		"hash": "8b833d7178c00a85",
+		"plainBytes": 122064,
+		"plainHash": "d107f353f6fbae6a",
 		"kit": true,
 		"runtime": {
-			"nodes": 6,
-			"meshes": 6,
-			"primitives": 6,
-			"triangles": 67288,
-			"vertices": 35078,
+			"nodes": 7,
+			"meshes": 7,
+			"primitives": 7,
+			"triangles": 73542,
+			"vertices": 38637,
 			"materials": 1,
 			"textures": [],
 			"animations": [],
 			"size": [
 				55.43,
-				16.85,
-				33.6
+				17.05,
+				34.81
 			]
 		}
 	},

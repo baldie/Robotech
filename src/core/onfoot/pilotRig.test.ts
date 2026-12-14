@@ -6,6 +6,8 @@ import {
 	PILOT_JOINTS,
 	PILOT_REST,
 	pilotBody,
+	SEATED,
+	jointPositions as seatedJoints,
 	CROUCH_WALK,
 	STAND_WALK,
 	standStrideLength,
@@ -865,5 +867,22 @@ describe('the pilot carries the repair kit in the right fist (#862)', () => {
 		expect(pickCarryPose('?carrypose=on')).toBe(true);
 		expect(pickCarryPose('?carrypose=off')).toBe(false);
 		expect(pickCarryPose('?carrypose=0')).toBe(false);
+	});
+
+	it("sits in a car (#1333): soles on the floor, the driver's hands up at the wheel, the passenger's in the lap", () => {
+		const base = { stride: 0, gait: 0, crouch: 0, air: 0, vy: 0 };
+		for (const seat of ['driver', 'passenger'] as const) {
+			const pose = pilotBody({ ...base, seat });
+			expect(Math.abs(Math.min(...contactPoints(pose).map((p) => p.y)))).toBeLessThan(0.01);
+			const j = seatedJoints(pose);
+			expect(j.hips.y).toBeCloseTo(SEATED.hips, 5);
+			// Knees ahead of the hips, the head over them.
+			expect(j.lower_leg_L.z).toBeGreaterThan(0.3);
+			expect(j.head.y).toBeGreaterThan(j.hips.y + 0.4);
+		}
+		const wheel = seatedJoints(pilotBody({ ...base, seat: 'driver' }));
+		const lap = seatedJoints(pilotBody({ ...base, seat: 'passenger' }));
+		expect(wheel.hand_L.z).toBeGreaterThan(0.3);
+		expect(wheel.hand_L.y).toBeGreaterThan(lap.hand_L.y + 0.15);
 	});
 });

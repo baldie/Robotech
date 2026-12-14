@@ -9,11 +9,19 @@
 // The driven car is drawn where the pilot is drawn between steps (main.ts
 // lerps the pilot, who sits in it), so it never stutters at a high refresh.
 //
+// Its door is as core says (#1333, `doorOpen`): getting in shuts one left
+// open, so a moved car is drawn as the kit's shut cut of its item.
+//
 // A dead car (core `dead`: it came dented, or it died under the pilot) is the
 // street's wreck: the same settle core/city/breakables gives a parked car a
 // hit crushes (`crumple`, `writeBroken`), seeded by its id, and the same look
 // (#1335, `wreckOf`: glass broken, wheels gone, body charcoal). One that dies
 // while watched settles over the street's own time for it, on the run's clock.
+//
+// The driven car leans on its springs (#1342): core eases `roll` and `pitch`
+// on the fixed step and this only turns the body by them, about its middle at
+// the road, raised by half what the lean drops its low side, so the wheels stay
+// on the road (a couple of centimetres of tyre either way at the most).
 //
 // The driven car's tailpipe smokes while it pulls (#1334): core's `gas` on
 // the drive record, read here, laid into core/smoke/carExhaust's pool on the
@@ -26,6 +34,7 @@ import type { Placement } from '../../core/city/dressing';
 import { crumple, wreckOf, writeBroken, type BrokenState } from '../../core/city/breakables';
 import { isCarItem } from '../../core/city/carPaint';
 import { seeded } from '../../core/breach/random';
+import { itemSize, shut } from '../../core/city/kits';
 import { drivableCars, type Drive, type MovedCar } from '../../core/drive';
 import { claimFx } from '../../core/city/fxBudget';
 import { createCarExhaust, tailpipe } from '../../core/smoke/carExhaust';
@@ -89,7 +98,15 @@ export function createDriveView(
 	const taken = new Set<number>();
 	const poses = new Map<
 		Placement,
-		{ x: number; y: number; z: number; heading: number; dent: BrokenState | null }
+		{
+			x: number;
+			y: number;
+			z: number;
+			heading: number;
+			dent: BrokenState | null;
+			roll: number;
+			pitch: number;
+		}
 	>();
 	/** Each dead car's squash, by id: from when it was first seen dead. */
 	const dents = new Map<number, BrokenState>();
@@ -97,6 +114,16 @@ export function createDriveView(
 	const alive = new Set<number>();
 	const eye = new Vector3();
 	let now = 0;
+	/** Each car's placement drawn shut (#1333), made once per id so the poser's map keeps it. */
+	const shutOnes = new Map<number, Placement>();
+	/** The placement a moved car is drawn as: its own, or its shut cut once core says the door is shut. */
+	const drawnAs = (id: number, doorOpen: boolean | undefined): Placement | undefined => {
+		const p = placements[id];
+		if (!p || doorOpen || shut(p.item) === p.item) return p;
+		let q = shutOnes.get(id);
+		if (!q) shutOnes.set(id, (q = { ...p, item: shut(p.item) }));
+		return q;
+	};
 	const dentOf = (c: MovedCar): BrokenState | null => {
 		if (!c.dead) {
 			alive.add(c.id);
@@ -168,13 +195,25 @@ export function createDriveView(
 					if (p) breakables?.clear((all) => (all.includes(p) ? [p] : []));
 				}
 			poses.clear();
+			const drawn = new Map<number, Placement>();
 			for (const c of cars ?? []) {
 				if (drive?.id === c.id) continue;
-				const p = placements[c.id];
-				if (p) poses.set(p, { x: c.x, y: c.y, z: c.z, heading: c.heading, dent: dentOf(c) });
+				const p = drawnAs(c.id, c.doorOpen);
+				if (p) drawn.set(c.id, p);
+				if (p)
+					poses.set(p, {
+						x: c.x,
+						y: c.y,
+						z: c.z,
+						heading: c.heading,
+						dent: dentOf(c),
+						roll: 0,
+						pitch: 0
+					});
 			}
 			if (drive) {
-				const p = placements[drive.id];
+				const p = drawnAs(drive.id, drive.doorOpen);
+				if (p) drawn.set(drive.id, p);
 				const pos = pose?.position ?? drive;
 				if (p)
 					poses.set(p, {
@@ -182,18 +221,22 @@ export function createDriveView(
 						y: pos.y,
 						z: pos.z,
 						heading: pose?.facing ?? drive.heading,
-						dent: dentOf(drive)
+						dent: dentOf(drive),
+						roll: drive.roll,
+						pitch: drive.pitch
 					});
 			}
 			if (!kit) return;
-			const key = [...ids].sort((a, b) => a - b).join(',');
+			const key = [...drawn.entries()]
+				.sort((a, b) => a[0] - b[0])
+				.map(([id, p]) => `${id}:${p.item}`)
+				.join(',');
 			if (key !== built) {
 				set?.dispose();
 				set = null;
 				built = key;
-				const drawn = [...ids].flatMap((id) => (placements[id] ? [placements[id]] : []));
-				if (drawn.length) {
-					set = new InstanceSet(scene, kit, drawn, {
+				if (drawn.size) {
+					set = new InstanceSet(scene, kit, [...drawn.values()], {
 						name: 'Driven cars',
 						look,
 						parent: null,
@@ -220,7 +263,29 @@ export function createDriveView(
 							)
 						)
 							return true;
-						instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
+						if (!q.roll && !q.pitch) {
+							instanceMatrix(out, i, q.x, q.y + (p.rise ?? 0), q.z, q.heading, p.scale, p.stretch);
+							return true;
+						}
+						// Leaning (#1342): its low side's drop halved, so neither side's wheels leave the road.
+						const [w, , d] = itemSize(shut(p.item));
+						const lift =
+							((w * p.scale * Math.abs(Math.sin(q.roll))) / 2 +
+								(d * p.scale * Math.abs(Math.sin(q.pitch))) / 2) /
+							2;
+						instanceMatrix(
+							out,
+							i,
+							q.x,
+							q.y + (p.rise ?? 0) + lift,
+							q.z,
+							q.heading,
+							p.scale,
+							p.stretch,
+							q.pitch,
+							1,
+							q.roll
+						);
 						return true;
 					});
 				}

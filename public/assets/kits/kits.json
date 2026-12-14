@@ -2643,15 +2643,15 @@
 		"id": "prefabs",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,
-		"sourceHash": "8edec2a6369992b6",
-		"configHash": "ed296d54dbcb0978",
+		"sourceHash": "1d6feb24006f17b9",
+		"configHash": "2f199accf2a2720f",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 438,
-		"sourceTriangles": 135112,
-		"triangles": 67288,
-		"primitives": 6,
+		"sourceTriangles": 148306,
+		"triangles": 73542,
+		"primitives": 7,
 		"items": [
 			{
 				"id": "bank",
@@ -2705,6 +2705,15 @@
 					17.201,
 					5.2,
 					14.601
+				]
+			},
+			{
+				"id": "parking_garage",
+				"triangles": 6254,
+				"size": [
+					20.027,
+					10.5,
+					34.61
 				]
 			}
 		],

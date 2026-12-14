@@ -15,6 +15,9 @@ const car: Drive = {
 	vz: 5,
 	vy: 0,
 	steer: 0,
+	seat: 'driver',
+	roll: 0,
+	pitch: 0,
 	gas: 0
 };
 const runWith = (drive: Drive | null) => ({ drive }) as unknown as Run;

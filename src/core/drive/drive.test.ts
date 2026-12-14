@@ -11,6 +11,10 @@ import {
 	classOf,
 	DRIVE,
 	drivableCars,
+	DRIVER_SIDE,
+	engineOn,
+	seatSide,
+	seatSpot,
 	forwardSpeed,
 	hitCar,
 	leaveCar,
@@ -75,7 +79,7 @@ describe('drivable cars (#810)', () => {
 	});
 
 	it('drives forward, quicker in the small car than the van, and brakes into reverse', () => {
-		const pilot = createPilot({ x: 2, y: 0, z: 0 }, 0);
+		const pilot = createPilot({ x: -2, y: 0, z: 0 }, 0);
 		const hatch = boardCar(carOffer(cars, [], whole, pilot)!, []);
 		const van = boardCar({ car: cars[1]!, runs: true }, []);
 		const h = drive(hatch, gas, 120);
@@ -211,6 +215,46 @@ describe('drivable cars (#810)', () => {
 		const dead = { ...d, dead: true };
 		const e = stepDrive(dead, cars[0]!, gas, open, STEP_MS).event;
 		expect(e.rev).toBeUndefined();
+	});
+
+	it('seats the pilot on the side they got in, and only the driver starts it (#1333)', () => {
+		// cars[0] faces +z: its right is +x, its left (the driver's, DRIVER_SIDE) -x.
+		expect(DRIVER_SIDE).toBe(-1);
+		const left = createPilot({ x: -1.6, y: 0, z: 0 }, 0);
+		const right = createPilot({ x: 1.6, y: 0, z: 0 }, 0);
+		expect(carOffer(cars, [], whole, left)).toMatchObject({ seat: 'driver' });
+		expect(carOffer(cars, [], whole, right)).toMatchObject({ seat: 'passenger' });
+		// Turned half round, its left is +x.
+		expect(seatSide({ x: 0, z: 0, heading: Math.PI }, 1.6, 0)).toBe('driver');
+		const driver = boardCar(carOffer(cars, [], whole, left)!, []);
+		const passenger = boardCar(carOffer(cars, [], whole, right)!, []);
+		expect(driver.seat).toBe('driver');
+		expect(passenger.seat).toBe('passenger');
+		expect(engineOn(driver)).toBe(true);
+		expect(engineOn(passenger)).toBe(false);
+		expect(Math.abs(drive(driver, gas, 60).z)).toBeGreaterThan(3);
+		const sat = drive(passenger, { ...gas, right: 1 }, 60);
+		expect([sat.x, sat.z, sat.heading]).toEqual([0, 0, 0]);
+		// Each seat on its own side of the car, inside it.
+		const d = seatSpot(cars[0]!, 'driver');
+		const p = seatSpot(cars[0]!, 'passenger');
+		expect(d.right).toBeLessThan(0);
+		expect(p.right).toBe(-d.right);
+		expect(Math.abs(d.right)).toBeLessThan(cars[0]!.hw);
+		// Out on the seat's own side.
+		const outP = leaveCar(passenger, cars[0]!, open, PILOT)!;
+		const outD = leaveCar(driver, cars[0]!, open, PILOT)!;
+		expect(outP.position.x).toBeGreaterThan(0);
+		expect(outD.position.x).toBeLessThan(0);
+	});
+
+	it('shuts an open door on the way in (#1333)', () => {
+		const sedan = cars[2]!;
+		expect(sedan.doorOpen).toBe(true);
+		expect(cars[0]!.doorOpen).toBe(false);
+		const d = boardCar({ car: sedan, runs: true }, []);
+		expect(d.doorOpen).toBe(false);
+		expect(parkCar(d).doorOpen).toBe(false);
 	});
 
 	it('says how hard the engine pulls (#1334): the throttle while it gains speed, never braking, at top or dead', () => {

@@ -981,6 +981,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'drive/drive.ts#drivablePlacements':
 		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
+	'drive/drive.ts#seatSpot':
+		"where the pilot sits inside the car they drive (#1333): a pose in the car's frame, places nothing",
 	'city/prefabs.ts#placeRect':
 		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
 	'world/city.ts#heapsOf':

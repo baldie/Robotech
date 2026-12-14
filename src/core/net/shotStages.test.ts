@@ -12,6 +12,7 @@ import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData, type GuardianCode } from '.';
 import { isRunStart, startRun } from './start';
+import { driveCues } from '../audio/drive';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const SEARCH = '?cityseed=5&death=off';
@@ -140,5 +141,100 @@ describe('the shot stages (#1315)', () => {
 		// Without the toggle there is no car to sit in.
 		expect(startRun(rules, start).drive ?? null).toBeNull();
 		expect(isRunStart({ ...start, stages: [{ kind: 'drive' }] })).toBe(false);
+	});
+});
+
+describe('the seat the pilot gets in on (#1333)', () => {
+	const driving = buildCityRules(
+		cityRulesData(`${SEARCH}&drive=on`, { seed: 5, lowPower: false, arrival: true }),
+		code
+	);
+	const kit = driving.drive!;
+	// A car left with its driver's door open (#1044), on the street.
+	const car = kit.cars.find((c) => c.doorOpen && kit.condition(c.id) === 'whole')!;
+	const press = (gas: boolean): RunInput => {
+		let pressed = false;
+		return {
+			...still,
+			drive: () => {
+				if (pressed) return false;
+				pressed = true;
+				return true;
+			},
+			foot: () => ({ ...onFoot.STAND_STILL, forward: gas ? 1 : 0 })
+		};
+	};
+	/** Beside the car's side, `side` across its right (cos, -sin): -1 its left. */
+	const beside = (side: number) => {
+		const out = car.hw + 0.6;
+		const start = {
+			from: 'chase' as const,
+			speed: 150,
+			stages: [
+				{
+					kind: 'pilot' as const,
+					at: {
+						x: car.x + Math.cos(car.heading) * side * out,
+						y: car.y,
+						z: car.z - Math.sin(car.heading) * side * out
+					},
+					yaw: car.heading
+				}
+			]
+		};
+		let run = startRun(driving, start);
+		// Settle the pilot onto the street before the press.
+		for (let i = 0; i < 10; i++) run = stepRun(run, still, driving).run;
+		return run;
+	};
+	const getIn = (side: number) => {
+		const run = beside(side);
+		const step = stepRun(run, press(false), driving);
+		// Then the stick held forward for two seconds.
+		let after = step.run;
+		const gas = { ...still, foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) };
+		for (let i = 0; i < 120; i++) after = stepRun(after, gas, driving).run;
+		return { step, after };
+	};
+
+	it('has an open-doored car to try', () => {
+		expect(car).toBeTruthy();
+		expect(kit.code.DRIVER_SIDE).toBe(-1);
+	});
+
+	it("from the driver's side: the driver's seat, the key turned, and it drives", () => {
+		const { step, after } = getIn(kit.code.DRIVER_SIDE);
+		expect(step.drive?.in).toMatchObject({ runs: true, seat: 'driver' });
+		expect(step.run.drive).toMatchObject({ id: car.id, seat: 'driver' });
+		expect(kit.code.engineOn(step.run.drive!)).toBe(true);
+		const moved = Math.hypot(after.drive!.x - car.x, after.drive!.z - car.z);
+		expect(moved).toBeGreaterThan(5);
+	});
+
+	it("from the passenger's side: the passenger's seat, no ignition, and it never drives", () => {
+		const { step, after } = getIn(-kit.code.DRIVER_SIDE);
+		expect(step.drive?.in).toMatchObject({ seat: 'passenger' });
+		expect(step.run.drive).toMatchObject({ id: car.id, seat: 'passenger' });
+		expect(kit.code.engineOn(step.run.drive!)).toBe(false);
+		// No key turned: the door's slam and nothing else, neither the ignition nor its failing.
+		const heard = driveCues(step.drive!, 0).cues.map((c) => c.clip);
+		expect(heard).toEqual(['car_door_slam']);
+		// The stick held: the car stays where it was parked, and never revs.
+		expect(Math.hypot(after.drive!.x - car.x, after.drive!.z - car.z)).toBeLessThan(0.05);
+	});
+
+	it('shuts the open door behind them, on either side, and it stays shut once left', () => {
+		for (const side of [-1, 1]) {
+			const { step } = getIn(side);
+			expect(step.drive?.in?.shut).toBe(true);
+			expect(step.run.drive?.doorOpen).toBe(false);
+			// Out again: parked with its door shut.
+			const out = stepRun(step.run, press(false), driving);
+			expect(out.drive?.out).toBe(true);
+			expect(out.run.cars?.find((c) => c.id === car.id)?.doorOpen).toBe(false);
+		}
+		// A car whose door was already shut says nothing of shutting it.
+		const closed = kit.cars.find((c) => !c.doorOpen && kit.condition(c.id) === 'whole')!;
+		expect(kit.code.boardCar({ car: closed, runs: true }, []).doorOpen).toBe(false);
 	});
 });

@@ -572,7 +572,7 @@ const VENUE_ITEMS: Readonly<Record<VenuePiece, Omit<KitItem, 'id'>>> = {
  * outer walls' inner faces, from its floor to under its roof slab, in the
  * pack's metres. Whatever lies wholly in it is cut away.
  */
-const PREFAB_HOLLOW: Readonly<Record<PrefabId, NonNullable<KitItem['hollow']>>> = {
+const PREFAB_HOLLOW: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['hollow']>>>> = {
 	// Walls 0.3 m thick round a 20 x 14 m plan; the roof slab from 7.98 m.
 	bank: { min: [-9.7, -0.01, -6.7], max: [9.7, 7.98, 6.7] },
 	// Its floor's marble to the walls' inner faces, 39.4 x 11.4 m; the roof slab from 9.5 m.
@@ -585,6 +585,18 @@ const PREFAB_HOLLOW: Readonly<Record<PrefabId, NonNullable<KitItem['hollow']>>> 
 	warehouse: { min: [-16.7, -0.01, -12.7], max: [16.7, 7.98, 12.7] },
 	// The pavilion's floor, 14 x 10 m, under its roof at 4 m; its terrace stays.
 	cafe_pavilion: { min: [-7, -0.01, -5], max: [7, 3.98, 5] }
+	// The parking garage has no rooms: it is open-sided, its decks seen through.
+};
+
+/**
+ * What each pre-built building leaves out by source material (KitItem.skip).
+ * The parking garage's seven parked cars (#1295, David: "just remove any cars"):
+ * their bodies, glass, lights, tyres, wheels and trim. In this model no other
+ * part wears these (measured from the source: every one of them lies inside
+ * the parking bays, x -6.4 to -0.6 m).
+ */
+const PREFAB_SKIP: Readonly<Partial<Record<PrefabId, RegExp>>> = {
+	parking_garage: /^(TC_Car\w+|TC_GlassDark|Headlight|Taillight|TC_Black|TC_Rubber|TC_Steel)$/
 };
 
 /** The shop fixtures' files (#1218), by our name: each under its pack's folder. */
@@ -1904,11 +1916,16 @@ export const KITS: readonly KitConfig[] = [
 		sealed: { title: 'Pre-built buildings, from Low Poly Tactical City (EH98)' },
 		scale: 1,
 		origin: 'pack',
-		items: PREFAB_IDS.map((id): KitItem => ({
-			id,
-			file: `buildings/${id}.glb`,
-			hollow: PREFAB_HOLLOW[id]
-		})),
+		items: PREFAB_IDS.map((id): KitItem => {
+			const hollow = PREFAB_HOLLOW[id],
+				skip = PREFAB_SKIP[id];
+			return {
+				id,
+				file: `buildings/${id}.glb`,
+				...(hollow ? { hollow } : {}),
+				...(skip ? { skip } : {})
+			};
+		}),
 		maxTextureSize: 64,
 		...SOFT,
 		rules: EH98_RULES.tactical,

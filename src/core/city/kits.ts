@@ -418,7 +418,8 @@ export const PREFAB_IDS = [
 	'shops_row',
 	'apartments',
 	'warehouse',
-	'cafe_pavilion'
+	'cafe_pavilion',
+	'parking_garage'
 ] as const;
 export type PrefabId = (typeof PREFAB_IDS)[number];
 
@@ -902,6 +903,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'prefabs/apartments': [36.565, 16.85, 15.825],
 	'prefabs/warehouse': [36.315, 8.8, 33.6],
 	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601],
+	'prefabs/parking_garage': [20.027, 10.5, 34.61],
 	'venue/planter': [1.6, 2.929, 1.6],
 	'venue/potted-tree': [1.383, 2.476, 1.453],
 	'venue/sofa': [3.4, 0.87, 0.85],
@@ -1317,6 +1319,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'prefabs/apartments': 20748,
 	'prefabs/warehouse': 5708,
 	'prefabs/cafe_pavilion': 4108,
+	'prefabs/parking_garage': 6254,
 	'venue/planter': 188,
 	'venue/potted-tree': 188,
 	'venue/sofa': 96,

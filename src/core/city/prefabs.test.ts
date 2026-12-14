@@ -58,7 +58,33 @@ describe('pre-built buildings (#1295)', () => {
 			expect(Math.max(...p.parts.map((q) => q.y1))).toBe(top.y1);
 			expect(item.size[1]!).toBeLessThan(MAX_TOP);
 			expect(top.solidOnly).toBeUndefined();
+			expect(p.parts[0]!.y0, id).toBe(0);
+			// An own stand-in lies in its footprint, from the ground to no higher than the model.
+			for (const q of p.standIn ?? []) {
+				expect(within(q, p.foot), id).toBe(true);
+				expect(q.y0).toBeGreaterThanOrEqual(0);
+				expect(q.y1).toBeLessThanOrEqual(item.size[1]!);
+			}
 		}
+	});
+
+	it("the parking garage's decks are slabs over open storeys, its stand-in its concrete", () => {
+		const g = PREFABS.parking_garage;
+		const [deck2, roof] = g.parts.slice(-2);
+		expect(roof!.y1).toBe(6.7);
+		expect(deck2!.y0).toBeGreaterThan(3);
+		// Each deck a slab, no thicker than 0.4 m: the storeys between them open.
+		for (const d of [deck2!, roof!]) expect(d.y1 - d.y0).toBeLessThan(0.4);
+		// The stand-in is no closed box: every box of it a slab, a parapet or a column,
+		// none fills a storey (thin in one direction at least, under 0.6 m).
+		expect(g.standIn?.length).toBeGreaterThan(0);
+		for (const q of g.standIn!) {
+			const thin = Math.min(q.x1 - q.x0, q.y1 - q.y0, q.z1 - q.z0);
+			expect(thin).toBeLessThan(0.6);
+		}
+		// Its open storey under deck 2 is clear in the stand-in but for the columns.
+		const columns = g.standIn!.filter((q) => q.y0 < 1);
+		for (const q of columns) expect(Math.max(q.x1 - q.x0, q.z1 - q.z0)).toBeLessThan(0.6);
 	});
 
 	for (const seed of SEEDS)
@@ -96,10 +122,13 @@ describe('pre-built buildings (#1295)', () => {
 				if (!ids.includes(id)) return expect(b).toBe(city.buildings[id]);
 				expect(b.prefab).toBeDefined();
 				expect(b.lot).toBe(city.buildings[id]!.lot);
+				// Standing on the street's own level: its first part on it, none under it
+				// (the parking garage's decks are slabs over its open storeys).
+				expect(b.parts[0]!.y0).toBe(0);
 				for (const p of b.parts) {
-					// On its lot, clear of its neighbours, on the street's own level, under the girders.
+					// On its lot, clear of its neighbours, under the girders.
 					expect(within(p, b.lot)).toBe(true);
-					expect(p.y0).toBe(0);
+					expect(p.y0).toBeGreaterThanOrEqual(0);
 					expect(p.y1).toBeLessThan(MAX_TOP);
 				}
 			});

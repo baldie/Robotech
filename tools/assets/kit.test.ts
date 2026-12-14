@@ -191,12 +191,13 @@ describe('the prop kits (#318)', () => {
 		// 570 KB with the pre-built buildings (#1295, the `prefabs` kit): 9 KB a building, room for two more.
 		// 660 KB with five more of them (#1295): 111 KB for the six, every triangle of the pack's
 		// outside kept (#330), fetched after the shell and only by a city that has one.
-		expect(total).toBeLessThan(660_000);
+		// 680 KB with the parking garage (#1295): 11 KB more, its cars left out.
+		expect(total).toBeLessThan(680_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
 				e.id
-			).toBeLessThan(e.id === 'rivercars' ? 150_000 : e.id === 'prefabs' ? 120_000 : 80_000);
+			).toBeLessThan(e.id === 'rivercars' ? 150_000 : e.id === 'prefabs' ? 130_000 : 80_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {

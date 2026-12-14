@@ -181,6 +181,29 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// From over the lawn, back at the car on its kerb.
 		camera: 'pilot,14,~160,-28'
 	},
+	'car-in-driver': {
+		about:
+			"Into a car on the driver's side (#1333): its door left open, the pilot gets in on E, the door shuts and they sit at the wheel, the key turned",
+		// Sedan 17 of city 5, its driver's door open; the pilot beside that door, facing the car's way.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-10.49:0:-559.28:244.4`,
+		frameMs: 48,
+		steps: [{ frame: 6, press: ['KeyE'] }],
+		frame: 28,
+		// Over the car's roof from its right, down through the glass to the seats.
+		camera: 'pilot,5,~150,-50'
+	},
+	'car-in-passenger': {
+		about:
+			"Into the same car on the passenger's side (#1333): the open door shuts, the pilot sits in the passenger's seat, no key turned; W does nothing",
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-11.91:0:-556.32:244.4`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] }
+		],
+		frame: 28,
+		camera: 'pilot,5,~150,-50'
+	},
 	'drive-stairs': {
 		about:
 			'A hatchback driven at a flight of stairs up to a terrace (#810): the stairs would take it under the kerb step; the fence stops it at their foot',
@@ -236,5 +259,20 @@ export const SCENARIOS: Record<string, Scenario> = {
 		],
 		frame: 30,
 		camera: 'pilot,8,~-35,-14'
+	},
+	'drive-turn': {
+		about:
+			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',
+		// Hatch 343 of city 5 (as drive-stairs), pulled away, then the wheel thrown right.
+		query: `${SHOT_CITY}&at=chase&drive=on&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyE'] },
+			{ frame: 9, down: ['KeyW'] },
+			{ frame: 30, down: ['KeyD'] }
+		],
+		frame: 40,
+		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
+		camera: 'pilot,9,~180,-6'
 	}
 };

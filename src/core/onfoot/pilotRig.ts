@@ -159,6 +159,13 @@ export interface PilotBodyInput {
 	 * Absent reads as 0.
 	 */
 	readonly press?: number;
+	/**
+	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
+	 * passenger's on the knees. The whole pose, whatever else the input says;
+	 * the hips rest at `SEATED.hips` over the model's floor, the soles on it.
+	 * Absent: on its feet as ever.
+	 */
+	readonly seat?: 'driver' | 'passenger';
 }
 
 /**
@@ -786,6 +793,51 @@ const KNEEL: Angles = {
 	breath: 0
 };
 
+/**
+ * Sat in a car (#1333), a silhouettes guess (Taste.md), from the rig's own
+ * joints: the thighs level ahead, the shins down to soles flat on the car's
+ * floor, the back leant into the seat's back `lean`. The driver's arms reach
+ * forward to the wheel (`wheel`: swung forward, the forearms folded up to it);
+ * the passenger's rest on the knees (`lap`). `hips` is the hip joint's height
+ * over the floor the pose sits on (core/drive seatSpot puts that floor in the car).
+ */
+export const SEATED = {
+	hips: 0.5,
+	thigh: 1.72,
+	knee: 1.5,
+	lean: -0.22,
+	wheel: { drop: 1.4, swing: 0.95, elbow: 0.8, curl: 1.2 },
+	lap: { drop: 1.5, swing: 0.3, elbow: 0.9, curl: 0.5 }
+} as const;
+
+/** The seated angles (#1333) for a seat: the driver's hands on the wheel, the passenger's in the lap. */
+function seatedAngles(seat: 'driver' | 'passenger'): Angles {
+	const S = SEATED;
+	const arms = seat === 'driver' ? S.wheel : S.lap;
+	return {
+		pitch: 0,
+		lean: S.lean,
+		twist: 0,
+		thighL: S.thigh,
+		thighR: S.thigh,
+		splayL: 0.08,
+		splayR: -0.08,
+		kneeL: S.knee,
+		kneeR: S.knee,
+		// Soles flat on the floor: the foot turns back what the shin leans.
+		ankleL: S.thigh - S.knee,
+		ankleR: S.thigh - S.knee,
+		drop: arms.drop,
+		swingL: arms.swing,
+		swingR: arms.swing,
+		elbow: arms.elbow,
+		curl: arms.curl,
+		nod: 0,
+		gap: 0,
+		breath: 0
+	};
+}
+
 /** In the air (#416): the knees tucked, one ahead, the arms out a little for balance. */
 const AIRBORNE: Angles = {
 	pitch: 0,
@@ -947,6 +999,12 @@ export function contactPoints(pose: PilotBodyPose): Vec3[] {
  * in the air the hips keep their height and the legs tuck under them.
  */
 export function pilotBody(input: PilotBodyInput): PilotBodyPose {
+	// In a car (#1333): the whole pose, the hips on the seat over the floor.
+	if (input.seat)
+		return {
+			joints: rotations(seatedAngles(input.seat)),
+			lift: { x: 0, y: SEATED.hips - PILOT_REST.hips.at.y, z: 0 }
+		};
 	const air = clamp(input.air, 0, 1);
 	const w = poseWeights(input);
 	const travel = input.travel ?? 0;
