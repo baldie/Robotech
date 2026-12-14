@@ -24,6 +24,7 @@ import {
 	type RoamWorld
 } from './roam';
 import { retellEnabled } from './retell';
+import { searchEnabled } from './search';
 import { skillEnabled } from './skill';
 import { spacingEnabled } from './spacing';
 import { tacticsEnabled } from './tactics';
@@ -67,8 +68,10 @@ export function cityRoam(
 	const told = retellEnabled(search) ? cornered : { ...cornered, retell: null };
 	// Spacing (#1150, standard; `?spacing=off`, sim): two foes down one street take both sides of it.
 	const spaced = spacingEnabled(search) ? told : { ...told, spacing: null };
+	// The search (#1150, standard; `?search=off`, sim): lost you, a foe looks round the next corners.
+	const searched = searchEnabled(search) ? spaced : { ...spaced, search: null };
 	// Fire only when faced (#1241, standard; `?facefire=off`, sim): no round while its torso still turns.
-	const faced = faceFireEnabled(search) ? spaced : { ...spaced, faceFire: null };
+	const faced = faceFireEnabled(search) ? searched : { ...searched, faceFire: null };
 	// Foes and glass (#1391, standard; `?foeglass=off`, sim): the officer fires in through a window
 	// it sees you through, rounds fly in through broken glass, and only the boss shoots up a building.
 	const base = foeGlassEnabled(search) ? faced : { ...faced, foeGlass: false };

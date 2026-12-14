@@ -130,6 +130,7 @@ import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
 import { SPACING, TURN_IN, fileLat, spacerOf, stepFile, type File, type Spacings } from './spacing';
+import { SEARCH, searchGoal, searcherOf, stepSearch, type Search, type Searches } from './search';
 import {
 	CORNERS,
 	CORNER_DEPTH_STEP,
@@ -611,6 +612,12 @@ export interface RoamRules {
 	 */
 	readonly spacing?: Spacings | null;
 	/**
+	 * The search (#1150, guide/search): a foe that has lost you looks round the
+	 * next corners past where it had you, by unit type. Absent or null
+	 * (`?search=off`): it stands where it had you.
+	 */
+	readonly search?: Searches | null;
+	/**
 	 * Fire only when faced (#1241, David: "Before an enemy can shoot in a
 	 * direction, require the torso to be fully facing that direction already"):
 	 * a round, or a cannon pair, leaves only when the way the foe faces is
@@ -734,6 +741,7 @@ export function roamRules(
 		corners: CORNERS,
 		retell: RETELL,
 		spacing: SPACING,
+		search: SEARCH,
 		faceFire: FACE_FIRE,
 		foeGlass: true
 	};
@@ -891,6 +899,8 @@ export interface Roam {
 	readonly tell?: number;
 	/** Its side of the street in a column (#1150, guide/spacing), given by `spacingOrders`; absent, none. */
 	readonly file?: File;
+	/** Its search (#1150, guide/search): the corners it looks round after losing you; absent, none. */
+	readonly search?: Search;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
 	readonly acted?: CityAction;
 }
@@ -1020,6 +1030,32 @@ function neighbours(w: RoamWorld, n: Node2): Node2[] {
 }
 
 const same = (a: Node2 | null, b: Node2 | null) => !!a && !!b && a.i === b.i && a.j === b.j;
+
+/** A search's corner is reached inside this of its intersection, metres. */
+const SEARCH_THERE = 12;
+
+/**
+ * The next corner a search looks round (#1150, guide/search): an intersection
+ * by an open street from `here`, not back the way it came (`from`), straight
+ * on if `straight` and it can, else one of the others by the roll.
+ */
+function nextCorner(
+	w: RoamWorld,
+	here: Node2,
+	from: Node2,
+	straight: boolean,
+	r: () => number
+): Vec3 | null {
+	const all = neighbours(w, here);
+	const on = all.filter((n) => !same(n, from) && openNode(w.closed, w.xs, w.zs, n.i, n.j));
+	if (!on.length) return null;
+	const ahead = { i: here.i + (here.i - from.i), j: here.j + (here.j - from.j) };
+	const pick =
+		straight && !same(here, from) && on.some((n) => same(n, ahead))
+			? ahead
+			: on[Math.floor(r() * on.length)]!;
+	return { x: w.xs[pick.i]!, y: 0, z: w.zs[pick.j]! };
+}
 
 /**
  * Starts it roaming from where its route left it. `salt` sets one roamer's
@@ -1508,6 +1544,25 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// A sighting holds only while there is a parked machine to see.
 	if (parked) roamNow = { ...roamNow, parked };
 	else if (roamNow.parked) roamNow = withoutSighting(roamNow);
+	// Its search (#1150, guide/search): lost you, it looks round the next corners.
+	const searcher = rules.search && aware ? searcherOf(rules.search, lead.role) : null;
+	const looking = searchGoal(roam0.search);
+	const search = searcher
+		? stepSearch(roam0.search, {
+				searcher,
+				was: roam0.alert?.state,
+				now: aware!.alert.state,
+				at: aware!.alert.at,
+				world: !!aware!.alert.world,
+				there: !!looking && flat(lead.position, at(w, nearestNode(w, looking))) < SEARCH_THERE,
+				next: (straight) => nextCorner(w, nearestNode(w, lead.position), roam0.from, straight, r),
+				dtMs,
+				r
+			})
+		: undefined;
+	const searching = searchGoal(search);
+	// A search over is gone from its record, not left as it was.
+	if (!search && roamNow.search) roamNow = withoutSearch(roamNow);
 	// The officer sees you in through a window (#1391): it fires, not waits at the door.
 	const seesInside = firesThroughGlass(rules, lead.role, roamNow.alert, quarry);
 	// Its tactics (#910, guide/tactics): an officer's or the boss's, or an order it was given.
@@ -1745,7 +1800,19 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			: (n: Node2) => -flat(at(w, n), goalOf)
 		: backing
 			? away
-			: ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert, rules.routes);
+			: ranker(
+					action,
+					w,
+					prey,
+					gap,
+					t,
+					prey.wreck
+						? undefined
+						: searching
+							? { ...(roamNow.alert ?? createAlert()), at: searching }
+							: roamNow.alert,
+					rules.routes
+				);
 	// It turns its path the step it starts to back up or stops (its body stays
 	// on the machine), and the step it breaks and runs (#1150).
 	const pivots =
@@ -1759,7 +1826,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// round mid-street. Its prowl back toward the player never does (#691):
 	// at the edge of the prowl, the intersection it was made to go on to from
 	// the nearest ranked worse, so it turned back, and back, and sat there.
-	const turns = action !== 'wander' || !!roamNow.alert?.at || !!plan;
+	const turns = action !== 'wander' || !!roamNow.alert?.at || !!plan || !!searching;
 	// A grunt (#909) is less tactical: often it plods on to the next intersection first.
 	if (
 		decided &&
@@ -1966,7 +2033,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	else if (plan && (holding || action === 'havoc')) look = sub(plan.face, position);
 	// It turns to the sound, or to where it had you (#449).
 	// ...but going round (#1150, guide/flank) it faces the way it goes.
-	else if (action === 'wander' && roamNow.alert?.at && !round)
+	// ...and searching (#1150, guide/search), the way it goes, round the next corner.
+	else if (action === 'wander' && roamNow.alert?.at && !round && !searching)
 		look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
 	// A walker stays upright on its legs: it turns, it never pitches (#448).
@@ -2039,7 +2107,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(flank ? { flank } : {}),
 		...(peek ? { peek } : {}),
 		...(retell && firedMs !== undefined ? { firedMs, tell } : {}),
-		...(file ? { file } : {})
+		...(file ? { file } : {}),
+		...(search ? { search } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
@@ -2339,6 +2408,12 @@ function boosted(
 }
 
 /** The roam with no sighting of a parked machine. */
+function withoutSearch(roam: Roam): Roam {
+	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
+	delete out.search;
+	return out as Roam;
+}
+
 function withoutSighting(roam: Roam): Roam {
 	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
 	delete out.parked;
