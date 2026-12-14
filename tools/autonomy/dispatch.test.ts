@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	CAP,
+	codeSpans,
 	heldBack,
 	hold,
 	issueOfBranch,
@@ -10,7 +11,10 @@ import {
 	LOCAL_FULL,
 	machineOnly,
 	plan,
+	releasedWaitingOn,
 	render,
+	waited,
+	waitingOnDavid,
 	waitsOn,
 	type AgentPr,
 	type Issue,
@@ -458,5 +462,163 @@ describe('the local cap (#1316)', () => {
 		const p = run([1, 2, 3, 4, 5].map((n) => busy(n)).concat([issue(40), machine(41)]));
 		expect(nums(p.next)).toEqual([40]);
 		expect(nums(p.queue)).toEqual([41]);
+	});
+});
+
+describe('quoted markers (#1354)', () => {
+	it('a hold or unhold quoted in backticks or a code block is not a marker', () => {
+		const scope =
+			'3. Held tickets (`<!-- hold: … -->`) whose reason names David.\n```\n<!-- hold: x -->\n```';
+		expect(hold(issue(1354, ['task'], { comments: [{ author: APP, body: scope }] }))).toBeNull();
+		const quotedUnhold = { author: APP, body: 'Lift it with `<!-- unhold -->`.' };
+		expect(
+			hold(
+				issue(1, ['task'], { body: '<!-- hold: waiting on David -->', comments: [quotedUnhold] })
+			)
+		).toBe('waiting on David');
+		expect(nums(run([issue(1354, ['task'], { body: scope })]).next)).toEqual([1354]);
+	});
+
+	it('a real marker with code inside its reason still counts', () => {
+		expect(
+			hold(issue(1, ['task'], { body: '<!-- hold: one line in `ci.yml` for David -->' }))
+		).toBe('one line in `ci.yml` for David');
+	});
+
+	it('finds fenced and inline code spans', () => {
+		const t = 'a `b` c\n```\nd `e\n```\nf `g`';
+		expect(codeSpans(t).map(([a, b]) => t.slice(a, b))).toEqual(['```\nd `e\n```', '`b`', '`g`']);
+	});
+});
+
+describe('waiting on David (#1354)', () => {
+	const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+	const waits = (
+		issues: Issue[],
+		prs: (AgentPr & { title?: string })[] = [],
+		open: number[] = []
+	) =>
+		waitingOnDavid({
+			issues,
+			prs,
+			open: new Set([...issues.map((i) => i.number), ...prs.map((p) => p.number), ...open]),
+			now: NOW
+		});
+	const builder = (body: string, h = 1): IssueComment => ({ author: 'baldie', body, at: at(h) });
+
+	it('lists an open decision card with no verdict, not an answered one', () => {
+		const w = waits([
+			issue(1297, ['decision', 'taste:materials'], { title: 'Pod shading', createdAt: at(16) }),
+			issue(1298, ['decision', 'decided:a']),
+			issue(1299, ['decision'], { author: 'stranger' })
+		]);
+		expect(w).toEqual([
+			{
+				kind: 'decision',
+				number: 1297,
+				pr: false,
+				title: 'Pod shading',
+				since: at(16),
+				action: 'answer with a letter'
+			}
+		]);
+	});
+
+	it('lists draft PRs from issue-* and claude/* branches, not ready ones or other heads', () => {
+		const w = waits(
+			[issue(1258)],
+			[
+				pr(1300, 1258, { draft: true, mergeableState: 'draft', runs: [], createdAt: at(14) }),
+				pr(429, 0, { headRef: 'claude/loop-note', draft: true, mergeableState: 'draft', runs: [] }),
+				pr(431, 0, { headRef: 'dependabot/npm', draft: true, mergeableState: 'draft', runs: [] }),
+				pr(1301, 1259)
+			]
+		);
+		expect(w.map((x) => [x.kind, x.number, x.pr])).toEqual([
+			['draft', 1300, true],
+			['draft', 429, true]
+		]);
+		expect(w[0]!.since).toBe(at(14));
+		expect(w[0]!.action).toMatch(/mark it ready for review/);
+	});
+
+	it('lists a ticket held on David, flagged needs a card unless an open card links it', () => {
+		const held = (n: number, reason: string, h: number) =>
+			issue(n, ['task'], {
+				comments: [{ author: APP, body: `<!-- hold: ${reason} -->`, at: at(h) }]
+			});
+		const w = waits([
+			held(800, "deletes David's files: waiting on his OK", 29),
+			held(1190, 'one line in ci.yml: David', 30),
+			held(1061, 'needs the Supermarket pack downloaded', 5),
+			issue(1500, ['decision'], { body: 'For #1190: A or B.', createdAt: at(2) })
+		]);
+		const holds = w.filter((x) => x.kind === 'hold');
+		expect(holds.map((x) => [x.number, x.needsCard ?? false, x.since])).toEqual([
+			[1190, false, at(30)],
+			[800, true, at(29)]
+		]);
+		expect(holds[0]!.action).toBe('answer #1500 (held: one line in ci.yml: David)');
+		expect(holds[1]!.action).toBe("held: deletes David's files: waiting on his OK");
+		expect(render(run([held(800, 'waiting on his OK', 29)]))).toContain(
+			'#800 [held] [needs a card] waited 1d 5h: issue 800\n    -> held: waiting on his OK'
+		);
+	});
+
+	it('lists an issue or PR whose latest release waits on a card that is still open', () => {
+		const rel = (card: number, h: number): IssueComment => ({
+			author: APP,
+			body: `<!-- release: tower-cloud run=ov-1 -->\nWaiting on #${card}: David picks the look.`,
+			at: at(h)
+		});
+		expect(releasedWaitingOn([rel(1297, 3)])).toEqual({ card: 1297, at: at(3) });
+		expect(releasedWaitingOn([rel(1297, 3), claim(LATER)])).toBeNull();
+		expect(
+			releasedWaitingOn([{ author: 'stranger', body: rel(1297, 3).body, at: at(3) }])
+		).toBeNull();
+		const w = waits(
+			[
+				issue(1297, ['decision'], { createdAt: at(16) }),
+				issue(1256, ['task'], { comments: [rel(1297, 3)] }),
+				issue(1257, ['task'], { comments: [rel(1111, 3)] })
+			],
+			[pr(1302, 1260, { comments: [rel(1297, 2)] })]
+		);
+		expect(w.filter((x) => x.kind === 'release').map((x) => [x.number, x.pr, x.action])).toEqual([
+			[1256, false, 'answer #1297'],
+			[1302, true, 'answer #1297']
+		]);
+	});
+
+	it('lists a red PR whose last builder comment says only David or Tower can unblock it', () => {
+		const ask = builder(
+			"ci timed out. I'm not allowed to edit `.github/workflows/`. It needs Tower or David to raise `timeout-minutes`.",
+			2
+		);
+		const w = waits(
+			[issue(1255), issue(1256), issue(1257)],
+			[
+				{ ...red(1283, 1255), comments: [ask] },
+				{ ...red(1284, 1256), comments: [ask, { author: APP, body: 'Merging main fixes it.' }] },
+				{ ...pr(1285, 1257), comments: [ask] }
+			]
+		);
+		expect(w.map((x) => [x.kind, x.number, x.since])).toEqual([['red', 1283, at(2)]]);
+		expect(w[0]!.action).toMatch(/workflow change/);
+	});
+
+	it('render prints the section with how long each has waited', () => {
+		const text = render(run([issue(1297, ['decision'], { createdAt: at(16) })]));
+		expect(text).toContain(
+			'Waiting on David (Tower messages him when this changes):\n  #1297 [decision card] waited 16h 0m: issue 1297\n    -> answer with a letter'
+		);
+		expect(render(run([]))).toMatch(/Waiting on David.*:\n {2}\(nothing\)/);
+	});
+
+	it('formats how long', () => {
+		expect(waited(at(0.2), NOW)).toBe('12m');
+		expect(waited(at(5.2), NOW)).toBe('5h 12m');
+		expect(waited(at(52), NOW)).toBe('2d 4h');
+		expect(waited(null, NOW)).toBe('?');
 	});
 });
