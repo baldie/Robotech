@@ -14,6 +14,7 @@ import {
 	NEW_SFX
 } from './film';
 import {
+	CHATTER_TAKES,
 	FOE_GUN,
 	PREVIOUS_FOE_GUN,
 	FOE_SOUND,
@@ -333,5 +334,39 @@ describe('a foe’s impact cannon and a pod’s jump (#728)', () => {
 			PREVIOUS_SFX
 		);
 		expect(out.plays).toEqual([]);
+	});
+});
+
+describe('the intruders’ chatter (#1257)', () => {
+	const call = (x: number, z = 0): FoeHeard => ({ kind: 'chatter', at: { x, y: 0, z } });
+
+	it('plays one short call-out at a time, inside the file, at the caller', () => {
+		const out = hearFoes(FOE_SOUND_IDLE, 0, [call(-20, 30), call(5, 200)], ear, 1, still);
+		expect(out.plays).toHaveLength(1);
+		const play = out.plays[0]!;
+		expect(play.clip).toBe('zentradi_chatter');
+		// The nearer caller, on the left.
+		expect(play.pan).toBeLessThan(0);
+		expect(play.duration!).toBeLessThan(2.5);
+		for (const take of CHATTER_TAKES)
+			expect(take.from + take.seconds!).toBeLessThanOrEqual(FILM_CLIPS.zentradi_chatter.seconds);
+	});
+
+	it('waits out its gap after one, then takes the next call-out, never the same twice running', () => {
+		let state = FOE_SOUND_IDLE;
+		const offsets: number[] = [];
+		for (let ms = 0; ms < 60_000; ms += 1000) {
+			const out = hearFoes(state, ms, [call(0, 30)], ear, 1, still);
+			state = out.state;
+			for (const p of out.plays) offsets.push(p.offset);
+		}
+		expect(offsets.length).toBe(Math.ceil(60_000 / FOE_SOUND.chatter.gapMs));
+		for (let i = 1; i < offsets.length; i++) expect(offsets[i]).not.toBe(offsets[i - 1]);
+		expect(new Set(offsets).size).toBe(CHATTER_TAKES.length);
+	});
+
+	it('is not heard past its reach', () => {
+		const far = hearFoes(FOE_SOUND_IDLE, 0, [call(0, FOE_SOUND.chatter.farthest + 1)], ear, 1);
+		expect(far.plays).toEqual([]);
 	});
 });

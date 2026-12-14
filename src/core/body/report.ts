@@ -13,7 +13,7 @@ import { healthFraction, isDown, isSmoking } from '../combat/damage';
 import type { Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { FOE_LOOKS, foeModel, type PodTuning } from '../foes/pods';
-import type { BodyEvent, FoeRef } from './events';
+import type { BodyEvent, CallEvent, FoeRef } from './events';
 import { allFoes, type FoeHolder } from './foes';
 import { gaitStep } from './gait';
 
@@ -56,7 +56,26 @@ export function foeEvents(
 	const raised = now.roam?.alert?.state ?? 'unaware';
 	if (raised !== 'unaware' && RANK[raised] > RANK[was.roam?.alert?.state ?? 'unaware'])
 		out.push({ kind: 'alert', who, at, level: raised });
+	// Its calls to the others (#1257), read off its own state: a find shouted,
+	// the officer's callout (its `sinceCall` starts again the step one goes out,
+	// guide/tactics), the boss's sweep laid out for a new spot.
+	if (!isDown(now.health)) {
+		const why = callOf(was, now, raised);
+		if (why) out.push({ kind: 'call', who, at, why });
+	}
 	return out;
+}
+
+/** What `now` called to the others this step, if anything (#1257). */
+function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'] | null {
+	const then = was.roam?.tactic;
+	const tactic = now.roam?.tactic;
+	if (tactic && then && tactic.sinceCall < then.sinceCall) return 'callout';
+	const swept = tactic?.swept;
+	const before = then?.swept;
+	if (swept && (!before || swept.x !== before.x || swept.z !== before.z)) return 'sweep';
+	if (raised === 'spotted' && (was.roam?.alert?.state ?? 'unaware') !== 'spotted') return 'spotted';
+	return null;
 }
 
 /** Every foe's events, `before` the step to `after` it, slot by slot (`allFoes`). */

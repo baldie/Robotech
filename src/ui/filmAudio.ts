@@ -54,6 +54,8 @@ import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg
 import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
 import intruderAlertedOgg from '../../assets/audio/sfx/intruder_alerted.ogg?url';
 import intruderAlertedAac from '../../assets/audio/sfx/intruder_alerted.m4a?url';
+import zentradiChatterOgg from '../../assets/audio/sfx/zentradi_chatter.ogg?url';
+import zentradiChatterAac from '../../assets/audio/sfx/zentradi_chatter.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import {
 	FOE_SOUND,
@@ -118,7 +120,8 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
 		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
 		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac },
-		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac }
+		intruder_alerted: { ogg: intruderAlertedOgg, aac: intruderAlertedAac },
+		zentradi_chatter: { ogg: zentradiChatterOgg, aac: zentradiChatterAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
