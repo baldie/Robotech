@@ -96,9 +96,9 @@ export const GLASS = {
 	 * The loot beams (#556) took 64 more for the slice, and the hold's
 	 * dressing (#670) 136 more for the city, the wreck scorch (#788) 48
 	 * more for the slice, the hop cracks (#804) 64 more for the slice, and the
-	 * ceiling dust (#806) 16 more.
+	 * ceiling dust (#806) 16 more, the car exhaust (#1334) 24 more.
 	 */
-	glitter: { desktop: 872, lowPower: 1000 },
+	glitter: { desktop: 848, lowPower: 1000 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */

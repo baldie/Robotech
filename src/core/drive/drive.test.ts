@@ -212,4 +212,27 @@ describe('drivable cars (#810)', () => {
 		const e = stepDrive(dead, cars[0]!, gas, open, STEP_MS).event;
 		expect(e.rev).toBeUndefined();
 	});
+
+	it('says how hard the engine pulls (#1334): the throttle while it gains speed, never braking, at top or dead', () => {
+		const d = boardCar({ car: cars[0]!, runs: true }, []);
+		expect(d.gas).toBe(0);
+		// Pulling away at full throttle, then half.
+		const off = stepDrive(d, cars[0]!, gas, open, STEP_MS).drive;
+		expect(off.gas).toBe(1);
+		expect(stepDrive(d, cars[0]!, { ...STILL, forward: 0.5 }, open, STEP_MS).drive.gas).toBe(0.5);
+		// Coasting: none.
+		expect(stepDrive(off, cars[0]!, STILL, open, STEP_MS).drive.gas).toBe(0);
+		// Braking against the roll: none, though the stick is hard over.
+		const fast = drive(d, gas, 60);
+		expect(fast.gas).toBe(1);
+		expect(stepDrive(fast, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).drive.gas).toBe(0);
+		// At its top speed: no more pull.
+		const top = drive(d, gas, 60 * 8);
+		expect(forwardSpeed(top)).toBeCloseTo(DRIVE.classes.car.top, 3);
+		expect(top.gas).toBe(0);
+		// Backing up from a stop pulls too.
+		expect(stepDrive(d, cars[0]!, { ...STILL, forward: -1 }, open, STEP_MS).drive.gas).toBe(1);
+		// A dead car never pulls.
+		expect(stepDrive({ ...d, dead: true }, cars[0]!, gas, open, STEP_MS).drive.gas).toBe(0);
+	});
 });
