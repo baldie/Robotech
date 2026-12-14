@@ -4,7 +4,7 @@ import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
-import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
+import { CITY, SIDEWALK, WHITE_DRAGON, type Building, type CityLayout, type Part } from './layout';
 import { edgeRails, PARAPET, RAIL_HEIGHT } from './roofs';
 import { PROP_SOLIDS } from './solids';
 import {
@@ -375,6 +375,12 @@ export interface Interior {
 	 * furnishes nothing then.
 	 */
 	readonly shop?: string;
+	/**
+	 * The White Dragon's units furnished as its restaurant (#1318,
+	 * core/city/whiteDragon): set on the White Dragon's building only, and only
+	 * with layout `whiteDragonRoom` (`?whitedragon=on`). Absent, N9's counter.
+	 */
+	readonly dragon?: true;
 	/**
 	 * A home (#1290, core/city/homes): its upper `open` and `corridor` floors are
 	 * flats, furnished by core/city/rooms. Absent on every other building and
@@ -2295,6 +2301,7 @@ function* interiorOf(
 		wells,
 		roof,
 		...(shop !== null ? { shop } : {}),
+		...(shop === WHITE_DRAGON && layout.whiteDragonRoom ? { dragon: true as const } : {}),
 		...(isHome(layout, id) ? { home: true as const } : {})
 	};
 }

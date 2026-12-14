@@ -420,6 +420,21 @@ export function lampHeadGeometry(): Geo {
 }
 
 /**
+ * A lantern's cord (#1318, core/city/whiteDragon `CORD_ITEM`): a dark strand a
+ * metre long, up from its foot, scaled to the drop from a tall room's ceiling
+ * to the lantern's hook. Four sides, no ends: 8 triangles.
+ */
+export function cordGeometry(): Geo {
+	const g = new Geo();
+	const cord = face(rgb('#3a2a24'), P.plain);
+	const r = CORD_HALF;
+	g.box(-r, r, 0, 1, -r, r, cord, cord, { top: false });
+	return g;
+}
+/** Half the cord's width a metre of it (m): scaled with its length, about 2 cm at 4 m. */
+const CORD_HALF = 0.0025;
+
+/**
  * One prop or sign board alone, in world metres, as the shell draws it: for the
  * check that what stands on a roof stays above that roof (#628).
  */

@@ -406,6 +406,7 @@ import {
 import type { ShipHitAudio } from './ui/shipHitAudio';
 import type { LanternView } from './render/city/lanternView';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
+import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -1438,7 +1439,7 @@ let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
-// Target acquire (#266, Experimental): the brackets fly in at first contact, with the seeker's pips.
+// Target acquire (#266, standard since #1326; `?acquire=off` kills it): the brackets fly in at first contact, with the seeker's pips.
 const marker = createTargetMarker(document.body, {
 	acquire: pickAcquire(search),
 	motion: () => !prefersReducedMotion(),
@@ -2058,6 +2059,8 @@ function cityHit(): CityHit | null {
 		glass?.hit(cause, at, strength, delayMs);
 		// Every shake that reaches the street swings the shotengai's lanterns (#1056).
 		lanterns?.kick(cause, at, strength ?? 1, delayMs);
+		// And the White Dragon's, indoors (#1318), while its room is drawn.
+		roomLanterns.kick(cause, at, strength ?? 1, delayMs);
 		props?.hit(cause, at, strength, delayMs, weight);
 		// A burst or a heavy foot close by shakes the air conditioners loose (#1124); rounds are `shoot`'s.
 		ac?.hit(cause, at, strength, delayMs);
@@ -2200,6 +2203,7 @@ function stepCity(ms: number) {
 	glassNow()?.step(ms);
 	// The lanterns swing on (#1056), view-only, on the step's clock.
 	lanternsNow()?.step(ms);
+	roomLanterns.step(ms);
 	// The shop shelves (#1061): stocked as the pilot comes to a shop, their knocked goods falling.
 	shelvesNow()?.step(ms, feet);
 	const street = breakablesNow();
@@ -2265,6 +2269,8 @@ function shipHitsFrame(armed: boolean, dtMs: number): number | null {
 		shipHitAudio?.boom();
 		// Every lantern on the shop streets swings, all together (#1056).
 		if (shipHits.hit) lanternsNow()?.shipHit(shipHits.hit.x, shipHits.hit.z);
+		// The White Dragon's lanterns indoors swing with them (#1318).
+		if (shipHits.hit) roomLanterns.shipHit(shipHits.hit.x, shipHits.hit.z);
 		// A light sprinkle from the ceiling, indoors on foot (#806).
 		siftCeiling(CEILING_DUST.shipHit);
 		shipHitsFired++;
@@ -2917,6 +2923,7 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
 	(arrivalCity?.city ?? city)?.lanterns?.reset();
+	roomLanterns.reset();
 	// The shop shelves (#1061): every shop stocked again.
 	(arrivalCity?.city ?? city)?.shelfGoods?.reset();
 	input.setFoot(false);
