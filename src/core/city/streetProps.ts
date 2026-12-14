@@ -162,8 +162,15 @@ export function propFor(role: PropRole, character: StreetCharacter, rnd: () => n
 /** The stream every new street-prop choice draws from (#1045): its own, so nothing else moves. */
 export const propStream = (layout: CityLayout): (() => number) => seeded(layout.seed * 41 + 1045);
 
-/** The accent trees (#1045, the spec's E5): sakura, maple and a garden pine. */
-export const ACCENT_TREES: readonly ItemRef[] = JS_TREES.map((id) => `jsprops/${id}` as const);
+/**
+ * The accent trees (#1045, the spec's E5): sakura and a garden pine. The
+ * pack's dark orange maple is out of the rotation (#1245, David: "I'm not a fan
+ * of these dark orange trees"); its baked item stays in the kit, unplaced.
+ */
+const ACCENT_DROPPED: readonly (typeof JS_TREES)[number][] = ['maple'];
+export const ACCENT_TREES: readonly ItemRef[] = JS_TREES.filter(
+	(id) => !ACCENT_DROPPED.includes(id)
+).map((id) => `jsprops/${id}` as const);
 
 /** About one tree in this many on a shotengai street is an accent tree. Pacing guess. */
 export const ACCENT_SHARE = 1 / 5;
