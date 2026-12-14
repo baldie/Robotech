@@ -280,8 +280,18 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	rcprops: 50
 };
 
-/** A touch device shadows trees and the tall kit only, over a shorter reach. */
-const LOW_POWER_CASTERS: ReadonlySet<string> = new Set(['trees', 'grove', 'lights', 'vending']);
+/**
+ * A touch device shadows trees, the tall kit and the cars only, over a shorter
+ * reach. The cars since #1334 (David: "every car casts a shadow"): their
+ * shadow is the far hull, a few triangles each.
+ */
+const LOW_POWER_CASTERS: ReadonlySet<string> = new Set([
+	'trees',
+	'grove',
+	'lights',
+	'vending',
+	'rivercars'
+]);
 
 export function castReachOf(kit: string, lowPower: boolean): number {
 	if (lowPower && !LOW_POWER_CASTERS.has(kit)) return 0;

@@ -630,6 +630,16 @@ export function loadCityBiome(
 				fallen: ruins ? (id) => ruins.health(id).stage === 'fallen' : undefined
 			})
 		: null;
+	// Drivable cars (#810): by id, as the rules count them; each one's state the breakables hold.
+	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
+	const carCondition = (id: number): CarCondition => {
+		const p = drivable[id];
+		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
+		return breakables.isDown(p) ? 'dented' : 'whole';
+	};
+	const drive = drivable.length
+		? createDriveView(scene, look, drivable, breakables, { lowPower })
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -640,6 +650,8 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
+			// The driven car's tailpipe (#1334).
+			...(drive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
 			relief.root,
@@ -675,14 +687,6 @@ export function loadCityBiome(
 		: null;
 	// The street's alarm list (#430): where its dented cars' alarms sound, which the learned minds hear.
 	const alarms = () => breakables?.alarms?.list() ?? [];
-	// Drivable cars (#810): by id, as the rules count them; each one's state the breakables hold.
-	const drivable = pickDrive(search) && breakables ? drivablePlacements(drivingStock(sim)) : [];
-	const carCondition = (id: number): CarCondition => {
-		const p = drivable[id];
-		if (!p || !breakables || breakables.isCleared(p) || gone.has(p)) return 'gone';
-		return breakables.isDown(p) ? 'dented' : 'whole';
-	};
-	const drive = drivable.length ? createDriveView(scene, look, drivable, breakables) : null;
 	return {
 		seed,
 		layout,
