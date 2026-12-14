@@ -38,6 +38,7 @@ import {
 	withHollowSlantRoofs,
 	withOldBreakProps,
 	withPlainShops,
+	withWhiteDragonRoom,
 	withOldRooms,
 	withOldSigns,
 	type CityLayout
@@ -47,6 +48,7 @@ import type { Placement } from './dressing';
 import {
 	pickBreakables,
 	pickShopFit,
+	pickWhiteDragon,
 	pickRooms,
 	pickSigns,
 	pickBreakProps,
@@ -102,7 +104,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Crates, cartons and pallets that break into a heap (#1210): standard; `?breakprops=old` the old boxes.
 	const broken = pickBreakProps(search) === 'old' ? withOldBreakProps(roaded) : roaded;
 	// The shop units' floor fixtures (#1218): standard; `?shopfit=off` the office pieces only.
-	const fitted = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	const plain = pickShopFit(search) === 'off' ? withPlainShops(broken) : broken;
+	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
+	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(plain) : plain;
 	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
 	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
 	// Shopfronts that follow the shop's sign (#1292): standard; `?signs=old` any on any shop.

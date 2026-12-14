@@ -208,6 +208,11 @@ export function withPlainShops(layout: CityLayout): CityLayout {
 	return layout.plainShops ? layout : { ...layout, plainShops: true };
 }
 
+/** The White Dragon's units as its restaurant (#1318's switch, `?whitedragon=on`). */
+export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
+	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
+}
+
 /** The shop signs as before (#1292's switch, `?signs=old`): any shopfront on any shop. */
 export function withOldSigns(layout: CityLayout): CityLayout {
 	return layout.oldSigns ? layout : { ...layout, oldSigns: true };
@@ -525,6 +530,12 @@ export interface CityLayout {
 	 * Absent in the standard city.
 	 */
 	readonly plainShops?: true;
+	/**
+	 * The White Dragon's units as its restaurant (#1318, `?whitedragon=on`,
+	 * Options > Experimental): tables, lanterns, a till and a kitchen pass
+	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
+	 */
+	readonly whiteDragonRoom?: true;
 	/**
 	 * No homes (#1290, `?rooms=old`, Options > Experimental): every building's upper
 	 * floors are offices, as before core/city/rooms furnished flats. Absent in the

@@ -261,6 +261,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'On foot, get into a parked car and drive it across the city: E, the Drive button, or Back on a pad. A dented car takes you but will not start',
 		issue: 810
 	}),
+	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
+	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
+	// chairs and counters are solid to the pilot.
+	toggle({
+		param: 'whitedragon',
+		on: 'on',
+		label: 'White Dragon interior',
+		about:
+			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
+		issue: 1318
+	}),
 	// `?podshade=` (render/foeShade pickFoeShade, render/foeCel): card #1297's three
 	// pod shadings side by side, for every intruder on the pods' kit (#1323). Smooth is
 	// the standard (#1256); Cel bands puts the city's inked, banded shader on them,

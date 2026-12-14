@@ -928,6 +928,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'onfoot/shelfGoods.ts#shelvesOf': 'onfoot/shelfGoods.test.ts',
 	// The shop units' floor fixtures (#1218): in their units, clear of the doors and lanes, every door reaching the stair.
 	'city/shopFit.ts#shopFitOf': 'city/shopFit.test.ts',
+	// The White Dragon's room (#1318): in its units, clear of the lanes and each other, through shopFitOf.
+	'city/whiteDragon.ts#whiteDragonFit': 'city/whiteDragon.test.ts',
 	// The homes' flats (#1290): every piece in its room, snug to a wall or in its group, clear of the doors, every door reaching the stair.
 	'city/rooms.ts#planHomeFloor': 'city/rooms.test.ts',
 	// The flats' finish (#1313): panels on the partitions clear of every doorway, floor tiles off
@@ -1003,6 +1005,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		'reads where `?shotpilot=` stands the pilot (#1315): places nothing',
 	'city/shotSpots.ts#roomSpot':
 		"reads a furnished room's key piece for the pilot's shot (#1315): places nothing",
+	'city/shotSpots.ts#dragonSpot':
+		"reads the White Dragon's street door for the pilot's shot (#1318): places nothing",
 	'city/shotSpots.ts#bunkerStairSpot':
 		"reads the bunker's flight for the pilot's shot (#1315): places nothing",
 	'city/ruin.ts#wallSpots': 'where a hurt building puffs smoke: effect points',

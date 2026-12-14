@@ -203,6 +203,17 @@ export function pickSigns(search: string): 'kit' | 'old' {
  * pieces only (`?shopfit=off`, Options > Experimental), until David decides.
  * Sim: the fixtures are solid to the pilot.
  */
+/**
+ * The White Dragon's room (#1318, Lark's idea, David's A): its units as a small
+ * family restaurant left mid-meal (core/city/whiteDragon); off by default,
+ * `?whitedragon=on` (Options > Experimental). Sim: its tables and counters are
+ * solid to the pilot.
+ */
+export function pickWhiteDragon(search: string): boolean {
+	const raw = new URLSearchParams(search).get('whitedragon')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
 export function pickShopFit(search: string): 'kit' | 'off' {
 	const raw = new URLSearchParams(search).get('shopfit')?.trim().toLowerCase();
 	return raw === 'off' ? 'off' : 'kit';
