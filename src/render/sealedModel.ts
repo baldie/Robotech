@@ -38,7 +38,7 @@ export const SEALED_BYTES: Readonly<Record<string, number>> = {
 	alleyprops: 15_740,
 	shopfit: 20_344,
 	rooms: 37_580,
-	venue: 9_240,
+	venue: 27_752,
 	prefabs: 122_100
 };
 

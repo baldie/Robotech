@@ -741,8 +741,37 @@ function fromTemplate(name: string, rnd: Rnd): Built {
 	return { parts, x0: t.x0 - 0.05, x1: t.x1 + 0.05, z0: t.z0 - 0.05, z1: t.z1 + 0.05 };
 }
 
-/** A group: its parts in its own frame and its footprint. */
-function build(group: Group, rnd: Rnd): Built {
+/**
+ * A lobby's front desk from the venues (#1313): the tower lobby's curved oak
+ * desk or the Grand Hotel's long one, each about 8 m, wider than a section. A
+ * lobby tries one first and takes the office pack's 2.8 m desk where it will not fit.
+ */
+const VENUE_DESKS: readonly Venue[] = [V('desk-curved'), V('desk-long')];
+
+/**
+ * The venue desk's group (#1313): as the pack sets it, visitors on +z (toward
+ * the spine's aisle, where the group faces), the receptionist's chair behind on -z.
+ */
+function venueDesk(rnd: Rnd): Built {
+	const desk = pick(rnd, VENUE_DESKS);
+	const [w, , d] = itemSize(desk);
+	const curved = desk === V('desk-curved');
+	const parts: Part[] = [{ item: desk, x: 0, z: 0, yaw: 0 }];
+	// In the curved desk's hollow, or behind the long one.
+	parts.push({
+		item: O('chair'),
+		x: jitter(rnd, curved ? 0.5 : 1.2),
+		z: curved ? -0.2 - rnd() * 0.3 : -d / 2 - 0.5 - rnd() * 0.3,
+		yaw: jitter(rnd, 0.8)
+	});
+	const hw = w / 2 + 0.05;
+	return curved
+		? { parts, x0: -hw, x1: hw, z0: -d / 2 - 0.05, z1: d / 2 + 0.05 }
+		: { parts, x0: -hw, x1: hw, z0: -d / 2 - 1.2, z1: d / 2 + 0.05 };
+}
+
+/** A group: its parts in its own frame and its footprint. The reception, from the venues unless `plain`. */
+function build(group: Group, rnd: Rnd, plain = false): Built {
 	const parts: Part[] = [];
 	switch (group) {
 		case 'cartons': {
@@ -765,6 +794,7 @@ function build(group: Group, rnd: Rnd): Built {
 			return { parts, x0: -0.8, x1: 0.8, z0: -0.7, z1: 0.7 };
 		}
 		case 'reception': {
+			if (!plain) return venueDesk(rnd);
 			// The pack's information desk: its low working side on +z, the counter
 			// on -z where visitors stood. The receptionist's chair pushed back.
 			parts.push({ item: O('reception'), x: 0, z: 0 });
@@ -1152,7 +1182,7 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 				// Boxes are rationed: past the floor's spots a carton section becomes litter.
 				if (group === 'cartons' && boxSpots >= MAX_BOX_SPOTS) group = weighted(rnd, OFFICE_MIX);
 				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) continue;
-				const built = build(group, rnd);
+				let built = build(group, rnd);
 				// Desks and tables square to the building and facing the aisle (the front
 				// side's rooms look back toward the spine); litter and cartons any way.
 				const loose = group === 'litter' || group === 'cartons';
@@ -1161,24 +1191,32 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 				// The floor's triangles held under its budget: past it, the rest stays bare.
 				if (triangles + costOf(built) > FLOOR_TRIANGLES) break;
 				let done = false;
-				for (const [sa, sb] of SHIFTS) {
-					const c: XZ = [
-						cell[0] + site.along[0] * sa + site.out[0] * sb,
-						cell[1] + site.along[1] * sa + site.out[1] * sb
-					];
-					const at = site.roomOf(c);
-					if (LOUNGES.has(group) && (grouped.get(at) ?? 0) >= GROUP_CAP) continue;
-					const { o, f } = originFor(built, c, yaw);
-					if (!site.fits(f, null, WALL_GAP)) continue;
-					if (taken.some((t) => overlaps(t, f, AISLE))) continue;
-					taken.push(f);
-					if (group === 'reception') reception = true;
-					if (group === 'cartons') boxSpots++;
-					if (LOUNGES.has(group)) grouped.set(at, (grouped.get(at) ?? 0) + 1);
-					stampAt(built, o, yaw);
-					stamps.push({ group, f, room: at, wall: false });
-					done = true;
-					break;
+				// A venue's front desk (#1313) where it fits, else the office pack's.
+				const tries = group === 'reception' ? [SHIFTS, SHIFTS] : [SHIFTS];
+				for (const [n, shifts] of tries.entries()) {
+					if (n > 0) {
+						if (done) break;
+						built = build(group, rnd, true);
+					}
+					for (const [sa, sb] of shifts) {
+						const c: XZ = [
+							cell[0] + site.along[0] * sa + site.out[0] * sb,
+							cell[1] + site.along[1] * sa + site.out[1] * sb
+						];
+						const at = site.roomOf(c);
+						if (LOUNGES.has(group) && (grouped.get(at) ?? 0) >= GROUP_CAP) continue;
+						const { o, f } = originFor(built, c, yaw);
+						if (!site.fits(f, null, WALL_GAP)) continue;
+						if (taken.some((t) => overlaps(t, f, AISLE))) continue;
+						taken.push(f);
+						if (group === 'reception') reception = true;
+						if (group === 'cartons') boxSpots++;
+						if (LOUNGES.has(group)) grouped.set(at, (grouped.get(at) ?? 0) + 1);
+						stampAt(built, o, yaw);
+						stamps.push({ group, f, room: at, wall: false });
+						done = true;
+						break;
+					}
 				}
 				if (done) break;
 			}

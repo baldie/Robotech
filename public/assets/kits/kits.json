@@ -4430,15 +4430,15 @@
 		"id": "venue",
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/",
 		"private": true,
-		"sourceHash": "1800d1e0ebf77c4b",
-		"configHash": "862fd5b34d6d2ee6",
+		"sourceHash": "0172d89b2d8d9c83",
+		"configHash": "c50e61232bc67539",
 		"outputs": [
 			"license.txt"
 		],
-		"bytes": 456,
-		"sourceTriangles": 67493,
-		"triangles": 936,
-		"primitives": 6,
+		"bytes": 507,
+		"sourceTriangles": 84189,
+		"triangles": 8270,
+		"primitives": 12,
 		"items": [
 			{
 				"id": "planter",
@@ -4492,6 +4492,60 @@
 					1,
 					0.92,
 					1.88
+				]
+			},
+			{
+				"id": "desk-curved",
+				"triangles": 336,
+				"size": [
+					7.518,
+					1.14,
+					2.906
+				]
+			},
+			{
+				"id": "desk-long",
+				"triangles": 74,
+				"size": [
+					8.08,
+					1.1,
+					0.86
+				]
+			},
+			{
+				"id": "cafe-counter",
+				"triangles": 1908,
+				"size": [
+					7.68,
+					1.59,
+					0.86
+				]
+			},
+			{
+				"id": "cup-shelf",
+				"triangles": 1996,
+				"size": [
+					7.6,
+					1.02,
+					0.35
+				]
+			},
+			{
+				"id": "bar",
+				"triangles": 376,
+				"size": [
+					5.78,
+					1.1,
+					1.529
+				]
+			},
+			{
+				"id": "bakery-display",
+				"triangles": 2644,
+				"size": [
+					7.68,
+					1.45,
+					0.86
 				]
 			}
 		],
