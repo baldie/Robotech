@@ -194,10 +194,11 @@ export function wreckFloor(inside: Interior, k: number, intact: readonly Placeme
 			out.push(scorch({ ...p, yaw: p.yaw + (rnd() * 2 - 1) * WRECK.twist }));
 			continue;
 		}
-		// A flat's furniture (#1290, core/city/rooms), by its size, not its name: a low,
-		// wide piece (a table) is shoved askew, a small one on the floor (a chair, a lamp,
-		// a nightstand) can fall; the rest stays where it stood. Nothing is added.
-		if (p.item.startsWith('rooms/') && up < ON_DESK[0]) {
+		// A flat's furniture (#1290, core/city/rooms) and a lobby's (#1313, the venue kit),
+		// by its size, not its name: a low, wide piece (a table) is shoved askew, a small
+		// one on the floor (a chair, a lamp, a nightstand) can fall; the rest stays where
+		// it stood. Nothing is added.
+		if ((p.item.startsWith('rooms/') || p.item.startsWith('venue/')) && up < ON_DESK[0]) {
 			const [w, h, d] = itemSize(p.item);
 			if (h > 0.1 && h < 0.8 && w * d > 0.5) {
 				out.push(scorch({ ...p, yaw: p.yaw + (rnd() * 2 - 1) * WRECK.twist }));

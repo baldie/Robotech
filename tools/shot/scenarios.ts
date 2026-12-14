@@ -106,6 +106,19 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,-12'
 	},
+	'venue-lobby': {
+		about:
+			"A lobby's lounge from the venue kit (#1313): two velvet sofas across a marble table, planters, from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:lobby`,
+		frame: 24,
+		camera: 'pilot,0,~0,-14'
+	},
+	'venue-cafe': {
+		about: "A cafe's bistro sets from the venue kit (#1313), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=venue:cafe`,
+		frame: 24,
+		camera: 'pilot,0,~0,-16'
+	},
 	'bunker-stair': {
 		about:
 			"The stair down into a depot's bunker, looking up at the ground-level edge (#1306), the pilot's eyes",

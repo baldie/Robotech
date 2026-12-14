@@ -218,6 +218,36 @@ describe('office interiors (#317)', () => {
 			expect(seen.has(g), g).toBe(true);
 	});
 
+	it('furnishes a lobby from the venues: lounges of two sofas facing a table, and plants (#1313)', () => {
+		const items = new Map<string, number>();
+		const bad: string[] = [];
+		let lounges = 0;
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			for (let k = 0; k < Math.min(inside.floors.length, 3); k++) {
+				const { placements, stamps } = planOfficeFloor(inside, k, 'lobby');
+				lounges += stamps.filter((st) => st.group === 'lounge').length;
+				for (const p of placements) items.set(p.item, (items.get(p.item) ?? 0) + 1);
+				const sofas = placements.filter((p) => p.item === 'venue/sofa');
+				for (const t of placements.filter((p) => p.item === 'venue/coffee-table')) {
+					// Its two sofas, each in front of it, facing it.
+					const facing = sofas.filter((s) => {
+						const d = Math.hypot(t.x - s.x, t.z - s.z);
+						if (d > 1.7) return false;
+						return (Math.sin(s.yaw) * (t.x - s.x) + Math.cos(s.yaw) * (t.z - s.z)) / d > 0.9;
+					});
+					if (facing.length !== 2) bad.push(`${id}/${k}: a table with ${facing.length} sofas`);
+				}
+			}
+		}
+		expect(bad).toEqual([]);
+		expect(lounges).toBeGreaterThan(0);
+		expect(items.get('venue/sofa')).toBe(lounges * 2);
+		expect(
+			(items.get('venue/planter') ?? 0) + (items.get('venue/potted-tree') ?? 0)
+		).toBeGreaterThan(0);
+	});
+
 	it('leaves an aisle between sections and keeps every stamp off the walls and the stair (#356)', () => {
 		const tight: string[] = [];
 		const stuck: string[] = [];

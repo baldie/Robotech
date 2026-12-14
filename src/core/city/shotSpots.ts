@@ -5,6 +5,9 @@
  * - `room:<kitchen|living|bedroom>`: in the first furnished flat's room of
  *   that use (#1290, core/city/rooms) in the city, by its key piece (`ROOM_KEY`:
  *   the stove, the TV, the bed);
+ * - `venue:<lobby|cafe>`: in the first lobby with a venue lounge, or the first
+ *   shop unit with venue table sets (#1313, the `venue` kit), facing its key
+ *   piece (`VENUE_KEY`: the lounge's coffee table, a bistro set);
  * - `bunker:stair`: on the first depot bunker's flight (#1074,
  *   core/city/bunker), `STAIR_SHARE` of the way down, facing down it toward
  *   where the street's level meets the bunker's ceiling (#1306);
@@ -21,7 +24,7 @@ import { createInteriors } from './interior';
 import { WHITE_DRAGON, type CityLayout } from './layout';
 import { planOfficeFloor } from './office';
 import { isHomeFloor, type HomeUse } from './rooms';
-import { shopUnits } from './shopFit';
+import { shopFitOf, shopUnits } from './shopFit';
 
 export interface PilotSpot {
 	readonly at: Vec3;
@@ -32,6 +35,7 @@ export interface PilotSpot {
 export type ShotPilot =
 	| { readonly kind: 'point'; readonly spot: PilotSpot }
 	| { readonly kind: 'room'; readonly use: HomeUse }
+	| { readonly kind: 'venue'; readonly use: VenueUse }
 	| { readonly kind: 'bunker' }
 	| { readonly kind: 'dragon'; readonly where: 'door' | 'room' };
 
@@ -54,12 +58,25 @@ export const ROOM_KEY: Readonly<
 	bedroom: { piece: 'rooms/bed', back: 2.6, face: 'piece' }
 };
 
+/** The rooms the venue pieces furnish (#1313). */
+export type VenueUse = 'lobby' | 'cafe';
+
+/** As ROOM_KEY, for the venue pieces' rooms (#1313). */
+export const VENUE_KEY: Readonly<
+	Record<VenueUse, { readonly piece: string; readonly back: number; readonly face: 'piece' }>
+> = {
+	// From beside the lounge, across its table to both sofas.
+	lobby: { piece: 'venue/coffee-table', back: 3.4, face: 'piece' },
+	cafe: { piece: 'venue/bistro-set', back: 2.6, face: 'piece' }
+};
+
 export function pickShotPilot(search: string): ShotPilot | null {
 	const raw = new URLSearchParams(search).get('shotpilot')?.trim().toLowerCase();
 	if (!raw) return null;
 	const [head, arg] = raw.split(':');
 	if (head === 'room' && (arg === 'kitchen' || arg === 'living' || arg === 'bedroom'))
 		return { kind: 'room', use: arg };
+	if (head === 'venue' && (arg === 'lobby' || arg === 'cafe')) return { kind: 'venue', use: arg };
 	if (head === 'bunker' && (arg === undefined || arg === 'stair')) return { kind: 'bunker' };
 	if (head === 'dragon' && (arg === undefined || arg === 'door' || arg === 'room'))
 		return { kind: 'dragon', where: arg ?? 'door' };
@@ -75,8 +92,38 @@ export function pickShotPilot(search: string): ShotPilot | null {
 export function shotPilotSpot(layout: CityLayout, asked: ShotPilot): PilotSpot | null {
 	if (asked.kind === 'point') return asked.spot;
 	if (asked.kind === 'bunker') return bunkerStairSpot(layout);
+	if (asked.kind === 'venue') return venueSpot(layout, asked.use);
 	if (asked.kind === 'dragon') return dragonSpot(layout, asked.where);
 	return roomSpot(layout, asked.use);
+}
+
+/**
+ * Before the first venue key piece of `use` (#1313): a lobby's lounge table
+ * (the office plan of a street floor), or a cafe's bistro set (a shop unit's
+ * fixtures), buildings in id order. Turned a quarter off the piece's front, so
+ * a lounge shows both its sofas side on.
+ */
+export function venueSpot(layout: CityLayout, use: VenueUse): PilotSpot | null {
+	const key = VENUE_KEY[use];
+	const interiors = createInteriors(layout, 4);
+	for (let id = 0; id < layout.buildings.length; id++) {
+		if (layout.buildings[id]!.depot) continue;
+		const inside = interiors.interiorFor(id);
+		if (!inside.floors[0]) continue;
+		const list = use === 'cafe' ? shopFitOf(inside, 0) : planOfficeFloor(inside, 0).placements;
+		const piece = list.find((p) => p.item === key.piece);
+		if (!piece) continue;
+		const side = piece.yaw + Math.PI / 2;
+		return {
+			at: {
+				x: piece.x + Math.sin(side) * key.back,
+				y: piece.y,
+				z: piece.z + Math.cos(side) * key.back
+			},
+			yaw: side + Math.PI
+		};
+	}
+	return null;
 }
 
 /** In front of the first room of `use`'s key piece, facing it: buildings in id order, floors bottom up. */

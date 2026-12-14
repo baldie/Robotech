@@ -33,6 +33,9 @@ describe('shop floor fixtures by shop kind (#1218)', () => {
 		expect(bad).toEqual([]);
 		expect(fitOf('MARKET').map((p) => p.item)).toContain('checkout');
 		expect(fitOf('CAFE').map((p) => p.item)).toContain('coffeebar');
+		// The venues' tables (#1313): Cafe Rosa's bistro sets, La Riva's dining sets.
+		expect(fitOf('CAFE').map((p) => p.item)).toContain('venue/bistro-set');
+		expect(fitOf('NOODLES').map((p) => p.item)).toContain('venue/dining-set');
 		expect(fitOf('BAKERY').map((p) => p.item)).toContain('bakery');
 		expect(fitOf('BANK').map((p) => p.item)).toEqual(['counter']);
 		expect(fitOf('').map((p) => p.item)).toEqual(['counter']);

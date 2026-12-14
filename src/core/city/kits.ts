@@ -37,7 +37,8 @@ export const KIT_IDS = [
 	'alleyprops',
 	'shopfit',
 	'rooms',
-	'prefabs'
+	'prefabs',
+	'venue'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -51,7 +52,8 @@ export const INDOOR_KITS: readonly KitId[] = [
 	'shopgoods',
 	'bunkerdress',
 	'shopfit',
-	'rooms'
+	'rooms',
+	'venue'
 ];
 
 /**
@@ -103,7 +105,8 @@ export const SEALED_KITS: readonly KitId[] = [
 	'alleyprops',
 	'shopfit',
 	'rooms',
-	'prefabs'
+	'prefabs',
+	'venue'
 ];
 
 /**
@@ -221,6 +224,26 @@ export const SHOP_FIXTURES = [
 	'counter'
 ] as const;
 export type ShopFixture = (typeof SHOP_FIXTURES)[number];
+
+/**
+ * Shops' and lobbies' furniture (#1313, slice 7 part 2, the `venue` kit), cut
+ * from River City's venues with interiors: the tower lobby's tree planter, the
+ * Grand Hotel's potted tree, velvet sofa and marble coffee table, Cafe Rosa's
+ * bistro table with its two chairs, and La Riva's dining table with its two
+ * chairs and candle. Each centred on its footprint, facing +z as baked (a
+ * table set's chairs on -z and +z). Lobbies take the lounge and the plants
+ * (core/city/office); cafes and diners the bistro sets, noodle bars the dining
+ * sets (core/city/shopFit).
+ */
+export const VENUE_PIECES = [
+	'planter',
+	'potted-tree',
+	'sofa',
+	'coffee-table',
+	'bistro-set',
+	'dining-set'
+] as const;
+export type VenuePiece = (typeof VENUE_PIECES)[number];
 
 /** The Supermarket pack's goods on the shop shelves (#1061): the `shopgoods` kit's products. */
 export const SHOP_GOODS = [
@@ -867,7 +890,13 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'prefabs/shops_row': [55.43, 10.95, 13.9],
 	'prefabs/apartments': [36.565, 16.85, 15.825],
 	'prefabs/warehouse': [36.315, 8.8, 33.6],
-	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601]
+	'prefabs/cafe_pavilion': [17.201, 5.2, 14.601],
+	'venue/planter': [1.6, 2.929, 1.6],
+	'venue/potted-tree': [1.383, 2.476, 1.453],
+	'venue/sofa': [3.4, 0.87, 0.85],
+	'venue/coffee-table': [1.6, 0.42, 0.8],
+	'venue/bistro-set': [0.76, 0.92, 1.68],
+	'venue/dining-set': [1, 0.92, 1.88]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -1270,7 +1299,13 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'prefabs/shops_row': 23232,
 	'prefabs/apartments': 20748,
 	'prefabs/warehouse': 5708,
-	'prefabs/cafe_pavilion': 4108
+	'prefabs/cafe_pavilion': 4108,
+	'venue/planter': 188,
+	'venue/potted-tree': 188,
+	'venue/sofa': 96,
+	'venue/coffee-table': 44,
+	'venue/bistro-set': 216,
+	'venue/dining-set': 204
 };
 
 /**
