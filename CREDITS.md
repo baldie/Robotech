@@ -321,6 +321,10 @@ in its inked cel shader. The packs are kept out of git
 - The pre-built buildings (#1295): Low Poly Tactical City's bank, its rooms,
   furniture and plants cut away and its glass made opaque, shipped sealed
   (`public/assets/sealed/prefabs/`), never as a readable model.
+- The landmark towers (#1294): River City's twist, sail and diagrid towers
+  and its town hall, whole, recoloured, their glass made opaque and their
+  roof rails left out, with coarser copies for distance, shipped sealed
+  (`public/assets/sealed/towers/`), never as a readable model.
 - The shops' and lobbies' furniture (#1313): River City's tower lobby planter,
   the Grand Hotel's potted tree, sofa and coffee table, Cafe Rosa's bistro
   table and chairs and Restaurant La Riva's dining table and chairs, cut from

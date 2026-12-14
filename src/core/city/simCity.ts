@@ -31,7 +31,7 @@ import { evacuate, type Evacuation } from './evacuation';
 import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
-import { pickPrefabs, withPrefabs } from './prefabs';
+import { pickPrefabs, pickTowers, withPrefabs, withTowers } from './prefabs';
 import {
 	withDeadEnds,
 	withGridPaving,
@@ -94,7 +94,11 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
 	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
-	const built = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	const prefabbed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	// River City's landmark towers (#1294, David's A on #1310): a few downtown lots take the
+	// twist, the sail, the diagrid and the town hall, sealed; standard, `?landmarks=off` the
+	// generated towers. After the Tactical City picks, from a stream of their own, so none moves.
+	const built = pickTowers(search) === 'off' ? prefabbed : withTowers(prefabbed);
 	// The bunker's room dressed as a room inside a warship (#1214): standard, David's verdict on #1252.
 	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
 	const ended = pickDeadEnds(search) ? withDeadEnds(built) : built;

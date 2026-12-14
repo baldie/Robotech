@@ -65,7 +65,10 @@ const REACH: Readonly<Record<string, number>> = {
 	// Pre-built buildings (#1295, core/city/prefabs): a whole building, at most one of each
 	// kind in a city 250 m apart, so two or three in reach; past it the shell's stand-in, the model's
 	// own boxes in its wall colour, takes over under the prop shader's dissolve.
-	prefabs: 600
+	prefabs: 600,
+	// River City's landmark towers (#1294): at most four in a city, 150 m apart, whole this far;
+	// past it their coarse copies (STAND_INS) hold the silhouette across the city.
+	towers: 700
 };
 
 /** Low power draws every item over a shorter reach. */
@@ -101,7 +104,10 @@ const STAND_INS: Readonly<Record<string, readonly StandInRule[]>> = {
 	// landmarks by ITEM_STAND_INS.
 	megaprops: [{ suffix: '.far', reach: 180 }],
 	jsprops: [{ suffix: '.far', reach: 180 }],
-	rcprops: [{ suffix: '.far', reach: 180 }]
+	rcprops: [{ suffix: '.far', reach: 180 }],
+	// The landmark towers (#1294): what they are for is steering by from the air, so
+	// their coarse copies reach across the city (2,400 m wide), then the shell's stand-in.
+	towers: [{ suffix: '.far', reach: 2400 }]
 };
 
 /**
