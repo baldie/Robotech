@@ -40,7 +40,7 @@
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run pr:refresh -- <pr>` | Brings an agent PR up to date without a builder round (#1189): merges `main` (never a rebase or force-push), takes main's baseline PNGs and keeps both sides of the append-only files, runs `ci:fast`, pushes; then, if the only failing shots are ones the PR had already accepted, takes CI's renders of those, pushes, and lists them in one PR comment. Any code conflict, red `ci`, or other failing shot stops it (exit 2) for a follow-up. `--no-wait` stops after the push |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
-| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
+| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main`, as parallel jobs named `ci <part>` (`ci fast`, `ci sweep 1/3..3/3`, `ci assets`, `ci build`) that the one required `ci` check waits on (#1116) |
 
 **Chromium for the Playwright tools** (#873). Every tool launches it through
 `launchChromium()` in `tools/release/chromium.ts`: set `CHROMIUM_PATH` to use
@@ -73,7 +73,7 @@ a few seconds. When a check must cover a whole city, every seed or every
 building, test a small, seeded, representative sample in the `*.test.ts` and
 put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test` and
-`npm run ci` run them all, CI's `ci` job runs the ones a PR reaches, and every
+`npm run ci` run them all, CI's `ci sweep` shards run the ones a PR reaches, and every
 push to `main` runs them all (#1118).
 
 Vitest's summary line counts a test file's own top-level code, including
