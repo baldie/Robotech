@@ -107,7 +107,17 @@ export const FILM_CLIPS = {
 	 * trimmed: core/audio/foes CHATTER_TAKES seeks into it). Measured on the
 	 * files as shipped, the peak the louder codec's (the Ogg).
 	 */
-	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 }
+	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 },
+	/*
+	 * Miriya's voice (#1462, core/audio/miriyaVoice): zentradi_chatter
+	 * pitch-shifted with ffmpeg's rubberband, the same 11.79 s and the same
+	 * call-outs at the same times, so CHATTER_TAKES seek into each alike.
+	 * A: +4 semitones, formants kept; B: +5, formants up 3; C: A through a light
+	 * radio band-pass. Measured the same way, the peak the louder codec's.
+	 */
+	zentradi_chatter_miriya_a: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 },
+	zentradi_chatter_miriya_b: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 },
+	zentradi_chatter_miriya_c: { lufs: -13.7, peakDb: -3.3, seconds: 11.79 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
