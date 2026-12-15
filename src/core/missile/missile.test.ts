@@ -10,6 +10,7 @@ import {
 	missilesReady,
 	stepLock,
 	stepMissiles,
+	type Burst,
 	type MissileState,
 	type MissileWorld
 } from './missile';
@@ -202,5 +203,22 @@ describe('the salvo (#221)', () => {
 		expect(state.slots.length).toBe(MISSILE_SLOTS);
 		expect(state.slots[0]).toBe(first);
 		expect(state.launched).toBe(MISSILE.salvo * 4);
+	});
+});
+
+describe('a burst knows where it was fired from (#1486)', () => {
+	it('carries where the craft was as it fired, wherever the craft is when it bursts', () => {
+		const state = createMissiles();
+		const world = ahead(500);
+		lockOn(state, world);
+		const bursts: Burst[] = [...stepMissiles(state, true, true, craft, world, STEP).bursts];
+		// The whole salvo away from here, the craft moves on.
+		for (let i = 0; i < 600 && state.queued > 0; i++)
+			bursts.push(...stepMissiles(state, false, true, craft, world, STEP).bursts);
+		const on = { ...craft, position: { x: 200, y: 0, z: 100 } };
+		for (let i = 0; i < 60 * 10 && bursts.length < MISSILE.salvo; i++)
+			bursts.push(...stepMissiles(state, false, true, on, world, STEP).bursts);
+		expect(bursts.length).toBe(MISSILE.salvo);
+		for (const b of bursts) expect(b.from).toEqual(craft.position);
 	});
 });

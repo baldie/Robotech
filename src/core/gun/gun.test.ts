@@ -3,6 +3,7 @@ import { boxOccluders } from '../world/occlusion';
 import { box } from '../collision/proxy';
 import { createMode, type ModeState } from '../guardian/mode';
 import { STEP_MS } from '../loop';
+import type { Vec3 } from '../math';
 import {
 	aimAt,
 	createGun,
@@ -228,5 +229,26 @@ describe('a hit registers when the round gets there', () => {
 		const held = hold(1000, world);
 		const after = hold(500, world, false, held.gun);
 		expect(held.hits + after.hits).toBe(20);
+	});
+});
+
+describe('a hit knows where it was fired from (#1486)', () => {
+	it('reports the origin it left, not where the gun has moved to by the time it lands', () => {
+		const target = { x: 0, y: 10, z: 800 };
+		const world: GunWorld = { occluders: null, target, tag: 2 };
+		const fired = stepGun(createGun(), true, true, ahead, world, STEP_MS);
+		expect(fired.shots[0]!.lands).toBe('target');
+		let gun = fired.gun;
+		const moved: Aim = { origin: { x: 300, y: 10, z: 0 }, direction: { x: 0, y: 0, z: 1 } };
+		const froms: Vec3[] = [...fired.froms];
+		const tags: number[] = [...fired.tags];
+		for (let i = 0; i < 120 && !froms.length; i++) {
+			const step = stepGun(gun, false, true, moved, world, STEP_MS);
+			gun = step.gun;
+			froms.push(...step.froms);
+			tags.push(...step.tags);
+		}
+		expect(tags).toEqual([2]);
+		expect(froms).toEqual([ahead.origin]);
 	});
 });
