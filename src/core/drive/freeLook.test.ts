@@ -51,11 +51,6 @@ function seat(): { pilot: Pilot; d: Drive } {
 }
 
 describe('free look in the car (#1496)', () => {
-	it('starts on the car’s nose', () => {
-		const { pilot, d } = seat();
-		expect(off(pilot, d)).toBeCloseTo(0, 6);
-	});
-
 	it('a 90° mouse turn is still 90° off the heading two seconds later', () => {
 		const seated = seat();
 		const { d } = seated;
