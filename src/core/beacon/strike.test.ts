@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityLayout } from '../city/layout';
 import { createHealth, type Tier } from '../combat/damage';
+import { armFoe, FOE_SHIELDS, type FoeShieldTuning } from '../combat/foeShield';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { defaultShieldTuning } from '../collision/shield';
@@ -15,6 +16,7 @@ import { defaultTuning } from '../flight/model';
 import { FOE_LOOKS, foeModel, PODS } from '../foes/pods';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { Lead } from '../guide/lead';
+import { allFoes, slotOf } from '../body/foes';
 import { HAND } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { buildPath } from '../mission/path';
@@ -51,8 +53,9 @@ const around = (k: number): { x: number; z: number } => ({
 });
 
 /** The rules with the battle pods dressing the roles, the lead held where it stands. */
-function rulesFor(lead: Vec3, cut: boolean): RunRules {
+function rulesFor(lead: Vec3, cut: boolean, foeShields?: FoeShieldTuning): RunRules {
 	return {
+		...(foeShields ? { foeShields } : {}),
 		fly: createArcadeModel(defaultTuning),
 		hull: { sealed: passThrough, open: passThrough },
 		flight: { ...defaultTuning },
@@ -124,11 +127,21 @@ const inputOf = (press = false): RunInput => ({
 });
 
 /** The pilot on the roof, beacon in hand, the foes placed: planted, and played to the end. */
-function strike(cases: readonly FoeCase[], cut = true, spot = around) {
-	const placed = (template: Lead) => cases.map((c, k) => foeOf(c, k, template, spot));
+function strike(
+	cases: readonly FoeCase[],
+	cut = true,
+	spot = around,
+	/** The foes' shields (#1560): on, every foe armed before the volley. */
+	foeShields?: FoeShieldTuning
+) {
+	const placed = (template: Lead) =>
+		cases.map((c, k) => {
+			const foe = foeOf(c, k, template, spot);
+			return foeShields ? armFoe(foe, foeShields) : foe;
+		});
 	const probe = createRun(rulesFor(onRoof, cut), 'chase', 150);
 	const foes = placed(probe.lead!);
-	const rules = rulesFor(foes[0]!.position, cut);
+	const rules = rulesFor(foes[0]!.position, cut, foeShields);
 	const run0 = createRun(rules, 'chase', 150);
 	const craft = {
 		position: { x: 0, y: defaultGuardianTuning.parkFootHeight, z: boulevard + 8 },
@@ -179,7 +192,8 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 		landed.push(...(s.beacon?.landed ?? []));
 		if (s.beacon?.fired) {
 			fired = true;
-			marked = b.marked;
+			// By slot, for the cases: the marks are ids (#1540).
+			marked = b.marked.map((id) => slotOf(allFoes(s.run), id));
 			firedYaw = pose?.yaw ?? null;
 		}
 		for (const from of s.beacon?.launched ?? [])
@@ -189,8 +203,9 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 					muzzles: [...MUZZLES.cannons, ...MUZZLES.arms].map((m) => mountAt(pose.at, pose.yaw, m))
 				});
 		for (const e of s.events ?? []) {
-			if (e.kind === 'down') downs.add(e.who.foe);
-			if (e.kind === 'hit') hits.add(e.who.foe);
+			// By slot before the step, as the cases list them: events carry ids (#1540).
+			if (e.kind === 'down') downs.add(slotOf(allFoes(run), e.who.foe));
+			if (e.kind === 'hit') hits.add(slotOf(allFoes(run), e.who.foe));
 		}
 		run = s.run;
 	}
@@ -313,4 +328,15 @@ describe('it fires only at Zentraedi, never the player’s zone (#1282, pass 2)'
 			expect(after[0]!.health.left).toBeGreaterThan(0);
 		});
 	}
+});
+
+describe('its shells meet the foes\u2019 shields first (#1560)', () => {
+	for (const cut of [true, false])
+		it(`${cut ? 'the cutscene' : 'the walk-out strike'}: the shield takes the blast and flares before the hull`, () => {
+			const { before, after } = strike([POD], cut, around, FOE_SHIELDS);
+			expect(before[0]!.shield?.spent).toBe(0);
+			// The shield absorbed: it was struck (spent, flared), as under any other weapon.
+			expect(after[0]!.shield!.spent).toBeGreaterThan(0);
+			expect(after[0]!.shield!.hitAt).toBeGreaterThan(0);
+		});
 });

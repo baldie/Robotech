@@ -1,6 +1,6 @@
 /**
  * Every foe reports what it did this step (#971 S4, audit #963), in one
- * place: each slot of `allFoes` before the step against the same slot after,
+ * place: each foe of `allFoes` before the step against itself after (by id, #1540),
  * read off the foe's own state. Its legs (core/body/gait `gaitStep`) give the
  * `step` and `land` (and a wave's touchdown, #1033, its `land` too), its health (left by core/body/hurt) the `hit`,
  * `smoking` and `down`, its alert (#449) the `alert`. Nothing upstream adds
@@ -15,16 +15,16 @@ import type { Lead } from '../guide/lead';
 import { FOE_LOOKS, foeModel, type PodTuning } from '../foes/pods';
 import { talkBegun } from '../foes/mien';
 import type { BodyEvent, CallEvent, FoeRef } from './events';
-import { allFoes, type FoeHolder } from './foes';
+import { allFoes, idOf, slotOf, type FoeHolder } from './foes';
 import { gaitStep } from './gait';
 
 export type { BodyEvent } from './events';
 
 const RANK: Readonly<Record<Awareness, number>> = { unaware: 0, heard: 1, spotted: 2 };
 
-/** Whose body `foe` at `index` is. */
+/** Whose body `foe` at `index` is: its id (#1540), and its model. */
 export function foeRef(foe: Lead, index: number, pods: PodTuning | null | undefined): FoeRef {
-	return { foe: index, model: foeModel(foe.role, pods) };
+	return { foe: idOf(foe, index), model: foeModel(foe.role, pods) };
 }
 
 /** A foe's events between `was` and `now`, the same slot a fixed step of `stepMs` apart. */
@@ -89,7 +89,7 @@ export function callOf(was: Lead, now: Lead, raised: Awareness): CallEvent['why'
 	return null;
 }
 
-/** Every foe's events, `before` the step to `after` it, slot by slot (`allFoes`). */
+/** Every foe's events, `before` the step to `after` it, each against itself by id (#1540). */
 export function reportBodies(
 	before: FoeHolder,
 	after: FoeHolder,
@@ -97,7 +97,10 @@ export function reportBodies(
 	stepMs: number
 ): BodyEvent[] {
 	const was = allFoes(before);
-	return allFoes(after).flatMap((foe, k) => foeEvents(was[k] ?? null, foe, k, pods, stepMs));
+	return allFoes(after).flatMap((foe, k) => {
+		const then = foe ? (was[slotOf(was, idOf(foe, k))] ?? null) : null;
+		return foeEvents(then, foe, k, pods, stepMs);
+	});
 }
 
 /** A foe at `index` fired this step. */

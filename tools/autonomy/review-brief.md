@@ -66,6 +66,8 @@ npx tsx tools/autonomy/app-token.ts gh api -X POST repos/baldie/Robotech/statuse
 
 Run the `/code-review` skill at **medium** effort on the PR, for candidate findings: `/code-review medium {{PR}}`. Do not pass `--comment` or `--fix`: you post one comment yourself, and you change no code. It reads `REVIEW.md` at the repo root, which points it at the orientation. If the skill is not available in this session, walk the orientation's §2 procedure by hand; say which you did in the comment.
 
+If the PR touches multiplayer code, read the TDD gate's failing messages (the `tdd gate` stage of `ci fast`, and the failing run in the body) and judge whether each case failed for the right reason: the missing behaviour, not a typo or a stub that cannot pass.
+
 Then walk the orientation yourself: the §3 checklist, the §4 classes that match the files touched, a second pass on §5 hot spots, and the tests in the diff with §6 open. The skill does not know this repo's history; the orientation does.
 
 ## 4. Verify and rank

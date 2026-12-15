@@ -1424,7 +1424,8 @@ describe('the intruder leading the arrival in (#226)', () => {
 			const fired = guns(ears);
 			const made = fired.run.noise!.filter((n) => n.world?.kind === 'guns');
 			expect(made).toHaveLength(1);
-			expect(made[0]!.world!.foe).toBe(0);
+			// Made by the lead, by its id (#1540).
+			expect(made[0]!.world!.foe).toBe(fired.run.lead!.id);
 			expect(made[0]!.at).toEqual(fired.run.lead!.position);
 			// Tagged as the intruders' own (#1253).
 			expect(made[0]!.world!.by).toBe('foe');

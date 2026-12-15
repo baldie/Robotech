@@ -32,6 +32,20 @@ put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `npm run ci` run them all, CI's `ci sweep` shards run the ones a PR reaches, and every
 push to `main` runs them all (#1118).
 
+**The TDD gate** (#1557, `tools/ci/tdd-gate.ts`, multiplayer spec §11 rule 5).
+A PR changing multiplayer code (`src/core/net/`, `src/server/`, any
+`multiplayer` path) needs a test-only commit (typed stubs allowed) before any
+code commit. Inside `ci:fast` on a PR in CI only (the event file gives the
+range and body), it deepens the shallow checkout to the merge base, runs the
+PR's changed test files in temporary worktrees at the merge base, the test
+commit and the head, and requires every case the PR adds to fail there on an
+assertion and pass at the head. A later case needs `Late test: <name>: <reason>`
+in the body; a PR adding no behaviour says `No new behaviour: <reason>` and
+carries a commit with `Mutation: <what>` and `Pinned: <test file>` (one line of
+one file) that turns the pinned test red, then one putting it back. Locally:
+`npm run ci:fast -- --tdd --body-file <f>` or `npm run tdd:gate`. CI reads the
+body when the run starts, so after editing it, push or re-run.
+
 Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file
 builds cities at load (#506). To see which files,

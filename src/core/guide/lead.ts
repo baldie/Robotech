@@ -52,6 +52,13 @@ export const LEAD = {
 } as const;
 
 export interface Lead {
+	/**
+	 * Its stable id in the run (#1540, body/foes `stampFoes`): given once as it
+	 * joins the run's foes and never reused, so every saved reference to it (a
+	 * round, a missile, a lock, a mark, a talk, a sound) follows it whatever
+	 * slot it moves to. Absent: made outside a run, not stamped yet.
+	 */
+	readonly id?: number;
 	/** Arc length along the route. */
 	readonly travelled: number;
 	readonly position: Vec3;
