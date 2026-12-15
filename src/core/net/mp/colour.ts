@@ -16,7 +16,6 @@ export const SEAT_COLOURS: readonly { readonly name: string; readonly hex: strin
  * (the generated colours are a later phase) the five go round again.
  */
 export function pickColour(taken: readonly string[]): string {
-	// Stub (#1556, test first).
-	void taken;
-	return '#000000';
+	const free = SEAT_COLOURS.find((c) => !taken.includes(c.hex));
+	return (free ?? SEAT_COLOURS[taken.length % SEAT_COLOURS.length]!).hex;
 }

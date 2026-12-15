@@ -9,8 +9,19 @@
  * one a tick per seat (a press exactly once), and hands every seat the poses
  * the others sent. Phase 4 replaces the relay with a world it steps.
  */
-import type { Press } from '../messages';
-import type { RoomDown, RosterEntry, SeatId, WireRecord } from './messages';
+import { PRESSES, type Press } from '../messages';
+import { pickColour } from './colour';
+import {
+	MP_VERSION,
+	type Pose,
+	type RoomDown,
+	type RosterEntry,
+	type SeatId,
+	type WireRecord
+} from './messages';
+import { cleanName } from './names';
+import { encodeSnap } from './snap';
+import { clampWire, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
 export interface SeatRead {
@@ -52,15 +63,143 @@ export interface RoomOptions {
 	readonly silentTicks?: number;
 }
 
+/** Records a seat may hold; past this the oldest are skipped as they arrive. */
+const QUEUE_MOST = 20;
+/** A queue longer than this is shortened by one skipped record a tick. */
+const QUEUE_LONG = 6;
+
+interface Seat {
+	readonly id: SeatId;
+	readonly conn: number;
+	readonly name: string;
+	readonly colour: string;
+	readonly queue: WireRecord[];
+	/** Presses from skipped records, waiting for the next read. */
+	readonly latch: Set<Press>;
+	/** The last record read: an empty queue repeats its levels. */
+	last: WireRecord | null;
+	/** The newest record tick queued or read: an older or repeated one is not taken again. */
+	newest: number;
+	pose: Pose | null;
+	/** The room's tick when this seat was last heard from. */
+	heard: number;
+}
+
 export function createRoom(options: RoomOptions = {}): Room {
-	// Stub (#1556, test first): seats nobody, reads nothing.
-	void options;
+	const most = options.seats ?? 8;
+	const snapEvery = options.snapEvery ?? 3;
+	const silentTicks = options.silentTicks ?? 300;
+	const seats = new Map<number, Seat>();
+	let ticks = 0;
+	let nextId = 1;
+	const roster = (): RosterEntry[] =>
+		[...seats.values()]
+			.sort((a, b) => a.id - b.id)
+			.map(({ id, name, colour }) => ({ id, name, colour }));
+	const tellOthers = (except: number | null): Outgoing[] => {
+		const list = roster();
+		return [...seats.values()]
+			.filter((s) => s.conn !== except)
+			.map((s) => ({ to: s.conn, message: { kind: 'roster', roster: list } }));
+	};
+	const skip = (seat: Seat) => {
+		const old = seat.queue.shift();
+		if (old) for (const p of old.presses) seat.latch.add(p);
+	};
+	const free = (conn: number): Outgoing[] => (seats.delete(conn) ? tellOthers(null) : []);
 	return {
-		receive: () => [],
-		leave: () => [],
-		tick: () => ({ tick: 0, out: [], reads: new Map() }),
-		ticks: 0,
-		roster: [],
-		queued: () => 0
+		receive(conn, message) {
+			if (!isRoomUp(message)) return [];
+			const seat = seats.get(conn);
+			if (message.kind === 'hello') {
+				if (message.v !== MP_VERSION)
+					return [{ to: conn, message: { kind: 'refused', why: 'version' } }];
+				if (seat)
+					return [
+						{
+							to: conn,
+							message: {
+								kind: 'welcome',
+								v: MP_VERSION,
+								you: seat.id,
+								tick: ticks,
+								roster: roster()
+							}
+						}
+					];
+				if (seats.size >= most) return [{ to: conn, message: { kind: 'refused', why: 'full' } }];
+				const taken = [...seats.values()].map((s) => s.colour);
+				const id = nextId++;
+				seats.set(conn, {
+					id,
+					conn,
+					name: cleanName(message.name),
+					colour: pickColour(taken),
+					queue: [],
+					latch: new Set(),
+					last: null,
+					newest: -1,
+					pose: null,
+					heard: ticks
+				});
+				return [
+					{
+						to: conn,
+						message: { kind: 'welcome', v: MP_VERSION, you: id, tick: ticks, roster: roster() }
+					},
+					...tellOthers(conn)
+				];
+			}
+			if (!seat)
+				return message.kind === 'input'
+					? [{ to: conn, message: { kind: 'refused', why: 'gone' } }]
+					: [];
+			seat.heard = ticks;
+			if (message.kind === 'bye') return free(conn);
+			for (const record of message.records) {
+				if (record.tick <= seat.newest) continue;
+				seat.queue.push(clampWire(record));
+				seat.newest = record.tick;
+			}
+			while (seat.queue.length > QUEUE_MOST) skip(seat);
+			const pose = message.pose;
+			if (pose && (!seat.pose || pose.tick > seat.pose.tick)) seat.pose = pose;
+			return [];
+		},
+		leave: free,
+		tick() {
+			ticks++;
+			const out: Outgoing[] = [];
+			for (const seat of [...seats.values()])
+				if (ticks - seat.heard > silentTicks) out.push(...free(seat.conn));
+			const reads = new Map<SeatId, SeatRead>();
+			for (const seat of seats.values()) {
+				if (seat.queue.length > QUEUE_LONG) skip(seat);
+				const record = seat.queue.shift() ?? (seat.last && { ...seat.last, presses: [] });
+				if (!record) continue;
+				for (const p of record.presses) seat.latch.add(p);
+				const presses = PRESSES.filter((p) => seat.latch.has(p));
+				seat.latch.clear();
+				seat.last = record;
+				reads.set(seat.id, { record, presses });
+			}
+			if (ticks % snapEvery === 0) {
+				const players = [...seats.values()]
+					.filter((s) => s.pose)
+					.sort((a, b) => a.id - b.id)
+					.map((s) => ({ id: s.id, pose: s.pose! }));
+				const data = encodeSnap({ tick: ticks, players });
+				for (const seat of seats.values())
+					out.push({ to: seat.conn, message: { kind: 'snap', data } });
+			}
+			return { tick: ticks, out, reads };
+		},
+		get ticks() {
+			return ticks;
+		},
+		get roster() {
+			return roster();
+		},
+		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0
 	};
 }

@@ -9,8 +9,8 @@
  */
 import type { InputIntent } from '../../input/intent';
 import type { FootIntent } from '../../onfoot';
-import type { InputRecord } from '../messages';
-import type { RoomDown, RoomUp, WireRecord } from './messages';
+import { PRESSES, type InputRecord } from '../messages';
+import type { Pose, RoomDown, RoomUp, WireRecord } from './messages';
 
 /**
  * Where a field of the page's intent goes: on the wire (`hands`), computed by
@@ -19,19 +19,19 @@ import type { RoomDown, RoomUp, WireRecord } from './messages';
  */
 export type Sort = 'hands' | 'derived' | 'page';
 
-// Stub (#1556, test first): sorted partly.
-export const INTENT_SORT: Readonly<Partial<Record<keyof Required<InputIntent>, Sort>>> = {
+export const INTENT_SORT: Readonly<Record<keyof Required<InputIntent>, Sort>> = {
 	pitch: 'hands',
 	yaw: 'hands',
 	roll: 'hands',
 	throttle: 'hands',
 	boost: 'hands',
+	speedBonus: 'derived',
 	ground: 'hands',
 	hop: 'hands',
 	crouch: 'hands'
 };
 
-export const FOOT_SORT: Readonly<Partial<Record<keyof Required<FootIntent>, Sort>>> = {
+export const FOOT_SORT: Readonly<Record<keyof Required<FootIntent>, Sort>> = {
 	forward: 'hands',
 	right: 'hands',
 	turn: 'hands',
@@ -41,6 +41,7 @@ export const FOOT_SORT: Readonly<Partial<Record<keyof Required<FootIntent>, Sort
 	crouch: 'hands',
 	use: 'hands',
 	radar: 'hands',
+	taken: 'page',
 	warp: 'page',
 	ride: 'page'
 };
@@ -56,34 +57,193 @@ export const NAME_WIRE_MAX = 64;
 /** Records in one `input` message. */
 export const RECORDS_MAX = 6;
 
+/** The aim's point, either way, at most this far (tangents: far past any screen's edge). */
+export const AIM_LIMIT = 8;
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const axis = (v: number) => clamp(v, -1, 1);
+
 /** The page's record as the room takes it: what the hands did, the aim as a point. */
 export function toWire(record: InputRecord): WireRecord {
-	// Stub (#1556, test first).
-	void record;
+	const { stick, held } = record;
+	const i = stick?.intent;
+	const f = stick?.foot;
 	return {
-		tick: -1,
-		presses: [],
-		stick: null,
-		held: { fire: false, exitHeld: false, look: 0, aim: null }
+		tick: record.tick,
+		presses: [...record.presses],
+		stick:
+			stick && i
+				? {
+						intent: {
+							pitch: i.pitch,
+							yaw: i.yaw,
+							roll: i.roll,
+							throttle: i.throttle,
+							boost: i.boost,
+							ground: i.ground ? { turn: i.ground.turn, strafe: i.ground.strafe } : null,
+							hop: i.hop ?? false,
+							crouch: i.crouch ?? false
+						},
+						foot: f
+							? {
+									forward: f.forward,
+									right: f.right,
+									turn: f.turn,
+									tilt: f.tilt,
+									sprint: f.sprint,
+									jump: f.jump ?? false,
+									crouch: f.crouch ?? false,
+									use: f.use ?? false,
+									radar: f.radar ?? false
+								}
+							: null
+					}
+				: null,
+		held: {
+			fire: held.fire,
+			exitHeld: held.exitHeld,
+			look: held.look,
+			aim: held.aim ? { x: held.aim.point.x, y: held.aim.point.y } : null
+		}
 	};
 }
 
 /** Every axis into its range: sticks to [-1, 1], the throttle to [0, 1], the look to half a turn. */
 export function clampWire(record: WireRecord): WireRecord {
-	// Stub (#1556, test first).
-	return { ...record, tick: -1 };
+	const { stick, held } = record;
+	const look = (v: number) => clamp(v, -LOOK_STEP_LIMIT, LOOK_STEP_LIMIT);
+	return {
+		tick: record.tick,
+		presses: record.presses,
+		stick: stick && {
+			intent: {
+				...stick.intent,
+				pitch: axis(stick.intent.pitch),
+				yaw: axis(stick.intent.yaw),
+				roll: axis(stick.intent.roll),
+				throttle: clamp(stick.intent.throttle, 0, 1),
+				ground: stick.intent.ground && {
+					turn: axis(stick.intent.ground.turn),
+					strafe: axis(stick.intent.ground.strafe)
+				}
+			},
+			foot: stick.foot && {
+				...stick.foot,
+				forward: axis(stick.foot.forward),
+				right: axis(stick.foot.right),
+				turn: look(stick.foot.turn),
+				tilt: look(stick.foot.tilt)
+			}
+		},
+		held: {
+			...held,
+			look: axis(held.look),
+			aim: held.aim && {
+				x: clamp(held.aim.x, -AIM_LIMIT, AIM_LIMIT),
+				y: clamp(held.aim.y, -AIM_LIMIT, AIM_LIMIT)
+			}
+		}
+	};
 }
+
+// The deep check: plain objects with exactly the fields named, each of its type.
+type Shape = Record<string, (x: unknown) => boolean>;
+const isObject = (x: unknown): x is Record<string, unknown> =>
+	typeof x === 'object' && x !== null && !Array.isArray(x);
+const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
+const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
+const shaped = (shape: Shape) => (x: unknown) => {
+	if (!isObject(x)) return false;
+	const keys = Object.keys(x);
+	return keys.length === Object.keys(shape).length && keys.every((k) => shape[k]?.(x[k]) ?? false);
+};
+const press = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
+
+const isIntent = shaped({
+	pitch: num,
+	yaw: num,
+	roll: num,
+	throttle: num,
+	boost: bool,
+	ground: nullOr(shaped({ turn: num, strafe: num })),
+	hop: bool,
+	crouch: bool
+});
+const isFoot = shaped({
+	forward: num,
+	right: num,
+	turn: num,
+	tilt: num,
+	sprint: bool,
+	jump: bool,
+	crouch: bool,
+	use: bool,
+	radar: bool
+});
+export const isWireRecord = shaped({
+	tick,
+	presses: (x) => Array.isArray(x) && x.length <= PRESSES.length && x.every(press),
+	stick: nullOr(shaped({ intent: isIntent, foot: nullOr(isFoot) })),
+	held: shaped({
+		fire: bool,
+		exitHeld: bool,
+		look: num,
+		aim: nullOr(shaped({ x: num, y: num }))
+	})
+}) as (x: unknown) => x is WireRecord;
+export const isPose = shaped({
+	tick,
+	x: num,
+	y: num,
+	z: num,
+	qx: num,
+	qy: num,
+	qz: num,
+	qw: num
+}) as (x: unknown) => x is Pose;
+const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
+
+const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
+	hello: shaped({ kind: () => true, v: num, name }),
+	input: shaped({
+		kind: () => true,
+		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
+		pose: nullOr(isPose)
+	}),
+	bye: shaped({ kind: () => true })
+};
+
+const isRoster = (x: unknown) =>
+	Array.isArray(x) &&
+	x.length <= 64 &&
+	x.every(
+		shaped({ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) })
+	);
+const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
+	welcome: shaped({ kind: () => true, v: num, you: tick, tick, roster: isRoster }),
+	refused: shaped({
+		kind: () => true,
+		why: (x) => x === 'full' || x === 'version' || x === 'gone'
+	}),
+	roster: shaped({ kind: () => true, roster: isRoster }),
+	snap: shaped({
+		kind: () => true,
+		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num)
+	})
+};
+
+const kindOf = (x: unknown) => (isObject(x) && typeof x['kind'] === 'string' ? x['kind'] : null);
 
 /** True when `x` is a well-formed client message: every number finite, every string and list bounded. */
 export function isRoomUp(x: unknown): x is RoomUp {
-	// Stub (#1556, test first).
-	void x;
-	return true;
+	const kind = kindOf(x);
+	return kind !== null && Object.hasOwn(UP, kind) && UP[kind as RoomUp['kind']](x);
 }
 
 /** True when `x` is a well-formed room message. */
 export function isRoomDown(x: unknown): x is RoomDown {
-	// Stub (#1556, test first).
-	void x;
-	return true;
+	const kind = kindOf(x);
+	return kind !== null && Object.hasOwn(DOWN, kind) && DOWN[kind as RoomDown['kind']](x);
 }
