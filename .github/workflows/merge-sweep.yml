@@ -27,6 +27,8 @@ on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  # A review status (#1424) that passes should merge at once, not in 5 minutes.
+  status:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
@@ -38,9 +40,13 @@ permissions:
   # The as-David check (#1064) labels and notes issues, not only PRs.
   issues: write
   checks: read
+  # The review gate (#1424) reads the `review` commit status on each head.
+  statuses: read
 
 jobs:
   sweep:
+    # Of all commit statuses, only the review gate's should start a sweep.
+    if: github.event_name != 'status' || github.event.context == 'review'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # One sweep at a time; a late run waits instead of merging alongside
@@ -79,7 +85,8 @@ jobs:
 
   refresh:
     needs: sweep
-    if: ${{ !cancelled() }}
+    # Never on a status event: Vercel posts many, and a review status needs only the sweep.
+    if: ${{ !cancelled() && github.event_name != 'status' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
