@@ -376,6 +376,7 @@ import {
 	createLift,
 	liftHold,
 	liftOffer,
+	parkedBelow,
 	stepLift,
 	type LiftTuning,
 	type SpacyLift
@@ -907,7 +908,7 @@ export interface Run {
 	readonly raid?: Raid | null;
 	/**
 	 * A Use press a frozen step dropped (#1564: the press that skipped a
-	 * cutscene, or one under MIA) has its release still to come, as a tap
+	 * cutscene, or one under MIA), or the press that got in (#1490), has its release still to come, as a tap
 	 * (#920) on a later sample: true until that tap is read and spent with it,
 	 * or the press turns into a hold (no tap then). Absent or false: none owed.
 	 */
@@ -2569,10 +2570,12 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (run.mode.reach) return null;
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
-	// The hangar's lift (#1258): green, the hold rides; riding or in the hall, nobody gets out.
+	// The hangar's lift (#1258): green, the hold rides; riding, nobody gets out.
 	const deck = spacyUse(run, rules);
 	if (deck === 'tap') return 'lower';
-	if (deck === 'none') return liftOffer(run.spacy) === 'raise' ? 'raise' : null;
+	if (deck === 'none') return null;
+	// Parked in the hall (#1490): green, a tap gets out and the hold rides up; else out as ever.
+	if (deck === 'hall' && liftOffer(run.spacy) === 'raise') return 'raise';
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
@@ -3972,6 +3975,17 @@ export function keepOverFloor<S extends GuardianStepOf>(
 	};
 }
 
+/**
+ * Parked on the hangar's lift in the hall (#1490): the machine, its pilot in
+ * it, takes no stick, turn or transform until the deck rides it back up.
+ */
+function spacyParked(run: Run, rules: RunRules): boolean {
+	const s = rules.spacy;
+	return (
+		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
+	);
+}
+
 /** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
 function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
 	const s = rules.spacy;
@@ -3982,14 +3996,16 @@ function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
 
 /**
  * What the Use does by the hangar's lift (#1258): 'tap' green on its deck at
- * the street (a tap gets out, the hold rides); 'none' riding it, or down in
- * the hall (nobody gets out there); null anywhere else, as ever.
+ * the street (a tap gets out, the hold rides); 'none' riding it (nobody gets
+ * out); 'hall' down in the hall (#1490: a tap gets out, the hold rides up);
+ * null anywhere else, as ever.
  */
-function spacyUse(run: Run, rules: RunRules): 'tap' | 'none' | null {
+function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
 	const s = rules.spacy,
 		lift = run.spacy;
 	if (!s || !lift || playerModeOf(run) === 'foot') return null;
-	if (lift.ride || inSpacyHangar(s.hangar, run.craft.position)) return 'none';
+	if (lift.ride) return 'none';
+	if (inSpacyHangar(s.hangar, run.craft.position)) return 'hall';
 	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
 }
 
@@ -4882,11 +4898,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
 	const handPress = grab === 'pick';
-	// The hangar's lift (#1258): green on its deck at the street, a tap gets out (the hold
-	// rides it); riding, or down in the hall, nobody gets out.
+	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
+	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
 	const deck = spacyUse(run, rules);
 	const exitPress =
-		deck === 'tap'
+		deck === 'tap' || deck === 'hall'
 			? tapped
 			: deck !== 'none' &&
 				((pressed &&
@@ -4939,15 +4955,21 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const out = !!run.foot;
 	// Riding the hangar's lift (#1258), the form stays as it stood on the deck.
 	const riding = !!run.spacy?.ride;
-	let mode = run.mode && press && live && !out && !riding ? tapForm(run.mode) : run.mode;
+	// Parked on it in the hall (#1490), it doesn't walk, roll, turn or transform; only a
+	// Fighter on its wheels may stand up into Guardian where it is, so its pilot can get out.
+	const parked = spacyParked(run, rules);
+	const locked = riding || parked;
+	const standUp = parked && playerModeOf(run) === 'fighter';
+	let mode =
+		run.mode && press && live && !out && (!locked || standUp) ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
 	// The hold (#315), not on the same step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
-	if (mode && hold && !press && live && !out && !riding && guardian) mode = holdForm(mode);
+	if (mode && hold && !press && live && !out && !locked && guardian) mode = holdForm(mode);
 	// The Battloid button (#324): its own tap, so a phone needs no hold. A
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
-	if (mode && stand && !press && !hold && live && !out && !riding && guardian)
+	if (mode && stand && !press && !hold && live && !out && !locked && guardian)
 		mode = battloidForm(mode);
 	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
 	// cone folds back to Fighter, and the autopilot takes the fighter in.
@@ -4972,7 +4994,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		wheels = null;
 	}
 	// Down on its knee or up (#689, #1108): the crouch held, moving, and firing up out of it.
-	if (mode && guardian?.tuning.cover && live && !out)
+	if (mode && guardian?.tuning.cover && live && !out && !parked)
 		mode = stepCover(
 			mode,
 			{ crouch: !!read.crouch, firing, intent },
@@ -4997,7 +5019,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
 		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
-			!lifted && wheels && wheeled ? onWheels(mode, craft, wheels, intent, out, guardian) : null;
+			!lifted && wheels && wheeled
+				? onWheels(mode, craft, wheels, parked ? PARKED : intent, out, guardian)
+				: null;
 		if (rolled) wheels = rolled.wheels;
 		const airborne = rolled?.airborne ?? false;
 		let step: GuardianStepOf = lifted
@@ -5007,7 +5031,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				: guardian.step(
 						mode,
 						craft,
-						out ? PARKED : aimed(intent, mode, sight, guardian),
+						out || parked ? PARKED : aimed(intent, mode, sight, guardian),
 						STEP_MS,
 						guardian.tuning,
 						{
@@ -5045,6 +5069,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
+		// The press that got in (#1490) has its release still to come, as a tap: spent, so on
+		// the hangar's lift, where a tap gets out, climbing in never puts the pilot straight out.
+		if (onFoot.event?.boarded && !tap) run = owing(run, true);
 		if (onFoot.event?.boarded) {
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
