@@ -248,6 +248,7 @@ export function createInteriorStream(
 			focus = null;
 			jobs.clear();
 		},
+		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		step(budgetMs, now = () => performance.now()) {
 			if (!jobs.size) return 0;
 			const at = focus;

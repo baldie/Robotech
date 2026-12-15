@@ -65,6 +65,7 @@ export const HIGHGROUND: Highs = {
 /** `?highground=off` (#1150): the kill switch; no foe takes height for a shot. On otherwise. */
 export function highGroundEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('highground')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

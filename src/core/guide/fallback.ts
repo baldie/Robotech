@@ -82,6 +82,7 @@ export const FALLBACK: Fallbacks = {
 /** `?fallback=off` (#1150): the kill switch; shield gone, a foe fights on where it stands. On otherwise. */
 export function fallbackEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('fallback')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

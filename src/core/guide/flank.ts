@@ -82,6 +82,7 @@ export const FLANK_ARRIVE = 8;
 /** `?flank=off` (#1150): the kill switch; foes come down one street in a column, as before. On otherwise. */
 export function flankEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('flank')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

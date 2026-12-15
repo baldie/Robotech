@@ -67,7 +67,7 @@ export const SPACING = {
 	boss: null
 } as const satisfies Spacings;
 
-/** `?spacing=off` (#1150): the kill switch; foes come down a street in a column, as before. On otherwise. */
+/** `?spacing=off` (#1150): the kill switch; foes come down a street in a column, as before. On otherwise. A `sim` switch: it changes where foes walk. */
 export function spacingEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('spacing')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');

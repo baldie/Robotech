@@ -103,6 +103,7 @@ export function reticleShows(reticle: number, craft: number | null): boolean {
  */
 export function pickReticleDepth(search: string): boolean {
 	const v = new URLSearchParams(search).get('reticledepth')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return v !== 'off' && v !== '0';
 }
 

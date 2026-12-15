@@ -32,5 +32,6 @@ export function learnedDrives(search: string): boolean {
 
 function off(search: string, word: string): boolean {
 	const raw = new URLSearchParams(search).get(word)?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false';
 }

@@ -220,6 +220,7 @@ export function buildCityRules(
 						floor: sim.floor,
 						step: code.core.stepGuardian,
 						aim: code.view.gunAim,
+						// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 						fighterAim: new URLSearchParams(search).get('fightergun') !== 'off' ? fighterAim : null,
 						// Looking up and down (#546): the view and the gun's line tilt.
 						look: pickLookTilt(search) ? LOOK : null

@@ -96,6 +96,7 @@ export function createHand(): Hand {
 /** The hand is in the game (#918, standard); false with `?hand=off`, `0` or `false`. */
 export function handEnabled(search: string): boolean {
 	const word = new URLSearchParams(search).get('hand')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

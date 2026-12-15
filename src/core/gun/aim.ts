@@ -214,6 +214,7 @@ export function bodyYawToward(
 
 /** `?mouseaim=off` (#397): the debug kill switch. The mouse aims unless it says off. */
 export function pickMouseAim(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('mouseaim')?.trim() !== 'off';
 }
 
@@ -222,6 +223,7 @@ export function pickMouseAim(search: string): boolean {
  * unless it says off: the left button and Q fire the Fighter's gun there too.
  */
 export function pickMouseFire(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('mousefire')?.trim() !== 'off';
 }
 
@@ -322,5 +324,6 @@ export function arcAim(a: AimPoint, limits: AimPoint, g: Gunner, arc: AimArc = A
 
 /** `?aimarc=off` (#929): the debug kill switch. The arc holds unless it says off. */
 export function pickAimArc(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('aimarc')?.trim() !== 'off';
 }

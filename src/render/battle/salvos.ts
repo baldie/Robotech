@@ -17,6 +17,7 @@ import { tangents, type BattleFront, type BattleLook, type BattlePlan } from './
 
 /** `?salvos=off` draws none, as before #197; anything else draws them. */
 export function pickSalvos(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('salvos')?.trim().toLowerCase() !== 'off';
 }
 

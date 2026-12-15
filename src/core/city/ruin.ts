@@ -804,5 +804,6 @@ const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 /** Building destruction (#454, standard since #619): `?buildings=off` is the kill switch. */
 export function pickRuins(search: string): boolean {
 	const raw = new URLSearchParams(search).get('buildings')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

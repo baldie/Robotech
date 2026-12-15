@@ -110,6 +110,7 @@ export function createStuck(): Stuck {
 /** `?unstick=off` (#1104): the kill switch. On by default. */
 export function pickUnstick(search: string): UnstickTuning | null {
 	const raw = new URLSearchParams(search).get('unstick')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : UNSTICK;
 }
 

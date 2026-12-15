@@ -68,6 +68,7 @@ export function createFarDoorPlan(
 		get pending() {
 			return waiting.length;
 		},
+		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		step(x, z, budgetMs, now = () => performance.now()) {
 			const out: FarDoor[] = [];
 			if (!waiting.length) return out;

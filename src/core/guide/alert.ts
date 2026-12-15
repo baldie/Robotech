@@ -157,6 +157,7 @@ export function createAlert(): Alert {
 /** The Zentraedi hear and spot you (#449): standard since #545. `?hear=off` is the kill switch. */
 export function alertEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('hear')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

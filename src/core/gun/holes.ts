@@ -260,6 +260,7 @@ export function holeLook(age: number): { hot: number; fade: number } {
 
 /** `?bulletholes=off` lays no holes, a debug kill switch; anything else lays them. */
 export function pickBulletHoles(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('bulletholes')?.trim().toLowerCase() !== 'off';
 }
 

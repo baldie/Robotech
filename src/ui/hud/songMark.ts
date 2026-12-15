@@ -27,6 +27,7 @@ export const SONG_NOTE_OVER = 13;
 /** False for `?songnote=off`, the kill switch. */
 export function pickSongNote(search: string): boolean {
 	const raw = new URLSearchParams(search).get('songnote')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

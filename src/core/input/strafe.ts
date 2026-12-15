@@ -33,6 +33,7 @@ export interface GroundSteer {
 /** `?strafe=off` (#657): the kill switch. Strafing is on unless it says off. */
 export function pickStrafe(search: string): boolean {
 	const raw = new URLSearchParams(search).get('strafe')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

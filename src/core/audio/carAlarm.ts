@@ -245,5 +245,6 @@ export const ALARM_CHOKE = { seconds: 0.3, pitchTo: 0.35 } as const;
  */
 export function pickCarAlarm(search: string): boolean {
 	const raw = new URLSearchParams(search).get('caralarm')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

@@ -112,7 +112,9 @@ export function startInteriorDebug(
 	const blur = () => held.clear();
 	// No window in node (the tests): the eye stays where it starts.
 	const win = typeof window === 'undefined' ? null : window;
+	// eslint-disable-next-line robotech/input-through-presses -- a debug viewer flying its own camera, not the game
 	win?.addEventListener('keydown', down, true);
+	// eslint-disable-next-line robotech/input-through-presses -- a debug viewer flying its own camera, not the game
 	win?.addEventListener('keyup', up, true);
 	win?.addEventListener('pointermove', move);
 	win?.addEventListener('blur', blur);

@@ -32,6 +32,7 @@ import { hasTallLobby } from './tallLobby';
 
 /** Whether sight passes through windows: on, unless `?windowsight=off`. */
 export function windowSightEnabled(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('windowsight') !== 'off';
 }
 

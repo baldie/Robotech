@@ -319,5 +319,6 @@ export function pickArrival(search: string): boolean {
 	const said = (key: string) => params.get(key)?.trim().toLowerCase();
 	const arrival = said('arrival');
 	if (arrival === 'on') return true;
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return arrival !== 'off' && said('autopilot') !== 'off';
 }

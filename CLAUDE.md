@@ -99,7 +99,7 @@ tries it from the menu (#1407): no draft PRs, no query-string-only previews.
 
 ## Loop features: state in core, render only reads
 
-Single player runs as a client of a local server (#813, Decision 0019, #835),
+Single player runs as a client of a local server (#813, Decision 0019, #835; linted, #1434),
 so every loop feature lands in the shape that server needs:
 
 - **Gameplay state lives in core** (`src/core`, plain records keyed by id, no

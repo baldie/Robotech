@@ -943,6 +943,7 @@ export function planOfficeWithin(
 	inside: Interior,
 	k: number,
 	deadline: number,
+	// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 	now: () => number = () => performance.now()
 ): boolean {
 	if (officePlanned(inside, k)) return true;

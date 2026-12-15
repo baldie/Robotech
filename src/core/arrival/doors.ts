@@ -61,5 +61,6 @@ export function stepDoors(open: number, want: boolean, dtMs: number): number {
 /** Space through the doors (#834, render/arrival/space): standard; `?doorspace=off` brings back the black. */
 export function pickDoorSpace(search: string): boolean {
 	const raw = new URLSearchParams(search).get('doorspace')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
