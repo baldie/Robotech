@@ -69,6 +69,25 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 56,
 		hud: true
 	},
+	'phone-foot': {
+		about:
+			'On foot on a phone (#1477): the touch HUD with the radar small, top left, no finger on it. phone-radar is the same moment with a finger on it',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		frame: 40,
+		hud: true
+	},
+	'phone-radar': {
+		about:
+			'On foot on a phone (#1477): a finger down on the radar itself holds it enlarged; the right half stays the camera',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		steps: [{ frame: 28, touch: { at: '#radar' } }],
+		frame: 40,
+		hud: true
+	},
 	spawn: {
 		about: 'Free flight at the spawn pose, as the visual check: the cheapest smoke test',
 		query: 'intro=0',

@@ -817,8 +817,10 @@ body[data-scene='raid']
 }
 
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear
-   of the thumb buttons along the bottom of a phone. Never takes a touch. The
-   suit's radar button (#1158), held (#1236), grows it up to 3x (ui/hud/radar
+   of the thumb buttons along the bottom of a phone. Never takes a touch itself:
+   the game canvas under it reads a finger landing on it (#1477, core/input/foot
+   onRadar) as the suit's radar button. That button (#1158), held (#1236),
+   grows it up to 3x (ui/hud/radar
    sets its width and height, so the marks keep their size), never over a
    control. */
 #radar {
