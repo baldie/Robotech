@@ -6,17 +6,32 @@ Read from the code at `0d41174` (the audited files are unchanged at `3348511`, t
 
 How the audit was made: I read `src/core/net`, `core/loop.ts`, Decision 0019, #835 and the plan myself. Three read-only audit passes read `run.ts`, `main.ts`, the render side, the arrival, the waves, `Canon.md` and `Taste.md`; I spot-checked twenty of their citations against the files and found none wrong. I ran nothing: sizes and frame costs below are estimates until a phase measures them, except the two figures the reviewer measured.
 
-**Revised 2026-12-15 after the adversarial review** ([its comment on PR #1533](https://github.com/baldie/Robotech/pull/1533#issuecomment-7727954989)). I re-opened the code behind its findings and took all 25; section 14 lists what changed. Two of its numbers were measured and replace my guesses: one seat's `stepRun` in the city costs **1.46 ms** warm on a 2.1 GHz Xeon in Node, and one step as JSON is **about 17 KB**, 11.7 KB of it the missile pool.
+**Revised 2026-12-15 after the adversarial review** ([its comment on PR #1533](https://github.com/baldie/Robotech/pull/1533#issuecomment-7727954989)). I re-opened the code behind its findings and took all 25. Two of its numbers were measured and replace my guesses: one seat's `stepRun` in the city costs **1.46 ms** warm on a 2.1 GHz Xeon in Node, and one step as JSON is **about 17 KB**, 11.7 KB of it the missile pool.
+
+**Revised again 2026-12-15, follow-up run `fu-1533`.** The first revision took every finding as written and could not run anything. This pass installed the packages, opened every file and line the review cites, and re-ran its measurements with a throwaway Vitest file (deleted, nothing committed). All of its code citations hold. Its two measurements reproduce. Five of its proposed revisions do not survive the check as written and are narrowed or rebutted, and the check turned up four things neither of us had seen. The last section, "Adversarial review: disposition", lists every finding, what was done and where. Measured here, on a 2.1 GHz Xeon, 3,600 ticks, the `cityRules.test.ts` device:
+
+| | |
+|---|---|
+| `stepRun` warm, city, with the arrival | 1.10 to 1.37 ms (the review: 1.46) |
+| `stepRun` warm, a city visit with no arrival | 0.87 ms |
+| the same with `&enemy=off` or `&waves=off` | 0.79 to 0.88 ms: the foes are not the cost |
+| the same with `&guardian=off` (the fighter only) | **0.09 ms** |
+| `citySim` build | 1.3 to 2.6 s (the test file's "most of a second" is low) |
+| One step as JSON, city visit | 16.7 KB: missiles 11.4, supplies 2.1 (the review's 17) |
+| One step as JSON, while `run.arrival` is held | **34.9 KB**: the arrival record is another 16.3 |
+| Top speed over 600 ticks, plain record against `speedBonus: 50` | 297 m/s against **14,517 m/s** |
+
+So about nine tenths of a step is what Guardian's kit adds for the one player (its ground and street contact, the gun), and that part is per player. I did not check which foes stood during the scripted run, so the foes' share may be understated; the 0.09 ms floor is not.
 
 ## 0. The short version
 
 - **The seam is real, the second seat is not.** #835 gave the game one protocol, one server module and a pluggable pipe. But the server holds one run, the run holds one player, the client waits for each reply on the same thread, and the snapshot is the whole run every tick. The Worker pipe exists and is not used by the game.
 - **Multiplayer is three pieces of work, not one.** (1) A hosted server with rooms, a join protocol and a client that no longer waits. (2) Splitting `Run` into a world and its players, so one `stepRun` steps several. (3) Everything a player sees of the others: models, colours, names, chat, the list.
-- **Phase 1 is deliberately a stepping stone.** Two tabs, then two browsers, see each other fly in the city, with names and colours, before the split in (2) exists. Each player's own page runs their craft, as single player does, and a room relays poses. The room, its messages and its tests are kept; the relay is replaced by one shared world in phase 4.
+- **Phase 1 is deliberately a stepping stone.** Two windows on one machine, then two browsers, see each other fly in the city, with names and colours, before the split in (2) exists. Each player's own page runs their craft, as single player does, and a room relays poses. The room, its messages and its tests are kept; the relay is replaced by one shared world in phase 4.
 - **Single player never depends on the server.** The Multiplayer button asks the server; the Single player button does not, and the page never waits on the network to start.
 - **My recommendation for the run** (David asked me to propose): a shared world is **endless**, waves climb for as long as anyone is alive in it, a player who goes MIA comes back at the next wave, and the world ends when everyone is down at once. Single player gets the same endless mode as an Experimental toggle and keeps David's three waves and Victory as the default (section 8).
-- **Ten open calls for David**, section 13, one choice each. Three are blocking: the title screen, the host, and the pilot's colour (it edits `Canon.md`).
-- **The host cannot be picked yet.** At 1.46 ms a step, one seat needs about 88 ms of CPU a second. A free instance with a tenth of a core cannot run a world. Phase 1 measures; the host card follows the number.
+- **Ten open calls for David**, section 13, one choice each. Three are blocking: the title screen, the relay's host, and the pilot's colour (it edits `Canon.md`).
+- **Two hosts, two moments.** A step is about 1 ms a seat and nine tenths of it is the player's own machine, so a full world is some 400 ms of CPU a second: no free tenth of a core can step one. But phases 1b to 3 are a relay that steps nothing, and any free host can carry that. Call 2 is the relay's host, answerable now. The host that steps worlds is a second card after phase 4a measures `stepWorld` for eight players.
 
 ## 1. Intent and David's requirements
 
@@ -120,7 +135,7 @@ What follows from that:
 - **Some of the world is not in the run at all.** Breakables, glass and falling buildings are mutable objects made by render kits (`src/render/city/breakablesView.ts:171`, `ruinView.ts:168`, `glassView.ts:636`), stepped by the page (`main.ts:2221-2262`), reaching the sim as that client's acts (`acts.ts:17-25`). Two clients would each knock down their own city. This is the largest hidden cost in the whole plan.
 - **Protoculture is the page's too.** The page's pickup kit raises `collected` and sends `collect` (`main.ts:762-767`); `collectProtoculture` ignores the id (`run.ts:3980`). Who took which crystal is not sim state.
 - **The page bends the sim's time.** A hit-stop freezes the feed of steps (`main.ts:3235-3237`), MIA slows it (`dt * miaSimScale(dying)`, `main.ts:3254`) and a hidden tab stops it (`main.ts:3233`). These are rules about time that live only on the client. A shared world cannot stop for one player's hit.
-- **The input record trusts the client.** `InputIntent.speedBonus` is on the wire (`src/core/input/intent.ts:11`); the run overwrites it only while a slipstream wake is live (`run.ts:4622-4625`), and the flight model multiplies speed by it (`src/core/flight/arcade.ts:26`). The stick's axes are not clamped there (`arcade.ts:17-25`). `held.aim` is a whole `Sight` with the client's own `limits`, `reach` and `cone` (`src/core/gun/aim.ts:94-101`). Harmless on a loopback; a speed hack and an aim override on a socket.
+- **The input record trusts the client.** `InputIntent.speedBonus` is on the wire (`src/core/input/intent.ts:11`); the run overwrites it only while a slipstream wake is live (`run.ts:4622-4625`), and the flight model multiplies speed by it (`src/core/flight/arcade.ts:26`). The stick's axes are not clamped there (`arcade.ts:17-25`). `held.aim` is a whole `Sight` with the client's own `limits`, `reach` and `cone` (`src/core/gun/aim.ts:94-101`). Harmless on a loopback; a speed hack and an aim override on a socket. Measured: a record with `speedBonus: 50` reaches 14,517 m/s where a plain one reaches 297. The review named those two. The record's on-foot half carries more of the same: `FootIntent.warp` sets the pilot down at any `x, y, z` the record names (`src/core/onfoot/pilot.ts:173-177`, read at `run.ts:5207-5209`), and `ride` and `taken` are the page's findings about a lift (`pilot.ts:171-183`). The page fills them in `footSteer` (`main.ts:1069, 2398`), which the #835 plan already lists as still to move into the step. On a socket `warp` is a teleport. `forward` and `right` are clamped in the pilot's step (`pilot.ts:287-288`); the flight axes are not.
 - **Hidden state outside the run.** The supply seed is a closure in the rules that advances on every `createRun` (`cityRules.ts:157, 199, 232`). The missile pool is mutated in place and shared by every `Run` of a pass (`run.ts:798-803`). The learned minds hear car alarms through a callback into the page (`mind/cityLearned.ts:27-30`). The run holds `Infinity` in a few fields (`death.hitAt`, `hangar.firedAt`), which plain JSON turns into `null`.
 
 ### 3.3 How foes pick targets
@@ -209,7 +224,7 @@ In the low-power variants the flat colours are folded into **vertex colours** (`
 - The snapshot: the whole run, every tick.
 - The world's breakables and protoculture pickups: owned by one client's render kits.
 - Time: hit-stop, MIA slow motion and a hidden tab change the step rate from the page.
-- The input record: carries derived values (`speedBonus`, the sight's limits and cone) the server would have to trust.
+- The input record: carries derived values (`speedBonus`, the sight's limits and cone, the pilot's `warp`, `ride` and `taken`) the server would have to trust.
 - Death, victory and cutscenes: freeze everything.
 - The craft, the parked machine and the spare: one record.
 - The scene: one craft, one camera, one listener; the radar centred on one pilot.
@@ -263,12 +278,12 @@ stepWorld(world, inputs: Record<PlayerId, RunInput>, rules): WorldStep
 - **Per-player freezes.** MIA holds that player's view, not the world. Cutscenes that take control (the raid, the Destroid, the cassette) become per-player or lose their hold in a shared world (section 7.4).
 - **Hidden state moves in.** The supply seed's position, the missile pool and anything else a snapshot must carry become fields. The breakables, glass and ruins move from render kits into core state stepped by `stepWorld`, and the protoculture pickups move with them, and the `through`, `fell` and `collect` acts go away. CLAUDE.md already forbids adding to those kits; this removes them.
 
-The split is phase 4, and it is the riskiest piece of the plan. Its safety net is the determinism test: before the first line moves, a golden test pins the fingerprint of a long scripted single-player run at fixed ticks; every PR of the split keeps those fingerprints.
+The split is phase 4a, and it is the riskiest piece of the plan. Its safety net is a golden: before the first line moves, a test pins the hash of a fixed projection of long scripted single-player runs at fixed ticks (phase 4a, item 1), and every PR of the split keeps those hashes. The projection, not the run: a hash of the run's own JSON would change with every field the split renames.
 
 ### 4.3 The tick and the input queue
 
 - **A hosted room owns its clock**: 60 Hz, from the host's timer through the same accumulator (`core/loop.ts`). A local room keeps today's rule (it steps when its one client sends a record), so single-player pause, replay and determinism are unchanged. The room has one method, `tick(inputs)`; who calls it is the driver's business. Tests call it by hand.
-- **Each seat has a small input queue.** A client makes one `InputRecord` per client tick, numbered, and sends them **three to a message, 20 messages a second**, each message repeating the records the room has not yet acknowledged, so a stall loses none. Each server tick the room takes one record per seat. An empty queue repeats the last record's levels with no presses.
+- **Each seat has a small input queue.** A client makes one `InputRecord` per client tick, numbered, and sends them **three to a message, 20 messages a second**. On a pipe that can lose a message (the simulated pipe's drop cases, an unreliable transport later) each message also repeats the records the room has not acknowledged. A WebSocket is ordered and reliable, so there a repeat is bytes for nothing: the unacknowledged records are sent again once, after a reconnect. Whether to repeat is the transport's flag (`lossy`), not the client's guess. Each server tick the room takes one record per seat. An empty queue repeats the last record's levels with no presses.
 - **The room never steps a seat twice in a tick.** A queue longer than six is shortened by skipping its oldest record: the skipped record's presses go into the latch, its levels are discarded. Anything beyond twenty is dropped the same way. A client that sends faster gains nothing; a client that keeps its queue long gains nothing.
 - **A hosted room's rate never varies.** One player's hit-stop, MIA slow motion or hidden tab changes nothing for the room (open call 8 decides what the player sees).
 - **Press edges cannot be lost or doubled**: the per-seat latch from `input.ts` is kept as it is.
@@ -294,7 +309,7 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 | `snap { tick, ack, you, players, machines, foes, events }` | Section 4.5. |
 | `roster { joined / left }`, `chat`, `typing`, `pong`, `bye { why }` | A name is fixed for the life of a seat. |
 
-- **The record carries only what the player's hands did.** `speedBonus` leaves the wire type: it is derived, and the step computes it. The aim crosses as a point only; the room builds the sight's `limits`, `reach` and `cone` from its rules and the seat's lens. Every axis is clamped to [-1, 1] and the throttle to [0, 1] at the door, in the room and in the local server alike, so single player and a hosted world clamp the same way.
+- **The record carries only what the player's hands did.** `speedBonus` leaves the wire type: it is derived, and the step computes it. The aim crosses as a point only; the room builds the sight's `limits`, `reach` and `cone` from its rules and the seat's lens. On foot, `warp`, `ride` and `taken` leave the wire type too: the lift's ride and `footSteer` move into the step (phase 4a, item 8) before any room steps a pilot. Every axis is clamped at the door, in the room and in the local server alike, so single player and a hosted world clamp the same way: `pitch`, `yaw`, `roll`, `ground.turn`, `ground.strafe`, `look`, `forward` and `right` to [-1, 1], the throttle to [0, 1], and the pilot's `turn` and `tilt` to the most a step may turn. The wire type is its own interface, not `InputIntent` with fields hidden, so a field added to the intent later does not reach the wire by accident; a test compares the two key lists and fails on a new one until someone decides.
 - **A hosted room refuses** `world`, `start`, `clear` and every act but `suspend`: the server builds its own rules and runs, and (after the split) the world's breakables are its own. A local room keeps accepting what it accepts today until the split removes the need.
 - **The rules' data comes from the server.** A world's `search` is empty and its `lowPower` is fixed, so every seat builds the same city whatever its link or device. A switch tagged `sim` is the server's; a switch tagged `view` stays the player's. (CLAUDE.md already requires the tag; this is what it was for.) The low-power question, whether a phone can afford the full pavement's boxes in its prediction, is measured in phase 4.
 - **Versions.** `NET_VERSION` is bumped for protocol 2. A stale tab meeting a newer server gets `refused: version` and a "Reload to update" line. The page and the server deploy separately, so this will happen.
@@ -307,7 +322,7 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 - **Two views, not one.** A client does not get a `World`. It gets a `View`: the drawable state above. The page's render reads a view; in single player the view is made from the local room the same way. This replaces "the page holds the server's own object", which cannot survive a socket.
 - **Deltas are against the last snapshot the client acknowledged**, as Quake 3's are. The client's input messages carry the tick of the last snapshot it applied; the room keeps a short history per seat and sends a keyframe when the acknowledged one has aged out, and on join and reconnect. This does not lean on the pipe being reliable, so the lossy cases in the tests are honest and an unreliable pipe later needs no redesign.
 - **Your own record is sent whole and unquantised**, always. Prediction compares it exactly; quantising applies to everyone else.
-- **Encoding.** JSON first, measured in phase 1 and again in phase 4. Binary, quantised (positions to a centimetre, rotations to smallest-three) when the numbers say so: the plan's own rule ("not before"). Measured by the reviewer: one player's whole step is about 17 KB of JSON today, most of it the missile pool (11.7 KB) and the supplies (2.1 KB). So a view must be a projection written for the wire, never the run serialised, and the pool has to become a value with only live missiles in it. My earlier 2 to 3 KB for a keyframe was a guess and is withdrawn until phase 1 measures a real view. Up: a record is a few hundred bytes as JSON, so 60 a second is 15 to 25 KB/s; batching, sending the aim as a point and quantising the axes are what bring it down. Budgets, each a failing test with a threshold from the phase that introduces it (section 11): **10 KB/s down and 3 KB/s up per client at 8 players** by phase 8, about 300 MB an hour for a full world. The phase 1 thresholds are looser and are set from its first measurement.
+- **Encoding.** JSON first, measured in phase 1 and again in phase 4. Binary, quantised (positions to a centimetre, rotations to smallest-three) when the numbers say so: the plan's own rule ("not before"). Measured by the reviewer and again by me: one player's whole step is about 17 KB of JSON today, most of it the missile pool (11.4 KB) and the supplies (2.1 KB), and 35 KB for as long as the run holds its arrival record (16.3 KB of rails). So a view must be a projection written for the wire, never the run serialised, and the pool has to become a value with only live missiles in it. My earlier 2 to 3 KB for a keyframe was a guess and is withdrawn until phase 1 measures a real view. Up: a record is a few hundred bytes as JSON, so 60 a second is 15 to 25 KB/s; batching, sending the aim as a point and quantising the axes are what bring it down. Budgets, each a failing test with a threshold from the phase that introduces it (section 11): **10 KB/s down and 3 KB/s up per client at 8 players** by phase 8, about 300 MB an hour for a full world. The phase 1 thresholds are looser and are set from its first measurement.
 - **The static world never crosses.** Both sides build the city from the seed. A joiner gets the world's damage so far as a list (broken ids, fallen buildings) in the keyframe.
 
 ### 4.6 Interest for eight
@@ -328,19 +343,20 @@ If the cap ever rises past 8, this section is the one to redo.
 - **Hits are the server's.** Your gun's tracers and kick are predicted; whether a round landed is not. At 100 ms this is fine against pods that walk; nothing here does lag compensation, and I do not think eight co-op players need it. If hits feel late in play, that outranks this paragraph (constitution §6).
 - **Why reconcile at all when the sim is deterministic.** Two reasons. Other players and foes are not in your prediction, so a bump against one differs. And floating point is not the same everywhere: `Math.sin` in Safari and in Node are allowed to differ in the last bit, which a chaotic flight model will amplify. The client and server will drift, and the design must not care.
 - **In single player** the same client code runs against the local room. Over the loopback the reply is immediate, the prediction always agrees, and reconciliation is a no-op. One client, three pipes.
-- **Replay has a cost.** At a 300 ms round trip a correction replays about 18 steps. `stepPlayer` must be far cheaper than today's whole `stepRun` (1.46 ms on a desktop core, several times that on a phone), or a correction is a visible hitch. "A 20-step replay takes under N ms" is a failing test with a threshold from the first PR that predicts anything, and the missile pool becomes a value in that same PR: a pool the past shares cannot be rolled back.
-- **Desync is detected, not hoped away.** Every second the room sends a hash of your player's record at a tick; the client compares its own at that tick after reconciling and counts mismatches. Two hashes: in tests, on one engine and a perfect pipe, the exact one, and the count must be zero. In play, a coarse one (centimetres, milliradians), because Safari against Node would mismatch an exact hash nearly every time; the count beyond that is a number on the debug HUD and in the crash log.
+- **Replay has a cost, and it is most of the step.** At a 300 ms round trip a correction replays about 18 steps. I had hoped `stepPlayer` would be far cheaper than the whole `stepRun`. The measurement says otherwise: of 0.87 ms a step, 0.78 is what Guardian's kit adds for the one player, which is exactly the part a prediction replays. Eighteen of those is 14 ms on a desktop core and several times that on a phone: a dropped frame or three for every correction. So the first PR that predicts anything profiles that 0.78 ms and brings it down, or the replay is spread over frames, or phones correct by easing without a replay. Which one is that PR's to find; the replay's cost has a budget from that PR on (section 11, rule 6), and the missile pool becomes a value in it: a pool the past shares cannot be rolled back.
+- **Desync is detected, not hoped away.** In tests, on one engine and a perfect pipe, the room sends an exact hash of your player's record every second, the client compares its own at that tick, and the count of mismatches must be zero. In play there is no hash. Safari against Node would mismatch an exact one nearly every time, and the review's fix, a hash of values rounded to centimetres and milliradians, does not tolerate anything: two values a micron apart on either side of a rounding edge (0.49999 cm and 0.50001 cm) round apart and hash apart. A tolerance needs numbers, and the client already has them: `snap.you` is whole and unquantised, and reconciliation measures the error against it on every snapshot. The in-play desync count is the number of snapshots whose error passed the tolerance (a centimetre, a milliradian), with the largest error beside it, on the debug HUD and in the crash log.
 
 ### 4.8 The host process
 
 - `src/server/`: a Node entry that makes the directory, an HTTP listener and a `ws` server. It imports `src/core/net` and nothing from `src/render`, `src/ui` or Babylon; a test walks its imports, as `server.worker.test.ts` does for the Worker.
 - One new dependency, `ws`, used only by the server bundle. The page uses the browser's `WebSocket`.
 - **HTTP**: `GET /worlds` returns the list and the total playing (for the title's count and the list), `GET /health` for the host. CORS allows the game's own origins only.
-- **Sockets**: an `Origin` check on upgrade, a per-IP connection cap of 8 (a world's worth: four friends behind one home router, or a phone carrier's shared address, must all get in), a payload cap (4 KB), a per-socket message rate cap, a heartbeat that drops dead sockets after 10 s.
+- **Sockets**: an `Origin` check on upgrade, a per-address connection cap of 8 (a world's worth: four friends behind one home router, or a phone carrier's shared address, must all get in), a payload cap (4 KB), a per-socket message rate cap, a heartbeat that drops dead sockets after 10 s.
+- **Whose address.** Behind a host's proxy every socket arrives from the proxy, so a cap counted on the socket's own address would seat eight players on the whole server and refuse the ninth. The cap counts the address in the host's forwarded header, named per host in one constant (`Fly-Client-IP`, or the last hop of `X-Forwarded-For`). With no such header (local development) there is no per-address cap at all: the room cap and the rate caps still hold.
 - **Allowed origins** are a named list: the game's domain, the Vercel deployment, and `localhost` on 5173, 4173 and 4180. An unknown origin is refused by `GET /worlds` and by the socket.
 - **The page finds the server** from one constant in `src/core/net/host.ts` (a public URL, not a secret). `npm run mp:server` runs it locally on a pinned port for development and for phase 1.
-- **CPU is the limit, not memory.** One seat's step is 1.46 ms on a desktop core, so 88 ms of CPU a second at 60 Hz. The step length is fixed (`const clock = run.clock + STEP_MS`, `run.ts:4612`), so a room cannot tick slower to save CPU without becoming a different sim. A shared world should cost less per seat than a run each (one set of foes, one city), but that is unmeasured. "Room step time for N seats" is a failing test with a threshold in phase 1.
-- **Memory.** Each room holds a city's sim data. How many rooms fit in 256 or 512 MB is measured in phase 1b; the directory has a room cap and reports `busy` beyond it.
+- **CPU is the limit, not memory.** One seat's step is 0.9 to 1.5 ms on a desktop core, so 50 to 90 ms of CPU a second at 60 Hz. The step length is fixed (`const clock = run.clock + STEP_MS`, `run.ts:4612`; `STEP_MS = 1000 / 60`, `loop.ts:15`), so a room cannot tick slower to save CPU without becoming a different sim. My first revision hoped a shared world would cost less per seat than a run each, with one set of foes and one city. The measurement says no: turning the foes or the waves off moves the step by under 0.1 ms, and turning the player's Guardian kit off takes it from 0.87 to 0.09. The cost is the player's, so it multiplies by seats: about **0.8 ms a player a step, some 400 ms of CPU a second for a full world** on this Xeon, before any optimising. A benchmark of a run per seat would only repeat that sum, so phase 1b does not run one; the number that matters is `stepWorld` for 1 and 8 scripted players, and it exists in phase 4a.
+- **Memory.** Each room holds a city's sim data. How many relay rooms fit in 256 or 512 MB is measured in phase 1b, and how many stepped worlds in phase 4a; the directory has a room cap and reports `busy` beyond it.
 - **A deploy or a crash ends every world.** Clients get `bye`, see "The server restarted", and go back to the list. No save, no migration.
 
 ## 5. The world list and the fresh-world rule
@@ -404,7 +420,7 @@ Both are offered by name, as David asked; only their weight differs.
 Rules for either:
 
 - **Single player never waits.** It is ready the moment loading is, as today. Space, Enter, a pad button and (in B) a click anywhere but the button still launch.
-- **The count is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything. This is new: a single-player visit now contacts the game server once (and, on a host that sleeps, wakes it). No name, no id, nothing stored. If David would rather a single-player visit touch nothing, the count moves to when the button is pressed; that is part of call 1. The button's states:
+- **The count is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything. This is new: a single-player visit now contacts the game server once (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His requirement decides this: a button that "shows how many people are playing now" on the first screen has to ask before it is pressed. It is assumption 13, not a second question on call 1. The button's states:
 
 ```
   MULTIPLAYER · 5 playing now      the server answered
@@ -515,7 +531,7 @@ One window, as David asked: the name and colour on top, the worlds below.
 ### 7.4 Co-op rules
 
 - **No friendly fire.** A player's rounds and missiles are tested against foes and the world only: "shots pass through teammates". The dumbfire's backblast keeps hurting its own firer and nobody else. Blast damage from a player's weapons skips every player but the firer.
-- **The world does not carry friendly fire either.** A building one player brings down harms no other player: today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world it checks only the player who felled it. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody.
+- **The world does not carry friendly fire either.** A building one player brings down harms no other player: today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world a building a player's fire brings down checks only that player. One a foe brings down is the world's hazard and checks everyone under it, as today. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody.
 - **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate (open call 8).
 - **Players do not collide with each other**, in a machine or on foot. Otherwise one player can stand in the doors, or push another off a roof. (Assumption 4.)
 - **Each Veritech is its pilot's alone.** `canBoard` checks the owner; another player's machine gives no prompt. A spare rises reserved for the pilot who lost theirs and can be boarded by nobody else. Each player keeps their own spare count.
@@ -602,7 +618,7 @@ David's ask: a free-tier host for one small Node WebSocket server; he creates th
 |---|---|---|---|---|---|
 | Free offer | A Free plan since 2026-11-23: $5 of usage a month with a card on file; $1 once without | Free web service, 750 instance hours a month | One free web service | Workers Free: 100,000 requests a day, 13,000 GB-s a day | 2 Arm cores, 12 GB, reported cut from 4 and 24 in June 2026 |
 | Size | shared-cpu-1x, 256 MB: about $2.19 a month if always on, so it fits inside $5 | 512 MB, about 0.1 CPU (secondary source) | 512 MB, 0.1 vCPU, Frankfurt or Washington | 128 MB an object | Far more than needed |
-| CPU against 88 ms a second per seat (measured, section 4.8) | One shared core: room for a world, to be measured | A tenth of a core: **not enough for two seats** | A tenth of a core: the same | Billed by duration; wrong shape anyway | Two cores: room for several worlds |
+| CPU against some 50 ms a second per player, 400 for a full world (measured, section 4.8) | One shared core: room for a world, to be measured | A tenth of a core: **not enough for two seats** | A tenth of a core: the same | Billed by duration; wrong shape anyway | Two cores: room for several worlds |
 | Egress | Billed per GB inside the $5 | A monthly outbound allowance per workspace; WebSocket messages count. The figure needs checking | Unknown | Not the limit | 10 TB a month reported |
 | Card needed | Yes, for the monthly $5 | No | Sources disagree | No | Yes |
 | Sleeps | Only if set to auto-stop; can stay on | After 15 minutes with no traffic; about a minute to wake. WebSocket messages count as traffic | After 1 hour idle; wakes in seconds | Hibernates between messages | No, but idle instances are reclaimed (under 20% use over 7 days) |
@@ -613,13 +629,18 @@ David's ask: a free-tier host for one small Node WebSocket server; he creates th
 
 Reading it, CPU first:
 
-- **The measurement changes the answer.** A seat costs about 88 ms of CPU a second on a faster core than any free tier's. Render's and Koyeb's free instances have about 100 ms a second in total. They can serve the world list and relay poses (phase 1's room does no stepping, section 10), but they cannot step a shared world. My first draft recommended Render and offered a 30 Hz room as a fallback; both are withdrawn. The step length is fixed, so a slower room is either the same CPU or a different sim.
+- **The measurement changes the answer.** A player costs about 50 ms of CPU a second on a faster core than any free tier's, and the cost is per player (section 4.8), so a full world wants some 400 ms. Render's and Koyeb's free instances have about 100 ms a second in total. They can serve the world list and relay poses (the relay does no stepping, section 10), but they cannot step a shared world, and even Fly's one shared core holds two full worlds at most until the step is made cheaper. My first draft recommended Render and offered a 30 Hz room as a fallback; both are withdrawn. The step length is fixed, so a slower room is either the same CPU or a different sim.
 - **Fly.io** is the only row that runs the server as written, stays awake, and has the CPU for at least one world, and it should stay inside $5 with one small machine. It needs David's card and has no hard cap, so a mistake or an attack is his money. It needs a spending alert set by him.
 - **Oracle** has the most CPU for nothing and is the most work: a VM to patch, a firewall, TLS, and reports of idle reclaim and account closures.
 - **Render** is still the safest for "agents never spend" (no card, cannot bill) and is enough for phases 1 to 3 if they stay a relay. The price is the sleep, about a minute on "waking up…", and it is a dead end at phase 4.
 - **Cloudflare** is the wrong shape for this design at this message rate.
 
-**I no longer recommend a host before measuring.** Phase 1 ends with the room's step time for 1, 2, 4 and 8 seats and the bytes a second, as tests with thresholds. The host card is answered with those numbers in hand. If David wants a host sooner, Fly.io is the one that does not have to be replaced. Open call 2, blocking: it touches hosting and, for Fly, money (constitution §2).
+**Two cards, because there are two jobs.** The first revision said "decide after phase 1b's measurement". Checking that, the measurement phase 1b could make (a run per seat) is the one already made twice, and the one that decides (a shared `stepWorld` for eight) cannot exist before phase 4a. Waiting for it would keep friends off the internet through three playable phases for no reason, because those phases are a relay and a relay needs no CPU.
+
+- **Now, open call 2: the relay's host, for phases 1b to 3.** Any row but Cloudflare carries it. I recommend Render: no card, it cannot bill, and the server is a container that moves in an afternoon. Its price is the sleep (the first friend of the evening waits about a minute on "waking up…") and an outbound allowance whose figure I could not check.
+- **After phase 4a: the host that steps worlds.** Filed then, with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second in hand. It may well be Fly.io, and that is when David's card would be asked for, not before.
+
+Both are blocking: they touch hosting, and the second may touch money (constitution §2). Neither session could open the providers' pages (this one's network does not allow `render.com` or `fly.io`), so the review's point about Render's outbound allowance is carried as unchecked, not as fact.
 
 Things that are true on any of them:
 - TLS is the host's; the page connects with `wss://`.
@@ -640,7 +661,9 @@ Rules for every phase:
 
 ### Phase 1a: two tabs see each other (the tracer)
 
-**Playable:** David opens his usual copy (`npm run latest`, or the deployed game) in two tabs, turns the toggle on, and each tab sees the other's Veritech flying the city, tinted and named. No server, no terminal, no port.
+**Playable:** David opens his usual copy (`npm run latest`, or the deployed game) in **two windows side by side**, turns the toggle on, and each sees the other's Veritech flying the city, tinted and named. No server, no terminal, no port.
+
+Two windows, not two tabs, and one pilot at a time. The review proposed "two tabs"; the page does not allow it. A hidden tab's frame loop returns at once (`if (document.hidden) return`, `main.ts:3233`), so the tab behind is frozen and there is nothing to see. A visible window without focus gets `suspend` on `blur` (`main.ts:3025-3031, 3080`): its stick lets go and its craft flies on straight. So David flies in the window he clicked and watches the other coast, then swaps. That is thinner than it sounded, and it is still a real second seat through a real pipe. Two pilots at once is phase 1b.
 
 **Switch:** `mptabs`, "Multiplayer tracer: two tabs".
 
@@ -653,6 +676,7 @@ Rules for every phase:
 - Remote craft: the low-power model instanced per player, posed and transformed from the snapshot, interpolated 100 ms back, with a **flat tint** by join order (red, then blue). The real recolour is its own piece of work (below).
 - A name from a plain field under the toggle, shown as a tag.
 - Remote players simply appear in flight. No doors yet.
+- **Each page's own run is a city visit with the waves off** while the toggle is on (`pickWaves`, `src/core/waves/waves.ts:547`, read into the rules at `cityRules.ts:195`; a visit with no arrival is `?biome=city`, `rules.ts:174-175`). Otherwise each player would fight a private wave the other cannot see. Through phase 3 a shared world has nobody to fight; the foes come with phase 5.
 
 **Not in it:** a server, the list, the title buttons, foes, chat, zones, the recolour shader.
 
@@ -664,7 +688,8 @@ Rules for every phase:
 - Drawing: on 150 ms with 50 ms jitter, and through a 400 ms stall, the remote craft's drawn pose stays continuous (no step larger than a bound) and converges within a bound after.
 - The tab pipe: two ends of a real `MessageChannel` in node carry the same session as the simulated pipe.
 - Guard: the page's boot chunk stays inside the budget; with the toggle off nothing of this loads.
-- **Thresholds, as failing tests** (section 11): snapshot bytes for 2 and for 8 seats; up bytes a second per client.
+- **Byte budgets, as failing tests** (section 11, rule 6): snapshot bytes for 2 and for 8 seats; up bytes a second per client, with and without the repeats.
+- The wire type: its key list against `InputIntent`'s and `FootIntent`'s (a new field fails until it is sorted into "hands" or "derived"); **a record with `warp` set moves no pilot**.
 
 ### Phase 1b: two browsers, through a server
 
@@ -674,13 +699,13 @@ Rules for every phase:
 
 **In it**
 - `src/server`: the Node host, one room, `ws`, a WebSocket transport, `npm run mp:server` on a pinned local port, the allowed origins, the caps.
-- **The measurement the host card waits for**: the room stepping a city run per seat, as a benchmark only (never played), for 1, 2, 4 and 8 seats.
-- Frame cost of one and of seven remote craft on a phone (`npm run perf`).
+- The relay's own cost, recorded: room milliseconds a tick and heap for 8 seats and for 8 rooms. (Not a run per seat: that sum is already known, section 4.8. The stepping measurement is phase 4a's.)
+- Frame cost of one and of seven remote craft on a phone, recorded with `npm run perf`'s harness. A recorded trend, as that harness is by its own rule ("a trend, never a gate", `tools/release/CLAUDE.md:14`).
 
 **Tests, written first**
-- Server: `hello` then `welcome`; a second client joins and both get the roster; a client leaves and the other is told; a version mismatch is refused; a malformed message is dropped and the room keeps ticking; an unknown `Origin` is refused by the socket and by `GET /worlds`; a real `ws` round trip on an ephemeral port.
+- Server: `hello` then `welcome`; a second client joins and both get the roster; a client leaves and the other is told; a version mismatch is refused; a malformed message is dropped and the room keeps ticking; an unknown `Origin` is refused by the socket and by `GET /worlds`; **sockets with different forwarded addresses are counted apart, and with no forwarded header nobody is capped by address**; a real `ws` round trip on an ephemeral port.
 - Guard: the server's entry imports nothing from render, ui or Babylon; with the server unreachable, single player launches and the tracer shows "offline".
-- **Thresholds, as failing tests**: room milliseconds a tick for 1, 2, 4 and 8 seats, with a margin for CI's machine.
+- **Budget** (section 11, rule 6): the relay's milliseconds a tick for 8 seats, in the budget file.
 
 ### The recolour (parallel, single-player buildable)
 
@@ -704,12 +729,13 @@ Rules for every phase:
 - Names: full cleaning, dedupe with numbers, the word list.
 - The title's buttons, under the switch (the standard look waits for call 1).
 - City arrival through the wall doors with the alarm, per craft, queued; the door's openness in core. **Worlds are city worlds through phase 6**; the space arrival and space rows come with phase 7.
+- **What that means while the room is still a relay.** The joiner's own page flies its arrival on the rails, as single player does, and the room relays the pose. The room owns the two things everyone must agree on, both pure functions it calls on its tick: the arrival queue (who goes when, 2 s apart) and the doors' openness (`doorsWanted` over the relayed poses). There are no foes yet, so "cannot be hit" and "not a target" have nothing to test here; those tests are phase 5's.
 - The deploy: a Dockerfile and the host's config, written by an agent; the account, the secrets and the first deploy are David's.
 
 **Tests, written first**
 - Units: the fresh-world rule as a table of cases (no worlds; one at wave 6; one full at wave 2; two empty; the last player leaves the only fresh world; a world crossing wave 5); list order; the biome a row shows; locking at 8; colour allocation (the five in order, a pick honoured, **a taken pick answered with the lowest free colour and never a refusal**, two joins picking the same colour in one tick both seated and distinct, release on leave, seats 6 to 8 distinct from all in play and from the foe colour, repeatable from the seed); names (16 characters, NFKC, control and direction characters, "Rick 2", number reuse, empty, a listed word, "Scunthorpe", a Cyrillic look-alike of a taken name gets a number); the stored name (saved, pre-filled, storage that throws); ping's median.
-- Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; **a drop after the page went hidden is held 120 s**; **a held seat is not a target and cannot be hit**; **a world with only held seats is not empty and does not close**; idle kick; an empty world closes and a fresh one exists; eight sockets from one address are all seated and the ninth connection is refused; the room cap answers `busy`.
-- Arrival: a joiner's craft follows the rails with no debris and no explosion event; the doors' openness, stepped on the tick, opens before the craft reaches them and shuts after; two joiners 2 s apart share one opening; the alarm event fires once per arrival; an arriving craft cannot be hit.
+- Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; **a drop after the page went hidden is held 120 s**; a held seat is drawn faded and its pose no longer moves; **a world with only held seats is not empty and does not close**; idle kick; an empty world closes and a fresh one exists; eight sockets from one address are all seated and the ninth connection is refused; the room cap answers `busy`.
+- Arrival: a joiner's craft follows the rails with no debris and no explosion event; the doors' openness, stepped on the tick, opens before the craft reaches them and shuts after; two joiners 2 s apart share one opening; the alarm event fires once per arrival.
 - Simulated transport: a join over a 300 ms pipe; a drop during the arrival, then a reconnect; a page hidden mid-arrival (`suspend`, then the socket closes), then a reconnect a minute later.
 - UI (jsdom and `npm run a11y`): the window's fields and labels; a locked row cannot be selected; Join disabled until a world is selected; each failure line; the Multiplayer button's four states; **with the server unreachable, Single player launches with no delay**.
 
@@ -747,7 +773,8 @@ Rules for every phase:
 - The golden, before anything moves. Every PR here shows it green, and a PR that edits `goldenView` says why.
 - Units: `stepWorld` with one player equals the golden; with two players and no interaction, each player's projection equals a solo run's on the same inputs; machines (own, park, board, **another's machine refuses**, a reserved spare refuses anyone else); one driver a car; event actors.
 - Record and replay: a recorded session of two players' inputs replays to the same hash (this is #835's slice 4, done for N players).
-- **Threshold**: `stepWorld` milliseconds for 1 and 8 scripted players.
+- **Budget** (section 11, rule 6): `stepWorld` milliseconds for 1 and 8 scripted players. This is the number the second host card waits for (section 9).
+- The wire: `warp`, `ride` and `taken` are gone from the record and the lift still carries the pilot (the golden's lift script).
 
 ### Phase 4b: the client that does not wait
 
@@ -768,7 +795,8 @@ Rules for every phase:
 - Time: **one client's hit-stop, MIA and hidden tab leave the hosted room's step rate unchanged**; a hidden tab's craft lets go of the stick.
 - Server: a client's `start`, `world` and acts are refused by a hosted room; a client that stops sending is stepped with a let-go stick.
 - Single player on the Worker equals single player on the loopback (the golden), and with the toggle off the Worker is never built.
-- **Thresholds**: a 20-step replay in milliseconds on the perf harness; bytes a second per client at 2 and 8 players; room milliseconds a tick for 8 players; phone frame time with 7 remote craft.
+- In play, the desync count is the count of snapshots whose error passed the tolerance: zero on one engine, and a forced 2 cm error counts one.
+- **Budgets** (section 11, rule 6): bytes a second per client at 2 and 8 players as tests; a 20-step replay and the room's milliseconds a tick for 8 players in the budget file; phone frame time with 7 remote craft recorded on the perf trend.
 
 ### Phase 5: fight together
 
@@ -780,10 +808,10 @@ Rules for every phase:
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
-- Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; players do not collide; **a building one player fells harms no other player on foot under it**; **a teammate's rounds pass through a car another player is driving**; a second player cannot take a car that has a driver.
+- Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; players do not collide; **a building one player fells harms no other player on foot under it**, and one a foe fells harms whoever is under it; **a teammate's rounds pass through a car another player is driving**; a second player cannot take a car that has a driver.
 - Units: MIA holds one player and not the world; the return through the doors; a held item drops at MIA and on leaving; a pickup taken by one is gone for all.
 - Two-client loopback: both see the same foe go down at the same tick, credited to the same player; a foe switches target between two scripted players as the table says.
-- Simulated transport: a kill under 300 ms and jitter is counted once; a player who drops mid-fight is no longer a target after the hold.
+- Simulated transport: a kill under 300 ms and jitter is counted once; a player who drops mid-fight is no longer a target after the hold; **a held seat is not a target and cannot be hit**; an arriving craft cannot be hit until its handover ends.
 - `ai:bench` with 8 quarries, as a number in the PR.
 
 ### Phase 6: endless
@@ -795,7 +823,7 @@ Rules for every phase:
 Can be built in parallel with phases 2 to 5: the generator is core and single-player-testable from day one.
 
 **Tests, written first**
-- Units: waves 1 to 3 are David's lineup exactly; **`budget(n + 1) > cost(wave n)` from wave 3 on**; the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
+- Units: waves 1 to 3 are David's lineup exactly; **`budget(n + 1) > cost(wave n)` from wave 3 on**, and a wave spends its whole budget (a grunt costs 1, so nothing is ever left over; without this the first test passes on a generator that buys nothing); the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
 - Units for the run shape: out until the wave clears or 45 s; a solo MIA ends the world; all down ends it; a leaver is not down; **a rejoin in the same wave is still MIA**; **an idle seat is not counted in the budget or the alive cap and does not keep a world alive**; **the budget is recounted when a seat leaves**; a joiner's protoculture ticks; the world's wave is what the directory lists.
 - Loopback: 30 waves of a scripted run stay deterministic (fingerprint).
 - Server: a lost world closes, its players get the reason, a fresh world exists.
@@ -836,11 +864,21 @@ David's rule, made concrete. It applies to every PR that touches `src/core/net`,
 2. **Run it and read the failure.** It must fail **for the right reason**: the assertion about the missing behaviour, not a missing import, a typo or a timeout. A new module therefore starts as a typed stub that returns a wrong value, committed with its test, so the first failure is an assertion.
 3. **Write the code** until it passes. Nothing beyond what the test asks.
 4. **The PR body shows both runs**: the failing output (the test's name and its assertion message) from before the code, then the passing output. One pair per behaviour, or one block for a table of cases.
-5. **A gate checks it, so nobody has to be trusted.** A pasted failing run proves nothing. So: a PR that touches `src/core/net`, `src/server` or other multiplayer code must contain **a test-only commit before any code commit** (stubs allowed). A script beside the existing `Built by:` gate (`tools/autonomy/review-gate.ts`) checks out that commit, runs the changed test files with Vitest's JSON reporter, and requires at least one assertion failure and no collection or import error; then it requires the head to pass. It is one small script with its own tests, written first, in phase 1a's first PR. It runs from the existing `ci` entry, so no workflow file changes.
-6. **Numbers are tests.** Bytes a snapshot, room milliseconds a tick, replay milliseconds and frame cost are assertions with thresholds from the phase that introduces them, with a margin for CI's machine, not figures in a PR body. A threshold is set from the first measurement and only loosened in a PR that says why.
+5. **A gate checks it, so nobody has to be trusted.** A pasted failing run proves nothing. So: a PR that touches `src/core/net`, `src/server` or other multiplayer code must contain **a test-only commit before any code commit** (stubs allowed). A script checks out that commit, runs the changed test files with Vitest's JSON reporter, and requires at least one assertion failure and no collection or import error; then it requires the head to pass. It is one small script with its own tests, written first, in phase 1a's first PR. Where it runs, checked against the repo:
+   - **Not beside the `Built by:` gate**, as the review proposed. That gate is "pure, plain Node ... the merge sweep runs it from a sparse checkout" (`tools/autonomy/review-gate.ts:17-18`): no packages, so no Vitest.
+   - **Not as a new CI job**, as the review also proposed: that is an edit to `.github/workflows/`, which builders do not make.
+   - **Inside `ci:fast`**, which has the packages. CI checks out with `fetch-depth: 2` (`ci.yml:54`), so the script fetches the PR's own commits itself (`git fetch --deepen`, to the merge base) and runs the earlier commit in a temporary worktree.
+   - **"The PR's own commits"** means its non-merge commits since the merge base. `pr:refresh` merges `main` into a branch; a merge commit is neither test nor code and is skipped.
+   - **A PR that adds no behaviour** (a move, a rename, most of phase 4a) has nothing that can fail first. It says so in one body line, `No new behaviour: <reason>`, as a bug PR says `No shot: <reason>`, and the gate then asks for the other proof instead: the pinned test it relies on (the golden) shown **red under a named one-line mutation**, in a commit of its own, then green with the mutation reverted. A pinning test that has never been seen to fail has not been shown to guard anything. The Opus reviewer checks the reason; the script checks the red and the green.
+   - **What the gate cannot see** is whether an assertion failed for the *right* reason. That stays the reviewer's to read (`tools/autonomy/review-brief.md`), with the failing message in the PR body.
+6. **Numbers have budgets, and the kind of number decides the kind of gate.** The review asked for every number to be a failing test with a threshold. That holds for the ones a machine counts the same way every time, and not for the ones a stopwatch reads on a shared runner:
+   - **Bytes and counts are tests.** Snapshot bytes, bytes a second on a scripted session, steps replayed per correction, records per message: deterministic, asserted in `ci:fast` from the phase that introduces them.
+   - **Milliseconds in node are a budget file**, as the first-play budget already is (`npm run budget`: "exits 1 when a number passes `tools/budget/first-play.json`"; `-- --update` takes today's numbers plus 10% and the PR says why, `tools/release/CLAUDE.md:16`). Room milliseconds a tick, `stepWorld` for 1 and 8, a 20-step replay: measured as a median over many runs, failed at twice the stored figure, so a doubling is caught and a noisy runner is not. Not a Vitest assertion in the edit loop: no `ci:fast` file may take more than a few seconds (`tools/ci/CLAUDE.md`), and the repo's other stopwatch, `ai:bench`, is kept out of `ci` for the same reason.
+   - **Frame time on a phone is a trend**, on the perf harness, which is "a trend, never a gate" by its own rule (#1431).
+   - A budget is set from the first measurement and only loosened in a PR that says why.
 7. **A bug found in play** gets a failing test that reproduces it on the simulated transport before its fix.
 
-The harness the phases share, built first in phase 1 (its own tests first):
+The harness the phases share, built first in phase 1a (its own tests first):
 
 - **`createSimTransport(options)`** in `src/core/net`: a `Transport` with a manual clock and a seed. Options: delay, jitter, drop, duplicate, reorder, stalls, a hard disconnect. WebSocket never drops or reorders (loss shows up as a stall, then a burst), so the stall cases model the real pipe and the drop cases prove the protocol does not lean on reliability it may lose later.
 - **`createHarness({ players, pipes, seed, clock })`**: one room, N clients, each on its own simulated pipe, all on one manual clock. `clock: 'host'` ticks the room from the clock at 60 Hz (a hosted world); `clock: 'client'` ticks it when its one client sends (single player today). The two-client suites run in host mode and the single-player suites in both, because the client-clocked mode is the one that could regress unseen.
@@ -857,9 +895,9 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 
 | Risk | How it bites | What the design does | What is left |
 |---|---|---|---|
-| **Cheating** | Speed, teleport, infinite ammo, killing everything | From phase 4b the server takes only what the hands did (no `speedBonus`, no client sight limits, clamped axes), one step a tick; it refuses `start`, `world` and acts; the wire check is deep and fuzzed | **Phases 1 to 3 trust each client about its own pose** (the relay): a cheat there can only misplace itself. An aim bot is undetectable and not worth fighting for friends with a link. A player can still read the whole snapshot. |
-| **CPU** | A seat is 88 ms of CPU a second; a free tenth of a core cannot run a world | The relay needs none; phase 1b measures before the host is chosen; thresholds as tests | A shared world may still be too heavy for the cheapest instance. Then the choice is a bigger instance or fewer worlds, and it is David's. |
-| **Denial** | A script fills every world, or floods a room | Per-IP caps, payload and rate caps, the room cap, idle kicks | A free tier cannot absorb a real attack. The answer is that single player does not care. |
+| **Cheating** | Speed, teleport, infinite ammo, killing everything | From phase 4b the server takes only what the hands did (no `speedBonus`, no client sight limits, no `warp`, clamped axes), one step a tick; it refuses `start`, `world` and acts; the wire check is deep and fuzzed | **Phases 1 to 3 trust each client about its own pose** (the relay): a cheat there can only misplace itself. An aim bot is undetectable and not worth fighting for friends with a link. A player can still read the whole snapshot. |
+| **CPU** | A player is some 50 ms of CPU a second and the cost is per player: a full world is about 400 ms, and a correction's replay is 14 ms on a desktop | The relay needs none; phase 4a measures `stepWorld` before the stepping host is chosen; budgets from the phase that introduces each number | Nine tenths of the step is the player's Guardian kit. Until someone profiles it, one shared core holds two full worlds and a phone cannot afford a replay. This is the plan's second largest risk after the split. |
+| **Denial** | A script fills every world, or floods a room | Per-address caps (on the forwarded address), payload and rate caps, the room cap, idle kicks | A free tier cannot absorb a real attack. The answer is that single player does not care. |
 | **Desync** | A client's world drifts from the server's | The server is the only truth; prediction is corrected every snapshot; a fingerprint counts mismatches; the simulated-pipe tests | Cross-engine float differences make small corrections normal. If they are visible on Safari, the correction's ease is the tuning point. |
 | **The split breaks single player** | 5,400 lines of `run.ts` change shape | The golden, pinned first; small PRs; one deliberate re-pin with shots | The largest schedule risk in the plan. It is why the tracer and the join flow come first. |
 | **Breakables in core** | Hundreds of objects join the sim and the snapshot | Events plus a join-time list, never per-tick state | Unmeasured. If a phone's prediction cannot afford it, small props become view-only in shared worlds and stop blocking anything. |
@@ -883,8 +921,11 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 8. **Remote players use the low-power craft model** on every device until phase 1's numbers say a desktop can afford more.
 9. **The server is deployed by the host's own link to the repository or by David's hand.** No workflow is added or edited by this plan.
 10. **I did not verify the hosts' terms on their own pages**, and I did not open the pilot's atlas or the craft's textures; the red's inventory is from the glTF's JSON.
-11. **The two measured figures are the reviewer's**, from a throwaway test it deleted; I could not re-run them (this session has no installed packages). Phase 1b repeats them as kept tests.
-12. **The test-first gate can run from the existing `ci` entry.** If it needs a workflow change after all, that is Tower's or David's to make, not a builder's.
+11. **The measured figures are from throwaway tests**, the reviewer's and then mine (the table at the top), both deleted. They are one scripted device on one seed on a shared Xeon: good for the order of magnitude and for where the time goes, not for a budget. The kept measurements are phase 1b's and 4a's.
+12. **The test-first gate runs inside `ci:fast` and fetches the commits it needs.** If a shallow checkout cannot be deepened from inside the job, the gate needs a workflow change, and that is Tower's or David's to make, not a builder's.
+13. **The title asks the server for the count once, after the page is loaded and idle.** His requirement (the button shows how many are playing) needs it. A single-player visit therefore touches the game server once, sends nothing about the player, and never waits for the answer.
+14. **Names are Latin, Greek or Cyrillic letters, digits and spaces.** Anything else is removed, so a name written wholly in another script becomes "Pilot". Enough for the friends this is for; a wider table is a later change to one data file.
+15. **A building a foe brings down still kills whoever is under it**; only a player's own demolition is limited to that player.
 
 ## 13. Open calls for David
 
@@ -895,13 +936,11 @@ One choice each, for the decision cards. My pick is marked. The first draft had 
 - **B.** The launch line stays where it is, now reading "SINGLE PLAYER · press Space to launch", with one smaller Multiplayer button under it. Both are offered by name. **(my pick: a friend's first ten seconds stay what they are)**
 - **C.** No change to the title; Multiplayer lives in the menu. This drops David's "the loading screen offers Single player or Multiplayer".
 
-Either A or B shows the count, which means a single-player visit asks the game server for it once (section 6.1). If David would rather it did not, say so on the card and the count moves to after the button is pressed.
-
-**2. The host** (blocking: hosting, and for A a card on file). Section 9; provider figures to be re-checked on their own pages first.
-- **A.** Fly.io's Free plan: always on, a shared core, the only free row with the CPU for a shared world. Needs David's card; no hard cap.
-- **B.** Render's free web service: no card, cannot bill, sleeps. Enough for phases 1 to 3 (a relay); must be replaced at phase 4.
+**2. The relay's host, for phases 1b to 3** (blocking: hosting, and for A a card on file). Section 9; provider figures to be re-checked on their own pages first. The room in these phases relays and steps nothing, so CPU is not the question here. The host that steps worlds is a later card, after phase 4a's measurement.
+- **A.** Fly.io's Free plan: always on, and the likeliest to be kept at phase 4. Needs David's card now; no hard cap.
+- **B.** Render's free web service: no card, cannot bill. It sleeps: the first friend in waits about a minute. **(my pick: it costs nothing and risks nothing while the server is only a relay, and the container moves)**
 - **C.** Oracle's Always Free VM: the most CPU, and a server to look after.
-- **D.** Decide after phase 1b's measurement; until then everything runs in two tabs or against a local server. **(my pick: the first draft's pick was wrong by a measurement, and the next one should not be a guess)**
+- **D.** No host yet: two windows on one machine and a local server until the phase 4a card. Nobody outside David's desk plays before then.
 
 **3. How long a shared world runs.** Section 8.1.
 - **A.** Three waves and Victory, as single player. The world list then shows waves 1 to 3 only.
@@ -942,35 +981,47 @@ Either A or B shows the count, which means a single-player visit asks the game s
 
 Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
 
-## 14. What the review changed
+Not on a card **yet**, because it cannot be answered yet: the host that steps worlds. It is filed after phase 4a with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second, one choice, blocking.
 
-The adversarial review (Opus, run `adv-1533`) made 25 findings. I checked the code behind each and took them all. The ones that changed the design:
+## 14. Adversarial review: disposition
 
-| # | Finding | Change |
-|---|---|---|
-| 1 | A seat costs 1.46 ms a step (measured); a tenth of a core cannot run two; a 30 Hz room is the same CPU or another sim | Host pick withdrawn; the fallback deleted; CPU as a tested threshold in phase 1b; call 2 now waits for the number (4.8, 9) |
-| 2 | `speedBonus` and the sight's limits and cone are client-set on the wire | The record carries only what the hands did; clamps at the door; three tests in phase 1a (3.2, 4.4) |
-| 3 | Phase 1's "client equals server" test could not pass: acts, time, `lowPower` and starts all diverge | Phase 1's room is a relay and says so; no equality is claimed (10) |
-| 4 | Protoculture and the page's time-bending were missing from the audit | Added to 3.2 and 3.10; protoculture named in 4a; open call 8 |
-| 5 | A felled building, a shot car and shared vehicles let one player hurt another | Rules and tests in 7.4 and phase 5; the golden's scripts cover driving, the tram, the lift and the cassette |
-| 6 | A fingerprint of the run cannot survive the split; an exact hash is useless across engines | The golden is a projection; two desync hashes, exact in tests and coarse in play (4.7, 4a) |
-| 7 | "No switch" covered more than the split | Phase 4 split in two; the pipe change is behind `netpipe`, loopback the default until a phone measurement (4a, 4b) |
-| 8 | Deltas assumed a reliable pipe while the tests dropped packets | Deltas against the acknowledged snapshot; a dropped-delta test (4.5) |
-| 9 | 60 records a second is ten times the up budget; "two a tick" was ambiguous | Batched, with unacknowledged records repeated; the room never steps a seat twice a tick (4.3) |
-| 10 | Replay cost and the real snapshot size | Thresholds as tests; the missile pool a value before any prediction; your own record sent whole (4.5, 4.7) |
-| 11 | Phase 1 was too big and needed a terminal to play | 1a in two tabs on David's own copy; 1b the Node host; the recolour on its own (10) |
-| 12 | Six values of one `mp=` word cannot stack | One toggle a phase (10) |
-| 13 | A per-IP cap of 3; held seats against closing worlds; a held craft dying; a short hold on phones | Cap of 8; empty excludes held seats; a held craft is untouchable; 120 s after a hidden page (4.8, 5, 6.3) |
-| 14 | The wave budget made wave 4 easier than wave 3 | `budget(n) = 16 + 3 × (n − 3)`, and a test (8.3) |
-| 15 | "Griefing: none" was false for the endless run | Active seats only; recount on leave; a rejoin keeps its MIA (8.2) |
-| 16 | A space room's wave meant nothing before phase 7 | City worlds only through phase 6 (5, 10) |
-| 17 | A join could fail over a colour | Never refused; the lowest free colour, reported (6.2, 7.1) |
-| 18 | Look-alike names; the burst; `renamed`; `typing` | A skeleton compare; burst of two; no rename; `typing` on edges (7.3) |
-| 19, 20 | Call 1's options bent the requirement; calls bundled choices | B names Single player; C and the old 7C marked as dropping a requirement; ten calls, one choice each (13) |
-| 21 | Test-first was self-reported | A gate: a test-only commit that must fail on an assertion, then the head must pass (11) |
-| 22 | The queue shipped in phase 1 but met the full pipe table in phase 4 | The whole table in phase 1a (10) |
-| 23 | Missing cases | Hidden tab, iOS backgrounding, fuzzing, origins, held seats, zone change; phase 8's tests listed (10) |
-| 24 | Performance numbers failed nothing | Thresholds as failing tests from the phase that introduces them (11) |
-| 25 | The harness had one clock mode | a `clock` option, host or client; single player run in both (11) |
+The review (Opus, run `adv-1533`, [its comment](https://github.com/baldie/Robotech/pull/1533#issuecomment-7727954989)) made 25 findings. Every file and line it cites was opened at this branch's head, and its two measurements were re-run (the table at the top). **Revised** means the spec changed as the finding asked. **Part** means some of it was taken and some rebutted, with the evidence. Nothing was rebutted whole: every finding found something real.
 
-What I did not take as written: the reviewer suggested dropping the title's option C; I kept it, marked as dropping a requirement, because the choice is David's to refuse.
+| # | Finding | Checked against | Disposition | Where |
+|---|---|---|---|---|
+| 1 | A seat is 1.46 ms a step; a tenth of a core cannot run two; a 30 Hz room is the same CPU or another sim; no egress column | `run.ts:4612` and `loop.ts:15` hold. Re-measured: 1.10 to 1.37 ms. Render's outbound allowance could not be checked (this session cannot reach `render.com`) | **Part.** Revised: the host pick and the 30 Hz fallback are gone; CPU and egress rows added; the egress point is carried as unchecked. Rebutted: "room step time for N seats, as a phase 1 test". Phase 1's room is a relay and steps nothing, and a run per seat is N times a number measured twice. Nine tenths of the step is the player's own, so the deciding number is `stepWorld` for 8, which first exists in phase 4a. The host call is split to match: the relay's host now, the stepping host after 4a | 4.8, 9, phases 1b and 4a, call 2 |
+| 2 | `speedBonus` and the sight's limits and cone are client-set on the wire; the axes are unclamped; the wire check is shallow | `intent.ts:11`, `run.ts:4619-4625`, `arcade.ts:17-26`, `aim.ts:94-101`, `run.ts:4902, 4930`, `port.ts:62-63` all hold. Measured: `speedBonus: 50` flies 14,517 m/s against 297 | **Revised, and widened.** The record carries only what the hands did; clamps at the door. The review missed the worse one: `FootIntent.warp` is a teleport on the same record (`pilot.ts:173-177`, `run.ts:5207-5209`), with `ride` and `taken`. They leave the wire too, and a test fails on any new intent field until it is sorted | 3.2, 4.4, phases 1a and 4a |
+| 3 | Phase 1's "client equals server" cannot pass: acts, time, `lowPower` and starts diverge | `acts.ts:21`, `main.ts:3380`, `main.ts:762-767`, `rules.ts:171`, `main.ts:3233-3254`, `main.ts:1431` hold. Its `death.ts:80-81` is `src/core/death/death.ts:80-81` | **Revised.** Phase 1's room is a relay and claims no equality. Added on checking: each page's run is a city visit with the waves off while the room relays, or each player fights a private wave | Phase 1a |
+| 4 | Protoculture pickups and the page's hit-stop and slow motion are client-only rules the audit missed | `main.ts:762-767` holds; `collectProtoculture(run, rules)` takes no id at all (`run.ts:3980`) | **Revised.** Both in the audit; protoculture named in 4a item 3; open call 8 | 3.2, 3.10, 4a, call 8 |
+| 5 | A felled building, a shot car and shared vehicles let one player hurt another | `worldStep.ts:177-188` and `run.ts:1516-1549` hold | **Revised.** Rules and tests; the golden's scripts cover driving, the tram, the lift and the cassette. Added: a building a foe fells still harms whoever is under it | 7.4, phases 4a and 5 |
+| 6 | A fingerprint of the run cannot survive the split; `Infinity` is already handled; an exact hash is useless across engines, so hash a coarse quantisation | `fingerprint.ts:8-17` holds (`String(v)` at `:10`) | **Part.** Revised: the golden is a projection. Rebutted: the coarse hash. Rounding then hashing has no tolerance: 0.49999 and 0.50001 cm round to 0 and 1 and hash apart. The in-play count is the number of reconciliations whose measured error passes a tolerance; no second hash | 4.2, 4.7, phases 4a and 4b |
+| 7 | "No switch" covered more than the split; the Worker doubles the city on a phone | Decision 0019's phone line holds; `cityRules.test.ts:458` holds, and the build measured 1.3 to 2.6 s here, worse than its comment | **Revised.** 4a the split with no switch; 4b behind `netpipe`, loopback the default until a real-phone measurement | Phases 4a, 4b |
+| 8 | Deltas assumed a reliable pipe while the tests dropped packets | The spec's own text | **Revised.** Deltas against the acknowledged snapshot; a dropped-delta test | 4.5, phase 4b |
+| 9 | 60 records a second is ten times the up budget; "two a tick" was ambiguous | `messages.ts:41-60`: a record is a full intent, a foot intent and a `Sight` | **Part.** Revised: batched; the room never steps a seat twice a tick; skipped presses latch. Narrowed: "re-send the last unacked records" in every message. On a WebSocket nothing is lost, so the repeat is cost with no gain; it is on for pipes that can lose, and once after a reconnect | 4.3, phase 1a |
+| 10 | Replay cost; the real snapshot size; the shared missile pool blocks rollback | `run.ts:798-803` holds. Re-measured: 16.7 KB a step, 34.9 KB while the arrival is held | **Revised, and it is worse than the review said.** `stepPlayer` cannot be assumed cheap: 0.78 of 0.87 ms is the player's own kit. The first predicting PR has to bring that down or avoid the replay on phones | 4.5, 4.7, 12 |
+| 11 | Phase 1 too big, and unplayable without a terminal; use two tabs and a SharedWorker | `main.ts:3233` and `main.ts:3025-3031, 3080` | **Part.** Revised: 1a is a room in the browser, 1b the Node host, the recolour its own piece. Corrected: not two tabs. A hidden tab's loop returns at once and a blurred window lets go of the stick, so it is two windows and one pilot at a time, and the spec now says so | Phases 1a, 1b |
+| 12 | Six values of one `mp=` word cannot stack | `experiments.ts:60-70`: a `choice()` holds one value | **Revised.** One `toggle()` a phase | 10 |
+| 13 | A per-IP cap of 3; held seats against closing worlds; a held craft dying; a short hold on phones | The spec's own text | **Revised, with one hole closed.** Cap of 8, empty excludes held seats, a held craft is untouchable, 120 s after a hidden page. The cap as the review wrote it would count the host's proxy as one address and seat eight players on the whole server: it counts the forwarded address, and nothing when there is none | 4.8, 5, 6.3, phases 1b and 2 |
+| 14 | The wave budget made wave 4 easier than wave 3 | Arithmetic: wave 3 costs 16; the first draft's `9 + 2 × (n − 3)` gave wave 4 eleven | **Revised.** `budget(n) = 16 + 3 × (n − 3)`. Added: a wave spends its whole budget, or the review's test passes on a generator that buys nothing | 8.3, phase 6 |
+| 15 | "Griefing: none" was false for the endless run | The spec's own text | **Revised.** Active seats only; recount on leave; a rejoin keeps its MIA | 8.1, 8.2, phase 6 |
+| 16 | A space room's wave meant nothing before phase 7 | The audit's 3.4 | **Revised.** City worlds only through phase 6. David's "anyone in any biome" is kept, and arrives with phase 7 | 5, 10 |
+| 17 | A join could fail over a colour | The spec's own text | **Revised.** Never refused; the lowest free colour, reported | 6.2, 7.1, phase 2 |
+| 18 | Look-alike names; the burst; `renamed`; `typing` | Ran it: `'Rіck'.normalize('NFKC') === 'Rick'` is false | **Revised.** A skeleton compare; burst of two; no rename; `typing` on edges. The script limit is now assumption 14 | 7.3, 12 |
+| 19 | Call 1's options bent the requirement; the count fetch touches a server on every visit | #1527: "The loading screen offers Single player or Multiplayer" and "shows how many people are playing now" | **Part.** Revised: B names Single player; the fetch waits for idle and is said out loud. Rebutted: dropping option C. Refusing it is David's; it stays, marked as dropping his requirement. The fetch itself is not a choice on the card: his requirement asks for the count on the first screen | 6.1, 12, call 1 |
+| 20 | Calls 3, 4 and 5 each held two choices; 7C drops a requirement | #1527: one choice per card | **Part.** Revised: ten calls, one choice each; the old 7C (now 10C) marked. Rebutted: splitting name tags from radar marks. One verdict decides both, "the one enemy colour on the radar and the HUD" (`Taste.md:256`, #1138), so call 7 is one choice. Found on checking: my first revision had hung a second question on call 1 (the count); removed | 13 |
+| 21 | Test-first was self-reported; make it a gate beside `Built by:`, as a CI job | `review-gate.ts:17-18`: that gate runs with no packages from a sparse checkout. `ci.yml:54`: `fetch-depth: 2`. Builders may not edit workflows | **Part.** Revised: a gate, a test-only commit first, an assertion failure required, stubs for new modules. Rebutted: where. It cannot sit beside the `Built by:` gate (no Vitest there) or be a new CI job (a workflow edit). It runs inside `ci:fast` and fetches its own commits. Added: merge commits are skipped, and a no-behaviour PR proves its pinning test red under a named mutation | 11 |
+| 22 | The queue shipped in phase 1 but met the full pipe table in phase 4 | The spec's own phases | **Revised.** The whole table in phase 1a | Phase 1a |
+| 23 | Missing cases | `main.ts:3025-3031, 3080-3082` for the hidden tab | **Revised.** Hidden tab, iOS backgrounding, fuzzing, origins, held seats, zone change; phase 8's tests listed. The foe-facing ones ("not a target", "cannot be hit") moved from phase 2 to phase 5: under a relay there is no foe to test them with | Phases 2, 4b, 5, 7, 8 |
+| 24 | Performance numbers failed nothing: make each a failing test with a threshold | `tools/release/CLAUDE.md:14` (perf is "a trend, never a gate"), `:16` (the first-play budget file), `tools/ci/CLAUDE.md` (no `ci:fast` file over a few seconds), `ai:bench` "not in `ci`" | **Part.** Revised: bytes and counts are tests in `ci:fast`. Rebutted for stopwatch numbers: a millisecond assertion on a shared runner flakes or is set too loose to mean anything. They get a budget file failed at twice the stored figure, as `npm run budget` works today, and phone frame time stays a trend | 11 |
+| 25 | The harness had one clock mode | `server.ts:76-83`: the local server steps when its client sends | **Revised.** `clock: 'host' \| 'client'`; single player run in both | 11 |
+
+**Found while checking, in neither the first draft nor the review**
+
+1. `FootIntent.warp`, `ride` and `taken` are on the wire: a teleport (finding 2's row).
+2. The step's cost is the player's, not the world's: 0.09 ms with the player's Guardian kit off against 0.87 with it. A shared world does not get cheaper per seat, and a prediction replay is not cheap either (4.7, 4.8, the CPU risk).
+3. "Two tabs" cannot be played: `document.hidden` and `blur` (phase 1a).
+4. A per-address cap behind a proxy caps the whole server (4.8).
+5. The relay phases need the waves off on each page, and phase 2's door and queue state needs an owner while there is no shared sim (phases 1a, 2).
+6. A characterisation test, the golden above all, passes the first time it is run. Test-first for it means seeing it fail under a mutation (11, rule 5).
+
+**David's requirements and answers on #1527 are unchanged by either pass.** Two are phased, not dropped: both biomes (phase 7) and a switch for every phase (4a has none, because a switch there would be the second sim he ruled out; its guard is the golden).
