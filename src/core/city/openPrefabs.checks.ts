@@ -7,7 +7,7 @@
 //  - Its street doors are our rule's, on its body's front where the model's
 //    doorways are, inside the model's opening, and no other door.
 //  - Nothing solid stands in a doorway: none of its parts (the portico's columns
-//    and canopy) in the way out to the street, and every floor's doors reach the
+//    and canopy) in the way out to the street (WAY_OUT), and every floor's doors reach the
 //    stair furnished as every office use (core/city/floorUses.checks).
 import { checkFloorUses, newUseTally, OFFICE_USES, type UseTally } from './floorUses.checks';
 import { GROUND, STOREY, STREET_DOOR, type Interior } from './interior';
@@ -16,15 +16,25 @@ import type { CityLayout } from './layout';
 import { OPEN_PREFABS, placeRect } from './prefabs';
 
 /**
- * Each walk-in prefab's doorway in its model, in its own frame at its scale
- * (measured from the source, tools/assets/kits.ts): the opening its door stands
- * in, across its front and up from the ground. The bank's head is 2.9 m, our
- * door's 3.0 m over its 0.3 m step: 0.1 m into the lintel (prefabs.ts says why).
+ * Each walk-in prefab's doorways in its model, one per street door, in its own
+ * frame at its scale (measured from the source, tools/assets/kits.ts): the
+ * opening each door stands in, across its front and up from the ground. The
+ * bank's head is 2.9 m, our door's 3.0 m over its 0.3 m step: 0.1 m into the
+ * lintel (prefabs.ts says why). The shops row's, the flats' and city hall's are
+ * cut to our size at bake (tools/assets/kits.ts OPEN_CUTS).
  */
-export const DOORWAYS: Readonly<Record<OpenPrefabId, { x0: number; x1: number; y1: number }>> = {
-	bank: { x0: -1.3, x1: 1.3, y1: 2.9 },
-	cafe_pavilion: { x0: -1.2, x1: 1.2, y1: 3.12 }
+export const DOORWAYS: Readonly<
+	Record<OpenPrefabId, readonly { x0: number; x1: number; y1: number }[]>
+> = {
+	bank: [{ x0: -1.3, x1: 1.3, y1: 2.9 }],
+	cafe_pavilion: [{ x0: -1.2, x1: 1.2, y1: 3.12 }],
+	shops_row: [-20.75, -7.25, 6.25, 18.85, 25.9].map((u) => ({ x0: u - 1.25, x1: u + 1.25, y1: 3 })),
+	apartments: [{ x0: -1.25, x1: 1.25, y1: 3 }],
+	city_hall: [{ x0: -1.3, x1: 1.3, y1: 3 }]
 };
+
+/** The way out of a door that nothing solid may stand in (m): its width this deep, then a lane this wide on to `reach` (a portico's middle bay). */
+export const WAY_OUT = { deep: 2.5, lane: 1.5, reach: 6 } as const;
 
 /** How far into the model's lintel our door's head may stand (m). */
 export const HEAD_SLACK = 0.11;
@@ -79,8 +89,11 @@ export function checkOpenPrefabs(
 		const { x, z, yaw } = place;
 		const front = placeRect({ x0: 0, x1: 0, z0: 0, z1: 1 }, 0, 0, yaw);
 		const out = [front.x1 + front.x0, front.z1 + front.z0];
-		const way = DOORWAYS[kind];
-		const opening = placeRect({ x0: way.x0, x1: way.x1, z0: 0, z1: 0 }, x, z, yaw);
+		const ways = DOORWAYS[kind].map((w) => ({
+			...w,
+			opening: placeRect({ x0: w.x0, x1: w.x1, z0: 0, z1: 0 }, x, z, yaw)
+		}));
+		const across = Math.abs(out[0]!) > 0.5;
 		for (const d of doors) {
 			const w = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
 			if (Math.abs(w - STREET_DOOR.width) > 1e-6) bad.push(`${at}: a door ${w.toFixed(2)} m wide`);
@@ -90,31 +103,42 @@ export function checkOpenPrefabs(
 				bad.push(`${at}: not a street door`);
 			if (Math.abs(d.out[0] - out[0]!) > 1e-6 || Math.abs(d.out[1] - out[1]!) > 1e-6)
 				bad.push(`${at}: a door facing (${d.out}), its front (${out})`);
-			if (d.y1 > way.y1 + HEAD_SLACK) bad.push(`${at}: its door's head over the model's`);
-			// Inside the model's opening, across its front.
-			for (const e of [d.a, d.b]) {
-				const along = Math.abs(out[0]!) > 0.5 ? e[1] : e[0];
-				const [lo, hi] =
-					Math.abs(out[0]!) > 0.5 ? [opening.z0, opening.z1] : [opening.x0, opening.x1];
-				if (along < lo - 1e-3 || along > hi + 1e-3)
-					bad.push(`${at}: a door's side at ${along.toFixed(2)}, its doorway ${lo}..${hi}`);
-			}
-			// Nothing solid in the way out: none of its parts within 3 m of the door, under its head.
+			// Inside one of the model's openings, across its front, under its head.
+			const sides = [d.a, d.b].map((e) => (across ? e[1] : e[0]));
+			const way = ways.find(({ opening: o }) => {
+				const [lo, hi] = across ? [o.z0, o.z1] : [o.x0, o.x1];
+				return sides.every((v) => v >= lo - 1e-3 && v <= hi + 1e-3);
+			});
+			if (!way)
+				bad.push(`${at}: a door at ${sides.map((v) => v.toFixed(2))}, in none of its doorways`);
+			else if (d.y1 > way.y1 + HEAD_SLACK) bad.push(`${at}: its door's head over the model's`);
+			// Nothing solid in the way out, under its head: none of its parts across the door's
+			// width WAY_OUT.deep out, nor in a lane WAY_OUT.lane wide on to WAY_OUT.reach.
 			const mx = (d.a[0] + d.b[0]) / 2,
 				mz = (d.a[1] + d.b[1]) / 2;
-			const half = STREET_DOOR.width / 2 - 0.05;
 			const ux = -out[1]!,
 				uz = out[0]!;
-			const lane = {
-				x0: Math.min(mx - ux * half, mx + ux * half, mx - ux * half + out[0]! * 3),
-				x1: Math.max(mx - ux * half, mx + ux * half, mx + ux * half + out[0]! * 3),
-				z0: Math.min(mz - uz * half, mz + uz * half, mz - uz * half + out[1]! * 3),
-				z1: Math.max(mz - uz * half, mz + uz * half, mz + uz * half + out[1]! * 3)
+			const box = (half: number, from: number, to: number) => {
+				const xs = [-half, half].flatMap((h) => [from, to].map((r) => mx + ux * h + out[0]! * r));
+				const zs = [-half, half].flatMap((h) => [from, to].map((r) => mz + uz * h + out[1]! * r));
+				return {
+					x0: Math.min(...xs),
+					x1: Math.max(...xs),
+					z0: Math.min(...zs),
+					z1: Math.max(...zs)
+				};
 			};
+			const lanes = [
+				box(STREET_DOOR.width / 2 - 0.05, 0, WAY_OUT.deep),
+				box(WAY_OUT.lane / 2, WAY_OUT.deep, WAY_OUT.reach)
+			];
 			b.parts.forEach((q, i) => {
 				if (i === bodyIndex || q.y0 > d.y1) return;
-				if (q.x0 < lane.x1 && q.x1 > lane.x0 && q.z0 < lane.z1 && q.z1 > lane.z0)
-					bad.push(`${at}: part ${i} in the way out of a door`);
+				for (const lane of lanes)
+					if (q.x0 < lane.x1 && q.x1 > lane.x0 && q.z0 < lane.z1 && q.z1 > lane.z0) {
+						bad.push(`${at}: part ${i} in the way out of a door`);
+						return;
+					}
 			});
 		}
 		// Every floor's doors reach the stair, furnished as every office use, nothing in a doorway.

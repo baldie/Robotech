@@ -29,7 +29,7 @@ import {
 	type Prefab,
 	type PrefabKind
 } from './prefabs';
-import { citySim, type CitySim } from './simCity';
+import { cityLayout, citySim, type CitySim } from './simCity';
 import { simFootWorld } from './simFoot';
 
 const KINDS: readonly PrefabKind[] = [...PREFAB_IDS, ...TOWER_IDS];
@@ -202,9 +202,10 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 		kind: PrefabKind,
 		from: [number, number],
 		to: [number, number],
-		open = false
+		open = false,
+		seed = 5
 	) {
-		const { sim, world } = cityOf(search, 5);
+		const { sim, world } = cityOf(search, seed);
 		const b = sim.layout.buildings.find((q) => q.prefab?.id === kind && !!q.prefab.open === open)!;
 		expect(b, kind).toBeDefined();
 		const at = atOf(b);
@@ -242,8 +243,16 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 	});
 
 	for (const kind of OPEN_PREFAB_IDS)
-		it(`the walk-in ${kind}: through its street door onto its ground floor, a step up at most`, () => {
-			const { sim } = cityOf('?prefabdoors=open', 5);
+		it(`the walk-in ${kind}: through each street door onto its ground floor, a step up at most`, () => {
+			// The first city with one (seed 5's has no shops row).
+			const seeds = [5, 2, 1, 3, 4, 6, 7, 8, 9, 10, 11, 12];
+			const seed = seeds.find((n) =>
+				cityLayout('?prefabdoors=open', n).buildings.some(
+					(q) => q.prefab?.id === kind && q.prefab.open
+				)
+			);
+			expect(seed, `no city of seeds ${seeds.join(', ')} has a walk-in ${kind}`).toBeDefined();
+			const { sim } = cityOf('?prefabdoors=open', seed!);
 			const id = sim.layout.buildings.findIndex((q) => q.prefab?.id === kind && q.prefab.open);
 			const b = sim.layout.buildings[id]!;
 			const p = OPEN_PREFABS[kind];
@@ -252,16 +261,20 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 			// Our ground floor over the model's (5 cm, as every building's: interior GROUND).
 			expect(ground.y - pavementOf(sim.layout, b, body.z1 + 3)).toBeGreaterThanOrEqual(-near);
 			expect(ground.y - pavementOf(sim.layout, b, body.z1 + 3)).toBeLessThan(0.1);
-			const { walked, pavement } = walkIn(
-				'?prefabdoors=open',
-				kind,
-				[p.enter!.doors[0]!, body.z1 + 3],
-				[p.enter!.doors[0]!, body.z1 - 3],
-				true
-			);
-			expect(walked.reached).toBe(1);
-			expect(walked.lowest).toBeGreaterThan(pavement - near);
-			expect(walked.pilot.position.y).toBeCloseTo(ground.y, 2);
+			// Every door, the shops row's last (5 cm in from its end wall) among them.
+			for (const u of p.enter!.doors) {
+				const { walked, pavement } = walkIn(
+					'?prefabdoors=open',
+					kind,
+					[u, body.z1 + 3],
+					[u, body.z1 - 3],
+					true,
+					seed!
+				);
+				expect(walked.reached, `${kind} door at ${u}`).toBe(1);
+				expect(walked.lowest).toBeGreaterThan(pavement - near);
+				expect(walked.pilot.position.y).toBeCloseTo(ground.y, 2);
+			}
 		});
 });
 

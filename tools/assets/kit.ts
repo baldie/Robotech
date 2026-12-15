@@ -385,6 +385,9 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				if (item.crop && !cropPrimitive(p, item.crop)) continue;
 				// A whole building sealed shut (#1295): its rooms and furniture left out.
 				if (item.hollow && !cropPrimitive(p, item.hollow, false, item.hollowKeep)) continue;
+				// A walk-in one's doorways (#1381): cut through its walls to our door's size.
+				// and its rooms cleared of what the hollow left, its kept frames spared.
+				if (item.cuts && !cutPrimitive(p, item.cuts, item.hollowKeep)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -608,6 +611,137 @@ function cropPrimitive(
 		p.setIndices(
 			p.getAttribute('POSITION')!.clone().setType('SCALAR').setArray(Uint32Array.from(kept))
 		);
+	compactPrimitive(p);
+	return true;
+}
+
+type CutBox = NonNullable<KitItem['cuts']>[number];
+
+/**
+ * Cuts the openings `boxes` out of `p` (#1381, KitItem.cuts), its positions
+ * already in the file's frame: each triangle a box crosses is clipped to the
+ * part of it outside the box (split plane by plane, the pieces outside each
+ * kept, what is left inside dropped), its other attributes interpolated along.
+ * A triangle no box crosses is kept as it is, and so is one wholly inside one
+ * of `spare` (a hollow's kept frames, KitItem.hollowKeep). False if nothing is left.
+ */
+export function cutPrimitive(
+	p: Primitive,
+	boxes: readonly CutBox[],
+	spare: NonNullable<KitItem['hollowKeep']> = []
+): boolean {
+	const semantics = p.listSemantics();
+	const accessors = semantics.map((s) => p.getAttribute(s)!);
+	const sizes = accessors.map((a) => a.getElementSize());
+	const count = p.getAttribute('POSITION')!.getCount();
+	const indexAcc = p.getIndices();
+	const indices: number[] = indexAcc
+		? Array.from(indexAcc.getArray()! as ArrayLike<number>)
+		: Array.from({ length: count }, (_, i) => i);
+	/** A vertex: every attribute's components in order, POSITION's among them. */
+	const vertex = (i: number): number[] => {
+		const out: number[] = [];
+		accessors.forEach((a) => out.push(...a.getElement(i, [] as number[])));
+		return out;
+	};
+	/** Where POSITION's components start in a vertex. */
+	const posAt = sizes.slice(0, semantics.indexOf('POSITION')).reduce((n, k) => n + k, 0);
+	const eps = 1e-6;
+	const lerp = (a: number[], b: number[], t: number) => a.map((v, k) => v + (b[k]! - v) * t);
+	/** The parts of convex polygon `poly` on each side of axis `k` = `v`: [below, above]. */
+	const split = (poly: number[][], k: number, v: number): [number[][], number[][]] => {
+		const below: number[][] = [],
+			above: number[][] = [];
+		for (let i = 0; i < poly.length; i++) {
+			const a = poly[i]!,
+				b = poly[(i + 1) % poly.length]!;
+			const da = a[posAt + k]! - v,
+				db = b[posAt + k]! - v;
+			if (da <= eps) below.push(a);
+			if (da >= -eps) above.push(a);
+			if ((da < -eps && db > eps) || (da > eps && db < -eps)) {
+				const m = lerp(a, b, da / (da - db));
+				below.push(m);
+				above.push(m);
+			}
+		}
+		return [below, above];
+	};
+	const crosses = (poly: number[][], box: CutBox) => {
+		for (let k = 0; k < 3; k++) {
+			const vs = poly.map((q) => q[posAt + k]!);
+			if (Math.max(...vs) <= box.min[k]! + eps || Math.min(...vs) >= box.max[k]! - eps)
+				return false;
+		}
+		return true;
+	};
+	/** What of `poly` lies outside `box`, as convex pieces. */
+	const outside = (poly: number[][], box: CutBox): number[][][] => {
+		if (!crosses(poly, box)) return [poly];
+		const kept: number[][][] = [];
+		let rest = poly;
+		for (let k = 0; k < 3 && rest.length >= 3; k++) {
+			const [lo, mid] = split(rest, k, box.min[k]!);
+			if (lo.length >= 3) kept.push(lo);
+			if (mid.length < 3) return kept;
+			const [inner, hi] = split(mid, k, box.max[k]!);
+			if (hi.length >= 3) kept.push(hi);
+			rest = inner;
+		}
+		return kept;
+	};
+	/** Whether every corner of `poly` lies in `box`, within a millimetre (as a hollow's kept parts). */
+	const within = (poly: number[][], box: CutBox) =>
+		poly.every((q) =>
+			[0, 1, 2].every(
+				(k) => q[posAt + k]! >= box.min[k]! - 1e-3 && q[posAt + k]! <= box.max[k]! + 1e-3
+			)
+		);
+	const out: number[][] = [];
+	let changed = false;
+	for (let t = 0; t < indices.length; t += 3) {
+		let pieces = [[vertex(indices[t]!), vertex(indices[t + 1]!), vertex(indices[t + 2]!)]];
+		if (!spare.some((s) => within(pieces[0]!, s)))
+			for (const box of boxes) pieces = pieces.flatMap((q) => outside(q, box));
+		if (pieces.length !== 1 || pieces[0]!.length !== 3) changed = true;
+		else {
+			const q = pieces[0]!;
+			const same = [0, 1, 2].every(
+				(c) => q[c] && vertex(indices[t + c]!).every((v, k) => v === q[c]![k])
+			);
+			if (!same) changed = true;
+		}
+		// Each convex piece as a fan; slivers of no area dropped.
+		for (const q of pieces)
+			for (let i = 1; i + 1 < q.length; i++) {
+				const a = q[0]!,
+					b = q[i]!,
+					c = q[i + 1]!;
+				const u = [0, 1, 2].map((k) => b[posAt + k]! - a[posAt + k]!);
+				const w = [0, 1, 2].map((k) => c[posAt + k]! - a[posAt + k]!);
+				const n = Math.hypot(
+					u[1]! * w[2]! - u[2]! * w[1]!,
+					u[2]! * w[0]! - u[0]! * w[2]!,
+					u[0]! * w[1]! - u[1]! * w[0]!
+				);
+				if (n > 1e-9) out.push(a, b, c);
+			}
+	}
+	if (!out.length) return false;
+	if (!changed) return true;
+	// Unindexed, then welded back by compactPrimitive: every attribute as floats.
+	accessors.forEach((a, s) => {
+		const k = sizes[s]!;
+		const off = sizes.slice(0, s).reduce((n, m) => n + m, 0);
+		const arr = new Float32Array(out.length * k);
+		out.forEach((v, i) => {
+			for (let c = 0; c < k; c++) arr[i * k + c] = v[off + c]!;
+		});
+		p.setAttribute(semantics[s]!, a.clone().setNormalized(false).setArray(arr));
+	});
+	const seq = Uint32Array.from({ length: out.length }, (_, i) => i);
+	if (indexAcc) p.setIndices(indexAcc.clone().setArray(seq));
+	else p.setIndices(p.getAttribute('POSITION')!.clone().setType('SCALAR').setArray(seq));
 	compactPrimitive(p);
 	return true;
 }
