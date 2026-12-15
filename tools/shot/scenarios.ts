@@ -28,11 +28,45 @@ export interface Scenario {
 	steps?: Step[];
 	/** The default `?shotcam=` value; absent draws the game's own eye. */
 	camera?: string;
+	/** The device it is shot as (#1430): the desktop window if unset. */
+	device?: 'phone';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 }
 
+/** The steer finger lands mid-screen once the run is up, and drags up (#1472). */
+const PHONE_UP: Step[] = [
+	{ frame: 30, touch: { x: 0.5, y: 0.5 } },
+	{ frame: 32, touch: { x: 0.5, y: 0.42 } },
+	{ frame: 34, touch: { x: 0.5, y: 0.34 } }
+];
+
 export const SCENARIOS: Record<string, Scenario> = {
+	'phone-look-up': {
+		about:
+			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
+		query: `${SHOT_CITY}&at=backtohull`,
+		device: 'phone',
+		frameMs: 100,
+		steps: PHONE_UP,
+		frame: 40,
+		hud: true
+	},
+	'phone-look-down': {
+		about:
+			"A Battloid on a phone (#1472): the steer finger dragged up, then down past where it landed; the reticle follows it below mid-screen, past the thumb column's top",
+		query: `${SHOT_CITY}&at=backtohull`,
+		device: 'phone',
+		frameMs: 100,
+		steps: [
+			...PHONE_UP,
+			{ frame: 42, touch: { x: 0.5, y: 0.5 } },
+			{ frame: 44, touch: { x: 0.5, y: 0.58 } },
+			{ frame: 46, touch: { x: 0.5, y: 0.66 } }
+		],
+		frame: 56,
+		hud: true
+	},
 	spawn: {
 		about: 'Free flight at the spawn pose, as the visual check: the cheapest smoke test',
 		query: 'intro=0',

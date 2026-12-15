@@ -181,6 +181,14 @@ export interface TouchCommands {
 	ground: GroundSteer;
 }
 
+/**
+ * Where the touch stick puts the reticle (-1..1 each way, y down): the stick's
+ * deflection, nose up drawn up. The play area then holds it (core/gun/reticleDepth).
+ */
+export function touchReticle(c: { yaw: number; pitch: number }): { x: number; y: number } {
+	return { x: c.yaw, y: c.pitch === 0 ? 0 : -c.pitch };
+}
+
 export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchCommands {
 	const { fingers, radius } = input;
 	if (input.scheme === 'tilt' && input.tilt) {
