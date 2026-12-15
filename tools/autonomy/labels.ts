@@ -4,6 +4,8 @@
 
 /** The label a held ticket carries (#1414); the reason is in its status comment. */
 export const HELD_LABEL = 'held';
+/** An agent-found bug its builder could not reproduce (#1437); dispatch skips it. */
+export const REPRO_FAILED = 'repro-failed';
 
 export interface LabelDef {
 	name: string;
@@ -36,6 +38,11 @@ export const LABELS: readonly LabelDef[] = [
 	{ name: 'critical', color: '5c0000', description: 'Bug severity: critical' },
 	{ name: 'high', color: 'a30000', description: 'Bug severity: high' },
 	{ name: 'medium', color: 'e99695', description: 'Bug severity: medium' },
+	{
+		name: 'repro-failed',
+		color: 'cfd3d7',
+		description: 'An agent-found bug its builder could not reproduce; dispatch skips it (#1437)'
+	},
 	{ name: 'playtest', color: '0e8a16', description: 'Feedback filed from playing the game' },
 	{
 		name: 'session',
