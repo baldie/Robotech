@@ -137,12 +137,19 @@ describe('a damaged car smokes by its health (#1497)', () => {
 			health: p.id === 0 ? 3 : p.id % 3,
 			dead: p.id % 3 === 0 && p.id !== 0
 		}));
-		const at = (id: number) => parked[id];
-		const out = carSmokeSources(null, null, moved, at, () => false, { x: 0, y: 0, z: 0 }, 3);
+		const out = carSmokeSources(null, null, moved, parked, () => false, { x: 0, y: 0, z: 0 }, 3);
 		expect(out.map((s) => s.id)).toEqual([1, 2, 3]);
 		expect(out.find((s) => s.id === 3)?.level).toBe(1);
 		// A street wreck, never moved, smokes as a dead car.
-		const wreck = carSmokeSources(null, null, [], at, (id) => id === 5, { x: 0, y: 0, z: 0 }, 3);
+		const wreck = carSmokeSources(
+			null,
+			null,
+			[],
+			parked,
+			(id) => id === 5,
+			{ x: 0, y: 0, z: 0 },
+			3
+		);
 		expect(wreck).toHaveLength(1);
 		expect(wreck[0]).toMatchObject({ id: 5, level: 1 });
 		// The smoke comes from the bonnet: ahead of the middle, above its base.
