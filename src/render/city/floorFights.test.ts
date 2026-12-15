@@ -21,14 +21,14 @@ import { hasFloors, interiorFor } from '../../core/city/interior';
 import { bakedGlb, shipsModel } from '../../core/city/kitMeshes.checks';
 import { kitOverlay, type ItemRef, type KitId } from '../../core/city/kits';
 import type { CityLayout } from '../../core/city/layout';
-import { prefabPlacements } from '../../core/city/prefabs';
+import { prefabPlacements, seatPlaneOf } from '../../core/city/prefabs';
 import { shopFitOf } from '../../core/city/shopFit';
 import { cityLayout } from '../../core/city/simCity';
 import { officeFloor } from '../../core/city/wreck';
 import { overlayLayer } from '../coplanar';
 import { buildCity } from './build';
 import { coplanarOverlaps } from './coplanar';
-import { cutHiddenFloors, HIDDEN_FLOOR, restsFlat } from './hiddenFloors';
+import { cutHiddenFloors, cutSeatPlane, HIDDEN_FLOOR, restsFlat } from './hiddenFloors';
 import { buildInterior } from './interior';
 import { placementMatrix } from './kitFrame';
 
@@ -56,6 +56,7 @@ async function readFloors(kit: KitId): Promise<Map<string, KitFloor>> {
 	for (const top of scene.listChildren()) {
 		const faces: number[] = [];
 		const parts: { positions: Float32Array; indices: Uint32Array }[] = [];
+		const seat = seatPlaneOf(`${kit}/${top.getName()}`);
 		const walk = (n: Node) => {
 			const mesh = n.getMesh();
 			if (mesh) {
@@ -75,10 +76,12 @@ async function readFloors(kit: KitId): Promise<Map<string, KitFloor>> {
 							w[2] * v[0]! + w[6] * v[1]! + w[10] * v[2]! + w[14]
 						);
 					}
-					const cut = cutHiddenFloors(
+					const hidden = cutHiddenFloors(
 						tris,
 						Uint32Array.from({ length: count }, (_, i) => i)
 					);
+					// As kitView: a seated pre-built model's base cut where the pavement lies (pack frame here).
+					const cut = seat ? cutSeatPlane(hidden.positions, hidden.indices, seat) : hidden;
 					parts.push(cut);
 					for (let t = 0; t < cut.indices.length; t += 3) {
 						const c = [0, 1, 2].map((k) => {

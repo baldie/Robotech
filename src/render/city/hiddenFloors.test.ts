@@ -11,7 +11,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { bakedGlb, shipsModel } from '../../core/city/kitMeshes.checks';
 import { KIT_IDS, type KitId } from '../../core/city/kits';
 import { coplanarOverlaps } from './coplanar';
-import { cutHiddenFloors, HIDDEN_FLOOR } from './hiddenFloors';
+import { cutHiddenFloors, cutSeatPlane, HIDDEN_FLOOR } from './hiddenFloors';
 
 /** Each item's primitives as triangles in the pack's frame (glTF: anticlockwise is the front). */
 async function kitPrimitives(id: KitId): Promise<Map<string, Float32Array[]>> {
@@ -140,5 +140,32 @@ describe('kit floors do not fight (#1515)', () => {
 		expect(Math.abs(area(cut.positions, cut.indices, 0))).toBeCloseTo(4 - 0.2, 4);
 		expect(Math.sign(area(cut.positions, cut.indices, 0))).toBe(Math.sign(area(pos, idx, 0)));
 		expect(Math.abs(area(cut.positions, cut.indices, 0.006))).toBeCloseTo(0.2, 4);
+	});
+	it('a seated model loses only its base in the pavement’s plane past the opening (after #1500)', () => {
+		const sq = (x0: number, z0: number, x1: number, z1: number, y: number) => [
+			[x0, y, z0, x0, y, z1, x1, y, z1],
+			[x0, y, z0, x1, y, z1, x1, y, z0]
+		];
+		// A 4 x 2 m floor at the seat (y 0.1), the paving opened under 3 x 2 m of it; a step 0.3 m up, untouched.
+		const tris = [...sq(0, 0, 4, 2, 0.1), ...sq(0, 0, 1, 1, 0.4)].flat();
+		const plan = (pos: Float32Array, idx: Uint32Array, y: number) => {
+			let s = 0;
+			for (let t = 0; t < idx.length; t += 3) {
+				const p = [0, 1, 2].map((k) => idx[t + k]! * 3);
+				if (p.some((i) => Math.abs(pos[i + 1]! - y) > 1e-4)) continue;
+				const [a, b, c] = p.map((i) => [pos[i]!, pos[i + 2]!]) as [number[], number[], number[]];
+				s += Math.abs((b[0]! - a[0]!) * (c[1]! - a[1]!) - (c[0]! - a[0]!) * (b[1]! - a[1]!)) / 2;
+			}
+			return s;
+		};
+		const pos = Float32Array.from(tris);
+		const idx = range(tris.length / 3);
+		const open = cutSeatPlane(pos, idx, { y: 0.1, open: { x0: 0, x1: 3, z0: 0, z1: 2 } });
+		expect(plan(open.positions, open.indices, 0.1)).toBeCloseTo(6, 4);
+		expect(plan(open.positions, open.indices, 0.4)).toBeCloseTo(1, 4);
+		// No opening (a model with no floor of its own): all of it in that plane goes.
+		const none = cutSeatPlane(pos, idx, { y: 0.1 });
+		expect(plan(none.positions, none.indices, 0.1)).toBe(0);
+		expect(plan(none.positions, none.indices, 0.4)).toBeCloseTo(1, 4);
 	});
 });

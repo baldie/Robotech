@@ -158,41 +158,180 @@ function cutOnce(
 			pieces = pieces.flatMap((p) => subtract(p, hole));
 			if (!pieces.length) break;
 		}
-		// Each piece back on the face, its corners' attributes blended from the face's.
-		const corners = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
-		const flip = signedArea(tri) < 0;
-		for (const piece of pieces) {
-			if (Math.abs(signedArea(piece)) < HIDDEN_FLOOR.sliver) continue;
-			const ids = piece.map((q) => {
-				const [l0, l1, l2] = barycentric(tri, q);
-				const id = outPos.length / 3;
-				for (let k = 0; k < 3; k++)
-					outPos.push(
-						l0 * positions[corners[0]! * 3 + k]! +
-							l1 * positions[corners[1]! * 3 + k]! +
-							l2 * positions[corners[2]! * 3 + k]!
-					);
-				attributes.forEach((a, j) => {
-					if (!a) return;
-					for (let k = 0; k < a.size; k++)
-						outAttr[j]!.push(
-							l0 * a.data[corners[0]! * a.size + k]! +
-								l1 * a.data[corners[1]! * a.size + k]! +
-								l2 * a.data[corners[2]! * a.size + k]!
-						);
-				});
-				return id;
-			});
-			// Fanned, turning the way the face did.
-			for (let k = 1; k + 1 < ids.length; k++)
-				if (flip) outIdx.push(ids[0]!, ids[k + 1]!, ids[k]!);
-				else outIdx.push(ids[0]!, ids[k]!, ids[k + 1]!);
-		}
+		emitPieces(
+			positions,
+			attributes,
+			[indices[t]!, indices[t + 1]!, indices[t + 2]!],
+			tri,
+			pieces,
+			{
+				outPos,
+				outIdx,
+				outAttr
+			}
+		);
 	}
 	return {
 		positions: Float32Array.from(outPos),
 		indices: Uint32Array.from(outIdx),
 		attributes: outAttr.map((a) => Float32Array.from(a)),
+		cut
+	};
+}
+
+/** The growing output of a cut: positions, indices and attributes as flat lists. */
+interface CutOut {
+	readonly outPos: number[];
+	readonly outIdx: number[];
+	readonly outAttr: number[][];
+}
+
+/**
+ * Each convex piece of the face with `corners`, whose plan is `tri`, back on
+ * the face: its corners' positions and attributes blended from the face's,
+ * fanned, turning the way the face did.
+ */
+function emitPieces(
+	positions: ArrayLike<number>,
+	attributes: readonly (VertexAttribute | null)[],
+	corners: readonly number[],
+	tri: readonly P2[],
+	pieces: readonly P2[][],
+	{ outPos, outIdx, outAttr }: CutOut
+): void {
+	const flip = signedArea(tri) < 0;
+	for (const piece of pieces) {
+		if (Math.abs(signedArea(piece)) < HIDDEN_FLOOR.sliver) continue;
+		const ids = piece.map((q) => {
+			const [l0, l1, l2] = barycentric(tri, q);
+			const id = outPos.length / 3;
+			for (let k = 0; k < 3; k++)
+				outPos.push(
+					l0 * positions[corners[0]! * 3 + k]! +
+						l1 * positions[corners[1]! * 3 + k]! +
+						l2 * positions[corners[2]! * 3 + k]!
+				);
+			attributes.forEach((a, j) => {
+				if (!a) return;
+				for (let k = 0; k < a.size; k++)
+					outAttr[j]!.push(
+						l0 * a.data[corners[0]! * a.size + k]! +
+							l1 * a.data[corners[1]! * a.size + k]! +
+							l2 * a.data[corners[2]! * a.size + k]!
+					);
+			});
+			return id;
+		});
+		for (let k = 1; k + 1 < ids.length; k++)
+			if (flip) outIdx.push(ids[0]!, ids[k + 1]!, ids[k]!);
+			else outIdx.push(ids[0]!, ids[k]!, ids[k + 1]!);
+	}
+}
+
+/** Where a seated pre-built model meets the pavement (core/city/prefabs `seatPlaneOf`), in the frame of the positions cut. */
+export interface SeatPlane {
+	/** The pavement's top, in the model's frame (m). */
+	readonly y: number;
+	/** Where the paving is opened under the model's own floor; absent: nowhere. */
+	readonly open?: {
+		readonly x0: number;
+		readonly x1: number;
+		readonly z0: number;
+		readonly z1: number;
+	};
+}
+
+/**
+ * A seated pre-built model's floor faces in the pavement's own plane, cut away
+ * where the pavement lies (#1515, after #1500). The model's ground floor is
+ * seated with its top on the paving's and the paving opened under that floor
+ * only, so what of the model's base lies in that plane past the opening (the
+ * city hall's floor edge, the town hall tower's plinth strip) fought the
+ * pavement. The pavement is there, so that part is removed, not pulled: a
+ * pull's slope factor reorders a model's own faces at a grazing angle (the
+ * towers lost their ink to it). Winding as `cutHiddenFloors` reads it.
+ */
+export function cutSeatPlane(
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number>,
+	seat: SeatPlane,
+	attributes: readonly (VertexAttribute | null)[] = []
+): CutGeometry {
+	// The pavement, on plan: four bands round the opening, far past any model.
+	const F = 1e4;
+	const o = seat.open;
+	const bands: P2[][] = o
+		? [
+				[
+					[-F, -F],
+					[F, -F],
+					[F, o.z0],
+					[-F, o.z0]
+				],
+				[
+					[-F, o.z1],
+					[F, o.z1],
+					[F, F],
+					[-F, F]
+				],
+				[
+					[-F, o.z0],
+					[o.x0, o.z0],
+					[o.x0, o.z1],
+					[-F, o.z1]
+				],
+				[
+					[o.x1, o.z0],
+					[F, o.z0],
+					[F, o.z1],
+					[o.x1, o.z1]
+				]
+			]
+		: [
+				[
+					[-F, -F],
+					[F, -F],
+					[F, F],
+					[-F, F]
+				]
+			];
+	const out: CutOut = {
+		outPos: Array.from(positions),
+		outIdx: [],
+		outAttr: attributes.map((a) => Array.from(a?.data ?? []))
+	};
+	let cut = 0;
+	for (let t = 0; t < indices.length; t += 3) {
+		const corners = [indices[t]!, indices[t + 1]!, indices[t + 2]!];
+		const c = corners.map((i) => [
+			positions[i * 3]!,
+			positions[i * 3 + 1]!,
+			positions[i * 3 + 2]!
+		]) as [number[], number[], number[]];
+		const u = [c[1][0]! - c[0][0]!, c[1][1]! - c[0][1]!, c[1][2]! - c[0][2]!];
+		const w = [c[2][0]! - c[0][0]!, c[2][1]! - c[0][1]!, c[2][2]! - c[0][2]!];
+		const ny = u[2]! * w[0]! - u[0]! * w[2]!;
+		const len = Math.hypot(u[1]! * w[2]! - u[2]! * w[1]!, ny, u[0]! * w[1]! - u[1]! * w[0]!);
+		const inPlane = c.every((q) => Math.abs(q[1]! - seat.y) <= HIDDEN_FLOOR.gap);
+		if (len < 1e-9 || ny / len < HIDDEN_FLOOR.up || !inPlane) {
+			out.outIdx.push(...corners);
+			continue;
+		}
+		const tri: P2[] = c.map((q) => [q[0]!, q[2]!] as P2);
+		let pieces: P2[][] = [ccw(tri)];
+		for (const band of bands) pieces = pieces.flatMap((p) => subtract(p, band));
+		const kept = pieces.reduce((a, p) => a + Math.abs(signedArea(p)), 0);
+		if (Math.abs(kept - Math.abs(signedArea(tri))) < HIDDEN_FLOOR.sliver) {
+			out.outIdx.push(...corners);
+			continue;
+		}
+		cut++;
+		emitPieces(positions, attributes, corners, tri, pieces, out);
+	}
+	return {
+		positions: Float32Array.from(out.outPos),
+		indices: Uint32Array.from(out.outIdx),
+		attributes: out.outAttr.map((a) => Float32Array.from(a)),
 		cut
 	};
 }
