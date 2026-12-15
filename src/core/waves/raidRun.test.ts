@@ -15,7 +15,7 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { RAID } from './raid';
+import { openHoles, RAID } from './raid';
 import { WAVES } from './waves';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -103,6 +103,44 @@ describe('raids in a run (#834)', () => {
 			holes.add(`${Math.round(h.x)},${Math.round(h.z)}`);
 		}
 		expect(holes.size).toBeGreaterThan(3);
+	});
+
+	it('opens each new hole only once its explosion covers it (#1476), across a seeded sample', () => {
+		// The explosion's fireball is at its full size by the open time, before any foe comes through.
+		expect(RAID.openMs).toBeGreaterThan(0);
+		expect(RAID.openMs).toBeLessThan(RAID.blastMs);
+		for (const seed of [1, 2, 3, 5, 8, 13, 21, 34]) {
+			const r = rules(seed);
+			let run = createRun(r, 'chase', 150);
+			run = { ...run, lead: down(run.lead!) };
+			// The step before the blast, then the blast's own step.
+			run = until(run, r, (now) => !!now.raid?.scene);
+			const index = run.raid!.scene!.hole;
+			const hole = run.raid!.holes[index]!;
+			const before = openHoles(run.raid);
+			let opened = false;
+			for (let i = 0; i < 120; i++) {
+				const scene = run.raid!.scene!;
+				const open = openHoles(run.raid);
+				if (scene.ms < RAID.openMs) {
+					// Not drawn, no cut in the wall: the holes the view reads are those from before it.
+					expect(open).not.toContain(hole);
+					expect(open).toEqual(before);
+					// Nothing comes through it yet: every foe of its wave still waits outside.
+					for (const foe of [run.lead!, ...run.waves!.escorts])
+						if (foe.drop?.hole === index) expect(foe.drop.delayMs).toBeGreaterThan(0);
+				} else {
+					expect(open[index]).toBe(hole);
+					expect(open).toBe(run.raid!.holes);
+					opened = true;
+				}
+				run = stepRun(run, pilot, r).run;
+			}
+			expect(opened).toBe(true);
+			// Once the cutscene is over, it stays open.
+			run = until(run, r, (now) => !now.raid?.scene);
+			expect(openHoles(run.raid)).toContain(hole);
+		}
 	});
 
 	it('off, the wave comes through the doors as before', () => {

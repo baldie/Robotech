@@ -109,7 +109,7 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { openHoles, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -4043,7 +4043,8 @@ engine.runRenderLoop(() => {
 			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
 		}
 		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
-		const holes = run.raid?.holes ?? [];
+		// The new one only once its explosion covers it (#1476): core's open time, read here.
+		const holes = openHoles(run.raid);
 		const wanted = holes.map((_, i) => shutterWanted(holes, i, foes));
 		arrivalCity.holes(holes, wanted, dt);
 		// David's airlock close (#850 C) at each hole whose shutter starts down, heard from the cutscene's eye.
