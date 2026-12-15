@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
 import { KERB } from '../city/ground';
 import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
-import { createFootWorld } from './world';
+import { createFootWorld, pickBuilding } from './world';
 import { LIFT } from '../city/interior';
 import { createPilot, PILOT } from './pilot';
 import { upFlight, walkTo, type Waypoint } from './walk';
+import { bunkerCity } from '../depot/bunker.checks';
 
 /**
  * The pilot walks the city as a player would (#222): in through a street door,
@@ -112,5 +113,30 @@ describe('the city on foot (#222)', () => {
 		const out = walkTo(start, [at(high - up * 1)], world, PILOT, { seconds: 30 });
 		expect(out.reached).toBe(1);
 		expect(out.pilot.position.y).toBeGreaterThan(s.y1 - s.riser - 1e-6);
+	});
+});
+
+describe('the building the pilot is at (#1516)', () => {
+	it('is found anywhere on its lot, not only over its shell', () => {
+		// A depot's bunker room runs under its apron, past its blockhouse: found
+		// only by the shell's grid cells, the room was nobody's, and its inside went undrawn.
+		const city = bunkerCity(1);
+		const world = createFootWorld(city, cityProxies(city));
+		const missed: string[] = [];
+		city.buildings.forEach((b, id) => {
+			const l = b.lot;
+			for (let x = l.x0 + 0.25; x < l.x1; x += 4)
+				for (let z = l.z0 + 0.25; z < l.z1; z += 4)
+					if (!world.at(x, z).includes(id) && !world.interiors.isClosed(id))
+						missed.push(`building ${id} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+		});
+		expect(missed.slice(0, 5), `${missed.length} spots`).toEqual([]);
+	});
+
+	it('picks the building whose door is near among those, else the first, else the door’s', () => {
+		expect(pickBuilding([4, 9], 9)).toBe(9);
+		expect(pickBuilding([4, 9], 2)).toBe(4);
+		expect(pickBuilding([], 2)).toBe(2);
+		expect(pickBuilding([], null)).toBe(-1);
 	});
 });

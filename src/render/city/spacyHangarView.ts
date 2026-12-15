@@ -442,6 +442,19 @@ export function hangarPose(h: SpacyHangar, lift: LiftPose | null) {
 	};
 }
 
+/**
+ * Whether the hall's meshes are on for an eye (#1516): under the street, in the
+ * shaft or over the hall's plan (2 m round it). Over it from anywhere else the
+ * street hides the hall, so it is off; from anywhere in the hall or the shaft
+ * it is on, and its faces draw both sides, never culled on their bounds.
+ */
+export function hallShown(h: SpacyHangar, eye: Vec3): boolean {
+	if (eye.y >= h.ground - SPACY_LOOK.below) return false;
+	const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
+	const r = h.hall;
+	return inShaft || (eye.x > r.x0 - 2 && eye.x < r.x1 + 2 && eye.z > r.z0 - 2 && eye.z < r.z1 + 2);
+}
+
 /** The hangar's meshes as geometry: the moving ones about the door's middle on the street, the shaft and the hall in the world. */
 export function hangarModels(h: SpacyHangar) {
 	return {
@@ -579,15 +592,7 @@ export function createSpacyHangarView(
 			// The shaft shows once the leaves part.
 			deck.position.y = pose.deckY;
 			deck.setEnabled(pose.deckShown);
-			const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
-			const under = eye.y < h.ground - L.below;
-			const showHall =
-				under &&
-				(inShaft ||
-					(eye.x > h.hall.x0 - 2 &&
-						eye.x < h.hall.x1 + 2 &&
-						eye.z > h.hall.z0 - 2 &&
-						eye.z < h.hall.z1 + 2));
+			const showHall = hallShown(h, eye);
 			shaft.setEnabled(door > 0.01 || showHall);
 			if (showHall !== below) {
 				below = showHall;

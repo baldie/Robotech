@@ -180,6 +180,18 @@ export const SHOTS: VisualShot[] = [
 		query: `biome=city&cityseed=${CITY_SEED}&intro=0&at=chase&death=off&shotpilot=bunker:stair`,
 		device: 'phone',
 		frame: 12
+	},
+	{
+		name: 'phone-car',
+		seconds: 25,
+		about:
+			"The phone's HUD in a car (#1474): the pilot gets in on a tap of the Use's Get in, and sits at the wheel with Get out and the thumb hint",
+		// `npm run shot`'s car-in-driver: sedan 17 of city 5, the pilot by its open driver's door.
+		query: `biome=city&cityseed=${CITY_SEED}&intro=0&at=chase&death=off&shotpilot=-10.49:0:-559.28:244.4`,
+		device: 'phone',
+		frameMs: 48,
+		steps: [{ frame: 8, tap: '#drive' }],
+		frame: 30
 	}
 ];
 

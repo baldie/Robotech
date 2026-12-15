@@ -12,7 +12,19 @@ import { depotsOf } from '../../core/depot/depots';
 import { buildCity } from './build';
 import { coplanarOverlaps } from './coplanar';
 import { fittings } from './depotView';
-import { hangarModels, hangarPose, type LiftPose } from './spacyHangarView';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
+import type { Vec3 } from '../../core/math';
+import { createLift } from '../../core/spacy/lift';
+import { CITY_LOOK } from './looks';
+import {
+	createSpacyHangarView,
+	hallShown,
+	hangarModels,
+	hangarPose,
+	SPACY_LOOK,
+	type LiftPose
+} from './spacyHangarView';
 import { geometry, type Geometry } from './supplyView';
 
 type Soup = { positions: number[]; indices: number[] };
@@ -117,4 +129,50 @@ describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 			}
 		});
 	}
+});
+
+describe('every hall surface draws from every eye in the hall and the shaft (#1516)', () => {
+	for (const seed of [1, 5, 9])
+		it(`city ${seed}: on, never culled on its bounds, both sides drawn`, () => {
+			const h = cityLayout('?unhangar=on', seed).spacyHangar!;
+			const engine = new NullEngine();
+			const scene = new Scene(engine);
+			const view = createSpacyHangarView(scene, h, CITY_LOOK, { models: false });
+			const named = (n: string) => scene.getMeshByName(n)!;
+			const surfaces = [named('Hangar: hall'), named('Hangar: shaft')];
+			const off: string[] = [];
+			// A grid of eyes over the hall's air and up the shaft (looking any way: nothing is
+			// culled on its bounds, and every face draws both sides), the lift down and up.
+			const eyes: Vec3[] = [];
+			const r = h.hall,
+				p = h.pad;
+			for (let y = h.floor + 0.5; y < h.ceiling; y += 5)
+				for (let x = r.x0 + 0.5; x < r.x1; x += 7)
+					for (let z = r.z0 + 0.5; z < r.z1; z += 7) eyes.push({ x, y, z });
+			for (let y = h.ceiling; y < h.ground - SPACY_LOOK.below; y += 1)
+				for (const [x, z] of [
+					[p.x0 + 0.5, p.z0 + 0.5],
+					[(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2],
+					[p.x1 - 0.5, p.z1 - 0.5]
+				] as const)
+					eyes.push({ x, y, z });
+			for (const deck of [1, 0])
+				for (const eye of eyes) {
+					expect(hallShown(h, eye)).toBe(true);
+					view.frame({ ...createLift(), door: deck, deck }, eye);
+					for (const m of surfaces)
+						if (
+							!m.isEnabled() ||
+							!m.alwaysSelectAsActiveMesh ||
+							m.material?.backFaceCulling !== false
+						)
+							off.push(
+								`${m.name} from ${eye.x.toFixed(1)}, ${eye.y.toFixed(1)}, ${eye.z.toFixed(1)}`
+							);
+				}
+			expect(off.slice(0, 5), `${off.length} of ${eyes.length * 2} eyes`).toEqual([]);
+			view.dispose();
+			scene.dispose();
+			engine.dispose();
+		});
 });

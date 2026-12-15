@@ -148,6 +148,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		hud: true
 	},
+	'hangar-room': {
+		about:
+			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
+		query: `biome=city&cityseed=9&intro=0&at=chase&unhangar=on&death=off&shotpilot=-965:-4.5:-579:180`,
+		frame: 30,
+		hud: true
+	},
 	'car-lost': {
 		about:
 			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',

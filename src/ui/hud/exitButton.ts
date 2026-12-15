@@ -56,9 +56,14 @@ export function bindExitPresses(button: HTMLElement, input: ExitPresses) {
 	const cancel = (event: Event) => event.preventDefault();
 	button.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
-		button.setPointerCapture?.(event.pointerId);
+		// The press first (#1474): a refused capture (a pointer lock held) never eats it.
 		input.pressExit();
 		input.holdExit?.(true);
+		try {
+			button.setPointerCapture?.(event.pointerId);
+		} catch {
+			// Not capturable now: the press stands, and the release still lets go.
+		}
 	});
 	const release = (event: Event) => {
 		input.holdExit?.(false);

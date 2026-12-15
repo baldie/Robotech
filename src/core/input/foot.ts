@@ -78,16 +78,28 @@ export function footLook(t: LookTravel, dtMs: number): { turn: number; tilt: num
  * The pointer lock for the mouse's look on foot (#397), as the pilot gets out
  * or back in: ask for it on getting out (the press is the gesture a browser
  * wants; a click on the canvas asks again if it refused), let it go on getting
- * back in. Never in the machine, never with `?mouseaim=off`.
+ * back in. Never in the machine, never with `?mouseaim=off`, and never on
+ * touch (#1474): the lock is the mouse's, and while a phone holds it Chromium
+ * reports every finger at (0, 0) and refuses the buttons' pointer capture, so
+ * no drag moves the pilot or steers a car and the Use's Get in throws.
  */
 export function lockOnFoot(
 	wasOnFoot: boolean,
 	onFoot: boolean,
-	enabled: boolean
+	enabled: boolean,
+	pointer: 'mouse' | 'touch' = 'mouse'
 ): 'request' | 'release' | null {
 	if (wasOnFoot === onFoot) return null;
 	if (!onFoot) return 'release';
-	return enabled ? 'request' : null;
+	return enabled && pointer === 'mouse' ? 'request' : null;
+}
+
+/**
+ * A finger down while the canvas holds the mouse's lock (#1474): let it go,
+ * so this touch and the next read where they land.
+ */
+export function unlockOnTouch(pointerType: string, locked: boolean): boolean {
+	return pointerType === 'touch' && locked;
 }
 
 /** A click on the canvas asks for the lock only on foot, with the look on, and not already locked. */
