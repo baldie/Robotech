@@ -2140,7 +2140,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			orientation,
 			moving: legs ? !legs.walker.grounded : Math.hypot(vx, vy, vz) > 3,
 			roam,
-			...(walker ? { walker: legs ? legs.walker : { ...walker, grounded: false } } : {})
+			// Off its line joining the grid, its legs are not stepped: it flies (#1475, the wake).
+			...(walker
+				? {
+						walker: legs
+							? legs.walker.aloft
+								? { ...legs.walker, aloft: false }
+								: legs.walker
+							: { ...walker, grounded: false, aloft: true }
+					}
+				: {})
 		},
 		shots: fired.shots,
 		blasts: fired.blasts,

@@ -66,9 +66,13 @@ export const FILM_CLIPS = {
 	 * the files as shipped, the peak the louder codec's (the AAC). It clicks
 	 * from its first sample, twice (0.04 s and 0.22 s in); its tail is under
 	 * -36 dB after 0.36 s. Its length is the wait before the song
-	 * (core/cassette CASSETTE.insertMs).
+	 * (core/cassette CASSETTE.insertMs). #1187's auto-trim cut the silent tail,
+	 * so the shipped file is 0.425 s (both codecs; re-measured, #1584, and held
+	 * by sfx-loops.test.ts). lufs and peakDb are the untrimmed file's, kept on
+	 * purpose: the trim removed only inaudible tail, and re-measuring the shorter
+	 * file reads about 4 dB louder (-15.7), which would make the click quieter.
 	 */
-	boombox_disc_insert: { lufs: -19.7, peakDb: -1.9, seconds: 0.687 },
+	boombox_disc_insert: { lufs: -19.7, peakDb: -1.9, seconds: 0.425 },
 	/*
 	 * David's airlock close (#850 C), supplied as a 48 kHz stereo WAV
 	 * (assets/audio/sfx/airlock_close.wav), so unlike the clips above its .ogg

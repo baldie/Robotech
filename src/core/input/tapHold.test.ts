@@ -65,3 +65,44 @@ describe('the tap and the hold (#315)', () => {
 		expect(HOLD_MS).toBeLessThanOrEqual(400);
 	});
 });
+
+describe("the hold chip's own press (#1480)", () => {
+	it('a hold-only source let go early is nothing: no tap, no hold', () => {
+		const b = createTapHold();
+		b.down('chip', { holdOnly: true });
+		b.step(HOLD_MS - 50);
+		b.up('chip');
+		expect(b.consumeTap()).toBe(false);
+		expect(b.consumeHold()).toBe(false);
+	});
+
+	it('a hold-only source kept down is the hold', () => {
+		const b = createTapHold();
+		b.down('chip', { holdOnly: true });
+		b.step(HOLD_MS);
+		expect(b.consumeHold()).toBe(true);
+		b.up('chip');
+		expect(b.consumeTap()).toBe(false);
+	});
+
+	it('a plain source in the same press still taps', () => {
+		const b = createTapHold();
+		b.down('key');
+		b.down('chip', { holdOnly: true });
+		b.up('chip');
+		b.up('key');
+		expect(b.consumeTap()).toBe(true);
+	});
+
+	it('the progress fills from 0 to 1 over the hold, and empties on release', () => {
+		const b = createTapHold();
+		expect(b.progress).toBe(0);
+		b.down('chip', { holdOnly: true });
+		b.step(HOLD_MS / 2);
+		expect(b.progress).toBeCloseTo(0.5);
+		b.step(HOLD_MS);
+		expect(b.progress).toBe(1);
+		b.up('chip');
+		expect(b.progress).toBe(0);
+	});
+});
