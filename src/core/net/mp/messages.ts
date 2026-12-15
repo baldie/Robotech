@@ -18,10 +18,18 @@ export const MP_VERSION = 2;
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
 
-/** Where a craft is and which way it faces, at the sender's own tick. */
+/**
+ * Which body a seat is in (#1607): its craft, flying or parked, or the pilot
+ * out of it on foot. The pose is that body's.
+ */
+export type SeatBody = 'craft' | 'pilot';
+
+/** Where a seat's body is and which way it faces, at the sender's own tick. */
 export interface Pose {
 	/** The sender's client tick (its own fixed-step count). */
 	readonly tick: number;
+	/** The body this pose is of: the craft, or the pilot on foot (#1607). */
+	readonly body: SeatBody;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;

@@ -28,7 +28,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		) as number[];
 		players.push({
 			id: id!,
-			pose: { tick: t!, x: x!, y: y!, z: z!, qx: qx!, qy: qy!, qz: qz!, qw: qw! }
+			pose: { tick: t!, body: 'craft', x: x!, y: y!, z: z!, qx: qx!, qy: qy!, qz: qz!, qw: qw! }
 		});
 	}
 	return { tick, players };

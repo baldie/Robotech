@@ -195,6 +195,7 @@ export const isWireRecord = shaped({
 }) as (x: unknown) => x is WireRecord;
 export const isPose = shaped({
 	tick,
+	body: () => true,
 	x: num,
 	y: num,
 	z: num,

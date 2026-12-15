@@ -75,6 +75,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
 	return {
 		tick,
+		body: a.body,
 		x: a.x + (b.x - a.x) * t,
 		y: a.y + (b.y - a.y) * t,
 		z: a.z + (b.z - a.z) * t,

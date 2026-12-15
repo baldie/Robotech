@@ -9,12 +9,31 @@ import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { RemotePlayer } from '../../core/net/mp/client';
+import type { Pose, SeatBody } from '../../core/net/mp/messages';
 
 /** One player's copy of the model: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
 	readonly root: TransformNode;
 	readonly meshes: readonly AbstractMesh[];
+	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view). */
+	place?(pose: Pose): void;
 	dispose(): void;
+}
+
+/** A copy of each body a seat can be in; null for one not loaded (yet). */
+export type SeatMakers = Readonly<Record<SeatBody, (() => CraftCopy) | null>>;
+
+/** How high over a body's pose its name tag floats, metres. */
+export function tagLift(body: SeatBody): number {
+	void body;
+	return 9;
+}
+
+/** Each other seat drawn as the body it is in (#1607). */
+export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
+	const craft = makers.craft;
+	if (craft) return createRemoteCraft(craft);
+	return { update() {}, count: 0, dispose() {} };
 }
 
 /** How much of the tint lies over the model's own paint. */

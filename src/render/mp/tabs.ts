@@ -177,7 +177,17 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 		step(record, ship, tick) {
 			if (!client || !record) return;
 			const { position: p, orientation: q } = ship;
-			client.send(record, { tick, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w });
+			client.send(record, {
+				tick,
+				body: 'craft',
+				x: p.x,
+				y: p.y,
+				z: p.z,
+				qx: q.x,
+				qy: q.y,
+				qz: q.z,
+				qw: q.w
+			});
 		},
 		draw(nowMs, project) {
 			if (!client) return;

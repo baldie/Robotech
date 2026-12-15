@@ -36,6 +36,7 @@ export function line(i: number, tick: number, speed = SPEED): Pose {
 	const half = (i * 0.3) / 2;
 	return {
 		tick,
+		body: 'craft',
 		x: i * 50,
 		y: 100,
 		z: (speed * tick) / 60,

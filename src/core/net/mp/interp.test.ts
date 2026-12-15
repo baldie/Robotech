@@ -84,7 +84,7 @@ describe('a pose track (#1556)', () => {
 
 	it('turns the shortest way between orientations and keeps the quaternion unit', () => {
 		const track = createPoseTrack({ delayMs: 0 });
-		const a = { tick: 0, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+		const a = { tick: 0, body: 'craft' as const, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
 		const b = { ...a, tick: 2, qy: -Math.sin(0.25), qw: -Math.cos(0.25) };
 		track.push(a);
 		track.sample(0);
@@ -93,6 +93,25 @@ describe('a pose track (#1556)', () => {
 		expect(mid).not.toBeNull();
 		expect(Math.hypot(mid.qx, mid.qy, mid.qz, mid.qw)).toBeCloseTo(1, 9);
 		expect(Math.abs(mid.qw)).toBeGreaterThan(0.99);
+	});
+
+	it('draws the body it has reached, never a blend of a craft and a pilot (#1607)', () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const craft = { tick: 0, body: 'craft' as const, x: 0, y: 8, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+		const pilot = { ...craft, tick: 6, body: 'pilot' as const, x: 12, y: 0 };
+		track.push(craft);
+		track.sample(0);
+		track.push(pilot);
+		// Halfway in time between the parked craft and the pilot who got out of it.
+		const mid = track.sample(50)!;
+		expect(mid.body).toBe('pilot');
+		expect([mid.x, mid.y]).toEqual([12, 0]);
+		const walk = { ...pilot, tick: 12, x: 24 };
+		track.push(walk);
+		const on = track.sample(100)!;
+		expect(on.body).toBe('pilot');
+		expect(on.x).toBeGreaterThan(12);
+		expect(on.x).toBeLessThan(24);
 	});
 
 	it('holds the newest pose when the poses run dry, never guessing past it', () => {
