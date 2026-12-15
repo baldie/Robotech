@@ -214,14 +214,22 @@ const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${
  */
 export const FLAT_ITEM = 0.02;
 
+/** The kits whose items are whole pre-built buildings (core/city/prefabs). */
+const PREFAB_KITS: ReadonlySet<string> = new Set(['prefabs', 'openprefabs', 'towers']);
+
 /**
  * Which of the coplanar rule's floor kinds a kit item is drawn as (#1515):
  * `floor` the flats' floor tiles, laid over the building's own floor (their top
- * a few millimetres over it); `flat` a piece thinner than `FLAT_ITEM` lying on
- * a floor, a desk or the street; null anything else.
+ * a few millimetres over it), and the pre-built models, seated on the
+ * pavement; `flat` a piece thinner than `FLAT_ITEM` lying on a floor, a desk
+ * or the street; null anything else.
  */
 export function kitOverlay(item: ItemRef): 'floor' | 'flat' | null {
 	if (item === 'rooms/floor-wood' || item === 'rooms/floor-tiles') return 'floor';
+	// A pre-built model's floor is seated on the pavement's top (#1500); the
+	// paving is opened under its main floor only, so what of its base lies past
+	// that is in the pavement's plane: pulled in front of it, as a tile is (#1515).
+	if (PREFAB_KITS.has(item.split('/')[0]!)) return 'floor';
 	const size = ITEM_SIZES[item];
 	return size && size[1] <= FLAT_ITEM ? 'flat' : null;
 }
