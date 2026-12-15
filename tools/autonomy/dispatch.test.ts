@@ -815,3 +815,24 @@ describe('the status comment (#1414)', () => {
 		expect(hold(i)).toBeNull();
 	});
 });
+
+describe('toggles to settle (#1433)', () => {
+	it('prints each toggle with its word, issue and why, or (none)', () => {
+		expect(render(run([]))).toMatch(/Toggles to settle.*:\n {2}\(none\)/);
+		const p = plan({
+			issues: [],
+			prs: [],
+			open: new Set(),
+			now: NOW,
+			toggles: [
+				{
+					param: 'hazards',
+					label: 'Car hazard lights',
+					issue: 807,
+					why: ['task closed, no verdict']
+				}
+			]
+		});
+		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): task closed, no verdict');
+	});
+});

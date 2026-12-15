@@ -38,8 +38,9 @@
  * (core/city/towerParts, derived from and held to the baked model).
  *
  * Standard; `?prefabs=old` (Options > Experimental) the generated buildings
- * everywhere, as before, and `?landmarks=off` the generated towers in the
- * landmarks' place. `sim`: the parts are solid. Engine-free and seeded.
+ * everywhere, as before, and `?landmarks=off` (a debug word since David's A on
+ * #1310) the generated towers in the landmarks' place. `sim`: the parts are
+ * solid. Engine-free and seeded.
  */
 import { seeded } from '../breach/random';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
@@ -730,7 +731,7 @@ export function fromCentre(x: number, z: number): number {
 	return Math.hypot(x / (CITY.x1 - CITY.x0), (z / (CITY.z1 - CITY.z0)) * 1.4) * 1.6;
 }
 
-/** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, Options > Experimental). `sim`: their parts are solid. */
+/** The landmark towers (#1294): standard; `off` the generated towers in their place (`?landmarks=off`, a debug word for before and after). `sim`: their parts are solid. */
 export function pickTowers(search: string): 'on' | 'off' {
 	const raw = new URLSearchParams(search).get('landmarks')?.trim().toLowerCase();
 	return raw === 'off' ? 'off' : 'on';
