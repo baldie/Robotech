@@ -276,7 +276,7 @@ export async function capture(
 					if (document.querySelector('#shot-no-hud')) return;
 					const style = document.createElement('style');
 					style.id = 'shot-no-hud';
-					style.textContent = 'body > :not(#scene):not(script):not(style) { visibility: hidden !important; }';
+					style.textContent = 'body > :not(main):not(script):not(style), main > :not(#scene) { visibility: hidden !important; }';
 					document.head.append(style);
 				})()`);
 			return page.screenshot({ animations: 'disabled', caret: 'hide' });

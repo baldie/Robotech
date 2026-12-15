@@ -15,8 +15,17 @@ export interface AxeViolation {
 
 export const FATAL = new Set(['serious', 'critical']);
 
-export function isFatal(v: Pick<AxeViolation, 'impact'>): boolean {
-	return FATAL.has(v.impact ?? '');
+/**
+ * Rules that fail whatever their impact (#1468): the page has one `<main>`
+ * around the canvas and HUD, one `<h1>` that outlasts the title screen, and
+ * nothing outside a landmark. axe rates them moderate. (`bypass` is left
+ * undecided by axe, never a violation, so it cannot be asserted; the `<main>`
+ * is what it looks for.)
+ */
+export const REQUIRED = new Set(['landmark-one-main', 'page-has-heading-one', 'region']);
+
+export function isFatal(v: Pick<AxeViolation, 'impact'> & { id?: string }): boolean {
+	return FATAL.has(v.impact ?? '') || REQUIRED.has(v.id ?? '');
 }
 
 /** One line per violation and one indented line per element it names. */

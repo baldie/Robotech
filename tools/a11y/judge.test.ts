@@ -25,6 +25,12 @@ describe('the accessibility check (#1435)', () => {
 		expect(isFatal(v(null))).toBe(false);
 	});
 
+	it('also fails on a missing main, a missing h1 and content outside a landmark (#1468)', () => {
+		for (const id of ['landmark-one-main', 'page-has-heading-one', 'region'])
+			expect(isFatal({ id, impact: 'moderate' })).toBe(true);
+		expect(isFatal({ id: 'bypass', impact: 'moderate' })).toBe(false);
+	});
+
 	it('names the screen, the rule and each element', () => {
 		expect(formatViolations('menu', [v('serious'), v('minor')])).toEqual([
 			'FAIL menu: color-contrast (serious) Elements must meet minimum color contrast ratio thresholds',
