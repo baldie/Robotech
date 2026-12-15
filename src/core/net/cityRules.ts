@@ -14,6 +14,7 @@
  */
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
+import { pickWindowDolls } from '../city/windowDolls';
 import { pickHatch, type HatchSite } from '../beacon/hatch';
 import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
@@ -282,7 +283,9 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 		const fallen = built.fallen ?? (() => false);
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	return { targets };
+	// Window dolls (#1483, Options > Experimental): the ones still behind their glass.
+	if (!pickWindowDolls(search)) return { targets };
+	return { targets, windows: () => source.windows().filter((d) => !source.collected.has(d.id)) };
 }
 
 type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon' | 'drive'>;
