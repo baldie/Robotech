@@ -1,20 +1,20 @@
-// Vercel's Ignored Build Step (#944): exit 1 builds, exit 0 skips.
+// Quiet hours, 22:00-06:00 America/Los_Angeles (#944), and Vercel's Ignored
+// Build Step: exit 1 builds, exit 0 skips.
 //
-// Only `main` ever builds, and not during quiet hours, 22:00-06:00
-// America/Los_Angeles: merges keep landing overnight, and the morning run of
-// the deploy workflow (deploy-catch-up.yml, catch-up.ts) builds main's head
-// once at 06:xx. The hour comes from Intl, not
-// `TZ=... date`, which falls back to UTC silently when tzdata is missing.
-//
-// Outside quiet hours, deploy batching (#1014, batch.mjs) may still skip a
-// build of main when another production build started inside the batch
-// window; the same workflow's catch-up runs then build main's head when it ends.
+// Since #1534 no push deploys main (vercel.json), so the deploy workflow
+// (deploy-catch-up.yml, catch-up.ts) is the only thing that asks Vercel for a
+// build, and it keeps quiet hours and batching itself before it asks: a build
+// the step skips still counts toward Vercel's 100 deployments a day. The step
+// stays as a backstop for anything else that deploys: only `main` builds, and
+// not during quiet hours. It no longer batches: the catch-up already waited
+// out the window, so a second check could only cancel the build it asked for.
+// The hour comes from Intl, not `TZ=... date`, which falls back to UTC
+// silently when tzdata is missing.
 //
 // Plain .mjs on purpose: Vercel's build image may run a Node without type
 // stripping, and this runs before `npm ci`, so node: and globals only.
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { batchCheck } from './batch.mjs';
 
 export const QUIET_TIME_ZONE = 'America/Los_Angeles';
 /** First quiet hour and first hour that builds again, Pacific, 24 h clock. */
@@ -68,23 +68,17 @@ export function shouldBuild(ref, now) {
 }
 
 /**
- * The whole Ignored Build Step: quiet hours first (no network), then batching.
- * @param {{ ref: string | undefined, sha: string | undefined, repo: string | undefined, now: Date, batch?: typeof batchCheck }} input
+ * The whole Ignored Build Step: the ref and quiet hours, no network.
+ * @param {{ ref: string | undefined, now: Date }} input
  * @returns {Promise<{ build: boolean, reason: string }>}
  */
-export async function decideBuild({ ref, sha, repo, now, batch = batchCheck }) {
-	const hours = shouldBuild(ref, now);
-	if (!hours.build) return hours;
-	return batch({ sha, repo, now });
+export async function decideBuild({ ref, now }) {
+	return shouldBuild(ref, now);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-	const owner = process.env['VERCEL_GIT_REPO_OWNER'];
-	const slug = process.env['VERCEL_GIT_REPO_SLUG'];
 	const { build, reason } = await decideBuild({
 		ref: process.env['VERCEL_GIT_COMMIT_REF'],
-		sha: process.env['VERCEL_GIT_COMMIT_SHA'],
-		repo: owner && slug ? `${owner}/${slug}` : undefined,
 		now: new Date()
 	});
 	console.log(reason);

@@ -5,7 +5,7 @@
 	"git": {
 		"deploymentEnabled": {
 			"**": false,
-			"main": true
+			"main": false
 		}
 	},
 	"ignoreCommand": "node tools/release/quiet-hours.mjs",

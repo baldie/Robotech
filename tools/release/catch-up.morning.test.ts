@@ -60,7 +60,6 @@ describe('planDeploy, a morning run (cron / dispatch)', () => {
 				...base,
 				event,
 				now: SIX_PDT,
-				headMergedAt: SIX_PDT.getTime(),
 				deployments: [recent],
 				minutes
 			});
@@ -68,9 +67,11 @@ describe('planDeploy, a morning run (cron / dispatch)', () => {
 		expect(plan('workflow_dispatch')).toEqual({ plan: 'deploy' });
 		expect(plan('schedule', 0)).toEqual({ plan: 'deploy' });
 	});
-	it('a dispatch in quiet hours still asks (Vercel then skips the build)', () => {
+	it('a dispatch in quiet hours asks nothing: a skipped build would still count (#1534)', () => {
 		const night = new Date('2026-07-15T23:00:00-07:00');
-		expect(planDeploy({ ...base, event: 'workflow_dispatch', now: night }).plan).toBe('deploy');
+		expect(planDeploy({ ...base, event: 'workflow_dispatch', now: night }).plan).toBe(
+			'skip:quiet-hours'
+		);
 	});
 });
 
