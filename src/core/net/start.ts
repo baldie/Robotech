@@ -10,7 +10,7 @@
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
  * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
- * `?shotfoes=`, `?shotpilot=`, `?shotdrive=` and #1398's `?shotholes=` for `npm run shot`), applied in the
+ * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
@@ -23,6 +23,7 @@ import { STEP_MS } from '../loop';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
+import { liftPose } from '../spacy/pose';
 import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
@@ -66,7 +67,9 @@ export type StartStage =
 	 * `?shotdrive=` (#810): the pilot in the drivable car nearest the craft,
 	 * `dying` with nothing left in it, so its first step kills it.
 	 */
-	| { readonly kind: 'drive'; readonly dying: boolean };
+	| { readonly kind: 'drive'; readonly dying: boolean }
+	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
+	| { readonly kind: 'lift'; readonly deck: number };
 
 /** How a new run starts: plain data, on the wire as the `start` message. */
 export interface RunStart {
@@ -106,6 +109,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return placePilot(r, rules, stage.at, stage.yaw);
 		case 'drive':
 			return seatInCar(r, rules, stage.dying);
+		case 'lift':
+			return liftPose(r, rules, stage.deck);
 	}
 }
 
@@ -211,6 +216,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':
 			return typeof x['dying'] === 'boolean';
+		case 'lift':
+			return isFinite(x['deck']);
 		case 'pilot': {
 			const at = x['at'];
 			return (

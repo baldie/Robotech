@@ -9,11 +9,11 @@
  */
 import { box, type Box } from '../collision/proxy';
 import { CITY, type CityLayout, type Rect, type Street } from './layout';
-import { mouthFootprints } from './tunnel';
+import { mouthFootprints, streetPlate } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
-import { bunkerPavingHoles } from './bunker';
+import { bunkerPavingHoles, bunkerPits } from './bunker';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
 
@@ -176,9 +176,24 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
 	// The depots' bunkers (#1074): the paving open over each stair's well, inside its blockhouse,
-	// stood back from the well's lip so the lip is the one face at its edge (#1306).
-	const pits = bunkerPavingHoles(layout);
+	// stood back from the well's lip so the lip is the one face at its edge (#1306). And over the
+	// U.N. Spacy hangar's lift (#1479): its door's leaves close it, its deck fills it.
+	const pits = [...bunkerPavingHoles(layout), ...spacyOpening(layout)];
 	return pits.length ? out.flatMap((g) => (g.kind === 'paving' ? openPaving(g, pits) : [g])) : out;
+}
+
+/** The U.N. Spacy hangar's shaft on plan (#1258, #1479), where the street is open: none without it. */
+function spacyOpening(layout: CityLayout): Rect[] {
+	return layout.spacyHangar ? [layout.spacyHangar.pad] : [];
+}
+
+/**
+ * The street plate in pieces (render/city/build draws it): open over the
+ * tunnel's mouths (#671), the depots' bunkers' stair wells (#1074) and the
+ * U.N. Spacy hangar's shaft (#1479), so what is under each shows.
+ */
+export function streetPlateOf(layout: CityLayout): Rect[] {
+	return streetPlate(layout.tunnel ?? null, [...bunkerPits(layout), ...spacyOpening(layout)]);
 }
 
 /** Inside `r`, on plan? */

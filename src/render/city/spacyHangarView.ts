@@ -15,9 +15,11 @@
 //   gantry over each and a generator (kit `depotstores`) cabled to it.
 //
 // Made in code in the supplies' cel look (render/city/supplyView), as the
-// spare's bay doors are (render/city/bayView). The street is not cut: what
-// is below it is hidden by it from above, so nothing of the hall shows until
-// the eye goes down the shaft (the hall's meshes are off until then).
+// spare's bay doors are (render/city/bayView). The street and the apron's
+// paving are open over the shaft (#1479, core/city/ground): the leaves close
+// it, and once they part the deck and the shaft's walls show under it. The
+// rest of the hall is hidden by the street from above, so nothing of it shows
+// until the eye goes down the shaft (the hall's meshes are off until then).
 //
 // Taste: materials and silhouettes, guesses not yet seen by David.
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
@@ -245,8 +247,9 @@ function shaftModel(h: SpacyHangar): Geometry {
 	const g = geometry();
 	const L = SPACY_LOOK;
 	const p = h.pad;
+	// Up to the street's level, where the cut paving's kerb takes over (#1479): no gap under the lip.
 	const y0 = h.ceiling,
-		y1 = h.ground - 0.05;
+		y1 = h.ground;
 	const wall = (a: [number, number], b: [number, number], colour: typeof L.concrete) =>
 		g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], colour);
 	wall([p.x0, p.z0], [p.x1, p.z0], L.concreteDark);

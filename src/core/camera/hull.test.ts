@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { chaseCamera, clipBoom, type ChaseView } from './chase';
+import { CHASE_BOOM, chaseCamera, clipBoom, type ChaseView } from './chase';
 import {
 	bunkerVolume,
 	cityHold,
+	cityVolume,
 	HOLD_CLEARANCE,
 	holdVolume,
 	hullCast,
@@ -13,6 +14,8 @@ import {
 import { checkHullCases, hullCases, nearCorners, SHAPES } from './hull.checks';
 import { CITY, WINDOW_DEPTH } from '../city/layout';
 import { bunkerPlan, roomAir } from '../city/bunker';
+import { cityLayout } from '../city/simCity';
+import { spacyAir, type SpacyHangar } from '../city/spacyHangar';
 import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
 import type { Vec3 } from '../math';
 
@@ -167,5 +170,93 @@ describe('the camera inside the hold, a sample of every wall and corner (#954)',
 		const shape = SHAPES[2]!.shape;
 		const cases = hullCases(shape, 3, [1.7], [0.2, 2], 8, [-0.2, 0.2], [3.5]);
 		checkHullCases(shape, cases, HOLD_CLEARANCE.foot, 0.1);
+	});
+});
+
+describe('the camera in the U.N. Spacy hangar (#1478)', () => {
+	// David, 2026-12-14: at the bottom of the lift "no bunker room [...] just the space
+	// background"; then "the camera was sitting outside of the wall of the bunker".
+	const c = HOLD_CLEARANCE.craft;
+	const hangars = [1, 2, 3, 7].map((seed) => {
+		const layout = cityLayout('?unhangar=on', seed);
+		return { seed, h: layout.spacyHangar!, volume: cityVolume(layout) };
+	});
+	/** In the hall's air or the shaft's, with the lens's clearance to spare inside the volume. */
+	const inHangar = (h: SpacyHangar, p: Vec3) =>
+		spacyAir(h).some(
+			(a) =>
+				p.x > a.min.x &&
+				p.x < a.max.x &&
+				p.y > a.min.y &&
+				p.y < a.max.y &&
+				p.z > a.min.z &&
+				p.z < a.max.z
+		);
+	/** The chase seat: CHASE_BOOM behind a machine facing `ahead` (unit, on plan), its pivot `at`. */
+	const seat = (at: Vec3, ahead: readonly [number, number]): ChaseView => ({
+		...view(
+			{
+				x: at.x - ahead[0] * CHASE_BOOM.back,
+				y: at.y + CHASE_BOOM.up,
+				z: at.z - ahead[1] * CHASE_BOOM.back
+			},
+			at
+		),
+		pivot: at
+	});
+
+	it('has a hangar in every sampled city', () => {
+		for (const { seed, h } of hangars) expect(h, `seed ${seed}`).toBeTruthy();
+	});
+
+	it("keeps the eye in the hall with the machine at the lift's foot, the seat behind it past the hall's front wall", () => {
+		for (const { seed, h, volume } of hangars) {
+			// Driven on from the street, facing into the depot: the seat is toward the street, out past the front wall.
+			const at = { x: (h.pad.x0 + h.pad.x1) / 2, y: h.floor + 2, z: (h.pad.z0 + h.pad.z1) / 2 };
+			const v = seat(at, [-h.out[0], -h.out[1]]);
+			expect(inHangar(h, v.eye), `seed ${seed}: the seat starts outside`).toBe(false);
+			const eye = keepInHull(v, volume, c).eye;
+			expect(inHangar(h, eye), `seed ${seed}: eye ${JSON.stringify(eye)}`).toBe(true);
+			expect(volume.depth(eye)).toBeGreaterThanOrEqual(c - 1e-3);
+		}
+	});
+
+	it('keeps the eye in the hall with the machine by a side wall, the seat swung out through it', () => {
+		for (const { seed, h, volume } of hangars) {
+			const r = h.hall;
+			const midX = (r.x0 + r.x1) / 2,
+				midZ = (r.z0 + r.z1) / 2;
+			// Each wall in turn: 3 m off it, on the floor, facing away from it.
+			const cases: [Vec3, [number, number]][] = [
+				[{ x: r.x0 + 3, y: h.floor + 2, z: midZ }, [1, 0]],
+				[{ x: r.x1 - 3, y: h.floor + 2, z: midZ }, [-1, 0]],
+				[{ x: midX, y: h.floor + 2, z: r.z0 + 3 }, [0, 1]],
+				[{ x: midX, y: h.floor + 2, z: r.z1 - 3 }, [0, -1]]
+			];
+			for (const [at, ahead] of cases) {
+				const eye = keepInHull(seat(at, ahead), volume, c).eye;
+				expect(
+					inHangar(h, eye),
+					`seed ${seed} at ${JSON.stringify(at)}: eye ${JSON.stringify(eye)}`
+				).toBe(true);
+				expect(volume.depth(eye)).toBeGreaterThanOrEqual(c - 1e-3);
+			}
+		}
+	});
+
+	it('keeps the eye in the shaft or the hall all the way down the ride', () => {
+		for (const { seed, h, volume } of hangars) {
+			for (let i = 0; i <= 20; i++) {
+				const deck = h.ground + ((h.floor - h.ground) * i) / 20;
+				// Under the street: once the machine's pivot is below it, the eye must be too.
+				const at = { x: (h.pad.x0 + h.pad.x1) / 2, y: deck + 2, z: (h.pad.z0 + h.pad.z1) / 2 };
+				if (at.y > h.ceiling) continue;
+				const eye = keepInHull(seat(at, [-h.out[0], -h.out[1]]), volume, c).eye;
+				expect(
+					inHangar(h, eye),
+					`seed ${seed} deck ${deck.toFixed(1)}: eye ${JSON.stringify(eye)}`
+				).toBe(true);
+			}
+		}
 	});
 });

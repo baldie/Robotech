@@ -115,6 +115,20 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'hangar-ride': {
+		about:
+			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.35&death=off`,
+		frame: 20,
+		hud: true
+	},
+	'hangar-hall': {
+		about:
+			"At the bottom of the U.N. Spacy hangar's lift (#1258, #1478): the Guardian on the hall's floor, the game's own eye behind it in the hall, not out past its wall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 30,
+		hud: true
+	},
 	'car-lost': {
 		about:
 			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',
@@ -223,6 +237,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
 		frame: 24,
 		camera: 'pilot,0,~0,0'
+	},
+	'hangar-doors': {
+		about:
+			"The U.N. Spacy hangar's lift door sliding open under a Guardian (#1479, `?unhangar=on`): the deck and the shaft's walls show in the opening, not the street",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		frame: 40,
+		frameMs: 48,
+		// City 5's lift: its middle on the street, seen from over the street side, looking down.
+		camera: '-966.2:0:-137.2,30,200,-55'
+	},
+	'hangar-lift': {
+		about:
+			"The hangar's lift going down with the Guardian on it (#1479, `?unhangar=on`): the use held once the door is open, the deck sinking down the shaft",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		steps: [{ frame: 45, down: ['KeyF'] }],
+		frame: 110,
+		frameMs: 48,
+		camera: '-966.2:0:-137.2,30,200,-55'
 	},
 	'prefab-roof': {
 		about:
@@ -415,7 +447,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-slow-down': {
 		about:
-			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, the prompt reads "Slow down", dimmed, with no glyph',
+			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, no car button and no words (#1473)',
 		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
 		frameMs: 48,
 		steps: [
