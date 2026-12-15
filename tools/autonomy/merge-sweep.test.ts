@@ -767,7 +767,8 @@ describe('runSweep with the review gate (#1424)', () => {
 			mainCommits: async () => ({ headSha: 'm0', commits: [] }),
 			merge: async (n) => void merges.push(n),
 			prFiles: async () => files,
-			reviewStatuses: async (sha) => statuses(sha)
+			reviewStatuses: async (sha) => statuses(sha),
+			issueLabels: async () => ['task']
 		};
 		return { deps, merges, lines };
 	}
@@ -846,9 +847,14 @@ describe('readReviewGate', () => {
 });
 
 describe('runSweep with the shot rule (#1444)', () => {
-	const SHOT = 'https://raw.githubusercontent.com/baldie/Robotech/decision-media/shots/2026-12-15/a.png';
+	const SHOT =
+		'https://raw.githubusercontent.com/baldie/Robotech/decision-media/shots/2026-12-15/a.png';
 	const OPUS = 'Built by: Claude Opus 5.5 (Opus tier)';
-	function setup(body: string, labels: Record<number, string[]>, comments: { body: string }[] = []) {
+	function setup(
+		body: string,
+		labels: Record<number, string[]>,
+		comments: { body: string }[] = []
+	) {
 		const merges: number[] = [];
 		const lines: string[] = [];
 		const posted: [number, string][] = [];

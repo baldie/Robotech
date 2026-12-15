@@ -16,7 +16,10 @@ const SHOT = `https://raw.githubusercontent.com/${REPO}/decision-media/shots/202
 describe('shotRule (#1444)', () => {
 	it('lets a bug PR with a decision-media shot merge', () => {
 		const body = `Closes #12\n\nBefore: ![before](${SHOT})\nAfter: ${SHOT.replace('before', 'after')}`;
-		expect(shotRule({ body, bugIssues: [12], repo: REPO })).toMatchObject({ ok: true, missing: false });
+		expect(shotRule({ body, bugIssues: [12], repo: REPO })).toMatchObject({
+			ok: true,
+			missing: false
+		});
 	});
 
 	it('lets a bug PR with a No shot: line merge', () => {
@@ -35,13 +38,22 @@ describe('shotRule (#1444)', () => {
 
 	it('does not ask a PR that closes no bug for shots', () => {
 		const body = 'Closes #40\n\nBuilt by: Claude Opus 5.5 (Opus tier)';
-		expect(shotRule({ body, bugIssues: [], repo: REPO })).toMatchObject({ ok: true, missing: false });
+		expect(shotRule({ body, bugIssues: [], repo: REPO })).toMatchObject({
+			ok: true,
+			missing: false
+		});
 	});
 
 	it('counts neither a shot from another branch or repo nor a placeholder No shot: line', () => {
 		const main = `https://raw.githubusercontent.com/${REPO}/main/shots/x.png`;
 		const other = 'https://raw.githubusercontent.com/someone/else/decision-media/x.png';
-		for (const body of [main, other, 'No shot: <one-line reason>', 'No shot:', '```\nNo shot: x\n```']) {
+		for (const body of [
+			main,
+			other,
+			'No shot: <one-line reason>',
+			'No shot:',
+			'```\nNo shot: x\n```'
+		]) {
 			expect(shotRule({ body, bugIssues: [3], repo: REPO }).ok, body).toBe(false);
 		}
 	});
@@ -68,7 +80,7 @@ describe('shotUrls and noShotReason', () => {
 		expect(shotUrls(`a ${SHOT} b (${blob})`, REPO)).toEqual([SHOT, blob]);
 	});
 	it('reads a No shot: line in a list or bold', () => {
-		expect(noShotReason('- **No shot:** enemy design', )).toBe('enemy design');
+		expect(noShotReason('- **No shot:** enemy design')).toBe('enemy design');
 		expect(noShotReason('no shot: timing race')).toBe('timing race');
 	});
 });

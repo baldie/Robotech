@@ -60,6 +60,7 @@
 **Releasing a claim without a PR:**
 **Render only reads.**
 **Review gate**
+**Shot rule**
 **See what you built**
 **Shots of the real moment**
 **Stop the server you start.**
