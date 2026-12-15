@@ -253,6 +253,32 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(again.meters!.gun.max).toBe(taken.meters!.gun.max);
 	});
 
+	it('gives the carried tape’s tick back when the stereo’s building falls (#1565)', () => {
+		const base = standing(sites.store.at);
+		const taken = step(base, { press: true }).run;
+		expect(taken.cassette!.phase).toBe('carried');
+		expect(taken.meters!.gun.max).toBeGreaterThan(base.meters!.gun.max);
+		const fallen = buildingFell(taken, r, sites.stereo.building);
+		expect(fallen.cassette!.phase).toBe('silent');
+		const after = step(fallen).run;
+		expect(after.meters!.gun.max).toBe(base.meters!.gun.max);
+		expect(after.meters!.missiles.max).toBe(base.meters!.missiles.max);
+		expect(after.shield.capacity).toBe(base.shield.capacity);
+		// Once only: a second fall, or a drop press, takes nothing more.
+		const again = step(buildingFell(after, r, sites.stereo.building), { drop: true }).run;
+		expect(again.meters!.gun.max).toBe(base.meters!.gun.max);
+		expect(again.shield.capacity).toBe(base.shield.capacity);
+	});
+
+	it('gives no tick back when the stereo falls on a tape already dropped or played (#1565)', () => {
+		const base = standing(sites.store.at);
+		const dropped = step(step(base, { press: true }).run, { drop: true }).run;
+		const fallen = buildingFell(dropped, r, sites.stereo.building);
+		expect(fallen.meters!.gun.max).toBe(base.meters!.gun.max);
+		const shelf = buildingFell(base, r, sites.stereo.building);
+		expect(shelf.meters!.gun.max).toBe(base.meters!.gun.max);
+	});
+
 	it('keeps a dropped kit’s repair progress, and carries on from there', () => {
 		let run = kitHeld();
 		const beside = { ...run.craft.position, x: run.craft.position.x + 3, y: 0 };
