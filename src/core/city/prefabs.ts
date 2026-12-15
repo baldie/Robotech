@@ -37,9 +37,10 @@
  * stacked boxes, each band of their height cut to what is solid through it
  * (core/city/towerParts, derived from and held to the baked model).
  *
- * Standard (decided, #1433); `?prefabs=old`, a debug word, the generated buildings
- * everywhere, as before, and `?landmarks=off` the generated towers in the
- * landmarks' place. `sim`: the parts are solid. Engine-free and seeded.
+ * Standard; `?prefabs=old` (Options > Experimental) the generated buildings
+ * everywhere, as before, and `?landmarks=off` (a debug word since David's A on
+ * #1310) the generated towers in the landmarks' place. `sim`: the parts are
+ * solid. Engine-free and seeded.
  */
 import { seeded } from '../breach/random';
 import { frontOf, withoutDressingOf, type Side } from '../depot/depots';
@@ -428,7 +429,7 @@ export const PREFAB = {
 	margin: 0.5
 } as const;
 
-/** The pre-built buildings (#1295): standard; `old` the generated ones everywhere (`?prefabs=old`, a debug word for before and after: `sim`). */
+/** The pre-built buildings (#1295): standard; `old` the generated ones everywhere (`?prefabs=old`, Options > Experimental). */
 export function pickPrefabs(search: string): 'prefab' | 'old' {
 	const raw = new URLSearchParams(search).get('prefabs')?.trim().toLowerCase();
 	return raw === 'old' ? 'old' : 'prefab';

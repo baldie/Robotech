@@ -22,7 +22,7 @@ describe('toggles to settle (#1433)', () => {
 			now
 		);
 		expect(list).toEqual([
-			{ param: 'closed', label: 'CLOSED', issue: 2, why: ['issue closed'] },
+			{ param: 'closed', label: 'CLOSED', issue: 2, why: ['issue closed, no verdict'] },
 			{ param: 'decided', label: 'DECIDED', issue: 3, why: ['decided:b'] }
 		]);
 	});
@@ -45,12 +45,38 @@ describe('toggles to settle (#1433)', () => {
 		]);
 	});
 
-	it('the toggles decided by 2026-12-14 are gone from the menu', () => {
-		// Homes (#1290, David's A), pre-built buildings (#1295) and landmark
-		// towers (#1294, A on #1310) all shipped as standard; their URL words stay
-		// as debug aliases.
-		for (const param of ['rooms', 'prefabs', 'landmarks']) {
-			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+	it('says "issue closed" beside a verdict, without "no verdict"', () => {
+		const list = togglesToSettle(
+			[entry('done', 4)],
+			issues({
+				number: 4,
+				state: 'closed',
+				labels: ['decided:a'],
+				createdAt: '2026-12-10T00:00:00Z'
+			}),
+			now
+		);
+		expect(list[0]!.why).toEqual(['decided:a', 'issue closed']);
+	});
+
+	it('lists a failed read with its error, not as not found', () => {
+		const list = togglesToSettle(
+			[entry('outage', 5)],
+			issues(),
+			now,
+			14,
+			new Map([[5, 'GET /issues/5: 503']])
+		);
+		expect(list[0]!.why).toEqual(['issue #5 unread: GET /issues/5: 503']);
+	});
+
+	it('Landmark towers, decided (A on #1310), is gone; the open choices stay', () => {
+		// Its URL word `?landmarks=off` stays as a debug alias. Homes (#1290) and
+		// pre-built buildings (#1295) ship as standard but David has not judged
+		// them against the old look yet, so their choices stay (#1452 review).
+		expect(EXPERIMENTS.some((e) => e.param === 'landmarks')).toBe(false);
+		for (const param of ['rooms', 'prefabs', 'foeshade']) {
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(true);
 		}
 	});
 

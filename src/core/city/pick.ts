@@ -176,8 +176,7 @@ export function pickDeadEnds(search: string): boolean {
  * The homes (#1290, the city upgrade's slice 7, core/city/rooms): standard,
  * low buildings off the boulevard have furnished flats on their upper floors
  * (living rooms, kitchens, bedrooms); `old` every upper floor is offices, as
- * before (`?rooms=old`, a debug word for before and after; the menu entry went
- * once decided, #1433).
+ * before (`?rooms=old`, Options > Experimental), until David decides.
  * Sim: the furniture is solid to the pilot.
  */
 export function pickRooms(search: string): 'kit' | 'old' {

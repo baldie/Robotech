@@ -107,6 +107,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
+	// `?rooms=old` (core/city/pick pickRooms): furnished flats on the upper floors of low
+	// buildings off the boulevard are the standard (#1290, the city upgrade's slice 7); this
+	// keeps every upper floor offices, as before. `sim`: the furniture is solid to the pilot.
+	choice({
+		param: 'rooms',
+		label: 'Homes',
+		about:
+			'Kit: low buildings off the boulevard have flats upstairs, each room furnished for its use: a kitchen run along a wall, a sofa facing the TV, a bed against a wall. Old: offices on every floor',
+		issue: 1290,
+		options: [
+			{ value: 'kit', label: 'Kit' },
+			{ value: 'old', label: 'Old' }
+		]
+	}),
 	// `?boss=armour` (core/foes/pods pickBossModel): a `sim` switch (her guns sit on her own
 	// forearms). The final boss is Miriya's Queadluun-Rau (#1289); this dresses her as before.
 	choice({
@@ -118,6 +132,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'miriya', label: 'Miriya' },
 			{ value: 'armour', label: 'Armour' }
+		]
+	}),
+	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
+	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
+	choice({
+		param: 'prefabs',
+		label: 'Pre-built buildings',
+		about:
+			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
+		issue: 1295,
+		options: [
+			{ value: 'prefab', label: 'Pre-built buildings' },
+			{ value: 'old', label: 'Old' }
 		]
 	}),
 	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank and the

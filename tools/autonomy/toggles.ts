@@ -25,7 +25,11 @@ export interface ToggleToSettle {
 	param: string;
 	label: string;
 	issue: number;
-	/** Why it is listed: `decided:a`, `issue closed`, `open 20 days`. */
+	/**
+	 * Why it is listed: `decided:a`, `issue closed, no verdict`, `20 days old`.
+	 * A closed issue is not a verdict: most entries name the task that built
+	 * them, closed by the PR that shipped the toggle (#1452 review).
+	 */
 	why: string[];
 }
 
@@ -39,23 +43,31 @@ export function verdicts(labels: readonly string[]): string[] {
 /**
  * The entries to settle, in registry order: those whose issue is closed or
  * carries a `decided:<letter>` label, or that are older than
- * TOGGLE_MAX_AGE_DAYS. An entry whose issue could not be read is listed as
- * such, so a typo in `issue` never hides one.
+ * TOGGLE_MAX_AGE_DAYS. An entry whose issue is missing is listed as not
+ * found, so a typo in `issue` never hides one; one whose read failed for
+ * another reason (`unread`: issue to the error) is listed with that error,
+ * so an outage never reads as a typo.
  */
 export function togglesToSettle(
 	experiments: readonly Pick<Experiment, 'param' | 'label' | 'issue'>[],
 	issues: ReadonlyMap<number, ToggleIssue>,
 	now: Date,
-	maxAgeDays: number = TOGGLE_MAX_AGE_DAYS
+	maxAgeDays: number = TOGGLE_MAX_AGE_DAYS,
+	unread: ReadonlyMap<number, string> = new Map()
 ): ToggleToSettle[] {
 	const out: ToggleToSettle[] = [];
 	for (const e of experiments) {
 		const issue = issues.get(e.issue);
 		const why: string[] = [];
-		if (!issue) why.push(`issue #${e.issue} not found`);
+		const failed = unread.get(e.issue);
+		if (failed !== undefined) why.push(`issue #${e.issue} unread: ${failed}`);
+		else if (!issue) why.push(`issue #${e.issue} not found`);
 		else {
-			why.push(...verdicts(issue.labels));
-			if (issue.state === 'closed') why.push('issue closed');
+			const decided = verdicts(issue.labels);
+			why.push(...decided);
+			if (issue.state === 'closed') {
+				why.push(decided.length > 0 ? 'issue closed' : 'issue closed, no verdict');
+			}
 			const opened = issue.createdAt ? Date.parse(issue.createdAt) : NaN;
 			if (Number.isFinite(opened)) {
 				const days = Math.floor((now.getTime() - opened) / DAY_MS);

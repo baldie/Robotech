@@ -862,6 +862,7 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 	/** Each Experimental entry's issue, read as the app (#1433). */
 	async function toggleIssues(): Promise<ToggleToSettle[]> {
 		const read = new Map<number, ToggleIssue>();
+		const unread = new Map<number, string>();
 		for (const n of new Set(EXPERIMENTS.map((e) => e.issue))) {
 			try {
 				const r = await get<RawIssue & { state: 'open' | 'closed' }>(`/issues/${n}`);
@@ -871,11 +872,14 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 					labels: r.labels.map((l) => l.name),
 					...(r.created_at ? { createdAt: r.created_at } : {})
 				});
-			} catch {
-				// Listed as not found.
+			} catch (e) {
+				// A 404 is listed as not found; anything else (rate limit, expired
+				// token, 5xx, network) with its error, so it never reads as a typo.
+				const message = (e as Error).message;
+				if (!/: 404 /.test(message)) unread.set(n, message.slice(0, 120));
 			}
 		}
-		return togglesToSettle(EXPERIMENTS, read, now);
+		return togglesToSettle(EXPERIMENTS, read, now, undefined, unread);
 	}
 
 	/** Closed `idea` cards answered A or C, with their events and comments. */
