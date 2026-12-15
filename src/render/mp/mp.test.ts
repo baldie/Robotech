@@ -11,7 +11,15 @@ import { importClosure } from '../../../tools/ci/scope.ts';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import { placeTag } from './nameTags';
 import { pickPipe } from './pipe';
-import { TINT_ALPHA, createRemoteCraft, type CraftCopy } from './remoteCraft';
+import { WORLD_GROUP } from '../groups';
+import { watchLoad } from './loadNotice';
+import {
+	TINT_ALPHA,
+	createRemoteCraft,
+	createRemoteSeats,
+	tagLift,
+	type CraftCopy
+} from './remoteCraft';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const read = (path: string): string | null => {
@@ -90,7 +98,17 @@ describe("other players' craft (#1556)", () => {
 		id,
 		name: `P${id}`,
 		colour,
-		pose: { tick: 1, x, y: 50, z: -20, qx: 0, qy: Math.SQRT1_2, qz: 0, qw: Math.SQRT1_2 }
+		pose: {
+			tick: 1,
+			body: 'craft',
+			x,
+			y: 50,
+			z: -20,
+			qx: 0,
+			qy: Math.SQRT1_2,
+			qz: 0,
+			qw: Math.SQRT1_2
+		}
 	});
 
 	it('makes one copy a player, posed from the snapshot and tinted by its colour', () => {
@@ -119,6 +137,91 @@ describe("other players' craft (#1556)", () => {
 		expect(view.count).toBe(1);
 		expect(made[0]!.root.isDisposed()).toBe(true);
 		expect(made[1]!.root.position.x).toBe(99);
+	});
+});
+
+describe('each other seat drawn as the body it is in (#1607)', () => {
+	const scene = () => new Scene(new NullEngine());
+	const maker = (s: Scene, kind: string) => {
+		const made: CraftCopy[] = [];
+		const make = (): CraftCopy => {
+			const root = new TransformNode(`remote ${kind}`, s);
+			const mesh = MeshBuilder.CreateBox(kind, {}, s);
+			mesh.parent = root;
+			const copy = { root, meshes: [mesh], dispose: () => root.dispose() };
+			made.push(copy);
+			return copy;
+		};
+		return { made, make };
+	};
+	const seat = (body: 'craft' | 'pilot', x: number): RemotePlayer => ({
+		id: 2,
+		name: 'Rick',
+		colour: '#2f6fe0',
+		pose: { tick: 1, body, x, y: 0, z: 4, qx: 0, qy: 0, qz: 0, qw: 1 }
+	});
+
+	it('a remote seat gets a mesh of the right kind under its tag: the pilot on foot, the Veritech flying', () => {
+		const s = scene();
+		const craft = maker(s, 'craft');
+		const pilot = maker(s, 'pilot');
+		const view = createRemoteSeats({ craft: craft.make, pilot: pilot.make });
+		view.update([seat('pilot', 10)]);
+		expect(pilot.made).toHaveLength(1);
+		expect(craft.made).toHaveLength(0);
+		expect(pilot.made[0]!.root.position.asArray()).toEqual([10, 0, 4]);
+		// Back in the seat: the pilot goes, the Veritech comes, one copy for the seat.
+		view.update([seat('craft', 30)]);
+		expect(view.count).toBe(1);
+		expect(pilot.made[0]!.root.isDisposed()).toBe(true);
+		expect(craft.made).toHaveLength(1);
+		expect(craft.made[0]!.root.position.x).toBe(30);
+		// The tag floats just over a pilot's helmet, and well over a Veritech.
+		expect(tagLift('pilot')).toBeGreaterThan(1.8);
+		expect(tagLift('pilot')).toBeLessThan(3);
+		expect(tagLift('craft')).toBeGreaterThan(tagLift('pilot'));
+	});
+
+	it('draws every copy in the world group, so the city drawn after it never paints over it', () => {
+		const s = scene();
+		const craft = maker(s, 'craft');
+		const pilot = maker(s, 'pilot');
+		const view = createRemoteSeats({ craft: craft.make, pilot: pilot.make });
+		view.update([seat('craft', 0), { ...seat('pilot', 5), id: 3 }]);
+		const meshes = [...craft.made, ...pilot.made].flatMap((c) => c.meshes);
+		expect(meshes).toHaveLength(2);
+		for (const mesh of meshes) expect(mesh.renderingGroupId).toBe(WORLD_GROUP);
+	});
+
+	it('draws nothing for a body whose model is not in yet, and draws it once it is', () => {
+		const s = scene();
+		const pilot = maker(s, 'pilot');
+		const makers: { craft: null; pilot: (() => CraftCopy) | null } = { craft: null, pilot: null };
+		const view = createRemoteSeats(makers);
+		view.update([seat('pilot', 1)]);
+		expect(view.count).toBe(0);
+		makers.pilot = pilot.make;
+		view.update([seat('pilot', 1)]);
+		expect(view.count).toBe(1);
+	});
+});
+
+describe('a model the tracer cannot load (#1607)', () => {
+	it('a failed load surfaces on screen, not only in the console', async () => {
+		const line = { textContent: '' as string | null, hidden: true };
+		// A good load says nothing.
+		expect(await watchLoad('the pilot', Promise.resolve(7), line)).toBe(7);
+		expect(line.hidden).toBe(true);
+		const warn = console.warn;
+		console.warn = () => {};
+		try {
+			expect(await watchLoad('the Veritech', Promise.reject(new Error('404')), line)).toBeNull();
+		} finally {
+			console.warn = warn;
+		}
+		expect(line.hidden).toBe(false);
+		expect(line.textContent).toContain('the Veritech');
+		expect(line.textContent).toContain('could not load');
 	});
 });
 
