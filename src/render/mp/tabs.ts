@@ -183,16 +183,20 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 		};
 	});
 	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing.
+	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(): CraftCopy {
 		const view = createPilotView(scene, CITY_LOOK, 'trellis', { shadow: false });
+		let gone = false;
 		if (!pilotWatched) {
 			pilotWatched = true;
-			// The view logs a failed load and settles anyway: no materials is the failure.
+			// The view logs a failed load and settles anyway: no materials is the failure. A copy
+			// let go before its model came in (the seat back in its craft) never built: the next one is watched.
 			void watchLoad(
 				'the pilot',
 				view.ready.then(() => {
-					if (!view.materials.size) throw new Error('no pilot model');
+					if (gone && !view.materials.size) pilotWatched = false;
+					else if (!view.materials.size) throw new Error('no pilot model');
 				}),
 				notice
 			);
@@ -206,6 +210,7 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 				view.show({ x: pose.x, y: pose.y, z: pose.z, facing, stride: 0, gait: 0 });
 			},
 			dispose() {
+				gone = true;
 				root.dispose();
 				view.dispose();
 			}
