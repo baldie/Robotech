@@ -7,7 +7,7 @@ import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
 import { alleyPlacements, alleysIn } from '../../src/core/city/alleys';
 import { checkpointPlacements, checkpointsIn } from '../../src/core/city/checkpoints';
 import { dressCity, shellLayout, type Placement } from '../../src/core/city/dressing';
-import { evacuate, type Evacuation } from '../../src/core/city/evacuation';
+import { evacuate } from '../../src/core/city/evacuation';
 import { goodsPlacements } from '../../src/core/city/evacuationGoods';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
@@ -23,15 +23,24 @@ export interface Frame {
 	readonly at: readonly [number, number];
 }
 
-export interface BudgetCity {
+/**
+ * One city's layout, rooftop plant, shell triangles and dressing, built once per
+ * (seed, power) and shared by every frame measured on it (#1603). They are pure
+ * functions of the seed, and nothing below changes them, so the counts are the
+ * same as building them each time; the edit loop's frame-budget cases measure
+ * seeds 11 and 29 again and again, and rebuilding each city took most of their time.
+ * A few entries only: the full sweep walks every seed once.
+ */
+interface City {
 	readonly layout: ReturnType<typeof macrossCity>;
 	readonly plant: ReturnType<typeof roofPlant>;
-	/** The shell's triangles, less the roof plant's replaced boxes. */
 	readonly shell: number;
 	readonly dressing: readonly Placement[];
 }
+const CITIES = new Map<string, City>();
+const KEEP = 4;
 
-/** Deep-freezes plain data (objects and arrays), so a case that wrote to a shared city would throw. */
+/** Deep-freezes plain data (objects and arrays), so a case that wrote to a shared city would throw (#1608). */
 function freezeDeep<T>(value: T): T {
 	if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
 	const proto = Object.getPrototypeOf(value);
@@ -41,43 +50,20 @@ function freezeDeep<T>(value: T): T {
 	return value;
 }
 
-// Each city is built once per file (#1608): the cases share it, frozen. Bounded, so a sweep over
-// many seeds does not hold them all.
-const CACHE_LIMIT = 6;
-const cities = new Map<string, BudgetCity>();
-const evacuations = new Map<string, Evacuation>();
-
-function remember<V>(map: Map<string, V>, key: string, make: () => V): V {
-	const hit = map.get(key);
+export function cityFor(seed: number, lowPower: boolean): City {
+	const key = `${seed}:${lowPower}`;
+	const hit = CITIES.get(key);
 	if (hit) return hit;
-	const made = make();
-	map.set(key, made);
-	if (map.size > CACHE_LIMIT) map.delete(map.keys().next().value as string);
-	return made;
-}
-
-/** One city's layout, shell and dressing for the budget, built once per (seed, lowPower) and frozen. */
-export function budgetCity(seed: number, lowPower: boolean): BudgetCity {
-	return remember(cities, `${seed}:${lowPower}`, () => buildBudgetCity(seed, lowPower));
-}
-
-/** The evacuation over that city's dressing (#336), built once per key and frozen. */
-export function budgetEvacuation(seed: number, lowPower: boolean): Evacuation {
-	return remember(evacuations, `${seed}:${lowPower}`, () => {
-		const { layout, dressing } = budgetCity(seed, lowPower);
-		return freezeDeep(evacuate(layout, { lowPower }, dressing));
-	});
-}
-
-function buildBudgetCity(seed: number, lowPower: boolean): BudgetCity {
-	const layout = macrossCity(seed);
+	const layout = CITIES.get(`${seed}:${!lowPower}`)?.layout ?? macrossCity(seed);
 	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
 	const plant = roofPlant(layout);
 	const shell = Object.values(
 		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
 	).reduce((a, b) => a + b, 0);
-	const dressing = dressCity(layout, { lowPower });
-	return freezeDeep({ layout, plant, shell, dressing });
+	const city: City = freezeDeep({ layout, plant, shell, dressing: dressCity(layout, { lowPower }) });
+	if (CITIES.size >= KEEP) CITIES.delete(CITIES.keys().next().value!);
+	CITIES.set(key, city);
+	return city;
 }
 
 /** The worst frame of one city over eyes at street height, `step` metres apart. */
@@ -89,12 +75,13 @@ export function worstFrame(
 	/** With Options > Experimental > Evacuation signs on (#336): its jam cars, and all its own meshes counted as in view. */
 	evacuation = false
 ): Frame {
-	const { layout, plant, shell, dressing } = budgetCity(seed, lowPower);
+	const { layout, plant, shell, dressing } = cityFor(seed, lowPower);
 	let placed: readonly Placement[] = dressing;
 	let cars: readonly Placement[] = [];
 	let signs = 0;
-	if (evacuation) {
-		const e = budgetEvacuation(seed, lowPower);
+	// The evacuation (#336) is planned once: its cars join the street, its things join the kits below.
+	const e = evacuation ? evacuate(layout, { lowPower }, dressing) : undefined;
+	if (e) {
 		cars = e.cars;
 		placed = [...placed, ...cars];
 		signs = evacuationTriangles(e, lowPower);
@@ -105,7 +92,7 @@ export function worstFrame(
 	// The alleys' bins, bags, meters and stains (#1216), standard: laid round the same world.
 	placed = [...placed, ...alleyPlacements(alleysIn(world, { lowPower }))];
 	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.
-	if (evacuation) placed = [...placed, ...goodsPlacements(budgetEvacuation(seed, lowPower).things)];
+	if (e) placed = [...placed, ...goodsPlacements(e.things)];
 	placed = [...placed, ...plantFor(plant.pieces, lowPower).map((p) => p.placement)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {

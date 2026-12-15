@@ -62,8 +62,8 @@ const shop = (building: number, at: Vec3): Shop => ({
 });
 // Fakes: the tape's shop, the stereo's, and a depot's rack, each a short walk apart.
 const sites: CassetteSites = {
-	store: shop(1, { x: 20, y: 0, z: boulevard - 30 }),
-	stereo: shop(2, { x: 60, y: 0, z: boulevard - 30 })
+	stores: [shop(1, { x: 20, y: 0, z: boulevard - 30 })],
+	stereos: [shop(2, { x: 60, y: 0, z: boulevard - 30 })]
 };
 const racks: Rack[] = [{ building: 3, at: { x: 40, y: 0, z: boulevard - 20 } }];
 
@@ -149,7 +149,7 @@ describe("the pilot's hand in a run (#918)", () => {
 	it('holds one item at most: with the kit in hand, taking the tape swaps (#1254)', () => {
 		let run = kitHeld();
 		expect(heldBy(run, r)).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
-		run = at(run, sites.store.at);
+		run = at(run, sites.stores[0]!.at);
 		expect(tapeNow(run, r)).toBe('take');
 		expect(handNow(run, r)).toBeNull();
 		const manual = step(run, { drop: true }).run.hand!.dropped;
@@ -165,7 +165,7 @@ describe("the pilot's hand in a run (#918)", () => {
 	});
 
 	it('…and with the tape in hand, taking a kit from the rack swaps too', () => {
-		const base = standing(sites.store.at);
+		const base = standing(sites.stores[0]!.at);
 		let run = step(base, { press: true }).run;
 		expect(run.cassette!.phase).toBe('carried');
 		run = at(run, racks[0]!.at);
@@ -199,7 +199,7 @@ describe("the pilot's hand in a run (#918)", () => {
 
 	it('picks a dropped item up again; with the hand full, one press swaps (#1254)', () => {
 		// The tape put down at the store, then the kit taken from the rack.
-		let run = step(standing(sites.store.at), { press: true }).run;
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
 		expect(run.cassette!.phase).toBe('dropped');
 		const tapeAt = run.hand!.dropped[0]!.at;
@@ -244,7 +244,7 @@ describe("the pilot's hand in a run (#918)", () => {
 	});
 
 	it('puts the tape’s tick of protoculture down with it, and picks it up again (#444)', () => {
-		const base = standing(sites.store.at);
+		const base = standing(sites.stores[0]!.at);
 		const taken = step(base, { press: true }).run;
 		const dropped = step(taken, { drop: true }).run;
 		const again = step(dropped, { press: true }).run;
@@ -256,28 +256,28 @@ describe("the pilot's hand in a run (#918)", () => {
 	// Absent, the shield's capacity is the tuning's (#444).
 	const cap = (run: Run) => run.shield.capacity ?? defaultShieldTuning.capacity;
 	it('gives the carried tape’s tick back when the stereo’s building falls (#1565)', () => {
-		const base = standing(sites.store.at);
+		const base = standing(sites.stores[0]!.at);
 		const taken = step(base, { press: true }).run;
 		expect(taken.cassette!.phase).toBe('carried');
 		expect(taken.meters!.gun.max).toBeGreaterThan(base.meters!.gun.max);
-		const fallen = buildingFell(taken, r, sites.stereo.building);
+		const fallen = buildingFell(taken, r, sites.stereos[0]!.building);
 		expect(fallen.cassette!.phase).toBe('silent');
 		const after = step(fallen).run;
 		expect(after.meters!.gun.max).toBe(base.meters!.gun.max);
 		expect(after.meters!.missiles.max).toBe(base.meters!.missiles.max);
 		expect(cap(after)).toBe(cap(base));
 		// Once only: a second fall, or a drop press, takes nothing more.
-		const again = step(buildingFell(after, r, sites.stereo.building), { drop: true }).run;
+		const again = step(buildingFell(after, r, sites.stereos[0]!.building), { drop: true }).run;
 		expect(again.meters!.gun.max).toBe(base.meters!.gun.max);
 		expect(cap(again)).toBe(cap(base));
 	});
 
 	it('gives no tick back when the stereo falls on a tape already dropped or played (#1565)', () => {
-		const base = standing(sites.store.at);
+		const base = standing(sites.stores[0]!.at);
 		const dropped = step(step(base, { press: true }).run, { drop: true }).run;
-		const fallen = buildingFell(dropped, r, sites.stereo.building);
+		const fallen = buildingFell(dropped, r, sites.stereos[0]!.building);
 		expect(fallen.meters!.gun.max).toBe(base.meters!.gun.max);
-		const shelf = buildingFell(base, r, sites.stereo.building);
+		const shelf = buildingFell(base, r, sites.stereos[0]!.building);
 		expect(shelf.meters!.gun.max).toBe(base.meters!.gun.max);
 	});
 
@@ -339,15 +339,15 @@ describe("the pilot's hand in a run (#918)", () => {
 	});
 
 	it('loses a dropped tape with the stereo’s building: nothing left to play it on (#531)', () => {
-		let run = step(standing(sites.store.at), { press: true }).run;
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
-		run = buildingFell(run, r, sites.stereo.building);
+		run = buildingFell(run, r, sites.stereos[0]!.building);
 		expect(run.cassette!.phase).toBe('silent');
 		expect(run.hand!.dropped).toEqual([]);
 	});
 
 	it('`?hand=off`: no drop, and the kit and the tape held at once as before', () => {
-		let run = step(standing(sites.store.at, off), { press: true }, off).run;
+		let run = step(standing(sites.stores[0]!.at, off), { press: true }, off).run;
 		run = step(at(run, racks[0]!.at), { press: true }, off).run;
 		expect(run.cassette!.phase).toBe('carried');
 		expect(run.repair!.toolkit).toBe(true);
@@ -375,7 +375,7 @@ describe("the pilot's hand in a run (#918)", () => {
 		const posed = repairPose(createRun(r, 'chase', 150), r, 'stereo')!;
 		expect(heldBy(posed, r)).toEqual({ kind: 'tape' });
 		expect(tapeNow(posed, r)).toBe('play');
-		const stereo = r.cassette!.sites.stereo.at;
+		const stereo = r.cassette!.sites.stereos[0]!.at;
 		expect(
 			Math.hypot(posed.foot!.position.x - stereo.x, posed.foot!.position.z - stereo.z)
 		).toBeCloseTo(1.2);
@@ -456,7 +456,7 @@ describe('a rack holds one kit at a time (#925)', () => {
 	});
 
 	it('the tape lying dropped goes back to its shelf after 90 s (#924)', () => {
-		let run = step(standing(sites.store.at), { press: true }).run;
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
 		expect(run.cassette!.phase).toBe('dropped');
 		const downAt = run.hand!.dropped[0]!.downAt!;
@@ -468,9 +468,9 @@ describe('a rack holds one kit at a time (#925)', () => {
 	});
 
 	it('with the record store fallen, a dropped tape stays where it lies, for good', () => {
-		let run = step(standing(sites.store.at), { press: true }).run;
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
 		run = step(run, { drop: true }).run;
-		run = buildingFell(run, r, sites.store.building);
+		run = buildingFell(run, r, sites.stores[0]!.building);
 		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
 		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
 		expect(run.cassette!.phase).toBe('dropped');

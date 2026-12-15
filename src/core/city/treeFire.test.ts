@@ -6,7 +6,6 @@ import { EXPERIMENTS } from '../experiments';
 import { breakKindOf, treeHealth } from './breakables';
 import { standInsOf } from './budget';
 import { ITEM_SIZES, isTreeItem, itemSize, type ItemRef } from './kits';
-import { ACCENT_TREES } from './streetProps';
 
 const lying = (x: number) => ({ foot: { x, y: 0.5, z: 0 }, top: { x: x + 8, y: 0.6, z: 0 } });
 
@@ -79,8 +78,8 @@ describe('every tree burns (#1045)', () => {
 	const items = Object.keys(ITEM_SIZES) as ItemRef[];
 	const trees = items.filter((i) => breakKindOf(i) === 'tree');
 
-	it('makes every tree of every kit, the accent trees included, a tree that burns and chars', () => {
-		expect(trees).toEqual(expect.arrayContaining([...ACCENT_TREES]));
+	it('makes every tree of every kit, the baked pack trees included, a tree that burns and chars', () => {
+		expect(trees).toEqual(expect.arrayContaining(['jsprops/sakura', 'jsprops/niwaki']));
 		for (const item of trees) {
 			// Charred by the prop shader (render/city/props.ts charrable), at every range.
 			expect(isTreeItem(item), item).toBe(true);

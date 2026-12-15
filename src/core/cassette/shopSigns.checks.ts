@@ -3,14 +3,14 @@
 import { expect } from 'vitest';
 import { WHITE_DRAGON, type CityLayout } from '../city/layout';
 import { SHOP_SIGN } from './shopSigns';
-import { cassetteSites } from './sites';
+import { cassetteSites, type Shop } from './sites';
 
 export function checkShopSigns(layout: CityLayout, label = ''): void {
 	const sites = cassetteSites(layout);
 	if (!sites) throw new Error(`${label}: no cassette sites`);
 	for (const [shop, trade] of [
-		[sites.stereo, SHOP_SIGN.stereo],
-		[sites.store, SHOP_SIGN.store]
+		...sites.stereos.map((s): [Shop, string] => [s, SHOP_SIGN.stereo]),
+		...sites.stores.map((s): [Shop, string] => [s, SHOP_SIGN.store])
 	] as const) {
 		const signs = layout.signs.filter((s) => !s.roof && s.building === shop.building);
 		expect(signs.length, `${label} ${trade} building has a sign`).toBeGreaterThan(0);

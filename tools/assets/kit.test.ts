@@ -19,7 +19,7 @@ import {
 } from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
 import { DEPOT_STORES as DEPOT_STORE_TUNING } from '../../src/core/city/depotStores';
-import { budgetCity, LINE, worstFrame } from './budgetSweep';
+import { cityFor, LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
 	kitConfigHash,
@@ -417,9 +417,15 @@ describe('the frame budget with the depot stores (#1213)', () => {
 // Last, so it reuses the cities the cases above built: the keys are theirs.
 describe('the budget cities are built once (#1608)', () => {
 	it('returns the same city for the same key and another for another key', () => {
-		expect(budgetCity(11, true)).toBe(budgetCity(11, true));
-		expect(budgetCity(11, true)).not.toBe(budgetCity(11, false));
-		expect(budgetCity(11, true)).not.toBe(budgetCity(29, false));
+		expect(cityFor(11, true)).toBe(cityFor(11, true));
+		expect(cityFor(11, true)).not.toBe(cityFor(11, false));
+		expect(cityFor(11, true)).not.toBe(cityFor(29, false));
+	});
+	it('freezes the shared city, so a case that writes to it throws', () => {
+		const city = cityFor(11, true);
+		expect(Object.isFrozen(city)).toBe(true);
+		expect(Object.isFrozen(city.dressing)).toBe(true);
+		expect(() => (city.dressing as unknown[]).push(1)).toThrow();
 	});
 });
 

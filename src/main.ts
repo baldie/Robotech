@@ -68,13 +68,21 @@ import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
-import { CASSETTE, cutsceneOn, songOn, shotView } from './core/cassette/cassette';
+import {
+	CASSETTE,
+	cassetteShown,
+	cutsceneOn,
+	playingStereo,
+	songOn,
+	shotView,
+	type Cassette
+} from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
 import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
-import type { CassetteSites } from './core/cassette/sites';
+import type { CassetteSites, Shop } from './core/cassette/sites';
 import { roundAt } from './core/beacon/beacon';
 import {
 	cutMuzzles,
@@ -218,6 +226,9 @@ import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
+import type { WindowGlintView } from './render/city/windowGlintView';
+import { dollsShown, glintsNow, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import { CAMERA_NEAR } from './core/sdf1';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
 import type { WreckScorchKit } from './render/city/wreckScorchKit';
@@ -2525,6 +2536,73 @@ function destroidShot(alpha: number) {
 		? graze.shake(shot)
 		: shot;
 }
+/**
+ * The punch-in cut (#1483): its camera while it runs, else null. Inside the
+ * room behind the doll, looking out at the window (core/guardian/windowCut).
+ */
+function windowShot(alpha: number) {
+	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
+	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
+}
+let windowGlintView: WindowGlintView | null = null;
+/** The near plane the punch-in cut set (#1483), or null: the lens's own. */
+let windowNear: number | null = null;
+let windowGlintAsked = false;
+/**
+ * Window dolls (#1483), each frame from the eye that draws: the glints core
+ * says show (`glintsNow`), the dolls in their rooms while in the Veritech,
+ * and the one in Battloid's fist once the hand has closed on it.
+ */
+function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCity: boolean) {
+	const windows = inCity ? rules.reach?.windows : undefined;
+	if (!windows) {
+		windowGlintView?.frame([], [], null, 0, new Vector3(), new Vector3(), new Vector3(), 0);
+		return;
+	}
+	if (!windowGlintView) {
+		if (!windowGlintAsked) {
+			windowGlintAsked = true;
+			void import('./render/city/windowGlintView')
+				.then((m) => (windowGlintView = m.createWindowGlintView(game.scene)))
+				.catch((error: unknown) => console.error('The window glint could not load', error));
+		}
+		return;
+	}
+	const glints = glintsNow(run, rules);
+	const reach = run.mode?.reach;
+	// Grabbed: the doll comes from its spot, out through the broken pane, to the fist over the pull.
+	let held: Vec3 | null = null;
+	const fist = reach?.got && reach.target.window ? game.fist() : null;
+	const tuning = rules.guardian?.tuning.reach;
+	if (reach && fist && tuning) {
+		const from = (arrivalCity?.city ?? city)?.foot?.protoculture
+			?.windows()
+			.find((d) => d.id === reach.target.id);
+		const k = Math.min(
+			1,
+			Math.max(0, (reach.ms - tuning.extendMs - tuning.gripMs) / (tuning.pullMs * 0.5))
+		);
+		held = from
+			? {
+					x: from.x + (fist.x - from.x) * k,
+					y: from.y + 0.9 + (fist.y - from.y - 0.9) * k,
+					z: from.z + (fist.z - from.z) * k
+				}
+			: fist;
+	}
+	const eye = new Vector3(drawn.eye.x, drawn.eye.y, drawn.eye.z);
+	const forward = new Vector3(
+		drawn.target.x - drawn.eye.x,
+		drawn.target.y - drawn.eye.y,
+		drawn.target.z - drawn.eye.z
+	).normalize();
+	const right = Vector3.Cross(Vector3.Up(), forward).normalize();
+	const up = Vector3.Cross(forward, right).normalize();
+	windowGlintView.frame(glints, dollsShown(run, rules), held, dtMs, eye, right, up, pixelAngle());
+	// How many glint now, for a headless check and the shot.
+	const said = String(glints.length);
+	if (document.body.dataset['windowGlints'] !== said) document.body.dataset['windowGlints'] = said;
+}
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
 const carryPose = pickCarryPose(search);
@@ -2841,18 +2919,40 @@ function beaconPoint(): Vec3 | null {
 					: null;
 	return at ? { x: at.x, y: at.y + 6, z: at.z } : null;
 }
-/** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
+/**
+ * Where a shop's mark sits while flying (#690): over its billboard, or over
+ * its door without one. With three of each (#1482), the nearest to `from` of
+ * those still open: a record store with its disc, a standing boombox.
+ * Taste call (taste:ui): one mark per kind, the nearest, a guess.
+ */
 function shopPoint(
 	kind: Exclude<ShopMarkKind, 'beacon'>,
 	sites: CassetteSites,
-	boards: readonly ShopBoard[]
-): Vec3 {
-	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
+	boards: readonly ShopBoard[],
+	c: Cassette | null | undefined,
+	from: Vec3
+): Vec3 | null {
+	const disc = kind === 'disc';
+	const open = (disc ? sites.stores : sites.stereos).filter((_, i) =>
+		disc ? !!c?.stores[i]?.disc : !!c?.stereos[i]?.standing
+	);
+	let shop: Shop | null = null;
+	let gap = Infinity;
+	for (const o of open) {
+		const d = Math.hypot(o.at.x - from.x, o.at.z - from.z);
+		if (d < gap) {
+			gap = d;
+			shop = o;
+		}
+	}
+	if (!shop) return null;
+	const b = boards.find((x) => x.building === shop.building);
 	// Just over its top edge, clear of its lettering.
 	if (b) return { x: b.x, y: b.y + b.height + 4, z: b.z };
-	const at = (kind === 'disc' ? sites.store : sites.stereo).at;
-	return { x: at.x, y: at.y + 6, z: at.z };
+	return { x: shop.at.x, y: shop.at.y + 6, z: shop.at.z };
 }
+/** Where the song was last heard from (#1482): the boombox that played it last. */
+let songFrom: Vec3 | null = null;
 const radioShow = pickRadioShow(search);
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
@@ -2884,7 +2984,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
 	const kit = (arrivalCity?.city ?? city)?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
-	kit?.show(c && sites ? c.phase : null);
+	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		soundtrack.duck(1);
@@ -2896,11 +2996,11 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	// Destroyed, the stereo stays, dark and smoking (#787): `played` tells a destroyed one from one never played.
 	// `?radioshow=` (capture only) draws it destroyed or playing whatever the tape does.
 	// The tape in the hand or on the ground (#918) is drawn where it is.
+	const shown = cassetteShown(c);
 	cassetteView?.frame(
-		radioShow?.phase ?? c.phase,
+		radioShow ? { ...shown, stereos: shown.stereos.map(() => radioShow.phase) } : shown,
 		eye,
 		ruins ? (id) => ruins.ruins.fallen(id) : undefined,
-		radioShow?.played ?? c.playedAt !== null,
 		run.clock,
 		looseTape()
 	);
@@ -2926,12 +3026,16 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
 	// The disc going in (#881): David's click once, at the boombox; the song starts when it ends.
-	if (discInserted) {
+	// The boombox playing (#1482), else the one that played last, else the first.
+	const playing = playingStereo(c, sites);
+	songFrom = playing?.at ?? songFrom ?? sites.stereos[0]?.at ?? null;
+	if (discInserted && songFrom) {
 		discInserted = false;
-		const click = insertVoice(sites.stereo.at, ear);
+		const click = insertVoice(songFrom, ear);
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
-	const heard = cassetteAudio?.frame(sites.stereo.at, live && songOn(c, run.clock), ear) ?? 0;
+	const heard =
+		(songFrom && cassetteAudio?.frame(songFrom, live && songOn(c, run.clock), ear)) ?? 0;
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
@@ -3402,8 +3506,9 @@ engine.runRenderLoop(() => {
 				run.clock
 			);
 		else clearTrail(leadTrail);
-		// The tracer (#1556) relays the record this step took and the craft after it.
-		mpTabs?.step(netClient.record, run.craft, netClient.tick);
+		// The tracer (#1556) relays the record this step took and the body the player is in
+		// after it: the craft, or the pilot on foot (#1607).
+		mpTabs?.step(netClient.record, run, netClient.tick);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {
@@ -3422,6 +3527,12 @@ engine.runRenderLoop(() => {
 			if (step.reached.kind === 'protoculture')
 				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
 			document.body.dataset['reached'] = step.reached.id;
+		}
+		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
+		// the glass kit shatters and sounds it, the pane or two round the fist.
+		if (step.punched) {
+			glassNow()?.hit('ram', step.punched.at, 0);
+			document.body.dataset['punched'] = step.punched.pane;
 		}
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
@@ -4089,7 +4200,15 @@ engine.runRenderLoop(() => {
 	// A raid's cutscene (#834): its eye, wherever the player is.
 	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
-	const cutEye = raidEye ?? inHold(destroidShot(alpha));
+	const windowEye = raidEye ? null : inHold(windowShot(alpha));
+	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye;
+	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
+	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : null;
+	if (wantNear !== windowNear) {
+		const cam = game.scene.activeCamera;
+		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
+		windowNear = wantNear;
+	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
 	letterbox.frame(cutPlaying);
@@ -4796,6 +4915,8 @@ engine.runRenderLoop(() => {
 					)
 				: miaView(seen);
 		const drawn = shotCamView(alpha, pilotNow) ?? gated;
+		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
+		windowGlintFrame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
 		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
 		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and
@@ -4965,7 +5086,10 @@ engine.runRenderLoop(() => {
 		ended: ended !== null,
 		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
 	}).flatMap((kind) => {
-		const at = kind === 'beacon' ? beaconPoint() : shopPoint(kind, shopSites!, shopKit!.boards());
+		const at =
+			kind === 'beacon'
+				? beaconPoint()
+				: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
 		return at ? [{ kind, at: game.project(at) }] : [];
 	});
 	shopMarker.update(shopsShown);

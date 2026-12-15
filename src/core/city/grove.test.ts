@@ -5,7 +5,6 @@ import { dressCity, pickTree, plantedTrees } from './dressing';
 import { GROVE_TREES, isTreeItem, itemTriangles, type ItemRef } from './kits';
 import { macrossCity } from './levels';
 import { standInsOf } from './budget';
-import { ACCENT_TREES } from './streetProps';
 
 const OLD: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/spruce'];
 
@@ -35,18 +34,11 @@ describe('the city with the grove (#632)', () => {
 	const grove = dressCity(layout, { lowPower: false });
 
 	it('is a mix of species, the same each time for a seed, the median and planters included', () => {
-		// The grove, but for the Japanese Street pack's accent trees (#1045, the spec's E5).
-		const accent = (item: string) => (ACCENT_TREES as readonly string[]).includes(item);
-		const trees = grove.filter((p) => isTreeItem(p.item) && !accent(p.item));
+		const trees = grove.filter((p) => isTreeItem(p.item));
 		expect(trees.every((p) => p.item.startsWith('grove/'))).toBe(true);
 		expect(new Set(trees.map((p) => p.item)).size).toBe(GROVE_TREES.length);
 		expect(dressCity(layout, { lowPower: false })).toEqual(grove);
-		expect(plantedTrees(layout).every((p) => p.item.startsWith('grove/') || accent(p.item))).toBe(
-			true
-		);
-		// The grove stays the street tree: the accents are a few.
-		const all = grove.filter((p) => isTreeItem(p.item));
-		expect(all.filter((p) => accent(p.item)).length).toBeLessThan(all.length / 3);
+		expect(plantedTrees(layout).every((p) => p.item.startsWith('grove/'))).toBe(true);
 	});
 
 	it('costs no more than the lightest old tree, at every reach', () => {

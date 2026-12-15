@@ -265,7 +265,7 @@ export const takesBeam = (p: LootPoint): boolean => !p.inPlace;
  */
 export function cassetteLoot(t: { id: string; x: number; y: number; z: number }): LootPoint {
 	const p: LootPoint = { id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z };
-	return t.id === 'cassette.stereo' ? { ...p, inPlace: true } : p;
+	return t.id.startsWith('cassette.stereo') ? { ...p, inPlace: true } : p;
 }
 
 const off = (search: string, key: string) => {

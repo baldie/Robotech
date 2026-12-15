@@ -7,16 +7,16 @@ import type { CityLayout, Sign } from '../city/layout';
 import { cassetteSites, rememberSites } from './sites';
 import { WHITE_DRAGON } from '../city/layout';
 
-/** What every shopfront sign on each of the two shops' buildings reads. */
+/** What every shopfront sign on each cassette shop's building reads (#1482: every one of them). */
 export const SHOP_SIGN = { stereo: 'RADIO', store: 'RECORDS' } as const;
 
-/** `layout` with the two cassette shops' buildings signed for their one trade. */
+/** `layout` with every cassette shop's building signed for its one trade. */
 export function withShopSigns(layout: CityLayout): CityLayout {
 	const sites = cassetteSites(layout);
 	if (!sites) return layout;
 	const trade = new Map<number, string>([
-		[sites.stereo.building, SHOP_SIGN.stereo],
-		[sites.store.building, SHOP_SIGN.store]
+		...sites.stereos.map((s): [number, string] => [s.building, SHOP_SIGN.stereo]),
+		...sites.stores.map((s): [number, string] => [s.building, SHOP_SIGN.store])
 	]);
 	let changed = false;
 	const signs = layout.signs.map((s): Sign => {
@@ -30,7 +30,7 @@ export function withShopSigns(layout: CityLayout): CityLayout {
 	});
 	if (!changed) return layout;
 	const out = { ...layout, signs };
-	// The same two shops: relabelling must not move the pick the signs made.
+	// The same shops: relabelling must not move the pick the signs made.
 	rememberSites(out, sites);
 	return out;
 }

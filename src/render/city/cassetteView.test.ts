@@ -3,7 +3,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math';
-import type { CassettePhase } from '../../core/cassette/cassette';
+import type { CassettePhase, CassetteShown } from '../../core/cassette/cassette';
 import { OWN_DESK, OWN_DESK_TOP, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { ITEM_SIZES } from '../../core/city/kits';
 import { CARRY, carriedTape } from '../../core/depot/carry';
@@ -32,9 +32,16 @@ const shop = (x: number, top = OWN_DESK_TOP): Shop =>
 		top,
 		yaw: 0.3
 	}) as unknown as Shop;
-const sites = { store: shop(0), stereo: shop(10) } as unknown as CassetteSites;
+const sites = { stores: [shop(0)], stereos: [shop(10)] } as unknown as CassetteSites;
+/** One record store and one radio shop, as a run with the disc `phase` shows them (#1482). */
+const sh = (phase: CassettePhase): CassetteShown => ({
+	discs: [phase === 'shelf'],
+	stereos: [phase === 'playing' ? 'playing' : phase === 'silent' ? 'silent' : 'shelf'],
+	loose: phase === 'carried' || phase === 'dropped'
+});
 const eye = { x: 5, y: 1.7, z: 5 };
-const items = (phase: CassettePhase) => cassettePlacements(sites, phase, eye).map((p) => p.item);
+const items = (phase: CassettePhase) =>
+	cassettePlacements(sites, sh(phase), eye).map((p) => p.item);
 
 describe("Minmei's cassette on screen (#450, #539)", () => {
 	it('keeps the tape, the stereo and the signs inside the triangles it holds back from the lobbies', () => {
@@ -58,20 +65,20 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		expect(bottom(tapeShellGeometry())).toBeCloseTo(0, 5);
 		expect(bottom(stereoDeckGeometry())).toBeCloseTo(0, 5);
 		// The models rest at the desktop, `top` over the floor, turned as the desk is.
-		const placed = cassettePlacements(sites, 'shelf', eye);
+		const placed = cassettePlacements(sites, sh('shelf'), eye);
 		expect(placed.map((p) => p.item)).toEqual(['tape/tape', 'boombox/boombox']);
 		for (const p of placed) {
 			expect(p.y).toBeCloseTo(OWN_DESK_TOP, 5);
 			expect(p.yaw).toBe(0.3);
 		}
 		// At its shop's `top`, whatever height that is.
-		const higher = { store: shop(0, 0.98), stereo: shop(10) };
-		expect(cassettePlacements(higher, 'shelf', eye)[0]!.y).toBeCloseTo(0.98, 5);
+		const higher = { stores: [shop(0, 0.98)], stereos: [shop(10)] };
+		expect(cassettePlacements(higher, sh('shelf'), eye)[0]!.y).toBeCloseTo(0.98, 5);
 	});
 
 	it('draws the boombox at half its kit, a real one’s size on the desk, its display with it (#748)', () => {
 		expect(CASSETTE_LOOK.boombox).toBe(0.5);
-		const placed = cassettePlacements(sites, 'playing', eye);
+		const placed = cassettePlacements(sites, sh('playing'), eye);
 		const box = placed.find((p) => p.item === 'boombox/boombox')!;
 		const display = placed.find((p) => p.item === 'boombox/display')!;
 		// The display scales with the box about the same point, so it stays on its face.
@@ -79,7 +86,7 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		expect(display.scale).toBe(box.scale);
 		expect([display.x, display.y, display.z, display.yaw]).toEqual([box.x, box.y, box.z, box.yaw]);
 		// The tape on its own desk is not scaled.
-		expect(cassettePlacements(sites, 'shelf', eye)[0]!.scale).toBe(1);
+		expect(cassettePlacements(sites, sh('shelf'), eye)[0]!.scale).toBe(1);
 		// About 0.7 m long and 0.5 m tall: a real boombox, its top at a standing pilot's chest.
 		const size = ITEM_SIZES['boombox/boombox']!;
 		const [w, h, d] = [0, 1, 2].map((i) => size[i]! * box.scale) as [number, number, number];
@@ -126,9 +133,7 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 
 	it('leaves a destroyed stereo on its desk, dark, unless its building fell (#787)', () => {
 		const at = (phase: CassettePhase, fallen = false, dead = true) =>
-			cassettePlacements(sites, phase, eye, (b) => fallen && b === 10, { played: true, dead }).map(
-				(p) => p.item
-			);
+			cassettePlacements(sites, sh(phase), eye, (b) => fallen && b === 10, dead).map((p) => p.item);
 		expect(at('silent')).toEqual(['boombox/boombox']);
 		expect(at('silent', true)).toEqual([]);
 		// `?deadradio=off`: gone, as before.
@@ -141,15 +146,15 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		const camera = new FreeCamera('eye', new Vector3(eye.x, eye.y, eye.z), scene);
 		camera.setTarget(new Vector3(10, 1.5, 0));
 		const view = createCassetteView(scene, sites, CITY_LOOK, false);
-		view.frame('playing', eye, undefined, true, 1000);
+		view.frame(sh('playing'), eye, undefined, 1000);
 		const playing = view.stats();
 		let clock = 1000;
-		for (let i = 0; i < 120; i++) view.frame('silent', eye, undefined, true, (clock += 50));
+		for (let i = 0; i < 120; i++) view.frame(sh('silent'), eye, undefined, (clock += 50));
 		const smoking = view.stats();
 		expect(smoking.drawCalls).toBe(playing.drawCalls + 1);
 		expect(smoking.triangles).toBeGreaterThan(playing.triangles);
 		// Its building down: nothing of the stereo, and the smoke dies away.
-		for (let i = 0; i < 200; i++) view.frame('silent', eye, (b) => b === 10, true, (clock += 50));
+		for (let i = 0; i < 200; i++) view.frame(sh('silent'), eye, (b) => b === 10, (clock += 50));
 		expect(view.stats().drawCalls).toBeLessThan(playing.drawCalls);
 		view.dispose();
 	});
@@ -163,26 +168,26 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 			[],
 			false
 		);
-		view.frame('playing', eye, undefined, true, 1000);
+		view.frame(sh('playing'), eye, undefined, 1000);
 		const before = view.stats();
-		view.frame('silent', eye, undefined, true, 2000);
+		view.frame(sh('silent'), eye, undefined, 2000);
 		expect(view.stats().triangles).toBeLessThan(before.triangles);
 		view.dispose();
 	});
 
 	it('draws nothing far from both shops', () => {
-		expect(cassettePlacements(sites, 'playing', { x: 500, y: 2, z: 500 })).toEqual([]);
+		expect(cassettePlacements(sites, sh('playing'), { x: 500, y: 2, z: 500 })).toEqual([]);
 	});
 
 	it('draws its stand-ins till the models are in, the same before and after play', () => {
 		const view = createCassetteView(new Scene(new NullEngine()), sites, CITY_LOOK, false);
-		view.frame('carried', eye);
+		view.frame(sh('carried'), eye);
 		const before = view.stats();
 		expect(before.drawCalls).toBeGreaterThan(0);
-		view.frame('playing', eye);
+		view.frame(sh('playing'), eye);
 		expect(view.stats()).toEqual(before);
 		// Destroyed, the deck stays (#787); its building down, it is gone.
-		view.frame('silent', eye, (b) => b === 10, true);
+		view.frame(sh('silent'), eye, (b) => b === 10);
 		expect(view.stats().triangles).toBeLessThan(before.triangles);
 		view.dispose();
 	});
@@ -193,7 +198,7 @@ describe("Minmei's tape out of its shop (#918)", () => {
 
 	it('shows in the pilot’s hand while carried, and where it lies once put down', () => {
 		for (const phase of ['carried', 'dropped'] as const) {
-			const tape = cassettePlacements(sites, phase, eye, undefined, {}, fist).find(
+			const tape = cassettePlacements(sites, sh(phase), eye, undefined, true, fist).find(
 				(p) => p.item === 'tape/tape'
 			);
 			// Half again its size, as its stand-in (#918, core/depot/carry tapeScale).
@@ -203,7 +208,7 @@ describe("Minmei's tape out of its shop (#918)", () => {
 
 	it('never twice: not on the desk once taken, not loose while on the shelf or played', () => {
 		const count = (phase: CassettePhase) =>
-			cassettePlacements(sites, phase, eye, undefined, {}, fist).filter(
+			cassettePlacements(sites, sh(phase), eye, undefined, true, fist).filter(
 				(p) => p.item === 'tape/tape'
 			).length;
 		expect(count('shelf')).toBe(1);
@@ -214,7 +219,7 @@ describe("Minmei's tape out of its shop (#918)", () => {
 		// Out of sight, not drawn.
 		const far = { ...fist, x: 5000 };
 		expect(
-			cassettePlacements(sites, 'dropped', eye, undefined, {}, far).some(
+			cassettePlacements(sites, sh('dropped'), eye, undefined, true, far).some(
 				(p) => p.item === 'tape/tape'
 			)
 		).toBe(false);
@@ -227,7 +232,7 @@ describe("Minmei's disc case held upright (#955)", () => {
 	function heldBox(facing: number, grip: { x: number; y: number; z: number }) {
 		const pilot = { x: grip.x - 0.3, y: grip.y - 0.85, z: grip.z, facing, grip };
 		const loose = carriedTape(pilot);
-		const p = cassettePlacements(sites, 'carried', eye, undefined, {}, loose).find(
+		const p = cassettePlacements(sites, sh('carried'), eye, undefined, true, loose).find(
 			(q) => q.item === 'tape/tape'
 		)!;
 		const m = new Float32Array(16);
@@ -296,19 +301,12 @@ describe("Minmei's disc case held upright (#955)", () => {
 	});
 
 	it('lies flat once put down: only the fist stands it up', () => {
-		const tape = cassettePlacements(
-			sites,
-			'dropped',
-			eye,
-			undefined,
-			{},
-			{
-				x: 5.2,
-				y: 0,
-				z: 5.1,
-				yaw: 0.7
-			}
-		).find((p) => p.item === 'tape/tape');
+		const tape = cassettePlacements(sites, sh('dropped'), eye, undefined, true, {
+			x: 5.2,
+			y: 0,
+			z: 5.1,
+			yaw: 0.7
+		}).find((p) => p.item === 'tape/tape');
 		expect(tape?.tip ?? 0).toBe(0);
 	});
 });
