@@ -381,7 +381,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-slow-down': {
 		about:
-			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, the prompt reads "Slow down", dimmed, with no glyph',
+			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, no car button and no words (#1473)',
 		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
 		frameMs: 48,
 		steps: [
