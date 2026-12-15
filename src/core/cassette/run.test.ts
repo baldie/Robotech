@@ -190,7 +190,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(on.meters!.gun.max).toBe(METERS.gun.base);
 		expect(shieldCapacity(on.shield, defaultShieldTuning)).toBe(defaultShieldTuning.capacity);
 		expect(on.lead!.transfix!.state).toBe('held');
-		expect(on.cassette!.shot!.foe).toBe(0);
+		expect(on.cassette!.shot!.foe).toBe(on.lead!.id); // the lead, by its id (#1540)
 		// The cutscene: the pilot stands still and the press does nothing.
 		const walking: RunInput = {
 			...press([0, 5]),
@@ -236,7 +236,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(run.clock - at).toBeCloseTo(CASSETTE.leadMs, 3);
 		expect(run.lead!.transfix!.state).toBe('held');
 		expect(run.lead!.transfix!.ms).toBe(0);
-		expect(run.cassette!.shot!.foe).toBe(0);
+		expect(run.cassette!.shot!.foe).toBe(run.lead!.id); // the lead, by its id (#1540)
 		expect(cutsceneOn(run.cassette, run.clock, CASSETTE)).toBe(true);
 		expect(cutsceneOn(run.cassette, at + CASSETTE.leadMs + CASSETTE.cutsceneMs, CASSETTE)).toBe(
 			false
@@ -283,7 +283,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(heard.clock - songAt).toBeLessThan(CASSETTE.leadMs + STEP_MS);
 		expect(heard.lead!.transfix!.state).toBe('held');
 		expect(heard.lead!.transfix!.ms).toBe(0);
-		expect(heard.cassette!.shot!.foe).toBe(0);
+		expect(heard.cassette!.shot!.foe).toBe(heard.lead!.id); // the lead, by its id (#1540)
 		expect(cutsceneOn(heard.cassette, heard.clock, CASSETTE)).toBe(true);
 		expect(
 			cutsceneOn(heard.cassette, songAt + CASSETTE.leadMs + CASSETTE.cutsceneMs + 1, CASSETTE)

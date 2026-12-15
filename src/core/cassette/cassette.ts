@@ -157,7 +157,7 @@ export interface Cassette {
 	 * before the press.
 	 */
 	readonly playedAt: number | null;
-	/** The cutscene's subject (an index into the run's foes: 0 the lead), and where the eye stands. */
+	/** The cutscene's subject (a foe's id, #1540: body/foes `idOf`), and where the eye stands. */
 	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
 }
 

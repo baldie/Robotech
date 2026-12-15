@@ -226,7 +226,7 @@ describe('the targeting beacon in a run (#927)', () => {
 		for (let i = 0; i < 4000 && run.beacon!.phase === 'planted'; i++) {
 			const s = hold(run);
 			run = s.run;
-			if (run.beacon!.marked.includes(0)) marked = true;
+			if (run.beacon!.marked.includes(run.lead!.id!)) marked = true;
 			landed += s.beacon?.landed?.length ?? 0;
 			for (const at of s.beacon?.landed ?? [])
 				expect(Math.hypot(at.x - onRoof.x, at.z - onRoof.z)).toBeGreaterThanOrEqual(

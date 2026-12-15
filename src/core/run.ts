@@ -200,7 +200,16 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
+import {
+	allFoes,
+	foeSpots,
+	idOf,
+	mapFoes,
+	slotOf,
+	stampFoes,
+	withFoe,
+	withFoes
+} from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -278,6 +287,7 @@ import {
 	missilesReady,
 	stepMissiles,
 	type Burst,
+	type MissileFoe,
 	type MissileState
 } from './missile/missile';
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
@@ -793,6 +803,11 @@ export interface Run {
 	readonly clock: number;
 	/** The intruder leading the way in (#226); null in any run without it. */
 	readonly lead: Lead | null;
+	/**
+	 * The last foe id given (#1540, body/foes `stampFoes`): each foe that joins
+	 * the run takes the next. Absent: none given yet.
+	 */
+	readonly foeSerial?: number;
 	/** The gun pod (#220): with Guardian and its aim; null in any other run. */
 	readonly gun: GunState | null;
 	/**
@@ -1180,7 +1195,7 @@ export function createRun(
 				rules.gear.tuning
 			)
 		: null;
-	return {
+	return stampFoes({
 		intro,
 		mission,
 		missionBefore: mission,
@@ -1245,7 +1260,7 @@ export function createRun(
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
 		...(rules.spacy ? { spacy: createLift() } : {})
-	};
+	});
 }
 
 /** This run's supplies: none for a shield there is not (`?shield=off`). */
@@ -1346,6 +1361,8 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 }
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	// Every foe carries its id before anything saves a reference to it (#1540).
+	run = stampFoes(run);
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
@@ -2125,7 +2142,12 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 				best = i;
 			}
 		});
-		if (best >= 0) cassette = { ...c, shot: { foe: best, eye: shotEye(all[best]!, tuning) } };
+		// Its subject by id (#1540): the cutscene outlives the step, and the slots shift.
+		if (best >= 0)
+			cassette = {
+				...c,
+				shot: { foe: idOf(all[best]!, best), eye: shotEye(all[best]!, tuning) }
+			};
 	}
 	if (taking === run && cassette === c) return step;
 	return {
@@ -2633,19 +2655,22 @@ function strike(
 	// beacon, else the nearest in its range; then the marks stay on those it was
 	// fired at. Never the player's zone for want of a foe.
 	const waiting = !rounds.length && !s.held;
-	let marked = waiting
+	// The marks are foes' ids (#1540), never their slots: the slots shift as foes go down.
+	const all = allFoes(run);
+	const slots = waiting
 		? strikeTargets(
 				b,
 				foes.map((f) => f?.position ?? null),
 				s.post,
 				t
 			)
-		: b.marked.filter((i) => foes[i]);
+		: b.marked.map((id) => slotOf(all, id)).filter((i) => i >= 0 && foes[i]);
+	let marked = slots.map((i) => idOf(foes[i]!, i));
 	let aim = s.aim;
 	let held = s.held;
 	if (waiting) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
-		const targets = marked.map((i) => {
+		const targets = slots.map((i) => {
 			const f = foes[i]!;
 			const y = f.walker ? f.position.y - f.walker.stand : f.position.y;
 			return { x: f.position.x, y, z: f.position.z };
@@ -2776,7 +2801,7 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 	return world.length ? [...yours, ...world] : yours;
 }
 
-/** A foe's quarry with its own sounds left out (#1150): `foe` is its slot in `allFoes`. */
+/** A foe's quarry with its own sounds left out (#1150): `foe` is its id (#1540, `idOf`). */
 function earsOf(quarry: Quarry, foe: number): Quarry {
 	const noise = notOwn(quarry.noise, foe);
 	return noise === quarry.noise ? quarry : { ...quarry, noise: noise! };
@@ -2829,7 +2854,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		const moved = stepFoe(
 			foe,
 			rules,
-			earsOf(quarry, k + 1),
+			earsOf(quarry, idOf(foe, k + 1)),
 			run.waves!.index * 8 + k + 1,
 			allFoes(run)
 		);
@@ -3166,7 +3191,13 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const after = raid?.blasted() ?? before;
 	return {
 		...step,
-		run: { ...run, waves: out.waves, lead: out.lead, ...(after ? { raid: after } : {}) },
+		// A new wave's foes take their ids as they come (#1540).
+		run: stampFoes({
+			...run,
+			waves: out.waves,
+			lead: out.lead,
+			...(after ? { raid: after } : {})
+		}),
 		...(out.events === NO_EVENTS ? {} : { waves: out.events })
 	};
 }
@@ -3256,6 +3287,30 @@ function pickFoe(
 		best = i;
 	});
 	return best;
+}
+
+/**
+ * The foe the missiles' lock is on (#1540): the one it holds, by id, while it
+ * is up and in sight, so a lock never slides to a foe nearer the nose; else
+ * the one off the nose (`pickFoe`). A slot of foesOf, or null for none.
+ */
+function lockFoe(run: Run, occluders: Occluders | null): number | null {
+	const lock = run.missiles?.lock;
+	if (lock?.locked && lock.on != null) {
+		const k = slotOf(allFoes(run), lock.on);
+		const f = k < 0 ? null : foesOf(run)[k];
+		if (f && (!occluders || seen(occluders, run.craft.position, f.position))) return k;
+	}
+	return pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
+}
+
+/** Every foe up, by id (#1540): what a missile may home on or meet. */
+function missileFoes(run: Run): MissileFoe[] {
+	const out: MissileFoe[] = [];
+	foesOf(run).forEach((f, k) => {
+		if (f) out.push({ id: idOf(f, k), at: f.position });
+	});
+	return out;
 }
 
 /**
@@ -4131,7 +4186,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		const out = stepFoe(
 			lead,
 			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), 0),
+			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			run.waves ? run.waves.index * 8 : 0,
 			allFoes(run)
 		);
@@ -4159,7 +4214,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			lead,
 			roam,
 			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), 0),
+			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			allFoes(run),
 			0
 		),
@@ -4194,13 +4249,17 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
 	const occluders = occludersOf(rules);
-	// The foe off the nose that it can see (#447: a wave has several; #971 S2); without waves, the lead.
-	const foe = run.lead ? pickFoe(run, run.craft.position, forwardOf(run.craft), occluders) : null;
+	// The foe the lock holds, else the one off the nose it can see (#447: a wave
+	// has several; #971 S2, #1540); without waves, the lead.
+	const foe = run.lead ? lockFoe(run, occluders) : null;
 	const target = run.lead
 		? foe === null
 			? null
 			: foesOf(run)[foe]!.position
 		: missileTarget(run, occluders);
+	// Every foe up by id (#1540): each missile homes on its own, and bursts on what it meets.
+	const foes = run.lead ? missileFoes(run) : undefined;
+	const targetId = foe === null ? null : idOf(foesOf(run)[foe]!, foe);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
 	// What the bay holds (#445): salvos, or a dumbfire.
@@ -4210,7 +4269,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		press && loaded,
 		ready,
 		run.craft,
-		{ occluders, target, load },
+		{ occluders, target, load, targetId, ...(foes ? { foes } : {}) },
 		STEP_MS
 	);
 	let hitRun = run;
@@ -4237,11 +4296,18 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	};
 	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
 	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
-	if (swarmHits) {
-		const last = shot.bursts.filter((b) => b.onTarget && !b.dumb).at(-1);
-		if (foe !== null) strike(foe, swarmHits, last?.from ?? run.craft.position);
-		else if (!run.lead) wear(swarmHits);
-	}
+	if (swarmHits && run.lead) {
+		// Each on the foe it burst on (#1540), by id: never one in its old slot.
+		const on = new Map<number, { n: number; from: Vec3 }>();
+		for (const b of shot.bursts) {
+			if (!b.onTarget || b.dumb || b.foe === undefined) continue;
+			on.set(b.foe, { n: (on.get(b.foe)?.n ?? 0) + 1, from: b.from ?? run.craft.position });
+		}
+		for (const [id, { n, from }] of on) {
+			const i = slotOf(allFoes(hitRun), id);
+			if (i >= 0 && foesOf(hitRun)[i]) strike(i, n, from);
+		}
+	} else if (swarmHits) wear(swarmHits);
 	// A dumbfire's blast (#445): its own damage on every foe inside its radius
 	// it reaches (#971 S2: none behind a wall, a deck or a floor), on target or not.
 	for (const b of shot.bursts) {
@@ -4351,8 +4417,8 @@ export function contactMade(seen: boolean, run: Run): boolean {
  */
 export function missileTarget(run: Run, occluders: Occluders | null = null): Vec3 | null {
 	if (run.lead) {
-		// A wave's foes (#447): the one off the nose it can see (#971 S2).
-		const foe = pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
+		// A wave's foes (#447): the one the lock holds, else off the nose, that it can see (#971 S2, #1540).
+		const foe = lockFoe(run, occluders);
 		return foe === null ? null : foesOf(run)[foe]!.position;
 	}
 	const { phase, intruder } = run.mission;
@@ -4442,30 +4508,27 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
-	const shot = stepGun(
-		run.gun,
-		trigger,
-		ready,
-		line,
-		{ occluders, target, tag: foe ?? -1 },
-		STEP_MS,
-		tuning
-	);
+	// Each round carries its foe's id (#1540), never its slot: the slots shift
+	// when a foe goes down, while rounds fired at it are still in the air.
+	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
+	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let hull: Vec3 | null = null;
-	// Each round lands on the foe it was fired at (#971 S2), if it is still up.
+	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
+	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
 	const on = new Map<number, number>();
 	// ...and turns it to where the last of them was fired from (#1486).
 	const from = new Map<number, Vec3>();
-	shot.tags.forEach((tag, k) => {
-		if (tag < 0) return;
-		on.set(tag, (on.get(tag) ?? 0) + 1);
-		from.set(tag, shot.froms[k] ?? origin);
+	shot.tags.forEach((id, k) => {
+		if (id < 0) return;
+		on.set(id, (on.get(id) ?? 0) + 1);
+		from.set(id, shot.froms[k] ?? origin);
 	});
-	for (const [i, n] of on) {
-		if (!foesOf(hitRun)[i]) continue;
-		const victim = foesOf(hitRun)[i]!;
+	for (const [id, n] of on) {
+		const i = slotOf(allFoes(hitRun), id);
+		const victim = i < 0 ? null : foesOf(hitRun)[i];
+		if (!victim) continue;
 		// Where on it the rounds struck (#1394): its legs, or its body.
 		const at = rules.mien
 			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
@@ -4476,7 +4539,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 				victim: { kind: 'foe', index: i },
 				hits: n,
 				damage: DAMAGE.round,
-				shooter: from.get(i) ?? origin,
+				shooter: from.get(id) ?? origin,
 				...(at ? { at } : {})
 			},
 			rules

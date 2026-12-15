@@ -15,6 +15,7 @@ import { defaultTuning } from '../flight/model';
 import { FOE_LOOKS, foeModel, PODS } from '../foes/pods';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { Lead } from '../guide/lead';
+import { allFoes, slotOf } from '../body/foes';
 import { HAND } from '../hand/hand';
 import type { Vec3 } from '../math';
 import { buildPath } from '../mission/path';
@@ -179,7 +180,8 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 		landed.push(...(s.beacon?.landed ?? []));
 		if (s.beacon?.fired) {
 			fired = true;
-			marked = b.marked;
+			// By slot, for the cases: the marks are ids (#1540).
+			marked = b.marked.map((id) => slotOf(allFoes(s.run), id));
 			firedYaw = pose?.yaw ?? null;
 		}
 		for (const from of s.beacon?.launched ?? [])
@@ -189,8 +191,9 @@ function strike(cases: readonly FoeCase[], cut = true, spot = around) {
 					muzzles: [...MUZZLES.cannons, ...MUZZLES.arms].map((m) => mountAt(pose.at, pose.yaw, m))
 				});
 		for (const e of s.events ?? []) {
-			if (e.kind === 'down') downs.add(e.who.foe);
-			if (e.kind === 'hit') hits.add(e.who.foe);
+			// By slot before the step, as the cases list them: events carry ids (#1540).
+			if (e.kind === 'down') downs.add(slotOf(allFoes(run), e.who.foe));
+			if (e.kind === 'hit') hits.add(slotOf(allFoes(run), e.who.foe));
 		}
 		run = s.run;
 	}

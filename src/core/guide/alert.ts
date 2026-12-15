@@ -122,7 +122,7 @@ export interface Noise {
 	readonly fire?: true;
 	/**
 	 * A sound of the world (#1150, guide/worldNoise): what it was, the foe
-	 * that made it (its slot in `allFoes`), who does not hear it, and who
+	 * that made it (its id, #1540: body/foes `idOf`), who does not hear it, and who
 	 * caused it (#1253): `foe` for the intruders' own guns and shells, which
 	 * raise no alert. Absent: the player's.
 	 */
