@@ -224,6 +224,32 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
 		issue: 1258
+	}),
+	// `?spacing=off` (core/guide/spacing spacingEnabled): a `sim` switch. Two foes coming down
+	// one street at the Veritech take opposite sides of it (#1150); this keeps them in a column.
+	choice({
+		param: 'spacing',
+		label: 'Intruder spacing',
+		about:
+			'Spread out: two intruders coming down one street at your Veritech take its two sides, so the one behind has a line past the one ahead; a Regult late and slowly, a Glaug at once, the boss never. Column: nose to tail down the middle',
+		issue: 1150,
+		options: [
+			{ value: 'on', label: 'Spread out' },
+			{ value: 'off', label: 'Column' }
+		]
+	}),
+	// `?search=off` (core/guide/search searchEnabled): a `sim` switch. A foe that has lost you
+	// looks round the next corners past where it had you (#1150); this keeps it standing there.
+	choice({
+		param: 'search',
+		label: 'Intruder search',
+		about:
+			'Corners: an intruder that has lost you walks to where it had you, then on round the next corners; a Regult one, half the time, a Glaug three, the boss two. One spot: it stands where it had you',
+		issue: 1150,
+		options: [
+			{ value: 'on', label: 'Corners' },
+			{ value: 'off', label: 'One spot' }
+		]
 	})
 ];
 

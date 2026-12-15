@@ -115,6 +115,7 @@ import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardia
 import { clearLine, noises, type Noise } from './guide/alert';
 import { notOwn, worldNoises } from './guide/worldNoise';
 import { flankOrders } from './guide/flank';
+import { spacingOrders } from './guide/spacing';
 import {
 	beatEnds,
 	beatOver,
@@ -2861,13 +2862,15 @@ function commanded(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const tactics = rules.roam?.tactics;
 	const flanks = rules.roam?.flank;
-	if ((!tactics && !flanks) || !run.waves?.escorts.length) return step;
+	const spacings = rules.roam?.spacing;
+	if ((!tactics && !flanks && !spacings) || !run.waves?.escorts.length) return step;
 	const world = rules.roam!.world;
 	const ordered = tactics ? command(allFoes(run), world, tactics) : allFoes(run);
+	const quarry = flanks || spacings ? quarryOf(run, rules.spare?.tuning) : null;
 	// The flank (#1150, guide/flank): the second foe down a street goes round.
-	const [lead, ...escorts] = flanks
-		? flankOrders(ordered, world, quarryOf(run, rules.spare?.tuning), flanks)
-		: ordered;
+	const flanked = flanks ? flankOrders(ordered, world, quarry!, flanks) : ordered;
+	// Spacing (#1150, guide/spacing): the column left takes both sides of the street.
+	const [lead, ...escorts] = spacings ? spacingOrders(flanked, world, quarry!, spacings) : flanked;
 	return {
 		...step,
 		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }
