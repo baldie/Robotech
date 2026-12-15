@@ -253,6 +253,8 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(again.meters!.gun.max).toBe(taken.meters!.gun.max);
 	});
 
+	// Absent, the shield's capacity is the tuning's (#444).
+	const cap = (run: Run) => run.shield.capacity ?? defaultShieldTuning.capacity;
 	it('gives the carried tape’s tick back when the stereo’s building falls (#1565)', () => {
 		const base = standing(sites.store.at);
 		const taken = step(base, { press: true }).run;
@@ -263,11 +265,11 @@ describe("the pilot's hand in a run (#918)", () => {
 		const after = step(fallen).run;
 		expect(after.meters!.gun.max).toBe(base.meters!.gun.max);
 		expect(after.meters!.missiles.max).toBe(base.meters!.missiles.max);
-		expect(after.shield.capacity).toBe(base.shield.capacity);
+		expect(cap(after)).toBe(cap(base));
 		// Once only: a second fall, or a drop press, takes nothing more.
 		const again = step(buildingFell(after, r, sites.stereo.building), { drop: true }).run;
 		expect(again.meters!.gun.max).toBe(base.meters!.gun.max);
-		expect(again.shield.capacity).toBe(base.shield.capacity);
+		expect(cap(again)).toBe(cap(base));
 	});
 
 	it('gives no tick back when the stereo falls on a tape already dropped or played (#1565)', () => {
