@@ -352,6 +352,21 @@ describe('the intruders’ chatter (#1257)', () => {
 			expect(take.from + take.seconds!).toBeLessThanOrEqual(FILM_CLIPS.zentradi_chatter.seconds);
 	});
 
+	it('plays a call-out in the voice it was given (#1462), at the same take', () => {
+		const plain = hearFoes(FOE_SOUND_IDLE, 0, [call(0, 30)], ear, 1, still).plays[0]!;
+		const miriya = hearFoes(
+			FOE_SOUND_IDLE,
+			0,
+			[{ ...call(0, 30), clip: 'zentradi_chatter_miriya_b' }],
+			ear,
+			1,
+			still
+		).plays[0]!;
+		expect(miriya.clip).toBe('zentradi_chatter_miriya_b');
+		expect(miriya.offset).toBe(plain.offset);
+		expect(miriya.duration).toBe(plain.duration);
+	});
+
 	it('waits out its gap after one, then takes the next call-out, never the same twice running', () => {
 		let state = FOE_SOUND_IDLE;
 		const offsets: number[] = [];
