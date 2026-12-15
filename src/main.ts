@@ -689,7 +689,9 @@ function failLoad(message: string, error: unknown): never {
 // No WebGL (blocklisted GPU, acceleration off) throws here, not in createScene (#115).
 let engine: Engine;
 try {
-	engine = new Engine(canvas, true);
+	// The canvas keeps the page's tabindex 0 (#1478 CI): Babylon resets it to
+	// `canvasTabIndex`, 1 by default, on every pointer move, which axe flags.
+	engine = new Engine(canvas, true, { canvasTabIndex: 0 });
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
