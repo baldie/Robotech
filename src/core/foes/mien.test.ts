@@ -18,7 +18,6 @@ import {
 	holdStep,
 	legStruck,
 	MIEN,
-	pickMien,
 	stepMien,
 	struckAt,
 	talkBegun,
@@ -87,13 +86,8 @@ function hold(foe: Lead, ms: number, others: readonly (Lead | null)[] = []): Lea
 }
 
 describe('intruder body language (#1394)', () => {
-	it('is an Experimental toggle, off by default (#255)', () => {
-		const e = EXPERIMENTS.find((x) => x.param === 'bodytalk');
-		expect(e?.issue).toBe(1394);
-		expect(e?.options[0]!.value).toBeNull();
-		expect(pickMien('')).toBeNull();
-		expect(pickMien('?bodytalk=on')).toBe(MIEN);
-		expect(pickMien('?bodytalk=off')).toBeNull();
+	it('is no longer an Experimental toggle: the entry and its URL word are gone (#1485)', () => {
+		expect(EXPERIMENTS.find((x) => x.param === 'bodytalk')).toBeUndefined();
 	});
 
 	it('holds a beat when something alerts it, facing what it heard, then acts', () => {

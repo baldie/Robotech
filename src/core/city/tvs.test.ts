@@ -31,10 +31,11 @@ const FLOORS = 6;
  * (tvs.sweep.test.ts) holds the same over many cities. 231 until every
  * high-rise took a double-height lobby (#1095): the storey it leaves out had
  * break rooms. 217 until a shop's street floor became its own behind its signs
- * (#1487): two break rooms there are the shop's floor now.
+ * (#1487): two break rooms there are the shop's floor now. 281 (every 40th building, not 60) once the count
+ * skips the shipped city's homes (#1290, #1485), whose flats place no office TVs.
  */
-const COMMON: TvSample = { seeds: [2, 4, 6, 8], stride: 60 };
-const COMMON_BEFORE = 215;
+const COMMON: TvSample = { seeds: [2, 4, 6, 8], stride: 40 };
+const COMMON_BEFORE = 281;
 
 describe('TVs left on (#1059)', () => {
 	it('is on, standard (#1139), unless the link says `?tvs=off`', () => {
