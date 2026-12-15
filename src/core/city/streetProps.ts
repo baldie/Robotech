@@ -7,7 +7,7 @@
 // items draws from a stream of its own (`propStream`), so nothing else the
 // city places moves with them.
 import { seeded } from '../breach/random';
-import { JS_TREES, LAMP_ITEM, RC_LANDMARKS, type ItemRef } from './kits';
+import { LAMP_ITEM, RC_LANDMARKS, type ItemRef } from './kits';
 import type { CityLayout } from './layout';
 import type { StreetCharacter } from './streets';
 
@@ -163,27 +163,31 @@ export function propFor(role: PropRole, character: StreetCharacter, rnd: () => n
 export const propStream = (layout: CityLayout): (() => number) => seeded(layout.seed * 41 + 1045);
 
 /**
- * The accent trees (#1045, the spec's E5): sakura and a garden pine. The
- * pack's dark orange maple is out of the rotation (#1245, David: "I'm not a fan
- * of these dark orange trees"); its baked item stays in the kit, unplaced.
+ * The draws the accent trees took from `propStream` (#1045) before #1484 took
+ * the Japanese Street pack's trees out of the city. They still take them,
+ * placing nothing, so every lamp, post and prop after a tree stays where it
+ * stood: a park tree in one of the old accent clusters drew once, a shotengai
+ * tree once, and two when it was one of the one in five. Old props never drew.
  */
-const ACCENT_DROPPED: readonly (typeof JS_TREES)[number][] = ['maple'];
-export const ACCENT_TREES: readonly ItemRef[] = JS_TREES.filter(
-	(id) => !ACCENT_DROPPED.includes(id)
-).map((id) => `jsprops/${id}` as const);
+export function holdAccentDraws(
+	layout: CityLayout,
+	inPark: boolean,
+	shotengai: boolean,
+	x: number,
+	z: number,
+	rnd: () => number
+): void {
+	if (layout.oldProps) return;
+	if (inPark) {
+		if (inOldParkCluster(layout.seed, x, z)) rnd();
+	} else if (shotengai && rnd() < 1 / 5) rnd();
+}
 
-/** About one tree in this many on a shotengai street is an accent tree. Pacing guess. */
-export const ACCENT_SHARE = 1 / 5;
-
-/** A park's accent trees come in clusters: this share of its 40 m cells is one. Pacing guess. */
-export const PARK_CLUSTER_SHARE = 0.3;
-const PARK_CELL = 40;
-
-/** Whether the park tree at x, z stands in one of the park's clusters of accent trees: a hash of its cell. */
-export function inParkCluster(seed: number, x: number, z: number): boolean {
-	const cx = Math.floor(x / PARK_CELL),
-		cz = Math.floor(z / PARK_CELL);
-	return seeded(seed * 7919 + cx * 104_729 + cz * 1_299_709 + 1045)() < PARK_CLUSTER_SHARE;
+/** Whether a park tree stood in one of #1045's accent clusters: 30% of the park's 40 m cells, by a hash. */
+function inOldParkCluster(seed: number, x: number, z: number): boolean {
+	const cx = Math.floor(x / 40),
+		cz = Math.floor(z / 40);
+	return seeded(seed * 7919 + cx * 104_729 + cz * 1_299_709 + 1045)() < 0.3;
 }
 
 /** River City's landmarks, by name (core/city/landmarks). */
