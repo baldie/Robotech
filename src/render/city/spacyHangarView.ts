@@ -152,6 +152,12 @@ function fan(
 	}
 }
 
+/**
+ * The leaf's paint layers apart, metres (#1531): over FIGHT_GAP (render/coplanar),
+ * so a layer holds clear of the one under it at play distance.
+ */
+export const PAINT_STEP = 0.03;
+
 /** One leaf, its meeting edge on the door's middle line: `sign` -1 the leaf toward -u. With its half of the roundel. */
 function leafModel(h: SpacyHangar, sign: 1 | -1): Geometry {
 	const g = geometry();
@@ -175,22 +181,31 @@ function leafModel(h: SpacyHangar, sign: 1 | -1): Geometry {
 		[c(u0, w, lo), c(u0, -w, lo)]
 	] as const)
 		g.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], L.leafDark);
-	// The yellow strip on the meeting edge.
+	// The paint on the leaf, a layer every PAINT_STEP over its top: a fixed gap
+	// over FIGHT_GAP, so each holds clear of the one under from the street
+	// (#1531). The yellow strip on the meeting edge runs only past the roundel:
+	// it lay a centimetre under it, and fought it.
+	const step = PAINT_STEP;
 	const e = sign * 0.25;
-	g.quad(
-		at(0, -half + 0.2, top + 0.02),
-		at(e, -half + 0.2, top + 0.02),
-		at(e, half - 0.2, top + 0.02),
-		at(0, half - 0.2, top + 0.02),
-		L.hazard
-	);
-	// Its half of the roundel: -u is angles 90..270 degrees, +u -90..90.
 	const R = half * L.roundel;
+	for (const [v0, v1] of [
+		[-half + 0.2, -R],
+		[R, half - 0.2]
+	] as const)
+		if (v1 > v0)
+			g.quad(
+				at(0, v0, top + step),
+				at(e, v0, top + step),
+				at(e, v1, top + step),
+				at(0, v1, top + step),
+				L.hazard
+			);
+	// Its half of the roundel: -u is angles 90..270 degrees, +u -90..90.
 	const a0 = sign < 0 ? Math.PI / 2 : -Math.PI / 2;
-	fan(g, at, R, top + 0.03, a0, a0 + Math.PI, L.white);
-	fan(g, at, R * 0.8, top + 0.06, a0, a0 + Math.PI, L.field);
+	fan(g, at, R, top + step, a0, a0 + Math.PI, L.white);
+	fan(g, at, R * 0.8, top + 2 * step, a0, a0 + Math.PI, L.field);
 	// The arrowhead, pointing out of the depot's front: its half on this side of the spine.
-	const yA = top + 0.09;
+	const yA = top + 3 * step;
 	const q = (u: number, v: number) => at(u * R, v * R, yA);
 	if (sign < 0) g.tri(q(0, 0.6), q(0, -0.15), q(-0.42, -0.4), L.white);
 	else g.tri(q(0, 0.6), q(0.42, -0.4), q(0, -0.15), L.white);

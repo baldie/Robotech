@@ -2,6 +2,7 @@
 // facing the same way and covering the same ground. The depth buffer cannot
 // order them, so which one draws changes from pixel to pixel as the camera
 // moves: z-fighting. Pure arithmetic on flat arrays, for the tests.
+import { FIGHT_GAP } from '../coplanar';
 
 /** Where two faces fight: the plane they share and how much of it they both cover. */
 export interface Overlap {
@@ -15,21 +16,26 @@ export interface Overlap {
 	readonly area: number;
 	/** A point in `a`, to find it by. */
 	readonly at: readonly [number, number, number];
+	/** How far (m) `b`'s corners lie off `a`'s plane, at most: 0 for one plane. */
+	readonly apart: number;
 }
 
 export interface CoplanarOptions {
-	/** Planes closer than this (m) count as one. */
+	/**
+	 * Planes closer than this (m) count as one: by default the rule's FIGHT_GAP
+	 * (render/coplanar), what fights at play distance (#1531).
+	 */
 	readonly gap?: number;
 	/** Overlaps smaller than this (m²) are ignored: shared edges, slivers. */
 	readonly minArea?: number;
 	/** Stop after this many. */
 	readonly limit?: number;
 	/**
-	 * How far apart (m) two faces' boxes may be and still be compared. Faces
-	 * `gap` apart in height are that far apart in their boxes too, so only a pad
-	 * of `gap` meets every pair the gap allows (#1515). The default, a
-	 * millimetre, is what the older tests were written against: it meets faces
-	 * in one plane and misses those a few millimetres off it.
+	 * How far apart (m) two faces' boxes may be and still be compared: `gap`
+	 * by default, as it must be. Faces `gap` apart in height are that far apart
+	 * in their boxes too, so a smaller pad misses them. It was a millimetre
+	 * whatever the gap (#1515, #1531), so every check met only faces in one
+	 * plane and missed those a few millimetres off it.
 	 */
 	readonly pad?: number;
 }
@@ -51,7 +57,7 @@ interface Tri {
 export function coplanarOverlaps(
 	positions: ArrayLike<number>,
 	indices: ArrayLike<number>,
-	{ gap = 0.01, minArea = 0.01, limit = 50, pad = 1e-3 }: CoplanarOptions = {}
+	{ gap = FIGHT_GAP, minArea = 0.01, limit = 50, pad = gap }: CoplanarOptions = {}
 ): Overlap[] {
 	const buckets = new Map<string, Tri[]>();
 	const tris: Tri[] = [];
@@ -117,14 +123,22 @@ export function coplanarOverlaps(
 				// Each of y's corners off x's plane, measured from x's own corner: n · p is
 				// a kilometre or more out here, and its rounding alone would be centimetres.
 				const a = x.p[0]!;
-				if (y.p.some((q) => Math.abs(dot(x.n, [q[0] - a[0], q[1] - a[1], q[2] - a[2]])) > gap))
-					continue;
+				const off = y.p.map((q) => dot(x.n, [q[0] - a[0], q[1] - a[1], q[2] - a[2]]));
+				if (off.some((o) => Math.abs(o) > gap)) continue;
 				const pair = x.i < y.i ? `${x.i}:${y.i}` : `${y.i}:${x.i}`;
 				if (seen.has(pair)) continue;
 				seen.add(pair);
 				const area = overlapArea(x, y);
 				if (area < minArea) continue;
-				out.push({ a: x.i, b: y.i, normal: x.n, offset: x.d, area, at: x.p[0]! });
+				out.push({
+					a: x.i,
+					b: y.i,
+					normal: x.n,
+					offset: x.d,
+					area,
+					at: x.p[0]!,
+					apart: Math.max(...off.map(Math.abs))
+				});
 				if (out.length >= limit) return out;
 			}
 		}

@@ -71,10 +71,16 @@ export interface BridgeDoor {
 	readonly top: number;
 }
 
-/** Every bridge's doors, both ends; none at an end with no wall to take one. */
-export function bridgeDoors(layout: CityLayout): BridgeDoor[] {
-	const out: BridgeDoor[] = [];
-	const { jamb, lintel, topMargin, minOpening } = BRIDGE_DOOR;
+/** Where a bridge's end butts a building's wall (#1531): the door's place, without its height. */
+export type BridgeEnd = Omit<BridgeDoor, 'y1' | 'top'> & { readonly wall: Part };
+
+/**
+ * Every bridge's ends that meet a wall, both ends, door or none: the deck and
+ * its rails stand flush against that wall there.
+ */
+export function bridgeEnds(layout: CityLayout): BridgeEnd[] {
+	const out: BridgeEnd[] = [];
+	const { jamb } = BRIDGE_DOOR;
 	(layout.bridges ?? []).forEach((b, i) => {
 		const alongZ = b.axis === 'z';
 		const [a0, a1] = alongZ ? [b.x0, b.x1] : [b.z0, b.z1];
@@ -88,30 +94,40 @@ export function bridgeDoors(layout: CityLayout): BridgeDoor[] {
 					[b.x1, -1]
 				];
 		for (const [at, dir] of ends) {
-			const [c0, c1] = [a0 - jamb, a1 + jamb];
-			const found = wallFor(layout, b.axis, at, dir, c0, c1, b.y);
+			const found = wallFor(layout, b.axis, at, dir, a0 - jamb, a1 + jamb, b.y);
 			if (!found) continue;
-			const { wall } = found;
-			// A wedge's wall drops with its roof: under the lower of the door's two edges.
-			const edge = (c: number) => (alongZ ? wallTopAt(wall, c, at) : wallTopAt(wall, at, c));
-			const top = Math.min(b.y + CITY.floor, Math.min(edge(c0), edge(c1)) - topMargin);
-			const y1 = top - lintel;
-			if (y1 - b.y < minOpening) continue;
 			out.push({
 				bridge: i,
 				building: found.building,
 				part: found.part,
+				wall: found.wall,
 				axis: b.axis,
 				at,
 				out: dir,
 				a0,
 				a1,
-				y0: b.y,
-				y1,
-				top
+				y0: b.y
 			});
 		}
 	});
+	return out;
+}
+
+/** Every bridge's doors, both ends; none at an end with no wall to take one. */
+export function bridgeDoors(layout: CityLayout): BridgeDoor[] {
+	const out: BridgeDoor[] = [];
+	const { jamb, lintel, topMargin, minOpening } = BRIDGE_DOOR;
+	for (const e of bridgeEnds(layout)) {
+		const { wall, ...end } = e;
+		const alongZ = e.axis === 'z';
+		const [c0, c1] = [e.a0 - jamb, e.a1 + jamb];
+		// A wedge's wall drops with its roof: under the lower of the door's two edges.
+		const edge = (c: number) => (alongZ ? wallTopAt(wall, c, e.at) : wallTopAt(wall, e.at, c));
+		const top = Math.min(e.y0 + CITY.floor, Math.min(edge(c0), edge(c1)) - topMargin);
+		const y1 = top - lintel;
+		if (y1 - e.y0 < minOpening) continue;
+		out.push({ ...end, y1, top });
+	}
 	return out;
 }
 

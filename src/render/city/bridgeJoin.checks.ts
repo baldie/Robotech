@@ -215,7 +215,7 @@ export function bridgeJoinChecks(seeds: readonly number[], limit = Infinity) {
 					);
 				for (const f of coplanarOverlaps(pos, idx, { limit: 5 }))
 					found.push(
-						`door of bridge ${o.onto.index} at ${f.at.map((v) => Math.round(v * 100) / 100).join(', ')}: ${f.area.toFixed(3)} m²`
+						`door of bridge ${o.onto.index} at ${f.at.map((v) => Math.round(v * 100) / 100).join(', ')}: ${f.area.toFixed(3)} m², ${(f.apart * 1000).toFixed(1)} mm apart, facing ${f.normal.map(Math.round).join(', ')}`
 					);
 			}
 			expect(found).toEqual([]);

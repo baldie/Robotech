@@ -2,9 +2,10 @@
 // where the street meets the hangar and where the lift rests on the hall's
 // floor. Every hangar face and the city's faces round it (the paving, the
 // street plate, the depot), with the lift's door shut and open and its deck at
-// the top, part way and at the bottom: no two facing the same way within 1 cm
-// of each other over the same ground (render/city/coplanar, #486), nor back to
-// back (the hangar's material draws both sides).
+// the top, part way and at the bottom: no two facing the same way within the
+// rule's FIGHT_GAP of each other over the same ground (render/city/coplanar,
+// #486, #1531) unless the rule orders them, nor back to back (the hangar's
+// material draws both sides).
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/simCity';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
@@ -17,6 +18,7 @@ import { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../../core/math';
 import { createLift } from '../../core/spacy/lift';
 import { CITY_LOOK } from './looks';
+import { overlayLayer } from '../coplanar';
 import {
 	createSpacyHangarView,
 	hallShown,
@@ -27,7 +29,8 @@ import {
 } from './spacyHangarView';
 import { geometry, type Geometry } from './supplyView';
 
-type Soup = { positions: number[]; indices: number[] };
+/** Triangles, and each one's layer in the coplanar rule (render/coplanar; 0: plain). */
+type Soup = { positions: number[]; indices: number[]; layers: number[] };
 
 /** Adds `g`'s triangles to the soup, moved by (dx, dy, dz); `flip` winds each the other way. */
 function addTo(soup: Soup, g: Geometry, dx = 0, dy = 0, dz = 0, flip = false) {
@@ -35,14 +38,16 @@ function addTo(soup: Soup, g: Geometry, dx = 0, dy = 0, dz = 0, flip = false) {
 	const base = soup.positions.length / 3;
 	for (let i = 0; i < p.length; i += 3)
 		soup.positions.push(p[i]! + dx, p[i + 1]! + dy, p[i + 2]! + dz);
-	for (let t = 0; t < p.length / 3; t += 3)
+	for (let t = 0; t < p.length / 3; t += 3) {
 		soup.indices.push(base + t, base + t + (flip ? 2 : 1), base + t + (flip ? 1 : 2));
+		soup.layers.push(0);
+	}
 }
 
 /** The city's triangles round the hangar: over its hall and its shaft, a few metres wide, below its street's top. */
 function cityRound(layout: ReturnType<typeof cityLayout>, h: SpacyHangar): Soup {
 	const geo = buildCity({ ...layout, props: [], highway: null }, { lowPower: false });
-	const soup: Soup = { positions: [], indices: [] };
+	const soup: Soup = { positions: [], indices: [], layers: [] };
 	const r = {
 		x0: Math.min(h.hall.x0, h.pad.x0) - 3,
 		x1: Math.max(h.hall.x1, h.pad.x1) + 3,
@@ -50,6 +55,8 @@ function cityRound(layout: ReturnType<typeof cityLayout>, h: SpacyHangar): Soup 
 		z1: Math.max(h.hall.z1, h.pad.z1) + 3
 	};
 	for (const g of [...geo.tiles, geo.hold, geo.markings]) {
+		// The lane paint is drawn as the rule's lanePaint, pulled in front of the road (render/city/index).
+		const layer = g === geo.markings ? overlayLayer('lanePaint') : 0;
 		const p = g.positions,
 			idx = g.indices;
 		for (let t = 0; t < idx.length; t += 3) {
@@ -62,6 +69,7 @@ function cityRound(layout: ReturnType<typeof cityLayout>, h: SpacyHangar): Soup 
 			const hi = [0, 1, 2].map((k) => Math.max(...v.map((q) => q[k]!)));
 			if (hi[0]! < r.x0 || lo[0]! > r.x1 || hi[2]! < r.z0 || lo[2]! > r.z1) continue;
 			if (lo[1]! > h.ground + 1) continue;
+			soup.layers.push(layer);
 			for (const q of v) {
 				soup.indices.push(soup.positions.length / 3);
 				soup.positions.push(q[0]!, q[1]!, q[2]!);
@@ -84,7 +92,11 @@ function cityRound(layout: ReturnType<typeof cityLayout>, h: SpacyHangar): Soup 
  * each hangar face over to find one back to back with a city face as well.
  */
 function hangarAt(h: SpacyHangar, lift: LiftPose, city: Soup, flip = false): Soup {
-	const soup: Soup = { positions: [...city.positions], indices: [...city.indices] };
+	const soup: Soup = {
+		positions: [...city.positions],
+		indices: [...city.indices],
+		layers: [...city.layers]
+	};
 	const m = hangarModels(h);
 	const pose = hangarPose(h, lift);
 	const s = { x: h.out[1], z: -h.out[0] };
@@ -117,7 +129,10 @@ describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 		it.each(LIFT)(`city ${seed}: the lift %s`, (_, lift) => {
 			for (const flip of [false, true]) {
 				const soup = hangarAt(h, lift, city, flip);
-				const found = coplanarOverlaps(soup.positions, soup.indices, { gap: 0.01, limit: 10 });
+				// Two faces in different layers of the rule are ordered by its offset, at any range.
+				const found = coplanarOverlaps(soup.positions, soup.indices, { limit: 500 })
+					.filter((o) => soup.layers[o.a] === soup.layers[o.b])
+					.slice(0, 10);
 				expect(
 					found.map((o) => ({
 						flip,

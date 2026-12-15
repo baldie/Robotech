@@ -4,6 +4,10 @@ import { macrossCity } from '../../core/city/levels';
 import { buildCity } from './build';
 import { coplanarOverlaps } from './coplanar';
 import { Geo } from './geometry';
+import { FOOT_NEAR } from '../../core/camera/hull';
+import { CAMERA_NEAR } from '../../core/sdf1';
+import { depthStep, FIGHT_GAP, FIGHT_RANGE, STEPS_PER_LAYER } from '../coplanar';
+import { CITY_LOOK } from './looks';
 
 const style = { color: [0.5, 0.5, 0.5], pattern: 0 } as const;
 
@@ -32,9 +36,50 @@ describe('coplanarOverlaps (#486)', () => {
 		g.quad([0, 0, 0], [0, 10, 0], [10, 10, 0], [10, 0, 0], style);
 		// The next panel along, sharing an edge.
 		g.quad([10, 0, 0], [20, 0, 0], [20, 10, 0], [10, 10, 0], style);
-		// A plaque 2 cm proud.
-		g.quad([2, 2, 0.02], [4, 2, 0.02], [4, 4, 0.02], [2, 4, 0.02], style);
+		// A plaque proud by half as much again as the gap that fights.
+		const proud = FIGHT_GAP * 1.5;
+		g.quad([2, 2, proud], [4, 2, proud], [4, 4, proud], [2, 4, proud], style);
 		expect(coplanarOverlaps(g.positions, g.indices)).toEqual([]);
+	});
+
+	// #1531: the boxes were padded by a millimetre whatever the gap, so faces a
+	// few millimetres apart were never compared, and the default gap was a guess.
+	it.each([1, 2, 5, 10, 15])('finds a face %i mm off another, by default', (mm) => {
+		const g = new Geo();
+		g.place = { x: -940, y: 0, z: 310, yaw: 0, size: 1 };
+		// A floor, and a strip lying on it.
+		g.quad([0, 0, 0], [0, 0, 6], [10, 0, 6], [10, 0, 0], style);
+		const y = mm / 1000;
+		g.quad([2, y, 2], [2, y, 3], [8, y, 3], [8, y, 2], style);
+		const found = coplanarOverlaps(g.positions, g.indices);
+		expect(found.reduce((s, o) => s + o.area, 0)).toBeCloseTo(6, 3);
+		expect(found[0]!.apart).toBeCloseTo(y, 4);
+	});
+
+	it('meets every pair the gap allows, whatever the gap', () => {
+		const g = new Geo();
+		g.quad([0, 0, 0], [0, 0, 6], [10, 0, 6], [10, 0, 0], style);
+		g.quad([2, 0.04, 2], [2, 0.04, 3], [8, 0.04, 3], [8, 0.04, 2], style);
+		expect(coplanarOverlaps(g.positions, g.indices, { gap: 0.03 })).toEqual([]);
+		expect(coplanarOverlaps(g.positions, g.indices, { gap: 0.05 })).toHaveLength(4);
+	});
+});
+
+describe('the gap that fights (#1531)', () => {
+	it("is the rule's margin in depth steps, at the haze's edge, on foot", () => {
+		// A 24-bit buffer, near 0.1 m: a step at 90 m is 90² / (0.1 · 2²⁴) m.
+		expect(depthStep(90, FOOT_NEAR)).toBeCloseTo(8100 / (0.1 * 16777216), 9);
+		expect(FIGHT_RANGE).toBe(CITY_LOOK.hazeRange[0]);
+		expect(FIGHT_GAP).toBeCloseTo(STEPS_PER_LAYER * depthStep(FIGHT_RANGE, FOOT_NEAR), 9);
+		// About 1.9 cm: wider than the 1 to 10 mm the checks missed.
+		expect(FIGHT_GAP).toBeGreaterThan(0.018);
+		expect(FIGHT_GAP).toBeLessThan(0.02);
+	});
+
+	it("holds from the mech's camera out past four hundred metres", () => {
+		// The mech's near plane, 2.5 m (core/sdf1 CAMERA_NEAR): the same gap is
+		// still four steps at 450 m.
+		expect(STEPS_PER_LAYER * depthStep(450, CAMERA_NEAR)).toBeLessThan(FIGHT_GAP * 1.01);
 	});
 });
 

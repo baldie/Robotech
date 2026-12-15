@@ -46,6 +46,8 @@ import {
 	type XZ
 } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
+import { bridgeEnds, type BridgeEnd } from './bridgeDoor';
+import { FOOTBRIDGE_DECK, FOOTBRIDGE_RAIL } from './decks';
 import {
 	openingApproach,
 	openingOnFacet,
@@ -137,6 +139,13 @@ export interface PerimeterWall extends Facet {
 	 * reveals are cut off along it. Absent: the wall's top is `y1` all along.
 	 */
 	readonly top?: readonly [number, number];
+	/**
+	 * Faces outside standing flush against the wall (#1531): a footbridge's deck
+	 * end and its rails' ends. No pane is drawn over them: a pane, PANE_DEPTH in,
+	 * lay 12 mm off their plane over the same ground and fought them. Seen from
+	 * inside through the window, the bridge's end shows bare. Absent: none.
+	 */
+	readonly behind?: readonly Span[];
 }
 
 export interface Gap {
@@ -1338,6 +1347,22 @@ function addWorldWall(
 // ---------------------------------------------------------------- walls with holes
 
 /**
+ * The bridges' ends against facet `f` (#1531), as spans on it: from the deck's
+ * underside to its rails' tops, across the deck. Heights on the building's own
+ * ground, `base` under the world's.
+ */
+function bridgeEndSpans(ends: readonly BridgeEnd[], f: Facet, base: number): Span[] {
+	const out: Span[] = [];
+	for (const e of ends) {
+		const on = openingOnFacet(e, f);
+		if (!on) continue;
+		const y = e.y0 - base;
+		out.push({ u0: on.u0, u1: on.u1, y0: y - FOOTBRIDGE_DECK, y1: y + FOOTBRIDGE_RAIL.height });
+	}
+	return out;
+}
+
+/**
  * A facet's holes on one floor: the facade's panes (facade.ts) and, on the
  * ground floor, its street doors. A door inside a shopfront pane (or across
  * a double-height lobby's tall ones, #633) takes the panes' middle; the rest
@@ -2102,7 +2127,8 @@ function raised(inside: Interior, dy: number): Interior {
 				...(w.top ? { top: [w.top[0] + dy, w.top[1] + dy] as const } : {}),
 				holes: w.holes.map(spanUp),
 				glass: w.glass.map(spanUp),
-				doors: w.doors.map(spanUp)
+				doors: w.doors.map(spanUp),
+				...(w.behind ? { behind: w.behind.map(spanUp) } : {})
 			})),
 			walls: f.walls.map(wallUp),
 			boxes: f.boxes.map(boxUp)
@@ -2223,6 +2249,7 @@ function* interiorOf(
 	let run: Plan | null = null;
 	let lastPart = -1;
 	let streetDoors: StreetDoor[] = [];
+	const bridgeEndsHere = bridgeEnds(layout).filter((e) => e.building === id);
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i]!;
 		const facets = facetsByPart[slot.part]!;
@@ -2286,9 +2313,10 @@ function* interiorOf(
 		if (lift) walls.push(...liftWalls(frame, slot.y, ceiling));
 		plans.push(plan);
 		const doorSpans = [...(i === 0 ? doors : []), ...upDoors[i]!];
+		const ends = bridgeEndsHere.filter((e) => e.part === slot.part);
 		const perimeter = facets.map((f, fi) => {
 			const slant = vault ? slantOf(f, vault) : null;
-			return perimeterWall(
+			const wall = perimeterWall(
 				f,
 				b.parts[slot.part]!,
 				slot.y,
@@ -2298,6 +2326,8 @@ function* interiorOf(
 				tallGlass && slot.part === 0,
 				slant
 			);
+			const behind = bridgeEndSpans(ends, f, base);
+			return behind.length ? { ...wall, behind } : wall;
 		});
 		built.push({
 			level: slot.level,
