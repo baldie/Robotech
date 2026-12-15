@@ -9,7 +9,7 @@ import { stepReads, type Run, type RunInput, type RunRules, type RunStep } from 
 import { applyAct, type RunAct } from './acts';
 import { startRun, type RunStart } from './start';
 import { sampleInput } from './input';
-import type { ClientMessage, LocalSync, ServerMessage } from './messages';
+import type { ClientMessage, InputRecord, LocalSync, ServerMessage } from './messages';
 import { createLocalServer, type LocalServer } from './server';
 
 export interface Transport {
@@ -77,6 +77,11 @@ export interface NetClient {
 	/** The device was cleared (a new run, a suspend): the server drops its latched presses. */
 	clear(): void;
 	readonly tick: number;
+	/**
+	 * The record the last step sent (#1556): the multiplayer tracer relays it
+	 * to the room. Null before the first step.
+	 */
+	readonly record: InputRecord | null;
 	close(): void;
 }
 
@@ -97,6 +102,7 @@ export function createNetClient(transport: Transport): NetClient {
 	let last: Run | null = null;
 	let held: RunRules | null = null;
 	let tick = 0;
+	let sent: InputRecord | null = null;
 	const syncRules = (rules: RunRules) => {
 		if (rules === held) return;
 		transport.send({ kind: 'rules', rules });
@@ -124,6 +130,7 @@ export function createNetClient(transport: Transport): NetClient {
 			sync(run, rules);
 			const record = sampleInput(input, tick, stepReads(run, rules));
 			reply = null;
+			sent = record;
 			transport.send({ kind: 'input', input: record });
 			const got = reply as ServerMessage | null;
 			if (!got || got.tick !== tick) throw new Error('net client: no reply for tick ' + tick);
@@ -136,6 +143,9 @@ export function createNetClient(transport: Transport): NetClient {
 		},
 		get tick() {
 			return tick;
+		},
+		get record() {
+			return sent;
 		},
 		close() {
 			off();

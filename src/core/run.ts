@@ -884,6 +884,13 @@ export interface Run {
 	readonly waves: Waves | null;
 	/** The raids this run (#834): its seed, the holes blasted, the cutscene. Absent or null without them. */
 	readonly raid?: Raid | null;
+	/**
+	 * A Use press a frozen step dropped (#1564: the press that skipped a
+	 * cutscene, or one under MIA) has its release still to come, as a tap
+	 * (#920) on a later sample: true until that tap is read and spent with it,
+	 * or the press turns into a hold (no tap then). Absent or false: none owed.
+	 */
+	readonly tapOwed?: boolean;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -1349,7 +1356,8 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
  * branch that reads input differently changes this too.
  */
 export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
-	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: false };
+	// Frozen reads the skip too, so none banks up under MIA (#1564).
+	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: true };
 	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
@@ -2020,7 +2028,10 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	if (next === c) return run;
 	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
 	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
-	return c.phase === 'playing' ? silenceStereo(run) : { ...run, cassette: next };
+	if (c.phase === 'playing') return silenceStereo(run);
+	// A tape still carried leaves the hand with its stereo: its tick goes with it (#1565).
+	if (c.phase === 'carried') run = spendProtoculture(run, rules);
+	return { ...run, cassette: next };
 }
 
 /**
@@ -2951,8 +2962,10 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  */
 function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// A press skips it (#1030): the wave flies on in under the player's control.
-	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
-	const raided = frozen(run, input);
+	const tapped = input.skip?.() ?? false;
+	const used = input.exit?.() ?? false;
+	const skip = tapped || used;
+	const raided = frozen(run, input, used);
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
 	const b = raided.beacon;
 	const still =
@@ -3005,8 +3018,10 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
  * strike over.
  */
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
-	const still = frozen(run, input);
+	const tapped = input.skip?.() ?? false;
+	const used = input.exit?.() ?? false;
+	const skip = tapped || used;
+	const still = frozen(run, input, used);
 	const step = strike(
 		{ run: still, contact: null, hit: null },
 		rules.beacon!,
@@ -3535,9 +3550,12 @@ const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0
 
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
- * dropped, so none banks up into the retry; only the clock moves.
+ * dropped (every one of `PRESSES`, core/net/messages: core/skipTap.test), so
+ * none banks up into the retry; only the clock moves. A cutscene holds the
+ * run the same way. `used`: the Use already read this step (a cutscene's
+ * skip). A dropped Use's release tap is owed and dropped too (#1564).
  */
-function frozen(run: Run, input: RunInput): Run {
+function frozen(run: Run, input: RunInput, used = false): Run {
 	input.launch();
 	input.intent();
 	input.transform?.();
@@ -3546,18 +3564,23 @@ function frozen(run: Run, input: RunInput): Run {
 	input.fire?.();
 	input.aim?.();
 	input.missile?.();
-	input.exit?.();
+	const exit = (input.exit?.() ?? false) || used;
 	input.foot?.();
+	input.drop?.();
+	const tap = input.exitTap?.() ?? false;
+	const held = input.exitHeld?.() ?? false;
+	input.skip?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	return {
-		...run,
+		...owing(run, (exit || !!run.tapOwed) && !tap && !held),
 		craftBefore: run.craft,
 		missionBefore: run.mission,
 		footBefore: run.foot,
 		lead,
-		// The victory stamp's clock (#447) runs on under it, as the MIA screen's does.
+		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
+		// a death in the won window cancels the win, so the run ends one way only.
 		waves: heldWaves(
-			run.waves?.phase === 'won'
+			run.waves?.phase === 'won' && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
 		),
@@ -3566,6 +3589,11 @@ function frozen(run: Run, input: RunInput): Run {
 		boost: false,
 		clock: run.clock + STEP_MS
 	};
+}
+
+/** `run` owing the tap of a dropped Use (#1564), or not: the same run when nothing changes. */
+function owing(run: Run, owed: boolean): Run {
+	return owed === !!run.tapOwed ? run : { ...run, tapOwed: owed };
 }
 
 /**
@@ -4640,7 +4668,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// A take with the hand full swaps (#1254): what is held goes down first.
 	const takes = offer === 'take' || fix === 'kit' || signal === 'take';
 	const signalling = signal === 'take' || signal === 'plant';
-	const tapped = input.exitTap?.() ?? false;
+	const tap = input.exitTap?.() ?? false;
+	// The release of a Use a frozen step dropped (#1564: it skipped a cutscene) is
+	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
+	const tapped = tap && !run.tapOwed;
+	run = owing(run, !!run.tapOwed && !tap && !holding);
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);

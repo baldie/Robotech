@@ -84,6 +84,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'still', label: 'Still' }
 		]
 	}),
+	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
+	// page's own run is a city visit with the waves off while it is on.
+	toggle({
+		param: 'mptabs',
+		on: 'on',
+		label: 'Multiplayer tracer: two tabs',
+		about:
+			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
+		issue: 1556
+	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({
@@ -145,6 +156,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'miriya', label: 'Miriya' },
 			{ value: 'armour', label: 'Armour' }
+		]
+	}),
+	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
+	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
+	choice({
+		param: 'miriyavoice',
+		label: "Miriya's voice",
+		about:
+			"The final boss's call-outs in her red Female Power Armor. Today: the Zentraedi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
+		issue: 1462,
+		options: [
+			{ value: 'today', label: 'Today' },
+			{ value: 'a', label: 'A' },
+			{ value: 'b', label: 'B' },
+			{ value: 'c', label: 'C' }
 		]
 	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly

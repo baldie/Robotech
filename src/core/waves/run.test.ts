@@ -16,7 +16,9 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { WAVES, type WaveEvents } from './waves';
+import { WAVES, msSinceVictory, victorious, type WaveEvents } from './waves';
+import { DEATH } from '../death/death';
+import { killShot } from '../net/probes';
 import { foeLook, pickPods, PODS } from '../foes/pods';
 import { CRAFTS } from '../craft';
 import { existsSync } from 'node:fs';
@@ -271,6 +273,25 @@ describe('the waves in a run (#447)', () => {
 		const craft = run.craft.position;
 		const held = until(run, r, () => false, 30).run;
 		expect(held.craft.position).toEqual(craft);
+	});
+});
+
+describe('dying in the won window (#1570)', () => {
+	it('ends the run one way only: MIA, never MIA and the victory stamp together', () => {
+		const r = rules({ pods: PODS, death: DEATH });
+		let run = createRun(r, 'chase', 150);
+		// The boss has just fallen: the won window is open, the stamp not yet down.
+		run = { ...run, waves: { ...run.waves!, phase: 'won', phaseMs: 0, escorts: [] } };
+		run = until(run, r, () => false, 5).run;
+		expect(victorious(run.waves, r.waves)).toBe(false);
+		// The pilot dies inside the window.
+		run = killShot(run, r, { x: 0, y: 2, z: 20 });
+		expect(run.death.mia).not.toBeNull();
+		// Long past victoryMs.
+		run = until(run, r, () => false, Math.ceil(WAVES.victoryMs / (1000 / 60)) + 120).run;
+		expect(run.death.mia).not.toBeNull();
+		expect(victorious(run.waves, r.waves) && !!run.death.mia).toBe(false);
+		expect(msSinceVictory(run.waves, r.waves)).toBeNull();
 	});
 });
 

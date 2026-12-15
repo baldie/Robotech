@@ -75,6 +75,11 @@ export interface FoeHeard {
 	readonly at: Vec3;
 	/** How loud, as a share of its kind's level (#971 S4: a footfall by its weight, core/body/stomp). Absent: 1. */
 	readonly loud?: number;
+	/**
+	 * A call-out's voice (#1462, core/audio/miriyaVoice chatterClip): the clip
+	 * its CHATTER_TAKES seek into. Absent: zentradi_chatter.
+	 */
+	readonly clip?: FilmClip;
 }
 
 /** Seconds a foe's burst lasts: its rounds (guide/roam ROAM), and a breath of tail. */
@@ -176,6 +181,12 @@ export const CHATTER_TAKES: readonly FoeTake[] = [
 
 /** The order the call-outs come in: shuffled once, so neighbours in the file are not neighbours in play. */
 const CHATTER_ORDER = [0, 3, 1, 4, 2, 5] as const;
+
+/** The `turn`th call-out, in `clip`'s voice (#1462: each voice has the same call-outs at the same times). */
+function chatterTake(turn: number, clip: FilmClip | undefined): FoeTake {
+	const take = CHATTER_TAKES[CHATTER_ORDER[turn % CHATTER_ORDER.length]!]!;
+	return clip ? { ...take, clip } : take;
+}
 
 /**
  * How a battle pod's step differs from the Guardian's (#647, #611 B): the same
@@ -328,7 +339,7 @@ export function hearFoes(
 			h.kind === 'gun'
 				? guns[gunTurn++ % guns.length]!
 				: h.kind === 'chatter'
-					? CHATTER_TAKES[CHATTER_ORDER[chatterTurn++ % CHATTER_ORDER.length]!]!
+					? chatterTake(chatterTurn++, h.clip)
 					: onFoot
 						? ONFOOT_STEP.take
 						: h.kind === 'step'

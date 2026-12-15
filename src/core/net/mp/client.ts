@@ -1,0 +1,137 @@
+/**
+ * A page's end of the room (#1556): says hello, sends its records three to a
+ * message with its craft's latest pose, and keeps the poses the room sends
+ * for every other seat, drawn 100 ms back (core/net/mp/interp). Its own craft
+ * is the page's: the room's word about its own seat is never used.
+ */
+import type { InputRecord } from '../messages';
+import { createPoseTrack, type PoseTrack } from './interp';
+import {
+	MP_VERSION,
+	type Pose,
+	type RoomDown,
+	type RoomUp,
+	type RosterEntry,
+	type SeatId,
+	type WireRecord
+} from './messages';
+import { decodeSnap } from './snap';
+import { isRoomDown, toWire } from './wire';
+import type { Link } from './sim';
+
+/** Another seat as the page draws it. */
+export interface RemotePlayer {
+	readonly id: SeatId;
+	readonly name: string;
+	readonly colour: string;
+	readonly pose: Pose;
+}
+
+export interface MpClient {
+	/** The seat the room gave this page; null before the welcome. */
+	readonly you: SeatId | null;
+	readonly roster: readonly RosterEntry[];
+	/** Why the room refused this page, or null. */
+	readonly refused: string | null;
+	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
+	send(record: InputRecord, pose: Pose | null): void;
+	/** Tells the room this page is still here (a hidden tab sends no records). */
+	keepAlive(): void;
+	/** The latest pose the room sent for `id`, undrawn; null for this page's own seat. */
+	latest(id: SeatId): Pose | null;
+	/** Every other seat, drawn at `atMs` (render time, 100 ms behind the newest pose). */
+	remotes(atMs: number): readonly RemotePlayer[];
+	/** Leaves the room. */
+	close(): void;
+}
+
+export interface MpClientOptions {
+	readonly name: string;
+}
+
+/** Records a message carries in play: 20 messages a second. */
+const RECORDS_A_MESSAGE = 3;
+
+export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOptions): MpClient {
+	let you: SeatId | null = null;
+	let roster: readonly RosterEntry[] = [];
+	let refused: string | null = null;
+	let batch: WireRecord[] = [];
+	let pose: Pose | null = null;
+	const tracks = new Map<SeatId, PoseTrack>();
+	const latest = new Map<SeatId, Pose>();
+	const send = (m: RoomUp) => {
+		if (link.open) link.send(m);
+	};
+	const hello = () => send({ kind: 'hello', v: MP_VERSION, name: options.name });
+	const off = link.onMessage((m) => {
+		if (!isRoomDown(m)) return;
+		switch (m.kind) {
+			case 'welcome':
+				you = m.you;
+				roster = m.roster;
+				refused = null;
+				return;
+			case 'roster':
+				roster = m.roster;
+				for (const id of [...tracks.keys()])
+					if (!roster.some((r) => r.id === id)) {
+						tracks.delete(id);
+						latest.delete(id);
+					}
+				return;
+			case 'refused':
+				// The room let this page go (a long hidden tab): take a new seat.
+				if (m.why === 'gone') {
+					you = null;
+					hello();
+				} else refused = m.why;
+				return;
+			case 'snap': {
+				const snap = decodeSnap(m.data);
+				if (!snap) return;
+				for (const p of snap.players) {
+					if (p.id === you) continue;
+					latest.set(p.id, p.pose);
+					let track = tracks.get(p.id);
+					if (!track) tracks.set(p.id, (track = createPoseTrack()));
+					track.push(p.pose);
+				}
+			}
+		}
+	});
+	hello();
+	return {
+		get you() {
+			return you;
+		},
+		get roster() {
+			return roster;
+		},
+		get refused() {
+			return refused;
+		},
+		send(record, at) {
+			batch.push(toWire(record));
+			if (at) pose = at;
+			if (batch.length < RECORDS_A_MESSAGE) return;
+			send({ kind: 'input', records: batch, pose });
+			batch = [];
+		},
+		keepAlive: () => send({ kind: 'input', records: [], pose: null }),
+		latest: (id) => (id === you ? null : (latest.get(id) ?? null)),
+		remotes(atMs) {
+			const out: RemotePlayer[] = [];
+			for (const entry of roster) {
+				if (entry.id === you) continue;
+				const drawn = tracks.get(entry.id)?.sample(atMs);
+				if (drawn) out.push({ ...entry, pose: drawn });
+			}
+			return out;
+		},
+		close() {
+			send({ kind: 'bye' });
+			off();
+		}
+	};
+}
