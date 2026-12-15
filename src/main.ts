@@ -2861,9 +2861,7 @@ function useFrame(offer: ExitOffer, fighter: boolean) {
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
-	// The car's Slow down (#1383): nothing to press, so no key.
-	const slow = rules.drive && run.drive && !rules.drive.code.slowEnoughToLeave(run.drive);
-	labelThumbButtons(keyedButtons, input.device, fighter, slow ? ['drive'] : []);
+	labelThumbButtons(keyedButtons, input.device, fighter);
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
@@ -4269,7 +4267,7 @@ engine.runRenderLoop(() => {
 			modeShows(playerMode, 'drop') &&
 			!!heldBy(run, rules)
 	);
-	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out or Slow down.
+	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once

@@ -163,13 +163,11 @@ export interface KeyedElement {
 export function labelThumbButtons(
 	buttons: Partial<Record<ThumbButton, KeyedElement | null>>,
 	device: InputDevice,
-	fighter: boolean,
-	/** Buttons with nothing to press now (the car's Slow down, #1383): no key. */
-	keyless: readonly ThumbButton[] = []
+	fighter: boolean
 ) {
 	for (const [id, el] of Object.entries(buttons) as [ThumbButton, KeyedElement | null][]) {
 		if (!el) continue;
-		const key = keyless.includes(id) ? null : buttonKey(id, device, fighter);
+		const key = buttonKey(id, device, fighter);
 		if (key === el.getAttribute('data-key')) continue;
 		if (key) el.setAttribute('data-key', key);
 		else el.removeAttribute('data-key');
