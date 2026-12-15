@@ -3889,7 +3889,9 @@ export function keepOverFloor<S extends GuardianStepOf>(
  */
 function spacyParked(run: Run, rules: RunRules): boolean {
 	const s = rules.spacy;
-	return !!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position);
+	return (
+		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
+	);
 }
 
 /** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
