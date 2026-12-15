@@ -1,7 +1,7 @@
 /**
  * The camera behind a driven car (#810): a chase seat low behind and above
- * the car, along the look, which swings round behind the heading as the car
- * turns (drive/drive `seatedPilot`). A wall between the car and the eye pulls
+ * the car, along the look. The look is free (#1496): it stays where the mouse
+ * put it off the car's nose and turns with the car (drive/drive `seatedPilot`). A wall between the car and the eye pulls
  * it in, as the shoulder camera's boom (core/onfoot/camera). The numbers are
  * pacing guesses, not yet seen by David.
  *
@@ -25,7 +25,14 @@ export const DRIVE_CAMERA = {
 	/** Seconds for the eye's height to follow a kerb or a ramp. */
 	lag: 0.15,
 	/** The eye keeps this far (m) off a wall. */
-	clear: 0.25
+	clear: 0.25,
+	/**
+	 * The look's pitch as the boom's tilt (#1496): looking down lifts the eye
+	 * up to `down` (the eye rises half the boom per unit); looking up lowers it
+	 * to `up`, past which the aim lifts instead, so the whole on-foot pitch
+	 * range does something.
+	 */
+	tilt: { down: 1.2, up: -0.3 }
 } as const;
 
 /** The camera this frame: `pilot` sits in the car where it is between steps. */
@@ -40,8 +47,11 @@ export function driveCamera(
 	const floor = previous
 		? approach(previous.floor, pilot.position.y, dtMs, c.lag)
 		: pilot.position.y;
-	// Along the look, tilted a little by it: the stick's look still swings the seat round.
-	const tilt = Math.max(-0.3, Math.min(0.5, -pilot.pitch - 0.12));
+	// Along the look, tilted by it: the eye rises as the look goes down, and
+	// once it is as low as it goes, the aim lifts as the look goes up (#1496).
+	const lean = -pilot.pitch - 0.12;
+	const tilt = Math.max(c.tilt.up, Math.min(c.tilt.down, lean));
+	const lift = Math.tan(Math.min(1.3, Math.max(0, c.tilt.up - lean))) * c.aim;
 	const dx = Math.sin(pilot.yaw),
 		dz = Math.cos(pilot.yaw);
 	const from = { x, y: floor + c.root, z };
@@ -58,7 +68,7 @@ export function driveCamera(
 	};
 	return {
 		eye,
-		target: { x: x + dx * c.aim, y: floor + c.aimUp, z: z + dz * c.aim },
+		target: { x: x + dx * c.aim, y: floor + c.aimUp + lift, z: z + dz * c.aim },
 		up: { x: 0, y: 1, z: 0 },
 		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
 		pivot: from,
