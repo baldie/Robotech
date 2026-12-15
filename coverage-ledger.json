@@ -18,6 +18,12 @@
 			"sha": "9ef7e0ea5934c9d6690380e9c0861ffd4cbe2f89",
 			"result": "0 filed, 0 dropped by verifier, 1 by gate (menu shows wrong state for link-only alias words)",
 			"scans": 1
+		},
+		"asset-pipeline": {
+			"at": "2026-12-15T14:16:46.587Z",
+			"sha": "4a86417fcfda9864e8b3e927ad9aa05c9f3e8365",
+			"result": "1 filed (#1584), 0 dropped by verifier, 1 by gate",
+			"scans": 1
 		}
 	}
 }
