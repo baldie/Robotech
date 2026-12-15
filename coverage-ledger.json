@@ -12,6 +12,12 @@
 			"sha": "85efd64eae28387231eda0afb7bb73039a15bc83",
 			"result": "1 filed (#1570), 0 dropped by verifier, 0 by gate",
 			"scans": 1
+		},
+		"menu-settings-and-experiments": {
+			"at": "2026-12-15T13:08:21.155Z",
+			"sha": "9ef7e0ea5934c9d6690380e9c0861ffd4cbe2f89",
+			"result": "0 filed, 0 dropped by verifier, 1 by gate (menu shows wrong state for link-only alias words)",
+			"scans": 1
 		}
 	}
 }
