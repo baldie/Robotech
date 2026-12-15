@@ -15,6 +15,8 @@ export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
  * building, so its scenes are of city 6.
  */
 const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
+/** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
+const WALKIN_CITY = 'biome=city&cityseed=10&intro=0';
 
 export interface Scenario {
 	/** What it shows, for `--list` and the report. */
@@ -318,6 +320,129 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:cafe_pavilion:street`,
 		frame: 24,
 		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-shops-street': {
+		about:
+			'The walk-in shops row from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-shops-door': {
+		about: "At the walk-in shops row's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-shops-out': {
+		about:
+			"Inside the walk-in shops row's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-shops-upper': {
+		about:
+			"The walk-in shops row's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-flats-street': {
+		about:
+			'The walk-in flats from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-flats-door': {
+		about: "At the walk-in flats's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-flats-out': {
+		about:
+			"Inside the walk-in flats's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-flats-upper': {
+		about:
+			"The walk-in flats's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-hall-street': {
+		about:
+			'The walk-in city hall from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-hall-door': {
+		about: "At the walk-in city hall's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-hall-out': {
+		about:
+			"Inside the walk-in city hall's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-hall-upper': {
+		about:
+			"The walk-in city hall's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-shops-walk': {
+		about:
+			"Walking in the walk-in shops row (#1381): across its first shop's floor, through where its party wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-hall-walk': {
+		about:
+			"Walking in the walk-in city hall (#1381): across its ground floor, through where its stair core stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-flats-walk': {
+		about:
+			"Walking in the walk-in flats (#1381): along its top floor behind the corridor, through where its cross wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-bank-walk': {
+		about:
+			"Walking in the walk-in bank (#1381): across its ground floor, through where its partition stood; the model's own inside walls are cut away at bake",
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 26,
+		camera: 'pilot,5,~0,-10'
 	},
 	'dragon-door': {
 		about:
