@@ -476,6 +476,7 @@ import {
 	loadExperiments,
 	saveExperiments
 } from './core/experiments';
+import { mpTabsSearch, pickMpTabs } from './core/net/mpTabs';
 
 removeCdnDependencies();
 
@@ -485,9 +486,12 @@ removeCdnDependencies();
 const bootExperiments = loadExperiments(browserStore());
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
-const search = withSkipIntro(
-	experimentSearch(location.search, bootExperiments),
-	consumeSkipIntroOnce(sessionStore())
+// The multiplayer tracer (#1556, `?mptabs=on`) makes the page's own run a city visit with the waves off.
+const search = mpTabsSearch(
+	withSkipIntro(
+		experimentSearch(location.search, bootExperiments),
+		consumeSkipIntroOnce(sessionStore())
+	)
 );
 // The Use key is F, with its prompt in the centre (#920); `?usekey=old` puts
 // back G, R/F throttle, E and the side box. Before anything reads a key.
@@ -716,6 +720,14 @@ const game = await createScene(engine, overlay?.progress, {
 	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
+// The multiplayer tracer (#1556, Options > Experimental > Multiplayer tracer: two tabs):
+// the room, the tab pipe and the other windows' craft, in their own chunk, only while it is on.
+let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
+if (pickMpTabs(search))
+	void import('./render/mp/tabs')
+		.then(({ startMpTabs }) => startMpTabs(game.scene, document.body))
+		.then((mp) => (mpTabs = mp))
+		.catch((error: unknown) => console.warn('The multiplayer tracer could not start', error));
 // The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
 const perfMode = pickPerf(search);
 const perf =
@@ -3282,6 +3294,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The tracer (#1556) relays the record this step took and the craft after it.
+		mpTabs?.step(netClient.record, run.craft, netClient.tick);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {
@@ -4704,6 +4718,8 @@ engine.runRenderLoop(() => {
 		setPlayerFocus(game.scene, pilotNow?.position ?? null);
 		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
+		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
+		mpTabs?.draw(performance.now(), game.project);
 		game.render(
 			{
 				...pose,
