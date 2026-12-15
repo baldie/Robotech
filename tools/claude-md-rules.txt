@@ -78,7 +78,7 @@
 **Visual baselines**
 **Waiting on David**
 **What a PR re-checks**
-**`in-progress` means an agent is working on it now, nothing else.**
+**`in-progress` shows from the start until the work lands**
 **`npm run status`**
 **`system:<name>`**
 **always**
