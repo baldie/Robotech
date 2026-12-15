@@ -72,6 +72,19 @@ export const OVERLAYS = {
 		on: [],
 		slope: 2
 	},
+	kitFloor: {
+		about: "The flats' floor tiles, laid over the building's floor",
+		issue: 1515,
+		on: [],
+		slope: 2
+	},
+	// Kit pieces thinner than core/city/kits FLAT_ITEM: paper, stains, desk pads, rugs (#1515).
+	kitFlat: {
+		about: 'Paper-thin kit pieces lying on a floor, a desk, a tile or the street',
+		issue: 1515,
+		on: ['kitFloor', 'lanePaint'],
+		slope: 2
+	},
 	// Marks: blended, writing no depth, over the road, the walls and whatever lies on them.
 	scorch: {
 		about: 'Exhaust scorch',

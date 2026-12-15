@@ -43,7 +43,12 @@ export const SHELL = {
 	tile: 4,
 	/** A cell that meets the core or a well is halved this many times before it is left bare. */
 	split: 2,
-	/** The tiles' top over the floor (m): clear of the building's own floor. */
+	/**
+	 * The tiles' top over the floor (m): clear of the building's own floor up
+	 * close. From across a room a few millimetres is under the depth buffer's
+	 * grain, so the tiles are drawn with the coplanar rule's pull too
+	 * (render/coplanar `kitFloor`, #1515): in front of the floor at any range.
+	 */
 	lift: 0.004,
 	/** How far a side reaches out to find its wall (m): past it, the side is open (a corridor's end). */
 	reach: 0.7,
@@ -54,6 +59,15 @@ export const SHELL = {
 	/** Panes whose foot is this near the floor are doors or full-height glass: no sill (m). */
 	sillMin: 0.3
 } as const;
+
+/**
+ * Where a floor tile's bounds are centred along its own x, in the pack (m):
+ * the wood tile's last joint reaches 8 mm past its edge (x -1.5 to 1.508), so
+ * laid by its middle it lapped 8 mm over the next tile, its joint 2 mm over
+ * that tile's boards: they fought (#1515). Drawn with x negated (kitView), so
+ * the shift is along the spine.
+ */
+const TILE_CENTRE: Partial<Record<ItemRef, number>> = { 'rooms/floor-wood': 0.004 };
 
 /** The pack's wall as baked: 0.15 m body (the panel's z, its skirting past it), 3 m long. */
 const WALL_BODY = 0.15;
@@ -145,10 +159,14 @@ export function shellFloors(
 			}
 		];
 	});
+	// No two rooms' tiles over the same ground (#1515): a room's box is the box
+	// round its cells, so an L-shaped room's reaches into its neighbour's, and two
+	// tiles in one plane fight. Each box less those laid before it.
+	const pieces = disjoint(boxes);
 	const area = floorArea(floor.outline);
 	const layAll = (tile: number): Placement[] => {
 		const placed: Placement[] = [];
-		for (const box of boxes) {
+		for (const box of pieces) {
 			const item = box.item;
 			const [tw, , td] = itemSize(item);
 			const na = Math.max(1, Math.round((box.a1 - box.a0) / tile));
@@ -162,14 +180,17 @@ export function shellFloors(
 				if (corners.every(onFloor)) {
 					const c = at(a0 + la / 2, b0 + lb / 2);
 					const scale = lb / td;
+					const stretch = la / tw / scale;
+					// Centred on its bounds, so it covers its cell and not its neighbour's (#1515).
+					const shift = (TILE_CENTRE[item] ?? 0) * scale * stretch;
 					placed.push({
 						item,
-						x: c[0],
+						x: c[0] + along[0] * shift,
 						y: floor.y + SHELL.lift,
-						z: c[1],
+						z: c[1] + along[1] * shift,
 						yaw,
 						scale,
-						stretch: la / tw / scale,
+						stretch,
 						tall: 1 / scale,
 						prop: -1
 					});
@@ -195,6 +216,46 @@ export function shellFloors(
 		const cost = placed.reduce((n, p) => n + drawnTriangles(p.item, area), 0);
 		if (cost <= SHELL_TRIANGLES.floors || tile > 40) return placed;
 	}
+}
+
+/** A box on the floor's spine frame: from `a0` to `a1` along it, `b0` to `b1` out. */
+interface SpineBox {
+	readonly a0: number;
+	readonly a1: number;
+	readonly b0: number;
+	readonly b1: number;
+}
+
+/** A piece narrower than this (m) is left out: under a wall, or a sliver. */
+const MIN_PIECE = 0.05;
+
+/**
+ * The boxes made disjoint, in order (#1515): each less every box before it,
+ * as up to four boxes round the overlap, so the first box laid keeps the
+ * ground both covered. Pieces narrower than `MIN_PIECE` are dropped.
+ */
+export function disjoint<T extends SpineBox>(boxes: readonly T[]): T[] {
+	const out: T[] = [];
+	for (const box of boxes) {
+		let rest: T[] = [box];
+		for (const prior of out) rest = rest.flatMap((r) => less(r, prior));
+		out.push(...rest.filter((r) => r.a1 - r.a0 >= MIN_PIECE && r.b1 - r.b0 >= MIN_PIECE));
+	}
+	return out;
+}
+
+/** `r` less `cut`: the parts of `r` outside it, as boxes. */
+function less<T extends SpineBox>(r: T, cut: SpineBox): T[] {
+	if (cut.a0 >= r.a1 || cut.a1 <= r.a0 || cut.b0 >= r.b1 || cut.b1 <= r.b0) return [r];
+	const out: T[] = [];
+	// Below and above `cut` along a, full width in b; then either side of it in b, within it in a.
+	if (cut.a0 > r.a0) out.push({ ...r, a1: cut.a0 });
+	if (cut.a1 < r.a1) out.push({ ...r, a0: cut.a1 });
+	const a0 = Math.max(r.a0, cut.a0),
+		a1 = Math.min(r.a1, cut.a1);
+	if (cut.b0 > r.b0) out.push({ ...r, a0, a1, b1: cut.b0 });
+	if (cut.b1 < r.b1) out.push({ ...r, a0, a1, b0: cut.b1 });
+	return out;
 }
 
 /**

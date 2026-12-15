@@ -605,7 +605,13 @@ class Fitter {
 				const rugC = toward(sofaSpot.f.c, sd / 2 + 0.6);
 				const [rw, , rd] = itemSize(rug);
 				const rf: Footprint = { c: rugC, u, hw: rw / 2, hd: rd / 2 };
-				if (this.site.fits(rf, null, 0)) this.put(rug, { f: rf, yaw: faceTv }, 0, false);
+				// Never over another room's rug (#1515): two in one plane fight for the floor.
+				const reach = Math.hypot(rw, rd);
+				const clearOfRugs = !this.out.some(
+					(p) => p.item === rug && Math.hypot(p.x - rugC[0], p.z - rugC[1]) < reach
+				);
+				if (clearOfRugs && this.site.fits(rf, null, 0))
+					this.put(rug, { f: rf, yaw: faceTv }, 0, false);
 				const spot = this.free(ct, ctC, faceTv, 0.3);
 				if (spot) this.put(ct, spot);
 			}
