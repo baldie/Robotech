@@ -145,33 +145,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?rooms=old` (core/city/pick pickRooms): furnished flats on the upper floors of low
-	// buildings off the boulevard are the standard (#1290, the city upgrade's slice 7); this
-	// keeps every upper floor offices, as before. `sim`: the furniture is solid to the pilot.
-	choice({
-		param: 'rooms',
-		label: 'Homes',
-		about:
-			'Kit: low buildings off the boulevard have flats upstairs, each room furnished for its use: a kitchen run along a wall, a sofa facing the TV, a bed against a wall. Old: offices on every floor',
-		issue: 1290,
-		options: [
-			{ value: 'kit', label: 'Kit' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?boss=armour` (core/foes/pods pickBossModel): a `sim` switch (her guns sit on her own
-	// forearms). The final boss is Miriya's Queadluun-Rau (#1289); this dresses her as before.
-	choice({
-		param: 'boss',
-		label: 'Final boss',
-		about:
-			'Miriya: her red Queadluun-Rau, as tall as a battle pod, walking on her own legs and firing from the tri-barrel guns under her forearms. Armour: the Female Power Armor the boss was before',
-		issue: 1289,
-		options: [
-			{ value: 'miriya', label: 'Miriya' },
-			{ value: 'armour', label: 'Armour' }
-		]
-	}),
 	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
 	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
 	choice({
@@ -224,36 +197,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
 		issue: 1318
-	}),
-	// `?bodytalk=on` (core/foes/mien pickMien): the intruders show what they are thinking
-	// (#1394): a beat before acting, a look skyward at a far noise, a limp on a lamed leg,
-	// facing and gesturing when two talk, peeking in windows and prodding cars, and hops
-	// only for a reason (guide/roam `reasonedHops`). `sim`: the beat delays what a foe does.
-	toggle({
-		param: 'bodytalk',
-		on: 'on',
-		label: 'Intruder body language',
-		about:
-			'Intruders pause a beat before acting, look skyward at distant noises, limp when hit in a leg, face each other and point or nod when they talk, squat to peek in windows and prod cars, and hop only for a reason',
-		issue: 1394
-	}),
-	// `?foeshade=` (render/foeShade pickFoeShade and shadeFoes, render/foeCel): every
-	// intruder kind (pods, officer, boss; in the city, the battle and the chase) in
-	// one of three shadings, side by side (#1419, after #1297 and #1323). Smooth is the
-	// standard (#1256); Flat facets takes the normals off; Cel bands puts the city's
-	// inked, banded shader on them, bending with the pods' walking legs. `?podshade=`,
-	// the old word, still works. `view`: only how they are drawn.
-	choice({
-		param: 'foeshade',
-		label: 'Intruder shading',
-		about:
-			'Every intruder, pods and boss. Smooth: the standard, shaded like the VF-1. Flat facets: every facet its own shade. Cel bands: inked, three light bands, like the city',
-		issue: 1419,
-		options: [
-			{ value: 'smooth', label: 'Smooth' },
-			{ value: 'flat', label: 'Flat facets' },
-			{ value: 'cel', label: 'Cel bands like the city' }
-		]
 	}),
 	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
 	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint

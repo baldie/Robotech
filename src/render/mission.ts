@@ -32,7 +32,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
-import { shadeFoes, type FoeShade } from './foeShade';
+import { shadeFoes } from './foeShade';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
@@ -173,13 +173,6 @@ export interface MissionViewOptions {
 	readonly podWalk?: boolean;
 	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
 	readonly portal?: Breach;
-	/**
-	 * How the foes are shaded (#1256, #1419, foeShade.ts shadeFoes), every kind:
-	 * default `smooth`, every foe mesh without normals given smoothed ones.
-	 * `flat` (`?foeshade=flat`): normals off, the shader's facets. `cel`
-	 * (`?foeshade=cel`, foeCel.ts): the city's inked bands, skinned legs and all.
-	 */
-	readonly foeShade?: FoeShade;
 }
 
 export function createMissionView(
@@ -196,8 +189,7 @@ export function createMissionView(
 		footJets = true,
 		pods = null,
 		podWalk = true,
-		portal = NEW_SDF1_LAYOUT.breach,
-		foeShade = 'smooth'
+		portal = NEW_SDF1_LAYOUT.breach
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -253,10 +245,9 @@ export function createMissionView(
 	 * (casters.ts) until they are disposed.
 	 */
 	function foeMeshes(meshes: readonly AbstractMesh[]) {
-		// Each foe shaded as Experimental > Intruder shading says (#1419): smooth
-		// (#1256) for any model baked without normals, flat or cel. Once per
-		// geometry, so a copy's shared geometry is already done.
-		shadeFoes(scene, meshes, foeShade);
+		// Each foe in cel bands (#1419, decided #1485). Once per geometry, so a
+		// copy's shared geometry is already done.
+		shadeFoes(scene, meshes);
 		tagWorld(meshes);
 		onMeshes?.(meshes);
 		addFoeCaster(scene, meshes);
@@ -286,10 +277,10 @@ export function createMissionView(
 								result.meshes[0]!.parent = align;
 								return result.meshes;
 							})
-						: loadPodModel(scene, spec.source.item, node, foeShade, spec.source.kit);
+						: loadPodModel(scene, spec.source.item, node, spec.source.kit);
 				loading.then((meshes) => {
-					// Shading first (#1256, #1419), so the rig and the shaders below see it.
-					shadeFoes(scene, meshes, foeShade);
+					// Shading first (#1419), so the rig and the shaders below see it.
+					shadeFoes(scene, meshes);
 					// Its legs (#653): skinned now, before its shaders compile below.
 					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));
 					foeMeshes(meshes);

@@ -1,5 +1,4 @@
-// The pods in the city's cel bands (#1323, Experimental > Pod shading > Cel
-// bands, `?podshade=cel`): option C of card #1297. The city's own prop shader
+// The pods in the city's cel bands (#1323; card #1297 option C, decided #1485). The city's own prop shader
 // (city/propShader.ts) and ink (city/ink.ts) on the SD figures of #436's kit,
 // with Babylon's bone includes spliced in so the walking legs (render/podRig.ts,
 // skinned on the GPU) bend under it. The kit is inked once per scene, before
@@ -7,8 +6,7 @@
 // and a barycentric coordinate, as a city kit is. The rig finds the Glaug's
 // pieces by place, not by index (core/foes/podGait bonesOf), so un-indexing
 // leaves its parts as they were. Its colours are the kit's vertex colours,
-// on the white map; no new art. Experimental > Intruder shading (#1419) puts
-// every intruder kind under it: the Queadluun-Rau, textured and unskinned,
+// on the white map; no new art. Every intruder kind is under it (#1419): the Queadluun-Rau, textured and unskinned,
 // keeps its own colour map in place of the white one (foeShade shadeFoes).
 import { Constants } from '@babylonjs/core/Engines/constants';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';

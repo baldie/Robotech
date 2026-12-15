@@ -26,7 +26,7 @@
  * Seeded on a stream of its own (`seed * 1290 + floor`), so nothing else moves;
  * the same every visit. Planned with the offices (core/city/office
  * furnishOfficeFloor), so the view, the pilot's collision, the pickups and the
- * wreck all read it unchanged. `?rooms=old` (layout `oldRooms`): no homes.
+ * wreck all read it unchanged.
  *
  * Taste call (pacing, silhouettes): the recipes are a guess, not yet seen by
  * David (Taste.md). The kit's colours are the pack's: a materials call for him.

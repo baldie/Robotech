@@ -29,7 +29,6 @@ import {
 	FOE_BUDGET_LOW_POWER,
 	lightMatrix
 } from './city/shadowMath';
-import type { FoeShade } from './foeShade';
 import { createMissionView } from './mission';
 
 // The power armour's model: a root with one textured part, as the glTF loader gives it.
@@ -75,7 +74,7 @@ afterEach(() => {
  * scene.ts wires it to lighting.shade (NullEngine cannot build the cascaded
  * one: this is its base class, shaded the same way).
  */
-function setup(foeShade: FoeShade = 'smooth') {
+function setup() {
 	const scene = new Scene(engine);
 	scene.activeCamera = new FreeCamera('eye', new Vector3(0, 20, -100), scene);
 	const sun = new DirectionalLight('sun', new Vector3(0, -1, 0.3), scene);
@@ -88,8 +87,7 @@ function setup(foeShade: FoeShade = 'smooth') {
 			}
 		},
 		pods: PODS,
-		podWalk: true,
-		foeShade
+		podWalk: true
 	});
 	const renderList = () => generator.getShadowMap()!.renderList!;
 	const escort = {
@@ -223,17 +221,14 @@ describe('every enemy casts a shadow (#1131)', () => {
 	});
 });
 
-const SHADES: readonly FoeShade[] = ['smooth', 'flat', 'cel'];
-
 // #1512: in the city on foot, intruders in the street beside the pilot cast
 // nothing. The shadow maps centred on the parked machine, wherever the pilot
 // had walked: a street or two off, every caster near them, the foes among
-// them, was outside every square. Every kind, in every shading the menu
-// offers, casts beside a pilot far from their machine.
+// them, was outside every square. Every kind casts beside a pilot far from their machine.
+// The 'cel' column is only a label (the one shading, #1485): the case names stay as before.
 describe('every intruder casts beside the pilot, every kind and shading (#1512)', () => {
-	const cases = KINDS.flatMap((kind) => SHADES.map((shade) => [kind, shade] as const));
-	it.each(cases)('%s in %s', async (kind, shade) => {
-		const { scene, renderList, show, cityCasters } = setup(shade);
+	it.each(KINDS.map((kind) => [kind, 'cel'] as const))('%s in %s', async (kind) => {
+		const { scene, renderList, show, cityCasters } = setup();
 		// The machine parked 600 m off; the pilot on foot among the foes.
 		const parked = new TransformNode('Flight pivot', scene);
 		parked.position.set(-600, 8, 0);

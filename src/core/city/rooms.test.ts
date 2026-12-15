@@ -3,10 +3,9 @@ import { EXPERIMENTS } from '../experiments';
 import { createInteriors, type Interior } from './interior';
 import { HOMES, isHome } from './homes';
 import { ITEM_SIZES, ROOM_PIECES, ROOM_SHELL } from './kits';
-import { withOldRooms } from './layout';
+import { cityLayout } from './simCity';
 import { macrossCity } from './levels';
 import { furnishOfficeFloor, officeKits, planOfficeFloor } from './office';
-import { pickRooms } from './pick';
 import { HOME_USES, isHomeFloor, roomItem } from './rooms';
 import {
 	checkDoorsReach,
@@ -32,11 +31,15 @@ const SAMPLE: Interior[] = (() => {
 })();
 
 describe('furnished flats (#1290)', () => {
-	it('is the standard, with `?rooms=old` and Options > Experimental > Homes to compare', () => {
-		expect(pickRooms('')).toBe('kit');
-		expect(pickRooms('?rooms=old')).toBe('old');
-		const entry = EXPERIMENTS.find((e) => e.param === 'rooms');
-		expect(entry?.options?.map((o) => o.label)).toEqual(['Kit', 'Old']);
+	it('is the only way: no Experimental entry, no URL word (#1485)', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'rooms')).toBe(false);
+		// A stale `?rooms=old` link does nothing: the city has its homes.
+		const homes = (search: string) => {
+			const layout = cityLayout(search, 3);
+			return layout.buildings.filter((_, id) => isHome(layout, id)).length;
+		};
+		expect(homes('?rooms=old')).toBe(homes(''));
+		expect(homes('')).toBeGreaterThan(0);
 	});
 
 	it('marks only low buildings off the boulevard homes, about half of them, and none with `?rooms=old`', () => {
@@ -53,7 +56,6 @@ describe('furnished flats (#1290)', () => {
 				expect(near - boulevard.width / 2).toBeGreaterThanOrEqual(HOMES.offBoulevard);
 			}
 			if (top <= HOMES.tallest) low++;
-			expect(isHome(withOldRooms(city), id)).toBe(false);
 		});
 		expect(homes).toBeGreaterThan(low * 0.2);
 		expect(homes).toBeLessThan(low * 0.7);

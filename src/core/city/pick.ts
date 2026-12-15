@@ -178,18 +178,6 @@ export function pickDeadEnds(search: string): boolean {
 }
 
 /**
- * The homes (#1290, the city upgrade's slice 7, core/city/rooms): standard,
- * low buildings off the boulevard have furnished flats on their upper floors
- * (living rooms, kitchens, bedrooms); `old` every upper floor is offices, as
- * before (`?rooms=old`, Options > Experimental), until David decides.
- * Sim: the furniture is solid to the pilot.
- */
-export function pickRooms(search: string): 'kit' | 'old' {
-	const raw = new URLSearchParams(search).get('rooms')?.trim().toLowerCase();
-	return raw === 'old' ? 'old' : 'kit';
-}
-
-/**
  * Shop signs off the windows (#1386, core/city/signBands): standard, every
  * shopfront sign takes its height from its wall's glass, clear of the first
  * floor's windows where the wall has room. `?signband=off` is the debug kill

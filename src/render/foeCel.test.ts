@@ -91,7 +91,7 @@ describe('foe cel bands (#1323)', () => {
 		const item = look.source.item;
 		it(`${id}: Cel bands dresses it in the cel shader, and its legs still rig`, async () => {
 			const node = new TransformNode(id, scene);
-			const meshes = await loadPodModel(scene, item, node, 'cel');
+			const meshes = await loadPodModel(scene, item, node);
 			const drawn = meshes.filter((m) => m.getTotalVertices() > 0);
 			expect(drawn.length).toBeGreaterThan(0);
 			for (const mesh of drawn) {
@@ -104,18 +104,6 @@ describe('foe cel bands (#1323)', () => {
 					expect(mesh.skeleton).toBeTruthy();
 					expect(mesh.material?.name).toBe('Foe cel');
 				}
-			}
-		});
-
-		it(`${id}: the default is unchanged (smooth normals, its own material)`, async () => {
-			const node = new TransformNode(id, scene);
-			const meshes = await loadPodModel(scene, item, node);
-			const drawn = meshes.filter((m) => m.getTotalVertices() > 0);
-			for (const mesh of drawn) {
-				expect(mesh.material?.name).not.toBe('Foe cel');
-				expect(mesh.isVerticesDataPresent('bary')).toBe(false);
-				expect(mesh.isVerticesDataPresent('normal')).toBe(true);
-				expect(mesh.getTotalVertices()).toBe(4);
 			}
 		});
 	}

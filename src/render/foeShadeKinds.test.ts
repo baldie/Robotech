@@ -1,5 +1,4 @@
-// Experimental > Intruder shading (#1419): Smooth, Flat facets or Cel bands,
-// on every intruder kind. The pods' kit (the Regult, the Glaug) comes in as the
+// Intruder shading (#1419, decided #1485): cel bands, the only shading, on every intruder kind. The pods' kit (the Regult, the Glaug) comes in as the
 // real glb does (a loader root over one normal-less figure per item); the
 // Queadluun-Rau (the boss, the craft's own model) as its glTF does: its own
 // normals and tangents, spare uv sets and one painted colour map.
@@ -15,11 +14,11 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EXPERIMENTS, experimentSearch } from '../core/experiments';
+import { EXPERIMENTS } from '../core/experiments';
 import { FOE_LOOKS, type FoeModelId } from '../core/foes/pods';
 import { isFoeCel } from './foeCel';
 import { loadPodModel } from './foeModels';
-import { pickFoeShade, shadeFoes, type FoeShade } from './foeShade';
+import { shadeFoes } from './foeShade';
 import { rigPod } from './podRig';
 
 /** A small figure with no normals, as the kit bakes them: two triangles sharing an edge. */
@@ -87,36 +86,22 @@ function craftModel(): Mesh[] {
 }
 
 /** One intruder kind's meshes, loaded the way render/mission does, then shaded as it does. */
-async function dress(id: FoeModelId, shade: FoeShade): Promise<AbstractMesh[]> {
+async function dress(id: FoeModelId): Promise<AbstractMesh[]> {
 	const look = FOE_LOOKS[id];
 	const meshes =
 		look.source.kind === 'kit'
-			? await loadPodModel(scene, look.source.item, new TransformNode(id, scene), shade)
+			? await loadPodModel(scene, look.source.item, new TransformNode(id, scene))
 			: craftModel();
-	shadeFoes(scene, meshes, shade);
+	shadeFoes(scene, meshes);
 	return meshes.filter((m) => m.getTotalVertices() > 0);
 }
 
 const ids = Object.keys(FOE_LOOKS) as FoeModelId[];
 
 describe('Intruder shading (#1419)', () => {
-	it('is one Experimental choice: Smooth first (today), Flat facets, Cel bands like the city', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'foeshade');
-		expect(entry?.kind).toBe('choice');
-		expect(entry?.label).toBe('Intruder shading');
-		expect(entry?.options.map((o) => o.value)).toEqual([null, 'flat', 'cel']);
-		expect(entry?.options.map((o) => o.label)).toEqual([
-			'Smooth',
-			'Flat facets',
-			'Cel bands like the city'
-		]);
+	it('is no longer an Experimental choice: both words are gone (#1485)', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'foeshade')).toBe(false);
 		expect(EXPERIMENTS.some((e) => e.param === 'podshade')).toBe(false);
-	});
-
-	it('a stored pick boots as the word the renderer reads', () => {
-		expect(pickFoeShade(experimentSearch('', {}))).toBe('smooth');
-		expect(pickFoeShade(experimentSearch('', { foeshade: 'flat' }))).toBe('flat');
-		expect(pickFoeShade(experimentSearch('', { foeshade: 'cel' }))).toBe('cel');
 	});
 
 	it('covers every intruder kind: the pods kit and the craft model (the boss)', () => {
@@ -125,26 +110,8 @@ describe('Intruder shading (#1419)', () => {
 	});
 
 	for (const id of ids) {
-		it(`${id}: Smooth leaves it with normals and its own material`, async () => {
-			for (const mesh of await dress(id, 'smooth')) {
-				expect(mesh.isVerticesDataPresent('normal')).toBe(true);
-				expect(isFoeCel(mesh.material)).toBe(false);
-				expect(mesh.isVerticesDataPresent('bary')).toBe(false);
-			}
-		});
-
-		it(`${id}: Flat facets leaves the normals off`, async () => {
-			const meshes = await dress(id, 'flat');
-			expect(meshes.length).toBeGreaterThan(0);
-			for (const mesh of meshes) {
-				expect(mesh.isVerticesDataPresent('normal')).toBe(false);
-				expect(mesh.isVerticesDataPresent('tangent')).toBe(false);
-				expect(isFoeCel(mesh.material)).toBe(false);
-			}
-		});
-
 		it(`${id}: Cel bands dresses it in the city's inked shader`, async () => {
-			const meshes = await dress(id, 'cel');
+			const meshes = await dress(id);
 			expect(meshes.length).toBeGreaterThan(0);
 			for (const mesh of meshes) {
 				expect(isFoeCel(mesh.material)).toBe(true);
@@ -163,12 +130,12 @@ describe('Intruder shading (#1419)', () => {
 	it('Cel keeps the boss its own paint, and the pods their white map', async () => {
 		const meshes = craftModel();
 		const paint = (meshes[0]!.material as PBRMaterial).albedoTexture;
-		shadeFoes(scene, meshes, 'cel');
+		shadeFoes(scene, meshes);
 		const boss = meshes[0]!.material as ShaderMaterial;
 		expect(isFoeCel(boss)).toBe(true);
 		expect(boss.getActiveTextures()).toContain(paint);
 		const kitId = ids.find((id) => FOE_LOOKS[id].source.kind === 'kit')!;
-		const [pod] = await dress(kitId, 'cel');
+		const [pod] = await dress(kitId);
 		expect(pod!.material).not.toBe(boss);
 		expect((pod!.material as ShaderMaterial).getActiveTextures()).not.toContain(paint);
 	});
@@ -180,8 +147,8 @@ describe('Intruder shading (#1419)', () => {
 			const look = FOE_LOOKS[id];
 			if (look.source.kind !== 'kit' || !look.rig) continue;
 			const node = new TransformNode(id, scene);
-			const meshes = await loadPodModel(scene, look.source.item, node, 'cel');
-			shadeFoes(scene, meshes, 'cel');
+			const meshes = await loadPodModel(scene, look.source.item, node);
+			shadeFoes(scene, meshes);
 			rigPod(scene, node, meshes, look.rig);
 			const drawn = meshes.filter((m) => m.getTotalVertices() > 0);
 			expect(drawn.length).toBeGreaterThan(0);
