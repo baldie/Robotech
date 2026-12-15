@@ -141,5 +141,6 @@ export function blinkOut(s: number, dist: number, pick: number): boolean {
 /** Ship hits outside (#743): standard since David kept it (#919, 2026-12-11); `?shiphits=off` is the kill switch. */
 export function pickShipHits(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shiphits')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

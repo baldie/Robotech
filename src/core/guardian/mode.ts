@@ -224,6 +224,7 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0, crouch = 0)
 export function pickGuardian(search: string, biome: Biome): GuardianTuning | null {
 	if (biome !== 'city') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.

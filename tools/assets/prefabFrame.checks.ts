@@ -199,9 +199,10 @@ export async function checkPrefabFrame(
 		const g = gridFor(tris);
 		const bands = new Map<string, Uint8Array>();
 		for (const q of p.parts) {
-			const key = `${q.y0}:${q.y1}`;
-			if (!bands.has(key)) bands.set(key, bandSolid(tris, q.y0, q.y1, g));
+			// In the world, as the model is drawn: seated on the paving (#1500).
 			const r = placed(b, q);
+			const key = `${r.y0}:${r.y1}`;
+			if (!bands.has(key)) bands.set(key, bandSolid(tris, r.y0, r.y1, g));
 			const s = p.inset;
 			const stand = { x0: r.x0 + s, x1: r.x1 - s, z0: r.z0 + s, z1: r.z1 - s };
 			if (!boxInside(bands.get(key)!, g, stand))

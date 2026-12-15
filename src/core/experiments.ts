@@ -160,19 +160,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'open', label: 'Enterable' }
 		]
 	}),
-	// `?landmarks=off` (core/city/prefabs pickTowers): a `sim` switch. A few downtown lots take River
-	// City's landmark towers whole, sealed (#1294, David's A on #1310); this keeps the generated towers.
-	choice({
-		param: 'landmarks',
-		label: 'Landmark towers',
-		about:
-			"Landmarks: a few downtown lots hold one of River City's towers whole (the twist, the sail, the diagrid) or its town hall, sealed shut. Off: the generator's towers there",
-		issue: 1294,
-		options: [
-			{ value: 'on', label: 'Landmarks' },
-			{ value: 'off', label: 'Off' }
-		]
-	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
 	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
 	// chairs and counters are solid to the pilot.

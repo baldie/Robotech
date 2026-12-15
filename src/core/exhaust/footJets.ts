@@ -68,5 +68,6 @@ export function footJetNozzles(nozzles: readonly Nozzle[], on: boolean): readonl
 /** `?footjets=off` (a kill switch): the soles burn with the main thrust, as before. */
 export function footJetsOn(search: string): boolean {
 	const raw = new URLSearchParams(search).get('footjets')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

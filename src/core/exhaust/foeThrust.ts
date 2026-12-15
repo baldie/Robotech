@@ -29,5 +29,6 @@ export function foeThrust(moving: boolean, height: number, alwaysLit = true): nu
 
 /** `?foeburn=off` (debug): the old rule, full only while it moves. */
 export function foeBurnAlways(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('foeburn')?.trim().toLowerCase() !== 'off';
 }

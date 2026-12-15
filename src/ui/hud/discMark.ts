@@ -27,6 +27,7 @@ export const DISC_NAME = "Minmei's disc";
 /** False for `?dischud=off` (or `?tapehud=off`), the kill switch. */
 export function pickDiscHud(search: string): boolean {
 	const params = new URLSearchParams(search);
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
 	return !off('dischud') && !off('tapehud');
 }

@@ -42,6 +42,7 @@ export function deckDetailScale(tileMetres: number = DECK_DETAIL.tileMetres): {
 
 /** Whether the deck gets its detail: `?deckdetail=off` is the kill switch (debug, before/after shots). */
 export function pickDeckDetail(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('deckdetail')?.trim().toLowerCase() !== 'off';
 }
 

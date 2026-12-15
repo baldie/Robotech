@@ -46,6 +46,7 @@ export const PICKUP_WORD = {
  * switch. It moves on twos only (David, card #505 A).
  */
 export function pickPickupWord(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('pickupword')?.trim().toLowerCase() !== 'off';
 }
 
@@ -55,6 +56,7 @@ export function pickPickupWord(search: string): boolean {
  * marks, say anything, as before.
  */
 export function pickAnnounce(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('announce')?.trim().toLowerCase() !== 'off';
 }
 
@@ -96,6 +98,7 @@ export const supplyBar = (kind: SupplyKind): MeterKey => (kind === 'dumbfire' ? 
  * core/meters/fullNotice.
  */
 export function pickFullMsg(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('fullmsg')?.trim().toLowerCase() !== 'off';
 }
 

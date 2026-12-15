@@ -19,6 +19,7 @@ import {
 	formScheme,
 	tiltHandover,
 	touchCommands,
+	touchReticle,
 	type TouchCommands,
 	type TouchScheme
 } from '../../core/input/touch';
@@ -840,7 +841,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			},
 			touchTuning
 		);
-		touchStick = { x: commands.yaw, y: commands.pitch === 0 ? 0 : -commands.pitch };
+		touchStick = touchReticle(commands);
 		return commands;
 	}
 	/** Tilt is wanted and not known to be impossible: no refusal, no silent sensor. */

@@ -400,6 +400,7 @@ export const PREVIOUS_SFX: FilmSet = {
  */
 export function pickFilmSet(search: string): FilmSet {
 	const params = new URLSearchParams(search);
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
 	const set = off('newsfx') ? PREVIOUS_SFX : NEW_SFX;
 	if (!off('alertsfx') || set.uses.alert.clips.length === 0) return set;
@@ -495,6 +496,7 @@ function gap(random: () => number): number {
 export function scheduleBattle(
 	state: BattleState,
 	dtMs: number,
+	// eslint-disable-next-line robotech/no-wall-clock -- default draw for sound variety only; a seeded default would change which clips play
 	random: () => number = Math.random
 ): { state: BattleState; shot: BattleShot | null } {
 	const before = Number.isNaN(state.leftMs) ? gap(random) : state.leftMs;

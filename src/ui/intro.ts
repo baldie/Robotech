@@ -74,6 +74,7 @@ export function createIntroOverlay(
 		events.abort();
 		onLaunch();
 	}
+	// eslint-disable-next-line robotech/input-through-presses -- the title card's launch key, before any run exists
 	window.addEventListener(
 		'keydown',
 		(event) => {

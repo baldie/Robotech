@@ -47,6 +47,7 @@ export function createFpsReadout(value: Text, windowMs = FPS_WINDOW_MS) {
 /** `?fps=off` (or `0`, `false`, `hide`) hides the readout; it shows otherwise. */
 export function fpsEnabled(search: string): boolean {
 	const value = new URLSearchParams(search).get('fps')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(value === 'off' || value === '0' || value === 'false' || value === 'hide');
 }
 

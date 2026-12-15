@@ -25,6 +25,7 @@ export const KIT_NAME = 'Repair kit';
 
 /** False for `?kithud=off`, the kill switch. */
 export function pickKitHud(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('kithud')?.trim().toLowerCase() !== 'off';
 }
 

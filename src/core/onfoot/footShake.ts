@@ -128,6 +128,7 @@ export function pickFootShake(
 	tuning: FootShakeTuning = defaultFootShake
 ): number {
 	const raw = new URLSearchParams(search).get('footshake')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return 0;
 	return reducedMotion ? tuning.reducedMotion : 1;
 }

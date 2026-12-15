@@ -90,6 +90,7 @@ export const WORLD_NOISE: WorldNoiseTuning = {
 /** `?worldnoise=off` (#1150): the kill switch; a foe hears only the player. On otherwise. */
 export function worldNoiseEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('worldnoise')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

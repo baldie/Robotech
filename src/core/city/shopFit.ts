@@ -43,9 +43,9 @@ import {
 	type Wall
 } from './office';
 import { whiteDragonFit } from './whiteDragon';
-import { shopUnits, type ShopUnit } from './shopUnits';
+import { inShopUnits, shopUnits, shopZones, type ShopUnit } from './shopUnits';
 
-export { shopUnits, type ShopUnit };
+export { shopUnits, shopZones, type ShopUnit };
 
 const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
 const dot = (p: XZ, q: XZ) => p[0] * q[0] + p[1] * q[1];
@@ -187,7 +187,7 @@ export const FIXTURE_ITEMS: readonly ItemRef[] = [
 	...VENUE_FIXTURES
 ];
 
-/** The fixtures of one floor: none but on a shop floor whose building has a `shop`. */
+/** The fixtures of one floor: none but on a signed street floor (a building with a `shop`). */
 export function shopFitOf(inside: Interior, k: number): readonly Placement[] {
 	let floors = fitted.get(inside);
 	if (!floors) fitted.set(inside, (floors = new Map()));
@@ -206,11 +206,14 @@ function planFit(inside: Interior, k: number): Placement[] {
 	// The White Dragon as its restaurant (#1318): its own room, not a counter.
 	if (inside.dragon) return whiteDragonFit(inside, k);
 	const floor = inside.floors[k];
-	if (!floor || floor.plan !== 'shops' || floor.level !== 0) return [];
+	if (!floor || floor.level !== 0 || (floor.plan !== 'shops' && floor.plan !== 'lobby')) return [];
 	const fit = fitOf(inside.shop);
 	if (!fit.length) return [];
-	const units = shopUnits(inside, k);
+	// Its units, and the floor behind every other signed side (#1487): the sign wins.
+	const units = shopZones(inside, k);
 	if (!units.length) return [];
+	const walled = units.filter((x) => !x.open);
+	const lanes = units.map(laneOf);
 	const site = siteOf(inside, floor);
 	const rnd = seeded(shopFitSeed(inside.seed, k));
 	const office = furnishOfficeFloor(inside, k);
@@ -274,8 +277,8 @@ function planFit(inside: Interior, k: number): Placement[] {
 					scale: 1,
 					prop: -1
 				});
-				// Cafe Rosa's cup shelf on the back wall behind its counter (#1313).
-				if (item === CUP_SHELF.over) {
+				// Cafe Rosa's cup shelf on the back wall behind its counter (#1313): an open front has none.
+				if (item === CUP_SHELF.over && !unit.open) {
 					const shelf = cupShelf(unit, walls.back, spot, floor.y, hung);
 					const tris = drawnTriangles(CUP_SHELF.item, area);
 					if (shelf && tris <= left) {
@@ -288,7 +291,11 @@ function planFit(inside: Interior, k: number): Placement[] {
 		function fits(f: Footprint, own: Against | null): boolean {
 			if (!site.fits(f, own ? walls[own] : null)) return false;
 			if (overlaps(lane, f)) return false;
+			// An open front's pieces keep out of every lane on the floor: two fronts meet at a corner.
+			if (unit.open && lanes.some((l) => overlaps(l, f))) return false;
 			if (!inUnit(unit, f)) return false;
+			// An open stretch's pieces keep out of the walled units it meets at a corner.
+			if (unit.open && cornersOf(f).some((c) => inShopUnits(walled, c[0], c[1]))) return false;
 			if (taken.some((t) => overlaps(t, f, SHOP_FIT.officeGap))) return false;
 			const gap = own ? SHOP_FIT.wallGap : SHOP_FIT.aisle;
 			if (placedBack.some((t) => overlaps(t, f, gap))) return false;
@@ -303,6 +310,19 @@ function planFit(inside: Interior, k: number): Placement[] {
 export function footprintOf(item: ItemRef, x: number, z: number, yaw: number): Footprint {
 	const [w, , d] = itemSize(item);
 	return { c: [x, z], u: [Math.cos(yaw), -Math.sin(yaw)], hw: w / 2, hd: d / 2 };
+}
+
+/** A footprint's four corners. */
+function cornersOf(f: Footprint): XZ[] {
+	const n: XZ = [-f.u[1], f.u[0]];
+	const out: XZ[] = [];
+	for (const su of [-1, 1])
+		for (const sn of [-1, 1])
+			out.push([
+				f.c[0] + f.u[0] * su * f.hw + n[0] * sn * f.hd,
+				f.c[1] + f.u[1] * su * f.hw + n[1] * sn * f.hd
+			]);
+	return out;
 }
 
 /** The lane kept open from a unit's street door to its back door. */

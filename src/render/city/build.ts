@@ -43,7 +43,7 @@ import { placeRect, prefabOf } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
-import { groundSlabs } from '../../core/city/ground';
+import { drawnGroundSlabs, streetPlateOf } from '../../core/city/ground';
 import {
 	shotengaiPaving,
 	streetCharacter,
@@ -52,8 +52,6 @@ import {
 } from '../../core/city/roadMarks';
 import { drawRoadMarks, zebraQuad } from './roadPaint';
 import { gardenRoof, grassSlab } from '../../core/city/grass';
-import { streetPlate } from '../../core/city/tunnel';
-import { bunkerPits } from '../../core/city/bunker';
 import { drawTunnel } from './tunnelBuild';
 import { segments, wayLength } from '../../core/city/ways';
 import { hullFaces } from '../../core/city/hull';
@@ -463,8 +461,9 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	const { x0, x1, z0, z1 } = CITY;
 	const road = face(C.road, P.road, { ink: false });
 	// With the tunnel (#671), open over its mouths: the plate in pieces round them.
-	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse.
-	for (const r of streetPlate(layout.tunnel ?? null, bunkerPits(layout)))
+	// And open over the depots' bunkers' stair wells (#1074), inside each blockhouse,
+	// and over the U.N. Spacy hangar's shaft (#1479).
+	for (const r of streetPlateOf(layout))
 		hold.quad(
 			[r.x0, 0, r.z0],
 			[r.x1, 0, r.z0],
@@ -480,8 +479,9 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			[x1 - x0, z1 - z0]
 		);
 	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on
-	// them too; core/city/grass says which are grass, for the footsteps too).
-	for (const g of groundSlabs(layout)) {
+	// them too; core/city/grass says which are grass, for the footsteps too). Open under a
+	// pre-built building's own floor (#1500), level with it.
+	for (const g of drawnGroundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
 		const [side, top] = grassSlab(g)
 			? [face(C.planter, P.plain), face(C.grass, P.grass)]

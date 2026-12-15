@@ -79,7 +79,7 @@ import {
 	type Vec3
 } from '../math';
 import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
-import type { FoeModelId } from '../foes/pods';
+import { foeModel, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
@@ -567,10 +567,11 @@ export interface RoamRules {
 	 */
 	readonly highground?: Highs | null;
 	/**
-	 * The model the boss wears (#1289, core/foes/pods pickBossModel), for where
-	 * her rounds leave (core/foes/muzzles). Absent: the power armour's forearms.
+	 * The battle pods (#448, core/foes/pods pickPods), the run's own: which
+	 * model each foe wears (`foeModel`), so its rounds leave that model's guns
+	 * (core/foes/muzzles, #1466). Absent or null (`?pods=off`): the power armour.
 	 */
-	readonly bossModel?: FoeModelId;
+	readonly pods?: PodTuning | null;
 	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
@@ -665,6 +666,7 @@ const NO_PANES: ReadonlySet<string> = new Set();
 /** `?foeglass=off` (#1391, sim): the kill switch; foes and glass as before. On otherwise. */
 export function foeGlassEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('foeglass')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -758,6 +760,7 @@ export const FACE_FIRE = (6 * Math.PI) / 180;
 /** `?facefire=off` (#1241): the kill switch; a foe fires wherever it faces, as before. On otherwise. */
 export function faceFireEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('facefire')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -1491,10 +1494,11 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
 	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
 	// power armour and fires from its forearms; a pod from its old point.
-	// The boss wears her own model's (#1289, `bossModel`): Miriya's tri-barrels.
+	// The boss fires from the model the game draws her as (#1466, `foeModel`):
+	// Miriya's tri-barrels (#1289), or with `?pods=off` the armour's forearms.
 	const guns = lead.walker
 		? null
-		: (FOE_MUZZLES[lead.role === 'boss' ? (given.bossModel ?? 'queadluun') : 'queadluun'] ?? null);
+		: (FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();

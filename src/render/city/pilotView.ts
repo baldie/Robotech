@@ -427,7 +427,9 @@ export function createPilotView(
 				contact.material.setFloat('alpha', under.alpha);
 			}
 		}
-		if (!pose) {
+		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
+		// pilot does not (#1492): back on their feet, the shadow comes back.
+		if (!pose || pose.seat) {
 			lastPose = null;
 			setPilotCaster(scene, null);
 			return;

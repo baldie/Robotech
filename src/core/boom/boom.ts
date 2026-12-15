@@ -99,6 +99,7 @@ export function puffScale(t: BoomTuning): number {
 
 /** `?bigboom=off` (view, debug) draws no booms at all, the kill's star alone; anything else gets them. */
 export function pickBigBoom(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('bigboom')?.trim().toLowerCase() !== 'off';
 }
 

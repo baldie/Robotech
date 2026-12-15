@@ -383,6 +383,12 @@ export interface Interior {
 	 */
 	readonly shop?: string;
 	/**
+	 * Its shopfront signs (#1487), where `shop` is set: each one's foot on the
+	 * facade, outward, and its width. The sign wins: core/city/shopFit fits
+	 * the floor behind every one of them as `shop`, units or none.
+	 */
+	readonly fronts?: readonly ShopFront[];
+	/**
 	 * The White Dragon's units furnished as its restaurant (#1318,
 	 * core/city/whiteDragon): set on the White Dragon's building only, and only
 	 * with layout `whiteDragonRoom` (`?whitedragon=on`). Absent, N9's counter.
@@ -2375,7 +2381,11 @@ function* interiorOf(
 		if (k % 4 === 3) yield null;
 	}
 	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
-	const shop = floors[0]?.plan === 'shops' ? shopLabel(layout, id) : null;
+	// A shop floor's kind; and a lobby's under a shopfront sign (#1487): where no
+	// unit fitted along its front, the sign still names what stands behind it.
+	const fronts =
+		floors[0]?.plan === 'shops' || floors[0]?.plan === 'lobby' ? shopFronts(layout, id) : [];
+	const shop = floors[0]?.plan === 'shops' || fronts.length ? shopLabel(layout, id) : null;
 	return {
 		id,
 		seed,
@@ -2385,18 +2395,36 @@ function* interiorOf(
 		wells,
 		roof,
 		...(shop !== null ? { shop } : {}),
+		...(shop !== null && fronts.length ? { fronts } : {}),
 		...(shop === WHITE_DRAGON && layout.whiteDragonRoom ? { dragon: true as const } : {}),
 		...(isHome(layout, id) ? { home: true as const } : {})
 	};
 }
 
-/** A building's shop kind (#1218): its first shopfront sign's words, as they read; `''` with none. */
+/** A shopfront sign as its building's inside reads it (#1487): its foot on the facade, outward, its width. */
+export interface ShopFront {
+	readonly at: XZ;
+	readonly out: XZ;
+	readonly width: number;
+}
+
+/** A building's shopfront signs (#1487), as its inside reads them. */
+function shopFronts(layout: CityLayout, id: number): ShopFront[] {
+	return layout.signs
+		.filter((s) => !s.roof && s.building === id)
+		.map((s) => ({ at: [s.x, s.z], out: [Math.sin(s.yaw), Math.cos(s.yaw)], width: s.width }));
+}
+
+/**
+ * A building's shop kind (#1218): its shopfront signs' words, as they read
+ * (one business a building, #1094: every sign reads the same); `''` with none.
+ * As they read, not as the seeded stream drew them (#1487): a TAILOR whose
+ * later sign was drawn RECORDS is a tailor's. The cassette's two shops read
+ * RECORDS and RADIO on every sign (cassette/shopSigns): they keep their own dressing.
+ */
 function shopLabel(layout: CityLayout, id: number): string {
 	const signs = layout.signs.filter((s) => !s.roof && s.building === id);
-	// The cassette's shops are picked by the drawn words (cassette/sites): they keep their own dressing.
-	const own = signs.find((s) => OWN_DRESSING.has(s.label) || OWN_DRESSING.has(s.drawn ?? ''));
-	if (own) return OWN_DRESSING.has(own.label) ? own.label : own.drawn!;
-	return signs[0]?.label ?? '';
+	return (signs.find((s) => OWN_DRESSING.has(s.label)) ?? signs[0])?.label ?? '';
 }
 /** The record store and the radio shop (#655): their desk and its tape or stereo, nothing else. */
 const OWN_DRESSING: ReadonlySet<string> = new Set(['RECORDS', 'RADIO']);

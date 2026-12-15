@@ -235,6 +235,17 @@ export function onRoute(arrival: Arrival | null): boolean {
 	return arrival?.phase === 'descent';
 }
 
+/**
+ * Whether the arrival is over for the camera (#1478): none, or the craft off
+ * its route. A run that came in keeps its arrival in `'flight'` to the end
+ * (`stepArrival` only keeps time there), so `!run.arrival` is never true in
+ * it: the city's camera clip gated on that (#864, #954, #1401) was off in
+ * every run but a `?biome=city` debug start, and the eye left the hold.
+ */
+export function arrivalOver(arrival: Arrival | null): boolean {
+	return !onRoute(arrival);
+}
+
 /** How much of the stick is the player's: none on the way down, all of it once handed over. */
 export function controlWeight(arrival: Arrival): number {
 	if (arrival.phase === 'descent') return 0;
@@ -319,5 +330,6 @@ export function pickArrival(search: string): boolean {
 	const said = (key: string) => params.get(key)?.trim().toLowerCase();
 	const arrival = said('arrival');
 	if (arrival === 'on') return true;
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return arrival !== 'off' && said('autopilot') !== 'off';
 }

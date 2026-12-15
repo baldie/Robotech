@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { withDepots } from '../depot/depots';
 import { interiorFor, streetDoorsOf } from './interior';
 import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS, TOWER_IDS } from './kits';
-import { MAX_TOP, type CityLayout } from './layout';
+import { MAX_TOP, type CityLayout, type Rect } from './layout';
+import type { Side } from '../depot/depots';
 import { macrossCity } from './levels';
 import {
 	PREFAB,
@@ -13,6 +14,7 @@ import {
 	pickPrefabs,
 	pickTowers,
 	placeRect,
+	placeSide,
 	prefabKit,
 	prefabPicks,
 	TOWERS,
@@ -64,8 +66,12 @@ describe('pre-built buildings (#1295)', () => {
 			expect(p.foot.x1 - p.foot.x0).toBeCloseTo(item.size[0]!, 0);
 			expect(p.foot.z1 - p.foot.z0).toBeCloseTo(item.size[2]!, 0);
 			// Its last part is its main roof, the tallest, and every part stays under the girders.
+			// A parapet round it (#1406: the garage's decks) may stand over it as a generated
+			// roof's rim does: no more than 0.3 m thick nor 1.2 m over it.
 			const top = p.parts.at(-1)!;
-			expect(Math.max(...p.parts.map((q) => q.y1))).toBe(top.y1);
+			const rim = (q: (typeof p.parts)[number]) =>
+				Math.min(q.x1 - q.x0, q.z1 - q.z0) <= 0.3 && q.y1 - top.y1 <= 1.2;
+			expect(Math.max(...p.parts.filter((q) => !rim(q)).map((q) => q.y1))).toBe(top.y1);
 			expect(item.size[1]!).toBeLessThan(MAX_TOP);
 			expect(top.solidOnly).toBeUndefined();
 			expect(p.parts[0]!.y0, id).toBe(0);
@@ -80,11 +86,16 @@ describe('pre-built buildings (#1295)', () => {
 
 	it("the parking garage's decks are slabs over open storeys, its stand-in its concrete", () => {
 		const g = PREFABS.parking_garage;
-		const [deck2, roof] = g.parts.slice(-2);
-		expect(roof!.y1).toBe(6.7);
-		expect(deck2!.y0).toBeGreaterThan(3);
+		const decks = g.parts.filter((q) => !q.slope && q.y0 > 3 && q.x1 - q.x0 > 1 && q.z1 - q.z0 > 1);
+		const roof = g.parts.at(-1)!;
+		expect(roof.y1).toBe(6.7);
+		expect(decks.length).toBe(6);
 		// Each deck a slab, no thicker than 0.4 m: the storeys between them open.
-		for (const d of [deck2!, roof!]) expect(d.y1 - d.y0).toBeLessThan(0.4);
+		for (const d of decks) expect(d.y1 - d.y0).toBeLessThan(0.4);
+		// The ramp's opening (#1406) is left open in both: no part but the ramp's runs over its middle.
+		const over = g.parts.filter((q) => q.x0 < 8 && q.x1 > 8 && q.z0 < 0 && q.z1 > 0);
+		expect(over.length).toBe(2);
+		for (const q of over) expect(q.slope?.side).toBe('z1');
 		// The stand-in is no closed box: every box of it a slab, a parapet or a column,
 		// none fills a storey (thin in one direction at least, under 0.6 m).
 		expect(g.standIn?.length).toBeGreaterThan(0);
@@ -190,6 +201,25 @@ describe('pre-built buildings (#1295)', () => {
 		expect(placeRect(r, 0, 0, Math.PI)).toEqual({ x0: -1, x1: 2, z0: -3, z1: 0 });
 	});
 
+	it('turns a slope with its rect (#1406): its low side lands where its low edge does', () => {
+		const r = { x0: -1, x1: 2, z0: 0, z1: 3 };
+		const edge: Record<Side, Rect> = {
+			x0: { ...r, x1: r.x0 },
+			x1: { ...r, x0: r.x1 },
+			z0: { ...r, z1: r.z0 },
+			z1: { ...r, z0: r.z1 }
+		};
+		for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2])
+			for (const side of ['x0', 'x1', 'z0', 'z1'] as const) {
+				const placed = placeRect(r, 5, 7, yaw);
+				const low = placeRect(edge[side], 5, 7, yaw);
+				const to = placeSide(side, yaw);
+				expect(low[to], `${side} at ${yaw}`).toBe(placed[to]);
+				// And the edge is that side's line: no width across it.
+				expect(to[0] === 'x' ? low.x1 - low.x0 : low.z1 - low.z0).toBe(0);
+			}
+	});
+
 	for (const seed of SEEDS)
 		it(`seed ${seed}: replaces whole lots, moving no street, prop or other building`, () => {
 			const city = cityOf(seed);
@@ -206,9 +236,10 @@ describe('pre-built buildings (#1295)', () => {
 				if (!ids.includes(id)) return expect(b).toBe(city.buildings[id]);
 				expect(b.prefab).toBeDefined();
 				expect(b.lot).toBe(city.buildings[id]!.lot);
-				// Standing on the street's own level: its first part on it, none under it
+				// Seated on the paving (#1500): its first part at its seat, none under it
 				// (the parking garage's decks are slabs over its open storeys).
-				expect(b.parts[0]!.y0).toBe(0);
+				expect(b.parts[0]!.y0).toBe(b.prefab!.y);
+				expect(b.prefab!.y).toBeGreaterThan(0);
 				for (const p of b.parts) {
 					// On its lot, clear of its neighbours, under the girders.
 					expect(within(p, b.lot)).toBe(true);

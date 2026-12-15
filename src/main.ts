@@ -51,7 +51,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { setShadowFocus } from './render/casters';
+import { setPlayerFocus, setShadowFocus } from './render/casters';
 import { pickBiome, pickFoot, wantsChase, wantsDoors, wantsSong } from './core/city/pick';
 import {
 	aiEditEnabled,
@@ -88,6 +88,7 @@ import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
 import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
+import { pickShotLift } from './core/spacy/pose';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
 import { crushAt, pickShotCrush } from './core/city/crushPose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -107,9 +108,9 @@ import {
 	songNoted
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
+import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { openHoles, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -302,11 +303,13 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/reticleSize';
 import {
+	hudEdges,
 	inPlay,
 	pickReticleDepth,
 	playArea,
 	reticleDepth,
 	reticleDraw,
+	type HudBox,
 	type PlayArea
 } from './core/gun/reticleDepth';
 import { heldSight } from './core/gun/sight';
@@ -688,7 +691,9 @@ function failLoad(message: string, error: unknown): never {
 // No WebGL (blocklisted GPU, acceleration off) throws here, not in createScene (#115).
 let engine: Engine;
 try {
-	engine = new Engine(canvas, true);
+	// The canvas keeps the page's tabindex 0 (#1478 CI): Babylon resets it to
+	// `canvasTabIndex`, 1 by default, on every pointer move, which axe flags.
+	engine = new Engine(canvas, true, { canvasTabIndex: 0 });
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
@@ -1273,7 +1278,7 @@ let spacyView: SpacyHangarView | null = null;
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
  * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
- * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), all but the first with `?at=chase` only. Any other run has none.
+ * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), `?shotlift=` (#1478), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
@@ -1311,6 +1316,9 @@ function chaseStages(): StartStage[] {
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
+	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
+	const lift = pickShotLift(search);
+	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
 	return stages;
 }
 /**
@@ -2861,9 +2869,7 @@ function useFrame(offer: ExitOffer, fighter: boolean) {
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
-	// The car's Slow down (#1383): nothing to press, so no key.
-	const slow = rules.drive && run.drive && !rules.drive.code.slowEnoughToLeave(run.drive);
-	labelThumbButtons(keyedButtons, input.device, fighter, slow ? ['drive'] : []);
+	labelThumbButtons(keyedButtons, input.device, fighter);
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
@@ -3075,6 +3081,7 @@ window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
 // Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
@@ -3151,16 +3158,10 @@ function reticleHalf(): number {
  * every frame: reading them forces a layout.
  */
 const HUD_TOP = ['nav', '#fps'];
-const HUD_BOTTOM = [
-	'#instruments',
-	'#fire',
-	'#transform',
-	'#battloid',
-	'#missile',
-	'#hop',
-	'#exit',
-	'#drop'
-];
+/** The bottom band: the instruments. */
+const HUD_BOTTOM = ['#instruments'];
+/** The thumb column up the right edge (#1472): it never sets the floor (core/gun/reticleDepth hudEdges). */
+const HUD_COLUMN = ['#fire', '#transform', '#battloid', '#missile', '#hop', '#exit', '#drop'];
 let play: PlayArea | null = null;
 let playAt = -Infinity;
 function playNow(): PlayArea {
@@ -3168,21 +3169,26 @@ function playNow(): PlayArea {
 	if (play && now - playAt < 500) return play;
 	playAt = now;
 	const box = canvas.getBoundingClientRect();
-	let top = 0;
-	let bottom = box.height;
-	const shown = (selector: string) => {
-		const r = document.querySelector(selector)?.getBoundingClientRect();
-		return r && r.width > 0 && r.height > 0 ? r : null;
-	};
-	for (const selector of HUD_TOP) {
-		const r = shown(selector);
-		if (r && r.top - box.top < box.height / 2) top = Math.max(top, r.bottom - box.top);
-	}
-	for (const selector of HUD_BOTTOM) {
-		const r = shown(selector);
-		if (r && r.top - box.top > box.height / 2) bottom = Math.min(bottom, r.top - box.top);
-	}
-	play = playArea(box, { top, bottom }, reticleHalf());
+	const boxes = (selectors: readonly string[], column = false): HudBox[] =>
+		selectors.flatMap((selector) => {
+			const r = document.querySelector(selector)?.getBoundingClientRect();
+			return r && r.width > 0 && r.height > 0
+				? [
+						{
+							left: r.left - box.left,
+							top: r.top - box.top,
+							right: r.right - box.left,
+							bottom: r.bottom - box.top,
+							column
+						}
+					]
+				: [];
+		});
+	play = playArea(
+		box,
+		hudEdges(box, boxes(HUD_TOP), [...boxes(HUD_BOTTOM), ...boxes(HUD_COLUMN, true)]),
+		reticleHalf()
+	);
 	return play;
 }
 /** The HUD's reticle is hidden through the title, the deck and the launch (intro.css): so is the world's. */
@@ -3236,6 +3242,7 @@ engine.runRenderLoop(() => {
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
+	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
@@ -3887,7 +3894,7 @@ engine.runRenderLoop(() => {
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
-		footFrame && camClipOn && !run.arrival && !run.intro
+		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
 			? keepInHull(footFrame, holdOf(cityNow), HOLD_CLEARANCE.foot)
 			: footFrame;
 	// The observer (#971 S5, #966 §2): on foot, the pilot's shoulder draws, is
@@ -4041,7 +4048,8 @@ engine.runRenderLoop(() => {
 			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
 		}
 		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
-		const holes = run.raid?.holes ?? [];
+		// The new one only once its explosion covers it (#1476): core's open time, read here.
+		const holes = openHoles(run.raid);
 		const wanted = holes.map((_, i) => shutterWanted(holes, i, foes));
 		arrivalCity.holes(holes, wanted, dt);
 		// David's airlock close (#850 C) at each hole whose shutter starts down, heard from the cutscene's eye.
@@ -4269,7 +4277,7 @@ engine.runRenderLoop(() => {
 			modeShows(playerMode, 'drop') &&
 			!!heldBy(run, rules)
 	);
-	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out or Slow down.
+	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
@@ -4391,7 +4399,7 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	if (camClipOn && cityNow && !run.arrival && !run.intro && caps.observer === 'chase') {
+	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
 		if (boomCast?.solid !== cityNow.solid)
 			boomCast = {
 				solid: cityNow.solid,
@@ -4625,7 +4633,8 @@ engine.runRenderLoop(() => {
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
-	const miaHold = camClipOn && miaProgress > 0 && !!cityNow && !run.arrival && !run.intro;
+	const miaHold =
+		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
 	const miaView = <V extends ChaseView>(v: V): V => {
 		const turned = turnToKiller(v, run.death.mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
@@ -4648,7 +4657,7 @@ engine.runRenderLoop(() => {
 		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
 		const gated =
-			camClipOn && cityNow && freeEye === null && !run.arrival && !run.intro
+			camClipOn && cityNow && freeEye === null && arrivalOver(run.arrival) && !run.intro
 				? keepInHull(
 						miaView(seen),
 						holdOf(cityNow),
@@ -4659,6 +4668,8 @@ engine.runRenderLoop(() => {
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);
+		// Else on the pilot while out of the machine (#1512): the parked machine stays behind.
+		setPlayerFocus(game.scene, pilotNow?.position ?? null);
 		// The body the eye follows fades as walls bring it close (#1090): the pilot on foot, else the machine.
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		game.render(

@@ -45,6 +45,7 @@ export const defaultCoverTuning: CoverTuning = {
 /** `?crouch=off` (#689, #1108): the kill switch. Battloid's crouch is on unless it says off. */
 export function pickCrouch(search: string): boolean {
 	const raw = new URLSearchParams(search).get('crouch')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

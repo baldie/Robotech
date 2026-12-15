@@ -42,6 +42,7 @@ export function warmAround(
 	y: number,
 	z: number,
 	budgetMs: number,
+	// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 	{ offices = false, now = () => performance.now() }: { offices?: boolean; now?: () => number } = {}
 ): number {
 	if (budgetMs <= 0 || (!offices && !protoculture)) return 0;

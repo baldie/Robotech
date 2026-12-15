@@ -110,5 +110,6 @@ export function tiltTarget(
 
 /** `?looktilt=off` (#546): the debug kill switch. The view tilts unless it says off. */
 export function pickLookTilt(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('looktilt')?.trim() !== 'off';
 }

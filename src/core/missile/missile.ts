@@ -113,6 +113,8 @@ export interface Missile {
 	dumb: boolean;
 	/** The unguided course: the nose's line as it fired. */
 	readonly course: Vec3;
+	/** Where the craft was as it fired (#1486): what a foe it hits turns to. */
+	readonly from: Vec3;
 	/** Its corkscrew: turns a second, where it starts, and which way. */
 	weaveRate: number;
 	weavePhase: number;
@@ -150,6 +152,8 @@ export interface Burst {
 	readonly onTarget: boolean;
 	/** A dumbfire's (#445): the big blast. */
 	readonly dumb?: boolean;
+	/** Where the craft was as it fired the missile (#1486). Absent: unknown. */
+	readonly from?: Vec3;
 }
 
 export interface MissileStep {
@@ -187,6 +191,7 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 			homing: false,
 			dumb: false,
 			course: vec(),
+			from: vec(),
 			weaveRate: 0,
 			weavePhase: 0,
 			steps: 0
@@ -300,7 +305,7 @@ export function stepMissiles(
 		const burst = fly(m, world, dtMs, t);
 		if (!burst) continue;
 		m.live = false;
-		(bursts ??= []).push(burst);
+		(bursts ??= []).push({ ...burst, from: { ...m.from } });
 		if (burst.onTarget) hits++;
 	}
 	state.hits += hits;
@@ -322,6 +327,7 @@ function launch(state: MissileState, craft: FlightState, index: number, t: Missi
 	m.position.z = craft.position.z + spot.z;
 	copyInto(m.before, m.position);
 	copyInto(m.checked, m.position);
+	copyInto(m.from, craft.position);
 	rotateInto(m.course, q, 0, 0, 1);
 	// Off the rail: out to its own side and down, fanning; the craft's own way on.
 	rotateInto(spot, q, side * t.fan * (0.25 + 0.75 * rnd()), t.fan * (rnd() - 0.65), 1);
@@ -354,6 +360,7 @@ function launchDumb(state: MissileState, craft: FlightState): void {
 	m.position.z = craft.position.z + spot.z;
 	copyInto(m.before, m.position);
 	copyInto(m.checked, m.position);
+	copyInto(m.from, craft.position);
 	rotateInto(m.course, q, 0, 0, 1);
 	const speed = Math.max(0, craft.speed) + DUMBFIRE.launchSpeed;
 	m.velocity.x = m.course.x * speed;

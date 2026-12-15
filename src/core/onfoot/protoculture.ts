@@ -82,6 +82,7 @@ export function createProtoculture(
 	return {
 		in: inBuilding,
 		known: (id) => built.get(id) ?? null,
+		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		warm(id, inside, budgetMs, now = () => performance.now()) {
 			if (built.has(id)) return true;
 			let steps = placing.get(id);

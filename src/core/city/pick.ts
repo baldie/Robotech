@@ -103,6 +103,7 @@ export function wantsSong(search: string): boolean {
  */
 export function pickOffices(search: string): boolean {
 	const raw = new URLSearchParams(search).get('office')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -115,6 +116,7 @@ export function pickOffices(search: string): boolean {
  */
 export function pickInteriors(search: string): boolean {
 	const raw = new URLSearchParams(search).get('interiors')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -138,6 +140,7 @@ export function pickAllInteriors(search: string): boolean {
  */
 export function pickGlassFix(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glassfix')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -149,6 +152,7 @@ export function pickGlassFix(search: string): boolean {
  */
 export function pickShutters(search: string): boolean {
 	const raw = new URLSearchParams(search).get('shutters')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -159,6 +163,7 @@ export function pickShutters(search: string): boolean {
  */
 export function pickSlantRoof(search: string): 'honest' | 'old' {
 	const raw = new URLSearchParams(search).get('slantroof')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'old' || raw === 'off' ? 'old' : 'honest';
 }
 
@@ -193,6 +198,7 @@ export function pickRooms(search: string): 'kit' | 'old' {
  */
 export function pickSignBands(search: string): boolean {
 	const raw = new URLSearchParams(search).get('signband')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -214,6 +220,7 @@ export function pickWhiteDragon(search: string): boolean {
  */
 export function pickTallLobbies(search: string): boolean {
 	const raw = new URLSearchParams(search).get('atrium')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -225,6 +232,7 @@ export function pickTallLobbies(search: string): boolean {
  */
 export function pickHullEdge(search: string): boolean {
 	const raw = new URLSearchParams(search).get('hulledge')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -235,6 +243,7 @@ export function pickHullEdge(search: string): boolean {
  */
 export function pickTunnel(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tunnel')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -245,6 +254,7 @@ export function pickTunnel(search: string): boolean {
  */
 export function pickLifts(search: string): boolean {
 	const raw = new URLSearchParams(search).get('elevators')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -256,6 +266,7 @@ export function pickLifts(search: string): boolean {
  */
 export function pickLiftRide(search: string): boolean {
 	const raw = new URLSearchParams(search).get('liftride')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -266,6 +277,7 @@ export function pickLiftRide(search: string): boolean {
  */
 export function pickCityShadows(search: string): boolean {
 	const raw = new URLSearchParams(search).get('cityshadows')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -276,6 +288,7 @@ export function pickCityShadows(search: string): boolean {
  */
 export function pickFoot(search: string): boolean {
 	const raw = new URLSearchParams(search).get('foot')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -286,6 +299,7 @@ export function pickFoot(search: string): boolean {
  */
 export function pickBillboard(search: string): boolean {
 	const raw = new URLSearchParams(search).get('billboard')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -296,6 +310,7 @@ export function pickBillboard(search: string): boolean {
  */
 export function pickProtoculture(search: string): boolean {
 	const raw = new URLSearchParams(search).get('protoculture')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -306,6 +321,7 @@ export function pickProtoculture(search: string): boolean {
  */
 export function pickGlass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glass')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -325,6 +341,7 @@ export function pickPanes(search: string): 'shards' | 'round' {
  */
 export function pickBreakables(search: string): boolean {
 	const raw = new URLSearchParams(search).get('breakables')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -335,6 +352,7 @@ export function pickBreakables(search: string): boolean {
  */
 export function pickTreeFire(search: string): boolean {
 	const raw = new URLSearchParams(search).get('treefire')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -391,6 +409,7 @@ export function gearRules(
  */
 export function pickFarDoors(search: string): boolean {
 	const raw = new URLSearchParams(search).get('fardoors')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -413,6 +432,7 @@ export function pickDrive(search: string): boolean {
 
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
 	return raw === 'classic' ? 'classic' : 'walk';
 }

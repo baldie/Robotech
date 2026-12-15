@@ -20,6 +20,12 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+// The includes the shader names (#1512): its own, not left to whichever city
+// view (pilotView, kitView) happened to load them first.
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import { coverMaterial, coverOptions } from './city/cover';
 import { inkGeometry } from './city/ink';
 import { CITY_LOOK, type CityLook } from './city/looks';

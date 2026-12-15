@@ -124,6 +124,7 @@ export type CassetteTuning = { readonly [K in keyof typeof CASSETTE]: number };
 
 const switchedOff = (search: string, name: string) => {
 	const word = new URLSearchParams(search).get(name)?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return word === 'off' || word === '0' || word === 'false';
 };
 

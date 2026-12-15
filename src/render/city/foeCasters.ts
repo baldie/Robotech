@@ -5,7 +5,7 @@
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { foeCasters } from '../casters';
-import { FOE_PART_MAX } from './shadowMath';
+import { boxInSquare, FOE_PART_MAX } from './shadowMath';
 
 /**
  * The foes' meshes that cast this frame, into `out`: each shown foe's drawn
@@ -46,4 +46,25 @@ export function gatherFoeCasters(
 		out.push(...foe.parts);
 	}
 	return out;
+}
+
+/**
+ * Whether a mesh's world box reaches the square of the cascade whose light
+ * matrix is in `matrix` (shadowMath lightMatrix), read each call: the rig
+ * copies each cascade's matrix in before it gathers for it.
+ */
+export function inSquareOf(matrix: Float32Array): (mesh: AbstractMesh) => boolean {
+	const bounds: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+	return (mesh) => {
+		const box = mesh.getBoundingInfo().boundingBox;
+		const lo = box.minimumWorld;
+		const hi = box.maximumWorld;
+		bounds[0] = lo.x;
+		bounds[1] = lo.y;
+		bounds[2] = lo.z;
+		bounds[3] = hi.x;
+		bounds[4] = hi.y;
+		bounds[5] = hi.z;
+		return boxInSquare(matrix, bounds);
+	};
 }

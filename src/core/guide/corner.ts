@@ -99,6 +99,7 @@ export const CORNER_THERE = 1.5;
 /** `?corners=off` (#1150): the kill switch; a foe stands in its street to shoot, as before. On otherwise. */
 export function cornersEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('corners')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

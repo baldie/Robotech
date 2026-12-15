@@ -6,8 +6,10 @@ import {
 	ARRIVAL,
 	arrivalCamera,
 	arrivalCover,
+	arrivalOver,
 	controlWeight,
 	createArrival,
+	finishArrival,
 	pickArrival,
 	stepArrival,
 	type Arrival
@@ -196,5 +198,18 @@ describe('pickArrival', () => {
 	it('?arrival=on turns it on whatever the autopilot word says', () => {
 		expect(pickArrival('?arrival=on')).toBe(true);
 		expect(pickArrival('?autopilot=off&arrival=on')).toBe(true);
+	});
+});
+
+describe('arrivalOver (#1478)', () => {
+	it('is over with no arrival, and once off the route, though the run keeps its arrival', () => {
+		expect(arrivalOver(null)).toBe(true);
+		expect(arrivalOver(createArrival(breach, 140).arrival)).toBe(false);
+		// The chase start and every run that came in: the arrival in 'flight' to the end of the run.
+		const done = finishArrival(breach, 140).arrival;
+		expect(done).not.toBeNull();
+		expect(arrivalOver(done)).toBe(true);
+		const landed = run(140, (a) => a.phase === 'flight').arrival;
+		expect(arrivalOver(landed)).toBe(true);
 	});
 });

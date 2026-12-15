@@ -15,6 +15,7 @@ import type { Scene } from '@babylonjs/core/scene';
  * 2026-12-12 ("excellent frame rate", #795). `?precompile=off` is the kill switch.
  */
 export function pickPrecompile(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('precompile') !== 'off';
 }
 

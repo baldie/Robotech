@@ -270,6 +270,7 @@ export function cassetteLoot(t: { id: string; x: number; y: number; z: number })
 
 const off = (search: string, key: string) => {
 	const raw = new URLSearchParams(search).get(key)?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false';
 };
 

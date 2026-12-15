@@ -993,6 +993,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"where the pilot sits inside the car they drive (#1333): a pose in the car's frame, places nothing",
 	'city/prefabs.ts#placeRect':
 		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
+	'city/prefabs.ts#placeSide':
+		"turns a prefab ramp's slant onto its lot as placeRect turns its box (#1406): geometry, places nothing",
 	'city/prefabs.ts#prefabPlacements':
 		"each prefab building's model where the layout already stood it (#1413): reads, places nothing",
 	'world/city.ts#heapsOf':

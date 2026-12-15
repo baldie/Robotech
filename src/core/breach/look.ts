@@ -16,6 +16,7 @@ export const DEFAULT_BREACH: BreachLook = 'torn';
 /** `?breach=off` (or `box`) for the old dark plane; anything else is the torn hole. */
 export function pickBreach(search: string): BreachLook {
 	const value = new URLSearchParams(search).get('breach')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return value === 'off' || value === 'box' ? 'box' : DEFAULT_BREACH;
 }
 

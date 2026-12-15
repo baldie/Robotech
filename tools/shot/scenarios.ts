@@ -28,11 +28,45 @@ export interface Scenario {
 	steps?: Step[];
 	/** The default `?shotcam=` value; absent draws the game's own eye. */
 	camera?: string;
+	/** The device it is shot as (#1430): the desktop window if unset. */
+	device?: 'phone';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 }
 
+/** The steer finger lands mid-screen once the run is up, and drags up (#1472). */
+const PHONE_UP: Step[] = [
+	{ frame: 30, touch: { x: 0.5, y: 0.5 } },
+	{ frame: 32, touch: { x: 0.5, y: 0.42 } },
+	{ frame: 34, touch: { x: 0.5, y: 0.34 } }
+];
+
 export const SCENARIOS: Record<string, Scenario> = {
+	'phone-look-up': {
+		about:
+			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
+		query: `${SHOT_CITY}&at=backtohull`,
+		device: 'phone',
+		frameMs: 100,
+		steps: PHONE_UP,
+		frame: 40,
+		hud: true
+	},
+	'phone-look-down': {
+		about:
+			"A Battloid on a phone (#1472): the steer finger dragged up, then down past where it landed; the reticle follows it below mid-screen, past the thumb column's top",
+		query: `${SHOT_CITY}&at=backtohull`,
+		device: 'phone',
+		frameMs: 100,
+		steps: [
+			...PHONE_UP,
+			{ frame: 42, touch: { x: 0.5, y: 0.5 } },
+			{ frame: 44, touch: { x: 0.5, y: 0.58 } },
+			{ frame: 46, touch: { x: 0.5, y: 0.66 } }
+		],
+		frame: 56,
+		hud: true
+	},
 	spawn: {
 		about: 'Free flight at the spawn pose, as the visual check: the cheapest smoke test',
 		query: 'intro=0',
@@ -63,6 +97,16 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
 	},
+	'raid-blast': {
+		about:
+			"A raid's blast (#834, #1476): wave 2 (`?wave=2`) rumbles 4 s, then tears a new hole high in a wall; a strip shows the wall whole, the explosion, then the hole open under it",
+		query: `${SHOT_CITY}&at=chase&wave=2`,
+		// 50 ms frames: the rumble ends 4 s in, about frame 80; the hole opens about 0.4 s after (RAID.openMs).
+		frameMs: 50,
+		frame: 96,
+		// The same hole as breach-raid's (city 5's first raid hole, on the +z wall), from 160 m off at 40 degrees.
+		camera: '-748:406:700,160,40,4'
+	},
 	'destroid-volley': {
 		about:
 			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',
@@ -80,6 +124,27 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
+	},
+	'hangar-ride': {
+		about:
+			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.35&death=off`,
+		frame: 20,
+		hud: true
+	},
+	'hangar-hall': {
+		about:
+			"At the bottom of the U.N. Spacy hangar's lift (#1258, #1478): the Guardian on the hall's floor, the game's own eye behind it in the hall, not out past its wall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'hangar-room': {
+		about:
+			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
+		query: `biome=city&cityseed=9&intro=0&at=chase&unhangar=on&death=off&shotpilot=-965:-4.5:-579:180`,
+		frame: 30,
+		hud: true
 	},
 	'car-lost': {
 		about:
@@ -189,6 +254,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&repair=on&shotpilot=bunker:stair`,
 		frame: 24,
 		camera: 'pilot,0,~0,0'
+	},
+	'hangar-doors': {
+		about:
+			"The U.N. Spacy hangar's lift door sliding open under a Guardian (#1479, `?unhangar=on`): the deck and the shaft's walls show in the opening, not the street",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		frame: 40,
+		frameMs: 48,
+		// City 5's lift: its middle on the street, seen from over the street side, looking down.
+		camera: '-966.2:0:-137.2,30,200,-55'
+	},
+	'hangar-lift': {
+		about:
+			"The hangar's lift going down with the Guardian on it (#1479, `?unhangar=on`): the use held once the door is open, the deck sinking down the shaft",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		steps: [{ frame: 45, down: ['KeyF'] }],
+		frame: 110,
+		frameMs: 48,
+		camera: '-966.2:0:-137.2,30,200,-55'
 	},
 	'prefab-roof': {
 		about:
@@ -381,7 +464,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'car-slow-down': {
 		about:
-			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, the prompt reads "Slow down", dimmed, with no glyph',
+			'At the wheel of the same van, floored (#1383, #1344): too fast to get out, no car button and no words (#1473)',
 		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
 		frameMs: 48,
 		steps: [

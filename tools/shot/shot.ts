@@ -51,7 +51,8 @@ try {
 			query: args.query,
 			frame: scenario.frame,
 			...(scenario.frameMs ? { frameMs: scenario.frameMs } : {}),
-			...(scenario.steps ? { steps: scenario.steps } : {})
+			...(scenario.steps ? { steps: scenario.steps } : {}),
+			...(scenario.device ? { device: scenario.device } : {})
 		},
 		shotDeadlineMs(scenario),
 		{ strip, hud: args.hud }

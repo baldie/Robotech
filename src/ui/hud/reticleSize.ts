@@ -14,6 +14,7 @@ export const RETICLE_SCALE = 2;
 export function pickReticleScale(search: string): number {
 	const raw = new URLSearchParams(search).get('reticle')?.trim().toLowerCase();
 	if (!raw) return RETICLE_SCALE;
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'old' || raw === 'off') return 1;
 	const n = Number(raw.replace(/x$/, ''));
 	return Number.isFinite(n) && n >= 0.5 && n <= 4 ? n : RETICLE_SCALE;

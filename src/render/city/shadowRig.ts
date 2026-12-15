@@ -34,7 +34,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { castReachOf } from '../../core/city/budget';
-import { craftMeshes, pilotCaster, shadowFocus } from '../casters';
+import { craftMeshes, pilotCaster, playerFocus } from '../casters';
 import { WORLD_GROUP } from '../groups';
 import {
 	buildingFeet,
@@ -57,7 +57,8 @@ import {
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
-import { gatherFoeCasters } from './foeCasters';
+import { gatherFoeCasters, inSquareOf } from './foeCasters';
+import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
 	boxInSquare,
@@ -291,19 +292,7 @@ export function createShadowRig(
 		for (const map of maps) map.setMaterialForRendering(source, foeMaterial(source));
 	}
 	const foeBox = new Float32Array(16);
-	const foeBounds: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
-	const inSquare = (mesh: AbstractMesh) => {
-		const box = mesh.getBoundingInfo().boundingBox;
-		const lo = box.minimumWorld;
-		const hi = box.maximumWorld;
-		foeBounds[0] = lo.x;
-		foeBounds[1] = lo.y;
-		foeBounds[2] = lo.z;
-		foeBounds[3] = hi.x;
-		foeBounds[4] = hi.y;
-		foeBounds[5] = hi.z;
-		return boxInSquare(foeBox, foeBounds);
-	};
+	const inSquare = inSquareOf(foeBox);
 	const foeList: AbstractMesh[] = [];
 
 	cascades.forEach((cascade, i) => {
@@ -329,7 +318,9 @@ export function createShadowRig(
 			for (const t of tiles) if (boxInSquare(raw[i]!, t.bounds)) list.push(t.mesh);
 			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
 			const fixed = list.length;
-			if (cascade.craft) list.push(...craftCasters());
+			// The parked machine too while the pilot is out (#1512): the squares follow the pilot, so a
+			// machine left down the street is in the wide square, not the tight one.
+			if (cascade.craft || playerFocus(scene)) list.push(...craftCasters());
 			// The enemies whose box reaches this cascade's square.
 			foeBox.set(raw[i]!);
 			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
@@ -489,12 +480,8 @@ export function createShadowRig(
 			return;
 		}
 		eye.copyFrom(camera.globalPosition);
-		// What a cutscene frames (#1244: a raid's wave lands far from the player), else the craft.
-		const cut = shadowFocus(scene);
-		const pivot = cut ? null : scene.getTransformNodeByName('Flight pivot');
-		if (cut) focus.set(cut.x, cut.y, cut.z);
-		else if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
-		else focus.copyFrom(eye);
+		// A cutscene's subject, else the pilot out of the machine (#1512), else the craft.
+		castFocus(scene, eye, focus);
 		camera.getDirectionToRef(Vector3.Forward(), forward);
 		forward.y = 0;
 		if (forward.lengthSquared() < 1e-6) forward.set(1, 0, 0);

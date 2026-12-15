@@ -186,6 +186,10 @@ jobs:
       - name: First-play budget
         if: steps.scope.outputs.visual == 'true'
         run: npm run budget
+      # The accessibility check (#1435): axe-core, panel contrast and Tab reach on the title, menu and HUD.
+      - name: Accessibility
+        if: steps.scope.outputs.visual == 'true'
+        run: npm run a11y
       - name: Build skipped (docs only)
         if: steps.scope.outputs.code != 'true'
         run: echo "tools/ci/scope.ts found a docs-only change"

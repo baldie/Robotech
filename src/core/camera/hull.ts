@@ -347,10 +347,21 @@ function pushIn(volume: HullVolume, p: Vec3, clearance: number): Vec3 {
  * is through the wall and over the street, in the hold: marching in from
  * there put the eye over the street too, and the frame showed space. The
  * pivot (the pilot's head) is in the room, so the march never leaves it.
+ *
+ * Why a pivot too near a face is pushed in, not skipped (#1478): a machine on
+ * the U.N. Spacy hall's floor has its pivot 2 m off it, inside the clearance.
+ * The eye, outside the hall's wall, was then pushed square off the nearest
+ * face it could find from out there, and under the street that is the street:
+ * it rose through the slab into the hold, the hall drawn from inside only went
+ * unseen, and the frame was space. Pushed off the floor in the hall, the pivot
+ * keeps the march in the hall.
  */
 export function keepInHull(view: ChaseView, volume: HullVolume, clearance: number): ChaseView {
 	if (volume.depth(view.eye) >= clearance) return view;
-	const from = view.pivot ?? view.target;
+	const pivot = view.pivot ?? view.target;
+	// A pivot inside but nearer a face than the clearance (a machine on the floor) is
+	// lifted off it first, in its own room, and the march starts there (#1478).
+	const from = volume.depth(pivot) > 0 ? pushIn(volume, pivot, clearance) : pivot;
 	const dx = view.eye.x - from.x;
 	const dy = view.eye.y - from.y;
 	const dz = view.eye.z - from.z;

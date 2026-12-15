@@ -135,6 +135,7 @@ export const SDF1_TONE_MAX = 6;
 export function pickSdf1Tone(search: string): number {
 	const word = new URLSearchParams(search).get('sdf1tone')?.trim().toLowerCase();
 	if (word === undefined || word === '') return SDF1_TONE;
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (word === 'off') return 1;
 	const value = Number(word);
 	if (!Number.isFinite(value)) return SDF1_TONE;

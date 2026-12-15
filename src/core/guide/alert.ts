@@ -9,6 +9,9 @@
  * Spotted, it keeps you while it can see you or hear you; out of sight long
  * enough, it is back to `heard` at the last place it had you, and searches
  * there; with nothing more for long enough, it goes back about its sweep.
+ * Hit by the player's fire before it has spotted them, at any range, it is
+ * `heard` at where the shot came from (#1486, `shotFrom`): no free kills
+ * from beyond earshot.
  *
  * The enemy shows that it heard you; the HUD does not (David rejected a
  * ripple round the player). So nothing here draws: the state is read by
@@ -112,6 +115,12 @@ export interface Noise {
 	readonly at: Vec3;
 	readonly reach: number;
 	/**
+	 * Where the player's fire landed (#1486): a round's impact or a missile's
+	 * burst, not the player's own racket. A lead from a shot (`Alert.shot`)
+	 * is not moved by it. Absent: the player's racket, or the world's.
+	 */
+	readonly fire?: true;
+	/**
 	 * A sound of the world (#1150, guide/worldNoise): what it was, the foe
 	 * that made it (its slot in `allFoes`), who does not hear it, and who
 	 * caused it (#1253): `foe` for the intruders' own guns and shells, which
@@ -140,6 +149,12 @@ export interface Alert {
 	readonly sees: boolean;
 	/** Heard, and what it heard was a sound of the world, not the player (#1150, guide/worldNoise). */
 	readonly world?: true;
+	/**
+	 * Heard, and what it heard was a shot that hit it (#1486, `shotFrom`): its
+	 * point is where the shot came from, and the sound of the fire landing
+	 * round it (`Noise.fire`) does not move it there.
+	 */
+	readonly shot?: true;
 }
 
 /** `alert` as a lead on the player (#1150): whatever it heard before, this is not a world sound. */
@@ -150,6 +165,19 @@ export function onPlayer(alert: Alert): Alert {
 	return out as Alert;
 }
 
+/**
+ * Shot from out of sight (#1486): the player's fire hit it, so it turns to
+ * where the shot came from, at any range. Unaware or `heard`, it is `heard`
+ * (the ?) with its point at `from`, the shooter's position when the shot was
+ * fired, and searches there as for a sound; a lead it already had moves
+ * there. A hit says where the shot came from, not that it sees you: spotted,
+ * it carries on as it was.
+ */
+export function shotFrom(alert: Alert, from: Vec3): Alert {
+	if (alert.state === 'spotted') return alert;
+	return { ...onPlayer(alert), state: 'heard', at: from, ms: 0, unseenMs: 0, shot: true };
+}
+
 export function createAlert(): Alert {
 	return { state: 'unaware', at: null, ms: 0, unseenMs: 0, seeMs: 0, lookMs: 0, sees: false };
 }
@@ -157,6 +185,7 @@ export function createAlert(): Alert {
 /** The Zentraedi hear and spot you (#449): standard since #545. `?hear=off` is the kill switch. */
 export function alertEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('hear')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -219,8 +248,9 @@ export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
 		if (reach > 0) out.push({ at, reach });
 	}
 	// What the rounds break where they land: one is enough to place it.
-	if (r.rounds.length) out.push({ at: r.rounds[r.rounds.length - 1]!, reach: t.hear.impact });
-	for (const b of r.bursts) out.push({ at: b, reach: t.hear.burst });
+	if (r.rounds.length)
+		out.push({ at: r.rounds[r.rounds.length - 1]!, reach: t.hear.impact, fire: true });
+	for (const b of r.bursts) out.push({ at: b, reach: t.hear.burst, fire: true });
 	return out;
 }
 
@@ -369,7 +399,10 @@ export function stepAlert(
 		if (lookMs <= 0) lookMs = t.lookMs;
 	}
 	const seeMs = seeing ? alert.seeMs + dtMs : 0;
-	const noise = heard(eye, quarry.noise, t.ear);
+	// A lead from a shot (#1486) keeps to where the shot came from, not where its fire lands.
+	const ears =
+		alert.state === 'heard' && alert.shot ? quarry.noise?.filter((n) => !n.fire) : quarry.noise;
+	const noise = heard(eye, ears, t.ear);
 	const base = { lookMs, sees: seeing, seeMs };
 
 	if (seeing && seeMs >= t.spotMs) {
@@ -423,7 +456,12 @@ export function stepAlert(
 		const ms = alert.ms + dtMs;
 		if (ms < t.heardMs) {
 			const held: Alert = { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 };
-			return { alert: alert.world ? { ...held, world: true } : held, raised: null };
+			const kept: Alert = alert.world
+				? { ...held, world: true }
+				: alert.shot
+					? { ...held, shot: true }
+					: held;
+			return { alert: kept, raised: null };
 		}
 	}
 	return {

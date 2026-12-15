@@ -13,7 +13,7 @@ import {
 	useView,
 	type KeyedElement
 } from './usePrompt';
-import { driveLabel, keylessDrive } from './driveButton';
+import { bindDriveButton, driveLabel } from './driveButton';
 import { MODE_CAPS } from '../../core/playerMode';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -242,8 +242,7 @@ describe('the car’s button is the Use (#1383)', () => {
 		expect(driveLabel('in')).toBe('Get in');
 		expect(driveLabel('dead')).toBe('Get in');
 		expect(driveLabel('out')).toBe('Get out');
-		expect(driveLabel('slow')).toBe('Slow down');
-		for (const offer of ['in', 'dead', 'out', 'slow'] as const)
+		for (const offer of ['in', 'dead', 'out'] as const)
 			expect(driveLabel(offer)).not.toMatch(/drive/i);
 	});
 
@@ -254,9 +253,25 @@ describe('the car’s button is the Use (#1383)', () => {
 		expect(buttonKey('drive', 'mouse')).toBe(buttonKey('exit', 'mouse'));
 	});
 
-	it('shows no glyph on Slow down: there is nothing to press', () => {
-		expect(keylessDrive('slow')).toBe(true);
-		expect(keylessDrive('out')).toBe(false);
+	it('shows no button at all while too fast to get out (#1473)', () => {
+		const button = {
+			hidden: true,
+			textContent: '',
+			classList: { toggle() {} },
+			addEventListener() {}
+		} as unknown as HTMLElement;
+		const drive = bindDriveButton(button, { pressExit() {} });
+		drive.show('out');
+		expect(button.hidden).toBe(false);
+		expect(button.textContent).toBe('Get out');
+		drive.show('slow');
+		expect(button.hidden).toBe(true);
+		expect(button.textContent).not.toMatch(/slow/i);
+		drive.show('out');
+		expect(button.hidden).toBe(false);
+	});
+
+	it('the Use’s glyph on the car button is the Use’s key, never dropped for Slow down', () => {
 		const attrs = new Map<string, string>();
 		const el: KeyedElement = {
 			getAttribute: (n) => attrs.get(n) ?? null,
@@ -265,10 +280,6 @@ describe('the car’s button is the Use (#1383)', () => {
 		};
 		labelThumbButtons({ drive: el }, 'mouse', false);
 		expect(attrs.get('data-key')).toBe('F');
-		labelThumbButtons({ drive: el }, 'mouse', false, ['drive']);
-		expect(attrs.has('data-key')).toBe(false);
-		// Dimmed and taking no touch.
-		expect(read('../../style.css')).toMatch(/#drive\.waiting \{[^}]*pointer-events: none;/);
 	});
 
 	it('lists the Use as the way in and out of a car', () => {

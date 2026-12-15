@@ -450,6 +450,7 @@ function standOff(o: Occluders, at: Vec3, use: Use): Vec3 {
 /** Occlusion (#971 S2), standard: `?occlusion=off` is the kill switch, the old reach through the same calls. */
 export function pickOcclusion(search: string): boolean {
 	const word = new URLSearchParams(search).get('occlusion')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

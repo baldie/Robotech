@@ -13,7 +13,7 @@ import { createArcadeModel } from './flight/arcade';
 import { defaultTuning, type FlightModel } from './flight/model';
 import type { InputIntent } from './input/intent';
 import { defaultIntroTuning } from './intro/launch';
-import { add, dot, length, scale, sub } from './math';
+import { add, dot, length, scale, sub, type Vec3 } from './math';
 import { RAM } from './collision/ram';
 import { defaultAutopilotTuning } from './mission/autopilot';
 import { NEW_SDF1_LAYOUT } from './mission/breach';
@@ -29,7 +29,7 @@ import {
 } from './mission/sequencer';
 import { defaultIntruderAi } from './mission/tactics';
 import { STEP_MS } from './loop';
-import { INCOMING } from './combat/damage';
+import { DAMAGE, INCOMING } from './combat/damage';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
@@ -45,7 +45,7 @@ import { defaultGravity } from './flight/gravity';
 import { ARRIVAL_STALL_MS, endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
 import { roamRules, roamWorld } from './guide/roam';
-import { ALERT } from './guide/alert';
+import { ALERT, createAlert } from './guide/alert';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
@@ -1452,6 +1452,135 @@ describe('the intruder leading the arrival in (#226)', () => {
 			expect(fired).toBeGreaterThan(0);
 			expect(alerts).toEqual([]);
 			expect(run.lead!.roam!.alert!.state).toBe('unaware');
+		});
+
+		describe('shot from out of sight (#1486)', () => {
+			const ears = city({
+				roam: roamRules(roamWorld(layout, cityWorld(layout)), undefined, null, ALERT)
+			});
+			/** The intruder loose and unaware, the player in Guardian `range` metres off, beyond its sight. */
+			function loose(range: number): Run {
+				const run = createRun(ears, 'chase', 150);
+				const it = startRoam({ ...run.lead!, travelled: lead.total }, ears.roam!);
+				const at = it.position;
+				const craft = { ...run.craft, position: { x: at.x + range, y: at.y, z: at.z } };
+				return {
+					...run,
+					mode: { ...run.mode!, form: 'guardian', progress: 1 },
+					craft,
+					craftBefore: craft,
+					lead: it
+				} as Run;
+			}
+			const shot = (run: Run, shooter?: Vec3) =>
+				applyHit(
+					run,
+					{
+						victim: { kind: 'foe', index: 0 },
+						hits: 1,
+						damage: DAMAGE.round,
+						...(shooter ? { shooter } : {})
+					},
+					ears
+				).run;
+
+			it('an unaware intruder hit from 1,000 m is heard, its point where the shot was fired, at once', () => {
+				const run = loose(1000);
+				expect(run.lead!.roam!.alert?.state ?? 'unaware').toBe('unaware');
+				const from = run.craft.position;
+				const hit = shot(run, from);
+				expect(hit.lead!.roam!.alert!.state).toBe('heard');
+				expect(hit.lead!.roam!.alert!.at).toEqual(from);
+				// The step after, it still has it, and the step reports the ?.
+				const next = stepRun(
+					{ ...hit, craft: { ...hit.craft, position: { x: 0, y: 900, z: 0 } } },
+					pilot,
+					ears
+				);
+				expect(next.run.lead!.roam!.alert!.state).toBe('heard');
+				expect(next.run.lead!.roam!.alert!.at).toEqual(from);
+			});
+
+			it('through the step: a salvo from beyond earshot turns it to where the craft fired from', () => {
+				const r: RunRules = { ...ears, missiles: true };
+				const start = loose(1000);
+				const toward = lookRotation(sub(start.lead!.position, start.craft.position));
+				let run: Run = {
+					...start,
+					mode: null,
+					craft: { ...start.craft, orientation: toward, speed: 0 },
+					missiles: createMissiles()
+				} as Run;
+				// Where the craft was as each missile left its rails.
+				const fired: Vec3[] = [];
+				let pressed = false;
+				for (let k = 0; k < 60 * 12; k++) {
+					// Held still on the nose: the lock first, then one press.
+					const press: boolean = !pressed && !!run.missiles!.lock.locked;
+					pressed ||= press;
+					const still = {
+						...start.craft,
+						orientation: lookRotation(sub(run.lead!.position, start.craft.position)),
+						speed: 0
+					};
+					const s = stepRun(
+						{ ...run, craft: still, craftBefore: still },
+						{ ...pilot, missile: () => press },
+						r
+					);
+					if (s.missiles?.launched) fired.push(s.run.craft.position);
+					run = s.run;
+					if (
+						run.lead!.roam!.alert?.state !== undefined &&
+						run.lead!.roam!.alert.state !== 'unaware'
+					)
+						break;
+				}
+				expect(fired.length).toBeGreaterThan(0);
+				const alert = run.lead!.roam!.alert!;
+				expect(alert.state).toBe('heard');
+				expect(fired).toContainEqual(alert.at);
+				// From beyond its earshot of a launch, and the point is the shooter's, not the burst on it.
+				expect(length(sub(alert.at!, run.lead!.position))).toBeGreaterThan(ALERT.hear.missile);
+				// The burst's own sound on it, the step after, does not move it there.
+				const after = stepRun(run, pilot, r).run.lead!.roam!.alert!;
+				expect(after.state).toBe('heard');
+				expect(after.at).toEqual(alert.at);
+			});
+
+			it('not hit, with the shooter outside earshot, it stays unaware', () => {
+				let run = loose(1000);
+				const far = run.craft;
+				for (let i = 0; i < 60 * 2; i++) run = stepRun({ ...run, craft: far }, pilot, ears).run;
+				expect(run.lead!.roam!.alert!.state).toBe('unaware');
+				// A hit that is not the player's shot (a called strike's shell) sends it nowhere.
+				expect(shot(run).lead!.roam!.alert!.state).toBe('unaware');
+			});
+
+			it('a heard intruder hit again moves its point to the new shot', () => {
+				const first = { x: -1000, y: 50, z: 0 };
+				const second = { x: 0, y: 50, z: 1200 };
+				const run = shot(shot(loose(1000), first), second);
+				expect(run.lead!.roam!.alert!.state).toBe('heard');
+				expect(run.lead!.roam!.alert!.at).toEqual(second);
+			});
+
+			it('one that has spotted the player carries on, and deaf (`?hear=off`) nothing changes', () => {
+				const run = loose(1000);
+				const had = { ...createAlert(), state: 'spotted' as const, at: { x: 1, y: 2, z: 3 } };
+				const spotted = {
+					...run,
+					lead: { ...run.lead!, roam: { ...run.lead!.roam!, alert: had } }
+				};
+				expect(shot(spotted, run.craft.position).lead!.roam!.alert).toBe(had);
+				const deaf = city({ roam: roamRules(roamWorld(layout, cityWorld(layout))) });
+				const hit = applyHit(
+					run,
+					{ victim: { kind: 'foe', index: 0 }, damage: DAMAGE.round, shooter: run.craft.position },
+					deaf
+				).run;
+				expect(hit.lead!.roam!.alert).toBeUndefined();
+			});
 		});
 
 		describe('the shield, out of the fight (#692)', () => {

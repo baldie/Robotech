@@ -9,11 +9,11 @@
  */
 import { box, type Box } from '../collision/proxy';
 import { CITY, type CityLayout, type Rect, type Street } from './layout';
-import { mouthFootprints } from './tunnel';
+import { mouthFootprints, streetPlate } from './tunnel';
 import { groundAt, levelsOf } from './levels';
 import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
 import { hullPaving } from './hull';
-import { bunkerPavingHoles } from './bunker';
+import { bunkerPavingHoles, bunkerPits } from './bunker';
 import { near, topOver } from '../world/placement';
 import { roadSurface, type RoadSurface } from './roadMarks';
 
@@ -176,9 +176,44 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
 	// The depots' bunkers (#1074): the paving open over each stair's well, inside its blockhouse,
-	// stood back from the well's lip so the lip is the one face at its edge (#1306).
-	const pits = bunkerPavingHoles(layout);
+	// stood back from the well's lip so the lip is the one face at its edge (#1306). And over the
+	// U.N. Spacy hangar's lift (#1479): its door's leaves close it, its deck fills it.
+	const pits = [...bunkerPavingHoles(layout), ...spacyOpening(layout)];
 	return pits.length ? out.flatMap((g) => (g.kind === 'paving' ? openPaving(g, pits) : [g])) : out;
+}
+
+/**
+ * The raised ground as render/city/build draws it: `groundSlabs`, but open
+ * under each pre-built building's own ground floor (#1500, PrefabPlace.floor),
+ * whose top is the paving's, so the two never share a plane (#1515). What the
+ * pilot stands on and what lies on the ground (`footGround`, the bullet holes)
+ * keep the paving whole: its top there is the floor's.
+ */
+export function drawnGroundSlabs(layout: CityLayout): GroundSlab[] {
+	const slabs = groundSlabs(layout);
+	const floors = prefabFloors(layout);
+	return floors.length
+		? slabs.flatMap((g) => (g.kind === 'paving' ? openPaving(g, floors) : [g]))
+		: slabs;
+}
+
+/** Where each pre-built building's model draws its own floor at the paving's top (#1500). */
+export function prefabFloors(layout: CityLayout): Rect[] {
+	return layout.buildings.flatMap((b) => (b.prefab?.floor ? [b.prefab.floor] : []));
+}
+
+/** The U.N. Spacy hangar's shaft on plan (#1258, #1479), where the street is open: none without it. */
+function spacyOpening(layout: CityLayout): Rect[] {
+	return layout.spacyHangar ? [layout.spacyHangar.pad] : [];
+}
+
+/**
+ * The street plate in pieces (render/city/build draws it): open over the
+ * tunnel's mouths (#671), the depots' bunkers' stair wells (#1074) and the
+ * U.N. Spacy hangar's shaft (#1479), so what is under each shows.
+ */
+export function streetPlateOf(layout: CityLayout): Rect[] {
+	return streetPlate(layout.tunnel ?? null, [...bunkerPits(layout), ...spacyOpening(layout)]);
 }
 
 /** Inside `r`, on plan? */
