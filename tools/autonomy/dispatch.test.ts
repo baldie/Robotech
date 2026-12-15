@@ -518,7 +518,11 @@ describe('waiting on David (#1354)', () => {
 
 	it('lists an open decision card with no verdict, not an answered one', () => {
 		const w = waits([
-			issue(1297, ['decision', 'taste:materials'], { title: 'Pod shading', createdAt: at(16) }),
+			issue(1297, ['decision', 'taste:materials'], {
+				title: 'Pod shading',
+				body: 'Options → Experimental → Intruder shading',
+				createdAt: at(16)
+			}),
 			issue(1298, ['decision', 'decided:a']),
 			issue(1299, ['decision'], { author: 'stranger' })
 		]);

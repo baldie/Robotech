@@ -206,6 +206,27 @@ export type RoomShellPiece = (typeof ROOM_SHELL)[number];
 const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${p}`));
 
 /**
+ * How thin a kit piece may be and still lie on something as a sheet (#1515):
+ * a sheet of paper, an oil stain, a desk pad, a rug. Its top is within this
+ * of what it lies on, too near for the depth buffer to hold from across a
+ * room, so it is drawn with the coplanar rule's pull (render/coplanar
+ * `kitFlat`), as lane paint on the road is.
+ */
+export const FLAT_ITEM = 0.02;
+
+/**
+ * Which of the coplanar rule's floor kinds a kit item is drawn as (#1515):
+ * `floor` the flats' floor tiles, laid over the building's own floor (their top
+ * a few millimetres over it); `flat` a piece thinner than `FLAT_ITEM` lying on
+ * a floor, a desk or the street; null anything else.
+ */
+export function kitOverlay(item: ItemRef): 'floor' | 'flat' | null {
+	if (item === 'rooms/floor-wood' || item === 'rooms/floor-tiles') return 'floor';
+	const size = ITEM_SIZES[item];
+	return size && size[1] <= FLAT_ITEM ? 'flat' : null;
+}
+
+/**
  * Part of a room's shell, not its furniture (#1313): the office pack's wall
  * panels (#417) and the flats' finish (`ROOM_SHELL`). Drawn only: the pilot
  * walks past and over them (the walls behind them stop him), a wreck leaves

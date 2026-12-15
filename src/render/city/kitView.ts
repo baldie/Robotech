@@ -28,6 +28,7 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import {
+	kitOverlay,
 	kitUrl,
 	LAMP_HEAD,
 	LAMP_ITEM,
@@ -46,6 +47,15 @@ import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
 import { coverMaterial, coverOptions } from './cover';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
+import {
+	cutHiddenFloors,
+	cutSeatPlane,
+	restsFlat,
+	type CutGeometry,
+	type SeatPlane
+} from './hiddenFloors';
+import { drawnRect, seatPlaneOf } from '../../core/city/prefabs';
+import { coplanar, type OverlayKind } from '../coplanar';
 
 /**
  * One item, ready to instance: a mesh per texture, disabled, never drawn
@@ -59,6 +69,11 @@ export interface ItemSource {
 		readonly glass?: boolean;
 	}[];
 	readonly triangles: number;
+	/**
+	 * It rests a face flat on what it stands on (#1515, hiddenFloors restsFlat):
+	 * drawn with the coplanar rule's pull, as a paper-thin piece is.
+	 */
+	readonly rests?: boolean;
 }
 
 export type KitItems = ReadonlyMap<ItemRef, ItemSource>;
@@ -80,7 +95,8 @@ const CREASE: Partial<Record<KitId, number>> = { trees: 70, grove: 70 };
 
 function vertexData(
 	mesh: AbstractMesh,
-	crease: number
+	crease: number,
+	seat: SeatPlane | null = null
 ): (ReturnType<typeof inkGeometry> & { readonly uv2: Float32Array | null }) | null {
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
@@ -93,7 +109,7 @@ function vertexData(
 		flipped[i + 1] = indices[i + 2]!;
 		flipped[i + 2] = indices[i + 1]!;
 	}
-	const g = inkGeometry(
+	const inked = inkGeometry(
 		{
 			positions: mirrored,
 			indices: flipped,
@@ -109,7 +125,41 @@ function vertexData(
 		uv2 = new Float32Array(flipped.length * 2);
 		for (let k = 0; k < flipped.length; k++) uv2[k * 2] = slots[flipped[k]! * 2]!;
 	}
-	return { ...g, uv2 };
+	// Floor faces hidden under another of the model's floors cut away (#1515): no
+	// fight. Cut after inking, so a piece carries its face's ink coordinates and
+	// the cut's own seams, inside a face, are never inked.
+	let g = { ...inked, uv2 };
+	const carried = () => [
+		{ data: g.normals, size: 3 },
+		{ data: g.uvs, size: 2 },
+		{ data: g.colors, size: 4 },
+		{ data: g.bary, size: 3 },
+		g.uv2 ? { data: g.uv2, size: 2 } : null
+	];
+	const take = (cut: CutGeometry) => {
+		if (!cut.cut) return;
+		const [normals, uvs, colors, bary, cutUv2] = cut.attributes as [
+			Float32Array,
+			Float32Array,
+			Float32Array,
+			Float32Array,
+			Float32Array
+		];
+		g = {
+			positions: cut.positions,
+			indices: cut.indices,
+			normals,
+			uvs,
+			colors,
+			bary,
+			uv2: g.uv2 ? cutUv2 : null
+		};
+	};
+	take(cutHiddenFloors(g.positions, g.indices, carried()));
+	// A seated pre-built model's base in the pavement's plane, past the paving's
+	// opening, cut where the pavement lies (#1515): no fight, nothing pulled.
+	if (seat) take(cutSeatPlane(g.positions, g.indices, seat, carried()));
+	return g;
 }
 
 /**
@@ -195,10 +245,17 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			(m) => typeof m.getTotalVertices === 'function' && m.getTotalVertices() > 0
 		);
 		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
+		const drawn: { positions: Float32Array; indices: ArrayLike<number> }[] = [];
 		let triangles = 0;
+		// A pre-built model's seat on the pavement, in the frame it is drawn in (x negated).
+		const seatAt = seatPlaneOf(`${id}/${node.name}`);
+		const seat: SeatPlane | null = seatAt
+			? { y: seatAt.y, ...(seatAt.open ? { open: drawnRect(seatAt.open) } : {}) }
+			: null;
 		prims.forEach((prim, k) => {
-			const g = vertexData(prim, CREASE[id] ?? 40);
+			const g = vertexData(prim, CREASE[id] ?? 40, seat);
 			if (!g) return;
+			drawn.push(g);
 			const mesh = new Mesh(`${id}/${node.name} ${k}`, scene);
 			const data = new VertexData();
 			data.positions = g.positions;
@@ -223,7 +280,8 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			parts.push(isGlassPart(g.uv2, g.indices.length) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
-		if (parts.length) items.set(`${id}/${node.name}`, { parts, triangles });
+		if (parts.length)
+			items.set(`${id}/${node.name}`, { parts, triangles, rests: restsFlat(drawn) });
 	}
 	container.textures = container.textures.filter((t) => !kept.has(t));
 	container.dispose();
@@ -471,7 +529,8 @@ export class InstanceSet {
 					paint,
 					!!options.shaded,
 					!!chars,
-					!!glass
+					!!glass,
+					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')]
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -714,6 +773,13 @@ let nextLook = 0;
  * The settings are all a prop material holds but its eye, which every set
  * writes the same each frame. Released with `releaseMaterial`.
  */
+/** The coplanar rule's kind for each of core's kit overlays (#1515). */
+const OVERLAY_OF: Record<'floor' | 'flat' | 'none', OverlayKind | null> = {
+	floor: 'kitFloor',
+	flat: 'kitFlat',
+	none: null
+};
+
 function sharedMaterial(
 	scene: Scene,
 	name: string,
@@ -724,11 +790,12 @@ function sharedMaterial(
 	slotTint: boolean,
 	shaded: boolean,
 	charred: boolean,
-	glass: boolean
+	glass: boolean,
+	overlay: OverlayKind | null = null
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${overlay ?? ''}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -745,6 +812,8 @@ function sharedMaterial(
 			charred,
 			glass
 		);
+		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
+		if (overlay) coplanar(material, overlay);
 		shared = { material, users: 0 };
 		byKey.set(key, shared);
 		sharedByMaterial.set(material, { key, shared });

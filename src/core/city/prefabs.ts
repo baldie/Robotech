@@ -522,6 +522,27 @@ export function prefabItem(place: Pick<PrefabPlace, 'id' | 'open'>): ItemRef {
 	return `${place.open ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
 }
 
+/**
+ * Where a pre-built model's item meets the pavement (#1515, after #1500), in
+ * the pack's frame: the paving's top (its own floor's, `floor.top`, or y = 0)
+ * and the rect the paving is opened under (its floor's), or null for an item
+ * that is no pre-built model. Its far copy (`.far`) is seated the same.
+ * render/city/hiddenFloors cutSeatPlane cuts what of the model lies in that
+ * plane past the opening, where the pavement is.
+ */
+export function seatPlaneOf(item: string): { readonly y: number; readonly open?: Rect } | null {
+	const [kit, name = ''] = item.split('/');
+	const id = name.replace(/\.far$/, '');
+	const p =
+		kit === 'openprefabs'
+			? (OPEN_PREFABS as Record<string, Prefab>)[id]
+			: kit === 'prefabs' || kit === 'towers'
+				? (PREFABS as Record<string, Prefab>)[id]
+				: undefined;
+	if (!p) return null;
+	return p.floor ? { y: p.floor.top, open: p.floor.rect } : { y: 0 };
+}
+
 /** Each prefab building's model as a placement (render/city/prefabView draws them), with the building it is. */
 export function prefabPlacements(
 	layout: CityLayout

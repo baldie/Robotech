@@ -93,6 +93,14 @@ the body — without it, nothing locks:
 
     <!-- options: A=Keep today's level | B=No simplification -->
 
+**Every option on a visual card is visible before you file it** (#1445): in the
+composed image, or in the game behind an Experimental `choice()`, with the menu
+path on the card (Options → Experimental → <label>). Pods, intruders and the
+boss always use the toggle. No option's PR merges before the answer unless it
+ships behind that toggle, defaulting to today's behaviour. `npm run dispatch`
+lists a taste card with neither an image nor a toggle label as "card not yet
+visible".
+
 David answers with a lone letter on the first line; a note may follow. The
 `Lock decision verdict` Action then labels it `decided:<letter>`, confirms with
 the option's title and a hash of the card body, and closes it. Do not edit a

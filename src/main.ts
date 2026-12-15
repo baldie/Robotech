@@ -248,7 +248,18 @@ import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
-import { easeTilt, heldTilt, pickSkyBattle, skylineFor, type SkyHold } from './core/city/skyBattle';
+import {
+	cityTilt,
+	easeTilt,
+	glassInView,
+	heldTilt,
+	pickSkyBattle,
+	pickSkyHold,
+	screenReach,
+	skylineFor,
+	type SkyGaze,
+	type SkyHold
+} from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -739,9 +750,11 @@ let arrivalCity: ArrivalCity | null = startArriving
 arrivalCity?.show(true);
 /** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
 const skyBattle = pickSkyBattle(search);
+/** How the city's battle re-seats (#1511): 'reseat' as shipped, or `?skyhold=still`. */
+const skyHold = pickSkyHold(search);
 /** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
 let skyTilt: number | null = null;
-/** The tilt the battle holds (#1234, core/city/skyBattle heldTilt); null on a cut, which takes it afresh. */
+/** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
 const city =
@@ -4466,19 +4479,6 @@ engine.runRenderLoop(() => {
 	}
 	// The city's sounds (#225): its bed under the run, and the breaks heard.
 	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
-	// The battle over the skyline (#1013): in the city, tipped up over the roofs
-	// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the horizon.
-	// It sits at infinity (#1234): it holds its tilt as the eye walks, bobs,
-	// shakes and climbs, and re-seats (easing) only where the roofs would hide it.
-	// Into or out of the city is a cut (under the arrival's black): it snaps; inside, it eases.
-	if (inCity !== skyInCity) skyTilt = skyHeld = null;
-	skyInCity = inCity;
-	skyHeld =
-		inCity && cityNow && skyBattle === 'high'
-			? heldTilt(skylineFor(cityNow.layout), eyeNow, skyHeld)
-			: null;
-	skyTilt = easeTilt(skyTilt, skyHeld?.tilt ?? 0, (frozen || paused ? 0 : fxDt) / 1000);
-	game.tiltBattle(skyTilt);
 	earAt = eyeNow;
 	if (inCity && !cityAudioAsked) {
 		cityAudioAsked = true;
@@ -4665,6 +4665,36 @@ engine.runRenderLoop(() => {
 					)
 				: miaView(seen);
 		const drawn = shotCamView(alpha, pilotNow) ?? gated;
+		// The battle over the skyline (#1013): in the city, tipped up over the roofs
+		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
+		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and
+		// the shake, and re-seats (easing) where the roofs or the sill would hide it.
+		// `?skyhold=still` (#1511, card #1532; `view`): it never re-seats while any of
+		// the window can be on screen, only while the eye looks away, and then at once.
+		// Into or out of the city is a cut (under the arrival's black): it snaps.
+		if (inCity !== skyInCity) skyTilt = skyHeld = null;
+		skyInCity = inCity;
+		const skyGaze: SkyGaze = {
+			forward: {
+				x: drawn.target.x - drawn.eye.x,
+				y: drawn.target.y - drawn.eye.y,
+				z: drawn.target.z - drawn.eye.z
+			},
+			reach: screenReach(lens().fov, engine.getRenderWidth(), engine.getRenderHeight())
+		};
+		const skyStill = skyHold === 'still';
+		const skySky = inCity && cityNow && skyBattle === 'high' ? skylineFor(cityNow.layout) : null;
+		skyHeld = skySky
+			? skyStill
+				? cityTilt(skySky, drawn.eye, skyHeld, skyGaze)
+				: heldTilt(skySky, eyeNow, skyHeld)
+			: null;
+		skyTilt = easeTilt(
+			skyTilt,
+			skyHeld?.tilt ?? 0,
+			skyStill && !glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
+		);
+		game.tiltBattle(skyTilt);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
 		const cutDrawn = seen === cutEye || (tapeShot !== null && seen === tapeShot);
 		setShadowFocus(game.scene, cutDrawn ? drawn.target : null);

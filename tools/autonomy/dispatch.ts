@@ -63,6 +63,7 @@ import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
 import { EXPERIMENTS } from '../../src/core/experiments.ts';
+import { cardNotVisible } from './card-visible.ts';
 import {
 	codeSpans,
 	liveLease,
@@ -290,6 +291,8 @@ export interface Wait {
 	action: string;
 	/** A ticket held on David that no open decision card links. */
 	needsCard?: boolean;
+	/** A taste card with no decision-media image and no Experimental toggle (#1445). */
+	notVisible?: boolean;
 	/** The card or PR it waits on, for `release`. */
 	on?: number;
 }
@@ -334,7 +337,13 @@ export function waitingOnDavid(input: {
 			pr: false,
 			title: c.title,
 			since: c.createdAt ?? null,
-			action: 'answer with a letter'
+			action: 'answer with a letter',
+			...(cardNotVisible(
+				c,
+				EXPERIMENTS.map((e) => e.label)
+			)
+				? { notVisible: true }
+				: {})
 		});
 	}
 	const prs = input.prs.filter((p) => isAgentBranch(p.headRef));
@@ -735,7 +744,8 @@ export function render(p: Plan): string {
 	const now = new Date(p.at);
 	for (const w of p.waiting) {
 		const ref = `${w.pr ? 'PR ' : ''}#${w.number}`;
-		const card = w.needsCard ? ' [needs a card]' : '';
+		const card =
+			(w.needsCard ? ' [needs a card]' : '') + (w.notVisible ? ' [card not yet visible]' : '');
 		out.push(
 			`  ${ref} [${label[w.kind]}]${card} waited ${waited(w.since, now)}: ${w.title}`.trimEnd(),
 			`    -> ${w.action}`
