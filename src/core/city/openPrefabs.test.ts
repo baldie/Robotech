@@ -17,7 +17,7 @@ const within = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof
 	a.x0 >= b.x0 - 1e-6 && a.x1 <= b.x1 + 1e-6 && a.z0 >= b.z0 - 1e-6 && a.z1 <= b.z1 + 1e-6;
 
 describe('pre-built buildings you can walk into (#1381)', () => {
-	it('are sealed by default, `?prefabdoors=open` the bank and the cafe enterable on the same lots', () => {
+	it('are sealed by default, `?prefabdoors=open` the walk-in kinds enterable on the same lots', () => {
 		expect(pickPrefabDoors('')).toBe('sealed');
 		expect(pickPrefabDoors('?prefabdoors=open')).toBe('open');
 		const sealed = cityLayout('', 5);
@@ -55,7 +55,9 @@ describe('pre-built buildings you can walk into (#1381)', () => {
 			const body = p.parts.at(-1)!;
 			expect(body.solidOnly).toBeUndefined();
 			expect(body.y0).toBe(0);
-			expect(Math.max(...p.parts.map((q) => q.y1))).toBe(body.y1);
+			// Nothing solid in its body but its body: every other part is open (a portico)
+			// or stands on its roof (a stair's headhouse), so no box fills a room.
+			for (const q of p.parts.slice(0, -1)) expect(!!q.solidOnly || q.y0 >= body.y1, id).toBe(true);
 			expect(size[1]! * s).toBeLessThan(MAX_TOP);
 			// Every door on its body's front, our door's width inside it.
 			for (const u of p.enter!.doors) {

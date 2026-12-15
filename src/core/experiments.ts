@@ -147,13 +147,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
-	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank and the
-	// cafe pavilion get street doors, floors at our storey and see-through glass (#1381); sealed today.
+	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank, the cafe
+	// pavilion, the shops row, the flats and city hall get street doors, floors at our storey and
+	// see-through glass (#1381); sealed today.
 	choice({
 		param: 'prefabdoors',
 		label: 'Pre-built doors',
 		about:
-			'Sealed: the pre-built buildings are shut. Enterable: the bank and the cafe have a street door and floors inside, seen through their glass',
+			'Sealed: the pre-built buildings are shut. Enterable: the bank, cafe, shops, flats and city hall have street doors and floors inside, seen through their glass',
 		issue: 1381,
 		options: [
 			{ value: 'sealed', label: 'Sealed' },

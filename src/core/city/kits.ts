@@ -438,9 +438,15 @@ export type PrefabId = (typeof PREFAB_IDS)[number];
  * The pre-built buildings you can walk into (#1381, core/city/prefabs
  * OPEN_PREFABS): the `openprefabs` kit's items, each with its coarse copy
  * (`<id>.far`, opaque glass) past the model's reach. The first slice: the
- * bank and the cafe pavilion.
+ * bank and the cafe pavilion; the second: the shops row, the flats and city hall.
  */
-export const OPEN_PREFAB_IDS = ['bank', 'cafe_pavilion'] as const satisfies readonly PrefabId[];
+export const OPEN_PREFAB_IDS = [
+	'bank',
+	'cafe_pavilion',
+	'shops_row',
+	'apartments',
+	'city_hall'
+] as const satisfies readonly PrefabId[];
 export type OpenPrefabId = (typeof OPEN_PREFAB_IDS)[number];
 
 /**
@@ -941,6 +947,12 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'openprefabs/bank.far': [20.5, 12, 15.91],
 	'openprefabs/cafe_pavilion': [17.201, 5.2, 14.601],
 	'openprefabs/cafe_pavilion.far': [17.201, 5.2, 14.601],
+	'openprefabs/shops_row': [55.43, 10.95, 13.9],
+	'openprefabs/shops_row.far': [55.43, 10.95, 13.88],
+	'openprefabs/apartments': [36.565, 16.85, 15.825],
+	'openprefabs/apartments.far': [36.485, 16.85, 15.731],
+	'openprefabs/city_hall': [40.38, 12.55, 17.745],
+	'openprefabs/city_hall.far': [40.38, 12.55, 17.745],
 	'towers/twist': [33.236, 155.2, 33.236],
 	'towers/twist.far': [32.952, 155.2, 32.951],
 	'towers/sail': [36.095, 140.8, 23.812],
@@ -1370,6 +1382,12 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'openprefabs/bank.far': 4932,
 	'openprefabs/cafe_pavilion': 4108,
 	'openprefabs/cafe_pavilion.far': 4108,
+	'openprefabs/shops_row': 23884,
+	'openprefabs/shops_row.far': 5703,
+	'openprefabs/apartments': 20584,
+	'openprefabs/apartments.far': 4300,
+	'openprefabs/city_hall': 8676,
+	'openprefabs/city_hall.far': 2116,
 	'towers/twist': 5512,
 	'towers/twist.far': 1132,
 	'towers/sail': 8088,
