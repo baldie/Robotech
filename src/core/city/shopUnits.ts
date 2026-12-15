@@ -103,8 +103,8 @@ export function shopZones(inside: Interior, k: number): ShopUnit[] {
 	return out;
 }
 
-/** The narrowest open stretch fitted (m): narrower, a strip of wall between units. */
-const MIN_SPAN = 2;
+/** The narrowest open stretch kept (m): a strip beside a unit holds no fixture, but no office either. */
+const MIN_SPAN = 0.3;
 
 /** An open stretch's bays along its facade (m): two shop bays, a middling unit's width. */
 const FRONT_BAY = 12;

@@ -13,9 +13,10 @@ describe('behind every shop’s sign stands its kind’s floor, never an office 
 			const open = cityLayout('?prefabdoors=open', seed);
 			checkSignedFronts(open, bad, newSignTally(), undefined, (id) => !!open.buildings[id]!.prefab);
 			expect(bad.slice(0, 20)).toEqual([]);
-			// Every kind is signed somewhere, and shows its own fixtures behind most of its signs.
+			// Every kind is signed somewhere, and shows its own fixtures behind most of its signs
+			// (a kind whose whole fit is one counter, a bank's, behind about three in four).
 			expect(SIGN_LABELS.filter((k) => !tally.signs.has(k))).toEqual([]);
-			expect(thinKinds(tally, 0.75)).toEqual([]);
+			expect(thinKinds(tally, 2 / 3)).toEqual([]);
 			expect([...tally.plans].some((p) => p.includes('corner'))).toBe(true);
 		}, 180_000);
 });
