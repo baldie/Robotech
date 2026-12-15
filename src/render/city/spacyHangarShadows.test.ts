@@ -44,9 +44,11 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 	it("drops a caster's silhouette flat on the floor, from its foot away from the light", () => {
 		const floor = -30;
 		const item = 'test/cube' as ItemRef;
-		const g = dropShadows(new Map([[item, [cube()]]]), [
-			{ item, x: 10, y: floor, z: 20, yaw: 0, scale: 4, prop: -1 }
-		], floor);
+		const g = dropShadows(
+			new Map([[item, [cube()]]]),
+			[{ item, x: 10, y: floor, z: 20, yaw: 0, scale: 4, prop: -1 }],
+			floor
+		);
 		expect(g.positions.length).toBeGreaterThan(0);
 		const lift = floor + SPACY_LOOK.shadowLift;
 		for (let i = 0; i < g.positions.length; i += 3) {
@@ -58,7 +60,14 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 		const covers = (x: number, z: number) => {
 			const p = g.positions;
 			for (let i = 0; i < p.length; i += 9) {
-				const [ax, az, bx, bz, cx, cz] = [p[i]!, p[i + 2]!, p[i + 3]!, p[i + 5]!, p[i + 6]!, p[i + 8]!];
+				const [ax, az, bx, bz, cx, cz] = [
+					p[i]!,
+					p[i + 2]!,
+					p[i + 3]!,
+					p[i + 5]!,
+					p[i + 6]!,
+					p[i + 8]!
+				];
 				const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
 				const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
 				const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
@@ -69,6 +78,8 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 		expect(covers(10, 20)).toBe(true);
 		const run = 4 / -HALL_LIGHT.y;
 		expect(covers(10 + HALL_LIGHT.x * run * 0.9, 20 + HALL_LIGHT.z * run * 0.9)).toBe(true);
-		expect(covers(10 - HALL_LIGHT.x * run * 0.9 - 3, 20 - HALL_LIGHT.z * run * 0.9 - 3)).toBe(false);
+		expect(covers(10 - HALL_LIGHT.x * run * 0.9 - 3, 20 - HALL_LIGHT.z * run * 0.9 - 3)).toBe(
+			false
+		);
 	});
 });

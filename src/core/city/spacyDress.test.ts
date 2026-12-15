@@ -38,6 +38,8 @@ describe("the U.N. Spacy hangar's walls dressed (#1489)", () => {
 			}
 			const triangles = pieces.reduce((n, p) => n + itemTriangles(p.placement.item), 0);
 			expect(triangles).toBeLessThanOrEqual(SPACY_DRESS.budget);
+			const phone = spacyDress(h, true).reduce((n, p) => n + itemTriangles(p.placement.item), 0);
+			expect(phone).toBeLessThanOrEqual(SPACY_DRESS.lowPowerBudget);
 		});
 
 	it('is relief on the walls: inside the hall, under its ceiling, never further off its wall than `deep`', () => {
