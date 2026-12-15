@@ -36,7 +36,9 @@ push to `main` runs them all (#1118).
 A PR changing multiplayer code (`src/core/net/`, `src/server/`, any
 `multiplayer` path) needs a test-only commit (typed stubs allowed) before any
 code commit. Inside `ci:fast` on a PR in CI only (the event file gives the
-range and body), it deepens the shallow checkout to the merge base, runs the
+range and body), it fetches the event's base if the checkout lacks it (else
+uses the merge ref's main parent, #1567), deepens the shallow checkout to the
+merge base, runs the
 PR's changed test files in temporary worktrees at the merge base, the test
 commit and the head, and requires every case the PR adds to fail there on an
 assertion and pass at the head. A later case needs `Late test: <name>: <reason>`

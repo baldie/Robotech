@@ -117,21 +117,28 @@ export async function runTddGate(options: GateOptions): Promise<GateVerdict> {
 		lines: why.map((w) => `TDD gate: ${w}`)
 	});
 
-	const base = git('rev-parse', '--verify', `${options.base}^{commit}`);
-	const head = git('rev-parse', '--verify', `${options.head}^{commit}`);
-
-	// Cheap first look, before any fetch: two trees always diff, and the two-dot
-	// diff holds everything the PR changed (plus main's changes since it forked).
-	if (!lines(git('diff', '--name-only', base, head)).some(isGated)) {
-		return { status: 'skipped', lines: ['TDD gate: no multiplayer code changed, skipped'] };
+	// The event's base may be gone from the shallow checkout (GitHub built the
+	// merge ref on a newer main, #1567), so nothing here may rev-parse it bare.
+	const { base, head, notes } = resolveRange(tryGit, options.base, options.head);
+	if (!base || !head) {
+		return refuse(
+			`cannot find ${!base ? `the base ${options.base}` : `the head ${options.head}`}, even after fetching it.`,
+			'Merge main into the branch (`npm run pr:refresh`) or re-run the job.'
+		);
 	}
+	const skipped: GateVerdict = {
+		status: 'skipped',
+		lines: [...notes, 'TDD gate: no multiplayer code changed, skipped']
+	};
+
+	// Cheap first look, before any deepening: two trees always diff, and the
+	// two-dot diff holds everything the PR changed (plus main's changes since it forked).
+	if (!lines(git('diff', '--name-only', base, head)).some(isGated)) return skipped;
 
 	const mergeBase = deepenToMergeBase(git, tryGit, base, head);
 	if (!mergeBase) return refuse(`no merge base between ${short(base)} and ${short(head)}`);
 	const changed = lines(git('diff', '--name-only', mergeBase, head));
-	if (!changed.some(isGated)) {
-		return { status: 'skipped', lines: ['TDD gate: no multiplayer code changed, skipped'] };
-	}
+	if (!changed.some(isGated)) return skipped;
 
 	const commits = lines(git('rev-list', '--reverse', '--no-merges', `${base}..${head}`)).map(
 		(sha) => ({
@@ -264,6 +271,41 @@ export async function runTddGate(options: GateOptions): Promise<GateVerdict> {
 
 type Git = (...args: string[]) => string;
 type TryGit = (...args: string[]) => string | null;
+
+/**
+ * The base and head as commits, fetching either one the checkout lacks
+ * (#1567). A base that cannot be fetched falls back to the main parent of
+ * GitHub's merge ref, when the checkout is one merging the head: that is the
+ * newer main the PR is being tested against. Never throws.
+ */
+export function resolveRange(
+	tryGit: TryGit,
+	baseRev: string,
+	headRev: string
+): { base: string | null; head: string | null; notes: string[] } {
+	const commit = (rev: string) => tryGit('rev-parse', '--verify', '--quiet', `${rev}^{commit}`);
+	const fetched = (rev: string) => {
+		const found = commit(rev);
+		if (found) return found;
+		const shallow = tryGit('rev-parse', '--is-shallow-repository') === 'true';
+		// Shallow stays shallow: deepenToMergeBase digs on from here if it must.
+		tryGit('fetch', '--quiet', '--no-tags', ...(shallow ? ['--depth=50'] : []), 'origin', rev);
+		return commit(rev);
+	};
+	const notes: string[] = [];
+	const head = fetched(headRev);
+	let base = fetched(baseRev);
+	if (!base && head) {
+		const parents = (tryGit('rev-parse', 'HEAD^@') ?? '').split('\n').filter(Boolean);
+		if (parents.length === 2 && parents[1] === head) {
+			base = parents[0]!;
+			notes.push(
+				`TDD gate: base ${baseRev} not found; using the merge ref's main parent ${short(base)}.`
+			);
+		}
+	}
+	return { base, head, notes };
+}
 
 /** Deepen a shallow clone until base and head share a merge base. */
 function deepenToMergeBase(git: Git, tryGit: TryGit, base: string, head: string): string | null {
