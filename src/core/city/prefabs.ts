@@ -55,6 +55,7 @@ import {
 	type TowerId
 } from './kits';
 import type { Placement } from './dressing';
+import { KERB } from './ground';
 import {
 	CITY,
 	type Building,
@@ -120,6 +121,22 @@ export interface Prefab {
 	readonly standIn?: readonly PrefabBox[];
 	/** How it is walked into (#1381): absent on a sealed one. */
 	readonly enter?: PrefabEnter;
+	/**
+	 * The model's own ground floor at the street (#1500), in its frame and at its
+	 * scale, as measured from the baked model: its top (m) and where it draws it.
+	 * The model is seated with that top on the paving's (`seatOf`). Absent: it
+	 * draws none, its walls and steps stand on y = 0, seated there on the paving.
+	 */
+	readonly floor?: { readonly top: number; readonly rect: Rect };
+}
+
+/**
+ * How high a prefab's model stands (#1500): its own ground floor's top on the
+ * paving's (KERB), so its thresholds, ramps and steps are flush with the
+ * pavement it is walked in from, never under it. Its parts go with it.
+ */
+export function seatOf(p: Prefab): number {
+	return mm(KERB - (p.floor?.top ?? 0));
 }
 
 /**
@@ -256,6 +273,9 @@ function garageStandIn(): PrefabBox[] {
 	return out;
 }
 
+/** The bank's slab (#1500): 0.1 m over the pack's street, its walls' footprint (its portico's floor is the pavement). */
+const BANK_FLOOR = { top: 0.1, rect: { x0: -10.25, x1: 10.25, z0: -7.25, z1: 7.25 } } as const;
+
 /**
  * The prefabs, by kit item. Measured from the baked model (`prefabs/<id>` in
  * public/assets/kits/kits.json; prefabs.test holds the two together).
@@ -278,7 +298,9 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 2,
 		// Its walls' faces at 10 and 7 m, 0.3 m thick: the stand-in at 9.75 and 6.75.
 		inset: 0.5,
-		slack: { along: 12, deep: 16 }
+		slack: { along: 12, deep: 16 },
+		// Its slab, 0.1 m over the pack's street, under its walls.
+		floor: BANK_FLOOR
 	},
 	// City hall: a 40.4 x 12.4 m block of two storeys (5.1 m and 4.5 m: kept whole,
 	// sealed) to its roof at 9.6 m under a parapet, a stair tower to 12.55 m off
@@ -305,7 +327,10 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 9,
 		// Its walls' outer faces 0.2 m proud of their glass: the stand-in behind the glass.
 		inset: 0.5,
-		slack: { along: 12, deep: 16 }
+		slack: { along: 12, deep: 16 },
+		// The portico's floor, 0.1 m over the pack's street; its three shallow steps down to the
+		// street (to 3 cm under the floor) are under the paving.
+		floor: { top: 0.1, rect: { x0: -9, x1: 9, z0: 5.99, z1: 10 } }
 	},
 	// A row of seven shops (Low Poly Tactical City `shops_row`): 55.4 x 12.4 m, two
 	// 4 m storeys, ours, to its roof at 8 m; a few false fronts and signs stand
@@ -401,7 +426,9 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 8,
 		inset: 0.5,
 		slack: { along: 12, deep: 16 },
-		standIn: garageStandIn()
+		standIn: garageStandIn(),
+		// Its ground floor's asphalt, 0.1 m over the pack's street: the ramp's foot on it.
+		floor: { top: 0.1, rect: { x0: -10, x1: 10, z0: -16, z1: 16 } }
 	},
 	// River City's landmark towers (#1294): each its baked model's footprint, its parts
 	// TOWER_PARTS. They are in no stand-in's way: each band's boxes lie inside its
@@ -458,7 +485,8 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 			{ x0: -6.22, x1: -4.98, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
 			{ x0: 9.75, x1: 9.95, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
 		],
-		enter: { scale: 1, doors: [0], ceiling: 7.68 }
+		enter: { scale: 1, doors: [0], ceiling: 7.68 },
+		floor: BANK_FLOOR
 	},
 	// The cafe pavilion: scaled 1.2. Its door is 2.0 x 2.6 m in the pack, under our
 	// rule; at 1.2 it is 2.4 x 3.1 m, our door in it. Its one storey (glass to 4.5 m,
@@ -723,7 +751,8 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 	const [ax, az] = [Math.round(Math.cos(yaw)), -Math.round(Math.sin(yaw))];
 	const x = mm(fx - ox * back - ax * mid);
 	const z = mm(fz - oz * back - az * mid);
-	const y = 0;
+	// Seated on the paving (#1500): its own ground floor's top on the paving's.
+	const y = seatOf(p);
 	const parts: Part[] = p.parts.map((q) => ({
 		...placeRect(q, x, z, yaw),
 		// A ramp's run (#1406): a wedge, its slant turned as its rect is.
@@ -747,7 +776,8 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 			y,
 			z,
 			yaw,
-			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {})
+			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {}),
+			...(p.floor ? { floor: placeRect(p.floor.rect, x, z, yaw) } : {})
 		}
 	};
 }

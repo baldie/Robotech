@@ -304,6 +304,14 @@ export interface PrefabPlace {
 	 * kit's, at `scale`; its last part is the body the inside fills. Absent: sealed.
 	 */
 	readonly open?: PrefabOpen;
+	/**
+	 * Where its model draws its own ground floor (#1500), in the world: that
+	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn
+	 * open under it (render/city/build), never two floors in one plane. The
+	 * pilot's paving stays whole there: its top is the floor's. Absent: the
+	 * model draws no floor at the street (its walls stand on the paving).
+	 */
+	readonly floor?: Rect;
 }
 
 /** A walk-in pre-built building's inside (#1381), as core/city/interior plans it: plain numbers. */
