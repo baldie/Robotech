@@ -42,6 +42,6 @@ describe('cardNotVisible (#1445)', () => {
 			}
 		];
 		const w = waitingOnDavid({ issues, prs: [], open: new Set(), now: new Date() });
-		expect(w[0].notVisible).toBe(true);
+		expect(w[0]?.notVisible).toBe(true);
 	});
 });
