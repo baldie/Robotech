@@ -204,6 +204,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,0'
 	},
+	'hangar-doors': {
+		about:
+			"The U.N. Spacy hangar's lift door sliding open under a Guardian (#1479, `?unhangar=on`): the deck and the shaft's walls show in the opening, not the street",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		frame: 40,
+		frameMs: 48,
+		// City 5's lift: its middle on the street, seen from over the street side, looking down.
+		camera: '-966.2:0:-137.2,30,200,-55'
+	},
+	'hangar-lift': {
+		about:
+			"The hangar's lift going down with the Guardian on it (#1479, `?unhangar=on`): the use held once the door is open, the deck sinking down the shaft",
+		query: `${SHOT_CITY}&unhangar=on&at=hangar`,
+		steps: [{ frame: 45, down: ['KeyF'] }],
+		frame: 110,
+		frameMs: 48,
+		camera: '-966.2:0:-137.2,30,200,-55'
+	},
 	'prefab-roof': {
 		about:
 			"The pilot on foot on a prefab's roof (#1380): a sealed building with no floors, where the office view once crashed the game",
