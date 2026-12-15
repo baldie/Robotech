@@ -97,6 +97,16 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
 	},
+	'raid-blast': {
+		about:
+			"A raid's blast (#834, #1476): wave 2 (`?wave=2`) rumbles 4 s, then tears a new hole high in a wall; a strip shows the wall whole, the explosion, then the hole open under it",
+		query: `${SHOT_CITY}&at=chase&wave=2`,
+		// 50 ms frames: the rumble ends 4 s in, about frame 80; the hole opens about 0.4 s after (RAID.openMs).
+		frameMs: 50,
+		frame: 96,
+		// The same hole as breach-raid's (city 5's first raid hole, on the +z wall), from 160 m off at 40 degrees.
+		camera: '-748:406:700,160,40,4'
+	},
 	'destroid-volley': {
 		about:
 			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',

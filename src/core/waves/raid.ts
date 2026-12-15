@@ -32,6 +32,7 @@
  */
 import type { CeilingBreach } from '../arrival/arrival';
 import type { Box } from '../collision/proxy';
+import { BOOM, BOOM_SIZE, boomTime } from '../boom/boom';
 import { seeded } from '../breach/random';
 import { isDown } from '../combat/damage';
 import { clearLine } from '../guide/alert';
@@ -71,6 +72,14 @@ export const RAID = {
 	footprint: 10,
 	/** ...above `settle` by this much, metres: its body's top as it starts down. */
 	headroom: 20,
+	/**
+	 * From the blast to the hole opening, ms (#1476): the wall stays whole, the
+	 * space behind hidden, until the breach's fireball has built out to its
+	 * full size over it, its last puff popped (core/boom: `buildMs`, then 160 ms
+	 * to pop, at the breach boom's pace). David: "make sure the breach appears
+	 * After the explosion and not before".
+	 */
+	openMs: Math.ceil((BOOM.buildMs + 160) * boomTime(BOOM_SIZE.breach)),
 	/** From the blast to the first foe through the hole, ms: the smoke clears enough to see. */
 	blastMs: 1100,
 	/** Their flight in, m/s: quicker than the doors' wave, so the cutscene stays short. */
@@ -133,6 +142,11 @@ export interface RaidRules {
 export interface RaidScene {
 	readonly hole: number;
 	readonly ms: number;
+	/**
+	 * Ms since the blast its hole opens from (#1476, `RAID.openMs`): before it
+	 * the wall there is whole, under the explosion. See `openHoles`.
+	 */
+	readonly openMs: number;
 	readonly to: Vec3;
 	/** Ms since every foe of the wave landed; null while one is still on its way. */
 	readonly landedMs: number | null;
@@ -448,13 +462,31 @@ export function stepRaid(
 	return { ...raid, scene: { ...scene, ms, landedMs } };
 }
 
-/** The wave just blasted in: its hole kept, and the cutscene on. */
-export function raidBlast(raid: Raid, hole: CeilingBreach, to: Vec3): Raid {
+/** The wave just blasted in: its hole kept, opening once the blast covers it, and the cutscene on. */
+export function raidBlast(raid: Raid, hole: CeilingBreach, to: Vec3, t: RaidTuning = RAID): Raid {
 	return {
 		...raid,
 		holes: [...raid.holes, hole],
-		scene: { hole: raid.holes.length, ms: 0, to, landedMs: null }
+		scene: { hole: raid.holes.length, ms: 0, openMs: t.openMs, to, landedMs: null }
 	};
+}
+
+/** Whether hole `index` is open yet (#1476): every hole is, but the cutscene's before its `openMs`. */
+export function holeOpen(raid: Raid, index: number): boolean {
+	const scene = raid.scene;
+	return index < raid.holes.length && !(scene && scene.hole === index && scene.ms < scene.openMs);
+}
+
+/**
+ * The holes torn open in the walls so far (#1476), in order: the ones the
+ * view cuts, fills with space and shutters. The one just blasted joins them
+ * only at its `openMs`, under the explosion's full fireball; until then the
+ * wall there is whole. The same array as `holes` once every hole is open.
+ */
+export function openHoles(raid: Raid | null | undefined): readonly CeilingBreach[] {
+	if (!raid) return [];
+	const scene = raid.scene;
+	return scene && !holeOpen(raid, scene.hole) ? raid.holes.slice(0, scene.hole) : raid.holes;
 }
 
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({

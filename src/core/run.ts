@@ -3213,7 +3213,7 @@ function raidStep(run: Run, rules: RunRules) {
 					return ground === null ? null : ground + standOf(model);
 				})
 			: undefined;
-		blasted = raidBlast(raid, hole, to[0] ?? hole.hole);
+		blasted = raidBlast(raid, hole, to[0] ?? hole.hole, t);
 		return {
 			breach: hole,
 			entry: { hole: raid.holes.length, to, pace: t.pace, ...(land ? { land } : {}) },
