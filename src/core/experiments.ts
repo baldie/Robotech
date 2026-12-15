@@ -147,6 +147,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'armour', label: 'Armour' }
 		]
 	}),
+	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
+	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
+	choice({
+		param: 'miriyavoice',
+		label: "Miriya's voice",
+		about:
+			"The final boss's call-outs in her Queadluun-Rau. Today: the Zentradi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
+		issue: 1462,
+		options: [
+			{ value: 'today', label: 'Today' },
+			{ value: 'a', label: 'A' },
+			{ value: 'b', label: 'B' },
+			{ value: 'c', label: 'C' }
+		]
+	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
 	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
 	choice({

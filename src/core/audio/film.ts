@@ -14,6 +14,7 @@
  * a few events their first sound (FILM_USES). `?newsfx=off` plays the
  * previous sounds instead (PREVIOUS_SFX), a kill switch.
  */
+import { pickMiriyaVoice, withMiriyaVoice } from './miriyaVoice';
 import { pickLevel } from './engine';
 
 /**
@@ -406,13 +407,15 @@ export const PREVIOUS_SFX: FilmSet = {
 /**
  * Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything
  * else, David's new set. `alertsfx=off` (#1007, a kill switch) takes only the
- * intruder alert back to the synthesised sting.
+ * intruder alert back to the synthesised sting. `?miriyavoice=a|b|c` adds
+ * that voice of the boss's chatter to what is fetched.
  */
 export function pickFilmSet(search: string): FilmSet {
 	const params = new URLSearchParams(search);
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
-	const set = off('newsfx') ? PREVIOUS_SFX : NEW_SFX;
+	// Miriya's voice (#1462, core/audio/miriyaVoice): the picked one is fetched with the chatter.
+	const set = withMiriyaVoice(off('newsfx') ? PREVIOUS_SFX : NEW_SFX, pickMiriyaVoice(search));
 	if (!off('alertsfx') || set.uses.alert.clips.length === 0) return set;
 	return { ...set, uses: { ...set.uses, alert: { ...set.uses.alert, clips: [] } } };
 }

@@ -182,6 +182,12 @@ export const CHATTER_TAKES: readonly FoeTake[] = [
 /** The order the call-outs come in: shuffled once, so neighbours in the file are not neighbours in play. */
 const CHATTER_ORDER = [0, 3, 1, 4, 2, 5] as const;
 
+/** The `turn`th call-out, in `clip`'s voice (#1462: each voice has the same call-outs at the same times). */
+function chatterTake(turn: number, clip: FilmClip | undefined): FoeTake {
+	const take = CHATTER_TAKES[CHATTER_ORDER[turn % CHATTER_ORDER.length]!]!;
+	return clip ? { ...take, clip } : take;
+}
+
 /**
  * How a battle pod's step differs from the Guardian's (#647, #611 B): the same
  * mech_footstep, slower (lower; the player's stride plays at 1 and its landing
@@ -333,7 +339,7 @@ export function hearFoes(
 			h.kind === 'gun'
 				? guns[gunTurn++ % guns.length]!
 				: h.kind === 'chatter'
-					? CHATTER_TAKES[CHATTER_ORDER[chatterTurn++ % CHATTER_ORDER.length]!]!
+					? chatterTake(chatterTurn++, h.clip)
 					: onFoot
 						? ONFOOT_STEP.take
 						: h.kind === 'step'
