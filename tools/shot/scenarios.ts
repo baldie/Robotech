@@ -81,6 +81,20 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'hangar-ride': {
+		about:
+			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.35&death=off`,
+		frame: 20,
+		hud: true
+	},
+	'hangar-hall': {
+		about:
+			"At the bottom of the U.N. Spacy hangar's lift (#1258, #1478): the Guardian on the hall's floor, the game's own eye behind it in the hall, not out past its wall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 30,
+		hud: true
+	},
 	'car-lost': {
 		about:
 			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',
