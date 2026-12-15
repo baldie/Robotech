@@ -959,6 +959,12 @@ describe('Tower owes (#1447)', () => {
 			owes({ closedCards: [vercel], issues: [issue(1534, ['task'], { body: 'per #1353' })] })
 		).toEqual([]);
 		expect(
+			owes({
+				closedCards: [vercel],
+				issues: [issue(1535, ['task'], { body: 'per #1353', author: 'stranger' })]
+			})
+		).toHaveLength(1);
+		expect(
 			owes({ closedCards: [vercel], mentions: [{ number: 1, body: 'see #13530' }] })
 		).toHaveLength(1);
 		// The card naming itself does not count.
@@ -981,6 +987,23 @@ describe('Tower owes (#1447)', () => {
 		});
 		expect(owes({ closedCards: [closed(1360, 'a', 5)] })).toHaveLength(1);
 		expect(owes({ closedCards: [kept] })).toEqual([]);
+	});
+
+	it('skips the verdict case for idea cards and options marked (no follow-up)', () => {
+		const idea = closed(1100, 'b', 5, {
+			labels: ['decision', 'idea', 'decided:b'],
+			body: '<!-- options: A=Build | B=Drop | C=Change | D=Something else: talk to Tower -->'
+		});
+		const keep = closed(1360, 'a', 5, {
+			body: '<!-- options: A=Kit colours (no follow-up) | B=Facade tint | C=Something else: talk to Tower -->'
+		});
+		expect(owes({ closedCards: [idea, keep] })).toEqual([]);
+		const ideaTalk = closed(1101, 'd', 5, {
+			...idea,
+			number: 1101,
+			labels: ['decision', 'idea', 'decided:d']
+		});
+		expect(owes({ closedCards: [ideaTalk] }).map((x) => x.kind)).toEqual(['talk']);
 	});
 
 	it('ignores cards from anyone untrusted', () => {

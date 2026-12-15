@@ -91,7 +91,24 @@ already shipped as your guess. File it as the app with labels `decision` (plus
 `taste:<category>` or `blocking` as they apply), and put the options marker in
 the body — without it, nothing locks:
 
-    <!-- options: A=Keep today's level | B=No simplification -->
+    <!-- options: A=Keep today's level | B=No simplification | C=Something else: talk to Tower -->
+
+**Something else: talk to Tower** (#1447) is the last option on every card,
+idea cards too, at the next free letter after the real ones (so at most 4 real
+options: only A to E lock). `optionsMarker()` in `tools/autonomy/verdict.ts`
+writes the marker. End an option's title with `(no follow-up)` when choosing
+it needs no ticket (keep what shipped, say).
+
+**Card revision** (#1447). When David picks that letter, or raises a card in
+chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
+files the revised card naming the one it replaces and runs
+`npm run status -- <old> overtaken <new>`, which clears `revising` and closes
+the old card. An answered card whose verdict needs no ticket gets
+`npm run status -- <card> settled "<why>"`. `npm run dispatch` lists under
+**Tower owes**, until then: cards in `revising` (left out of Waiting on David),
+cards answered with the talk letter, and answered non-idea cards that no
+trusted issue or PR names two hours after the verdict (closed cards are read
+back 14 days).
 
 **Every option on a visual card is visible before you file it** (#1445): in the
 composed image, or in the game behind an Experimental `choice()`, with the menu

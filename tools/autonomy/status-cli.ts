@@ -8,12 +8,21 @@
 //   npm run status -- <n> follow-up --run <id> [--who <name>] [--hours 3 | --until <ISO>]
 //   npm run status -- <n> follow-up-done [--run <id>]
 //   npm run status -- <n> overtaken <N>
+//   npm run status -- <card> revising "<what David asked for>"
+//   npm run status -- <card> settled "<why no follow-up is owed>"
 //   ... --dry-run   prints the comment and label changes, writes nothing
 //
 // <n> is an issue or a PR: a follow-up lease sits on the PR. A claim renews by
 // claiming again with the same run id. `claim` adds `in-progress`, `hold` adds
 // `held`, `release`/`unhold` take them off. A hold whose reason names David
 // needs `--card`: every wait on David is a decision card (#1414).
+//
+// Card revision (#1447): `revising` marks a decision card Tower owes a
+// revision (David picked "Something else: talk to Tower", or raised it in
+// chat); `overtaken <N>` on it names the revision, clears `revising` and
+// closes the old card if it is still open. `settled` clears an answered card
+// whose verdict needs no follow-up ticket. Both list under Tower owes in
+// `npm run dispatch` until then.
 //
 // REST only (the app token, or in a claude.ai cloud session whatever its
 // proxy swaps in): the cloud proxy refuses GraphQL. In a cloud session
@@ -46,7 +55,7 @@ export interface Parsed {
 }
 
 const USAGE =
-	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N>  [--who <name>] [--hours <h> | --until <ISO>] [--waiting <card>] [--note "<line>"] [--dry-run]';
+	'usage: npm run status -- <n> show | claim --run <id> | release | hold "<reason>" [--card <n>] | unhold | follow-up --run <id> | follow-up-done | overtaken <N> | revising "<note>" | settled "<note>"  [--who <name>] [--hours <h> | --until <ISO>] [--waiting <card>] [--note "<line>"] [--dry-run]';
 
 /** The default lease length in hours: a builder claim, a follow-up. */
 export const LEASE_HOURS = { claim: 6, 'follow-up': 3 } as const;
@@ -139,8 +148,10 @@ export function parseArgs(
 			return done({ kind: 'overtaken', by });
 		}
 		case 'revising':
-		case 'settled':
-			return done(null);
+		case 'settled': {
+			const note = words.slice(2).join(' ').trim() || flags.get('note') || '';
+			return done({ kind: verb, note });
+		}
 		default:
 			throw new Error(`unknown command ${verb}\n${USAGE}`);
 	}
@@ -233,7 +244,29 @@ export async function runStatus(
 	out.push(
 		`#${p.number}: ${statusLine(written.record)} (${written.edited ? 'edited' : 'posted'} the status comment)`
 	);
+	if (cmd.kind === 'overtaken' && (await closeOvertakenCard(api, p.number))) {
+		out.push(`#${p.number}: closed, overtaken by #${cmd.by}`);
+	}
 	return out;
+}
+
+/**
+ * Closes an open decision card once its revision exists (#1447). Never a PR
+ * or any other ticket: `overtaken` marks idea cards and tickets too. True
+ * when it closed one.
+ */
+async function closeOvertakenCard(api: RestApi, n: number): Promise<boolean> {
+	const raw = await api<{ state: string; labels: { name: string }[]; pull_request?: unknown }>(
+		`/issues/${n}`
+	);
+	if (raw.state !== 'open' || raw.pull_request || !raw.labels.some((l) => l.name === 'decision')) {
+		return false;
+	}
+	await api(`/issues/${n}`, {
+		method: 'PATCH',
+		body: { state: 'closed', state_reason: 'not_planned' }
+	});
+	return true;
 }
 
 /** A REST client for the repo with a bearer token. */
