@@ -7,6 +7,9 @@ import { REGULT } from '../mind/regult';
 import { lookRotation } from '../mission/sequencer';
 import type { Role } from '../waves/waves';
 import { ALERT } from './alert';
+import { createShield } from '../collision/shield';
+import { FALLBACK } from './fallback';
+import { GLAUG_BOOSTERS } from '../mind/boosters';
 import { cityRoam } from './cityRoam';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { MIDTURN, midturnEnabled, turnerOf, turnsBack } from './midturn';
@@ -110,6 +113,80 @@ describe('the mid-street turn (#1150): a foe counts how far along the street it 
 			const off = after({ ...base, midturn: null }, 'officer', 60).reached;
 			expect(on).toBeLessThan(Infinity);
 			expect(on).toBeLessThanOrEqual(off);
+		});
+	});
+	describe('backing up and running are unchanged', () => {
+		// Their ranks are only a way, not metres to a goal: the count stays out of them.
+		const w7 = roamWorld(macrossCity(7), cityWorld(macrossCity(7)));
+		const runs: RoamRules = {
+			...roamRules(w7),
+			learned: null,
+			fallback: { ...FALLBACK, tactical: { ...FALLBACK.tactical!, chance: 1 } }
+		};
+		const at = { x: w7.xs[3]!, y: REGULT.stand, z: w7.zs[3]! };
+		/** A foe whose shield is beaten flat, a Veritech (`dx`, `dz`) m off: its path while it falls back. */
+		function path(rules: RoamRules, role: Role, seed: number, dx: number, dz: number) {
+			let l = startRoam(
+				{
+					travelled: 0,
+					position: at,
+					before: at,
+					orientation: lookRotation({ x: 0, y: 0, z: 1 }),
+					moving: true,
+					health: createHealth(role === 'tactical' ? 'grunt' : 'heavy'),
+					role,
+					shield: { ...createShield(), capacity: 2, spent: 2, down: true, hitAt: 1000 },
+					walker: {
+						stand: REGULT.stand,
+						grounded: true,
+						stride: 0,
+						hopMs: 0,
+						...(role === 'officer' ? { boosters: GLAUG_BOOSTERS, hover: 1 } : {})
+					}
+				},
+				rules,
+				seed
+			);
+			const quarry: Quarry = {
+				position: { x: at.x + dx, y: 8, z: at.z + dz },
+				afoot: false,
+				forward: { x: -dx, y: 0, z: -dz }
+			};
+			const out: number[] = [];
+			for (let k = 0; k < (12 * 1000) / STEP_MS; k++) {
+				if (l.shield && k % 24 === 0)
+					l = { ...l, shield: { ...l.shield, hitAt: l.shield.hitAt + 1 } };
+				l = stepRoam(l, rules, quarry, STEP_MS).lead;
+				// Only while it falls back: once over, it hunts, and counts as any foe does.
+				if ((l.roam!.retreat?.phase ?? 'none') === 'none') {
+					if (out.length) break;
+					continue;
+				}
+				out.push(l.position.x, l.position.z);
+			}
+			return out;
+		}
+
+		it('a grunt that broke and runs, and an officer backing away, go as with the count off', () => {
+			let steps = 0;
+			for (const role of ['tactical', 'officer'] as const)
+				for (const seed of [0, 1])
+					for (const [dx, dz] of [
+						[0, 150],
+						[90, 60],
+						// Where its back-off ranks the ends by metres from the machine and the
+						// end behind can rank the better: a count here would change its way.
+						[0, 100],
+						[26, -97],
+						[-100, 0],
+						[125, 217]
+					] as const) {
+						const a = path(runs, role, seed, dx, dz);
+						expect(a).toEqual(path({ ...runs, midturn: null }, role, seed, dx, dz));
+						steps += a.length / 2;
+					}
+			// It did fall back, and for a good while.
+			expect(steps).toBeGreaterThan(32 * 60);
 		});
 	});
 });

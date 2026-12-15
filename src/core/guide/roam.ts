@@ -1839,8 +1839,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// at the edge of the prowl, the intersection it was made to go on to from
 	// the nearest ranked worse, so it turned back, and back, and sat there.
 	const turns = action !== 'wander' || !!roamNow.alert?.at || !!plan || !!searching;
-	// Its ranks are metres to a goal, except backing up's, which is only a way (#1150, guide/midturn).
-	const midturn = rules.midturn && !backing ? turnerOf(rules.midturn, lead.role) : null;
+	// Its ranks are metres to a goal, except backing up's and running's, which are only a way (#1150, guide/midturn).
+	const midturn = rules.midturn && !backing && !fled ? turnerOf(rules.midturn, lead.role) : null;
 	// A grunt (#909) is less tactical: often it plods on to the next intersection first.
 	if (
 		decided &&
