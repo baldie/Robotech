@@ -5373,7 +5373,7 @@ function drive(
 					...(hit.died ? { died: true as const } : {})
 				}
 			: ran.event;
-		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, STEP_MS, tuning);
+		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, foot.tuning);
 		const smashed = ran.event.smashed?.length
 			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
 			: undefined;
@@ -5390,12 +5390,12 @@ function drive(
 	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
 	if (!offer) return null;
 	const boarded = code.boardCar(offer, run.cars, tuning);
+	// On the car's nose (#1496): the look is held off it from here.
 	const seated = code.seatedPilot(
-		{ ...pilot, yaw: boarded.heading },
+		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },
 		boarded,
 		code.STILL,
-		STEP_MS,
-		tuning
+		foot.tuning
 	);
 	const event = {
 		in: {

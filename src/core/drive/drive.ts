@@ -22,7 +22,14 @@ import { box, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import type { Placement } from '../city/dressing';
 import { isCar, itemSize, RIVER_CARS, shut, type ItemRef } from '../city/kits';
-import { createPilot, pushClear, type FootIntent, type Pilot } from '../onfoot/pilot';
+import {
+	createPilot,
+	PILOT,
+	pushClear,
+	type FootIntent,
+	type Pilot,
+	type PilotTuning
+} from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Vec3 } from '../math';
 
@@ -97,8 +104,6 @@ export interface DriveTuning {
 	readonly crash: number;
 	/** A dead car coasting: its drag, m/s² (it crawls a few metres, then stops). */
 	readonly deadDrag: number;
-	/** How far the camera's look eases toward the heading each second. */
-	readonly follow: number;
 	/** Falling, m/s². */
 	readonly gravity: number;
 	/** Its collisions (#1343). */
@@ -168,7 +173,6 @@ export const DRIVE: DriveTuning = {
 	kerb: 0.45,
 	crash: 9,
 	deadDrag: 3,
-	follow: 3.5,
 	gravity: 20,
 	impacts: {
 		smash: 5,
@@ -866,23 +870,27 @@ export function hitCar(d: Drive, hits = 1): { drive: Drive; died: boolean } {
 }
 
 /**
- * The pilot in the driver's seat: where the car is, facing its way, the look
- * easing round behind it so the camera follows (the stick's own look still
- * turns it, and it swings back). Never grounded on their own feet: the car carries them.
+ * The pilot in the driver's seat: where the car is, facing its way. The look
+ * is free, as on foot (#1496, David 2026-12-14: "allow free mouse look in the
+ * cars similar to when walking"): held off the car's nose where the mouse, the
+ * look thumb or the right stick put it, carried round as the car turns, and
+ * never swung back on its own. Its pitch is clamped as on foot. The look never
+ * steers. Never grounded on their own feet: the car carries them.
+ *
+ * `pilot.facing` is the car's heading the step before (this sets it), so the
+ * look's offset off the nose is `yaw - facing`. Seat a pilot fresh with
+ * `yaw` and `facing` both on the car's heading to start on its nose.
  */
 export function seatedPilot(
 	pilot: Pilot,
 	d: Drive,
 	intent: FootIntent,
-	dtMs: number,
-	t: DriveTuning = DRIVE
+	foot: Pick<PilotTuning, 'pitchMin' | 'pitchMax'> = PILOT
 ): Pilot {
-	const dt = dtMs / 1000;
-	// The look's lag behind the heading, wrapped to (-pi, pi].
-	let lag = pilot.yaw + intent.turn - d.heading;
-	lag = Math.atan2(Math.sin(lag), Math.cos(lag));
-	const yaw = d.heading + lag * Math.exp(-t.follow * dt);
-	const pitch = clamp(pilot.pitch + intent.tilt, -0.6, 0.4);
+	const turned = d.heading + (pilot.yaw - pilot.facing) + intent.turn;
+	// Wrapped to (-pi, pi], as the pilot's own look.
+	const yaw = Math.atan2(Math.sin(turned), Math.cos(turned));
+	const pitch = clamp(pilot.pitch + intent.tilt, foot.pitchMin, foot.pitchMax);
 	return {
 		...pilot,
 		position: { x: d.x, y: d.y, z: d.z },

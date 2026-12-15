@@ -46,12 +46,7 @@ const world: FootSurroundings = { near: () => [street] };
 function seat(): { pilot: Pilot; d: Drive } {
 	const d = boardCar({ car: sedan, runs: true }, []);
 	const onFoot = createPilot({ x: 2, y: 0, z: 0 }, 2);
-	const pilot = seatedPilot(
-		{ ...onFoot, yaw: d.heading, facing: d.heading },
-		d,
-		STAND_STILL,
-		STEP_MS
-	);
+	const pilot = seatedPilot({ ...onFoot, yaw: d.heading, facing: d.heading }, d, STAND_STILL);
 	return { pilot, d };
 }
 
@@ -62,7 +57,9 @@ describe('free look in the car (#1496)', () => {
 	});
 
 	it('a 90° mouse turn is still 90° off the heading two seconds later', () => {
-		let { pilot, d } = seat();
+		const seated = seat();
+		const { d } = seated;
+		let { pilot } = seated;
 		const px = Math.PI / 2 / FOOT_INPUT.lookSensitivity;
 		const turned = footLook(
 			{
@@ -73,20 +70,20 @@ describe('free look in the car (#1496)', () => {
 			},
 			STEP_MS
 		);
-		pilot = seatedPilot(pilot, d, look(turned.turn), STEP_MS);
+		pilot = seatedPilot(pilot, d, look(turned.turn));
 		expect(off(pilot, d)).toBeCloseTo(Math.PI / 2, 4);
-		for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL, STEP_MS);
+		for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL);
 		expect(off(pilot, d)).toBeCloseTo(Math.PI / 2, 4);
 	});
 
 	it('a turning car carries the look round with it', () => {
 		let { pilot, d } = seat();
-		pilot = seatedPilot(pilot, d, look(-0.7), STEP_MS);
+		pilot = seatedPilot(pilot, d, look(-0.7));
 		const wheel = { ...STAND_STILL, forward: 1, right: 1 };
 		const from = d.heading;
 		for (let i = 0; i < TWO_S; i++) {
 			d = stepDrive(d, sedan, wheel, world, STEP_MS).drive;
-			pilot = seatedPilot(pilot, d, STAND_STILL, STEP_MS);
+			pilot = seatedPilot(pilot, d, STAND_STILL);
 		}
 		// The car turned well round, and the look stayed 0.7 left of its nose.
 		expect(Math.abs(d.heading - from)).toBeGreaterThan(0.5);
@@ -94,14 +91,16 @@ describe('free look in the car (#1496)', () => {
 	});
 
 	it('pitch is clamped as on foot, and held', () => {
-		let { pilot, d } = seat();
-		pilot = seatedPilot(pilot, d, look(0, 5), STEP_MS);
+		const seated = seat();
+		const { d } = seated;
+		let { pilot } = seated;
+		pilot = seatedPilot(pilot, d, look(0, 5));
 		expect(pilot.pitch).toBeCloseTo(PILOT.pitchMax, 6);
-		pilot = seatedPilot(pilot, d, look(0, -10), STEP_MS);
+		pilot = seatedPilot(pilot, d, look(0, -10));
 		expect(pilot.pitch).toBeCloseTo(PILOT.pitchMin, 6);
-		pilot = seatedPilot(pilot, d, look(0, 1), STEP_MS);
+		pilot = seatedPilot(pilot, d, look(0, 1));
 		const held = pilot.pitch;
-		for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL, STEP_MS);
+		for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL);
 		expect(pilot.pitch).toBeCloseTo(held, 6);
 	});
 
@@ -116,11 +115,13 @@ describe('free look in the car (#1496)', () => {
 			mouse: footLook({ thumb: none, stick: none, keys: none, mouse: { x: 100, y: 0 } }, STEP_MS)
 		};
 		for (const [name, step] of Object.entries(sources)) {
-			let { pilot, d } = seat();
-			pilot = seatedPilot(pilot, d, look(step.turn), STEP_MS);
+			const seated = seat();
+			const { d } = seated;
+			let { pilot } = seated;
+			pilot = seatedPilot(pilot, d, look(step.turn));
 			const turned = off(pilot, d);
 			expect(Math.abs(turned), name).toBeGreaterThan(0.01);
-			for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL, STEP_MS);
+			for (let i = 0; i < TWO_S; i++) pilot = seatedPilot(pilot, d, STAND_STILL);
 			expect(off(pilot, d), name).toBeCloseTo(turned, 6);
 		}
 	});
