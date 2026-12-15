@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CASSETTE, standAt, stepHeld, transfix, wake } from '../../core/cassette/cassette';
+import {
+	CASSETTE,
+	createCassette,
+	standAt,
+	stepHeld,
+	transfix,
+	wake
+} from '../../core/cassette/cassette';
 import { createHealth } from '../../core/combat/damage';
 import type { Lead } from '../../core/guide/lead';
 import { STEP_MS } from '../../core/loop';
@@ -48,7 +55,7 @@ describe('the pink note over a Zentraedi the song holds (#761)', () => {
 		const held = transfix(foe(), hold, flatRoofs);
 		const escort = transfix(foe(), hold, flatRoofs);
 		const run = {
-			cassette: { phase: 'playing', playedAt: 0, shot: null },
+			cassette: { ...createCassette(), phase: 'playing', playedAt: 0, shot: null, on: 0 },
 			lead: held,
 			waves: { escorts: [escort] }
 		} as unknown as Run;

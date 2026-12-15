@@ -13,10 +13,10 @@ describe("the record store's signs in every city (#783)", () => {
 			const layout = macrossCity(seed);
 			const s = cassetteSites(layout);
 			if (!s) throw new Error(`seed ${seed}: no cassette sites`);
-			const signs = storeSigns(layout, s.store);
+			const signs = storeSigns(layout, s.stores[0]!);
 			if (signs.length !== 2) bad.push(`seed ${seed}: ${signs.length} signs`);
 			for (const g of signs) {
-				const why = offFace(layout, s.store, g);
+				const why = offFace(layout, s.stores[0]!, g);
 				if (why) bad.push(`seed ${seed} ${g.label}: ${why}`);
 			}
 		}

@@ -22,8 +22,8 @@ import {
  */
 export function checkSites(layout: CityLayout, sites: CassetteSites, label = ''): void {
 	const shops: [Shop, readonly string[]][] = [
-		[sites.store, STORE_SIGNS],
-		[sites.stereo, STEREO_SIGNS]
+		...sites.stores.map((s): [Shop, readonly string[]] => [s, STORE_SIGNS]),
+		...sites.stereos.map((s): [Shop, readonly string[]] => [s, STEREO_SIGNS])
 	];
 	for (const [shop, kinds] of shops) {
 		expect(kinds, label).toContain(shop.sign);
@@ -55,9 +55,21 @@ export function checkSites(layout: CityLayout, sites: CassetteSites, label = '')
  * it, each clear of every building's lot and of the others.
  */
 export function checkHoldSpots(layout: CityLayout, sites: CassetteSites, label = ''): void {
-	const spots = holdSpots(sites, cityProxies(layout).slice(0, -6));
+	const solids = cityProxies(layout).slice(0, -6);
+	sites.stereos.forEach((stereo, j) =>
+		checkStereoSpots(layout, stereo, solids, `${label} radio ${j}`)
+	);
+}
+
+function checkStereoSpots(
+	layout: CityLayout,
+	stereo: Shop,
+	solids: ReturnType<typeof cityProxies>,
+	label: string
+): void {
+	const spots = holdSpots(stereo, solids);
 	expect(spots.length, label).toBeGreaterThanOrEqual(3);
-	const { door, out } = sites.stereo;
+	const { door, out } = stereo;
 	const mx = (door.a[0] + door.b[0]) / 2;
 	const mz = (door.a[1] + door.b[1]) / 2;
 	expect(Math.hypot(spots[0]!.x - mx, spots[0]!.z - mz), label).toBeLessThan(40);

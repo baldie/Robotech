@@ -160,3 +160,28 @@ export const PROPS_1045: Record<
 		proxiesJam: '523cebe8:333711'
 	}
 };
+
+/**
+ * Three record stores and three radio shops (#1482), where there were one of
+ * each: in macrossCity(31) the new shops' sloped roofs are flattened for their
+ * billboards (core/cassette/shopRoofs), so the lists with those buildings in
+ * them move. Over every table above; the props' (PROPS_1045) too.
+ */
+export const AFTER_1482: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'macrossCity(31)': {
+		proxies: 'bf3dc8e0:326963',
+		proxiesJam: 'd6c9c94d:333709',
+		solid: '1972d4b5:240012',
+		undressed: '41fc6253:311715',
+		scorch: '1972d4b5:240012',
+		roamBuildings: 'db88db21:192982',
+		mindSolids: '71ea3363:80363'
+	}
+};
+
+/** The same (#1482), over PROPS_1045's lists with the new props. */
+export const PROPS_1482: Partial<
+	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
+> = {
+	'macrossCity(31)': { proxiesJam: 'd6c9c94d:333709' }
+};

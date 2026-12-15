@@ -17,7 +17,7 @@ import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
 import { pickHatch, type HatchSite } from '../beacon/hatch';
 import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
-import { cassetteSites } from '../cassette/sites';
+import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
 import * as driveCode from '../drive';
@@ -369,7 +369,7 @@ function beaconRules(
 	built: CityBuilt
 ): NonNullable<RunRules['beacon']> | null {
 	const shops = cassetteSites(sim.layout);
-	const site = beaconSite(sim.layout, shops ? [shops.store.at, shops.stereo.at] : []);
+	const site = beaconSite(sim.layout, shops ? allShops(shops).map((s) => s.at) : []);
 	if (!site) return null;
 	const tops = simTops(sim);
 	// A building between where it steps out and the beacon, short of the beacon's own block.

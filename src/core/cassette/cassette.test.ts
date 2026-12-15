@@ -16,6 +16,8 @@ import {
 	cassetteOffer,
 	songOn,
 	createCassette,
+	playDisc,
+	takeDisc,
 	cutsceneOn,
 	hearsSong,
 	freeSpot,
@@ -52,8 +54,8 @@ const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 	yaw: Math.atan2(out.x, out.z)
 });
 const sites: CassetteSites = {
-	store: shop(3, { x: -400, y: 0, z: 0 }),
-	stereo: shop(9, { x: 300, y: 0, z: 0 })
+	stores: [shop(3, { x: -400, y: 0, z: 0 })],
+	stereos: [shop(9, { x: 300, y: 0, z: 0 })]
 };
 const foe = (at: Vec3, facing: Vec3 = { x: 1, y: 0, z: 0 }, over: Partial<Lead> = {}): Lead => ({
 	travelled: 0,
@@ -65,7 +67,7 @@ const foe = (at: Vec3, facing: Vec3 = { x: 1, y: 0, z: 0 }, over: Partial<Lead> 
 	...over
 });
 const run = (lead: Lead, ms: number) => {
-	for (let t = 0; t < ms; t += STEP_MS) lead = stepHeld(lead, sites.stereo.at, STEP_MS);
+	for (let t = 0; t < ms; t += STEP_MS) lead = stepHeld(lead, sites.stereos[0]!.at, STEP_MS);
 	return lead;
 };
 
@@ -84,12 +86,12 @@ describe("Minmei's cassette (#450)", () => {
 			const layout = macrossCity(seed);
 			const s = cassetteSites(layout)!;
 			expect(s).not.toBeNull();
-			expect(s.store.building).not.toBe(s.stereo.building);
-			expect(s.store.door.shop && s.stereo.door.shop).toBe(true);
-			const lots = [s.store, s.stereo].map((x) => layout.buildings[x.building]!.lot);
+			expect(s.stores[0]!.building).not.toBe(s.stereos[0]!.building);
+			expect(s.stores[0]!.door.shop && s.stereos[0]!.door.shop).toBe(true);
+			const lots = [s.stores[0]!, s.stereos[0]!].map((x) => layout.buildings[x.building]!.lot);
 			expect(gap(lots[0]!, lots[1]!)).toBeGreaterThanOrEqual(CASSETTE.apart);
 			// Each spot is inside its own building's lot, on its ground floor.
-			[s.store, s.stereo].forEach((x, i) => {
+			[s.stores[0]!, s.stereos[0]!].forEach((x, i) => {
 				const lot = lots[i]!;
 				expect(x.at.x).toBeGreaterThan(lot.x0);
 				expect(x.at.x).toBeLessThan(lot.x1);
@@ -117,13 +119,13 @@ describe("Minmei's cassette (#450)", () => {
 		};
 		const s = cassetteSites(unsigned)!;
 		expect(s).not.toBeNull();
-		expect(s.store.sign).toBeNull();
-		expect(s.stereo.sign).toBeNull();
+		expect(s.stores[0]!.sign).toBeNull();
+		expect(s.stereos[0]!.sign).toBeNull();
 	});
 
 	it('offers the take beside the tape, and the play beside the stereo once carried', () => {
-		const shelf = createCassette();
-		const at = sites.store.at;
+		const shelf = createCassette(sites);
+		const at = sites.stores[0]!.at;
 		expect(cassetteOffer(shelf, sites, at)).toBe('take');
 		expect(cassetteOffer(shelf, sites, { ...at, x: at.x + 1.5 })).toBe('take');
 		expect(cassetteOffer(shelf, sites, { ...at, x: at.x + 3 })).toBeNull();
@@ -131,22 +133,22 @@ describe("Minmei's cassette (#450)", () => {
 		expect(cassetteOffer(shelf, sites, { ...at, y: at.y + 3.2 })).toBeNull();
 		expect(cassetteOffer(shelf, sites, null)).toBeNull();
 		// Nothing at the stereo until it is carried; then nothing more at the store.
-		expect(cassetteOffer(shelf, sites, sites.stereo.at)).toBeNull();
-		const carried = { ...shelf, phase: 'carried' as const };
-		expect(cassetteOffer(carried, sites, sites.stereo.at)).toBe('play');
+		expect(cassetteOffer(shelf, sites, sites.stereos[0]!.at)).toBeNull();
+		const carried = takeDisc(shelf, 0);
+		expect(cassetteOffer(carried, sites, sites.stereos[0]!.at)).toBe('play');
 		expect(cassetteOffer(carried, sites, at)).toBeNull();
-		expect(cassetteOffer({ ...shelf, phase: 'playing' }, sites, sites.stereo.at)).toBeNull();
+		expect(cassetteOffer({ ...shelf, phase: 'playing' }, sites, sites.stereos[0]!.at)).toBeNull();
 	});
 
 	it('is heard to its earshot, the loudest thing in the city', () => {
 		expect(CASSETTE.earshot).toBeGreaterThan(850);
-		expect(hearsSong({ x: 300 + 880, y: 50, z: 0 }, sites)).toBe(true);
-		expect(hearsSong({ x: 300 + 950, y: 0, z: 0 }, sites)).toBe(false);
+		expect(hearsSong({ x: 300 + 880, y: 50, z: 0 }, sites.stereos[0]!)).toBe(true);
+		expect(hearsSong({ x: 300 + 950, y: 0, z: 0 }, sites.stereos[0]!)).toBe(false);
 	});
 
 	it('turns a Zentraedi to the sound, looks up, then takes it slowly to its spot before the shop', () => {
 		const start = foe({ x: 600, y: 52, z: 40 }, { x: 1, y: 0, z: 0 });
-		const hold = standAt(start, holdPoint(sites, 0));
+		const hold = standAt(start, holdPoint(sites.stereos[0]!, 0));
 		let held = transfix(start, hold, () => 0);
 		expect(held.transfix!.state).toBe('held');
 		expect(spellbound(held)).toBe(true);
@@ -179,12 +181,12 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('crosses the roofs between over their tops, never through them', () => {
 		const start = foe({ x: 600, y: 52, z: 40 });
-		const hold = holdPoint(sites, 0);
+		const hold = holdPoint(sites.stereos[0]!, 0);
 		const tops = (x: number) => (x > 400 && x < 500 ? 90 : 0);
 		let held = transfix(start, hold, tops);
 		expect(held.transfix!.cruise).toBeGreaterThanOrEqual(90 + CASSETTE.overRoofs);
 		for (let t = 0; t < 120_000; t += STEP_MS) {
-			held = stepHeld(held, sites.stereo.at, STEP_MS);
+			held = stepHeld(held, sites.stereos[0]!.at, STEP_MS);
 			if (held.position.x > 400 && held.position.x < 500)
 				expect(held.position.y).toBeGreaterThan(90);
 		}
@@ -192,7 +194,7 @@ describe("Minmei's cassette (#450)", () => {
 	});
 
 	it('spreads the held along the street, not on top of each other', () => {
-		const spots = [0, 1, 2].map((k) => holdPoint(sites, k));
+		const spots = [0, 1, 2].map((k) => holdPoint(sites.stereos[0]!, k));
 		expect(Math.hypot(spots[0]!.x - spots[1]!.x, spots[0]!.z - spots[1]!.z)).toBeCloseTo(
 			CASSETTE.holdSpread
 		);
@@ -207,7 +209,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('brings a battle pod down from high in the air onto its feet on the street before the stereo (#786)', () => {
 		const start = pod({ x: 650, y: 140, z: 60 });
-		const feet = holdPoint(sites, 0);
+		const feet = holdPoint(sites.stereos[0]!, 0);
 		let held = transfix(start, standAt(start, feet), () => 0);
 		held = run(held, 120_000);
 		// Its soles on the street, its body its stand over them.
@@ -215,9 +217,9 @@ describe("Minmei's cassette (#450)", () => {
 		expect(held.walker!.grounded).toBe(true);
 		expect(held.moving).toBe(false);
 		// In front of the shop: out of its door, within a street's width.
-		const { out } = sites.stereo;
-		const dx = held.position.x - sites.stereo.at.x;
-		const dz = held.position.z - sites.stereo.at.z;
+		const { out } = sites.stereos[0]!;
+		const dx = held.position.x - sites.stereos[0]!.at.x;
+		const dz = held.position.z - sites.stereos[0]!.at.z;
 		expect(dx * out.x + dz * out.z).toBeGreaterThan(5);
 		expect(Math.hypot(dx, dz)).toBeLessThan(30);
 		// Facing the shop, upright.
@@ -230,10 +232,10 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('walks a pod already on the street to its spot on its feet, not up into the air (#786)', () => {
 		const start = pod({ x: 380, y: 13, z: 14 });
-		const feet = holdPoint(sites, 0);
+		const feet = holdPoint(sites.stereos[0]!, 0);
 		let held = transfix(start, standAt(start, feet), () => 0);
 		for (let t = 0; t < 60_000; t += STEP_MS) {
-			held = stepHeld(held, sites.stereo.at, STEP_MS);
+			held = stepHeld(held, sites.stereos[0]!.at, STEP_MS);
 			expect(held.position.y).toBeCloseTo(13, 3);
 		}
 		expect(held.walker!.grounded).toBe(true);
@@ -243,7 +245,7 @@ describe("Minmei's cassette (#450)", () => {
 	// #892 (David): "instead of the intruders floating over to the store when they hear the music, have them run down the streets".
 	it('runs a pod down its route on its feet, turning at the corners, to its spot (#892)', () => {
 		const start = pod({ x: 0, y: 13, z: 200 });
-		const feet = holdPoint(sites, 0);
+		const feet = holdPoint(sites.stereos[0]!, 0);
 		const hold = standAt(start, feet);
 		const corner = { x: 0, y: hold.y, z: hold.z };
 		let held = transfix(start, hold, () => 0, CASSETTE, [corner, hold]);
@@ -252,7 +254,7 @@ describe("Minmei's cassette (#450)", () => {
 		let steps = 0;
 		for (let t = 0; t < 60_000; t += STEP_MS) {
 			const was = held;
-			held = stepHeld(held, sites.stereo.at, STEP_MS);
+			held = stepHeld(held, sites.stereos[0]!.at, STEP_MS);
 			// On the street the whole way: never up into the air.
 			expect(held.position.y).toBeCloseTo(13, 3);
 			// On its route: down x = 0 first, then along z = hold.z, never across the corner.
@@ -275,7 +277,7 @@ describe("Minmei's cassette (#450)", () => {
 		expect(held.position.z).toBeCloseTo(hold.z, 6);
 		expect(held.walker!.grounded).toBe(true);
 		expect(held.moving).toBe(false);
-		const { out } = sites.stereo;
+		const { out } = sites.stereos[0]!;
 		const f = rotateVector(held.orientation, { x: 0, y: 0, z: 1 });
 		expect(f.x * -out.x + f.z * -out.z).toBeGreaterThan(0.9);
 		// Its stride covered the run: its legs ran it.
@@ -284,7 +286,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('keeps the beat: a running pod turns and looks up first, where it heard the song (#892)', () => {
 		const start = pod({ x: 0, y: 13, z: 200 });
-		const hold = standAt(start, holdPoint(sites, 0));
+		const hold = standAt(start, holdPoint(sites.stereos[0]!, 0));
 		const held = run(
 			transfix(start, hold, () => 0, CASSETTE, [hold]),
 			CASSETTE.turnMs + CASSETTE.lookMs - STEP_MS
@@ -294,7 +296,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('drops a pod caught mid-jump onto the street before it runs (#892)', () => {
 		const start = pod({ x: 0, y: 40, z: 200 });
-		const hold = standAt(start, holdPoint(sites, 0));
+		const hold = standAt(start, holdPoint(sites.stereos[0]!, 0));
 		let held = transfix(start, hold, () => 0, CASSETTE, [hold]);
 		held = run(held, CASSETTE.turnMs + CASSETTE.lookMs + 200);
 		expect(held.position.x).toBe(0);
@@ -306,7 +308,7 @@ describe("Minmei's cassette (#450)", () => {
 	});
 
 	it('runs only a pod on its legs: the power armour and the boss take no route (#892)', () => {
-		const hold = holdPoint(sites, 0);
+		const hold = holdPoint(sites.stereos[0]!, 0);
 		expect(
 			transfix(foe({ x: 0, y: 40, z: 0 }), hold, () => 0, CASSETTE, [hold]).transfix!.route
 		).toBeUndefined();
@@ -316,7 +318,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('stands the power armour (pods off) upright on its feet too, never chest-down in the air (#786)', () => {
 		const start = foe({ x: 650, y: 120, z: 60 });
-		let held = transfix(start, standAt(start, holdPoint(sites, 0)), () => 0);
+		let held = transfix(start, standAt(start, holdPoint(sites.stereos[0]!, 0)), () => 0);
 		held = run(held, 120_000);
 		expect(held.position.y).toBeCloseTo(CASSETTE.armourStand, 3);
 		// The model as drawn (its alignment inside the pivot) stands up straight.
@@ -325,13 +327,13 @@ describe("Minmei's cassette (#450)", () => {
 	});
 
 	it('gives each the song takes its own spot, and none twice (#786)', () => {
-		const spots = [holdPoint(sites, 0), holdPoint(sites, 1)];
-		const first = freeSpot(spots, [], sites);
+		const spots = [holdPoint(sites.stereos[0]!, 0), holdPoint(sites.stereos[0]!, 1)];
+		const first = freeSpot(spots, [], sites.stereos[0]!);
 		expect(first).toBe(spots[0]);
-		const second = freeSpot(spots, [standAt(pod(first), first)], sites);
+		const second = freeSpot(spots, [standAt(pod(first), first)], sites.stereos[0]!);
 		expect(second).toBe(spots[1]);
 		// Past the list, along the street, still free.
-		const third = freeSpot(spots, [first, second], sites);
+		const third = freeSpot(spots, [first, second], sites.stereos[0]!);
 		expect(Math.hypot(third.x - first.x, third.z - first.z)).toBeGreaterThan(1);
 		expect(Math.hypot(third.x - second.x, third.z - second.z)).toBeGreaterThan(1);
 	});
@@ -344,7 +346,7 @@ describe("Minmei's cassette (#450)", () => {
 	it('only staggers the boss: it reels where it is a few seconds, then shakes it off', () => {
 		const boss = transfix(
 			foe({ x: 500, y: 60, z: 0 }, undefined, { role: 'boss' }),
-			holdPoint(sites, 0),
+			holdPoint(sites.stereos[0]!, 0),
 			() => 0
 		);
 		expect(boss.transfix!.state).toBe('reeling');
@@ -355,48 +357,50 @@ describe("Minmei's cassette (#450)", () => {
 		expect(back.transfix!.state).toBe('woken');
 		expect(spellbound(back)).toBe(false);
 		// Never held again.
-		expect(transfix(back, holdPoint(sites, 0), () => 0)).toBe(back);
+		expect(transfix(back, holdPoint(sites.stereos[0]!, 0), () => 0)).toBe(back);
 	});
 
 	it('wakes the one attacked, for good', () => {
-		const held = transfix(foe({ x: 500, y: 60, z: 0 }), holdPoint(sites, 0), () => 0);
+		const held = transfix(foe({ x: 500, y: 60, z: 0 }), holdPoint(sites.stereos[0]!, 0), () => 0);
 		const woken = wake(held);
 		expect(spellbound(woken)).toBe(false);
-		expect(transfix(woken, holdPoint(sites, 0), () => 0)).toBe(woken);
+		expect(transfix(woken, holdPoint(sites.stereos[0]!, 0), () => 0)).toBe(woken);
 		// A woken one steps as itself: stepHeld leaves it be.
-		expect(stepHeld(woken, sites.stereo.at, STEP_MS)).toBe(woken);
+		expect(stepHeld(woken, sites.stereos[0]!.at, STEP_MS)).toBe(woken);
 	});
 
 	it('loses the stereo to a Zentraedi blowing up beside it, or a dumbfire, and not to one far off', () => {
-		const at = sites.stereo.at;
+		const at = sites.stereos[0]!.at;
 		expect(stereoBlown(at, [], [])).toBe(false);
-		expect(stereoBlown(at, [holdPoint(sites, 0)], [])).toBe(true);
+		expect(stereoBlown(at, [holdPoint(sites.stereos[0]!, 0)], [])).toBe(true);
 		expect(stereoBlown(at, [{ x: at.x + 200, y: 44, z: at.z }], [])).toBe(false);
 		expect(stereoBlown(at, [], [{ x: at.x + 30, y: 20, z: at.z }])).toBe(true);
 		expect(stereoBlown(at, [], [{ x: at.x + 120, y: 20, z: at.z }])).toBe(false);
 	});
 
 	it('cuts the song out with the stereo’s building, and only that building', () => {
-		const playing = { ...createCassette(), phase: 'playing' as const, playedAt: 0 };
-		expect(wreckBuilding(playing, sites, sites.stereo.building).phase).toBe('silent');
-		expect(wreckBuilding(playing, sites, sites.store.building)).toBe(playing);
+		const playing = playDisc(takeDisc(createCassette(sites), 0), 0, 0);
+		expect(wreckBuilding(playing, sites, sites.stereos[0]!.building).phase).toBe('silent');
+		expect(wreckBuilding(playing, sites, sites.stores[0]!.building)).toBe(playing);
 	});
 
 	it('loses the song for the run when either shop falls first (#531)', () => {
-		const shelf = createCassette();
-		const carried = { ...shelf, phase: 'carried' as const };
+		const shelf = createCassette(sites);
+		const carried = takeDisc(shelf, 0);
 		// The record store down before the tape is found: buried with it.
-		expect(wreckBuilding(shelf, sites, sites.store.building).phase).toBe('silent');
+		expect(wreckBuilding(shelf, sites, sites.stores[0]!.building).phase).toBe('silent');
 		// Once it is in hand, the store can fall.
-		expect(wreckBuilding(carried, sites, sites.store.building)).toBe(carried);
+		expect(wreckBuilding(carried, sites, sites.stores[0]!.building)).toBe(carried);
 		// The stereo down before it is played: nothing to play it on.
-		expect(wreckBuilding(shelf, sites, sites.stereo.building).phase).toBe('silent');
-		expect(wreckBuilding(carried, sites, sites.stereo.building).phase).toBe('silent');
+		expect(wreckBuilding(shelf, sites, sites.stereos[0]!.building).phase).toBe('silent');
+		expect(wreckBuilding(carried, sites, sites.stereos[0]!.building).phase).toBe('silent');
 		// Any other building: nothing.
-		const other = [0, 1, 2].find((b) => b !== sites.store.building && b !== sites.stereo.building)!;
+		const other = [0, 1, 2].find(
+			(b) => b !== sites.stores[0]!.building && b !== sites.stereos[0]!.building
+		)!;
 		expect(wreckBuilding(shelf, sites, other)).toBe(shelf);
 		const silent = { ...shelf, phase: 'silent' as const };
-		expect(wreckBuilding(silent, sites, sites.stereo.building)).toBe(silent);
+		expect(wreckBuilding(silent, sites, sites.stereos[0]!.building)).toBe(silent);
 	});
 
 	it('runs the cutscene from behind the Zentraedi, for its few seconds only', () => {
@@ -404,7 +408,13 @@ describe("Minmei's cassette (#450)", () => {
 		const eye = shotEye(lead);
 		expect(eye.z).toBeCloseTo(-CASSETTE.cutBack);
 		expect(eye.y).toBeGreaterThan(lead.position.y);
-		const c = { phase: 'playing' as const, playedAt: 1000, shot: { foe: 0, eye } };
+		const c = {
+			...createCassette(sites),
+			on: 0,
+			phase: 'playing' as const,
+			playedAt: 1000,
+			shot: { foe: 0, eye }
+		};
 		// After the song's beat alone (#748), for its few seconds.
 		const from = 1000 + CASSETTE.leadMs;
 		expect(cutsceneOn(c, from - 1)).toBe(false);
@@ -421,8 +431,14 @@ describe("Minmei's cassette (#450)", () => {
 	it('lets the song play alone a beat of 1.5 to 2.5 s before anyone notices (#748)', () => {
 		expect(CASSETTE.leadMs).toBeGreaterThanOrEqual(1500);
 		expect(CASSETTE.leadMs).toBeLessThanOrEqual(2500);
-		const c = { phase: 'playing' as const, playedAt: 1000, shot: null };
-		expect(beatOver(createCassette(), 5000)).toBe(false);
+		const c = {
+			...createCassette(sites),
+			on: 0,
+			phase: 'playing' as const,
+			playedAt: 1000,
+			shot: null
+		};
+		expect(beatOver(createCassette(sites), 5000)).toBe(false);
 		expect(beatOver(c, 1000 + CASSETTE.leadMs - 1)).toBe(false);
 		expect(beatOver(c, 1000 + CASSETTE.leadMs)).toBe(true);
 		// It ends in exactly one step, on the run's float clock.
@@ -458,12 +474,18 @@ describe("Minmei's cassette (#450)", () => {
 	});
 
 	it('is heard only once the click is over, and never with the stereo gone (#881)', () => {
-		const c = { phase: 'playing' as const, playedAt: 1000, shot: null };
+		const c = {
+			...createCassette(sites),
+			on: 0,
+			phase: 'playing' as const,
+			playedAt: 1000,
+			shot: null
+		};
 		expect(songOn(c, 999)).toBe(false);
 		expect(songOn(c, 1000)).toBe(true);
 		expect(songOn(c, 5000)).toBe(true);
 		expect(songOn({ ...c, phase: 'silent' }, 5000)).toBe(false);
-		expect(songOn(createCassette(), 5000)).toBe(false);
+		expect(songOn(createCassette(sites), 5000)).toBe(false);
 		expect(songOn(null, 5000)).toBe(false);
 	});
 });

@@ -38,7 +38,7 @@ export const STEREO_SIGNS: readonly string[] = ['RADIO', 'ELECTRONICS'];
 export const OWN_DESK: ItemRef = 'office/desk';
 export const OWN_DESK_TOP = itemSize(OWN_DESK)[1];
 
-/** One of the two shops: its building, its door, and the spot inside. */
+/** One of the shops (a record store or a radio shop): its building, its door, and the spot inside. */
 export interface Shop {
 	readonly building: number;
 	readonly door: StreetDoor;
@@ -58,10 +58,19 @@ export interface Shop {
 	readonly yaw: number;
 }
 
+/**
+ * Every record store and radio shop this city (#1482): `CASSETTE.shops` of
+ * each, each record store with one of Minmei's discs, each radio shop with a
+ * boombox, spread across the city. Any disc plays in any boombox. Fewer only
+ * in a city that has not the shops to give (none seen yet).
+ */
 export interface CassetteSites {
-	readonly store: Shop;
-	readonly stereo: Shop;
+	readonly stores: readonly Shop[];
+	readonly stereos: readonly Shop[];
 }
+
+/** Every shop of both kinds: the record stores, then the radio shops. */
+export const allShops = (s: CassetteSites): readonly Shop[] => [...s.stores, ...s.stereos];
 
 const sites = new WeakMap<CityLayout, CassetteSites | null>();
 
@@ -123,13 +132,16 @@ function shopAt(
 }
 
 /**
- * Where the stereo and the record store are (#439, #655): the stereo's shop
- * a building whose shopfront sign reads RADIO or ELECTRONICS, picked by the
- * seed; the record store another, under a RECORDS or MUSIC sign, kept
- * `apart` from it by `spread`. A city with no such pair (none seen yet: a
- * city has thirty-odd of each sign) falls back to any two shop doors far
- * enough apart. The same for the same city; null if it has no two shops far
- * enough apart at all.
+ * Where the radio shops and the record stores are (#439, #655, #1482): each
+ * radio shop a building whose shopfront sign reads RADIO or ELECTRONICS, each
+ * record store one under a RECORDS or MUSIC sign, picked by the seed. No two
+ * radio shops within `spacing` of each other, no two record stores, and no
+ * record store within `apart` of a radio shop (`spread`), so the three of
+ * each sit in different parts of the city and the song is a choice of route.
+ * A city without such shops (none seen yet: a city has thirty-odd of each
+ * sign) falls back to any shop doors so spread. The same for the same city,
+ * so a death keeps them and a fresh game (a new city seed) moves them; null
+ * if it has not one of each at all.
  */
 export function cassetteSites(
 	layout: CityLayout,
@@ -137,10 +149,25 @@ export function cassetteSites(
 ): CassetteSites | null {
 	const known = sites.get(layout);
 	if (known !== undefined) return known;
-	const out = pickSites(layout, t, true) ?? pickSites(layout, t, false);
+	const full = (s: CassetteSites | null) =>
+		!!s && s.stores.length >= t.shops && s.stereos.length >= t.shops;
+	// Under their signs, at the spacing, then a little closer (SPACING_STEPS), before any shop door.
+	let best: CassetteSites | null = null;
+	for (const k of SPACING_STEPS) {
+		const signed = pickSites(layout, { ...t, spacing: t.spacing * k, apart: t.apart * k }, true);
+		if (full(signed)) {
+			best = signed;
+			break;
+		}
+		best ??= signed;
+	}
+	const out = full(best) ? best : (pickSites(layout, t, false) ?? best);
 	sites.set(layout, out);
 	return out;
 }
+
+/** A city whose signed shops cannot keep the spacing tries again this much of it (#1482). */
+export const SPACING_STEPS = [1, 0.8, 0.6] as const;
 
 function pickSites(layout: CityLayout, t: CassetteTuning, signed: boolean): CassetteSites | null {
 	const rnd = seeded(((layout.seed * 31 + 450) ^ 0x2545f491) >>> 0);
@@ -163,28 +190,48 @@ function pickSites(layout: CityLayout, t: CassetteTuning, signed: boolean): Cass
 		}
 		return null;
 	};
-	// Rule 7: both reached on legs (city/reach), so a spare that is nearly empty can still finish.
+	// Rule 7: every one reached on legs (city/reach), so a spare that is nearly empty can still finish.
 	const legs = (i: number) => lotOnLegs(layout, lot(i));
 	const stereoSign = under(stereoKinds);
 	const storeSign = under(storeKinds);
-	const stereo = first(
-		spread(ids, lot, rnd, { spacing: 120, max: 12, where: (i) => stereoSign(i) && legs(i) }),
-		stereoKinds
-	);
-	if (!stereo) return null;
-	const store = first(
-		spread(ids, lot, rnd, {
-			spacing: 120,
-			max: 12,
-			where: (i) => storeSign(i) && legs(i),
-			keepFrom: [{ area: lot(stereo.id), distance: t.apart }]
-		}),
-		storeKinds
-	);
-	if (!store) return null;
+	type Found = { id: number; found: { door: StreetDoor; sign: string | null } };
+	const stereos: Found[] = [];
+	const stores: Found[] = [];
+	const away = (from: readonly Found[], distance: number) =>
+		from.map((f) => ({ area: lot(f.id), distance }));
+	// The radio shops first, each `spacing` from the others...
+	for (let k = 0; k < t.shops; k++) {
+		const next = first(
+			spread(ids, lot, rnd, {
+				spacing: 120,
+				max: 12,
+				where: (i) => stereoSign(i) && legs(i),
+				keepFrom: away(stereos, t.spacing)
+			}),
+			stereoKinds
+		);
+		if (!next) break;
+		stereos.push(next);
+	}
+	if (!stereos.length) return null;
+	// ...then the record stores, each `spacing` from the others and `apart` from every radio shop.
+	for (let k = 0; k < t.shops; k++) {
+		const next = first(
+			spread(ids, lot, rnd, {
+				spacing: 120,
+				max: 12,
+				where: (i) => storeSign(i) && legs(i),
+				keepFrom: [...away(stores, t.spacing), ...away(stereos, t.apart)]
+			}),
+			storeKinds
+		);
+		if (!next) break;
+		stores.push(next);
+	}
+	if (!stores.length) return null;
 	return {
-		store: shopAt(store.id, store.found, t.tapeIn),
-		stereo: shopAt(stereo.id, stereo.found, t.stereoIn)
+		stores: stores.map((s) => shopAt(s.id, s.found, t.tapeIn)),
+		stereos: stereos.map((s) => shopAt(s.id, s.found, t.stereoIn))
 	};
 }
 
@@ -209,8 +256,8 @@ function columnClear(b: Box, x: number, z: number, y0: number, tall: number, r: 
 }
 
 /**
- * Where the song's held Zentraedi stand (#786): on the street before the
- * stereo's shop, best first, their soles on the street (y 0, as guide/roam has them).
+ * Where the song's held Zentraedi stand (#786): on the street before
+ * `stereo`'s shop, best first, their soles on the street (y 0, as guide/roam has them).
  * The best is `holdOut` out from its door; the rest go along the street from
  * it, then a little nearer the far kerb or the shop, `holdSpread` apart. Each
  * keeps `holdClear` of ground round it, `holdTall` high, clear of every one of
@@ -219,11 +266,11 @@ function columnClear(b: Box, x: number, z: number, y0: number, tall: number, r: 
  * if no ground near the door is clear (then cassette holdPoint).
  */
 export function holdSpots(
-	sites: CassetteSites,
+	stereo: Shop,
 	solids: readonly Box[],
 	t: CassetteTuning = CASSETTE
 ): Vec3[] {
-	const { door, out } = sites.stereo;
+	const { door, out } = stereo;
 	const mx = (door.a[0] + door.b[0]) / 2;
 	const mz = (door.a[1] + door.b[1]) / 2;
 	// The street, where guide/roam keeps a walker's soles (the shop's floor is a kerb higher).

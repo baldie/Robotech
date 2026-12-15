@@ -62,8 +62,8 @@ const shop = (building: number, at: Vec3): Shop => ({
 	yaw: 0
 });
 const sites: CassetteSites = {
-	store: shop(1, { x: 20, y: 0, z: boulevard - 30 }),
-	stereo: shop(2, { x: 60, y: 0, z: boulevard - 30 })
+	stores: [shop(1, { x: 20, y: 0, z: boulevard - 30 })],
+	stereos: [shop(2, { x: 60, y: 0, z: boulevard - 30 })]
 };
 const racks: Rack[] = [{ building: 3, at: { x: 40, y: 0, z: boulevard - 20 } }];
 const roof: RoofPart = {
@@ -210,17 +210,17 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 	});
 
 	it('Take disc and Play disc: only facing the shelf, and the stereo', () => {
-		const away = at(parked(), before(sites.store.at), AWAY);
+		const away = at(parked(), before(sites.stores[0]!.at), AWAY);
 		expect(useOffer(away, facingRules)).toBeNull();
 		expect(step(away, { press: true }).run.cassette!.phase).toBe('shelf');
-		const facing = at(parked(), before(sites.store.at), FACE);
+		const facing = at(parked(), before(sites.stores[0]!.at), FACE);
 		expect(useOffer(facing, facingRules)).toBe('take');
 		const carried = step(facing, { press: true }).run;
 		expect(carried.cassette!.phase).toBe('carried');
-		const playAway = at(carried, before(sites.stereo.at), AWAY);
+		const playAway = at(carried, before(sites.stereos[0]!.at), AWAY);
 		expect(useOffer(playAway, facingRules)).toBeNull();
 		expect(step(playAway, { press: true }).run.cassette!.phase).toBe('carried');
-		const play = at(carried, before(sites.stereo.at), FACE);
+		const play = at(carried, before(sites.stereos[0]!.at), FACE);
 		expect(useOffer(play, facingRules)).toBe('play');
 		expect(step(play, { press: true }).run.cassette!.phase).toBe('playing');
 	});
@@ -288,7 +288,9 @@ describe('the Use acts only on what the pilot faces (#1175)', () => {
 	it('with no facing rule: reach alone, facing away or not, as before', () => {
 		expect(useOffer(at(parked(reachOnly), beside, 0), reachOnly)).toBe('in');
 		expect(useOffer(at(parked(reachOnly), before(racks[0]!.at), AWAY), reachOnly)).toBe('kit');
-		expect(useOffer(at(parked(reachOnly), before(sites.store.at), AWAY), reachOnly)).toBe('take');
+		expect(useOffer(at(parked(reachOnly), before(sites.stores[0]!.at), AWAY), reachOnly)).toBe(
+			'take'
+		);
 		expect(useOffer(at(parked(reachOnly), before(shelf.at), AWAY), reachOnly)).toBe('beacon');
 		const away = at(parked(reachOnly), beside, 0);
 		expect(step(away, { press: true }, reachOnly).foot?.boarded).toBe(true);

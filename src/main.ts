@@ -68,13 +68,21 @@ import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, shelterOf, type LearnedRules, type RoamRules } from './core/guide/roam';
 import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
-import { CASSETTE, cutsceneOn, songOn, shotView } from './core/cassette/cassette';
+import {
+	CASSETTE,
+	cassetteShown,
+	cutsceneOn,
+	playingStereo,
+	songOn,
+	shotView,
+	type Cassette
+} from './core/cassette/cassette';
 import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { pickRadioShow } from './core/cassette/deadRadio';
 import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
-import type { CassetteSites } from './core/cassette/sites';
+import type { CassetteSites, Shop } from './core/cassette/sites';
 import { roundAt } from './core/beacon/beacon';
 import {
 	cutMuzzles,
@@ -2780,18 +2788,40 @@ function beaconPoint(): Vec3 | null {
 					: null;
 	return at ? { x: at.x, y: at.y + 6, z: at.z } : null;
 }
-/** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
+/**
+ * Where a shop's mark sits while flying (#690): over its billboard, or over
+ * its door without one. With three of each (#1482), the nearest to `from` of
+ * those still open: a record store with its disc, a standing boombox.
+ * Taste call (taste:ui): one mark per kind, the nearest, a guess.
+ */
 function shopPoint(
 	kind: Exclude<ShopMarkKind, 'beacon'>,
 	sites: CassetteSites,
-	boards: readonly ShopBoard[]
-): Vec3 {
-	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
+	boards: readonly ShopBoard[],
+	c: Cassette | null | undefined,
+	from: Vec3
+): Vec3 | null {
+	const disc = kind === 'disc';
+	const open = (disc ? sites.stores : sites.stereos).filter((_, i) =>
+		disc ? !!c?.stores[i]?.disc : !!c?.stereos[i]?.standing
+	);
+	let shop: Shop | null = null;
+	let gap = Infinity;
+	for (const o of open) {
+		const d = Math.hypot(o.at.x - from.x, o.at.z - from.z);
+		if (d < gap) {
+			gap = d;
+			shop = o;
+		}
+	}
+	if (!shop) return null;
+	const b = boards.find((x) => x.building === shop.building);
 	// Just over its top edge, clear of its lettering.
 	if (b) return { x: b.x, y: b.y + b.height + 4, z: b.z };
-	const at = (kind === 'disc' ? sites.store : sites.stereo).at;
-	return { x: at.x, y: at.y + 6, z: at.z };
+	return { x: shop.at.x, y: shop.at.y + 6, z: shop.at.z };
 }
+/** Where the song was last heard from (#1482): the boombox that played it last. */
+let songFrom: Vec3 | null = null;
 const radioShow = pickRadioShow(search);
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
@@ -2823,7 +2853,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
 	const kit = (arrivalCity?.city ?? city)?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
-	kit?.show(c && sites ? c.phase : null);
+	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		soundtrack.duck(1);
@@ -2835,11 +2865,11 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	// Destroyed, the stereo stays, dark and smoking (#787): `played` tells a destroyed one from one never played.
 	// `?radioshow=` (capture only) draws it destroyed or playing whatever the tape does.
 	// The tape in the hand or on the ground (#918) is drawn where it is.
+	const shown = cassetteShown(c);
 	cassetteView?.frame(
-		radioShow?.phase ?? c.phase,
+		radioShow ? { ...shown, stereos: shown.stereos.map(() => radioShow.phase) } : shown,
 		eye,
 		ruins ? (id) => ruins.ruins.fallen(id) : undefined,
-		radioShow?.played ?? c.playedAt !== null,
 		run.clock,
 		looseTape()
 	);
@@ -2865,12 +2895,16 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
 	// The disc going in (#881): David's click once, at the boombox; the song starts when it ends.
-	if (discInserted) {
+	// The boombox playing (#1482), else the one that played last, else the first.
+	const playing = playingStereo(c, sites);
+	songFrom = playing?.at ?? songFrom ?? sites.stereos[0]?.at ?? null;
+	if (discInserted && songFrom) {
 		discInserted = false;
-		const click = insertVoice(sites.stereo.at, ear);
+		const click = insertVoice(songFrom, ear);
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
-	const heard = cassetteAudio?.frame(sites.stereo.at, live && songOn(c, run.clock), ear) ?? 0;
+	const heard =
+		(songFrom && cassetteAudio?.frame(songFrom, live && songOn(c, run.clock), ear)) ?? 0;
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
@@ -4850,7 +4884,10 @@ engine.runRenderLoop(() => {
 		ended: ended !== null,
 		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
 	}).flatMap((kind) => {
-		const at = kind === 'beacon' ? beaconPoint() : shopPoint(kind, shopSites!, shopKit!.boards());
+		const at =
+			kind === 'beacon'
+				? beaconPoint()
+				: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
 		return at ? [{ kind, at: game.project(at) }] : [];
 	});
 	shopMarker.update(shopsShown);
