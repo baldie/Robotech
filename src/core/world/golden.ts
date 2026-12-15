@@ -163,19 +163,29 @@ export const PROPS_1045: Record<
 
 /**
  * Three record stores and three radio shops (#1482), where there were one of
- * each: in macrossCity(31) the new shops' sloped roofs are flattened for their
- * billboards (core/cassette/shopRoofs), so the lists with those buildings in
- * them move. Over every table above; the props' (PROPS_1045) too.
+ * each, picked in the seed's order: in macrossCity(7) and (31) other buildings
+ * are the shops now, and their sloped roofs are flattened for the billboards
+ * (core/cassette/shopRoofs), so the lists with those buildings in them move.
+ * Over every table above; the props' (PROPS_1045) too.
  */
 export const AFTER_1482: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
 	'macrossCity(31)': {
-		proxies: 'bf3dc8e0:326963',
-		proxiesJam: 'd6c9c94d:333709',
-		solid: '1972d4b5:240012',
-		undressed: '41fc6253:311715',
-		scorch: '1972d4b5:240012',
-		roamBuildings: 'db88db21:192982',
-		mindSolids: '71ea3363:80363'
+		proxies: '611d744b:326966',
+		proxiesJam: '07363ff6:333712',
+		solid: '0c866120:240015',
+		undressed: 'b3963b64:311718',
+		scorch: '0c866120:240015',
+		roamBuildings: 'ce430c5f:192986',
+		mindSolids: '0084e3fd:80362'
+	},
+	'macrossCity(7)': {
+		proxies: '7ce23107:331198',
+		roamBuildings: 'dd8aac2b:184161',
+		proxiesJam: '20cf5a72:337544',
+		mindSolids: '1e4e5f2e:76880',
+		solid: 'e169c71c:241367',
+		scorch: 'e169c71c:241367',
+		undressed: 'bbd337d5:313988'
 	}
 };
 
@@ -183,5 +193,10 @@ export const AFTER_1482: Partial<Record<keyof typeof GOLDEN, Record<string, stri
 export const PROPS_1482: Partial<
 	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
 > = {
-	'macrossCity(31)': { proxiesJam: 'd6c9c94d:333709' }
+	'macrossCity(31)': {
+		proxiesJam: '07363ff6:333712'
+	},
+	'macrossCity(7)': {
+		proxiesJam: '20cf5a72:337544'
+	}
 };

@@ -5,12 +5,14 @@ import type { CityLayout } from '../city/layout';
 import { cityProxies } from '../city/biome';
 import { CASSETTE } from './cassette';
 import { itemSize } from '../city/kits';
+import { gap } from '../city/placement';
 import {
 	OWN_DESK,
 	OWN_DESK_TOP,
 	STEREO_SIGNS,
 	STORE_SIGNS,
 	holdSpots,
+	SPACING_STEPS,
 	type CassetteSites,
 	type Shop
 } from './sites';
@@ -21,6 +23,23 @@ import {
  * door's side. Each rests on the desk's top, inside its shop's lot.
  */
 export function checkSites(layout: CityLayout, sites: CassetteSites, label = ''): void {
+	// Three of each (#1482), spread: no two of a kind within the spacing, no record
+	// store by a radio shop, at the closest step a crowded city may take.
+	expect(sites.stores.length, label).toBe(CASSETTE.shops);
+	expect(sites.stereos.length, label).toBe(CASSETTE.shops);
+	const least = Math.min(...SPACING_STEPS);
+	const lot = (s: Shop) => layout.buildings[s.building]!.lot;
+	for (const kind of [sites.stores, sites.stereos])
+		kind.forEach((a, i) =>
+			kind
+				.slice(i + 1)
+				.forEach((b) =>
+					expect(gap(lot(a), lot(b)), label).toBeGreaterThanOrEqual(CASSETTE.spacing * least)
+				)
+		);
+	for (const a of sites.stores)
+		for (const b of sites.stereos)
+			expect(gap(lot(a), lot(b)), label).toBeGreaterThanOrEqual(CASSETTE.apart * least);
 	const shops: [Shop, readonly string[]][] = [
 		...sites.stores.map((s): [Shop, readonly string[]] => [s, STORE_SIGNS]),
 		...sites.stereos.map((s): [Shop, readonly string[]] => [s, STEREO_SIGNS])

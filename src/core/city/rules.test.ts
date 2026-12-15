@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { CASSETTE } from '../cassette/cassette';
-import { cassetteSites } from '../cassette/sites';
+import { cassetteSites, SPACING_STEPS } from '../cassette/sites';
 import { SUPPLIES } from '../meters/supplies';
 import { bayCandidates } from '../spare/bays';
 import { placeBay, SPARE } from '../spare/spare';
@@ -50,7 +50,7 @@ describe('#439 rules 2 and 7: the cassette’s shops', () => {
 			for (const store of s!.stores)
 				for (const stereo of s!.stereos)
 					expect(gap(lot(store.building), lot(stereo.building))).toBeGreaterThanOrEqual(
-						CASSETTE.apart
+						CASSETTE.apart * Math.min(...SPACING_STEPS)
 					);
 			for (const shop of [...s!.stores, ...s!.stereos])
 				expect(lotOnLegs(c, lot(shop.building)), name(c)).toBe(true);

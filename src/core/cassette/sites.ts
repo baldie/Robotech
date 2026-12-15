@@ -171,7 +171,13 @@ export const SPACING_STEPS = [1, 0.8, 0.6] as const;
 
 function pickSites(layout: CityLayout, t: CassetteTuning, signed: boolean): CassetteSites | null {
 	const rnd = seeded(((layout.seed * 31 + 450) ^ 0x2545f491) >>> 0);
+	// In the seed's order (#1482): `spread` hands its picks back in this order and
+	// the first with a door is taken, so building order would crowd them to one end.
 	const ids = layout.buildings.map((_, i) => i);
+	for (let i = ids.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[ids[i], ids[j]] = [ids[j]!, ids[i]!];
+	}
 	const lot = (i: number): Rect => layout.buildings[i]!.lot;
 	const storeKinds = signed ? STORE_SIGNS : null;
 	const stereoKinds = signed ? STEREO_SIGNS : null;
