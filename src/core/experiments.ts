@@ -252,6 +252,32 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'off', label: 'One spot' }
 		]
 	}),
+	// `?raidflight=rigid` (core/waves/flight pickRaidFlight): a `sim` switch. A raid's foes
+	// fly in on one curve, easing their speed and their turns (#1471); this keeps the straight legs.
+	choice({
+		param: 'raidflight',
+		label: 'Raid flight',
+		about:
+			"Smooth: a raid's foes speed up out of the hole, curve round to their spots and slow into the drop, banking a little as they turn. Rigid: three straight legs at one speed, snapping round at each corner",
+		issue: 1471,
+		options: [
+			{ value: 'smooth', label: 'Smooth' },
+			{ value: 'rigid', label: 'Rigid' }
+		]
+	}),
+	// `?bosszoom=off` (core/waves/flight pickBossZoom, main.ts raidShot): a `view` switch. The
+	// raid's cut camera pushes in on the boss as she clears the hole (#1471); this keeps the follow shot.
+	choice({
+		param: 'bosszoom',
+		label: 'Boss entrance zoom',
+		about:
+			'On: as the boss clears the hole the cut camera pushes in tight on her for a moment, then pulls back to follow her down. Off: the usual follow shot',
+		issue: 1471,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
 	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
 	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
 	choice({
