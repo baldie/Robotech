@@ -49,16 +49,57 @@ export function createSimTransport<Up, Down>(
 	clock: ManualClock,
 	options: SimOptions = {}
 ): SimTransport<Up, Down> {
-	// Stub (#1556, test first): a pipe that delivers nothing.
-	void seeded;
-	void clock;
-	void options;
-	const end = <Out, In>(): Link<Out, In> => ({
-		send() {},
-		onMessage: () => () => {},
-		onClose() {},
-		close() {},
-		open: false
-	});
-	return { client: end<Up, Down>(), server: end<Down, Up>() };
+	const random = seeded(options.seed ?? 1);
+	let open = true;
+	const closers = new Set<() => void>();
+	const shut = () => {
+		if (!open) return;
+		open = false;
+		for (const c of closers) c();
+	};
+	if (options.disconnectAt !== undefined) clock.at(options.disconnectAt, shut);
+	const stalled = (at: number) => {
+		for (const s of options.stalls ?? []) if (at >= s.at && at < s.at + s.ms) return s.at + s.ms;
+		return at;
+	};
+	function end<Out, In>(
+		listeners: Set<(m: In) => void>,
+		far: Set<(m: Out) => void>
+	): Link<Out, In> {
+		let last = 0;
+		return {
+			send(message) {
+				// Every draw is made whatever the options, so one option never shifts another's luck.
+				const lost = random() < (options.drop ?? 0);
+				const shake = (random() * 2 - 1) * (options.jitter ?? 0);
+				const twice = random() < (options.duplicate ?? 0);
+				if (!open || lost) return;
+				let at = Math.max(clock.now, clock.now + (options.delay ?? 0) + shake);
+				if (!options.reorder) at = Math.max(at, last);
+				at = stalled(at);
+				last = Math.max(last, at);
+				const copy = structuredClone(message);
+				const deliver = () => {
+					if (!open) return;
+					for (const l of far) l(structuredClone(copy));
+				};
+				clock.at(at, deliver);
+				if (twice) clock.at(at, deliver);
+			},
+			onMessage(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			onClose(listener) {
+				closers.add(listener);
+			},
+			close: shut,
+			get open() {
+				return open;
+			}
+		};
+	}
+	const toClient = new Set<(m: Down) => void>();
+	const toServer = new Set<(m: Up) => void>();
+	return { client: end<Up, Down>(toClient, toServer), server: end<Down, Up>(toServer, toClient) };
 }

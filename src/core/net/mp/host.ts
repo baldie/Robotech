@@ -23,12 +23,35 @@ export interface HostOptions {
 }
 
 export function createRoomHost(room: Room, options: HostOptions = {}): RoomHost {
-	// Stub (#1556, test first): connects nothing.
-	void room;
-	void options;
+	const links = new Map<number, Link<RoomDown, RoomUp>>();
+	let next = 1;
+	const deliver = (out: readonly Outgoing[]) => {
+		for (const o of out) {
+			const link = links.get(o.to);
+			if (link?.open) link.send(o.message);
+		}
+	};
+	const drop = (conn: number) => {
+		if (!links.delete(conn)) return;
+		deliver(room.leave(conn));
+	};
 	return {
-		connect: () => 0,
-		tick: () => ({ tick: 0, out: [] as Outgoing[], reads: new Map() }),
-		disconnect() {}
+		connect(link) {
+			const conn = next++;
+			links.set(conn, link);
+			link.onMessage((message) => {
+				if (!links.has(conn)) return;
+				deliver(room.receive(conn, message));
+				options.heard?.(conn, message);
+			});
+			link.onClose(() => drop(conn));
+			return conn;
+		},
+		tick() {
+			const t = room.tick();
+			deliver(t.out);
+			return t;
+		},
+		disconnect: drop
 	};
 }

@@ -44,19 +44,57 @@ export interface Harness {
 }
 
 export function createHarness(options: HarnessOptions): Harness {
-	// Stub (#1556, test first): a harness whose clock and room never move.
-	void options;
-	void createMpClient;
-	void createManualClock;
-	void createRoomHost;
-	void createSimTransport;
+	const clock = createManualClock();
+	const room = createRoom();
+	const reads: ReadonlyMap<SeatId, SeatRead>[] = [];
+	let ticks = 0;
+	const tickRoom = () => {
+		reads.push(host.tick().reads);
+		ticks++;
+	};
+	const host = createRoomHost(room, {
+		heard(_, message) {
+			if (options.clock !== 'client') return;
+			const m = message as Partial<{ kind: string; records: unknown[] }>;
+			if (m?.kind !== 'input' || !Array.isArray(m.records)) return;
+			for (let i = 0; i < m.records.length; i++) tickRoom();
+		}
+	});
+	const links: Link<RoomUp, RoomDown>[] = [];
+	const clients: MpClient[] = [];
+	for (let i = 0; i < options.players; i++) {
+		const pipe = Array.isArray(options.pipes) ? options.pipes[i] : options.pipes;
+		const sim = createSimTransport<RoomUp, RoomDown>(clock, {
+			...(pipe as SimOptions | undefined),
+			seed: ((options.seed ?? 1) * 7919 + i * 104729) >>> 0
+		});
+		host.connect(sim.server);
+		links.push(sim.client);
+		clients.push(createMpClient(sim.client, { name: options.names?.[i] ?? `Pilot ${i + 1}` }));
+	}
+	// Client tick k (and, hosted, the room's tick) falls at (k + 1) steps on the clock.
+	let frame = 0;
+	const at = (k: number) => ((k + 1) * 1000) / 60;
+	const step = () => {
+		if (options.script)
+			for (let i = 0; i < clients.length; i++) {
+				const did = options.script(i, frame);
+				if (did) clients[i]!.send(did.record, did.pose);
+			}
+		if (options.clock === 'host') tickRoom();
+		frame++;
+		clock.at(at(frame), step);
+	};
+	clock.at(at(0), step);
 	return {
-		clock: { now: 0, at() {}, advance() {} },
-		room: createRoom(),
-		links: [],
-		clients: [],
-		ticks: 0,
-		reads: [],
-		run() {}
+		clock,
+		room,
+		links,
+		clients,
+		get ticks() {
+			return ticks;
+		},
+		reads,
+		run: (ms) => clock.advance(ms)
 	};
 }
