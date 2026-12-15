@@ -14,7 +14,7 @@ import { frontOf } from '../depot/depots';
 import { createPilot, PILOT } from '../onfoot/pilot';
 import { walkTo } from '../onfoot/walk';
 import type { FootWorld } from '../onfoot/world';
-import { drawnGroundSlabs, groundTop, KERB } from './ground';
+import { drawnGroundSlabs, groundTop, KERB, type GroundSlab } from './ground';
 import { interiorFor } from './interior';
 import { bakedGlb } from './kitMeshes.checks';
 import { OPEN_PREFAB_IDS, PREFAB_IDS, TOWER_IDS, type KitId } from './kits';
@@ -107,9 +107,8 @@ describe("every prefab's ground floor is level with the pavement (#1500)", () =>
 					g.x1 > inner.x0 &&
 					g.z0 < inner.z1 &&
 					g.z1 > inner.z0 &&
-					// A cut slab's bounds may reach round it: its own polygon must not.
-					(!g.poly ||
-						g.poly.some(([x, z]) => x > inner.x0 && x < inner.x1 && z > inner.z0 && z < inner.z1))
+					// A cut slab's bounds may reach round it: its own polygon must cover none of it.
+					grid(inner).some(([x, z]) => covers(g, x, z))
 			);
 			expect(over, kind).toEqual([]);
 			// What the pilot stands on there is the floor's top: the paving whole.
@@ -118,6 +117,32 @@ describe("every prefab's ground floor is level with the pavement (#1500)", () =>
 		}
 	});
 });
+
+/** A 9 x 9 grid of points over a rect, its edges included. */
+function grid(r: { x0: number; x1: number; z0: number; z1: number }): [number, number][] {
+	const out: [number, number][] = [];
+	for (let i = 0; i <= 8; i++)
+		for (let j = 0; j <= 8; j++)
+			out.push([r.x0 + ((r.x1 - r.x0) * i) / 8, r.z0 + ((r.z1 - r.z0) * j) / 8]);
+	return out;
+}
+
+/** Whether a slab's footprint (its rect, or its convex polygon) covers (x, z). */
+function covers(g: GroundSlab, x: number, z: number): boolean {
+	if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) return false;
+	const p = g.poly;
+	if (!p) return true;
+	let sign = 0;
+	for (let i = 0; i < p.length; i++) {
+		const [ax, az] = p[i]!,
+			[bx, bz] = p[(i + 1) % p.length]!;
+		const c = (bx - ax) * (z - az) - (bz - az) * (x - ax);
+		if (Math.abs(c) < 1e-9) continue;
+		if (sign && Math.sign(c) !== sign) return false;
+		sign = Math.sign(c);
+	}
+	return true;
+}
 
 /** Upward faces of a baked prefab under 0.3 m (its frame, its scale): area by height (cm), in a rect if given. */
 function lowFaces(
