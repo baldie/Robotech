@@ -26,7 +26,7 @@ export interface ToggleToSettle {
 	label: string;
 	issue: number;
 	/**
-	 * Why it is listed: `decided:a`, `issue closed, no verdict`, `20 days old`.
+	 * Why it is listed: `decided:a`, `task closed, no verdict`, `20 days old`.
 	 * A closed issue is not a verdict: most entries name the task that built
 	 * them, closed by the PR that shipped the toggle (#1452 review).
 	 */
@@ -66,7 +66,7 @@ export function togglesToSettle(
 			const decided = verdicts(issue.labels);
 			why.push(...decided);
 			if (issue.state === 'closed') {
-				why.push(decided.length > 0 ? 'issue closed' : 'issue closed, no verdict');
+				why.push(decided.length > 0 ? 'issue closed' : 'task closed, no verdict');
 			}
 			const opened = issue.createdAt ? Date.parse(issue.createdAt) : NaN;
 			if (Number.isFinite(opened)) {

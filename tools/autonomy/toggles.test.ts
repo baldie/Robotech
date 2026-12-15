@@ -22,7 +22,7 @@ describe('toggles to settle (#1433)', () => {
 			now
 		);
 		expect(list).toEqual([
-			{ param: 'closed', label: 'CLOSED', issue: 2, why: ['issue closed, no verdict'] },
+			{ param: 'closed', label: 'CLOSED', issue: 2, why: ['task closed, no verdict'] },
 			{ param: 'decided', label: 'DECIDED', issue: 3, why: ['decided:b'] }
 		]);
 	});

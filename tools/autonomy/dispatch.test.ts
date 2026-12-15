@@ -824,8 +824,15 @@ describe('toggles to settle (#1433)', () => {
 			prs: [],
 			open: new Set(),
 			now: NOW,
-			toggles: [{ param: 'hazards', label: 'Car hazard lights', issue: 807, why: ['issue closed'] }]
+			toggles: [
+				{
+					param: 'hazards',
+					label: 'Car hazard lights',
+					issue: 807,
+					why: ['task closed, no verdict']
+				}
+			]
 		});
-		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): issue closed');
+		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): task closed, no verdict');
 	});
 });
