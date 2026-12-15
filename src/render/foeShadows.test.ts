@@ -92,38 +92,36 @@ function setup(foeShade: FoeShade = 'smooth') {
 		foeShade
 	});
 	const renderList = () => generator.getShadowMap()!.renderList!;
-	/** Shows the intruder and one escort in `kind`, and waits for its model. */
+	const escort = {
+		before: at(30),
+		now: at(30),
+		orientation: still,
+		moving: false
+	};
+	/**
+	 * Shows the intruder and one escort in `kind`, frame after frame as main.ts
+	 * does, until the escort wears its model.
+	 *
+	 * An escort is a copy of the intruder's model, made by the first
+	 * `escorts()` call after that model has loaded *and its shaders have
+	 * compiled* (mission.ts, `escortPivot`). The game asks every frame, so the
+	 * copy appears a frame after the compile. This test used to ask once, as
+	 * soon as the intruder's meshes were parented, which comes before the
+	 * compile. In the file's first case (queadluun), the compile also pays for
+	 * the cold `import()` of Babylon's StandardMaterial shaders and a 16 ms
+	 * readiness poll (19–34 ms, against 3–5 ms in later cases). On a loaded
+	 * runner, that single call could come too early, so the escort was never
+	 * copied (#1535).
+	 */
 	async function show(kind: FoeModelId) {
-		view.lead(at(0), at(0), still, 1, false, { model: kind } as never);
-		await settle();
-		// The fixed ticks above can be too few on a loaded CI runner (#1442): wait
-		// for the intruder's model itself, not a tick count.
+		const look = { model: kind } as never;
 		await vi.waitFor(
 			() => {
-				scene.render();
-				const pivot = scene.getTransformNodeByName('Intruder pivot');
-				expect(pivot && parts(pivot).some((m) => m.isEnabled())).toBe(true);
-			},
-			{ timeout: 10_000, interval: 5 }
-		);
-		view.escorts(
-			[
-				{
-					before: at(30),
-					now: at(30),
-					orientation: still,
-					moving: false,
-					look: { model: kind }
-				} as never
-			],
-			1
-		);
-		// The escort's model loads on its own too: wait for it, as for the intruder.
-		await vi.waitFor(
-			() => {
+				view.lead(at(0), at(0), still, 1, false, look);
+				view.escorts([{ ...escort, look } as never], 1);
 				scene.render();
 				const pivot = scene.getTransformNodeByName('Escort pivot 0');
-				expect(pivot && parts(pivot).length > 0).toBe(true);
+				expect(pivot && parts(pivot).length > 0, 'the escort wears its model').toBe(true);
 			},
 			{ timeout: 10_000, interval: 5 }
 		);
@@ -146,11 +144,6 @@ function setup(foeShade: FoeShade = 'smooth') {
 		});
 	};
 	return { scene, view, renderList, show, cityCasters };
-}
-
-/** Lets the mocked loads and the shader compiles they wait on resolve. */
-async function settle() {
-	for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
 const parts = (node: TransformNode) =>
@@ -189,6 +182,23 @@ describe('every enemy casts a shadow (#1131)', () => {
 		}
 		for (const foe of foeCasters(scene))
 			for (const mesh of gone) expect(foe.meshes.has(mesh)).toBe(false);
+	});
+
+	// #1535: a slow first compile (cold shader import, loaded runner) must not
+	// leave the escort undressed. Its copy comes on a later frame.
+	it('dresses and casts an escort however long the intruder takes to compile', async () => {
+		const compile = StandardMaterial.prototype.forceCompilationAsync;
+		vi.spyOn(StandardMaterial.prototype, 'forceCompilationAsync').mockImplementation(
+			async function (this: StandardMaterial, ...args) {
+				await new Promise((r) => setTimeout(r, 60));
+				return compile.apply(this, args);
+			}
+		);
+		const { scene, renderList, show } = setup();
+		await show('queadluun');
+		const escort = parts(scene.getTransformNodeByName('Escort pivot 0')!);
+		expect(escort.length).toBeGreaterThan(0);
+		for (const mesh of escort) expect(renderList(), mesh.name).toContain(mesh);
 	});
 
 	it('casts nothing of a foe that is not shown', async () => {
