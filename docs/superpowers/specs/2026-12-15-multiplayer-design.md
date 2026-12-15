@@ -4,16 +4,19 @@ Date: 2026-12-15. Issue [#1527](https://github.com/baldie/Robotech/issues/1527).
 
 Read from the code at `0d41174` (the audited files are unchanged at `3348511`, the branch point). It is a spec: no game code is in this PR. An Opus reviewer attacks it next (#1527, step 2), so every place I am guessing says so.
 
-How the audit was made: I read `src/core/net`, `core/loop.ts`, Decision 0019, #835 and the plan myself. Three read-only audit passes read `run.ts`, `main.ts`, the render side, the arrival, the waves, `Canon.md` and `Taste.md`; I spot-checked twenty of their citations against the files and found none wrong. Nothing was run: sizes and frame costs below are estimates until a phase measures them.
+How the audit was made: I read `src/core/net`, `core/loop.ts`, Decision 0019, #835 and the plan myself. Three read-only audit passes read `run.ts`, `main.ts`, the render side, the arrival, the waves, `Canon.md` and `Taste.md`; I spot-checked twenty of their citations against the files and found none wrong. I ran nothing: sizes and frame costs below are estimates until a phase measures them, except the two figures the reviewer measured.
+
+**Revised 2026-12-15 after the adversarial review** ([its comment on PR #1533](https://github.com/baldie/Robotech/pull/1533#issuecomment-7727954989)). I re-opened the code behind its findings and took all 25; section 14 lists what changed. Two of its numbers were measured and replace my guesses: one seat's `stepRun` in the city costs **1.46 ms** warm on a 2.1 GHz Xeon in Node, and one step as JSON is **about 17 KB**, 11.7 KB of it the missile pool.
 
 ## 0. The short version
 
 - **The seam is real, the second seat is not.** #835 gave the game one protocol, one server module and a pluggable pipe. But the server holds one run, the run holds one player, the client waits for each reply on the same thread, and the snapshot is the whole run every tick. The Worker pipe exists and is not used by the game.
 - **Multiplayer is three pieces of work, not one.** (1) A hosted server with rooms, a join protocol and a client that no longer waits. (2) Splitting `Run` into a world and its players, so one `stepRun` steps several. (3) Everything a player sees of the others: models, colours, names, chat, the list.
-- **Phase 1 is deliberately a stepping stone.** Two browsers see each other fly in the city, with names and colours, before the split in (2) exists. It does that by giving each player their own run on the server and relaying poses. Everything outside the server's room interior is kept; the interior is replaced in phase 4. I say so up front because the reviewer should attack it (section 10, phase 1).
+- **Phase 1 is deliberately a stepping stone.** Two tabs, then two browsers, see each other fly in the city, with names and colours, before the split in (2) exists. Each player's own page runs their craft, as single player does, and a room relays poses. The room, its messages and its tests are kept; the relay is replaced by one shared world in phase 4.
 - **Single player never depends on the server.** The Multiplayer button asks the server; the Single player button does not, and the page never waits on the network to start.
 - **My recommendation for the run** (David asked me to propose): a shared world is **endless**, waves climb for as long as anyone is alive in it, a player who goes MIA comes back at the next wave, and the world ends when everyone is down at once. Single player gets the same endless mode as an Experimental toggle and keeps David's three waves and Victory as the default (section 8).
-- **Seven open calls for David**, section 13. Two are blocking: the title screen's buttons and the host.
+- **Ten open calls for David**, section 13, one choice each. Three are blocking: the title screen, the host, and the pilot's colour (it edits `Canon.md`).
+- **The host cannot be picked yet.** At 1.46 ms a step, one seat needs about 88 ms of CPU a second. A free instance with a tenth of a core cannot run a world. Phase 1 measures; the host card follows the number.
 
 ## 1. Intent and David's requirements
 
@@ -115,6 +118,9 @@ What follows from that:
 - **`RunStep` is not an event list.** It is some two dozen optional bags (`run.ts:953-1137`). Only the foes' `BodyEvent` is a typed union carrying who and where (`src/core/body/events.ts:17-27, 95-105`). The player's events (`gun`, `missiles`, `foot`, `hit`, `death`, `alarm`) carry no actor and often no position; the page fills in "the player" (`main.ts:3546-3549`, `:3328-3330`).
 - **Foe ids are slot indices**, and an escort is promoted to lead when the lead falls. An index is not a stable id for a delta or an event.
 - **Some of the world is not in the run at all.** Breakables, glass and falling buildings are mutable objects made by render kits (`src/render/city/breakablesView.ts:171`, `ruinView.ts:168`, `glassView.ts:636`), stepped by the page (`main.ts:2221-2262`), reaching the sim as that client's acts (`acts.ts:17-25`). Two clients would each knock down their own city. This is the largest hidden cost in the whole plan.
+- **Protoculture is the page's too.** The page's pickup kit raises `collected` and sends `collect` (`main.ts:762-767`); `collectProtoculture` ignores the id (`run.ts:3980`). Who took which crystal is not sim state.
+- **The page bends the sim's time.** A hit-stop freezes the feed of steps (`main.ts:3235-3237`), MIA slows it (`dt * miaSimScale(dying)`, `main.ts:3254`) and a hidden tab stops it (`main.ts:3233`). These are rules about time that live only on the client. A shared world cannot stop for one player's hit.
+- **The input record trusts the client.** `InputIntent.speedBonus` is on the wire (`src/core/input/intent.ts:11`); the run overwrites it only while a slipstream wake is live (`run.ts:4622-4625`), and the flight model multiplies speed by it (`src/core/flight/arcade.ts:26`). The stick's axes are not clamped there (`arcade.ts:17-25`). `held.aim` is a whole `Sight` with the client's own `limits`, `reach` and `cone` (`src/core/gun/aim.ts:94-101`). Harmless on a loopback; a speed hack and an aim override on a socket.
 - **Hidden state outside the run.** The supply seed is a closure in the rules that advances on every `createRun` (`cityRules.ts:157, 199, 232`). The missile pool is mutated in place and shared by every `Run` of a pass (`run.ts:798-803`). The learned minds hear car alarms through a callback into the page (`mind/cityLearned.ts:27-30`). The run holds `Infinity` in a few fields (`death.hitAt`, `hangar.firedAt`), which plain JSON turns into `null`.
 
 ### 3.3 How foes pick targets
@@ -160,7 +166,7 @@ So the city arrival David describes is **already what the city side does**. A jo
 
 The radar (`src/ui/hud/radar.ts`) is **on foot only** and centred on the one pilot, heading up (`:391-402`). Foes arrive as a bare list of positions (`main.ts:3998-4007`); the spare is `run.craft.position`. Its kinds are a closed table (`RadarKind`, `src/core/onfoot/loot.ts:32`) where every new kind forces a decision. A teammate is a new kind.
 
-Two of David's verdicts bind here. **Red on the radar and the HUD is for enemies only** (Taste #1138: "that color should only be for enemies"). And marks over the scene stay bare and ink-outlined (#469). Both matter for a red player's name tag (open call 5).
+Two of David's verdicts bind here. **Red on the radar and the HUD is for enemies only** (Taste #1138: "that color should only be for enemies"). And marks over the scene stay bare and ink-outlined (#469). Both matter for a red player's name tag (open call 7).
 
 ### 3.8 One craft in the scene
 
@@ -180,7 +186,7 @@ The hero is the `vermillion` model (`src/core/craft.ts:77-90, 142`), one mesh se
 
 In the low-power variants the flat colours are folded into **vertex colours** (`tools/assets/config.ts:56-63`), so the same red is a material colour on a desktop and a vertex colour on a phone.
 
-**The pilot.** The default pilot is David's TRELLIS model: one primitive on one 1024 atlas (`assets/source/pilot-trellis/README.md`), with no slots. `Canon.md:679-688` describes the pilot as "an off-white flight suit with navy panels, a white helmet with an orange stripe": by that description the pilot has no red, only the orange stripe. The older pilot (`?pilot=old`) does have `accent` and `squadron` slots tinted by a uniform, written "so a player's colours can go on them when there is multiplayer" (`src/render/city/pilotGeometry.ts:5-10`, `pilotView.ts:132`), but it is not the default. I did not open the atlas; phase 2 must look before it recolours anything (open call 4).
+**The pilot.** The default pilot is David's TRELLIS model: one primitive on one 1024 atlas (`assets/source/pilot-trellis/README.md`), with no slots. `Canon.md:679-688` describes the pilot as "an off-white flight suit with navy panels, a white helmet with an orange stripe": by that description the pilot has no red, only the orange stripe. The older pilot (`?pilot=old`) does have `accent` and `squadron` slots tinted by a uniform, written "so a player's colours can go on them when there is multiplayer" (`src/render/city/pilotGeometry.ts:5-10`, `pilotView.ts:132`), but it is not the default. I did not open the atlas; the recolour work must look before it recolours anything (open call 5).
 
 **A hook exists.** `BodyFadePlugin` (`src/render/bodyFadePlugin.ts:1-30`) already injects shader code into the hero's own materials. A recolour is the same kind of plugin.
 
@@ -201,7 +207,9 @@ In the low-power variants the flat colours are folded into **vertex colours** (`
 - The server: one run, one latch, clocked by its client; a client can replace the run.
 - The client: blocks on the reply, shares the server's object, no prediction.
 - The snapshot: the whole run, every tick.
-- The world's breakables: owned by one client's render kits.
+- The world's breakables and protoculture pickups: owned by one client's render kits.
+- Time: hit-stop, MIA slow motion and a hidden tab change the step rate from the page.
+- The input record: carries derived values (`speedBonus`, the sight's limits and cone) the server would have to trust.
 - Death, victory and cutscenes: freeze everything.
 - The craft, the parked machine and the spare: one record.
 - The scene: one craft, one camera, one listener; the radar centred on one pilot.
@@ -253,15 +261,16 @@ stepWorld(world, inputs: Record<PlayerId, RunInput>, rules): WorldStep
 - **Stable ids.** Players, machines and foes get ids that survive promotion and reordering. Events name their actor by id.
 - **Events become one typed list**, each with `who` and `at`, as `BodyEvent` is today and as the #835 plan already intends. The page decides what is local feedback (my gun kicks my camera) by comparing `who` with its own id.
 - **Per-player freezes.** MIA holds that player's view, not the world. Cutscenes that take control (the raid, the Destroid, the cassette) become per-player or lose their hold in a shared world (section 7.4).
-- **Hidden state moves in.** The supply seed's position, the missile pool and anything else a snapshot must carry become fields. The breakables, glass and ruins move from render kits into core state stepped by `stepWorld`, and the `through`, `fell` and `collect` acts go away. CLAUDE.md already forbids adding to those kits; this removes them.
+- **Hidden state moves in.** The supply seed's position, the missile pool and anything else a snapshot must carry become fields. The breakables, glass and ruins move from render kits into core state stepped by `stepWorld`, and the protoculture pickups move with them, and the `through`, `fell` and `collect` acts go away. CLAUDE.md already forbids adding to those kits; this removes them.
 
 The split is phase 4, and it is the riskiest piece of the plan. Its safety net is the determinism test: before the first line moves, a golden test pins the fingerprint of a long scripted single-player run at fixed ticks; every PR of the split keeps those fingerprints.
 
 ### 4.3 The tick and the input queue
 
 - **A hosted room owns its clock**: 60 Hz, from the host's timer through the same accumulator (`core/loop.ts`). A local room keeps today's rule (it steps when its one client sends a record), so single-player pause, replay and determinism are unchanged. The room has one method, `tick(inputs)`; who calls it is the driver's business. Tests call it by hand.
-- **Each seat has a small input queue.** A client sends one `InputRecord` per client tick, numbered. Each server tick the room takes one record per seat. An empty queue repeats the last record's levels with no presses. A long queue (more than six) is drained two a tick until it is short, and anything beyond twenty is dropped.
-- That is also the speed-hack limit: a client gets one step per server tick whatever it sends.
+- **Each seat has a small input queue.** A client makes one `InputRecord` per client tick, numbered, and sends them **three to a message, 20 messages a second**, each message repeating the records the room has not yet acknowledged, so a stall loses none. Each server tick the room takes one record per seat. An empty queue repeats the last record's levels with no presses.
+- **The room never steps a seat twice in a tick.** A queue longer than six is shortened by skipping its oldest record: the skipped record's presses go into the latch, its levels are discarded. Anything beyond twenty is dropped the same way. A client that sends faster gains nothing; a client that keeps its queue long gains nothing.
+- **A hosted room's rate never varies.** One player's hit-stop, MIA slow motion or hidden tab changes nothing for the room (open call 8 decides what the player sees).
 - **Press edges cannot be lost or doubled**: the per-seat latch from `input.ts` is kept as it is.
 - **Pause** in a shared world pauses nobody else. Opening the menu sends `suspend` (the stick lets go); the craft stays in the world. Single player pauses as today.
 
@@ -273,7 +282,7 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 |---|---|
 | `hello { v, name, colour?, token? }` | First message. `token` asks for a held seat back. |
 | `join { world }` | Take a seat in a world from the list. |
-| `input { seq, record }` | Today's `InputRecord`, numbered. |
+| `input { records }` | Up to six numbered `InputRecord`s (section 4.3), each carrying only what the hands did. |
 | `say { text }` or `say { phrase }` | Chat. A quick phrase is an id. |
 | `typing { on }` | The typing marker. |
 | `ping { t }` | Latency. |
@@ -283,8 +292,9 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 | `welcome { you, token, world, rules, roster, tick }` | The seat, the world's `RulesData` (the seed), who is here. |
 | `refused { why }` | `full`, `version`, `closed`, `busy`. |
 | `snap { tick, ack, you, players, machines, foes, events }` | Section 4.5. |
-| `roster { joined / left / renamed }`, `chat`, `typing`, `pong`, `bye { why }` | |
+| `roster { joined / left }`, `chat`, `typing`, `pong`, `bye { why }` | A name is fixed for the life of a seat. |
 
+- **The record carries only what the player's hands did.** `speedBonus` leaves the wire type: it is derived, and the step computes it. The aim crosses as a point only; the room builds the sight's `limits`, `reach` and `cone` from its rules and the seat's lens. Every axis is clamped to [-1, 1] and the throttle to [0, 1] at the door, in the room and in the local server alike, so single player and a hosted world clamp the same way.
 - **A hosted room refuses** `world`, `start`, `clear` and every act but `suspend`: the server builds its own rules and runs, and (after the split) the world's breakables are its own. A local room keeps accepting what it accepts today until the split removes the need.
 - **The rules' data comes from the server.** A world's `search` is empty and its `lowPower` is fixed, so every seat builds the same city whatever its link or device. A switch tagged `sim` is the server's; a switch tagged `view` stays the player's. (CLAUDE.md already requires the tag; this is what it was for.) The low-power question, whether a phone can afford the full pavement's boxes in its prediction, is measured in phase 4.
 - **Versions.** `NET_VERSION` is bumped for protocol 2. A stale tab meeting a newer server gets `refused: version` and a "Reload to update" line. The page and the server deploy separately, so this will happen.
@@ -295,8 +305,9 @@ Additions to `messages.ts`; everything stays plain data and every message is che
 - **Rate.** The room steps at 60 Hz and sends at 20 Hz (every third tick). Events ride on the next snapshot, never dropped.
 - **Content.** Per player: pose, velocity, mode and its progress, gear, boost, shield, a few flags, and on foot the pilot's pose. Per machine: pose, form, owner. Per foe: pose, health, the state its animation needs. Your own record is fuller (meters, gun, lock), because the client predicts it.
 - **Two views, not one.** A client does not get a `World`. It gets a `View`: the drawable state above. The page's render reads a view; in single player the view is made from the local room the same way. This replaces "the page holds the server's own object", which cannot survive a socket.
-- **Deltas.** WebSocket is ordered and reliable, so a delta against the last snapshot sent is always valid. A keyframe goes on join and reconnect. Fields are sent when they changed beyond a quantum.
-- **Encoding.** JSON first, measured in phase 1 and again in phase 4. Binary, quantised (positions to a centimetre, rotations to smallest-three) when the numbers say so: the plan's own rule ("not before"). My estimate, not a measurement: JSON keyframes for 8 players and 10 foes are 2 to 3 KB, so 40 to 60 KB/s a client undelta'd; deltas and quantising should bring that under 10 KB/s. Budget to hold from phase 8 on: **10 KB/s down, 2 KB/s up per client at 8 players**, which is about 300 MB an hour for a full world.
+- **Deltas are against the last snapshot the client acknowledged**, as Quake 3's are. The client's input messages carry the tick of the last snapshot it applied; the room keeps a short history per seat and sends a keyframe when the acknowledged one has aged out, and on join and reconnect. This does not lean on the pipe being reliable, so the lossy cases in the tests are honest and an unreliable pipe later needs no redesign.
+- **Your own record is sent whole and unquantised**, always. Prediction compares it exactly; quantising applies to everyone else.
+- **Encoding.** JSON first, measured in phase 1 and again in phase 4. Binary, quantised (positions to a centimetre, rotations to smallest-three) when the numbers say so: the plan's own rule ("not before"). Measured by the reviewer: one player's whole step is about 17 KB of JSON today, most of it the missile pool (11.7 KB) and the supplies (2.1 KB). So a view must be a projection written for the wire, never the run serialised, and the pool has to become a value with only live missiles in it. My earlier 2 to 3 KB for a keyframe was a guess and is withdrawn until phase 1 measures a real view. Up: a record is a few hundred bytes as JSON, so 60 a second is 15 to 25 KB/s; batching, sending the aim as a point and quantising the axes are what bring it down. Budgets, each a failing test with a threshold from the phase that introduces it (section 11): **10 KB/s down and 3 KB/s up per client at 8 players** by phase 8, about 300 MB an hour for a full world. The phase 1 thresholds are looser and are set from its first measurement.
 - **The static world never crosses.** Both sides build the city from the seed. A joiner gets the world's damage so far as a list (broken ids, fallen buildings) in the keyframe.
 
 ### 4.6 Interest for eight
@@ -317,16 +328,19 @@ If the cap ever rises past 8, this section is the one to redo.
 - **Hits are the server's.** Your gun's tracers and kick are predicted; whether a round landed is not. At 100 ms this is fine against pods that walk; nothing here does lag compensation, and I do not think eight co-op players need it. If hits feel late in play, that outranks this paragraph (constitution §6).
 - **Why reconcile at all when the sim is deterministic.** Two reasons. Other players and foes are not in your prediction, so a bump against one differs. And floating point is not the same everywhere: `Math.sin` in Safari and in Node are allowed to differ in the last bit, which a chaotic flight model will amplify. The client and server will drift, and the design must not care.
 - **In single player** the same client code runs against the local room. Over the loopback the reply is immediate, the prediction always agrees, and reconciliation is a no-op. One client, three pipes.
-- **Desync is detected, not hoped away.** Every second the room sends a fingerprint of your player's record at a tick; the client compares its own at that tick after reconciling and counts mismatches. In tests on a perfect pipe the count must be zero. In play it is a number on the debug HUD and in the crash log.
+- **Replay has a cost.** At a 300 ms round trip a correction replays about 18 steps. `stepPlayer` must be far cheaper than today's whole `stepRun` (1.46 ms on a desktop core, several times that on a phone), or a correction is a visible hitch. "A 20-step replay takes under N ms" is a failing test with a threshold from the first PR that predicts anything, and the missile pool becomes a value in that same PR: a pool the past shares cannot be rolled back.
+- **Desync is detected, not hoped away.** Every second the room sends a hash of your player's record at a tick; the client compares its own at that tick after reconciling and counts mismatches. Two hashes: in tests, on one engine and a perfect pipe, the exact one, and the count must be zero. In play, a coarse one (centimetres, milliradians), because Safari against Node would mismatch an exact hash nearly every time; the count beyond that is a number on the debug HUD and in the crash log.
 
 ### 4.8 The host process
 
 - `src/server/`: a Node entry that makes the directory, an HTTP listener and a `ws` server. It imports `src/core/net` and nothing from `src/render`, `src/ui` or Babylon; a test walks its imports, as `server.worker.test.ts` does for the Worker.
 - One new dependency, `ws`, used only by the server bundle. The page uses the browser's `WebSocket`.
 - **HTTP**: `GET /worlds` returns the list and the total playing (for the title's count and the list), `GET /health` for the host. CORS allows the game's own origins only.
-- **Sockets**: an `Origin` check on upgrade, a per-IP connection cap (3), a payload cap (4 KB), a per-socket message rate cap, a heartbeat that drops dead sockets after 10 s.
+- **Sockets**: an `Origin` check on upgrade, a per-IP connection cap of 8 (a world's worth: four friends behind one home router, or a phone carrier's shared address, must all get in), a payload cap (4 KB), a per-socket message rate cap, a heartbeat that drops dead sockets after 10 s.
+- **Allowed origins** are a named list: the game's domain, the Vercel deployment, and `localhost` on 5173, 4173 and 4180. An unknown origin is refused by `GET /worlds` and by the socket.
 - **The page finds the server** from one constant in `src/core/net/host.ts` (a public URL, not a secret). `npm run mp:server` runs it locally on a pinned port for development and for phase 1.
-- **Memory.** Each room holds a city's sim data. How many rooms fit in 256 or 512 MB is measured in phase 3; the directory has a room cap and reports `busy` beyond it.
+- **CPU is the limit, not memory.** One seat's step is 1.46 ms on a desktop core, so 88 ms of CPU a second at 60 Hz. The step length is fixed (`const clock = run.clock + STEP_MS`, `run.ts:4612`), so a room cannot tick slower to save CPU without becoming a different sim. A shared world should cost less per seat than a run each (one set of foes, one city), but that is unmeasured. "Room step time for N seats" is a failing test with a threshold in phase 1.
+- **Memory.** Each room holds a city's sim data. How many rooms fit in 256 or 512 MB is measured in phase 1b; the directory has a room cap and reports `busy` beyond it.
 - **A deploy or a crash ends every world.** Clients get `bye`, see "The server restarted", and go back to the list. No save, no migration.
 
 ## 5. The world list and the fresh-world rule
@@ -337,7 +351,8 @@ A pure function in core, `directory.ts`, unit-tested without a server:
 - **The rule.** After every join, leave and wave change: if no world is fresh, open one at wave 1. If more than one world is empty, close the extras. An empty world that is not the only fresh one closes after 60 s, long enough for a reconnect.
 - **So there is always exactly one place for a newcomer**, and never a pile of empty worlds.
 - **Order**: lowest wave first, then most players, then oldest. Full worlds sort where their wave puts them and are locked.
-- **A row**: wave, biome, players out of 8, ping. The biome shown is where most of its players are (a tie reads City); it is also where a joiner arrives. This is my reading of "wave, biome" for a world that holds both zones; David can overrule it (section 12, assumption 3).
+- **A row**: wave, biome, players out of 8, ping. **Through phase 6 every world is a city world** and every row reads City: space has no waves and no foe of its own until phase 7, so a space row's wave would mean nothing. From phase 7 the biome shown is where most of a world's players are (a tie reads City), which is also where a joiner arrives. That is my reading of "wave, biome" for a world that holds both zones; David can overrule it (section 12, assumption 3).
+- **Empty** means no seated player and no held seat (section 6.3). A world whose players all dropped at once stays open until their holds run out.
 - **Ping** is measured by the client: three `ping` round trips on the list's socket, the median shown. One process, so every row shows the same number until there are regions; the row still carries it so the layout does not change later.
 - **Races.** The list is a few seconds old. Joining a world that filled meanwhile gets `refused: full`; the client marks the row locked and stays on the list.
 - **The count on the Multiplayer button** is the sum of seated players across worlds, from `GET /worlds`.
@@ -379,15 +394,17 @@ Option B, the launch stays the whole screen and Multiplayer is a second, smaller
                     R O B O T E C H
                     Veritech launch
               ━━━━━━━━━━━━━━━━━━━━━━━━━━
-              Click or press Space to launch
+            SINGLE PLAYER · press Space to launch
 
                 [ MULTIPLAYER · 5 playing now ]
 ```
 
+Both are offered by name, as David asked; only their weight differs.
+
 Rules for either:
 
 - **Single player never waits.** It is ready the moment loading is, as today. Space, Enter, a pad button and (in B) a click anywhere but the button still launch.
-- **The count is fetched after first paint**, with a 2 s limit, and never delays anything. The button's states:
+- **The count is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything. This is new: a single-player visit now contacts the game server once (and, on a host that sleeps, wakes it). No name, no id, nothing stored. If David would rather a single-player visit touch nothing, the count moves to when the button is pressed; that is part of call 1. The button's states:
 
 ```
   MULTIPLAYER · 5 playing now      the server answered
@@ -424,7 +441,7 @@ One window, as David asked: the name and colour on top, the worlds below.
 ```
 
 - **Name**: pre-filled from `localStorage` key `robotech.name`, saved on Join. Empty is "Pilot". Storage that throws (private mode) is ignored: the field starts empty and the game still joins.
-- **Colour**: the five swatches follow the selected world, because colours are taken per world. A taken swatch is disabled and says so in words, not by colour alone. With no pick, the server gives the first free of the five. In a world where all five are taken the row reads "A colour will be chosen for you".
+- **Colour**: the five swatches follow the selected world, because colours are taken per world. A taken swatch is disabled and says so in words, not by colour alone. With no pick, the server gives the first free of the five. **A join is never refused over a colour**: the list is a few seconds old, so if the pick has gone the server gives the lowest free one and the window says "Blue was taken: you're Green". In a world where all five are taken the row reads "A colour will be chosen for you".
 - **The list** refreshes every 3 s while open. A locked row cannot be selected or focused into Join, and says "full" in text beside the lock.
 - **Join** is disabled until a world is selected; the first fresh world is selected by default, so a friend can press Join at once.
 - **Failures stay in the window**:
@@ -442,21 +459,23 @@ One window, as David asked: the name and colour on top, the worlds below.
 
 - **Join** loads what the zone needs under the existing load bar (the city is already a streamed load in single player), then the arrival (section 7.1).
 - **The pause menu** gains one row in a shared world: "Leave world", back to the title.
-- **Dropped connection**: the craft holds its last input for 2 s, then the seat is **held for 30 s** with the craft parked or coasting. The client retries with its token (kept in `sessionStorage`) and gets its seat, name and colour back. After 30 s the seat is freed. The player sees "Reconnecting…", then the list.
+- **Dropped connection**: the craft holds its last input for 2 s, then the seat is **held for 30 s**, or **120 s when the page went hidden first** (iOS drops a socket as soon as someone switches to a message). A held craft leaves every target list, cannot be hit, and is drawn faded: nobody comes back MIA. The client retries with its token (kept in `sessionStorage`) and gets its seat, name and colour back. When the hold runs out the seat is freed. The player sees "Reconnecting…", then the list.
+- **A hidden tab** sends `suspend` (the stick lets go) and the craft stays in the world, as with the menu open. If the socket then drops, the hold above applies.
+- **Leaving and coming back** to the same world inside the same wave gives the same seat state: a player who was MIA is still MIA (section 8.2). The token decides, not the name.
 - **Idle**: no input for 3 minutes frees the seat, with a warning line at 2:30.
 
 ## 7. In the world
 
 ### 7.1 Colours
 
-- **The five**, in join order: red, blue, green, yellow, purple. A joiner may pick a free one of the five; otherwise the lowest free one. A colour is freed when its seat is.
+- **The five**, in join order: red, blue, green, yellow, purple. A joiner may pick a free one of the five; otherwise, or if the pick was taken in the meantime, the lowest free one. Two joins asking for the same colour in one tick are both seated, with different colours. A colour is freed when its seat is.
 - **After five**: at most three more are ever needed (seats 6, 7, 8). The server draws 24 candidate hues from the world's seed and the join count, at a fixed lightness and chroma in OKLCH, and takes the one whose smallest distance (ΔE in OKLab) to every colour in play is largest. Random, repeatable in a test, and distinct by construction. A candidate within ΔE 20 of the foe red-pink `#ff5a6e` is thrown out.
 - **Red is today's red.** The red player's recolour is the identity: a single-player frame does not change by a pixel. A visual baseline holds that.
 - **The recolour is a material plugin**, as `BodyFadePlugin` is: on the hero's red materials it replaces the hue and keeps the lightness and the texture's grain, so the panel wear survives. The same maths runs on the flat red materials and, in the low-power variants, on red vertex colours. The colour maths is one pure function in core with unit tests; the shader mirrors it.
 - **Which materials** is a named list (`housing2.004_3`, `housing2.004_7`, `Red.001`, `Red.004`), not a hue test over the whole craft, so skin, the seated pilot and the yellow accents never shift.
-- **The kite.** `housing2.004_5` is the UN Spacy kite insignia, red and white. I recommend it stays red on every craft: it is the service's mark, not the pilot's paint. Open call 4.
+- **The kite.** `housing2.004_5` is the UN Spacy kite insignia, red and white. I recommend it stays red on every craft: it is the service's mark, not the pilot's paint. Open call 6.
 - **In every mode**: one mesh set, so Fighter, Guardian and Battloid follow for free. Parked machines keep their owner's colour. A spare is today's red until its pilot boards it.
-- **The pilot.** By `Canon.md:679-688` the default pilot has an orange helmet stripe and no red. Options are in open call 4; my recommendation is to recolour the helmet stripe through a small mask baked beside the atlas, and to add a line to `Canon.md` saying the stripe is the pilot's colour in a shared world. That edit is a Canon change, so it waits for the call.
+- **The pilot.** By `Canon.md:679-688` the default pilot has an orange helmet stripe and no red. Options are in open call 5; my recommendation is to recolour the helmet stripe through a small mask baked beside the atlas, and to add a line to `Canon.md` saying the stripe is the pilot's colour in a shared world. That edit is a Canon change, so it waits for the call.
 - **Not canon liveries.** The five colours are player marks. They are not named after, or painted as, any pilot from the show (`Canon.md:679-688`: "never dress them as a named character").
 
 ### 7.2 Arrivals and moving between zones
@@ -487,8 +506,8 @@ One window, as David asked: the name and colour on top, the worlds below.
 - **Chat is not sim state.** It rides the room's messages beside the snapshots and never touches `stepWorld`.
 
 **The filter and limits**, all enforced by the server and all pure functions in core:
-- **Names**: Unicode-normalised (NFKC), control, zero-width and direction-override characters removed, whitespace collapsed, cut to 16 characters. Empty becomes "Pilot". A duplicate in the world gets a number: "Rick", "Rick 2", "Rick 3"; the number is freed with the seat.
-- **Chat**: the same cleaning, cut to 80 characters. A token bucket of one message a second with a burst of three; over it, the message is dropped and the sender sees "Slow down".
+- **Names**: Unicode-normalised (NFKC), control, zero-width and direction-override characters removed, whitespace collapsed, cut to 16 characters. Empty becomes "Pilot". A duplicate in the world gets a number: "Rick", "Rick 2", "Rick 3"; the number is freed with the seat. Duplicates are compared on a look-alike skeleton (a small table folding Latin, Cyrillic and Greek twins, so "Rіck" with a Cyrillic і is "Rick 2"), and letters outside those scripts, digits, spaces and a few marks are removed. A name is fixed for the life of its seat.
+- **Chat**: the same cleaning, cut to 80 characters. A token bucket of one message a second with a burst of two; over it, the message is dropped and the sender sees "Slow down". `typing` is sent on its edges only (started, stopped) and has its own cap of two a second.
 - **The word list**: small, in one data file. It matches whole words after folding case and common look-alikes (0 for o, 1 for i, and so on), and stars them out. Whole words only, so "Scunthorpe" passes. A name that is nothing but a listed word becomes "Pilot". It will not stop a determined person, and is not meant to; the audience is friends with a link.
 - **Rendering**: names and chat are only ever set as text (`textContent`), never as HTML.
 - **Mute**: each player can mute another from the roster in the pause menu. Local only.
@@ -496,6 +515,8 @@ One window, as David asked: the name and colour on top, the worlds below.
 ### 7.4 Co-op rules
 
 - **No friendly fire.** A player's rounds and missiles are tested against foes and the world only: "shots pass through teammates". The dumbfire's backblast keeps hurting its own firer and nobody else. Blast damage from a player's weapons skips every player but the firer.
+- **The world does not carry friendly fire either.** A building one player brings down harms no other player: today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world it checks only the player who felled it. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody.
+- **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate (open call 8).
 - **Players do not collide with each other**, in a machine or on foot. Otherwise one player can stand in the doors, or push another off a roof. (Assumption 4.)
 - **Each Veritech is its pilot's alone.** `canBoard` checks the owner; another player's machine gives no prompt. A spare rises reserved for the pilot who lost theirs and can be boarded by nobody else. Each player keeps their own spare count.
 - **A parked machine is a target**, as today. Foes that destroy it bring that pilot's spare up.
@@ -503,7 +524,7 @@ One window, as David asked: the name and colour on top, the worlds below.
 - **The world's single objects** (the cassette, the beacon, the repair kit) have one holder at a time. A held item drops where its holder goes MIA or leaves.
 - **Cutscenes do not take anyone's stick in a shared world.** The raid's wall blast happens live; the Destroid's strike happens live for everyone but may still frame itself for the player who called it, only if they are safe. The cassette's watching beat is skipped. (Single player keeps all three as they are.)
 - **MIA** is per player: section 8.2.
-- **The radar** shows teammates as one new kind, a small fighter plan like the spare's, plus a rim pip beyond range. Its colour is open call 5.
+- **The radar** shows teammates as one new kind, a small fighter plan like the spare's, plus a rim pip beyond range. Its colour is open call 7.
 - **Sound.** One listener each; other players' guns, engines and footfalls are positional from their events. The alarm, the doors and a wave's rumble are heard by everyone in the zone.
 
 ### 7.5 Multi-target AI
@@ -531,26 +552,27 @@ David asked me to think both through and propose. They are one question: his wor
 | Fits the world list | No: every world is wave 1 to 3 | Yes | Yes |
 | Stakes | A boss, an ending | None: death costs ten seconds | Real: the last one standing carries the wave |
 | A newcomer | Arrives for the last two minutes | Always welcome | Always welcome; never locked out longer than one wave |
-| Griefing | None | None | None: nobody can end it for others |
+| Griefing | None | None | Some, each with a rule in 8.2: budget padding, hiding to keep a world alive, leaving to dodge MIA |
 | Cost | Smallest | Small | Small, plus a spectate view while down |
 | Roguelite | Yes | No | Yes: a world is a run that the group loses together |
 
-**I recommend C.** It is the only one that both feeds the list and keeps a death meaning something, and it turns "the wave" into the shared score David's list already assumes.
+**I recommend C.** It is the only one that both feeds the list and keeps a death meaning something, and it turns "the wave" into the shared score David's list already assumes. On the cards this is two choices: endless or three waves (call 3), and what MIA means (call 4).
 
 ### 8.2 C in detail
 
 - **MIA is yours.** Your view holds on the MIA stamp, as today, then follows a teammate (tap to change). The world goes on.
 - **You come back when the wave is cleared**, or after 45 s if it drags, in a fresh Veritech through the doors with the alarm. With one player in the world, the wave cannot clear without them, so their MIA ends the world: a solo shared world is a single-player run.
 - **All down at once**: the world ends. Everyone sees "World lost at wave 12" and goes back to the list. The world closes; the fresh-world rule has already opened another.
-- **Leaving is not dying.** A player who leaves or drops is not counted as down.
+- **Leaving is not dying, and not an escape.** A player who leaves or drops is not counted as down. One who rejoins the same world in the same wave gets their seat back as it was, MIA included.
+- **Only active seats count.** A seat with no input for 20 s is not counted toward the wave's budget or the alive cap, and does not keep a world alive: a world whose every active player is down ends, whoever is idling in a corner. The budget is recounted when a seat leaves, so joining before a wave and leaving after it inflates nothing.
 - **A newcomer's strength.** Protoculture raises a player's bars over a run (`run.ts:3980-3989`). A joiner at wave 12 starts with as many ticks as the weakest living player, so they are not a liability and not a gift.
 - **Wave pips** become a number in a shared world: "WAVE 12". The pips are a count of a known three.
 
 ### 8.3 Endless waves: the generator
 
 - **David's three waves stay the first three**, exactly. They are his lineup (#447) and the boss on three is his.
-- **From wave 4, a wave is bought with a budget.** A grunt costs 1, an officer 3, a boss 10 (roughly their hit points, 6, 18 and 60). `budget(n) = 9 + 2 × (n − 3)`, so wave 4 is a little more than wave 3 and wave 13 is about three times it.
-- **More players, more budget**: times `0.5 + 0.5 × players`, counted when the wave starts. One player gets the plain budget.
+- **From wave 4, a wave is bought with a budget.** A grunt costs 1, an officer 3, a boss 10 (roughly their hit points, 6, 18 and 60). By those prices David's wave 3 costs 16 (the boss and two officers). `budget(n) = 16 + 3 × (n − 3)`: wave 4 has 19, wave 5 has 22 (a boss and four officers' worth), wave 13 has 46, about three times wave 3. A test holds `budget(n + 1) > cost(wave n)` from wave 3 on. (My first formula started at 9 and made wave 4 easier than wave 3; the reviewer caught it.)
+- **More players, more budget**: times `0.5 + 0.5 × active players` (section 8.2), counted when the wave starts and again when a seat leaves. One player gets the plain budget.
 - **A boss every fifth wave** (5, 10, 15), with escorts from what is left. Other waves are bought as officers and grunts in a seeded mix.
 - **At most N alive at once** (start at 6, and 10 for five or more players; the AI's step cost decides the real number, from `npm run ai:bench`). The rest of the wave arrives as the first fall, through raid holes and the doors as today.
 - **Stronger, slowly.** From wave 6 each tier's hits rise 6% a wave, and the grunt's skill levers (`guide/skill.ts`) ease toward the officer's by wave 15. Counts carry most of the difficulty; the multipliers are there so wave 30 is not only a crowd.
@@ -568,7 +590,7 @@ David asked me to think both through and propose. They are one question: his wor
 | Reverses a decision | No | No | Adds a choice to David's ending |
 | Testable before any server exists | No | **Yes**: endless is tuned in single player first | Yes |
 
-**I recommend B now**, with C as the likely standard once he has played it: endless is built and tuned in single player, behind a toggle, before a shared world needs it. David asked for it "for both single player and multiplayer"; B gives him both without changing what a friend's first run is.
+**I recommend B now** (call 9), with C as the likely standard once he has played it: endless is built and tuned in single player, behind a toggle, before a shared world needs it. David asked for it "for both single player and multiplayer"; B gives him both without changing what a friend's first run is.
 
 **Space.** In a shared world, space gets its own small waves from the same generator once the city's work (budget of a third, tactical pods on thrusters, attacking near the breach), so a player outside has something to do and a reason to come in. It is the last thing in phase 7 and the first thing to cut.
 
@@ -580,6 +602,8 @@ David's ask: a free-tier host for one small Node WebSocket server; he creates th
 |---|---|---|---|---|---|
 | Free offer | A Free plan since 2026-11-23: $5 of usage a month with a card on file; $1 once without | Free web service, 750 instance hours a month | One free web service | Workers Free: 100,000 requests a day, 13,000 GB-s a day | 2 Arm cores, 12 GB, reported cut from 4 and 24 in June 2026 |
 | Size | shared-cpu-1x, 256 MB: about $2.19 a month if always on, so it fits inside $5 | 512 MB, about 0.1 CPU (secondary source) | 512 MB, 0.1 vCPU, Frankfurt or Washington | 128 MB an object | Far more than needed |
+| CPU against 88 ms a second per seat (measured, section 4.8) | One shared core: room for a world, to be measured | A tenth of a core: **not enough for two seats** | A tenth of a core: the same | Billed by duration; wrong shape anyway | Two cores: room for several worlds |
+| Egress | Billed per GB inside the $5 | A monthly outbound allowance per workspace; WebSocket messages count. The figure needs checking | Unknown | Not the limit | 10 TB a month reported |
 | Card needed | Yes, for the monthly $5 | No | Sources disagree | No | Yes |
 | Sleeps | Only if set to auto-stop; can stay on | After 15 minutes with no traffic; about a minute to wake. WebSocket messages count as traffic | After 1 hour idle; wakes in seconds | Hibernates between messages | No, but idle instances are reclaimed (under 20% use over 7 days) |
 | WebSockets | Yes, no duration cap; the proxy sends a close frame before a stop | Yes | Yes | Yes, but **each message is a request**: 8 players at 20 inputs a second is 100,000 in about ten minutes | Yes |
@@ -587,21 +611,20 @@ David's ask: a free-tier host for one small Node WebSocket server; he creates th
 | Can it bill David | **Yes**: over $5 the account "moves to Pay As You Go automatically", no hard cap | No | Unclear | No: over the limit it errors | Not while on Always Free |
 | Regions later | Many | A few | Two on free | Everywhere | One |
 
-Reading it:
+Reading it, CPU first:
 
-- **Render** is the safest for "agents never spend": no card, cannot bill. The price is the sleep: the first friend of the evening waits about a minute on "waking up…", and a world with nobody typing or flying still counts as traffic only while someone is connected. For a handful of friends this is the honest free tier.
-- **Fly.io** is the best fit technically (always on, built for long sockets, regions for the later phase) and should stay inside $5 with one small machine. But it needs David's card and has no hard cap, so a mistake or an attack is his money. It needs a spending alert set by him.
-- **Koyeb** sits between: sleeps after an hour, wakes fast. Its card rule and its future (reported acquired in February 2026) are unclear.
+- **The measurement changes the answer.** A seat costs about 88 ms of CPU a second on a faster core than any free tier's. Render's and Koyeb's free instances have about 100 ms a second in total. They can serve the world list and relay poses (phase 1's room does no stepping, section 10), but they cannot step a shared world. My first draft recommended Render and offered a 30 Hz room as a fallback; both are withdrawn. The step length is fixed, so a slower room is either the same CPU or a different sim.
+- **Fly.io** is the only row that runs the server as written, stays awake, and has the CPU for at least one world, and it should stay inside $5 with one small machine. It needs David's card and has no hard cap, so a mistake or an attack is his money. It needs a spending alert set by him.
+- **Oracle** has the most CPU for nothing and is the most work: a VM to patch, a firewall, TLS, and reports of idle reclaim and account closures.
+- **Render** is still the safest for "agents never spend" (no card, cannot bill) and is enough for phases 1 to 3 if they stay a relay. The price is the sleep, about a minute on "waking up…", and it is a dead end at phase 4.
 - **Cloudflare** is the wrong shape for this design at this message rate.
-- **Oracle** is the most machine for nothing and the most work: a VM to patch, a firewall, TLS, and reports of idle reclaim and account closures.
 
-**I recommend Render to start**, moving to Fly.io if the wake-up wait annoys David in play. The server is a plain Node process in a container either way, so moving is a deploy, not a rewrite. Open call 2, blocking: it touches hosting and, for Fly, money (constitution §2).
+**I no longer recommend a host before measuring.** Phase 1 ends with the room's step time for 1, 2, 4 and 8 seats and the bytes a second, as tests with thresholds. The host card is answered with those numbers in hand. If David wants a host sooner, Fly.io is the one that does not have to be replaced. Open call 2, blocking: it touches hosting and, for Fly, money (constitution §2).
 
 Things that are true on any of them:
 - TLS is the host's; the page connects with `wss://`.
 - A custom name (say `play.` under the game's domain) is a domain change and David's to make; the host's own URL works until then.
 - A free instance restarts when it likes. Section 4.8's "a restart ends every world" is the design answer.
-- 0.1 of a CPU is small. Whether it steps even one busy world at 60 Hz is the first measurement of phase 3, and the fallback is a 30 Hz room tick with the client still drawing at its own rate.
 
 Sources: [Fly.io free plan summary](https://docs.fly.io/about/free-plan), [Fly.io pricing](https://fly.io/pricing), [Fly.io autostop and WebSockets](https://fly.io/changelog/websocket-graceful-shutdown-autostop/), [Render free tier](https://render.com/docs/free), [Koyeb pricing FAQ](https://koyeb.com/docs/faq/pricing), [Koyeb scale to zero](https://www.koyeb.com/docs/run-and-scale/scale-to-zero), [Cloudflare Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing), [Oracle Always Free guide](https://hanoo.io/blog/free-vps-hosting-oracle-always-free).
 
@@ -610,113 +633,154 @@ Sources: [Fly.io free plan summary](https://docs.fly.io/about/free-plan), [Fly.i
 Rules for every phase:
 
 - **Playable.** It ends with something David can open and try.
-- **Its own switch**, an entry in `EXPERIMENTS`, off by default, deleted when he decides. A later phase's switch needs the earlier ones decided or on.
+- **Its own switch**: one `toggle()` in `EXPERIMENTS` with its own URL word (`mptabs`, `mphost`, `mpjoin`, `mpchat`, `netpipe`, `mpworld`, `mpcoop`, `endless`, `mpzones`), off by default, deleted when he decides. They stack: a later phase's toggle does nothing unless the earlier ones are on or already standard, and the menu says so on the row. (My first draft used one `mp=` word with six values, which is one `choice()` and can hold only one value at a time.)
 - **Single player untouched when the switch is off**, and never waiting on the network when it is on. A test in every phase boots the page with the server unreachable and launches.
 - **Tests first** (section 11), listed below before any code exists.
 - **Small PRs.** A phase is several issues; each PR leaves `main` playable.
 
-### Phase 1: two browsers see each other (the tracer)
+### Phase 1a: two tabs see each other (the tracer)
 
-**Playable:** with the switch on and `npm run mp:server` running, two browser windows fly the city and see each other's Veritech, in its colour, with a name over it.
+**Playable:** David opens his usual copy (`npm run latest`, or the deployed game) in two tabs, turns the toggle on, and each tab sees the other's Veritech flying the city, tinted and named. No server, no terminal, no port.
 
-**Switch:** `?mp=tracer`, "Multiplayer tracer".
+**Switch:** `mptabs`, "Multiplayer tracer: two tabs".
 
 **In it**
-- `src/server`: the Node host, one room, `ws`, `npm run mp:server` on a pinned local port.
-- The room layer in `src/core/net`: seats, per-seat input queues and latches, `hello`, `welcome`, `input`, `snap`, the deep wire check, a WebSocket transport.
-- **The stepping stone:** the room holds **one `Run` per seat**, each stepped by today's `stepRun` from that seat's inputs under the same city rules with waves off, and sends each seat the others' craft poses. No shared foes, no shared damage. The room's interface (`tick(inputs)` in, per-seat views out) is the one phase 4 keeps; its inside is replaced there.
-- The client keeps running its own local room for its own craft, exactly as single player does, and sends the same records to the hosted room. The hosted room's pose for you is compared with yours and the drift shown on a debug line; past 5 m the client eases to the server's. Real reconciliation is phase 4.
-- Remote craft: the low-power model instanced per player, posed and transformed from the snapshot, interpolated 100 ms back.
-- Colour: red then blue, by join order, through the recolour plugin. A name from a plain field under the switch, shown as a tag.
-- Arrival: remote players simply appear in flight where the arrival ends. No doors yet.
-- Measurements written into the PR: snapshot bytes a second, room step time in Node, frame cost of one and of seven remote craft on a phone (`npm run perf`).
+- The room layer in `src/core/net`: seats, per-seat input queues and latches, `hello`, `welcome`, `input`, `snap`, the deep wire check, the hands-only input record with its clamps (section 4.4).
+- The simulated transport and the harness (section 11), built first.
+- **A room in the browser**, in a `SharedWorker` (or over a `BroadcastChannel` where there is none): a real pipe that copies, between real pages, with the room layer unchanged. It is the Worker pipe #835 already wrote, with two ends.
+- **The stepping stone, stated plainly.** In phase 1 the room is a **relay**. Each page runs its own craft through its own local server, exactly as single player does, and is the truth about it. The page sends its records (so the room's queue, latch and checks are exercised for real) and its craft's pose; the room hands every seat the others' poses. The room steps nothing, so it costs almost no CPU. **This trusts the client about its own position**, which section 2 says never to do; it is acceptable only because phase 1 is two tabs and friends on a toggle, and phase 4 replaces it. The relay is one function behind the room's `tick`.
+- Why not step a run per seat on the server, as my first draft had it: the reviewer showed the two runs must diverge. The server refuses the page's acts (`through` costs speed, `collect` raises bars), the page bends time (hit-stop, MIA slow motion, a hidden tab), `lowPower` changes the city's boxes, and the starts differ. A test of "the client's pose equals the server's" could only pass weakened. A relay claims nothing it cannot hold.
+- Remote craft: the low-power model instanced per player, posed and transformed from the snapshot, interpolated 100 ms back, with a **flat tint** by join order (red, then blue). The real recolour is its own piece of work (below).
+- A name from a plain field under the toggle, shown as a tag.
+- Remote players simply appear in flight. No doors yet.
 
-**Not in it:** the list, the title buttons, a hosted deploy, foes, chat, zones.
-
-**Why a stepping stone and not the split first.** The split (phase 4) is weeks of refactor with nothing new to see. The tracer puts the socket, the room, the queue, the snapshot, the second craft, the colour and the name in front of David in the first phase, and finds out what a phone can draw before the design leans on it. What is thrown away is one function's body. The reviewer should check that nothing else in phase 1 depends on runs being per seat.
+**Not in it:** a server, the list, the title buttons, foes, chat, zones, the recolour shader.
 
 **Tests, written first**
-- Units: the deep wire check (every bad shape, `NaN`, oversize, unknown kind); the seat's input queue (empty repeats levels without presses, long drains, overflow drops, a press is read once); colour order for seats 1 and 2; `recolour()` (red is the identity; lightness kept); name cleaning (basic); snapshot encode and decode round trip.
-- Two-client loopback, same seed: two scripted clients in one room over perfect pipes; each client's own pose equals the server's at every tick; each client's view of the other equals the server's pose for the other at the snapshot's tick.
-- Simulated transport: 150 ms delay with 50 ms jitter, and a 400 ms stall: the remote craft's drawn pose stays continuous (no step larger than a bound), and converges within a bound after the stall.
-- Server: `hello` then `welcome`; a second client joins and both get the roster; a client leaves and the other is told; a version mismatch is refused; a malformed message is dropped and the room keeps ticking; a real `ws` round trip on an ephemeral port.
-- Guard: the server's entry imports nothing from render, ui or Babylon; the page's boot chunk does not grow beyond the budget; with the server unreachable, single player launches and the tracer shows "offline".
+- The harness's own: the simulated transport delivers by its options and its seed; the manual clock; both clock modes.
+- Units: the deep wire check, as a table of bad shapes and as a **seeded fuzz** (a generator in core makes thousands of malformed messages; none throws, none reaches a step); **a record with `speedBonus` set flies no faster**; **a stick of 1e9 is clamped**; **the sight's limits and cone are the room's, not the record's**; colour order for seats 1 and 2; name cleaning (basic); snapshot encode and decode round trip.
+- The seat's queue and latch, through **the whole pipe table** (perfect; 50, 150 and 300 ms; 30% jitter; 2% and 10% drop; 500 ms stalls; duplicates; reordering): a press is read exactly once; an empty queue repeats levels without presses; **a seat whose queue is kept at 7 advances one step a tick**; a skipped record's presses reach the latch; a client sending ten times too fast advances no faster.
+- Two scripted clients, same seed, headless: each client's view of the other equals the pose the other sent, at the snapshot's tick; a client's own craft is untouched by the room.
+- Drawing: on 150 ms with 50 ms jitter, and through a 400 ms stall, the remote craft's drawn pose stays continuous (no step larger than a bound) and converges within a bound after.
+- The tab pipe: two ends of a real `MessageChannel` in node carry the same session as the simulated pipe.
+- Guard: the page's boot chunk stays inside the budget; with the toggle off nothing of this loads.
+- **Thresholds, as failing tests** (section 11): snapshot bytes for 2 and for 8 seats; up bytes a second per client.
+
+### Phase 1b: two browsers, through a server
+
+**Playable:** the same, between two machines, against `npm run mp:server` or the host David picks.
+
+**Switch:** `mphost`, "Multiplayer tracer: through the server".
+
+**In it**
+- `src/server`: the Node host, one room, `ws`, a WebSocket transport, `npm run mp:server` on a pinned local port, the allowed origins, the caps.
+- **The measurement the host card waits for**: the room stepping a city run per seat, as a benchmark only (never played), for 1, 2, 4 and 8 seats.
+- Frame cost of one and of seven remote craft on a phone (`npm run perf`).
+
+**Tests, written first**
+- Server: `hello` then `welcome`; a second client joins and both get the roster; a client leaves and the other is told; a version mismatch is refused; a malformed message is dropped and the room keeps ticking; an unknown `Origin` is refused by the socket and by `GET /worlds`; a real `ws` round trip on an ephemeral port.
+- Guard: the server's entry imports nothing from render, ui or Babylon; with the server unreachable, single player launches and the tracer shows "offline".
+- **Thresholds, as failing tests**: room milliseconds a tick for 1, 2, 4 and 8 seats, with a margin for CI's machine.
+
+### The recolour (parallel, single-player buildable)
+
+**Playable:** in single player, Options > Experimental > Livery colour picks blue, green, yellow or purple and the Veritech wears it in all three modes.
+
+**Switch:** `livery`, a `choice()` whose first option is today's red.
+
+**In it:** the recolour plugin (section 7.1) in its three forms (texture, material colour, vertex colour); the same for the pilot once call 5 is answered. Shots of each colour in each mode, for David.
+
+**Tests, written first:** `recolour()` in core (red is the identity; lightness kept; each of the five; a generated colour); the named material list matches the shipped models (a missing name fails); the low-power variant's red vertices are found; **with red, the single-player visual baselines are unchanged**.
 
 ### Phase 2: the way in (name, colour, the list, arrivals)
 
 **Playable:** from the title, with the switch on: Multiplayer, a name, a colour, a world from the list, and in through the doors with the alarm. Hosted, once David has answered calls 1 and 2; against the local server until then.
 
-**Switch:** `?mp=join`, "Multiplayer: title and world list".
+**Switch:** `mpjoin`, "Multiplayer: title and world list".
 
 **In it**
 - The directory and the fresh-world rule; many rooms in one process; `GET /worlds`; the count.
 - The join window (6.2), `robotech.name`, colour picking with the five and the generated three, taken colours, locked rows, ping, refusals, reconnect with a token, idle and leave.
 - Names: full cleaning, dedupe with numbers, the word list.
 - The title's buttons, under the switch (the standard look waits for call 1).
-- City arrival through the wall doors with the alarm, per craft, queued; the door's openness in core. Space arrival at a seeded spot. (Zones are still one per room here: a room is a city or a space room. Moving between them is phase 7.)
-- The pilot's recolour, after call 4.
+- City arrival through the wall doors with the alarm, per craft, queued; the door's openness in core. **Worlds are city worlds through phase 6**; the space arrival and space rows come with phase 7.
 - The deploy: a Dockerfile and the host's config, written by an agent; the account, the secrets and the first deploy are David's.
 
 **Tests, written first**
-- Units: the fresh-world rule as a table of cases (no worlds; one at wave 6; one full at wave 2; two empty; the last player leaves the only fresh world; a world crossing wave 5); list order; the biome a row shows; locking at 8; colour allocation (the five in order, a pick honoured, a taken pick refused, release on leave, seats 6 to 8 distinct from all in play and from the foe colour, repeatable from the seed); names (16 characters, NFKC, control and direction characters, "Rick 2", number reuse, empty, a listed word, "Scunthorpe"); the stored name (saved, pre-filled, storage that throws); ping's median.
-- Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; idle kick; an empty world closes and a fresh one exists; the per-IP cap; the room cap answers `busy`.
+- Units: the fresh-world rule as a table of cases (no worlds; one at wave 6; one full at wave 2; two empty; the last player leaves the only fresh world; a world crossing wave 5); list order; the biome a row shows; locking at 8; colour allocation (the five in order, a pick honoured, **a taken pick answered with the lowest free colour and never a refusal**, two joins picking the same colour in one tick both seated and distinct, release on leave, seats 6 to 8 distinct from all in play and from the foe colour, repeatable from the seed); names (16 characters, NFKC, control and direction characters, "Rick 2", number reuse, empty, a listed word, "Scunthorpe", a Cyrillic look-alike of a taken name gets a number); the stored name (saved, pre-filled, storage that throws); ping's median.
+- Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; **a drop after the page went hidden is held 120 s**; **a held seat is not a target and cannot be hit**; **a world with only held seats is not empty and does not close**; idle kick; an empty world closes and a fresh one exists; eight sockets from one address are all seated and the ninth connection is refused; the room cap answers `busy`.
 - Arrival: a joiner's craft follows the rails with no debris and no explosion event; the doors' openness, stepped on the tick, opens before the craft reaches them and shuts after; two joiners 2 s apart share one opening; the alarm event fires once per arrival; an arriving craft cannot be hit.
-- Simulated transport: a join over a 300 ms pipe; a drop during the arrival, then a reconnect.
+- Simulated transport: a join over a 300 ms pipe; a drop during the arrival, then a reconnect; a page hidden mid-arrival (`suspend`, then the socket closes), then a reconnect a minute later.
 - UI (jsdom and `npm run a11y`): the window's fields and labels; a locked row cannot be selected; Join disabled until a world is selected; each failure line; the Multiplayer button's four states; **with the server unreachable, Single player launches with no delay**.
-- Visual: with the red colour, the single-player baselines are unchanged.
 
 ### Phase 3: talk
 
 **Playable:** type to each other; see who is typing; tap a quick phrase on a phone.
 
-**Switch:** `?mp=chat`, "Multiplayer: chat".
+**Switch:** `mpchat`, "Multiplayer: chat".
 
 **In it:** the chat field, Enter and the touch button, the typing marker, bubbles, the log, quick phrases, the rate limit, the filter, mute, name tags' final behaviour (distance, through walls, zones).
 
 **Tests, written first**
-- Units: chat cleaning (80 characters, the same character rules); the token bucket (one a second, burst of three, refill); the word list on chat; quick-phrase ids (unknown id refused); bubble life (4 s plus 50 ms a character, one a head); the typing marker's timeout; tag fade by distance.
+- Units: chat cleaning (80 characters, the same character rules); the token bucket (one a second, burst of two, refill); `typing` on edges only and capped; the word list on chat; quick-phrase ids (unknown id refused); bubble life (4 s plus 50 ms a character, one a head); the typing marker's timeout; tag fade by distance.
 - Room: a message reaches everyone in the world and nobody in another; a muted sender is not shown locally; a flood is dropped and the sender told; a message with markup arrives as text.
 - Simulated transport: messages keep their order through jitter; a stall delivers them late and once.
 - UI: while typing, game keys do not reach the input record (a test on `sampleInput`'s source); Escape cancels; a pad cannot get stuck in the field; `a11y`.
 
-### Phase 4: one world (the split)
+### Phase 4a: one world (the split)
 
-**Playable:** single player, identical. And the tracer's room, now one shared world: two players can bump the same car and see the same building fall.
+**Playable:** single player, identical.
 
-**Switch:** none for single player, and that is deliberate. A runtime switch between the old `Run` and the new `World` would be two sims, which Decision 0019 forbids. Its guard is the golden test instead. The shared use of it is under `?mp=world`, "Multiplayer: shared world". **This is the one place I break "every phase behind its own switch"; the reviewer should weigh it.**
+**Switch:** none, and that is deliberate. A runtime switch between the old `Run` and the new `World` would be two sims, which Decision 0019 forbids. Its guard is the golden below. This is the one phase with no switch; the reviewer agreed the split cannot have one and asked that nothing else hide behind that, so the pipe change is 4b.
 
 **In it, as separate issues in this order**
-1. The golden: fingerprints of scripted single-player runs (deck to flight; a city run through three waves with on-foot, a spare, a raid, the beacon) at fixed ticks, plus `Infinity`-safe hashing.
-2. Hidden state into the run: the supply seed's position, the missile pool as a value, the alarm list.
-3. Breakables, glass and ruins into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
-4. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
-5. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
-6. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
-7. The view: what a client is sent; the page reads a view, not the server's object.
-8. The client that does not wait: prediction, reconciliation, the desync fingerprint; single player on the same client over the loopback, then the Worker.
-9. The rest of #835's list that this needs: tap and hold timers and `footSteer` into the step.
-10. The hosted room's inside swapped from a run per seat to one world. Deltas.
+1. **The golden, as a projection.** `goldenView(runOrWorld)` returns a fixed, flat shape: the clock, each player's pose, mode, shield, hull hits, meters and ammo, each foe's pose and health by stable id, the broken ids, the wave. Its hash is pinned for scripted single-player runs at fixed ticks. `fingerprint()` hashes the JSON's structure (`src/core/world/fingerprint.ts:8-17`), so a hash of the run itself would change with every renamed field and guard nothing; the projection is the only thing allowed to change shape, and only in this file. The scripts cover: deck to flight; a city run through three waves; on foot; a spare; a raid; the beacon; **driving a car; a tram ride; a lift; the cassette**.
+2. Hidden state into the run: the supply seed's position, the missile pool as a value (if 1a's prediction work has not already done it), the alarm list.
+3. Breakables, glass, ruins **and the protoculture pickups** into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
+4. Time: hit-stop and MIA slow motion made what call 8 decides.
+5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
+6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
+7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
+8. The rest of #835's list that this needs: tap and hold timers and `footSteer` into the step.
 
 **Tests, written first**
-- The golden, before anything moves. Every PR here shows it green.
-- Units: `stepWorld` with one player equals the golden; with two players and no interaction, each player's record equals a solo run's on the same inputs; machines (own, park, board, **another's machine refuses**, a reserved spare refuses anyone else); event actors; snapshot deltas (apply(delta(a, b), a) equals b, for generated pairs); a keyframe after any delta chain equals the state.
-- Two-client loopback, same seed and inputs: both clients' views equal the server's world at every snapshot tick; the fingerprint mismatch count is zero over 10,000 ticks; presses are never lost or doubled across the queue.
-- Prediction on the simulated transport, a table of pipes (perfect; 50, 150 and 300 ms; 30% jitter; 2% and 10% drop on a pipe that allows it; 500 ms stalls; duplicates; reordering): after the inputs stop and the pipe drains, the client's own state equals the server's exactly; during play the error stays under a bound per pipe; a forced divergence (the test corrupts the client's state) is corrected within one snapshot; corrections never move the drawn craft more than a bound a frame.
-- Record and replay: a recorded session of two players' inputs replays to the same fingerprint (this is #835's slice 4, done for N players).
-- Server: a client's `start`, `world` and probe acts are refused by a hosted room; a client that stops sending is stepped with a let-go stick; a client that sends 10 times too fast advances no faster.
-- Performance, as numbers in the PR and trend lines after: room step time for 8 scripted players in Node; bytes a second per client; phone frame time with 7 remote craft.
+- The golden, before anything moves. Every PR here shows it green, and a PR that edits `goldenView` says why.
+- Units: `stepWorld` with one player equals the golden; with two players and no interaction, each player's projection equals a solo run's on the same inputs; machines (own, park, board, **another's machine refuses**, a reserved spare refuses anyone else); one driver a car; event actors.
+- Record and replay: a recorded session of two players' inputs replays to the same hash (this is #835's slice 4, done for N players).
+- **Threshold**: `stepWorld` milliseconds for 1 and 8 scripted players.
+
+### Phase 4b: the client that does not wait
+
+**Playable:** single player through the Worker with the toggle on, feeling no different; and two players in one shared world, who can bump the same car and see the same building fall.
+
+**Switches:** `netpipe` (single player: loopback, the default, or the Worker) and `mpworld`, "Multiplayer: shared world". A switch between pipes is not two sims: Decision 0019 makes the pipe pluggable and says "phone performance is measured on a real phone (#795's harness) before the switch defaults on". The Worker builds a second city beside the page's (a build is "most of a second", `cityRules.test.ts:458`, and the memory doubles), so the loopback stays single player's default until that measurement and David's word.
+
+**In it**
+1. The view: what a client is sent; the page reads a view, not the server's object.
+2. The client that does not wait: prediction, reconciliation, the two desync hashes.
+3. Deltas against the acknowledged snapshot.
+4. The hosted room's inside swapped from the relay to one world. From here the server is the only truth about every player.
+
+**Tests, written first**
+- Units: snapshot deltas (`apply(delta(a, b), a)` equals `b`, for generated pairs); a keyframe after any delta chain equals the state; **a dropped delta is recovered within one snapshot**.
+- Two-client harness, same seed and inputs, in **both clock modes**: both clients' views equal the server's world at every snapshot tick; the exact desync count is zero over 10,000 ticks on one engine.
+- Prediction, over the whole pipe table: after the inputs stop and the pipe drains, the client's own state equals the server's exactly (your own record is sent whole); during play the error stays under a bound per pipe; a forced divergence (the test corrupts the client's state) is corrected within one snapshot; corrections never move the drawn craft more than a bound a frame.
+- Time: **one client's hit-stop, MIA and hidden tab leave the hosted room's step rate unchanged**; a hidden tab's craft lets go of the stick.
+- Server: a client's `start`, `world` and acts are refused by a hosted room; a client that stops sending is stepped with a let-go stick.
+- Single player on the Worker equals single player on the loopback (the golden), and with the toggle off the Worker is never built.
+- **Thresholds**: a 20-step replay in milliseconds on the perf harness; bytes a second per client at 2 and 8 players; room milliseconds a tick for 8 players; phone frame time with 7 remote craft.
 
 ### Phase 5: fight together
 
 **Playable:** the waves come for everyone. Eight players, three waves and the boss, co-op.
 
-**Switch:** `?mp=coop`, "Multiplayer: co-op waves".
+**Switch:** `mpcoop`, "Multiplayer: co-op waves".
 
-**In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody; teammates on the radar (after call 5); positional sound for others; wave budget scaled by players for the three waves.
+**In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody; teammates on the radar (after call 7); positional sound for others; wave budget scaled by players for the three waves.
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
-- Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; players do not collide.
+- Units: **a player's round passes through a teammate and hits the foe behind**; a player's blast harms no teammate; a backblast harms only its firer; a foe's round hits whichever player it reaches; players do not collide; **a building one player fells harms no other player on foot under it**; **a teammate's rounds pass through a car another player is driving**; a second player cannot take a car that has a driver.
 - Units: MIA holds one player and not the world; the return through the doors; a held item drops at MIA and on leaving; a pickup taken by one is gone for all.
 - Two-client loopback: both see the same foe go down at the same tick, credited to the same player; a foe switches target between two scripted players as the table says.
 - Simulated transport: a kill under 300 ms and jitter is counted once; a player who drops mid-fight is no longer a target after the hold.
@@ -724,15 +788,15 @@ Rules for every phase:
 
 ### Phase 6: endless
 
-**Playable:** single player with Options > Experimental > Endless waves; a shared world that climbs, with the run shape David picks in call 3.
+**Playable:** single player with Options > Experimental > Endless waves; a shared world that climbs, with the run shape David picks in calls 3 and 4.
 
-**Switch:** `?endless=on`, "Endless waves" (single player); shared worlds use it once call 3 is answered.
+**Switch:** `endless`, "Endless waves" (single player); shared worlds use it once calls 3 and 4 are answered.
 
 Can be built in parallel with phases 2 to 5: the generator is core and single-player-testable from day one.
 
 **Tests, written first**
-- Units: waves 1 to 3 are David's lineup exactly; the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
-- Units for the run shape (C): out until the wave clears or 45 s; a solo MIA ends the world; all down ends it; a leaver is not down; a joiner's protoculture ticks; the world's wave is what the directory lists.
+- Units: waves 1 to 3 are David's lineup exactly; **`budget(n + 1) > cost(wave n)` from wave 3 on**; the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
+- Units for the run shape: out until the wave clears or 45 s; a solo MIA ends the world; all down ends it; a leaver is not down; **a rejoin in the same wave is still MIA**; **an idle seat is not counted in the budget or the alive cap and does not keep a world alive**; **the budget is recounted when a seat leaves**; a joiner's protoculture ticks; the world's wave is what the directory lists.
 - Loopback: 30 waves of a scripted run stay deterministic (fingerprint).
 - Server: a lost world closes, its players get the reason, a fresh world exists.
 
@@ -740,12 +804,12 @@ Can be built in parallel with phases 2 to 5: the generator is core and single-pl
 
 **Playable:** fly out of the city into space and back in a shared world, past a friend going the other way.
 
-**Switch:** `?mp=zones`, "Multiplayer: city and space together".
+**Switch:** `mpzones`, "Multiplayer: city and space together".
 
-**In it:** two zones in one world; the zone filter; out through the wall doors and in through the hull breach; space's leash; a row's biome from where the players are; space waves if they survive the cut.
+**In it:** two zones in one world; space rows in the list and the space arrival (a seeded spot, no ceremony); the zone filter; out through the wall doors and in through the hull breach; space's leash; a row's biome from where the players are; space waves if they survive the cut.
 
 **Tests, written first**
-- Units: the exit cone and autopilot out; the zone change keeps the player's record; the leash; the row's biome and the joiner's zone; a player's snapshot holds no entity of the other zone.
+- Units: the exit cone and autopilot out; the zone change keeps the player's record; **a player between zones is in exactly one zone at every tick, is no foe's target and is in nobody's snapshot twice**; the space arrival's spot (seeded, clear of the hull, 300 m from anyone); the leash; the row's biome and the joiner's zone; a player's snapshot holds no entity of the other zone.
 - Two-client loopback: A leaves the city as B enters; both see the doors; neither sees the other while apart; each zone's foes target only its players.
 - Simulated transport: a zone change over a slow pipe; a drop and reconnect mid-doors.
 
@@ -755,22 +819,32 @@ Can be built in parallel with phases 2 to 5: the generator is core and single-pl
 
 **Switch:** none new; this is the phase that deletes switches.
 
-**In it:** binary quantised snapshots if the measurements ask; the bandwidth budget as a CI check on a scripted eight-player session; a soak test (eight scripted clients for an hour: memory flat, no desync count); abuse limits reviewed; the server's own crash log; `CutList.md` and a `Decisions/` record for the whole thing. More regions is a card after this, not part of it.
+**In it:** binary quantised snapshots if the measurements ask; the abuse limits reviewed against a written list; the server's own crash log; `CutList.md` and a `Decisions/` record for the whole thing. More regions is a card after this, not part of it.
+
+**Tests, written first**
+- Units: binary encode and decode round trip for generated views; a quantised pose is within its quantum; your own record survives unquantised.
+- **The bandwidth check**: a scripted eight-player, ten-minute session on the harness; down and up bytes a second per client under the budget (10 and 3 KB/s). It runs in `ci`.
+- **The soak** (nightly, not in the edit loop): eight scripted clients for an hour of sim time on the simulated pipe table; heap growth under a bound; coarse desync count zero; every press read once.
+- **The abuse list, each a test**: a flood of messages closes the socket and the room keeps its rate; 4 KB plus one byte is refused; the ninth connection from an address; a join storm leaves the directory consistent; chat and `typing` floods are dropped; every refusal is counted.
+- The whole earlier suite, run again on the binary encoding.
 
 ## 11. Test-first, as a rule
 
 David's rule, made concrete. It applies to every PR that touches `src/core/net`, `src/server`, or any multiplayer code in core, render or ui.
 
 1. **Write the test.** One behaviour, named in the issue's test list.
-2. **Run it and read the failure.** It must fail **for the right reason**: the assertion about the missing behaviour, not a missing import, a typo or a timeout. A test that fails for the wrong reason is fixed until it fails for the right one.
+2. **Run it and read the failure.** It must fail **for the right reason**: the assertion about the missing behaviour, not a missing import, a typo or a timeout. A new module therefore starts as a typed stub that returns a wrong value, committed with its test, so the first failure is an assertion.
 3. **Write the code** until it passes. Nothing beyond what the test asks.
-4. **The PR body shows both runs**: the failing output (the test's name and its assertion message) from before the code, then the passing output. One pair per behaviour, or one block for a table of cases. A reviewer who sees a pass with no fail before it sends the PR back.
-5. **A bug found in play** gets a failing test that reproduces it on the simulated transport before its fix.
+4. **The PR body shows both runs**: the failing output (the test's name and its assertion message) from before the code, then the passing output. One pair per behaviour, or one block for a table of cases.
+5. **A gate checks it, so nobody has to be trusted.** A pasted failing run proves nothing. So: a PR that touches `src/core/net`, `src/server` or other multiplayer code must contain **a test-only commit before any code commit** (stubs allowed). A script beside the existing `Built by:` gate (`tools/autonomy/review-gate.ts`) checks out that commit, runs the changed test files with Vitest's JSON reporter, and requires at least one assertion failure and no collection or import error; then it requires the head to pass. It is one small script with its own tests, written first, in phase 1a's first PR. It runs from the existing `ci` entry, so no workflow file changes.
+6. **Numbers are tests.** Bytes a snapshot, room milliseconds a tick, replay milliseconds and frame cost are assertions with thresholds from the phase that introduces them, with a margin for CI's machine, not figures in a PR body. A threshold is set from the first measurement and only loosened in a PR that says why.
+7. **A bug found in play** gets a failing test that reproduces it on the simulated transport before its fix.
 
 The harness the phases share, built first in phase 1 (its own tests first):
 
 - **`createSimTransport(options)`** in `src/core/net`: a `Transport` with a manual clock and a seed. Options: delay, jitter, drop, duplicate, reorder, stalls, a hard disconnect. WebSocket never drops or reorders (loss shows up as a stall, then a burst), so the stall cases model the real pipe and the drop cases prove the protocol does not lean on reliability it may lose later.
-- **`createHarness({ players, pipes, seed })`**: one room, N clients, each on its own simulated pipe, all on one manual clock. Scripts of input (`script(seed, n)`, as `net.test.ts` has) drive the clients. It exposes the server's world, each client's view and each client's own predicted state at any tick.
+- **`createHarness({ players, pipes, seed, clock })`**: one room, N clients, each on its own simulated pipe, all on one manual clock. `clock: 'host'` ticks the room from the clock at 60 Hz (a hosted world); `clock: 'client'` ticks it when its one client sends (single player today). The two-client suites run in host mode and the single-player suites in both, because the client-clocked mode is the one that could regress unseen.
+- **A seeded message fuzzer** in core for the wire check: no new dependency. Scripts of input (`script(seed, n)`, as `net.test.ts` has) drive the clients. It exposes the server's world, each client's view and each client's own predicted state at any tick.
 - **Assertions that come with it**: `expectConverged` (after the pipes drain, every client equals the server), `expectContinuous` (no drawn pose steps more than a bound), `expectNoLostPresses`, `expectFingerprint`.
 - **No real time, no real sockets** in any of that. A 10,000-tick lossy session runs in the edit loop. The few real-socket tests use `ws` on an ephemeral port and are tagged so `ci:fast` can keep them quick.
 - **Test names say the rule**, as the repo's do: "the ninth join is refused", "a press is read once through a stalled pipe".
@@ -783,14 +857,15 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 
 | Risk | How it bites | What the design does | What is left |
 |---|---|---|---|
-| **Cheating** | Speed, teleport, infinite ammo, killing everything | The server takes input only, one step a tick; it refuses `start`, `world` and acts; the wire check is deep | An aim bot is undetectable and not worth fighting for friends with a link. A player can still read the whole snapshot (see through walls). |
+| **Cheating** | Speed, teleport, infinite ammo, killing everything | From phase 4b the server takes only what the hands did (no `speedBonus`, no client sight limits, clamped axes), one step a tick; it refuses `start`, `world` and acts; the wire check is deep and fuzzed | **Phases 1 to 3 trust each client about its own pose** (the relay): a cheat there can only misplace itself. An aim bot is undetectable and not worth fighting for friends with a link. A player can still read the whole snapshot. |
+| **CPU** | A seat is 88 ms of CPU a second; a free tenth of a core cannot run a world | The relay needs none; phase 1b measures before the host is chosen; thresholds as tests | A shared world may still be too heavy for the cheapest instance. Then the choice is a bigger instance or fewer worlds, and it is David's. |
 | **Denial** | A script fills every world, or floods a room | Per-IP caps, payload and rate caps, the room cap, idle kicks | A free tier cannot absorb a real attack. The answer is that single player does not care. |
 | **Desync** | A client's world drifts from the server's | The server is the only truth; prediction is corrected every snapshot; a fingerprint counts mismatches; the simulated-pipe tests | Cross-engine float differences make small corrections normal. If they are visible on Safari, the correction's ease is the tuning point. |
 | **The split breaks single player** | 5,400 lines of `run.ts` change shape | The golden, pinned first; small PRs; one deliberate re-pin with shots | The largest schedule risk in the plan. It is why the tracer and the join flow come first. |
 | **Breakables in core** | Hundreds of objects join the sim and the snapshot | Events plus a join-time list, never per-tick state | Unmeasured. If a phone's prediction cannot afford it, small props become view-only in shared worlds and stop blocking anything. |
 | **Phones** | Seven more craft; a socket on mobile data; a small screen for a list and a chat | Low-power models for others; the perf harness in phase 1; quick phrases; 44 px rows | A hero craft is some 47 materials (17 in low power). Seven of them may be too many draws; a merged, single-material far model may be needed. Phase 1 finds out. |
-| **Free tier** | Sleep, a tenth of a CPU, restarts, changed terms | "Waking up…" as a state; a 30 Hz room as a fallback; restart ends worlds cleanly; a container that runs anywhere | Terms changed twice this year on two of the hosts. Expect to move once. |
-| **Griefing** | Names, chat, blocking, stealing | The filter and limits; no collisions between players; machines owned; spares reserved; nobody can end a world for others; mute | A friend's link can be shared onward. There is no kick and no ban; if it is ever needed it is a card. |
+| **Free tier** | Sleep, restarts, egress caps, changed terms | "Waking up…" as a state; restart ends worlds cleanly; a container that runs anywhere; the bandwidth budget as a test | Terms changed twice this year on two of the hosts. Expect to move once. |
+| **Griefing** | Names, chat, blocking, stealing, dropping a building on someone, shooting their car, padding the wave, hiding to keep a world alive | The filter and limits; look-alike names numbered; no collisions between players; machines and driven cars owned; spares reserved; a felled building harms only its feller; only active seats count; a rejoin keeps its MIA; mute | A friend's link can be shared onward. There is no kick and no ban; if it is ever needed it is a card. |
 | **Version skew** | An open tab against a newer server | `refused: version`, "Reload to update" | A server deploy drops every world. Deploys should avoid the evenings people play. |
 | **TCP stalls** | One lost packet holds everything behind it | Interpolation buffer that grows; extrapolation with a cap | On bad mobile data it will rubber-band. An unreliable pipe is the non-goal to revisit. |
 | **Scope** | Eight phases is a lot beside "protect momentum" | Each phase is playable and stops cleanly; endless can ship alone | David can stop after any phase and still have something. |
@@ -804,49 +879,98 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 4. **Players do not collide with each other.**
 5. **A hosted world ignores sim switches** from a player's link; view switches still work.
 6. **Chat is English and unmoderated beyond the filter.**
-7. **The seat hold is 30 s, the idle limit 3 minutes, fresh means wave 5 or lower, the far-name fade is 150 to 600 m.** All single constants.
+7. **The seat hold is 30 s (120 s after a hidden page), the idle limit 3 minutes, a seat is inactive after 20 s without input, fresh means wave 5 or lower, the far-name fade is 150 to 600 m.** All single constants.
 8. **Remote players use the low-power craft model** on every device until phase 1's numbers say a desktop can afford more.
 9. **The server is deployed by the host's own link to the repository or by David's hand.** No workflow is added or edited by this plan.
 10. **I did not verify the hosts' terms on their own pages**, and I did not open the pilot's atlas or the craft's textures; the red's inventory is from the glTF's JSON.
+11. **The two measured figures are the reviewer's**, from a throwaway test it deleted; I could not re-run them (this session has no installed packages). Phase 1b repeats them as kept tests.
+12. **The test-first gate can run from the existing `ci` entry.** If it needs a workflow change after all, that is Tower's or David's to make, not a builder's.
 
 ## 13. Open calls for David
 
-One choice each, for the decision cards. My pick is marked.
+One choice each, for the decision cards. My pick is marked. The first draft had seven; the review showed three of them held two choices each, and found one more.
 
-**1. The title screen's buttons** (blocking: it changes the first screen; `taste:ui`). Mock-ups in 6.1.
+**1. The title screen** (blocking: it changes the first screen; `taste:ui`). Mock-ups in 6.1.
 - **A.** Two equal buttons, Single player and Multiplayer, replacing "Click or press Space to launch". Space and Enter still launch single player.
-- **B.** The launch prompt stays as it is, with one smaller Multiplayer button under it. **(my pick: a friend's first ten seconds stay what they are, and the count is still on the first screen)**
-- **C.** No change to the title; Multiplayer lives in the menu.
+- **B.** The launch line stays where it is, now reading "SINGLE PLAYER · press Space to launch", with one smaller Multiplayer button under it. Both are offered by name. **(my pick: a friend's first ten seconds stay what they are)**
+- **C.** No change to the title; Multiplayer lives in the menu. This drops David's "the loading screen offers Single player or Multiplayer".
 
-**2. The host** (blocking: hosting, and for B a card on file). Table in section 9; figures to be re-checked on the providers' pages first.
-- **A.** Render's free web service: no card, cannot bill, sleeps after 15 idle minutes and takes about a minute to wake. **(my pick to start)**
-- **B.** Fly.io's Free plan: always on, best for sockets and later regions, needs David's card and has no hard cap.
-- **C.** Koyeb's free service: sleeps after an hour, wakes in seconds, terms less certain.
-- **D.** No host yet: phases 1 to 3 run against a local server, and this card comes back before phase 2 ships to friends.
+Either A or B shows the count, which means a single-player visit asks the game server for it once (section 6.1). If David would rather it did not, say so on the card and the count moves to after the button is pressed.
 
-**3. What a run is in a shared world.** Section 8.1.
-- **A.** Three waves and Victory, as single player.
-- **B.** Endless; MIA brings you back in ten seconds; nobody is ever out.
-- **C.** Endless; MIA holds you until the wave is cleared; everyone down at once ends the world. **(my pick)**
+**2. The host** (blocking: hosting, and for A a card on file). Section 9; provider figures to be re-checked on their own pages first.
+- **A.** Fly.io's Free plan: always on, a shared core, the only free row with the CPU for a shared world. Needs David's card; no hard cap.
+- **B.** Render's free web service: no card, cannot bill, sleeps. Enough for phases 1 to 3 (a relay); must be replaced at phase 4.
+- **C.** Oracle's Always Free VM: the most CPU, and a server to look after.
+- **D.** Decide after phase 1b's measurement; until then everything runs in two tabs or against a local server. **(my pick: the first draft's pick was wrong by a measurement, and the next one should not be a guess)**
 
-**4. What gets the player's colour** (`taste:colour-lighting`; the pilot part edits `Canon.md`).
-- **A.** Everything red on the Veritech, the UN Spacy kite included, and the pilot's helmet stripe.
-- **B.** The Veritech's red trim and panels and the pilot's helmet stripe; the kite stays red on every craft. **(my pick)**
-- **C.** The Veritech's trim and panels only; the pilot is the same for everyone and is told apart by the name.
+**3. How long a shared world runs.** Section 8.1.
+- **A.** Three waves and Victory, as single player. The world list then shows waves 1 to 3 only.
+- **B.** Endless: waves climb for as long as anyone is alive in it. **(my pick)**
 
-**5. Teammates on the HUD and radar** (`taste:ui`). David's own rule is that red there means an enemy (#1138), and one player is red.
+**4. What MIA means in a shared world.** Section 8.2.
+- **A.** Back in ten seconds, always. Nobody is ever out; a world ends only when empty.
+- **B.** Back when the wave is cleared (or after 45 s). A world ends only when empty.
+- **C.** As B, and everyone down at once ends the world. **(my pick)**
+
+**5. The pilot's colour** (blocking: it edits a `Canon.md` fact about the pilot; `taste:colour-lighting`). By Canon the pilot has an orange helmet stripe and no red.
+- **A.** The helmet stripe takes the player's colour (orange stays single player's and the red player's). **(my pick)**
+- **B.** The pilot is the same for everyone; the name tells them apart.
+
+**6. The Veritech's colour** (`taste:colour-lighting`). Section 7.1.
+- **A.** Everything red, the UN Spacy kite included.
+- **B.** The red trim and panels; the kite stays red on every craft. **(my pick)**
+
+**7. Teammates on the HUD and radar** (`taste:ui`). One card, because one rule decides both: David's "red there means an enemy" (#1138), and one player is red.
 - **A.** Name tags and radar marks in each player's own colour, red included.
 - **B.** Tags and marks in one HUD colour for every teammate, with a small swatch of the player's colour beside the name. **(my pick: it keeps #1138 and still says who is who)**
 - **C.** As B, with no swatch: the Veritech's paint is the only place the colour shows.
 
-**6. Endless waves in single player.** Section 8.4.
+**8. Hit-stop and MIA slow motion** (`taste:pacing`; it touches feel). Today the page freezes or slows the whole sim for them. A shared world cannot stop for one player.
+- **A.** In a shared world they become a view effect on that player's own screen (a held frame, a slowed camera) while the world runs on. Single player keeps them exactly as they are. **(my pick: nothing he has felt changes)**
+- **B.** They become view effects everywhere, single player included: one behaviour, and single player's feel changes.
+- **C.** A shared world has neither.
+
+**9. Endless waves in single player.** Section 8.4.
 - **A.** Shared worlds only.
 - **B.** Also in single player, as Options > Experimental > Endless waves; three waves and Victory stay the default. **(my pick)**
 - **C.** Single player offers "Keep fighting?" after Victory.
 
-**7. Leaving the city for space in a shared world.** Section 7.2. Invented; David said players "move between them freely" and did not say how.
+**10. Leaving the city for space in a shared world.** Section 7.2. Invented; David said players "move between them freely" and did not say how.
 - **A.** Fly at the wall doors as a Fighter: they open, you leave, and you are outside the hull. **(my pick: the arrival, backwards)**
 - **B.** A row in the pause menu, "Go to space", with a short fade.
-- **C.** One way only, as today: space to city. A player who wants space joins a world there.
+- **C.** One way only, as today: space to city. This drops "move between them freely".
 
-Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold and idle times. Each is one constant, named in section 12.
+Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
+
+## 14. What the review changed
+
+The adversarial review (Opus, run `adv-1533`) made 25 findings. I checked the code behind each and took them all. The ones that changed the design:
+
+| # | Finding | Change |
+|---|---|---|
+| 1 | A seat costs 1.46 ms a step (measured); a tenth of a core cannot run two; a 30 Hz room is the same CPU or another sim | Host pick withdrawn; the fallback deleted; CPU as a tested threshold in phase 1b; call 2 now waits for the number (4.8, 9) |
+| 2 | `speedBonus` and the sight's limits and cone are client-set on the wire | The record carries only what the hands did; clamps at the door; three tests in phase 1a (3.2, 4.4) |
+| 3 | Phase 1's "client equals server" test could not pass: acts, time, `lowPower` and starts all diverge | Phase 1's room is a relay and says so; no equality is claimed (10) |
+| 4 | Protoculture and the page's time-bending were missing from the audit | Added to 3.2 and 3.10; protoculture named in 4a; open call 8 |
+| 5 | A felled building, a shot car and shared vehicles let one player hurt another | Rules and tests in 7.4 and phase 5; the golden's scripts cover driving, the tram, the lift and the cassette |
+| 6 | A fingerprint of the run cannot survive the split; an exact hash is useless across engines | The golden is a projection; two desync hashes, exact in tests and coarse in play (4.7, 4a) |
+| 7 | "No switch" covered more than the split | Phase 4 split in two; the pipe change is behind `netpipe`, loopback the default until a phone measurement (4a, 4b) |
+| 8 | Deltas assumed a reliable pipe while the tests dropped packets | Deltas against the acknowledged snapshot; a dropped-delta test (4.5) |
+| 9 | 60 records a second is ten times the up budget; "two a tick" was ambiguous | Batched, with unacknowledged records repeated; the room never steps a seat twice a tick (4.3) |
+| 10 | Replay cost and the real snapshot size | Thresholds as tests; the missile pool a value before any prediction; your own record sent whole (4.5, 4.7) |
+| 11 | Phase 1 was too big and needed a terminal to play | 1a in two tabs on David's own copy; 1b the Node host; the recolour on its own (10) |
+| 12 | Six values of one `mp=` word cannot stack | One toggle a phase (10) |
+| 13 | A per-IP cap of 3; held seats against closing worlds; a held craft dying; a short hold on phones | Cap of 8; empty excludes held seats; a held craft is untouchable; 120 s after a hidden page (4.8, 5, 6.3) |
+| 14 | The wave budget made wave 4 easier than wave 3 | `budget(n) = 16 + 3 × (n − 3)`, and a test (8.3) |
+| 15 | "Griefing: none" was false for the endless run | Active seats only; recount on leave; a rejoin keeps its MIA (8.2) |
+| 16 | A space room's wave meant nothing before phase 7 | City worlds only through phase 6 (5, 10) |
+| 17 | A join could fail over a colour | Never refused; the lowest free colour, reported (6.2, 7.1) |
+| 18 | Look-alike names; the burst; `renamed`; `typing` | A skeleton compare; burst of two; no rename; `typing` on edges (7.3) |
+| 19, 20 | Call 1's options bent the requirement; calls bundled choices | B names Single player; C and the old 7C marked as dropping a requirement; ten calls, one choice each (13) |
+| 21 | Test-first was self-reported | A gate: a test-only commit that must fail on an assertion, then the head must pass (11) |
+| 22 | The queue shipped in phase 1 but met the full pipe table in phase 4 | The whole table in phase 1a (10) |
+| 23 | Missing cases | Hidden tab, iOS backgrounding, fuzzing, origins, held seats, zone change; phase 8's tests listed (10) |
+| 24 | Performance numbers failed nothing | Thresholds as failing tests from the phase that introduces them (11) |
+| 25 | The harness had one clock mode | a `clock` option, host or client; single player run in both (11) |
+
+What I did not take as written: the reviewer suggested dropping the title's option C; I kept it, marked as dropping a requirement, because the choice is David's to refuse.
