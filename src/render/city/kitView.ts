@@ -93,42 +93,57 @@ function vertexData(
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
 	if (!positions || !indices || indices.length < 3) return null;
-	const mirroredRaw = drawnPositions(positions);
+	const mirrored = drawnPositions(positions);
 	// Mirroring turns every triangle over: turn it back.
-	const flippedRaw = new Uint32Array(indices.length);
+	const flipped = new Uint32Array(indices.length);
 	for (let i = 0; i < indices.length; i += 3) {
-		flippedRaw[i] = indices[i]!;
-		flippedRaw[i + 1] = indices[i + 2]!;
-		flippedRaw[i + 2] = indices[i + 1]!;
+		flipped[i] = indices[i]!;
+		flipped[i + 1] = indices[i + 2]!;
+		flipped[i + 2] = indices[i + 1]!;
 	}
-	// Floor faces hidden under another of the model's floors cut away (#1515): no fight.
-	const uvIn = mesh.getVerticesData('uv');
-	const colorIn = mesh.getVerticesData('color');
-	const slotsIn = mesh.getVerticesData('uv2');
-	const cut = cutHiddenFloors(mirroredRaw, flippedRaw, [
-		uvIn ? { data: uvIn, size: 2 } : null,
-		colorIn ? { data: colorIn, size: colorIn.length / (positions.length / 3) } : null,
-		slotsIn ? { data: slotsIn, size: 2 } : null
-	]);
-	const mirrored = cut.positions;
-	const flipped = cut.indices;
-	const g = inkGeometry(
+	const inked = inkGeometry(
 		{
 			positions: mirrored,
 			indices: flipped,
-			uvs: uvIn ? cut.attributes[0]! : null,
-			colors: colorIn ? cut.attributes[1]! : null
+			uvs: mesh.getVerticesData('uv'),
+			colors: mesh.getVerticesData('color')
 		},
 		crease
 	);
 	// The baked slot codes (core/city/slots), one corner per vertex as inkGeometry lays them out.
-	const slots = slotsIn ? cut.attributes[2]! : null;
+	const slots = mesh.getVerticesData('uv2');
 	let uv2: Float32Array | null = null;
 	if (slots) {
 		uv2 = new Float32Array(flipped.length * 2);
 		for (let k = 0; k < flipped.length; k++) uv2[k * 2] = slots[flipped[k]! * 2]!;
 	}
-	return { ...g, uv2 };
+	// Floor faces hidden under another of the model's floors cut away (#1515): no
+	// fight. Cut after inking, so a piece carries its face's ink coordinates and
+	// the cut's own seams, inside a face, are never inked.
+	const cut = cutHiddenFloors(inked.positions, inked.indices, [
+		{ data: inked.normals, size: 3 },
+		{ data: inked.uvs, size: 2 },
+		{ data: inked.colors, size: 4 },
+		{ data: inked.bary, size: 3 },
+		uv2 ? { data: uv2, size: 2 } : null
+	]);
+	if (!cut.cut) return { ...inked, uv2 };
+	const [normals, uvs, colors, bary, cutUv2] = cut.attributes as [
+		Float32Array,
+		Float32Array,
+		Float32Array,
+		Float32Array,
+		Float32Array
+	];
+	return {
+		positions: cut.positions,
+		indices: cut.indices,
+		normals,
+		uvs,
+		colors,
+		bary,
+		uv2: uv2 ? cutUv2 : null
+	};
 }
 
 /**
