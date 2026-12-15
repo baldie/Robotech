@@ -59,6 +59,8 @@ describe('the centre’s chips: what you can press right now (#1480)', () => {
 
 	it('a hold alone is one hold chip', () => {
 		expect(brief(useChips('repair', null, 'mouse', false, 0))).toEqual(['F Repair (hold)']);
+		// Parked in the hall where the pilot can't get out (#1490): the lift's hold alone.
+		expect(brief(useChips('raiseOnly', null, 'mouse', false, 0))).toEqual(['F Raise lift (hold)']);
 	});
 
 	it('a press is one chip, its glyph the device’s: F, the pad’s B, a bare cap on touch', () => {

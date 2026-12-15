@@ -2364,6 +2364,8 @@ export type UseOffer =
 	// it down; green in the hall, a hold rides it up.
 	| 'lower'
 	| 'raise'
+	// Parked in the hall (#1490) where the pilot can't get out (a Fighter on its wheels): the hold alone.
+	| 'raiseOnly'
 	| null;
 
 /** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
@@ -2575,7 +2577,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (deck === 'tap') return 'lower';
 	if (deck === 'none') return null;
 	// Parked in the hall (#1490): green, a tap gets out and the hold rides up; else out as ever.
-	if (deck === 'hall' && liftOffer(run.spacy) === 'raise') return 'raise';
+	if (deck === 'hall' && liftOffer(run.spacy) === 'raise')
+		return kit.code.canExit(run.mode, run.craft) ? 'raise' : 'raiseOnly';
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
@@ -3982,7 +3985,15 @@ export function keepOverFloor<S extends GuardianStepOf>(
 function spacyParked(run: Run, rules: RunRules): boolean {
 	const s = rules.spacy;
 	return (
-		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
+		!!s &&
+		playerModeOf(run) !== 'foot' &&
+		parkedBelow(
+			s.hangar,
+			run.spacy,
+			run.craft.position,
+			run.craft.position.y - standHeight(run, rules, true),
+			s.tuning
+		)
 	);
 }
 

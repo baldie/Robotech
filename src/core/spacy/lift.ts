@@ -160,12 +160,21 @@ export function liftOffer(lift: SpacyLift | null | undefined): LiftOffer {
 /**
  * Parked on the deck in the hall (#1490, David: "don't allow the veritech to
  * move around in the bunker"): the deck down and stopped, the machine at `craft`
- * in the hangar. It stays there until a hold rides it back up.
+ * in the hangar and standing on the deck (off it, nothing is locked). It stays
+ * there until a hold rides it back up.
  */
 export function parkedBelow(
 	h: SpacyHangar,
 	lift: SpacyLift | null | undefined,
-	craft: Vec3
+	craft: Vec3,
+	soles: number,
+	t: LiftTuning = LIFT
 ): boolean {
-	return !!lift && !lift.ride && lift.deck >= 1 && inSpacyHangar(h, craft);
+	return (
+		!!lift &&
+		!lift.ride &&
+		lift.deck >= 1 &&
+		inSpacyHangar(h, craft) &&
+		onDeck(h, lift, craft, soles, t)
+	);
 }

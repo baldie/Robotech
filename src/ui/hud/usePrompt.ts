@@ -63,7 +63,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The U.N. Spacy hangar's lift (#1258): David's "press to get out, or hold to lower".
 	lower: 'Get out · Hold: Lower lift',
 	// Parked down in the hall (#1490): a tap gets out, a hold rides back up.
-	raise: 'Get out · Hold: Raise lift'
+	raise: 'Get out · Hold: Raise lift',
+	raiseOnly: 'Hold: Raise lift'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */

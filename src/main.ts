@@ -3072,7 +3072,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
  * and a hold take you and the hold's ring filling as it is held.
  */
 function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
-	const lift = offer === 'lower' || offer === 'raise';
+	const lift = offer === 'lower' || offer === 'raise' || offer === 'raiseOnly';
 	const held = input.exitHeld();
 	// The lift's hold has no fill of its own: the ring fills only once it rides.
 	centreChips = useChips(offer, drive, device, held, lift ? (held ? 1 : 0) : fill);

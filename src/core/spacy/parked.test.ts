@@ -128,6 +128,12 @@ describe('parked on the lift in the hall (#1490)', () => {
 		expect(useOffer(parked(), rules)).toBe('raise');
 	});
 
+	it('where the pilot can’t get out (a Fighter on its wheels), the prompt offers the hold alone', () => {
+		const run = parked();
+		const fighter: Run = { ...run, mode: { ...run.mode!, form: 'fighter', progress: 0 } };
+		expect(useOffer(fighter, rules)).toBe('raiseOnly');
+	});
+
 	it('a tap gets out: the pilot stands on the hall’s floor, the machine still on the deck', () => {
 		const at = parked();
 		const out = play(tap(at), {}, 5);
