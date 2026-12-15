@@ -10,7 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { rotateVector } from '../math';
-import { FLIGHT, flightSeed, pickBossZoom, pickRaidFlight } from './flight';
+import type { Lead } from '../guide/lead';
+import { bossMoment, FLIGHT, flightSeed, pickBossZoom, pickRaidFlight } from './flight';
 import { flyIn, roughFlights, turnBetween } from './flight.checks';
 import { RAID, raidView } from './raid';
 
@@ -97,6 +98,23 @@ describe('raid flight (#1471)', () => {
 		expect(foes[0]!.delayMs).toBeGreaterThanOrEqual(RAID.blastMs);
 	});
 
+	it('without a landing (`?landing=off`), it eases to a hover before the roam takes it', () => {
+		const speedCap = FLIGHT.accel * (STEP_MS / 1000);
+		for (const f of flyIn(7, 3, 1, false, false).foes) {
+			expect(f.end.drop ?? null).toBeNull();
+			const v = f.at.slice(0, f.landedAt + 1).map((p, i, at) => {
+				const q = at[i - 1] ?? p;
+				return Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) / (STEP_MS / 1000);
+			});
+			// Handed to the roam at a hover, as the straight legs were (8 m/s), not at its drop speed.
+			expect(v[v.length - 1]!).toBeLessThanOrEqual(FLIGHT.hover + 1);
+			for (let i = 2; i < v.length; i++)
+				expect(Math.abs(v[i]! - v[i - 1]!)).toBeLessThanOrEqual(speedCap + 1);
+			expect(f.end.position.x).toBeCloseTo(f.to.x, 6);
+			expect(f.end.position.z).toBeCloseTo(f.to.z, 6);
+		}
+	});
+
 	it('`?raidflight=rigid` is the kill switch', () => {
 		expect(pickRaidFlight('')).toBe('smooth');
 		expect(pickRaidFlight('?raidflight=smooth')).toBe('smooth');
@@ -151,6 +169,17 @@ describe("the boss's moment (#1471)", () => {
 	it('her wave runs about that much longer than without it', () => {
 		const rigid = flyIn(7, 3, 2, true).foes[0]!;
 		expect((boss.landedAt - rigid.landedAt) * STEP_MS).toBeGreaterThan(FLIGHT.moment.ms * 0.6);
+	});
+
+	it('the camera reads her moment between ticks too, so the push-in is smooth above 60 Hz', () => {
+		const i = boss.moment.findIndex((m) => m !== null && m > 0.1);
+		const lead = { drop: { flight: { moment: boss.moment[i]! * FLIGHT.moment.ms } } } as Lead;
+		const at = (alpha: number) => bossMoment(lead, FLIGHT, alpha)!;
+		expect(at(0)).toBeCloseTo(boss.moment[i]!, 9);
+		expect(at(0.5)).toBeCloseTo(boss.moment[i]! + (0.5 * STEP_MS) / FLIGHT.moment.ms, 9);
+		// Over by the end: never past 1.
+		const end = { drop: { flight: { moment: FLIGHT.moment.ms - 1 } } } as Lead;
+		expect(bossMoment(end, FLIGHT, 0.9)).toBeNull();
 	});
 
 	it('`?bosszoom=off` keeps the plain follow shot (view)', () => {

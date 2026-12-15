@@ -58,8 +58,18 @@ export function cityOf(city: number) {
 
 const PLAYER = { x: (CITY.x0 + CITY.x1) / 2, y: 40, z: (CITY.z0 + CITY.z1) / 2 };
 
-/** Wave `wave` (1 or 2) of run `seed` in city `city` flown in, smooth (#1471) or `rigid`. */
-export function flyIn(city: number, seed: number, wave: number, rigid = false): FlyIn {
+/**
+ * Wave `wave` (1 or 2) of run `seed` in city `city` flown in, smooth (#1471)
+ * or `rigid`; without `landing` (`?landing=off`), each levels out over its
+ * spot and is loose (its `landedAt` the step it got there).
+ */
+export function flyIn(
+	city: number,
+	seed: number,
+	wave: number,
+	rigid = false,
+	landing = true
+): FlyIn {
 	const { doors, world, hall } = cityOf(city);
 	const occ = world.occluders;
 	const hole = pickHole(hall, doors, [], seed, wave);
@@ -79,6 +89,7 @@ export function flyIn(city: number, seed: number, wave: number, rigid = false): 
 		(x, z) => street(x, z) !== null
 	);
 	const land = to.map((p, k) => {
+		if (!landing) return null;
 		const ground = street(p.x, p.z);
 		return ground === null ? null : ground + standOf(foeModel(slots[k]!.role, PODS));
 	});
@@ -114,7 +125,7 @@ export function flyIn(city: number, seed: number, wave: number, rigid = false): 
 			t.speed.push(foe.drop?.speed ?? 0);
 			t.stage.push(foe.drop?.stage);
 			t.moment.push(bossMoment(foe));
-			if (foe.drop?.stage === 'landed') landedAt = i;
+			if (foe.drop?.stage === 'landed' || !foe.drop) landedAt = i;
 		}
 		return { ...t, landedAt, end: foe };
 	});
