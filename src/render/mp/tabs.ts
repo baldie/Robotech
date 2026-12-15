@@ -126,46 +126,50 @@ function mountNameField(parent: HTMLElement): void {
 	parent.append(box);
 }
 
-export async function startMpTabs(scene: Scene, hud: HTMLElement): Promise<MpTabs> {
+export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 	mountNameField(hud);
 	const link = openLink();
 	const client = link ? createMpClient(link, { name: storedName() }) : null;
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
-	// A hidden tab draws no frames and sends no records: tell the room it is still here.
-	setInterval(() => {
-		if (document.hidden) client?.keepAlive();
-	}, 1000);
+	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
+	setInterval(() => client?.keepAlive(), 1000);
 	const craft = CRAFTS[PLAYER_CRAFT];
-	const container = await LoadAssetContainerAsync(
+	const a = craft.alignment;
+	// The relay starts at once; the other players are drawn once the model is in.
+	let view: ReturnType<typeof createRemoteCraft> | null = null;
+	void LoadAssetContainerAsync(
 		variantRoot(craft.model, transformVariant(true)) + 'scene.gltf',
 		scene
-	);
-	const a = craft.alignment;
-	const make = (): CraftCopy => {
-		const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
-			doNotInstantiate: true
-		});
-		// Held at the clip's first frame: the Fighter.
-		for (const g of entries.animationGroups) {
-			g.start(false, 0, g.from, g.from);
-			g.goToFrame(g.from);
-		}
-		const root = new TransformNode('mp-craft', scene);
-		const align = new TransformNode('mp-align', scene);
-		align.parent = root;
-		align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
-		for (const node of entries.rootNodes) node.parent = align;
-		return {
-			root,
-			meshes: root.getChildMeshes(),
-			dispose() {
-				entries.dispose();
-				root.dispose();
-			}
-		};
-	};
-	const view = createRemoteCraft(make);
+	)
+		.then((container) => {
+			view = createRemoteCraft((): CraftCopy => {
+				const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
+					doNotInstantiate: true
+				});
+				// Held at the clip's first frame: the Fighter.
+				for (const g of entries.animationGroups) {
+					g.start(false, 0, g.from, g.from);
+					g.goToFrame(g.from);
+				}
+				const root = new TransformNode('mp-craft', scene);
+				const align = new TransformNode('mp-align', scene);
+				align.parent = root;
+				align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
+				for (const node of entries.rootNodes) node.parent = align;
+				return {
+					root,
+					meshes: root.getChildMeshes(),
+					dispose() {
+						entries.dispose();
+						root.dispose();
+					}
+				};
+			});
+		})
+		.catch((error: unknown) =>
+			console.warn('mptabs: the Veritech for the others could not load', error)
+		);
 	const tags = createNameTags(hud);
 	const lifted = { x: 0, y: 0, z: 0 };
 	return {
@@ -178,7 +182,7 @@ export async function startMpTabs(scene: Scene, hud: HTMLElement): Promise<MpTab
 		draw(nowMs, project) {
 			if (!client) return;
 			const remotes = client.remotes(nowMs);
-			view.update(remotes);
+			view?.update(remotes);
 			tags.update(
 				remotes.map((r) => {
 					lifted.x = r.pose.x;
