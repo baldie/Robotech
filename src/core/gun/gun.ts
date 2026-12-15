@@ -100,6 +100,8 @@ interface Round {
 	readonly onTarget: boolean;
 	/** The world's `tag` when it was fired (#971 S2): which foe it was fired at. */
 	readonly tag: number;
+	/** Where it was fired from (#1486): the shooter's position then, not where it is when it lands. */
+	readonly from: Vec3;
 }
 
 export interface GunState {
@@ -140,6 +142,8 @@ export interface GunStep {
 	readonly hits: number;
 	/** Each hit's `tag` (#971 S2): the foe its round was fired at. */
 	readonly tags: readonly number[];
+	/** Each hit's origin (#1486), beside `tags`: where its round was fired from. */
+	readonly froms: readonly Vec3[];
 }
 
 export function createGun(): GunState {
@@ -287,6 +291,7 @@ export function stepGun(
 ): GunStep {
 	let hits = 0;
 	const tags: number[] = [];
+	const froms: Vec3[] = [];
 	const flying: Round[] = [];
 	for (const round of gun.rounds) {
 		const leftMs = round.leftMs - dtMs;
@@ -294,6 +299,7 @@ export function stepGun(
 		else if (round.onTarget && world.target) {
 			hits++;
 			tags.push(round.tag);
+			froms.push(round.from);
 		}
 	}
 	const tag = world.tag ?? 0;
@@ -313,11 +319,18 @@ export function stepGun(
 			if (shot.lands === 'target') {
 				hits++;
 				tags.push(tag);
+				froms.push(aim.origin);
 			}
-		} else flying.push({ leftMs: shot.travelMs, onTarget: shot.lands === 'target', tag });
+		} else
+			flying.push({
+				leftMs: shot.travelMs,
+				onTarget: shot.lands === 'target',
+				tag,
+				from: aim.origin
+			});
 	}
 	waitMs -= dtMs;
 	// Let go, it is ready again as soon as the rate allows, and no sooner.
 	if (!firing) waitMs = Math.max(0, waitMs);
-	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags };
+	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags, froms };
 }

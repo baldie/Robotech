@@ -112,7 +112,7 @@ import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
-import { clearLine, noises, type Noise } from './guide/alert';
+import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
 import { notOwn, worldNoises } from './guide/worldNoise';
 import { flankOrders } from './guide/flank';
 import { spacingOrders } from './guide/spacing';
@@ -3312,6 +3312,12 @@ export interface Hit {
 	readonly source?: Vec3 | null;
 	/** Where on a foe it struck (#1394): under its hips, it lames that leg. Absent: unknown. */
 	readonly at?: Vec3;
+	/**
+	 * The player's fire (#1486): where the player was when the shot was fired.
+	 * A foe it hits that had not spotted the player turns to it (guide/alert
+	 * `shotFrom`). Absent: not the player's shot.
+	 */
+	readonly shooter?: Vec3;
 }
 
 /** What a hit did. */
@@ -3345,6 +3351,19 @@ function lamed(was: Lead, foe: Lead, hit: Hit, index: number, rules?: RunRules):
 }
 
 /**
+ * Shot from out of sight (#1486, guide/alert `shotFrom`, `sim`): the
+ * player's fire that hits a foe sends it, unless it has spotted the player,
+ * to where the shot came from, at any range, on its own record. Only with the
+ * alert model on (`?hear=off` turns it off with the rest).
+ */
+function shotAt(foe: Lead, hit: Hit, hits: number, rules?: RunRules): Lead {
+	if (!hit.shooter || hits <= 0 || !rules?.roam?.alert || !foe.roam || !leadAlive(foe)) return foe;
+	const was = foe.roam.alert ?? createAlert();
+	const alert = shotFrom(was, hit.shooter);
+	return alert === was ? foe : { ...foe, roam: { ...foe.roam, alert } };
+}
+
+/**
  * The one damage path (#971 S2): `hit` on its victim, whatever fired it.
  * - A foe: its shield first (#796, `foeShields`), then its health; a hit
  *   wakes the one hit from Minmei's song (#450; open question 3, a guess).
@@ -3368,7 +3387,7 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 			const foe = allFoes(run)[v.index]!;
 			const shot = hurt(roused(foe), hits, hit.damage, armour);
-			const lead = lamed(foe, shot.lead, hit, v.index, rules);
+			const lead = shotAt(lamed(foe, shot.lead, hit, v.index, rules), hit, hits, rules);
 			return {
 				run: lead === foe ? run : withFoe(run, v.index, lead),
 				events: shot.events,
@@ -4200,8 +4219,13 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const add = (more: readonly HitEvent[]) => {
 		events = events.length ? [...events, ...more] : more;
 	};
-	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
-		const struck = applyHit(hitRun, { victim: { kind: 'foe', index: i }, hits: n, damage }, rules);
+	// Each foe hit turns to where the craft was as it fired (#1486).
+	const strike = (i: number, n: number, shooter: Vec3, damage: number = DAMAGE.missile) => {
+		const struck = applyHit(
+			hitRun,
+			{ victim: { kind: 'foe', index: i }, hits: n, damage, shooter },
+			rules
+		);
 		hitRun = struck.run;
 		add(struck.events);
 		if (struck.hull) hull.push(struck.at);
@@ -4214,7 +4238,8 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
 	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
 	if (swarmHits) {
-		if (foe !== null) strike(foe, swarmHits);
+		const last = shot.bursts.filter((b) => b.onTarget && !b.dumb).at(-1);
+		if (foe !== null) strike(foe, swarmHits, last?.from ?? run.craft.position);
 		else if (!run.lead) wear(swarmHits);
 	}
 	// A dumbfire's blast (#445): its own damage on every foe inside its radius
@@ -4224,7 +4249,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		if (run.lead)
 			foesOf(hitRun).forEach((f, i) => {
 				const n = f ? blastHits(b.at, f.position, DUMBFIRE, occluders) : 0;
-				if (n) strike(i, n, DAMAGE.dumbfire);
+				if (n) strike(i, n, b.from ?? run.craft.position, DAMAGE.dumbfire);
 			});
 		else {
 			const n = blastHits(b.at, target, DUMBFIRE, occluders);
@@ -4431,7 +4456,13 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	let hull: Vec3 | null = null;
 	// Each round lands on the foe it was fired at (#971 S2), if it is still up.
 	const on = new Map<number, number>();
-	for (const tag of shot.tags) if (tag >= 0) on.set(tag, (on.get(tag) ?? 0) + 1);
+	// ...and turns it to where the last of them was fired from (#1486).
+	const from = new Map<number, Vec3>();
+	shot.tags.forEach((tag, k) => {
+		if (tag < 0) return;
+		on.set(tag, (on.get(tag) ?? 0) + 1);
+		from.set(tag, shot.froms[k] ?? origin);
+	});
 	for (const [i, n] of on) {
 		if (!foesOf(hitRun)[i]) continue;
 		const victim = foesOf(hitRun)[i]!;
@@ -4441,7 +4472,13 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			: undefined;
 		const struck = applyHit(
 			hitRun,
-			{ victim: { kind: 'foe', index: i }, hits: n, damage: DAMAGE.round, ...(at ? { at } : {}) },
+			{
+				victim: { kind: 'foe', index: i },
+				hits: n,
+				damage: DAMAGE.round,
+				shooter: from.get(i) ?? origin,
+				...(at ? { at } : {})
+			},
 			rules
 		);
 		hitRun = struck.run;

@@ -13,6 +13,7 @@ import {
 	heard,
 	noises,
 	sees,
+	shotFrom,
 	stepAlert,
 	type Alert,
 	type Racket,
@@ -272,5 +273,33 @@ describe('the city intruder, hearing (#449)', () => {
 		expect(out.raised[0]).toBe('heard');
 		expect(out.raised).toContain('spotted');
 		expect(out.actions.has('hunt')).toBe(true);
+	});
+});
+
+describe('shot from out of sight (#1486)', () => {
+	const shooter = { x: 1000, y: 40, z: 0 };
+	it('raises an unaware foe to heard, its point where the shot was fired', () => {
+		const a = shotFrom(createAlert(), shooter);
+		expect(a.state).toBe('heard');
+		expect(a.at).toEqual(shooter);
+		expect(a.ms).toBe(0);
+	});
+	it("moves a heard foe's point to the new shot, and makes a world lead one on the player", () => {
+		const was: Alert = {
+			...createAlert(),
+			state: 'heard',
+			at: { x: 0, y: 0, z: 0 },
+			ms: 4000,
+			world: true
+		};
+		const a = shotFrom(was, shooter);
+		expect(a.state).toBe('heard');
+		expect(a.at).toEqual(shooter);
+		expect(a.ms).toBe(0);
+		expect(a.world).toBeUndefined();
+	});
+	it('leaves a foe that has spotted the player as it was', () => {
+		const was: Alert = { ...createAlert(), state: 'spotted', at: { x: 5, y: 0, z: 5 }, ms: 100 };
+		expect(shotFrom(was, shooter)).toBe(was);
 	});
 });
