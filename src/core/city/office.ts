@@ -31,7 +31,7 @@ import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './
 import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
-import { inShopUnits, shopUnits } from './shopUnits';
+import { inShopUnits, shopZones } from './shopUnits';
 import { homeShell } from './roomShell';
 import {
 	SKIN,
@@ -209,7 +209,8 @@ const MIN_RUN = 0.3;
 /** Each plan's rooms, by use: weights. */
 const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> = {
 	lobby: { lobby: 1 },
-	shops: { storage: 3, cleared: 2, desks: 1, break: 1 },
+	// Behind a shop floor's units, its back of house (#1487): stock, a break room, bare floor; no desks.
+	shops: { storage: 3, cleared: 3, break: 1 },
 	open: { desks: 12, meeting: 1, break: 1 },
 	corridor: { private: 4, meeting: 2, desks: 1, storage: 2, break: 1, cleared: 2 },
 	offices: { private: 3, desks: 3, meeting: 2, storage: 1, break: 1, cleared: 1 },
@@ -909,7 +910,7 @@ export interface PlannedFloor {
 }
 
 function keep(inside: Interior, k: number, plannedFloor: Placement[]): Placement[] {
-	const placements = clearDragon(inside, k, plannedFloor);
+	const placements = clearShops(inside, k, plannedFloor);
 	let floors = planned.get(inside);
 	if (!floors) planned.set(inside, (floors = new Map()));
 	floors.set(k, placements);
@@ -918,14 +919,54 @@ function keep(inside: Interior, k: number, plannedFloor: Placement[]): Placement
 }
 
 /**
- * The White Dragon as its restaurant (#1318, core/city/whiteDragon): the
- * office pack's pieces left out of its shop units, so its room is a
- * restaurant's and the floor's triangles go to its tables. Every other floor as planned.
+ * The shop's floor its own (#1487, core/city/shopUnits `shopZones`): the
+ * office pack's pieces left out of a signed street floor's shop units and of
+ * the stretch behind every other signed side, so what a passer-by sees
+ * through the glass is the shop's (core/city/shopFit), never an office. The
+ * White Dragon's room (#1318) its units the same. Every other floor as planned.
  */
-function clearDragon(inside: Interior, k: number, placements: Placement[]): Placement[] {
-	if (!inside.dragon || inside.floors[k]?.level !== 0) return placements;
-	const units = shopUnits(inside, k);
-	return units.length ? placements.filter((p) => !inShopUnits(units, p.x, p.z)) : placements;
+function clearShops(inside: Interior, k: number, placements: Placement[]): Placement[] {
+	if (inside.shop === undefined || inside.floors[k]?.level !== 0) return placements;
+	const zones = shopZones(inside, k);
+	if (!zones.length) return placements;
+	const y = inside.floors[k]!.y;
+	const out = placements.map((p) => inShopUnits(zones, p.x, p.z));
+	// What rests on a piece goes with it, and it with what rests on it (a TV and
+	// its stand, a screen and its desk), so nothing is left floating or bare at a
+	// zone's edge. Only near a zone: the rest of the floor is as planned.
+	const near = placements
+		.map((_, i) => i)
+		.filter((i) => {
+			const p = placements[i]!;
+			return zones.some((z) => {
+				const q: XZ = [p.x - z.door[0], p.z - z.door[1]];
+				const s = dot(q, z.u),
+					v = dot(q, z.n);
+				return s > z.left - 3 && s < z.right + 3 && v > -3 && v < z.depth + 3;
+			});
+		});
+	const raised = near.filter((i) => placements[i]!.y > y + 0.05);
+	const ground = near.filter((i) => placements[i]!.y <= y + 0.05);
+	for (let pass = 0; pass < 2; pass++)
+		for (const r of raised) {
+			const top = placements[r]!;
+			for (const g of ground) {
+				if (out[r] === out[g]) continue;
+				const b = placements[g]!;
+				const [w, , d] = itemSize(b.item);
+				const c = Math.cos(b.yaw),
+					sn = Math.sin(b.yaw);
+				const dx = top.x - b.x,
+					dz = top.z - b.z;
+				// Under it: its centre within the piece's footprint (local x is (cos, -sin), front (sin, cos)).
+				if (
+					Math.abs(dx * c - dz * sn) <= (w * b.scale) / 2 &&
+					Math.abs(dx * sn + dz * c) <= (d * b.scale) / 2
+				)
+					out[r] = out[g] = true;
+			}
+		}
+	return placements.filter((_, i) => !out[i]);
 }
 
 /** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
