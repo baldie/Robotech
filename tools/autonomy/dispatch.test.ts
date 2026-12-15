@@ -228,6 +228,15 @@ describe('skip rules', () => {
 		expect(nums(p.next)).toEqual([5]);
 	});
 
+	it('skips a bug labelled repro-failed (#1437), and takes it again once the label is off', () => {
+		const p = run([issue(7, ['bug', 'medium', 'agent-proposed', 'repro-failed'])]);
+		expect(p.skipped).toEqual([
+			{ number: 7, reason: 'repro-failed: its builder could not reproduce it' }
+		]);
+		expect(p.next).toEqual([]);
+		expect(nums(run([issue(7, ['bug', 'medium', 'agent-proposed'])]).next)).toEqual([7]);
+	});
+
 	it("skips backlog and don't-start issues, from the title, body or a trusted comment", () => {
 		const open = new Set<number>();
 		const held = (over: Partial<Issue>) => heldBack(issue(9, ['task'], over), open);
@@ -804,5 +813,26 @@ describe('the status comment (#1414)', () => {
 	it('ignores a status comment from an untrusted author', () => {
 		const i = issue(1, ['task'], { comments: [st({ state: 'held', reason: 'x' }, 'mallory')] });
 		expect(hold(i)).toBeNull();
+	});
+});
+
+describe('toggles to settle (#1433)', () => {
+	it('prints each toggle with its word, issue and why, or (none)', () => {
+		expect(render(run([]))).toMatch(/Toggles to settle.*:\n {2}\(none\)/);
+		const p = plan({
+			issues: [],
+			prs: [],
+			open: new Set(),
+			now: NOW,
+			toggles: [
+				{
+					param: 'hazards',
+					label: 'Car hazard lights',
+					issue: 807,
+					why: ['task closed, no verdict']
+				}
+			]
+		});
+		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): task closed, no verdict');
 	});
 });

@@ -57,6 +57,7 @@ export function pickEngineLevel(search: string): number | null {
 /** Reads `<key>=off` (null) or `<key>=<dB>` (a linear trim); anything else is unity. */
 export function pickLevel(search: string, key: string): number | null {
 	const value = new URLSearchParams(search).get(key)?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (value === 'off') return null;
 	const db = value ? Number(value) : NaN;
 	return Number.isFinite(db) ? 10 ** (db / 20) : 1;

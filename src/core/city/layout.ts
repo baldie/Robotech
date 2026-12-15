@@ -540,7 +540,7 @@ export interface CityLayout {
 	 */
 	readonly whiteDragonRoom?: true;
 	/**
-	 * No homes (#1290, `?rooms=old`, Options > Experimental): every building's upper
+	 * No homes (#1290, `?rooms=old`, Options > Experimental > Homes): every building's upper
 	 * floors are offices, as before core/city/rooms furnished flats. Absent in the
 	 * standard city.
 	 */

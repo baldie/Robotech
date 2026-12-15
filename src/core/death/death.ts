@@ -348,12 +348,14 @@ export function canRetry(death: DeathState, clock: number, tuning: DeathTuning):
 /** The MIA camera turns to the killer (#771, standard): `?miaturn=off` is its kill switch. */
 export function pickMiaTurn(search: string): boolean {
 	const word = new URLSearchParams(search).get('miaturn')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 /** Death (#441, standard since #619): the tuning; null with `?death=off` (deathless, as before). */
 export function pickDeath(search: string): DeathTuning | null {
 	const word = new URLSearchParams(search).get('death')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return word === 'off' || word === '0' || word === 'false' ? null : DEATH;
 }
 

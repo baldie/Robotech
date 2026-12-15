@@ -89,6 +89,7 @@ export interface Depot {
 /** The depots and the repair (#446, standard since #605 A): false with `?repair=off`, the kill switch. */
 export function pickRepair(search: string): boolean {
 	const word = new URLSearchParams(search).get('repair')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

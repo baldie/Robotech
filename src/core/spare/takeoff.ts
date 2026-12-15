@@ -93,6 +93,7 @@ export function waitingOnBrakes(w: Wheels | null | undefined): boolean {
 /** `?takeoffhint=off` (#769's kill switch) drops the takeoff line from the HUD. */
 export function pickTakeoffHint(search: string): boolean {
 	const word = new URLSearchParams(search).get('takeoffhint')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

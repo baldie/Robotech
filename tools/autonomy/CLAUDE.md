@@ -107,6 +107,29 @@ judged at several ranges, `tools/autonomy/range-card.ts` lays variants out as
 rows against the spawn, a close pass about 150 m off the hull (`?at=close`) and
 the deck shot, stepped on the fake clock like the visual check.
 
+## The bug loop
+
+**The bug producer** (#1437) is one cloud scheduled task, hourly from 22:00 to
+06:00 Pacific (9 runs a night), running `tools/autonomy/bug-producer.md`.
+`npm run coverage:next` prints the area to scan as one JSON line, or
+`"skip": true` while 5 or more bugs other than `critical` are open (the flood
+cap); never-scanned areas go first, then the most commits on `main` under the
+area's paths since its last scan, the oldest scan breaking ties.
+`npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records the scan
+on the `autonomy-ledger` branch with git plumbing. The areas are
+`tools/autonomy/coverage-areas.json`: add one when a new system lands outside
+every area's paths. Each run reports one line on #1163.
+
+**Bugs found by agents: repro first.** A builder that takes an
+`agent-proposed` bug writes a test that reproduces it before any fix: the test
+fails on `main` for the reason the issue gives, on a path a player can reach in
+the shipped game (an off-by-default Experimental toggle counts, a URL-only
+debug switch does not). Commit it first, then fix until it passes. If it
+cannot be reproduced that way, add the `repro-failed` label, release the issue
+with one line on why (`npm run status -- <n> release --note "repro-failed: <why>"`),
+and fix nothing. Dispatch skips `repro-failed` issues; taking the label off
+queues the bug again.
+
 ## Pause and resume
 
 **Pause or resume the autonomous runner** by commenting `pause` or `resume` on

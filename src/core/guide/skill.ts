@@ -145,6 +145,7 @@ export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL };
 /** Instinct skill levels (#909, standard). `?skill=off` is the kill switch: every unit the officer's profile. */
 export function skillEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('skill')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

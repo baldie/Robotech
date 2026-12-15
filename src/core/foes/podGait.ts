@@ -346,6 +346,7 @@ export const GLAUG_WALK: PodWalk = {
  */
 export function pickPodWalk(search: string): PodWalk | null {
 	const raw = new URLSearchParams(search).get('podwalk')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : POD_WALK;
 }
 

@@ -26,10 +26,11 @@ import {
 import { retellEnabled } from './retell';
 import { searchEnabled } from './search';
 import { skillEnabled } from './skill';
+import { spacingEnabled } from './spacing';
 import { tacticsEnabled } from './tactics';
 import { routesEnabled } from './wayfind';
 import { worldNoiseEnabled } from './worldNoise';
-import { pickBossModel } from '../foes/pods';
+import { pickPods } from '../foes/pods';
 
 /**
  * The roam brain over `world` with `behaviour`, as the query sets it; null
@@ -65,15 +66,19 @@ export function cityRoam(
 	const cornered = cornersEnabled(search) ? flanked : { ...flanked, corners: null };
 	// The second look (#1150, standard; `?retell=off`, sim): a foe that fired lately stands a telegraph share.
 	const told = retellEnabled(search) ? cornered : { ...cornered, retell: null };
+	// Spacing (#1150, standard; `?spacing=off`, sim): two foes down one street take both sides of it.
+	const spaced = spacingEnabled(search) ? told : { ...told, spacing: null };
 	// The search (#1150, standard; `?search=off`, sim): lost you, a foe looks round the next corners.
-	const searched = searchEnabled(search) ? told : { ...told, search: null };
+	const searched = searchEnabled(search) ? spaced : { ...spaced, search: null };
 	// Fire only when faced (#1241, standard; `?facefire=off`, sim): no round while its torso still turns.
 	const faced = faceFireEnabled(search) ? searched : { ...searched, faceFire: null };
 	// Foes and glass (#1391, standard; `?foeglass=off`, sim): the officer fires in through a window
 	// it sees you through, rounds fly in through broken glass, and only the boss shoots up a building.
 	const base = foeGlassEnabled(search) ? faced : { ...faced, foeGlass: false };
-	// The boss's model (#1289, Options > Experimental > Final boss; sim): her guns are on it.
-	const dressed = { ...base, bossModel: pickBossModel(search) };
+	// The pods (#448, `?pods=off`) and the boss's model (#1289, Options > Experimental >
+	// Final boss; sim), as the run's own rules pick them: each foe's guns are on the model
+	// it wears (#1466).
+	const dressed = { ...base, pods: pickPods(search) };
 	const rules = learned ? { ...dressed, learned } : dressed;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	return pickDeath(search) ? deadlyRoam(rules) : rules;

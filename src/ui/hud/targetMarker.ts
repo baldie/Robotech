@@ -59,6 +59,7 @@ export function placeMarker(target: Projected, aspect = 1, inset = 0.06): Placem
  * view: it only changes how the marker looks and sounds, never the rules.
  */
 export function pickAcquire(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('acquire') !== 'off';
 }
 

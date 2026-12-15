@@ -189,6 +189,7 @@ export const JUMP_LUFS = -31;
 /** `?jumpsfx=off` (or 0, false) silences the pilot's jump sound alone; anything else leaves it on. */
 export function pickJumpSfx(search: string): boolean {
 	const raw = new URLSearchParams(search).get('jumpsfx')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

@@ -43,6 +43,7 @@ export const SPACE_THRUST: SpaceThrustTuning = {
 /** `?spacetransform=off` (#905): the kill switch. On unless it says off. */
 export function pickSpaceTransform(search: string): boolean {
 	const raw = new URLSearchParams(search).get('spacetransform')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

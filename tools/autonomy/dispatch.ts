@@ -28,7 +28,8 @@
 //    number) first. A review that requested changes sends the PR to a
 //    follow-up, like a red check. An issue held by its status
 //    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
-//    the `held` label goes under Skipped with its reason. At most LOCAL_CAP machine-only builders
+//    the `held` label goes under Skipped with its reason, and so does a bug
+//    labelled `repro-failed` (#1437: its builder could not reproduce it). At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
 //    `local cap full` and cloud-able work takes its slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
@@ -43,6 +44,10 @@
 //    whose latest release says `Waiting on #<card>` while that card is open,
 //    and red PRs whose last builder comment says only David or Tower can unblock it.
 //    Tower reads it every sweep and messages David when it changes.
+// 7. Toggles to settle (#1433): Experimental toggles (`EXPERIMENTS`) whose
+//    issue is closed or `decided:<letter>`, or older than 14 days
+//    (toggles.ts). Tower files a cleanup ticket for each, or a decision card
+//    when the choice is still open.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
@@ -56,6 +61,8 @@ import {
 } from './merge-sweep.ts';
 import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate.ts';
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
+import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
+import { EXPERIMENTS } from '../../src/core/experiments.ts';
 import {
 	codeSpans,
 	liveLease,
@@ -66,7 +73,7 @@ import {
 	type Lease,
 	type TicketView
 } from './status.ts';
-import { HELD_LABEL } from './labels.ts';
+import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -473,6 +480,8 @@ export interface Plan {
 	planned: Orphan[];
 	/** Everything waiting on David's word (#1354). */
 	waiting: Wait[];
+	/** Experimental toggles to settle (#1433). */
+	toggles: ToggleToSettle[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
@@ -488,6 +497,8 @@ export function plan(input: {
 	localCap?: number;
 	/** From `plannedNotQueued` (#1293). */
 	planned?: Orphan[];
+	/** From `togglesToSettle` (#1433). */
+	toggles?: ToggleToSettle[];
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
@@ -596,17 +607,19 @@ export function plan(input: {
 				? 'autonomy-control'
 				: i.labels.includes('decision')
 					? 'decision card'
-					: tier === null
-						? 'not a task or bug'
-						: hold(i) !== null
-							? `held: ${hold(i)}`
-							: claims.has(i.number)
-								? `claimed by ${claims.get(i.number)!.who}`
-								: i.labels.includes('in-progress') && !everClaimed(i.comments)
-									? 'in-progress with no claim comment'
-									: withPr.has(i.number)
-										? 'has an open PR'
-										: heldBack(i, input.open);
+					: i.labels.includes(REPRO_FAILED)
+						? 'repro-failed: its builder could not reproduce it'
+						: tier === null
+							? 'not a task or bug'
+							: hold(i) !== null
+								? `held: ${hold(i)}`
+								: claims.has(i.number)
+									? `claimed by ${claims.get(i.number)!.who}`
+									: i.labels.includes('in-progress') && !everClaimed(i.comments)
+										? 'in-progress with no claim comment'
+										: withPr.has(i.number)
+											? 'has an open PR'
+											: heldBack(i, input.open);
 		if (reason) {
 			skipped.push({ number: i.number, reason });
 			continue;
@@ -663,7 +676,8 @@ export function plan(input: {
 		queue,
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
-		waiting: waitingOnDavid(input)
+		waiting: waitingOnDavid(input),
+		toggles: input.toggles ?? []
 	};
 }
 
@@ -726,6 +740,11 @@ export function render(p: Plan): string {
 			`  ${ref} [${label[w.kind]}]${card} waited ${waited(w.since, now)}: ${w.title}`.trimEnd(),
 			`    -> ${w.action}`
 		);
+	}
+	out.push('', 'Toggles to settle (file a cleanup ticket, or a card if the choice is open):');
+	if (p.toggles.length === 0) out.push('  (none)');
+	for (const t of p.toggles) {
+		out.push(`  ${t.label} (?${t.param}=, #${t.issue}): ${t.why.join(', ')}`);
 	}
 	return out.join('\n');
 }
@@ -839,8 +858,32 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		prs,
 		open,
 		now,
-		planned: plannedNotQueued(readPlans(await closedIdeas()))
+		planned: plannedNotQueued(readPlans(await closedIdeas())),
+		toggles: await toggleIssues()
 	});
+
+	/** Each Experimental entry's issue, read as the app (#1433). */
+	async function toggleIssues(): Promise<ToggleToSettle[]> {
+		const read = new Map<number, ToggleIssue>();
+		const unread = new Map<number, string>();
+		for (const n of new Set(EXPERIMENTS.map((e) => e.issue))) {
+			try {
+				const r = await get<RawIssue & { state: 'open' | 'closed' }>(`/issues/${n}`);
+				read.set(n, {
+					number: n,
+					state: r.state,
+					labels: r.labels.map((l) => l.name),
+					...(r.created_at ? { createdAt: r.created_at } : {})
+				});
+			} catch (e) {
+				// A 404 is listed as not found; anything else (rate limit, expired
+				// token, 5xx, network) with its error, so it never reads as a typo.
+				const message = (e as Error).message;
+				if (!/: 404 /.test(message)) unread.set(n, message.slice(0, 120));
+			}
+		}
+		return togglesToSettle(EXPERIMENTS, read, now, undefined, unread);
+	}
 
 	/** Closed `idea` cards answered A or C, with their events and comments. */
 	async function closedIdeas(): Promise<ClosedIdea[]> {

@@ -48,6 +48,7 @@ export const SONG_RUN = {
 /** They run to the song (#892); false with `?songrun=off`, `0` or `false`. */
 export function songRunEnabled(search: string): boolean {
 	const word = new URLSearchParams(search).get('songrun')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 

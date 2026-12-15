@@ -227,6 +227,7 @@ export function isStill(
 /** The breathing idle (#1001) is standard; `?breath=off` is the debug kill switch. */
 export function pickBreath(search: string): boolean {
 	const raw = new URLSearchParams(search).get('breath')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -376,6 +377,7 @@ export const CARRY_ARM = { swing: 0.3, elbow: 0.12, drop: 1.12, curl: 1.3 } as c
 /** `?carrypose=off`: the kit drawn beside the pilot as #446 had it, the arm as ever. Else on. */
 export function pickCarryPose(search: string): boolean {
 	const raw = new URLSearchParams(search).get('carrypose')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -454,6 +456,7 @@ export function easePace(pace: number, vx: number, vz: number, dtMs: number): nu
  */
 export function pickPilotLean(search: string): boolean {
 	const raw = new URLSearchParams(search).get('pilotlean')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

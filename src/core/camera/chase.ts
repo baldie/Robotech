@@ -230,5 +230,6 @@ export function boxCaster(boxes: readonly Box[]): BoomCast {
 /** The boom's pull-in (#864), standard: `?camclip=off` is its kill switch. */
 export function pickCamClip(search: string): boolean {
 	const word = new URLSearchParams(search).get('camclip')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(word === 'off' || word === '0' || word === 'false');
 }

@@ -71,6 +71,7 @@ export const FOE_SHIELDS: FoeShieldTuning = {
 /** `?foeshields=off` leaves the foes bare, as before #796 (its kill switch); anything else, shielded. */
 export function pickFoeShields(search: string): FoeShieldTuning | null {
 	const raw = new URLSearchParams(search).get('foeshields')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : FOE_SHIELDS;
 }
 

@@ -79,6 +79,7 @@ export function tvsLeftOn(): boolean {
 /** TVs left on (#1059): on, standard since #1139; `?tvs=off` (or 0, false) is the kill switch. */
 export function pickTvs(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tvs')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 

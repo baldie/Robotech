@@ -1,5 +1,5 @@
 /**
- * The local server across a real message channel (#835 slice 2, Decision 0017).
+ * The local server across a real message channel (#835 slice 2, Decision 0019).
  *
  * A Web Worker, a `MessagePort` and (later) a WebSocket's wrapper all speak the
  * same small shape: post a message, hear messages. `createPortTransport` is the

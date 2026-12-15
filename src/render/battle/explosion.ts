@@ -12,6 +12,7 @@ export const FLASH_LIFE = 0.32;
 
 /** `?explosions=off` keeps the plain cel flash of before #197; anything else gets the stages. */
 export function pickExplosions(search: string): boolean {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('explosions')?.trim().toLowerCase() !== 'off';
 }
 

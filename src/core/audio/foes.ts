@@ -197,6 +197,7 @@ export type PodStep = typeof POD_STEP;
 
 /** Reads `podstep=off` (null: the plain footstep); anything else is POD_STEP. */
 export function pickPodStep(search: string): PodStep | null {
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return new URLSearchParams(search).get('podstep')?.trim().toLowerCase() === 'off'
 		? null
 		: POD_STEP;
@@ -296,6 +297,7 @@ export function hearFoes(
 	heard: readonly FoeHeard[],
 	ear: Ear | null,
 	level = 1,
+	// eslint-disable-next-line robotech/no-wall-clock -- default draw for sound variety only; a seeded default would change which clips play
 	random: () => number = Math.random,
 	podStep: PodStep | null = POD_STEP,
 	set: FilmSet = NEW_SFX,

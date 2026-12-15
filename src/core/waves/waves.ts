@@ -547,6 +547,7 @@ export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | unde
 export function pickWaves(search: string): WaveTuning | null {
 	const params = new URLSearchParams(search);
 	const raw = params.get('waves')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));

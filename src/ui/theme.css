@@ -762,6 +762,12 @@ nav button:focus-visible::before,
 #door-flash {
 	background: #f4f8ff;
 }
+/* Reduced motion (#1435): no white-out as the doors meet; the cut to black still comes. */
+@media (prefers-reduced-motion: reduce) {
+	#door-flash {
+		display: none;
+	}
+}
 #cut {
 	background: var(--ui-ink);
 }

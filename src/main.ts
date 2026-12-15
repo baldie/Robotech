@@ -365,7 +365,7 @@ import { pickGuardian, tuningAt } from './core/guardian/mode';
 import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
-import { createShake, kick, settle } from './core/collision/shake';
+import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, footShakeOf, pickFootShake } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
@@ -1068,7 +1068,7 @@ const runInput: RunInput = {
 		return footStage?.intent(intent) ?? intent;
 	}
 };
-// Single player through the local server (#835, Decision 0017; standard, #1176): every
+// Single player through the local server (#835, Decision 0019; standard, #1176): every
 // step goes as an input record through a server on this thread, as multiplayer will.
 const netClient = createNetClient(createLoopback());
 /**
@@ -1102,7 +1102,8 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(
 	game.scene,
 	city ? city.proxies : hullProxies().open,
-	grazeTuning
+	grazeTuning,
+	prefersReducedMotion
 );
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
@@ -1124,8 +1125,9 @@ if (new URLSearchParams(search).get('shieldprobe') === '1')
 let hullBoomAt = -Infinity;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
-// The ground shaking under the pilot on foot (#791): ?footshake=off; a quarter for reduced motion.
-const footShakeScale = pickFootShake(search, prefersReducedMotion());
+// The ground shaking under the pilot on foot (#791): ?footshake=off. Reduced motion
+// quarters it where the graze jolt meets the view (#1435), with every other jolt.
+const footShakeScale = pickFootShake(search, false);
 // The intruder's wake through the city (#226): one ribbon.
 const leadTrail = createTrail();
 const trailView = createTrailView(game.scene, leadTrail);
@@ -1177,7 +1179,8 @@ function intruderDown(at: Vec3) {
 	startBoom(bigBoom.booms, at, run.clock);
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-	graze.jolt(boomShake(d, prefersReducedMotion()));
+	// Reduced motion quarters it where the jolt meets the view (#1435).
+	graze.jolt(boomShake(d, false));
 }
 /** `a` to `b`, `t` of the way. */
 function between(a: Vec3, b: Vec3, t: number): Vec3 {
@@ -3074,6 +3077,7 @@ window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
 // Instant replay (spec, "Settled after the builder check"): R once the prompt shows.
+// eslint-disable-next-line robotech/input-through-presses -- the replay key restarts the run from the page, outside the sim
 window.addEventListener('keydown', (event) => {
 	const replay = (KEYS.replay as readonly string[]).includes(event.code);
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
@@ -3234,6 +3238,7 @@ engine.runRenderLoop(() => {
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
 	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
+	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
@@ -4001,7 +4006,7 @@ engine.runRenderLoop(() => {
 	const street =
 		run.mode && guardianCode
 			? shakeView(
-					thud,
+					calmed(thud, prefersReducedMotion()),
 					guardianCode.view.streetView(
 						camera,
 						pose,

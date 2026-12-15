@@ -88,6 +88,7 @@ export const defaultAutopilotTuning: AutopilotTuning = {
 export function pickAutopilot(search: string): AutopilotTuning | null {
 	const params = new URLSearchParams(search);
 	const said = (key: string) => params.get(key)?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const off = said('autopilot') === 'off' && said('arrival') !== 'on';
 	return off ? null : { ...defaultAutopilotTuning };
 }

@@ -79,7 +79,7 @@ import {
 	type Vec3
 } from '../math';
 import { FOE_MUZZLES, muzzleAt } from '../foes/muzzles';
-import type { FoeModelId } from '../foes/pods';
+import { foeModel, type PodTuning } from '../foes/pods';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead, Walker } from './lead';
 import type { Role } from '../waves/waves';
@@ -129,6 +129,7 @@ import {
 import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
+import { SPACING, TURN_IN, fileLat, spacerOf, stepFile, type File, type Spacings } from './spacing';
 import { SEARCH, searchGoal, searcherOf, stepSearch, type Search, type Searches } from './search';
 import {
 	CORNERS,
@@ -566,10 +567,11 @@ export interface RoamRules {
 	 */
 	readonly highground?: Highs | null;
 	/**
-	 * The model the boss wears (#1289, core/foes/pods pickBossModel), for where
-	 * her rounds leave (core/foes/muzzles). Absent: the power armour's forearms.
+	 * The battle pods (#448, core/foes/pods pickPods), the run's own: which
+	 * model each foe wears (`foeModel`), so its rounds leave that model's guns
+	 * (core/foes/muzzles, #1466). Absent or null (`?pods=off`): the power armour.
 	 */
-	readonly bossModel?: FoeModelId;
+	readonly pods?: PodTuning | null;
 	/**
 	 * Footwork (#1150, guide/footwork): backing up and side-stepping at its
 	 * stand-off, by unit type. Absent or null (`?footwork=off`): it stands to shoot.
@@ -604,6 +606,12 @@ export interface RoamRules {
 	 * null (`?retell=off`): every hunt stands the whole of it.
 	 */
 	readonly retell?: Retells | null;
+	/**
+	 * Spacing (#1150, guide/spacing): two foes coming down one street at a
+	 * machine take opposite sides of it, by unit type. Absent or null
+	 * (`?spacing=off`): they walk its centre line in a column.
+	 */
+	readonly spacing?: Spacings | null;
 	/**
 	 * The search (#1150, guide/search): a foe that has lost you looks round the
 	 * next corners past where it had you, by unit type. Absent or null
@@ -658,6 +666,7 @@ const NO_PANES: ReadonlySet<string> = new Set();
 /** `?foeglass=off` (#1391, sim): the kill switch; foes and glass as before. On otherwise. */
 export function foeGlassEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('foeglass')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -733,6 +742,7 @@ export function roamRules(
 		flank: FLANK,
 		corners: CORNERS,
 		retell: RETELL,
+		spacing: SPACING,
 		search: SEARCH,
 		faceFire: FACE_FIRE,
 		foeGlass: true
@@ -750,6 +760,7 @@ export const FACE_FIRE = (6 * Math.PI) / 180;
 /** `?facefire=off` (#1241): the kill switch; a foe fires wherever it faces, as before. On otherwise. */
 export function faceFireEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('facefire')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -889,6 +900,8 @@ export interface Roam {
 	 */
 	readonly firedMs?: number;
 	readonly tell?: number;
+	/** Its side of the street in a column (#1150, guide/spacing), given by `spacingOrders`; absent, none. */
+	readonly file?: File;
 	/** Its search (#1150, guide/search): the corners it looks round after losing you; absent, none. */
 	readonly search?: Search;
 	/** The action it acted on last step, when a retreat may have overridden its brain's. */
@@ -1481,10 +1494,11 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	const rules = lead.role === 'boss' ? aloft(skill.rules) : skill.rules;
 	// Where its rounds leave (#1331, core/foes/muzzles): a flyer wears the
 	// power armour and fires from its forearms; a pod from its old point.
-	// The boss wears her own model's (#1289, `bossModel`): Miriya's tri-barrels.
+	// The boss fires from the model the game draws her as (#1466, `foeModel`):
+	// Miriya's tri-barrels (#1289), or with `?pods=off` the armour's forearms.
 	const guns = lead.walker
 		? null
-		: (FOE_MUZZLES[lead.role === 'boss' ? (given.bossModel ?? 'queadluun') : 'queadluun'] ?? null);
+		: (FOE_MUZZLES[lead.role === 'boss' ? foeModel('boss', given.pods) : 'queadluun'] ?? null);
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
@@ -1883,6 +1897,36 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 				: 0;
 		want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
 	}
+	// Spacing (#1150, guide/spacing): in a column down its street, it walks
+	// its side of it, easing back to the centre line to turn at the next
+	// intersection. Not while it side-steps, peeks, goes round or holds a plan.
+	const spacer = rules.spacing ? spacerOf(rules.spacing, lead.role) : null;
+	const file = spacer ? stepFile(roam0.file, dtMs) : undefined;
+	if (
+		file &&
+		joined &&
+		!stepping &&
+		!corner &&
+		!round &&
+		!plan &&
+		!climbFirst &&
+		now.axis === lane.axis &&
+		now.at === lane.at
+	) {
+		const toNode = Math.abs(
+			lane.axis === 'x' ? target.x - lead.position.x : target.z - lead.position.z
+		);
+		const ease = clamp((toNode - t.arrive) / TURN_IN, 0, 1);
+		const lat = fileLat(file, spacer, lane.width) * ease;
+		if (ease > 0 && (lat !== 0 || Math.abs(across(lead.position)) > 0.2)) {
+			const err = lat - across(lead.position);
+			const side =
+				Math.abs(err) > 0.2
+					? Math.sign(err) * Math.min(spacer!.sideSpeed, Math.sqrt(2 * t.accel * Math.abs(err)))
+					: 0;
+			want = lane.axis === 'x' ? { x: want.x, y: 0, z: side } : { x: side, y: 0, z: want.z };
+		}
+	}
 	if (cornering && peek && places) {
 		// Its corner (#1150, guide/corner): to the mouth of the cross street, into
 		// it behind the corner, or back into its own street; past its kerb only
@@ -2067,6 +2111,7 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		...(flank ? { flank } : {}),
 		...(peek ? { peek } : {}),
 		...(retell && firedMs !== undefined ? { firedMs, tell } : {}),
+		...(file ? { file } : {}),
 		...(search ? { search } : {})
 	};
 	const onParked = !!prey.wreck && fired.shots.length > 0;

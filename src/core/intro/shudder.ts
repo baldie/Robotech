@@ -73,6 +73,7 @@ export function pickShudderScale(
 	tuning: ShudderTuning = defaultShudder
 ): number {
 	const raw = new URLSearchParams(search).get('shudder')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const asked = raw === 'off' ? 0 : raw ? Number(raw) : NaN;
 	const scale = asked >= 0 && asked <= MAX_SCALE ? asked : 1;
 	return reducedMotion ? scale * tuning.reducedMotion : scale;

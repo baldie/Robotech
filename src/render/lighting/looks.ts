@@ -131,6 +131,7 @@ export type ShadowLevel = 'off' | 'low' | 'high';
  */
 export function pickShadows(search: string): ShadowLevel | null {
 	const value = new URLSearchParams(search).get('shadows')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	return value === 'off' || value === 'low' || value === 'high' ? value : null;
 }
 

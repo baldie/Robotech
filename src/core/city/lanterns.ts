@@ -340,6 +340,7 @@ export class LanternSwing {
 /** The swing's kill switch (view): `?lanterns=off`; and none under reduced motion (#270). */
 export function pickLanterns(search: string, reducedMotion = false): boolean {
 	const raw = new URLSearchParams(search).get('lanterns')?.trim().toLowerCase();
+	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return false;
 	return !reducedMotion;
 }
