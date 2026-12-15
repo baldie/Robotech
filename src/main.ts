@@ -110,7 +110,8 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { openHoles, raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { openHoles, RAID, raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -494,6 +495,8 @@ const search = mpTabsSearch(
 		consumeSkipIntroOnce(sessionStore())
 	)
 );
+// The raid cut camera's push-in on the boss as she clears the hole (#1471); `?bosszoom=off`, `view`.
+const bossZoom = pickBossZoom(search);
 // The Use key is F, with its prompt in the centre (#920); `?usekey=old` puts
 // back G, R/F throttle, E and the side box. Before anything reads a key.
 const useScheme = pickUseKey(search);
@@ -2466,7 +2469,9 @@ function raidShot(alpha: number) {
 		y: run.lead.before.y + (run.lead.position.y - run.lead.before.y) * alpha,
 		z: run.lead.before.z + (run.lead.position.z - run.lead.before.z) * alpha
 	};
-	const { eye, target } = raidView(hole, scene.to, lead, scene.ms + alpha * STEP_MS);
+	// The boss's moment (#1471): the eye pushes in on her as she clears the hole (`?bosszoom=off`).
+	const moment = bossZoom ? bossMoment(run.lead, FLIGHT, alpha) : null;
+	const { eye, target } = raidView(hole, scene.to, lead, scene.ms + alpha * STEP_MS, RAID, moment);
 	return shotView(eye, { x: target.x, y: target.y - 4, z: target.z });
 }
 /**

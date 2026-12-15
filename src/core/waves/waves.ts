@@ -41,6 +41,7 @@ import type { Drop, Lead } from '../guide/lead';
 import { ROAM } from '../guide/roam';
 import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
+import { fallSpeed, foeFlight, stepFlight, turnToward } from './flight';
 
 export type Role = 'tactical' | 'officer' | 'boss';
 
@@ -236,6 +237,11 @@ export interface RaidEntry {
 	 * lands (`?landing=off`).
 	 */
 	readonly land?: readonly (number | null)[];
+	/**
+	 * Their smooth flight in (#1471, core/waves/flight), each foe's own drawn
+	 * from this seed. Absent: the straight legs (`?raidflight=rigid`).
+	 */
+	readonly flight?: { readonly seed: number } | null;
 }
 
 /** Foe `k` of a wave, waiting behind the end wall's doors (#594), or a raid's hole (#834). */
@@ -260,6 +266,10 @@ function wallFoe(
 	});
 	const y = breach.hole.y + up;
 	const behind = at(-tuning.wall.behind, y);
+	// A raid's smooth flight (#1471): each foe its own bow, reach, pace and (an escort) delay.
+	const own = raid?.flight
+		? foeFlight(raid.flight.seed, k, slot.role === 'boss', delayMs, raid.pace)
+		: null;
 	return {
 		travelled: 0,
 		position: behind,
@@ -269,12 +279,13 @@ function wallFoe(
 		health: createHealth(slot.tier),
 		role: slot.role,
 		drop: {
-			delayMs,
+			delayMs: own?.delayMs ?? delayMs,
 			via: at(tuning.wall.through, y),
 			to: raid?.to[k] ?? at(tuning.wall.reach, tuning.settle),
 			speed: 0,
-			...(raid ? { hole: raid.hole, pace: raid.pace } : {}),
-			...(raid?.land?.[k] != null ? { land: raid.land[k] } : {})
+			...(raid ? { hole: raid.hole, pace: own?.pace ?? raid.pace } : {}),
+			...(raid?.land?.[k] != null ? { land: raid.land[k] } : {}),
+			...(own ? { flight: own.flight } : {})
 		}
 	};
 }
@@ -324,6 +335,8 @@ export function stepDrop(
 	const dt = dtMs / 1000;
 	// A raid's foes (#834) fly in at their own pace.
 	const fall = drop.pace ?? tuning.fall;
+	// ...smoothly (#1471): one curve, eased speed, a nose that turns.
+	if (drop.flight) return stepFlight(lead, dtMs, fall);
 	// Through the wall (#594): level through the opening to `via` first, at full speed.
 	if (drop.via) {
 		const v = sub(drop.via, lead.position);
@@ -410,9 +423,13 @@ function stepLanding(
 ): Lead {
 	const before = lead.position;
 	const floor = drop.land ?? before.y;
+	// Smooth (#1471): it quickens as it falls and brakes to its touchdown, coming upright at the turn cap.
+	const smooth = !!drop.flight;
 	if (drop.stage === 'down') {
 		const left = before.y - floor;
-		const speed = Math.max(t.touch, fall * clamp(left / t.ease, 0, 1));
+		const speed = smooth
+			? fallSpeed(drop.speed, left, fall, t.touch, dtMs)
+			: Math.max(t.touch, fall * clamp(left / t.ease, 0, 1));
 		const move = (speed * dtMs) / 1000;
 		const stand = upright(lead.orientation);
 		if (move >= left) {
@@ -420,7 +437,7 @@ function stepLanding(
 				...lead,
 				before,
 				position: { ...before, y: floor },
-				orientation: stand,
+				orientation: smooth ? turnToward(lead.orientation, stand, dtMs) : stand,
 				moving: false,
 				drop: { ...drop, stage: 'landed', speed, landedMs: 0 }
 			};
@@ -429,7 +446,9 @@ function stepLanding(
 			...lead,
 			before,
 			position: { ...before, y: before.y - move },
-			orientation: slerp(lead.orientation, stand, 1 - decay(dtMs, t.uprightS)),
+			orientation: smooth
+				? turnToward(lead.orientation, stand, dtMs)
+				: slerp(lead.orientation, stand, 1 - decay(dtMs, t.uprightS)),
 			moving: true,
 			drop: { ...drop, speed }
 		};
@@ -440,6 +459,10 @@ function stepLanding(
 				...lead,
 				before,
 				moving: false,
+				// Smooth (#1471): any last of its turn upright, at the cap.
+				...(smooth
+					? { orientation: turnToward(lead.orientation, upright(lead.orientation), dtMs) }
+					: {}),
 				drop: { ...drop, speed: 0, landedMs: (drop.landedMs ?? 0) + dtMs }
 			};
 		// On its legs, it walks off; else it lifts off, starting this step.
