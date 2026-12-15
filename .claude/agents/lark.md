@@ -79,11 +79,12 @@ Drop any candidate that fails.
   - **Risks:** performance on phones, the first ten seconds, conflicts with in-flight work.
   - **Your call:** end the body with this section, verbatim, so David can answer with one letter from his phone:
 
-        <!-- options: A=Build | B=Drop | C=Change -->
+        <!-- options: A=Build | B=Drop | C=Change | D=Something else: talk to Tower -->
         **Your call:** reply with one letter on the first line.
         - **A: Build** it as described under "Ships as".
         - **B: Drop** it. It is closed and logged in `CutList.md`.
         - **C: Change**: put `C` on the first line and your note under it. Tower rewrites the idea to match, then builds it.
+        - **D: Something else: talk to Tower**: a question or a new direction. Tower raises it in chat, then revises the card.
 - Then post ONE ranked summary comment on the pinned `autonomy-control` issue (#43), with your top 3 marked. Tower builds those first.
 
 ## Update your ledger

@@ -45,7 +45,7 @@ in that area.
 | `npm run latest` | David's always-latest copy (#1378) on `http://localhost:4180`. Not a builder's server: leave 4180 alone. `latest:install` / `latest:uninstall` are David's, never an agent's |
 | `npm test` | Vitest once, every test (`test:watch` to watch). `test:bake` runs only `*.bake.test.ts` (bakes real models or reads LFS sources); `test:sweep` only `*.sweep.test.ts` (#472) |
 | `npm run visual` | Screenshots `dist/` at fixed frames against `tools/visual/baselines/<platform>/`; diffs land in `test-results/visual/`. CI runs it as the `visual` check, in three shards. `phone-*` shots (#1430) run only with `PHONE_CHECKS=1` or `-- --phone`, never in CI |
-| `npm run shot -- <scenario> [--camera …] [--frames N] [--upload]` | **See what you built** (#1315). Puts the built game in a real gameplay moment and screenshots it on the fake clock. `--list` names the moments; `--upload` puts the PNGs on `decision-media` and prints their URLs; other flags in `tools/shot/CLAUDE.md`. `npm run build` first |
+| `npm run shot -- <scenario> [--camera …] [--frames N] [--upload]` | **See what you built** (#1315): screenshots the build in a gameplay moment on the fake clock. `--list` names moments; `--upload` puts PNGs on `decision-media`, printing URLs; more in `tools/shot/CLAUDE.md`. Build first |
 | `npm run ai:bench` | Times the enemy AI (#192). Not in `ci` |
 | `npm run status -- <n> <verb>` | Sets a ticket's status comment and labels (#1414). See "One status per ticket" below |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but bakes and sweeps, in parallel, with caches: ~15–20 s. No asset bake, build or visual (#287, #472) |
@@ -70,9 +70,10 @@ or use `netstat -ano | findstr :4173`, then `taskkill /PID <pid> /F`.
 the port first and refuse anything else; if one refuses, it prints the PID, and
 killing it is your call.
 
-**Shots of the real moment** (#1315). A PR that changes how something looks or
-plays includes `npm run shot` captures of that moment, uploaded with `--upload`,
-and the builder reads every one before posting it.
+**Shots of the real moment** (#1315, #1444). A PR changing how something looks
+or plays includes `npm run shot -- … --upload` captures, each read first. A PR
+closing a `bug` shows before (main) and after (branch), or says
+`No shot: <reason>`, else the sweep holds it.
 
 **Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
 A Windows render never matches it, so on Windows build `main`
@@ -174,11 +175,10 @@ counts.
 working; take nothing under a live claim; an expired lease is free. The PR that
 closes the issue releases it.
 
-**`in-progress` means an agent is working on it now, nothing else.** When the
-work is done and the PR waits on David (a decision card, a merge word), release
-at once: `npm run status -- <n> release --waiting <card> --note "PR #<pr>: <one line>"`.
-The open PR stops duplicate work, so name it in the note. Whoever picks the
-issue up after the verdict claims it again.
+**`in-progress` shows from the start until the work lands** (David), not a
+count of running agents. With the PR open, release to free the slot, naming it:
+`npm run status -- <n> release [--waiting <card>] --note "PR #<pr>: <one line>"`
+keeps the label until the merge. After a verdict, claim it again.
 
 **Releasing a claim without a PR:** `npm run status -- <n> release --note "<why>"`.
 `in-progress` with no status or claim comment belongs to whoever set it; leave

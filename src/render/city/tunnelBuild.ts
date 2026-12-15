@@ -173,20 +173,56 @@ function mouth(
 	const out: V3 = [m.high === 'x0' ? -1 : 1, 0, 0];
 	facing(g, [lo, -roof, t.z0], [lo, -roof, t.z1], [lo, 0, t.z1], [lo, 0, t.z0], out, s.wall);
 	const [h0, h1] = m.high === 'x0' ? [lo, lo + header] : [lo - header, lo];
-	g.box(h0, h1, 0, headerRise, t.z0 - parapet, t.z1 + parapet, s.wall);
-	// A blank green sign on the head's face over the way in: name-free (#671).
-	const fx = lo + out[0] * 0.05;
-	const sy0 = 1,
+	const [hz0, hz1] = [t.z0 - parapet, t.z1 + parapet];
+	g.box(h0, h1, 0, headerRise, hz0, hz1, s.wall, s.wall, { skip: [m.high] });
+	// The head's face over the way in, and on it a blank green sign: name-free
+	// (#671). The sign lies in the face's plane, the face drawn round it (#1531):
+	// it once stood 5 cm proud of the whole face, which fought it past 145 m on
+	// foot. The face's pieces carry its whole size, so the ink rings the face (#408).
+	const sz0 = t.z - 8,
+		sz1 = t.z + 8,
+		sy0 = 1,
 		sy1 = headerRise - 0.6;
-	facing(
-		g,
-		[fx, sy0, t.z - 8],
-		[fx, sy0, t.z + 8],
-		[fx, sy1, t.z + 8],
-		[fx, sy1, t.z - 8],
-		out,
-		s.sign
-	);
+	const piece = (
+		z0: number,
+		z1: number,
+		y0: number,
+		y1: number,
+		style: FaceStyle,
+		whole: boolean
+	) => {
+		if (z1 - z0 < 1e-6 || y1 - y0 < 1e-6) return;
+		// a -> b runs along the face as seen from in front, a -> d up it.
+		const [za, zb] = out[0] > 0 ? [z0, z1] : [z1, z0];
+		const u = (z: number) => (out[0] > 0 ? z - hz0 : hz1 - z);
+		const uvs: [number, number][] = whole
+			? [
+					[u(za), y0],
+					[u(zb), y0],
+					[u(zb), y1],
+					[u(za), y1]
+				]
+			: [
+					[0, 0],
+					[z1 - z0, 0],
+					[z1 - z0, y1 - y0],
+					[0, y1 - y0]
+				];
+		g.quad(
+			[lo, y0, za],
+			[lo, y0, zb],
+			[lo, y1, zb],
+			[lo, y1, za],
+			style,
+			uvs,
+			whole ? [hz1 - hz0, headerRise] : [z1 - z0, y1 - y0]
+		);
+	};
+	piece(hz0, sz0, 0, headerRise, s.wall, true);
+	piece(sz1, hz1, 0, headerRise, s.wall, true);
+	piece(sz0, sz1, 0, sy0, s.wall, true);
+	piece(sz0, sz1, sy1, headerRise, s.wall, true);
+	piece(sz0, sz1, sy0, sy1, s.sign, false);
 	// The yellow centre line down the ramp.
 	const lift = 0.02;
 	facing(

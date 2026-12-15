@@ -44,6 +44,13 @@
 //    whose latest release says `Waiting on #<card>` while that card is open,
 //    and red PRs whose last builder comment says only David or Tower can unblock it.
 //    Tower reads it every sweep and messages David when it changes.
+//    Cards Tower is revising or that a revision overtook are left out (#1447).
+// 6b. Tower owes (#1447), printed before Waiting on David: decision cards in
+//    `revising` (David wants something no option offers), closed cards
+//    answered with the "Something else: talk to Tower" letter, and closed
+//    `decided:<letter>` cards that no issue or PR names (body, or an open
+//    ticket's status card) FOLLOW_UP_GRACE_MS after the verdict, each until
+//    it is marked overtaken or `settled`. Tower clears it before new work.
 // 7. Toggles to settle (#1433): Experimental toggles (`EXPERIMENTS`) whose
 //    issue is closed or `decided:<letter>`, or older than 14 days
 //    (toggles.ts). Tower files a cleanup ticket for each, or a decision card
@@ -63,6 +70,8 @@ import { reviewRunning, type ReviewGate, type ReviewStatus } from './review-gate
 import { plannedNotQueued, type ClosedIdea, type Orphan } from './planned.ts';
 import { togglesToSettle, type ToggleIssue, type ToggleToSettle } from './toggles.ts';
 import { EXPERIMENTS } from '../../src/core/experiments.ts';
+import { cardNotVisible } from './card-visible.ts';
+import { parseOptions, talkLetter, TALK_TO_TOWER } from './verdict.ts';
 import {
 	codeSpans,
 	liveLease,
@@ -105,6 +114,8 @@ export interface Issue {
 	comments: IssueComment[];
 	/** ISO time it was opened. */
 	createdAt?: string;
+	/** ISO time it was closed; only on closed decision cards (#1447). */
+	closedAt?: string;
 }
 
 /** An open agent PR and what GitHub says about it now. */
@@ -290,6 +301,8 @@ export interface Wait {
 	action: string;
 	/** A ticket held on David that no open decision card links. */
 	needsCard?: boolean;
+	/** A taste card with no decision-media image and no Experimental toggle (#1445). */
+	notVisible?: boolean;
 	/** The card or PR it waits on, for `release`. */
 	on?: number;
 }
@@ -323,9 +336,15 @@ export function waitingOnDavid(input: {
 }): Wait[] {
 	const out: Wait[] = [];
 	const own = input.issues.filter((i) => TRUSTED_AUTHORS.includes(i.author));
-	const cards = own.filter(
-		(i) => i.labels.includes('decision') && !i.labels.some((l) => l.startsWith('decided:'))
-	);
+	// A card Tower is revising, or one a revision overtook, waits on Tower,
+	// not David (#1447).
+	const cards = own.filter((i) => {
+		if (!i.labels.includes('decision') || i.labels.some((l) => l.startsWith('decided:'))) {
+			return false;
+		}
+		const v = viewOf(i);
+		return v.overtaken === null && v.state !== 'revising';
+	});
 	const isCard = new Set(cards.map((c) => c.number));
 	for (const c of cards) {
 		out.push({
@@ -334,7 +353,13 @@ export function waitingOnDavid(input: {
 			pr: false,
 			title: c.title,
 			since: c.createdAt ?? null,
-			action: 'answer with a letter'
+			action: 'answer with a letter',
+			...(cardNotVisible(
+				c,
+				EXPERIMENTS.map((e) => e.label)
+			)
+				? { notVisible: true }
+				: {})
 		});
 	}
 	const prs = input.prs.filter((p) => isAgentBranch(p.headRef));
@@ -418,6 +443,114 @@ export function waitingOnDavid(input: {
 	);
 }
 
+// --- Tower owes (#1447) --------------------------------------------------------
+
+/** How long an answered card may go with no issue or PR naming it. */
+export const FOLLOW_UP_GRACE_MS = 2 * 3_600_000;
+/** How far back `readGithub` reads closed cards and tickets for Tower owes. */
+export const OWES_WINDOW_DAYS = 14;
+
+/** An option title saying its verdict needs no follow-up ticket (#1447). */
+export const NO_FOLLOW_UP = /\(no follow-up\)\s*$/i;
+
+export type OweKind = 'revising' | 'talk' | 'verdict';
+const OWE_KINDS: readonly OweKind[] = ['revising', 'talk', 'verdict'];
+
+export interface Owe {
+	/**
+	 * `revising`: its status says Tower owes a revision; `talk`: David answered
+	 * with the talk-to-Tower letter; `verdict`: answered, and no issue or PR
+	 * names it after FOLLOW_UP_GRACE_MS.
+	 */
+	kind: OweKind;
+	number: number;
+	title: string;
+	/** ISO time Tower began to owe it; null when GitHub did not say. */
+	since: string | null;
+	/** The one thing Tower must do. */
+	action: string;
+}
+
+/** Whether a text names `#n` (not `#n0`). */
+const names = (text: string, n: number) => new RegExp(`#${n}(?!\\d)`).test(text);
+
+/**
+ * Decision cards Tower owes work on, oldest first within each kind. Pure.
+ * `issues` are the open ones, `closedCards` closed `decision` cards (with
+ * `closedAt`), `mentions` the bodies of the other trusted issues and PRs
+ * read, open or closed (a stranger's issue cannot clear a card). A card marked overtaken (its revision exists) or `settled` owes
+ * nothing.
+ */
+export function towerOwes(input: {
+	issues: Issue[];
+	closedCards: Issue[];
+	mentions: { number: number; body: string }[];
+	now: Date;
+}): Owe[] {
+	const out: Owe[] = [];
+	const views = new Map(input.issues.map((i) => [i.number, viewOf(i)]));
+	const named = (n: number): boolean =>
+		input.mentions.some((m) => m.number !== n && names(m.body, n)) ||
+		input.issues.some((i) => {
+			if (i.number === n || !TRUSTED_AUTHORS.includes(i.author)) return false;
+			if (names(i.body, n)) return true;
+			const v = views.get(i.number)!;
+			return v.hold?.card === n || v.waiting?.card === n || v.status?.card === n;
+		});
+	const seen = new Set<number>();
+	for (const c of [...input.issues, ...input.closedCards]) {
+		if (seen.has(c.number)) continue;
+		seen.add(c.number);
+		if (!c.labels.includes('decision') || !TRUSTED_AUTHORS.includes(c.author)) continue;
+		const v = views.get(c.number) ?? viewOf(c);
+		if (v.overtaken !== null || v.state === 'settled') continue;
+		const base = { number: c.number, title: c.title };
+		const replace = `then npm run status -- ${c.number} overtaken <new card>`;
+		if (v.state === 'revising') {
+			const note = v.status?.note ? ` (${v.status.note})` : '';
+			out.push({
+				...base,
+				kind: 'revising',
+				since: v.status?.since ?? v.status?.updated ?? null,
+				action: `file the revised card${note} naming #${c.number}, ${replace}`
+			});
+			continue;
+		}
+		if (!c.closedAt) continue;
+		const decided = c.labels.find((l) => l.startsWith('decided:'));
+		if (!decided) continue;
+		const letter = decided.slice('decided:'.length).toUpperCase();
+		const options = parseOptions(c.body) ?? [];
+		if (letter === talkLetter(options)) {
+			out.push({
+				...base,
+				kind: 'talk',
+				since: c.closedAt,
+				action: `David chose ${letter} (${TALK_TO_TOWER}): ask him in chat, npm run status -- ${c.number} revising "<what he wants>", file the revised card, ${replace}`
+			});
+			continue;
+		}
+		// Idea cards have their own follow-up list (Planned, not queued, #1293),
+		// and an option titled `… (no follow-up)` needs no ticket.
+		const title = options.find((o) => o.letter === letter)?.title;
+		if (c.labels.includes('idea') || (title && NO_FOLLOW_UP.test(title))) continue;
+		const closed = Date.parse(c.closedAt);
+		if (Number.isNaN(closed) || input.now.getTime() - closed < FOLLOW_UP_GRACE_MS) continue;
+		if (named(c.number)) continue;
+		out.push({
+			...base,
+			kind: 'verdict',
+			since: c.closedAt,
+			action: `file the ticket or PR that carries out ${letter}${title ? ` (${title})` : ''}, naming #${c.number}; or, if it needs none, npm run status -- ${c.number} settled "<why>"`
+		});
+	}
+	const t = (o: Owe) => (o.since === null ? Infinity : Date.parse(o.since) || Infinity);
+	return out.sort(
+		(a, b) =>
+			OWE_KINDS.indexOf(a.kind) - OWE_KINDS.indexOf(b.kind) || t(a) - t(b) || a.number - b.number
+	);
+}
+
 /** How long since `since`, as `2d 4h`, `5h 12m` or `12m`; `?` when unknown. */
 export function waited(since: string | null, now: Date): string {
 	const at = since === null ? NaN : Date.parse(since);
@@ -482,6 +615,8 @@ export interface Plan {
 	waiting: Wait[];
 	/** Experimental toggles to settle (#1433). */
 	toggles: ToggleToSettle[];
+	/** Decision cards Tower owes a revision or a follow-up (#1447). */
+	owes: Owe[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
@@ -499,6 +634,10 @@ export function plan(input: {
 	planned?: Orphan[];
 	/** From `togglesToSettle` (#1433). */
 	toggles?: ToggleToSettle[];
+	/** Closed decision cards, with `closedAt` (#1447). */
+	closedCards?: Issue[];
+	/** Bodies of the other issues and PRs read, open or closed (#1447). */
+	mentions?: { number: number; body: string }[];
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
@@ -677,7 +816,13 @@ export function plan(input: {
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
 		waiting: waitingOnDavid(input),
-		toggles: input.toggles ?? []
+		toggles: input.toggles ?? [],
+		owes: towerOwes({
+			issues: input.issues,
+			closedCards: input.closedCards ?? [],
+			mentions: input.mentions ?? [],
+			now: input.now
+		})
 	};
 }
 
@@ -723,6 +868,15 @@ export function render(p: Plan): string {
 	out.push('', 'Planned, not queued (file or reopen each):');
 	if (p.planned.length === 0) out.push('  (none)');
 	for (const o of p.planned) out.push(`  ${o.where}`, `    ${o.detail}`);
+	out.push('', 'Tower owes (clear these before starting new work):');
+	if (p.owes.length === 0) out.push('  (nothing)');
+	const now = new Date(p.at);
+	for (const o of p.owes) {
+		out.push(
+			`  #${o.number} [${o.kind}] waited ${waited(o.since, now)}: ${o.title}`.trimEnd(),
+			`    -> ${o.action}`
+		);
+	}
 	out.push('', 'Waiting on David (Tower messages him when this changes):');
 	if (p.waiting.length === 0) out.push('  (nothing)');
 	const label: Record<WaitKind, string> = {
@@ -732,10 +886,10 @@ export function render(p: Plan): string {
 		release: 'released',
 		red: 'red PR'
 	};
-	const now = new Date(p.at);
 	for (const w of p.waiting) {
 		const ref = `${w.pr ? 'PR ' : ''}#${w.number}`;
-		const card = w.needsCard ? ' [needs a card]' : '';
+		const card =
+			(w.needsCard ? ' [needs a card]' : '') + (w.notVisible ? ' [card not yet visible]' : '');
 		out.push(
 			`  ${ref} [${label[w.kind]}]${card} waited ${waited(w.since, now)}: ${w.title}`.trimEnd(),
 			`    -> ${w.action}`
@@ -783,6 +937,7 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 		labels: { name: string }[];
 		pull_request?: unknown;
 		created_at?: string;
+		closed_at?: string | null;
 	};
 	type RawComment = { user: { login: string } | null; body?: string; created_at?: string };
 	const toComment = (c: RawComment): IssueComment => ({
@@ -853,11 +1008,42 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			review: { needed: gate.needed, why: gate.why, state: gate.state }
 		});
 	}
+	// Tower owes (#1447): closed decision cards and the closed tickets that
+	// may name them, read back OWES_WINDOW_DAYS by last update.
+	const since = new Date(now.getTime() - OWES_WINDOW_DAYS * 86_400_000).toISOString();
+	const closedRows = await pages<RawIssue>(`/issues?state=closed&since=${since}`);
+	const closedCards: Issue[] = [];
+	for (const r of closedRows) {
+		const author = r.user?.login ?? '';
+		const labels = r.labels.map((l) => l.name);
+		if (r.pull_request || !labels.includes('decision') || !TRUSTED_AUTHORS.includes(author)) {
+			continue;
+		}
+		if (!labels.some((l) => l.startsWith('decided:'))) continue;
+		closedCards.push({
+			number: r.number,
+			title: r.title,
+			author,
+			labels,
+			body: r.body ?? '',
+			comments: (await pages<RawComment>(`/issues/${r.number}/comments`)).map(toComment),
+			...(r.created_at ? { createdAt: r.created_at } : {}),
+			...(r.closed_at ? { closedAt: r.closed_at } : {})
+		});
+	}
+	const mentions = [...rows.filter((r) => r.pull_request), ...closedRows]
+		.filter((r) => TRUSTED_AUTHORS.includes(r.user?.login ?? ''))
+		.map((r) => ({
+			number: r.number,
+			body: `${r.title}\n${r.body ?? ''}`
+		}));
 	return plan({
 		issues,
 		prs,
 		open,
 		now,
+		closedCards,
+		mentions,
 		planned: plannedNotQueued(readPlans(await closedIdeas())),
 		toggles: await toggleIssues()
 	});

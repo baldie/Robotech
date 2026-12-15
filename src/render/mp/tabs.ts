@@ -1,0 +1,242 @@
+/**
+ * The multiplayer tracer on the page (#1556, Options > Experimental >
+ * Multiplayer tracer: two tabs). Loaded by main.ts only while `?mptabs=on`.
+ *
+ * The page flies its own craft through its own local server, as single player
+ * does, and is the truth about it. After each fixed step it hands the room
+ * (core/net/mp) the record that step took and the pose of the body the player
+ * is in (core/net/mp/seat: the craft, or the pilot on foot, #1607); each frame
+ * it draws every other seat from the room's snapshots, 100 ms back, as the
+ * body they are in (the tinted Veritech, or the pilot), with a name tag. A
+ * model that will not load says so beside the name field. Render only reads:
+ * nothing here touches the run.
+ */
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/loaders/glTF/2.0/index.js';
+import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
+import type { Vec3 } from '../../core/math';
+import type { InputRecord } from '../../core/net/messages';
+import { createMpClient, type MpClient } from '../../core/net/mp/client';
+import { createRoomHost } from '../../core/net/mp/host';
+import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import { createRoom } from '../../core/net/mp/room';
+import { seatPose, type SeatSource } from '../../core/net/mp/seat';
+import type { Link } from '../../core/net/mp/sim';
+import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
+import { isRoomDown } from '../../core/net/mp/wire';
+import type { Port } from '../../core/net/port';
+import type { Projected } from '../../ui/hud/targetMarker';
+import { createPilotView } from '../city/pilotView';
+import { CITY_LOOK } from '../city/looks';
+import { transformVariant, variantRoot } from '../gameAssets';
+import { watchLoad, type NoticeLine } from './loadNotice';
+import { createNameTags } from './nameTags';
+import { pickPipe } from './pipe';
+import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+
+/** Where the player's name is kept between visits. */
+const NAME_KEY = 'robotech.mp.name';
+const CHANNEL = 'robotech-mptabs';
+
+export interface MpTabs {
+	/** After each fixed step: the record it took and the run after it (its craft and its pilot on foot). */
+	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
+	/** Each frame: the other players drawn at render time `nowMs`. */
+	draw(nowMs: number, project: (p: Vec3) => Projected): void;
+	readonly client: MpClient | null;
+}
+
+function storedName(): string {
+	try {
+		return localStorage.getItem(NAME_KEY) ?? '';
+	} catch {
+		return '';
+	}
+}
+
+/** The room's link for this page: the SharedWorker's port, or the channel a page with the lock answers. */
+function openLink(): Link<RoomUp, RoomDown> | null {
+	const env = {
+		SharedWorker: globalThis.SharedWorker,
+		BroadcastChannel: globalThis.BroadcastChannel,
+		locks: globalThis.navigator?.locks
+	};
+	const pipe = pickPipe(env);
+	if (pipe === 'shared') {
+		const worker = new SharedWorker(new URL('./room.worker.ts', import.meta.url), {
+			type: 'module',
+			name: CHANNEL
+		});
+		return portLink<RoomUp, RoomDown>(worker.port as unknown as Port, isRoomDown);
+	}
+	if (pipe === 'broadcast') {
+		// The first page to take the lock holds the room until it closes; the next takes over.
+		void navigator.locks.request(CHANNEL, () => {
+			const host = createRoomHost(createRoom());
+			serveBroadcast(new BroadcastChannel(CHANNEL), host);
+			let last = performance.now();
+			let carry = 0;
+			setInterval(() => {
+				const now = performance.now();
+				carry = Math.min(carry + now - last, 250);
+				last = now;
+				for (; carry >= 1000 / 60; carry -= 1000 / 60) host.tick();
+			}, 1000 / 60);
+			return new Promise<never>(() => {});
+		});
+		const id = `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
+		return broadcastLink<RoomUp, RoomDown>(new BroadcastChannel(CHANNEL), id, isRoomDown);
+	}
+	return null;
+}
+
+/** The name field under the toggle: a plain line over play, kept for the next visit. Returns its notice line. */
+function mountNameField(parent: HTMLElement): NoticeLine {
+	const box = document.createElement('label');
+	Object.assign(box.style, {
+		position: 'fixed',
+		top: '8px',
+		left: '50%',
+		transform: 'translateX(-50%)',
+		font: '12px system-ui, sans-serif',
+		color: '#fff',
+		background: 'rgba(0,0,0,0.45)',
+		padding: '4px 8px',
+		borderRadius: '4px',
+		zIndex: '20'
+	});
+	box.textContent = 'Multiplayer tracer · name ';
+	const field = document.createElement('input');
+	field.maxLength = 16;
+	field.placeholder = 'Pilot';
+	field.value = storedName();
+	field.style.width = '9em';
+	// Typing a name never flies the craft.
+	for (const type of ['keydown', 'keyup', 'keypress'] as const)
+		field.addEventListener(type, (e) => e.stopPropagation());
+	field.addEventListener('change', () => {
+		try {
+			localStorage.setItem(NAME_KEY, field.value);
+		} catch {
+			// No storage (a private window): the name lasts this visit's next reload only if typed again.
+		}
+		hint.textContent = ' (reload to use it)';
+	});
+	const hint = document.createElement('span');
+	// What the tracer could not load (#1607), said here rather than only in the console.
+	const notice = document.createElement('div');
+	notice.className = 'mp-notice';
+	notice.setAttribute('role', 'status');
+	notice.hidden = true;
+	Object.assign(notice.style, { color: '#ffb347', marginTop: '2px', maxWidth: '22em' });
+	box.append(field, hint, notice);
+	parent.append(box);
+	return notice;
+}
+
+export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
+	const notice = mountNameField(hud);
+	const link = openLink();
+	const client = link ? createMpClient(link, { name: storedName() }) : null;
+	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
+	addEventListener('pagehide', () => client?.close());
+	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
+	setInterval(() => client?.keepAlive(), 1000);
+	const craft = CRAFTS[PLAYER_CRAFT];
+	const a = craft.alignment;
+	// The relay starts at once; each body draws once its model is in.
+	const makers: { craft: (() => CraftCopy) | null; pilot: () => CraftCopy } = {
+		craft: null,
+		pilot: () => makePilot()
+	};
+	void watchLoad(
+		'the Veritech',
+		LoadAssetContainerAsync(variantRoot(craft.model, transformVariant(true)) + 'scene.gltf', scene),
+		notice
+	).then((container) => {
+		if (!container) return;
+		makers.craft = (): CraftCopy => {
+			const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
+				doNotInstantiate: true
+			});
+			// Held at the clip's first frame: the Fighter.
+			for (const g of entries.animationGroups) {
+				g.start(false, 0, g.from, g.from);
+				g.goToFrame(g.from);
+			}
+			const root = new TransformNode('mp-craft', scene);
+			const align = new TransformNode('mp-align', scene);
+			align.parent = root;
+			align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
+			for (const node of entries.rootNodes) node.parent = align;
+			return {
+				root,
+				meshes: root.getChildMeshes(),
+				dispose() {
+					entries.dispose();
+					root.dispose();
+				}
+			};
+		};
+	});
+	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing.
+	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
+	let pilotWatched = false;
+	function makePilot(): CraftCopy {
+		const view = createPilotView(scene, CITY_LOOK, 'trellis', { shadow: false });
+		let gone = false;
+		if (!pilotWatched) {
+			pilotWatched = true;
+			// The view logs a failed load and settles anyway: no materials is the failure. A copy
+			// let go before its model came in (the seat back in its craft) never built: the next one is watched.
+			void watchLoad(
+				'the pilot',
+				view.ready.then(() => {
+					if (gone && !view.materials.size) pilotWatched = false;
+					else if (!view.materials.size) throw new Error('no pilot model');
+				}),
+				notice
+			);
+		}
+		const root = new TransformNode('mp-pilot', scene);
+		return {
+			root,
+			meshes: [],
+			place(pose) {
+				const facing = 2 * Math.atan2(pose.qy, pose.qw);
+				view.show({ x: pose.x, y: pose.y, z: pose.z, facing, stride: 0, gait: 0 });
+			},
+			dispose() {
+				gone = true;
+				root.dispose();
+				view.dispose();
+			}
+		};
+	}
+	const view = createRemoteSeats(makers);
+	const tags = createNameTags(hud);
+	const lifted = { x: 0, y: 0, z: 0 };
+	return {
+		client,
+		step(record, seat, tick) {
+			if (!client || !record) return;
+			client.send(record, seatPose(seat, tick));
+		},
+		draw(nowMs, project) {
+			if (!client) return;
+			const remotes = client.remotes(nowMs);
+			view.update(remotes);
+			tags.update(
+				remotes.map((r) => {
+					lifted.x = r.pose.x;
+					lifted.y = r.pose.y + tagLift(r.pose.body);
+					lifted.z = r.pose.z;
+					return { id: r.id, name: r.name, colour: r.colour, at: project(lifted) };
+				})
+			);
+		}
+	};
+}

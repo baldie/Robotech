@@ -8,18 +8,27 @@ import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import '@babylonjs/core/Meshes/instancedMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FOE_LOOKS, PODS, type FoeModelId } from '../core/foes/pods';
-import { foeCasters } from './casters';
-import { gatherFoeCasters } from './city/foeCasters';
-import { FOE_BUDGET } from './city/shadowMath';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { foeCasters, setPlayerFocus } from './casters';
+import { gatherFoeCasters, inSquareOf } from './city/foeCasters';
+import { CITY_LOOK } from './city/looks';
+import { castFocus } from './city/shadowFocus';
+import {
+	cascadeCenter,
+	cascadesFor,
+	FOE_BUDGET,
+	FOE_BUDGET_LOW_POWER,
+	lightMatrix
+} from './city/shadowMath';
 import { createMissionView } from './mission';
 
 // The power armour's model: a root with one textured part, as the glTF loader gives it.
@@ -50,6 +59,10 @@ const at = (x: number) => ({ x, y: 20, z: 0 });
 let engine: NullEngine;
 beforeEach(() => {
 	engine = new NullEngine();
+	// The cel shading's white 1x1 map never reports ready on NullEngine (no
+	// upload), so its material's compile, which an escort's copy waits on,
+	// never ends here: in a browser it does in a frame or two.
+	vi.spyOn(ShaderMaterial.prototype, 'forceCompilationAsync').mockResolvedValue(undefined);
 });
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -77,50 +90,58 @@ function setup() {
 		podWalk: true
 	});
 	const renderList = () => generator.getShadowMap()!.renderList!;
-	/** Shows the intruder and one escort in `kind`, and waits for its model. */
+	const escort = {
+		before: at(30),
+		now: at(30),
+		orientation: still,
+		moving: false
+	};
+	/**
+	 * Shows the intruder and one escort in `kind`, frame after frame as main.ts
+	 * does, until the escort wears its model.
+	 *
+	 * An escort is a copy of the intruder's model, made by the first
+	 * `escorts()` call after that model has loaded *and its shaders have
+	 * compiled* (mission.ts, `escortPivot`). The game asks every frame, so the
+	 * copy appears a frame after the compile. This test used to ask once, as
+	 * soon as the intruder's meshes were parented, which comes before the
+	 * compile. In the file's first case (queadluun), the compile also pays for
+	 * the cold `import()` of Babylon's StandardMaterial shaders and a 16 ms
+	 * readiness poll (19–34 ms, against 3–5 ms in later cases). On a loaded
+	 * runner, that single call could come too early, so the escort was never
+	 * copied (#1535).
+	 */
 	async function show(kind: FoeModelId) {
-		view.lead(at(0), at(0), still, 1, false, { model: kind } as never);
-		await settle();
-		// The fixed ticks above can be too few on a loaded CI runner (#1442): wait
-		// for the intruder's model itself, not a tick count.
+		const look = { model: kind } as never;
 		await vi.waitFor(
 			() => {
-				scene.render();
-				const pivot = scene.getTransformNodeByName('Intruder pivot');
-				expect(pivot && parts(pivot).some((m) => m.isEnabled())).toBe(true);
-			},
-			{ timeout: 10_000, interval: 5 }
-		);
-		view.escorts(
-			[
-				{
-					before: at(30),
-					now: at(30),
-					orientation: still,
-					moving: false,
-					look: { model: kind }
-				} as never
-			],
-			1
-		);
-		// The escort's model loads on its own too: wait for it, as for the intruder.
-		await vi.waitFor(
-			() => {
+				view.lead(at(0), at(0), still, 1, false, look);
+				view.escorts([{ ...escort, look } as never], 1);
 				scene.render();
 				const pivot = scene.getTransformNodeByName('Escort pivot 0');
-				expect(pivot && parts(pivot).length > 0).toBe(true);
+				expect(pivot && parts(pivot).length > 0, 'the escort wears its model').toBe(true);
 			},
 			{ timeout: 10_000, interval: 5 }
 		);
 	}
-	/** The city pass's casters this frame. */
-	const cityCasters = () => gatherFoeCasters(scene, { x: 0, y: 0, z: 0 }, FOE_BUDGET, []);
+	/**
+	 * The city pass's casters this frame (city/shadowRig.ts): what each of a
+	 * device's cascades gathers, squared on the rig's focus, desktop's two and
+	 * a phone's one. Each cascade's own list: a caster missing from one is
+	 * missing from the street there.
+	 */
+	const cityCasters = (lowPower = false): AbstractMesh[][] => {
+		const eye = scene.activeCamera!.globalPosition;
+		const focus = castFocus(scene, eye, new Vector3());
+		return cascadesFor(lowPower, true).map((cascade) => {
+			const center: [number, number, number] = [0, 0, 0];
+			cascadeCenter(center, focus, { x: 0, z: 1 }, cascade);
+			const matrix = lightMatrix(new Float32Array(16), CITY_LOOK.key, center, cascade);
+			const budget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
+			return gatherFoeCasters(scene, focus, budget, [], inSquareOf(matrix));
+		});
+	};
 	return { scene, view, renderList, show, cityCasters };
-}
-
-/** Lets the mocked loads and the shader compiles they wait on resolve. */
-async function settle() {
-	for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
 }
 
 const parts = (node: TransformNode) =>
@@ -142,7 +163,7 @@ describe('every enemy casts a shadow (#1131)', () => {
 				expect(renderList(), mesh.name).toContain(mesh);
 				expect(mesh.receiveShadows, mesh.name).toBe(true);
 			}
-			const casting = cityCasters();
+			const casting = cityCasters().flat();
 			for (const mesh of [...intruder, ...escort]) expect(casting, mesh.name).toContain(mesh);
 		}
 	);
@@ -155,10 +176,27 @@ describe('every enemy casts a shadow (#1131)', () => {
 		escort.dispose();
 		for (const mesh of gone) {
 			expect(renderList(), mesh.name).not.toContain(mesh);
-			expect(cityCasters(), mesh.name).not.toContain(mesh);
+			expect(cityCasters().flat(), mesh.name).not.toContain(mesh);
 		}
 		for (const foe of foeCasters(scene))
 			for (const mesh of gone) expect(foe.meshes.has(mesh)).toBe(false);
+	});
+
+	// #1535: a slow first compile (cold shader import, loaded runner) must not
+	// leave the escort undressed. Its copy comes on a later frame.
+	it('dresses and casts an escort however long the intruder takes to compile', async () => {
+		const compile = StandardMaterial.prototype.forceCompilationAsync;
+		vi.spyOn(StandardMaterial.prototype, 'forceCompilationAsync').mockImplementation(
+			async function (this: StandardMaterial, ...args) {
+				await new Promise((r) => setTimeout(r, 60));
+				return compile.apply(this, args);
+			}
+		);
+		const { scene, renderList, show } = setup();
+		await show('queadluun');
+		const escort = parts(scene.getTransformNodeByName('Escort pivot 0')!);
+		expect(escort.length).toBeGreaterThan(0);
+		for (const mesh of escort) expect(renderList(), mesh.name).toContain(mesh);
 	});
 
 	it('casts nothing of a foe that is not shown', async () => {
@@ -166,7 +204,7 @@ describe('every enemy casts a shadow (#1131)', () => {
 		await show('regult');
 		view.escorts([], 1);
 		const escort = parts(scene.getTransformNodeByName('Escort pivot 0')!);
-		for (const mesh of escort) expect(cityCasters()).not.toContain(mesh);
+		for (const mesh of escort) expect(cityCasters().flat()).not.toContain(mesh);
 	});
 
 	it('keeps to the budget, nearest first, whole foes only', async () => {
@@ -180,5 +218,41 @@ describe('every enemy casts a shadow (#1131)', () => {
 		// Room for one: the escort, 30 m off, is nearer a focus at x = 40.
 		const casting = gatherFoeCasters(scene, { x: 40, y: 20, z: 0 }, one, []);
 		expect(casting).toEqual(escort);
+	});
+});
+
+// #1512: in the city on foot, intruders in the street beside the pilot cast
+// nothing. The shadow maps centred on the parked machine, wherever the pilot
+// had walked: a street or two off, every caster near them, the foes among
+// them, was outside every square. Every kind casts beside a pilot far from their machine.
+// The 'cel' column is only a label (the one shading, #1485): the case names stay as before.
+describe('every intruder casts beside the pilot, every kind and shading (#1512)', () => {
+	it.each(KINDS.map((kind) => [kind, 'cel'] as const))('%s in %s', async (kind) => {
+		const { scene, renderList, show, cityCasters } = setup();
+		// The machine parked 600 m off; the pilot on foot among the foes.
+		const parked = new TransformNode('Flight pivot', scene);
+		parked.position.set(-600, 8, 0);
+		setPlayerFocus(scene, { x: 10, y: 0, z: 0 });
+		await show(kind);
+		const meshes = [
+			...parts(scene.getTransformNodeByName('Intruder pivot')!).filter((m) => m.isEnabled()),
+			...parts(scene.getTransformNodeByName('Escort pivot 0')!)
+		];
+		expect(meshes.length).toBeGreaterThan(1);
+		for (const mesh of meshes) {
+			// The sun's cascades (the battle and the chase), in whatever material the shading gave it.
+			expect(renderList(), mesh.name).toContain(mesh);
+			const material = mesh.material;
+			expect(material?.needAlphaBlendingForMesh(mesh) ?? false, mesh.name).toBe(false);
+			// The city's own pass: every cascade of a desktop and a phone takes it.
+			for (const lowPower of [false, true])
+				for (const [i, casting] of cityCasters(lowPower).entries())
+					expect(casting, `${mesh.name}, cascade ${i}${lowPower ? ' (phone)' : ''}`).toContain(
+						mesh
+					);
+		}
+		// Back in the machine, the maps follow it again.
+		setPlayerFocus(scene, null);
+		expect(castFocus(scene, new Vector3(), new Vector3()).x).toBe(-600);
 	});
 });

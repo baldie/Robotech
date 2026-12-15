@@ -58,8 +58,20 @@ describe('the letterbox in the page and the stylesheet', () => {
 	});
 
 	it('hides the HUD during the scene, but never the scene, its bars, its effects or the pause menu', () => {
-		const rule = /body\[data-scene='raid'\]\s*> :not\(([^)]*)\) \{\s*visibility: hidden;/.exec(css);
-		expect(rule).not.toBeNull();
+		const list = (re: RegExp) =>
+			(re.exec(css)?.[1] ?? '')
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean);
+		// One rule over body's children, one over <main>'s (#1468): `npm run a11y`
+		// checks the result in the real cascade, this keeps the two lists alike.
+		const body = list(/body\[data-scene='raid'\]\s*> :not\(([^)]*)\),/);
+		const main = list(
+			/body\[data-scene='raid'\]\s*main\s*> :not\(([^)]*)\) \{\s*visibility: hidden;/
+		);
+		expect(body, 'body rule').toContain('main');
+		expect(main.length, 'main rule').toBeGreaterThan(0);
+		expect(body.filter((s) => s !== 'main')).toEqual(main);
 		for (const kept of [
 			'#scene',
 			'#letterbox',
@@ -70,6 +82,6 @@ describe('the letterbox in the page and the stylesheet', () => {
 			'#impact-frame',
 			'script'
 		])
-			expect(rule![1], kept).toContain(kept);
+			expect(main, kept).toContain(kept);
 	});
 });

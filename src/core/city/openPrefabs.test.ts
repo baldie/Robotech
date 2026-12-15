@@ -17,7 +17,7 @@ const within = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof
 	a.x0 >= b.x0 - 1e-6 && a.x1 <= b.x1 + 1e-6 && a.z0 >= b.z0 - 1e-6 && a.z1 <= b.z1 + 1e-6;
 
 describe('pre-built buildings you can walk into (#1381)', () => {
-	it('are sealed by default, `?prefabdoors=open` the bank and the cafe enterable on the same lots', () => {
+	it('are sealed by default, `?prefabdoors=open` the walk-in kinds enterable on the same lots', () => {
 		expect(pickPrefabDoors('')).toBe('sealed');
 		expect(pickPrefabDoors('?prefabdoors=open')).toBe('open');
 		const sealed = cityLayout('', 5);
@@ -55,7 +55,9 @@ describe('pre-built buildings you can walk into (#1381)', () => {
 			const body = p.parts.at(-1)!;
 			expect(body.solidOnly).toBeUndefined();
 			expect(body.y0).toBe(0);
-			expect(Math.max(...p.parts.map((q) => q.y1))).toBe(body.y1);
+			// Nothing solid in its body but its body: every other part is open (a portico)
+			// or stands on its roof (a stair's headhouse), so no box fills a room.
+			for (const q of p.parts.slice(0, -1)) expect(!!q.solidOnly || q.y0 >= body.y1, id).toBe(true);
 			expect(size[1]! * s).toBeLessThan(MAX_TOP);
 			// Every door on its body's front, our door's width inside it.
 			for (const u of p.enter!.doors) {
@@ -68,6 +70,34 @@ describe('pre-built buildings you can walk into (#1381)', () => {
 				expect(Math.min(q.x1 - q.x0, q.y1 - q.y0, q.z1 - q.z0)).toBeLessThan(0.6);
 				expect(within(q, p.foot)).toBe(true);
 				expect(q.y1).toBeLessThanOrEqual(body.y1);
+			}
+		}
+	});
+
+	it('is solid out to its front wall’s drawn face beside its doors, so nothing sinks into the wall', () => {
+		// The front wall's outer face on the ground storey, in its frame at its scale
+		// (measured off the baked model: two 15 cm skins, the body 5 cm inside the inner).
+		const FACE: Partial<Record<(typeof OPEN_PREFAB_IDS)[number], number>> = {
+			shops_row: 6.15,
+			city_hall: 6.15,
+			apartments: 7.16 * 1.152
+		};
+		for (const [id, face] of Object.entries(FACE) as [keyof typeof FACE, number][]) {
+			const p = OPEN_PREFABS[id];
+			const body = p.parts.at(-1)!;
+			const doors = p.enter!.doors;
+			for (let x = body.x0 + 0.1; x < body.x1; x += 0.25) {
+				if (doors.some((u) => Math.abs(x - u) < 1.35)) continue;
+				const solid = p.parts.some(
+					(q) =>
+						q.x0 <= x &&
+						q.x1 >= x &&
+						q.y0 <= 1 &&
+						q.y1 >= 1 &&
+						q.z0 <= body.z1 + 1e-6 &&
+						q.z1 >= face - 0.01
+				);
+				expect(solid, `${id} at x ${x.toFixed(2)}`).toBe(true);
 			}
 		}
 	});

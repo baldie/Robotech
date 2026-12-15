@@ -19,7 +19,7 @@ import {
 } from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
 import { DEPOT_STORES as DEPOT_STORE_TUNING } from '../../src/core/city/depotStores';
-import { LINE, worstFrame } from './budgetSweep';
+import { cityFor, LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
 	kitConfigHash,
@@ -199,13 +199,21 @@ describe('the prop kits (#318)', () => {
 		// buildings and their coarse copies, fetched after the shell, as the prefabs are.
 		// 870 KB with the walk-in prefabs (#1381, the `openprefabs` kit): 42 KB for the bank and the
 		// cafe and their opaque copies, fetched only by a city with Pre-built doors on Enterable.
-		expect(total).toBeLessThan(870_000);
+		// 1,000 KB with the shops row, the flats and city hall walk-in too (#1381): 142 KB more,
+		// their coarse copies simplified to a quarter, still fetched only on Enterable.
+		expect(total).toBeLessThan(1_000_000);
 		for (const e of street)
 			expect(
 				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size,
 				e.id
 			).toBeLessThan(
-				e.id === 'rivercars' || e.id === 'towers' ? 150_000 : e.id === 'prefabs' ? 130_000 : 80_000
+				e.id === 'rivercars' || e.id === 'towers'
+					? 150_000
+					: e.id === 'prefabs'
+						? 130_000
+						: e.id === 'openprefabs'
+							? 200_000
+							: 80_000
 			);
 	});
 
@@ -403,6 +411,21 @@ describe('the frame budget with the depot stores (#1213)', () => {
 		expect(desktop.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.desktop);
 		const low = worstFrame(11, true, [[-480, 380]]);
 		expect(low.triangles + 2 * DEPOT_STORE_TUNING.cap).toBeLessThan(LINE.lowPower);
+	});
+});
+
+// Last, so it reuses the cities the cases above built: the keys are theirs.
+describe('the budget cities are built once (#1608)', () => {
+	it('returns the same city for the same key and another for another key', () => {
+		expect(cityFor(11, true)).toBe(cityFor(11, true));
+		expect(cityFor(11, true)).not.toBe(cityFor(11, false));
+		expect(cityFor(11, true)).not.toBe(cityFor(29, false));
+	});
+	it('freezes the shared city, so a case that writes to it throws', () => {
+		const city = cityFor(11, true);
+		expect(Object.isFrozen(city)).toBe(true);
+		expect(Object.isFrozen(city.dressing)).toBe(true);
+		expect(() => (city.dressing as unknown[]).push(1)).toThrow();
 	});
 });
 

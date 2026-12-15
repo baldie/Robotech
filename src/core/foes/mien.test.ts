@@ -18,7 +18,6 @@ import {
 	holdStep,
 	legStruck,
 	MIEN,
-	pickMien,
 	stepMien,
 	struckAt,
 	talkBegun,
@@ -36,7 +35,8 @@ import {
 	REGULT_RIG,
 	thighUnder
 } from './podGait';
-import { asWalker, PODS } from './pods';
+import { asWalker, FOE_LOOKS, FOE_MODELS, foeLook, PODS } from './pods';
+import type { Role } from '../waves/waves';
 import { foeBody } from './bodies';
 
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
@@ -86,13 +86,8 @@ function hold(foe: Lead, ms: number, others: readonly (Lead | null)[] = []): Lea
 }
 
 describe('intruder body language (#1394)', () => {
-	it('is an Experimental toggle, off by default (#255)', () => {
-		const e = EXPERIMENTS.find((x) => x.param === 'bodytalk');
-		expect(e?.issue).toBe(1394);
-		expect(e?.options[0]!.value).toBeNull();
-		expect(pickMien('')).toBeNull();
-		expect(pickMien('?bodytalk=on')).toBe(MIEN);
-		expect(pickMien('?bodytalk=off')).toBeNull();
+	it('is no longer an Experimental toggle: the entry and its URL word are gone (#1485)', () => {
+		expect(EXPERIMENTS.find((x) => x.param === 'bodytalk')).toBeUndefined();
 	});
 
 	it('holds a beat when something alerts it, facing what it heard, then acts', () => {
@@ -353,4 +348,175 @@ describe('hops only for a reason (#1394)', () => {
 		expect(jumps(bare)).toBeGreaterThan(1);
 		expect(jumps({ ...bare, reasonedHops: true })).toBe(0);
 	});
+});
+
+describe('a squat is one move: down, then all the way up, before it goes (#1514)', () => {
+	// David, 2026-12-14: "make sure the intruders return from squatting down
+	// before they attempt to run anywhere. the squat -> stand back up should
+	// essentially be 1 animation. otherwise they end up floating around in mid air"
+	const lot: MienWorld = { lotsNear: () => [{ x0: 20, x1: 60, z0: -20, z1: 20 }] };
+	/** Every intruder kind that squats: a walker whose legs bend (its model has a rig). */
+	const SQUATTERS = (Object.keys(FOE_MODELS) as Role[])
+		.map((role) => ({ role, model: FOE_MODELS[role] }))
+		.filter(({ model }) => FOE_LOOKS[model].stand !== null && !!FOE_LOOKS[model].rig);
+	/** Stood (m of squat left): found by this, then checked step by step for any squat at all. */
+	const STOOD = 1e-3;
+	/** What alerts it: a sound behind it, off to its left, so going there is a turn and a run. */
+	const behind = { x: -300, y: 0, z: -200 };
+
+	function squatter(role: Role): Lead {
+		const stand = FOE_LOOKS[FOE_MODELS[role]].stand!;
+		return {
+			...pod(
+				{ x: 0, y: stand, z: 0 },
+				{
+					role,
+					walker: { stand, grounded: true, stride: 0, hopMs: 0 },
+					roam: { velocity: { x: 0, y: 0, z: 0 }, alert: createAlert() } as unknown as NonNullable<
+						Lead['roam']
+					>
+				}
+			),
+			mien: { ...createMien(4), searchMs: 0 }
+		};
+	}
+
+	const yaw = (f: Lead) => {
+		const g = rotateVector(f.orientation, { x: 0, y: 0, z: 1 });
+		return Math.atan2(g.x, g.z);
+	};
+
+	/**
+	 * Its roam as core/run steps it when it is not held: off at a run toward
+	 * what alerted it, turned to face it at once (a chase), else on ahead at a
+	 * walk; its stride counting the ground.
+	 */
+	function roamOn(f: Lead): Lead {
+		const at = f.roam!.alert?.at;
+		const g = rotateVector(f.orientation, { x: 0, y: 0, z: 1 });
+		const dx = at ? at.x - f.position.x : g.x;
+		const dz = at ? at.z - f.position.z : g.z;
+		const n = Math.hypot(dx, dz);
+		const speed = at ? 25 : 8;
+		const v = { x: (dx / n) * speed, y: 0, z: (dz / n) * speed };
+		const dt = STEP_MS / 1000;
+		const turn = Math.atan2(dx, dz);
+		return {
+			...f,
+			before: f.position,
+			position: { x: f.position.x + v.x * dt, y: f.position.y, z: f.position.z + v.z * dt },
+			orientation: { x: 0, y: Math.sin(turn / 2), z: 0, w: Math.cos(turn / 2) },
+			moving: true,
+			roam: { ...f.roam!, velocity: v },
+			walker: { ...f.walker!, stride: f.walker!.stride + speed * dt }
+		};
+	}
+
+	/**
+	 * `steps` fixed steps as core/run takes them: held, or roaming; its mien
+	 * after. `alertAt`: before that step, it is shot from `behind` (#1486,
+	 * core/run shotAt: its alert set on its record between steps).
+	 */
+	function play(role: Role, steps: number, alertAt = -1): Lead[] {
+		let f = squatter(role);
+		const out: Lead[] = [f];
+		for (let k = 0; k < steps; k++) {
+			if (k === alertAt) f = withAlert(f, { ...heard(behind), shot: true });
+			const was = f;
+			const moved = holding(f) ? holdStep(f, facing(f, []), STEP_MS, MIEN) : roamOn(f);
+			const legs = !!FOE_LOOKS[FOE_MODELS[role]].rig;
+			f = {
+				...moved,
+				mien: stepMien(was, moved, { stand: f.walker!.stand, legs, world: lot }, STEP_MS, MIEN, 4)
+			};
+			out.push(f);
+		}
+		return out;
+	}
+
+	/** The steps of an unstartled squat: from its first step down to the step it stands again. */
+	function squatSteps(role: Role): { first: number; last: number } {
+		const run = play(role, 400);
+		const first = run.findIndex((f) => f.mien!.pose.crouch > 0);
+		const last = run.findIndex((f, k) => k > first && f.mien!.pose.crouch < STOOD);
+		return { first, last };
+	}
+
+	it('squats on every intruder kind with legs that bend', () => {
+		expect(SQUATTERS.map((s) => s.model)).toEqual(expect.arrayContaining(['regult', 'glaug']));
+	});
+
+	it.each(SQUATTERS)(
+		'squats all the way down and stands all the way up, still, before it walks on ($role)',
+		({ role }) => {
+			const run = play(role, 400);
+			const { first, last } = squatSteps(role);
+			expect(first).toBeGreaterThan(0);
+			expect(last).toBeGreaterThan(first);
+			const down = run.slice(first, last).map((f) => f.mien!.pose.crouch);
+			expect(Math.max(...down)).toBeCloseTo(MIEN.peek.crouch, 6);
+			// Down, held, then up: never down again on the way up.
+			const deepest = down.indexOf(Math.max(...down));
+			for (let k = deepest + 1; k < down.length; k++)
+				expect(down[k]).toBeLessThanOrEqual(down[k - 1]! + 1e-9);
+			// Then it is about its business again.
+			expect(run[last + 2]!.moving).toBe(true);
+		}
+	);
+
+	it.each(SQUATTERS)(
+		'alerted at any step of its squat, it neither moves nor turns until it stands ($role)',
+		({ role }) => {
+			const { first, last } = squatSteps(role);
+			for (let at = first; at <= last; at++) {
+				const run = play(role, last + 120, at);
+				const up = run.findIndex((f, k) => k > at && f.mien!.pose.crouch < STOOD);
+				expect(up, `alerted at step ${at}`).toBeGreaterThan(at);
+				// Startled, it rises at once and quicker than at its leisure.
+				expect(up, `alerted at step ${at}`).toBeLessThanOrEqual(last + 1);
+				for (let k = at; k <= up; k++) {
+					const [a, b] = [run[k]!, run[k + 1]!];
+					if (a.mien!.pose.crouch <= 0) continue;
+					expect(b.position, `step ${k}, alerted at ${at}`).toEqual(a.position);
+					expect(yaw(b), `step ${k}, alerted at ${at}`).toBeCloseTo(yaw(a), 9);
+					expect(b.walker!.grounded).toBe(true);
+					// Rising, never sinking again.
+					if (k > at) expect(b.mien!.pose.crouch).toBeLessThanOrEqual(a.mien!.pose.crouch + 1e-9);
+				}
+				// Stood, it turns and goes after what it heard.
+				const later = run[run.length - 1]!;
+				expect(Math.hypot(later.position.x, later.position.z)).toBeGreaterThan(20);
+			}
+		}
+	);
+
+	it.each(SQUATTERS)(
+		'keeps its lowest foot on the street at every step of the squat, as drawn between steps ($role)',
+		({ role }) => {
+			const model = FOE_MODELS[role];
+			const { rig, walk } = FOE_LOOKS[model];
+			const { first, last } = squatSteps(role);
+			for (const at of [-1, first, first + 3, Math.floor((first + last) / 2), last - 2]) {
+				const run = play(role, last + 60, at);
+				for (let k = first; k < run.length; k++) {
+					const f = run[k]!;
+					const m = f.mien!;
+					// The squat move: any step drawn with its legs bent.
+					if (m.pose.crouch <= 0 && m.was.crouch <= 0) continue;
+					for (const alpha of [0, 0.25, 0.5, 0.75, 1]) {
+						const look = foeLook(f, PODS, walk ?? POD_WALK, alpha);
+						const legs = look.legs!;
+						const low = Math.min(
+							...([0, 1] as const).map((s) => {
+								const leg = legOf(rig!, s);
+								const a = ankleOf(leg, legs.turns[s * 3]!, legs.turns[s * 3 + 1]!);
+								return a.y + legs.lift - leg.ankle.y;
+							})
+						);
+						expect(Math.abs(low), `step ${k} at ${alpha}, alerted at ${at}`).toBeLessThan(0.03);
+					}
+				}
+			}
+		}
+	);
 });

@@ -1,8 +1,13 @@
 /**
  * The one foe list (#971 S4, audit #963): the wave's lead at 0, then its
- * escorts, in the order every system indexes them (the lock, the gun's tags,
- * `applyHit`'s victim, `BodyEvent.who`). Every place that walks the foes
- * walks this, so a slot added later (or a foe of a new kind) is in every one.
+ * escorts. Every place that walks the foes walks this, so a slot added later
+ * (or a foe of a new kind) is in every one.
+ *
+ * A slot is good for one step only (#1540): the waves drop a downed foe and
+ * move an escort up to lead at the end of each, so the slots shift. Anything
+ * that outlives the step (a round or a missile in the air, the lock, a mark,
+ * a talk, a sound, an event read after the step) holds the foe's `id`
+ * (`idOf`) and finds its slot again with `slotOf`.
  *
  * Engine-free.
  */
@@ -13,6 +18,61 @@ import type { Vec3 } from '../math';
 export interface FoeHolder {
 	readonly lead: Lead | null;
 	readonly waves?: { readonly escorts: readonly Lead[] } | null;
+	/** The last foe id given (#1540); absent, none yet. */
+	readonly foeSerial?: number;
+}
+
+/**
+ * A foe's stable id (#1540): its own, stamped as it joined the run. One made
+ * outside a run and never stamped (a check's hand-built foe) goes by its slot.
+ */
+export function idOf(foe: Lead, slot: number): number {
+	return foe.id ?? slot;
+}
+
+/** The slot of the foe with `id` in `foes` (as `allFoes` lists them), or -1 when it is gone. */
+export function slotOf(foes: readonly (Lead | null)[], id: number): number {
+	for (let k = 0; k < foes.length; k++) {
+		const f = foes[k];
+		if (f && idOf(f, k) === id) return k;
+	}
+	return -1;
+}
+
+/** The foe with `id` in `run` (#1540), wherever its slot is now; null when it is gone. */
+export function foeById(run: FoeHolder, id: number): Lead | null {
+	const foes = allFoes(run);
+	return foes[slotOf(foes, id)] ?? null;
+}
+
+/**
+ * `run` with its own id on every foe (#1540): each without one, or with one
+ * an earlier slot already has (a record copied from another), takes the next
+ * after `foeSerial`, in slot order, and keeps it for good, wherever it moves.
+ * The same run when every foe has its own.
+ */
+export function stampFoes<R extends FoeHolder>(run: R): R {
+	const foes = allFoes(run);
+	const seen = new Set<number>();
+	let fresh = true;
+	for (const f of foes) {
+		if (!f) continue;
+		if (f.id === undefined || seen.has(f.id)) fresh = false;
+		else seen.add(f.id);
+	}
+	if (fresh) return run;
+	let serial = run.foeSerial ?? 0;
+	for (const id of seen) if (id > serial) serial = id;
+	const kept = new Set<number>();
+	const stamped = foes.map((f) => {
+		if (!f) return f;
+		if (f.id !== undefined && !kept.has(f.id)) {
+			kept.add(f.id);
+			return f;
+		}
+		return { ...f, id: ++serial };
+	});
+	return { ...withFoes(run, stamped), foeSerial: serial };
 }
 
 /** Every foe slot: the lead (null before it comes, or in space), then the wave's escorts. */

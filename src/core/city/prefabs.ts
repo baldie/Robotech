@@ -55,6 +55,7 @@ import {
 	type TowerId
 } from './kits';
 import type { Placement } from './dressing';
+import { KERB } from './ground';
 import {
 	CITY,
 	type Building,
@@ -120,6 +121,22 @@ export interface Prefab {
 	readonly standIn?: readonly PrefabBox[];
 	/** How it is walked into (#1381): absent on a sealed one. */
 	readonly enter?: PrefabEnter;
+	/**
+	 * The model's own ground floor at the street (#1500), in its frame and at its
+	 * scale, as measured from the baked model: its top (m) and where it draws it.
+	 * The model is seated with that top on the paving's (`seatOf`). Absent: it
+	 * draws none, its walls and steps stand on y = 0, seated there on the paving.
+	 */
+	readonly floor?: { readonly top: number; readonly rect: Rect };
+}
+
+/**
+ * How high a prefab's model stands (#1500): its own ground floor's top on the
+ * paving's (KERB), so its thresholds, ramps and steps are flush with the
+ * pavement it is walked in from, never under it. Its parts go with it.
+ */
+export function seatOf(p: Prefab): number {
+	return mm(KERB - (p.floor?.top ?? 0));
 }
 
 /**
@@ -256,6 +273,9 @@ function garageStandIn(): PrefabBox[] {
 	return out;
 }
 
+/** The bank's slab (#1500): 0.1 m over the pack's street, its walls' footprint (its portico's floor is the pavement). */
+const BANK_FLOOR = { top: 0.1, rect: { x0: -10.25, x1: 10.25, z0: -7.25, z1: 7.25 } } as const;
+
 /**
  * The prefabs, by kit item. Measured from the baked model (`prefabs/<id>` in
  * public/assets/kits/kits.json; prefabs.test holds the two together).
@@ -278,7 +298,9 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 2,
 		// Its walls' faces at 10 and 7 m, 0.3 m thick: the stand-in at 9.75 and 6.75.
 		inset: 0.5,
-		slack: { along: 12, deep: 16 }
+		slack: { along: 12, deep: 16 },
+		// Its slab, 0.1 m over the pack's street, under its walls.
+		floor: BANK_FLOOR
 	},
 	// City hall: a 40.4 x 12.4 m block of two storeys (5.1 m and 4.5 m: kept whole,
 	// sealed) to its roof at 9.6 m under a parapet, a stair tower to 12.55 m off
@@ -305,7 +327,10 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 9,
 		// Its walls' outer faces 0.2 m proud of their glass: the stand-in behind the glass.
 		inset: 0.5,
-		slack: { along: 12, deep: 16 }
+		slack: { along: 12, deep: 16 },
+		// The portico's floor, 0.1 m over the pack's street; its three shallow steps down to the
+		// street (to 3 cm under the floor) are under the paving.
+		floor: { top: 0.1, rect: { x0: -9, x1: 9, z0: 5.99, z1: 10 } }
 	},
 	// A row of seven shops (Low Poly Tactical City `shops_row`): 55.4 x 12.4 m, two
 	// 4 m storeys, ours, to its roof at 8 m; a few false fronts and signs stand
@@ -401,7 +426,9 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		color: 8,
 		inset: 0.5,
 		slack: { along: 12, deep: 16 },
-		standIn: garageStandIn()
+		standIn: garageStandIn(),
+		// Its ground floor's asphalt, 0.1 m over the pack's street: the ramp's foot on it.
+		floor: { top: 0.1, rect: { x0: -10, x1: 10, z0: -16, z1: 16 } }
 	},
 	// River City's landmark towers (#1294): each its baked model's footprint, its parts
 	// TOWER_PARTS. They are in no stand-in's way: each band's boxes lie inside its
@@ -420,6 +447,88 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	// 30.5 m, its copper spire to 44.3 m no part.
 	town_hall: tower('town_hall', { x0: -15.2, x1: 15.2, z0: -9.79, z1: 9.79 }, 2)
 };
+
+/** The shops row's street doors (#1381): each in the middle of a shop's own doorway, as cut to our size (the last one 5 cm in, clear of the end wall). */
+const SHOP_DOORS: readonly number[] = [-20.75, -7.25, 6.25, 18.85, 25.9];
+
+/** The flats' scale as walked into (#1381): their 13.9 m body made 16 m, four of our storeys. */
+const FLATS = 1.152;
+
+/** A box of the flats' frame (the pack's) at their walk-in scale. */
+function flats<T extends Rect>(b: T): T {
+	const out = { ...b } as unknown as Record<string, unknown>;
+	for (const k of ['x0', 'x1', 'z0', 'z1', 'y0', 'y1'])
+		if (typeof out[k] === 'number') out[k] = mm((out[k] as number) * FLATS);
+	return out as unknown as T;
+}
+
+/**
+ * A leaf shutting one of a walk-in model's doors the city gives it none of
+ * (#1381): 1.24 m wide (the pack's 1.2 m doors), from the ground to `top`, in
+ * its wall's thickness between `out` (the wall's outer side) and `inner`. `at`
+ * is its middle along the wall on `side` of the model, in the pack's frame.
+ */
+function leaf(at: number, side: Side, out: number, inner: number, top: number): PrefabBox {
+	const [a, b] = [at - 0.62, at + 0.62];
+	const sign = side === 'z0' || side === 'x0' ? -1 : 1;
+	const [w0, w1] = [Math.min(out, inner) * sign, Math.max(out, inner) * sign].sort(
+		(p, q) => p - q
+	) as [number, number];
+	return side[0] === 'z'
+		? { x0: mm(a), x1: mm(b), z0: mm(w0), z1: mm(w1), y0: 0, y1: top }
+		: { x0: mm(w0), x1: mm(w1), z0: mm(a), z1: mm(b), y0: 0, y1: top };
+}
+
+/**
+ * The reveals round a doorway cut through a walk-in model's front wall at bake
+ * (#1381, tools/assets/kits.ts OPEN_CUTS): a jamb each side and a lintel over
+ * it, 4 cm thick, between the wall's faces (z0..z1), so the cut shows a wall's
+ * thickness, not the hollow between its skins. `u` is its middle and `half`
+ * its half width, from `sill` to `head`; in its own frame, at its scale.
+ */
+function reveals(
+	u: number,
+	half: number,
+	sill: number,
+	head: number,
+	z0: number,
+	z1: number
+): PrefabBox[] {
+	const t = 0.04;
+	return [
+		{ x0: mm(u - half - t), x1: mm(u - half), z0, z1, y0: sill, y1: head },
+		{ x0: mm(u + half), x1: mm(u + half + t), z0, z1, y0: sill, y1: head },
+		{ x0: mm(u - half - t), x1: mm(u + half + t), z0, z1, y0: head, y1: mm(head + t) }
+	];
+}
+
+/**
+ * A walk-in model's front wall where it stands proud of its body (#1381): the
+ * body's front is 5 cm inside the wall's inner skin, so a door's leaves stand
+ * in the wall's thickness, but the wall's outer face is 20 cm farther out. Solid
+ * strips from `z0` (the body's front) to `z1` (the outer face), from the ground
+ * to `top` beside each door (`half` wide each side of `doors`), and one across
+ * its whole front over the doors' reveals (`head` up), so the pilot and rounds
+ * stop on the drawn face. In its own frame; open (solidOnly), no stand-in.
+ */
+function facade(
+	doors: readonly number[],
+	half: number,
+	x0: number,
+	x1: number,
+	z0: number,
+	z1: number,
+	head: number,
+	top: number
+): PrefabBox[] {
+	const edges = [x0, ...doors.flatMap((u) => [mm(u - half), mm(u + half)]), x1];
+	const out: PrefabBox[] = [];
+	for (let i = 0; i < edges.length; i += 2)
+		if (edges[i + 1]! - edges[i]! > 1e-6)
+			out.push({ x0: edges[i]!, x1: edges[i + 1]!, z0, z1, y0: 0, y1: top, solidOnly: true });
+	out.push({ x0, x1, z0, z1, y0: mm(head + 0.04), y1: top, solidOnly: true });
+	return out;
+}
 
 /**
  * The pre-built buildings you can walk into (#1381, Options > Experimental >
@@ -458,7 +567,8 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 			{ x0: -6.22, x1: -4.98, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
 			{ x0: 9.75, x1: 9.95, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
 		],
-		enter: { scale: 1, doors: [0], ceiling: 7.68 }
+		enter: { scale: 1, doors: [0], ceiling: 7.68 },
+		floor: BANK_FLOOR
 	},
 	// The cafe pavilion: scaled 1.2. Its door is 2.0 x 2.6 m in the pack, under our
 	// rule; at 1.2 it is 2.4 x 3.1 m, our door in it. Its one storey (glass to 4.5 m,
@@ -481,6 +591,91 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 			{ x0: 8.34, x1: 8.46, z0: 1.14, z1: 3.3, y0: 0.48, y1: 4.5 }
 		],
 		enter: { scale: 1.2, doors: [0], ceiling: 4.78 }
+	},
+	// The shops row: kept at the pack's size. Its two storeys are ours already (its
+	// upper floor at 4.3 m, its top ceiling at 7.6 m), but its five shop doors are
+	// 1.6 m wide and 2.5 m high: each is cut wider and taller at bake to our door's
+	// opening, 2.5 x 3.0 m round the model's own doorway (tools/assets/kits.ts
+	// OPEN_CUTS), a reveal lining each cut. One street door per shop doorway; its four
+	// back doors (1.2 m, the pack's) shut. Its body is its walls' outer faces, its
+	// front 5 cm inside the front wall's inner skin, and its front wall's outer face
+	// (6.15 m) solid beside and over its doors; its awnings are no part, as sealed.
+	shops_row: {
+		foot: PREFABS.shops_row.foot,
+		parts: [
+			...facade(SHOP_DOORS, 1.25, -27.5, 27.5, 5.95, 6.15, 3, 8),
+			{ x0: -27.5, x1: 27.5, z0: -6, z1: 5.95, y0: 0, y1: 8 }
+		],
+		color: PREFABS.shops_row.color,
+		inset: PREFABS.shops_row.inset,
+		slack: PREFABS.shops_row.slack,
+		standIn: [
+			{ x0: -27.45, x1: 27.45, z0: -5.95, z1: 5.9, y0: 7.62, y1: 7.86 },
+			...[-17.75, -4.25, 9.25, 21.7].map((x) => leaf(x, 'z0', 6.1, 5.9, 2.4)),
+			...SHOP_DOORS.flatMap((u) => reveals(u, 1.25, 0.11, 3, 5.87, 6.14))
+		],
+		enter: { scale: 1, doors: SHOP_DOORS, ceiling: 7.58 }
+	},
+	// The flats: scaled 1.152. Their storeys are 3.9 m on the ground and 3.3 m over
+	// it, so no one scale makes them all ours: at 1.152 the body is 16 m, four of our
+	// storeys for the model's four, and each of our slabs lies in the wall between
+	// one row of windows and the next (the model's floors 0.4, 0.25 and 0.05 m over
+	// ours). Its 1.4 m front door is cut wider and taller to our door's opening, 2.5 x
+	// 3.0 m at that scale, its back and side doors shut. Its stair headhouse stands on
+	// its roof (its core inside, and its corridor and cross walls, are cut away at bake
+	// with its rooms: tools/assets/kits.ts OPEN_ROOMS); its balconies are no part.
+	apartments: {
+		foot: flats({ x0: -18.22, x1: 18.35, z0: -7.36, z1: 8.47 }),
+		parts: [
+			// Its front wall's cladding on the ground storey, either side of the door: solid,
+			// 0.2 m proud of the body (the ground part first, as every building's).
+			flats({ x0: -18.16, x1: -1.13, z0: 6.96, z1: 7.16, y0: 0, y1: 3.9, solidOnly: true }),
+			flats({ x0: 1.13, x1: 18.16, z0: 6.96, z1: 7.16, y0: 0, y1: 3.9, solidOnly: true }),
+			flats({ x0: -2.41, x1: 2.41, z0: 1.05, z1: 7, y0: 13.9, y1: 16.85 }),
+			flats({ x0: -18, x1: 18, z0: -7, z1: 6.96, y0: 0, y1: 13.9 })
+		],
+		color: PREFABS.apartments.color,
+		inset: PREFABS.apartments.inset,
+		slack: PREFABS.apartments.slack,
+		standIn: [
+			flats({ x0: -17.95, x1: 17.95, z0: -6.95, z1: 6.9, y0: 13.52, y1: 13.76 }),
+			flats(leaf(-9, 'z0', 7.1, 6.9, 2.4)),
+			flats(leaf(-3.5, 'x1', 18.1, 17.9, 2.4)),
+			...reveals(0, 1.25, mm(0.11 * FLATS), 3, mm(6.87 * FLATS), mm(7.14 * FLATS))
+		],
+		enter: { scale: FLATS, doors: [0], ceiling: 15.53 }
+	},
+	// City hall: kept at the pack's size, two storeys (5.1 and 4.5 m) in a 9.6 m body:
+	// two of ours, the ground floor's ceiling under its windows' head and the upper
+	// floor a tall hall under the model's high windows. Its front door (2.4 x 2.8 m in
+	// its frame) is cut to our door's opening, 2.6 x 3.0 m like the bank's; its two side
+	// doors, its end doors and its back door shut. The portico as sealed, open between
+	// its columns: 1.8 m between the middle two, the way out to the street. Its stair
+	// tower stands on its roof; the stair core under it, up both storeys, is cut away
+	// at bake with whatever else of the model stood in its rooms (tools/assets/kits.ts
+	// OPEN_ROOMS). Its front wall's outer face (6.15 m) is solid beside and over its door.
+	city_hall: {
+		foot: PREFABS.city_hall.foot,
+		parts: [
+			...facade([0], 1.3, -20, 20, 5.95, 6.15, 3, 9.6),
+			...PREFABS.city_hall.parts.filter((q) => q.solidOnly),
+			{ x0: -10.8, x1: -7.5, z0: -0.79, z1: 5.85, y0: 9.6, y1: 12.55 },
+			{ x0: -20, x1: 20, z0: -6, z1: 5.95, y0: 0, y1: 9.6 }
+		],
+		color: PREFABS.city_hall.color,
+		inset: PREFABS.city_hall.inset,
+		slack: PREFABS.city_hall.slack,
+		standIn: [
+			{ x0: -19.95, x1: 19.95, z0: -5.95, z1: 5.9, y0: 9.22, y1: 9.46 },
+			leaf(-12, 'z1', 5.9, 6.1, 2.4),
+			leaf(12, 'z1', 5.9, 6.1, 2.4),
+			leaf(-6, 'z0', 6.1, 5.9, 2.4),
+			leaf(0, 'x0', 20.1, 19.9, 2.4),
+			leaf(0, 'x1', 20.1, 19.9, 2.4),
+			...reveals(0, 1.3, 0.11, 3, 5.87, 6.14)
+		],
+		enter: { scale: 1, doors: [0], ceiling: 9.18 },
+		floor: PREFABS.city_hall.floor!
 	}
 };
 
@@ -492,6 +687,27 @@ export function prefabOf(place: { readonly id: PrefabKind; readonly open?: unkno
 /** The kit item a prefab building's model is (#1381: a walk-in one's from `openprefabs`). */
 export function prefabItem(place: Pick<PrefabPlace, 'id' | 'open'>): ItemRef {
 	return `${place.open ? 'openprefabs' : prefabKit(place.id)}/${place.id}` as ItemRef;
+}
+
+/**
+ * Where a pre-built model's item meets the pavement (#1515, after #1500), in
+ * the pack's frame: the paving's top (its own floor's, `floor.top`, or y = 0)
+ * and the rect the paving is opened under (its floor's), or null for an item
+ * that is no pre-built model. Its far copy (`.far`) is seated the same.
+ * render/city/hiddenFloors cutSeatPlane cuts what of the model lies in that
+ * plane past the opening, where the pavement is.
+ */
+export function seatPlaneOf(item: string): { readonly y: number; readonly open?: Rect } | null {
+	const [kit, name = ''] = item.split('/');
+	const id = name.replace(/\.far$/, '');
+	const p =
+		kit === 'openprefabs'
+			? (OPEN_PREFABS as Record<string, Prefab>)[id]
+			: kit === 'prefabs' || kit === 'towers'
+				? (PREFABS as Record<string, Prefab>)[id]
+				: undefined;
+	if (!p) return null;
+	return p.floor ? { y: p.floor.top, open: p.floor.rect } : { y: 0 };
 }
 
 /** Each prefab building's model as a placement (render/city/prefabView draws them), with the building it is. */
@@ -513,7 +729,7 @@ export function prefabPlacements(
 	return out;
 }
 
-/** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank and the cafe enterable. `sim`: their doors open, their insides are walked. */
+/** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank, the cafe, the shops row, the flats and city hall enterable. `sim`: their doors open, their insides are walked. */
 export function pickPrefabDoors(search: string): 'sealed' | 'open' {
 	const raw = new URLSearchParams(search).get('prefabdoors')?.trim().toLowerCase();
 	return raw === 'open' ? 'open' : 'sealed';
@@ -723,7 +939,8 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 	const [ax, az] = [Math.round(Math.cos(yaw)), -Math.round(Math.sin(yaw))];
 	const x = mm(fx - ox * back - ax * mid);
 	const z = mm(fz - oz * back - az * mid);
-	const y = 0;
+	// Seated on the paving (#1500): its own ground floor's top on the paving's.
+	const y = seatOf(p);
 	const parts: Part[] = p.parts.map((q) => ({
 		...placeRect(q, x, z, yaw),
 		// A ramp's run (#1406): a wedge, its slant turned as its rect is.
@@ -747,7 +964,8 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 			y,
 			z,
 			yaw,
-			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {})
+			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {}),
+			...(p.floor ? { floor: placeRect(p.floor.rect, x, z, yaw) } : {})
 		}
 	};
 }

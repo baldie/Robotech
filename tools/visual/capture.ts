@@ -30,6 +30,8 @@ export interface Step {
 	press?: string[];
 	/** Keys to hold down from that frame on. */
 	down?: string[];
+	/** Keys held by an earlier `down` to let go at that frame (#1496). */
+	up?: string[];
 	/** Moves the mouse there once that frame is reached: a fraction of the viewport's width and height (#983). */
 	mouse?: { x: number; y: number };
 	/** Taps the centre of this element once that frame is reached: a phone's press (#1430). */
@@ -37,8 +39,9 @@ export interface Step {
 	/**
 	 * One finger on the canvas (#1472): a point (a fraction of the viewport's
 	 * width and height) lands it the first time and drags it after; 'up' lifts it.
+	 * `{ at }` lands it on the centre of that element (#1477: a finger on the radar).
 	 */
-	touch?: { x: number; y: number } | 'up';
+	touch?: { x: number; y: number } | { at: string } | 'up';
 }
 
 export interface Shot {
@@ -276,7 +279,7 @@ export async function capture(
 					if (document.querySelector('#shot-no-hud')) return;
 					const style = document.createElement('style');
 					style.id = 'shot-no-hud';
-					style.textContent = 'body > :not(#scene):not(script):not(style) { visibility: hidden !important; }';
+					style.textContent = 'body > :not(main):not(script):not(style), main > :not(#scene) { visibility: hidden !important; }';
 					document.head.append(style);
 				})()`);
 			return page.screenshot({ animations: 'disabled', caret: 'hide' });
@@ -298,15 +301,20 @@ export async function capture(
 				const size = page.viewportSize() ?? { width: 1280, height: 720 };
 				const up = step.touch === 'up';
 				const type = up ? 'touchEnd' : touching ? 'touchMove' : 'touchStart';
-				const touchPoints =
-					step.touch === 'up'
-						? []
-						: [{ x: step.touch.x * size.width, y: step.touch.y * size.height, id: 1 }];
+				let point: { x: number; y: number } | null = null;
+				if (step.touch !== 'up' && 'at' in step.touch) {
+					const box = await page.locator(step.touch.at).boundingBox();
+					if (!box) throw new Error(`nothing to touch at ${step.touch.at} on frame ${step.frame}`);
+					point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+				} else if (step.touch !== 'up')
+					point = { x: step.touch.x * size.width, y: step.touch.y * size.height };
+				const touchPoints = point ? [{ ...point, id: 1 }] : [];
 				await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
 				touching = !up;
 			}
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
+			for (const key of step.up ?? []) await page.keyboard.up(key);
 			if (step.mouse) {
 				const size = page.viewportSize() ?? { width: 1280, height: 720 };
 				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);

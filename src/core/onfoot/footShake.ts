@@ -132,3 +132,18 @@ export function pickFootShake(
 	if (raw === 'off' || raw === '0' || raw === 'false') return 0;
 	return reducedMotion ? tuning.reducedMotion : 1;
 }
+
+/**
+ * What the pilot's camera feels this step (#1498): `footShakeOf` and any
+ * `extra` kicks (footfalls, a fall), but nothing while sat in a car (#810),
+ * whatever landed beside it. The car's own bumps and crashes are not this.
+ */
+export function pilotGroundShake(
+	driving: boolean,
+	pilot: Vec3,
+	events: Parameters<typeof footShakeOf>[1],
+	extra: readonly number[] = []
+): number {
+	if (driving) return 0;
+	return Math.max(footShakeOf(pilot, events), ...extra);
+}

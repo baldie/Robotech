@@ -7,6 +7,7 @@
 // in the city's cel shader and one for its glass: two draw calls, whatever
 // the building. From inside, the city's own walls are back faces and cull
 // away, so a window cut here looks straight out at the street.
+import { FIGHT_GAP } from '../coplanar';
 import {
 	CAR_HEIGHT,
 	CORE_WALL,
@@ -28,6 +29,7 @@ import {
 	type Rail,
 	type Rect,
 	type RoofExit,
+	type Span,
 	type StreetDoor,
 	type XZ
 } from '../../core/city/interior';
@@ -275,9 +277,15 @@ function perimeter(
 			const door = w.doors.some(
 				(d) => d.u0 >= h.u0 - 1e-6 && d.u1 <= h.u1 + 1e-6 && d.y0 <= h.y0 + 1e-6
 			);
+			// A head within FIGHT_GAP under the ceiling is the ceiling's: the slab
+			// reaches over it to REVEAL_FRONT, and a head drawn there lay too near
+			// its plane and fought it (#1531; it dropped a hair under, #428). The
+			// jambs run on up to the ceiling.
+			const atCeiling = !slant && h.y1 <= ceiling + 1e-6 && ceiling - h.y1 < FIGHT_GAP;
+			const y1 = atCeiling ? ceiling : h.y1;
 			// Jambs, head and sill: the wall's depth round each opening.
-			const t0 = below(h.u0, h.y1),
-				t1 = below(h.u1, h.y1);
+			const t0 = below(h.u0, y1),
+				t1 = below(h.u1, y1);
 			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, REVEAL_FRONT), h.y0, t0, dir, reveal);
 			if (t1 - h.y0 > 1e-3)
 				panel(g, at(h.u1, SKIN), at(h.u1, REVEAL_FRONT), h.y0, t1, [-dir[0], -dir[1]], reveal);
@@ -287,13 +295,8 @@ function perimeter(
 				at(h.u1, REVEAL_FRONT),
 				at(h.u0, REVEAL_FRONT)
 			] as const;
-			// A head flush with the ceiling drops a hair under it. In the ceiling's
-			// own plane it fought the ceiling, and on a chamfered tower its corners
-			// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
 			// A pane the slanted roof cuts across has none: the roof's underside closes it.
-			const flush = Math.abs(h.y1 - ceiling) < 1e-3;
-			if (h.y1 <= Math.min(line(h.u0), line(h.u1)))
-				g.flat(head, flush ? ceiling - HEAD_DROP : h.y1, false, reveal);
+			if (!atCeiling && h.y1 <= Math.min(line(h.u0), line(h.u1))) g.flat(head, h.y1, false, reveal);
 			// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
 			// Under a slant only as far along as the roof's underside is over it.
 			if (!door && h.y0 - w.y0 > 1e-3) {
@@ -309,21 +312,44 @@ function perimeter(
 		}
 	}
 	// Each pane reaches into the frame round it (#933, paneQuad), in front of the reveals.
-	for (const g0 of w.glass) {
-		const p = paneQuad(w, g0, storeyBelow);
-		if (!slant) {
-			panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
-			continue;
+	// None where a bridge's end stands against the wall outside (#1531, `behind`).
+	for (const g0 of w.glass)
+		for (const p of spansLess(paneQuad(w, g0, storeyBelow), w.behind ?? [])) {
+			if (!slant) {
+				panel(glass, at(p.u0, PANE_DEPTH), at(p.u1, PANE_DEPTH), p.y0, p.y1, inward, pane);
+				continue;
+			}
+			const cut = clipUnder(p, line);
+			if (cut.length >= 3)
+				uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, pane, {
+					u0: p.u0,
+					u1: p.u1,
+					v0: p.y0,
+					v1: p.y1
+				});
 		}
-		const cut = clipUnder(p, line);
-		if (cut.length >= 3)
-			uprightPoly(glass, cut, (m) => at(m, PANE_DEPTH), inward, pane, {
-				u0: p.u0,
-				u1: p.u1,
-				v0: p.y0,
-				v1: p.y1
-			});
+}
+
+/** `r` less every one of `cuts`: the rectangles left, none overlapping (#1531). */
+export function spansLess(r: Span, cuts: readonly Span[]): Span[] {
+	let left: Span[] = [r];
+	for (const c of cuts) {
+		const next: Span[] = [];
+		for (const p of left) {
+			if (c.u0 >= p.u1 || c.u1 <= p.u0 || c.y0 >= p.y1 || c.y1 <= p.y0) {
+				next.push(p);
+				continue;
+			}
+			const u0 = Math.max(p.u0, c.u0),
+				u1 = Math.min(p.u1, c.u1);
+			if (p.u0 < u0) next.push({ ...p, u1: u0 });
+			if (u1 < p.u1) next.push({ ...p, u0: u1 });
+			if (p.y0 < c.y0) next.push({ u0, u1, y0: p.y0, y1: c.y0 });
+			if (c.y1 < p.y1) next.push({ u0, u1, y0: c.y1, y1: p.y1 });
+		}
+		left = next;
 	}
+	return left.filter((p) => p.u1 - p.u0 > 1e-4 && p.y1 - p.y0 > 1e-4);
 }
 
 /** Where along a hole its sill is under a straight line `top(u)` (#714): its whole width when no line cuts it. */
@@ -741,14 +767,21 @@ function streetDoor(g: Geo, d: StreetDoor) {
 	const a: XZ = [d.a[0] + d.out[0] * proud, d.a[1] + d.out[1] * proud];
 	const b: XZ = [d.b[0] + d.out[0] * proud, d.b[1] + d.out[1] * proud];
 	const leaf = d.shop ? face(C.glass, P.glass) : face(C.door, P.plain);
-	panel(g, a, b, d.y0, d.y1, d.out, leaf);
-	// A split down the middle: double doors.
-	const m0: XZ = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-	const dir: XZ = [(b[0] - a[0]) * 0.012, (b[1] - a[1]) * 0.012];
+	// A split down the middle: double doors. The two leaves and the split lie
+	// side by side in the one plane (#1531): the split once stood a centimetre
+	// proud of a whole leaf, under a depth step past 90 m on foot, and fought it.
+	// The leaves are pieces of one surface for the ink (#408), so it rings the
+	// pair and not the split.
+	const w = len(sub(b, a));
+	const at = (m: number): XZ => [a[0] + ((b[0] - a[0]) * m) / w, a[1] + ((b[1] - a[1]) * m) / w];
+	const half = w * 0.012;
+	const frame = { u0: 0, u1: w, v0: d.y0, v1: d.y1 };
+	framedPanel(g, a, at(w / 2 - half), 0, w / 2 - half, d.y0, d.y1, d.out, leaf, frame);
+	framedPanel(g, at(w / 2 + half), b, w / 2 + half, w, d.y0, d.y1, d.out, leaf, frame);
 	panel(
 		g,
-		[m0[0] - dir[0] + d.out[0] * 0.01, m0[1] - dir[1] + d.out[1] * 0.01],
-		[m0[0] + dir[0] + d.out[0] * 0.01, m0[1] + dir[1] + d.out[1] * 0.01],
+		at(w / 2 - half),
+		at(w / 2 + half),
 		d.y0,
 		d.y1,
 		d.out,

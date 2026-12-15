@@ -34,6 +34,14 @@
  *   you), walking, now and then (`search.everyMs`) it stops by a parked car
  *   and gently prods it with a foot, or by a building and squats to look in
  *   at its windows from the street (no Zentradi inside: the doors are too small).
+ * - **A squat is one move** (#1514). David, 2026-12-14: "the squat -> stand
+ *   back up should essentially be 1 animation." It squats only once braked
+ *   to a stand, down at `peek.sink` m/s, and stands back up at `peek.rise`;
+ *   while its legs are bent at all it holds (`holding`): no step, no turn,
+ *   no run, no hop. Alerted halfway (it hears, is called, or is shot, #1486)
+ *   it rises at once, at `peek.quick`, but all the way, and only then turns
+ *   and goes. Its squat is its record's `pose.crouch`, the one number both
+ *   its hold and its drawn body height read, so its feet stay on the street.
  *
  * The hold delays what it does, so this is `sim` (the run's rules change);
  * the poses alone would be `view`. Behind Options > Experimental, off until
@@ -43,10 +51,11 @@
  */
 import { raycast, type Box } from '../collision/proxy';
 import { isDown } from '../combat/damage';
-import type { Awareness } from '../guide/alert';
+import type { Alert, Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { rotateVector, type Quat, type Vec3 } from '../math';
 import type { FoeModelId } from './pods';
+import { idOf, slotOf } from '../body/foes';
 
 /** How they show it. Ms, metres, radians. */
 export interface MienTuning {
@@ -88,6 +97,13 @@ export interface MienTuning {
 		readonly ms: number;
 		readonly crouch: number;
 		readonly pitch: number;
+		/**
+		 * Its squat's pace (#1514), m/s: down, back up at its leisure, and back
+		 * up startled (alerted mid-squat). Linear, so it lands on its feet exactly.
+		 */
+		readonly sink: number;
+		readonly rise: number;
+		readonly quick: number;
 	};
 	/** A prod: a car within this (m), held this long, two taps, eyes down on it. */
 	readonly prod: {
@@ -116,7 +132,7 @@ export const MIEN: MienTuning = {
 		nodPitch: 0.16
 	},
 	search: { everyMs: [14000, 26000], searchingMs: [7000, 14000], slow: 30 },
-	peek: { near: [6, 34], ms: 2800, crouch: 3, pitch: -0.06 },
+	peek: { near: [6, 34], ms: 2800, crouch: 3, pitch: -0.06, sink: 6, rise: 4, quick: 12 },
 	prod: { near: 16, ms: 2400, taps: 2, pitch: -0.18 },
 	ease: 5
 };
@@ -126,7 +142,7 @@ export type Hold = 'beat' | 'talk' | 'peek' | 'prod';
 
 /** A talk with another foe (#1394). */
 export interface Talk {
-	/** The other's slot in `allFoes`. */
+	/** The other's id (#1540, body/foes `idOf`): its slot in `allFoes` shifts as foes go down. */
 	readonly with: number;
 	/** The place of interest it points to (the officer and the boss). */
 	readonly point: Vec3;
@@ -148,6 +164,17 @@ export interface MienPose {
 
 export const REST_POSE: MienPose = { pitch: 0, crouch: 0, prod: 0 };
 
+/**
+ * A squat under way (#1514), from its peek's start until it stands again:
+ * what it knew when it went down (its alert's state and point), and whether
+ * something has startled it up since.
+ */
+export interface Squat {
+	readonly state: Awareness;
+	readonly at: Vec3 | null;
+	readonly startled: boolean;
+}
+
 export interface Mien {
 	/** Ms it still holds still for `hold`; 0, it is about its business. */
 	readonly holdMs: number;
@@ -168,16 +195,8 @@ export interface Mien {
 	readonly pose: MienPose;
 	/** ...a step back, to draw it between steps. */
 	readonly was: MienPose;
-}
-
-/**
- * Intruder body language (#1394), Options > Experimental, off by default.
- * A `sim` switch (the beat delays what a foe does): `?bodytalk=on` (or `1`,
- * `true`) turns it on; anything else, null, as before.
- */
-export function pickMien(search: string): MienTuning | null {
-	const raw = new URLSearchParams(search).get('bodytalk')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? MIEN : null;
+	/** Its squat under way (#1514); null, on its feet. */
+	readonly squat: Squat | null;
 }
 
 /** mulberry32, one draw: the next state and a number in [0, 1). */
@@ -203,7 +222,8 @@ export function createMien(salt: number, t: MienTuning = MIEN): Mien {
 		searchMs: t.search.everyMs[0] * (0.5 + a.value),
 		seed: a.seed,
 		pose: REST_POSE,
-		was: REST_POSE
+		was: REST_POSE,
+		squat: null
 	};
 }
 
@@ -288,6 +308,19 @@ function lookRound(
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /**
+ * Whether `alert` is news to a foe that squatted knowing `squat` (#1514): it
+ * went up a state, or has a new point to go to (a shot, #1486, set on its
+ * record between steps, so never `raised` within one).
+ */
+function startles(squat: Squat, alert: Alert | undefined): boolean {
+	if (!alert || alert.state === 'unaware') return false;
+	if (RANK[alert.state] > RANK[squat.state]) return true;
+	const a = alert.at;
+	const b = squat.at;
+	return !!a && (!b || a.x !== b.x || a.y !== b.y || a.z !== b.z);
+}
+
+/**
  * One fixed step of a foe's mien, after its roam step: `was` the foe before
  * the step, `now` after it. Starts a beat when it went up an alert state,
  * a look round when it is due and something is at hand; counts down its
@@ -325,13 +358,16 @@ export function stepMien(
 		talk: m.talk ? { ...m.talk, ms: m.talk.ms + dtMs } : null
 	};
 	if (m.holdMs <= 0) m = { ...m, hold: null, look: null, talk: null };
-	if (raised && grounded) {
-		const at = after!.at!;
+	// Alerted mid-squat (#1514): it is startled up, and remembers what startled it.
+	const startled = !!m.squat && startles(m.squat, after);
+	if (startled) m = { ...m, squat: { state: after!.state, at: after!.at, startled: true } };
+	if ((raised || startled) && grounded && after?.at) {
+		const at = after.at;
 		const beat = t.beatMs[0] + roll() * (t.beatMs[1] - t.beatMs[0]);
 		const far = Math.hypot(at.x - now.position.x, at.z - now.position.z) > t.far;
 		m = holdFor(m, 'beat', beat, at);
 		if (far) m = { ...m, skyMs: t.sky.ms };
-	} else if (m.holdMs <= 0 && m.searchMs <= 0) {
+	} else if (m.holdMs <= 0 && m.searchMs <= 0 && !m.squat) {
 		const searching = after?.state === 'heard';
 		const range = searching ? t.search.searchingMs : t.search.everyMs;
 		m = { ...m, searchMs: range[0] + roll() * (range[1] - range[0]) };
@@ -341,26 +377,50 @@ export function stepMien(
 		if (sense.legs && grounded && calm && speed <= t.search.slow) {
 			const look = lookRound(now, sense, t, roll());
 			if (look) m = holdFor(m, look.hold, look.hold === 'peek' ? t.peek.ms : t.prod.ms, look.look);
+			if (look?.hold === 'peek')
+				m = {
+					...m,
+					squat: { state: after?.state ?? 'unaware', at: after?.at ?? null, startled: false }
+				};
 		}
 	}
-	return { ...m, seed, was: m.pose, pose: posed(m, dtMs, t) };
+	// Anything but its peek holding it now (a beat, a talk): it was cut short, so it rises quick.
+	if (m.squat && m.hold !== null && m.hold !== 'peek' && !m.squat.startled)
+		m = { ...m, squat: { ...m.squat, startled: true } };
+	const v = now.roam?.velocity;
+	const still = !v || Math.hypot(v.x, v.z) < 1e-6;
+	const pose = posed(m, dtMs, t, still);
+	// Stood up again: its squat is over.
+	const squat = m.squat && pose.crouch <= 0 && m.hold !== 'peek' ? null : m.squat;
+	return { ...m, seed, was: m.pose, pose, squat };
+}
+
+/**
+ * Its squat this step (#1514): down while it peeks, braked `still`; up at
+ * its leisure once its peek is done, or quick, startled; at a steady pace,
+ * so it reaches the street exactly. Never on its way up and down again.
+ */
+function crouched(m: Mien, dtMs: number, t: MienTuning, still: boolean): number {
+	const c = m.pose.crouch;
+	const s = m.squat;
+	if (!s) return 0;
+	const dt = dtMs / 1000;
+	const down = m.hold === 'peek' && !s.startled && still;
+	if (down) return Math.min(t.peek.crouch, c + t.peek.sink * dt);
+	return Math.max(0, c - (s.startled ? t.peek.quick : t.peek.rise) * dt);
 }
 
 /** Its pose this step: eased toward what it does now, a nod laid over the top. */
-function posed(m: Mien, dtMs: number, t: MienTuning): MienPose {
+function posed(m: Mien, dtMs: number, t: MienTuning, still: boolean): MienPose {
 	const k = 1 - Math.exp((-t.ease * dtMs) / 1000);
 	const u = m.holdOf > 0 ? 1 - m.holdMs / m.holdOf : 0;
 	let pitch = 0;
-	let crouch = 0;
 	let prod = 0;
 	if (m.skyMs > 0) pitch = t.sky.pitch;
 	const talk = m.hold === 'talk' ? m.talk : null;
 	if (talk?.gesture === 'point' && u >= t.talk.point[0] && u <= t.talk.point[1])
 		pitch = t.talk.pointPitch;
-	if (m.hold === 'peek') {
-		crouch = u < 0.85 ? t.peek.crouch : 0;
-		pitch = t.peek.pitch;
-	}
+	if (m.hold === 'peek') pitch = t.peek.pitch;
 	if (m.hold === 'prod') {
 		pitch = t.prod.pitch;
 		// Two taps, out and back, inside the middle of its hold.
@@ -370,7 +430,7 @@ function posed(m: Mien, dtMs: number, t: MienTuning): MienPose {
 	const p = m.pose;
 	const eased = {
 		pitch: p.pitch + (pitch - p.pitch) * k,
-		crouch: p.crouch + (crouch - p.crouch) * k,
+		crouch: crouched(m, dtMs, t, still),
 		// A prod is its own motion: drawn as it is, not eased away.
 		prod
 	};
@@ -399,10 +459,25 @@ export function mienAt(
 	};
 }
 
-/** Whether `foe` holds this step (its beat, a talk, a peek or a prod), on its feet or flying. */
+/**
+ * Whether `foe` holds this step (its beat, a talk, a peek or a prod), on its
+ * feet or flying; and, whatever its hold, while it is squatting at all
+ * (#1514): it stands all the way up before it takes a step.
+ */
 export function holding(foe: Lead): boolean {
 	const m = foe.mien;
-	return !!m && m.holdMs > 0 && (!foe.walker || foe.walker.grounded) && !!foe.roam && !foe.drop;
+	return (
+		!!m &&
+		(m.holdMs > 0 || squatting(foe)) &&
+		(!foe.walker || foe.walker.grounded) &&
+		!!foe.roam &&
+		!foe.drop
+	);
+}
+
+/** Its legs bent in a squat (#1514): it neither steps nor turns until it stands. */
+export function squatting(foe: Lead): boolean {
+	return (foe.mien?.pose.crouch ?? 0) > 0;
 }
 
 function yawOf(q: Quat): number {
@@ -419,7 +494,7 @@ export function facing(foe: Lead, others: readonly (Lead | null)[]): Vec3 | null
 	const m = foe.mien;
 	if (!m) return null;
 	if (m.hold === 'talk' && m.talk) {
-		const other = others[m.talk.with];
+		const other = others[slotOf(others, m.talk.with)];
 		if (other && !isDown(other.health)) return other.position;
 	}
 	return m.look;
@@ -445,7 +520,8 @@ export function holdStep(foe: Lead, toward: Vec3 | null, dtMs: number, t: MienTu
 		z: foe.position.z + velocity.z * dt
 	};
 	let orientation = foe.orientation;
-	if (toward) {
+	// Squatting (#1514), it turns only once it stands.
+	if (toward && !squatting(foe)) {
 		const dx = toward.x - position.x;
 		const dz = toward.z - position.z;
 		if (Math.hypot(dx, dz) > 1) {
@@ -533,8 +609,8 @@ export function converse(
 				talk: { with: other, point, ms: 0, gesture: gesture(f) }
 			}
 		});
-		out[k] = start(me, best);
-		out[best] = start(you, k);
+		out[k] = start(me, idOf(you, best));
+		out[best] = start(you, idOf(me, k));
 	}
 	return out;
 }

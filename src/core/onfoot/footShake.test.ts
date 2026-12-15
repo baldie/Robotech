@@ -6,7 +6,8 @@ import {
 	giantShake,
 	GIANT_STEP,
 	hitShake,
-	pickFootShake
+	pickFootShake,
+	pilotGroundShake
 } from './footShake';
 
 const pilot = { x: 0, y: 0, z: 0 };
@@ -68,5 +69,20 @@ describe('pickFootShake', () => {
 		expect(giantShake(pilot, at(40))).toBeGreaterThan(far);
 		expect(giantShake(pilot, at(GIANT_STEP.range))).toBe(0);
 		expect(footShakeOf(pilot, { hits: [], blasts: [], steps: [], giants: [at(300)] })).toBe(far);
+	});
+});
+
+describe('pilotGroundShake (#1498)', () => {
+	const impact = { hits: [at(5)], blasts: [], steps: [] };
+	it('shakes for an impact 5 m from the pilot on foot', () => {
+		expect(pilotGroundShake(false, pilot, impact)).toBeGreaterThan(0);
+	});
+	it('does not shake for the same impact while driving', () => {
+		expect(pilotGroundShake(true, pilot, impact)).toBe(0);
+		expect(pilotGroundShake(true, pilot, { ...impact, hits: [], blasts: [at(5)] })).toBe(0);
+		expect(pilotGroundShake(true, pilot, impact, [2.2])).toBe(0);
+	});
+	it('on foot keeps the stronger of the extra kicks', () => {
+		expect(pilotGroundShake(false, pilot, impact, [2.2])).toBe(2.2);
 	});
 });

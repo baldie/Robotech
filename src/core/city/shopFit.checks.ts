@@ -5,6 +5,7 @@ import { cassetteSites, OWN_DESK } from '../cassette/sites';
 import { shelvesOf } from '../onfoot/shelfGoods';
 import type { Placement } from './dressing';
 import { type Interior, type XZ } from './interior';
+import { inShopUnits } from './shopUnits';
 import { itemSize, itemTriangles } from './kits';
 import type { CityLayout } from './layout';
 import {
@@ -27,7 +28,7 @@ import {
 	LONG_FIXTURES,
 	SHOP_FITS,
 	shopFitOf,
-	shopUnits
+	shopZones
 } from './shopFit';
 import { obstacle, walkable } from './walkable.checks';
 
@@ -59,8 +60,8 @@ export function checkShopFit(
 	inside.floors.forEach((floor, k) => {
 		const fit = shopFitOf(inside, k);
 		const at = `seed ${layout.seed} building ${inside.id} floor ${k}`;
-		// Only the street floor's shop units, and only under a shop's sign.
-		if (k > 0 || floor.plan !== 'shops' || inside.shop === undefined) {
+		// Only the street floor's, and only under a shop's sign (#1487: a lobby's too).
+		if (k > 0 || (floor.plan !== 'shops' && floor.plan !== 'lobby') || inside.shop === undefined) {
 			if (fit.length) bad.push(`${at}: ${fit.length} fixtures off a shop floor`);
 			return;
 		}
@@ -72,8 +73,10 @@ export function checkShopFit(
 		const firsts = first ? [first.item, ...(first.or ? [first.or] : [])].map(fixtureItem) : [];
 		if (fit.some((p) => firsts.includes(p.item))) tally.kinds.add(inside.shop);
 		const site = siteOf(inside, floor);
-		const units = shopUnits(inside, k);
+		// Its units, and the open floor behind its other signed sides (#1487).
+		const units = shopZones(inside, k);
 		const lanes = units.map(laneOf);
+		const walled = units.filter((u) => !u.open);
 		const office = furnishOfficeFloor(inside, k).filter((p) => obstacle(p, floor));
 		const foot = (p: Placement) => footprintOf(p.item, p.x, p.z, p.yaw);
 		for (const [i, p] of fit.entries()) {
@@ -109,9 +112,12 @@ export function checkShopFit(
 					v = q[0] * u.n[0] + q[1] * u.n[1];
 				return s > u.left && s < u.right && v > 0 && v < u.depth;
 			});
-			if (unit < 0) bad.push(`${at}: ${p.item} in no shop unit`);
-			for (const lane of lanes)
-				if (overlaps(lane, f)) bad.push(`${at}: ${p.item} in a door-to-door lane`);
+			if (unit < 0) bad.push(`${at}: ${p.item} in no shop unit or signed front`);
+			// A walled unit's piece is behind its walls from an open front's lane (#1487).
+			const walledIn = inShopUnits(walled, p.x, p.z);
+			for (const [j, lane] of lanes.entries())
+				if ((!walledIn || !units[j]!.open) && overlaps(lane, f))
+					bad.push(`${at}: ${p.item} in a door-to-door lane`);
 			// Clear of every doorway's disc, the street door's 3.5 m included, the spine and the core.
 			for (const d of site.discs) {
 				const q: XZ = [d.c[0] - f.c[0], d.c[1] - f.c[1]];
@@ -144,7 +150,25 @@ export function checkShopFit(
 		const full = walkable(inside, k, [...placed, ...fit]);
 		const bareSeen = bare.reach(bare.near(inside.stair.door));
 		const fullSeen = full.reach(full.near(inside.stair.door));
+		// Every street door too (#1487): an open front's fixtures stand in the lobby's way in.
+		const streetPts = inside.doors
+			.filter((d) => d.street && d.party === undefined && !d.onto)
+			.map((d): XZ => {
+				const ol = Math.hypot(d.out[0], d.out[1]) || 1;
+				return [
+					(d.a[0] + d.b[0]) / 2 - (d.out[0] / ol) * 0.6,
+					(d.a[1] + d.b[1]) / 2 - (d.out[1] / ol) * 0.6
+				];
+			});
+		for (const q of streetPts) {
+			const b = bare.near(q);
+			if (b < 0 || !bareSeen[b]) continue;
+			const f = full.near(q);
+			if (!(f >= 0 && fullSeen[f] === 1))
+				bad.push(`${at}: street door at ${q} cut off from the stair`);
+		}
 		for (const u of units) {
+			if (u.open) continue;
 			const pts: XZ[] = [
 				[u.door[0] + u.n[0] * 0.6, u.door[1] + u.n[1] * 0.6],
 				...[-0.6, 0.6].map((o): XZ => [
@@ -186,7 +210,7 @@ export function checkCassetteDesks(
 ): void {
 	const sites = cassetteSites(layout);
 	if (!sites) return;
-	for (const shop of [sites.store, sites.stereo]) {
+	for (const shop of [...sites.stores, ...sites.stereos]) {
 		const desk = footprintOf(OWN_DESK, shop.at.x, shop.at.z, shop.yaw);
 		for (const p of shopFitOf(interior(shop.building), 0))
 			if (overlaps(footprintOf(p.item, p.x, p.z, p.yaw), desk, 0.6))

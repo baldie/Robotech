@@ -8,6 +8,7 @@ import { BLAST_CLIP } from '../core/audio/blastDoors';
 import { REPAIR_CLIP } from '../core/audio/repair';
 import { BEACON_CLIP } from '../core/audio/beacon';
 import { TRAM_CLIP } from '../core/audio/tram';
+import { DRIVE_CLIP_NAMES, IDLE_CLIP_NAMES } from '../core/audio/drive';
 
 describe('lazySfxFiles (#570)', () => {
 	it('names both codecs of every sound the game loads only where it is needed', () => {
@@ -22,7 +23,10 @@ describe('lazySfxFiles (#570)', () => {
 			BLAST_CLIP.name,
 			REPAIR_CLIP.name,
 			BEACON_CLIP.name,
-			TRAM_CLIP.name
+			TRAM_CLIP.name,
+			// The driven car's (#810): loaded only once you get in one.
+			...DRIVE_CLIP_NAMES,
+			...IDLE_CLIP_NAMES
 		];
 		for (const name of names) {
 			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);

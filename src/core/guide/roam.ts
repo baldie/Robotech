@@ -130,6 +130,7 @@ import { WORLD_NOISE, heedOf, type WorldNoiseTuning } from './worldNoise';
 import { FLANK, flankOf, stepFlank, type Flank, type Flanks } from './flank';
 import { RETELL, retellOf, tellOf, type Retells } from './retell';
 import { SPACING, TURN_IN, fileLat, spacerOf, stepFile, type File, type Spacings } from './spacing';
+import { MIDTURN, turnerOf, turnsBack, type MidTurns } from './midturn';
 import { SEARCH, searchGoal, searcherOf, stepSearch, type Search, type Searches } from './search';
 import {
 	CORNERS,
@@ -619,6 +620,12 @@ export interface RoamRules {
 	 */
 	readonly search?: Searches | null;
 	/**
+	 * The mid-street turn (#1150, guide/midturn): a foe deciding to turn round
+	 * mid-street counts the street left to each end, by unit type. Absent or
+	 * null (`?midturn=off`): it turns by the ends' ranks alone.
+	 */
+	readonly midturn?: MidTurns | null;
+	/**
 	 * Fire only when faced (#1241, David: "Before an enemy can shoot in a
 	 * direction, require the torso to be fully facing that direction already"):
 	 * a round, or a cannon pair, leaves only when the way the foe faces is
@@ -744,6 +751,7 @@ export function roamRules(
 		retell: RETELL,
 		spacing: SPACING,
 		search: SEARCH,
+		midturn: MIDTURN,
 		faceFire: FACE_FIRE,
 		foeGlass: true
 	};
@@ -1831,6 +1839,8 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 	// at the edge of the prowl, the intersection it was made to go on to from
 	// the nearest ranked worse, so it turned back, and back, and sat there.
 	const turns = action !== 'wander' || !!roamNow.alert?.at || !!plan || !!searching;
+	// Its ranks are metres to a goal, except backing up's and running's, which are only a way (#1150, guide/midturn).
+	const midturn = rules.midturn && !backing && !fled ? turnerOf(rules.midturn, lead.role) : null;
 	// A grunt (#909) is less tactical: often it plods on to the next intersection first.
 	if (
 		decided &&
@@ -1838,7 +1848,14 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 		turns &&
 		!corner &&
 		rank &&
-		rank(from) > rank(node) &&
+		// ...counting how far along the street it already is (#1150, guide/midturn).
+		turnsBack(
+			rank(from),
+			rank(node),
+			flat(lead.position, at(w, from)),
+			flat(lead.position, at(w, node)),
+			midturn
+		) &&
 		(skill.tactics >= 1 || r() < skill.tactics)
 	)
 		[node, from] = [from, node];
@@ -2123,7 +2140,16 @@ export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: num
 			orientation,
 			moving: legs ? !legs.walker.grounded : Math.hypot(vx, vy, vz) > 3,
 			roam,
-			...(walker ? { walker: legs ? legs.walker : { ...walker, grounded: false } } : {})
+			// Off its line joining the grid, its legs are not stepped: it flies (#1475, the wake).
+			...(walker
+				? {
+						walker: legs
+							? legs.walker.aloft
+								? { ...legs.walker, aloft: false }
+								: legs.walker
+							: { ...walker, grounded: false, aloft: true }
+					}
+				: {})
 		},
 		shots: fired.shots,
 		blasts: fired.blasts,

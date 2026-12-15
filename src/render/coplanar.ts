@@ -30,9 +30,44 @@
 // coplanarGuard.ts finds faces within GUARD_EPSILON of each other's plane
 // that the rule does not order, and its tests run it over the doors.
 import type { Material } from '@babylonjs/core/Materials/material';
+import { FOOT_NEAR } from '../core/camera/hull';
+import { CITY_LOOK } from './city/looks';
 
 /** Depth steps a layer is pulled toward the eye, square on: a few, for rounding between two meshes' corners. */
 export const STEPS_PER_LAYER = 4;
+
+/** Bits in the depth buffer: WebGL's default depth attachment, which the engine keeps. */
+export const DEPTH_BITS = 24;
+
+/**
+ * Metres one step of the depth buffer spans at `range` m from a camera whose
+ * near plane is `near` m: depth is stored as 1 - near / z (the far plane, 30 km,
+ * changes it by a part in 10⁵), in 2^DEPTH_BITS steps, so a step is
+ * range² / (near · 2^DEPTH_BITS). It grows with the square of the range.
+ */
+export function depthStep(range: number, near: number): number {
+	return (range * range) / (near * 2 ** DEPTH_BITS);
+}
+
+/**
+ * Where faces are seen from, for FIGHT_GAP (#1531): the haze's near edge
+ * (CITY_LOOK, 90 m). Nearer than that the city draws at full contrast; it is
+ * the street a pilot on foot looks down, and a mech's own block.
+ */
+export const FIGHT_RANGE = CITY_LOOK.hazeRange[0];
+
+/**
+ * Metres: two same-facing faces over the same ground nearer each other's plane
+ * than this fight at play distance, and the coplanar checks (render/city/coplanar)
+ * count them as one plane (#1531). It is the rule's own margin, STEPS_PER_LAYER
+ * depth steps, at FIGHT_RANGE from the camera with the finest near plane, the
+ * pilot's on foot (FOOT_NEAR, 0.1 m), whose steps are the coarsest:
+ * 4 · 90² / (0.1 · 2²⁴) ≈ 1.9 cm. The mech's camera (near 2.5 m) holds the same
+ * gap out to 450 m. Farther than that, no fixed gap holds (it would want 2 m on
+ * foot at 900 m): a face drawn on another is ordered by this rule's offset,
+ * which grows with the depth step, or the hidden one is not drawn at all.
+ */
+export const FIGHT_GAP = STEPS_PER_LAYER * depthStep(FIGHT_RANGE, FOOT_NEAR);
 
 interface OverlayDef {
 	/** What it is, for the list in the PR and the tests' messages. */
@@ -72,6 +107,19 @@ export const OVERLAYS = {
 		on: [],
 		slope: 2
 	},
+	kitFloor: {
+		about: "The flats' floor tiles, laid over the building's floor",
+		issue: 1515,
+		on: [],
+		slope: 2
+	},
+	// Kit pieces thinner than core/city/kits FLAT_ITEM: paper, stains, desk pads, rugs (#1515).
+	kitFlat: {
+		about: 'Paper-thin kit pieces lying on a floor, a desk, a tile or the street',
+		issue: 1515,
+		on: ['kitFloor', 'lanePaint'],
+		slope: 2
+	},
 	// Marks: blended, writing no depth, over the road, the walls and whatever lies on them.
 	scorch: {
 		about: 'Exhaust scorch',
@@ -95,6 +143,12 @@ export const OVERLAYS = {
 		about: 'Hop cracks on the street and roofs',
 		issue: 804,
 		on: ['lanePaint', 'glassFlake', 'evacuation'],
+		slope: 2
+	},
+	hallShadow: {
+		about: "The Destroids' and generators' shadows on the hangar hall's floor and its hazard strip",
+		issue: 1489,
+		on: [],
 		slope: 2
 	},
 	pilotContact: {

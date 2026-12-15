@@ -218,7 +218,7 @@ export interface Beacon {
 	/** Planted: on which roof, where, and when. */
 	readonly planted: { readonly at: Vec3; readonly building: number; readonly clock: number } | null;
 	readonly strike: Strike | null;
-	/** The foes (indices into the run's foes: 0 the lead) marked now (#927): drawn over them. */
+	/** The foes marked now (#927), by id (#1540, body/foes `idOf`): drawn over them. */
 	readonly marked: readonly number[];
 }
 

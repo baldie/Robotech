@@ -45,6 +45,14 @@ cannot write statuses, so the app sets the record from the reviewer's comment.
 `failure` (changes requested) sends the PR to a follow-up. Waiting on review is
 not stuck. Reviewers read `docs/review/orientation.md`.
 
+**Shot rule** (#1444, `tools/autonomy/shot-rule.ts`). A PR whose body closes
+(`Closes`/`Fixes`/`Resolves #n`) an issue labelled `bug` merges only once its
+body holds a `decision-media` shot URL (`npm run shot -- … --upload`, before on
+`main`, after on the branch) or a `No shot: <one-line reason>` line
+(`No shot: enemy design` for the pods, the intruders and the boss). Otherwise the sweep
+posts one comment saying what is missing; it is not `stuck`, and editing the
+body is enough. Issue labels it cannot read hold the PR.
+
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run, and the stuck key recorded in the
 PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`
@@ -83,7 +91,39 @@ already shipped as your guess. File it as the app with labels `decision` (plus
 `taste:<category>` or `blocking` as they apply), and put the options marker in
 the body — without it, nothing locks:
 
-    <!-- options: A=Keep today's level | B=No simplification -->
+    <!-- options: A=Keep today's level | B=No simplification | C=Something else: talk to Tower -->
+
+**Something else: talk to Tower** (#1447) is the last option on every card,
+idea cards too, at the next free letter after the real ones (so at most 4 real
+options: only A to E lock). `optionsMarker()` in `tools/autonomy/verdict.ts`
+writes the marker. End an option's title with `(no follow-up)` when choosing
+it needs no ticket (keep what shipped, say).
+
+**Anything filed for David is a card** (David, 2026-12-15). That includes work only
+he can do (an account to set up, something to try, a download): label it
+`decision`, never `task`, so dispatch keeps agents off it and it shows under
+Waiting on David. Give it letters like any card: A done (with what to put
+in a comment, if anything), B Something else: talk to Tower, C still
+working on it. Add letters only for a real choice. Example: #1587.
+
+**Card revision** (#1447). When David picks that letter, or raises a card in
+chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
+files the revised card naming the one it replaces and runs
+`npm run status -- <old> overtaken <new>`, which clears `revising` and closes
+the old card. An answered card whose verdict needs no ticket gets
+`npm run status -- <card> settled "<why>"`. `npm run dispatch` lists under
+**Tower owes**, until then: cards in `revising` (left out of Waiting on David),
+cards answered with the talk letter, and answered non-idea cards that no
+trusted issue or PR names two hours after the verdict (closed cards are read
+back 14 days).
+
+**Every option on a visual card is visible before you file it** (#1445): in the
+composed image, or in the game behind an Experimental `choice()`, with the menu
+path on the card (Options → Experimental → <label>). Pods, intruders and the
+boss always use the toggle. No option's PR merges before the answer unless it
+ships behind that toggle, defaulting to today's behaviour. `npm run dispatch`
+lists a taste card with neither an image nor a toggle label as "card not yet
+visible".
 
 David answers with a lone letter on the first line; a note may follow. The
 `Lock decision verdict` Action then labels it `decided:<letter>`, confirms with

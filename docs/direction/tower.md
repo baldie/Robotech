@@ -29,13 +29,21 @@ and Tower then files one), issues and PRs released waiting on a card while
 that card is open, and red PRs whose last builder comment says only David or
 Tower can unblock (a workflow edit, say). Tower reads this section on every sweep and
 messages David whenever it is not empty and has changed since the last message.
+Its **Tower owes** section (#1447), printed just before it, lists decision
+cards waiting on Tower, not David: cards in `revising`, cards answered
+"Something else: talk to Tower", and answered cards no issue or PR has named
+two hours after the verdict (rules in `tools/autonomy/CLAUDE.md`). Tower reads
+it on every sweep, as it does Waiting on David, and clears it before starting
+new work: file the revision or the follow-up ticket, or mark the card
+`settled`.
 
 ## Acting on idea cards
 
 **Idea cards**. Lark's `idea` issues carry the `decision`
-label and the marker `<!-- options: A=Build | B=Drop | C=Change -->`, so David
+label and the marker `<!-- options: A=Build | B=Drop | C=Change | D=Something else: talk to Tower -->`, so David
 watches one label. The verdict Action closes the card when he answers; the queue
 sweep then acts on it:
 - **A:** reopen the issue, remove `decision`, claim it and build it as its "Ships as" section says.
 - **B:** leave it closed and add a line to `CutList.md`.
 - **C:** rewrite the idea to match his note (the lines under the letter), then do as for A.
+- **D:** talk to David in chat, then revise the card (`tools/autonomy/CLAUDE.md`, card revision).

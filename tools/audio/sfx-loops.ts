@@ -369,6 +369,17 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// is never trimmed. It plays as a film clip (core/audio/film FILM_USES.foeChatter),
 	// so it is kept out of SFX_FILM's Ogg-to-AAC pass below.
 	{ name: 'zentradi_chatter', master: 'zentradi_chatter.wav', autoTrim: false },
+	// Miriya's voice (#1462, behind Experimental > Miriya's voice): three
+	// pitch-shifted copies of zentradi_chatter.wav, made with ffmpeg's
+	// rubberband (channels together, pitch quality), each 11.79 s like it so
+	// CHATTER_TAKES seek into the same call-outs, brought back to its -13.6 LUFS
+	// through a -4 dBFS limiter: peak -4.0 dBFS. Never trimmed, for the seeks.
+	// A: +4 semitones, formants preserved (pitch only).
+	{ name: 'zentradi_chatter_miriya_a', master: 'zentradi_chatter_miriya_a.wav', autoTrim: false },
+	// B: +5 semitones, the formants raised 3 of them (a different, lighter speaker).
+	{ name: 'zentradi_chatter_miriya_b', master: 'zentradi_chatter_miriya_b.wav', autoTrim: false },
+	// C: A, then a light radio: 400-3200 Hz band-pass, a 3:1 compressor and a soft clip.
+	{ name: 'zentradi_chatter_miriya_c', master: 'zentradi_chatter_miriya_c.wav', autoTrim: false },
 	// David's damage warning (#1269): six one-second pulses, 6 s, -4.4 LUFS, true
 	// peak +0.2 dBFS, no silence to trim. Encoded DAMAGE_WARNING_HEADROOM_DB down;
 	// core/audio/damageWarning gives it back.

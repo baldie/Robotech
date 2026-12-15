@@ -30,7 +30,16 @@ import {
 import { length, scale, sub, type Vec3 } from '../math';
 import { createLearned, loadRegultMind } from '../mind/learned';
 import { createBody, REGULT } from '../mind/regult';
-import { beatOver, CASSETTE, cutsceneOn, holdPoint, songOn } from './cassette';
+import {
+	beatOver,
+	CASSETTE,
+	createCassette,
+	cutsceneOn,
+	holdPoint,
+	playDisc,
+	songOn,
+	takeDisc
+} from './cassette';
 import { PODS } from '../foes/pods';
 import { WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
@@ -63,8 +72,8 @@ const shop = (building: number, at: Vec3): Shop => ({
 });
 // Fakes: the tape beside where the pilot stands, the stereo a short walk on.
 const sites: CassetteSites = {
-	store: shop(1, { x: 20, y: 0, z: boulevard - 30 }),
-	stereo: shop(2, { x: 60, y: 0, z: boulevard - 30 })
+	stores: [shop(1, { x: 20, y: 0, z: boulevard - 30 })],
+	stereos: [shop(2, { x: 60, y: 0, z: boulevard - 30 })]
 };
 
 const r: RunRules = {
@@ -167,7 +176,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('is taken with the context press beside it: a tick on every bar, as protoculture', () => {
-		const run = standing(sites.store.at);
+		const run = standing(sites.stores[0]!.at);
 		const base = run.meters!;
 		const { run: after, seen } = go(run, press([0]), 2);
 		expect(seen.taken).toBe(1);
@@ -182,15 +191,15 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('is played on the stereo: the tick spent, and the Zentraedi in earshot transfixed, the cutscene on it', () => {
-		let run = go(standing(sites.store.at), press([0]), 2).run;
-		run = { ...run, foot: onFootCode.createPilot(sites.stereo.at, 0) };
+		let run = go(standing(sites.stores[0]!.at), press([0]), 2).run;
+		run = { ...run, foot: onFootCode.createPilot(sites.stereos[0]!.at, 0) };
 		const { run: on, seen } = go(run, press([0]), 1);
 		expect(seen.played).toBe(1);
 		expect(on.cassette).toMatchObject({ phase: 'playing', playedAt: run.clock + STEP_MS });
 		expect(on.meters!.gun.max).toBe(METERS.gun.base);
 		expect(shieldCapacity(on.shield, defaultShieldTuning)).toBe(defaultShieldTuning.capacity);
 		expect(on.lead!.transfix!.state).toBe('held');
-		expect(on.cassette!.shot!.foe).toBe(0);
+		expect(on.cassette!.shot!.foe).toBe(on.lead!.id); // the lead, by its id (#1540)
 		// The cutscene: the pilot stands still and the press does nothing.
 		const walking: RunInput = {
 			...press([0, 5]),
@@ -202,15 +211,15 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// Held, it never fires, and comes to stand before the shop.
 		const later = go(on, press([]), (40_000 / STEP_MS) | 0);
 		expect(later.seen.fired).toBe(0);
-		const hold = holdPoint(sites, 0);
+		const hold = holdPoint(sites.stereos[0]!, 0);
 		expect(later.run.lead!.position.x).toBeCloseTo(hold.x, 1);
 		expect(later.run.lead!.position.z).toBeCloseTo(hold.z, 1);
 		expect(later.run.cassette!.phase).toBe('playing');
 	});
 
 	it('plays alone a beat before the Zentraedi notice it and the cutscene cuts to one (#748)', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = go(run, press([0]), 1, beat).run;
 		expect(run.cassette!.phase).toBe('playing');
@@ -236,7 +245,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(run.clock - at).toBeCloseTo(CASSETTE.leadMs, 3);
 		expect(run.lead!.transfix!.state).toBe('held');
 		expect(run.lead!.transfix!.ms).toBe(0);
-		expect(run.cassette!.shot!.foe).toBe(0);
+		expect(run.cassette!.shot!.foe).toBe(run.lead!.id); // the lead, by its id (#1540)
 		expect(cutsceneOn(run.cassette, run.clock, CASSETTE)).toBe(true);
 		expect(cutsceneOn(run.cassette, at + CASSETTE.leadMs + CASSETTE.cutsceneMs, CASSETTE)).toBe(
 			false
@@ -244,8 +253,8 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('puts the disc in with its click first: the song, and everything timed off it, start when the click ends (#881)', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		const before = run.clock;
 		const pressed = go(run, press([0]), 1, shipped);
@@ -256,7 +265,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const pressAt = before + STEP_MS;
 		expect(run.clock).toBeCloseTo(pressAt, 6);
 		// ...and the song is set to start when the click ends, its whole length on.
-		expect(CASSETTE.insertMs).toBe(687);
+		expect(CASSETTE.insertMs).toBe(425);
 		const songAt = run.cassette!.playedAt!;
 		expect(songAt - pressAt).toBeCloseTo(CASSETTE.insertMs, 6);
 		// While the click plays: no song, so nobody hears it.
@@ -283,7 +292,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(heard.clock - songAt).toBeLessThan(CASSETTE.leadMs + STEP_MS);
 		expect(heard.lead!.transfix!.state).toBe('held');
 		expect(heard.lead!.transfix!.ms).toBe(0);
-		expect(heard.cassette!.shot!.foe).toBe(0);
+		expect(heard.cassette!.shot!.foe).toBe(heard.lead!.id); // the lead, by its id (#1540)
 		expect(cutsceneOn(heard.cassette, heard.clock, CASSETTE)).toBe(true);
 		expect(
 			cutsceneOn(heard.cassette, songAt + CASSETTE.leadMs + CASSETTE.cutsceneMs + 1, CASSETTE)
@@ -291,19 +300,19 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('cuts the click short with the stereo: blown up before the song starts, it never plays (#881)', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = go(run, press([0]), 1, shipped).run;
-		run = buildingFell(run, shipped, sites.stereo.building);
+		run = buildingFell(run, shipped, sites.stereos[0]!.building);
 		expect(run.cassette!.phase).toBe('silent');
 		run = go(run, press([]), Math.ceil(CASSETTE.insertMs / STEP_MS) + 2, shipped).run;
 		expect(songOn(run.cassette, run.clock)).toBe(false);
 	});
 
 	it('leaves a Zentraedi out of earshot be, and takes it when it comes within', () => {
-		let run = standing(sites.stereo.at, sites.stereo.at.x + CASSETTE.earshot + 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, sites.stereos[0]!.at.x + CASSETTE.earshot + 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = go(run, press([0]), 1).run;
 		expect(run.cassette!.phase).toBe('playing');
@@ -315,8 +324,8 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('only staggers the boss, which comes back angrier: it has you, its guns cool', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = { ...run, lead: { ...run.lead!, role: 'boss' } };
 		run = go(run, press([0]), 1).run;
@@ -335,7 +344,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// still there, before the song took it to the shop.
 		const learned = createLearned(await loadRegultMind(), layout, () => []);
 		// Its body where it stands on the street (#786): its soles at the spot, its stand over them.
-		const spot = holdPoint(sites, 0);
+		const spot = holdPoint(sites.stereos[0]!, 0);
 		const hold = { ...spot, y: spot.y + REGULT.stand };
 		const rl: RunRules = {
 			...r,
@@ -348,8 +357,8 @@ describe("Minmei's cassette in a run (#450)", () => {
 				})
 			}
 		};
-		const base = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'playing', playedAt: 0, shot: null }
+		const base = standing(sites.stereos[0]!.at, 300, {
+			cassette: playDisc(takeDisc(createCassette(sites), 0), 0, 0)
 		});
 		const at = base.lead!.position;
 		const lead = {
@@ -386,8 +395,8 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('goes silent with the stereo, and every held Zentraedi wakes', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = go(run, press([0]), 2).run;
 		expect(run.lead!.transfix!.state).toBe('held');
@@ -401,35 +410,35 @@ describe("Minmei's cassette in a run (#450)", () => {
 	});
 
 	it('goes silent when the stereo’s building comes down, and only then (#454)', () => {
-		let run = standing(sites.stereo.at, 300, {
-			cassette: { phase: 'carried', playedAt: null, shot: null }
+		let run = standing(sites.stereos[0]!.at, 300, {
+			cassette: takeDisc(createCassette(sites), 0)
 		});
 		run = go(run, press([0]), 2).run;
 		expect(run.lead!.transfix!.state).toBe('held');
-		expect(buildingFell(run, r, sites.store.building)).toBe(run);
-		const fallen = buildingFell(run, r, sites.stereo.building);
+		expect(buildingFell(run, r, sites.stores[0]!.building)).toBe(run);
+		const fallen = buildingFell(run, r, sites.stereos[0]!.building);
 		expect(fallen.cassette!.phase).toBe('silent');
 		expect(fallen.lead!.transfix!.state).toBe('woken');
-		expect(buildingFell(fallen, r, sites.stereo.building)).toBe(fallen);
+		expect(buildingFell(fallen, r, sites.stereos[0]!.building)).toBe(fallen);
 	});
 
 	it('loses the tape with the record store before it is found (#531)', () => {
-		const run = standing(sites.store.at, 300, {});
+		const run = standing(sites.stores[0]!.at, 300, {});
 		expect(run.cassette!.phase).toBe('shelf');
-		const lost = buildingFell(run, r, sites.store.building);
+		const lost = buildingFell(run, r, sites.stores[0]!.building);
 		expect(lost.cassette!.phase).toBe('silent');
 		// Nothing more to take, and nothing to play.
-		expect(buildingFell(lost, r, sites.store.building)).toBe(lost);
+		expect(buildingFell(lost, r, sites.stores[0]!.building)).toBe(lost);
 	});
 
 	// #786 (David): "mezmerized intruders should be standing on the ground in front of the radio, not floating in mid air".
 	it('brings every held battle pod down from high over the street onto its own spot on its feet (#786)', () => {
-		const spots = [0, 1, 2].map((k) => holdPoint(sites, k));
+		const spots = [0, 1, 2].map((k) => holdPoint(sites.stereos[0]!, k));
 		const rp: RunRules = {
 			...r,
 			pods: PODS,
 			waves: WAVES,
-			cassette: { sites, tops: () => 0, spots, tuning: CASSETTE }
+			cassette: { sites, tops: () => 0, spots: [spots], tuning: CASSETTE }
 		};
 		const start = createRun(rp, 'chase', 150);
 		const escort = { ...start.lead!, role: 'tactical' as const };
@@ -478,7 +487,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		};
 		const start = createRun(rp, 'chase', 150);
 		// On its feet at an intersection blocks off, buildings between it and the shop.
-		const hold = holdPoint(sites, 0);
+		const hold = holdPoint(sites.stereos[0]!, 0);
 		const corners = world.xs.flatMap((x) => world.zs.map((z) => ({ x, y: 13, z })));
 		const at = corners.find(
 			(c) =>
@@ -491,9 +500,9 @@ describe("Minmei's cassette in a run (#450)", () => {
 			walker: { stand: 13, grounded: true, stride: 0, hopMs: 9000 }
 		};
 		let run: Run = {
-			...standing(sites.stereo.at),
+			...standing(sites.stereos[0]!.at),
 			lead: pod,
-			cassette: { phase: 'playing', playedAt: 0, shot: null }
+			cassette: playDisc(takeDisc(createCassette(sites), 0), 0, 0)
 		};
 		let s = stepRun(run, press([]), rp);
 		run = s.run;

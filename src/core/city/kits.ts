@@ -206,6 +206,27 @@ export type RoomShellPiece = (typeof ROOM_SHELL)[number];
 const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${p}`));
 
 /**
+ * How thin a kit piece may be and still lie on something as a sheet (#1515):
+ * a sheet of paper, an oil stain, a desk pad, a rug. Its top is within this
+ * of what it lies on, too near for the depth buffer to hold from across a
+ * room, so it is drawn with the coplanar rule's pull (render/coplanar
+ * `kitFlat`), as lane paint on the road is.
+ */
+export const FLAT_ITEM = 0.02;
+
+/**
+ * Which of the coplanar rule's floor kinds a kit item is drawn as (#1515):
+ * `floor` the flats' floor tiles, laid over the building's own floor (their top
+ * a few millimetres over it); `flat` a piece thinner than `FLAT_ITEM` lying on
+ * a floor, a desk or the street; null anything else.
+ */
+export function kitOverlay(item: ItemRef): 'floor' | 'flat' | null {
+	if (item === 'rooms/floor-wood' || item === 'rooms/floor-tiles') return 'floor';
+	const size = ITEM_SIZES[item];
+	return size && size[1] <= FLAT_ITEM ? 'flat' : null;
+}
+
+/**
  * Part of a room's shell, not its furniture (#1313): the office pack's wall
  * panels (#417) and the flats' finish (`ROOM_SHELL`). Drawn only: the pilot
  * walks past and over them (the walls behind them stop him), a wreck leaves
@@ -438,9 +459,15 @@ export type PrefabId = (typeof PREFAB_IDS)[number];
  * The pre-built buildings you can walk into (#1381, core/city/prefabs
  * OPEN_PREFABS): the `openprefabs` kit's items, each with its coarse copy
  * (`<id>.far`, opaque glass) past the model's reach. The first slice: the
- * bank and the cafe pavilion.
+ * bank and the cafe pavilion; the second: the shops row, the flats and city hall.
  */
-export const OPEN_PREFAB_IDS = ['bank', 'cafe_pavilion'] as const satisfies readonly PrefabId[];
+export const OPEN_PREFAB_IDS = [
+	'bank',
+	'cafe_pavilion',
+	'shops_row',
+	'apartments',
+	'city_hall'
+] as const satisfies readonly PrefabId[];
 export type OpenPrefabId = (typeof OPEN_PREFAB_IDS)[number];
 
 /**
@@ -941,6 +968,12 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'openprefabs/bank.far': [20.5, 12, 15.91],
 	'openprefabs/cafe_pavilion': [17.201, 5.2, 14.601],
 	'openprefabs/cafe_pavilion.far': [17.201, 5.2, 14.601],
+	'openprefabs/shops_row': [55.43, 10.95, 13.9],
+	'openprefabs/shops_row.far': [55.43, 10.95, 13.88],
+	'openprefabs/apartments': [36.565, 16.85, 15.825],
+	'openprefabs/apartments.far': [36.485, 16.85, 15.731],
+	'openprefabs/city_hall': [40.38, 12.55, 17.745],
+	'openprefabs/city_hall.far': [40.38, 12.55, 17.745],
 	'towers/twist': [33.236, 155.2, 33.236],
 	'towers/twist.far': [32.952, 155.2, 32.951],
 	'towers/sail': [36.095, 140.8, 23.812],
@@ -1366,10 +1399,16 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'prefabs/warehouse': 5708,
 	'prefabs/cafe_pavilion': 4108,
 	'prefabs/parking_garage': 6254,
-	'openprefabs/bank': 4932,
-	'openprefabs/bank.far': 4932,
-	'openprefabs/cafe_pavilion': 4108,
-	'openprefabs/cafe_pavilion.far': 4108,
+	'openprefabs/bank': 4945,
+	'openprefabs/bank.far': 4945,
+	'openprefabs/cafe_pavilion': 4162,
+	'openprefabs/cafe_pavilion.far': 4162,
+	'openprefabs/shops_row': 23797,
+	'openprefabs/shops_row.far': 5712,
+	'openprefabs/apartments': 20484,
+	'openprefabs/apartments.far': 4356,
+	'openprefabs/city_hall': 8868,
+	'openprefabs/city_hall.far': 1990,
 	'towers/twist': 5512,
 	'towers/twist.far': 1132,
 	'towers/sail': 8088,

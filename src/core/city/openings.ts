@@ -116,7 +116,10 @@ export function openingSides(o: StoreyOpening): [XZ, XZ] {
  * if `f` is not the wall it is in (another plane, facing another way, or too
  * short to hold it).
  */
-export function openingOnFacet(o: StoreyOpening, f: Facet): { u0: number; u1: number } | null {
+export function openingOnFacet(
+	o: Pick<StoreyOpening, 'axis' | 'out' | 'at' | 'a0' | 'a1'>,
+	f: Facet
+): { u0: number; u1: number } | null {
 	const [nx, nz] = openingOut(o);
 	if (Math.abs(f.out[0] - nx) > 1e-6 || Math.abs(f.out[1] - nz) > 1e-6) return null;
 	const plane = o.axis === 'x' ? f.a[0] : f.a[1];

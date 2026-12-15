@@ -16,8 +16,10 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { WAVES, type WaveEvents } from './waves';
-import { foeLook, pickPods, PODS } from '../foes/pods';
+import { WAVES, msSinceVictory, victorious, type WaveEvents } from './waves';
+import { DEATH } from '../death/death';
+import { killShot } from '../net/probes';
+import { foeLook, PODS } from '../foes/pods';
 import { CRAFTS } from '../craft';
 import { existsSync } from 'node:fs';
 import { POD_WALK } from '../foes/podGait';
@@ -207,11 +209,13 @@ describe('the waves in a run (#447)', () => {
 		};
 		// The three of the wave bunched 200 m off the nose, each one hit from down.
 		const ahead = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		const side = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
 		const at = (k: number) => ({
-			// Side by side, never inside each other (#971 S3: bodies are pushed apart).
-			x: run.craft.position.x + ahead.x * 200 + k * 9,
+			// Side by side across the line of fire, never inside each other (#971 S3:
+			// bodies are pushed apart): the dumbfire bursts on the first it meets (#1540).
+			x: run.craft.position.x + ahead.x * 200 + side.x * (k - 1) * 9,
 			y: run.craft.position.y + ahead.y * 200,
-			z: run.craft.position.z + ahead.z * 200
+			z: run.craft.position.z + ahead.z * 200 + side.z * (k - 1) * 9
 		});
 		const nearlyDown = (foe: Lead, k: number): Lead => ({
 			...foe,
@@ -253,11 +257,11 @@ describe('the waves in a run (#447)', () => {
 			if (wave === 1) expect(run.lead!.role).toBe('officer');
 			if (wave === 2) expect(run.lead!.role).toBe('boss');
 			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
-			// The boss wears Miriya's Queadluun-Rau (#1289); Options > Experimental > Final
-			// boss: Armour keeps the Meltrandi David picked before (#1151).
+			// The boss wears Miriya's Queadluun-Rau (#1289); the power armour
+			// (the Meltrandi David picked before, #1151) is `?pods=off`'s.
 			if (wave === 2) {
 				expect(foeLook(run.lead!, PODS).model).toBe('miriya');
-				expect(foeLook(run.lead!, pickPods('?boss=armour')).model).toBe('queadluun');
+				expect(foeLook(run.lead!, null).model).toBe('queadluun');
 				expect(existsSync('public/assets/kits/queadluun/scene.glb')).toBe(true);
 				expect(CRAFTS.queadluun.model).toBe('meltrandi');
 				expect(existsSync('public/assets/meltrandi/slice/scene.gltf')).toBe(true);
@@ -269,6 +273,25 @@ describe('the waves in a run (#447)', () => {
 		const craft = run.craft.position;
 		const held = until(run, r, () => false, 30).run;
 		expect(held.craft.position).toEqual(craft);
+	});
+});
+
+describe('dying in the won window (#1570)', () => {
+	it('ends the run one way only: MIA, never MIA and the victory stamp together', () => {
+		const r = rules({ pods: PODS, death: DEATH });
+		let run = createRun(r, 'chase', 150);
+		// The boss has just fallen: the won window is open, the stamp not yet down.
+		run = { ...run, waves: { ...run.waves!, phase: 'won', phaseMs: 0, escorts: [] } };
+		run = until(run, r, () => false, 5).run;
+		expect(victorious(run.waves, r.waves)).toBe(false);
+		// The pilot dies inside the window.
+		run = killShot(run, r, { x: 0, y: 2, z: 20 });
+		expect(run.death.mia).not.toBeNull();
+		// Long past victoryMs.
+		run = until(run, r, () => false, Math.ceil(WAVES.victoryMs / (1000 / 60)) + 120).run;
+		expect(run.death.mia).not.toBeNull();
+		expect(victorious(run.waves, r.waves) && !!run.death.mia).toBe(false);
+		expect(msSinceVictory(run.waves, r.waves)).toBeNull();
 	});
 });
 

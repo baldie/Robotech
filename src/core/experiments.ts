@@ -71,6 +71,44 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
+	// `?skyhold=still` (core/city/skyBattle pickSkyHold, cityTilt; main.ts): a `view` switch.
+	// The city's battle never re-seats while any of the window can be on screen (#1511).
+	choice({
+		param: 'skyhold',
+		label: 'Battle through the window',
+		about:
+			'Re-seats: the battle climbs over the sill as you come down toward the glass. Still: it never moves while the window shows, and may sit behind the sill until you look away',
+		issue: 1532,
+		options: [
+			{ value: 'reseat', label: 'Re-seats' },
+			{ value: 'still', label: 'Still' }
+		]
+	}),
+	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
+	// language for what you can press right now (#1480): round chips, centre and side alike.
+	choice({
+		param: 'prompts',
+		label: 'Input prompts',
+		about:
+			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
+		issue: 1480,
+		options: [
+			{ value: 'two', label: 'Two styles' },
+			{ value: 'chips', label: 'Chips' },
+			{ value: 'plate', label: 'Chips on plates' }
+		]
+	}),
+	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
+	// page's own run is a city visit with the waves off while it is on.
+	toggle({
+		param: 'mptabs',
+		on: 'on',
+		label: 'Multiplayer tracer: two tabs',
+		about:
+			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
+		issue: 1556
+	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({
@@ -107,31 +145,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?rooms=old` (core/city/pick pickRooms): furnished flats on the upper floors of low
-	// buildings off the boulevard are the standard (#1290, the city upgrade's slice 7); this
-	// keeps every upper floor offices, as before. `sim`: the furniture is solid to the pilot.
+	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
+	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
 	choice({
-		param: 'rooms',
-		label: 'Homes',
+		param: 'miriyavoice',
+		label: "Miriya's voice",
 		about:
-			'Kit: low buildings off the boulevard have flats upstairs, each room furnished for its use: a kitchen run along a wall, a sofa facing the TV, a bed against a wall. Old: offices on every floor',
-		issue: 1290,
+			"The final boss's call-outs in her red Female Power Armor. Today: the Zentraedi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
+		issue: 1462,
 		options: [
-			{ value: 'kit', label: 'Kit' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?boss=armour` (core/foes/pods pickBossModel): a `sim` switch (her guns sit on her own
-	// forearms). The final boss is Miriya's Queadluun-Rau (#1289); this dresses her as before.
-	choice({
-		param: 'boss',
-		label: 'Final boss',
-		about:
-			'Miriya: her red Queadluun-Rau, as tall as a battle pod, walking on her own legs and firing from the tri-barrel guns under her forearms. Armour: the Female Power Armor the boss was before',
-		issue: 1289,
-		options: [
-			{ value: 'miriya', label: 'Miriya' },
-			{ value: 'armour', label: 'Armour' }
+			{ value: 'today', label: 'Today' },
+			{ value: 'a', label: 'A' },
+			{ value: 'b', label: 'B' },
+			{ value: 'c', label: 'C' }
 		]
 	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
@@ -147,13 +173,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'old', label: 'Old' }
 		]
 	}),
-	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank and the
-	// cafe pavilion get street doors, floors at our storey and see-through glass (#1381); sealed today.
+	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank, the cafe
+	// pavilion, the shops row, the flats and city hall get street doors, floors at our storey and
+	// see-through glass (#1381); sealed today.
 	choice({
 		param: 'prefabdoors',
 		label: 'Pre-built doors',
 		about:
-			'Sealed: the pre-built buildings are shut. Enterable: the bank and the cafe have a street door and floors inside, seen through their glass',
+			'Sealed: the pre-built buildings are shut. Enterable: the bank, cafe, shops, flats and city hall have street doors and floors inside, seen through their glass',
 		issue: 1381,
 		options: [
 			{ value: 'sealed', label: 'Sealed' },
@@ -171,35 +198,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
 		issue: 1318
 	}),
-	// `?bodytalk=on` (core/foes/mien pickMien): the intruders show what they are thinking
-	// (#1394): a beat before acting, a look skyward at a far noise, a limp on a lamed leg,
-	// facing and gesturing when two talk, peeking in windows and prodding cars, and hops
-	// only for a reason (guide/roam `reasonedHops`). `sim`: the beat delays what a foe does.
+	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
+	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
+	// through it to the Veritech; Battloid punches in for one in a short cut from inside (#1483).
 	toggle({
-		param: 'bodytalk',
+		param: 'windowdolls',
 		on: 'on',
-		label: 'Intruder body language',
+		label: 'Window dolls',
 		about:
-			'Intruders pause a beat before acting, look skyward at distant noises, limp when hit in a leg, face each other and point or nod when they talk, squat to peek in windows and prod cars, and hop only for a reason',
-		issue: 1394
-	}),
-	// `?foeshade=` (render/foeShade pickFoeShade and shadeFoes, render/foeCel): every
-	// intruder kind (pods, officer, boss; in the city, the battle and the chase) in
-	// one of three shadings, side by side (#1419, after #1297 and #1323). Smooth is the
-	// standard (#1256); Flat facets takes the normals off; Cel bands puts the city's
-	// inked, banded shader on them, bending with the pods' walking legs. `?podshade=`,
-	// the old word, still works. `view`: only how they are drawn.
-	choice({
-		param: 'foeshade',
-		label: 'Intruder shading',
-		about:
-			'Every intruder, pods and boss. Smooth: the standard, shaded like the VF-1. Flat facets: every facet its own shade. Cel bands: inked, three light bands, like the city',
-		issue: 1419,
-		options: [
-			{ value: 'smooth', label: 'Smooth' },
-			{ value: 'flat', label: 'Flat facets' },
-			{ value: 'cel', label: 'Cel bands like the city' }
-		]
+			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
+		issue: 1483
 	}),
 	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
 	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
@@ -236,6 +244,45 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'on', label: 'Corners' },
 			{ value: 'off', label: 'One spot' }
+		]
+	}),
+	// `?raidflight=rigid` (core/waves/flight pickRaidFlight): a `sim` switch. A raid's foes
+	// fly in on one curve, easing their speed and their turns (#1471); this keeps the straight legs.
+	choice({
+		param: 'raidflight',
+		label: 'Raid flight',
+		about:
+			"Smooth: a raid's foes speed up out of the hole, curve round to their spots and slow into the drop, banking a little as they turn. Rigid: three straight legs at one speed, snapping round at each corner",
+		issue: 1471,
+		options: [
+			{ value: 'smooth', label: 'Smooth' },
+			{ value: 'rigid', label: 'Rigid' }
+		]
+	}),
+	// `?bosszoom=off` (core/waves/flight pickBossZoom, main.ts raidShot): a `view` switch. The
+	// raid's cut camera pushes in on the boss as she clears the hole (#1471); this keeps the follow shot.
+	choice({
+		param: 'bosszoom',
+		label: 'Boss entrance zoom',
+		about:
+			'On: as the boss clears the hole the cut camera pushes in tight on her for a moment, then pulls back to follow her down. Off: the usual follow shot',
+		issue: 1471,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
+		]
+	}),
+	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
+	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
+	choice({
+		param: 'midturn',
+		label: 'Intruder mid-street turn',
+		about:
+			'Counted: an intruder that decides to turn round mid-street counts how far along it is, and near the next corner goes on; a Regult would rather plod on. Ends: it turns by which end is nearer its goal, however far it has come',
+		issue: 1150,
+		options: [
+			{ value: 'on', label: 'Counted' },
+			{ value: 'off', label: 'Ends' }
 		]
 	})
 ];

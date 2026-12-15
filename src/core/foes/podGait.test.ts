@@ -29,7 +29,7 @@ import {
 	type PodRig,
 	type PodWalk
 } from './podGait';
-import { asWalker, FOE_LOOKS, foeLook, GAIT, pickPods, PODS } from './pods';
+import { asWalker, FOE_LOOKS, FOE_MODELS, foeLook, GAIT, PODS } from './pods';
 import { BOSS_GAIT } from './bossGait';
 import { createBoss } from './bossMoves';
 import { cityLayout } from '../city/layout';
@@ -373,8 +373,8 @@ describe("a battle pod's walk (#653)", () => {
 			)
 		);
 		expect(foeLook({ ...pod, role: 'officer' }, PODS, null).legs).toBeUndefined();
-		// The power armour boss flies: no legs (Options > Experimental > Final boss: Armour, #1289).
-		const armour = pickPods('?boss=armour');
+		// The power armour boss flies: no legs (the power armour, `?pods=off`).
+		const armour = { ...PODS, models: { ...FOE_MODELS, boss: 'queadluun' as const } };
 		expect(foeLook({ ...pod, role: 'boss', walker: null }, armour, POD_WALK).legs).toBeUndefined();
 	});
 

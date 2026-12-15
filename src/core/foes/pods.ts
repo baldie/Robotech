@@ -209,26 +209,14 @@ export const PODS: PodTuning = { models: FOE_MODELS, boosters: true };
 const off = (raw: string | undefined) => raw === 'off' || raw === '0' || raw === 'false';
 
 /**
- * The boss's model (#1289): Miriya's Queadluun-Rau, or with `?boss=armour`
- * the Female Power Armor she replaced (Options > Experimental, David's B on
- * #1289's question). Sim: her guns are on her own forearms (core/foes/muzzles).
- */
-export function pickBossModel(search: string): FoeModelId {
-	const raw = new URLSearchParams(search).get('boss')?.trim().toLowerCase();
-	return raw === 'armour' || raw === 'armor' ? 'queadluun' : 'miriya';
-}
-
-/**
  * The battle pods (#448, standard since #619); null with `?pods=off`, the
  * power armour everywhere. `?glaughop=off` keeps the Glaug to a Regult's hop
- * (#770). `?boss=armour` dresses the boss as before #1289.
+ * (#770). The boss is Miriya's Queadluun-Rau (#1289, decided #1485).
  */
 export function pickPods(search: string): PodTuning | null {
 	const q = new URLSearchParams(search);
 	if (off(q.get('pods')?.trim().toLowerCase())) return null;
-	const boss = pickBossModel(search);
-	const pods = boss === PODS.models.boss ? PODS : { ...PODS, models: { ...FOE_MODELS, boss } };
-	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...pods, boosters: false } : pods;
+	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...PODS, boosters: false } : PODS;
 }
 
 /** The model a foe wears: by its role with the pods on, else the power armour. */

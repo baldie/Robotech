@@ -1,0 +1,126 @@
+/**
+ * The room's messages (multiplayer phase 1a, #1556; spec
+ * docs/superpowers/specs/2026-12-15-multiplayer-design.md section 4.4).
+ *
+ * A room seats several clients and relays what each one's craft is doing to
+ * the others. Everything here is plain data, as #835's messages are: safe
+ * through `structuredClone` (a SharedWorker's port, a BroadcastChannel) and
+ * JSON (a WebSocket, phase 1b). In phase 1a the room is a relay and steps
+ * nothing: each page flies its own craft through its own local server and
+ * sends the room its input records (so the seat's queue, latch and checks run
+ * for real) and its craft's pose.
+ */
+import type { Press } from '../messages';
+
+/** The room protocol's version: bumped when one of these changes shape. */
+export const MP_VERSION = 3;
+
+/** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
+export type SeatId = number;
+
+/**
+ * Which body a seat is in (#1607): its craft, flying or parked, or the pilot
+ * out of it on foot. The pose is that body's.
+ */
+export type SeatBody = 'craft' | 'pilot';
+
+/** Where a seat's body is and which way it faces, at the sender's own tick. */
+export interface Pose {
+	/** The sender's client tick (its own fixed-step count). */
+	readonly tick: number;
+	/** The body this pose is of: the craft, or the pilot on foot (#1607). */
+	readonly body: SeatBody;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** The orientation, a unit quaternion. */
+	readonly qx: number;
+	readonly qy: number;
+	readonly qz: number;
+	readonly qw: number;
+}
+
+/**
+ * The flight stick on the wire: what the hands did, nothing derived
+ * (`speedBonus` stays off, core/net/mp/wire `INTENT_SORT`).
+ */
+export interface WireIntent {
+	readonly pitch: number;
+	readonly yaw: number;
+	readonly roll: number;
+	readonly throttle: number;
+	readonly boost: boolean;
+	readonly ground: { readonly turn: number; readonly strafe: number } | null;
+	readonly hop: boolean;
+	readonly crouch: boolean;
+}
+
+/** The pilot's stick on the wire: `warp`, `ride` and `taken` stay the page's until phase 4a. */
+export interface WireFoot {
+	readonly forward: number;
+	readonly right: number;
+	readonly turn: number;
+	readonly tilt: number;
+	readonly sprint: boolean;
+	readonly jump: boolean;
+	readonly crouch: boolean;
+	readonly use: boolean;
+	readonly radar: boolean;
+}
+
+/**
+ * One tick of the hands, as the room takes it: #835's `InputRecord` with the
+ * derived parts left behind and the aim as a point only (spec section 4.4).
+ */
+export interface WireRecord {
+	readonly tick: number;
+	readonly presses: readonly Press[];
+	readonly stick: { readonly intent: WireIntent; readonly foot: WireFoot | null } | null;
+	readonly held: {
+		readonly fire: boolean;
+		readonly exitHeld: boolean;
+		readonly look: number;
+		readonly aim: { readonly x: number; readonly y: number } | null;
+	};
+}
+
+/** Client to room. */
+export type RoomUp =
+	/** The first message: the protocol's version and the name asked for. */
+	| { readonly kind: 'hello'; readonly v: number; readonly name: string }
+	/**
+	 * Up to six numbered records (three a message in play), and the craft's
+	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
+	 */
+	| { readonly kind: 'input'; readonly records: readonly WireRecord[]; readonly pose: Pose | null }
+	/** Leaving: the page is going away. */
+	| { readonly kind: 'bye' };
+
+/** Who sits in the room. */
+export interface RosterEntry {
+	readonly id: SeatId;
+	readonly name: string;
+	/** The seat's flat tint, `#rrggbb` (core/net/mp/colour). */
+	readonly colour: string;
+}
+
+/** A snapshot: the latest pose of every seat that has sent one, at the room's tick. */
+export interface Snap {
+	readonly tick: number;
+	readonly players: readonly { readonly id: SeatId; readonly pose: Pose }[];
+}
+
+/** Room to client. */
+export type RoomDown =
+	| {
+			readonly kind: 'welcome';
+			readonly v: number;
+			readonly you: SeatId;
+			readonly tick: number;
+			readonly roster: readonly RosterEntry[];
+	  }
+	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
+	/** Someone joined or left: the whole roster. */
+	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
+	/** A snapshot, packed (core/net/mp/snap `encodeSnap`). */
+	| { readonly kind: 'snap'; readonly data: readonly number[] };

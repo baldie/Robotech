@@ -15,6 +15,8 @@ export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
  * building, so its scenes are of city 6.
  */
 const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
+/** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
+const WALKIN_CITY = 'biome=city&cityseed=10&intro=0';
 
 export interface Scenario {
 	/** What it shows, for `--list` and the report. */
@@ -41,7 +43,76 @@ const PHONE_UP: Step[] = [
 	{ frame: 34, touch: { x: 0.5, y: 0.34 } }
 ];
 
+/**
+ * Input prompts (#1480): the same three moments on a desktop and a phone, for
+ * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
+ * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * and lifts first, so the HUD draws for touch.
+ */
+const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
+	repair: {
+		about: 'On foot beside the damaged Veritech with a repair kit: Get in, and the hold to repair',
+		query: `${SHOT_CITY}&at=chase&repairpose=1`
+	},
+	fighter: {
+		about: "The fighter over the city: the right column's Missiles, Fire and Transform",
+		query: `${SHOT_CITY}&at=chase`
+	},
+	battloid: {
+		about: "Battloid on the street: Get out, Fire and Transform's tap and hold",
+		query: `${SHOT_CITY}&at=backtohull`
+	}
+};
+const LIFT: Step[] = [
+	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
+	{ frame: 13, touch: 'up' }
+];
+const promptScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		Object.entries(PROMPT_MOMENTS).flatMap(([name, m]) => [
+			[
+				`prompts-${name}`,
+				{ about: `Input prompts (#1480): ${m.about}`, query: m.query, frame: 20, hud: true }
+			],
+			[
+				`prompts-${name}-phone`,
+				{
+					about: `Input prompts (#1480) on a phone: ${m.about}`,
+					query: m.query,
+					frame: 20,
+					hud: true,
+					device: 'phone',
+					steps: LIFT
+				}
+			]
+		])
+	);
+
 export const SCENARIOS: Record<string, Scenario> = {
+	'window-glint': {
+		about:
+			'Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar`,
+		frame: 40,
+		// From the cockpit: the chase seat puts Guardian's back over the glint.
+		camera: 'craft,0,~0,-3,2'
+	},
+	'window-glint-fly': {
+		about:
+			'Window dolls (#1483): from the cockpit of the fighter low across the street from the glinting window',
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfly`,
+		frame: 12,
+		// From the cockpit: the chase seat puts the fighter over the glint.
+		camera: 'craft,0,~0,-14,1'
+	},
+	'window-punch': {
+		about:
+			"Window dolls (#1483): a Battloid stood before a window doll presses Use; the punch-in cut from inside the room, behind the doll, about 1.4 s in, the doll on its way out to the fist. Add --frames for the cut's strip",
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdoll`,
+		steps: [{ frame: 40, press: ['KeyF'] }],
+		frame: 130
+	},
+	...promptScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -65,6 +136,25 @@ export const SCENARIOS: Record<string, Scenario> = {
 			{ frame: 46, touch: { x: 0.5, y: 0.66 } }
 		],
 		frame: 56,
+		hud: true
+	},
+	'phone-foot': {
+		about:
+			'On foot on a phone (#1477): the touch HUD with the radar small, top left, no finger on it. phone-radar is the same moment with a finger on it',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		frame: 40,
+		hud: true
+	},
+	'phone-radar': {
+		about:
+			'On foot on a phone (#1477): a finger down on the radar itself holds it enlarged; the right half stays the camera',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		steps: [{ frame: 28, touch: { at: '#radar' } }],
+		frame: 40,
 		hud: true
 	},
 	spawn: {
@@ -97,6 +187,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
 	},
+	'window-landing': {
+		about:
+			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with the Still option of card #1532 (`?skyhold=still`), a strip shows the battle holding still as the eye falls',
+		query: `${SHOT_CITY}&at=window&skyhold=still`,
+		frame: 200,
+		steps: [{ frame: 60, press: ['KeyX'] }],
+		// The craft's own eyes, looking down +x at the glass, a little up.
+		camera: 'craft,0,90,10'
+	},
+	'window-landing-reseat': {
+		about:
+			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with option A of card #1532 as shipped (re-seating), the twin of window-landing',
+		query: `${SHOT_CITY}&at=window`,
+		frame: 200,
+		steps: [{ frame: 60, press: ['KeyX'] }],
+		// The craft's own eyes, looking down +x at the glass, a little up.
+		camera: 'craft,0,90,10'
+	},
 	'raid-blast': {
 		about:
 			"A raid's blast (#834, #1476): wave 2 (`?wave=2`) rumbles 4 s, then tears a new hole high in a wall; a strip shows the wall whole, the explosion, then the hole open under it",
@@ -106,6 +214,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 96,
 		// The same hole as breach-raid's (city 5's first raid hole, on the +z wall), from 160 m off at 40 degrees.
 		camera: '-748:406:700,160,40,4'
+	},
+	'wake-grounded': {
+		about:
+			"The intruder's wake (#1475): the first wave's lead come down through the hole and walking the streets on its legs; laid only in flight, the wake tails off behind it",
+		query: `${SHOT_CITY}&at=chase&death=off`,
+		// 250 ms frames: it is down by about 15 s and walking at 22.5 s (frame 90); from its side, so a wake behind it would show.
+		frameMs: 250,
+		frame: 90,
+		camera: 'foe,110,~90,-25'
 	},
 	'destroid-volley': {
 		about:
@@ -136,6 +253,29 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			"At the bottom of the U.N. Spacy hangar's lift (#1258, #1478): the Guardian on the hall's floor, the game's own eye behind it in the hall, not out past its wall",
 		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'hangar-parked': {
+		about:
+			"Parked on the U.N. Spacy hangar's lift in the hall (#1490), no Zentradi near so the lights are green: the prompt's tap F gets out, hold F raises the lift",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&waves=off&roam=off`,
+		frame: 30,
+		hud: true
+	},
+	'hangar-out': {
+		about:
+			"Out of the Veritech parked on the U.N. Spacy hangar's lift in the hall (#1490): a tap of F got out, the pilot on foot on the hall's floor beside it",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		steps: [{ frame: 30, press: ['KeyF'] }],
+		frame: 60,
+		camera: 'pilot,16,~150,-12',
+		hud: true
+	},
+	'hangar-room': {
+		about:
+			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
+		query: `biome=city&cityseed=9&intro=0&at=chase&unhangar=on&death=off&shotpilot=-965:-4.5:-579:180`,
 		frame: 30,
 		hud: true
 	},
@@ -294,6 +434,129 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,4,~0,-2'
 	},
+	'walkin-shops-street': {
+		about:
+			'The walk-in shops row from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-shops-door': {
+		about: "At the walk-in shops row's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-shops-out': {
+		about:
+			"Inside the walk-in shops row's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-shops-upper': {
+		about:
+			"The walk-in shops row's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-flats-street': {
+		about:
+			'The walk-in flats from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-flats-door': {
+		about: "At the walk-in flats's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-flats-out': {
+		about:
+			"Inside the walk-in flats's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-flats-upper': {
+		about:
+			"The walk-in flats's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-hall-street': {
+		about:
+			'The walk-in city hall from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door cut to our 2.4 m rule, rooms seen through its glass',
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:street`,
+		frame: 24,
+		camera: 'pilot,4,~0,-2'
+	},
+	'walkin-hall-door': {
+		about: "At the walk-in city hall's street door (#1381): walking in, over the pilot's shoulder",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:door`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 20,
+		camera: 'pilot,3,~0,-6'
+	},
+	'walkin-hall-out': {
+		about:
+			"Inside the walk-in city hall's ground floor (#1381), looking out to the street through its door and glass",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:ground`,
+		frame: 24,
+		camera: 'pilot,0,~180,-4'
+	},
+	'walkin-hall-upper': {
+		about:
+			"The walk-in city hall's top floor (#1381): the city's rooms inside the model's walls, out through its windows",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:upper`,
+		frame: 24,
+		camera: 'pilot,0,~0,-6'
+	},
+	'walkin-shops-walk': {
+		about:
+			"Walking in the walk-in shops row (#1381): across its first shop's floor, through where its party wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-hall-walk': {
+		about:
+			"Walking in the walk-in city hall (#1381): across its ground floor, through where its stair core stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-flats-walk': {
+		about:
+			"Walking in the walk-in flats (#1381): along its top floor behind the corridor, through where its cross wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-bank-walk': {
+		about:
+			"Walking in the walk-in bank (#1381): across its ground floor, through where its partition stood; the model's own inside walls are cut away at bake",
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 26,
+		camera: 'pilot,5,~0,-10'
+	},
 	'dragon-door': {
 		about:
 			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",
@@ -445,6 +708,21 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 40,
 		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
 		camera: 'pilot,9,~180,-6'
+	},
+	'drive-look-side': {
+		about:
+			"Driving with the look turned to the side (#1496): the hatchback pulled away, the look turned right with the arrow key and let go, then two seconds more at the wheel; the free look stays off the car's nose, as on foot",
+		// Hatch 343 of city 5 (as drive-turn). → held ~0.5 s at 3 rad/s turns the look ~90°.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] },
+			{ frame: 12, down: ['ArrowRight'] },
+			{ frame: 23, up: ['ArrowRight'] }
+		],
+		// About two seconds after the look was let go, still driving.
+		frame: 66
 	},
 	'car-get-in': {
 		about:

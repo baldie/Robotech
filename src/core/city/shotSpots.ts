@@ -19,11 +19,13 @@
  * - `sealed:roof`: on the first sealed building's top roof (#1380, a prefab or
  *   landmark tower, core/city/prefabs), at its middle, facing +z: the spot
  *   where the foot stage once built an inside for a building with no floors.
- * - `walkin:<kind>:<street|door|ground|upper>`: at the first walk-in pre-built
+ * - `walkin:<kind>:<street|door|ground|upper|walk>`: at the first walk-in pre-built
  *   building of that kind (#1381, `?prefabdoors=open`, core/city/prefabs):
  *   on the pavement `WALKIN_SPOT.street` out from its street door or
  *   `WALKIN_SPOT.door` out, facing in; `WALKIN_SPOT.ground` in on its ground
- *   floor, facing in; or in the middle of its top floor, facing its front.
+ *   floor, facing in; in the middle of its top floor, facing its front; or
+ *   (`walk`) on the floor and line `WALKIN_WALK` gives, facing along it, where
+ *   the model once had inside walls of its own.
  *
  * Engine-free: the page reads the spot and stages it as plain numbers.
  */
@@ -33,6 +35,7 @@ import { isHome } from './homes';
 import { createInteriors } from './interior';
 import { WHITE_DRAGON, type CityLayout } from './layout';
 import { planOfficeFloor } from './office';
+import { placeRect, prefabOf } from './prefabs';
 import { isHomeFloor, type HomeUse } from './rooms';
 import { shopFitOf, shopUnits } from './shopFit';
 
@@ -52,7 +55,23 @@ export type ShotPilot =
 	| { readonly kind: 'walkin'; readonly prefab: string; readonly where: WalkInWhere };
 
 /** Where `walkin:` stands the pilot (#1381). */
-export type WalkInWhere = 'street' | 'door' | 'ground' | 'upper';
+export type WalkInWhere = 'street' | 'door' | 'ground' | 'upper' | 'walk';
+
+/**
+ * Where `walkin:<kind>:walk` stands the pilot (#1381): on its ground floor or its
+ * top, at `from` facing `to`, in the model's own frame (the pack's, unscaled),
+ * a line across where the model drew inside walls the bake now cuts away
+ * (tools/assets/kits.ts OPEN_ROOMS): the shops' first party wall, city hall's
+ * stair core, a cross wall behind the flats' corridor, the bank's partition.
+ */
+export const WALKIN_WALK: Readonly<
+	Record<string, { top: boolean; from: readonly [number, number]; to: readonly [number, number] }>
+> = {
+	shops_row: { top: false, from: [-20.75, 2], to: [-8, 2] },
+	city_hall: { top: false, from: [-3, 2], to: [-14, 2] },
+	apartments: { top: true, from: [0, -4], to: [10, -4] },
+	bank: { top: false, from: [2, -5], to: [10, -5] }
+};
 
 /** How far out from a walk-in prefab's door `walkin:street` and `walkin:door` stand, and in `walkin:ground` (m). */
 export const WALKIN_SPOT = { street: 14, door: 2.5, ground: 3 } as const;
@@ -120,7 +139,7 @@ export function pickShotPilot(search: string): ShotPilot | null {
 		return { kind: 'dragon', where: arg ?? 'door' };
 	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
 	const where = raw.split(':')[2] ?? 'door';
-	if (head === 'walkin' && arg && ['street', 'door', 'ground', 'upper'].includes(where))
+	if (head === 'walkin' && arg && ['street', 'door', 'ground', 'upper', 'walk'].includes(where))
 		return { kind: 'walkin', prefab: arg, where: where as WalkInWhere };
 	const n = raw.split(':').map(Number);
 	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
@@ -253,6 +272,19 @@ export function walkInSpot(layout: CityLayout, kind: string, where: WalkInWhere)
 	const mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
 	// Facing in: against the door's outward normal.
 	const yaw = Math.atan2(-d.out[0], -d.out[1]);
+	if (where === 'walk') {
+		const line = WALKIN_WALK[kind];
+		const p = layout.buildings[id]!.prefab!;
+		if (!line) return null;
+		const s = prefabOf(p).enter?.scale ?? 1;
+		const on = ([x, z]: readonly [number, number]) => {
+			const r = placeRect({ x0: x * s, x1: x * s, z0: z * s, z1: z * s }, p.x, p.z, p.yaw);
+			return [r.x0, r.z0] as const;
+		};
+		const [a, b] = [on(line.from), on(line.to)];
+		const f = line.top ? inside.floors.at(-1)! : inside.floors[0]!;
+		return { at: { x: a[0], y: f.y, z: a[1] }, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) };
+	}
 	if (where === 'upper') {
 		const f = inside.floors.at(-1)!;
 		const n = f.outline.length;

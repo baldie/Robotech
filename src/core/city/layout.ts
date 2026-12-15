@@ -209,11 +209,6 @@ export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
 	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
 }
 
-/** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
-export function withOldRooms(layout: CityLayout): CityLayout {
-	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
-}
-
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -304,6 +299,14 @@ export interface PrefabPlace {
 	 * kit's, at `scale`; its last part is the body the inside fills. Absent: sealed.
 	 */
 	readonly open?: PrefabOpen;
+	/**
+	 * Where its model draws its own ground floor (#1500), in the world: that
+	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn
+	 * open under it (render/city/build), never two floors in one plane. The
+	 * pilot's paving stays whole there: its top is the floor's. Absent: the
+	 * model draws no floor at the street (its walls stand on the paving).
+	 */
+	readonly floor?: Rect;
 }
 
 /** A walk-in pre-built building's inside (#1381), as core/city/interior plans it: plain numbers. */
@@ -539,12 +542,6 @@ export interface CityLayout {
 	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
 	 */
 	readonly whiteDragonRoom?: true;
-	/**
-	 * No homes (#1290, `?rooms=old`, Options > Experimental > Homes): every building's upper
-	 * floors are offices, as before core/city/rooms furnished flats. Absent in the
-	 * standard city.
-	 */
-	readonly oldRooms?: true;
 }
 
 /**

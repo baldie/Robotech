@@ -4,7 +4,11 @@
 // phone's boot check and its visual shots; judged here, with no browser, so
 // the rule is unit tested.
 
-/** The HUD's on-screen controls a thumb presses (index.html): the top plates, the thumb column, the Use prompt. */
+/**
+ * The HUD's on-screen controls a thumb presses (index.html): the top plates,
+ * the thumb column, the Use prompt, and the radar on foot (#1477: a finger on
+ * it holds it enlarged).
+ */
 export const TOUCH_CONTROLS = [
 	'#reset',
 	'#menu',
@@ -17,7 +21,8 @@ export const TOUCH_CONTROLS = [
 	'#exit',
 	'#drop',
 	'#drive',
-	'#repair-radial'
+	'#repair-radial',
+	'#radar'
 ] as const;
 
 export interface Box {

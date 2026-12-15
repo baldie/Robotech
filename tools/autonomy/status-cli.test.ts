@@ -62,6 +62,21 @@ describe('parseArgs', () => {
 	});
 });
 
+describe('card revision verbs (#1447)', () => {
+	it('reads revising and settled with their one-line note', () => {
+		const cmd = (...a: string[]) => parseArgs(['9', ...a], CLOUD, NOW).cmd;
+		expect(cmd('revising', 'three', 'new', 'looks')).toEqual({
+			kind: 'revising',
+			note: 'three new looks'
+		});
+		expect(cmd('settled', '--note', 'A keeps what shipped')).toEqual({
+			kind: 'settled',
+			note: 'A keeps what shipped'
+		});
+		expect(() => cmd('revising')).toThrow(/one-line summary/);
+	});
+});
+
 describe('cardProblem', () => {
 	const hold = { kind: 'hold' as const, reason: 'waits on David', card: 3 };
 	it('wants an open decision card for a hold', () => {
@@ -140,6 +155,36 @@ describe('runStatus', () => {
 		expect(f.calls).toEqual(['GET /issues/9/comments?per_page=100&page=1']);
 		expect(parseStatus(out[0]!)?.state).toBe('open');
 		expect(out[1]).toContain('dry run');
+	});
+
+	it('closes an open decision card it marks overtaken, and nothing else', async () => {
+		const calls: string[] = [];
+		const target = (n: number, raw: object) => {
+			const api: RestApi = async <T>(
+				path: string,
+				init: { method?: string; body?: unknown } = {}
+			) => {
+				const method = init.method ?? 'GET';
+				calls.push(
+					`${method} ${path}${init.body && method === 'PATCH' ? ' ' + JSON.stringify(init.body) : ''}`
+				);
+				if (path.startsWith(`/issues/${n}/comments`) && method === 'GET') return [] as T;
+				if (path === `/issues/${n}` && method === 'GET') return raw as T;
+				return {} as T;
+			};
+			return runStatus(
+				api,
+				{ number: n, dryRun: false, cmd: { kind: 'overtaken', by: 1500 } },
+				{ now: NOW }
+			);
+		};
+		await target(1297, { state: 'open', labels: [{ name: 'decision' }] });
+		expect(calls).toContain('PATCH /issues/1297 {"state":"closed","state_reason":"not_planned"}');
+		calls.length = 0;
+		await target(41, { state: 'open', labels: [], pull_request: {} });
+		await target(42, { state: 'open', labels: [{ name: 'task' }] });
+		await target(43, { state: 'closed', labels: [{ name: 'decision' }] });
+		expect(calls.some((c) => c.startsWith('PATCH'))).toBe(false);
 	});
 
 	it('shows the status, or what the old tags say', async () => {

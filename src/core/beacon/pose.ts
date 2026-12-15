@@ -22,7 +22,7 @@ import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import { PARKED } from '../depot/pose';
 import type { Run, RunRules } from '../run';
-import { foeSpots } from '../body/foes';
+import { allFoes, foeSpots, idOf, slotOf } from '../body/foes';
 import { FOE_LOOKS, foeModel } from '../foes/pods';
 import { createHealth } from '../combat/damage';
 import { startRoam } from '../guide/roam';
@@ -236,14 +236,17 @@ function aimed(b: Beacon, run: Run, seed: number, t: BeaconTuning): Beacon {
 	const s = b.strike;
 	if (!s || !b.planted) return b;
 	const spots = standing(run);
-	const marked = strikeTargets(b, spots, s.post, t);
+	const slots = strikeTargets(b, spots, s.post, t);
 	const aim = volleyAim(
 		b.planted.at,
-		marked.map((i) => spots[i]!),
+		slots.map((i) => spots[i]!),
 		seed,
 		s.post.y,
 		t
 	);
+	// Marked by id (#1540), as core/run marks them.
+	const foes = allFoes(run);
+	const marked = slots.map((i) => idOf(foes[i]!, i));
 	return { ...b, marked, strike: { ...s, ...(aim ? { aim } : {}) } };
 }
 
@@ -342,7 +345,8 @@ function cutPose(
 	const plantedAt = planted.planted!;
 	if (order >= CUT_SHOTS.indexOf('fire')) {
 		const spots = standing(parked);
-		const targets = planted.marked.map((i) => spots[i]!);
+		const foes = allFoes(parked);
+		const targets = planted.marked.map((id) => spots[slotOf(foes, id)]!);
 		const rounds = volley(s.post, at, targets, s.fireAt, seed, s.post.y, cutFlight(t, ct));
 		const aim = roundsAim(rounds) ?? s.aim;
 		s = { ...s, rounds, ...(aim ? { aim } : {}), ...(rounds.length ? {} : { held: true }) };

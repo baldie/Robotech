@@ -110,6 +110,8 @@ import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { playsCutScenes, startWindowCut, windowCutOn, type WindowCut } from './guardian/windowCut';
+import type { WindowDoll } from './city/windowDolls';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -120,21 +122,28 @@ import {
 	beatEnds,
 	beatOver,
 	createCassette,
-	cassetteOffer,
+	cassetteSpot,
 	cutsceneOn,
+	discOnShelf,
 	freeSpot,
 	hearsSong,
 	holdPoint,
+	playDisc,
+	playingStereo,
+	shelveDisc,
 	standAt,
 	shotEye,
 	spellbound,
 	stepHeld,
 	stereoBlown,
+	stereoLost,
+	takeDisc,
 	transfix,
 	wake,
 	wreckBuilding,
 	type Cassette,
 	type CassetteOffer,
+	type CassetteSpot,
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
@@ -200,7 +209,16 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, FOE_LOOKS, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
-import { allFoes, foeSpots, mapFoes, withFoe, withFoes } from './body/foes';
+import {
+	allFoes,
+	foeSpots,
+	idOf,
+	mapFoes,
+	slotOf,
+	stampFoes,
+	withFoe,
+	withFoes
+} from './body/foes';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody, standOf } from './foes/bodies';
@@ -278,6 +296,7 @@ import {
 	missilesReady,
 	stepMissiles,
 	type Burst,
+	type MissileFoe,
 	type MissileState
 } from './missile/missile';
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
@@ -357,6 +376,7 @@ import {
 	createLift,
 	liftHold,
 	liftOffer,
+	parkedBelow,
 	stepLift,
 	type LiftTuning,
 	type SpacyLift
@@ -387,6 +407,7 @@ import {
 	type Raid,
 	type RaidRules
 } from './waves/raid';
+import { flightSeed } from './waves/flight';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -686,7 +707,7 @@ export interface RunRules {
 	} | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`; the
-	 * city, on foot): where the record store and the stereo are, the roof
+	 * city, on foot): where the record stores and the radio shops are (#1482), the roof
 	 * height at a point on plan (the held cross over them), and the tuning.
 	 * Absent or null: no cassette.
 	 */
@@ -694,11 +715,11 @@ export interface RunRules {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
 		/**
-		 * Where held Zentraedi stand on the street before the shop, best first
-		 * (#786, core/cassette/sites holdSpots): their soles. Absent, along the
-		 * street (cassette holdPoint).
+		 * Where held Zentraedi stand on the street before each radio shop, best
+		 * first (#786, core/cassette/sites holdSpots), in `sites.stereos` order
+		 * (#1482): their soles. Absent, along the street (cassette holdPoint).
 		 */
-		readonly spots?: readonly Vec3[];
+		readonly spots?: readonly (readonly Vec3[])[];
 		readonly tuning: CassetteTuning;
 		/**
 		 * The street grid a pod on its legs runs down to its spot (#892,
@@ -720,7 +741,18 @@ export interface RunRules {
 	 */
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+		/**
+		 * The window dolls still to take (#1483, city/windowDolls; Options >
+		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 */
+		readonly windows?: () => readonly WindowDoll[];
 	} | null;
+	/**
+	 * Whether this world plays cut scenes (#1599; guardian/windowCut
+	 * `playsCutScenes`, the one check). Absent or true: it does (single
+	 * player). False: none, as multiplayer will.
+	 */
+	readonly cutScenes?: boolean;
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
@@ -793,6 +825,11 @@ export interface Run {
 	readonly clock: number;
 	/** The intruder leading the way in (#226); null in any run without it. */
 	readonly lead: Lead | null;
+	/**
+	 * The last foe id given (#1540, body/foes `stampFoes`): each foe that joins
+	 * the run takes the next. Absent: none given yet.
+	 */
+	readonly foeSerial?: number;
 	/** The gun pod (#220): with Guardian and its aim; null in any other run. */
 	readonly gun: GunState | null;
 	/**
@@ -869,6 +906,18 @@ export interface Run {
 	readonly waves: Waves | null;
 	/** The raids this run (#834): its seed, the holes blasted, the cutscene. Absent or null without them. */
 	readonly raid?: Raid | null;
+	/**
+	 * A Use press a frozen step dropped (#1564: the press that skipped a
+	 * cutscene, or one under MIA), or the press that got in (#1490), has its release still to come, as a tap
+	 * (#920) on a later sample: true until that tap is read and spent with it,
+	 * or the press turns into a hold (no tap then). Absent or false: none owed.
+	 */
+	readonly tapOwed?: boolean;
+	/**
+	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
+	 * a window doll, seen from inside the room. Absent or null: none playing.
+	 */
+	readonly windowCut?: WindowCut | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -1130,6 +1179,11 @@ export interface RunStep {
 	 */
 	readonly reached?: ReachTarget;
 	/**
+	 * A Battloid's fist went through a window doll's pane this step (#1483):
+	 * the pane (also in `run.broken`) and its middle, for the glass to break.
+	 */
+	readonly punched?: { readonly pane: string; readonly at: Vec3 };
+	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
@@ -1180,7 +1234,7 @@ export function createRun(
 				rules.gear.tuning
 			)
 		: null;
-	return {
+	return stampFoes({
 		intro,
 		mission,
 		missionBefore: mission,
@@ -1235,8 +1289,8 @@ export function createRun(
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
 		// A spare in the bays every run (#451), a retry too.
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
-		// The tape back on its shelf every run (#450), a retry too.
-		...(rules.cassette ? { cassette: createCassette() } : {}),
+		// Every disc back on its shelf, every boombox standing, every run (#450, #1482), a retry too.
+		...(rules.cassette ? { cassette: createCassette(rules.cassette.sites) } : {}),
 		// No toolkit, and every depot standing, every run (#446), a retry too.
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
@@ -1245,7 +1299,7 @@ export function createRun(
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
 		...(rules.spacy ? { spacy: createLift() } : {})
-	};
+	});
 }
 
 /** This run's supplies: none for a shield there is not (`?shield=off`). */
@@ -1334,11 +1388,14 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
  * branch that reads input differently changes this too.
  */
 export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
-	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: false };
+	// Frozen reads the skip too, so none banks up under MIA (#1564).
+	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: true };
 	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
+	// The punch-in cut (#1483): held as the others, any press skips it.
+	if (windowCutOn(run.windowCut, run.clock)) return { stick: true, skip: true };
 	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
 	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
 	// no branch of its own, so the stick off the rails as ever.
@@ -1346,6 +1403,8 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 }
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	// Every foe carries its id before anything saves a reference to it (#1540).
+	run = stampFoes(run);
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
@@ -1355,6 +1414,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return watchCut(run, input, rules);
+	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
+	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
@@ -1374,7 +1435,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
-	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
+	const step = rules.beacon ? strike(escorted, rules.beacon, rules, occludersOf(rules)) : escorted;
 	const fought = scavenge(
 		backblast(
 			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
@@ -1417,9 +1478,15 @@ export function lostWithCar(was: Run, step: RunStep, rules: RunRules): RunStep {
 	if (!rules.death || !a || !b || a.id !== b.id || wrecked(a) || !wrecked(b)) return step;
 	if (step.run.death.mia) return step;
 	const at = bodyAt(step.run);
+	// A death in the won window cancels the win (#1570): the waves ran before this, so a
+	// stamp that landed on this very step is taken back (#1585); MIA freezes the waves after.
+	const w = step.run.waves;
+	const late =
+		w && rules.waves && victorious(w, rules.waves) && !victorious(was.waves, rules.waves);
+	const waves = late ? { ...w, phaseMs: was.waves ? was.waves.phaseMs : 0 } : w;
 	return {
 		...step,
-		run: { ...step.run, death: pilotKilled(step.run.death, step.run.clock, at) },
+		run: { ...step.run, waves, death: pilotKilled(step.run.death, step.run.clock, at) },
 		drive: { ...step.drive, lost: true },
 		death: { hull: !!step.death?.hull, mia: true }
 	};
@@ -1996,14 +2063,24 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
-	// The record store down (#924): a tape lying out stays where it lies for good.
-	if (run.hand && sites.store.building === building && !run.hand.homesDown?.includes(building))
+	// A record store down (#924): a disc lying out from it stays where it lies for good.
+	if (
+		run.hand &&
+		sites.stores.some((s) => s.building === building) &&
+		!run.hand.homesDown?.includes(building)
+	)
 		run = { ...run, hand: { ...run.hand, homesDown: [...(run.hand.homesDown ?? []), building] } };
 	const next = wreckBuilding(c, sites, building);
 	if (next === c) return run;
-	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
+	// The playing boombox down: the song cuts out and the held wake (#450).
+	if (c.phase === 'playing' && next.phase !== 'playing') run = { ...wakeHeld(run), cassette: next };
+	else run = { ...run, cassette: next };
+	if (next.phase !== 'silent') return run;
+	// No song left (#1482: every source gone). A disc put down (#918) is no use: it goes too.
 	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
-	return c.phase === 'playing' ? silenceStereo(run) : { ...run, cassette: next };
+	// A disc still carried leaves the hand: its tick goes with it (#1565).
+	if (c.phase === 'carried') run = spendProtoculture(run, rules);
+	return run;
 }
 
 /**
@@ -2017,8 +2094,11 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 export function stageSong(run: Run, rules: RunRules): Run {
 	const c = rules.cassette;
 	if (!c || !run.lead) return run;
-	const { door, out } = c.sites.stereo;
-	const spot = c.spots?.[0] ?? holdPoint(c.sites, 0, c.tuning);
+	// The first radio shop's (#1482): the one the song plays from.
+	const stereo = c.sites.stereos[0];
+	if (!stereo) return run;
+	const { door, out } = stereo;
+	const spot = c.spots?.[0]?.[0] ?? holdPoint(stereo, 0, c.tuning);
 	// Along the street, toward the middle of the city: the eye never ends up in the hold's wall.
 	const way = -out.z * spot.x + out.x * spot.z > 0 ? -1 : 1;
 	const along = { x: -out.z * way, y: 0, z: out.x * way };
@@ -2057,19 +2137,37 @@ export function stageSong(run: Run, rules: RunRules): Run {
 		...mapFoes(run, (f, k) => f && loose(f, k)),
 		craft,
 		craftBefore: craft,
-		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
+		cassette: playDisc(takeDisc(run.cassette ?? createCassette(c.sites), 0), 0, run.clock)
 	};
 }
 
+/** Every Zentraedi the song held wakes; a boss still reeling reels on. */
+function wakeHeld(run: Run): Run {
+	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
+	return mapFoes(run, freed);
+}
+
 /**
- * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
- * or with its building (core/cassette wreckBuilding). The song cuts out and
- * every Zentraedi it held wakes; a boss still reeling reels on.
+ * The playing boombox destroyed (#450): beside a Zentraedi blowing up, by a
+ * dumbfire, or with its building (core/cassette wreckBuilding). The song cuts
+ * out and every Zentraedi it held wakes; a boss still reeling reels on.
+ * Another disc in another boombox plays it again (#1482); with none left
+ * (`songLeft`), there is no song this run.
  */
 export function silenceStereo(run: Run): Run {
 	if (run.cassette?.phase !== 'playing') return run;
-	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
-	return { ...mapFoes(run, freed), cassette: { ...run.cassette, phase: 'silent' } };
+	return { ...wakeHeld(run), cassette: stereoLost(run.cassette) };
+}
+
+/**
+ * A new song put on (#1482): the Zentraedi the last one woke (its boombox
+ * destroyed, or a hit) are themselves again, and this one can hold them.
+ * A boss still reeling from the last reels on.
+ */
+function freshSong(run: Run): Run {
+	const fresh = (foe: Lead | null) =>
+		foe?.transfix?.state === 'woken' ? { ...foe, transfix: null } : foe;
+	return mapFoes(run, fresh);
 }
 
 /**
@@ -2084,7 +2182,10 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const c = run.cassette;
 	if (!c || c.phase !== 'playing') return step;
 	const { sites, tuning } = rules;
-	const stereo = sites.stereo.at;
+	const playing = playingStereo(c, sites);
+	if (!playing) return step;
+	const stereo = playing.at;
+	const spots = rules.spots?.[c.on ?? 0] ?? [];
 	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
@@ -2099,8 +2200,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
-		if (!hearsSong(foe.position, sites, tuning)) return foe;
-		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
+		if (!hearsSong(foe.position, playing, tuning)) return foe;
+		const feet = freeSpot(spots, taken, playing, tuning);
 		taken.push(feet);
 		const hold = standAt(foe, feet, tuning);
 		// A pod on its legs runs there down the streets (#892): its way, once.
@@ -2125,7 +2226,12 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 				best = i;
 			}
 		});
-		if (best >= 0) cassette = { ...c, shot: { foe: best, eye: shotEye(all[best]!, tuning) } };
+		// Its subject by id (#1540): the cutscene outlives the step, and the slots shift.
+		if (best >= 0)
+			cassette = {
+				...c,
+				shot: { foe: idOf(all[best]!, best), eye: shotEye(all[best]!, tuning) }
+			};
 	}
 	if (taking === run && cassette === c) return step;
 	return {
@@ -2151,6 +2257,24 @@ function withEvents(step: RunStep, events: readonly BodyEvent[]): RunStep {
 }
 
 /**
+ * The boombox a held Zentraedi's spot `hold` stands before (#1482): the
+ * nearest. Its spots are on the street at its door, and the radio shops
+ * stand `spacing` apart, so it is never another's.
+ */
+function stereoOfHold(sites: CassetteSites, hold: Vec3): Vec3 {
+	let best = hold;
+	let gap = Infinity;
+	for (const shop of sites.stereos) {
+		const d = Math.hypot(shop.at.x - hold.x, shop.at.z - hold.z);
+		if (d < gap) {
+			gap = d;
+			best = shop.at;
+		}
+	}
+	return best;
+}
+
+/**
  * A Zentraedi in the song's hold, stepped (#450): held, or the boss reeling.
  * A boss that shakes it off comes back angrier: it has you, and its guns are cool.
  */
@@ -2158,7 +2282,8 @@ function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
 	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
 	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
-	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning, pitched);
+	// Facing the boombox it was held by (#1482): the one its spot stands before.
+	const out = stepHeld(foe, stereoOfHold(c.sites, foe.transfix!.hold), STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
 	const alert = out.roam.alert;
 	return {
@@ -2185,25 +2310,29 @@ function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 }
 
 /**
- * The context press on foot (#450, the Get out slot): takes the tape (its
- * tick on every bar, #444) or puts it on (the tick spent).
+ * The context press on foot (#450, the Get out slot): takes the disc off
+ * record store `spot.shop`'s shelf (its tick on every bar, #444) or puts it
+ * in boombox `spot.shop` (the tick spent): any disc in any boombox (#1482).
  */
-function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep {
+function useTape(
+	step: RunStep,
+	spot: Pick<CassetteSpot, 'offer' | 'shop'> | null,
+	rules: RunRules
+): RunStep {
 	const { run } = step;
-	if (!offer || !run.cassette) return step;
-	if (offer === 'take') {
-		const carried = collectProtoculture(
-			{ ...run, cassette: { ...run.cassette, phase: 'carried' } },
-			rules
-		);
+	const c = run.cassette;
+	if (!spot || !c) return step;
+	if (spot.offer === 'take') {
+		const next = takeDisc(c, spot.shop);
+		if (next === c) return step;
+		const carried = collectProtoculture({ ...run, cassette: next }, rules);
 		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
 	}
 	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
 	const songAt = run.clock + (rules.cassette?.tuning.insertMs ?? 0);
-	const playing = spendProtoculture(
-		{ ...run, cassette: { ...run.cassette, phase: 'playing', playedAt: songAt } },
-		rules
-	);
+	const next = playDisc(c, spot.shop, songAt);
+	if (next === c) return step;
+	const playing = spendProtoculture({ ...freshSong(run), cassette: next }, rules);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
 }
 
@@ -2316,7 +2445,9 @@ export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
 	}
-	const store = rules.cassette?.sites.store.building;
+	// The record store the disc came from (#1482).
+	const from = run.cassette?.from;
+	const store = from == null ? undefined : rules.cassette?.sites.stores[from]?.building;
 	return store !== undefined && !(run.hand?.homesDown ?? []).includes(store);
 }
 
@@ -2337,7 +2468,7 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 	if (hand === run.hand) return run;
 	const shelved =
 		home.includes('tape') && run.cassette?.phase === 'dropped'
-			? { cassette: { ...run.cassette, phase: 'shelf' as const } }
+			? { cassette: shelveDisc(run.cassette) }
 			: {};
 	const racked =
 		home.includes('beacon') && run.beacon?.phase === 'dropped'
@@ -2352,17 +2483,19 @@ export function heldBy(run: Run, rules: RunRules): Item | null {
 }
 
 /**
- * What the context press does for Minmei's cassette now (#450): take the
- * tape, play it, or nothing. With the hand full (#918), taking it swaps (#1254).
+ * What the context press does for Minmei's cassette now (#450): take a
+ * disc, play it, or nothing. With the hand full (#918), taking it swaps (#1254).
  */
 export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
+	return tapeSpot(run, rules)?.offer ?? null;
+}
+
+/** Which shop the press acts on now (#1482): the nearest beside the pilot, faced (#1175). */
+export function tapeSpot(run: Run, rules: RunRules): CassetteSpot | null {
 	const c = rules.cassette;
 	if (!c) return null;
-	const offer = cassetteOffer(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
-	// Facing the shelf, or the stereo (#1175).
-	if (offer && !facesSpot(run, rules)(offer === 'take' ? c.sites.store.at : c.sites.stereo.at))
-		return null;
-	return offer;
+	const spot = cassetteSpot(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
+	return spot && facesSpot(run, rules)(spot.at) ? spot : null;
 }
 
 /**
@@ -2437,10 +2570,12 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (run.mode.reach) return null;
 	// A pickup in front (#701).
 	if (reachNow(run, rules)) return 'reach';
-	// The hangar's lift (#1258): green, the hold rides; riding or in the hall, nobody gets out.
+	// The hangar's lift (#1258): green, the hold rides; riding, nobody gets out.
 	const deck = spacyUse(run, rules);
 	if (deck === 'tap') return 'lower';
-	if (deck === 'none') return liftOffer(run.spacy) === 'raise' ? 'raise' : null;
+	if (deck === 'none') return null;
+	// Parked in the hall (#1490): green, a tap gets out and the hold rides up; else out as ever.
+	if (deck === 'hall' && liftOffer(run.spacy) === 'raise') return 'raise';
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 
@@ -2610,6 +2745,8 @@ type BeaconRules = NonNullable<RunRules['beacon']>;
 function strike(
 	step: RunStep,
 	rules: BeaconRules,
+	/** The run's rules (#1560): the foes' shields, mien and alert, so a shell hits as any weapon does. */
+	runRules: RunRules,
 	occluders: Occluders | null,
 	/** The cutscene skipped (#1030): the volley fired if it has not, every round down now, the strike over. */
 	skip = false
@@ -2633,19 +2770,22 @@ function strike(
 	// beacon, else the nearest in its range; then the marks stay on those it was
 	// fired at. Never the player's zone for want of a foe.
 	const waiting = !rounds.length && !s.held;
-	let marked = waiting
+	// The marks are foes' ids (#1540), never their slots: the slots shift as foes go down.
+	const all = allFoes(run);
+	const slots = waiting
 		? strikeTargets(
 				b,
 				foes.map((f) => f?.position ?? null),
 				s.post,
 				t
 			)
-		: b.marked.filter((i) => foes[i]);
+		: b.marked.map((id) => slotOf(all, id)).filter((i) => i >= 0 && foes[i]);
+	let marked = slots.map((i) => idOf(foes[i]!, i));
 	let aim = s.aim;
 	let held = s.held;
 	if (waiting) {
 		// Where each stands (#1098): a walker's soles, on the street or a roof; a flyer's body.
-		const targets = marked.map((i) => {
+		const targets = slots.map((i) => {
 			const f = foes[i]!;
 			const y = f.walker ? f.position.y - f.walker.stand : f.position.y;
 			return { x: f.position.x, y, z: f.position.z };
@@ -2679,11 +2819,15 @@ function strike(
 			const share = f && occluders ? exposure(occluders, r.to, bodyTarget(f.position, 4)) : 1;
 			const n = f ? Math.round(shellHits(r.to, f.position, t) * share) : 0;
 			if (!n) return;
-			const struck = applyHit(hitRun, {
-				victim: { kind: 'foe', index: i },
-				hits: n,
-				damage: DAMAGE.dumbfire
-			});
+			const struck = applyHit(
+				hitRun,
+				{
+					victim: { kind: 'foe', index: i },
+					hits: n,
+					damage: DAMAGE.dumbfire
+				},
+				runRules
+			);
 			hitRun = struck.run;
 			events = [...events, ...struck.events];
 		});
@@ -2776,7 +2920,7 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 	return world.length ? [...yours, ...world] : yours;
 }
 
-/** A foe's quarry with its own sounds left out (#1150): `foe` is its slot in `allFoes`. */
+/** A foe's quarry with its own sounds left out (#1150): `foe` is its id (#1540, `idOf`). */
 function earsOf(quarry: Quarry, foe: number): Quarry {
 	const noise = notOwn(quarry.noise, foe);
 	return noise === quarry.noise ? quarry : { ...quarry, noise: noise! };
@@ -2829,7 +2973,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		const moved = stepFoe(
 			foe,
 			rules,
-			earsOf(quarry, k + 1),
+			earsOf(quarry, idOf(foe, k + 1)),
 			run.waves!.index * 8 + k + 1,
 			allFoes(run)
 		);
@@ -2920,8 +3064,10 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
  */
 function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// A press skips it (#1030): the wave flies on in under the player's control.
-	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
-	const raided = frozen(run, input);
+	const tapped = input.skip?.() ?? false;
+	const used = input.exit?.() ?? false;
+	const skip = tapped || used;
+	const raided = frozen(run, input, used);
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
 	const b = raided.beacon;
 	const still =
@@ -2974,11 +3120,14 @@ function dropStep(foe: Lead, rules: RunRules, salt: number, hold: boolean): Lead
  * strike over.
  */
 function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const skip = (input.skip?.() ?? false) || (input.exit?.() ?? false);
-	const still = frozen(run, input);
+	const tapped = input.skip?.() ?? false;
+	const used = input.exit?.() ?? false;
+	const skip = tapped || used;
+	const still = frozen(run, input, used);
 	const step = strike(
 		{ run: still, contact: null, hit: null },
 		rules.beacon!,
+		rules,
 		occludersOf(rules),
 		skip
 	);
@@ -3166,7 +3315,13 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const after = raid?.blasted() ?? before;
 	return {
 		...step,
-		run: { ...run, waves: out.waves, lead: out.lead, ...(after ? { raid: after } : {}) },
+		// A new wave's foes take their ids as they come (#1540).
+		run: stampFoes({
+			...run,
+			waves: out.waves,
+			lead: out.lead,
+			...(after ? { raid: after } : {})
+		}),
 		...(out.events === NO_EVENTS ? {} : { waves: out.events })
 	};
 }
@@ -3216,7 +3371,14 @@ function raidStep(run: Run, rules: RunRules) {
 		blasted = raidBlast(raid, hole, to[0] ?? hole.hole, t);
 		return {
 			breach: hole,
-			entry: { hole: raid.holes.length, to, pace: t.pace, ...(land ? { land } : {}) },
+			entry: {
+				hole: raid.holes.length,
+				to,
+				pace: t.pace,
+				...(land ? { land } : {}),
+				// Smooth flight in (#1471), each foe's own from the raid's seed; `?raidflight=rigid` the straight legs.
+				...(rules.raid!.flight === 'rigid' ? {} : { flight: flightSeed(raid.seed, index) })
+			},
 			delayMs: t.blastMs
 		};
 	};
@@ -3256,6 +3418,30 @@ function pickFoe(
 		best = i;
 	});
 	return best;
+}
+
+/**
+ * The foe the missiles' lock is on (#1540): the one it holds, by id, while it
+ * is up and in sight, so a lock never slides to a foe nearer the nose; else
+ * the one off the nose (`pickFoe`). A slot of foesOf, or null for none.
+ */
+function lockFoe(run: Run, occluders: Occluders | null): number | null {
+	const lock = run.missiles?.lock;
+	if (lock?.locked && lock.on != null) {
+		const k = slotOf(allFoes(run), lock.on);
+		const f = k < 0 ? null : foesOf(run)[k];
+		if (f && (!occluders || seen(occluders, run.craft.position, f.position))) return k;
+	}
+	return pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
+}
+
+/** Every foe up, by id (#1540): what a missile may home on or meet. */
+function missileFoes(run: Run): MissileFoe[] {
+	const out: MissileFoe[] = [];
+	foesOf(run).forEach((f, k) => {
+		if (f) out.push({ id: idOf(f, k), at: f.position });
+	});
+	return out;
 }
 
 /**
@@ -3473,9 +3659,12 @@ const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0
 
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
- * dropped, so none banks up into the retry; only the clock moves.
+ * dropped (every one of `PRESSES`, core/net/messages: core/skipTap.test), so
+ * none banks up into the retry; only the clock moves. A cutscene holds the
+ * run the same way. `used`: the Use already read this step (a cutscene's
+ * skip). A dropped Use's release tap is owed and dropped too (#1564).
  */
-function frozen(run: Run, input: RunInput): Run {
+function frozen(run: Run, input: RunInput, used = false): Run {
 	input.launch();
 	input.intent();
 	input.transform?.();
@@ -3484,18 +3673,23 @@ function frozen(run: Run, input: RunInput): Run {
 	input.fire?.();
 	input.aim?.();
 	input.missile?.();
-	input.exit?.();
+	const exit = (input.exit?.() ?? false) || used;
 	input.foot?.();
+	input.drop?.();
+	const tap = input.exitTap?.() ?? false;
+	const held = input.exitHeld?.() ?? false;
+	input.skip?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	return {
-		...run,
+		...owing(run, (exit || !!run.tapOwed) && !tap && !held),
 		craftBefore: run.craft,
 		missionBefore: run.mission,
 		footBefore: run.foot,
 		lead,
-		// The victory stamp's clock (#447) runs on under it, as the MIA screen's does.
+		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
+		// a death in the won window cancels the win, so the run ends one way only.
 		waves: heldWaves(
-			run.waves?.phase === 'won'
+			run.waves?.phase === 'won' && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
 		),
@@ -3504,6 +3698,11 @@ function frozen(run: Run, input: RunInput): Run {
 		boost: false,
 		clock: run.clock + STEP_MS
 	};
+}
+
+/** `run` owing the tap of a dropped Use (#1564), or not: the same run when nothing changes. */
+function owing(run: Run, owed: boolean): Run {
+	return owed === !!run.tapOwed ? run : { ...run, tapOwed: owed };
 }
 
 /**
@@ -3776,6 +3975,17 @@ export function keepOverFloor<S extends GuardianStepOf>(
 	};
 }
 
+/**
+ * Parked on the hangar's lift in the hall (#1490): the machine, its pilot in
+ * it, takes no stick, turn or transform until the deck rides it back up.
+ */
+function spacyParked(run: Run, rules: RunRules): boolean {
+	const s = rules.spacy;
+	return (
+		!!s && playerModeOf(run) !== 'foot' && parkedBelow(s.hangar, run.spacy, run.craft.position)
+	);
+}
+
 /** Riding the hangar's lift (#1258): held on its deck, where it stood on plan, still. */
 function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
 	const s = rules.spacy;
@@ -3786,14 +3996,16 @@ function onSpacyLift(run: Run, rules: RunRules): FlightState | null {
 
 /**
  * What the Use does by the hangar's lift (#1258): 'tap' green on its deck at
- * the street (a tap gets out, the hold rides); 'none' riding it, or down in
- * the hall (nobody gets out there); null anywhere else, as ever.
+ * the street (a tap gets out, the hold rides); 'none' riding it (nobody gets
+ * out); 'hall' down in the hall (#1490: a tap gets out, the hold rides up);
+ * null anywhere else, as ever.
  */
-function spacyUse(run: Run, rules: RunRules): 'tap' | 'none' | null {
+function spacyUse(run: Run, rules: RunRules): 'tap' | 'hall' | 'none' | null {
 	const s = rules.spacy,
 		lift = run.spacy;
 	if (!s || !lift || playerModeOf(run) === 'foot') return null;
-	if (lift.ride || inSpacyHangar(s.hangar, run.craft.position)) return 'none';
+	if (lift.ride) return 'none';
+	if (inSpacyHangar(s.hangar, run.craft.position)) return 'hall';
 	return lift.light === 'green' && lift.deck === 0 ? 'tap' : null;
 }
 
@@ -4017,26 +4229,35 @@ export function leadInOver(run: Run, path: Path): boolean {
 }
 
 /**
- * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
- * through the record store's door, the hand at the doorway's head.
+ * Minmei's discs (#450) on their shelves, as a Battloid reaches in for one
+ * (#701): through each record store's door with its disc still there, the
+ * hand at the doorway's head. Each `tape.<store>` (#1482).
  */
-function tapeTarget(run: Run, rules: RunRules): ReachTarget | null {
+function tapeTargets(run: Run, rules: RunRules): ReachTarget[] {
 	const c = run.cassette;
-	const store = rules.cassette?.sites.store;
-	if (!c || !store || c.phase !== 'shelf') return null;
-	const { a, b, out, y0 } = store.door;
-	return {
-		id: 'tape',
-		kind: 'tape',
-		through: 'door',
-		hand: {
-			x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
-			y: y0 + REACH_AT.head,
-			z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
-		},
-		building: store.building
-	};
+	const stores = rules.cassette?.sites.stores;
+	if (!c || !stores || c.phase !== 'shelf') return [];
+	return stores.flatMap((store, i) => {
+		if (!discOnShelf(c, i)) return [];
+		const { a, b, out, y0 } = store.door;
+		return [
+			{
+				id: `tape.${i}`,
+				kind: 'tape' as const,
+				through: 'door' as const,
+				hand: {
+					x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
+					y: y0 + REACH_AT.head,
+					z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
+				},
+				building: store.building
+			}
+		];
+	});
 }
+
+/** The record store a reach for a disc (`tape.<store>`) is at (#1482). */
+const storeOfReach = (target: ReachTarget): number => Number(target.id.split('.')[1] ?? 0) || 0;
 
 /**
  * What the context button reaches in for now (#701, guardian/reach): the
@@ -4053,10 +4274,10 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 	const at = run.craft.position;
 	const soles =
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	// The hand full (#918): the tape stays on its shelf.
-	const tape = heldBy(run, rules) ? null : tapeTarget(run, rules);
+	// The hand full (#918): the discs stay on their shelves.
+	const tapes = heldBy(run, rules) ? [] : tapeTargets(run, rules);
 	const city = rules.reach?.targets(at, tuning.arm) ?? [];
-	const targets = tape ? [...city, tape] : city;
+	const targets = tapes.length ? [...city, ...tapes] : city;
 	if (!targets.length) return null;
 	return reachOffer(
 		mode,
@@ -4075,8 +4296,97 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunStep {
 	const { run } = step;
 	if (target.kind === 'tape' && run.cassette?.phase === 'shelf')
-		return { ...useTape(step, 'take', rules), reached: target };
+		return {
+			...useTape(step, { offer: 'take', shop: storeOfReach(target) }, rules),
+			reached: target
+		};
 	return { ...step, reached: target };
+}
+
+/** The fist through a window doll's pane (#1483): the pane broken for the run, and said for the glass. */
+function punchedOut(step: RunStep, target: ReachTarget | null): RunStep {
+	const w = target?.window;
+	if (!w) return step;
+	return {
+		...step,
+		run: withBroken(step.run, [w.pane]),
+		punched: { pane: w.pane, at: { x: w.x, y: w.y, z: w.z } }
+	};
+}
+
+/**
+ * A reach for a window doll began this step (#1483): its cut starts, where
+ * this world plays cut scenes (`playsCutScenes`, #1599). `was` is the run
+ * before the step.
+ */
+function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const reach = step.run.mode?.reach;
+	if (!reach?.target.window || was.mode?.reach || !playsCutScenes(rules)) return step;
+	const doll = rules.reach?.windows?.().find((d) => d.id === reach.target.id);
+	if (!doll) return step;
+	return { ...step, run: { ...step.run, windowCut: startWindowCut(doll, step.run.clock) } };
+}
+
+/** The stick at rest: what the reach reads under the cut, so nothing cuts it short. */
+const RESTING: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+
+/**
+ * A step under the punch-in cut (#1483): the world held as under the other
+ * cuts (`frozen`), the reach playing on (its punch and its grab as ever). Any
+ * press (a tap on the scene, a button, the trigger) skips it: the reach is
+ * finished there and then, the glass broken and the doll taken, and control
+ * comes back. Over on its own after `WINDOW_CUT.ms`.
+ */
+function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	let any = false;
+	const press = (v: boolean | undefined): boolean => {
+		if (v) any = true;
+		return !!v;
+	};
+	// Every input read once, as `frozen` reads it; the edges counted as presses.
+	// The Use's release (`exitTap`) is the reach's own press letting go, not a new one.
+	const seen: RunInput = {
+		launch: () => press(input.launch()),
+		intent: () => input.intent(),
+		transform: () => press(input.transform?.()),
+		hold: () => press(input.hold?.()),
+		battloid: () => press(input.battloid?.()),
+		fire: () => press(input.fire?.()),
+		aim: () => input.aim?.() ?? null,
+		missile: () => press(input.missile?.()),
+		exit: () => press(input.exit?.()),
+		exitHeld: () => input.exitHeld?.() ?? false,
+		drop: () => press(input.drop?.()),
+		exitTap: () => input.exitTap?.() ?? false,
+		skip: () => press(input.skip?.()),
+		...(input.foot ? { foot: () => input.foot!() } : {})
+	};
+	const still = frozen(run, seen);
+	const g = rules.guardian;
+	const tuning = g?.tuning.reach;
+	let mode = still.mode;
+	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
+	if (mode?.reach && g && tuning) {
+		const soles =
+			still.craft.position.y -
+			tuningAt(g.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+		const quiet = { press: null, firing: false, intent: RESTING, soles };
+		// Skipped: the rest of the reach at once, its outcome applied.
+		do {
+			const r = stepReach(mode, quiet, STEP_MS, tuning);
+			mode = r.mode;
+			grabbed ??= r.grabbed;
+			punched ??= r.punched;
+		} while (any && mode.reach);
+	}
+	const over = any || !windowCutOn(run.windowCut, still.clock);
+	const step: RunStep = {
+		run: { ...still, mode, windowCut: over ? null : run.windowCut! },
+		contact: null,
+		hit: null
+	};
+	return punchedOut(grabbed ? reachedOut(step, grabbed, rules) : step, punched);
 }
 
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
@@ -4131,7 +4441,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		const out = stepFoe(
 			lead,
 			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), 0),
+			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			run.waves ? run.waves.index * 8 : 0,
 			allFoes(run)
 		);
@@ -4159,7 +4469,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			lead,
 			roam,
 			rules,
-			earsOf(quarryOf(run, rules.spare?.tuning), 0),
+			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			allFoes(run),
 			0
 		),
@@ -4194,13 +4504,17 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
 	const occluders = occludersOf(rules);
-	// The foe off the nose that it can see (#447: a wave has several; #971 S2); without waves, the lead.
-	const foe = run.lead ? pickFoe(run, run.craft.position, forwardOf(run.craft), occluders) : null;
+	// The foe the lock holds, else the one off the nose it can see (#447: a wave
+	// has several; #971 S2, #1540); without waves, the lead.
+	const foe = run.lead ? lockFoe(run, occluders) : null;
 	const target = run.lead
 		? foe === null
 			? null
 			: foesOf(run)[foe]!.position
 		: missileTarget(run, occluders);
+	// Every foe up by id (#1540): each missile homes on its own, and bursts on what it meets.
+	const foes = run.lead ? missileFoes(run) : undefined;
+	const targetId = foe === null ? null : idOf(foesOf(run)[foe]!, foe);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
 	// What the bay holds (#445): salvos, or a dumbfire.
@@ -4210,7 +4524,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		press && loaded,
 		ready,
 		run.craft,
-		{ occluders, target, load },
+		{ occluders, target, load, targetId, ...(foes ? { foes } : {}) },
 		STEP_MS
 	);
 	let hitRun = run;
@@ -4237,11 +4551,18 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	};
 	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
 	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
-	if (swarmHits) {
-		const last = shot.bursts.filter((b) => b.onTarget && !b.dumb).at(-1);
-		if (foe !== null) strike(foe, swarmHits, last?.from ?? run.craft.position);
-		else if (!run.lead) wear(swarmHits);
-	}
+	if (swarmHits && run.lead) {
+		// Each on the foe it burst on (#1540), by id: never one in its old slot.
+		const on = new Map<number, { n: number; from: Vec3 }>();
+		for (const b of shot.bursts) {
+			if (!b.onTarget || b.dumb || b.foe === undefined) continue;
+			on.set(b.foe, { n: (on.get(b.foe)?.n ?? 0) + 1, from: b.from ?? run.craft.position });
+		}
+		for (const [id, { n, from }] of on) {
+			const i = slotOf(allFoes(hitRun), id);
+			if (i >= 0 && foesOf(hitRun)[i]) strike(i, n, from);
+		}
+	} else if (swarmHits) wear(swarmHits);
 	// A dumbfire's blast (#445): its own damage on every foe inside its radius
 	// it reaches (#971 S2: none behind a wall, a deck or a floor), on target or not.
 	for (const b of shot.bursts) {
@@ -4351,8 +4672,8 @@ export function contactMade(seen: boolean, run: Run): boolean {
  */
 export function missileTarget(run: Run, occluders: Occluders | null = null): Vec3 | null {
 	if (run.lead) {
-		// A wave's foes (#447): the one off the nose it can see (#971 S2).
-		const foe = pickFoe(run, run.craft.position, forwardOf(run.craft), occluders);
+		// A wave's foes (#447): the one the lock holds, else off the nose, that it can see (#971 S2, #1540).
+		const foe = lockFoe(run, occluders);
 		return foe === null ? null : foesOf(run)[foe]!.position;
 	}
 	const { phase, intruder } = run.mission;
@@ -4442,30 +4763,27 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			pickFoe(run, origin, direction, occluders))
 		: null;
 	const target = foe === null ? null : foesOf(run)[foe]!.position;
-	const shot = stepGun(
-		run.gun,
-		trigger,
-		ready,
-		line,
-		{ occluders, target, tag: foe ?? -1 },
-		STEP_MS,
-		tuning
-	);
+	// Each round carries its foe's id (#1540), never its slot: the slots shift
+	// when a foe goes down, while rounds fired at it are still in the air.
+	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
+	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let hull: Vec3 | null = null;
-	// Each round lands on the foe it was fired at (#971 S2), if it is still up.
+	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
+	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
 	const on = new Map<number, number>();
 	// ...and turns it to where the last of them was fired from (#1486).
 	const from = new Map<number, Vec3>();
-	shot.tags.forEach((tag, k) => {
-		if (tag < 0) return;
-		on.set(tag, (on.get(tag) ?? 0) + 1);
-		from.set(tag, shot.froms[k] ?? origin);
+	shot.tags.forEach((id, k) => {
+		if (id < 0) return;
+		on.set(id, (on.get(id) ?? 0) + 1);
+		from.set(id, shot.froms[k] ?? origin);
 	});
-	for (const [i, n] of on) {
-		if (!foesOf(hitRun)[i]) continue;
-		const victim = foesOf(hitRun)[i]!;
+	for (const [id, n] of on) {
+		const i = slotOf(allFoes(hitRun), id);
+		const victim = i < 0 ? null : foesOf(hitRun)[i];
+		if (!victim) continue;
 		// Where on it the rounds struck (#1394): its legs, or its body.
 		const at = rules.mien
 			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
@@ -4476,7 +4794,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 				victim: { kind: 'foe', index: i },
 				hits: n,
 				damage: DAMAGE.round,
-				shooter: from.get(i) ?? origin,
+				shooter: from.get(id) ?? origin,
 				...(at ? { at } : {})
 			},
 			rules
@@ -4553,7 +4871,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const walk = input.foot?.() ?? null;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
-	const offer = tapeNow(run, rules);
+	const spot = tapeSpot(run, rules);
+	const offer = spot?.offer ?? null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
 	// damaged Veritech with one, the button is held to repair it, and a tap
@@ -4570,16 +4889,20 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// A take with the hand full swaps (#1254): what is held goes down first.
 	const takes = offer === 'take' || fix === 'kit' || signal === 'take';
 	const signalling = signal === 'take' || signal === 'plant';
-	const tapped = input.exitTap?.() ?? false;
+	const tap = input.exitTap?.() ?? false;
+	// The release of a Use a frozen step dropped (#1564: it skipped a cutscene) is
+	// spent with it: it never gets in or out. Owed until it comes or turns into a hold.
+	const tapped = tap && !run.tapOwed;
+	run = owing(run, !!run.tapOwed && !tap && !holding);
 	// Reaching in (#701): a pickup in front. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || reaching ? null : reachNow(run, rules);
 	const handPress = grab === 'pick';
-	// The hangar's lift (#1258): green on its deck at the street, a tap gets out (the hold
-	// rides it); riding, or down in the hall, nobody gets out.
+	// The hangar's lift (#1258): green on its deck at the street, or parked down in the
+	// hall (#1490), a tap gets out (the hold rides it); riding it, nobody gets out.
 	const deck = spacyUse(run, rules);
 	const exitPress =
-		deck === 'tap'
+		deck === 'tap' || deck === 'hall'
 			? tapped
 			: deck !== 'none' &&
 				((pressed &&
@@ -4632,15 +4955,21 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const out = !!run.foot;
 	// Riding the hangar's lift (#1258), the form stays as it stood on the deck.
 	const riding = !!run.spacy?.ride;
-	let mode = run.mode && press && live && !out && !riding ? tapForm(run.mode) : run.mode;
+	// Parked on it in the hall (#1490), it doesn't walk, roll, turn or transform; only a
+	// Fighter on its wheels may stand up into Guardian where it is, so its pilot can get out.
+	const parked = spacyParked(run, rules);
+	const locked = riding || parked;
+	const standUp = parked && playerModeOf(run) === 'fighter';
+	let mode =
+		run.mode && press && live && !out && (!locked || standUp) ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
 	// The hold (#315), not on the same step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
-	if (mode && hold && !press && live && !out && !riding && guardian) mode = holdForm(mode);
+	if (mode && hold && !press && live && !out && !locked && guardian) mode = holdForm(mode);
 	// The Battloid button (#324): its own tap, so a phone needs no hold. A
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
-	if (mode && stand && !press && !hold && live && !out && !riding && guardian)
+	if (mode && stand && !press && !hold && live && !out && !locked && guardian)
 		mode = battloidForm(mode);
 	// Into the breach in space (#905): a Guardian or Battloid in the autopilot's
 	// cone folds back to Fighter, and the autopilot takes the fighter in.
@@ -4665,7 +4994,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		wheels = null;
 	}
 	// Down on its knee or up (#689, #1108): the crouch held, moving, and firing up out of it.
-	if (mode && guardian?.tuning.cover && live && !out)
+	if (mode && guardian?.tuning.cover && live && !out && !parked)
 		mode = stepCover(
 			mode,
 			{ crouch: !!read.crouch, firing, intent },
@@ -4674,10 +5003,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		);
 	// Reaching in (#701): the press, the hand closing on it, and moving or firing cutting it short.
 	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
 	if (mode && guardian?.tuning.reach && live && !out) {
 		const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
 		const soles = craft.position.y - t.footHeight;
-		({ mode, grabbed } = stepReach(
+		({ mode, grabbed, punched } = stepReach(
 			mode,
 			{ press: pressed ? reach : null, firing, intent, soles },
 			STEP_MS,
@@ -4689,7 +5019,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
 		const lifted = (out ? onLift({ ...run, clock }, rules) : null) ?? onSpacyLift(run, rules);
 		const rolled =
-			!lifted && wheels && wheeled ? onWheels(mode, craft, wheels, intent, out, guardian) : null;
+			!lifted && wheels && wheeled
+				? onWheels(mode, craft, wheels, parked ? PARKED : intent, out, guardian)
+				: null;
 		if (rolled) wheels = rolled.wheels;
 		const airborne = rolled?.airborne ?? false;
 		let step: GuardianStepOf = lifted
@@ -4699,7 +5031,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				: guardian.step(
 						mode,
 						craft,
-						out ? PARKED : aimed(intent, mode, sight, guardian),
+						out || parked ? PARKED : aimed(intent, mode, sight, guardian),
 						STEP_MS,
 						guardian.tuning,
 						{
@@ -4737,6 +5069,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
+		// The press that got in (#1490) has its release still to come, as a tap: spent, so on
+		// the hangar's lift, where a tap gets out, climbing in never puts the pilot straight out.
+		if (onFoot.event?.boarded && !tap) run = owing(run, true);
 		if (onFoot.event?.boarded) {
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
@@ -4797,7 +5132,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(driven?.event ? { drive: driven.event } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
-		const reached = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const reached = windowReach(
+			run,
+			punchedOut(grabbed ? reachedOut(stepped, grabbed, rules) : stepped, punched),
+			rules
+		);
 		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
 		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
 		// A take with the hand full (#1254): put down first, as the drop would;
@@ -4809,7 +5148,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const barred = swap && riding;
 		const taped =
 			pressed && offer && !watching && onFoot.pilot && !barred
-				? useTape(handed, offer, rules)
+				? useTape(handed, spot, rules)
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred
@@ -5061,7 +5400,7 @@ function drive(
 					...(hit.died ? { died: true as const } : {})
 				}
 			: ran.event;
-		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, STEP_MS, tuning);
+		const seated = code.seatedPilot(pilot, now, intent ?? code.STILL, foot.tuning);
 		const smashed = ran.event.smashed?.length
 			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
 			: undefined;
@@ -5078,12 +5417,12 @@ function drive(
 	const offer = code.carOffer(kit.cars, run.cars, kit.condition, pilot, tuning);
 	if (!offer) return null;
 	const boarded = code.boardCar(offer, run.cars, tuning);
+	// On the car's nose (#1496): the look is held off it from here.
 	const seated = code.seatedPilot(
-		{ ...pilot, yaw: boarded.heading },
+		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },
 		boarded,
 		code.STILL,
-		STEP_MS,
-		tuning
+		foot.tuning
 	);
 	const event = {
 		in: {

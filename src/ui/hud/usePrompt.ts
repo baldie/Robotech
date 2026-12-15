@@ -62,7 +62,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	roof: 'Beacon: needs a rooftop',
 	// The U.N. Spacy hangar's lift (#1258): David's "press to get out, or hold to lower".
 	lower: 'Get out · Hold: Lower lift',
-	raise: 'Hold: Raise lift'
+	// Parked down in the hall (#1490): a tap gets out, a hold rides back up.
+	raise: 'Get out · Hold: Raise lift'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
@@ -120,7 +121,8 @@ export function useView(
  * The thumb buttons on the right that a key or a pad button presses (#920
  * item 7), and the Drop button (#924) and Get out (#942) with them.
  */
-export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit' | 'drive';
+export type ThumbButton =
+	'transform' | 'battloid' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit' | 'drive';
 
 /**
  * The key a thumb button stands for on this device, or null on touch.
@@ -130,7 +132,9 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 	if (device === 'touch') return null;
 	const pad = device === 'gamepad';
 	switch (id) {
+		// Transform, and its hold chip (#1480): the same key, held.
 		case 'transform':
+		case 'battloid':
 			return pad ? padOf('transform') : keyOf('transform');
 		case 'fire':
 			return pad ? padOf(fighter ? 'fighterFire' : 'fire') : keyOf('fire');

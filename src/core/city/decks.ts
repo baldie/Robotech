@@ -22,6 +22,8 @@ import type { DeckSpan, Highway } from './layout';
 
 /** A footbridge's deck, its walkway down to its underside, metres (render/city/build draws it). */
 export const FOOTBRIDGE_DECK = 1.2;
+/** A footbridge's rail along each side, metres: its height over the deck and its width (render/city/build). */
+export const FOOTBRIDGE_RAIL = { height: 1.2, width: 0.3 } as const;
 
 /** One piece of the highway's road slab, deck underside to road surface, turned to its heading. */
 export function highwaySlab(hw: Highway, s: DeckSpan): Box {

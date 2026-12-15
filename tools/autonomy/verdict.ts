@@ -51,6 +51,37 @@ export function parseOptions(cardBody: string): Option[] | null {
 	return options.length > 0 ? options : null;
 }
 
+/**
+ * The standard last option on every decision card (#1447): David wants
+ * something no option offers. Tower marks the card `revising` and owes it a
+ * revision (`npm run dispatch`, Tower owes).
+ */
+export const TALK_TO_TOWER = 'Something else: talk to Tower';
+
+/**
+ * The options marker for a card: the real options lettered from A, then
+ * TALK_TO_TOWER with the next free letter. At most 4 real options, so that
+ * letter still has a `decided:` label and locks.
+ */
+export function optionsMarker(titles: string[]): string {
+	if (titles.length === 0) throw new Error('a card needs at least one real option');
+	if (titles.length > LETTERS.length - 1) {
+		throw new Error(
+			`a card takes at most ${LETTERS.length - 1} real options, so "${TALK_TO_TOWER}" gets a letter that locks`
+		);
+	}
+	for (const t of titles) {
+		if (/[|\r\n]|-->/.test(t) || !t.trim()) throw new Error(`option title cannot be used: ${t}`);
+	}
+	const all = [...titles.map((t) => t.trim()), TALK_TO_TOWER];
+	return `<!-- options: ${all.map((t, k) => `${LETTERS[k]}=${t}`).join(' | ')} -->`;
+}
+
+/** The letter of a card's talk-to-Tower option, or null when it has none. */
+export function talkLetter(options: Option[]): string | null {
+	return options.find((o) => /^something else\b.*\btalk to tower\b/i.test(o.title))?.letter ?? null;
+}
+
 export function parseVerdict(comment: string, options: Option[]): Verdict {
 	const letters = options.map((o) => o.letter).join(', ');
 	const help = `Reply with a lone letter (${letters}) on the first line; a note may follow on the next line.`;

@@ -26,7 +26,7 @@ import {
 import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
-import type { FootWorld } from '../../core/onfoot/world';
+import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { distanceToDoor, LOBBIES, pickCuts, pickLobbies } from '../../core/city/stream';
 import {
@@ -613,7 +613,7 @@ export function createFootStage(
 				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.
 				door = nearestDoor(x, y, z);
 				const on = world.at(x, z);
-				building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
+				building = pickBuilding(on, door?.id ?? null);
 				// The lobbies picked as #410's only for their doors, cut open below: their buildings are drawn whole.
 				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
 				all.frame(x, y, z, budget, building, [], lobbyCap);
@@ -624,7 +624,7 @@ export function createFootStage(
 				// The building the pilot is in, else the one whose door is near.
 				door = nearestDoor(x, y, z);
 				const on = world.at(x, z);
-				building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
+				building = pickBuilding(on, door?.id ?? null);
 				// And the lobbies of the buildings round about, their street doors open (#410).
 				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
 				views.frame(

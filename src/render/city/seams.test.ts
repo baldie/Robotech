@@ -14,7 +14,8 @@ import {
 	type XZ
 } from '../../core/city/interior';
 import { cityLayout } from '../../core/city/layout';
-import { buildInterior, HEAD_DROP, weld } from './interior';
+import { FIGHT_GAP } from '../coplanar';
+import { buildInterior, weld } from './interior';
 import { quadsOf, seamsOf, slabHeights, tJunctions } from './seams.checks';
 
 // Options > Experimental > Start in: Inside a building, on the visual check's
@@ -108,33 +109,33 @@ describe('inside a building, seams (#408)', () => {
 			expect(tJunctions(g, slabHeights(inside)), `seed ${city.seed} building ${id}`).toBe(0);
 		}
 	});
-	it('draws a window head flush with the ceiling a hair under it, not in its plane (#428)', () => {
+	it('leaves out a window head at the ceiling: the slab is its head, and nothing lies a hair under it (#428, #1531)', () => {
+		let seen = 0;
 		for (const { city, id } of cases) {
 			const inside = interiorFor(city, id);
 			const g = buildInterior(inside, city.buildings[id]!).solid;
 			const P = g.positions,
 				N = g.normals,
-				C = g.colors,
 				I = g.indices;
-			const colour = (v: number) => [0, 1, 2].map((k) => C[v * 4 + k]!.toFixed(3)).join();
 			for (const f of inside.floors) {
-				if (!f.perimeter.some((w) => w.holes.some((h) => Math.abs(h.y1 - f.ceiling) < 1e-3)))
-					continue;
-				const inPlane = new Set<string>();
-				const under = new Set<string>();
+				if (f.vault) continue;
+				const at = f.perimeter.some((w) =>
+					w.holes.some((h) => h.y1 <= f.ceiling + 1e-6 && f.ceiling - h.y1 < FIGHT_GAP)
+				);
+				if (!at) continue;
+				seen++;
+				// No face looking down nearer the ceiling's plane than FIGHT_GAP but the ceiling itself.
+				const near: number[] = [];
 				for (let t = 0; t < I.length; t += 3) {
 					const v = I[t]!;
 					if (N[v * 3 + 1]! !== -1) continue;
-					const y = P[v * 3 + 1]!;
-					if (Math.abs(y - f.ceiling) < 1e-4) inPlane.add(colour(v));
-					else if (Math.abs(y - (f.ceiling - HEAD_DROP)) < 1e-4) under.add(colour(v));
+					const d = f.ceiling - P[v * 3 + 1]!;
+					if (d > 1e-4 && d < FIGHT_GAP) near.push(d);
 				}
-				const where = `seed ${city.seed} building ${id} y ${f.ceiling}`;
-				// The heads just under the ceiling, and none of their colour in its plane.
-				expect(under.size, where).toBeGreaterThan(0);
-				for (const c of under) expect(inPlane.has(c), where).toBe(false);
+				expect(near, `seed ${city.seed} building ${id} y ${f.ceiling}`).toEqual([]);
 			}
 		}
+		expect(seen).toBeGreaterThan(0);
 	});
 });
 

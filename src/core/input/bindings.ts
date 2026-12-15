@@ -428,12 +428,12 @@ export function controlRows(
 						touch: 'Tap a floor'
 					},
 					// The suit's radar button (#1158): the same press, where no lift's button takes it,
-					// held to keep the radar enlarged (#1236).
+					// held to keep the radar enlarged (#1236); on touch, a finger on the radar (#1477).
 					{
 						action: 'On foot: radar, hold to enlarge',
 						keys: `Hold click · ${keyOf('fire')}`,
 						pad: `Hold ${padOf('fire')}`,
-						touch: 'Hold a finger still on the right half'
+						touch: 'Touch the radar to enlarge it'
 					}
 				]
 			: [];

@@ -98,6 +98,16 @@ export function withoutSteps(
  * parts, building by building, part by part: those are the shells an inside
  * replaces. The raised ground goes on after them.
  */
+/**
+ * The building the pilot is at (render/city/footStage draws its inside, furnished):
+ * of those whose lots hold the spot (`FootWorld.at`), the one whose door is near,
+ * else the first; on no lot, the near door's building; -1 for none.
+ */
+export function pickBuilding(on: readonly number[], door: number | null): number {
+	if (!on.length) return door ?? -1;
+	return door !== null && on.includes(door) ? door : on[0]!;
+}
+
 export function createFootWorld(
 	layout: CityLayout,
 	cityBoxes: readonly Box[],
@@ -159,21 +169,29 @@ export function createFootWorld(
 		const l = layout.buildings[id]!.lot;
 		return x >= l.x0 - margin && x <= l.x1 + margin && z >= l.z0 - margin && z <= l.z1 + margin;
 	};
-	/** The buildings near (x, z): the shells their lots' grid cells hold. */
+	// Each building on the grid by its whole lot (#1516), not by its shell's boxes: a
+	// depot's bunker room runs under its apron, past the blockhouse, and found only by
+	// the shell's cells the room was nobody's there, so its inside was not drawn.
+	const lots = new Map<number, number[]>();
+	layout.buildings.forEach((b, id) => {
+		const l = b.lot;
+		for (let cx = Math.floor(l.x0 / CELL); cx <= Math.floor(l.x1 / CELL); cx++)
+			for (let cz = Math.floor(l.z0 / CELL); cz <= Math.floor(l.z1 / CELL); cz++) {
+				const k = key(cx, cz);
+				let list = lots.get(k);
+				if (!list) lots.set(k, (list = []));
+				list.push(id);
+			}
+	});
+	/** The buildings whose lots, grown by `margin`, hold (x, z), by their lots' grid cells. */
 	function at(x: number, z: number, margin = LOT_MARGIN): number[] {
 		const out: number[] = [];
 		// Every cell within the margin: a lot's edge may lie on a cell's.
 		for (let cx = Math.floor((x - margin) / CELL); cx <= Math.floor((x + margin) / CELL); cx++)
 			for (let cz = Math.floor((z - margin) / CELL); cz <= Math.floor((z + margin) / CELL); cz++)
-				for (const i of grid.get(key(cx, cz)) ?? []) {
-					const id = shellOf.get(i);
+				for (const id of lots.get(key(cx, cz)) ?? []) {
 					// A fallen building (#454) is rubble: nothing to be at, nothing to open.
-					if (
-						id !== undefined &&
-						!out.includes(id) &&
-						lotHolds(id, x, z, margin) &&
-						!interiors.isClosed(id)
-					)
+					if (!out.includes(id) && lotHolds(id, x, z, margin) && !interiors.isClosed(id))
 						out.push(id);
 				}
 		return out;

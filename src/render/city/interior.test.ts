@@ -3,7 +3,7 @@ import { facetsOf, interiorFor } from '../../core/city/interior';
 import type { Part } from '../../core/city/layout';
 import { cityLayout } from '../../core/city/layout';
 import { Geo, P, type FaceStyle } from './geometry';
-import { buildInterior, LIGHT_VERTICES, paneStyle, solidPieces } from './interior';
+import { buildInterior, LIGHT_VERTICES, paneStyle, solidPieces, spansLess } from './interior';
 import { PANE_LOOK, streetPaneAlpha } from './interiorView';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 
@@ -201,5 +201,26 @@ describe('the panes seen from the street (#650)', () => {
 		const part = curtain.parts.findIndex((p) => p.facade === 'curtain');
 		expect(paneStyle(curtain, part, 3).pattern).toBe(P.curtain);
 		expect(paneStyle(curtain, part, 3).ink).toBe(false);
+	});
+});
+
+describe('a pane less what stands against the wall outside (#1531)', () => {
+	const area = (s: readonly { u0: number; u1: number; y0: number; y1: number }[]) =>
+		s.reduce((a, p) => a + (p.u1 - p.u0) * (p.y1 - p.y0), 0);
+
+	it('keeps all of a pane nothing covers', () => {
+		const pane = { u0: 0, u1: 2, y0: 0, y1: 3 };
+		expect(spansLess(pane, [{ u0: 3, u1: 5, y0: 0, y1: 3 }])).toEqual([pane]);
+	});
+
+	it('cuts out a bridge end across its top, and only that', () => {
+		// A pane 4 m wide, a deck 2 m wide across its top metre and on up.
+		const left = spansLess({ u0: 0, u1: 4, y0: 0, y1: 3 }, [{ u0: 1, u1: 3, y0: 2, y1: 5 }]);
+		expect(area(left)).toBeCloseTo(12 - 2, 9);
+		for (const p of left) expect(p.u1 <= 1 || p.u0 >= 3 || p.y1 <= 2).toBe(true);
+	});
+
+	it('leaves nothing where a deck covers the whole pane', () => {
+		expect(spansLess({ u0: 1, u1: 2, y0: 1, y1: 2 }, [{ u0: 0, u1: 3, y0: 0, y1: 3 }])).toEqual([]);
 	});
 });
