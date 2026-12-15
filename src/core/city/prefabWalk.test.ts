@@ -55,7 +55,10 @@ function prefab(seed: number, kind: PrefabKind) {
 	/** How far a point is from its origin on plan. */
 	const fromMiddle = (p: { x: number; z: number }) =>
 		Math.hypot(p.x - b.prefab!.x, p.z - b.prefab!.z);
-	return { b, world, sim, at, groundAt, standAt, fromMiddle };
+	/** How far a point is out toward its front (its own +z, turned to (sin, cos) of its yaw). */
+	const outFront = (p: { x: number; z: number }) =>
+		(p.x - b.prefab!.x) * Math.sin(b.prefab!.yaw) + (p.z - b.prefab!.z) * Math.cos(b.prefab!.yaw);
+	return { b, world, sim, at, groundAt, standAt, fromMiddle, outFront };
 }
 
 // The model's ramps (measured from the pack's file): each storey's one straight run
@@ -120,15 +123,22 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 	});
 
 	it('its parapets keep the pilot on the decks, and its columns stand in his way', () => {
-		const { at, standAt, world, fromMiddle } = prefab(5, 'parking_garage');
+		const { at, standAt, world, outFront } = prefab(5, 'parking_garage');
 		for (const y of [DECK2, ROOF]) {
-			// From the deck's middle straight out over its back edge: stopped at the parapet.
-			const pilot = standAt(0, -12, y + 0.5);
+			// Straight out over its front edge, over the street, between two columns: stopped at the parapet.
+			const pilot = standAt(4.8, 12, y + 0.5);
 			expect(pilot.position.y).toBeCloseTo(y, 2);
-			const out = walkTo(pilot, [at(0, -30)], world, PILOT, { seconds: 6 });
+			const out = walkTo(pilot, [at(4.8, 30)], world, PILOT, { seconds: 6 });
 			expect(out.pilot.position.y, `deck at ${y}`).toBeCloseTo(y, 2);
-			expect(fromMiddle(out.pilot.position)).toBeLessThan(fromMiddle(at(0, -16)));
+			// At the parapet's inner face (15.76 m out), his radius off it: not at the slab's edge,
+			// where the ledge guard alone would hold him (PILOT.ledge).
+			expect(outFront(out.pilot.position)).toBeCloseTo(15.76 - PILOT.radius, 1);
 		}
+		// The handrail along the ramp's opening: from deck 2 at the lane's middle, walked across
+		// into the lane, stopped on the deck at the rail, never down onto the ramp below.
+		const rail = walkTo(standAt(3, 0, DECK2 + 0.5), [at(LANE, 0)], world, PILOT, { seconds: 4 });
+		expect(rail.reached).toBe(0);
+		expect(rail.pilot.position.y).toBeCloseTo(DECK2, 2);
 		// On the ground floor, walking at a column (x 0, z -7.8) from 3 m off: stopped short of its middle.
 		const out = walkTo(standAt(0, -4.8, 1), [at(0, -7.8, 0.05)], world, PILOT, { seconds: 4 });
 		expect(out.reached).toBe(0);

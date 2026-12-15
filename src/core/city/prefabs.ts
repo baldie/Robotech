@@ -196,14 +196,21 @@ function garageDeck(y0: number, y1: number): PrefabBox[] {
 	];
 }
 
-/** The parapet round one of the parking garage's decks (#1406): 0.24 m thick, from under its slab to `top`. */
+/**
+ * The parapet round one of the parking garage's decks (#1406): 0.24 m thick,
+ * from under its slab to `top`; and the steel handrail along the ramp's
+ * opening on its inner side, 7 cm under it (the model's is 6 cm thick: ours
+ * 12, still a rail).
+ */
 function garageParapet(y0: number, top: number): PrefabBox[] {
 	const t = 0.24;
+	const { x0, z0, z1 } = GARAGE_LANE;
 	return [
 		{ x0: -10, x1: 10, z0: -16, z1: -16 + t, y0, y1: top },
 		{ x0: -10, x1: 10, z0: 16 - t, z1: 16, y0, y1: top },
 		{ x0: -10, x1: -10 + t, z0: -16 + t, z1: 16 - t, y0, y1: top },
-		{ x0: 10 - t, x1: 10, z0: -16 + t, z1: 16 - t, y0, y1: top }
+		{ x0: 10 - t, x1: 10, z0: -16 + t, z1: 16 - t, y0, y1: top },
+		{ x0: x0 - 0.06, x1: x0 + 0.06, z0, z1, y0, y1: mm(top - 0.07) }
 	];
 }
 
@@ -382,7 +389,8 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 			{ x0: 6.3, x1: 7.5, z0: 17.2, z1: 18.6, y0: 0, y1: 2.6, solidOnly: true },
 			// The columns, to under the roof deck (the lane's outer three beside the ramp).
 			...GARAGE_COLUMNS.map(([x, z]) => square(x, z, 0.3, 0, 6.35)),
-			// The parapets, from under each deck's slab: a rim over its asphalt, as a generated roof's.
+			// The parapets and the opening's handrails, from under each deck's slab: a rim over its
+			// asphalt, as a generated roof's.
 			...garageParapet(3.05, 4.5),
 			...garageParapet(6.35, 7.8),
 			// Deck 2's slab, then the roof deck's, its middle piece the main roof.
