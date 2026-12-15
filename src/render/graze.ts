@@ -7,7 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
 import { shakeFor, type Contact, type GrazeTuning } from '../core/collision/graze';
 import type { Box } from '../core/collision/proxy';
-import { createShake, kick, settle, shakeView } from '../core/collision/shake';
+import { calmed, createShake, kick, settle, shakeView } from '../core/collision/shake';
 import { WORLD_GROUP } from './groups';
 
 /** What a graze looks like: a camera jolt and a trail of hot flashes on the hull. */
@@ -57,7 +57,9 @@ export const ARC = {
 export function createGrazeFeedback(
 	scene: Scene,
 	proxies: readonly Box[],
-	tuning: GrazeTuning
+	tuning: GrazeTuning,
+	/** Quarters the camera jolt for a player who asks for reduced motion (#1435). */
+	reducedMotion: () => boolean = () => false
 ): GrazeFeedback {
 	let shake = createShake();
 	let clock = 0;
@@ -143,10 +145,10 @@ export function createGrazeFeedback(
 				spark.mesh.scaling.setAll(spark.size * (age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85));
 				spark.mesh.visibility = 1 - age;
 			}
-			return shakeView(shake, view);
+			return shakeView(calmed(shake, reducedMotion()), view);
 		},
 		shake(view) {
-			return shakeView(shake, view);
+			return shakeView(calmed(shake, reducedMotion()), view);
 		},
 		showProxies(visible) {
 			if (!outlines && visible) {

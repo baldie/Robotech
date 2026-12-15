@@ -1,4 +1,4 @@
-# 0017 — Fuel is cut
+# 0018 — Fuel is cut
 
 **Date:** 2026-12-12
 **Status:** Decided by David on [#1135](https://github.com/baldie/Robotech/issues/1135).
