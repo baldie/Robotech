@@ -40,7 +40,17 @@ interface City {
 const CITIES = new Map<string, City>();
 const KEEP = 4;
 
-function cityFor(seed: number, lowPower: boolean): City {
+/** Deep-freezes plain data (objects and arrays), so a case that wrote to a shared city would throw (#1608). */
+function freezeDeep<T>(value: T): T {
+	if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+	const proto = Object.getPrototypeOf(value);
+	if (proto !== Object.prototype && !Array.isArray(value)) return value;
+	Object.freeze(value);
+	for (const v of Object.values(value)) freezeDeep(v);
+	return value;
+}
+
+export function cityFor(seed: number, lowPower: boolean): City {
 	const key = `${seed}:${lowPower}`;
 	const hit = CITIES.get(key);
 	if (hit) return hit;
@@ -50,7 +60,12 @@ function cityFor(seed: number, lowPower: boolean): City {
 	const shell = Object.values(
 		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
 	).reduce((a, b) => a + b, 0);
-	const city: City = { layout, plant, shell, dressing: dressCity(layout, { lowPower }) };
+	const city: City = freezeDeep({
+		layout,
+		plant,
+		shell,
+		dressing: dressCity(layout, { lowPower })
+	});
 	if (CITIES.size >= KEEP) CITIES.delete(CITIES.keys().next().value!);
 	CITIES.set(key, city);
 	return city;
