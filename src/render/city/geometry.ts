@@ -284,6 +284,58 @@ export class Geo {
 	}
 
 	/**
+	 * An upward face x0..x1 by z0..z1 at height y, `style` but for `bands` of
+	 * other styles across it (each z0..z1 within the face, apart): every piece
+	 * in the one plane, side by side, so nothing is drawn over anything else
+	 * (#1531). The pieces of `style` carry the whole face's size, so its ink
+	 * and pattern run on across the bands as if they were one face (#408).
+	 */
+	bands(
+		x0: number,
+		x1: number,
+		y: number,
+		z0: number,
+		z1: number,
+		style: FaceStyle,
+		bands: readonly { readonly z0: number; readonly z1: number; readonly style: FaceStyle }[]
+	) {
+		const w = x1 - x0,
+			h = z1 - z0;
+		const piece = (a: number, b: number, s: FaceStyle, whole: boolean) => {
+			if (b - a < 1e-6) return;
+			const uvs: [number, number][] = whole
+				? [
+						[0, a - z0],
+						[w, a - z0],
+						[w, b - z0],
+						[0, b - z0]
+					]
+				: [
+						[0, 0],
+						[w, 0],
+						[w, b - a],
+						[0, b - a]
+					];
+			this.quad(
+				[x0, y, a],
+				[x1, y, a],
+				[x1, y, b],
+				[x0, y, b],
+				s,
+				uvs,
+				whole ? [w, h] : [w, b - a]
+			);
+		};
+		let at = z0;
+		for (const b of [...bands].sort((p, q) => p.z0 - q.z0)) {
+			piece(at, b.z0, style, true);
+			piece(b.z0, b.z1, b.style, false);
+			at = b.z1;
+		}
+		piece(at, z1, style, true);
+	}
+
+	/**
 	 * A flat roof x0..x1 by z0..z1 at height y with a rectangular hole in it
 	 * (#409, the headhouse's stair): eight triangles from the outer corners to the
 	 * hole's, every one a piece of the whole roof for the ink. No vertex lies on

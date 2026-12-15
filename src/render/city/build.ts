@@ -34,6 +34,7 @@ import {
 	type V3
 } from './geometry';
 import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
+import { FOOTBRIDGE_RAIL } from '../../core/city/decks';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
 import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
@@ -1317,12 +1318,13 @@ function bridge(g: Geo, b: CityLayout['bridges'][number]) {
 		bottom: true
 	});
 	const rail = face(C.frame, P.grille);
+	const { height: rh, width: rw } = FOOTBRIDGE_RAIL;
 	if (b.axis === 'x') {
-		g.box(b.x0, b.x1, b.y, b.y + 1.2, b.z0, b.z0 + 0.3, rail);
-		g.box(b.x0, b.x1, b.y, b.y + 1.2, b.z1 - 0.3, b.z1, rail);
+		g.box(b.x0, b.x1, b.y, b.y + rh, b.z0, b.z0 + rw, rail);
+		g.box(b.x0, b.x1, b.y, b.y + rh, b.z1 - rw, b.z1, rail);
 	} else {
-		g.box(b.x0, b.x0 + 0.3, b.y, b.y + 1.2, b.z0, b.z1, rail);
-		g.box(b.x1 - 0.3, b.x1, b.y, b.y + 1.2, b.z0, b.z1, rail);
+		g.box(b.x0, b.x0 + rw, b.y, b.y + rh, b.z0, b.z1, rail);
+		g.box(b.x1 - rw, b.x1, b.y, b.y + rh, b.z0, b.z1, rail);
 	}
 }
 
@@ -1996,18 +1998,15 @@ function tram(tile: (x: number, z: number) => Geo, t: Tram) {
 	const edge = PLATFORM_EDGE;
 	for (const s of t.stations) {
 		const g = tile((s.x0 + s.x1) / 2, z);
-		g.box(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge, z + edge, deck, face(C.paving, P.paving), {
-			bottom: true
-		});
-		// The yellow line along each edge, a hair over the paving.
-		const top = y + TRAM.floor + 0.01;
-		for (const side of [-1, 1]) {
-			const a = z + side * (edge - 0.55),
-				b = z + side * (edge - 0.25);
-			const z0 = Math.min(a, b),
-				z1 = Math.max(a, b);
-			g.quad([s.x0, top, z0], [s.x1, top, z0], [s.x1, top, z1], [s.x0, top, z1], line);
-		}
+		const top = y + TRAM.floor;
+		g.box(s.x0, s.x1, y - 1, top, z - edge, z + edge, deck, deck, { top: false, bottom: true });
+		// The paving and the yellow line along each edge, side by side in the
+		// platform's one plane (#1531): the line once lay a centimetre over the
+		// paving, under a depth step past 90 m on foot, and fought it.
+		const lines = [-1, 1]
+			.map((side) => [z + side * (edge - 0.55), z + side * (edge - 0.25)] as const)
+			.map(([a, b]) => ({ z0: Math.min(a, b), z1: Math.max(a, b), style: line }));
+		g.bands(s.x0, s.x1, top, z - edge, z + edge, face(C.paving, P.paving), lines);
 		// The canopy's posts, down the island's middle.
 		for (let x = s.x0 + 3; x < s.x1 - 2; x += 13)
 			g.box(x, x + 0.4, y + TRAM.floor, y + TRAM.canopy, z - 0.2, z + 0.2, post, post, {

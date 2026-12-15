@@ -29,9 +29,6 @@ import { buildInterior } from './interior';
 
 type Mesh = Pick<Geo, 'positions' | 'indices'>;
 
-/** Planes nearer than this (m) count as one here: wider than the rule's 1 cm, so a hair's offset is caught too. */
-const GAP = 0.05;
-
 /** A city as the game lays it with Repair on: its tunnel, its bunkers. */
 export function openingsCity(seed: number): CityLayout {
 	return withDepots(macrossCity(seed, { tunnel: true }));
@@ -83,9 +80,9 @@ export function bunkerOpeningFights(
 			[...tiles, inside.solid, inside.glass],
 			box(b.house, 1, b.ground - 1, b.floor + 1)
 		);
-		for (const f of coplanarOverlaps(pos, idx, { gap: GAP, limit: 5 }))
+		for (const f of coplanarOverlaps(pos, idx, { limit: 5 }))
 			found.push(
-				`bunker ${building} (front ${facing(b)}) at ${round(f.at)}: ${f.area.toFixed(3)} m²`
+				`bunker ${building} (front ${facing(b)}) at ${round(f.at)}: ${f.area.toFixed(3)} m², ${(f.apart * 1000).toFixed(1)} mm apart, facing ${f.normal.map(Math.round).join(', ')}`
 			);
 	}
 	return { found, fronts };
@@ -99,8 +96,10 @@ export function mouthFights(layout: CityLayout, tiles: readonly Mesh[]): string[
 	for (const m of t.mouths) {
 		const r = { x0: m.x0, x1: m.x1, z0: t.z0, z1: t.z1 };
 		const { pos, idx } = gather(tiles, box(r, 2, t.road - 1, 2));
-		for (const f of coplanarOverlaps(pos, idx, { gap: GAP, limit: 5 }))
-			found.push(`tunnel mouth at ${round(f.at)}: ${f.area.toFixed(3)} m²`);
+		for (const f of coplanarOverlaps(pos, idx, { limit: 5 }))
+			found.push(
+				`tunnel mouth at ${round(f.at)}: ${f.area.toFixed(3)} m², ${(f.apart * 1000).toFixed(1)} mm apart, facing ${f.normal.map(Math.round).join(', ')}`
+			);
 	}
 	return found;
 }
