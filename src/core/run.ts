@@ -2020,7 +2020,10 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	if (next === c) return run;
 	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
 	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
-	return c.phase === 'playing' ? silenceStereo(run) : { ...run, cassette: next };
+	if (c.phase === 'playing') return silenceStereo(run);
+	// A tape still carried leaves the hand with its stereo: its tick goes with it (#1565).
+	if (c.phase === 'carried') run = spendProtoculture(run, rules);
+	return { ...run, cassette: next };
 }
 
 /**
