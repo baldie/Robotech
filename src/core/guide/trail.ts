@@ -9,6 +9,8 @@
  *
  * Taste call (taste:colour-lighting): the life and spacing are guesses.
  */
+import type { Lead } from './lead';
+
 export const TRAIL = {
 	/** How long a crumb lasts, ms. */
 	lifeMs: 7000,
@@ -26,26 +28,44 @@ export interface Trail {
 	head: number;
 	/** Crumbs in the ring, newest to oldest, alive or not. */
 	count: number;
+	/** Ring slots: 1 where that crumb begins a wake (#1475), the one before it belongs to an earlier flight. */
+	readonly starts: Uint8Array;
+	/** The foe is laying crumbs now (airborne and flying); false, the wake only tails off (#1475). */
+	laying: boolean;
+	/** The next crumb begins a fresh wake: set when the foe is grounded, so a take-off is not joined to the last flight. */
+	fresh: boolean;
 }
 
 export function createTrail(capacity: number = TRAIL.capacity): Trail {
-	return { data: new Float64Array(capacity * 4), capacity, head: -1, count: 0 };
+	return {
+		data: new Float64Array(capacity * 4),
+		capacity,
+		head: -1,
+		count: 0,
+		starts: new Uint8Array(capacity),
+		laying: false,
+		fresh: true
+	};
 }
 
 /** Forgets every crumb: a replay, or the intruder gone. */
 export function clearTrail(trail: Trail): void {
 	trail.head = -1;
 	trail.count = 0;
+	trail.laying = false;
+	trail.fresh = true;
 }
 
 /** Drops a crumb at `x, y, z` at time `now` (ms) if the last one is `spacing` behind. */
 export function dropCrumb(trail: Trail, x: number, y: number, z: number, now: number): void {
 	const d = trail.data;
-	if (trail.count > 0) {
+	if (trail.count > 0 && !trail.fresh) {
 		const i = trail.head * 4;
 		if (Math.hypot(x - d[i]!, y - d[i + 1]!, z - d[i + 2]!) < TRAIL.spacing) return;
 	}
 	trail.head = (trail.head + 1) % trail.capacity;
+	trail.starts[trail.head] = trail.fresh ? 1 : 0;
+	trail.fresh = false;
 	const i = trail.head * 4;
 	d[i] = x;
 	d[i + 1] = y;
@@ -54,10 +74,39 @@ export function dropCrumb(trail: Trail, x: number, y: number, z: number, now: nu
 	trail.count = Math.min(trail.count + 1, trail.capacity);
 }
 
+/**
+ * Whether a foe is airborne and flying (#1475): hovering or flying low still
+ * counts. Feet on the ground does not: a walker on its legs, the boss landing,
+ * walking or standing (core/foes/bossMoves), a raid's touchdown and landed hold
+ * (core/waves LANDING). The boss's lift-off is flying again.
+ */
+export function leadFlying(foe: Lead): boolean {
+	if (foe.boss && (foe.boss.feet === 'landing' || foe.boss.feet === 'afoot')) return false;
+	if (foe.drop && (foe.drop.stage === 'down' || foe.drop.stage === 'landed')) return false;
+	const legs = foe.walker;
+	if (legs && !legs.hovering) return false;
+	return true;
+}
+
+/**
+ * One fixed step of the wake (#1475): a crumb at `x, y, z` while `foe` flies;
+ * grounded, none, and the crumbs already laid fade as they do. The next
+ * take-off begins a fresh wake.
+ */
+export function layWake(trail: Trail, foe: Lead, x: number, y: number, z: number, now: number): void {
+	trail.laying = leadFlying(foe);
+	if (trail.laying) dropCrumb(trail, x, y, z, now);
+	else trail.fresh = true;
+}
+
 /** How many crumbs, newest first, are still alive at `now`; expired ones are let go. */
 export function liveCrumbs(trail: Trail, now: number): number {
 	let alive = 0;
-	while (alive < trail.count && now - crumbTime(trail, alive) < TRAIL.lifeMs) alive++;
+	while (alive < trail.count && now - crumbTime(trail, alive) < TRAIL.lifeMs) {
+		alive++;
+		// Only the newest wake: a crumb that begins one is its last.
+		if (trail.starts[slot(trail, alive - 1)]) break;
+	}
 	trail.count = alive;
 	return alive;
 }

@@ -73,11 +73,17 @@ export function createTrailView(scene: Scene, trail: Trail): TrailView {
 	// The centre line, filled each frame: x, y, z, age (ms).
 	const line = new Float64Array(points * 4);
 	const at = { x: 0, y: 0, z: 0 };
+	const tip = { x: 0, y: 0, z: 0 };
 	const { head: hc, tail: tc, width, strength, lead } = TRAIL_LOOK;
 
 	return {
 		frame(head, eye, now) {
 			const crumbs = head ? liveCrumbs(trail, now) : 0;
+			// Grounded (#1475): no head to draw from; the wake hangs from its newest crumb and tails off.
+			if (head && !trail.laying && crumbs > 0) {
+				crumbAt(trail, 0, tip);
+				head = tip;
+			}
 			if (!head || crumbs === 0) {
 				if (mesh.isEnabled(false)) mesh.setEnabled(false);
 				return;

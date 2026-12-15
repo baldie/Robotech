@@ -142,7 +142,7 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
-import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
+import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
 import { createBoomView } from './render/boom';
@@ -4192,7 +4192,7 @@ engine.runRenderLoop(() => {
 		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
 			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
-	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
+	if (lead && leadAt) layWake(leadTrail, lead, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
 	trailView.frame(leadAt, observe(camera).eye, fxClock);
 	aiEditor?.update();
