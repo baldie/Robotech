@@ -767,7 +767,8 @@ describe('runSweep with the review gate (#1424)', () => {
 			mainCommits: async () => ({ headSha: 'm0', commits: [] }),
 			merge: async (n) => void merges.push(n),
 			prFiles: async () => files,
-			reviewStatuses: async (sha) => statuses(sha)
+			reviewStatuses: async (sha) => statuses(sha),
+			issueLabels: async () => ['task']
 		};
 		return { deps, merges, lines };
 	}
@@ -842,5 +843,76 @@ describe('readReviewGate', () => {
 		);
 		expect(g).toMatchObject({ needed: false });
 		expect(read).toBe(false);
+	});
+});
+
+describe('runSweep with the shot rule (#1444)', () => {
+	const SHOT =
+		'https://raw.githubusercontent.com/baldie/Robotech/decision-media/shots/2026-12-15/a.png';
+	const OPUS = 'Built by: Claude Opus 5.5 (Opus tier)';
+	function setup(
+		body: string,
+		labels: Record<number, string[]>,
+		comments: { body: string }[] = []
+	) {
+		const merges: number[] = [];
+		const lines: string[] = [];
+		const posted: [number, string][] = [];
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => [pr(1, { headRef: 'issue-12', body })],
+			getPr: async () => ({ headSha: 'sha1', mergeableState: 'clean', draft: false }),
+			checkRuns: async () => GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: [] }),
+			merge: async (n) => void merges.push(n),
+			prFiles: async () => ['tools/x.ts'],
+			reviewStatuses: async () => [],
+			issueLabels: async (n) => labels[n] ?? [],
+			issueComments: async () => comments,
+			comment: async (n, b) => void posted.push([n, b])
+		};
+		return { deps, merges, lines, posted };
+	}
+
+	it('merges a bug PR with a shot URL', async () => {
+		const f = setup(`Closes #12\n\n![after](${SHOT})\n\n${OPUS}`, { 12: ['bug', 'high'] });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		expect(f.posted).toEqual([]);
+	});
+
+	it('merges a bug PR with a No shot: line', async () => {
+		const f = setup(`Closes #12\n\nNo shot: enemy design\n\n${OPUS}`, { 12: ['bug'] });
+		expect(await runSweep(f.deps)).toEqual([1]);
+	});
+
+	it('holds a bug PR with neither, comments once, and never labels it stuck', async () => {
+		const f = setup(`Closes #12\n\n${OPUS}`, { 12: ['bug'] });
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.posted).toHaveLength(1);
+		expect(f.posted[0]![0]).toBe(1);
+		expect(f.posted[0]![1]).toMatch(/No shot:/);
+		expect(f.lines.join('\n')).toMatch(/#1: skip, .*shot/);
+		const again = setup(`Closes #12\n\n${OPUS}`, { 12: ['bug'] }, [{ body: f.posted[0]![1] }]);
+		expect(await runSweep(again.deps)).toEqual([]);
+		expect(again.posted).toEqual([]);
+	});
+
+	it('merges a PR that closes a non-bug issue without shots', async () => {
+		const f = setup(`Closes #12\n\n${OPUS}`, { 12: ['task'] });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		expect(f.posted).toEqual([]);
+	});
+
+	it('fails closed, without a comment, when it cannot read the issue labels', async () => {
+		const f = setup(`Closes #12\n\n${OPUS}`, {});
+		f.deps.issueLabels = async () => {
+			throw new Error('502');
+		};
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.posted).toEqual([]);
+		expect(f.lines.join('\n')).toMatch(/502/);
 	});
 });

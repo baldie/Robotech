@@ -45,6 +45,14 @@ cannot write statuses, so the app sets the record from the reviewer's comment.
 `failure` (changes requested) sends the PR to a follow-up. Waiting on review is
 not stuck. Reviewers read `docs/review/orientation.md`.
 
+**Shot rule** (#1444, `tools/autonomy/shot-rule.ts`). A PR whose body closes
+(`Closes`/`Fixes`/`Resolves #n`) an issue labelled `bug` merges only once its
+body holds a `decision-media` shot URL (`npm run shot -- … --upload`, before on
+`main`, after on the branch) or a `No shot: <one-line reason>` line
+(`No shot: enemy design` for the pods, the intruders and the boss). Otherwise the sweep
+posts one comment saying what is missing; it is not `stuck`, and editing the
+body is enough. Issue labels it cannot read hold the PR.
+
 **Stuck PRs** (#1024). After merging, the sweep labels `stuck` (with one
 comment naming the cause and failing run, and the stuck key recorded in the
 PR's status comment, #1414) every open `issue-*` PR that conflicts with `main`

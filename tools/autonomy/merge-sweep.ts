@@ -16,7 +16,11 @@
 //      `src/core/` merges only once a trusted `review` commit status on its
 //      head commit is `success`. Waiting on review is not stuck; a status it
 //      cannot read holds the PR (fails closed);
-//   5. a merge commit, pinned to the head SHA we checked, 30 s between merges.
+//   5. the shot rule (#1444, shot-rule.ts): a PR that closes a `bug` issue
+//      merges only once its body has a `decision-media` shot URL or a
+//      `No shot: <reason>` line. Otherwise it gets one comment saying what is
+//      missing and is not labelled `stuck`; labels it cannot read hold it;
+//   6. a merge commit, pinned to the head SHA we checked, 30 s between merges.
 //
 // Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
@@ -54,6 +58,14 @@ import {
 	type ReviewGate,
 	type ReviewStatus
 } from './review-gate.ts';
+import {
+	BUG_LABEL,
+	closedIssues,
+	shotNoted,
+	shotRule,
+	shotRuleComment,
+	type ShotGate
+} from './shot-rule.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
 export const DEPLOY_CAP = 90;
@@ -168,6 +180,8 @@ export function decide(input: {
 	deploys: number;
 	/** The review gate (#1424); absent when not read yet. */
 	review?: ReviewGate;
+	/** The shot rule (#1444); absent when not read yet. */
+	shots?: ShotGate;
 }): Verdict {
 	if (input.headSha !== input.checkedSha) {
 		return { merge: false, reason: 'head moved since it was listed' };
@@ -179,6 +193,7 @@ export function decide(input: {
 	if (!checks.green) return { merge: false, reason: checks.reason };
 	const review = input.review ? reviewAllows(input.review) : null;
 	if (review && !review.ok) return { merge: false, reason: review.reason };
+	if (input.shots && !input.shots.ok) return { merge: false, reason: input.shots.reason };
 	if (!capAllows(input.deploys)) {
 		return {
 			merge: false,
@@ -221,6 +236,41 @@ export async function readReviewGate(
 	} catch (e) {
 		return { ...need, state: null, error: (e as Error).message };
 	}
+}
+
+/** The issue reads the shot rule needs (#1444). */
+export interface ShotDeps {
+	/** Label names of issue `n`. */
+	issueLabels(n: number): Promise<string[]>;
+}
+
+/**
+ * The shot rule for one PR (#1444). Never throws: issue labels it cannot read
+ * hold the PR (fails closed), with no comment.
+ */
+export async function readShotGate(
+	deps: ShotDeps,
+	pr: { body?: string },
+	repo: string
+): Promise<ShotGate & { error?: string }> {
+	const body = pr.body ?? '';
+	const closed = closedIssues(body, repo);
+	if (closed.length === 0) return { ok: true, missing: false, reason: 'closes no issue' };
+	const bugIssues: number[] = [];
+	try {
+		for (const n of closed) {
+			if ((await deps.issueLabels(n)).includes(BUG_LABEL)) bugIssues.push(n);
+		}
+	} catch (e) {
+		const error = (e as Error).message;
+		return {
+			ok: false,
+			missing: false,
+			reason: 'shot rule: issue labels unreadable, holding',
+			error
+		};
+	}
+	return shotRule({ body, bugIssues, repo });
 }
 
 // --- Stuck agent PRs (#1024) -----------------------------------------------
@@ -603,6 +653,10 @@ export interface SweepDeps {
 	/** The review gate's reads (#1424). Absent: every PR that needs review is held. */
 	prFiles?: ReviewDeps['prFiles'];
 	reviewStatuses?: ReviewDeps['reviewStatuses'];
+	/** The shot rule's reads and its one comment (#1444). Absent: every PR closing an issue is held. */
+	issueLabels?: ShotDeps['issueLabels'];
+	issueComments?(n: number): Promise<{ body: string }[]>;
+	comment?(n: number, body: string): Promise<void>;
 }
 
 export async function runSweep(deps: SweepDeps): Promise<number[]> {
@@ -657,7 +711,14 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 				pr.headSha
 			);
 			if (gate.error) deps.log(`#${pr.number}: review gate read failed, ${gate.error}`);
-			verdict = decide({ ...input, review: gate });
+			const shots = await readShotGate(
+				{ issueLabels: deps.issueLabels ?? (() => Promise.reject(new Error('no label reader'))) },
+				pr,
+				deps.repo
+			);
+			if (shots.error) deps.log(`#${pr.number}: shot rule read failed, ${shots.error}`);
+			if (shots.missing) await noteMissingShots(deps, pr.number, shots.bugs ?? []);
+			verdict = decide({ ...input, review: gate, shots });
 		}
 		if (!verdict.merge) {
 			deps.log(`#${pr.number}: skip, ${verdict.reason}`);
@@ -680,13 +741,25 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 	return merged;
 }
 
+/** Posts the shot rule's one comment on a PR (#1444), unless it is there already. */
+async function noteMissingShots(deps: SweepDeps, n: number, bugs: number[]): Promise<void> {
+	if (!deps.issueComments || !deps.comment) return;
+	try {
+		if (shotNoted(await deps.issueComments(n))) return;
+		await deps.comment(n, shotRuleComment(bugs));
+		deps.log(`#${n}: commented, bug PR shows no shot`);
+	} catch (e) {
+		deps.log(`#${n}: shot rule comment failed, ${(e as Error).message}`);
+	}
+}
+
 // --- GitHub REST, for the workflow ------------------------------------------
 
 export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps {
+): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -858,6 +931,10 @@ export function githubDeps(
 				if (rows.length < 100) break;
 			}
 			return out;
+		},
+		async issueLabels(n) {
+			const issue = await api<{ labels?: ({ name?: string } | string)[] }>(`/issues/${n}`);
+			return (issue.labels ?? []).map((l) => (typeof l === 'string' ? l : (l.name ?? '')));
 		},
 		async issueComments(n) {
 			const out: { body: string }[] = [];
