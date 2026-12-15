@@ -86,3 +86,4 @@
 **this repo's**
 **The bug producer**
 **Bugs found by agents: repro first.**
+**Every option on a visual card is visible before you file it**
