@@ -145,18 +145,18 @@ export const PROPS_1045: Record<
 	Record<'posts' | 'dressing' | 'proxiesJam', string>
 > = {
 	'cityLayout(7)': {
-		posts: '0168989c:701322',
-		dressing: '625dc068:129069',
+		posts: '6f914b34:701776',
+		dressing: '537265a5:128681',
 		proxiesJam: 'a3834503:287636'
 	},
 	'macrossCity(7)': {
-		posts: '4f82ed10:698635',
-		dressing: '841fa29a:126490',
+		posts: 'b39d1a40:699025',
+		dressing: '570a70b5:126095',
 		proxiesJam: '9ec67fb8:337586'
 	},
 	'macrossCity(31)': {
-		posts: '07d9583c:685991',
-		dressing: '04be4dd9:121654',
+		posts: '3bd7e5b9:685296',
+		dressing: '6e05c2e4:122339',
 		proxiesJam: '523cebe8:333711'
 	}
 };
