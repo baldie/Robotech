@@ -9,7 +9,10 @@ import {
 	dropCrumb,
 	liveCrumbs,
 	layWake,
-	leadFlying
+	leadFlying,
+	beginsWake,
+	wakeLine,
+	WAKE_GAPS
 } from './trail';
 import type { Lead } from './lead';
 
@@ -77,8 +80,9 @@ describe('the wake only in flight (#1475)', () => {
 
 	it('lays no crumb on a step where the foe is grounded or walking, and lays them again after lift-off', () => {
 		const trail = createTrail();
-		// Seeded flight: air, land, walk, stand, lift, air; one step is 1/60 s at 150 m/s.
+		// Seeded flight: air, descend, walk, stand, lift, air; one step is 1/60 s at 150 m/s.
 		const phases = ['air', 'landing', 'afoot', 'afoot', 'lifting', 'air'] as const;
+		const grounded = (feet: string) => feet === 'afoot';
 		let t = NOW;
 		let x = 0;
 		for (const feet of phases) {
@@ -89,26 +93,60 @@ describe('the wake only in flight (#1475)', () => {
 				const n = trail.count;
 				layWake(trail, foe, x, 40, 0, t);
 				const laid = trail.head !== was || trail.count !== n;
-				expect(laid && (feet === 'landing' || feet === 'afoot')).toBe(false);
+				expect(laid && grounded(feet)).toBe(false);
 			}
-			if (feet === 'landing' || feet === 'afoot') expect(trail.count).toBe(before);
+			if (grounded(feet)) expect(trail.count).toBe(before);
 			else expect(trail.count).toBeGreaterThan(before);
 		}
 	});
 
-	it('the old crumbs fade as ever, and a take-off starts a fresh wake', () => {
+	it('the old crumbs fade as ever, and a take-off starts a fresh wake beside them', () => {
 		const trail = createTrail();
 		for (let k = 0; k < 60; k++) layWake(trail, foot('air'), k * 2.5, 40, 0, k * 16);
 		const flown = trail.count;
+		const lastOld = crumbTime(trail, 0);
 		layWake(trail, foot('afoot'), 500, 0, 0, 1000);
 		expect(trail.laying).toBe(false);
 		expect(trail.count).toBe(flown);
 		expect(liveCrumbs(trail, 2000)).toBe(flown);
-		expect(liveCrumbs(trail, 1000 + TRAIL.lifeMs)).toBe(0);
 		layWake(trail, foot('air'), 900, 40, 0, 3000);
 		layWake(trail, foot('air'), 920, 40, 0, 3016);
-		// The new wake is its own: the earlier flight is not joined to it.
-		expect(liveCrumbs(trail, 3100)).toBe(2);
+		// The first flight's crumbs, laid 0-944 ms, keep fading by time after the take-off.
+		expect(liveCrumbs(trail, 3100)).toBe(flown + 2);
+		expect(liveCrumbs(trail, lastOld + TRAIL.lifeMs - 1)).toBe(3);
+		expect(liveCrumbs(trail, lastOld + TRAIL.lifeMs)).toBe(2);
+		// The view reads: asking how many are alive lets nothing go.
+		expect(trail.count).toBe(flown + 2);
+		// The new wake is its own: its oldest crumb begins it, so the ribbon breaks there.
+		expect(beginsWake(trail, 0)).toBe(false);
+		expect(beginsWake(trail, 1)).toBe(true);
+		expect(beginsWake(trail, 2)).toBe(false);
+	});
+
+	it('the ribbon breaks between two flights: no strip joins them', () => {
+		const trail = createTrail();
+		for (let k = 0; k < 3; k++) layWake(trail, foot('air'), k * 20, 40, 0, k * 100);
+		layWake(trail, foot('afoot'), 60, 0, 0, 300);
+		for (let k = 0; k < 2; k++) layWake(trail, foot('air'), 200 + k * 20, 40, 0, 400 + k * 100);
+		const line = new Float64Array((trail.capacity + 1 + 2 * WAKE_GAPS) * 4);
+		const n = wakeLine(trail, { x: 230, y: 40, z: 0 }, 600, line);
+		// Head, two new crumbs, a hidden bridge of two points, three old crumbs.
+		expect(n).toBe(1 + 2 + 2 + 3);
+		const fade = (i: number) => line[i * 4 + 3]!;
+		const x = (i: number) => line[i * 4]!;
+		expect(fade(2)).toBeGreaterThan(0);
+		// The bridge sits on the ends it joins and shows nothing: no ribbon across the gap.
+		expect([x(3), fade(3)]).toEqual([x(2), 0]);
+		expect([x(4), fade(4)]).toEqual([x(5), 0]);
+		expect(x(5)).toBe(40);
+		expect(fade(5)).toBeGreaterThan(0);
+	});
+
+	it('the wake runs on through the descent and stops at touchdown', () => {
+		expect(leadFlying(foot('landing'))).toBe(true);
+		expect(leadFlying(foot('lifting'))).toBe(true);
+		expect(leadFlying(foot('afoot'))).toBe(false);
+		expect(leadFlying({ drop: { stage: 'down' } } as unknown as Lead)).toBe(true);
 	});
 
 	it('a walker on its legs does not fly; a hovering one does; a raid’s landed hold does not', () => {
@@ -117,5 +155,10 @@ describe('the wake only in flight (#1475)', () => {
 		expect(leadFlying({ walker: { hovering: true } } as unknown as Lead)).toBe(true);
 		expect(leadFlying({ drop: { stage: 'landed' } } as unknown as Lead)).toBe(false);
 		expect(leadFlying({ drop: { stage: 'lift' } } as unknown as Lead)).toBe(true);
+		// A hop is its legs, not flight; off its legs, flying to join the grid, it flies.
+		const hop = { grounded: false, hovering: false };
+		expect(leadFlying({ walker: hop } as unknown as Lead)).toBe(false);
+		expect(leadFlying({ walker: { ...hop, aloft: true } } as unknown as Lead)).toBe(true);
+		expect(leadFlying({ walker: { grounded: true, aloft: true } } as unknown as Lead)).toBe(false);
 	});
 });

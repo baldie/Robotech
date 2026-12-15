@@ -1,6 +1,8 @@
 // The intruder's wake (#226): core/guide/trail's crumbs drawn as one glowing
 // ribbon that turns its face to the eye, from the intruder back along where it
-// flew, fading with each crumb's age and spreading as it fades.
+// flew, fading with each crumb's age and spreading as it fades. It reads the
+// trail only; where a take-off began a fresh wake it breaks (#1475), so two
+// flights are never joined.
 //
 // One mesh, one draw call, additive. Its buffers are allocated once and
 // rewritten in place each frame it shows: about 260 vertices.
@@ -12,7 +14,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../../core/math';
-import { crumbAt, crumbFade, crumbTime, liveCrumbs, type Trail } from '../../core/guide/trail';
+import { crumbAt, liveCrumbs, wakeLine, WAKE_GAPS, type Trail } from '../../core/guide/trail';
 import { WORLD_GROUP } from '../groups';
 
 /**
@@ -39,8 +41,9 @@ export interface TrailView {
 }
 
 export function createTrailView(scene: Scene, trail: Trail): TrailView {
-	// One point for the head, then each crumb; two vertices (either side) a point.
-	const points = trail.capacity + 1;
+	// One point for the head, then each crumb, and two hidden points at each break
+	// between flights (core/guide/trail wakeLine); two vertices (either side) a point.
+	const points = trail.capacity + 1 + 2 * WAKE_GAPS;
 	const positions = new Float32Array(points * 2 * 3);
 	const colors = new Float32Array(points * 2 * 4);
 	const indices: number[] = [];
@@ -70,9 +73,8 @@ export function createTrailView(scene: Scene, trail: Trail): TrailView {
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.setEnabled(false);
 
-	// The centre line, filled each frame: x, y, z, age (ms).
+	// The centre line, filled each frame: x, y, z, fade (0-1).
 	const line = new Float64Array(points * 4);
-	const at = { x: 0, y: 0, z: 0 };
 	const tip = { x: 0, y: 0, z: 0 };
 	const { head: hc, tail: tc, width, strength, lead } = TRAIL_LOOK;
 
@@ -89,19 +91,7 @@ export function createTrailView(scene: Scene, trail: Trail): TrailView {
 				return;
 			}
 			if (!mesh.isEnabled(false)) mesh.setEnabled(true);
-			line[0] = head.x;
-			line[1] = head.y;
-			line[2] = head.z;
-			line[3] = 0;
-			for (let k = 0; k < crumbs; k++) {
-				crumbAt(trail, k, at);
-				const o = (k + 1) * 4;
-				line[o] = at.x;
-				line[o + 1] = at.y;
-				line[o + 2] = at.z;
-				line[o + 3] = now - crumbTime(trail, k);
-			}
-			const n = crumbs + 1;
+			const n = wakeLine(trail, head, now, line);
 			let along = 0;
 			for (let i = 0; i < points; i++) {
 				const p = Math.min(i, n - 1) * 4;
@@ -126,7 +116,7 @@ export function createTrailView(scene: Scene, trail: Trail): TrailView {
 					sy = tz * ex - tx * ez,
 					sz = tx * ey - ty * ex;
 				const sl = Math.hypot(sx, sy, sz);
-				const fade = i < n ? crumbFade(line[p + 3]!) : 0;
+				const fade = i < n ? line[p + 3]! : 0;
 				const half = width[0] + (width[1] - width[0]) * (1 - fade);
 				if (sl > 1e-9) {
 					sx *= half / sl;

@@ -3282,6 +3282,18 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
+		const waking = leadAlive(run.lead) ? run.lead : null;
+		if (waking)
+			layWake(
+				leadTrail,
+				waking,
+				waking.position.x,
+				waking.position.y,
+				waking.position.z,
+				run.clock
+			);
+		else clearTrail(leadTrail);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {
@@ -4192,8 +4204,7 @@ engine.runRenderLoop(() => {
 		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
 			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
-	if (lead && leadAt) layWake(leadTrail, lead, leadAt.x, leadAt.y, leadAt.z, run.clock);
-	else clearTrail(leadTrail);
+	// The wake is laid on the fixed tick, after each step (#1475); the view only reads it.
 	trailView.frame(leadAt, observe(camera).eye, fxClock);
 	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.
