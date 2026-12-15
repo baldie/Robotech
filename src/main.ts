@@ -111,7 +111,7 @@ import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { openHoles, RAID, raidView, shotHoles, shutterWanted } from './core/waves/raid';
-import { bossMoment, pickBossZoom } from './core/waves/flight';
+import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -2467,7 +2467,7 @@ function raidShot(alpha: number) {
 		z: run.lead.before.z + (run.lead.position.z - run.lead.before.z) * alpha
 	};
 	// The boss's moment (#1471): the eye pushes in on her as she clears the hole (`?bosszoom=off`).
-	const moment = bossZoom ? bossMoment(run.lead) : null;
+	const moment = bossZoom ? bossMoment(run.lead, FLIGHT, alpha) : null;
 	const { eye, target } = raidView(hole, scene.to, lead, scene.ms + alpha * STEP_MS, RAID, moment);
 	return shotView(eye, { x: target.x, y: target.y - 4, z: target.z });
 }

@@ -30,6 +30,7 @@
  * the kill switch (sim): the three straight legs as before.
  */
 import { seeded } from '../breach/random';
+import { STEP_MS } from '../loop';
 import type { DropFlight, Drop, Lead } from '../guide/lead';
 import {
 	clamp,
@@ -52,6 +53,8 @@ export const FLIGHT = {
 	into: 170,
 	/** ...to this as it tips over into the drop, m/s. */
 	drop: 85,
+	/** Without a landing (`?landing=off`) it eases to this over its spot before it roams, m/s: the straight legs' 8. */
+	hover: 8,
 	/** Its speed changes by at most this, m/s per second. */
 	accel: 170,
 	/** Falling onto the street it quickens by at most this, m/s per second... */
@@ -292,6 +295,8 @@ export function stepFlight(lead: Lead, dtMs: number, pace: number, t: FlightTuni
 		t.drop + (top - t.drop) * smoothstep(0, t.into, left),
 		top * smoothstep(-t.out * 0.25, t.out, f.s)
 	);
+	// Not landing, it brakes to a hover over its spot: the roam takes it from there.
+	if (drop.land == null) want = Math.min(want, Math.sqrt(t.hover * t.hover + 2 * t.brake * left));
 	// The boss's moment: slowing to the hole's mouth, drifting, then on.
 	let moment = f.moment;
 	if (moment !== undefined) {
@@ -349,11 +354,19 @@ export function fallSpeed(
 
 /**
  * The boss's moment as the cut camera reads it (#1471): 0 as she clears the
- * hole to 1 at its end; null for any other foe, before it, or after.
+ * hole to 1 at its end, `alpha` of a step past the last tick; null for any
+ * other foe, before it, or after.
  */
-export function bossMoment(lead: Lead | null | undefined, t: FlightTuning = FLIGHT): number | null {
+export function bossMoment(
+	lead: Lead | null | undefined,
+	t: FlightTuning = FLIGHT,
+	alpha = 0
+): number | null {
 	const m = lead?.drop?.flight?.moment;
-	return m == null || m >= t.moment.ms ? null : m / t.moment.ms;
+	if (m == null) return null;
+	// Drawn between ticks (`alpha`), it runs on as the frame does, not in 60 Hz steps.
+	const at = m + alpha * STEP_MS;
+	return at >= t.moment.ms ? null : at / t.moment.ms;
 }
 
 /** The cut camera's pull toward her (#1471, raidView): 1 untouched, down to `tight`, back to 1. */
