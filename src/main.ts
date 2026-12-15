@@ -88,6 +88,7 @@ import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPoseKind } from './core/beacon/pose';
 import { shotFoes } from './core/body/placeFoes';
 import { pickShotPilot, shotPilotSpot } from './core/city/shotSpots';
+import { pickShotLift } from './core/spacy/pose';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './core/city/ruinPose';
 import { crushAt, pickShotCrush } from './core/city/crushPose';
 import type { BeaconAudio } from './ui/beaconAudio';
@@ -107,7 +108,7 @@ import {
 	songNoted
 } from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import { arrivalCamera, arrivalCover, throughWall } from './core/arrival/arrival';
+import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
@@ -1273,7 +1274,7 @@ let spacyView: SpacyHangarView | null = null;
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
  * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
- * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), all but the first with `?at=chase` only. Any other run has none.
+ * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), `?shotlift=` (#1478), all but the first with `?at=chase` only. Any other run has none.
  */
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
@@ -1311,6 +1312,9 @@ function chaseStages(): StartStage[] {
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
+	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
+	const lift = pickShotLift(search);
+	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
 	return stages;
 }
 /**
@@ -3887,7 +3891,7 @@ engine.runRenderLoop(() => {
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
-		footFrame && camClipOn && !run.arrival && !run.intro
+		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
 			? keepInHull(footFrame, holdOf(cityNow), HOLD_CLEARANCE.foot)
 			: footFrame;
 	// The observer (#971 S5, #966 §2): on foot, the pilot's shoulder draws, is
@@ -4391,7 +4395,7 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	if (camClipOn && cityNow && !run.arrival && !run.intro && caps.observer === 'chase') {
+	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
 		if (boomCast?.solid !== cityNow.solid)
 			boomCast = {
 				solid: cityNow.solid,
@@ -4625,7 +4629,8 @@ engine.runRenderLoop(() => {
 	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
 	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
-	const miaHold = camClipOn && miaProgress > 0 && !!cityNow && !run.arrival && !run.intro;
+	const miaHold =
+		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
 	const miaView = <V extends ChaseView>(v: V): V => {
 		const turned = turnToKiller(v, run.death.mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
@@ -4648,7 +4653,7 @@ engine.runRenderLoop(() => {
 		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
 		const gated =
-			camClipOn && cityNow && freeEye === null && !run.arrival && !run.intro
+			camClipOn && cityNow && freeEye === null && arrivalOver(run.arrival) && !run.intro
 				? keepInHull(
 						miaView(seen),
 						holdOf(cityNow),
