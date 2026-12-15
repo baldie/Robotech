@@ -10,7 +10,7 @@ export interface PipeEnv {
 }
 
 export function pickPipe(env: PipeEnv): 'shared' | 'broadcast' | null {
-	// Stub (#1556, test first).
-	void env;
+	if (typeof env.SharedWorker === 'function') return 'shared';
+	if (typeof env.BroadcastChannel === 'function' && env.locks) return 'broadcast';
 	return null;
 }

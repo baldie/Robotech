@@ -5,6 +5,7 @@
  * hands it and changes nothing.
  */
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { RemotePlayer } from '../../core/net/mp/client';
@@ -27,8 +28,40 @@ export interface RemoteCraft {
 }
 
 export function createRemoteCraft(make: () => CraftCopy): RemoteCraft {
-	// Stub (#1556, test first).
-	void make;
-	void Color3;
-	return { update() {}, count: 0, dispose() {} };
+	const copies = new Map<number, { copy: CraftCopy; colour: string }>();
+	return {
+		update(remotes) {
+			const seen = new Set<number>();
+			for (const { id, colour, pose } of remotes) {
+				seen.add(id);
+				let held = copies.get(id);
+				if (!held) copies.set(id, (held = { copy: make(), colour: '' }));
+				if (held.colour !== colour) {
+					held.colour = colour;
+					const tint = Color3.FromHexString(colour);
+					for (const mesh of held.copy.meshes) {
+						mesh.renderOverlay = true;
+						mesh.overlayAlpha = TINT_ALPHA;
+						mesh.overlayColor = tint;
+					}
+				}
+				const root = held.copy.root;
+				root.position.set(pose.x, pose.y, pose.z);
+				root.rotationQuaternion ??= new Quaternion();
+				root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
+			}
+			for (const [id, held] of copies)
+				if (!seen.has(id)) {
+					held.copy.dispose();
+					copies.delete(id);
+				}
+		},
+		get count() {
+			return copies.size;
+		},
+		dispose() {
+			for (const held of copies.values()) held.copy.dispose();
+			copies.clear();
+		}
+	};
 }

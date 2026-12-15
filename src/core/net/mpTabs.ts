@@ -8,14 +8,14 @@
 
 // `sim`: it changes the run (a city visit, no waves) as well as adding the room.
 export function pickMpTabs(search: string): boolean {
-	// Stub (#1556, test first).
-	void search;
-	return false;
+	return new URLSearchParams(search).get('mptabs')?.trim().toLowerCase() === 'on';
 }
 
 /** The link the page boots with: with the tracer on, a city visit with the waves off. */
 export function mpTabsSearch(search: string): string {
-	// Stub (#1556, test first).
-	void search;
-	return '';
+	if (!pickMpTabs(search)) return search;
+	const params = new URLSearchParams(search);
+	params.set('biome', 'city');
+	params.set('waves', 'off');
+	return `?${params}`;
 }

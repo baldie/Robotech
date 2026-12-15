@@ -102,6 +102,7 @@ export function createNetClient(transport: Transport): NetClient {
 	let last: Run | null = null;
 	let held: RunRules | null = null;
 	let tick = 0;
+	let sent: InputRecord | null = null;
 	const syncRules = (rules: RunRules) => {
 		if (rules === held) return;
 		transport.send({ kind: 'rules', rules });
@@ -129,6 +130,7 @@ export function createNetClient(transport: Transport): NetClient {
 			sync(run, rules);
 			const record = sampleInput(input, tick, stepReads(run, rules));
 			reply = null;
+			sent = record;
 			transport.send({ kind: 'input', input: record });
 			const got = reply as ServerMessage | null;
 			if (!got || got.tick !== tick) throw new Error('net client: no reply for tick ' + tick);
@@ -143,8 +145,7 @@ export function createNetClient(transport: Transport): NetClient {
 			return tick;
 		},
 		get record() {
-			// Stub (#1556, test first).
-			return null;
+			return sent;
 		},
 		close() {
 			off();
