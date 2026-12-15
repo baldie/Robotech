@@ -14,6 +14,7 @@ import { CAR_GROUP, WORLD_GROUP } from '../groups';
 import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
+import { seatSpot } from '../../core/drive/drive';
 import { createFootStage } from './footStage';
 import { pilotCaster } from '../casters';
 import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
@@ -596,6 +597,30 @@ describe("the pilot's shadow (#935)", () => {
 		expect(pilotCaster(scene)).not.toBeNull();
 		stage.dispose();
 		expect(pilotCaster(scene)).toBeNull();
+	});
+
+	it('is not cast while the pilot sits in a car, and is again once they get out (#1492)', () => {
+		const stage = stageWith();
+		const { door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 6;
+		const z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 6;
+		const pilot = createPilot({ x, y: door.y0, z }, 0);
+		stage.frame(pilot, 16);
+		expect(pilotCaster(scene)).not.toBeNull();
+		// In a car (core's run.drive.seat, as main.ts hands it on), at the wheel or beside it.
+		const car = { hw: 0.9, hd: 2.2, h: 1.5 };
+		for (const seat of ['driver', 'passenger'] as const) {
+			stage.drive({ seat, ...seatSpot(car, seat) });
+			stage.frame(pilot, 16);
+			expect(pilotCaster(scene)).toBeNull();
+			stage.frame(pilot, 16);
+			expect(pilotCaster(scene)).toBeNull();
+		}
+		// Out of the car: the shadow is back that frame.
+		stage.drive(null);
+		stage.frame(pilot, 16);
+		expect(pilotCaster(scene)).not.toBeNull();
+		stage.dispose();
 	});
 
 	it('is never cast with ?pilotshadow=off', () => {
