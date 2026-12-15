@@ -3,6 +3,7 @@ import type { Box } from '../collision/proxy';
 import { cityWorld } from '../world/city';
 import { cityLayout } from './simCity';
 import { pickSpacyHangar, spacyFloor, spacyHangarOf, type SpacyHangar } from './spacyHangar';
+import { groundSlabs, streetPlateOf } from './ground';
 import { tunnelPlan } from './tunnel';
 
 const overlaps = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof a, pad = 0) =>
@@ -76,4 +77,23 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 		expect(floor(h.at.x, h.at.z, h.ground + 6)).toBe(0);
 		expect(floor(h.hall.x0 - 50, h.at.z, h.floor + 6)).toBe(0);
 	});
+
+	// #1479: the apron's paving and the street plate ran whole over the lift, so the open door
+	// showed the floor, not the deck and the shaft under it.
+	for (const seed of [1, 5, 7, 42])
+		it(`city ${seed}: the street and the apron's paving are open over the shaft, and whole without the hangar`, () => {
+			const layout = cityLayout('?unhangar=on', seed);
+			const h = layout.spacyHangar as SpacyHangar;
+			const over = (r: { x0: number; x1: number; z0: number; z1: number }) =>
+				overlaps(r, h.pad, -1e-6);
+			expect(groundSlabs(layout).filter(over)).toEqual([]);
+			expect(streetPlateOf(layout).filter(over)).toEqual([]);
+			// Round it, the apron is paved up to the pad's edge.
+			const lip = { ...h.pad, x0: h.pad.x0 - 0.5, x1: h.pad.x1 + 0.5 };
+			expect(groundSlabs(layout).some((g) => overlaps(g, lip, -1e-6))).toBe(true);
+			// Off, the same spot is paved and plated as before.
+			const off = cityLayout('', seed);
+			expect(groundSlabs(off).some(over)).toBe(true);
+			expect(streetPlateOf(off).some(over)).toBe(true);
+		});
 });
