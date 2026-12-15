@@ -9,6 +9,7 @@ import {
 	glassInView,
 	heldTilt,
 	pickSkyBattle,
+	pickSkyHold,
 	screenReach,
 	SKY_BATTLE,
 	skylineAngle,
@@ -288,5 +289,37 @@ describe('the battle seen through the window holds still as the eye moves (#1511
 		for (const eye of eyesOf(city).slice(0, 40))
 			for (const look of [gaze(0), gaze(180 * DEG)])
 				expect(cityTilt(sky, eye, null, look).tilt).toBe(battleTilt(sky, eye));
+	});
+});
+
+describe('how the city battle re-seats is an open card (#1532)', () => {
+	it('re-seats as shipped unless the link asks it to hold still', () => {
+		expect(pickSkyHold('')).toBe('reseat');
+		expect(pickSkyHold('?skyhold=still')).toBe('still');
+		expect(pickSkyHold('?skyhold=STILL')).toBe('still');
+		expect(pickSkyHold('?skyhold=what')).toBe('reseat');
+	});
+
+	it('costs this much: held still, a descent facing the glass ends low; looking away raises it', () => {
+		// The card's trade-off, kept visible: down from 300 m to the street, 60 m
+		// and 300 m from the glass, facing it all the way.
+		for (const d of [60, 300]) {
+			const eyes = Array.from({ length: 600 }, (_, i) => ({
+				x: GLASS_X - d,
+				y: 302 - i * 0.5,
+				z: 0
+			}));
+			const still = shown(eyes, () => gaze(0)).at(-1)!;
+			const reseat = shown(eyes, () => gaze(0), heldTilt).at(-1)!;
+			expect(still, `${d} m`).toBe(0);
+			expect(reseat, `${d} m`).toBeGreaterThan(8 * DEG);
+			const turned = cityTilt(
+				sky,
+				eyes.at(-1)!,
+				{ tilt: still, y: eyes.at(-1)!.y },
+				gaze(180 * DEG)
+			);
+			expect(turned.tilt, `${d} m`).toBeGreaterThan(8 * DEG);
+		}
 	});
 });
