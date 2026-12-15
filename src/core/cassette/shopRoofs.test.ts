@@ -16,7 +16,7 @@ describe('a shop with a rooftop billboard has a flat roof (#893)', () => {
 		const city = macrossCity(seed);
 		const laid = withLevels(cityLayout(seed));
 		const sites = cassetteSites(city)!;
-		const shops = new Set([sites.store.building, sites.stereo.building]);
+		const shops = new Set([...sites.stores, ...sites.stereos].map((s) => s.building));
 		expect(city.buildings.length).toBe(laid.buildings.length);
 		let flattened = 0;
 		city.buildings.forEach((b, i) => {

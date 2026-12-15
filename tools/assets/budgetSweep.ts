@@ -23,6 +23,39 @@ export interface Frame {
 	readonly at: readonly [number, number];
 }
 
+/**
+ * One city's layout, rooftop plant, shell triangles and dressing, built once per
+ * (seed, power) and shared by every frame measured on it (#1603). They are pure
+ * functions of the seed, and nothing below changes them, so the counts are the
+ * same as building them each time; the edit loop's frame-budget cases measure
+ * seeds 11 and 29 again and again, and rebuilding each city took most of their time.
+ * A few entries only: the full sweep walks every seed once.
+ */
+interface City {
+	readonly layout: ReturnType<typeof macrossCity>;
+	readonly plant: ReturnType<typeof roofPlant>;
+	readonly shell: number;
+	readonly dressing: readonly Placement[];
+}
+const CITIES = new Map<string, City>();
+const KEEP = 4;
+
+function cityFor(seed: number, lowPower: boolean): City {
+	const key = `${seed}:${lowPower}`;
+	const hit = CITIES.get(key);
+	if (hit) return hit;
+	const layout = CITIES.get(`${seed}:${!lowPower}`)?.layout ?? macrossCity(seed);
+	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
+	const plant = roofPlant(layout);
+	const shell = Object.values(
+		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
+	).reduce((a, b) => a + b, 0);
+	const city: City = { layout, plant, shell, dressing: dressCity(layout, { lowPower }) };
+	if (CITIES.size >= KEEP) CITIES.delete(CITIES.keys().next().value!);
+	CITIES.set(key, city);
+	return city;
+}
+
 /** The worst frame of one city over eyes at street height, `step` metres apart. */
 export function worstFrame(
 	seed: number,
@@ -32,18 +65,13 @@ export function worstFrame(
 	/** With Options > Experimental > Evacuation signs on (#336): its jam cars, and all its own meshes counted as in view. */
 	evacuation = false
 ): Frame {
-	const layout = macrossCity(seed);
-	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
-	const plant = roofPlant(layout);
-	const shell = Object.values(
-		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
-	).reduce((a, b) => a + b, 0);
-	const dressing = dressCity(layout, { lowPower });
+	const { layout, plant, shell, dressing } = cityFor(seed, lowPower);
 	let placed: readonly Placement[] = dressing;
 	let cars: readonly Placement[] = [];
 	let signs = 0;
-	if (evacuation) {
-		const e = evacuate(layout, { lowPower }, placed);
+	// The evacuation (#336) is planned once: its cars join the street, its things join the kits below.
+	const e = evacuation ? evacuate(layout, { lowPower }, dressing) : undefined;
+	if (e) {
 		cars = e.cars;
 		placed = [...placed, ...cars];
 		signs = evacuationTriangles(e, lowPower);
@@ -54,8 +82,7 @@ export function worstFrame(
 	// The alleys' bins, bags, meters and stains (#1216), standard: laid round the same world.
 	placed = [...placed, ...alleyPlacements(alleysIn(world, { lowPower }))];
 	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.
-	if (evacuation)
-		placed = [...placed, ...goodsPlacements(evacuate(layout, { lowPower }, dressing).things)];
+	if (e) placed = [...placed, ...goodsPlacements(e.things)];
 	placed = [...placed, ...plantFor(plant.pieces, lowPower).map((p) => p.placement)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {

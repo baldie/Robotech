@@ -142,7 +142,7 @@ export function likelyFights(
 ): { x: number; z: number }[] {
 	const out = [landing(breach)];
 	if (cassette)
-		for (const shop of [cassette.stereo, cassette.store])
+		for (const shop of [...cassette.stereos, ...cassette.stores])
 			out.push({ x: shop.at.x + shop.out.x * 20, z: shop.at.z + shop.out.z * 20 });
 	return out;
 }

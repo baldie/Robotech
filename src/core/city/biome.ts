@@ -746,7 +746,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#690): a fighter's height off the record store's (or the
 		// radio shop's) rooftop billboard, out along its facing, nose down at it.
 		const sites = cassetteSites(layout);
-		const board = sites && shopBoard(layout, at === 'records' ? sites.store : sites.stereo, at);
+		const shop = sites && (at === 'records' ? sites.stores[0] : sites.stereos[0]);
+		const board = shop && shopBoard(layout, shop, at);
 		if (board) {
 			const up = 150;
 			// In front of its face, or behind it (it is lettered both sides) if in front is past the hold.
@@ -775,8 +776,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'backtowall') {
 		// Capture pose (#864): a Battloid stood on the pavement with its back to the
-		// record store's door, 12 m out, so the chase seat would sit inside the store.
-		const store = cassetteSites(layout)?.store;
+		// first record store's door, 12 m out, so the chase seat would sit inside the store.
+		const store = cassetteSites(layout)?.stores[0];
 		if (store) {
 			const { a, b, out, y0 } = store.door;
 			const from = 12;
@@ -805,8 +806,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'reach') {
 		// Capture pose (#701): a Battloid stood on the pavement before the record
-		// store's door, facing it, with the tape in reach.
-		const store = cassetteSites(layout)?.store;
+		// store's door (the first), facing it, with the tape in reach.
+		const store = cassetteSites(layout)?.stores[0];
 		if (store) {
 			const { a, b, out, y0 } = store.door;
 			const from = 7.5;
@@ -822,7 +823,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'shopfront') {
 		// Capture pose (#784): off the radio shop's pavement, 28 m out from its door, stood as a Battloid, looking at its fascia.
-		const stereo = cassetteSites(layout)?.stereo;
+		const stereo = cassetteSites(layout)?.stereos[0];
 		if (stereo) {
 			const { a, b, out, y0 } = stereo.door;
 			const from = 28;

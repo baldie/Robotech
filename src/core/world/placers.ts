@@ -987,6 +987,9 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
  * line-up. Each with why.
  */
 export const NOT_PLACERS: Readonly<Record<string, string>> = {
+	'cassette/cassette.ts#cassetteSpot':
+		"which record store or boombox the Use acts on at the pilot's feet (#1482): reads the shops, places nothing",
+	'run.ts#tapeSpot': 'cassetteSpot for the run, the shop faced (#1482): reads, places nothing',
 	'drive/drive.ts#drivablePlacements':
 		'the drivable cars among the placed ones, in id order (#810): reads, places nothing',
 	'drive/drive.ts#seatSpot':

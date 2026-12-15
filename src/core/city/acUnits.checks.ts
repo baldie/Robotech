@@ -20,6 +20,7 @@ import {
 	type AcUnit,
 	type Extent
 } from './acUnits';
+import { allShops, cassetteSites } from '../cassette/sites';
 import { windowRects } from './facade';
 import { itemSize } from './kits';
 import type { CityLayout } from './layout';
@@ -51,11 +52,19 @@ export const kindOf = (layout: CityLayout, u: Pick<AcUnit, 'building' | 'part'>)
 	return `${b.archetype}/${p.shape}/${p.facade}`;
 };
 
-/** Every kind of building in the city that has a part units can hang on. */
+/**
+ * Every kind of building in the city that has a part units can hang on. Not
+ * Minmei's shops' (#1482): a sloped roof under a shop's billboard is flattened
+ * (#893), which makes a kind of its own (a wedge's part a box) found on that
+ * one building, so whether it holds units is that building's draw, not a kind's.
+ */
 export function kindsThatHold(layout: CityLayout): Set<string> {
 	const out = new Set<string>();
+	const sites = cassetteSites(layout);
+	const shops = new Set(sites ? allShops(sites).map((s) => s.building) : []);
 	layout.buildings.forEach((b, building) =>
 		b.parts.forEach((_, part) => {
+			if (shops.has(building)) return;
 			if (holdsUnits(layout, building, part)) out.add(kindOf(layout, { building, part }));
 		})
 	);
