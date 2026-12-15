@@ -18,9 +18,12 @@ import { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../../core/math';
 import { createLift } from '../../core/spacy/lift';
 import { CITY_LOOK } from './looks';
-import { overlayLayer } from '../coplanar';
+import { FIGHT_GAP, overlayLayer } from '../coplanar';
+import { itemSize, type ItemRef } from '../../core/city/kits';
 import {
 	createSpacyHangarView,
+	dropShadows,
+	hallCasters,
 	hallShown,
 	hangarModels,
 	hangarPose,
@@ -31,6 +34,38 @@ import { geometry, type Geometry } from './supplyView';
 
 /** Triangles, and each one's layer in the coplanar rule (render/coplanar; 0: plain). */
 type Soup = { positions: number[]; indices: number[]; layers: number[] };
+
+/**
+ * A box the caster's size in its own frame, its foot on y = 0 and its middle
+ * over the origin: what each caster's shadow is dropped from here, where no
+ * model loads. The shadow's height over the floor is the view's own
+ * (`dropShadows`), whatever its outline.
+ */
+function standIn(item: ItemRef): { positions: number[]; indices: number[] } {
+	const [w, hgt, d] = itemSize(item);
+	const x = w / 2,
+		z = d / 2;
+	const positions: number[] = [];
+	const indices: number[] = [];
+	const quad = (...q: [number, number, number][]) => {
+		const n = positions.length / 3;
+		for (const v of q) positions.push(...v);
+		indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
+	};
+	quad([-x, hgt, -z], [-x, hgt, z], [x, hgt, z], [x, hgt, -z]);
+	quad([-x, 0, z], [x, 0, z], [x, hgt, z], [-x, hgt, z]);
+	quad([x, 0, -z], [-x, 0, -z], [-x, hgt, -z], [x, hgt, -z]);
+	quad([x, 0, z], [x, 0, -z], [x, hgt, -z], [x, hgt, z]);
+	quad([-x, 0, -z], [-x, 0, z], [-x, hgt, z], [-x, hgt, -z]);
+	return { positions, indices };
+}
+
+/** The hall's shadows (#1489) as the view drops them, from stand-ins the casters' sizes. */
+function shadowsOf(h: SpacyHangar): Geometry {
+	const casters = hallCasters(h);
+	const sources = new Map(casters.map((p) => [p.item, [standIn(p.item)]]));
+	return dropShadows(sources, casters, h.floor);
+}
 
 /** Adds `g`'s triangles to the soup, moved by (dx, dy, dz); `flip` winds each the other way. */
 function addTo(soup: Soup, g: Geometry, dx = 0, dy = 0, dz = 0, flip = false) {
@@ -107,6 +142,10 @@ function hangarAt(h: SpacyHangar, lift: LiftPose, city: Soup, flip = false): Sou
 	if (pose.deckShown) addTo(soup, m.deck, h.at.x, pose.deckY, h.at.z, flip);
 	addTo(soup, m.shaft, 0, 0, 0, flip);
 	addTo(soup, m.hall, 0, 0, 0, flip);
+	// The shadows (#1489), drawn as the rule's hallShadow.
+	const from = soup.layers.length;
+	addTo(soup, shadowsOf(h), 0, 0, 0, flip);
+	soup.layers.fill(overlayLayer('hallShadow'), from);
 	return soup;
 }
 
@@ -129,9 +168,12 @@ describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 		it.each(LIFT)(`city ${seed}: the lift %s`, (_, lift) => {
 			for (const flip of [false, true]) {
 				const soup = hangarAt(h, lift, city, flip);
+				const shadowFrom = soup.layers.length - shadowsOf(h).positions.length / 9;
 				// Two faces in different layers of the rule are ordered by its offset, at any range.
 				const found = coplanarOverlaps(soup.positions, soup.indices, { limit: 500 })
 					.filter((o) => soup.layers[o.a] === soup.layers[o.b])
+					// A shadow over a shadow (#1489) is one colour in one mesh: one silhouette.
+					.filter((o) => !(o.a >= shadowFrom && o.b >= shadowFrom))
 					.slice(0, 10);
 				expect(
 					found.map((o) => ({
@@ -144,6 +186,26 @@ describe('the U.N. Spacy hangar has no two faces fighting (#1488)', () => {
 			}
 		});
 	}
+});
+
+describe("the hall's shadows lie clear of its floor (#1489, the review of #1614)", () => {
+	for (const seed of [5, 1])
+		it(`city ${seed}: over the floor and the hazard strip by more than FIGHT_GAP, and ordered over them`, () => {
+			const layout = cityLayout('?unhangar=on', seed);
+			const h = layout.spacyHangar as SpacyHangar;
+			const g = shadowsOf(h);
+			expect(g.positions.length).toBeGreaterThan(0);
+			// Every hangar face, and the shadows, in one layer: what the lift alone holds apart.
+			const soup = hangarAt(h, { door: 1, deck: 1 }, { positions: [], indices: [], layers: [] });
+			const shadow = overlayLayer('hallShadow');
+			const found = coplanarOverlaps(soup.positions, soup.indices, { limit: 2000 })
+				// A shadow over a shadow is one colour, one mesh: the overlapping parts read as one silhouette.
+				.filter((o) => (soup.layers[o.a] === shadow) !== (soup.layers[o.b] === shadow))
+				.slice(0, 10)
+				.map((o) => o.at.map((v) => Math.round(v * 100) / 100));
+			expect(found, `within ${FIGHT_GAP.toFixed(4)} m`).toEqual([]);
+			expect(shadow).toBeGreaterThan(0);
+		});
 });
 
 describe('every hall surface draws from every eye in the hall and the shaft (#1516)', () => {
