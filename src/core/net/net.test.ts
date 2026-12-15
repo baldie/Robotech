@@ -326,6 +326,28 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 		expect(() => client.act(run, { kind: 'suspend' }, r)).toThrow(/without a start or an act/);
 	});
 
+	it('keeps the record its last step sent, for the multiplayer room (#1556)', () => {
+		const r = rules();
+		const d = device();
+		const loop = createLoopback();
+		const sent: InputRecord[] = [];
+		const client = createNetClient({
+			...loop,
+			send(m) {
+				if (m.kind === 'input') sent.push(m.input);
+				loop.send(m);
+			}
+		});
+		expect(client.record).toBeNull();
+		let run = client.start(TITLE, r);
+		d.beat({ press: ['transform'] });
+		run = client.step(run, d.input, r).run;
+		d.beat({});
+		client.step(run, d.input, r);
+		expect(sent).toHaveLength(2);
+		expect(client.record).toBe(sent[1]);
+	});
+
 	it('clear drops the presses the server still holds, as the device clear does', () => {
 		const server = createLocalServer();
 		const r = rules({ intro: { ...defaultIntroTuning } });

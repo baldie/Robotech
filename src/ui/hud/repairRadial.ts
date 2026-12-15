@@ -51,6 +51,8 @@ export interface RadialView {
 	readonly label?: string | null;
 	/** The ring round the cap is drawn (#920: only while a hold fills); absent, always (#754). */
 	readonly ring?: boolean;
+	/** Can't yet (#1480): glyph and word dimmed, a press does nothing. */
+	readonly dim?: boolean;
 }
 
 /** The ring's dash offset for `fill`: 100 empty, 0 full, whole percents. */
@@ -80,7 +82,7 @@ export function bindRepairRadial(el: RadialElement | null): RepairRadial {
 		show(view) {
 			if (!el) return;
 			const next = view
-				? `${radialOffset(view.fill)}:${view.held ? 1 : 0}:${view.key ?? ''}:${view.label ?? ''}:${view.ring ?? true}`
+				? `${radialOffset(view.fill)}:${view.held ? 1 : 0}:${view.key ?? ''}:${view.label ?? ''}:${view.ring ?? true}:${view.dim ? 1 : 0}`
 				: null;
 			if (next === said) return;
 			said = next;
@@ -92,6 +94,7 @@ export function bindRepairRadial(el: RadialElement | null): RepairRadial {
 			if (letter && letter.textContent !== (view.key ?? '')) letter.textContent = view.key ?? '';
 			el.classList.toggle('bare', view.ring === false);
 			el.classList.toggle('labelled', !!view.label);
+			el.classList.toggle('dim', !!view.dim);
 			if (words) {
 				words.hidden = !view.label;
 				if (words.textContent !== (view.label ?? '')) words.textContent = view.label ?? '';

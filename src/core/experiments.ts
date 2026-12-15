@@ -84,6 +84,31 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'still', label: 'Still' }
 		]
 	}),
+	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
+	// language for what you can press right now (#1480): round chips, centre and side alike.
+	choice({
+		param: 'prompts',
+		label: 'Input prompts',
+		about:
+			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
+		issue: 1480,
+		options: [
+			{ value: 'two', label: 'Two styles' },
+			{ value: 'chips', label: 'Chips' },
+			{ value: 'plate', label: 'Chips on plates' }
+		]
+	}),
+	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
+	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
+	// page's own run is a city visit with the waves off while it is on.
+	toggle({
+		param: 'mptabs',
+		on: 'on',
+		label: 'Multiplayer tracer: two tabs',
+		about:
+			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
+		issue: 1556
+	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({
@@ -145,6 +170,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'miriya', label: 'Miriya' },
 			{ value: 'armour', label: 'Armour' }
+		]
+	}),
+	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
+	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
+	choice({
+		param: 'miriyavoice',
+		label: "Miriya's voice",
+		about:
+			"The final boss's call-outs in her red Female Power Armor. Today: the Zentraedi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
+		issue: 1462,
+		options: [
+			{ value: 'today', label: 'Today' },
+			{ value: 'a', label: 'A' },
+			{ value: 'b', label: 'B' },
+			{ value: 'c', label: 'C' }
 		]
 	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
@@ -250,6 +290,32 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'on', label: 'Corners' },
 			{ value: 'off', label: 'One spot' }
+		]
+	}),
+	// `?raidflight=rigid` (core/waves/flight pickRaidFlight): a `sim` switch. A raid's foes
+	// fly in on one curve, easing their speed and their turns (#1471); this keeps the straight legs.
+	choice({
+		param: 'raidflight',
+		label: 'Raid flight',
+		about:
+			"Smooth: a raid's foes speed up out of the hole, curve round to their spots and slow into the drop, banking a little as they turn. Rigid: three straight legs at one speed, snapping round at each corner",
+		issue: 1471,
+		options: [
+			{ value: 'smooth', label: 'Smooth' },
+			{ value: 'rigid', label: 'Rigid' }
+		]
+	}),
+	// `?bosszoom=off` (core/waves/flight pickBossZoom, main.ts raidShot): a `view` switch. The
+	// raid's cut camera pushes in on the boss as she clears the hole (#1471); this keeps the follow shot.
+	choice({
+		param: 'bosszoom',
+		label: 'Boss entrance zoom',
+		about:
+			'On: as the boss clears the hole the cut camera pushes in tight on her for a moment, then pulls back to follow her down. Off: the usual follow shot',
+		issue: 1471,
+		options: [
+			{ value: 'on', label: 'On' },
+			{ value: 'off', label: 'Off' }
 		]
 	}),
 	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn

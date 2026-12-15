@@ -325,6 +325,7 @@ body.mia-screen #waves,
 body.mia-screen #pickup-word,
 body.mia-screen #repair-ring,
 body.mia-screen #repair-radial,
+body.mia-screen #use-hold,
 body.mia-screen #speed-lines,
 body.mia-screen #reset,
 body.mia-screen:not(.mia-touch) #menu,
@@ -841,8 +842,10 @@ body[data-scene='raid']
 }
 
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear
-   of the thumb buttons along the bottom of a phone. Never takes a touch. The
-   suit's radar button (#1158), held (#1236), grows it up to 3x (ui/hud/radar
+   of the thumb buttons along the bottom of a phone. Never takes a touch itself:
+   the game canvas under it reads a finger landing on it (#1477, core/input/foot
+   onRadar) as the suit's radar button. That button (#1158), held (#1236),
+   grows it up to 3x (ui/hud/radar
    sets its width and height, so the marks keep their size), never over a
    control. */
 #radar {
@@ -949,7 +952,8 @@ body.ended #repair-ring {
 	/* Twelve o'clock, then clockwise: the circle's stroke starts at three. */
 	transform: rotate(-90deg);
 }
-body.ended #repair-radial {
+body.ended #repair-radial,
+body.ended #use-hold {
 	visibility: hidden;
 }
 /* The Use prompt (#920): the same cap, the action's words just to its right,
@@ -973,9 +977,109 @@ body.ended #repair-radial {
 	-webkit-touch-callout: none;
 	-webkit-tap-highlight-color: transparent;
 }
-/* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
-:is(#transform, #fire, #missile, #drive, #hop, #drop, #exit)[data-key]::after {
+/* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch.
+   Not with Input prompts' chips (#1480), where the key sits in the cap. */
+body:not([data-prompts])
+	:is(#transform, #fire, #missile, #drive, #hop, #drop, #exit)[data-key]::after {
 	content: ' (' attr(data-key) ')';
+}
+
+/* Input prompts (#1480, Options > Experimental): every press one chip. The look
+   is in ./ui/theme.css. The centre's hold chip sits under the tap chip, cap
+   under cap, each word to its cap's right. */
+#use-hold {
+	position: fixed;
+	left: 50%;
+	top: calc(50% + 0.92 * clamp(4.75rem, 13vmin, 6.5rem));
+	width: clamp(4.75rem, 13vmin, 6.5rem);
+	height: clamp(4.75rem, 13vmin, 6.5rem);
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#use-hold[hidden] {
+	display: none;
+}
+#use-hold svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	transform: rotate(-90deg);
+}
+#use-hold .say {
+	position: absolute;
+	left: calc(100% + 0.5rem);
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+#use-hold .say[hidden] {
+	display: none;
+}
+#use-hold.tap {
+	pointer-events: auto;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The column's chips: the cap on the outer edge, the word inside it (mirrored,
+   so the word never runs off screen). The button stays the press target, as
+   tall as the cap. */
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	display: flex;
+	flex-direction: row-reverse;
+	align-items: center;
+	gap: 0.55rem;
+	min-width: 0;
+	min-height: var(--hud-thumb, 56px);
+	padding: 0;
+}
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive)::before {
+	content: attr(data-key);
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: var(--hud-thumb, 56px);
+	height: var(--hud-thumb, 56px);
+	box-sizing: border-box;
+}
+:root:root body[data-prompts] #battloid.hold::after {
+	content: '';
+	position: absolute;
+	right: -8px;
+	top: 50%;
+	width: calc(var(--hud-thumb, 56px) + 16px);
+	height: calc(var(--hud-thumb, 56px) + 16px);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+/* Transform's tap chip over its hold chip (#1480: tap on top, hold underneath). */
+:root:root body[data-prompts] #battloid {
+	--thumb-slot: 0;
+}
+:root:root body[data-prompts]:has(#battloid:not([hidden])) #transform {
+	--thumb-slot: 1;
+}
+:root:root body[data-prompts] #transform {
+	bottom: calc(
+		var(--hud-bottom, max(1.1rem, env(safe-area-inset-bottom))) + var(--thumb-slot, 0) *
+			(var(--hud-thumb, 56px) + 0.6rem)
+	);
+}
+/* A plate (#1480 option C) pads the word off the cap's far side. */
+:root:root
+	body[data-prompts='plate']
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
+	padding-left: 0.9rem;
 }
 
 /* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
@@ -1186,4 +1290,10 @@ body.ended #carried {
    hidden one waits, so a screen reader hears one "Robotech" heading (#1468). */
 body[data-intro='title'] main > h1.visually-hidden {
 	display: none;
+}
+
+/* Input prompts (#1480): the chips' words sit beside their caps, so the
+   instruments keep clear of a cap and a word, not a panel's width. */
+:root:root body[data-prompts] #instruments {
+	max-width: calc(100% - 2 * max(1rem, env(safe-area-inset-left)) - var(--hud-thumb, 56px) - 7rem);
 }

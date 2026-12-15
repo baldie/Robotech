@@ -328,6 +328,168 @@ nav button:focus-visible::before,
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
+/* Input prompts (#1480, Options > Experimental): one chip for every press. The
+   centre's hold chip (#use-hold) is the radial's cap again; a dimmed chip
+   ("can't yet") shows glyph and word at 45%. */
+#use-hold circle {
+	fill: none;
+}
+#use-hold .cap {
+	fill: var(--ui-fill);
+	fill-opacity: 0.82;
+	stroke: var(--ui-ink);
+	stroke-width: 2;
+}
+#use-hold.held .cap {
+	fill: var(--ui-fill-hover);
+}
+#use-hold .edge {
+	stroke: var(--ui-ink);
+	stroke-width: 13;
+}
+#use-hold .track {
+	stroke: var(--ui-ghost);
+	stroke-width: 9;
+}
+#use-hold .fill {
+	stroke: var(--ui-phos);
+	stroke-width: 9;
+	stroke-dasharray: 100;
+	stroke-dashoffset: 100;
+}
+#use-hold .key {
+	position: relative;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1.5rem, 4.6vmin, 2.2rem);
+	line-height: 1;
+	color: var(--ui-amber);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#use-hold.held .key {
+	color: var(--ui-paper);
+	transform: translateY(0.06em);
+}
+#use-hold.plain .cap {
+	fill-opacity: 0.5;
+}
+#use-hold.bare :is(.edge, .track, .fill) {
+	display: none;
+}
+#use-hold .say {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+:is(#repair-radial, #use-hold).dim :is(.key, .say) {
+	opacity: 0.45;
+}
+/* Chips on plates (option C): each centred word on a dark plate, the panels'
+   fill at 72% with an ink edge, so it reads over sky and street alike. */
+body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
+	padding: 0.3em 0.7em 0.3em 0.9em;
+	margin-left: -0.6rem;
+	background: rgb(4 21 11 / 0.72);
+	border: 2px solid var(--ui-ink);
+	border-radius: 0 999px 999px 0;
+	z-index: -1;
+}
+/* The column's chips (#1480): the cut-corner panel retired for the round cap,
+   the word beside it in paper white like the centre's. */
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+	background: none;
+	border: 0;
+	border-radius: 0;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(0.8rem, 2.6vmin, 1.25rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive)::before {
+	border-radius: 50%;
+	background: rgb(4 21 11 / 0.82);
+	border: 2px solid var(--ui-ink);
+	box-shadow: inset 0 0 0 2px rgb(4 21 11 / 0.82);
+	color: var(--ui-amber);
+	font-size: clamp(1.15rem, 3.4vmin, 1.6rem);
+}
+:root:root
+	body[data-prompts]
+	:is(
+		#transform,
+		#battloid,
+		#fire,
+		#missile,
+		#hop,
+		#crouch,
+		#exit,
+		#drop,
+		#drive
+	):focus-visible::before {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+:root:root
+	body[data-prompts]
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):active::before,
+:root:root body[data-prompts] #battloid.held::before {
+	background: var(--ui-fill-hover);
+	color: var(--ui-paper);
+}
+/* The hold's ring round its cap, drawn from the start: ghost green, filling
+   phosphor clockwise from twelve (--fill, 0 to 1), ink inside and out. */
+:root:root body[data-prompts] #battloid.hold::after {
+	border-radius: 50%;
+	background:
+		radial-gradient(
+			closest-side,
+			transparent calc(100% - 9px),
+			var(--ui-ink) calc(100% - 9px) calc(100% - 7.5px),
+			transparent calc(100% - 7.5px) calc(100% - 1.5px),
+			var(--ui-ink) calc(100% - 1.5px)
+		),
+		conic-gradient(var(--ui-phos) calc(var(--fill, 0) * 360deg), var(--ui-ghost) 0);
+	-webkit-mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 9px));
+	mask: radial-gradient(closest-side, transparent calc(100% - 9px), #000 calc(100% - 9px));
+}
+/* Reloading (#221): the cap dims and fills amber from its foot; never the ring. */
+:root:root body[data-prompts] #missile.reloading {
+	background-image: none;
+}
+:root:root body[data-prompts] #missile.reloading::before {
+	background:
+		linear-gradient(
+			to top,
+			rgb(255 180 60 / 0.4) calc(var(--reload, 0) * 100%),
+			transparent calc(var(--reload, 0) * 100%)
+		),
+		rgb(4 21 11 / 0.82);
+}
+/* Plates (option C): the chip's word on the dark plate, the cap at its end. */
+:root:root
+	body[data-prompts='plate']
+	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
+	background: rgb(4 21 11 / 0.72);
+	border: 2px solid var(--ui-ink);
+	border-radius: 999px;
+}
+
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the

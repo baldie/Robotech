@@ -37,8 +37,9 @@ export interface Step {
 	/**
 	 * One finger on the canvas (#1472): a point (a fraction of the viewport's
 	 * width and height) lands it the first time and drags it after; 'up' lifts it.
+	 * `{ at }` lands it on the centre of that element (#1477: a finger on the radar).
 	 */
-	touch?: { x: number; y: number } | 'up';
+	touch?: { x: number; y: number } | { at: string } | 'up';
 }
 
 export interface Shot {
@@ -298,10 +299,14 @@ export async function capture(
 				const size = page.viewportSize() ?? { width: 1280, height: 720 };
 				const up = step.touch === 'up';
 				const type = up ? 'touchEnd' : touching ? 'touchMove' : 'touchStart';
-				const touchPoints =
-					step.touch === 'up'
-						? []
-						: [{ x: step.touch.x * size.width, y: step.touch.y * size.height, id: 1 }];
+				let point: { x: number; y: number } | null = null;
+				if (step.touch !== 'up' && 'at' in step.touch) {
+					const box = await page.locator(step.touch.at).boundingBox();
+					if (!box) throw new Error(`nothing to touch at ${step.touch.at} on frame ${step.frame}`);
+					point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+				} else if (step.touch !== 'up')
+					point = { x: step.touch.x * size.width, y: step.touch.y * size.height };
+				const touchPoints = point ? [{ ...point, id: 1 }] : [];
 				await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
 				touching = !up;
 			}

@@ -154,6 +154,11 @@ export interface Walker {
 	readonly hover?: number;
 	/** Hovering on its boosters over something low (#770): legs tucked. */
 	readonly hovering?: boolean;
+	/**
+	 * Off its legs, flying up and over to join the grid from off its line
+	 * (guide/roam `climbFirst`, #1475): its wake lays. Set by each roam step.
+	 */
+	readonly aloft?: boolean;
 }
 
 /** A wave's arrival through the way in (#447, core/waves stepDrop): the wall's doors (#594) or the torn ceiling. */
@@ -188,6 +193,28 @@ export interface Drop {
 	readonly stage?: 'down' | 'landed' | 'lift';
 	/** Ms it has stood on the street (#1033). */
 	readonly landedMs?: number;
+	/**
+	 * A raid's smooth flight in (#1471, core/waves/flight): its way through the
+	 * hole and its curve to `to`. Absent or null: the straight legs
+	 * (`?raidflight=rigid`, or the doors' waves).
+	 */
+	readonly flight?: DropFlight | null;
+}
+
+/** A foe's smooth flight in (#1471, core/waves/flight stepFlight). */
+export interface DropFlight {
+	/** Where it set off from, behind the hole; null until it does. */
+	readonly from: Vec3 | null;
+	/** How far along: 0 to 1 the straight through the hole to `via`, 1 to 2 the curve to `to`. */
+	readonly u: number;
+	/** Metres flown, and its whole way's length (0 until it sets off). */
+	readonly s: number;
+	readonly length: number;
+	/** Its own: a bow sideways, metres, and its curve's reach out of the hole, a share of the way. */
+	readonly bow: number;
+	readonly reach: number;
+	/** The boss's moment (#1471): ms into it; null until she clears the hole. Absent: no moment. */
+	readonly moment?: number | null;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */
