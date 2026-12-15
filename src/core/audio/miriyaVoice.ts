@@ -48,7 +48,7 @@ export function chatterClip(model: FoeModelId, voice: MiriyaVoice): FilmClip {
 /**
  * `set` with `voice`'s clip among its chatter, so the film sound fetches it
  * (core/audio/film setClips); only the picked one, and none in a set that
- * plays no chatter (`?newsfx=off`).
+ * plays no chatter. (`?newsfx=off` still plays it: the chatter is in both sets.)
  */
 export function withMiriyaVoice(set: FilmSet, voice: MiriyaVoice): FilmSet {
 	const chatter = set.uses.foeChatter;

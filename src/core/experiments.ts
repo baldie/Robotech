@@ -153,7 +153,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		param: 'miriyavoice',
 		label: "Miriya's voice",
 		about:
-			"The final boss's call-outs in her Queadluun-Rau. Today: the Zentradi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
+			"The final boss's call-outs in her red Female Power Armor. Today: the Zentraedi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
 		issue: 1462,
 		options: [
 			{ value: 'today', label: 'Today' },
