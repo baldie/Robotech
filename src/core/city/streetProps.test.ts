@@ -8,7 +8,6 @@ import { landmarkPlaces, LANDMARK_SPACING } from './landmarks';
 import { withOldProps } from './layout';
 import { macrossCity } from './levels';
 import {
-	ACCENT_TREES,
 	isLampItem,
 	itemsOf,
 	LAMP_ITEMS,
@@ -23,12 +22,15 @@ import { characterAt, STREET_CHARACTERS, streetCharacter, streetCharacters } fro
 
 const city = macrossCity(5);
 
+/** The Japanese Street pack's trees (#1045): baked into the kit, never placed (#1484). */
+const PACK_TREES: readonly ItemRef[] = ['jsprops/sakura', 'jsprops/niwaki'];
+
 /** Every item the street props can put down, the old ones included. */
 const ALL: readonly ItemRef[] = [
 	...new Set([
 		...PROP_ROLES.flatMap(itemsOf),
 		...Object.values(OLD_PROPS),
-		...ACCENT_TREES,
+		...PACK_TREES,
 		...LANDMARK_ITEMS
 	])
 ];
@@ -132,21 +134,17 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 	const dressed = dressCity(city, { lowPower: false });
 	const old = dressCity(withOldProps(city), { lowPower: false });
 
-	it('plants accent trees, a share of the trees, that fall, burn and char as trees', () => {
+	it('plants no pack tree (#1484): every tree spot has its grove tree, as many as before', () => {
 		const trees = dressed.filter((p) => breakKindOf(p.item) === 'tree');
-		const accents = trees.filter((p) => ACCENT_TREES.includes(p.item));
-		expect(accents.length).toBeGreaterThan(10);
-		expect(accents.length).toBeLessThan(trees.length / 3);
-		for (const item of ACCENT_TREES) {
+		expect(trees.some((p) => p.item.startsWith('jsprops/'))).toBe(false);
+		expect(trees.every((p) => p.item.startsWith('grove/'))).toBe(true);
+		const spots = city.props.filter((p) => p.kind === 'tree' || p.kind === 'planter').length;
+		expect(trees.length).toBe(spots);
+		for (const item of PACK_TREES) {
 			expect(breakKindOf(item)).toBe('tree');
 			expect(isTreeItem(item)).toBe(true);
 			expect(isTreeItem(`${item}.far`)).toBe(true);
 		}
-	});
-
-	it('never plants the dark orange maple (#1245): the other trees stay', () => {
-		expect(dressed.some((p) => p.item.startsWith('jsprops/maple'))).toBe(false);
-		expect(ACCENT_TREES).toEqual(['jsprops/sakura', 'jsprops/niwaki']);
 	});
 
 	it('stands one landmark at most per place, each far from the next', () => {

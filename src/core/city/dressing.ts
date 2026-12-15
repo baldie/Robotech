@@ -188,29 +188,6 @@ export function pickTree(rnd: () => number): { item: ItemRef; clearAs: ItemRef }
 	const old = TREES[Math.floor(r * TREES.length)]!;
 	return { item: GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
 }
-/**
- * The tree for a spot after `pickTree` (#1045, the spec's E5: the grove stays
- * the street tree): about one in five on a shotengai street, and the trees of
- * a park's clusters, are the Japanese Street pack's sakura, maple or garden
- * pine. From `rnd`, the street props' own stream. The old props keep the grove.
- */
-export function accentTree(
-	layout: CityLayout,
-	item: ItemRef,
-	x: number,
-	z: number,
-	rnd: () => number
-): ItemRef {
-	if (layout.oldProps) return item;
-	const inPark = layout.open.some(
-		(o) => o.kind === 'park' && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1
-	);
-	const accent = inPark
-		? inParkCluster(layout.seed, x, z)
-		: characterAt(layout, x, z) === 'shotengai' && rnd() < ACCENT_SHARE;
-	return accent ? pick(rnd, ACCENT_TREES) : item;
-}
-
 const BOXES: readonly ItemRef[] = [
 	'boxes/open',
 	'boxes/carton',
@@ -370,8 +347,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			}
 			case 'tree': {
 				const { item, clearAs } = pickTree(rnd);
-				const tree = accentTree(layout, item, p.x, p.z, props);
-				put({ ...at, item: tree, yaw: p.yaw, scale: p.size }, clearAs);
+				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}
 			case 'bench': {
@@ -618,12 +594,10 @@ export function onPaving(layout: CityLayout, p: Placement): Placement {
  */
 export function plantedTrees(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 31 + 412);
-	// The accent trees' own stream (#1045), so the planters' grove trees do not move.
-	const accents = seeded(layout.seed * 47 + 1045);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'planter') return;
-		const item = accentTree(layout, pickTree(rnd).item, p.x, p.z, accents);
+		const item = pickTree(rnd).item;
 		const yaw = rnd() * Math.PI * 2;
 		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
 		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];
