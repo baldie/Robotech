@@ -209,11 +209,6 @@ export function withWhiteDragonRoom(layout: CityLayout): CityLayout {
 	return layout.whiteDragonRoom ? layout : { ...layout, whiteDragonRoom: true };
 }
 
-/** The homes as offices, as before (#1290's switch, `?rooms=old`): no furnished flats. */
-export function withOldRooms(layout: CityLayout): CityLayout {
-	return layout.oldRooms ? layout : { ...layout, oldRooms: true };
-}
-
 export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
 	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
 	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
@@ -547,12 +542,6 @@ export interface CityLayout {
 	 * (core/city/whiteDragon). Absent in the standard city: N9's counter.
 	 */
 	readonly whiteDragonRoom?: true;
-	/**
-	 * No homes (#1290, `?rooms=old`, Options > Experimental > Homes): every building's upper
-	 * floors are offices, as before core/city/rooms furnished flats. Absent in the
-	 * standard city.
-	 */
-	readonly oldRooms?: true;
 }
 
 /**

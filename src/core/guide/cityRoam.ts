@@ -78,9 +78,8 @@ export function cityRoam(
 	// Foes and glass (#1391, standard; `?foeglass=off`, sim): the officer fires in through a window
 	// it sees you through, rounds fly in through broken glass, and only the boss shoots up a building.
 	const base = foeGlassEnabled(search) ? faced : { ...faced, foeGlass: false };
-	// The pods (#448, `?pods=off`) and the boss's model (#1289, Options > Experimental >
-	// Final boss; sim), as the run's own rules pick them: each foe's guns are on the model
-	// it wears (#1466).
+	// The pods (#448, `?pods=off`), as the run's own rules pick them: each foe's guns are on
+	// the model it wears (#1466).
 	const dressed = { ...base, pods: pickPods(search) };
 	const rules = learned ? { ...dressed, learned } : dressed;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.

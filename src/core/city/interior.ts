@@ -405,8 +405,7 @@ export interface Interior {
 	readonly dragon?: true;
 	/**
 	 * A home (#1290, core/city/homes): its upper `open` and `corridor` floors are
-	 * flats, furnished by core/city/rooms. Absent on every other building and
-	 * with `?rooms=old`.
+	 * flats, furnished by core/city/rooms. Absent on every other building.
 	 */
 	readonly home?: true;
 }

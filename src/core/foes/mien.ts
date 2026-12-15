@@ -199,16 +199,6 @@ export interface Mien {
 	readonly squat: Squat | null;
 }
 
-/**
- * Intruder body language (#1394), Options > Experimental, off by default.
- * A `sim` switch (the beat delays what a foe does): `?bodytalk=on` (or `1`,
- * `true`) turns it on; anything else, null, as before.
- */
-export function pickMien(search: string): MienTuning | null {
-	const raw = new URLSearchParams(search).get('bodytalk')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? MIEN : null;
-}
-
 /** mulberry32, one draw: the next state and a number in [0, 1). */
 function draw(seed: number): { seed: number; value: number } {
 	const s = (seed + 0x6d2b79f5) >>> 0;

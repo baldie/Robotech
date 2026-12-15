@@ -278,7 +278,7 @@ that makes a scene feel real or feel like toys, and all three of these are
   battle pod (David, 2026-12-14), her proportions kept. Her rounds leave the
   tri-barrel pulse guns under her forearms (the secondary gun above). The
   grey-olive power armour of #277 is still the space intruder's look with the
-  pods off, and the boss's under Options > Experimental > Final boss: Armour.
+  pods off (`?pods=off`); the boss is Miriya's Queadluun-Rau (#1485).
   Her name in Robotech is Miriya, never "Milia" (that is Macross).
 
 For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech

@@ -47,7 +47,7 @@ import { citySim, type CitySim } from '../city/simCity';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
-import { pickMien } from '../foes/mien';
+import { MIEN } from '../foes/mien';
 import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
 import { pickBossMoves } from '../foes/bossMoves';
@@ -188,8 +188,7 @@ export function buildCityRules(
 						data.cityBehaviour,
 						search,
 						cityLearned(sim, built.learned ?? null, search, built.alarms)
-					),
-					search
+					)
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -207,8 +206,8 @@ export function buildCityRules(
 				: null,
 		pods: pickPods(search),
 		lookAround: pickLookAround(search),
-		// Intruder body language (#1394, Options > Experimental, `?bodytalk=on`; `sim`).
-		mien: pickMien(search),
+		// Intruder body language (#1394, decided #1485): always on.
+		mien: MIEN,
 		// The foes' shields (#796).
 		foeShields: pickFoeShields(search),
 		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
@@ -405,10 +404,7 @@ function beaconRules(
 	};
 }
 
-/** Hops only for a reason (#1394), with body language on (`?bodytalk=on`; `sim`). */
-function reasoned<R extends { readonly reasonedHops?: boolean }>(
-	roam: R | null,
-	search: string
-): R | null {
-	return roam && pickMien(search) ? { ...roam, reasonedHops: true } : roam;
+/** Hops only for a reason (#1394, decided #1485): always. */
+function reasoned<R extends { readonly reasonedHops?: boolean }>(roam: R | null): R | null {
+	return roam ? { ...roam, reasonedHops: true } : roam;
 }
