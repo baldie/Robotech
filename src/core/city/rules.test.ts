@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { CASSETTE } from '../cassette/cassette';
-import { cassetteSites } from '../cassette/sites';
+import { cassetteSites, SPACING_STEPS } from '../cassette/sites';
 import { SUPPLIES } from '../meters/supplies';
 import { bayCandidates } from '../spare/bays';
 import { placeBay, SPARE } from '../spare/spare';
@@ -47,11 +47,13 @@ describe('#439 rules 2 and 7: the cassette’s shops', () => {
 			const s = cassetteSites(c);
 			expect(s, name(c)).not.toBeNull();
 			const lot = (id: number) => c.buildings[id]!.lot;
-			expect(gap(lot(s!.store.building), lot(s!.stereo.building))).toBeGreaterThanOrEqual(
-				CASSETTE.apart
-			);
-			expect(lotOnLegs(c, lot(s!.store.building)), name(c)).toBe(true);
-			expect(lotOnLegs(c, lot(s!.stereo.building)), name(c)).toBe(true);
+			for (const store of s!.stores)
+				for (const stereo of s!.stereos)
+					expect(gap(lot(store.building), lot(stereo.building))).toBeGreaterThanOrEqual(
+						CASSETTE.apart * Math.min(...SPACING_STEPS)
+					);
+			for (const shop of [...s!.stores, ...s!.stereos])
+				expect(lotOnLegs(c, lot(shop.building)), name(c)).toBe(true);
 		}
 	});
 });
@@ -89,8 +91,10 @@ describe('#439 rule 5: supplies spread evenly', () => {
 
 	it('puts one near each place a fight is likely', () => {
 		for (const c of cities.filter((_, i) => i % 3 === 0)) {
-			const fights = likelyFights(c, cassetteSites(c));
-			expect(fights).toHaveLength(3);
+			const shops = cassetteSites(c)!;
+			const fights = likelyFights(c, shops);
+			// The landing, and before every record store and radio shop (#1482).
+			expect(fights).toHaveLength(1 + shops.stores.length + shops.stereos.length);
 			for (const run of runs) {
 				const list = placeSupplies(c, open, run, SUPPLIES, { fights });
 				for (const f of fights)

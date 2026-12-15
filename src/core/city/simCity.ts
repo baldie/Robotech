@@ -44,7 +44,6 @@ import {
 	withGridPaving,
 	withHollowSlantRoofs,
 	withWhiteDragonRoom,
-	withOldRooms,
 	type CityLayout
 } from './layout';
 import { macrossCity } from './levels';
@@ -52,7 +51,6 @@ import type { Placement } from './dressing';
 import {
 	pickBreakables,
 	pickWhiteDragon,
-	pickRooms,
 	pickSignBands,
 	pickDeadEnds,
 	pickGlassFix,
@@ -116,11 +114,9 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// fixtures (#1218) and shopfronts that follow the shop's sign (#1292): David's verdict (#1385).
 	// The White Dragon's room (#1318): off until David turns it on; `?whitedragon=on`.
 	const fitted = pickWhiteDragon(search) ? withWhiteDragonRoom(roaded) : roaded;
-	// Furnished flats in the low buildings (#1290): standard; `?rooms=old` offices throughout.
-	const homed = pickRooms(search) === 'old' ? withOldRooms(fitted) : fitted;
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
-	const banded = pickSignBands(search) ? withSignBands(homed) : homed;
+	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;
 	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
 	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;

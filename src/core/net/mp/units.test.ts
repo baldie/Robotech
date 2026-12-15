@@ -51,9 +51,22 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		players: [
 			{
 				id: 1,
-				pose: { tick: 900, x: 12.5, y: -3.25, z: 4e3, qx: 0, qy: 0.7071, qz: 0, qw: 0.7071 }
+				pose: {
+					tick: 900,
+					body: 'craft',
+					x: 12.5,
+					y: -3.25,
+					z: 4e3,
+					qx: 0,
+					qy: 0.7071,
+					qz: 0,
+					qw: 0.7071
+				}
 			},
-			{ id: 2, pose: { tick: 77, x: -1, y: 0, z: 1e-3, qx: 0.5, qy: 0.5, qz: 0.5, qw: 0.5 } }
+			{
+				id: 2,
+				pose: { tick: 77, body: 'craft', x: -1, y: 0, z: 1e-3, qx: 0.5, qy: 0.5, qz: 0.5, qw: 0.5 }
+			}
 		]
 	};
 
@@ -61,6 +74,19 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const data = encodeSnap(snap);
 		expect(data.every((n) => typeof n === 'number')).toBe(true);
 		expect(decodeSnap(structuredClone(data))).toEqual(snap);
+	});
+
+	it('carries which body each seat is in, the craft or the pilot on foot (#1607)', () => {
+		const walking: Snap = {
+			tick: 50,
+			players: [
+				{ id: 1, pose: { ...snap.players[0]!.pose, body: 'pilot' } },
+				{ id: 2, pose: snap.players[1]!.pose }
+			]
+		};
+		const back = decodeSnap(structuredClone(encodeSnap(walking)));
+		expect(back?.players.map((p) => p.pose.body)).toEqual(['pilot', 'craft']);
+		expect(back).toEqual(walking);
 	});
 
 	it('round-trips an empty room', () => {
@@ -73,6 +99,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		expect(decodeSnap(data.slice(0, -1))).toBeNull();
 		expect(decodeSnap([...data, 1])).toBeNull();
 		expect(decodeSnap([])).toBeNull();
-		expect(decodeSnap([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
+		expect(decodeSnap([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
+		expect(decodeSnap([1, 1, 1, 0, 7, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
 	});
 });

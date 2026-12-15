@@ -1,4 +1,4 @@
-// Intruder body language (#1394) on a real city's run: `?bodytalk=on` staged
+// Intruder body language (#1394) on a real city's run: staged
 // with pods loose round the beacon (#1315's `foes` stage), stepped by
 // `stepRun` with recorded input. Core state only: no render, no screenshot.
 import { describe, expect, it } from 'vitest';
@@ -40,14 +40,15 @@ function play(rules: RunRules, steps: number): Run[] {
 }
 
 describe('intruder body language on a run (#1394)', () => {
-	const on = rulesFor('?cityseed=5&death=off&bodytalk=on');
+	const on = rulesFor('?cityseed=5&death=off');
 
 	it('wires the rules: the mien, and hops only for a reason', () => {
 		expect(on.mien).toBe(MIEN);
 		expect(on.roam?.reasonedHops).toBe(true);
-		const off = rulesFor('?cityseed=5&death=off');
-		expect(off.mien).toBeNull();
-		expect(off.roam?.reasonedHops).toBeUndefined();
+		// Always on (#1485): a stale `?bodytalk=off` in a bookmark changes nothing.
+		const old = rulesFor('?cityseed=5&death=off&bodytalk=off');
+		expect(old.mien).toBe(MIEN);
+		expect(old.roam?.reasonedHops).toBe(true);
 	});
 
 	it('gives every roaming foe its mien on the fixed tick, the same run twice', () => {
@@ -62,7 +63,7 @@ describe('intruder body language on a run (#1394)', () => {
 });
 
 describe('a squat on a run is one move (#1514)', () => {
-	const on = rulesFor('?cityseed=5&death=off&bodytalk=on');
+	const on = rulesFor('?cityseed=5&death=off');
 
 	it('a foe squatting at all, at any step of the run, neither moves nor turns that step', () => {
 		const run = play(on, 760);

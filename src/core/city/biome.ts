@@ -20,6 +20,8 @@ import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
 import { levelsOf, stairOf } from './levels';
+import { pickOffices } from './pick';
+import { windowDolls } from './windowDolls';
 import { streetCharacters } from './streets';
 import { cityRelief } from './relief';
 import { cityTowers } from './towerRelief';
@@ -746,7 +748,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#690): a fighter's height off the record store's (or the
 		// radio shop's) rooftop billboard, out along its facing, nose down at it.
 		const sites = cassetteSites(layout);
-		const board = sites && shopBoard(layout, at === 'records' ? sites.store : sites.stereo, at);
+		const shop = sites && (at === 'records' ? sites.stores[0] : sites.stereos[0]);
+		const board = shop && shopBoard(layout, shop, at);
 		if (board) {
 			const up = 150;
 			// In front of its face, or behind it (it is lettered both sides) if in front is past the hold.
@@ -775,8 +778,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'backtowall') {
 		// Capture pose (#864): a Battloid stood on the pavement with its back to the
-		// record store's door, 12 m out, so the chase seat would sit inside the store.
-		const store = cassetteSites(layout)?.store;
+		// first record store's door, 12 m out, so the chase seat would sit inside the store.
+		const store = cassetteSites(layout)?.stores[0];
 		if (store) {
 			const { a, b, out, y0 } = store.door;
 			const from = 12;
@@ -805,8 +808,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'reach') {
 		// Capture pose (#701): a Battloid stood on the pavement before the record
-		// store's door, facing it, with the tape in reach.
-		const store = cassetteSites(layout)?.store;
+		// store's door (the first), facing it, with the tape in reach.
+		const store = cassetteSites(layout)?.stores[0];
 		if (store) {
 			const { a, b, out, y0 } = store.door;
 			const from = 7.5;
@@ -820,9 +823,55 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
+	// Capture poses (#1483, with Options > Experimental > Window dolls on): `windowdoll` a
+	// Battloid stood 8 m out from the first window doll's pane, facing it, in reach;
+	// `windowdollfar` a Guardian stood down the street from it, `windowdollfly` a fighter
+	// low there, both facing the glint.
+	if (at === 'windowdoll' || at === 'windowdollfar' || at === 'windowdollfly') {
+		const d = windowDolls(layout, { offices: pickOffices(search) })[0];
+		if (d) {
+			const w = d.window;
+			const ground = layout.buildings[d.building]?.parts[0]?.y0 ?? 0;
+			if (at === 'windowdoll') {
+				const x = w.x + w.out[0] * 8,
+					z = w.z + w.out[1] * 8;
+				return {
+					position: { x, y: ground + 11.37, z },
+					orientation: aim(Math.atan2(-w.out[0], -w.out[1]), 0),
+					stood: true
+				};
+			}
+			// Down the street: out across it as far as is open (up to 36 m), and up to 25 m along the
+			// wall on whichever side is open, so the window is seen at a slant, not edge on.
+			const along = [-w.out[1], w.out[0]] as const;
+			const inLot = (x: number, z: number) =>
+				layout.buildings.some((b) => x > b.lot.x0 && x < b.lot.x1 && z > b.lot.z0 && z < b.lot.z1);
+			let off = 8;
+			while (off < 36 && !inLot(w.x + w.out[0] * (off + 4), w.z + w.out[1] * (off + 4))) off += 2;
+			const clear = (side: number) => {
+				for (let k = 5; k <= 25; k += 5)
+					if (
+						inLot(
+							w.x + w.out[0] * off + along[0] * side * k,
+							w.z + w.out[1] * off + along[1] * side * k
+						)
+					)
+						return k - 5;
+				return 25;
+			};
+			const side = clear(1) >= clear(-1) ? 1 : -1;
+			const k = Math.max(10, clear(side));
+			const x = w.x + w.out[0] * off + along[0] * side * k,
+				z = w.z + w.out[1] * off + along[1] * side * k;
+			const yaw = Math.atan2(w.x - x, w.z - z);
+			return at === 'windowdollfar'
+				? { position: { x, y: ground + 6.47, z }, orientation: aim(yaw, 0), stood: 'guardian' }
+				: { position: { x, y: ground + 14, z }, orientation: aim(yaw, 0) };
+		}
+	}
 	if (at === 'shopfront') {
 		// Capture pose (#784): off the radio shop's pavement, 28 m out from its door, stood as a Battloid, looking at its fascia.
-		const stereo = cassetteSites(layout)?.stereo;
+		const stereo = cassetteSites(layout)?.stereos[0];
 		if (stereo) {
 			const { a, b, out, y0 } = stereo.door;
 			const from = 28;

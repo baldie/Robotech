@@ -14,7 +14,7 @@
 // them). Nothing draws from a random stream: every other building is
 // exactly as laid out.
 import type { Building, CityLayout, Part } from '../city/layout';
-import { cassetteSites, rememberSites } from './sites';
+import { allShops, cassetteSites, rememberSites } from './sites';
 
 /** A slanted part as a box: the same footprint, its top level at the slope's low edge. */
 function flat(p: Part): Part {
@@ -27,7 +27,7 @@ function flat(p: Part): Part {
 export function withFlatShopRoofs(layout: CityLayout): CityLayout {
 	const sites = cassetteSites(layout);
 	if (!sites) return layout;
-	const shops = new Set([sites.store.building, sites.stereo.building]);
+	const shops = new Set(allShops(sites).map((s) => s.building));
 	const sloped = (b: Building) => b.parts.some((p) => p.slope);
 	if (![...shops].some((id) => sloped(layout.buildings[id]!))) return layout;
 	const out: CityLayout = {
@@ -36,7 +36,7 @@ export function withFlatShopRoofs(layout: CityLayout): CityLayout {
 			shops.has(id) && sloped(b) ? { ...b, parts: b.parts.map(flat) } : b
 		)
 	};
-	// The same two shops: flattening a roof must not move the pick.
+	// The same shops: flattening a roof must not move the pick.
 	rememberSites(out, sites);
 	return out;
 }

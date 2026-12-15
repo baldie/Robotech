@@ -41,7 +41,7 @@
  * facade is all there is, as before.
  */
 import { seeded } from '../breach/random';
-import { cassetteSites } from '../cassette/sites';
+import { allShops, cassetteSites } from '../cassette/sites';
 import { keepOuts, type Extent } from './acUnits';
 import type { Placement } from './dressing';
 import { windowRects, type GlassRect } from './facade';
@@ -298,8 +298,7 @@ export function signedBuildings(layout: CityLayout): Set<number> {
 	const out = new Set<number>();
 	const sites = cassetteSites(layout);
 	if (sites) {
-		out.add(sites.store.building);
-		out.add(sites.stereo.building);
+		for (const shop of allShops(sites)) out.add(shop.building);
 	}
 	for (const s of layout.signs)
 		if (s.label === WHITE_DRAGON && s.building !== undefined) out.add(s.building);

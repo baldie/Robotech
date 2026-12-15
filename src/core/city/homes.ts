@@ -7,8 +7,7 @@
  * towers stay offices.
  *
  * Decided per building on a stream of its own (`seed * 1290 + id`), so no
- * street, lot, sign or pickup moves. `?rooms=old` (layout `oldRooms`) marks
- * none.
+ * street, lot, sign or pickup moves.
  *
  * Taste call (pacing, silhouettes): the share and the limits are a guess, not
  * yet seen by David (Taste.md).
@@ -29,9 +28,8 @@ export const HOMES = {
 export const homeSeed = (seed: number, id: number): number =>
 	(Math.imul(seed, 1290) + 1290 + id) >>> 0;
 
-/** Is building `id` a home (#1290)? Never with `?rooms=old`, a depot, a tower, or on the boulevard. */
+/** Is building `id` a home (#1290)? Never a depot, a tower, or on the boulevard. */
 export function isHome(layout: CityLayout, id: number): boolean {
-	if (layout.oldRooms) return false;
 	const b = layout.buildings[id];
 	if (!b || b.depot || b.bunker || !b.parts.length) return false;
 	const ground = b.parts[0]!.y0;

@@ -2,14 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createHealth, type Health } from '../combat/damage';
 import { FOE_SHIELDS } from '../combat/foeShield';
-import {
-	FOE_LOOKS,
-	FOE_MODELS,
-	PODS,
-	pickPods,
-	type FoeModelId,
-	type PodTuning
-} from '../foes/pods';
+import { FOE_LOOKS, FOE_MODELS, PODS, type FoeModelId, type PodTuning } from '../foes/pods';
 import { createAlert, type Awareness } from '../guide/alert';
 import type { Lead, Walker } from '../guide/lead';
 import type { Roam } from '../guide/roam';
@@ -43,12 +36,12 @@ import {
 const MODELS = Object.keys(FOE_LOOKS) as FoeModelId[];
 /** The role that wears each model with the pods on. */
 const ROLE_OF = {
-	// The power armour is the boss's under Options > Experimental > Final boss: Armour (#1289).
+	// The power armour (`?pods=off`) is worn by the boss role here, to cover its model.
 	queadluun: 'boss',
 	...Object.fromEntries((Object.keys(FOE_MODELS) as Role[]).map((role) => [FOE_MODELS[role], role]))
 } as Record<FoeModelId, Role>;
-/** The pods each model is worn under: the armour's, `?boss=armour` (#1289). */
-const ARMOUR = pickPods('?boss=armour')!;
+/** The pods the power armour is worn under: the boss slot given to it. */
+const ARMOUR: PodTuning = { ...PODS, models: { ...FOE_MODELS, boss: 'queadluun' } };
 const podsOf = (id: FoeModelId): PodTuning => (id === 'queadluun' ? ARMOUR : PODS);
 /** The pods the checks below run under: each model's own, set before its checks. */
 let pods: PodTuning = PODS;

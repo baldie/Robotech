@@ -14,10 +14,11 @@
  */
 import { BEACON, beaconEnabled, destroidPost } from '../beacon/beacon';
 import { DESTROID_CUT, destroidCutOn } from '../beacon/cutscene';
+import { pickWindowDolls } from '../city/windowDolls';
 import { pickHatch, type HatchSite } from '../beacon/hatch';
 import { beaconSite, roofParts } from '../beacon/site';
 import { cassetteEnabled, cassetteTuning } from '../cassette/cassette';
-import { cassetteSites } from '../cassette/sites';
+import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import { pickDrive, pickFoot, pickProtoculture, pickTramRide } from '../city/pick';
 import * as driveCode from '../drive';
@@ -47,7 +48,7 @@ import { citySim, type CitySim } from '../city/simCity';
 import { pickFoeShields } from '../combat/foeShield';
 import { pickDeath } from '../death/death';
 import { pickLookAround } from '../foes/lookAround';
-import { pickMien } from '../foes/mien';
+import { MIEN } from '../foes/mien';
 import { pickPods } from '../foes/pods';
 import { pickUnstick } from '../foes/unstick';
 import { pickBossMoves } from '../foes/bossMoves';
@@ -188,8 +189,7 @@ export function buildCityRules(
 						data.cityBehaviour,
 						search,
 						cityLearned(sim, built.learned ?? null, search, built.alarms)
-					),
-					search
+					)
 				)
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
@@ -207,8 +207,8 @@ export function buildCityRules(
 				: null,
 		pods: pickPods(search),
 		lookAround: pickLookAround(search),
-		// Intruder body language (#1394, Options > Experimental, `?bodytalk=on`; `sim`).
-		mien: pickMien(search),
+		// Intruder body language (#1394, decided #1485): always on.
+		mien: MIEN,
 		// The foes' shields (#796).
 		foeShields: pickFoeShields(search),
 		// ...and they get themselves unstuck from the city (#1104, standard): `?unstick=off` the kill switch.
@@ -282,7 +282,9 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 		const fallen = built.fallen ?? (() => false);
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	return { targets };
+	// Window dolls (#1483, Options > Experimental): the ones still behind their glass.
+	if (!pickWindowDolls(search)) return { targets };
+	return { targets, windows: () => source.windows().filter((d) => !source.collected.has(d.id)) };
 }
 
 type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon' | 'drive'>;
@@ -376,7 +378,7 @@ function beaconRules(
 	built: CityBuilt
 ): NonNullable<RunRules['beacon']> | null {
 	const shops = cassetteSites(sim.layout);
-	const site = beaconSite(sim.layout, shops ? [shops.store.at, shops.stereo.at] : []);
+	const site = beaconSite(sim.layout, shops ? allShops(shops).map((s) => s.at) : []);
 	if (!site) return null;
 	const tops = simTops(sim);
 	// A building between where it steps out and the beacon, short of the beacon's own block.
@@ -405,10 +407,7 @@ function beaconRules(
 	};
 }
 
-/** Hops only for a reason (#1394), with body language on (`?bodytalk=on`; `sim`). */
-function reasoned<R extends { readonly reasonedHops?: boolean }>(
-	roam: R | null,
-	search: string
-): R | null {
-	return roam && pickMien(search) ? { ...roam, reasonedHops: true } : roam;
+/** Hops only for a reason (#1394, decided #1485): always. */
+function reasoned<R extends { readonly reasonedHops?: boolean }>(roam: R | null): R | null {
+	return roam ? { ...roam, reasonedHops: true } : roam;
 }

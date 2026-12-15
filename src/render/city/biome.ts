@@ -74,6 +74,7 @@ import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
 import type { FootWorld } from '../../core/onfoot/world';
+import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
@@ -127,7 +128,7 @@ import { breakKindOf } from '../../core/city/breakables';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
-import type { CassettePhase } from '../../core/cassette/cassette';
+import type { Cassette } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickDeadRadio } from '../../core/cassette/deadRadio';
@@ -299,21 +300,21 @@ export interface CityBiome {
 	readonly spacy: { view(): SpacyHangarView } | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`):
-	 * where the record store and the stereo are, the roof height at
+	 * where the record stores and the radio shops are (#1482), the roof height at
 	 * a point on plan (0 over the street), and what draws them, each worked
 	 * out the first time it is asked for.
 	 */
 	readonly cassette: {
 		sites(): CassetteSites | null;
-		/** Where the song's held Zentraedi stand on the street before the stereo, best first (#786): their soles. */
-		spots(): readonly Vec3[];
-		/** Where the tape is this frame (main.ts): the radar finds the tape on its shelf, the stereo while it is carried. */
-		show(phase: CassettePhase | null): void;
+		/** Where the song's held Zentraedi stand on the street before each radio shop, best first (#786, #1482): their soles. */
+		spots(): readonly (readonly Vec3[])[];
+		/** The run's discs and boomboxes this frame (main.ts): the radar finds each disc on its shelf, each standing boombox. */
+		show(now: Cassette | null): void;
 		/** What the radar has to find of it now. */
 		targets(): readonly RadarTarget[];
 		tops(x: number, z: number): number;
 		view(): CassetteView | null;
-		/** The two shops' rooftop billboards (#690): where they stand; none with `?shopboards=off`. */
+		/** Every shop's rooftop billboard (#690, #1482): where they stand; none with `?shopboards=off`. */
 		boards(): readonly ShopBoard[];
 		/** What draws them, built the first time it is asked for. */
 		boardView(): ShopBoardsView | null;
@@ -836,7 +837,7 @@ function cassetteKit(
 		}
 		return boards;
 	};
-	let phase: CassettePhase | null = null;
+	let now: Cassette | null = null;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
 	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
@@ -850,15 +851,22 @@ function cassetteKit(
 	return {
 		sites: placed,
 		spots: () => simHoldSpots(sim),
-		show(now) {
-			phase = now;
+		show(c) {
+			now = c;
 		},
 		targets() {
-			const s = phase === 'shelf' || phase === 'carried' || phase === 'dropped' ? placed() : null;
-			if (!s) return [];
-			// The near radar (#690): the disc till it is taken, the stereo till it plays or falls.
-			const stereo = target('cassette.stereo', s.stereo, 'stereo');
-			return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
+			const c = now;
+			const live = c && (c.phase === 'shelf' || c.phase === 'carried' || c.phase === 'dropped');
+			const s = live ? placed() : null;
+			if (!c || !s) return [];
+			// The near radar (#690, #1482): every disc till it is taken, every boombox till it plays or falls.
+			const discs = s.stores.flatMap((shop, i) =>
+				c.phase === 'shelf' && c.stores[i]?.disc ? [target(`cassette.tape.${i}`, shop)] : []
+			);
+			const stereos = s.stereos.flatMap((shop, j) =>
+				c.stereos[j]?.standing ? [target(`cassette.stereo.${j}`, shop, 'stereo')] : []
+			);
+			return [...discs, ...stereos];
 		},
 		// Looked up by cell (#892), the one table the rules' song run reads (core/city/simFoot).
 		tops: (x, z) => simTops(sim)(x, z),
@@ -866,7 +874,14 @@ function cassetteKit(
 			if (view === undefined) {
 				const s = placed();
 				view = s
-					? createCassetteView(scene, s, look, true, storeSigns(layout, s.store), deadRadio)
+					? createCassetteView(
+							scene,
+							s,
+							look,
+							true,
+							s.stores.map((store) => storeSigns(layout, store)),
+							deadRadio
+						)
 					: null;
 			}
 			return view;
@@ -934,7 +949,11 @@ function footKit(
 	const pilot = pickPilotModel(search);
 	preloadPilot(scene, pilot);
 	const protoculture = pickProtoculture(search)
-		? createProtoculture(world, { offices: pickOffices(search) })
+		? createProtoculture(world, {
+				offices: pickOffices(search),
+				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
+				windows: pickWindowDolls(search)
+			})
 		: null;
 	return {
 		world,

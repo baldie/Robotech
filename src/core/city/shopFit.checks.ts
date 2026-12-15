@@ -210,7 +210,7 @@ export function checkCassetteDesks(
 ): void {
 	const sites = cassetteSites(layout);
 	if (!sites) return;
-	for (const shop of [sites.store, sites.stereo]) {
+	for (const shop of [...sites.stores, ...sites.stereos]) {
 		const desk = footprintOf(OWN_DESK, shop.at.x, shop.at.z, shop.yaw);
 		for (const p of shopFitOf(interior(shop.building), 0))
 			if (overlaps(footprintOf(p.item, p.x, p.z, p.yaw), desk, 0.6))

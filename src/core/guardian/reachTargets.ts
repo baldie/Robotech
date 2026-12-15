@@ -13,6 +13,8 @@
  * - **Protoculture thrown out onto a fallen building's rubble** (#531): the
  *   hand goes to it on the pile.
  * - **Minmei's tape** (#450) is core/run's, through the record store's door.
+ * - **A window doll** (#1483, city/windowDolls): the hand goes through its
+ *   own pane, which the fist breaks on the way in, at the pane's middle.
  *
  * Not a building that has fallen: its pickups are on the rubble or buried.
  * Engine-free.
@@ -20,6 +22,7 @@
 import { interiorFor, type StreetDoor, type XZ } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import { pickupFloors, protocultureCounts, type Pickup } from '../city/protoculture';
+import type { WindowDoll } from '../city/windowDolls';
 import type { Vec3 } from '../math';
 import { REACH_AT, type ReachTarget } from './reach';
 
@@ -30,6 +33,21 @@ export interface ReachSource {
 	/** Those out on rubble within `reach` m on plan of (x, z). */
 	loose(x: number, z: number, reach: number): readonly Pickup[];
 	readonly collected: ReadonlySet<string>;
+	/** The window dolls (#1483), collected or not; absent: none. */
+	windows?(): readonly WindowDoll[];
+}
+
+/** What a Battloid reaches in for to take window doll `d` (#1483): its pane's middle, `inset` in. */
+export function windowTarget(d: WindowDoll, at = REACH_AT): ReachTarget {
+	const w = d.window;
+	return {
+		id: d.id,
+		kind: 'protoculture',
+		through: 'window',
+		hand: { x: w.x - w.out[0] * at.inset, y: w.y, z: w.z - w.out[1] * at.inset },
+		building: d.building,
+		window: w
+	};
 }
 
 /** The point of a closed outline nearest (x, z), on plan. */
@@ -149,6 +167,12 @@ export function createReachFinder(
 					building: id
 				});
 			}
+		}
+		for (const d of found.windows?.() ?? []) {
+			if (found.collected.has(d.id) || fallen(d.building)) continue;
+			const b = layout.buildings[d.building];
+			if (!b || lotDistance(b.lot, from.x, from.z) > radius) continue;
+			out.push(windowTarget(d, at));
 		}
 		for (const p of found.loose(from.x, from.z, radius))
 			out.push({

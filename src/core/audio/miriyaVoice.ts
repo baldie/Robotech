@@ -6,8 +6,8 @@
  * Experimental > Miriya's voice. Each is zentradi_chatter pitch-shifted with
  * ffmpeg (tools/audio/sfx-loops), the same length with the same call-outs at
  * the same times, so CHATTER_TAKES seek into each alike. Nobody else's voice
- * changes: the pods, the officers and the boss in the Female Power Armor
- * (`?boss=armour`) keep zentradi_chatter. Taste call (taste:audio), on its card.
+ * changes: the pods, the officers and the power armour (`?pods=off`)
+ * keep zentradi_chatter. Taste call (taste:audio), on its card.
  */
 import type { FoeModelId } from '../foes/pods';
 import type { FilmClip, FilmSet } from './film';

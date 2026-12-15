@@ -265,6 +265,22 @@ describe('the client (#1556)', () => {
 		expect(up).toEqual(['hello', 'hello']);
 	});
 
+	it('comes back where it was when the room let it go, without stepping again (#1607)', () => {
+		const clock = createManualClock();
+		const pipe = createSimTransport<RoomUp, RoomDown>(clock);
+		const up: RoomUp[] = [];
+		pipe.server.onMessage((m) => up.push(m));
+		const client = createMpClient(pipe.client, { name: 'Rick' });
+		for (let t = 0; t < 3; t++) client.send(record(t), line(0, t));
+		// A paused or hidden page sends no records: the room lets its seat go, and it says hello again.
+		pipe.server.send({ kind: 'refused', why: 'gone' });
+		clock.advance(0);
+		up.length = 0;
+		client.keepAlive();
+		clock.advance(0);
+		expect(up).toEqual([{ kind: 'input', records: [], pose: line(0, 2) }]);
+	});
+
 	it('the snapshot it hears is the room’s, unpacked', () => {
 		const h = createHarness({ players: 2, clock: 'host', script: flight });
 		const snaps: number[][] = [];

@@ -15,7 +15,6 @@ import {
 	foeModel,
 	gaitPose,
 	intruderModel,
-	pickBossModel,
 	pickPods,
 	PODS
 } from './pods';
@@ -52,21 +51,13 @@ describe('the battle pods (#448)', () => {
 		expect(foeModel('tactical', PODS)).toBe('regult');
 		expect(foeModel('officer', PODS)).toBe('glaug');
 		expect(foeModel('boss', PODS)).toBe('miriya');
-		// Options > Experimental > Final boss: Armour (#1289), the power armour as before.
-		const armour = pickPods('?boss=armour')!;
-		expect(foeModel('boss', armour)).toBe('queadluun');
-		expect(foeModel('tactical', armour)).toBe('regult');
+		// The Armour option is gone (#1485): no URL word dresses the boss as the power armour.
+		expect(EXPERIMENTS.some((e) => e.param === 'boss')).toBe(false);
+		expect(pickPods('?boss=armour')).toBe(PODS);
 		expect(pickPods('?boss=armour&glaughop=off')).toMatchObject({
 			boosters: false,
-			models: { boss: 'queadluun' }
+			models: { boss: 'miriya' }
 		});
-		expect(pickBossModel('')).toBe('miriya');
-		expect(pickBossModel('?boss=miriya')).toBe('miriya');
-		expect(pickBossModel('?boss=armor')).toBe('queadluun');
-		const choice = EXPERIMENTS.find((e) => e.param === 'boss')!;
-		expect(choice.kind).toBe('choice');
-		expect(choice.options.map((o) => o.value)).toEqual([null, 'armour']);
-		expect(choice.issue).toBe(1289);
 		// The intruder you chase and follow in is the first wave's: a tactical pod.
 		expect(intruderModel(PODS)).toBe(FOE_MODELS.tactical);
 		// Off, every foe is today's.

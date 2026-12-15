@@ -36,7 +36,12 @@ afterEach(() => {
 
 describe('mission view', () => {
 	it('compiles the intruder shaders once it loads, not on the first frame of contact', async () => {
-		const compile = vi.spyOn(Material.prototype, 'forceCompilationAsync');
+		// The cel shader every intruder wears (#1485) is a ShaderMaterial, which gets no
+		// effect on a NullEngine (isReadyForSubMesh stays false), so a real compile never
+		// settles here. The call is recorded and answered at once.
+		const compile = vi
+			.spyOn(Material.prototype, 'forceCompilationAsync')
+			.mockResolvedValue(undefined);
 		const scene = new Scene(engine);
 		const view = createMissionView(scene);
 		const idle = createMission();

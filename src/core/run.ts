@@ -110,6 +110,8 @@ import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { playsCutScenes, startWindowCut, windowCutOn, type WindowCut } from './guardian/windowCut';
+import type { WindowDoll } from './city/windowDolls';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -120,21 +122,28 @@ import {
 	beatEnds,
 	beatOver,
 	createCassette,
-	cassetteOffer,
+	cassetteSpot,
 	cutsceneOn,
+	discOnShelf,
 	freeSpot,
 	hearsSong,
 	holdPoint,
+	playDisc,
+	playingStereo,
+	shelveDisc,
 	standAt,
 	shotEye,
 	spellbound,
 	stepHeld,
 	stereoBlown,
+	stereoLost,
+	takeDisc,
 	transfix,
 	wake,
 	wreckBuilding,
 	type Cassette,
 	type CassetteOffer,
+	type CassetteSpot,
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
@@ -697,7 +706,7 @@ export interface RunRules {
 	} | null;
 	/**
 	 * Minmei's cassette (#450, standard since #623, `?cassette=off`; the
-	 * city, on foot): where the record store and the stereo are, the roof
+	 * city, on foot): where the record stores and the radio shops are (#1482), the roof
 	 * height at a point on plan (the held cross over them), and the tuning.
 	 * Absent or null: no cassette.
 	 */
@@ -705,11 +714,11 @@ export interface RunRules {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
 		/**
-		 * Where held Zentraedi stand on the street before the shop, best first
-		 * (#786, core/cassette/sites holdSpots): their soles. Absent, along the
-		 * street (cassette holdPoint).
+		 * Where held Zentraedi stand on the street before each radio shop, best
+		 * first (#786, core/cassette/sites holdSpots), in `sites.stereos` order
+		 * (#1482): their soles. Absent, along the street (cassette holdPoint).
 		 */
-		readonly spots?: readonly Vec3[];
+		readonly spots?: readonly (readonly Vec3[])[];
 		readonly tuning: CassetteTuning;
 		/**
 		 * The street grid a pod on its legs runs down to its spot (#892,
@@ -731,7 +740,18 @@ export interface RunRules {
 	 */
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+		/**
+		 * The window dolls still to take (#1483, city/windowDolls; Options >
+		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 */
+		readonly windows?: () => readonly WindowDoll[];
 	} | null;
+	/**
+	 * Whether this world plays cut scenes (#1599; guardian/windowCut
+	 * `playsCutScenes`, the one check). Absent or true: it does (single
+	 * player). False: none, as multiplayer will.
+	 */
+	readonly cutScenes?: boolean;
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
@@ -892,6 +912,11 @@ export interface Run {
 	 * or the press turns into a hold (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
+	/**
+	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
+	 * a window doll, seen from inside the room. Absent or null: none playing.
+	 */
+	readonly windowCut?: WindowCut | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -1153,6 +1178,11 @@ export interface RunStep {
 	 */
 	readonly reached?: ReachTarget;
 	/**
+	 * A Battloid's fist went through a window doll's pane this step (#1483):
+	 * the pane (also in `run.broken`) and its middle, for the glass to break.
+	 */
+	readonly punched?: { readonly pane: string; readonly at: Vec3 };
+	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
@@ -1258,8 +1288,8 @@ export function createRun(
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
 		// A spare in the bays every run (#451), a retry too.
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
-		// The tape back on its shelf every run (#450), a retry too.
-		...(rules.cassette ? { cassette: createCassette() } : {}),
+		// Every disc back on its shelf, every boombox standing, every run (#450, #1482), a retry too.
+		...(rules.cassette ? { cassette: createCassette(rules.cassette.sites) } : {}),
 		// No toolkit, and every depot standing, every run (#446), a retry too.
 		...(rules.repair ? { repair: createRepair() } : {}),
 		// An empty hand and nothing on the ground, every run (#918), a retry too.
@@ -1363,6 +1393,8 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
+	// The punch-in cut (#1483): held as the others, any press skips it.
+	if (windowCutOn(run.windowCut, run.clock)) return { stick: true, skip: true };
 	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
 	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
 	// no branch of its own, so the stick off the rails as ever.
@@ -1381,6 +1413,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return watchCut(run, input, rules);
+	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
+	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
@@ -2028,17 +2062,24 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
-	// The record store down (#924): a tape lying out stays where it lies for good.
-	if (run.hand && sites.store.building === building && !run.hand.homesDown?.includes(building))
+	// A record store down (#924): a disc lying out from it stays where it lies for good.
+	if (
+		run.hand &&
+		sites.stores.some((s) => s.building === building) &&
+		!run.hand.homesDown?.includes(building)
+	)
 		run = { ...run, hand: { ...run.hand, homesDown: [...(run.hand.homesDown ?? []), building] } };
 	const next = wreckBuilding(c, sites, building);
 	if (next === c) return run;
-	// A tape put down (#918) is no use with nothing left to play it on: it goes too.
+	// The playing boombox down: the song cuts out and the held wake (#450).
+	if (c.phase === 'playing' && next.phase !== 'playing') run = { ...wakeHeld(run), cassette: next };
+	else run = { ...run, cassette: next };
+	if (next.phase !== 'silent') return run;
+	// No song left (#1482: every source gone). A disc put down (#918) is no use: it goes too.
 	if (run.hand) run = { ...run, hand: forget(run.hand, 'tape') };
-	if (c.phase === 'playing') return silenceStereo(run);
-	// A tape still carried leaves the hand with its stereo: its tick goes with it (#1565).
+	// A disc still carried leaves the hand: its tick goes with it (#1565).
 	if (c.phase === 'carried') run = spendProtoculture(run, rules);
-	return { ...run, cassette: next };
+	return run;
 }
 
 /**
@@ -2052,8 +2093,11 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 export function stageSong(run: Run, rules: RunRules): Run {
 	const c = rules.cassette;
 	if (!c || !run.lead) return run;
-	const { door, out } = c.sites.stereo;
-	const spot = c.spots?.[0] ?? holdPoint(c.sites, 0, c.tuning);
+	// The first radio shop's (#1482): the one the song plays from.
+	const stereo = c.sites.stereos[0];
+	if (!stereo) return run;
+	const { door, out } = stereo;
+	const spot = c.spots?.[0]?.[0] ?? holdPoint(stereo, 0, c.tuning);
 	// Along the street, toward the middle of the city: the eye never ends up in the hold's wall.
 	const way = -out.z * spot.x + out.x * spot.z > 0 ? -1 : 1;
 	const along = { x: -out.z * way, y: 0, z: out.x * way };
@@ -2092,19 +2136,37 @@ export function stageSong(run: Run, rules: RunRules): Run {
 		...mapFoes(run, (f, k) => f && loose(f, k)),
 		craft,
 		craftBefore: craft,
-		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
+		cassette: playDisc(takeDisc(run.cassette ?? createCassette(c.sites), 0), 0, run.clock)
 	};
 }
 
+/** Every Zentraedi the song held wakes; a boss still reeling reels on. */
+function wakeHeld(run: Run): Run {
+	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
+	return mapFoes(run, freed);
+}
+
 /**
- * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
- * or with its building (core/cassette wreckBuilding). The song cuts out and
- * every Zentraedi it held wakes; a boss still reeling reels on.
+ * The playing boombox destroyed (#450): beside a Zentraedi blowing up, by a
+ * dumbfire, or with its building (core/cassette wreckBuilding). The song cuts
+ * out and every Zentraedi it held wakes; a boss still reeling reels on.
+ * Another disc in another boombox plays it again (#1482); with none left
+ * (`songLeft`), there is no song this run.
  */
 export function silenceStereo(run: Run): Run {
 	if (run.cassette?.phase !== 'playing') return run;
-	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
-	return { ...mapFoes(run, freed), cassette: { ...run.cassette, phase: 'silent' } };
+	return { ...wakeHeld(run), cassette: stereoLost(run.cassette) };
+}
+
+/**
+ * A new song put on (#1482): the Zentraedi the last one woke (its boombox
+ * destroyed, or a hit) are themselves again, and this one can hold them.
+ * A boss still reeling from the last reels on.
+ */
+function freshSong(run: Run): Run {
+	const fresh = (foe: Lead | null) =>
+		foe?.transfix?.state === 'woken' ? { ...foe, transfix: null } : foe;
+	return mapFoes(run, fresh);
 }
 
 /**
@@ -2119,7 +2181,10 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const c = run.cassette;
 	if (!c || c.phase !== 'playing') return step;
 	const { sites, tuning } = rules;
-	const stereo = sites.stereo.at;
+	const playing = playingStereo(c, sites);
+	if (!playing) return step;
+	const stereo = playing.at;
+	const spots = rules.spots?.[c.on ?? 0] ?? [];
 	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
@@ -2134,8 +2199,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
-		if (!hearsSong(foe.position, sites, tuning)) return foe;
-		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
+		if (!hearsSong(foe.position, playing, tuning)) return foe;
+		const feet = freeSpot(spots, taken, playing, tuning);
 		taken.push(feet);
 		const hold = standAt(foe, feet, tuning);
 		// A pod on its legs runs there down the streets (#892): its way, once.
@@ -2191,6 +2256,24 @@ function withEvents(step: RunStep, events: readonly BodyEvent[]): RunStep {
 }
 
 /**
+ * The boombox a held Zentraedi's spot `hold` stands before (#1482): the
+ * nearest. Its spots are on the street at its door, and the radio shops
+ * stand `spacing` apart, so it is never another's.
+ */
+function stereoOfHold(sites: CassetteSites, hold: Vec3): Vec3 {
+	let best = hold;
+	let gap = Infinity;
+	for (const shop of sites.stereos) {
+		const d = Math.hypot(shop.at.x - hold.x, shop.at.z - hold.z);
+		if (d < gap) {
+			gap = d;
+			best = shop.at;
+		}
+	}
+	return best;
+}
+
+/**
  * A Zentraedi in the song's hold, stepped (#450): held, or the boss reeling.
  * A boss that shakes it off comes back angrier: it has you, and its guns are cool.
  */
@@ -2198,7 +2281,8 @@ function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 	const c = rules.cassette!;
 	// A figure that stands as it flies (#1289, Miriya) is not stood up out of the armour's pitch.
 	const pitched = FOE_LOOKS[foeModel(foe.role, rules.pods)].source.kind === 'craft';
-	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning, pitched);
+	// Facing the boombox it was held by (#1482): the one its spot stands before.
+	const out = stepHeld(foe, stereoOfHold(c.sites, foe.transfix!.hold), STEP_MS, c.tuning, pitched);
 	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
 	const alert = out.roam.alert;
 	return {
@@ -2225,25 +2309,29 @@ function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
 }
 
 /**
- * The context press on foot (#450, the Get out slot): takes the tape (its
- * tick on every bar, #444) or puts it on (the tick spent).
+ * The context press on foot (#450, the Get out slot): takes the disc off
+ * record store `spot.shop`'s shelf (its tick on every bar, #444) or puts it
+ * in boombox `spot.shop` (the tick spent): any disc in any boombox (#1482).
  */
-function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep {
+function useTape(
+	step: RunStep,
+	spot: Pick<CassetteSpot, 'offer' | 'shop'> | null,
+	rules: RunRules
+): RunStep {
 	const { run } = step;
-	if (!offer || !run.cassette) return step;
-	if (offer === 'take') {
-		const carried = collectProtoculture(
-			{ ...run, cassette: { ...run.cassette, phase: 'carried' } },
-			rules
-		);
+	const c = run.cassette;
+	if (!spot || !c) return step;
+	if (spot.offer === 'take') {
+		const next = takeDisc(c, spot.shop);
+		if (next === c) return step;
+		const carried = collectProtoculture({ ...run, cassette: next }, rules);
 		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
 	}
 	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
 	const songAt = run.clock + (rules.cassette?.tuning.insertMs ?? 0);
-	const playing = spendProtoculture(
-		{ ...run, cassette: { ...run.cassette, phase: 'playing', playedAt: songAt } },
-		rules
-	);
+	const next = playDisc(c, spot.shop, songAt);
+	if (next === c) return step;
+	const playing = spendProtoculture({ ...freshSong(run), cassette: next }, rules);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
 }
 
@@ -2356,7 +2444,9 @@ export function homeStands(run: Run, rules: RunRules, item: Item): boolean {
 		const shelf = rules.beacon?.site.building;
 		return shelf !== undefined && !(run.hand?.homesDown ?? []).includes(shelf);
 	}
-	const store = rules.cassette?.sites.store.building;
+	// The record store the disc came from (#1482).
+	const from = run.cassette?.from;
+	const store = from == null ? undefined : rules.cassette?.sites.stores[from]?.building;
 	return store !== undefined && !(run.hand?.homesDown ?? []).includes(store);
 }
 
@@ -2377,7 +2467,7 @@ function itemsGoHome(run: Run, rules: RunRules): Run {
 	if (hand === run.hand) return run;
 	const shelved =
 		home.includes('tape') && run.cassette?.phase === 'dropped'
-			? { cassette: { ...run.cassette, phase: 'shelf' as const } }
+			? { cassette: shelveDisc(run.cassette) }
 			: {};
 	const racked =
 		home.includes('beacon') && run.beacon?.phase === 'dropped'
@@ -2392,17 +2482,19 @@ export function heldBy(run: Run, rules: RunRules): Item | null {
 }
 
 /**
- * What the context press does for Minmei's cassette now (#450): take the
- * tape, play it, or nothing. With the hand full (#918), taking it swaps (#1254).
+ * What the context press does for Minmei's cassette now (#450): take a
+ * disc, play it, or nothing. With the hand full (#918), taking it swaps (#1254).
  */
 export function tapeNow(run: Run, rules: RunRules): CassetteOffer {
+	return tapeSpot(run, rules)?.offer ?? null;
+}
+
+/** Which shop the press acts on now (#1482): the nearest beside the pilot, faced (#1175). */
+export function tapeSpot(run: Run, rules: RunRules): CassetteSpot | null {
 	const c = rules.cassette;
 	if (!c) return null;
-	const offer = cassetteOffer(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
-	// Facing the shelf, or the stereo (#1175).
-	if (offer && !facesSpot(run, rules)(offer === 'take' ? c.sites.store.at : c.sites.stereo.at))
-		return null;
-	return offer;
+	const spot = cassetteSpot(run.cassette, c.sites, run.foot?.position ?? null, c.tuning);
+	return spot && facesSpot(run, rules)(spot.at) ? spot : null;
 }
 
 /**
@@ -4121,26 +4213,35 @@ export function leadInOver(run: Run, path: Path): boolean {
 }
 
 /**
- * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
- * through the record store's door, the hand at the doorway's head.
+ * Minmei's discs (#450) on their shelves, as a Battloid reaches in for one
+ * (#701): through each record store's door with its disc still there, the
+ * hand at the doorway's head. Each `tape.<store>` (#1482).
  */
-function tapeTarget(run: Run, rules: RunRules): ReachTarget | null {
+function tapeTargets(run: Run, rules: RunRules): ReachTarget[] {
 	const c = run.cassette;
-	const store = rules.cassette?.sites.store;
-	if (!c || !store || c.phase !== 'shelf') return null;
-	const { a, b, out, y0 } = store.door;
-	return {
-		id: 'tape',
-		kind: 'tape',
-		through: 'door',
-		hand: {
-			x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
-			y: y0 + REACH_AT.head,
-			z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
-		},
-		building: store.building
-	};
+	const stores = rules.cassette?.sites.stores;
+	if (!c || !stores || c.phase !== 'shelf') return [];
+	return stores.flatMap((store, i) => {
+		if (!discOnShelf(c, i)) return [];
+		const { a, b, out, y0 } = store.door;
+		return [
+			{
+				id: `tape.${i}`,
+				kind: 'tape' as const,
+				through: 'door' as const,
+				hand: {
+					x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
+					y: y0 + REACH_AT.head,
+					z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
+				},
+				building: store.building
+			}
+		];
+	});
 }
+
+/** The record store a reach for a disc (`tape.<store>`) is at (#1482). */
+const storeOfReach = (target: ReachTarget): number => Number(target.id.split('.')[1] ?? 0) || 0;
 
 /**
  * What the context button reaches in for now (#701, guardian/reach): the
@@ -4157,10 +4258,10 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 	const at = run.craft.position;
 	const soles =
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	// The hand full (#918): the tape stays on its shelf.
-	const tape = heldBy(run, rules) ? null : tapeTarget(run, rules);
+	// The hand full (#918): the discs stay on their shelves.
+	const tapes = heldBy(run, rules) ? [] : tapeTargets(run, rules);
 	const city = rules.reach?.targets(at, tuning.arm) ?? [];
-	const targets = tape ? [...city, tape] : city;
+	const targets = tapes.length ? [...city, ...tapes] : city;
 	if (!targets.length) return null;
 	return reachOffer(
 		mode,
@@ -4179,8 +4280,97 @@ export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
 function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunStep {
 	const { run } = step;
 	if (target.kind === 'tape' && run.cassette?.phase === 'shelf')
-		return { ...useTape(step, 'take', rules), reached: target };
+		return {
+			...useTape(step, { offer: 'take', shop: storeOfReach(target) }, rules),
+			reached: target
+		};
 	return { ...step, reached: target };
+}
+
+/** The fist through a window doll's pane (#1483): the pane broken for the run, and said for the glass. */
+function punchedOut(step: RunStep, target: ReachTarget | null): RunStep {
+	const w = target?.window;
+	if (!w) return step;
+	return {
+		...step,
+		run: withBroken(step.run, [w.pane]),
+		punched: { pane: w.pane, at: { x: w.x, y: w.y, z: w.z } }
+	};
+}
+
+/**
+ * A reach for a window doll began this step (#1483): its cut starts, where
+ * this world plays cut scenes (`playsCutScenes`, #1599). `was` is the run
+ * before the step.
+ */
+function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const reach = step.run.mode?.reach;
+	if (!reach?.target.window || was.mode?.reach || !playsCutScenes(rules)) return step;
+	const doll = rules.reach?.windows?.().find((d) => d.id === reach.target.id);
+	if (!doll) return step;
+	return { ...step, run: { ...step.run, windowCut: startWindowCut(doll, step.run.clock) } };
+}
+
+/** The stick at rest: what the reach reads under the cut, so nothing cuts it short. */
+const RESTING: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+
+/**
+ * A step under the punch-in cut (#1483): the world held as under the other
+ * cuts (`frozen`), the reach playing on (its punch and its grab as ever). Any
+ * press (a tap on the scene, a button, the trigger) skips it: the reach is
+ * finished there and then, the glass broken and the doll taken, and control
+ * comes back. Over on its own after `WINDOW_CUT.ms`.
+ */
+function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	let any = false;
+	const press = (v: boolean | undefined): boolean => {
+		if (v) any = true;
+		return !!v;
+	};
+	// Every input read once, as `frozen` reads it; the edges counted as presses.
+	// The Use's release (`exitTap`) is the reach's own press letting go, not a new one.
+	const seen: RunInput = {
+		launch: () => press(input.launch()),
+		intent: () => input.intent(),
+		transform: () => press(input.transform?.()),
+		hold: () => press(input.hold?.()),
+		battloid: () => press(input.battloid?.()),
+		fire: () => press(input.fire?.()),
+		aim: () => input.aim?.() ?? null,
+		missile: () => press(input.missile?.()),
+		exit: () => press(input.exit?.()),
+		exitHeld: () => input.exitHeld?.() ?? false,
+		drop: () => press(input.drop?.()),
+		exitTap: () => input.exitTap?.() ?? false,
+		skip: () => press(input.skip?.()),
+		...(input.foot ? { foot: () => input.foot!() } : {})
+	};
+	const still = frozen(run, seen);
+	const g = rules.guardian;
+	const tuning = g?.tuning.reach;
+	let mode = still.mode;
+	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
+	if (mode?.reach && g && tuning) {
+		const soles =
+			still.craft.position.y -
+			tuningAt(g.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+		const quiet = { press: null, firing: false, intent: RESTING, soles };
+		// Skipped: the rest of the reach at once, its outcome applied.
+		do {
+			const r = stepReach(mode, quiet, STEP_MS, tuning);
+			mode = r.mode;
+			grabbed ??= r.grabbed;
+			punched ??= r.punched;
+		} while (any && mode.reach);
+	}
+	const over = any || !windowCutOn(run.windowCut, still.clock);
+	const step: RunStep = {
+		run: { ...still, mode, windowCut: over ? null : run.windowCut! },
+		contact: null,
+		hit: null
+	};
+	return punchedOut(grabbed ? reachedOut(step, grabbed, rules) : step, punched);
 }
 
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
@@ -4665,7 +4855,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const walk = input.foot?.() ?? null;
 	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
 	// not Get in; through the cutscene the pilot stands and watches.
-	const offer = tapeNow(run, rules);
+	const spot = tapeSpot(run, rules);
+	const offer = spot?.offer ?? null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
 	// damaged Veritech with one, the button is held to repair it, and a tap
@@ -4790,10 +4981,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		);
 	// Reaching in (#701): the press, the hand closing on it, and moving or firing cutting it short.
 	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
 	if (mode && guardian?.tuning.reach && live && !out) {
 		const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
 		const soles = craft.position.y - t.footHeight;
-		({ mode, grabbed } = stepReach(
+		({ mode, grabbed, punched } = stepReach(
 			mode,
 			{ press: pressed ? reach : null, firing, intent, soles },
 			STEP_MS,
@@ -4913,7 +5105,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(driven?.event ? { drive: driven.event } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
-		const reached = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const reached = windowReach(
+			run,
+			punchedOut(grabbed ? reachedOut(stepped, grabbed, rules) : stepped, punched),
+			rules
+		);
 		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
 		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
 		// A take with the hand full (#1254): put down first, as the drop would;
@@ -4925,7 +5121,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const barred = swap && riding;
 		const taped =
 			pressed && offer && !watching && onFoot.pilot && !barred
-				? useTape(handed, offer, rules)
+				? useTape(handed, spot, rules)
 				: handed;
 		const fixed =
 			fix && !watching && onFoot.pilot && !barred

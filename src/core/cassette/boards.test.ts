@@ -10,11 +10,12 @@ describe("the two shops' rooftop billboards (#690)", () => {
 		const boards = shopBoards(layout, sites);
 
 		it(`stands one on each shop's highest roof, facing its door's street (seed ${seed})`, () => {
-			expect(boards.map((b) => b.shop)).toEqual(['records', 'radio']);
-			for (const [b, shop] of [
-				[boards[0]!, sites.store],
-				[boards[1]!, sites.stereo]
-			] as const) {
+			expect(boards.map((b) => b.shop)).toEqual([
+				...sites.stores.map(() => 'records'),
+				...sites.stereos.map(() => 'radio')
+			]);
+			const shops = [...sites.stores, ...sites.stereos];
+			for (const [b, shop] of boards.map((b, i) => [b, shops[i]!] as const)) {
 				expect(b.building).toBe(shop.building);
 				const top = Math.max(...layout.buildings[b.building]!.parts.map((p) => p.y1));
 				expect(b.roof).toBe(top);

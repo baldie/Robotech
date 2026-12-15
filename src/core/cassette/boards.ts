@@ -91,11 +91,11 @@ export function shopBoard(layout: CityLayout, shop: Shop, kind: BoardShop): Shop
 	};
 }
 
-/** Both shops' boards: the record store's, then the radio shop's. */
+/** Every shop's board (#1482: each keeps its own): the record stores', then the radio shops'. */
 export function shopBoards(layout: CityLayout, sites: CassetteSites): ShopBoard[] {
 	return [
-		shopBoard(layout, sites.store, 'records'),
-		shopBoard(layout, sites.stereo, 'radio')
+		...sites.stores.map((s) => shopBoard(layout, s, 'records')),
+		...sites.stereos.map((s) => shopBoard(layout, s, 'radio'))
 	].filter((b): b is ShopBoard => b !== null);
 }
 
