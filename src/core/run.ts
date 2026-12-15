@@ -1391,7 +1391,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
-	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
+	const step = rules.beacon ? strike(escorted, rules.beacon, rules, occludersOf(rules)) : escorted;
 	const fought = scavenge(
 		backblast(
 			reckon(launch(gunBroken(fire(step, input, rules, sight), rules), input, rules), rules),
@@ -2632,6 +2632,8 @@ type BeaconRules = NonNullable<RunRules['beacon']>;
 function strike(
 	step: RunStep,
 	rules: BeaconRules,
+	/** The run's rules (#1560): the foes' shields, mien and alert, so a shell hits as any weapon does. */
+	runRules: RunRules,
 	occluders: Occluders | null,
 	/** The cutscene skipped (#1030): the volley fired if it has not, every round down now, the strike over. */
 	skip = false
@@ -2704,11 +2706,15 @@ function strike(
 			const share = f && occluders ? exposure(occluders, r.to, bodyTarget(f.position, 4)) : 1;
 			const n = f ? Math.round(shellHits(r.to, f.position, t) * share) : 0;
 			if (!n) return;
-			const struck = applyHit(hitRun, {
-				victim: { kind: 'foe', index: i },
-				hits: n,
-				damage: DAMAGE.dumbfire
-			});
+			const struck = applyHit(
+				hitRun,
+				{
+					victim: { kind: 'foe', index: i },
+					hits: n,
+					damage: DAMAGE.dumbfire
+				},
+				runRules
+			);
 			hitRun = struck.run;
 			events = [...events, ...struck.events];
 		});
@@ -3004,6 +3010,7 @@ function watchCut(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const step = strike(
 		{ run: still, contact: null, hit: null },
 		rules.beacon!,
+		rules,
 		occludersOf(rules),
 		skip
 	);
