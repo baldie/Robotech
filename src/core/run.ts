@@ -397,6 +397,7 @@ import {
 	type Raid,
 	type RaidRules
 } from './waves/raid';
+import { flightSeed } from './waves/flight';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -3254,7 +3255,14 @@ function raidStep(run: Run, rules: RunRules) {
 		blasted = raidBlast(raid, hole, to[0] ?? hole.hole, t);
 		return {
 			breach: hole,
-			entry: { hole: raid.holes.length, to, pace: t.pace, ...(land ? { land } : {}) },
+			entry: {
+				hole: raid.holes.length,
+				to,
+				pace: t.pace,
+				...(land ? { land } : {}),
+				// Smooth flight in (#1471), each foe's own from the raid's seed; `?raidflight=rigid` the straight legs.
+				...(rules.raid!.flight === 'rigid' ? {} : { flight: flightSeed(raid.seed, index) })
+			},
 			delayMs: t.blastMs
 		};
 	};
