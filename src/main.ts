@@ -144,7 +144,7 @@ import {
 	type FoeHeard
 } from './core/audio/foes';
 import { chatterClip, pickMiriyaVoice } from './core/audio/miriyaVoice';
-import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
+import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
 import { createBoomView } from './render/boom';
@@ -3302,6 +3302,18 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
+		const waking = leadAlive(run.lead) ? run.lead : null;
+		if (waking)
+			layWake(
+				leadTrail,
+				waking,
+				waking.position.x,
+				waking.position.y,
+				waking.position.z,
+				run.clock
+			);
+		else clearTrail(leadTrail);
 		// The tracer (#1556) relays the record this step took and the craft after it.
 		mpTabs?.step(netClient.record, run.craft, netClient.tick);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
@@ -4220,8 +4232,7 @@ engine.runRenderLoop(() => {
 		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
 			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
-	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
-	else clearTrail(leadTrail);
+	// The wake is laid on the fixed tick, after each step (#1475); the view only reads it.
 	trailView.frame(leadAt, observe(camera).eye, fxClock);
 	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.

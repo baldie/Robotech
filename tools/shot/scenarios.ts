@@ -146,6 +146,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// The same hole as breach-raid's (city 5's first raid hole, on the +z wall), from 160 m off at 40 degrees.
 		camera: '-748:406:700,160,40,4'
 	},
+	'wake-grounded': {
+		about:
+			"The intruder's wake (#1475): the first wave's lead come down through the hole and walking the streets on its legs; laid only in flight, the wake tails off behind it",
+		query: `${SHOT_CITY}&at=chase&death=off`,
+		// 250 ms frames: it is down by about 15 s and walking at 22.5 s (frame 90); from its side, so a wake behind it would show.
+		frameMs: 250,
+		frame: 90,
+		camera: 'foe,110,~90,-25'
+	},
 	'destroid-volley': {
 		about:
 			'The beacon planted, three pods on the street marked, the Destroid at its post as its volley leaves the barrels (#927, #1282): stepRun marks the foes and fires on them',
