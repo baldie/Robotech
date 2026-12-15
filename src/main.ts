@@ -226,6 +226,9 @@ import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
+import type { WindowGlintView } from './render/city/windowGlintView';
+import { dollsShown, glintsNow, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import { CAMERA_NEAR } from './core/sdf1';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
 import type { WreckScorchKit } from './render/city/wreckScorchKit';
@@ -2533,6 +2536,73 @@ function destroidShot(alpha: number) {
 		? graze.shake(shot)
 		: shot;
 }
+/**
+ * The punch-in cut (#1483): its camera while it runs, else null. Inside the
+ * room behind the doll, looking out at the window (core/guardian/windowCut).
+ */
+function windowShot(alpha: number) {
+	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
+	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
+}
+let windowGlintView: WindowGlintView | null = null;
+/** The near plane the punch-in cut set (#1483), or null: the lens's own. */
+let windowNear: number | null = null;
+let windowGlintAsked = false;
+/**
+ * Window dolls (#1483), each frame from the eye that draws: the glints core
+ * says show (`glintsNow`), the dolls in their rooms while in the Veritech,
+ * and the one in Battloid's fist once the hand has closed on it.
+ */
+function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCity: boolean) {
+	const windows = inCity ? rules.reach?.windows : undefined;
+	if (!windows) {
+		windowGlintView?.frame([], [], null, 0, new Vector3(), new Vector3(), new Vector3(), 0);
+		return;
+	}
+	if (!windowGlintView) {
+		if (!windowGlintAsked) {
+			windowGlintAsked = true;
+			void import('./render/city/windowGlintView')
+				.then((m) => (windowGlintView = m.createWindowGlintView(game.scene)))
+				.catch((error: unknown) => console.error('The window glint could not load', error));
+		}
+		return;
+	}
+	const glints = glintsNow(run, rules);
+	const reach = run.mode?.reach;
+	// Grabbed: the doll comes from its spot, out through the broken pane, to the fist over the pull.
+	let held: Vec3 | null = null;
+	const fist = reach?.got && reach.target.window ? game.fist() : null;
+	const tuning = rules.guardian?.tuning.reach;
+	if (reach && fist && tuning) {
+		const from = (arrivalCity?.city ?? city)?.foot?.protoculture
+			?.windows()
+			.find((d) => d.id === reach.target.id);
+		const k = Math.min(
+			1,
+			Math.max(0, (reach.ms - tuning.extendMs - tuning.gripMs) / (tuning.pullMs * 0.5))
+		);
+		held = from
+			? {
+					x: from.x + (fist.x - from.x) * k,
+					y: from.y + 0.9 + (fist.y - from.y - 0.9) * k,
+					z: from.z + (fist.z - from.z) * k
+				}
+			: fist;
+	}
+	const eye = new Vector3(drawn.eye.x, drawn.eye.y, drawn.eye.z);
+	const forward = new Vector3(
+		drawn.target.x - drawn.eye.x,
+		drawn.target.y - drawn.eye.y,
+		drawn.target.z - drawn.eye.z
+	).normalize();
+	const right = Vector3.Cross(Vector3.Up(), forward).normalize();
+	const up = Vector3.Cross(forward, right).normalize();
+	windowGlintView.frame(glints, dollsShown(run, rules), held, dtMs, eye, right, up, pixelAngle());
+	// How many glint now, for a headless check and the shot.
+	const said = String(glints.length);
+	if (document.body.dataset['windowGlints'] !== said) document.body.dataset['windowGlints'] = said;
+}
 let depotView: DepotView | null = null;
 /** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
 const carryPose = pickCarryPose(search);
@@ -3457,6 +3527,12 @@ engine.runRenderLoop(() => {
 				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
 			document.body.dataset['reached'] = step.reached.id;
 		}
+		// A window doll's glass (#1483): the fist went through it. Core broke the pane;
+		// the glass kit shatters and sounds it, the pane or two round the fist.
+		if (step.punched) {
+			glassNow()?.hit('ram', step.punched.at, 0);
+			document.body.dataset['punched'] = step.punched.pane;
+		}
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
@@ -4123,7 +4199,15 @@ engine.runRenderLoop(() => {
 	// A raid's cutscene (#834): its eye, wherever the player is.
 	const raidEye = inHold(raidShot(alpha));
 	// The Destroid's cutscene (#1030) under the same letterbox.
-	const cutEye = raidEye ?? inHold(destroidShot(alpha));
+	const windowEye = raidEye ? null : inHold(windowShot(alpha));
+	const cutEye = raidEye ?? inHold(destroidShot(alpha)) ?? windowEye;
+	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
+	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : null;
+	if (wantNear !== windowNear) {
+		const cam = game.scene.activeCamera;
+		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
+		windowNear = wantNear;
+	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
 	letterbox.frame(cutPlaying);
@@ -4830,6 +4914,8 @@ engine.runRenderLoop(() => {
 					)
 				: miaView(seen);
 		const drawn = shotCamView(alpha, pilotNow) ?? gated;
+		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
+		windowGlintFrame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
 		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
 		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and

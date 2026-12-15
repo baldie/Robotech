@@ -110,6 +110,8 @@ import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { playsCutScenes, startWindowCut, windowCutOn, type WindowCut } from './guardian/windowCut';
+import type { WindowDoll } from './city/windowDolls';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -738,7 +740,18 @@ export interface RunRules {
 	 */
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+		/**
+		 * The window dolls still to take (#1483, city/windowDolls; Options >
+		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 */
+		readonly windows?: () => readonly WindowDoll[];
 	} | null;
+	/**
+	 * Whether this world plays cut scenes (#1599; guardian/windowCut
+	 * `playsCutScenes`, the one check). Absent or true: it does (single
+	 * player). False: none, as multiplayer will.
+	 */
+	readonly cutScenes?: boolean;
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
@@ -899,6 +912,11 @@ export interface Run {
 	 * or the press turns into a hold (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
+	/**
+	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
+	 * a window doll, seen from inside the room. Absent or null: none playing.
+	 */
+	readonly windowCut?: WindowCut | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -1160,6 +1178,11 @@ export interface RunStep {
 	 */
 	readonly reached?: ReachTarget;
 	/**
+	 * A Battloid's fist went through a window doll's pane this step (#1483):
+	 * the pane (also in `run.broken`) and its middle, for the glass to break.
+	 */
+	readonly punched?: { readonly pane: string; readonly at: Vec3 };
+	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
@@ -1370,6 +1393,8 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
+	// The punch-in cut (#1483): held as the others, any press skips it.
+	if (windowCutOn(run.windowCut, run.clock)) return { stick: true, skip: true };
 	// Driving (#810) reads the on-foot stick as the pilot's own step does, its sprint the
 	// boost (#1393, held, in the stick's sample), and gets in and out on the Use (#1383):
 	// no branch of its own, so the stick off the rails as ever.
@@ -1388,6 +1413,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return watchCut(run, input, rules);
+	// The punch-in cut (#1483): the world held, the reach playing out, any press skips.
+	if (windowCutOn(run.windowCut, run.clock)) return watchWindowCut(run, input, rules);
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	run = itemsGoHome(run, rules);
@@ -4260,6 +4287,92 @@ function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunSte
 	return { ...step, reached: target };
 }
 
+/** The fist through a window doll's pane (#1483): the pane broken for the run, and said for the glass. */
+function punchedOut(step: RunStep, target: ReachTarget | null): RunStep {
+	const w = target?.window;
+	if (!w) return step;
+	return {
+		...step,
+		run: withBroken(step.run, [w.pane]),
+		punched: { pane: w.pane, at: { x: w.x, y: w.y, z: w.z } }
+	};
+}
+
+/**
+ * A reach for a window doll began this step (#1483): its cut starts, where
+ * this world plays cut scenes (`playsCutScenes`, #1599). `was` is the run
+ * before the step.
+ */
+function windowReach(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const reach = step.run.mode?.reach;
+	if (!reach?.target.window || was.mode?.reach || !playsCutScenes(rules)) return step;
+	const doll = rules.reach?.windows?.().find((d) => d.id === reach.target.id);
+	if (!doll) return step;
+	return { ...step, run: { ...step.run, windowCut: startWindowCut(doll, step.run.clock) } };
+}
+
+/** The stick at rest: what the reach reads under the cut, so nothing cuts it short. */
+const RESTING: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+
+/**
+ * A step under the punch-in cut (#1483): the world held as under the other
+ * cuts (`frozen`), the reach playing on (its punch and its grab as ever). Any
+ * press (a tap on the scene, a button, the trigger) skips it: the reach is
+ * finished there and then, the glass broken and the doll taken, and control
+ * comes back. Over on its own after `WINDOW_CUT.ms`.
+ */
+function watchWindowCut(run: Run, input: RunInput, rules: RunRules): RunStep {
+	let any = false;
+	const press = (v: boolean | undefined): boolean => {
+		if (v) any = true;
+		return !!v;
+	};
+	// Every input read once, as `frozen` reads it; the edges counted as presses.
+	// The Use's release (`exitTap`) is the reach's own press letting go, not a new one.
+	const seen: RunInput = {
+		launch: () => press(input.launch()),
+		intent: () => input.intent(),
+		transform: () => press(input.transform?.()),
+		hold: () => press(input.hold?.()),
+		battloid: () => press(input.battloid?.()),
+		fire: () => press(input.fire?.()),
+		aim: () => input.aim?.() ?? null,
+		missile: () => press(input.missile?.()),
+		exit: () => press(input.exit?.()),
+		exitHeld: () => input.exitHeld?.() ?? false,
+		drop: () => press(input.drop?.()),
+		exitTap: () => input.exitTap?.() ?? false,
+		skip: () => press(input.skip?.()),
+		...(input.foot ? { foot: () => input.foot!() } : {})
+	};
+	const still = frozen(run, seen);
+	const g = rules.guardian;
+	const tuning = g?.tuning.reach;
+	let mode = still.mode;
+	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
+	if (mode?.reach && g && tuning) {
+		const soles =
+			still.craft.position.y -
+			tuningAt(g.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+		const quiet = { press: null, firing: false, intent: RESTING, soles };
+		// Skipped: the rest of the reach at once, its outcome applied.
+		do {
+			const r = stepReach(mode, quiet, STEP_MS, tuning);
+			mode = r.mode;
+			grabbed ??= r.grabbed;
+			punched ??= r.punched;
+		} while (any && mode.reach);
+	}
+	const over = any || !windowCutOn(run.windowCut, still.clock);
+	const step: RunStep = {
+		run: { ...still, mode, windowCut: over ? null : run.windowCut! },
+		contact: null,
+		hit: null
+	};
+	return punchedOut(grabbed ? reachedOut(step, grabbed, rules) : step, punched);
+}
+
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
 export function runInCover(run: Run): boolean {
 	return !run.foot && inCover(run.mode);
@@ -4868,10 +4981,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		);
 	// Reaching in (#701): the press, the hand closing on it, and moving or firing cutting it short.
 	let grabbed: ReachTarget | null = null;
+	let punched: ReachTarget | null = null;
 	if (mode && guardian?.tuning.reach && live && !out) {
 		const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
 		const soles = craft.position.y - t.footHeight;
-		({ mode, grabbed } = stepReach(
+		({ mode, grabbed, punched } = stepReach(
 			mode,
 			{ press: pressed ? reach : null, firing, intent, soles },
 			STEP_MS,
@@ -4991,7 +5105,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(driven?.event ? { drive: driven.event } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
-		const reached = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const reached = windowReach(
+			run,
+			punchedOut(grabbed ? reachedOut(stepped, grabbed, rules) : stepped, punched),
+			rules
+		);
 		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
 		const riding = footIntent?.ride !== undefined || !!onFoot.tram;
 		// A take with the hand full (#1254): put down first, as the drop would;

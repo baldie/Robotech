@@ -74,6 +74,7 @@ import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
 import type { FootWorld } from '../../core/onfoot/world';
+import { pickWindowDolls } from '../../core/city/windowDolls';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
@@ -948,7 +949,11 @@ function footKit(
 	const pilot = pickPilotModel(search);
 	preloadPilot(scene, pilot);
 	const protoculture = pickProtoculture(search)
-		? createProtoculture(world, { offices: pickOffices(search) })
+		? createProtoculture(world, {
+				offices: pickOffices(search),
+				// Window dolls (#1483, Options > Experimental): one or two behind second-floor windows.
+				windows: pickWindowDolls(search)
+			})
 		: null;
 	return {
 		world,
