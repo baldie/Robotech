@@ -71,6 +71,19 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
+	// `?skyhold=still` (core/city/skyBattle pickSkyHold, cityTilt; main.ts): a `view` switch.
+	// The city's battle never re-seats while any of the window can be on screen (#1511).
+	choice({
+		param: 'skyhold',
+		label: 'Battle through the window',
+		about:
+			'Re-seats: the battle climbs over the sill as you come down toward the glass. Still: it never moves while the window shows, and may sit behind the sill until you look away',
+		issue: 1532,
+		options: [
+			{ value: 'reseat', label: 'Re-seats' },
+			{ value: 'still', label: 'Still' }
+		]
+	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
 	toggle({
