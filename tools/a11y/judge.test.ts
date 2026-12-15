@@ -6,6 +6,9 @@ import {
 	isFatal,
 	panelContrast,
 	parseRgb,
+	RAID_HIDDEN,
+	RAID_SHOWN,
+	raidFailures,
 	type AxeViolation
 } from './judge.ts';
 
@@ -75,5 +78,27 @@ describe('panel contrast (#1435)', () => {
 		]);
 		expect(found.map((v) => v.nodes[0]!.target[0])).toEqual(['#dim']);
 		expect(found[0]!.impact).toBe('serious');
+	});
+});
+
+describe('the raid cutscene check (#1468 review)', () => {
+	const shown = Object.fromEntries(RAID_SHOWN.map((id) => [id, 'visible']));
+	const hidden = Object.fromEntries(RAID_HIDDEN.map((id) => [id, 'hidden']));
+
+	it('passes when the scene shows and the HUD hides', () => {
+		expect(raidFailures({ ...shown, ...hidden })).toEqual([]);
+	});
+
+	it('fails when the scene or its bars are hidden, or missing', () => {
+		expect(raidFailures({ ...shown, ...hidden, '#scene': 'hidden' })).toEqual([
+			'#scene is hidden in a raid cutscene, it must show'
+		]);
+		expect(raidFailures({ ...hidden })).toHaveLength(RAID_SHOWN.length);
+	});
+
+	it('fails when the HUD stays up', () => {
+		expect(raidFailures({ ...shown, ...hidden, '#reset': 'visible' })).toEqual([
+			'#reset is visible in a raid cutscene, the HUD must hide'
+		]);
 	});
 });

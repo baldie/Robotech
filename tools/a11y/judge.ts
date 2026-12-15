@@ -117,3 +117,25 @@ export function panelContrast(texts: readonly PanelText[]): AxeViolation[] {
 	}
 	return out;
 }
+
+/**
+ * The raid cutscene (#834) hides the HUD and keeps the scene: with
+ * `body[data-scene='raid']` these stay visible (the 3D, its film bars, the
+ * pause menu, the lift's fade) and the HUD's controls go. The `<main>` landmark
+ * (#1468) first hid the whole game here, since the rule hid every body child
+ * but a keep-list.
+ */
+export const RAID_SHOWN = ['#scene', '#letterbox', '#settings', '#lift-fade'];
+export const RAID_HIDDEN = ['#reset', '#menu', '#instruments'];
+
+/** Each element on the wrong side of the raid rule, from its computed `visibility` (missing: not in the page). */
+export function raidFailures(visibility: Readonly<Record<string, string | undefined>>): string[] {
+	const out: string[] = [];
+	for (const id of RAID_SHOWN)
+		if (visibility[id] !== 'visible')
+			out.push(`${id} is ${visibility[id] ?? 'missing'} in a raid cutscene, it must show`);
+	for (const id of RAID_HIDDEN)
+		if (visibility[id] !== 'hidden')
+			out.push(`${id} is ${visibility[id] ?? 'missing'} in a raid cutscene, the HUD must hide`);
+	return out;
+}

@@ -30,7 +30,9 @@ dialog {
 	-webkit-user-select: text;
 	-webkit-touch-callout: default;
 }
-/* The page's landmark (#1468) is no box of its own: #scene's 100% height is still the body's. */
+/* The page's landmark (#1468) is a block box like any other: it fills the body,
+   so #scene's 100% height is still the body's. A rule over body's children
+   must spare it (the raid rule below). */
 main {
 	height: 100%;
 }
@@ -802,8 +804,26 @@ body[data-scene='raid'] #letterbox::after {
 	transform: none;
 }
 /* Everything but the scene, its bars and effects, the pause menu and the debug
-   panels: the HUD, the thumb buttons and the marks, the radar too. */
+   panels: the HUD, the thumb buttons and the marks, the radar too. The page's
+   <main> (#1468) holds the scene and the HUD, so it stays and the same
+   keep-list hides the HUD inside it; `npm run a11y` checks both. */
 body[data-scene='raid']
+	> :not(
+		main,
+		#scene,
+		#letterbox,
+		#settings,
+		#lift-fade,
+		#cut,
+		#door-flash,
+		#impact-frame,
+		#intro,
+		#tuning,
+		#ai-editor,
+		script
+	),
+body[data-scene='raid']
+	main
 	> :not(
 		#scene,
 		#letterbox,
@@ -1161,4 +1181,9 @@ body.ended #carried {
 	clip-path: inset(50%);
 	white-space: nowrap;
 	border: 0;
+}
+/* The title card has its own h1 (#intro-title) while it shows: the page's
+   hidden one waits, so a screen reader hears one "Robotech" heading (#1468). */
+body[data-intro='title'] main > h1.visually-hidden {
+	display: none;
 }

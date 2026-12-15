@@ -17,6 +17,9 @@ import {
 	formatViolations,
 	isFatal,
 	panelContrast,
+	RAID_HIDDEN,
+	RAID_SHOWN,
+	raidFailures,
 	ratioOf,
 	type AxeViolation,
 	type PanelText
@@ -35,6 +38,8 @@ interface Screen {
 	reach?: (page: Page) => Promise<void>;
 	/** Every visible control inside this must take focus from the Tab key. */
 	tabRoot?: string;
+	/** Also play a raid cutscene's frame (#834) and check what it hides. */
+	raid?: boolean;
 }
 
 const SCREENS: Screen[] = [
@@ -50,7 +55,7 @@ const SCREENS: Screen[] = [
 		},
 		tabRoot: '#settings'
 	},
-	{ name: 'hud', about: 'Free flight with the HUD', query: 'intro=0', tabRoot: 'body' }
+	{ name: 'hud', about: 'Free flight with the HUD', query: 'intro=0', tabRoot: 'body', raid: true }
 ];
 
 async function waitForFrames(page: Page, n: number): Promise<void> {
@@ -67,7 +72,24 @@ interface Found {
 	unsure: string[];
 	/** Visible controls the Tab key never reached. */
 	unreached: string[];
+	/** What a raid cutscene hid that it must show, or showed that it must hide. */
+	raid: string[];
 }
+
+/**
+ * Each raid id's computed visibility with the body marked as letterbox.ts
+ * marks it, read in the real page's cascade, then the mark goes again.
+ */
+const RAID_VISIBILITY = `(() => {
+	document.body.dataset.scene = 'raid';
+	const out = {};
+	for (const id of ${JSON.stringify([...RAID_SHOWN, ...RAID_HIDDEN])}) {
+		const e = document.querySelector(id);
+		if (e) out[id] = getComputedStyle(e).visibility;
+	}
+	delete document.body.dataset.scene;
+	return out;
+})()`;
 
 /** A selector-ish name for the focused element, the same for every visit. */
 const FOCUSED = `(() => {
@@ -174,10 +196,14 @@ async function check(browser: Browser, base: string, screen: Screen): Promise<Fo
 		);
 		const tab = screen.tabRoot ? await tabReach(page, screen.tabRoot) : null;
 		if (tab) console.log(`${screen.name} Tab order: ${tab.order.join(' → ') || '(none)'}`);
+		const raid = screen.raid
+			? raidFailures((await page.evaluate(RAID_VISIBILITY)) as Record<string, string>)
+			: [];
 		return {
 			violations: [...result.violations, ...panels],
 			unsure: result.incomplete,
-			unreached: tab?.unreached ?? []
+			unreached: tab?.unreached ?? [],
+			raid
 		};
 	} finally {
 		await context.close();
@@ -190,11 +216,12 @@ async function main(): Promise<number> {
 	let fatal = 0;
 	try {
 		for (const screen of SCREENS) {
-			const { violations, unsure, unreached } = await check(browser, served.url, screen);
+			const { violations, unsure, unreached, raid } = await check(browser, served.url, screen);
 			const lines = formatViolations(screen.name, violations);
 			for (const control of unreached)
 				lines.push(`FAIL ${screen.name}: keyboard (serious) Tab never reaches ${control}`);
-			fatal += violations.filter(isFatal).length + unreached.length;
+			for (const failure of raid) lines.push(`FAIL ${screen.name}: ${failure}`);
+			fatal += violations.filter(isFatal).length + unreached.length + raid.length;
 			console.log(`${screen.name} (${screen.about}): ${lines.length ? '' : 'clean'}`);
 			for (const line of lines) console.log(line);
 			if (unsure.length) console.log(`  undecided by axe: ${unsure.join(', ')}`);

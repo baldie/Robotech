@@ -512,6 +512,8 @@ const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('
 const fps = mountFps(document, search);
 // The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
 const letterbox = createLetterbox(document.body);
+/** The page's <main> landmark (#1468): HUD parts made at runtime go in it, beside the ones in index.html. */
+const hud: HTMLElement = document.querySelector('main') ?? document.body;
 // A tap or click on the scene skips a cutscene (#1030), never one in the pause menu.
 document.addEventListener('pointerdown', (e) => {
 	const menu = e.target instanceof Element && e.target.closest('#settings');
@@ -790,9 +792,7 @@ watchProtoculture(city?.foot?.protoculture ?? null);
 // gain their tick as it lands; with Run meters off it fades where it is. On
 // the collected event, so a headless capture can raise it. On twos (#505 A);
 // `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
-const pickupWord = pickPickupWord(search)
-	? createPickupWord(document.body, prefersReducedMotion)
-	: null;
+const pickupWord = pickPickupWord(search) ? createPickupWord(hud, prefersReducedMotion) : null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', (ev) => {
@@ -1420,13 +1420,13 @@ function retryDue(): boolean {
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
-const miaScreen = createMia(document.body, () => {
+const miaScreen = createMia(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
-const waveHud = createWaveHud(document.body);
-const victoryScreen = createVictory(document.body, () => {
+const waveHud = createWaveHud(hud);
+const victoryScreen = createVictory(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
@@ -1463,24 +1463,22 @@ let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
 // Target acquire (#266, standard since #1326; `?acquire=off` kills it): the brackets fly in at first contact, with the seeker's pips.
-const marker = createTargetMarker(document.body, {
+const marker = createTargetMarker(hud, {
 	acquire: pickAcquire(search),
 	motion: () => !prefersReducedMotion(),
 	onSnap: () => engineSound.acquireTick()
 });
-const lockReticle = createLockReticle(document.body);
+const lockReticle = createLockReticle(hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
-const alertMark = createAlertMark(document.body);
+const alertMark = createAlertMark(hud);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
-const songMarks = createSongMarks(songMarkElement(document.body));
-const machineMarker = createMachineMark(document.body);
+const songMarks = createSongMarks(songMarkElement(hud));
+const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
-const shopMarker = createShopMarks(
-	pickShopMarks(search) ? shopMarkElement(document.body) : () => null
-);
+const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -1489,12 +1487,12 @@ const shopMarker = createShopMarks(
 let contact = false;
 /** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
 let bossLockMs = 0;
-const ending = createEnding(document.body);
+const ending = createEnding(hud);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
 const impactFrame = createImpactFrame(document.body);
 // Hand-drawn speed lines at full boost (#270, kept by David 2026-12-09).
-const speedLines = createSpeedLines(document.body);
+const speedLines = createSpeedLines(hud);
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**

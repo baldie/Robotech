@@ -63,7 +63,8 @@ export function mountPanel(settings: Settings, mission: MissionTuning) {
 		button.setAttribute('aria-expanded', String(!panel.hidden));
 	};
 	document.querySelector('nav')!.prepend(button);
-	document.body.append(panel);
+	// Inside the page's <main> landmark (#1468), with the rest of the HUD.
+	(document.querySelector('main') ?? document.body).append(panel);
 
 	// The speeds hold each other in order, so any edit redraws every flight slider.
 	const redraws: Array<() => void> = [];
