@@ -182,6 +182,26 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	return pits.length ? out.flatMap((g) => (g.kind === 'paving' ? openPaving(g, pits) : [g])) : out;
 }
 
+/**
+ * The raised ground as render/city/build draws it: `groundSlabs`, but open
+ * under each pre-built building's own ground floor (#1500, PrefabPlace.floor),
+ * whose top is the paving's, so the two never share a plane (#1515). What the
+ * pilot stands on and what lies on the ground (`footGround`, the bullet holes)
+ * keep the paving whole: its top there is the floor's.
+ */
+export function drawnGroundSlabs(layout: CityLayout): GroundSlab[] {
+	const slabs = groundSlabs(layout);
+	const floors = prefabFloors(layout);
+	return floors.length
+		? slabs.flatMap((g) => (g.kind === 'paving' ? openPaving(g, floors) : [g]))
+		: slabs;
+}
+
+/** Where each pre-built building's model draws its own floor at the paving's top (#1500). */
+export function prefabFloors(layout: CityLayout): Rect[] {
+	return layout.buildings.flatMap((b) => (b.prefab?.floor ? [b.prefab.floor] : []));
+}
+
 /** The U.N. Spacy hangar's shaft on plan (#1258, #1479), where the street is open: none without it. */
 function spacyOpening(layout: CityLayout): Rect[] {
 	return layout.spacyHangar ? [layout.spacyHangar.pad] : [];

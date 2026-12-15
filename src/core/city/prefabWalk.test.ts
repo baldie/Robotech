@@ -58,7 +58,9 @@ function prefab(seed: number, kind: PrefabKind) {
 	/** How far a point is out toward its front (its own +z, turned to (sin, cos) of its yaw). */
 	const outFront = (p: { x: number; z: number }) =>
 		(p.x - b.prefab!.x) * Math.sin(b.prefab!.yaw) + (p.z - b.prefab!.z) * Math.cos(b.prefab!.yaw);
-	return { b, world, sim, at, groundAt, standAt, fromMiddle, outFront };
+	/** How high its model stands (#1500): its own heights, as PREFABS reads them, are over this. */
+	const seat = b.prefab!.y;
+	return { b, world, sim, at, groundAt, standAt, fromMiddle, outFront, seat };
 }
 
 // The model's ramps (measured from the pack's file): each storey's one straight run
@@ -71,29 +73,29 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 	// Seed 5's turned half round, seed 7's a quarter: the slant turns with the lot.
 	for (const seed of [5, 7])
 		it(`seed ${seed}: walks up the ramp from the ground floor to deck 2`, () => {
-			const { at, standAt } = prefab(seed, 'parking_garage');
-			// On the pavement every lot stands on (0.25 m), over the model's ground floor.
+			const { at, standAt, seat } = prefab(seed, 'parking_garage');
+			// On the pavement every lot stands on (0.25 m), level with the model's ground floor (#1500).
 			const pilot = standAt(LANE, 13.5, 1);
 			expect(pilot.position.y).toBeLessThan(0.3);
 			const path = [at(LANE, 11.5), at(LANE, 0), at(LANE, -10.5), at(LANE, -13.5)];
 			const up = walkTo(pilot, path, cityOf(seed).world, PILOT, { seconds: 20 });
 			expect(up.reached).toBe(path.length);
-			expect(up.pilot.position.y).toBeCloseTo(DECK2, 2);
+			expect(up.pilot.position.y).toBeCloseTo(seat + DECK2, 2);
 			expect(up.pilot.grounded).toBe(true);
 		});
 
 	it('the ramp is a slope where the model is: half way up is half the storey', () => {
-		const { groundAt } = prefab(5, 'parking_garage');
-		expect(groundAt(LANE, 0, 2.5)).toBeCloseTo((0.1 + DECK2) / 2, 2);
-		expect(groundAt(LANE, 5.5, 1.5)).toBeCloseTo(0.1 + (DECK2 - 0.1) / 4, 2);
+		const { groundAt, seat } = prefab(5, 'parking_garage');
+		expect(groundAt(LANE, 0, 2.5) - seat).toBeCloseTo((0.1 + DECK2) / 2, 2);
+		expect(groundAt(LANE, 5.5, 1.5) - seat).toBeCloseTo(0.1 + (DECK2 - 0.1) / 4, 2);
 		// And the storey's run over it the same, a storey up.
-		expect(groundAt(LANE, 0, 5.8)).toBeCloseTo((DECK2 + ROOF) / 2, 2);
+		expect(groundAt(LANE, 0, 5.8) - seat).toBeCloseTo((DECK2 + ROOF) / 2, 2);
 	});
 
 	it('walks on round deck 2 and up the second ramp to the roof deck, then all the way back down', () => {
-		const { at, standAt, world } = prefab(5, 'parking_garage');
-		const pilot = standAt(LANE, -13.5, DECK2 + 0.5);
-		expect(pilot.position.y).toBeCloseTo(DECK2, 2);
+		const { at, standAt, world, seat } = prefab(5, 'parking_garage');
+		const pilot = standAt(LANE, -13.5, seat + DECK2 + 0.5);
+		expect(pilot.position.y).toBeCloseTo(seat + DECK2, 2);
 		// Along deck 2 beside the lane to its far end, into the lane and up.
 		const path = [
 			at(4, -13.5),
@@ -105,7 +107,7 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 		];
 		const up = walkTo(pilot, path, world, PILOT, { seconds: 30 });
 		expect(up.reached).toBe(path.length);
-		expect(up.pilot.position.y).toBeCloseTo(ROOF, 2);
+		expect(up.pilot.position.y).toBeCloseTo(seat + ROOF, 2);
 		// Back down both ramps to the ground floor.
 		const down = [
 			at(LANE, 11.5),
@@ -123,8 +125,8 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 	});
 
 	it('its parapets keep the pilot on the decks, and its columns stand in his way', () => {
-		const { at, standAt, world, outFront } = prefab(5, 'parking_garage');
-		for (const y of [DECK2, ROOF]) {
+		const { at, standAt, world, outFront, seat } = prefab(5, 'parking_garage');
+		for (const y of [seat + DECK2, seat + ROOF]) {
 			// Straight out over its front edge, over the street, between two columns: stopped at the parapet.
 			const pilot = standAt(4.8, 12, y + 0.5);
 			expect(pilot.position.y).toBeCloseTo(y, 2);
@@ -136,16 +138,18 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 		}
 		// The handrail along the ramp's opening: from deck 2 at the lane's middle, walked across
 		// into the lane, stopped on the deck at the rail, never down onto the ramp below.
-		const rail = walkTo(standAt(3, 0, DECK2 + 0.5), [at(LANE, 0)], world, PILOT, { seconds: 4 });
+		const rail = walkTo(standAt(3, 0, seat + DECK2 + 0.5), [at(LANE, 0)], world, PILOT, {
+			seconds: 4
+		});
 		expect(rail.reached).toBe(0);
-		expect(rail.pilot.position.y).toBeCloseTo(DECK2, 2);
+		expect(rail.pilot.position.y).toBeCloseTo(seat + DECK2, 2);
 		// On the ground floor, walking at a column (x 0, z -7.8) from 3 m off: stopped short of its middle.
 		const out = walkTo(standAt(0, -4.8, 1), [at(0, -7.8, 0.05)], world, PILOT, { seconds: 4 });
 		expect(out.reached).toBe(0);
 	});
 
 	it('a car drives up the ramp to deck 2', () => {
-		const { at, groundAt, sim, b } = prefab(5, 'parking_garage');
+		const { at, groundAt, sim, b, seat } = prefab(5, 'parking_garage');
 		const fence = fenceWorld(driveFence(sim.layout));
 		const foot = cityOf(5).world;
 		const car = { hw: 0.9, hd: 2.2, h: 1.5 };
@@ -179,19 +183,19 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 			d = stepDrive(d, car, { ...STILL, forward: 1 }, foot, STEP_MS, DRIVE, fence).drive;
 		}
 		expect(Math.hypot(d.x - to.x, d.z - to.z), `garage at ${b.prefab!.x}`).toBeLessThan(1.5);
-		expect(d.y).toBeCloseTo(DECK2, 1);
+		expect(d.y).toBeCloseTo(seat + DECK2, 1);
 		expect(d.health).toBe(DRIVE.classes.car.health);
 	});
 });
 
 describe('the other prefabs are walked as they look (#1406)', () => {
 	it("the warehouse's steps climb onto its loading dock", () => {
-		const { at, standAt, world } = prefab(5, 'warehouse');
+		const { at, standAt, world, seat } = prefab(5, 'warehouse');
 		// From the pavement before its steps, up them onto the dock.
 		const pilot = standAt(0, 20.5, 1);
 		const up = walkTo(pilot, [at(0, 18.5), at(0, 15)], world, PILOT, { seconds: 8 });
 		expect(up.reached).toBe(2);
-		expect(up.pilot.position.y).toBeCloseTo(1.2, 2);
+		expect(up.pilot.position.y).toBeCloseTo(seat + 1.2, 2);
 	});
 
 	// Each: how far its front wall stands out (its own z, the pilot's reach off it), and a column's middle.

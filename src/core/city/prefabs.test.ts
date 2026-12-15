@@ -236,9 +236,10 @@ describe('pre-built buildings (#1295)', () => {
 				if (!ids.includes(id)) return expect(b).toBe(city.buildings[id]);
 				expect(b.prefab).toBeDefined();
 				expect(b.lot).toBe(city.buildings[id]!.lot);
-				// Standing on the street's own level: its first part on it, none under it
+				// Seated on the paving (#1500): its first part at its seat, none under it
 				// (the parking garage's decks are slabs over its open storeys).
-				expect(b.parts[0]!.y0).toBe(0);
+				expect(b.parts[0]!.y0).toBe(b.prefab!.y);
+				expect(b.prefab!.y).toBeGreaterThan(0);
 				for (const p of b.parts) {
 					// On its lot, clear of its neighbours, under the girders.
 					expect(within(p, b.lot)).toBe(true);
