@@ -19,6 +19,21 @@ export function kick(shake: Shake, amplitude: number): Shake {
 	return { ...shake, amplitude: Math.max(shake.amplitude, amplitude) };
 }
 
+/**
+ * How much of a camera shake a player who asks for reduced motion sees (#1435):
+ * a quarter, as the boom's and the foot shake's own reduced tunings were. Applied
+ * once, where a shake meets the view, so every jolt that reaches the camera is
+ * covered, whoever kicked it.
+ */
+export const REDUCED_MOTION_SHAKE = 0.25;
+
+/** The shake as the view applies it: quartered under reduced motion. */
+export function calmed(shake: Shake, reducedMotion: boolean): Shake {
+	return reducedMotion && shake.amplitude > 0
+		? { ...shake, amplitude: shake.amplitude * REDUCED_MOTION_SHAKE }
+		: shake;
+}
+
 export function settle(shake: Shake, dtMs: number, decaySeconds: number): Shake {
 	if (shake.amplitude === 0) return shake;
 	const amplitude = shake.amplitude * decay(dtMs, decaySeconds);

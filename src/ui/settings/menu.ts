@@ -212,10 +212,20 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 		if (experiment.kind === 'switch') button.setAttribute('role', 'switch');
 		button.setAttribute('aria-describedby', `${id}-about`);
 		const name = document.createElement('span');
+		name.id = `${id}-name`;
 		name.textContent = experiment.label;
 		const lamp = document.createElement('b');
+		lamp.id = `${id}-state`;
 		lamp.setAttribute('aria-hidden', 'true');
-		button.append(name, lamp);
+		// A choice names its option to a screen reader too, by the words on the
+		// button so a voice user can say what they see (#1435); a switch says
+		// it by aria-checked.
+		button.setAttribute(
+			'aria-labelledby',
+			experiment.kind === 'switch' ? name.id : `${name.id} ${lamp.id}`
+		);
+		// The space keeps the two words apart in the button's text; a flex row draws none.
+		button.append(name, ' ', lamp);
 		const about = document.createElement('p');
 		about.id = `${id}-about`;
 		about.className = 'settings-about';
@@ -232,11 +242,9 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 	function render(changed = -1) {
 		let pending = false;
 		const states = experimentRows(registry, search, booted, stored);
-		for (const [i, { experiment, button, lamp, about }] of rows.entries()) {
+		for (const [i, { button, lamp, about }] of rows.entries()) {
 			const row = states[i]!;
 			if (row.checked !== null) button.setAttribute('aria-checked', String(row.checked));
-			// A choice names its option to a screen reader too; a switch says it by aria-checked.
-			else button.setAttribute('aria-label', `${experiment.label}: ${row.state}`);
 			button.disabled = row.locked;
 			lamp.textContent = row.state;
 			about.textContent = row.about;

@@ -1,4 +1,4 @@
-# 0017 — Single player runs through a local server
+# 0019 — Single player runs through a local server
 
 **Status:** decided · **Date:** 2026-12-11 · **Decided by:** David, on a call
 (recorded by Scout in [#835](https://github.com/baldie/Robotech/issues/835)) ·

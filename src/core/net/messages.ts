@@ -1,5 +1,5 @@
 /**
- * The messages between the client and the local server (#835, Decision 0017).
+ * The messages between the client and the local server (#835, Decision 0019).
  *
  * Single player is a client talking to a server that happens to run in the
  * same browser; multiplayer will only move the server. These are the one
