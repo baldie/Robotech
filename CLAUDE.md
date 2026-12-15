@@ -31,7 +31,7 @@ in that area.
 | `tools/release/CLAUDE.md` | Deploys (quiet hours, batching, catch-up); `release:boot-check`, `audio:check`, `perf`, `budget`, `npm run latest`; Chromium for Playwright. |
 | `tools/visual/CLAUDE.md` | `visual:update`, `visual:accept`, when a red `visual` job blocks the merge. |
 | `tools/shot/CLAUDE.md` | Shot scenarios and their URL words. |
-| `tools/autonomy/CLAUDE.md` | How PRs merge (builders do not refresh their own), the review gate (every PR body states its `Built by:` line), stuck PRs, holds, follow-ups, worktrees, decision cards, pause. |
+| `tools/autonomy/CLAUDE.md` | How PRs merge (builders do not refresh their own), the review gate (every PR body states its `Built by:` line), stuck PRs, holds, follow-ups, worktrees, decision cards, pause, the bug loop. |
 | `assets/CLAUDE.md` | `assets`, `assets:verify`, `audio:add`, Git LFS detail. |
 | `docs/direction/tower.md` | What only Tower does: dispatch, acting on idea-card verdicts. |
 

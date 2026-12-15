@@ -28,7 +28,8 @@
 //    number) first. A review that requested changes sends the PR to a
 //    follow-up, like a red check. An issue held by its status
 //    (`npm run status -- <n> hold`, #1178, #1414), a hold tag in its body, or
-//    the `held` label goes under Skipped with its reason. At most LOCAL_CAP machine-only builders
+//    the `held` label goes under Skipped with its reason, and so does a bug
+//    labelled `repro-failed` (#1437: its builder could not reproduce it). At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
 //    `local cap full` and cloud-able work takes its slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
@@ -72,7 +73,7 @@ import {
 	type Lease,
 	type TicketView
 } from './status.ts';
-import { HELD_LABEL } from './labels.ts';
+import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -606,17 +607,19 @@ export function plan(input: {
 				? 'autonomy-control'
 				: i.labels.includes('decision')
 					? 'decision card'
-					: tier === null
-						? 'not a task or bug'
-						: hold(i) !== null
-							? `held: ${hold(i)}`
-							: claims.has(i.number)
-								? `claimed by ${claims.get(i.number)!.who}`
-								: i.labels.includes('in-progress') && !everClaimed(i.comments)
-									? 'in-progress with no claim comment'
-									: withPr.has(i.number)
-										? 'has an open PR'
-										: heldBack(i, input.open);
+					: i.labels.includes(REPRO_FAILED)
+						? 'repro-failed: its builder could not reproduce it'
+						: tier === null
+							? 'not a task or bug'
+							: hold(i) !== null
+								? `held: ${hold(i)}`
+								: claims.has(i.number)
+									? `claimed by ${claims.get(i.number)!.who}`
+									: i.labels.includes('in-progress') && !everClaimed(i.comments)
+										? 'in-progress with no claim comment'
+										: withPr.has(i.number)
+											? 'has an open PR'
+											: heldBack(i, input.open);
 		if (reason) {
 			skipped.push({ number: i.number, reason });
 			continue;

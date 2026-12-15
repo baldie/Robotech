@@ -19,6 +19,7 @@
 ## Pause and resume
 ## Queue
 ## Shot scenarios and URL words
+## The bug loop
 ## Where things live
 ## Work lives in GitHub issues
 **A red `visual` job blocks the merge**
@@ -83,3 +84,5 @@
 **public**
 **skip LFS by default**
 **this repo's**
+**The bug producer**
+**Bugs found by agents: repro first.**

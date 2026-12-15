@@ -29,6 +29,8 @@
 		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build && npm run credits:verify && npm run a11y",
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"dispatch": "tsx tools/autonomy/dispatch.ts",
+		"coverage:next": "tsx tools/autonomy/coverage.ts next",
+		"coverage:stamp": "tsx tools/autonomy/coverage.ts stamp",
 		"status": "tsx tools/autonomy/status-cli.ts",
 		"pr:refresh": "tsx tools/autonomy/refresh-pr.ts",
 		"worktrees:sweep": "tsx tools/autonomy/worktree-sweep.ts",

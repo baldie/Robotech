@@ -7,7 +7,10 @@ import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
 import { CITY, cityLayout, MAX_TOP } from '../city/layout';
 import { createHealth } from '../combat/damage';
+import { CITY_BEHAVIOUR } from '../ai/behaviour';
 import { FOE_MUZZLES } from '../foes/muzzles';
+import { foeModel, pickPods, PODS } from '../foes/pods';
+import { cityRoam } from './cityRoam';
 import { STEP_MS } from '../loop';
 import { length, rotateVector, sub, type Vec3 } from '../math';
 import type { Lead } from './lead';
@@ -174,7 +177,7 @@ describe('her forearm muzzles (#1331)', () => {
 });
 
 describe("Miriya's tri-barrel guns (#1289)", () => {
-	const miriya: RoamRules = { ...rules, bossModel: 'miriya' };
+	const miriya: RoamRules = { ...rules, pods: PODS };
 	const MIRIYA = FOE_MUZZLES.miriya!;
 
 	it('are her own: one under each forearm, ahead of her and under her shoulders', () => {
@@ -263,3 +266,30 @@ describe('she flies higher (#1331)', () => {
 
 const onGunLoose = (from: Vec3, by: Lead) =>
 	GUNS.some((_, k) => length(sub(from, muzzleOf(by.position, by.orientation, GUNS, k))) < 1e-6);
+
+describe('her guns are on the model she wears (#1466)', () => {
+	const onGuns = (guns: readonly Vec3[]) => (from: Vec3, by: Lead) =>
+		guns.some((_, k) => length(sub(from, muzzleOf(by.position, by.orientation, guns, k))) < 1e-9);
+	const bossShots = (r: RoamRules) => {
+		const boss = (whim: number) => moody(startRoam(lead(start, 'boss'), r), whim);
+		return [...fly(boss(0.9), level, 20, r).shots, ...fly(boss(0.1), far, 40, r).shots];
+	};
+
+	it('`?pods=off`: drawn as the power armour, every boss round leaves an armour muzzle', () => {
+		const search = '?pods=off&cityseed=7';
+		expect(foeModel('boss', pickPods(search))).toBe('queadluun');
+		const off = cityRoam(world, CITY_BEHAVIOUR, search)!;
+		const shots = bossShots(off);
+		expect(shots.length).toBeGreaterThan(30);
+		for (const { shot, by } of shots) expect(onGuns(GUNS)(shot.from, by)).toBe(true);
+	});
+
+	it("by default she is Miriya's Queadluun-Rau, and fires from its tri-barrels", () => {
+		const search = '?cityseed=7';
+		expect(foeModel('boss', pickPods(search))).toBe('miriya');
+		const on = cityRoam(world, CITY_BEHAVIOUR, search)!;
+		const shots = bossShots(on);
+		expect(shots.length).toBeGreaterThan(30);
+		for (const { shot, by } of shots) expect(onGuns(FOE_MUZZLES.miriya!)(shot.from, by)).toBe(true);
+	});
+});

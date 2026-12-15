@@ -228,6 +228,15 @@ describe('skip rules', () => {
 		expect(nums(p.next)).toEqual([5]);
 	});
 
+	it('skips a bug labelled repro-failed (#1437), and takes it again once the label is off', () => {
+		const p = run([issue(7, ['bug', 'medium', 'agent-proposed', 'repro-failed'])]);
+		expect(p.skipped).toEqual([
+			{ number: 7, reason: 'repro-failed: its builder could not reproduce it' }
+		]);
+		expect(p.next).toEqual([]);
+		expect(nums(run([issue(7, ['bug', 'medium', 'agent-proposed'])]).next)).toEqual([7]);
+	});
+
 	it("skips backlog and don't-start issues, from the title, body or a trusted comment", () => {
 		const open = new Set<number>();
 		const held = (over: Partial<Issue>) => heldBack(issue(9, ['task'], over), open);
