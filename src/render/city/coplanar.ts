@@ -24,6 +24,14 @@ export interface CoplanarOptions {
 	readonly minArea?: number;
 	/** Stop after this many. */
 	readonly limit?: number;
+	/**
+	 * How far apart (m) two faces' boxes may be and still be compared. Faces
+	 * `gap` apart in height are that far apart in their boxes too, so only a pad
+	 * of `gap` meets every pair the gap allows (#1515). The default, a
+	 * millimetre, is what the older tests were written against: it meets faces
+	 * in one plane and misses those a few millimetres off it.
+	 */
+	readonly pad?: number;
 }
 
 interface Tri {
@@ -43,7 +51,7 @@ interface Tri {
 export function coplanarOverlaps(
 	positions: ArrayLike<number>,
 	indices: ArrayLike<number>,
-	{ gap = 0.01, minArea = 0.01, limit = 50 }: CoplanarOptions = {}
+	{ gap = 0.01, minArea = 0.01, limit = 50, pad = 1e-3 }: CoplanarOptions = {}
 ): Overlap[] {
 	const buckets = new Map<string, Tri[]>();
 	const tris: Tri[] = [];
@@ -102,9 +110,9 @@ export function coplanarOverlaps(
 			const x = all[i]!;
 			for (let j = i + 1; j < all.length; j++) {
 				const y = all[j]!;
-				if (y.lo[0] > x.hi[0] + 1e-3) break;
-				if (y.lo[1] > x.hi[1] + 1e-3 || x.lo[1] > y.hi[1] + 1e-3) continue;
-				if (y.lo[2] > x.hi[2] + 1e-3 || x.lo[2] > y.hi[2] + 1e-3) continue;
+				if (y.lo[0] > x.hi[0] + pad) break;
+				if (y.lo[1] > x.hi[1] + pad || x.lo[1] > y.hi[1] + pad) continue;
+				if (y.lo[2] > x.hi[2] + pad || x.lo[2] > y.hi[2] + pad) continue;
 				if (x.n[0] * y.n[0] + x.n[1] * y.n[1] + x.n[2] * y.n[2] < 0.9999) continue;
 				// Each of y's corners off x's plane, measured from x's own corner: n · p is
 				// a kilometre or more out here, and its rounding alone would be centimetres.

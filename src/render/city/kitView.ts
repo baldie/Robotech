@@ -28,6 +28,7 @@ import '@babylonjs/loaders/glTF/2.0/index.js';
 import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import {
+	kitOverlay,
 	kitUrl,
 	LAMP_HEAD,
 	LAMP_ITEM,
@@ -46,6 +47,8 @@ import { propFragment, propVertex } from './propShader';
 import { rigOf } from './shadowRig';
 import { coverMaterial, coverOptions } from './cover';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
+import { cutHiddenFloors, restsFlat } from './hiddenFloors';
+import { coplanar, type OverlayKind } from '../coplanar';
 
 /**
  * One item, ready to instance: a mesh per texture, disabled, never drawn
@@ -59,6 +62,11 @@ export interface ItemSource {
 		readonly glass?: boolean;
 	}[];
 	readonly triangles: number;
+	/**
+	 * It rests a face flat on what it stands on (#1515, hiddenFloors restsFlat):
+	 * drawn with the coplanar rule's pull, as a paper-thin piece is.
+	 */
+	readonly rests?: boolean;
 }
 
 export type KitItems = ReadonlyMap<ItemRef, ItemSource>;
@@ -85,25 +93,36 @@ function vertexData(
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
 	if (!positions || !indices || indices.length < 3) return null;
-	const mirrored = drawnPositions(positions);
+	const mirroredRaw = drawnPositions(positions);
 	// Mirroring turns every triangle over: turn it back.
-	const flipped = new Uint32Array(indices.length);
+	const flippedRaw = new Uint32Array(indices.length);
 	for (let i = 0; i < indices.length; i += 3) {
-		flipped[i] = indices[i]!;
-		flipped[i + 1] = indices[i + 2]!;
-		flipped[i + 2] = indices[i + 1]!;
+		flippedRaw[i] = indices[i]!;
+		flippedRaw[i + 1] = indices[i + 2]!;
+		flippedRaw[i + 2] = indices[i + 1]!;
 	}
+	// Floor faces hidden under another of the model's floors cut away (#1515): no fight.
+	const uvIn = mesh.getVerticesData('uv');
+	const colorIn = mesh.getVerticesData('color');
+	const slotsIn = mesh.getVerticesData('uv2');
+	const cut = cutHiddenFloors(mirroredRaw, flippedRaw, [
+		uvIn ? { data: uvIn, size: 2 } : null,
+		colorIn ? { data: colorIn, size: colorIn.length / (positions.length / 3) } : null,
+		slotsIn ? { data: slotsIn, size: 2 } : null
+	]);
+	const mirrored = cut.positions;
+	const flipped = cut.indices;
 	const g = inkGeometry(
 		{
 			positions: mirrored,
 			indices: flipped,
-			uvs: mesh.getVerticesData('uv'),
-			colors: mesh.getVerticesData('color')
+			uvs: uvIn ? cut.attributes[0]! : null,
+			colors: colorIn ? cut.attributes[1]! : null
 		},
 		crease
 	);
 	// The baked slot codes (core/city/slots), one corner per vertex as inkGeometry lays them out.
-	const slots = mesh.getVerticesData('uv2');
+	const slots = slotsIn ? cut.attributes[2]! : null;
 	let uv2: Float32Array | null = null;
 	if (slots) {
 		uv2 = new Float32Array(flipped.length * 2);
@@ -195,10 +214,12 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			(m) => typeof m.getTotalVertices === 'function' && m.getTotalVertices() > 0
 		);
 		const parts: { mesh: Mesh; map: BaseTexture; glass?: boolean }[] = [];
+		const drawn: { positions: Float32Array; indices: ArrayLike<number> }[] = [];
 		let triangles = 0;
 		prims.forEach((prim, k) => {
 			const g = vertexData(prim, CREASE[id] ?? 40);
 			if (!g) return;
+			drawn.push(g);
 			const mesh = new Mesh(`${id}/${node.name} ${k}`, scene);
 			const data = new VertexData();
 			data.positions = g.positions;
@@ -223,7 +244,8 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			parts.push(isGlassPart(g.uv2, g.indices.length) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
-		if (parts.length) items.set(`${id}/${node.name}`, { parts, triangles });
+		if (parts.length)
+			items.set(`${id}/${node.name}`, { parts, triangles, rests: restsFlat(drawn) });
 	}
 	container.textures = container.textures.filter((t) => !kept.has(t));
 	container.dispose();
@@ -471,7 +493,8 @@ export class InstanceSet {
 					paint,
 					!!options.shaded,
 					!!chars,
-					!!glass
+					!!glass,
+					OVERLAY_OF[kitOverlay(drawn) ?? (source.rests ? 'flat' : 'none')]
 				);
 				this.materials.add(material);
 				m.material = material;
@@ -714,6 +737,13 @@ let nextLook = 0;
  * The settings are all a prop material holds but its eye, which every set
  * writes the same each frame. Released with `releaseMaterial`.
  */
+/** The coplanar rule's kind for each of core's kit overlays (#1515). */
+const OVERLAY_OF: Record<'floor' | 'flat' | 'none', OverlayKind | null> = {
+	floor: 'kitFloor',
+	flat: 'kitFlat',
+	none: null
+};
+
 function sharedMaterial(
 	scene: Scene,
 	name: string,
@@ -724,11 +754,12 @@ function sharedMaterial(
 	slotTint: boolean,
 	shaded: boolean,
 	charred: boolean,
-	glass: boolean
+	glass: boolean,
+	overlay: OverlayKind | null = null
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}|${+glass}|${overlay ?? ''}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
@@ -745,6 +776,8 @@ function sharedMaterial(
 			charred,
 			glass
 		);
+		// Floor tiles and paper-thin pieces in front of what they lie on, at any range (#1515).
+		if (overlay) coplanar(material, overlay);
 		shared = { material, users: 0 };
 		byKey.set(key, shared);
 		sharedByMaterial.set(material, { key, shared });
