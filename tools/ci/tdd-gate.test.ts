@@ -163,6 +163,87 @@ describe('the TDD gate (#1557)', () => {
 		says(verdict, /Mutation:/);
 	});
 
+	describe('a shallow clone missing the base commit (#1567)', () => {
+		/**
+		 * Main moves on after the PR's base, then a depth-1 clone: the base the
+		 * event names is in neither tip's history, as on PR #1543.
+		 */
+		function behind(feature: (r: ReturnType<typeof repo>) => void) {
+			const r = repo();
+			feature(r);
+			r.git('checkout', '-q', 'main');
+			const base = r.git('rev-parse', 'HEAD');
+			r.commit('main moves on', { 'src/other.ts': 'export const other = 1;\n' });
+			r.git('config', 'uploadpack.allowAnySHA1InWant', 'true');
+			const clone = mkdtempSync(join(tmpdir(), 'tdd-gate-clone-'));
+			roots.push(clone);
+			execFileSync(
+				'git',
+				['clone', '-q', '--depth=1', '--no-single-branch', `file://${r.dir}`, clone],
+				{ stdio: 'pipe' }
+			);
+			const missing = () =>
+				execFileSync('git', ['cat-file', '-e', `${base}^{commit}`], { cwd: clone, stdio: 'pipe' });
+			expect(missing).toThrow();
+			return { r, base, clone };
+		}
+		/** The verdict, or a throw turned into one so the assertion names it. */
+		const settle = (p: Promise<GateVerdict>) =>
+			p.catch((e: Error): GateVerdict => ({ status: 'threw' as never, lines: [e.message] }));
+
+		it.concurrent('skips a PR outside the multiplayer paths', async () => {
+			const { r, base, clone } = behind((r) =>
+				r.commit('code', { 'src/ui/panel.ts': 'export const panel = 1;\n' })
+			);
+			const verdict = await settle(r.gate('', clone, base, 'origin/feature'));
+			expect(verdict.status).toBe('skipped');
+		});
+
+		it.concurrent('fetches the base, then checks a multiplayer PR', async () => {
+			const { r, base, clone } = behind((r) => {
+				r.commit('tests', { [TEST]: cases(ADDS), [MOD]: STUB });
+				r.commit('code', { [MOD]: CODE });
+			});
+			const verdict = await settle(r.gate('', clone, base, 'origin/feature'));
+			expect(verdict.status).toBe('passed');
+		});
+
+		it.concurrent('falls back to the merge ref when the base cannot be fetched', async () => {
+			const { r, clone } = behind((r) =>
+				r.commit('code', { 'src/ui/panel.ts': 'export const panel = 1;\n' })
+			);
+			// GitHub's checkout: a merge of the PR head into the newer main.
+			const git = (...args: string[]) =>
+				execFileSync('git', args, { cwd: clone, encoding: 'utf8', stdio: 'pipe' }).trim();
+			git(
+				'-c',
+				'user.email=gate@example.invalid',
+				'-c',
+				'user.name=gate',
+				'checkout',
+				'-q',
+				'origin/main'
+			);
+			git(
+				'-c',
+				'user.email=gate@example.invalid',
+				'-c',
+				'user.name=gate',
+				'merge',
+				'-q',
+				'--no-ff',
+				'--allow-unrelated-histories',
+				'-m',
+				'Merge',
+				'origin/feature'
+			);
+			const gone = 'f'.repeat(40);
+			const verdict = await settle(r.gate('', clone, gone, 'origin/feature'));
+			expect(verdict.status).toBe('skipped');
+			says(verdict, /merge ref/);
+		});
+	});
+
 	it.concurrent('deepens a shallow clone to the merge base itself', async () => {
 		const r = repo();
 		r.commit('tests', { [TEST]: cases(ADDS), [MOD]: STUB });
