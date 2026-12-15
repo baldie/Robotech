@@ -7,6 +7,7 @@
  */
 import type { Interior } from '../city/interior';
 import { pickupsSteps, type Pickup, type PickupKind } from '../city/protoculture';
+import type { WindowDoll } from '../city/windowDolls';
 import type { FootWorld } from './world';
 
 /** Metres on plan within which the pilot picks one up. */
@@ -53,11 +54,13 @@ export interface Protoculture {
 	loose(x: number, z: number, reach: number): Pickup[];
 	/** A new run, or a restart pass: they are all back, and the buildings stand. */
 	reset(): void;
+	/** The window dolls (#1483), collected or not. Stub: none yet. */
+	windows(): readonly WindowDoll[];
 }
 
 export function createProtoculture(
 	world: Pick<FootWorld, 'at' | 'interior' | 'layout'>,
-	options: { readonly offices?: boolean } = {}
+	options: { readonly offices?: boolean; readonly windows?: boolean } = {}
 ): Protoculture {
 	const built = new Map<number, readonly Pickup[]>();
 	const collected = new Set<string>();
@@ -145,6 +148,7 @@ export function createProtoculture(
 		reset() {
 			collected.clear();
 			thrown.length = 0;
-		}
+		},
+		windows: () => []
 	};
 }

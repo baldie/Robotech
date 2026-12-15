@@ -19,6 +19,7 @@
  * switch. Every number is a taste guess (pacing), logged in Taste.md.
  * Engine-free.
  */
+import type { WindowSpot } from '../city/windowDolls';
 import type { InputIntent } from '../input/intent';
 import { smoothstep, type Vec3 } from '../math';
 import { canKneel, moving } from './cover';
@@ -107,6 +108,12 @@ export interface ReachTarget {
 	readonly hand: Vec3;
 	/** The building it is in, or whose rubble it lies on; -1 for none. */
 	readonly building: number;
+	/**
+	 * A window doll's pane (#1483, city/windowDolls): the fist punches
+	 * through it on the way in (`punched`), and the reach plays its cut.
+	 * Absent: an opening, as ever.
+	 */
+	readonly window?: WindowSpot;
 }
 
 /** A reach under way: what for, how long since the press, and whether the hand has closed on it. */

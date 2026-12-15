@@ -110,6 +110,8 @@ import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, inCover, stepCover } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import type { WindowCut } from './guardian/windowCut';
+import type { WindowDoll } from './city/windowDolls';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
 import { floorAt, floorSpot, LEG_REACH, underFloor, type Floor } from './guardian/floor';
 import { clearLine, createAlert, noises, shotFrom, type Noise } from './guide/alert';
@@ -731,7 +733,18 @@ export interface RunRules {
 	 */
 	readonly reach?: {
 		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+		/**
+		 * The window dolls still to take (#1483, city/windowDolls; Options >
+		 * Experimental): what glints, and the cut's eye for each. Absent: none.
+		 */
+		readonly windows?: () => readonly WindowDoll[];
 	} | null;
+	/**
+	 * Whether this world plays cut scenes (#1599; guardian/windowCut
+	 * `playsCutScenes`, the one check). Absent or true: it does (single
+	 * player). False: none, as multiplayer will.
+	 */
+	readonly cutScenes?: boolean;
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
@@ -892,6 +905,11 @@ export interface Run {
 	 * or the press turns into a hold (no tap then). Absent or false: none owed.
 	 */
 	readonly tapOwed?: boolean;
+	/**
+	 * The punch-in cut (#1483, guardian/windowCut): a Battloid reaching in for
+	 * a window doll, seen from inside the room. Absent or null: none playing.
+	 */
+	readonly windowCut?: WindowCut | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -1152,6 +1170,11 @@ export interface RunStep {
 	 * collect (main.ts, core/onfoot/protoculture `take`).
 	 */
 	readonly reached?: ReachTarget;
+	/**
+	 * A Battloid's fist went through a window doll's pane this step (#1483):
+	 * the pane (also in `run.broken`) and its middle, for the glass to break.
+	 */
+	readonly punched?: { readonly pane: string; readonly at: Vec3 };
 	/**
 	 * The fighter went fast past a building's side this step (#1382,
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
