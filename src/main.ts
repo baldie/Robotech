@@ -248,7 +248,15 @@ import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
-import { easeTilt, heldTilt, pickSkyBattle, skylineFor, type SkyHold } from './core/city/skyBattle';
+import {
+	cityTilt,
+	easeTilt,
+	glassInView,
+	pickSkyBattle,
+	screenReach,
+	skylineFor,
+	type SkyHold
+} from './core/city/skyBattle';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -741,7 +749,7 @@ arrivalCity?.show(true);
 const skyBattle = pickSkyBattle(search);
 /** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
 let skyTilt: number | null = null;
-/** The tilt the battle holds (#1234, core/city/skyBattle heldTilt); null on a cut, which takes it afresh. */
+/** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
 const city =
@@ -4468,16 +4476,31 @@ engine.runRenderLoop(() => {
 	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
 	// The battle over the skyline (#1013): in the city, tipped up over the roofs
 	// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the horizon.
-	// It sits at infinity (#1234): it holds its tilt as the eye walks, bobs,
-	// shakes and climbs, and re-seats (easing) only where the roofs would hide it.
-	// Into or out of the city is a cut (under the arrival's black): it snaps; inside, it eases.
+	// It sits at infinity (#1234, #1511): it never moves while the window can be
+	// seen, however the eye walks, bobs, climbs or comes down toward the glass.
+	// It re-seats only while the eye looks away from the glass, and then at once,
+	// where the roofs or the sill would hide it. Into or out of the city is a cut
+	// (under the arrival's black): it snaps.
 	if (inCity !== skyInCity) skyTilt = skyHeld = null;
 	skyInCity = inCity;
+	const drawnView = observe(view);
+	const skyGaze = {
+		forward: {
+			x: drawnView.target.x - eyeNow.x,
+			y: drawnView.target.y - eyeNow.y,
+			z: drawnView.target.z - eyeNow.z
+		},
+		reach: screenReach(lens().fov, engine.getRenderWidth(), engine.getRenderHeight())
+	};
 	skyHeld =
 		inCity && cityNow && skyBattle === 'high'
-			? heldTilt(skylineFor(cityNow.layout), eyeNow, skyHeld)
+			? cityTilt(skylineFor(cityNow.layout), eyeNow, skyHeld, skyGaze)
 			: null;
-	skyTilt = easeTilt(skyTilt, skyHeld?.tilt ?? 0, (frozen || paused ? 0 : fxDt) / 1000);
+	skyTilt = easeTilt(
+		skyTilt,
+		skyHeld?.tilt ?? 0,
+		glassInView(skyGaze) ? (frozen || paused ? 0 : fxDt) / 1000 : Infinity
+	);
 	game.tiltBattle(skyTilt);
 	earAt = eyeNow;
 	if (inCity && !cityAudioAsked) {

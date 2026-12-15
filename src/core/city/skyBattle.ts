@@ -240,6 +240,56 @@ export function heldTilt(sky: Skyline, eye: Eye, held: SkyHold | null): SkyHold 
 	return tilt === held.tilt && y === held.y ? held : { tilt, y };
 }
 
+/**
+ * Where the eye looks and how far its picture reaches off that line, radians
+ * (screenReach): enough to tell whether the window wall can be on screen.
+ */
+export interface SkyGaze {
+	readonly forward: Eye;
+	readonly reach: number;
+}
+
+/** Half the screen's diagonal as an angle off the line of sight, for a lens of `fov` (vertical when wider than tall, else horizontal, as scene.ts sets it). */
+export function screenReach(fov: number, width: number, height: number): number {
+	const t = Math.tan(fov / 2);
+	const wide = width >= height;
+	const across = wide ? (t * width) / Math.max(height, 1) : t;
+	const up = wide ? t : (t * height) / Math.max(width, 1);
+	return Math.atan(Math.hypot(across, up));
+}
+
+/**
+ * Whether any of the window wall can be on screen (#1511). From the city the
+ * battle is seen only through the glass, which faces the eye from +x, so every
+ * direction that can meet it has a +x part: the picture is clear of it only
+ * when its whole cone, `reach` either side of the line of sight, points at or
+ * behind the plane across the eye. A few degrees spare for the shake's turn.
+ */
+export function glassInView(gaze: SkyGaze): boolean {
+	const f = gaze.forward;
+	const len = Math.hypot(f.x, f.y, f.z);
+	if (!(len > 0)) return true;
+	const off = Math.acos(Math.max(-1, Math.min(1, f.x / len)));
+	return off < Math.PI / 2 + gaze.reach + GLASS_SPARE;
+}
+
+const GLASS_SPARE = 3 * DEG;
+
+/**
+ * The tilt the city shows this frame (#1511): what heldTilt would seat, but
+ * only while the window is off screen. The battle sits at infinity, so it
+ * must never be seen to move while the eye does, and every re-seat is a move:
+ * coming down toward the glass, the sill hides the front's lower rays one
+ * after another and heldTilt climbs a degree for each metre or two of the
+ * descent, in step with the eye. So while the glass can be seen the battle
+ * keeps the tilt it has, even if the sill or the roofs now hide some of it,
+ * as a real window would; it re-seats (at once, unseen) when the eye looks
+ * away. A cut (held null) still takes battleTilt.
+ */
+export function cityTilt(sky: Skyline, eye: Eye, held: SkyHold | null, gaze: SkyGaze): SkyHold {
+	return held !== null && glassInView(gaze) ? held : heldTilt(sky, eye, held);
+}
+
 /** The tilt eased toward `target` over `dt` seconds; a first frame (`current` null) takes it at once. */
 export function easeTilt(current: number | null, target: number, dt: number): number {
 	if (current === null) return target;
