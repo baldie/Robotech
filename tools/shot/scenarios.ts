@@ -43,7 +43,53 @@ const PHONE_UP: Step[] = [
 	{ frame: 34, touch: { x: 0.5, y: 0.34 } }
 ];
 
+/**
+ * Input prompts (#1480): the same three moments on a desktop and a phone, for
+ * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
+ * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * and lifts first, so the HUD draws for touch.
+ */
+const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
+	repair: {
+		about: 'On foot beside the damaged Veritech with a repair kit: Get in, and the hold to repair',
+		query: `${SHOT_CITY}&at=chase&repairpose=1`
+	},
+	fighter: {
+		about: "The fighter over the city: the right column's Missiles, Fire and Transform",
+		query: `${SHOT_CITY}&at=chase`
+	},
+	battloid: {
+		about: "Battloid on the street: Get out, Fire and Transform's tap and hold",
+		query: `${SHOT_CITY}&at=backtohull`
+	}
+};
+const LIFT: Step[] = [
+	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
+	{ frame: 13, touch: 'up' }
+];
+const promptScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		Object.entries(PROMPT_MOMENTS).flatMap(([name, m]) => [
+			[
+				`prompts-${name}`,
+				{ about: `Input prompts (#1480): ${m.about}`, query: m.query, frame: 20, hud: true }
+			],
+			[
+				`prompts-${name}-phone`,
+				{
+					about: `Input prompts (#1480) on a phone: ${m.about}`,
+					query: m.query,
+					frame: 20,
+					hud: true,
+					device: 'phone',
+					steps: LIFT
+				}
+			]
+		])
+	);
+
 export const SCENARIOS: Record<string, Scenario> = {
+	...promptScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',

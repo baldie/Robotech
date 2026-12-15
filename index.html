@@ -247,6 +247,20 @@
 			<span class="key" aria-hidden="true">F</span>
 			<span class="say" hidden></span>
 		</div>
+		<!-- Input prompts (#1480, Options > Experimental): the hold's chip under the tap's
+		     when one key does both ("[F] Get in" over "[(F)] Repair"), its ring drawn from
+		     the start. The same cap as #repair-radial (src/ui/hud/chips.ts); on touch the
+		     button for the hold. Never focusable: the key is the way there. -->
+		<div id="use-hold" role="status" aria-live="polite" hidden>
+			<svg viewBox="0 0 100 100" aria-hidden="true">
+				<circle class="cap" cx="50" cy="50" r="34" />
+				<circle class="edge" cx="50" cy="50" r="42" />
+				<circle class="track" cx="50" cy="50" r="42" />
+				<circle class="fill" cx="50" cy="50" r="42" pathLength="100" />
+			</svg>
+			<span class="key" aria-hidden="true">F</span>
+			<span class="say" hidden></span>
+		</div>
 		<aside id="instruments" aria-label="Flight instruments">
 			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars
 			     for missiles, shield and the gun pod, filled by src/ui/hud/meterBars.ts. -->
