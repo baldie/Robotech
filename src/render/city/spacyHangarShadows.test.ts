@@ -1,10 +1,29 @@
 // The hall's shadows (#1489): the Destroids and the generators cast them onto
 // the hall's floor, as silhouettes dropped along the hall's light.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Scene } from '@babylonjs/core/scene';
 import type { ItemRef } from '../../core/city/kits';
 import { cityLayout } from '../../core/city/simCity';
 import type { SpacyHangar } from '../../core/city/spacyHangar';
-import { dropShadows, HALL_LIGHT, hallCasters, SPACY_LOOK } from './spacyHangarView';
+import { spacyDress } from '../../core/city/spacyDress';
+import { createLift } from '../../core/spacy/lift';
+import { overlayKindOf } from '../coplanar';
+import { loadKit, proceduralSource, type KitItems } from './kitView';
+import { CITY_LOOK } from './looks';
+import {
+	createSpacyHangarView,
+	dropShadows,
+	HALL_LIGHT,
+	hallCasters,
+	SPACY_LOOK
+} from './spacyHangarView';
+
+// The hall's kits stand in as one cube each: the view's own wiring is what is under test.
+vi.mock('./kitView', async (original) => ({
+	...(await original<typeof import('./kitView')>()),
+	loadKit: vi.fn()
+}));
 
 /** A unit cube's triangles, its foot on y = 0, centred on the origin on plan. */
 function cube(): { positions: number[]; indices: number[] } {
@@ -81,5 +100,49 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 		expect(covers(10 - HALL_LIGHT.x * run * 0.9 - 3, 20 - HALL_LIGHT.z * run * 0.9 - 3)).toBe(
 			false
 		);
+	});
+});
+
+// The review of #1614: nothing tested that the view draws the shadows at all.
+describe('the hangar view draws its shadows once the models load (#1489)', () => {
+	it('builds one shadow mesh on the floor, ordered over it, shown with the hall', async () => {
+		const engine = new NullEngine();
+		const scene = new Scene(engine);
+		const h = cityLayout('?unhangar=on', 5).spacyHangar as SpacyHangar;
+		const items = new Set<ItemRef>([
+			...hallCasters(h).map((p) => p.item),
+			...spacyDress(h, true).map((p) => p.placement.item)
+		]);
+		const { positions, indices } = cube();
+		const kit: KitItems = new Map(
+			[...items].map((item) => [
+				item,
+				proceduralSource(scene, `stand-in ${item}`, {
+					positions: new Float32Array(positions),
+					indices: new Uint32Array(indices),
+					colors: new Float32Array((positions.length / 3) * 4).fill(1)
+				})
+			])
+		);
+		vi.mocked(loadKit).mockResolvedValue(kit);
+		// lowPower: no Veritech model to fetch.
+		const view = createSpacyHangarView(scene, h, CITY_LOOK, { lowPower: true });
+		for (let i = 0; i < 5; i++) await Promise.resolve();
+		const shadows = scene.getMeshByName('Hangar: shadows');
+		expect(shadows, 'the shadow mesh').toBeTruthy();
+		expect(shadows!.getTotalVertices()).toBeGreaterThan(0);
+		expect(overlayKindOf(shadows!.material)).toBe('hallShadow');
+		const lift = SPACY_LOOK.shadowLift;
+		const ys = shadows!.getVerticesData('position')!.filter((_, i) => i % 3 === 1);
+		for (const y of ys) expect(y).toBeCloseTo(h.floor + lift, 5);
+		// In the hall, shown; up on the street, not.
+		const r = h.hall;
+		view.frame(createLift(), { x: (r.x0 + r.x1) / 2, y: h.floor + 2, z: (r.z0 + r.z1) / 2 });
+		expect(shadows!.isEnabled()).toBe(true);
+		view.frame(createLift(), { x: r.x0 - 200, y: h.ground + 2, z: r.z0 - 200 });
+		expect(shadows!.isEnabled()).toBe(false);
+		view.dispose();
+		scene.dispose();
+		engine.dispose();
 	});
 });

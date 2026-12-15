@@ -45,6 +45,7 @@ import type { Vec3 } from '../../core/math';
 import { deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
 import { modelRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
+import { coplanar } from '../coplanar';
 import { rgb } from './geometry';
 import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
@@ -623,6 +624,9 @@ export function createSpacyHangarView(
 ): SpacyHangarView {
 	const { models = true, lowPower = false } = options;
 	const mat = material(scene, look, 'U.N. Spacy hangar');
+	// The shadows lie on the floor and its hazard strip: the coplanar rule orders them over both at any range.
+	const shadowMat = material(scene, look, 'U.N. Spacy hangar: shadows');
+	coplanar(shadowMat, 'hallShadow');
 	const L = SPACY_LOOK;
 	const { s } = frameOf(h);
 	const parts: { mesh: Mesh; triangles: number }[] = [];
@@ -679,7 +683,7 @@ export function createSpacyHangarView(
 					scene,
 					'Hangar: shadows',
 					dropShadows(sources, hallCasters(h), h.floor),
-					mat
+					shadowMat
 				);
 				shadows.setEnabled(below === true);
 				parts.push({ mesh: shadows, triangles: shadows.getTotalVertices() / 3 });
@@ -763,6 +767,7 @@ export function createSpacyHangarView(
 				}
 			}
 			mat.setVector3('eye', eyeAt.set(eye.x, eye.y, eye.z));
+			shadowMat.setVector3('eye', eyeAt);
 		},
 		stats() {
 			let drawCalls = 0,
@@ -780,6 +785,7 @@ export function createSpacyHangarView(
 			kitSet?.dispose();
 			for (const v of veritechs) v.dispose(false, true);
 			mat.dispose();
+			shadowMat.dispose();
 		}
 	};
 }

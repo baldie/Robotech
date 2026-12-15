@@ -7,16 +7,21 @@
  * its four walls, placed large for a hall Destroids stand in, at several
  * heights, from the floor up:
  *
- *  - junction boxes (a breaker panel, a cabinet or a meter box) and low vents
- *    over the hazard band;
- *  - a conduit (the M pipe) at about 7 m, under the blue band, a gate valve on
- *    it part way;
- *  - wall lamps over the band;
- *  - high vents, and the main pipe (L) at 17 m, clamped to the wall;
+ *  - low vents over the hazard band; junction boxes (a breaker panel, a
+ *    cabinet or a meter box) over a pilot's reach;
+ *  - a conduit (the M pipe) at 7 m, under the blue band, a gate valve in it
+ *    part way;
+ *  - high vents, and wall lamps over a Battloid's reach;
+ *  - the main pipe (L) at about 20 m, clamped to the wall, over the
+ *    Destroids' backs;
  *  - a cable tray with its cables under the ceiling.
  *
- * Nothing here is solid: every piece stands at most `deep` off its wall, as
- * the hold's wall relief (core/city/holdJoin) is. Engine-free and seeded from
+ * Nothing here is solid, so it is relief, as the hold's wall relief
+ * (core/city/holdJoin) is, by the same rule: within a pilot's reach of the
+ * floor nothing stands more than 0.4 m off its wall, within a Battloid's
+ * height nothing more than 1 m (`SPACY_DRESS.reach`, the review of #1614),
+ * and nothing anywhere more than `deep`. On the far wall nothing reaches into
+ * a Destroid's back (`destroidClear`). Engine-free and seeded from
  * the hangar's own building, so the same hangar is dressed the same way every
  * run; render/city/spacyHangarView draws the placements.
  *
@@ -44,24 +49,49 @@ export const SPACY_DRESS = {
 	corner: 3,
 	/** Nothing stands further off its wall than this. */
 	deep: 2.5,
+	/**
+	 * Where a walker reaches the wall, nothing is deeper (the review of #1614):
+	 * holdJoin's rule (core/city/holdJoin HOLD_JOIN). Under `pilot.height`, a
+	 * pilot's head and a jump's top, at most `pilot.depth` off the wall; under
+	 * `mech.height`, a Battloid's (Canon.md, 12.7 m), at most `mech.depth`. None
+	 * of it is solid, so nothing a walker can touch stands out to meet them.
+	 */
+	reach: { pilot: { height: 3.2, depth: 0.4 }, mech: { height: 13, depth: 1 } },
 	/** Wall items stand this far off the wall's face: never in its plane. */
 	gap: 0.06,
-	/** The main pipe (L, 0.4 m in the pack): its scale, axis height and off the wall; a clamp every `clampEvery` lengths. */
-	main: { scale: 4, y: 17, off: 2, clampEvery: 2 },
-	/** The conduit (M): its scale, axis height and off the wall. */
-	conduit: { scale: 3, y: 6.8, off: 0.8 },
+	/**
+	 * The main pipe (L, 0.5 m across in the pack): its scale, axis height and
+	 * off the wall (its clamp's reach, the pack's 0.5); a clamp every
+	 * `clampEvery` lengths, each drawn up to `stretch` long (a plain tube: as
+	 * many lengths as at its first scale, 4). Over the Destroids' backpacks (`destroidClear`),
+	 * which come within 1.9 m of the far wall up to 18 m.
+	 */
+	main: { scale: 3, y: 19.6, off: 1.5, clampEvery: 2, stretch: 1.7 },
+	/** The conduit (M): its scale, axis height and off the wall, within a Battloid's reach (`reach.mech`). */
+	conduit: { scale: 3, y: 7, off: 0.5 },
 	/** The cable tray: its scale, under the ceiling by `below`, off the wall; its cables only along the long walls. */
 	tray: { scale: 4, below: 2.1, off: 1.8 },
 	/** A 2 m straight drawn at most this much longer along its run. */
 	stretch: 1.25,
 	/** The slots along a wall for its boxes, vents and lamps, this far apart. */
 	pitch: 10,
-	/** Junction boxes: their scale and foot. */
-	box: { scale: 4, foot: 1.5 },
+	/** Junction boxes: their scale and foot, over a pilot's reach and under the conduit; at most `reach.mech.depth` deep. */
+	box: { scale: 3.2, foot: 3.5 },
 	/** Vents (Kitbash panels stood up): their scale, and the middles of the low and the high row. */
 	vent: { scale: 4, low: 3.8, high: 13.6 },
-	/** Wall lamps: their scale and height, over the blue band. */
-	lamp: { scale: 6, y: 10.6 }
+	/**
+	 * Wall lamps: their scale and height (the lamp hangs from it, 1.8 m), over
+	 * a Battloid's reach: 2.3 m deep. Never behind a Destroid (a high vent
+	 * there instead).
+	 */
+	lamp: { scale: 6, y: 15.2 },
+	/**
+	 * The Destroids' backs (the committed `destroid` model's body, behind its
+	 * origin): from `low` to `high` up, within `half` of its middle along the
+	 * far wall, it comes to `rear` behind its origin (SPACY.destroidBack 17 m
+	 * off the wall), so a piece there keeps `margin` short of it.
+	 */
+	destroidClear: { low: 5.3, high: 18.1, half: 12.5, rear: 15.15, margin: 0.2 }
 } as const;
 
 /** One piece on a wall: which wall (0 to 3 round the hall), how far along it (of `length`), and the placement. */
@@ -142,28 +172,48 @@ export function spacyDress(h: SpacyHangar, lowPower = false): WallPiece[] {
 			scale: number,
 			off: number,
 			y: number,
-			each?: (s: number, k: number, len: number) => void
+			each?: (s: number, k: number, len: number) => void,
+			own?: (s: number, k: number, len: number) => boolean,
+			stretch: number = t.stretch
 		) => {
 			const piece = 2 * scale;
-			const n = Math.max(1, Math.ceil((s1 - s0) / (piece * t.stretch) - 1e-9));
+			const n = Math.max(1, Math.ceil((s1 - s0) / (piece * stretch) - 1e-9));
 			const len = (s1 - s0) / n;
 			for (let k = 0; k < n; k++) {
 				const s = s0 + len * k;
-				put(item, s, off, y, runYaw, scale, { stretch: len / piece });
+				if (!own?.(s, k, len)) put(item, s, off, y, runYaw, scale, { stretch: len / piece });
 				each?.(s, k, len);
 			}
 			return n;
 		};
 		// ---- The main pipe, high, clamped to the wall.
 		const M = t.main;
-		run('pipe-l-200', M.scale, M.off, f + M.y, (s, k, len) => {
-			if (k % M.clampEvery === 1) put('pipe-l-clamp', s + len / 2, M.off, f + M.y, facing, M.scale);
-		});
-		// ---- The conduit under the band, a gate valve in it part way.
+		run(
+			'pipe-l-200',
+			M.scale,
+			M.off,
+			f + M.y,
+			(s, k, len) => {
+				if (k % M.clampEvery === 1)
+					put('pipe-l-clamp', s + len / 2, M.off, f + M.y, facing, M.scale);
+			},
+			undefined,
+			M.stretch
+		);
+		// ---- The conduit under the band, a gate valve in it part way: between two
+		// shorter lengths, as the bunker's valve loop lays it (core/city/bunkerDress),
+		// never through a straight, where the two would flicker. A phone has no valve.
 		const C = t.conduit;
 		const valveAt = 1 + Math.floor(rnd() * 2);
-		run('pipe-m-200', C.scale, C.off, f + C.y, (s, k, len) => {
-			if (k === valveAt) put('valve-m-gate', s + len / 2, C.off, f + C.y, runYaw, C.scale);
+		run('pipe-m-200', C.scale, C.off, f + C.y, undefined, (s, k, len) => {
+			if (k !== valveAt || lowPower) return false;
+			const valve = 0.5 * C.scale,
+				half = (len - valve) / 2,
+				stretch = { stretch: half / (2 * C.scale) };
+			put('pipe-m-200', s, C.off, f + C.y, runYaw, C.scale, stretch);
+			put('valve-m-gate', s + half, C.off, f + C.y, runYaw, C.scale);
+			put('pipe-m-200', s + half + valve, C.off, f + C.y, runYaw, C.scale, stretch);
+			return true;
 		});
 		// ---- The cable tray under the ceiling, its cables in it.
 		const T = t.tray;
@@ -177,6 +227,15 @@ export function spacyDress(h: SpacyHangar, lowPower = false): WallPiece[] {
 		const step = (s1 - s0) / slots;
 		const turn = rnd() < 0.5 ? 0 : 1;
 		const upright = { tip: Math.PI / 2 };
+		// A slot behind a Destroid (this wall the one its back is to): no lamp there.
+		const D = t.destroidClear;
+		const behind = (s: number) =>
+			h.destroids.some((d) => {
+				const offs = [d.z - r.z0, r.x1 - d.x, r.z1 - d.z, d.x - r.x0];
+				if (offs.indexOf(Math.min(...offs)) !== wall) return false;
+				const along = wall % 2 ? w.a[1] + w.along[1] * s - d.z : w.a[0] + w.along[0] * s - d.x;
+				return Math.abs(along) < D.half + t.lamp.scale * 0.155;
+			});
 		for (let k = 0; k < slots; k++) {
 			const s = s0 + step * (k + 0.5);
 			if ((k + turn) % 2 === 0) {
@@ -187,7 +246,9 @@ export function spacyDress(h: SpacyHangar, lowPower = false): WallPiece[] {
 				put('panel-vented', s, t.gap, f + t.vent.high, facing, t.vent.scale, upright);
 			} else {
 				put('panel-vented', s, t.gap, f + t.vent.low, facing, t.vent.scale, upright);
-				put('wall-lamp', s, t.gap, f + t.lamp.y, facing, t.lamp.scale);
+				if (behind(s))
+					put('panel-vented', s, t.gap, f + t.vent.high, facing, t.vent.scale, upright);
+				else put('wall-lamp', s, t.gap, f + t.lamp.y, facing, t.lamp.scale);
 			}
 		}
 	});
