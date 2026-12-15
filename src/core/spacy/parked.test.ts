@@ -78,7 +78,7 @@ function parked(): Run {
 		stages: [{ kind: 'lift', deck: 1 }]
 	});
 	// Settle: the door, the lights, the legs.
-	return play({ ...run, lead: null }, {}, 30);
+	return play({ ...run, lead: null }, {}, 60);
 }
 
 const flat = (a: Run, b: Run) =>
