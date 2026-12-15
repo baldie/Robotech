@@ -13,6 +13,8 @@
  * - **Protoculture thrown out onto a fallen building's rubble** (#531): the
  *   hand goes to it on the pile.
  * - **Minmei's tape** (#450) is core/run's, through the record store's door.
+ * - **A window doll** (#1483, city/windowDolls): the hand goes through its
+ *   own pane, which the fist breaks on the way in, at the pane's middle.
  *
  * Not a building that has fallen: its pickups are on the rubble or buried.
  * Engine-free.
@@ -35,15 +37,16 @@ export interface ReachSource {
 	windows?(): readonly WindowDoll[];
 }
 
-/** What a Battloid reaches in for to take window doll `d` (#1483). Stub: an opening, no pane yet. */
-export function windowTarget(d: WindowDoll, _at = REACH_AT): ReachTarget {
+/** What a Battloid reaches in for to take window doll `d` (#1483): its pane's middle, `inset` in. */
+export function windowTarget(d: WindowDoll, at = REACH_AT): ReachTarget {
 	const w = d.window;
 	return {
 		id: d.id,
 		kind: 'protoculture',
 		through: 'window',
-		hand: { x: w.x, y: w.y, z: w.z },
-		building: d.building
+		hand: { x: w.x - w.out[0] * at.inset, y: w.y, z: w.z - w.out[1] * at.inset },
+		building: d.building,
+		window: w
 	};
 }
 
@@ -164,6 +167,12 @@ export function createReachFinder(
 					building: id
 				});
 			}
+		}
+		for (const d of found.windows?.() ?? []) {
+			if (found.collected.has(d.id) || fallen(d.building)) continue;
+			const b = layout.buildings[d.building];
+			if (!b || lotDistance(b.lot, from.x, from.z) > radius) continue;
+			out.push(windowTarget(d, at));
 		}
 		for (const p of found.loose(from.x, from.z, radius))
 			out.push({

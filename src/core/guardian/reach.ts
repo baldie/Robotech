@@ -126,7 +126,15 @@ export interface ReachState {
 	readonly low: boolean;
 	/** The street under it when it began (m): how far down the opening is. Absent reads as the opening's own height less `kneelBelow`. */
 	readonly soles?: number;
+	/** A window doll's glass is broken: the fist went through it (#1483). Absent: not yet, or no glass. */
+	readonly punched?: boolean;
 }
+
+/**
+ * How far into the reach (ms) the fist meets a window doll's glass (#1483):
+ * most of the way out, before it closes on the doll. A pacing guess.
+ */
+export const punchAt = (tuning: ReachTuning): number => tuning.extendMs * 0.8;
 
 /** The hand's target `hand` is low enough that it kneels to reach it. */
 export const reachesLow = (handY: number, soles: number, tuning: ReachTuning): boolean =>
@@ -203,7 +211,7 @@ export function stepReach(
 	},
 	dtMs: number,
 	tuning: ReachTuning
-): { mode: ModeState; grabbed: ReachTarget | null } {
+): { mode: ModeState; grabbed: ReachTarget | null; punched: ReachTarget | null } {
 	let reach = mode.reach ?? null;
 	if (!reach && input.press && canKneel(mode) && !mode.cover)
 		reach = {
@@ -213,17 +221,26 @@ export function stepReach(
 			low: reachesLow(input.press.hand.y, input.soles, tuning),
 			soles: input.soles
 		};
-	if (!reach) return { mode, grabbed: null };
+	if (!reach) return { mode, grabbed: null, punched: null };
 	if (moving(input.intent) || input.firing || !canKneel(mode) || mode.cover) {
-		return { mode: withoutReach(mode), grabbed: null };
+		return { mode: withoutReach(mode), grabbed: null, punched: null };
 	}
 	const ms = reach.ms + dtMs;
 	const grip = tuning.extendMs + tuning.gripMs;
 	const grabbed = !reach.got && ms >= grip ? reach.target : null;
+	// A window doll's glass (#1483): the fist goes through it once, on the way in.
+	const punched =
+		reach.target.window && !reach.punched && ms >= punchAt(tuning) ? reach.target : null;
 	if (ms >= reachMs(tuning)) {
-		return { mode: withoutReach(mode), grabbed };
+		return { mode: withoutReach(mode), grabbed, punched };
 	}
-	return { mode: { ...mode, reach: { ...reach, ms, got: reach.got || !!grabbed } }, grabbed };
+	const next: ReachState = {
+		...reach,
+		ms,
+		got: reach.got || !!grabbed,
+		...(punched || reach.punched ? { punched: true } : {})
+	};
+	return { mode: { ...mode, reach: next }, grabbed, punched };
 }
 
 /** Whether it wants to be down on one knee for the reach: a low one, under way. */

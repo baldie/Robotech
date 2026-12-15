@@ -7,7 +7,7 @@
  */
 import type { Interior } from '../city/interior';
 import { pickupsSteps, type Pickup, type PickupKind } from '../city/protoculture';
-import type { WindowDoll } from '../city/windowDolls';
+import { windowDolls, type WindowDoll } from '../city/windowDolls';
 import type { FootWorld } from './world';
 
 /** Metres on plan within which the pilot picks one up. */
@@ -54,14 +54,29 @@ export interface Protoculture {
 	loose(x: number, z: number, reach: number): Pickup[];
 	/** A new run, or a restart pass: they are all back, and the buildings stand. */
 	reset(): void;
-	/** The window dolls (#1483), collected or not. Stub: none yet. */
+	/**
+	 * The window dolls (#1483, city/windowDolls), collected or not: on foot
+	 * each is one of its building's pickups too. Empty with them off.
+	 */
 	windows(): readonly WindowDoll[];
 }
 
 export function createProtoculture(
 	world: Pick<FootWorld, 'at' | 'interior' | 'layout'>,
-	options: { readonly offices?: boolean; readonly windows?: boolean } = {}
+	options: {
+		readonly offices?: boolean;
+		/** Window dolls (#1483, Options > Experimental): one or two behind second-floor windows. */
+		readonly windows?: boolean;
+	} = {}
 ): Protoculture {
+	// Worked out the first time they are asked for: the city's, seeded, the same every visit.
+	let windowList: readonly WindowDoll[] | null = null;
+	const windows = (): readonly WindowDoll[] =>
+		(windowList ??= options.windows
+			? windowDolls(world.layout, { offices: !!options.offices })
+			: []);
+	const ownWindows = (id: number): readonly Pickup[] =>
+		options.windows ? windows().filter((d) => d.building === id) : [];
 	const built = new Map<number, readonly Pickup[]>();
 	const collected = new Set<string>();
 	const listeners = new Set<(e: Collected) => void>();
@@ -76,7 +91,7 @@ export function createProtoculture(
 			placing.delete(id);
 			for (let r = steps.next(); ; r = steps.next())
 				if (r.done) {
-					built.set(id, (list = r.value));
+					built.set(id, (list = [...r.value, ...ownWindows(id)]));
 					break;
 				}
 		}
@@ -95,7 +110,7 @@ export function createProtoculture(
 				const r = steps.next();
 				if (r.done) {
 					placing.delete(id);
-					built.set(id, r.value);
+					built.set(id, [...r.value, ...ownWindows(id)]);
 					return true;
 				}
 			} while (now() - t0 < budgetMs);
@@ -125,6 +140,7 @@ export function createProtoculture(
 			collected.add(id);
 			const kind =
 				thrown.find((p) => p.id === id)?.kind ??
+				windowList?.find((p) => p.id === id)?.kind ??
 				[...built.values()].flat().find((p) => p.id === id)?.kind ??
 				'crystal';
 			for (const l of listeners) l({ id, kind });
@@ -149,6 +165,6 @@ export function createProtoculture(
 			collected.clear();
 			thrown.length = 0;
 		},
-		windows: () => []
+		windows
 	};
 }
