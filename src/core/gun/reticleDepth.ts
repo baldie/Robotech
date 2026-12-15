@@ -36,6 +36,49 @@ export interface HudEdges {
 	readonly bottom: number;
 }
 
+/** A HUD element's box, CSS pixels from the canvas's top left. */
+export interface HudBox {
+	readonly left: number;
+	readonly top: number;
+	readonly right: number;
+	readonly bottom: number;
+	/**
+	 * One of the thumb column's buttons up the right edge (Fire, Transform,
+	 * Battloid, Missiles, Hop, Get out, Drop), not part of the bottom band.
+	 */
+	readonly column?: boolean;
+}
+
+/**
+ * The HUD's edges from the boxes of what is shown (main.ts measures them):
+ * the top bar's lowest foot among `top` in the upper half, the bottom band's
+ * highest head among `bottom` in the lower half.
+ *
+ * The thumb column never sets the floor (#1472). It is a stack of buttons up
+ * the right edge, not a band across the screen, and on a phone in Battloid
+ * its top button (Get out over Hop) sat just above mid-screen: taken as the
+ * band it held every reticle, the touch stick's and the mouse's alike, above
+ * the middle, so the player could look up and never back down. The band is
+ * the instruments, whatever their width against the view's. The cost: the
+ * reticle may pass under the column's buttons all the way up the right edge,
+ * from the column's top down to the floor (x 307 to 398 of 412, y 446 down,
+ * on a Pixel 7 held upright in Battloid). It takes no input; a click there is
+ * the button's.
+ */
+export function hudEdges(
+	view: { readonly width: number; readonly height: number },
+	top: readonly HudBox[],
+	bottom: readonly HudBox[]
+): HudEdges {
+	let edgeTop = 0;
+	let edgeBottom = view.height;
+	for (const r of top) if (r.top < view.height / 2) edgeTop = Math.max(edgeTop, r.bottom);
+	for (const r of bottom) {
+		if (!r.column && r.top > view.height / 2) edgeBottom = Math.min(edgeBottom, r.top);
+	}
+	return { top: edgeTop, bottom: edgeBottom };
+}
+
 /** A gap (CSS px) kept between the reticle's brackets and the HUD round it. */
 export const HUD_GAP = 8;
 

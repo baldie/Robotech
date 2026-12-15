@@ -303,11 +303,13 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/reticleSize';
 import {
+	hudEdges,
 	inPlay,
 	pickReticleDepth,
 	playArea,
 	reticleDepth,
 	reticleDraw,
+	type HudBox,
 	type PlayArea
 } from './core/gun/reticleDepth';
 import { heldSight } from './core/gun/sight';
@@ -3156,16 +3158,10 @@ function reticleHalf(): number {
  * every frame: reading them forces a layout.
  */
 const HUD_TOP = ['nav', '#fps'];
-const HUD_BOTTOM = [
-	'#instruments',
-	'#fire',
-	'#transform',
-	'#battloid',
-	'#missile',
-	'#hop',
-	'#exit',
-	'#drop'
-];
+/** The bottom band: the instruments. */
+const HUD_BOTTOM = ['#instruments'];
+/** The thumb column up the right edge (#1472): it never sets the floor (core/gun/reticleDepth hudEdges). */
+const HUD_COLUMN = ['#fire', '#transform', '#battloid', '#missile', '#hop', '#exit', '#drop'];
 let play: PlayArea | null = null;
 let playAt = -Infinity;
 function playNow(): PlayArea {
@@ -3173,21 +3169,26 @@ function playNow(): PlayArea {
 	if (play && now - playAt < 500) return play;
 	playAt = now;
 	const box = canvas.getBoundingClientRect();
-	let top = 0;
-	let bottom = box.height;
-	const shown = (selector: string) => {
-		const r = document.querySelector(selector)?.getBoundingClientRect();
-		return r && r.width > 0 && r.height > 0 ? r : null;
-	};
-	for (const selector of HUD_TOP) {
-		const r = shown(selector);
-		if (r && r.top - box.top < box.height / 2) top = Math.max(top, r.bottom - box.top);
-	}
-	for (const selector of HUD_BOTTOM) {
-		const r = shown(selector);
-		if (r && r.top - box.top > box.height / 2) bottom = Math.min(bottom, r.top - box.top);
-	}
-	play = playArea(box, { top, bottom }, reticleHalf());
+	const boxes = (selectors: readonly string[], column = false): HudBox[] =>
+		selectors.flatMap((selector) => {
+			const r = document.querySelector(selector)?.getBoundingClientRect();
+			return r && r.width > 0 && r.height > 0
+				? [
+						{
+							left: r.left - box.left,
+							top: r.top - box.top,
+							right: r.right - box.left,
+							bottom: r.bottom - box.top,
+							column
+						}
+					]
+				: [];
+		});
+	play = playArea(
+		box,
+		hudEdges(box, boxes(HUD_TOP), [...boxes(HUD_BOTTOM), ...boxes(HUD_COLUMN, true)]),
+		reticleHalf()
+	);
 	return play;
 }
 /** The HUD's reticle is hidden through the title, the deck and the launch (intro.css): so is the world's. */

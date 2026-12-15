@@ -34,6 +34,11 @@ export interface Step {
 	mouse?: { x: number; y: number };
 	/** Taps the centre of this element once that frame is reached: a phone's press (#1430). */
 	tap?: string;
+	/**
+	 * One finger on the canvas (#1472): a point (a fraction of the viewport's
+	 * width and height) lands it the first time and drags it after; 'up' lifts it.
+	 */
+	touch?: { x: number; y: number } | 'up';
 }
 
 export interface Shot {
@@ -284,8 +289,22 @@ export async function capture(
 			}
 			await stepTo(page, frame, deadline, shot.frameMs);
 		};
+		// The finger the touch steps drive, raw over CDP: Playwright's touchscreen only taps.
+		const cdp = (shot.steps ?? []).some((s) => s.touch) ? await context.newCDPSession(page) : null;
+		let touching = false;
 		for (const step of shot.steps ?? []) {
 			await reach(step.frame);
+			if (step.touch && cdp) {
+				const size = page.viewportSize() ?? { width: 1280, height: 720 };
+				const up = step.touch === 'up';
+				const type = up ? 'touchEnd' : touching ? 'touchMove' : 'touchStart';
+				const touchPoints =
+					step.touch === 'up'
+						? []
+						: [{ x: step.touch.x * size.width, y: step.touch.y * size.height, id: 1 }];
+				await cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+				touching = !up;
+			}
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
 			if (step.mouse) {
