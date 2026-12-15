@@ -69,8 +69,13 @@ describe('touchLayoutProblems (#1430)', () => {
 describe('the phone shots (#1430)', () => {
 	const phone = SHOTS.filter((s) => s.device === 'phone');
 
-	it('cover the menu, the HUD in flight and the HUD on foot', () => {
-		expect(phone.map((s) => s.name).sort()).toEqual(['phone-flight', 'phone-foot', 'phone-menu']);
+	it('cover the menu, the HUD in flight, on foot and in a car', () => {
+		expect(phone.map((s) => s.name).sort()).toEqual([
+			'phone-car',
+			'phone-flight',
+			'phone-foot',
+			'phone-menu'
+		]);
 	});
 
 	it('open the menu by a tap, as a thumb does', () => {

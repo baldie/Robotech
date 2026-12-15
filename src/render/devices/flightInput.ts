@@ -30,6 +30,7 @@ import {
 	isTap,
 	lockOnClick,
 	lockOnFoot,
+	unlockOnTouch,
 	type FootIntent
 } from '../../core/input/foot';
 
@@ -408,6 +409,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (event.pointerType !== 'touch') return;
 			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
 			event.preventDefault();
+			// A mouse's lock still held (#1474) puts every finger at (0, 0): let it go.
+			if (unlockOnTouch(event.pointerType, locked())) releaseLock();
 			useTouch();
 			center();
 			const { clientX: x, clientY: y } = event;
@@ -1154,7 +1157,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		setFoot(on: boolean) {
 			if (on === foot) return;
 			// The lock (#397): asked for on getting out, let go on getting in.
-			const lock = lockOnFoot(foot, on, mouseLook);
+			const lock = lockOnFoot(foot, on, mouseLook, pointer);
 			if (lock === 'request') requestLock();
 			else if (lock === 'release') releaseLock();
 			foot = on;
