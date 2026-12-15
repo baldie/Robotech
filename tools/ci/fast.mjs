@@ -58,6 +58,20 @@ const TASKS = [
 	]
 ];
 
+// The TDD gate (#1557, tools/ci/tdd-gate.ts): only on a pull request in CI,
+// which hands it the PR's range and body, or locally with `--tdd` (the
+// arguments after it go to the gate: `--base`, `--head`, `--body-file`). It
+// fetches and makes worktrees, so the edit loop never pays for it.
+const tdd = process.argv.indexOf('--tdd');
+if (process.env.GITHUB_EVENT_NAME === 'pull_request' || tdd >= 0) {
+	TASKS.push([
+		'tdd gate',
+		'--no-warnings',
+		'tools/ci/tdd-gate.ts',
+		...(tdd >= 0 ? process.argv.slice(tdd + 1) : [])
+	]);
+}
+
 const started = Date.now();
 const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
 

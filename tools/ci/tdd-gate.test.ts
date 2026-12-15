@@ -75,7 +75,7 @@ describe('the TDD gate (#1557)', () => {
 		const verdict = await r.gate();
 		expect(verdict.status).toBe('passed');
 		// The failing messages are printed for the reviewer to judge.
-		says(verdict, /adds two numbers.*expected 0 to be 3/);
+		says(verdict, /adds two numbers\n.*expected \+?0 to be 3/);
 	});
 
 	it.concurrent('refuses code committed before the tests', async () => {
