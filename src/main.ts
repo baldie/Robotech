@@ -691,6 +691,10 @@ function failLoad(message: string, error: unknown): never {
 let engine: Engine;
 try {
 	engine = new Engine(canvas, true);
+	// Babylon writes this onto the canvas on every pointer move over it (default
+	// 1): keep it the page's 0, so the canvas stays in the natural Tab order
+	// (a11y: tabindex, #1435).
+	engine.canvasTabIndex = 0;
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
