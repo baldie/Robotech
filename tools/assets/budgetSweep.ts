@@ -7,7 +7,7 @@ import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
 import { alleyPlacements, alleysIn } from '../../src/core/city/alleys';
 import { checkpointPlacements, checkpointsIn } from '../../src/core/city/checkpoints';
 import { dressCity, shellLayout, type Placement } from '../../src/core/city/dressing';
-import { evacuate } from '../../src/core/city/evacuation';
+import { evacuate, type Evacuation } from '../../src/core/city/evacuation';
 import { goodsPlacements } from '../../src/core/city/evacuationGoods';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
@@ -31,8 +31,45 @@ export interface BudgetCity {
 	readonly dressing: readonly Placement[];
 }
 
-/** One city's layout, shell and dressing for the budget: built fresh, never cached (stub, #1608). */
+/** Deep-freezes plain data (objects and arrays), so a case that wrote to a shared city would throw. */
+function freezeDeep<T>(value: T): T {
+	if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+	const proto = Object.getPrototypeOf(value);
+	if (proto !== Object.prototype && !Array.isArray(value)) return value;
+	Object.freeze(value);
+	for (const v of Object.values(value)) freezeDeep(v);
+	return value;
+}
+
+// Each city is built once per file (#1608): the cases share it, frozen. Bounded, so a sweep over
+// many seeds does not hold them all.
+const CACHE_LIMIT = 6;
+const cities = new Map<string, BudgetCity>();
+const evacuations = new Map<string, Evacuation>();
+
+function remember<V>(map: Map<string, V>, key: string, make: () => V): V {
+	const hit = map.get(key);
+	if (hit) return hit;
+	const made = make();
+	map.set(key, made);
+	if (map.size > CACHE_LIMIT) map.delete(map.keys().next().value as string);
+	return made;
+}
+
+/** One city's layout, shell and dressing for the budget, built once per (seed, lowPower) and frozen. */
 export function budgetCity(seed: number, lowPower: boolean): BudgetCity {
+	return remember(cities, `${seed}:${lowPower}`, () => buildBudgetCity(seed, lowPower));
+}
+
+/** The evacuation over that city's dressing (#336), built once per key and frozen. */
+export function budgetEvacuation(seed: number, lowPower: boolean): Evacuation {
+	return remember(evacuations, `${seed}:${lowPower}`, () => {
+		const { layout, dressing } = budgetCity(seed, lowPower);
+		return freezeDeep(evacuate(layout, { lowPower }, dressing));
+	});
+}
+
+function buildBudgetCity(seed: number, lowPower: boolean): BudgetCity {
 	const layout = macrossCity(seed);
 	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
 	const plant = roofPlant(layout);
@@ -40,7 +77,7 @@ export function budgetCity(seed: number, lowPower: boolean): BudgetCity {
 		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
 	).reduce((a, b) => a + b, 0);
 	const dressing = dressCity(layout, { lowPower });
-	return { layout, plant, shell, dressing };
+	return freezeDeep({ layout, plant, shell, dressing });
 }
 
 /** The worst frame of one city over eyes at street height, `step` metres apart. */
@@ -57,7 +94,7 @@ export function worstFrame(
 	let cars: readonly Placement[] = [];
 	let signs = 0;
 	if (evacuation) {
-		const e = evacuate(layout, { lowPower }, placed);
+		const e = budgetEvacuation(seed, lowPower);
 		cars = e.cars;
 		placed = [...placed, ...cars];
 		signs = evacuationTriangles(e, lowPower);
@@ -68,8 +105,7 @@ export function worstFrame(
 	// The alleys' bins, bags, meters and stains (#1216), standard: laid round the same world.
 	placed = [...placed, ...alleyPlacements(alleysIn(world, { lowPower }))];
 	// The shops' things in the evacuation (#1212): kit instances, counted with the kits.
-	if (evacuation)
-		placed = [...placed, ...goodsPlacements(evacuate(layout, { lowPower }, dressing).things)];
+	if (evacuation) placed = [...placed, ...goodsPlacements(budgetEvacuation(seed, lowPower).things)];
 	placed = [...placed, ...plantFor(plant.pieces, lowPower).map((p) => p.placement)];
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {
