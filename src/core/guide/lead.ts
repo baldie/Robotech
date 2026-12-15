@@ -154,6 +154,11 @@ export interface Walker {
 	readonly hover?: number;
 	/** Hovering on its boosters over something low (#770): legs tucked. */
 	readonly hovering?: boolean;
+	/**
+	 * Off its legs, flying up and over to join the grid from off its line
+	 * (guide/roam `climbFirst`, #1475): its wake lays. Set by each roam step.
+	 */
+	readonly aloft?: boolean;
 }
 
 /** A wave's arrival through the way in (#447, core/waves stepDrop): the wall's doors (#594) or the torn ceiling. */

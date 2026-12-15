@@ -163,7 +163,21 @@ describe('state changes', () => {
 			remove: ['in-progress']
 		});
 		expect(labelChanges({ kind: 'release' }).remove).toEqual(['in-progress']);
+		expect(labelChanges({ kind: 'release', note: 'gave up: blocked on #9' }).remove).toEqual([
+			'in-progress'
+		]);
 		expect(labelChanges({ kind: 'unhold' }).remove).toEqual(['held']);
+	});
+
+	it('keeps in-progress on a release that names its PR, until it lands (David, 2026-12-15)', () => {
+		expect(labelChanges({ kind: 'release', note: 'PR #41: the fix' })).toEqual({
+			add: [],
+			remove: []
+		});
+		expect(labelChanges({ kind: 'release', card: 40, note: 'PR #41 waits on the card' })).toEqual({
+			add: [],
+			remove: []
+		});
 		expect(labelChanges({ kind: 'overtaken', by: 1 })).toEqual({ add: [], remove: [] });
 	});
 	it('refuses a hold on David with no card: every wait on David is a card', () => {

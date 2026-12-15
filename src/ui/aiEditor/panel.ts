@@ -338,7 +338,8 @@ export function mountAiEditor(options: AiEditorOptions) {
 	let shown = '';
 	const nav = document.querySelector('nav')!;
 	nav.prepend(button);
-	document.body.append(panel);
+	// Inside the page's <main> landmark (#1468), with the rest of the HUD.
+	(document.querySelector('main') ?? document.body).append(panel);
 	buildLive();
 	build();
 	dirty();

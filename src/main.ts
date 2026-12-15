@@ -144,7 +144,7 @@ import {
 	type FoeHeard
 } from './core/audio/foes';
 import { chatterClip, pickMiriyaVoice } from './core/audio/miriyaVoice';
-import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
+import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
 import { createBoomView } from './render/boom';
@@ -192,9 +192,19 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindDropButton } from './ui/hud/dropButton';
-import { bindDriveButton } from './ui/hud/driveButton';
+import { bindDriveButton, type DriveOffer } from './ui/hud/driveButton';
+import type { InputDevice } from './core/input/intent';
 import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
 import { holdOffer, labelThumbButtons, pickUse, useView } from './ui/hud/usePrompt';
+import {
+	bindChipPresses,
+	chipRadial,
+	glyphDevice,
+	pickPrompts,
+	transformChips,
+	useChips,
+	type ChipView
+} from './ui/hud/chips';
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
@@ -502,6 +512,12 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
+// Input prompts (#1480, Options > Experimental): one design language, or today's two.
+// `?usekey=old` keeps its own old look whatever this says.
+const prompts = useScheme === 'new' ? pickPrompts(search) : 'two';
+if (prompts !== 'two') document.body.dataset['prompts'] = prompts;
+/** The device whose glyphs the HUD draws: the one in hand, or `?glyphs=` for a capture. */
+const hudDevice = () => glyphDevice(search, input.device);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
@@ -520,6 +536,8 @@ const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('
 const fps = mountFps(document, search);
 // The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
 const letterbox = createLetterbox(document.body);
+/** The page's <main> landmark (#1468): HUD parts made at runtime go in it, beside the ones in index.html. */
+const hud: HTMLElement = document.querySelector('main') ?? document.body;
 // A tap or click on the scene skips a cutscene (#1030), never one in the pause menu.
 document.addEventListener('pointerdown', (e) => {
 	const menu = e.target instanceof Element && e.target.closest('#settings');
@@ -806,9 +824,7 @@ watchProtoculture(city?.foot?.protoculture ?? null);
 // gain their tick as it lands; with Run meters off it fades where it is. On
 // the collected event, so a headless capture can raise it. On twos (#505 A);
 // `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
-const pickupWord = pickPickupWord(search)
-	? createPickupWord(document.body, prefersReducedMotion)
-	: null;
+const pickupWord = pickPickupWord(search) ? createPickupWord(hud, prefersReducedMotion) : null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', (ev) => {
@@ -983,8 +999,25 @@ const driveButton = bindDriveButton(document.querySelector<HTMLButtonElement>('#
 const battloidButton = document.querySelector<HTMLButtonElement>('#battloid')!;
 const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
-bindTransformButton(transformButton, input, refocus);
-bindBattloidButton(battloidButton, input, refocus);
+// Input prompts' chips (#1480): Transform's tap chip taps on release, and the
+// Battloid button is its hold chip, the X hold's own (let go early, nothing).
+if (prompts === 'two') {
+	bindTransformButton(transformButton, input, refocus);
+	bindBattloidButton(battloidButton, input, refocus);
+} else {
+	bindChipPresses(
+		transformButton,
+		() => 'tap',
+		{ press: () => input.pressTransform(), hold: () => {} },
+		refocus
+	);
+	bindChipPresses(
+		battloidButton,
+		() => 'hold',
+		{ press: () => {}, hold: (on) => input.pressTransformHold(on) },
+		refocus
+	);
+}
 // Battloid's thruster hop (#705): Space, the pad's X, or this button on touch.
 const hopButton = bindHopButton(document.querySelector<HTMLButtonElement>('#hop')!, input, refocus);
 // The pilot's crouch on touch (#416, #971 S5): held down, they duck.
@@ -1010,8 +1043,11 @@ function offerGuardian(on: boolean) {
 }
 /** Battloid's button (#324): on touch only, wherever Guardian is; not on foot (#222). */
 function showBattloidButton() {
+	// As Transform's hold chip (#1480) on every device, under the tap chip.
 	const show =
-		guardianOffered && (isPhone() || input.device === 'touch') && modeShows(modeNow, 'battloid');
+		guardianOffered &&
+		(prompts !== 'two' ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
+		modeShows(modeNow, 'battloid');
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -1436,13 +1472,13 @@ function retryDue(): boolean {
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
-const miaScreen = createMia(document.body, () => {
+const miaScreen = createMia(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
-const waveHud = createWaveHud(document.body);
-const victoryScreen = createVictory(document.body, () => {
+const waveHud = createWaveHud(hud);
+const victoryScreen = createVictory(hud, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
@@ -1479,24 +1515,22 @@ let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
 // Target acquire (#266, standard since #1326; `?acquire=off` kills it): the brackets fly in at first contact, with the seeker's pips.
-const marker = createTargetMarker(document.body, {
+const marker = createTargetMarker(hud, {
 	acquire: pickAcquire(search),
 	motion: () => !prefersReducedMotion(),
 	onSnap: () => engineSound.acquireTick()
 });
-const lockReticle = createLockReticle(document.body);
+const lockReticle = createLockReticle(hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
-const alertMark = createAlertMark(document.body);
+const alertMark = createAlertMark(hud);
 // The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
 const songNoteOn = pickSongNote(search);
-const songMarks = createSongMarks(songMarkElement(document.body));
-const machineMarker = createMachineMark(document.body);
+const songMarks = createSongMarks(songMarkElement(hud));
+const machineMarker = createMachineMark(hud);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
-const shopMarker = createShopMarks(
-	pickShopMarks(search) ? shopMarkElement(document.body) : () => null
-);
+const shopMarker = createShopMarks(pickShopMarks(search) ? shopMarkElement(hud) : () => null);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -1505,12 +1539,12 @@ const shopMarker = createShopMarks(
 let contact = false;
 /** Ms the boss's lock warning still sounds (#1395): set by its `lock` event, ended by its `salvo`. */
 let bossLockMs = 0;
-const ending = createEnding(document.body);
+const ending = createEnding(hud);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
 const impactFrame = createImpactFrame(document.body);
 // Hand-drawn speed lines at full boost (#270, kept by David 2026-12-09).
-const speedLines = createSpeedLines(document.body);
+const speedLines = createSpeedLines(hud);
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**
@@ -2522,7 +2556,26 @@ const repairRadial = bindRepairRadial(
 );
 // On touch the prompt is the button (#920): a tap, or a hold to repair, as the key.
 const usePresses =
-	useScheme === 'new' && repairRadialEl ? bindExitPresses(repairRadialEl, input) : null;
+	useScheme === 'new' && repairRadialEl && prompts === 'two'
+		? bindExitPresses(repairRadialEl, input)
+		: null;
+// Input prompts (#1480): the hold's chip under the tap's, and both chips press as the key.
+const useHoldEl = document.querySelector<HTMLElement>('#use-hold');
+const useHold = bindRepairRadial(prompts !== 'two' ? useHoldEl : null);
+let centreChips: ChipView[] = [];
+const useChipPresses = {
+	press: () => input.pressExit(),
+	hold: (on: boolean) => input.holdExit(on)
+};
+const chipPresses =
+	prompts === 'two'
+		? []
+		: [
+				repairRadialEl &&
+					bindChipPresses(repairRadialEl, () => centreChips[0]?.role ?? 'none', useChipPresses),
+				useHoldEl &&
+					bindChipPresses(useHoldEl, () => centreChips[1]?.role ?? 'none', useChipPresses)
+			];
 /** The Use prompt was up last frame (#920): hidden, it lets go of a finger it holds. */
 let useShown = false;
 /** David's repair sound (#754), fetched the first time a repair is on offer. */
@@ -2885,6 +2938,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 /** The thumb buttons that show their key (#920 item 7). */
 const keyedButtons = {
 	transform: transformButton,
+	battloid: battloidButton,
 	fire: fireButton,
 	missile: document.querySelector<HTMLButtonElement>('#missile'),
 	hop: document.querySelector<HTMLButtonElement>('#hop'),
@@ -2896,15 +2950,49 @@ const keyedButtons = {
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
-function useFrame(offer: ExitOffer, fighter: boolean) {
+function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
 	const fill = rules.repair && run.repair ? repairFill(run.repair, rules.repair.tuning) : 0;
 	const held = holdOffer(offer) && input.exitHeld();
-	const view = useView(offer, input.device, held, fill);
+	const device = hudDevice();
+	labelThumbButtons(keyedButtons, device, fighter);
+	if (prompts !== 'two') return chipFrame(offer, drive, device, fill);
+	const view = useView(offer, device, held, fill);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	if (useShown && !view) usePresses?.release();
 	useShown = !!view;
-	labelThumbButtons(keyedButtons, input.device, fighter);
+}
+/**
+ * Input prompts' frame (#1480): the centre's chips, top first (a hold under
+ * its tap), and Transform's two chips in the column, their words where a tap
+ * and a hold take you and the hold's ring filling as it is held.
+ */
+function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
+	const lift = offer === 'lower' || offer === 'raise';
+	const held = input.exitHeld();
+	// The lift's hold has no fill of its own: the ring fills only once it rides.
+	centreChips = useChips(offer, drive, device, held, lift ? (held ? 1 : 0) : fill);
+	const touch = input.device === 'touch';
+	const views = [centreChips[0], centreChips[1]];
+	[repairRadial, useHold].forEach((radial, i) => {
+		const chip = views[i];
+		radial.show(chip ? chipRadial(chip) : null);
+		if (!chip) chipPresses[i]?.release();
+	});
+	repairRadialEl?.classList.toggle('tap', !!views[0] && touch);
+	useHoldEl?.classList.toggle('tap', !!views[1] && touch);
+	const form = run.mode?.form ?? 'fighter';
+	const chips = transformChips(form, !battloidButton.hidden, device, input.transformHoldFill);
+	if (transformButton.textContent !== chips.tap.word) transformButton.textContent = chips.tap.word;
+	const hold = chips.hold;
+	battloidButton.classList.toggle('hold', !!hold);
+	if (hold) {
+		if (battloidButton.textContent !== hold.word) battloidButton.textContent = hold.word;
+		const ring = String(Math.round(hold.fill * 100) / 100);
+		if (battloidButton.style.getPropertyValue('--fill') !== ring)
+			battloidButton.style.setProperty('--fill', ring);
+		battloidButton.classList.toggle('held', hold.fill > 0);
+	}
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now (core/run useOffer). */
 function exitOffer(): ExitOffer {
@@ -3302,6 +3390,18 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
+		const waking = leadAlive(run.lead) ? run.lead : null;
+		if (waking)
+			layWake(
+				leadTrail,
+				waking,
+				waking.position.x,
+				waking.position.y,
+				waking.position.z,
+				run.clock
+			);
+		else clearTrail(leadTrail);
 		// The tracer (#1556) relays the record this step took and the craft after it.
 		mpTabs?.step(netClient.record, run.craft, netClient.tick);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
@@ -4220,8 +4320,7 @@ engine.runRenderLoop(() => {
 		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
 			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
-	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
-	else clearTrail(leadTrail);
+	// The wake is laid on the fixed tick, after each step (#1475); the view only reads it.
 	trailView.frame(leadAt, observe(camera).eye, fxClock);
 	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.
@@ -4305,12 +4404,13 @@ engine.runRenderLoop(() => {
 				(guardianOffered && !!rules.guardian?.tuning.cover && (run.mode?.stand ?? 0) >= 1))
 	);
 	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
+	const drive = !paused && ended === null && down === null ? driveOffer(run, rules) : null;
 	if (useScheme === 'old') exitButton.show(useOffer);
 	else {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
-		useFrame(use.centre, caps.input.map === 'flight');
+		useFrame(use.centre, caps.input.map === 'flight', drive);
 	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
 	dropButton.show(
@@ -4321,7 +4421,8 @@ engine.runRenderLoop(() => {
 			!!heldBy(run, rules)
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
-	driveButton.show(!paused && ended === null && down === null ? driveOffer(run, rules) : null);
+	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
+	driveButton.show(prompts !== 'two' && (drive === 'in' || drive === 'dead') ? null : drive);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.

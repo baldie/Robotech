@@ -175,11 +175,10 @@ counts.
 working; take nothing under a live claim; an expired lease is free. The PR that
 closes the issue releases it.
 
-**`in-progress` means an agent is working on it now, nothing else.** When the
-work is done and the PR waits on David (a decision card, a merge word), release
-at once: `npm run status -- <n> release --waiting <card> --note "PR #<pr>: <one line>"`.
-The open PR stops duplicate work, so name it in the note. Whoever picks the
-issue up after the verdict claims it again.
+**`in-progress` shows from the start until the work lands** (David), not a
+count of running agents. With the PR open, release to free the slot, naming it:
+`npm run status -- <n> release [--waiting <card>] --note "PR #<pr>: <one line>"`
+keeps the label until the merge. After a verdict, claim it again.
 
 **Releasing a claim without a PR:** `npm run status -- <n> release --note "<why>"`.
 `in-progress` with no status or claim comment belongs to whoever set it; leave

@@ -11,6 +11,7 @@ import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { startRun } from '../net/start';
 import { STEP_MS } from '../loop';
+import { victorious } from '../waves/waves';
 import type { FootSurroundings } from '../onfoot/exit';
 import { carsWorld, stepDrive, withMoved, type CarSeat, type Drive, type MovedCar } from './drive';
 import { nearCars, shoveCars } from './impact';
@@ -174,5 +175,31 @@ describe('the pilot lost with the car (#1404)', () => {
 		expect(out.run.drive).toMatchObject({ dead: true });
 		expect(out.run.death.mia).toBeNull();
 		expect(out.drive?.lost).toBeUndefined();
+	});
+});
+
+describe('the car dies on the tick the victory stamp lands (#1585)', () => {
+	/** A dying car's run with the boss fallen and the stamp `lead` steps from landing. */
+	function wonRun(lead: number, dying: boolean): Run {
+		const run = seated('driver', dying);
+		const victoryMs = rules.waves!.victoryMs;
+		return {
+			...run,
+			waves: { ...run.waves!, phase: 'won', phaseMs: victoryMs - STEP_MS * lead, escorts: [] }
+		};
+	}
+
+	it('is MIA and never also victorious', () => {
+		let run = stepRun(wonRun(1, true), still, rules).run;
+		expect(run.death.mia).not.toBeNull();
+		for (let i = 0; i < 60; i++) run = stepRun(run, still, rules).run;
+		expect(run.death.mia).not.toBeNull();
+		expect(victorious(run.waves, rules.waves)).toBe(false);
+	});
+
+	it('leaves a plain victory on the same tick unchanged', () => {
+		const run = stepRun(wonRun(1, false), still, rules).run;
+		expect(run.death.mia).toBeNull();
+		expect(victorious(run.waves, rules.waves)).toBe(true);
 	});
 });

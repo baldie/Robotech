@@ -84,6 +84,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'still', label: 'Still' }
 		]
 	}),
+	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
+	// language for what you can press right now (#1480): round chips, centre and side alike.
+	choice({
+		param: 'prompts',
+		label: 'Input prompts',
+		about:
+			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
+		issue: 1480,
+		options: [
+			{ value: 'two', label: 'Two styles' },
+			{ value: 'chips', label: 'Chips' },
+			{ value: 'plate', label: 'Chips on plates' }
+		]
+	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
 	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
 	// page's own run is a city visit with the waves off while it is on.
