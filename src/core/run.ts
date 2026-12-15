@@ -3577,9 +3577,10 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		missionBefore: run.mission,
 		footBefore: run.foot,
 		lead,
-		// The victory stamp's clock (#447) runs on under it, as the MIA screen's does.
+		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
+		// a death in the won window cancels the win, so the run ends one way only.
 		waves: heldWaves(
-			run.waves?.phase === 'won'
+			run.waves?.phase === 'won' && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
 		),
