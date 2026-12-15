@@ -142,6 +142,7 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
+import { chatterClip, pickMiriyaVoice } from './core/audio/miriyaVoice';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
@@ -2152,6 +2153,8 @@ const foeSoundLevel = pickFoeSound(search);
 const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
+/** The voice the final boss in the Queadluun-Rau calls out in (#1462, Experimental > Miriya's voice). */
+const miriyaVoice = pickMiriyaVoice(search);
 /**
  * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
  * here, whatever spotted you, wherever, on foot or flying. David's clip, or
@@ -3459,8 +3462,14 @@ engine.runRenderLoop(() => {
 				soundAlert();
 			},
 			// It called to the others (#1257): the Zentradi chatter, at it (core/audio/foes paces it).
+			// Miriya's voice (#1462): core says which clip a caller of this model calls out in.
 			call: (e) => {
-				if (foeSoundLevel !== null) foeHeard.push({ kind: 'chatter', at: e.at });
+				if (foeSoundLevel !== null)
+					foeHeard.push({
+						kind: 'chatter',
+						at: e.at,
+						clip: chatterClip(e.who.model, miriyaVoice)
+					});
 			},
 			// The boss locked on (#1395): the lock warning sounds until its salvo leaves.
 			lock: () => {

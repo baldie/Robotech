@@ -14,6 +14,7 @@
  * a few events their first sound (FILM_USES). `?newsfx=off` plays the
  * previous sounds instead (PREVIOUS_SFX), a kill switch.
  */
+import { pickMiriyaVoice, withMiriyaVoice } from './miriyaVoice';
 import { pickLevel } from './engine';
 
 /**
@@ -107,7 +108,17 @@ export const FILM_CLIPS = {
 	 * trimmed: core/audio/foes CHATTER_TAKES seeks into it). Measured on the
 	 * files as shipped, the peak the louder codec's (the Ogg).
 	 */
-	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 }
+	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 },
+	/*
+	 * Miriya's voice (#1462, core/audio/miriyaVoice): zentradi_chatter
+	 * pitch-shifted with ffmpeg's rubberband, the same 11.79 s and the same
+	 * call-outs at the same times, so CHATTER_TAKES seek into each alike.
+	 * A: +4 semitones, formants kept; B: +5, formants up 3; C: A through a light
+	 * radio band-pass. Measured the same way, the peak the louder codec's.
+	 */
+	zentradi_chatter_miriya_a: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 },
+	zentradi_chatter_miriya_b: { lufs: -13.7, peakDb: -2.9, seconds: 11.79 },
+	zentradi_chatter_miriya_c: { lufs: -13.7, peakDb: -3.3, seconds: 11.79 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -396,13 +407,15 @@ export const PREVIOUS_SFX: FilmSet = {
 /**
  * Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything
  * else, David's new set. `alertsfx=off` (#1007, a kill switch) takes only the
- * intruder alert back to the synthesised sting.
+ * intruder alert back to the synthesised sting. `?miriyavoice=a|b|c` adds
+ * that voice of the boss's chatter to what is fetched.
  */
 export function pickFilmSet(search: string): FilmSet {
 	const params = new URLSearchParams(search);
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	const off = (word: string) => params.get(word)?.trim().toLowerCase() === 'off';
-	const set = off('newsfx') ? PREVIOUS_SFX : NEW_SFX;
+	// Miriya's voice (#1462, core/audio/miriyaVoice): the picked one is fetched with the chatter.
+	const set = withMiriyaVoice(off('newsfx') ? PREVIOUS_SFX : NEW_SFX, pickMiriyaVoice(search));
 	if (!off('alertsfx') || set.uses.alert.clips.length === 0) return set;
 	return { ...set, uses: { ...set.uses, alert: { ...set.uses.alert, clips: [] } } };
 }
