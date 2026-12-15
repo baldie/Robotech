@@ -93,4 +93,5 @@
 **Card revision**
 **D:**
 **Something else: talk to Tower**
+**Anything filed for David is a card**
 **Tower owes**

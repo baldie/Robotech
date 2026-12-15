@@ -99,6 +99,13 @@ options: only A to E lock). `optionsMarker()` in `tools/autonomy/verdict.ts`
 writes the marker. End an option's title with `(no follow-up)` when choosing
 it needs no ticket (keep what shipped, say).
 
+**Anything filed for David is a card** (David, 2026-12-15). That includes work only
+he can do (an account to set up, something to try, a download): label it
+`decision`, never `task`, so dispatch keeps agents off it and it shows under
+Waiting on David. Give it letters like any card: A done (with what to put
+in a comment, if anything), B Something else: talk to Tower, C still
+working on it. Add letters only for a real choice. Example: #1587.
+
 **Card revision** (#1447). When David picks that letter, or raises a card in
 chat, Tower runs `npm run status -- <card> revising "<what he asked for>"`, then
 files the revised card naming the one it replaces and runs
