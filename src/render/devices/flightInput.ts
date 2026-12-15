@@ -429,13 +429,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const { clientX: x, clientY: y } = event;
 			// A role is fixed on landing: the first free of steer, then lever. On
 			// foot (#222), by where it lands: the radar holds the radar (#1477), the
-			// left half moves, the right looks.
+			// left half moves, the right looks. The right half is the camera's alone,
+			// even where the enlarged radar reaches over it (#1583 review).
 			const taken = new Set([...fingers.values()].map((f) => f.role));
 			const box = canvas.getBoundingClientRect();
+			const left = x < box.left + box.width / 2;
 			const role = foot
-				? onRadar(x, y, radarAt())
+				? left && onRadar(x, y, radarAt())
 					? 'radar'
-					: x < box.left + box.width / 2 && !taken.has('move')
+					: left && !taken.has('move')
 						? 'move'
 						: 'look'
 				: !taken.has('steer')

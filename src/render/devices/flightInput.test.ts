@@ -1354,6 +1354,24 @@ describe('on foot (#222)', () => {
 			expect(both.turn).toBeGreaterThan(0);
 		});
 
+		it('the radar enlarged past the middle never takes a look finger on the right half', () => {
+			footInput();
+			// Grown to 3x from its top left corner: x 25..205 reaches past the middle (120).
+			radarBox.width = radarBox.height = 180;
+			try {
+				finger('pointerdown', 4, 55, 65);
+				finger('pointerdown', 2, 150, 110);
+				finger('pointermove', 2, 170, 110);
+				const step = input.sampleFoot(16);
+				expect(step.radar).toBe(true);
+				expect(step.turn).toBeGreaterThan(0);
+				finger('pointerup', 4, 55, 65);
+				expect(input.sampleFoot(16).radar).toBe(false);
+			} finally {
+				radarBox.width = radarBox.height = 60;
+			}
+		});
+
 		it('a hidden radar takes no touch: the left half runs there', () => {
 			footInput();
 			radarShown = false;
