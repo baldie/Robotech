@@ -62,10 +62,14 @@ import {
 	type Part,
 	type PrefabOpen,
 	type PrefabPlace,
-	type Rect
+	type Rect,
+	type Slope
 } from './layout';
 import { spread } from './placement';
 import { TOWER_PARTS } from './towerParts';
+
+/** Rounded to the millimetre, so a quarter turn's cosines leave no 1e-16 on a wall. */
+const mm = (v: number) => Math.round(v * 1000) / 1000;
 
 /** Any pre-built building: Tactical City's (`prefabs` kit) or a River City landmark (`towers` kit). */
 export type PrefabKind = PrefabId | TowerId;
@@ -83,6 +87,12 @@ export interface PrefabBox extends Rect {
 	 * or canopy the model draws open, where a box set in from it would show.
 	 */
 	readonly solidOnly?: true;
+	/**
+	 * Its top slants (#1406): a ramp's run, walked and driven up as a wedge's
+	 * slanted roof is (core/collision/proxy BoxSlope), its top `drop` under
+	 * `y1` at `side` (in its own frame, turned with it onto the lot).
+	 */
+	readonly slope?: Pick<Slope, 'side' | 'drop'>;
 }
 
 export interface Prefab {
@@ -143,6 +153,68 @@ const square = (x: number, z: number, h: number, y0: number, y1: number): Prefab
 	y1
 });
 
+/** The parking garage's ramp lane in its own frame (#1406): the opening its decks leave for the ramps. */
+const GARAGE_LANE = { x0: 6.4, x1: 9.7, z0: -11, z1: 11 } as const;
+
+/**
+ * One storey's run of the parking garage's ramp (#1406), as the model draws it:
+ * a 0.3 m slab up the lane from its foot at z = 11 (its top at `foot`) to its
+ * head at z = -11 (`head`, the deck above's top), 1:6.7. Walkable, so a run of
+ * wedges whose slanted tops lie on the ramp's one plane, each with a level
+ * underside under its low end: a storey's headroom over the run below kept
+ * (2.7 m at least).
+ */
+function garageRamp(foot: number, head: number): PrefabBox[] {
+	const { x0, x1, z0, z1 } = GARAGE_LANE;
+	const pieces = 11;
+	const len = (z1 - z0) / pieces;
+	const rise = ((head - foot) * len) / (z1 - z0);
+	const out: PrefabBox[] = [];
+	for (let i = 0; i < pieces; i++) {
+		const lo = mm(foot + rise * i),
+			hi = mm(foot + rise * (i + 1));
+		out.push({
+			x0,
+			x1,
+			z0: mm(z1 - len * (i + 1)),
+			z1: mm(z1 - len * i),
+			y0: Math.max(0, mm(lo - 0.3)),
+			y1: hi,
+			// Low toward its foot (+z).
+			slope: { side: 'z1', drop: mm(hi - lo) }
+		});
+	}
+	return out;
+}
+
+/** One of the parking garage's decks (#1406): its slab round the ramp's opening, the middle piece last. */
+function garageDeck(y0: number, y1: number): PrefabBox[] {
+	const { x0, z0, z1 } = GARAGE_LANE;
+	return [
+		{ x0: -10, x1: 10, z0: -16, z1: z0, y0, y1 },
+		{ x0: -10, x1: 10, z0: z1, z1: 16, y0, y1 },
+		{ x0: -10, x1: x0, z0, z1, y0, y1 }
+	];
+}
+
+/**
+ * The parapet round one of the parking garage's decks (#1406): 0.24 m thick,
+ * from under its slab to `top`; and the steel handrail along the ramp's
+ * opening on its inner side, 7 cm under it (the model's is 6 cm thick: ours
+ * 12, still a rail).
+ */
+function garageParapet(y0: number, top: number): PrefabBox[] {
+	const t = 0.24;
+	const { x0, z0, z1 } = GARAGE_LANE;
+	return [
+		{ x0: -10, x1: 10, z0: -16, z1: -16 + t, y0, y1: top },
+		{ x0: -10, x1: 10, z0: 16 - t, z1: 16, y0, y1: top },
+		{ x0: -10, x1: -10 + t, z0: -16 + t, z1: 16 - t, y0, y1: top },
+		{ x0: 10 - t, x1: 10, z0: -16 + t, z1: 16 - t, y0, y1: top },
+		{ x0: x0 - 0.06, x1: x0 + 0.06, z0, z1, y0, y1: mm(top - 0.07) }
+	];
+}
+
 /**
  * The parking garage's stand-in (#1295): each deck's slab, its parapet ring and
  * the columns, 3 cm inside the model's concrete. The slabs leave out the ramp's
@@ -197,7 +269,10 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	bank: {
 		foot: { x0: -10.25, x1: 10.25, z0: -7.25, z1: 8.66 },
 		parts: [
-			{ x0: -3, x1: 3, z0: 7.25, z1: 8.66, y0: 0, y1: 4.3, solidOnly: true },
+			// The portico (#1406): its two columns and its canopy, open between them as drawn.
+			{ x0: -2.47, x1: -1.93, z0: 7.63, z1: 8.17, y0: 0, y1: 4, solidOnly: true },
+			{ x0: 1.93, x1: 2.47, z0: 7.63, z1: 8.17, y0: 0, y1: 4, solidOnly: true },
+			{ x0: -3, x1: 3, z0: 7.25, z1: 8.66, y0: 3.95, y1: 4.3, solidOnly: true },
 			{ x0: -10.25, x1: 10.25, z0: -7.25, z1: 7.25, y0: 0, y1: 9.05 }
 		],
 		color: 2,
@@ -212,7 +287,18 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	city_hall: {
 		foot: { x0: -20.19, x1: 20.19, z0: -6.19, z1: 11.56 },
 		parts: [
-			{ x0: -9.4, x1: 9.4, z0: 6.19, z1: 10.35, y0: 0, y1: 7.5, solidOnly: true },
+			// The portico (#1406): six columns on their 1.2 m plinths and the canopy over them,
+			// open between as drawn, the floor under it a step over the street.
+			...[-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x): PrefabBox => ({
+				x0: x - 0.6,
+				x1: x + 0.6,
+				z0: 8.6,
+				z1: 9.8,
+				y0: 0,
+				y1: 6.6,
+				solidOnly: true
+			})),
+			{ x0: -9.4, x1: 9.4, z0: 6.19, z1: 10.15, y0: 6.6, y1: 7.5, solidOnly: true },
 			{ x0: -20.19, x1: 20.19, z0: -6.19, z1: 6.19, y0: 0, y1: 9.6 },
 			{ x0: -10.8, x1: -7.5, z0: -0.79, z1: 5.85, y0: 0, y1: 12.55 }
 		],
@@ -251,6 +337,16 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 		foot: { x0: -19.1, x1: 17.22, z0: -14.8, z1: 18.8 },
 		parts: [
 			{ x0: -16, x1: 16, z0: 13, z1: 17, y0: 0, y1: 1.2 },
+			// The steps up onto the dock along its whole front (#1406): six 0.2 m risers, 0.3 m treads.
+			...[1.2, 1, 0.8, 0.6, 0.4, 0.2].map((y1, i): PrefabBox => ({
+				x0: -16.6,
+				x1: 16.6,
+				z0: mm(17 + 0.3 * i),
+				z1: mm(17.3 + 0.3 * i),
+				y0: 0,
+				y1,
+				solidOnly: true
+			})),
 			{ x0: -17, x1: 17, z0: -13, z1: 13, y0: 0, y1: 8.3 }
 		],
 		color: 5,
@@ -273,26 +369,34 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	// its right side (x 6.4 to 9.7 m, z -11 to 11), a stair core in its front left
 	// corner, and a ticket booth and barrier before its entrance. Its seven parked
 	// cars are left out at bake (tools/assets/kits.ts PREFAB_SKIP). Its parts are
-	// what it is solid in: the decks as slabs over open storeys, the columns, the
-	// ramp lane and the stair core whole (sealed: no one drives up), and the booth.
-	// The sign over its entrance (to 10.5 m) and the parapets are no part: a pilot
-	// passes them. Its stand-in is its own (`standIn`): its parts set in would
-	// show through its open sides.
+	// what it is solid in, walked as it looks (#1406): each ramp's run sloped up
+	// the lane (`garageRamp`), the decks as slabs over open storeys round the
+	// ramp's opening, every column, the kerb beside the lane, the parapets round
+	// the decks, the stair core whole (sealed: its stair is inside) and the booth.
+	// The sign over its entrance (to 10.5 m) is no part: a pilot passes it. Its
+	// stand-in is its own (`standIn`): its parts set in would show through its
+	// open sides.
 	parking_garage: {
 		foot: { x0: -10.02, x1: 10.01, z0: -16.01, z1: 18.6 },
 		parts: [
-			// The stair core, then the ramp lane, each from the ground to the roof deck.
+			// The stair core, from the ground to the roof deck.
 			{ x0: -9.75, x1: -6.75, z0: 10.33, z1: 15.6, y0: 0, y1: 6.7 },
-			{ x0: 6.4, x1: 10, z0: -11, z1: 11, y0: 0, y1: 6.7 },
+			// The ramp: the ground floor (its asphalt at 0.1 m) up to deck 2, deck 2 up to the roof deck.
+			...garageRamp(0.1, 3.4),
+			...garageRamp(3.4, 6.7),
+			// The kerb along the lane's inner side on the ground floor, a step high.
+			{ x0: 6.25, x1: 6.4, z0: -11, z1: 11, y0: 0, y1: 0.5, solidOnly: true },
 			// The ticket booth before the entrance.
 			{ x0: 6.3, x1: 7.5, z0: 17.2, z1: 18.6, y0: 0, y1: 2.6, solidOnly: true },
-			// The columns the stair core and the ramp lane do not hold, to under the roof deck.
-			...GARAGE_COLUMNS.filter(([x, z]) => !(x > 6 && Math.abs(z) < 11)).map(([x, z]) =>
-				square(x, z, 0.3, 0, 6.35)
-			),
-			// Deck 2's slab, then the roof deck's, the main roof.
-			{ x0: -10, x1: 10, z0: -16, z1: 16, y0: 3.05, y1: 3.4 },
-			{ x0: -10, x1: 10, z0: -16, z1: 16, y0: 6.35, y1: 6.7 }
+			// The columns, to under the roof deck (the lane's outer three beside the ramp).
+			...GARAGE_COLUMNS.map(([x, z]) => square(x, z, 0.3, 0, 6.35)),
+			// The parapets and the opening's handrails, from under each deck's slab: a rim over its
+			// asphalt, as a generated roof's.
+			...garageParapet(3.05, 4.5),
+			...garageParapet(6.35, 7.8),
+			// Deck 2's slab, then the roof deck's, its middle piece the main roof.
+			...garageDeck(3.05, 3.4),
+			...garageDeck(6.35, 6.7)
 		],
 		color: 8,
 		inset: 0.5,
@@ -446,9 +550,6 @@ const OUT: Record<Side, readonly [number, number]> = {
 	z1: [0, 1]
 };
 
-/** Rounded to the millimetre, so a quarter turn's cosines leave no 1e-16 on a wall. */
-const mm = (v: number) => Math.round(v * 1000) / 1000;
-
 /**
  * A rect of a prefab's frame (the pack's) as the model is drawn in its own
  * frame (#1413): x negated, as render/city/kitView's vertexData negates every
@@ -486,6 +587,19 @@ export function placeRect(pack: Rect, x: number, z: number, yaw: number): Rect {
 		z0: mm(z + Math.min(...zs)),
 		z1: mm(z + Math.max(...zs))
 	};
+}
+
+/**
+ * A side of a prefab's frame (the pack's) on the lot, as `placeRect` turns its
+ * rects (#1406): x negated as drawn, then turned by `yaw`.
+ */
+export function placeSide(side: Side, yaw: number): Side {
+	const [u, w] = OUT[side];
+	const c = Math.round(Math.cos(yaw)),
+		s = Math.round(Math.sin(yaw));
+	const x = -u * c + w * s,
+		z = u * s + w * c;
+	return x > 0.5 ? 'x1' : x < -0.5 ? 'x0' : z > 0.5 ? 'z1' : 'z0';
 }
 
 const alongOf = (side: Side, r: Rect) => (side[0] === 'x' ? r.z1 - r.z0 : r.x1 - r.x0);
@@ -612,7 +726,9 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 	const y = 0;
 	const parts: Part[] = p.parts.map((q) => ({
 		...placeRect(q, x, z, yaw),
-		shape: 'box',
+		// A ramp's run (#1406): a wedge, its slant turned as its rect is.
+		shape: q.slope ? 'wedge' : 'box',
+		...(q.slope ? { slope: { side: placeSide(q.slope.side, yaw), drop: q.slope.drop } } : {}),
 		y0: y + q.y0,
 		y1: y + q.y1,
 		facade: 'plain',

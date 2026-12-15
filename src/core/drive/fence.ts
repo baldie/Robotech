@@ -72,8 +72,11 @@ export function driveFence(layout: CityLayout): FenceRect[] {
 			out.push({ kind: 'stairs', ...rect, y0: 0, y1: top + FENCE_RISE });
 		}
 	for (const b of layout.buildings)
-		for (const p of b.parts)
+		for (const p of b.parts) {
+			// A pre-built building's ramp (#1406, the parking garage's): driven up, as a road's.
+			if (b.prefab && p.shape === 'wedge') continue;
 			out.push({ kind: 'building', x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+		}
 	return out;
 }
 
