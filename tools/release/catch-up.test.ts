@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BATCH_MINUTES, batchCheck, type CommitStatus } from './batch.mjs';
-import {
-	MARGIN_MS,
-	MAX_ROUNDS,
-	SETTLE_MS,
-	lastBuildAt,
-	planDeploy,
-	runDeploy,
-	type DeployDeps
-} from './catch-up.ts';
-import { decideBuild } from './quiet-hours.mjs';
+import { readFileSync } from 'node:fs';
+import { BATCH_MINUTES } from './batch.mjs';
+import { MARGIN_MS, MAX_ROUNDS, lastBuildAt, planDeploy, runDeploy, type DeployDeps } from './catch-up.ts';
+import { isQuietHour, pacificHour } from './quiet-hours.mjs';
 import type { DeploymentSummary } from './vercel.ts';
 
 const T0 = Date.parse('2026-07-15T18:00:00Z'); // 11:00 PDT
@@ -73,23 +66,14 @@ describe('planDeploy, a catch-up run (push / CI)', () => {
 			})
 		).toEqual({ plan: 'deploy' });
 	});
-	it('waits for a just-merged head to get its own push build first', () => {
+	it('builds a just-merged head at once: no push build exists to race (#1534)', () => {
 		expect(
 			planDeploy({
 				event: 'push',
 				now: at(17),
 				headSha: 'h',
-				headMergedAt: T0 + 16.5 * MIN,
-				deployments: []
-			})
-		).toEqual({ plan: 'wait', ms: SETTLE_MS - 0.5 * MIN });
-		expect(
-			planDeploy({
-				event: 'push',
-				now: at(17),
-				headSha: 'h',
-				headMergedAt: T0 + 14 * MIN,
-				deployments: []
+				headMergedAt: T0 + 16.9 * MIN,
+				deployments: [row('old', 'READY', 0)]
 			})
 		).toEqual({ plan: 'deploy' });
 	});
@@ -103,18 +87,25 @@ describe('planDeploy, a catch-up run (push / CI)', () => {
 			})
 		).toEqual({ plan: 'skip:quiet-hours' });
 	});
-	it('BATCH_MINUTES=0 turns it off', () => {
+	it('BATCH_MINUTES=0 builds every head at once: the catch-up is the only way in (#1534)', () => {
 		expect(
 			planDeploy({
 				event: 'push',
-				now: at(17),
+				now: at(1),
 				headSha: 'h',
-				deployments: [],
+				deployments: [row('old', 'READY', 0)],
 				minutes: 0
 			})
-		).toEqual({
-			plan: 'skip:batching-off'
-		});
+		).toEqual({ plan: 'deploy' });
+		expect(
+			planDeploy({
+				event: 'push',
+				now: at(1),
+				headSha: 'h',
+				deployments: [row('h', 'READY', 0)],
+				minutes: 0
+			})
+		).toEqual({ plan: 'skip:already-deployed' });
 	});
 });
 
@@ -184,169 +175,110 @@ describe('runDeploy, a catch-up run', () => {
 		expect(f.sleeps).toHaveLength(MAX_ROUNDS);
 		expect(f.created).toEqual([]);
 	});
-	it('with batching off it reads nothing and builds nothing', async () => {
-		const f = fakeDeps([], {
-			minutes: 0,
-			mainHead: () => {
-				throw new Error('must not read');
-			}
-		});
-		expect((await runDeploy(f.deps)).plan).toBe('skip:batching-off');
+	it('with batching off it builds the head without waiting (#1534)', async () => {
+		const f = fakeDeps([row('old', 'READY', 4)], { minutes: 0 });
+		expect((await runDeploy(f.deps)).plan).toBe('deploy');
+		expect(f.sleeps).toEqual([]);
+		expect(f.created).toHaveLength(1);
 	});
 });
 
-// ---------------------------------------------------------------------------
-// A simulated burst: the real Ignored Build Step decision (decideBuild, with
-// batchCheck reading fake GitHub statuses) and the real catch-up plan, on one
-// virtual clock. Each merge starts a Vercel build attempt whose step runs 4 s
-// later; each merge's CI finishes 8 min later and starts a catch-up run, and a
-// newer run cancels a waiting older one (the workflow's cancel-in-progress).
 
-interface Attempt {
+// ---------------------------------------------------------------------------
+// A simulated burst (#1534): main has no Git deploys, so the only production
+// builds are the ones the catch-up asks for. Each merge starts a catch-up run
+// at once (push) and another when its CI finishes; a newer run cancels an
+// older one (the workflow's cancel-in-progress). One virtual clock.
+
+interface Build {
 	sha: string;
 	createdAt: number;
-	decidedAt: number;
-	built: boolean | null;
 }
 
-function simulate(opts: { mergesAt: number[]; earlierBuildAt?: number; ciMinutes?: number }) {
+function simulate(opts: {
+	mergesAt: number[];
+	earlierBuildAt?: number;
+	ciMinutes?: number;
+	minutes?: number;
+}) {
 	const ci = (opts.ciMinutes ?? 8) * MIN;
 	const chain = ['base', ...opts.mergesAt.map((_, i) => `m${i + 1}`)];
 	const mergedAt = new Map<string, number>([['base', T0 - 120 * MIN]]);
 	opts.mergesAt.forEach((m, i) => mergedAt.set(`m${i + 1}`, T0 + m * MIN));
-	const attempts: Attempt[] = [];
+	const builds: Build[] = [];
 	if (opts.earlierBuildAt !== undefined) {
-		const t = T0 + opts.earlierBuildAt * MIN;
-		attempts.push({ sha: 'base', createdAt: t, decidedAt: t, built: true });
+		builds.push({ sha: 'base', createdAt: T0 + opts.earlierBuildAt * MIN });
 	}
-	let now = 0;
-
 	const headAt = (t: number) =>
 		[...chain].reverse().find((s) => (mergedAt.get(s) ?? Infinity) <= t)!;
-	const statusesOf = (sha: string): CommitStatus[] =>
-		attempts
-			.filter((a) => a.sha === sha && a.createdAt <= now)
-			.flatMap((a) => {
-				const out: CommitStatus[] = [
-					{
-						state: 'pending',
-						description: 'Vercel is deploying your app',
-						created_at: new Date(a.createdAt).toISOString()
-					}
-				];
-				if (a.built === false && a.decidedAt <= now) {
-					out.push({
-						state: 'success',
-						description: 'Canceled by Ignored Build Step',
-						created_at: new Date(a.decidedAt + 1000).toISOString()
-					});
-				}
-				if (a.built === true && a.createdAt + MIN <= now) {
-					out.push({
-						state: 'success',
-						description: 'Deployment has completed',
-						created_at: new Date(a.createdAt + MIN).toISOString()
-					});
-				}
-				return out;
-			});
-	const gh = {
-		async commit(sha: string) {
-			const i = chain.indexOf(sha);
-			return { parents: i > 0 ? [chain[i - 1]!] : [] };
-		},
-		async statuses(sha: string) {
-			return statusesOf(sha);
-		}
-	};
-	const vercelRows = (): DeploymentSummary[] =>
-		attempts
-			.filter((a) => a.createdAt <= now)
-			.map((a, i) => ({
+	const rows = (now: number): DeploymentSummary[] =>
+		builds
+			.filter((b) => b.createdAt <= now)
+			.map((b, i) => ({
 				id: `dpl_${i}`,
 				target: 'production',
-				state: a.built === false ? 'CANCELED' : a.built === null ? 'QUEUED' : 'READY',
-				sha: a.sha,
-				createdAt: a.createdAt
+				state: 'READY',
+				sha: b.sha,
+				createdAt: b.createdAt
 			}));
 
-	type Ev =
-		| { t: number; kind: 'attempt'; sha: string }
-		| { t: number; kind: 'step'; attempt: Attempt }
-		| { t: number; kind: 'catchup'; run: number };
-	const queue: Ev[] = [];
-	opts.mergesAt.forEach((m, i) => {
-		queue.push({ t: T0 + m * MIN, kind: 'attempt', sha: `m${i + 1}` });
-		queue.push({ t: T0 + m * MIN + ci, kind: 'catchup', run: i + 1 });
-	});
-	let latestRun = 0;
+	// Every trigger, in time order, gets the next run number.
+	const triggers = opts.mergesAt
+		.flatMap((m) => [T0 + m * MIN, T0 + m * MIN + ci])
+		.sort((a, b) => a - b)
+		.map((t, i) => ({ t, run: i + 1 }));
+	const queue = [...triggers];
+	const startedBy = (t: number) => triggers.filter((x) => x.t <= t).length;
 
-	return (async () => {
-		while (queue.length) {
-			queue.sort((a, b) => a.t - b.t);
-			const ev = queue.shift()!;
-			now = ev.t;
-			if (ev.kind === 'attempt') {
-				const a: Attempt = { sha: ev.sha, createdAt: now, decidedAt: now + 4000, built: null };
-				attempts.push(a);
-				queue.push({ t: a.decidedAt, kind: 'step', attempt: a });
-			} else if (ev.kind === 'step') {
-				const r = await decideBuild({
-					ref: 'main',
-					sha: ev.attempt.sha,
-					repo: 'o/r',
-					now: new Date(now),
-					batch: (input) => batchCheck({ ...input, gh })
-				});
-				ev.attempt.built = r.build;
-			} else {
-				latestRun = Math.max(latestRun, ev.run);
-				if (ev.run !== latestRun) continue; // canceled by a newer run
-				const p = planDeploy({
-					event: 'push',
-					now: new Date(now),
-					headSha: headAt(now),
-					headMergedAt: mergedAt.get(headAt(now)) ?? null,
-					deployments: vercelRows()
-				});
-				if (p.plan === 'wait') queue.push({ t: now + p.ms, kind: 'catchup', run: ev.run });
-				if (p.plan === 'deploy') queue.push({ t: now, kind: 'attempt', sha: headAt(now) });
-			}
-		}
-		return {
-			builds: attempts.filter((a) => a.built && a.sha !== 'base'),
-			head: chain[chain.length - 1]!
-		};
-	})();
+	while (queue.length) {
+		queue.sort((a, b) => a.t - b.t || a.run - b.run);
+		const ev = queue.shift()!;
+		if (startedBy(ev.t) !== ev.run) continue; // a newer run cancelled this one
+		const p = planDeploy({
+			event: 'push',
+			now: new Date(ev.t),
+			headSha: headAt(ev.t),
+			headMergedAt: mergedAt.get(headAt(ev.t)) ?? null,
+			deployments: rows(ev.t),
+			minutes: opts.minutes
+		});
+		if (p.plan === 'wait') queue.push({ t: ev.t + p.ms, run: ev.run });
+		if (p.plan === 'deploy') builds.push({ sha: headAt(ev.t), createdAt: ev.t });
+	}
+	return {
+		builds: builds.filter((b) => b.sha !== 'base'),
+		head: chain[chain.length - 1]!
+	};
 }
 
-describe('a simulated burst of 8 merges inside one window', () => {
+describe('a simulated burst of 8 merges inside one window (API deploys only)', () => {
 	const span = W - 2; // the burst's length in minutes, inside one window
 	const burst = Array.from({ length: 8 }, (_, i) => (i * span) / 7); // 0 … span min
 
-	it('inside a batch window: exactly one production build, of the last merge', async () => {
-		const { builds, head } = await simulate({ mergesAt: burst, earlierBuildAt: -1 });
+	it('inside a batch window: exactly one production build, of the last merge', () => {
+		const { builds, head } = simulate({ mergesAt: burst, earlierBuildAt: -1 });
 		expect(builds.map((b) => b.sha)).toEqual([head]);
 	});
 
-	it('after a quiet spell: the first merge builds at once, then the last merge once, and nothing between', async () => {
-		const { builds, head } = await simulate({ mergesAt: burst });
+	it('after a quiet spell: the first merge builds at once, then the last merge once', () => {
+		const { builds, head } = simulate({ mergesAt: burst });
 		expect(builds.map((b) => b.sha)).toEqual(['m1', head]);
+		expect(builds[0]!.createdAt).toBe(T0);
 		expect(builds[1]!.createdAt - builds[0]!.createdAt).toBeGreaterThanOrEqual(W * MIN);
 	});
 
-	it('the head deploys within the window (plus margin) of its merge, whenever CI finishes inside it', async () => {
-		for (const ciMinutes of [2, W / 2, W - 1]) {
-			const { builds } = await simulate({ mergesAt: burst, earlierBuildAt: -1, ciMinutes });
+	it('the head deploys within the window (plus margin) of its merge, whenever CI finishes', () => {
+		for (const ciMinutes of [2, W / 2, W - 1, 3 * W]) {
+			const { builds } = simulate({ mergesAt: burst, earlierBuildAt: -1, ciMinutes });
 			const last = builds[builds.length - 1]!;
 			expect(last.sha).toBe('m8');
 			expect(last.createdAt - (T0 + span * MIN)).toBeLessThanOrEqual(W * MIN + MARGIN_MS);
 		}
 	});
 
-	it('a steady merge every quarter window for an hour: at most one build per window, ending on the head', async () => {
+	it('a steady merge every quarter window for an hour: at most one build per window, ending on the head', () => {
 		const steady = Array.from({ length: (4 * 60) / W }, (_, i) => (i * W) / 4);
-		const { builds, head } = await simulate({ mergesAt: steady });
+		const { builds, head } = simulate({ mergesAt: steady });
 		expect(builds[builds.length - 1]!.sha).toBe(head);
 		for (let i = 1; i < builds.length; i++) {
 			expect(builds[i]!.createdAt - builds[i - 1]!.createdAt).toBeGreaterThanOrEqual(W * MIN);
@@ -354,8 +286,71 @@ describe('a simulated burst of 8 merges inside one window', () => {
 		expect(builds.length).toBeLessThan(steady.length / 2);
 	});
 
-	it('a lone merge builds at once and the catch-up adds nothing', async () => {
-		const { builds } = await simulate({ mergesAt: [0] });
-		expect(builds.map((b) => b.sha)).toEqual(['m1']);
+	it('a lone merge builds at once, on its push, and CI adds nothing', () => {
+		const { builds } = simulate({ mergesAt: [0] });
+		expect(builds).toEqual([{ sha: 'm1', createdAt: T0 }]);
+	});
+
+	it('BATCH_MINUTES=0: every merge builds itself, on its push', () => {
+		const { builds } = simulate({ mergesAt: [0, 1, 2], minutes: 0 });
+		expect(builds.map((b) => b.sha)).toEqual(['m1', 'm2', 'm3']);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Quiet hours (#944, #1534): with Git deploys of main off, the catch-up is the
+// only thing that asks Vercel for a build, so it alone keeps the rule. Every
+// trigger, every 15 minutes of a PDT and a PST day, any batching.
+
+describe('nothing asks Vercel for a build from 22:00 to 06:00 Pacific', () => {
+	const events = ['push', 'workflow_run', 'schedule', 'workflow_dispatch'];
+	const instants = ['2026-07-15', '2026-01-15'].flatMap((day) =>
+		Array.from({ length: 96 }, (_, q) => new Date(Date.parse(`${day}T00:00:00Z`) + q * 15 * MIN))
+	);
+	it('no trigger plans a deploy (or a wait) in a quiet hour', () => {
+		for (const now of instants) {
+			if (!isQuietHour(pacificHour(now))) continue;
+			for (const event of events) {
+				for (const minutes of [undefined, 0]) {
+					const p = planDeploy({ event, now, headSha: 'h', deployments: [], minutes });
+					expect(p.plan, `${event} ${now.toISOString()}`).toMatch(/^skip:/);
+				}
+			}
+		}
+	});
+	it('runDeploy makes no call at all then, a dispatch included', async () => {
+		const night = new Date('2026-07-15T23:00:00-07:00');
+		for (const event of events) {
+			const f = fakeDeps([], {
+				event,
+				now: () => night,
+				mainHead: () => {
+					throw new Error('must not read');
+				}
+			});
+			expect((await runDeploy(f.deps)).plan).toMatch(/^skip:/);
+			expect(f.created).toEqual([]);
+		}
+	});
+	it('in the day every trigger may build main head (the cron only at 06:xx)', () => {
+		for (const now of instants) {
+			const hour = pacificHour(now);
+			if (isQuietHour(hour)) continue;
+			for (const event of ['push', 'workflow_run', 'workflow_dispatch']) {
+				expect(planDeploy({ event, now, headSha: 'h', deployments: [] }).plan).toBe('deploy');
+			}
+			expect(planDeploy({ event: 'schedule', now, headSha: 'h', deployments: [] }).plan).toBe(
+				hour === 6 ? 'deploy' : 'skip:not-six-pacific'
+			);
+		}
+	});
+});
+
+describe('vercel.json (#1534)', () => {
+	const config = JSON.parse(readFileSync('vercel.json', 'utf8')) as {
+		git?: { deploymentEnabled?: Record<string, boolean> };
+	};
+	it('no branch deploys on push: main reaches production only through the API', () => {
+		expect(config.git?.deploymentEnabled).toEqual({ '**': false, main: false });
 	});
 });

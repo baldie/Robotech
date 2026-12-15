@@ -55,6 +55,7 @@ describe('planDeploy, a morning run (cron / dispatch)', () => {
 	});
 	it('builds at once: no batch wait, and still runs with batching off', () => {
 		const recent = { ...row('old', 'READY'), createdAt: SIX_PDT.getTime() - 60_000 };
+		// headMergedAt is now: the morning run never waits for a merge to settle.
 		const plan = (event: string, minutes?: number) =>
 			planDeploy({
 				...base,
@@ -68,9 +69,11 @@ describe('planDeploy, a morning run (cron / dispatch)', () => {
 		expect(plan('workflow_dispatch')).toEqual({ plan: 'deploy' });
 		expect(plan('schedule', 0)).toEqual({ plan: 'deploy' });
 	});
-	it('a dispatch in quiet hours still asks (Vercel then skips the build)', () => {
+	it('a dispatch in quiet hours asks nothing: a skipped build would still count (#1534)', () => {
 		const night = new Date('2026-07-15T23:00:00-07:00');
-		expect(planDeploy({ ...base, event: 'workflow_dispatch', now: night }).plan).toBe('deploy');
+		expect(planDeploy({ ...base, event: 'workflow_dispatch', now: night }).plan).toBe(
+			'skip:quiet-hours'
+		);
 	});
 });
 

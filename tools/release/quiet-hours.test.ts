@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { isQuietHour, pacificHour, shouldBuild } from './quiet-hours.mjs';
+import { decideBuild, isQuietHour, pacificHour, shouldBuild } from './quiet-hours.mjs';
 
 // PST is UTC-8 (January), PDT is UTC-7 (July).
 const PST = (hhmm: string) => new Date(`2026-01-15T${hhmm}:00-08:00`);
@@ -56,5 +56,17 @@ describe('the CLI Vercel runs', () => {
 			encoding: 'utf8'
 		});
 		expect(out).toMatch(/some-branch is not main/);
+	});
+});
+
+describe('decideBuild, the Ignored Build Step (#1534)', () => {
+	it('in the day main builds with no batching check: the catch-up batched before it asked', async () => {
+		const noon = PDT('12:00');
+		expect(await decideBuild({ ref: 'main', now: noon })).toEqual(shouldBuild('main', noon));
+		expect((await decideBuild({ ref: 'main', now: noon })).build).toBe(true);
+	});
+	it('still skips quiet hours and non-main refs, a backstop for anything else that deploys', async () => {
+		expect((await decideBuild({ ref: 'main', now: PST('23:30') })).build).toBe(false);
+		expect((await decideBuild({ ref: 'feature', now: PDT('12:00') })).build).toBe(false);
 	});
 });
