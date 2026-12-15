@@ -71,6 +71,16 @@ export function checkOpenPrefabs(
 			if (f.part !== bodyIndex) bad.push(`${at}: floor ${k} in part ${f.part}, not its body`);
 			if (f.ceiling > body.y1 - 0.2) bad.push(`${at}: floor ${k}'s ceiling over its roof`);
 		});
+		// Its top floor's ceiling the model's own, where the model is seated (#1500).
+		const top = inside.floors.at(-1);
+		if (
+			top &&
+			p.enter!.ceiling !== undefined &&
+			Math.abs(top.ceiling - (place.y + p.enter!.ceiling)) > 1e-6
+		)
+			bad.push(
+				`${at}: its top ceiling at ${top.ceiling}, the model's at ${place.y + p.enter!.ceiling}`
+			);
 		if (inside.roof) bad.push(`${at}: a way onto the roof, which its model has no headhouse for`);
 		// Its doors: the model's doorways, our rule's size, nothing else.
 		const doors = inside.doors;
@@ -90,7 +100,8 @@ export function checkOpenPrefabs(
 				bad.push(`${at}: not a street door`);
 			if (Math.abs(d.out[0] - out[0]!) > 1e-6 || Math.abs(d.out[1] - out[1]!) > 1e-6)
 				bad.push(`${at}: a door facing (${d.out}), its front (${out})`);
-			if (d.y1 > way.y1 + HEAD_SLACK) bad.push(`${at}: its door's head over the model's`);
+			// The model's doorway's head where it is seated (#1500).
+			if (d.y1 > place.y + way.y1 + HEAD_SLACK) bad.push(`${at}: its door's head over the model's`);
 			// Inside the model's opening, across its front.
 			for (const e of [d.a, d.b]) {
 				const along = Math.abs(out[0]!) > 0.5 ? e[1] : e[0];

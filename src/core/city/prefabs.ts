@@ -445,7 +445,12 @@ export const PREFABS: Readonly<Record<PrefabKind, Prefab>> = {
 	// The town hall: a 30 x 18 m block of three tall storeys to its eaves at 13.8 m
 	// under a pitched roof, and a clock tower over its front to the belfry at
 	// 30.5 m, its copper spire to 44.3 m no part.
-	town_hall: tower('town_hall', { x0: -15.2, x1: 15.2, z0: -9.79, z1: 9.79 }, 2)
+	// Its doorway's sill (#1500), a strip at the pack's street level under its step: on the paving's
+	// top, so the paving is drawn open under it.
+	town_hall: tower('town_hall', { x0: -15.2, x1: 15.2, z0: -9.79, z1: 9.79 }, 2, {
+		top: 0.001,
+		rect: { x0: -1.1, x1: 1.1, z0: 4.49, z1: 4.63 }
+	})
 };
 
 /**
@@ -548,8 +553,15 @@ export function pickPrefabDoors(search: string): 'sealed' | 'open' {
 }
 
 /** A landmark tower (#1294): its footprint, its parts from TOWER_PARTS, sealed like any prefab. */
-function tower(id: TowerId, foot: Rect, color: number): Prefab {
-	return { foot, parts: TOWER_PARTS[id], color, inset: 0.5, slack: { along: 12, deep: 16 } };
+function tower(id: TowerId, foot: Rect, color: number, floor?: Prefab['floor']): Prefab {
+	return {
+		foot,
+		parts: TOWER_PARTS[id],
+		color,
+		inset: 0.5,
+		slack: { along: 12, deep: 16 },
+		...(floor ? { floor } : {})
+	};
 }
 
 export const PREFAB = {
@@ -776,14 +788,21 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 			y,
 			z,
 			yaw,
-			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {}),
+			...(p.enter && open ? { open: openOf(p.enter, p, x, y, z, yaw) } : {}),
 			...(p.floor ? { floor: placeRect(p.floor.rect, x, z, yaw) } : {})
 		}
 	};
 }
 
 /** A walk-in prefab's inside as the layout carries it (#1381): its doors on its body's front, in the world. */
-function openOf(enter: PrefabEnter, p: Prefab, x: number, z: number, yaw: number): PrefabOpen {
+function openOf(
+	enter: PrefabEnter,
+	p: Prefab,
+	x: number,
+	y: number,
+	z: number,
+	yaw: number
+): PrefabOpen {
 	const body = p.parts.at(-1)!;
 	const doors = enter.doors.map((u): readonly [number, number] => {
 		const r = placeRect({ x0: u, x1: u, z0: body.z1, z1: body.z1 }, x, z, yaw);
@@ -792,7 +811,8 @@ function openOf(enter: PrefabEnter, p: Prefab, x: number, z: number, yaw: number
 	return {
 		scale: enter.scale,
 		doors,
-		...(enter.ceiling !== undefined ? { ceiling: enter.ceiling } : {})
+		// The model's ceiling where it is seated (#1500): ours stays just under it.
+		...(enter.ceiling !== undefined ? { ceiling: mm(y + enter.ceiling) } : {})
 	};
 }
 
