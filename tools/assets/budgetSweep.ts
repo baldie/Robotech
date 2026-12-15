@@ -60,7 +60,12 @@ export function cityFor(seed: number, lowPower: boolean): City {
 	const shell = Object.values(
 		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
 	).reduce((a, b) => a + b, 0);
-	const city: City = freezeDeep({ layout, plant, shell, dressing: dressCity(layout, { lowPower }) });
+	const city: City = freezeDeep({
+		layout,
+		plant,
+		shell,
+		dressing: dressCity(layout, { lowPower })
+	});
 	if (CITIES.size >= KEEP) CITIES.delete(CITIES.keys().next().value!);
 	CITIES.set(key, city);
 	return city;
