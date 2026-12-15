@@ -141,6 +141,20 @@ describe('the instruments set the floor, the thumb column never does (#1472)', (
 		expect(hudEdges(view, [box(1679, 11, 1909, 55)], bottom).bottom).toBe(812);
 	});
 
+	it('a 1440p window, 2560x1300: the instruments end short of the third and still set it', () => {
+		// Measured in the built game at ?biome=city&cityseed=5&intro=0&at=backtohull.
+		const view = { width: 2560, height: 1300 };
+		const instruments = box(19, 1111, 845, 1279);
+		expect(instruments.right).toBeLessThan(view.width / 3);
+		const bottom = [
+			instruments,
+			btn(2416, 1155, 2541, 1211),
+			btn(2365, 1223, 2541, 1279),
+			btn(2393, 1088, 2541, 1144)
+		];
+		expect(hudEdges(view, [box(2231, 14, 2546, 67)], bottom).bottom).toBe(1111);
+	});
+
 	it('a phone held sideways, 863x360: the instruments at the bottom left set it', () => {
 		const view = { width: 863, height: 360 };
 		const bottom = [
