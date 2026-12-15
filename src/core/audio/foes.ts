@@ -75,6 +75,11 @@ export interface FoeHeard {
 	readonly at: Vec3;
 	/** How loud, as a share of its kind's level (#971 S4: a footfall by its weight, core/body/stomp). Absent: 1. */
 	readonly loud?: number;
+	/**
+	 * A call-out's voice (#1462, core/audio/miriyaVoice chatterClip): the clip
+	 * its CHATTER_TAKES seek into. Absent: zentradi_chatter.
+	 */
+	readonly clip?: FilmClip;
 }
 
 /** Seconds a foe's burst lasts: its rounds (guide/roam ROAM), and a breath of tail. */
