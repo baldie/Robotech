@@ -202,8 +202,10 @@ describe('two scripted clients, same seed, headless (#1556)', () => {
 	it('repeats itself on the same seed', () => {
 		const one = session({ delay: 150, jitter: 50, drop: 0.05 });
 		const two = session({ delay: 150, jitter: 50, drop: 0.05 });
-		expect(one.clients[0]!.latest(2)).not.toBeNull();
-		expect(two.clients[0]!.latest(2)).toEqual(one.clients[0]!.latest(2));
+		// Jitter can seat either first: look at the other seat, whichever it is.
+		const other = (h: typeof one) => h.clients[0]!.latest(3 - h.clients[0]!.you!);
+		expect(other(one)).not.toBeNull();
+		expect(other(two)).toEqual(other(one));
 		expect(two.reads).toEqual(one.reads);
 	});
 
