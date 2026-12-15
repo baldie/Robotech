@@ -19,7 +19,7 @@ import {
 } from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
 import { DEPOT_STORES as DEPOT_STORE_TUNING } from '../../src/core/city/depotStores';
-import { LINE, worstFrame } from './budgetSweep';
+import { budgetCity, LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
 	kitConfigHash,
@@ -371,6 +371,14 @@ describe('pastel', () => {
  * 403,339 at seed 29, low power 249,961 at seed 11), held to the city's lines.
  * Re-pin the eyes if the sweep moves its worst frame.
  */
+describe('the budget cities are built once (#1608)', () => {
+	it('returns the same city for the same key and another for another key', () => {
+		expect(budgetCity(11, true)).toBe(budgetCity(11, true));
+		expect(budgetCity(11, true)).not.toBe(budgetCity(11, false));
+		expect(budgetCity(11, true)).not.toBe(budgetCity(29, true));
+	});
+});
+
 describe('the frame budget with the kits', () => {
 	it('holds the worst frame under the desktop line', () => {
 		const worst = worstFrame(29, false, [

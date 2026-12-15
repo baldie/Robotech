@@ -23,6 +23,26 @@ export interface Frame {
 	readonly at: readonly [number, number];
 }
 
+export interface BudgetCity {
+	readonly layout: ReturnType<typeof macrossCity>;
+	readonly plant: ReturnType<typeof roofPlant>;
+	/** The shell's triangles, less the roof plant's replaced boxes. */
+	readonly shell: number;
+	readonly dressing: readonly Placement[];
+}
+
+/** One city's layout, shell and dressing for the budget: built fresh, never cached (stub, #1608). */
+export function budgetCity(seed: number, lowPower: boolean): BudgetCity {
+	const layout = macrossCity(seed);
+	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
+	const plant = roofPlant(layout);
+	const shell = Object.values(
+		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
+	).reduce((a, b) => a + b, 0);
+	const dressing = dressCity(layout, { lowPower });
+	return { layout, plant, shell, dressing };
+}
+
 /** The worst frame of one city over eyes at street height, `step` metres apart. */
 export function worstFrame(
 	seed: number,
@@ -32,13 +52,7 @@ export function worstFrame(
 	/** With Options > Experimental > Evacuation signs on (#336): its jam cars, and all its own meshes counted as in view. */
 	evacuation = false
 ): Frame {
-	const layout = macrossCity(seed);
-	// The rooftop plant (#1215, standard): its pieces instanced, the boxes they replace off the shell.
-	const plant = roofPlant(layout);
-	const shell = Object.values(
-		triangleCounts(buildCity(withoutReplaced(shellLayout(layout), plant), { lowPower }))
-	).reduce((a, b) => a + b, 0);
-	const dressing = dressCity(layout, { lowPower });
+	const { layout, plant, shell, dressing } = budgetCity(seed, lowPower);
 	let placed: readonly Placement[] = dressing;
 	let cars: readonly Placement[] = [];
 	let signs = 0;
