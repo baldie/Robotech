@@ -27,6 +27,7 @@ import type { CityLayout } from './layout';
 import { pickAllInteriors, pickInteriors, pickOffices } from './pick';
 import { allInteriors, INTERIOR_STREAM, NO_STREAM, type StreamTuning } from './stream';
 import type { CitySim } from './simCity';
+import { pickWindowDolls } from './windowDolls';
 
 /**
  * How far the insides stream round the pilot (#410): none with
@@ -105,7 +106,8 @@ export function simProtoculture(sim: CitySim, search: string, lowPower: boolean)
 	let p = protocultures.get(sim);
 	if (!p) {
 		const world = simFootWorld(sim, search, lowPower);
-		protocultures.set(sim, (p = createProtoculture(world, { offices: pickOffices(search) })));
+		const options = { offices: pickOffices(search), windows: pickWindowDolls(search) };
+		protocultures.set(sim, (p = createProtoculture(world, options)));
 	}
 	return p;
 }

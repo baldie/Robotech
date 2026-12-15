@@ -44,6 +44,29 @@ const PHONE_UP: Step[] = [
 ];
 
 export const SCENARIOS: Record<string, Scenario> = {
+	'window-glint': {
+		about:
+			'Window dolls (#1483, Options > Experimental): from the cockpit of a Guardian stood across the street from the first window doll, its glint in the second-floor window. window-glint-fly is the fighter low there',
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar`,
+		frame: 40,
+		// From the cockpit: the chase seat puts Guardian's back over the glint.
+		camera: 'craft,0,~0,-3,2'
+	},
+	'window-glint-fly': {
+		about:
+			'Window dolls (#1483): from the cockpit of the fighter low across the street from the glinting window',
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfly`,
+		frame: 12,
+		// From the cockpit: the chase seat puts the fighter over the glint.
+		camera: 'craft,0,~0,-14,1'
+	},
+	'window-punch': {
+		about:
+			"Window dolls (#1483): a Battloid stood before a window doll presses Use; the punch-in cut from inside the room, behind the doll, about 1.4 s in, the doll on its way out to the fist. Add --frames for the cut's strip",
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdoll`,
+		steps: [{ frame: 40, press: ['KeyF'] }],
+		frame: 130
+	},
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
