@@ -1188,6 +1188,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			pressUp('button');
 		},
 		/**
+		 * Transform's hold chip (#1480) down or up: a hold only, so let go
+		 * early it resets and never taps. Guardian only, as the hold is.
+		 */
+		pressTransformHold(on: boolean) {
+			if (on) {
+				if (guardian) tapHold.down('chip', { holdOnly: true });
+			} else tapHold.up('chip');
+		},
+		/** How far the transform press is to a hold, 0 to 1 (#1480: its chip's ring). */
+		get transformHoldFill(): number {
+			return tapHold.progress;
+		},
+		/**
 		 * Guardian comes and goes with the city (#302): on as an arrival enters
 		 * it, off as a replay leaves. A press left over never carries across.
 		 */
