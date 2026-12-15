@@ -81,7 +81,37 @@ describe('the status comment', () => {
 		expect(v.state).toBe('revising');
 		expect(v.claim).toBeNull();
 		expect(v.hold).toBeNull();
-		expect(renderStatus({ state: 'revising', note: 'n' })).toContain('**revising**: n.');
+		expect(renderStatus({ state: 'revising', note: 'n' })).toContain('**Revising**: n.');
+	});
+});
+
+describe('card revision (#1447)', () => {
+	it('lists revising and settled as states', () => {
+		expect(STATES).toContain('revising');
+		expect(STATES).toContain('settled');
+	});
+	it('marks a card revising with what David asked for', () => {
+		const rec = applyCommand(null, { kind: 'revising', note: 'three new pod looks' }, NOW);
+		expect(rec).toMatchObject({ state: 'revising', note: 'three new pod looks' });
+		expect(renderStatus(rec)).toContain('**Revising**: three new pod looks.');
+		expect(refuse({ kind: 'revising', note: ' ' })).toMatch(/one-line summary/);
+		expect(labelChanges({ kind: 'revising', note: 'n' })).toEqual({ add: [], remove: [] });
+	});
+	it('clears revising when the revision overtakes the card', () => {
+		const revising = applyCommand(null, { kind: 'revising', note: 'n' }, NOW);
+		const after = applyCommand(revising, { kind: 'overtaken', by: 1500 }, NOW);
+		expect(after.state).toBe('open');
+		expect(after.overtaken).toBe(1500);
+		expect(after.note).toBeUndefined();
+		const v = ticketView([status(after)]);
+		expect(v.state).toBe('open');
+		expect(v.overtaken).toBe(1500);
+	});
+	it('settles an answered card that needs no follow-up, with a note', () => {
+		const rec = applyCommand(null, { kind: 'settled', note: 'A keeps what shipped' }, NOW);
+		expect(rec).toMatchObject({ state: 'settled', note: 'A keeps what shipped' });
+		expect(renderStatus(rec)).toContain('**Settled**: A keeps what shipped.');
+		expect(refuse({ kind: 'settled', note: '' })).toMatch(/one-line/);
 	});
 });
 

@@ -241,7 +241,9 @@ export type LegacyMark =
 	| { kind: 'hold'; reason: string }
 	| { kind: 'unhold' }
 	| { kind: 'overtaken'; by: number }
-	| { kind: 'stuck'; key: string };
+	| { kind: 'stuck'; key: string }
+	| { kind: 'revising'; note: string }
+	| { kind: 'settled'; note: string };
 
 /** The old tags in a text, outside code, in order. */
 export function legacyMarks(text: string): LegacyMark[] {
@@ -493,6 +495,8 @@ export function applyCommand(prev: StatusRecord | null, cmd: Command, now: Date)
 			return { ...same(), overtaken: cmd.by };
 		case 'stuck':
 			return { ...same(), stuck: cmd.key };
+		default:
+			return same();
 	}
 }
 

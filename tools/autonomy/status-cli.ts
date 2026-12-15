@@ -138,6 +138,9 @@ export function parseArgs(
 				throw new Error('overtaken takes the issue number that replaces it');
 			return done({ kind: 'overtaken', by });
 		}
+		case 'revising':
+		case 'settled':
+			return done(null);
 		default:
 			throw new Error(`unknown command ${verb}\n${USAGE}`);
 	}

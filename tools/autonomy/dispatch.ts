@@ -106,6 +106,7 @@ export interface Issue {
 	comments: IssueComment[];
 	/** ISO time it was opened. */
 	createdAt?: string;
+	closedAt?: string;
 }
 
 /** An open agent PR and what GitHub says about it now. */
@@ -427,6 +428,22 @@ export function waitingOnDavid(input: {
 	);
 }
 
+export const FOLLOW_UP_GRACE_MS = 0;
+export interface Owe {
+	kind: string;
+	number: number;
+	since: string | null;
+	action: string;
+}
+export function towerOwes(_input: {
+	issues: Issue[];
+	closedCards: Issue[];
+	mentions: { number: number; body: string }[];
+	now: Date;
+}): Owe[] {
+	return [];
+}
+
 /** How long since `since`, as `2d 4h`, `5h 12m` or `12m`; `?` when unknown. */
 export function waited(since: string | null, now: Date): string {
 	const at = since === null ? NaN : Date.parse(since);
@@ -491,6 +508,7 @@ export interface Plan {
 	waiting: Wait[];
 	/** Experimental toggles to settle (#1433). */
 	toggles: ToggleToSettle[];
+	owes: Owe[];
 }
 
 /** The whole dispatch, from what GitHub says now. Pure. */
@@ -508,6 +526,8 @@ export function plan(input: {
 	planned?: Orphan[];
 	/** From `togglesToSettle` (#1433). */
 	toggles?: ToggleToSettle[];
+	closedCards?: Issue[];
+	mentions?: { number: number; body: string }[];
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
@@ -686,7 +706,8 @@ export function plan(input: {
 		skipped: skipped.sort((a, b) => a.number - b.number),
 		planned: input.planned ?? [],
 		waiting: waitingOnDavid(input),
-		toggles: input.toggles ?? []
+		toggles: input.toggles ?? [],
+		owes: []
 	};
 }
 

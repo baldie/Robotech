@@ -51,6 +51,14 @@ export function parseOptions(cardBody: string): Option[] | null {
 	return options.length > 0 ? options : null;
 }
 
+export const TALK_TO_TOWER = '';
+export function optionsMarker(_titles: string[]): string {
+	return '';
+}
+export function talkLetter(_options: Option[]): string | null {
+	return null;
+}
+
 export function parseVerdict(comment: string, options: Option[]): Verdict {
 	const letters = options.map((o) => o.letter).join(', ');
 	const help = `Reply with a lone letter (${letters}) on the first line; a note may follow on the next line.`;
