@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { BATCH_MINUTES } from './batch.mjs';
-import { MARGIN_MS, MAX_ROUNDS, lastBuildAt, planDeploy, runDeploy, type DeployDeps } from './catch-up.ts';
+import {
+	MARGIN_MS,
+	MAX_ROUNDS,
+	lastBuildAt,
+	planDeploy,
+	runDeploy,
+	type DeployDeps
+} from './catch-up.ts';
 import { isQuietHour, pacificHour } from './quiet-hours.mjs';
 import type { DeploymentSummary } from './vercel.ts';
 
@@ -72,7 +79,6 @@ describe('planDeploy, a catch-up run (push / CI)', () => {
 				event: 'push',
 				now: at(17),
 				headSha: 'h',
-				headMergedAt: T0 + 16.9 * MIN,
 				deployments: [row('old', 'READY', 0)]
 			})
 		).toEqual({ plan: 'deploy' });
@@ -183,7 +189,6 @@ describe('runDeploy, a catch-up run', () => {
 	});
 });
 
-
 // ---------------------------------------------------------------------------
 // A simulated burst (#1534): main has no Git deploys, so the only production
 // builds are the ones the catch-up asks for. Each merge starts a catch-up run
@@ -238,7 +243,6 @@ function simulate(opts: {
 			event: 'push',
 			now: new Date(ev.t),
 			headSha: headAt(ev.t),
-			headMergedAt: mergedAt.get(headAt(ev.t)) ?? null,
 			deployments: rows(ev.t),
 			minutes: opts.minutes
 		});

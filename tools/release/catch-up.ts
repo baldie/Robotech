@@ -1,22 +1,23 @@
-// The one deploy workflow (#1416; was morning.ts #944 and catch-up.ts #1014).
-// deploy-catch-up.yml runs this on every push to main, every CI completion on
-// main, the two morning crons and a dispatch. Every run has one job: ask
-// Vercel for one production build of main's head, unless the head already has
-// one Vercel did not skip. Only when a run may do that differs by trigger:
+// The one deploy workflow (#1416; was morning.ts #944 and catch-up.ts #1014),
+// and since #1534 the only way main reaches production: vercel.json turns Git
+// deploys of main off, because every push created a Vercel deployment (even
+// one the Ignored Build Step then skipped) and those hit the Hobby limit of
+// 100 a day (#1353). deploy-catch-up.yml runs this on every push to main,
+// every CI completion on main, the two morning crons and a dispatch. Every run
+// has one job: ask Vercel for one production build of main's head, unless the
+// head already has one Vercel did not skip. Nothing asks from 22:00 to 06:00
+// Pacific (quiet-hours.mjs): a skipped build still counts toward the limit.
+// Only when a run may ask differs by trigger:
 //
-// - `schedule` (the morning deploy): Vercel builds nothing from 22:00 to 06:00
-//   Pacific (quiet-hours.mjs), so overnight merges wait. The crons fire at
+// - `schedule` (the morning deploy): overnight merges wait. The crons fire at
 //   13:05 and 14:05 UTC; the one that is 06:xx Pacific builds main's head at
 //   once, the other stops before any API call.
-// - `workflow_dispatch`: as the morning run, at any hour. During quiet hours
-//   the build it starts still meets the Ignored Build Step, which skips it.
-// - `push` / `workflow_run` (the catch-up): deploy batching (batch.mjs) lets
-//   the Ignored Build Step skip a production build of main when another one
-//   started less than BATCH_MINUTES ago, so the last merge of a burst may have
-//   no build. These runs wait until the window has passed since the last
-//   production build, then build main's head if it has none. They do nothing
-//   in quiet hours (the morning run builds what landed overnight) or with
-//   BATCH_MINUTES = 0 (every merge builds itself).
+// - `workflow_dispatch`: as the morning run, at any daytime hour.
+// - `push` / `workflow_run` (the catch-up): deploy batching (batch.mjs) makes
+//   at most one production build per BATCH_MINUTES. A run builds main's head
+//   at once when the last production build is older than the window, else
+//   waits until the window has passed and builds the head as it is then. With
+//   BATCH_MINUTES = 0 every run builds the head at once.
 //
 // The release gate (release.yml) boot-checks and promotes the build like any
 // other.
@@ -34,17 +35,10 @@ import { vercelClient, type DeploymentSummary } from './vercel.ts';
 export const MORNING_HOUR = 6;
 /** Past the window's edge, so the Ignored Build Step agrees the window is over. */
 export const MARGIN_MS = 60_000;
-/**
- * A head merged this recently may not have its own push build on Vercel yet.
- * Building it now could race that build into two builds of one commit, so wait
- * and let the push build's Ignored Build Step decide first.
- */
-export const SETTLE_MS = 2 * 60_000;
 /** Waits per run; a later push or CI completion starts a fresh run anyway. */
 export const MAX_ROUNDS = 4;
 
-export type DeploySkip =
-	'skip:not-six-pacific' | 'skip:quiet-hours' | 'skip:batching-off' | 'skip:already-deployed';
+export type DeploySkip = 'skip:not-six-pacific' | 'skip:quiet-hours' | 'skip:already-deployed';
 
 export type DeployPlan = { plan: 'deploy' } | { plan: 'wait'; ms: number } | { plan: DeploySkip };
 
@@ -55,8 +49,8 @@ export function isMorningRun(event: string): boolean {
 
 /**
  * A production deployment of the sha that Vercel did not skip. An ignored
- * build (a quiet-hours, batching or non-main skip) shows as CANCELED and does
- * not count.
+ * build (a quiet-hours or non-main skip, or a batching skip from before
+ * #1534) shows as CANCELED and does not count.
  */
 export function hasProductionBuild(deployments: DeploymentSummary[], sha: string): boolean {
 	return deployments.some(
@@ -76,16 +70,13 @@ export function lastBuildAt(deployments: DeploymentSummary[]): number | null {
 
 /**
  * Whether this trigger may act at all at this hour. It needs no head and no
- * deployment list, so a run it stops makes no API call.
+ * deployment list, so a run it stops makes no API call. No trigger asks in
+ * quiet hours: the morning run builds whatever landed overnight.
  */
-export function gate(event: string, now: Date, minutes = BATCH_MINUTES): DeploySkip | null {
-	if (event === 'workflow_dispatch') return null;
-	if (event === 'schedule') {
-		return pacificHour(now) === MORNING_HOUR ? null : 'skip:not-six-pacific';
-	}
-	if (minutes <= 0) return 'skip:batching-off';
-	// The morning run builds whatever landed overnight.
-	if (isQuietHour(pacificHour(now))) return 'skip:quiet-hours';
+export function gate(event: string, now: Date): DeploySkip | null {
+	const hour = pacificHour(now);
+	if (event === 'schedule') return hour === MORNING_HOUR ? null : 'skip:not-six-pacific';
+	if (isQuietHour(hour)) return 'skip:quiet-hours';
 	return null;
 }
 
@@ -93,23 +84,20 @@ export function planDeploy(input: {
 	event: string;
 	now: Date;
 	headSha: string;
-	/** When the head landed on main (committer date), epoch ms, if known. */
-	headMergedAt?: number | null | undefined;
 	deployments: DeploymentSummary[];
 	minutes?: number | undefined;
 }): DeployPlan {
 	const minutes = input.minutes ?? BATCH_MINUTES;
-	const skip = gate(input.event, input.now, minutes);
+	const skip = gate(input.event, input.now);
 	if (skip) return { plan: skip };
 	if (hasProductionBuild(input.deployments, input.headSha)) {
 		return { plan: 'skip:already-deployed' };
 	}
-	if (isMorningRun(input.event)) return { plan: 'deploy' };
-	const now = input.now.getTime();
-	let ms = 0;
+	if (isMorningRun(input.event) || minutes <= 0) return { plan: 'deploy' };
+	// No push build exists to race (#1534), so a just-merged head builds at
+	// once unless the window since the last production build is still open.
 	const last = lastBuildAt(input.deployments);
-	if (last !== null) ms = last + minutes * 60_000 + MARGIN_MS - now;
-	if (input.headMergedAt != null) ms = Math.max(ms, input.headMergedAt + SETTLE_MS - now);
+	const ms = last === null ? 0 : last + minutes * 60_000 + MARGIN_MS - input.now.getTime();
 	return ms > 0 ? { plan: 'wait', ms } : { plan: 'deploy' };
 }
 
@@ -137,8 +125,8 @@ export type DeployResult = {
 
 export async function runDeploy(deps: DeployDeps): Promise<DeployResult> {
 	const minutes = deps.minutes ?? BATCH_MINUTES;
-	// The gate first: the off-hour cron run costs no API call.
-	const skip = gate(deps.event, deps.now(), minutes);
+	// The gate first: the off-hour cron run and quiet hours cost no API call.
+	const skip = gate(deps.event, deps.now());
 	if (skip) return { plan: skip };
 	let sha = '';
 	for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -150,7 +138,6 @@ export async function runDeploy(deps: DeployDeps): Promise<DeployResult> {
 			event: deps.event,
 			now: deps.now(),
 			headSha: sha,
-			headMergedAt: head.mergedAt,
 			deployments,
 			minutes
 		});
@@ -160,6 +147,11 @@ export async function runDeploy(deps: DeployDeps): Promise<DeployResult> {
 			continue;
 		}
 		if (p.plan !== 'deploy') return { plan: p.plan, sha };
+		if (head.mergedAt !== null) {
+			deps.log(
+				`main ${sha}: merged ${Math.round((deps.now().getTime() - head.mergedAt) / 1000)} s ago`
+			);
+		}
 		const project = await deps.vercel.getProject(deps.projectId);
 		if (!project.name) throw new Error(`Vercel project ${deps.projectId} has no name`);
 		const deployment = await deps.vercel.createProductionDeployment(

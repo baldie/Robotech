@@ -55,13 +55,11 @@ describe('planDeploy, a morning run (cron / dispatch)', () => {
 	});
 	it('builds at once: no batch wait, and still runs with batching off', () => {
 		const recent = { ...row('old', 'READY'), createdAt: SIX_PDT.getTime() - 60_000 };
-		// headMergedAt is now: the morning run never waits for a merge to settle.
 		const plan = (event: string, minutes?: number) =>
 			planDeploy({
 				...base,
 				event,
 				now: SIX_PDT,
-				headMergedAt: SIX_PDT.getTime(),
 				deployments: [recent],
 				minutes
 			});

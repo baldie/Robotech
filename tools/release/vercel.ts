@@ -95,8 +95,9 @@ function summary(d: RawDeploymentRow): DeploymentSummary {
 
 /**
  * Production deployments that Vercel actually built, created after `since`.
- * A build the Ignored Build Step skipped is CANCELED and does not count
- * toward the daily limit, so it is not counted here either.
+ * A build the Ignored Build Step skipped is CANCELED and is not counted
+ * here. Vercel does count it toward its 100 a day (#1353), but since #1534 no
+ * push creates one and the catch-up never asks in quiet hours, so that is rare.
  */
 export function countBuiltSince(rows: DeploymentSummary[], since: number): number {
 	return rows.filter(
@@ -232,8 +233,9 @@ export function vercelClient(opts: {
 			return out;
 		},
 		/**
-		 * Asks Vercel to build a production deployment of a GitHub commit, as a
-		 * push would. The Ignored Build Step still runs on it.
+		 * Asks Vercel to build a production deployment of a GitHub commit. Since
+		 * #1534 this is the only way main reaches production (vercel.json turns
+		 * Git deploys of main off). The Ignored Build Step still runs on it.
 		 */
 		async createProductionDeployment(
 			project: { id: string; name: string },
