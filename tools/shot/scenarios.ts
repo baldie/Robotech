@@ -390,6 +390,42 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,-6'
 	},
+	'walkin-shops-walk': {
+		about:
+			"Walking in the walk-in shops row (#1381): across its first shop's floor, through where its party wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:shops_row:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-hall-walk': {
+		about:
+			"Walking in the walk-in city hall (#1381): across its ground floor, through where its stair core stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:city_hall:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-flats-walk': {
+		about:
+			"Walking in the walk-in flats (#1381): along its top floor behind the corridor, through where its cross wall stood; the model's own inside walls are cut away at bake",
+		query: `${WALKIN_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:apartments:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
+	'walkin-bank-walk': {
+		about:
+			"Walking in the walk-in bank (#1381): across its ground floor, through where its partition stood; the model's own inside walls are cut away at bake",
+		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:walk`,
+		frameMs: 48,
+		steps: [{ frame: 8, down: ['KeyW'] }],
+		frame: 40,
+		camera: 'pilot,2,~0,-5'
+	},
 	'dragon-door': {
 		about:
 			"The White Dragon's street door from the pavement (#1318, Options > Experimental > White Dragon interior): the pilot walks in under its sign",

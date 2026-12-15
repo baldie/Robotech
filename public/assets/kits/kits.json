@@ -2644,18 +2644,18 @@
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,
 		"sourceHash": "b3d7e29892830f1e",
-		"configHash": "98e94088788ed08b",
+		"configHash": "ba0eef9b544430c8",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 460,
 		"sourceTriangles": 124832,
-		"triangles": 83343,
+		"triangles": 83421,
 		"primitives": 15,
 		"items": [
 			{
 				"id": "bank",
-				"triangles": 4932,
+				"triangles": 4945,
 				"size": [
 					20.5,
 					12,
@@ -2664,7 +2664,7 @@
 			},
 			{
 				"id": "bank.far",
-				"triangles": 4932,
+				"triangles": 4945,
 				"size": [
 					20.5,
 					12,
@@ -2673,7 +2673,7 @@
 			},
 			{
 				"id": "cafe_pavilion",
-				"triangles": 4108,
+				"triangles": 4162,
 				"size": [
 					17.201,
 					5.2,
@@ -2682,7 +2682,7 @@
 			},
 			{
 				"id": "cafe_pavilion.far",
-				"triangles": 4108,
+				"triangles": 4162,
 				"size": [
 					17.201,
 					5.2,
@@ -2691,7 +2691,7 @@
 			},
 			{
 				"id": "shops_row",
-				"triangles": 23884,
+				"triangles": 23797,
 				"size": [
 					55.43,
 					10.95,
@@ -2700,7 +2700,7 @@
 			},
 			{
 				"id": "shops_row.far",
-				"triangles": 5703,
+				"triangles": 5712,
 				"size": [
 					55.43,
 					10.95,
@@ -2709,7 +2709,7 @@
 			},
 			{
 				"id": "apartments",
-				"triangles": 20584,
+				"triangles": 20484,
 				"size": [
 					36.565,
 					16.85,
@@ -2718,7 +2718,7 @@
 			},
 			{
 				"id": "apartments.far",
-				"triangles": 4300,
+				"triangles": 4356,
 				"size": [
 					36.485,
 					16.85,
@@ -2727,7 +2727,7 @@
 			},
 			{
 				"id": "city_hall",
-				"triangles": 8676,
+				"triangles": 8868,
 				"size": [
 					40.38,
 					12.55,
@@ -2736,7 +2736,7 @@
 			},
 			{
 				"id": "city_hall.far",
-				"triangles": 2116,
+				"triangles": 1990,
 				"size": [
 					40.38,
 					12.55,

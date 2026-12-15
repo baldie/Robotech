@@ -503,6 +503,34 @@ function reveals(
 }
 
 /**
+ * A walk-in model's front wall where it stands proud of its body (#1381): the
+ * body's front is 5 cm inside the wall's inner skin, so a door's leaves stand
+ * in the wall's thickness, but the wall's outer face is 20 cm farther out. Solid
+ * strips from `z0` (the body's front) to `z1` (the outer face), from the ground
+ * to `top` beside each door (`half` wide each side of `doors`), and one across
+ * its whole front over the doors' reveals (`head` up), so the pilot and rounds
+ * stop on the drawn face. In its own frame; open (solidOnly), no stand-in.
+ */
+function facade(
+	doors: readonly number[],
+	half: number,
+	x0: number,
+	x1: number,
+	z0: number,
+	z1: number,
+	head: number,
+	top: number
+): PrefabBox[] {
+	const edges = [x0, ...doors.flatMap((u) => [mm(u - half), mm(u + half)]), x1];
+	const out: PrefabBox[] = [];
+	for (let i = 0; i < edges.length; i += 2)
+		if (edges[i + 1]! - edges[i]! > 1e-6)
+			out.push({ x0: edges[i]!, x1: edges[i + 1]!, z0, z1, y0: 0, y1: top, solidOnly: true });
+	out.push({ x0, x1, z0, z1, y0: mm(head + 0.04), y1: top, solidOnly: true });
+	return out;
+}
+
+/**
  * The pre-built buildings you can walk into (#1381, Options > Experimental >
  * Pre-built doors on Enterable): each its model from the `openprefabs` kit (its
  * glass see-through), its parts with its body last. Measured from the source,
@@ -570,10 +598,14 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	// opening, 2.5 x 3.0 m round the model's own doorway (tools/assets/kits.ts
 	// OPEN_CUTS), a reveal lining each cut. One street door per shop doorway; its four
 	// back doors (1.2 m, the pack's) shut. Its body is its walls' outer faces, its
-	// front 5 cm inside the front wall; its awnings are no part, as sealed.
+	// front 5 cm inside the front wall's inner skin, and its front wall's outer face
+	// (6.15 m) solid beside and over its doors; its awnings are no part, as sealed.
 	shops_row: {
 		foot: PREFABS.shops_row.foot,
-		parts: [{ x0: -27.5, x1: 27.5, z0: -6, z1: 5.95, y0: 0, y1: 8 }],
+		parts: [
+			...facade(SHOP_DOORS, 1.25, -27.5, 27.5, 5.95, 6.15, 3, 8),
+			{ x0: -27.5, x1: 27.5, z0: -6, z1: 5.95, y0: 0, y1: 8 }
+		],
 		color: PREFABS.shops_row.color,
 		inset: PREFABS.shops_row.inset,
 		slack: PREFABS.shops_row.slack,
@@ -590,7 +622,8 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	// one row of windows and the next (the model's floors 0.4, 0.25 and 0.05 m over
 	// ours). Its 1.4 m front door is cut wider and taller to our door's opening, 2.5 x
 	// 3.0 m at that scale, its back and side doors shut. Its stair headhouse stands on
-	// its roof (its core inside is cut away with its rooms); its balconies are no part.
+	// its roof (its core inside, and its corridor and cross walls, are cut away at bake
+	// with its rooms: tools/assets/kits.ts OPEN_ROOMS); its balconies are no part.
 	apartments: {
 		foot: flats({ x0: -18.22, x1: 18.35, z0: -7.36, z1: 8.47 }),
 		parts: [
@@ -618,10 +651,13 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	// its frame) is cut to our door's opening, 2.6 x 3.0 m like the bank's; its two side
 	// doors, its end doors and its back door shut. The portico as sealed, open between
 	// its columns: 1.8 m between the middle two, the way out to the street. Its stair
-	// tower stands on its roof (its stair inside is cut away with its rooms).
+	// tower stands on its roof; the stair core under it, up both storeys, is cut away
+	// at bake with whatever else of the model stood in its rooms (tools/assets/kits.ts
+	// OPEN_ROOMS). Its front wall's outer face (6.15 m) is solid beside and over its door.
 	city_hall: {
 		foot: PREFABS.city_hall.foot,
 		parts: [
+			...facade([0], 1.3, -20, 20, 5.95, 6.15, 3, 9.6),
 			...PREFABS.city_hall.parts.filter((q) => q.solidOnly),
 			{ x0: -10.8, x1: -7.5, z0: -0.79, z1: 5.85, y0: 9.6, y1: 12.55 },
 			{ x0: -20, x1: 20, z0: -6, z1: 5.95, y0: 0, y1: 9.6 }

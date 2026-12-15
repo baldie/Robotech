@@ -386,7 +386,8 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 				// A whole building sealed shut (#1295): its rooms and furniture left out.
 				if (item.hollow && !cropPrimitive(p, item.hollow, false, item.hollowKeep)) continue;
 				// A walk-in one's doorways (#1381): cut through its walls to our door's size.
-				if (item.cuts && !cutPrimitive(p, item.cuts)) continue;
+				// and its rooms cleared of what the hollow left, its kept frames spared.
+				if (item.cuts && !cutPrimitive(p, item.cuts, item.hollowKeep)) continue;
 				const texture = style?.color
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
@@ -621,9 +622,14 @@ type CutBox = NonNullable<KitItem['cuts']>[number];
  * already in the file's frame: each triangle a box crosses is clipped to the
  * part of it outside the box (split plane by plane, the pieces outside each
  * kept, what is left inside dropped), its other attributes interpolated along.
- * A triangle no box crosses is kept as it is. False if nothing is left.
+ * A triangle no box crosses is kept as it is, and so is one wholly inside one
+ * of `spare` (a hollow's kept frames, KitItem.hollowKeep). False if nothing is left.
  */
-export function cutPrimitive(p: Primitive, boxes: readonly CutBox[]): boolean {
+export function cutPrimitive(
+	p: Primitive,
+	boxes: readonly CutBox[],
+	spare: NonNullable<KitItem['hollowKeep']> = []
+): boolean {
 	const semantics = p.listSemantics();
 	const accessors = semantics.map((s) => p.getAttribute(s)!);
 	const sizes = accessors.map((a) => a.getElementSize());
@@ -684,11 +690,19 @@ export function cutPrimitive(p: Primitive, boxes: readonly CutBox[]): boolean {
 		}
 		return kept;
 	};
+	/** Whether every corner of `poly` lies in `box`, within a millimetre (as a hollow's kept parts). */
+	const within = (poly: number[][], box: CutBox) =>
+		poly.every((q) =>
+			[0, 1, 2].every(
+				(k) => q[posAt + k]! >= box.min[k]! - 1e-3 && q[posAt + k]! <= box.max[k]! + 1e-3
+			)
+		);
 	const out: number[][] = [];
 	let changed = false;
 	for (let t = 0; t < indices.length; t += 3) {
 		let pieces = [[vertex(indices[t]!), vertex(indices[t + 1]!), vertex(indices[t + 2]!)]];
-		for (const box of boxes) pieces = pieces.flatMap((q) => outside(q, box));
+		if (!spare.some((s) => within(pieces[0]!, s)))
+			for (const box of boxes) pieces = pieces.flatMap((q) => outside(q, box));
 		if (pieces.length !== 1 || pieces[0]!.length !== 3) changed = true;
 		else {
 			const q = pieces[0]!;

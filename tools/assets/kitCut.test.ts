@@ -99,7 +99,7 @@ describe('cutPrimitive (#1381, KitItem.cuts)', () => {
 
 describe('the walk-in prefabs’ doorways (#1381)', () => {
 	it('each walk-in model has one cut per street door, the opening its checks hold our door to', async () => {
-		const { KITS } = await import('./kits');
+		const { KITS, roomsCut } = await import('./kits');
 		const { OPEN_PREFAB_IDS } = await import('../../src/core/city/kits');
 		const { OPEN_PREFABS } = await import('../../src/core/city/prefabs');
 		const { DOORWAYS } = await import('../../src/core/city/openPrefabs.checks');
@@ -110,7 +110,10 @@ describe('the walk-in prefabs’ doorways (#1381)', () => {
 			const ways = DOORWAYS[id];
 			const s = enter.scale;
 			expect(ways.length, id).toBe(enter.doors.length);
-			const cuts = item.cuts ?? [];
+			// Its rooms' cut last, on every one (openRooms.test holds the model to it).
+			const all = item.cuts ?? [];
+			expect(all.at(-1), id).toEqual(roomsCut(id));
+			const cuts = all.slice(0, -1);
 			// A model whose own doorway already holds our door (the bank, the cafe) needs none.
 			if (!cuts.length) continue;
 			// Its doorways first, one per street door; anything else after.

@@ -40,6 +40,7 @@ import {
 	type RoomPiece,
 	type RoomShellPiece,
 	OPEN_PREFAB_IDS,
+	type OpenPrefabId,
 	PREFAB_IDS,
 	TOWER_FAR_TRIANGLES,
 	TOWER_IDS,
@@ -649,6 +650,51 @@ const OPEN_HOLLOW_KEEP: Readonly<Partial<Record<PrefabId, NonNullable<KitItem['h
 		{ min: [9.65, -0.01, 3.3], max: [9.71, 2.4, 4.7] }
 	]
 };
+
+/**
+ * A walk-in pre-built building's rooms (#1381): inside its outer walls' inner
+ * faces, from its floor to its top ceiling's underside, in the pack's metres,
+ * measured off the model (the shops row, city hall and the flats have walls of
+ * two 15 cm skins, so their inner faces lie 15 cm inside `PREFAB_HOLLOW`'s).
+ * The model's own inside walls stand in it, run 1 to 3 cm into its outer walls
+ * or its slab, so the hollow, which drops only what lies wholly inside, leaves
+ * them; core gives them no collision (its floors, rooms and stair are the
+ * city's, core/city/interior). So whatever of the model is still in its rooms is
+ * cut away ({@link roomsCut}), clipped to their faces: the party walls, the
+ * stair cores, the corridor walls, a lamp's rod. Its frames kept
+ * (`OPEN_HOLLOW_KEEP`) are spared. tools/assets/openRooms.test.ts reads the
+ * committed model and holds every one of them to it.
+ */
+export const OPEN_ROOMS: Readonly<
+	Record<OpenPrefabId, { x0: number; x1: number; z0: number; z1: number; ceiling: number }>
+> = {
+	// Walls 0.3 m thick round its 20 x 14 m plan; its roof's ceiling at 7.7 m.
+	bank: { x0: -9.7, x1: 9.7, z0: -6.7, z1: 6.7, ceiling: 7.7 },
+	// Its glazing's frames' inner faces, 6.925 and 4.925 m out; its roof's underside at 4 m.
+	cafe_pavilion: { x0: -6.925, x1: 6.925, z0: -4.925, z1: 4.925, ceiling: 4 },
+	// Two skins, the inner from 5.85 and 27.35 m out; its top ceiling at 7.6 m.
+	shops_row: { x0: -27.35, x1: 27.35, z0: -5.85, z1: 5.85, ceiling: 7.599 },
+	// Two skins, the inner from 6.85 and 17.85 m out; its top ceiling at 13.5 m.
+	apartments: { x0: -17.85, x1: 17.85, z0: -6.85, z1: 6.85, ceiling: 13.5 },
+	// Two skins, the inner from 5.85 and 19.85 m out; its upper hall's ceiling at 9.2 m.
+	city_hall: { x0: -19.85, x1: 19.85, z0: -5.85, z1: 5.85, ceiling: 9.2 }
+};
+
+/**
+ * The cut that clears a walk-in model's rooms (#1381, OPEN_ROOMS): 1 cm inside
+ * its walls' faces and under its ceiling, from just over its floor's tiles
+ * (0.11 m, under our ground floor's top: core/city/interior GROUND). What it
+ * leaves of a wall it cuts is a stub 1 to 3 cm long, inside the wall's skin
+ * or our floor or ceiling.
+ */
+export function roomsCut(id: OpenPrefabId): NonNullable<KitItem['cuts']>[number] {
+	const r = OPEN_ROOMS[id],
+		e = 0.01;
+	return {
+		min: [r.x0 + e, 0.11, r.z0 + e],
+		max: [r.x1 - e, Math.round((r.ceiling - e) * 1e4) / 1e4, r.z1 - e]
+	};
+}
 
 /** A doorway cut (#1381, KitItem.cuts) round `u` on a front wall: `half` wide each side, from `sill` to `head`, through the wall from `z0` to `z1`. */
 const doorway = (u: number, half: number, sill: number, head: number, z0: number, z1: number) => ({
@@ -2089,14 +2135,14 @@ export const KITS: readonly KitConfig[] = [
 		scale: 1,
 		origin: 'pack',
 		items: OPEN_PREFAB_IDS.flatMap((id): KitItem[] => {
-			const keep = OPEN_HOLLOW_KEEP[id],
-				cuts = OPEN_CUTS[id];
+			const keep = OPEN_HOLLOW_KEEP[id];
 			const item: KitItem = {
 				id,
 				file: `buildings/${id}.glb`,
 				hollow: PREFAB_HOLLOW[id]!,
 				...(keep ? { hollowKeep: keep } : {}),
-				...(cuts ? { cuts } : {})
+				// Its doorways, then its rooms cleared of whatever the hollow left in them.
+				cuts: [...(OPEN_CUTS[id] ?? []), roomsCut(id)]
 			};
 			// The coarse copy, its glass the sealed kit's opaque pane: every triangle of the
 			// bank and the cafe, the big three simplified (seen from 180 m on, OPEN_FAR).

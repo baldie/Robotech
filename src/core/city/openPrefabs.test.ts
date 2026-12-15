@@ -74,6 +74,34 @@ describe('pre-built buildings you can walk into (#1381)', () => {
 		}
 	});
 
+	it('is solid out to its front wall’s drawn face beside its doors, so nothing sinks into the wall', () => {
+		// The front wall's outer face on the ground storey, in its frame at its scale
+		// (measured off the baked model: two 15 cm skins, the body 5 cm inside the inner).
+		const FACE: Partial<Record<(typeof OPEN_PREFAB_IDS)[number], number>> = {
+			shops_row: 6.15,
+			city_hall: 6.15,
+			apartments: 7.16 * 1.152
+		};
+		for (const [id, face] of Object.entries(FACE) as [keyof typeof FACE, number][]) {
+			const p = OPEN_PREFABS[id];
+			const body = p.parts.at(-1)!;
+			const doors = p.enter!.doors;
+			for (let x = body.x0 + 0.1; x < body.x1; x += 0.25) {
+				if (doors.some((u) => Math.abs(x - u) < 1.35)) continue;
+				const solid = p.parts.some(
+					(q) =>
+						q.x0 <= x &&
+						q.x1 >= x &&
+						q.y0 <= 1 &&
+						q.y1 >= 1 &&
+						q.z0 <= body.z1 + 1e-6 &&
+						q.z1 >= face - 0.01
+				);
+				expect(solid, `${id} at x ${x.toFixed(2)}`).toBe(true);
+			}
+		}
+	});
+
 	for (const seed of SEEDS)
 		it(`seed ${seed}: a floor for every storey, doors on the model's doorways, every door reaching the stair`, () => {
 			const city = open(seed);
