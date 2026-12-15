@@ -93,7 +93,14 @@ export function leadFlying(foe: Lead): boolean {
  * grounded, none, and the crumbs already laid fade as they do. The next
  * take-off begins a fresh wake.
  */
-export function layWake(trail: Trail, foe: Lead, x: number, y: number, z: number, now: number): void {
+export function layWake(
+	trail: Trail,
+	foe: Lead,
+	x: number,
+	y: number,
+	z: number,
+	now: number
+): void {
 	trail.laying = leadFlying(foe);
 	if (trail.laying) dropCrumb(trail, x, y, z, now);
 	else trail.fresh = true;
