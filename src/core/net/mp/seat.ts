@@ -14,6 +14,13 @@ export interface SeatSource {
 }
 
 export function seatPose(seat: SeatSource, tick: number): Pose {
+	const foot = seat.foot;
+	if (foot) {
+		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
+		const { x, y, z } = foot.position;
+		const half = foot.facing / 2;
+		return { tick, body: 'pilot', x, y, z, qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) };
+	}
 	const { position: p, orientation: q } = seat.craft;
 	return { tick, body: 'craft', x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
 }

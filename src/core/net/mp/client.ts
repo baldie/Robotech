@@ -35,7 +35,7 @@ export interface MpClient {
 	readonly refused: string | null;
 	/** One local fixed tick: the record the local server took, and the craft's pose after it. */
 	send(record: InputRecord, pose: Pose | null): void;
-	/** Tells the room this page is still here (a hidden tab sends no records). */
+	/** Tells the room this page is still here (a hidden tab sends no records), and where it last was. */
 	keepAlive(): void;
 	/** The latest pose the room sent for `id`, undrawn; null for this page's own seat. */
 	latest(id: SeatId): Pose | null;
@@ -118,7 +118,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 			send({ kind: 'input', records: batch, pose });
 			batch = [];
 		},
-		keepAlive: () => send({ kind: 'input', records: [], pose: null }),
+		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
+		keepAlive: () => send({ kind: 'input', records: [], pose }),
 		latest: (id) => (id === you ? null : (latest.get(id) ?? null)),
 		remotes(atMs) {
 			const out: RemotePlayer[] = [];

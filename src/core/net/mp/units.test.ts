@@ -99,6 +99,7 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		expect(decodeSnap(data.slice(0, -1))).toBeNull();
 		expect(decodeSnap([...data, 1])).toBeNull();
 		expect(decodeSnap([])).toBeNull();
-		expect(decodeSnap([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
+		expect(decodeSnap([1, 1, NaN, 0, 0, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
+		expect(decodeSnap([1, 1, 1, 0, 7, 0, 0, 0, 0, 0, 0, 1])).toBeNull();
 	});
 });

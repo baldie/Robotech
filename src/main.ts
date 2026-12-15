@@ -3402,8 +3402,9 @@ engine.runRenderLoop(() => {
 				run.clock
 			);
 		else clearTrail(leadTrail);
-		// The tracer (#1556) relays the record this step took and the craft after it.
-		mpTabs?.step(netClient.record, run.craft, netClient.tick);
+		// The tracer (#1556) relays the record this step took and the body the player is in
+		// after it: the craft, or the pilot on foot (#1607).
+		mpTabs?.step(netClient.record, run, netClient.tick);
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
 			if (step.cassette.taken) {

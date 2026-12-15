@@ -66,6 +66,8 @@ export function createPoseTrack(options: TrackOptions = {}): PoseTrack {
 
 /** Between two poses: the position straight, the turn the short way, normalised. */
 function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
+	// Out of the craft or back in it (#1607): the body it has reached, where it is, never halfway.
+	if (a.body !== b.body) return { ...b, tick };
 	const dot = a.qx * b.qx + a.qy * b.qy + a.qz * b.qz + a.qw * b.qw;
 	const s = dot < 0 ? -1 : 1;
 	const qx = a.qx + (s * b.qx - a.qx) * t;
@@ -75,7 +77,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
 	return {
 		tick,
-		body: a.body,
+		body: b.body,
 		x: a.x + (b.x - a.x) * t,
 		y: a.y + (b.y - a.y) * t,
 		z: a.z + (b.z - a.z) * t,
