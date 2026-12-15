@@ -47,16 +47,7 @@ import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
 import { PLANTER } from './solids';
 import { characterAt } from './streets';
-import {
-	ACCENT_SHARE,
-	ACCENT_TREES,
-	inParkCluster,
-	isLampItem,
-	OLD_PROPS,
-	propFor,
-	propStream,
-	type PropRole
-} from './streetProps';
+import { isLampItem, OLD_PROPS, propFor, propStream, type PropRole } from './streetProps';
 import { landmarks } from './landmarks';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
