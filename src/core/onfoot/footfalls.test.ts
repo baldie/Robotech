@@ -182,9 +182,11 @@ describe('intruder footfalls on foot (#960)', () => {
 				}
 			}
 		}
-		// The escort (slot 1, the Glaug) spotted the pilot beside it: the sting's event.
-		expect(alerts).toContain(1);
-		expect(steps).toContain(1);
+		// The escort (slot 1, the Glaug) spotted the pilot beside it: the sting's event,
+		// under the escort's own id (#1540).
+		const escort = run.waves!.escorts[0]!.id;
+		expect(alerts).toContain(escort);
+		expect(steps).toContain(escort);
 	});
 
 	for (const role of walking) {
