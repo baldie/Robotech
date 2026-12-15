@@ -63,6 +63,24 @@ describe("David's film clips (#310)", () => {
 	}
 });
 
+describe('film clips that are one-shots (#1584)', () => {
+	// SFX_FILM leaves these out (they are encoded from a WAV), but the game still
+	// reads FILM_CLIPS[name].seconds as a timer, and the auto-trim (#1187) can
+	// shorten the shipped file after it was measured.
+	const oneShotFilm = SFX_ONESHOTS.map((o) => o.name).filter((n) => n in FILM_CLIPS);
+	it('finds some', () => {
+		expect(oneShotFilm.length).toBeGreaterThan(0);
+	});
+	for (const name of oneShotFilm) {
+		it(`${name}: FILM_CLIPS seconds match the shipped .ogg`, () => {
+			const bytes = readFileSync(join(dir, `${name}.ogg`));
+			expect(
+				Math.abs(oggSeconds(bytes) - FILM_CLIPS[name as keyof typeof FILM_CLIPS].seconds)
+			).toBeLessThan(0.02);
+		});
+	}
+});
+
 describe('blockAlignedFade', () => {
 	it('leaves a loop of whole codec blocks, fading at least as long as asked', () => {
 		for (const [frames, fade] of [

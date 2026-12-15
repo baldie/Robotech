@@ -9,6 +9,7 @@ import type { Lead } from './lead';
 import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine, segmentDistance } from '../death/death';
 import { lookRotation } from '../mission/sequencer';
 import { ALERT } from './alert';
+import { leadFlying } from './trail';
 import { DWELL_MS, HAVOC_SHARE, spread, STREETS } from './roam.checks';
 import {
 	FACE_FIRE,
@@ -651,5 +652,28 @@ describe('fires only once faced (#1241)', () => {
 			...offs(loose, far, startRoam(lead(start), loose), 40)
 		];
 		expect(Math.max(...shots)).toBeGreaterThan(FACE_FIRE + SLACK);
+	});
+});
+
+describe('the wake while it joins the grid (#1475)', () => {
+	it('a walker flying up off its line to join the grid is aloft, and its wake lays', () => {
+		// In the middle of a block, below the roofs: off every street's line, so it climbs first.
+		const b = world.buildings.find((k) => k.top > 30)!;
+		const inBlock = { x: (b.lot.x0 + b.lot.x1) / 2, y: 13, z: (b.lot.z0 + b.lot.z1) / 2 };
+		const walker = { stand: 13, grounded: true, stride: 0, hopMs: 5000 };
+		const start = startRoam({ ...lead(inBlock), walker }, rules);
+		const next = stepRoam(start, rules, far, STEP_MS).lead;
+		expect(next.walker?.grounded).toBe(false);
+		expect(next.walker?.aloft).toBe(true);
+		expect(leadFlying(next)).toBe(true);
+	});
+
+	it('a walker on its line steps its legs: not aloft', () => {
+		const walker = { stand: 13, grounded: true, stride: 0, hopMs: 5000 };
+		const on = { ...onBoulevard, y: 13 };
+		let l = startRoam({ ...lead(on), walker: { ...walker, aloft: true } }, rules);
+		l = stepRoam(l, rules, far, STEP_MS).lead;
+		expect(l.walker?.aloft).toBeFalsy();
+		expect(leadFlying(l)).toBe(false);
 	});
 });

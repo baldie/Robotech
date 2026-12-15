@@ -34,6 +34,7 @@ import type { CeilingBreach } from '../arrival/arrival';
 import type { Box } from '../collision/proxy';
 import { BOOM, BOOM_SIZE, boomTime } from '../boom/boom';
 import { seeded } from '../breach/random';
+import { momentZoom } from './flight';
 import { isDown } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Lead } from '../guide/lead';
@@ -90,8 +91,13 @@ export const RAID = {
 	shutMs: 650,
 	/** The cutscene holds this long after the last foe lands (touches down, #1033), ms. */
 	tailMs: 900,
-	/** ...and never runs longer than this, whatever happens, ms: room for the last one's way down. */
-	maxMs: 15000,
+	/**
+	 * ...and never runs longer than this, whatever happens, ms: room for the
+	 * last one's way down. 17000 (was 15000) for the smooth flight's slower
+	 * ends and the boss's moment (#1471): the longest wave across every city
+	 * now lands at about 14 s.
+	 */
+	maxMs: 17000,
 	/** The camera's first stand: down the hold from the hole, off to one side, below it. */
 	vantage: { ahead: 380, side: 140, below: 150 },
 	/** Following the lead: behind it on its line, over it, metres. */
@@ -136,6 +142,11 @@ export interface RaidRules {
 	 * roofs, as before.
 	 */
 	readonly landing?: boolean;
+	/**
+	 * How its foes fly in (#1471, core/waves/flight): smooth, standard, or
+	 * `rigid` (`?raidflight=rigid`), the three straight legs as before. Absent: smooth.
+	 */
+	readonly flight?: 'smooth' | 'rigid';
 }
 
 /** The cutscene: which hole the wave came through, ms since the blast, where its lead lands. */
@@ -500,14 +511,17 @@ const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({
  * off to one side and below, on the hole; then, over `turn`, round onto the
  * wave's lead at `lead` (drawn between steps), from behind it on its line to
  * its landing and over it, all the way down; and, as it comes down onto the
- * street (#1033), round to look down that street at it.
+ * street (#1033), round to look down that street at it. With the boss's
+ * `moment` (#1471, core/waves/flight bossMoment, 0 to 1), the eye pushes in
+ * on her along its line, about twice as tight, holds, and pulls back out.
  */
 export function raidView(
 	hole: CeilingBreach,
 	to: Vec3,
 	lead: Vec3 | null,
 	ms: number,
-	t: RaidTuning = RAID
+	t: RaidTuning = RAID,
+	moment: number | null = null
 ): { eye: Vec3; target: Vec3 } {
 	const h = hole.heading;
 	const side = { x: -h.z, y: 0, z: h.x };
@@ -545,7 +559,11 @@ export function raidView(
 	const k = smoothstep(t.turn[0], t.turn[1], ms);
 	// The aim leaves the hole a little ahead of the eye, so the lead stays framed.
 	const aim = clamp(k * 1.4, 0, 1);
-	return { eye: lerp(stand, behind, k), target: lerp(hole.hole, lead, aim) };
+	const eye = lerp(stand, behind, k);
+	const target = lerp(hole.hole, lead, aim);
+	// Her moment (#1471): in along the eye's line toward her, and back out.
+	const zoom = momentZoom(moment);
+	return { eye: zoom === 1 ? eye : lerp(lead, eye, zoom), target };
 }
 
 /** Raids (#834): on for everyone (#1082); `?raids=off` is the kill switch, the waves through the doors as before. */

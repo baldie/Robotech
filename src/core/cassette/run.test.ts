@@ -265,7 +265,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const pressAt = before + STEP_MS;
 		expect(run.clock).toBeCloseTo(pressAt, 6);
 		// ...and the song is set to start when the click ends, its whole length on.
-		expect(CASSETTE.insertMs).toBe(687);
+		expect(CASSETTE.insertMs).toBe(425);
 		const songAt = run.cassette!.playedAt!;
 		expect(songAt - pressAt).toBeCloseTo(CASSETTE.insertMs, 6);
 		// While the click plays: no song, so nobody hears it.

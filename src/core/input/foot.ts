@@ -10,7 +10,9 @@
  * - Pad: the left stick runs, the right stick looks, A sprints.
  * - Touch, with nothing drawn (Decisions/0012's spirit): a thumb landing on the
  *   left half is an invisible stick from where it landed, pushed past its gate
- *   it sprints; a thumb on the right half drags the look.
+ *   it sprints; a thumb on the right half drags the look and does nothing
+ *   else (#1477) but a still tap's use press. A finger on the radar holds the
+ *   radar enlarged (`onRadar`).
  *
  * Every number here is a taste guess (pacing, ship-and-log).
  */
@@ -111,22 +113,30 @@ export function lockOnClick(onFoot: boolean, enabled: boolean, locked: boolean):
 export const TAP = { ms: 250, px: 12 } as const;
 
 /**
- * Is the look finger a hold (#1236): down longer than a tap and not yet moved
- * past a tap's slop? On foot, a hold presses the suit's radar button for as
- * long as the finger stays down (core/onfoot/suitRadar); once it is a hold it
- * stays one while down, and a drag then turns the look, slowly.
+ * The radar's touch target (#1477). David, 2026-12-14: "For touch screen
+ * controls, expand the radar while touching it. The right side of the screen
+ * should be for camera controlling". A finger landing on the radar's circle
+ * (ui/hud/radar, `#radar`) holds the suit's radar button (core/onfoot/suitRadar)
+ * until it lifts, the press the keys and the pad hold; the look half only
+ * looks, and a tap there is still the use press (#577). `minPx` is the least
+ * the target spans, however small the radar is drawn (WCAG's 44 px).
  */
-export function isHold(
-	f: {
-		readonly x0: number;
-		readonly y0: number;
-		readonly x: number;
-		readonly y: number;
-		readonly t0: number;
-	},
-	now: number
+export const RADAR_TOUCH = { minPx: 44 } as const;
+
+/** Did a finger land at (x, y) on the radar's circle, drawn in `box` (null: not shown)? */
+export function onRadar(
+	x: number,
+	y: number,
+	box: {
+		readonly left: number;
+		readonly top: number;
+		readonly width: number;
+		readonly height: number;
+	} | null
 ): boolean {
-	return now - f.t0 > TAP.ms && Math.hypot(f.x - f.x0, f.y - f.y0) <= TAP.px;
+	if (!box || box.width <= 0 || box.height <= 0) return false;
+	const r = Math.max(RADAR_TOUCH.minPx, Math.min(box.width, box.height)) / 2;
+	return Math.hypot(x - (box.left + box.width / 2), y - (box.top + box.height / 2)) <= r;
 }
 
 /** Was the finger that landed at (x0, y0) at `t0` and is now at (x, y) a tap, let go at `now`? */

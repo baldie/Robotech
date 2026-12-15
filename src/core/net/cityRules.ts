@@ -41,6 +41,7 @@ import { cityRoam } from '../guide/cityRoam';
 import { pickSpare } from '../spare/spare';
 import { LIFT } from '../spacy/lift';
 import { pickRaids, pickTouchdown } from '../waves/raid';
+import { pickRaidFlight } from '../waves/flight';
 import { gearRules, missionRules, wantsDoors, wantsInterior, wantsSong } from '../city/pick';
 import { citySim, type CitySim } from '../city/simCity';
 import { pickFoeShields } from '../combat/foeShield';
@@ -193,10 +194,16 @@ export function buildCityRules(
 			: null,
 		// The waves (#447): the intruder you followed in is the first.
 		waves: pickWaves(search),
-		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers.
+		// Raids (#834, `?raids=off`): a fresh seed every raid; touchdown (#1033), `?landing=off` hovers;
+		// their smooth flight in (#1471, standard; `?raidflight=rigid` the straight legs, `sim`).
 		raid:
 			breach && pickRaids(search)
-				? { hall: sim.hall, seed: draw, landing: pickTouchdown(search) }
+				? {
+						hall: sim.hall,
+						seed: draw,
+						landing: pickTouchdown(search),
+						flight: pickRaidFlight(search)
+					}
 				: null,
 		pods: pickPods(search),
 		lookAround: pickLookAround(search),

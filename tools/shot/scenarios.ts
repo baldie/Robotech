@@ -43,7 +43,53 @@ const PHONE_UP: Step[] = [
 	{ frame: 34, touch: { x: 0.5, y: 0.34 } }
 ];
 
+/**
+ * Input prompts (#1480): the same three moments on a desktop and a phone, for
+ * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
+ * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * and lifts first, so the HUD draws for touch.
+ */
+const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
+	repair: {
+		about: 'On foot beside the damaged Veritech with a repair kit: Get in, and the hold to repair',
+		query: `${SHOT_CITY}&at=chase&repairpose=1`
+	},
+	fighter: {
+		about: "The fighter over the city: the right column's Missiles, Fire and Transform",
+		query: `${SHOT_CITY}&at=chase`
+	},
+	battloid: {
+		about: "Battloid on the street: Get out, Fire and Transform's tap and hold",
+		query: `${SHOT_CITY}&at=backtohull`
+	}
+};
+const LIFT: Step[] = [
+	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
+	{ frame: 13, touch: 'up' }
+];
+const promptScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		Object.entries(PROMPT_MOMENTS).flatMap(([name, m]) => [
+			[
+				`prompts-${name}`,
+				{ about: `Input prompts (#1480): ${m.about}`, query: m.query, frame: 20, hud: true }
+			],
+			[
+				`prompts-${name}-phone`,
+				{
+					about: `Input prompts (#1480) on a phone: ${m.about}`,
+					query: m.query,
+					frame: 20,
+					hud: true,
+					device: 'phone',
+					steps: LIFT
+				}
+			]
+		])
+	);
+
 export const SCENARIOS: Record<string, Scenario> = {
+	...promptScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -67,6 +113,25 @@ export const SCENARIOS: Record<string, Scenario> = {
 			{ frame: 46, touch: { x: 0.5, y: 0.66 } }
 		],
 		frame: 56,
+		hud: true
+	},
+	'phone-foot': {
+		about:
+			'On foot on a phone (#1477): the touch HUD with the radar small, top left, no finger on it. phone-radar is the same moment with a finger on it',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		frame: 40,
+		hud: true
+	},
+	'phone-radar': {
+		about:
+			'On foot on a phone (#1477): a finger down on the radar itself holds it enlarged; the right half stays the camera',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`,
+		device: 'phone',
+		frameMs: 48,
+		steps: [{ frame: 28, touch: { at: '#radar' } }],
+		frame: 40,
 		hud: true
 	},
 	spawn: {
@@ -126,6 +191,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 96,
 		// The same hole as breach-raid's (city 5's first raid hole, on the +z wall), from 160 m off at 40 degrees.
 		camera: '-748:406:700,160,40,4'
+	},
+	'wake-grounded': {
+		about:
+			"The intruder's wake (#1475): the first wave's lead come down through the hole and walking the streets on its legs; laid only in flight, the wake tails off behind it",
+		query: `${SHOT_CITY}&at=chase&death=off`,
+		// 250 ms frames: it is down by about 15 s and walking at 22.5 s (frame 90); from its side, so a wake behind it would show.
+		frameMs: 250,
+		frame: 90,
+		camera: 'foe,110,~90,-25'
 	},
 	'destroid-volley': {
 		about:

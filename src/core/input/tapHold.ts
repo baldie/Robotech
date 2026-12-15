@@ -20,24 +20,36 @@ export const HOLD_MS = 350;
 
 export function createTapHold(holdMs = HOLD_MS) {
 	const sources = new Set<string>();
+	// Hold-only sources (#1480): the hold chip, whose early release is nothing.
+	const holdOnly = new Set<string>();
+	// A plain source went down in this press: only then can its release tap.
+	let tappable = false;
 	let heldMs = 0;
 	let fired = false;
 	let tap = false;
 	let hold = false;
 	return {
-		/** A source went down. Repeats of a source already down change nothing. */
-		down(source: string) {
+		/**
+		 * A source went down. Repeats of a source already down change nothing.
+		 * `holdOnly` (#1480, the hold chip): let go early, it resets, never taps.
+		 */
+		down(source: string, opts?: { holdOnly?: boolean }) {
 			if (sources.has(source)) return;
 			if (sources.size === 0) {
 				heldMs = 0;
 				fired = false;
+				tappable = false;
 			}
 			sources.add(source);
+			if (opts?.holdOnly) holdOnly.add(source);
+			else tappable = true;
 		},
 		/** A source let go. The last one out ends the press: a tap if no hold fired. */
 		up(source: string) {
+			holdOnly.delete(source);
 			if (!sources.delete(source) || sources.size > 0) return;
-			if (!fired) tap = true;
+			if (!fired && tappable) tap = true;
+			heldMs = 0;
 		},
 		/** Time passes while the press is down. */
 		step(dtMs: number) {
@@ -47,6 +59,11 @@ export function createTapHold(holdMs = HOLD_MS) {
 				fired = true;
 				hold = true;
 			}
+		},
+		/** How far the press is to a hold, 0 to 1 (#1480: the hold chip's ring); 0 with none down. */
+		get progress() {
+			if (sources.size === 0) return 0;
+			return fired ? 1 : Math.min(1, heldMs / holdMs);
 		},
 		/** Whether a press is down now. */
 		get pressed() {
@@ -67,6 +84,8 @@ export function createTapHold(holdMs = HOLD_MS) {
 		/** Forget everything: a press left over never carries across. */
 		clear() {
 			sources.clear();
+			holdOnly.clear();
+			tappable = false;
 			heldMs = 0;
 			fired = false;
 			tap = false;

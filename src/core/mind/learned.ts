@@ -287,7 +287,13 @@ export function stepLearned(
 			position,
 			orientation,
 			moving: !body.grounded,
-			walker: { ...lead.walker, grounded: body.grounded, stride: body.stride, hopMs: 0 },
+			walker: {
+				...lead.walker,
+				grounded: body.grounded,
+				stride: body.stride,
+				hopMs: 0,
+				aloft: false
+			},
 			roam: {
 				...roam,
 				velocity: {
