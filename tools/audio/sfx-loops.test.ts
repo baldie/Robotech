@@ -74,7 +74,9 @@ describe('film clips that are one-shots (#1584)', () => {
 	for (const name of oneShotFilm) {
 		it(`${name}: FILM_CLIPS seconds match the shipped .ogg`, () => {
 			const bytes = readFileSync(join(dir, `${name}.ogg`));
-			expect(Math.abs(oggSeconds(bytes) - FILM_CLIPS[name as keyof typeof FILM_CLIPS].seconds)).toBeLessThan(0.02);
+			expect(
+				Math.abs(oggSeconds(bytes) - FILM_CLIPS[name as keyof typeof FILM_CLIPS].seconds)
+			).toBeLessThan(0.02);
 		});
 	}
 });
