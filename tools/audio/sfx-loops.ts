@@ -386,7 +386,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name,
 		master: `${name}.wav`,
 		gainDb: -DRIVE_HEADROOM_DB
-	}))
+	})),
+	// landing_gear: added by audio:add on 2026-12-15. Say what it is, its length and peak.
+	{ name: 'landing_gear', master: 'landing_gear.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
