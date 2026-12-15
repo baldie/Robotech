@@ -115,6 +115,11 @@ export interface Missile {
 	readonly course: Vec3;
 	/** Where the craft was as it fired (#1486): what a foe it hits turns to. */
 	readonly from: Vec3;
+	/**
+	 * The id of the foe it homes on (#1540), fired locked: it never turns to
+	 * another. With that foe gone it flies on down its line. -1: none.
+	 */
+	on: number;
 	/** Its corkscrew: turns a second, where it starts, and which way. */
 	weaveRate: number;
 	weavePhase: number;
@@ -125,6 +130,12 @@ export interface Lock {
 	/** 0 to 1: how far the lock has built. */
 	readonly progress: number;
 	readonly locked: boolean;
+	/**
+	 * The id of the foe it is building or held on (#1540): on another, it
+	 * starts again from nothing, so a lock never jumps from a foe that went
+	 * down to the next. Absent or null: none (space's one intruder).
+	 */
+	readonly on?: number | null;
 }
 
 export interface MissileState {
@@ -139,6 +150,8 @@ export interface MissileState {
 	salvoHoming: boolean;
 	/** Whether what is going out is a dumbfire (#445). */
 	salvoDumb: boolean;
+	/** The id of the foe the salvo going out homes on (#1540); -1: none. */
+	salvoOn: number;
 	/** Counts, for the HUD, a headless check and the trails. */
 	salvos: number;
 	launched: number;
@@ -154,6 +167,8 @@ export interface Burst {
 	readonly dumb?: boolean;
 	/** Where the craft was as it fired the missile (#1486). Absent: unknown. */
 	readonly from?: Vec3;
+	/** The id of the foe it burst on (#1540), of `MissileWorld.foes`. Absent: none, or no foes listed. */
+	readonly foe?: number;
 }
 
 export interface MissileStep {
@@ -174,6 +189,19 @@ export interface MissileWorld {
 	readonly target: Vec3 | null;
 	/** What a press sends (#445): a salvo (the default), or one dumbfire, which never locks. */
 	readonly load?: 'salvo' | 'dumbfire';
+	/** The id of the foe `target` is (#1540): the lock builds on it, a salvo homes on it. */
+	readonly targetId?: number | null;
+	/**
+	 * Every foe up, by id (#1540): a missile homes on its own by id, and
+	 * bursts on whichever it truly meets. Absent: `target` alone (space).
+	 */
+	readonly foes?: readonly MissileFoe[];
+}
+
+/** A foe a missile may meet (#1540): its stable id and where it is. */
+export interface MissileFoe {
+	readonly id: number;
+	readonly at: Vec3;
 }
 
 const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
@@ -192,6 +220,7 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 			dumb: false,
 			course: vec(),
 			from: vec(),
+			on: -1,
 			weaveRate: 0,
 			weavePhase: 0,
 			steps: 0
@@ -202,6 +231,7 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 		rippleMs: 0,
 		salvoHoming: false,
 		salvoDumb: false,
+		salvoOn: -1,
 		salvos: 0,
 		launched: 0,
 		hits: 0,
@@ -237,14 +267,22 @@ const cosDeg = (deg: number) => Math.cos((deg * Math.PI) / 180);
 
 /** The lock after one step: building on the nose, holding in the wider cone, draining out of it. */
 export function stepLock(
-	lock: Lock,
+	was: Lock,
 	craft: FlightState,
 	target: Vec3 | null,
 	ready: boolean,
 	dtMs: number,
-	t: MissileTuning = MISSILE
+	t: MissileTuning = MISSILE,
+	on: number | null = null
 ): Lock {
-	if (!ready || !target) return lock.progress === 0 ? lock : { progress: 0, locked: false };
+	if (!ready || !target) return was.progress === 0 ? was : { progress: 0, locked: false };
+	// On another foe (#1540), it starts again from nothing.
+	const lock: Lock =
+		(was.on ?? null) === on
+			? was
+			: on === null
+				? { progress: 0, locked: false }
+				: { progress: 0, locked: false, on };
 	const { cos, distance } = bearing(craft, target);
 	const holds = lock.locked && cos >= cosDeg(t.holdConeDeg) && distance <= t.lockRange * 1.15;
 	if (holds) return lock;
@@ -252,7 +290,9 @@ export function stepLock(
 	const progress = builds
 		? Math.min(1, lock.progress + dtMs / t.lockMs)
 		: Math.max(0, lock.progress - (dtMs * t.lockDrain) / t.lockMs);
-	return { progress, locked: progress >= 1 };
+	return on === null
+		? { progress, locked: progress >= 1 }
+		: { progress, locked: progress >= 1, on };
 }
 
 const NO_BURSTS: readonly Burst[] = [];
@@ -273,7 +313,15 @@ export function stepMissiles(
 ): MissileStep {
 	const dumb = world.load === 'dumbfire';
 	// A dumbfire never locks: the seeker sleeps while the bay holds one.
-	state.lock = stepLock(state.lock, craft, world.target, ready && !dumb, dtMs, t);
+	state.lock = stepLock(
+		state.lock,
+		craft,
+		world.target,
+		ready && !dumb,
+		dtMs,
+		t,
+		world.targetId ?? null
+	);
 	let salvo = false;
 	if (press && ready && state.reloadMs <= 0 && state.queued === 0) {
 		salvo = true;
@@ -282,6 +330,7 @@ export function stepMissiles(
 		state.rippleMs = 0;
 		state.salvoDumb = dumb;
 		state.salvoHoming = !dumb && state.lock.locked && world.target !== null;
+		state.salvoOn = state.salvoHoming ? (state.lock.on ?? -1) : -1;
 	}
 	// Leaving the fighter mid-ripple, the rest stay on their rails.
 	if (!ready) state.queued = 0;
@@ -341,6 +390,7 @@ function launch(state: MissileState, craft: FlightState, index: number, t: Missi
 	m.age = 0;
 	m.steps = 0;
 	m.homing = state.salvoHoming;
+	m.on = state.salvoOn;
 	m.dumb = false;
 	const [lo, hi] = t.weaveTurns;
 	m.weaveRate = (lo + (hi - lo) * rnd()) * (rnd() < 0.5 ? -1 : 1);
@@ -371,6 +421,7 @@ function launchDumb(state: MissileState, craft: FlightState): void {
 	m.age = 0;
 	m.steps = 0;
 	m.homing = false;
+	m.on = -1;
 	m.dumb = true;
 	m.weaveRate = 0;
 	m.weavePhase = 0;
@@ -414,7 +465,20 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	m.age += dtMs;
 	m.steps++;
 	copyInto(m.before, m.position);
-	const target = world.target;
+	const foes = world.foes;
+	// Its own foe, by id (#1540); with that foe gone it flies on down its line.
+	let target = world.target;
+	if (foes) {
+		target = null;
+		if (m.homing) {
+			for (const f of foes) if (f.id === m.on) target = f.at;
+			if (!target) {
+				m.homing = false;
+				copyInto(want, m.velocity);
+				if (unit(want)) copyInto(m.course, want);
+			}
+		}
+	}
 	let speed = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
 	const dumb = m.dumb;
 	const lifeMs = dumb ? DUMBFIRE.lifeMs : t.lifeMs;
@@ -460,8 +524,29 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 		unit(want);
 		wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
 	}
+	// On a foe it truly meets (#1540): the first along its way this step, within the fuse, short of any wall.
+	if (foes) {
+		const fuse = dumb ? DUMBFIRE.fuse : t.fuse;
+		let met: MissileFoe | null = null;
+		let first = Infinity;
+		let at: Vec3 | null = null;
+		for (const f of foes) {
+			if (closest(m.before, m.position, f.at) > fuse) continue;
+			const p = nearest(m.before, m.position, f.at);
+			const along =
+				(p.x - m.checked.x) * want.x + (p.y - m.checked.y) * want.y + (p.z - m.checked.z) * want.z;
+			if ((wall !== null && along > wall) || along >= first) continue;
+			first = along;
+			met = f;
+			at = p;
+		}
+		if (met && at) {
+			if (dumb) return { at, onTarget: true, dumb, foe: met.id };
+			return { at: { x: met.at.x, y: met.at.y, z: met.at.z }, onTarget: true, foe: met.id };
+		}
+	}
 	// On the target: the closest it came this step, within the fuse, short of any wall.
-	if (target && closest(m.before, m.position, target) <= (dumb ? DUMBFIRE.fuse : t.fuse)) {
+	else if (target && closest(m.before, m.position, target) <= (dumb ? DUMBFIRE.fuse : t.fuse)) {
 		const at = nearest(m.before, m.position, target);
 		const along =
 			(at.x - m.checked.x) * want.x + (at.y - m.checked.y) * want.y + (at.z - m.checked.z) * want.z;

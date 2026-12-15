@@ -55,6 +55,7 @@ import type { Alert, Awareness } from '../guide/alert';
 import type { Lead } from '../guide/lead';
 import { rotateVector, type Quat, type Vec3 } from '../math';
 import type { FoeModelId } from './pods';
+import { idOf, slotOf } from '../body/foes';
 
 /** How they show it. Ms, metres, radians. */
 export interface MienTuning {
@@ -141,7 +142,7 @@ export type Hold = 'beat' | 'talk' | 'peek' | 'prod';
 
 /** A talk with another foe (#1394). */
 export interface Talk {
-	/** The other's slot in `allFoes`. */
+	/** The other's id (#1540, body/foes `idOf`): its slot in `allFoes` shifts as foes go down. */
 	readonly with: number;
 	/** The place of interest it points to (the officer and the boss). */
 	readonly point: Vec3;
@@ -503,7 +504,7 @@ export function facing(foe: Lead, others: readonly (Lead | null)[]): Vec3 | null
 	const m = foe.mien;
 	if (!m) return null;
 	if (m.hold === 'talk' && m.talk) {
-		const other = others[m.talk.with];
+		const other = others[slotOf(others, m.talk.with)];
 		if (other && !isDown(other.health)) return other.position;
 	}
 	return m.look;
@@ -618,8 +619,8 @@ export function converse(
 				talk: { with: other, point, ms: 0, gesture: gesture(f) }
 			}
 		});
-		out[k] = start(me, best);
-		out[best] = start(you, k);
+		out[k] = start(me, idOf(you, best));
+		out[best] = start(you, idOf(me, k));
 	}
 	return out;
 }

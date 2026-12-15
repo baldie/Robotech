@@ -228,7 +228,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { isSmoking, VERITECH } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
-import { allFoes } from './core/body/foes';
+import { allFoes, foeById } from './core/body/foes';
 import {
 	cockpitShake,
 	stompCracks,
@@ -2429,7 +2429,7 @@ if (import.meta.env.MODE !== 'production')
 function cassetteShot(alpha: number) {
 	const c = run.cassette;
 	if (!c?.shot || !cutsceneOn(c, run.clock, rules.cassette?.tuning)) return null;
-	const foe = c.shot.foe === 0 ? run.lead : (run.waves?.escorts[c.shot.foe - 1] ?? null);
+	const foe = foeById(run, c.shot.foe);
 	if (!foe) return null;
 	const at = {
 		x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
@@ -2703,10 +2703,12 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 				};
 			});
 		});
-	const foes = allFoes(run);
 	const marks =
 		b.phase === 'planted'
-			? b.marked.flatMap((i) => (leadAlive(foes[i] ?? null) ? [foes[i]!.position] : []))
+			? b.marked.flatMap((id) => {
+					const f = foeById(run, id);
+					return leadAlive(f) ? [f.position] : [];
+				})
 			: [];
 	strikeView?.frame({
 		eye,
@@ -3416,7 +3418,7 @@ engine.runRenderLoop(() => {
 				stomps.push(e);
 				const feet = { ...e.at, y: e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1 };
 				// A wave's touchdown (#1033): dust kicked up round its feet on the street.
-				if (allFoes(run)[e.who.foe]?.drop?.stage === 'landed')
+				if (foeById(run, e.who.foe)?.drop?.stage === 'landed')
 					touchdownDust({ ...e.at, y: e.at.y - standOf(e.who.model) });
 				const glass = stompGlass(e);
 				if (glass > 0) streetHit?.('landing', feet, glass);
@@ -4160,7 +4162,7 @@ engine.runRenderLoop(() => {
 	if (!paused && !frozen)
 		allFoes(run).forEach((foe, k) => {
 			if (!foe || !leadAlive(foe) || !isSmoking(foe.health)) return;
-			woundPuff(foeModel(foe.role, pods), between(foe.before, foe.position, alpha), k);
+			woundPuff(foeModel(foe.role, pods), between(foe.before, foe.position, alpha), foe.id ?? k);
 		});
 	woundView.frame(fxClock);
 	touchdownView.frame(fxClock);

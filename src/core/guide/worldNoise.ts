@@ -126,7 +126,7 @@ export function worldNoises(r: WorldRacket, t: WorldNoiseTuning = WORLD_NOISE): 
 	return out;
 }
 
-/** `all` without the sounds foe `foe` (its slot in `allFoes`) made itself; `all` itself if none. */
+/** `all` without the sounds foe `foe` (its id, #1540) made itself; `all` itself if none. */
 export function notOwn<T extends readonly Noise[] | undefined>(all: T, foe: number): T {
 	if (!all?.some((n) => n.world?.foe === foe)) return all;
 	return all.filter((n) => n.world?.foe !== foe) as unknown as T;

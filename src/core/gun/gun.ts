@@ -98,7 +98,7 @@ interface Round {
 	readonly leftMs: number;
 	/** Whether it lands on the target. */
 	readonly onTarget: boolean;
-	/** The world's `tag` when it was fired (#971 S2): which foe it was fired at. */
+	/** The world's `tag` when it was fired (#971 S2): the id of the foe it was fired at (#1540), or -1. */
 	readonly tag: number;
 	/** Where it was fired from (#1486): the shooter's position then, not where it is when it lands. */
 	readonly from: Vec3;
@@ -128,9 +128,11 @@ export interface GunWorld {
 	/** The one thing to hit (the intruder's centre), or null. */
 	readonly target: Vec3 | null;
 	/**
-	 * Which foe `target` is (#971 S2), carried by each round fired at it, so a
-	 * round lands on the foe it was fired at, not whichever is picked the step
-	 * it lands. Absent: 0.
+	 * Which foe `target` is (#971 S2): its stable id (#1540, body/foes `idOf`),
+	 * never its slot, carried by each round fired at it, so a round lands on
+	 * the foe it was fired at, not whichever is picked or in its old slot the
+	 * step it lands. Absent or -1: no foe (space's intruder), and such a round
+	 * lands only on a target there the step it lands.
 	 */
 	readonly tag?: number;
 }
@@ -140,7 +142,7 @@ export interface GunStep {
 	readonly shots: readonly Shot[];
 	/** Rounds that landed on the target this step. */
 	readonly hits: number;
-	/** Each hit's `tag` (#971 S2): the foe its round was fired at. */
+	/** Each hit's `tag` (#971 S2): the id of the foe its round was fired at (#1540). */
 	readonly tags: readonly number[];
 	/** Each hit's origin (#1486), beside `tags`: where its round was fired from. */
 	readonly froms: readonly Vec3[];
@@ -296,13 +298,15 @@ export function stepGun(
 	for (const round of gun.rounds) {
 		const leftMs = round.leftMs - dtMs;
 		if (leftMs > 0) flying.push({ ...round, leftMs });
-		else if (round.onTarget && world.target) {
+		// A round fired at a foe (#1540) lands for it: whether that foe is still
+		// up is the run's to say, by its id. An untagged one needs a target now.
+		else if (round.onTarget && (round.tag >= 0 || world.target)) {
 			hits++;
 			tags.push(round.tag);
 			froms.push(round.from);
 		}
 	}
-	const tag = world.tag ?? 0;
+	const tag = world.tag ?? -1;
 	const firing = trigger && ready && aim !== null;
 	let waitMs = gun.waitMs;
 	const shots: Shot[] = [];

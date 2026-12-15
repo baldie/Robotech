@@ -207,11 +207,13 @@ describe('the waves in a run (#447)', () => {
 		};
 		// The three of the wave bunched 200 m off the nose, each one hit from down.
 		const ahead = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		const side = rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
 		const at = (k: number) => ({
-			// Side by side, never inside each other (#971 S3: bodies are pushed apart).
-			x: run.craft.position.x + ahead.x * 200 + k * 9,
+			// Side by side across the line of fire, never inside each other (#971 S3:
+			// bodies are pushed apart): the dumbfire bursts on the first it meets (#1540).
+			x: run.craft.position.x + ahead.x * 200 + side.x * (k - 1) * 9,
 			y: run.craft.position.y + ahead.y * 200,
-			z: run.craft.position.z + ahead.z * 200
+			z: run.craft.position.z + ahead.z * 200 + side.z * (k - 1) * 9
 		});
 		const nearlyDown = (foe: Lead, k: number): Lead => ({
 			...foe,

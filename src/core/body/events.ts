@@ -14,7 +14,11 @@ import type { Awareness } from '../guide/alert';
 import type { Vec3 } from '../math';
 import type { FoeModelId } from '../foes/pods';
 
-/** Whose body it was: the foe at `foe` in `allFoes` (0 the wave's lead), and the model it wears. */
+/**
+ * Whose body it was: the foe's stable id (#1540, body/foes `idOf`; its slot in
+ * `allFoes` is good only for the step, and the waves shift it as the step
+ * ends), and the model it wears.
+ */
 export interface FoeRef {
 	readonly foe: number;
 	readonly model: FoeModelId;
