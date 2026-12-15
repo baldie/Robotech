@@ -141,3 +141,30 @@ export function shadowFocus(
 ): { readonly x: number; readonly y: number; readonly z: number } | null {
 	return focuses.get(scene) ?? null;
 }
+
+const players = new WeakMap<
+	Scene,
+	{ readonly x: number; readonly y: number; readonly z: number }
+>();
+
+/**
+ * Where the player is while out of the machine (#1512): the pilot on foot, at
+ * a car's wheel or aboard the tram, for the city's shadow maps to centre on.
+ * The machine stays parked where it was left, so a pilot who walks a street
+ * or two off left every shadow behind with it: the intruders, the cars, the
+ * trees and the buildings round them cast nothing. main.ts sets it each frame
+ * the pilot is out, and null once they are back in the machine.
+ */
+export function setPlayerFocus(
+	scene: Scene,
+	at: { readonly x: number; readonly y: number; readonly z: number } | null
+): void {
+	if (at) players.set(scene, at);
+	else players.delete(scene);
+}
+
+export function playerFocus(
+	scene: Scene
+): { readonly x: number; readonly y: number; readonly z: number } | null {
+	return players.get(scene) ?? null;
+}
