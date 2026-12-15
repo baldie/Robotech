@@ -8,7 +8,10 @@ import {
 	MAX_VERDICT_LINES,
 	parseOptions,
 	parseVerdict,
-	screenComment
+	optionsMarker,
+	screenComment,
+	talkLetter,
+	TALK_TO_TOWER
 } from './verdict.ts';
 
 const CARD = `Some card text.\n<!-- options: A=Keep today's level | B=No simplification -->\nMore.`;
@@ -159,5 +162,38 @@ describe('screenComment (#1064)', () => {
 
 	it('ignores anyone but David', () => {
 		expect(screenComment({ userId: '41898282', body: 'A' })).toMatchObject({ kind: 'ignored' });
+	});
+});
+
+describe('the talk-to-Tower option (#1447)', () => {
+	it('adds it last, with the next free letter', () => {
+		expect(optionsMarker(['Keep today', 'No simplification'])).toBe(
+			'<!-- options: A=Keep today | B=No simplification | C=Something else: talk to Tower -->'
+		);
+		expect(optionsMarker(['Only one'])).toBe(
+			'<!-- options: A=Only one | B=Something else: talk to Tower -->'
+		);
+	});
+	it('refuses more real options than leave a lockable letter for it', () => {
+		expect(() => optionsMarker(['1', '2', '3', '4', '5'])).toThrow(/at most 4/);
+		expect(() => optionsMarker([])).toThrow(/at least one/);
+	});
+	it('locks the talk-to-Tower letter like any other, whichever letter it is', () => {
+		for (const real of [['a'], ['a', 'b'], ['a', 'b', 'c'], ['a', 'b', 'c', 'd']]) {
+			const options = parseOptions(optionsMarker(real))!;
+			const letter = talkLetter(options)!;
+			expect(letter).toBe('ABCDE'[real.length]);
+			expect(parseVerdict(letter, options)).toMatchObject({
+				ok: true,
+				letter,
+				title: TALK_TO_TOWER
+			});
+		}
+	});
+	it('finds no talk letter on a card without the option', () => {
+		expect(
+			talkLetter(parseOptions('<!-- options: A=one | B=Something else: talk to Tower -->')!)
+		).toBe('B');
+		expect(talkLetter(parseOptions('<!-- options: A=one | B=two -->')!)).toBeNull();
 	});
 });

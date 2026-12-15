@@ -90,3 +90,7 @@
 **The bug producer**
 **Bugs found by agents: repro first.**
 **Every option on a visual card is visible before you file it**
+**Card revision**
+**D:**
+**Something else: talk to Tower**
+**Tower owes**

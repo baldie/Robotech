@@ -20,9 +20,11 @@
 // status written later supersedes every tag before it. Nothing writes them
 // any more. Once no open ticket carries one, `legacyMarks` can go.
 //
-// The state is one field from an open list (STATES): #1447 adds `revising`
-// there with a one-line `note`, and readers treat a state they do not know as
-// holding nothing (no lease, no hold).
+// The state is one field from an open list (STATES), and readers treat a
+// state they do not know as holding nothing (no lease, no hold). #1447 added
+// `revising` (a decision card Tower owes a revision, with a one-line `note` of
+// what David asked for; `overtaken` clears it) and `settled` (an answered card
+// that needs no follow-up ticket, with a note saying why).
 //
 // Runs inside GitHub Actions with plain Node 26 (merge-sweep.ts imports it):
 // erasable TypeScript only, and no imports but sibling `.ts` files.
@@ -43,10 +45,20 @@ export const STATUS_MARK = '<!-- status -->';
  * The states a ticket's status can be in. `open`: nobody holds it;
  * `claimed`: a builder holds the lease; `released`: a builder stopped (with
  * the card it waits on, if any); `held`: it waits on David or a download;
- * `follow-up`: a follow-up builder or reviewer holds the PR's lease (#1182).
- * #1447 adds `revising` here.
+ * `follow-up`: a follow-up builder or reviewer holds the PR's lease (#1182);
+ * `revising`: a decision card David wants changed, which Tower owes a
+ * revision (#1447); `settled`: an answered card that needs no follow-up
+ * ticket (#1447).
  */
-export const STATES = ['open', 'claimed', 'released', 'held', 'follow-up'] as const;
+export const STATES = [
+	'open',
+	'claimed',
+	'released',
+	'held',
+	'follow-up',
+	'revising',
+	'settled'
+] as const;
 export type KnownState = (typeof STATES)[number];
 
 export interface Lease {
@@ -163,6 +175,10 @@ export function statusLine(rec: StatusRecord): string {
 			return `**Held**: ${rec.reason ?? 'no reason given'}${card}.`;
 		case 'open':
 			return `**Open**: nobody holds it${note}.`;
+		case 'revising':
+			return `**Revising**${note}.`;
+		case 'settled':
+			return `**Settled**${note}.`;
 		default:
 			return `**${rec.state}**${card}${note}.`;
 	}
@@ -422,7 +438,9 @@ export type Command =
 	| { kind: 'follow-up'; who: string; run: string; until: string }
 	| { kind: 'follow-up-done'; run?: string }
 	| { kind: 'overtaken'; by: number }
-	| { kind: 'stuck'; key: string };
+	| { kind: 'stuck'; key: string }
+	| { kind: 'revising'; note: string }
+	| { kind: 'settled'; note: string };
 
 /**
  * Why a command may not be written, or null. Every wait on David is a
@@ -435,6 +453,14 @@ export function refuse(cmd: Command): string | null {
 		if (NAMES_DAVID.test(cmd.reason) && !cmd.card) {
 			return 'this hold waits on David, and every wait on David is a decision card (#1414): file the card first, then pass --card <n>';
 		}
+	}
+	if ((cmd.kind === 'revising' || cmd.kind === 'settled') && !cmd.note.trim()) {
+		return cmd.kind === 'revising'
+			? 'revising needs a one-line summary of what David asked for'
+			: 'settled needs a one-line note saying why no follow-up is owed';
+	}
+	if ((cmd.kind === 'revising' || cmd.kind === 'settled') && /[\r\n]/.test(cmd.note)) {
+		return `${cmd.kind} takes a one-line note`;
 	}
 	if ((cmd.kind === 'claim' || cmd.kind === 'follow-up') && Number.isNaN(Date.parse(cmd.until))) {
 		return `lease expiry is not a time: ${cmd.until}`;
@@ -490,9 +516,16 @@ export function applyCommand(prev: StatusRecord | null, cmd: Command, now: Date)
 		case 'follow-up-done':
 			return own('open', {});
 		case 'overtaken':
-			return { ...same(), overtaken: cmd.by };
+			// The revision exists, so a card in `revising` is owed nothing more.
+			return prev?.state === 'revising'
+				? { ...own('open', {}), overtaken: cmd.by }
+				: { ...same(), overtaken: cmd.by };
 		case 'stuck':
 			return { ...same(), stuck: cmd.key };
+		case 'revising':
+			return own('revising', { note: cmd.note.trim() });
+		case 'settled':
+			return own('settled', { note: cmd.note.trim() });
 	}
 }
 

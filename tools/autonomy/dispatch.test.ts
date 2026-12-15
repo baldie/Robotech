@@ -13,6 +13,8 @@ import {
 	plan,
 	releasedWaitingOn,
 	render,
+	towerOwes,
+	FOLLOW_UP_GRACE_MS,
 	waited,
 	waitingOnDavid,
 	waitsOn,
@@ -838,5 +840,174 @@ describe('toggles to settle (#1433)', () => {
 			]
 		});
 		expect(render(p)).toContain('  Car hazard lights (?hazards=, #807): task closed, no verdict');
+	});
+});
+
+describe('Tower owes (#1447)', () => {
+	const at = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+	const st = (rec: StatusRecord, h = 1): IssueComment => ({
+		author: APP,
+		body: renderStatus({ updated: at(h), since: at(h), ...rec }),
+		at: at(h)
+	});
+	const TALK = '<!-- options: A=Keep it | B=Darker | C=Something else: talk to Tower -->';
+	const card = (n: number, labels: string[] = [], over: Partial<Issue> = {}): Issue =>
+		issue(n, ['decision', ...labels], {
+			title: `card ${n}`,
+			body: TALK,
+			createdAt: at(30),
+			...over
+		});
+	const closed = (n: number, letter: string, h: number, over: Partial<Issue> = {}) =>
+		card(n, [`decided:${letter}`], { closedAt: at(h), ...over });
+	const owes = (input: {
+		issues?: Issue[];
+		closedCards?: Issue[];
+		mentions?: { number: number; body: string }[];
+	}) =>
+		towerOwes({
+			issues: input.issues ?? [],
+			closedCards: input.closedCards ?? [],
+			mentions: input.mentions ?? [],
+			now: NOW
+		});
+	const both = (issues: Issue[], closedCards: Issue[] = []) => {
+		const p = plan({
+			issues,
+			prs: [],
+			open: new Set(issues.map((i) => i.number)),
+			now: NOW,
+			closedCards,
+			mentions: []
+		});
+		return { owes: nums(p.owes), waiting: nums(p.waiting) };
+	};
+
+	it('lists a card answered with the talk-to-Tower letter, whichever letter it is', () => {
+		const o = owes({
+			closedCards: [
+				closed(1297, 'c', 0.5),
+				closed(1298, 'b', 5, { body: '<!-- options: A=Keep | B=Something else: talk to Tower -->' })
+			]
+		});
+		expect(o.map((x) => [x.kind, x.number])).toEqual([
+			['talk', 1298],
+			['talk', 1297]
+		]);
+		expect(o[1]!.since).toBe(at(0.5));
+		expect(o[1]!.action).toMatch(/overtaken/);
+	});
+
+	it('lists a card marked revising there and not under Waiting on David', () => {
+		const revising = card(1297, [], {
+			comments: [st({ state: 'revising', note: 'three new pod looks' }, 3)]
+		});
+		expect(both([revising])).toEqual({ owes: [1297], waiting: [] });
+		const o = owes({ issues: [revising] })[0]!;
+		expect(o).toMatchObject({ kind: 'revising', since: at(3) });
+		expect(o.action).toContain('three new pod looks');
+		expect(render(plan({ issues: [revising], prs: [], open: new Set([1297]), now: NOW }))).toMatch(
+			/Tower owes[^\n]*\n {2}#1297 \[revising\] waited 3h 0m: card 1297/
+		);
+	});
+
+	it('lists a closed card marked revising too', () => {
+		const c = closed(1297, 'a', 5, { comments: [st({ state: 'revising', note: 'n' }, 4)] });
+		expect(owes({ closedCards: [c] }).map((x) => x.kind)).toEqual(['revising']);
+	});
+
+	it('lists a card with an overtaking revision in neither', () => {
+		const over = (n: number, labels: string[] = [], o: Partial<Issue> = {}) =>
+			card(n, labels, { comments: [st({ state: 'open', overtaken: 1500 })], ...o });
+		expect(both([over(1297)], [over(1298, ['decided:c'], { closedAt: at(5) })])).toEqual({
+			owes: [],
+			waiting: []
+		});
+		const tag = card(1299, ['decided:c'], {
+			closedAt: at(5),
+			comments: [{ author: APP, body: '<!-- overtaken: #1501 -->', at: at(1) }]
+		});
+		expect(owes({ closedCards: [tag] })).toEqual([]);
+	});
+
+	it('leaves an ordinary card alone: open waits on David, answered and followed up owes nothing', () => {
+		expect(both([card(1297)])).toEqual({ owes: [], waiting: [1297] });
+		expect(owes({ closedCards: [closed(1298, 'a', 5)] })).toHaveLength(1);
+		expect(
+			owes({
+				closedCards: [closed(1298, 'a', 5)],
+				mentions: [{ number: 1510, body: 'Builds the verdict on #1298.' }]
+			})
+		).toEqual([]);
+	});
+
+	it('lists an answered card with no issue or PR naming it after the grace, until one does', () => {
+		expect(FOLLOW_UP_GRACE_MS).toBe(2 * 3_600_000);
+		const vercel = closed(1353, 'a', 3, { title: 'Vercel' });
+		const o = owes({ closedCards: [vercel] });
+		expect(o.map((x) => [x.kind, x.number])).toEqual([['verdict', 1353]]);
+		expect(o[0]!.since).toBe(at(3));
+		expect(o[0]!.action).toMatch(/A \(Keep it\)/);
+		expect(o[0]!.action).toMatch(/settled/);
+		// Inside the grace, not yet.
+		expect(owes({ closedCards: [closed(1353, 'a', 1)] })).toEqual([]);
+		// Named by an open issue, a closed one or a PR: done. #13530 is not #1353.
+		for (const body of ['Fixes the deploy (#1353).', 'Closes #1534, from #1353']) {
+			expect(owes({ closedCards: [vercel], mentions: [{ number: 1534, body }] })).toEqual([]);
+		}
+		expect(
+			owes({ closedCards: [vercel], issues: [issue(1534, ['task'], { body: 'per #1353' })] })
+		).toEqual([]);
+		expect(
+			owes({
+				closedCards: [vercel],
+				issues: [issue(1535, ['task'], { body: 'per #1353', author: 'stranger' })]
+			})
+		).toHaveLength(1);
+		expect(
+			owes({ closedCards: [vercel], mentions: [{ number: 1, body: 'see #13530' }] })
+		).toHaveLength(1);
+		// The card naming itself does not count.
+		expect(
+			owes({ closedCards: [vercel], mentions: [{ number: 1353, body: '#1353' }] })
+		).toHaveLength(1);
+	});
+
+	it('lets a ticket held on the card count as naming it', () => {
+		const held = issue(1400, ['task'], {
+			comments: [st({ state: 'held', reason: 'waits on David', card: 1353 })]
+		});
+		expect(owes({ closedCards: [closed(1353, 'a', 3)], issues: [issue(1400)] })).toHaveLength(1);
+		expect(owes({ closedCards: [closed(1353, 'a', 3)], issues: [held] })).toEqual([]);
+	});
+
+	it('clears an answered card Tower settled with a status note', () => {
+		const kept = closed(1360, 'a', 5, {
+			comments: [st({ state: 'settled', note: 'A keeps what shipped' })]
+		});
+		expect(owes({ closedCards: [closed(1360, 'a', 5)] })).toHaveLength(1);
+		expect(owes({ closedCards: [kept] })).toEqual([]);
+	});
+
+	it('skips the verdict case for idea cards and options marked (no follow-up)', () => {
+		const idea = closed(1100, 'b', 5, {
+			labels: ['decision', 'idea', 'decided:b'],
+			body: '<!-- options: A=Build | B=Drop | C=Change | D=Something else: talk to Tower -->'
+		});
+		const keep = closed(1360, 'a', 5, {
+			body: '<!-- options: A=Kit colours (no follow-up) | B=Facade tint | C=Something else: talk to Tower -->'
+		});
+		expect(owes({ closedCards: [idea, keep] })).toEqual([]);
+		const ideaTalk = closed(1101, 'd', 5, {
+			...idea,
+			number: 1101,
+			labels: ['decision', 'idea', 'decided:d']
+		});
+		expect(owes({ closedCards: [ideaTalk] }).map((x) => x.kind)).toEqual(['talk']);
+	});
+
+	it('ignores cards from anyone untrusted', () => {
+		expect(owes({ closedCards: [closed(1353, 'a', 3)] })).toHaveLength(1);
+		expect(owes({ closedCards: [closed(1353, 'a', 3, { author: 'stranger' })] })).toEqual([]);
 	});
 });
