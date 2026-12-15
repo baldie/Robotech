@@ -99,7 +99,7 @@ tries it from the menu (#1407): no draft PRs, no query-string-only previews.
 
 ## Loop features: state in core, render only reads
 
-Single player runs as a client of a local server (#813, Decision 0019, #835),
+Single player runs as a client of a local server (#813, Decision 0019, #835; linted, #1434),
 so every loop feature lands in the shape that server needs:
 
 - **Gameplay state lives in core** (`src/core`, plain records keyed by id, no
@@ -124,8 +124,6 @@ so every loop feature lands in the shape that server needs:
 - **The input records and core events are #835's messages**: plain,
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.
-
-Linted by `tools/lint/loop-rules.mjs` (#1434).
 
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues.
 

@@ -55,7 +55,7 @@ export const SEARCH = {
 	boss: { corners: 2, chance: 1, maxMs: 25000, straight: 0.7 }
 } as const satisfies Searches;
 
-/** `?search=off` (#1150): the kill switch; a foe that lost you stands where it had you, as before. On otherwise. */
+/** `?search=off` (#1150): the kill switch; a foe that lost you stands where it had you, as before. On otherwise. A `sim` switch: it changes what foes do. */
 export function searchEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('search')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');

@@ -94,7 +94,8 @@ const WALL_CLOCK_GLOBALS = {
  * (`fresh = Math.random` as a default), directly or through `window.` /
  * `globalThis.` / `self.`. Does not catch `new Date()`, `crypto.getRandomValues`,
  * a clock passed in from render code (that is the right shape), or a value
- * smuggled in under another name by a file outside `src/core`.
+ * smuggled in under another name by a file outside `src/core`, or a destructured
+ * member (`const { now } = performance`, `const { random } = Math`).
  * @type {RuleModule}
  */
 const noWallClock = {
@@ -404,7 +405,8 @@ const inputThroughPresses = {
 
 /** The plugin, as `robotech/<rule>` in `eslint.config.js`. */
 export default {
-	meta: { name: 'robotech-loop-rules' },
+	// Bump the version on any edit: ESLint's cache (ci:fast runs `--cache`) keys on it.
+	meta: { name: 'robotech-loop-rules', version: '1.0.1' },
 	rules: {
 		'no-wall-clock': noWallClock,
 		'kill-switch-tag': killSwitchTag,
