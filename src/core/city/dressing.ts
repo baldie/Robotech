@@ -47,7 +47,14 @@ import { inBand } from './hull';
 import { inMouth, tunnelCarSpots } from './tunnel';
 import { PLANTER } from './solids';
 import { characterAt } from './streets';
-import { isLampItem, OLD_PROPS, propFor, propStream, type PropRole } from './streetProps';
+import {
+	holdAccentDraws,
+	isLampItem,
+	OLD_PROPS,
+	propFor,
+	propStream,
+	type PropRole
+} from './streetProps';
 import { landmarks } from './landmarks';
 import { breakKindOf } from './breakables';
 import { offDoorways } from './doorways';
@@ -338,6 +345,11 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			}
 			case 'tree': {
 				const { item, clearAs } = pickTree(rnd);
+				const inPark = layout.open.some(
+					(o) => o.kind === 'park' && p.x >= o.x0 && p.x <= o.x1 && p.z >= o.z0 && p.z <= o.z1
+				);
+				const shotengai = characterAt(layout, p.x, p.z) === 'shotengai';
+				holdAccentDraws(layout, inPark, shotengai, p.x, p.z, props);
 				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}

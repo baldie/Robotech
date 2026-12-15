@@ -162,6 +162,34 @@ export function propFor(role: PropRole, character: StreetCharacter, rnd: () => n
 /** The stream every new street-prop choice draws from (#1045): its own, so nothing else moves. */
 export const propStream = (layout: CityLayout): (() => number) => seeded(layout.seed * 41 + 1045);
 
+/**
+ * The draws the accent trees took from `propStream` (#1045) before #1484 took
+ * the Japanese Street pack's trees out of the city. They still take them,
+ * placing nothing, so every lamp, post and prop after a tree stays where it
+ * stood: a park tree in one of the old accent clusters drew once, a shotengai
+ * tree once, and two when it was one of the one in five. Old props never drew.
+ */
+export function holdAccentDraws(
+	layout: CityLayout,
+	inPark: boolean,
+	shotengai: boolean,
+	x: number,
+	z: number,
+	rnd: () => number
+): void {
+	if (layout.oldProps) return;
+	if (inPark) {
+		if (inOldParkCluster(layout.seed, x, z)) rnd();
+	} else if (shotengai && rnd() < 1 / 5) rnd();
+}
+
+/** Whether a park tree stood in one of #1045's accent clusters: 30% of the park's 40 m cells, by a hash. */
+function inOldParkCluster(seed: number, x: number, z: number): boolean {
+	const cx = Math.floor(x / 40),
+		cz = Math.floor(z / 40);
+	return seeded(seed * 7919 + cx * 104_729 + cz * 1_299_709 + 1045)() < 0.3;
+}
+
 /** River City's landmarks, by name (core/city/landmarks). */
 export const LANDMARK_ITEMS: readonly ItemRef[] = RC_LANDMARKS.map(
 	(id) => `rcprops/${id}` as const
