@@ -27,6 +27,7 @@ import type { CityLayout } from './layout';
 import { pickAllInteriors, pickInteriors, pickOffices } from './pick';
 import { allInteriors, INTERIOR_STREAM, NO_STREAM, type StreamTuning } from './stream';
 import type { CitySim } from './simCity';
+import { pickWindowDolls } from './windowDolls';
 
 /**
  * How far the insides stream round the pilot (#410): none with
@@ -72,17 +73,18 @@ export function simTops(sim: CitySim): Tops {
 	return t;
 }
 
-const spots = new WeakMap<CitySim, readonly Vec3[]>();
+const spots = new WeakMap<CitySim, readonly (readonly Vec3[])[]>();
 /**
- * Where the song's held Zentraedi stand before the stereo (#786), best first:
- * clear of everything solid on the street, the hold's slabs left out. None
- * with no two shops.
+ * Where the song's held Zentraedi stand before each radio shop (#786, #1482),
+ * in `stereos` order, each best first: clear of everything solid on the
+ * street, the hold's slabs left out. None with no shops.
  */
-export function simHoldSpots(sim: CitySim): readonly Vec3[] {
+export function simHoldSpots(sim: CitySim): readonly (readonly Vec3[])[] {
 	let s = spots.get(sim);
 	if (!s) {
 		const sites = cassetteSites(sim.layout);
-		spots.set(sim, (s = sites ? holdSpots(sites, standBoxes(sim.world)) : []));
+		const solids = sites ? standBoxes(sim.world) : [];
+		spots.set(sim, (s = sites ? sites.stereos.map((st) => holdSpots(st, solids)) : []));
 	}
 	return s;
 }
@@ -105,7 +107,8 @@ export function simProtoculture(sim: CitySim, search: string, lowPower: boolean)
 	let p = protocultures.get(sim);
 	if (!p) {
 		const world = simFootWorld(sim, search, lowPower);
-		protocultures.set(sim, (p = createProtoculture(world, { offices: pickOffices(search) })));
+		const options = { offices: pickOffices(search), windows: pickWindowDolls(search) };
+		protocultures.set(sim, (p = createProtoculture(world, options)));
 	}
 	return p;
 }

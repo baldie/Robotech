@@ -8,16 +8,17 @@ describe("the record store's signs (#783)", () => {
 	for (const seed of [1, 7, 23]) {
 		it(`hangs both on the store's own face, the plaque beside the door (seed ${seed})`, () => {
 			const layout = macrossCity(seed);
-			const { store } = cassetteSites(layout)!;
-			const signs = storeSigns(layout, store);
-			expect(signs.map((s) => s.label)).toEqual(['RECORDS & DISCS', 'DISCS']);
-			for (const s of signs) expect(offFace(layout, store, s), `${s.label}`).toBeNull();
+			for (const store of cassetteSites(layout)!.stores) {
+				const signs = storeSigns(layout, store);
+				expect(signs.map((s) => s.label)).toEqual(['RECORDS & DISCS', 'DISCS']);
+				for (const s of signs) expect(offFace(layout, store, s), `${s.label}`).toBeNull();
+			}
 		});
 	}
 
 	it('rejects the old pavement board: 1.6 m out on the sidewalk, attached to nothing', () => {
 		const layout = macrossCity(7);
-		const { store } = cassetteSites(layout)!;
+		const store = cassetteSites(layout)!.stores[0]!;
 		const plaque = storeSigns(layout, store).find((s) => s.label === 'DISCS')!;
 		const old: StoreSign = {
 			...plaque,

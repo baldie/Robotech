@@ -295,7 +295,7 @@ describe('city rules from data (#835 slice 4)', () => {
 			sim: citySim(SEARCH, SEED, { lowPower: false, graze: data().graze })
 		});
 		// The pilot out on the street before the record store, walking about it.
-		const store = page.cassette!.sites.store.at;
+		const store = page.cassette!.sites.stores[0]!.at;
 		const run = createRun(page, 'chase', 150);
 		// Guardian parked on the street beside it, the pilot just out.
 		const craft = {

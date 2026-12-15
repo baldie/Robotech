@@ -198,6 +198,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
 		issue: 1318
 	}),
+	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
+	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
+	// through it to the Veritech; Battloid punches in for one in a short cut from inside (#1483).
+	toggle({
+		param: 'windowdolls',
+		on: 'on',
+		label: 'Window dolls',
+		about:
+			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
+		issue: 1483
+	}),
 	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
 	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
 	// under the street. `sim`: the hall is dug out of the floor.

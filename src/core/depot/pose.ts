@@ -19,6 +19,7 @@ import { heightAbove } from '../gear/gear';
 import { lookRotation } from '../mission/sequencer';
 import type { ModeState } from '../guardian/mode';
 import type { Run, RunRules } from '../run';
+import { takeDisc } from '../cassette/cassette';
 
 export function wantsRepairPose(search: string): boolean {
 	return repairPoseKind(search) !== null;
@@ -97,12 +98,12 @@ export function repairPose(
 		lead: null,
 		waves: null,
 		repair: { ...run.repair, toolkit: kind === 'craft', heldMs: 0 },
-		...(tape && run.cassette ? { cassette: { ...run.cassette, phase: 'carried' as const } } : {}),
+		...(tape && run.cassette ? { cassette: takeDisc(run.cassette, 0) } : {}),
 		death: { ...run.death, hits: 1, hitAt: run.clock }
 	};
 	if (kind === 'stereo') {
 		// At the boombox (#993): inside its shop, a step out from its desk, facing it.
-		const stereo = rules.cassette?.sites.stereo;
+		const stereo = rules.cassette?.sites.stereos[0];
 		if (!stereo) return null;
 		const position = {
 			x: stereo.at.x + stereo.out.x * STEREO_STEP,

@@ -27,6 +27,17 @@
  *   Zentraedi wakes. Either shop falling before the song is played loses it
  *   for the run (#531).
  *
+ * - **Three of each** (#1482): three record stores, each with one disc, and
+ *   three radio shops, each with a boombox, spread across the city
+ *   (core/cassette/sites), so the song is a choice of route. Any disc plays
+ *   in any boombox. One disc is out at a time (carried, put down or
+ *   playing): the others stay on their shelves till that one is spent. The
+ *   playing boombox destroyed, the song cuts out and every held Zentraedi
+ *   wakes, and another disc in another boombox plays it again, holding
+ *   anyone (the woken too: it is a new song). The song is lost for the run
+ *   only when every source is gone: no disc left to take or carry, or no
+ *   boombox standing. Scout's reading, shipped as a guess (Taste.md).
+ *
  * Standard since David kept it (#606, #623); `?cassette=off` is the kill switch.
  * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
  * not yet seen by David.
@@ -36,13 +47,21 @@ import { heard, type Noise } from '../guide/alert';
 import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { CRAFTS } from '../craft';
 import { lookRotation } from '../mission/sequencer';
-import type { CassetteSites } from './sites';
+import type { CassetteSites, Shop } from './sites';
 import { FILM_CLIPS, pickFilmSet } from '../audio/film';
 import { alongRoute, routeLength } from './songRun';
 
 export const CASSETTE = {
-	/** The record store keeps this much clear ground from the stereo's lot (m): a walk across the city. */
-	apart: 550,
+	/**
+	 * Record stores, each with one of Minmei's discs, and radio shops, each
+	 * with a boombox (#1482, David: "multiple record stores throughout the
+	 * city... maybe three"): this many of each.
+	 */
+	shops: 3,
+	/** No two record stores, and no two radio shops, closer than this, lot to lot (m): different parts of the city. */
+	spacing: 600,
+	/** A record store keeps this much clear ground from every radio shop's lot (m): a walk, never next door. */
+	apart: 300,
 	/** Metres in through the shop door the tape lies, and the stereo stands. */
 	tapeIn: 2.2,
 	stereoIn: 2.6,
@@ -146,8 +165,24 @@ export function cassetteTuning(search: string): CassetteTuning {
 	return { ...CASSETTE, ...(noBeat ? { leadMs: 0 } : {}), ...(noClick ? { insertMs: 0 } : {}) };
 }
 
-/** Where the tape is this run: on its shelf, in the pilot's hand, put down in the street (#918, core/hand: where), in the stereo, or the stereo destroyed. */
+/**
+ * Where the disc in play is this run (#918, #1482): none out yet (`shelf`:
+ * every disc still in its store), in the pilot's hand, put down in the street
+ * (core/hand: where), in a boombox, or no song left this run (`silent`).
+ * One disc is out at a time: while one is carried, put down or playing, the
+ * other discs stay on their shelves.
+ */
 export type CassettePhase = 'shelf' | 'carried' | 'dropped' | 'playing' | 'silent';
+
+/** One record store's own state (#1482): whether its disc is still on its shelf. */
+export interface StoreState {
+	readonly disc: boolean;
+}
+
+/** One radio shop's own state (#1482): whether its boombox still stands. */
+export interface StereoState {
+	readonly standing: boolean;
+}
 
 export interface Cassette {
 	readonly phase: CassettePhase;
@@ -159,17 +194,83 @@ export interface Cassette {
 	readonly playedAt: number | null;
 	/** The cutscene's subject (a foe's id, #1540: body/foes `idOf`), and where the eye stands. */
 	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
+	/** Each record store's state, in CassetteSites `stores` order (#1482). */
+	readonly stores: readonly StoreState[];
+	/** Each radio shop's state, in CassetteSites `stereos` order. */
+	readonly stereos: readonly StereoState[];
+	/** The boombox the disc plays in (its index in `stereos`), while `playing`; else null. */
+	readonly on: number | null;
+	/** The record store the disc out came from (its index), so it goes home to that shelf (#924); null with none out. */
+	readonly from: number | null;
 }
 
-export function createCassette(): Cassette {
-	return { phase: 'shelf', playedAt: null, shot: null };
+/** A fresh run's: every disc on its shelf, every boombox standing, one of each per shop in `sites`. */
+export function createCassette(
+	sites: Pick<CassetteSites, 'stores' | 'stereos'> | null = null
+): Cassette {
+	const stores = sites?.stores.length ?? CASSETTE.shops;
+	const stereos = sites?.stereos.length ?? CASSETTE.shops;
+	return {
+		phase: 'shelf',
+		playedAt: null,
+		shot: null,
+		stores: Array.from({ length: stores }, () => ({ disc: true })),
+		stereos: Array.from({ length: stereos }, () => ({ standing: true })),
+		on: null,
+		from: null
+	};
 }
 
-/** What the context press does now (the Get out slot, #222): take the tape, play it, or nothing. */
+/** What the context press does now (the Get out slot, #222): take a disc, play it, or nothing. */
 export type CassetteOffer = 'take' | 'play' | null;
 
 const within = (pilot: Vec3, at: Vec3, t: CassetteTuning) =>
 	Math.hypot(pilot.x - at.x, pilot.z - at.z) <= t.reach && Math.abs(pilot.y - at.y) <= t.sameFloor;
+
+/** A disc still on store `i`'s shelf. */
+export const discOnShelf = (c: Cassette, i: number): boolean => c.stores[i]?.disc ?? false;
+
+/** Boombox `j` still stands. */
+export const stereoStands = (c: Cassette, j: number): boolean => c.stereos[j]?.standing ?? false;
+
+/** What the press would act on at the pilot's feet (#1482): which shop, and its spot. */
+export interface CassetteSpot {
+	readonly offer: 'take' | 'play';
+	/** The shop's index: in `stores` for a take, `stereos` for a play. */
+	readonly shop: number;
+	readonly at: Vec3;
+}
+
+/**
+ * The pilot's feet at `pilot` (null in the machine): the nearest shop a press
+ * acts on. With no disc out, a record store with its disc still on its shelf
+ * (take); carrying one, a boombox still standing (play: any disc plays in any
+ * boombox). Nothing while a disc lies in the street or plays (one disc out at
+ * a time), or once no song is left.
+ */
+export function cassetteSpot(
+	c: Cassette | null | undefined,
+	s: CassetteSites | null | undefined,
+	pilot: Vec3 | null,
+	t: CassetteTuning = CASSETTE
+): CassetteSpot | null {
+	if (!c || !s || !pilot) return null;
+	const offer = c.phase === 'shelf' ? 'take' : c.phase === 'carried' ? 'play' : null;
+	if (!offer) return null;
+	const shops = offer === 'take' ? s.stores : s.stereos;
+	let best: CassetteSpot | null = null;
+	let gap = Infinity;
+	shops.forEach((shop, i) => {
+		const open = offer === 'take' ? discOnShelf(c, i) : stereoStands(c, i);
+		if (!open || !within(pilot, shop.at, t)) return;
+		const d = Math.hypot(pilot.x - shop.at.x, pilot.z - shop.at.z);
+		if (d < gap) {
+			gap = d;
+			best = { offer, shop: i, at: shop.at };
+		}
+	});
+	return best;
+}
 
 /** The pilot's feet at `pilot` (null in the machine): what a press does. */
 export function cassetteOffer(
@@ -178,10 +279,103 @@ export function cassetteOffer(
 	pilot: Vec3 | null,
 	t: CassetteTuning = CASSETTE
 ): CassetteOffer {
-	if (!c || !s || !pilot) return null;
-	if (c.phase === 'shelf' && within(pilot, s.store.at, t)) return 'take';
-	if (c.phase === 'carried' && within(pilot, s.stereo.at, t)) return 'play';
-	return null;
+	return cassetteSpot(c, s, pilot, t)?.offer ?? null;
+}
+
+/**
+ * Whether a song can still be played this run (#1482): a boombox stands, and
+ * a disc is out (carried, put down) or still on a shelf. With a song playing,
+ * true.
+ */
+export function songLeft(c: Cassette): boolean {
+	if (c.phase === 'playing') return true;
+	if (c.phase === 'silent') return false;
+	const boombox = c.stereos.some((s) => s.standing);
+	const disc = c.phase === 'carried' || c.phase === 'dropped' || c.stores.some((s) => s.disc);
+	return boombox && disc;
+}
+
+/** `c` with no song left made `silent` (#1482: only when every source is gone). */
+const settle = (c: Cassette): Cassette =>
+	c.phase !== 'silent' && !songLeft(c) ? { ...c, phase: 'silent', from: null } : c;
+
+/** The disc on store `i`'s shelf taken (#450): in the hand now. */
+export function takeDisc(c: Cassette, i: number): Cassette {
+	if (c.phase !== 'shelf' || !discOnShelf(c, i)) return c;
+	return {
+		...c,
+		phase: 'carried',
+		from: i,
+		stores: c.stores.map((s, k) => (k === i ? { ...s, disc: false } : s))
+	};
+}
+
+/** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
+export function playDisc(c: Cassette, j: number, songAt: number): Cassette {
+	if (c.phase !== 'carried' || !stereoStands(c, j)) return c;
+	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
+}
+
+/** The disc put down gone home (#924): back on the shelf of the store it came from. */
+export function shelveDisc(c: Cassette): Cassette {
+	if (c.phase !== 'dropped') return c;
+	const i = c.from;
+	return {
+		...c,
+		phase: 'shelf',
+		from: null,
+		stores: c.stores.map((s, k) => (k === i ? { ...s, disc: true } : s))
+	};
+}
+
+/** The boombox the song plays from (#1482), or null with none playing. */
+export function playingStereo(
+	c: Cassette | null | undefined,
+	s: CassetteSites | null | undefined
+): Shop | null {
+	if (!c || !s || c.phase !== 'playing' || c.on === null) return null;
+	return s.stereos[c.on] ?? null;
+}
+
+/**
+ * The playing boombox destroyed (#450): it stands no more, and the song cuts
+ * out. Another disc to another boombox plays it again (#1482); with none
+ * left, there is no song this run.
+ */
+export function stereoLost(c: Cassette): Cassette {
+	if (c.phase !== 'playing' || c.on === null) return c;
+	const j = c.on;
+	// The cutscene goes with its song (#1482: the next song has its own).
+	return settle({
+		...c,
+		phase: 'shelf',
+		on: null,
+		shot: null,
+		stereos: c.stereos.map((s, k) => (k === j ? { ...s, standing: false } : s))
+	});
+}
+
+/**
+ * What the shops show this frame (#1482): each record store's disc on its
+ * shelf or not, each boombox's look (`shelf` standing quiet, `playing` its
+ * display lit, `silent` destroyed: dark and smoking, #787), and whether the
+ * disc out is drawn loose (#918), in the hand or in the street.
+ */
+export interface CassetteShown {
+	readonly discs: readonly boolean[];
+	readonly stereos: readonly CassettePhase[];
+	readonly loose: boolean;
+}
+
+/** What the run's cassette shows (#1482): read off its state, never changing it. */
+export function cassetteShown(c: Cassette): CassetteShown {
+	return {
+		discs: c.stores.map((s) => s.disc),
+		stereos: c.stereos.map((s, j) =>
+			!s.standing ? 'silent' : c.phase === 'playing' && c.on === j ? 'playing' : 'shelf'
+		),
+		loose: c.phase === 'carried' || c.phase === 'dropped'
+	};
 }
 
 /** Float slack on the run's clock, a sum of 1000/60 ms steps. */
@@ -263,15 +457,15 @@ export interface Transfix {
 export const spellbound = (lead: Lead | null | undefined): boolean =>
 	!!lead?.transfix && lead.transfix.state !== 'woken';
 
-/** The song, as #449's ears hear it: a noise at the stereo, `earshot` round. */
-export const song = (s: CassetteSites, t: CassetteTuning = CASSETTE): Noise => ({
-	at: s.stereo.at,
+/** The song, as #449's ears hear it: a noise at the boombox playing it, `earshot` round. */
+export const song = (stereo: Shop, t: CassetteTuning = CASSETTE): Noise => ({
+	at: stereo.at,
 	reach: t.earshot
 });
 
-/** Whether a Zentraedi at `at` hears the song. */
-export const hearsSong = (at: Vec3, s: CassetteSites, t: CassetteTuning = CASSETTE): boolean =>
-	heard(at, [song(s, t)]) !== null;
+/** Whether a Zentraedi at `at` hears the song from `stereo`. */
+export const hearsSong = (at: Vec3, stereo: Shop, t: CassetteTuning = CASSETTE): boolean =>
+	heard(at, [song(stereo, t)]) !== null;
 
 /**
  * Where held Zentraedi stand, on plan, with no city to clear them against:
@@ -280,8 +474,8 @@ export const hearsSong = (at: Vec3, s: CassetteSites, t: CassetteTuning = CASSET
  * side, the other). `y` is the street (0, where guide/roam keeps a walker's soles): their soles, not
  * their bodies (`standAt`). core/cassette/sites holdSpots is the real thing.
  */
-export function holdPoint(s: CassetteSites, slot: number, t: CassetteTuning = CASSETTE): Vec3 {
-	const { door, out } = s.stereo;
+export function holdPoint(stereo: Shop, slot: number, t: CassetteTuning = CASSETTE): Vec3 {
+	const { door, out } = stereo;
 	const mx = (door.a[0] + door.b[0]) / 2;
 	const mz = (door.a[1] + door.b[1]) / 2;
 	const side = slot === 0 ? 0 : (slot % 2 === 1 ? 1 : -1) * Math.ceil(slot / 2) * t.holdSpread;
@@ -311,14 +505,14 @@ export const standAt = (lead: Lead, feet: Vec3, t: CassetteTuning = CASSETTE): V
 export function freeSpot(
 	spots: readonly Vec3[],
 	taken: readonly Vec3[],
-	s: CassetteSites,
+	stereo: Shop,
 	t: CassetteTuning = CASSETTE
 ): Vec3 {
 	const used = (p: Vec3) => taken.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1);
 	const free = spots.find((p) => !used(p));
 	if (free) return free;
 	for (let slot = 0; ; slot++) {
-		const p = holdPoint(s, slot, t);
+		const p = holdPoint(stereo, slot, t);
 		if (!used(p)) return p;
 	}
 }
@@ -562,16 +756,33 @@ export function stereoBlown(
 }
 
 /**
- * A building came down (core/run buildingFell, #454): the stereo's cuts the
- * song out with it (David), or (#531) leaves the tape nothing to play on;
- * the record store's, with the tape still on its shelf, buries it. Either
- * way there is no song this run, and nothing for the boss to stagger at.
+ * A building came down (core/run buildingFell, #454): a record store's, with
+ * its disc still on its shelf, buries that disc; a radio shop's takes its
+ * boombox (#531), and if that one plays, the song cuts out with it (David).
+ * The song is lost for the run only when every source is gone (#1482): no
+ * disc left to take or carry, or no boombox standing. The caller wakes the
+ * held when the playing one goes (core/run silenceStereo).
  */
 export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): Cassette {
 	if (c.phase === 'silent') return c;
-	const stereo = s.stereo.building === building;
-	const store = s.store.building === building && c.phase === 'shelf';
-	return stereo || store ? { ...c, phase: 'silent' } : c;
+	const buries = s.stores.some((shop, i) => shop.building === building && discOnShelf(c, i));
+	const flattens = s.stereos.some((shop, j) => shop.building === building && stereoStands(c, j));
+	if (!buries && !flattens) return c;
+	const stores = buries
+		? c.stores.map((st, i) => (s.stores[i]?.building === building ? { ...st, disc: false } : st))
+		: c.stores;
+	const stereos = flattens
+		? c.stereos.map((st, j) =>
+				s.stereos[j]?.building === building ? { ...st, standing: false } : st
+			)
+		: c.stereos;
+	const next = { ...c, stores, stereos };
+	// The playing one gone: the song cuts out, and another disc may play it again.
+	const cut =
+		c.phase === 'playing' && c.on !== null && !stereos[c.on]?.standing
+			? { ...next, phase: 'shelf' as const, on: null, shot: null }
+			: next;
+	return settle(cut);
 }
 
 /**

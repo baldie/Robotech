@@ -18,7 +18,7 @@ import {
 const wire = (over: Parameters<typeof record>[1] = {}, tick = 0): WireRecord =>
 	toWire(record(tick, over));
 const input = (records: unknown[], pose: unknown = null) => ({ kind: 'input', records, pose });
-const pose = { tick: 3, x: 1, y: 2, z: 3, qx: 0, qy: 0, qz: 0, qw: 1 };
+const pose = { tick: 3, body: 'craft', x: 1, y: 2, z: 3, qx: 0, qy: 0, qz: 0, qw: 1 };
 const good: WireRecord = {
 	tick: 0,
 	presses: [],
@@ -159,6 +159,16 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 			expect(isRoomUp(broken), JSON.stringify(broken)).toBe(false);
 			expect(isRoomUp(ok), JSON.stringify(ok)).toBe(true);
 		}
+	});
+
+	it('takes a pose that says which body it is of, and refuses one that names none or another (#1607)', () => {
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot' }))).toBe(true);
+		expect(isRoomUp(input([good], { ...pose, body: 'craft' }))).toBe(true);
+		const bodiless: Record<string, unknown> = { ...pose };
+		delete bodiless['body'];
+		expect(isRoomUp(input([good], bodiless))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, body: 'tank' }))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, body: 1 }))).toBe(false);
 	});
 
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {

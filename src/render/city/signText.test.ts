@@ -40,7 +40,7 @@ function quadsOf(seed: number): LetteredQuad[] {
 	const sites = cassetteSites(layout);
 	return [
 		...citySignQuads(layout.signs),
-		...(sites ? storeSignQuads(storeSigns(layout, sites.store)) : []),
+		...(sites ? storeSignQuads(storeSigns(layout, sites.stores[0]!)) : []),
 		...(sites ? shopBoardQuads(shopBoards(layout, sites)) : []),
 		...billboardQuads(missMacross(layout))
 	];

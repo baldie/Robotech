@@ -125,7 +125,7 @@ describe('the song run (#892)', () => {
 			}
 			return top;
 		};
-		const hold = holdPoint(s, 0);
+		const hold = holdPoint(s.stereos[0]!, 0);
 		// From four intersections round the city, far from the shop.
 		const starts = [
 			p(xs[0]!, zs[0]!),
