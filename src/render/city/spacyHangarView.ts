@@ -7,7 +7,8 @@
 //   which slide apart as the door opens;
 // - a lamp at each of the door's corners, yellow, green or red as the lift's
 //   light is;
-// - the lift's deck, riding the shaft, and the shaft's walls;
+// - the lift's deck, riding the shaft, and the shaft's walls; at the bottom the
+//   deck lies in a pit in the hall's floor, its top flush with it (#1488);
 // - under the street, the hall: concrete floor, walls and ceiling, a blue band
 //   and hazard stripes; three Destroid Monsters (kit `destroid`, the strike's
 //   model, posed standing, powered off) against the far wall; two Veritech
@@ -69,13 +70,25 @@ export const SPACY_LOOK = {
 	collar: 1.2,
 	rise: 0.1,
 	leafDepth: 0.3,
+	/**
+	 * How far the shut leaves lap over the cut paving's kerb round the shaft
+	 * (core/city/ground): their sides inside the paving, never in its faces (#1488).
+	 */
+	lap: 0.05,
 	/** The roundel's radius on the door, as a share of its half side. */
 	roundel: 0.78,
 	/** A lamp's housing: its half side and height. */
 	lamp_half: 0.35,
 	lampHeight: 0.6,
+	/** Its foot, down in the paving (0.25 m, core/city/ground KERB) clear of the street plate and the collar. */
+	lampFoot: 0.15,
 	/** The deck's thickness. */
 	deckDepth: 0.6,
+	/**
+	 * The pit the deck sinks into at the bottom (#1488): its top flush with the
+	 * hall's floor, which stops round it, its sides and foot this far clear of the pit's.
+	 */
+	pitClear: 0.1,
 	/** The hall's meshes are on with the eye this far under the street, or in the shaft. */
 	below: 0.5,
 	/** A Veritech fighter's length, nose to tail (Canon.md VF-1: about 14.2 m). */
@@ -147,19 +160,19 @@ function leafModel(h: SpacyHangar, sign: 1 | -1): Geometry {
 	const half = h.side / 2;
 	const y = L.rise + L.leafDepth / 2;
 	const top = L.rise + L.leafDepth;
-	// The leaf's slab, as a box in (u, v): its four corners up and down.
-	const u0 = sign < 0 ? -half : 0,
-		u1 = sign < 0 ? 0 : half;
-	const corner = (u: number, v: number, yy: number) => at(u, v, yy);
+	// The leaf's slab, as a box in (u, v): its four corners up and down, lapping the kerb but at the meeting edge.
+	const w = half + L.lap;
+	const u0 = sign < 0 ? -w : 0,
+		u1 = sign < 0 ? 0 : w;
 	const lo = y - L.leafDepth / 2;
-	const c = (u: number, v: number, yy: number) => corner(u, v, yy);
-	g.quad(c(u0, -half, top), c(u1, -half, top), c(u1, half, top), c(u0, half, top), L.leaf);
-	g.quad(c(u0, -half, lo), c(u0, half, lo), c(u1, half, lo), c(u1, -half, lo), L.leafDark);
+	const c = (u: number, v: number, yy: number) => at(u, v, yy);
+	g.quad(c(u0, -w, top), c(u1, -w, top), c(u1, w, top), c(u0, w, top), L.leaf);
+	g.quad(c(u0, -w, lo), c(u0, w, lo), c(u1, w, lo), c(u1, -w, lo), L.leafDark);
 	for (const [a, b] of [
-		[c(u0, -half, lo), c(u1, -half, lo)],
-		[c(u1, -half, lo), c(u1, half, lo)],
-		[c(u1, half, lo), c(u0, half, lo)],
-		[c(u0, half, lo), c(u0, -half, lo)]
+		[c(u0, -w, lo), c(u1, -w, lo)],
+		[c(u1, -w, lo), c(u1, w, lo)],
+		[c(u1, w, lo), c(u0, w, lo)],
+		[c(u0, w, lo), c(u0, -w, lo)]
 	] as const)
 		g.quad(a, b, [b[0], top, b[2]], [a[0], top, a[2]], L.leafDark);
 	// The yellow strip on the meeting edge.
@@ -214,10 +227,11 @@ function collarModel(h: SpacyHangar): Geometry {
 function lampsModel(h: SpacyHangar, colour: readonly [number, number, number]): Geometry {
 	const g = geometry();
 	const L = SPACY_LOOK;
+	// Each housing's foot down in the paving, in no other face's plane (#1488).
 	for (const p of h.lights) {
 		g.box(
-			[p.x - h.at.x, L.lampHeight / 2, p.z - h.at.z],
-			[L.lamp_half, L.lampHeight / 2, L.lamp_half],
+			[p.x - h.at.x, (L.lampFoot + L.lampHeight) / 2, p.z - h.at.z],
+			[L.lamp_half, (L.lampHeight - L.lampFoot) / 2, L.lamp_half],
 			L.rigDark
 		);
 		g.box(
@@ -233,11 +247,13 @@ function lampsModel(h: SpacyHangar, colour: readonly [number, number, number]): 
 function deckModel(h: SpacyHangar): Geometry {
 	const g = geometry();
 	const L = SPACY_LOOK;
-	const d = h.side / 2 - 0.1;
+	const d = h.side / 2 - L.pitClear;
 	g.box([0, -L.deckDepth / 2, 0], [d, L.deckDepth / 2, d], L.concreteDark);
+	// Laid on the deck's top, stopping short of its rim: no side of a stripe in a side of the deck (#1488).
+	const e = d - 0.05;
 	for (const s of [-1, 1]) {
-		g.box([0, 0.02, s * (d - 0.4)], [d, 0.03, 0.25], L.hazard);
-		g.box([s * (d - 0.4), 0.02, 0], [0.25, 0.03, d - 0.7], L.hazard);
+		g.box([0, 0.025, s * (d - 0.4)], [e, 0.025, 0.25], L.hazard);
+		g.box([s * (d - 0.4), 0.025, 0], [0.25, 0.025, d - 0.7], L.hazard);
 	}
 	return g;
 }
@@ -250,8 +266,11 @@ function shaftModel(h: SpacyHangar): Geometry {
 	// Up to the street's level, where the cut paving's kerb takes over (#1479): no gap under the lip.
 	const y0 = h.ceiling,
 		y1 = h.ground;
+	// Concrete down to the hazard stripes round its foot, which take the wall's last metre:
+	// one face each, never a stripe painted over the wall in its plane (#1488).
+	const stripe = y0 + 1;
 	const wall = (a: [number, number], b: [number, number], colour: typeof L.concrete) =>
-		g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], colour);
+		g.quad([a[0], stripe, a[1]], [b[0], stripe, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], colour);
 	wall([p.x0, p.z0], [p.x1, p.z0], L.concreteDark);
 	wall([p.x1, p.z0], [p.x1, p.z1], L.concrete);
 	wall([p.x1, p.z1], [p.x0, p.z1], L.concreteDark);
@@ -278,8 +297,8 @@ function shaftModel(h: SpacyHangar): Geometry {
 		g.quad(
 			[a[0], y0, a[1]],
 			[b[0], y0, b[1]],
-			[b[0], y0 + 1, b[1]],
-			[a[0], y0 + 1, a[1]],
+			[b[0], stripe, b[1]],
+			[a[0], stripe, a[1]],
 			L.hazard
 		);
 	return g;
@@ -292,17 +311,45 @@ function hallModel(h: SpacyHangar): Geometry {
 	const r = h.hall;
 	const f = h.floor,
 		c = h.ceiling;
-	g.quad([r.x0, f, r.z0], [r.x0, f, r.z1], [r.x1, f, r.z1], [r.x1, f, r.z0], L.floor);
-	// The ceiling, less the shaft's opening.
 	const p = h.pad;
-	const ceil = (x0: number, x1: number, z0: number, z1: number) => {
-		if (x1 - x0 > 0.01 && z1 - z0 > 0.01)
-			g.quad([x0, c, z0], [x1, c, z0], [x1, c, z1], [x0, c, z1], L.concreteDark);
+	// The floor and the ceiling, less the shaft on plan: the ceiling open to it, the floor
+	// to the pit the deck sinks into at the bottom, its top flush with the floor (#1488).
+	const around = (y: number, up: boolean, colour: readonly [number, number, number]) => {
+		const rect = (x0: number, x1: number, z0: number, z1: number) => {
+			if (x1 - x0 > 0.01 && z1 - z0 > 0.01) {
+				if (up) g.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], colour);
+				else g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], colour);
+			}
+		};
+		rect(r.x0, r.x1, r.z0, p.z0);
+		rect(r.x0, r.x1, p.z1, r.z1);
+		rect(r.x0, p.x0, p.z0, p.z1);
+		rect(p.x1, r.x1, p.z0, p.z1);
 	};
-	ceil(r.x0, r.x1, r.z0, p.z0);
-	ceil(r.x0, r.x1, p.z1, r.z1);
-	ceil(r.x0, p.x0, p.z0, p.z1);
-	ceil(p.x1, r.x1, p.z0, p.z1);
+	around(f, true, L.floor);
+	around(c, false, L.concreteDark);
+	// The pit: its foot clear of the deck's underside, its walls of the deck's sides.
+	const pit = f - L.deckDepth - L.pitClear;
+	g.quad([p.x0, pit, p.z0], [p.x0, pit, p.z1], [p.x1, pit, p.z1], [p.x1, pit, p.z0], L.hazardDark);
+	for (const [a, b] of [
+		[
+			[p.x0, p.z0],
+			[p.x1, p.z0]
+		],
+		[
+			[p.x1, p.z0],
+			[p.x1, p.z1]
+		],
+		[
+			[p.x1, p.z1],
+			[p.x0, p.z1]
+		],
+		[
+			[p.x0, p.z1],
+			[p.x0, p.z0]
+		]
+	] as const)
+		g.quad([a[0], pit, a[1]], [b[0], pit, b[1]], [b[0], f, b[1]], [a[0], f, a[1]], L.concreteDark);
 	const corners: [number, number][] = [
 		[r.x0, r.z0],
 		[r.x1, r.z0],
@@ -368,6 +415,43 @@ function hallModel(h: SpacyHangar): Geometry {
 		g.box(run, alongX ? [2.6, 0.15, 0.2] : [0.2, 0.15, 2.6], L.cable);
 	}
 	return g;
+}
+
+/** The lift's state as the view reads it: the door's share open and the deck's share of the way down. */
+export interface LiftPose {
+	readonly door: number;
+	readonly deck: number;
+}
+
+/**
+ * Where the moving parts stand for a lift state (null: as at the start): each
+ * leaf's slide along the front, the deck's top, and whether it shows. The view
+ * places its meshes by this, and the hangar's coplanar test (#1488) by the same.
+ */
+export function hangarPose(h: SpacyHangar, lift: LiftPose | null) {
+	const L = SPACY_LOOK;
+	const door = lift?.door ?? 0;
+	const deck = lift?.deck ?? 0;
+	// Up, the deck lies just under the leaves; going down, it rides the shaft; at the bottom it
+	// lies in its pit, its top flush with the hall's floor, which stops round it (#1488).
+	const top = deckTop(h, deck);
+	return {
+		slide: door * (h.side / 2 + L.collar * 0.5),
+		deckY: Math.min(top, h.ground - 0.02) + (deck > 0 ? 0 : 0.05),
+		deckShown: door > 0.01 || deck > 0
+	};
+}
+
+/** The hangar's meshes as geometry: the moving ones about the door's middle on the street, the shaft and the hall in the world. */
+export function hangarModels(h: SpacyHangar) {
+	return {
+		collar: collarModel(h),
+		leaves: [leafModel(h, -1), leafModel(h, 1)] as const,
+		lamps: lampsModel(h, SPACY_LOOK.lamp.yellow),
+		deck: deckModel(h),
+		shaft: shaftModel(h),
+		hall: hallModel(h)
+	};
 }
 
 export interface SpacyHangarView {
@@ -486,15 +570,15 @@ export function createSpacyHangarView(
 	return {
 		frame(lift, eye) {
 			const door = lift?.door ?? 0;
-			const slide = door * (h.side / 2 + L.collar * 0.5);
+			const pose = hangarPose(h, lift);
+			const slide = pose.slide;
 			left.position.set(h.at.x - s.x * slide, h.ground, h.at.z - s.z * slide);
 			right.position.set(h.at.x + s.x * slide, h.ground, h.at.z + s.z * slide);
 			const light = lift?.light ?? 'yellow';
 			for (const k of Object.keys(lamps) as LiftLight[]) lamps[k].setEnabled(k === light);
-			const top = deckTop(h, lift?.deck ?? 0);
-			// Up, the deck lies just under the leaves; the shaft shows once they part.
-			deck.position.y = Math.min(top, h.ground - 0.02) + (lift && lift.deck > 0 ? 0 : 0.05);
-			deck.setEnabled(door > 0.01 || (lift?.deck ?? 0) > 0);
+			// The shaft shows once the leaves part.
+			deck.position.y = pose.deckY;
+			deck.setEnabled(pose.deckShown);
 			const inShaft = eye.x > h.pad.x0 && eye.x < h.pad.x1 && eye.z > h.pad.z0 && eye.z < h.pad.z1;
 			const under = eye.y < h.ground - L.below;
 			const showHall =
