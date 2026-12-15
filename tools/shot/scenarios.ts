@@ -423,8 +423,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&prefabdoors=open&shotpilot=walkin:bank:walk`,
 		frameMs: 48,
 		steps: [{ frame: 8, down: ['KeyW'] }],
-		frame: 40,
-		camera: 'pilot,2,~0,-5'
+		frame: 26,
+		camera: 'pilot,5,~0,-10'
 	},
 	'dragon-door': {
 		about:
