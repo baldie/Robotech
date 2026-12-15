@@ -214,14 +214,27 @@ const SHELL_ITEMS: ReadonlySet<string> = new Set(ROOM_SHELL.map((p) => `rooms/${
  */
 export const FLAT_ITEM = 0.02;
 
-/** The kits whose items are whole pre-built buildings (core/city/prefabs). */
-const PREFAB_KITS: ReadonlySet<string> = new Set(['prefabs', 'openprefabs', 'towers']);
+/**
+ * The pre-built models whose base reaches past their main floor (#1500,
+ * core/city/prefabs): seated on the pavement's top, with the paving opened
+ * under the main floor only, the rest of the base lies in the pavement's plane.
+ * Only these are pulled, not every pre-built model: the pull's slope factor
+ * reorders a tower's own faces at a grazing angle, and the twist, sail and
+ * diagrid towers lost their diagrid ink to it. floorFights' outside test is
+ * what keeps this list whole.
+ */
+const SEATED_PAST_FLOOR: ReadonlySet<string> = new Set(
+	['prefabs/city_hall', 'prefabs/parking_garage', 'towers/town_hall'].flatMap((i) => [
+		i,
+		`${i}.far`
+	])
+);
 
 /**
  * Which of the coplanar rule's floor kinds a kit item is drawn as (#1515):
  * `floor` the flats' floor tiles, laid over the building's own floor (their top
- * a few millimetres over it), and the pre-built models, seated on the
- * pavement; `flat` a piece thinner than `FLAT_ITEM` lying on a floor, a desk
+ * a few millimetres over it), and the pre-built models whose base lies in
+ * the pavement's plane; `flat` a piece thinner than `FLAT_ITEM` lying on a floor, a desk
  * or the street; null anything else.
  */
 export function kitOverlay(item: ItemRef): 'floor' | 'flat' | null {
@@ -229,7 +242,7 @@ export function kitOverlay(item: ItemRef): 'floor' | 'flat' | null {
 	// A pre-built model's floor is seated on the pavement's top (#1500); the
 	// paving is opened under its main floor only, so what of its base lies past
 	// that is in the pavement's plane: pulled in front of it, as a tile is (#1515).
-	if (PREFAB_KITS.has(item.split('/')[0]!)) return 'floor';
+	if (SEATED_PAST_FLOOR.has(item)) return 'floor';
 	const size = ITEM_SIZES[item];
 	return size && size[1] <= FLAT_ITEM ? 'flat' : null;
 }
