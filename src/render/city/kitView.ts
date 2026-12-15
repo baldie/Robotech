@@ -267,9 +267,11 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			mesh.setVerticesData('bary', g.bary, false, 3);
 			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
 			const ref: ItemRef = `${id}/${node.name}`;
+			// By vertex, not by index (#1621): a cut model (#1515) has more vertices than indices.
+			const verts = g.positions.length / 3;
 			const paint =
-				paintTags(ref, g.colors, g.uv2, g.indices.length, g.positions) ??
-				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
+				paintTags(ref, g.colors, g.uv2, verts, g.positions) ??
+				(isPaintedItem(ref) ? new Float32Array(verts) : null);
 			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
@@ -277,7 +279,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 				?.albedoTexture;
 			if (albedo) kept.add(albedo);
 			const map = albedo ?? (white ??= whiteTexture(scene));
-			parts.push(isGlassPart(g.uv2, g.indices.length) ? { mesh, map, glass: true } : { mesh, map });
+			parts.push(isGlassPart(g.uv2, verts) ? { mesh, map, glass: true } : { mesh, map });
 			triangles += g.indices.length / 3;
 		});
 		if (parts.length)
