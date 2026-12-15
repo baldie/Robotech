@@ -227,7 +227,7 @@ describe('every enemy casts a shadow (#1131)', () => {
 // them, was outside every square. Every kind casts beside a pilot far from their machine.
 // The 'cel' column is only a label (the one shading, #1485): the case names stay as before.
 describe('every intruder casts beside the pilot, every kind and shading (#1512)', () => {
-	it.each(KINDS)('%s in cel bands', async (kind) => {
+	it.each(KINDS.map((kind) => [kind, 'cel'] as const))('%s in %s', async (kind) => {
 		const { scene, renderList, show, cityCasters } = setup();
 		// The machine parked 600 m off; the pilot on foot among the foes.
 		const parked = new TransformNode('Flight pivot', scene);
