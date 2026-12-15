@@ -60,7 +60,7 @@ describe('the noise the player makes (#449)', () => {
 		const at = { x: 300, y: 10, z: 0 };
 		const all = noises({ ...quiet, afoot: false, legs: true, rounds: [at] });
 		expect(all[0]!.reach).toBe(ALERT.hear.gun);
-		expect(all[1]).toEqual({ at, reach: ALERT.hear.impact });
+		expect(all[1]).toEqual({ at, reach: ALERT.hear.impact, fire: true });
 	});
 
 	it('a driven car (#810): louder than feet, louder as it goes, quieter than the machine', () => {
@@ -79,7 +79,7 @@ describe('the noise the player makes (#449)', () => {
 		const burst = { x: 0, y: 0, z: 900 };
 		const all = noises({ ...quiet, afoot: false, launched: 2, bursts: [burst] });
 		expect(all[0]!.reach).toBe(ALERT.hear.missile);
-		expect(all).toContainEqual({ at: burst, reach: ALERT.hear.burst });
+		expect(all).toContainEqual({ at: burst, reach: ALERT.hear.burst, fire: true });
 	});
 
 	it('it hears the nearest noise whose earshot reaches it', () => {
