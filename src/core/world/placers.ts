@@ -973,6 +973,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'city/tunnel.ts#tunnelCarSpots': 'city/tunnel.sweep.test.ts',
 	'city/wreck.ts#wreckFloor': 'city/wreck.test.ts',
 	'city/wreck.ts#officeFloor': 'city/wreck.test.ts',
+	// The beacon set down a step ahead on its roof (#1255), the hand's drop kept to the roof.
+	'beacon/beacon.ts#plantSpot': 'beacon/beacon.test.ts',
 	'hand/hand.ts#dropSpot': 'hand/hand.test.ts',
 	'onfoot/tram.ts#tramSpot': 'onfoot/tram.test.ts',
 	'waves/raid.ts#pickLanding': 'waves/landing.checks.ts',
@@ -991,6 +993,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 		"where the pilot sits inside the car they drive (#1333): a pose in the car's frame, places nothing",
 	'city/prefabs.ts#placeRect':
 		"turns a prefab's own box onto its lot (#1295): geometry for withPrefabs, places nothing",
+	'city/prefabs.ts#prefabPlacements':
+		"each prefab building's model where the layout already stood it (#1413): reads, places nothing",
 	'world/city.ts#heapsOf':
 		"the world's boxes of the breaking props to their props (#1210): reads, places nothing",
 	'city/breakables.ts#heapStacks':

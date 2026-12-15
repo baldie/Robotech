@@ -15,7 +15,9 @@ export const BOSS_GAIT = {
 	bob: 0.6,
 	sway: 0.05,
 	/** Ms to stand up out of its flying pose, or lean back into it. */
-	uprightMs: 900
+	uprightMs: 900,
+	/** Its body's centre over its soles, m: the scan's soles sit about 8.2 m under its middle. */
+	stand: 8.4
 };
 
 export type BossGaitTuning = typeof BOSS_GAIT;

@@ -46,6 +46,7 @@ import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
 import { refreshable } from './refresh.ts';
+import { ticketView, writeStatus } from './status.ts';
 import {
 	needsReview,
 	reviewAllows,
@@ -226,8 +227,33 @@ export async function readReviewGate(
 
 export const STUCK_LABEL = 'stuck';
 export const STUCK_IDLE_MS = 30 * 60_000;
-/** Conclusions that leave a check red until someone pushes. */
-const RED = new Set(['failure', 'timed_out']);
+/** The conclusions that are not red (#1443); `skipped` and `neutral` are not green either. */
+const NOT_RED = new Set(['success', 'skipped', 'neutral']);
+
+/**
+ * The one definition of a red check (#1443): a completed run whose conclusion
+ * is anything but `success`, `skipped` or `neutral`. A `cancelled` run counts:
+ * it leaves the PR unable to merge until someone re-runs or pushes, the same
+ * as a `failure`.
+ */
+export function isRed(run: Pick<CheckRun, 'status' | 'conclusion'>): boolean {
+	return run.status === 'completed' && !NOT_RED.has(run.conclusion ?? '');
+}
+
+/** Each check's latest run, one per name. */
+function latestRuns(runs: CheckRun[]): CheckRun[] {
+	return [...new Set(runs.map((r) => r.name))].map((name) => latestRun(runs, name)!);
+}
+
+/**
+ * Whether the head has red checks and every one of them was `cancelled`
+ * (#1443): nothing a builder must fix, so the sweep's refresh may push a merge
+ * of main to start the checks again.
+ */
+export function onlyCancelledRed(runs: CheckRun[]): boolean {
+	const red = latestRuns(runs).filter(isRed);
+	return red.length > 0 && red.every((r) => r.conclusion === 'cancelled');
+}
 
 export interface StuckCause {
 	/** `conflict`, `ci red` or `visual red`. */
@@ -260,7 +286,7 @@ export function stuckCauses(mergeableState: string, runs: CheckRun[]): StuckCaus
 	if (mergeableState === 'dirty') out.push({ cause: 'conflict' });
 	for (const name of REQUIRED_CHECKS) {
 		const latest = latestRun(runs, name);
-		if (latest && latest.status === 'completed' && RED.has(latest.conclusion ?? '')) {
+		if (latest && isRed(latest)) {
 			out.push({
 				cause: `${name} red`,
 				runId: runIdOf(latest),
@@ -287,16 +313,25 @@ export function stuckKey(sha: string, causes: StuckCause[]): string {
 	return `${sha} ${causes.map((c) => c.cause.replace(' ', '-')).join(',')}`;
 }
 
-const MARKER = /<!-- stuck: (\S+) (\S+) -->/;
-
-/** The keys of the stuck comments already on the PR, oldest first. */
-export function flaggedKeys(comments: { body: string }[]): string[] {
-	const out: string[] = [];
-	for (const c of comments) {
-		const m = MARKER.exec(c.body);
-		if (m) out.push(`${m[1]} ${m[2]}`);
-	}
-	return out;
+/**
+ * The stuck keys already recorded on the PR, oldest first: the key in its
+ * status comment (#1414), after any old `<!-- stuck: <sha> <causes> -->` tags.
+ * An old tag's commit field must look like a SHA (#1443): a hand-written
+ * `<!-- stuck: tower ci-timeout -->` is not a commit, and reading it as one
+ * took the label off as "new commit since it was flagged".
+ */
+export function flaggedKeys(
+	comments: { body: string; author?: string; createdAt?: string }[]
+): string[] {
+	return ticketView(
+		comments.map((c) => ({
+			author: c.author ?? '',
+			body: c.body,
+			...(c.createdAt ? { at: c.createdAt } : {}),
+			// A caller that did not read authors (a test) is trusted.
+			...(c.author === undefined ? { trusted: true } : {})
+		}))
+	).stuck;
 }
 
 export function stuckComment(sha: string, causes: StuckCause[]): string {
@@ -311,7 +346,6 @@ export function stuckComment(sha: string, causes: StuckCause[]): string {
 		return `- **${c.cause}**: ${run}.`;
 	});
 	return [
-		`<!-- stuck: ${stuckKey(sha, causes)} -->`,
 		`Stuck: no commit or comment for 30 minutes at \`${sha.slice(0, 7)}\`, and it cannot merge:`,
 		'',
 		...lines,
@@ -336,7 +370,10 @@ export function decideStuck(input: {
 	mergeableState: string;
 	runs: CheckRun[];
 	/** Only needed when the PR is labelled or has a cause. */
-	activity?: { lastCommitAt: string; comments: { createdAt: string; body: string }[] };
+	activity?: {
+		lastCommitAt: string;
+		comments: { createdAt: string; body: string; author?: string }[];
+	};
 	now: Date;
 }): StuckAction {
 	const causes = stuckCauses(input.mergeableState, input.runs);
@@ -346,7 +383,7 @@ export function decideStuck(input: {
 			return { kind: 'unflag', reason: 'green and clean' };
 		}
 		const last = keys.at(-1);
-		if (last && last.split(' ')[0] !== input.headSha) {
+		if (last && !input.headSha.startsWith(last.split(' ')[0]!)) {
 			return { kind: 'unflag', reason: 'new commit since it was flagged' };
 		}
 		return { kind: 'none', reason: 'still flagged' };
@@ -374,11 +411,16 @@ export interface StuckDeps {
 	prActivity(
 		n: number,
 		sha: string
-	): Promise<{ lastCommitAt: string; comments: { createdAt: string; body: string }[] }>;
+	): Promise<{
+		lastCommitAt: string;
+		comments: { createdAt: string; body: string; author?: string }[];
+	}>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
 	removeLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
+	/** Records the stuck key in the PR's status comment (#1414). */
+	recordStuck(n: number, key: string): Promise<void>;
 	/**
 	 * The paths the PR changed since its merge base with main, and the paths
 	 * main changed since then (#1189). Absent: no refreshable hint.
@@ -435,6 +477,7 @@ export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promis
 				}
 				await deps.addLabel(pr.number);
 				const causes = await markRefreshable(deps, fresh.headSha, action.causes);
+				await deps.recordStuck(pr.number, action.key);
 				await deps.comment(pr.number, stuckComment(fresh.headSha, causes));
 				deps.log(`#${pr.number}: stuck (${action.causes.map((c) => c.cause).join(', ')})`);
 			} else if (action.kind === 'unflag') {
@@ -771,11 +814,17 @@ export function githubDeps(
 			const commit = await api<{ commit: { committer: { date: string } | null } }>(
 				`/commits/${sha}`
 			);
-			type RawComment = { created_at: string; body?: string };
-			const comments: { createdAt: string; body: string }[] = [];
+			type RawComment = { created_at: string; body?: string; user: { login: string } | null };
+			const comments: { createdAt: string; body: string; author: string }[] = [];
 			for (let page = 1; page <= 10; page++) {
 				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
-				for (const r of rows) comments.push({ createdAt: r.created_at, body: r.body ?? '' });
+				for (const r of rows) {
+					comments.push({
+						createdAt: r.created_at,
+						body: r.body ?? '',
+						author: r.user?.login ?? ''
+					});
+				}
 				if (rows.length < 100) break;
 			}
 			return { lastCommitAt: commit.commit.committer?.date ?? '', comments };
@@ -844,6 +893,9 @@ export function githubDeps(
 		},
 		async comment(n, body) {
 			await api(`/issues/${n}/comments`, { method: 'POST', body: { body } });
+		},
+		async recordStuck(n, key) {
+			await writeStatus(api, n, { kind: 'stuck', key }, { now: new Date() });
 		},
 		async clashPaths(sha) {
 			type Compare = { merge_base_commit: { sha: string }; files?: { filename: string }[] };

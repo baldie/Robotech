@@ -173,6 +173,54 @@ describe('her forearm muzzles (#1331)', () => {
 	});
 });
 
+describe("Miriya's tri-barrel guns (#1289)", () => {
+	const miriya: RoamRules = { ...rules, bossModel: 'miriya' };
+	const MIRIYA = FOE_MUZZLES.miriya!;
+
+	it('are her own: one under each forearm, ahead of her and under her shoulders', () => {
+		expect(MIRIYA).toHaveLength(2);
+		const [right, left] = MIRIYA;
+		expect(right!.x).toBeGreaterThan(2.5);
+		expect(left!.x).toBeLessThan(-4);
+		for (const g of MIRIYA) {
+			expect(g.z).toBeGreaterThan(2.5);
+			expect(g.y).toBeLessThan(0);
+		}
+	});
+
+	it('every boss round and cannon shell leaves from one of them, both in turn', () => {
+		const onGun = (from: Vec3, by: Lead) =>
+			MIRIYA.some(
+				(_, k) => length(sub(from, muzzleOf(by.position, by.orientation, MIRIYA, k))) < 1e-9
+			);
+		const boss = (whim: number) => moody(startRoam(lead(start, 'boss'), miriya), whim);
+		const shots = [
+			...fly(boss(0.9), level, 20, miriya).shots,
+			...fly(boss(0.1), far, 40, miriya).shots
+		];
+		expect(shots.length).toBeGreaterThan(30);
+		expect(shots.some(({ shot }) => shot.kind === 'cannon')).toBe(true);
+		const guns = new Set<number>();
+		for (const { shot, by } of shots) {
+			expect(onGun(shot.from, by)).toBe(true);
+			guns.add(
+				MIRIYA.findIndex(
+					(_, k) => length(sub(shot.from, muzzleOf(by.position, by.orientation, MIRIYA, k))) < 1e-9
+				)
+			);
+		}
+		expect([...guns].sort()).toEqual([0, 1]);
+		// A foe that is not the boss still fires from the power armour's forearms.
+		const grunt = fly(moody(startRoam(lead(start), miriya), 0.9), level, 20, miriya).shots;
+		for (const { shot, by } of grunt)
+			expect(
+				GUNS.some(
+					(_, k) => length(sub(shot.from, muzzleOf(by.position, by.orientation, GUNS, k))) < 1e-9
+				)
+			).toBe(true);
+	});
+});
+
 describe('she flies higher (#1331)', () => {
 	it('her heights are over the old ones, above the roofs and under the girders', () => {
 		const b = ROAM.boss;

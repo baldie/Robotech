@@ -15,6 +15,7 @@ import {
 	foeModel,
 	gaitPose,
 	intruderModel,
+	pickBossModel,
 	pickPods,
 	PODS
 } from './pods';
@@ -47,10 +48,25 @@ describe('the battle pods (#448)', () => {
 		expect(pickPods('?pods=0')).toBeNull();
 	});
 
-	it('dress each role by a table: the pods for the fodder and officers, the power armour for the boss', () => {
+	it("dress each role by a table: the pods for the fodder and officers, Miriya's Queadluun-Rau for the boss", () => {
 		expect(foeModel('tactical', PODS)).toBe('regult');
 		expect(foeModel('officer', PODS)).toBe('glaug');
-		expect(foeModel('boss', PODS)).toBe('queadluun');
+		expect(foeModel('boss', PODS)).toBe('miriya');
+		// Options > Experimental > Final boss: Armour (#1289), the power armour as before.
+		const armour = pickPods('?boss=armour')!;
+		expect(foeModel('boss', armour)).toBe('queadluun');
+		expect(foeModel('tactical', armour)).toBe('regult');
+		expect(pickPods('?boss=armour&glaughop=off')).toMatchObject({
+			boosters: false,
+			models: { boss: 'queadluun' }
+		});
+		expect(pickBossModel('')).toBe('miriya');
+		expect(pickBossModel('?boss=miriya')).toBe('miriya');
+		expect(pickBossModel('?boss=armor')).toBe('queadluun');
+		const choice = EXPERIMENTS.find((e) => e.param === 'boss')!;
+		expect(choice.kind).toBe('choice');
+		expect(choice.options.map((o) => o.value)).toEqual([null, 'armour']);
+		expect(choice.issue).toBe(1289);
 		// The intruder you chase and follow in is the first wave's: a tactical pod.
 		expect(intruderModel(PODS)).toBe(FOE_MODELS.tactical);
 		// Off, every foe is today's.

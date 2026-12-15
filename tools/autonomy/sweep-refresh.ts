@@ -5,7 +5,8 @@
 // waiting 30 minutes for `stuck` and a builder:
 //
 //   1. Plan: each open `issue-*` PR, oldest first, whose mergeable_state is
-//      `behind` or `dirty`, that does not already hold main's head, has no live
+//      `behind` or `dirty` (or `unstable` with every red check `cancelled`,
+//      #1443), that does not already hold main's head, has no live
 //      follow-up builder on it (#1182), and was not already tried at this PR
 //      head and this main head. At most MAX_PER_RUN a run.
 //   2. Refresh each in one full checkout (refresh-merge.ts, shared with
@@ -34,8 +35,15 @@ import { pathToFileURL } from 'node:url';
 import { npmSpawn } from '../npm-spawn.ts';
 import { DAVID_ID } from './agent-comment.ts';
 import { ensureDeps } from './deps-stamp.ts';
-import { githubDeps, isAgentPr, type OpenPr } from './merge-sweep.ts';
+import {
+	githubDeps,
+	isAgentPr,
+	onlyCancelledRed,
+	type CheckRun,
+	type OpenPr
+} from './merge-sweep.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
+import { liveLease, ticketView } from './status.ts';
 
 /** A busy main must not turn each sweep into a long queue of refreshes. */
 export const MAX_PER_RUN = 2;
@@ -66,22 +74,15 @@ export interface PrComment {
 	trusted: boolean;
 }
 
-const FOLLOW_UP = /<!--\s*follow-up:\s*\S+\s+run=\S+\s+until=(\S+?)\s*-->|<!--\s*follow-up-done:/g;
-
 /**
  * Whether a follow-up builder holds a live lease on the PR (#1182; the same
- * rule as dispatch.ts): the last trusted marker is an open lease not yet run
- * out. Its builder is on the branch, so the sweep keeps off it.
+ * rule as dispatch.ts): its status comment (#1414), or the last trusted old
+ * tag, is a follow-up lease not yet run out. Its builder is on the branch, so
+ * the sweep keeps off it.
  */
 export function followUpLive(comments: readonly PrComment[], now: Date): boolean {
-	let until: string | null = null;
-	for (const c of comments) {
-		if (!c.trusted) continue;
-		for (const m of c.body.matchAll(FOLLOW_UP)) until = m[1] ?? null;
-	}
-	if (!until) return false;
-	const t = Date.parse(until);
-	return !Number.isNaN(t) && t > now.getTime();
+	const view = ticketView(comments.map((c) => ({ author: '', body: c.body, trusted: c.trusted })));
+	return liveLease(view.followUp, now) !== null;
 }
 
 // --- The decision -------------------------------------------------------------
@@ -101,18 +102,30 @@ export function decideRefresh(input: {
 	behindBy: number;
 	marks: readonly RefreshMark[];
 	followUp: boolean;
+	/**
+	 * Every red check on the head is `cancelled` (#1443): an `unstable` PR then
+	 * needs only a push to run its checks again, so it is refreshed too.
+	 */
+	cancelledOnly?: boolean;
 }): RefreshPlan {
 	if (!isAgentPr(input.pr, input.repo) || input.draft) {
 		return { kind: 'skip', reason: 'not an agent PR' };
 	}
 	if (input.headSha !== input.pr.headSha) return { kind: 'skip', reason: 'head moved' };
-	if (!(REFRESH_STATES as readonly string[]).includes(input.mergeableState)) {
+	const unstableCancelled = input.mergeableState === 'unstable' && input.cancelledOnly === true;
+	if (!unstableCancelled && !(REFRESH_STATES as readonly string[]).includes(input.mergeableState)) {
 		return { kind: 'skip', reason: `mergeable_state ${input.mergeableState}` };
 	}
 	if (input.behindBy <= 0) return { kind: 'skip', reason: "already holds main's head" };
 	if (input.followUp) return { kind: 'skip', reason: 'a follow-up builder is on it' };
 	if (input.marks.some((m) => m.head === input.headSha && m.main === input.mainSha)) {
 		return { kind: 'skip', reason: 'already tried at this head and this main' };
+	}
+	if (unstableCancelled) {
+		return {
+			kind: 'refresh',
+			reason: 'its only red checks were cancelled; a merge of main runs them again'
+		};
 	}
 	return input.mergeableState === 'behind'
 		? { kind: 'refresh', reason: `behind main by ${input.behindBy}` }
@@ -148,8 +161,6 @@ const clip = (s: string, n = 400) => (s.length > n ? `${s.slice(0, n)}…` : s);
 export function stuckRefreshComment(head: string, main: string, cause: string): string {
 	return [
 		`<!-- sweep-refresh: ${head} ${main} stopped -->`,
-		// Read by the stuck pass (merge-sweep.ts): a new commit takes the label off.
-		`<!-- stuck: ${head} refresh -->`,
 		`Stuck: the merge sweep tried to bring this PR up to date with \`main\` (\`${main.slice(0, 7)}\`) and stopped:`,
 		'',
 		`- **${clip(cause)}**`,
@@ -186,9 +197,16 @@ export interface RefreshDeps {
 	mainSha(): Promise<string>;
 	behindBy(sha: string): Promise<number>;
 	prComments(n: number): Promise<PrComment[]>;
+	/** The head's check runs, read only for an `unstable` PR (#1443). */
+	checkRuns(sha: string): Promise<CheckRun[]>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
+	/**
+	 * Records the stuck key in the PR's status comment (#1414), where the stuck
+	 * pass reads it: a new commit takes the label off.
+	 */
+	recordStuck(n: number, key: string): Promise<void>;
 	/** Merges `mainSha` into the branch and pushes; throws Stop for a builder. */
 	refresh(ref: string, mainSha: string): Promise<{ merged: boolean; resolved?: string[] }>;
 }
@@ -214,6 +232,9 @@ export async function runRefreshPass(
 		try {
 			const fresh = await deps.getPr(pr.number);
 			// The cheap reads first: most PRs are neither behind nor dirty.
+			const cancelledOnly =
+				fresh.mergeableState === 'unstable' &&
+				onlyCancelledRed(await deps.checkRuns(fresh.headSha));
 			const quick = decideRefresh({
 				pr,
 				repo: deps.repo,
@@ -223,7 +244,8 @@ export async function runRefreshPass(
 				mainSha,
 				behindBy: 1,
 				marks: [],
-				followUp: false
+				followUp: false,
+				cancelledOnly
 			});
 			if (quick.kind === 'skip') continue;
 			const comments = await deps.prComments(pr.number);
@@ -236,7 +258,8 @@ export async function runRefreshPass(
 				mainSha,
 				behindBy: await deps.behindBy(fresh.headSha),
 				marks: refreshMarks(comments),
-				followUp: followUpLive(comments, now)
+				followUp: followUpLive(comments, now),
+				cancelledOnly
 			});
 			if (plan.kind === 'skip') {
 				deps.log(`#${pr.number}: no refresh, ${plan.reason}`);
@@ -276,6 +299,7 @@ export async function runRefreshPass(
 					labelReady = true;
 				}
 				await deps.addLabel(pr.number);
+				await deps.recordStuck(pr.number, `${headSha} refresh`);
 				await deps.comment(pr.number, stuckRefreshComment(headSha, mainSha, outcome.cause));
 				deps.log(`#${pr.number}: stuck, ${outcome.cause}`);
 			} else {
@@ -347,9 +371,11 @@ export function githubRefreshDeps(repo: string, token: string, cwd: string): Ref
 		log: base.log,
 		listOpenPrs: () => base.listOpenPrs(),
 		getPr: (n) => base.getPr(n),
+		checkRuns: (sha) => base.checkRuns(sha),
 		ensureLabel: () => base.ensureLabel(),
 		addLabel: (n) => base.addLabel(n),
 		comment: (n, body) => base.comment(n, body),
+		recordStuck: (n, key) => base.recordStuck(n, key),
 		async mainSha() {
 			return (await api<{ sha: string }>('/commits/main')).sha;
 		},

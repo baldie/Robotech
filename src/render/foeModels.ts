@@ -1,5 +1,5 @@
 // The battle pods' models (#448, core/foes/pods): an SD figure out of #436's
-// `sd_macross` kit, as a plain glTF model lit like the intruder's, not the
+// `sd_macross` kit (or Miriya, the boss, out of her own `queadluun` kit, #1289), as a plain glTF model lit like the intruder's, not the
 // city's instanced props. The kit's glb (50 KB) loads once per scene; each
 // copy keeps its loader root (the glTF handedness turn) and only its own item.
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
@@ -8,16 +8,19 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { kitUrl } from '../core/city/kits';
+import { kitUrl, type KitId } from '../core/city/kits';
 import { foeCelMaterial, inkFoeMeshes } from './foeCel';
 import { smoothFoeNormals, type FoeShade } from './foeShade';
 
-const kits = new WeakMap<Scene, Promise<AssetContainer>>();
+const kits = new WeakMap<Scene, Map<KitId, Promise<AssetContainer>>>();
 
-function podKit(scene: Scene, shade: FoeShade): Promise<AssetContainer> {
-	let load = kits.get(scene);
+/** A foe kit, loaded once per scene: the pods' `sd_macross`, or Miriya's `queadluun` (#1289). */
+function podKit(scene: Scene, shade: FoeShade, id: KitId): Promise<AssetContainer> {
+	let byKit = kits.get(scene);
+	if (!byKit) kits.set(scene, (byKit = new Map()));
+	let load = byKit.get(id);
 	if (!load) {
-		load = LoadAssetContainerAsync(kitUrl('sd_macross'), scene).then((kit) => {
+		load = LoadAssetContainerAsync(kitUrl(id), scene).then((kit) => {
 			// The kit has no normals (#1256, foeShade.ts): smoothed here, before
 			// any copy, unless `?foeshade=flat` leaves them to the shader's facets.
 			if (shade === 'smooth') smoothFoeNormals(kit.meshes);
@@ -26,7 +29,7 @@ function podKit(scene: Scene, shade: FoeShade): Promise<AssetContainer> {
 			if (shade === 'cel') inkFoeMeshes(kit.meshes);
 			return kit;
 		});
-		kits.set(scene, load);
+		byKit.set(id, load);
 	}
 	return load;
 }
@@ -40,9 +43,10 @@ export async function loadPodModel(
 	scene: Scene,
 	item: string,
 	parent: TransformNode,
-	shade: FoeShade = 'smooth'
+	shade: FoeShade = 'smooth',
+	kitId: KitId = 'sd_macross'
 ): Promise<AbstractMesh[]> {
-	const kit = await podKit(scene, shade);
+	const kit = await podKit(scene, shade, kitId);
 	const copy = kit.instantiateModelsToScene((name) => `${item} ${name}`, false, {
 		doNotInstantiate: true
 	});
