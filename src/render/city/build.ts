@@ -43,7 +43,7 @@ import { placeRect, prefabOf } from '../../core/city/prefabs';
 import { END_DOOR, endDoors, frameOf, type EndDoor } from '../../core/city/endDoors';
 import { holdDress, holdWalls, type HoldDress, type WallRun } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
-import { groundSlabs, streetPlateOf } from '../../core/city/ground';
+import { drawnGroundSlabs, streetPlateOf } from '../../core/city/ground';
 import {
 	shotengaiPaving,
 	streetCharacter,
@@ -479,8 +479,9 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			[x1 - x0, z1 - z0]
 		);
 	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on
-	// them too; core/city/grass says which are grass, for the footsteps too).
-	for (const g of groundSlabs(layout)) {
+	// them too; core/city/grass says which are grass, for the footsteps too). Open under a
+	// pre-built building's own floor (#1500), level with it.
+	for (const g of drawnGroundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
 		const [side, top] = grassSlab(g)
 			? [face(C.planter, P.plain), face(C.grass, P.grass)]

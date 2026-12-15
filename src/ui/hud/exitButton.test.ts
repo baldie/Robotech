@@ -104,3 +104,14 @@ it("reads Reach in for Battloid's reach (#701), and a tap presses it", () => {
 	emit('pointerdown');
 	expect(presses()).toBe(1);
 });
+
+it('presses even when the pointer cannot be captured (#1474: a pointer lock held on a phone)', () => {
+	const { button, emit, presses } = setup();
+	Object.assign(button, {
+		setPointerCapture: () => {
+			throw new DOMException('pointer lock is held', 'InvalidStateError');
+		}
+	});
+	expect(() => emit('pointerdown', { pointerId: 5 })).not.toThrow();
+	expect(presses()).toBe(1);
+});
