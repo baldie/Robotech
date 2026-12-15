@@ -3,10 +3,11 @@ import {
 	FOOT_INPUT,
 	footLook,
 	footStick,
-	isHold,
 	isTap,
 	lockOnClick,
 	lockOnFoot,
+	onRadar,
+	RADAR_TOUCH,
 	TAP
 } from './foot';
 import { PILOT } from '../onfoot/pilot';
@@ -90,15 +91,32 @@ describe('the mouse looks on foot (#397)', () => {
 	});
 });
 
-describe('a finger held still on the look half (#1236): the suit radar held', () => {
+describe('a still touch on the look half (#577): a tap, the use press', () => {
 	const f = { x0: 100, y0: 100, x: 100, y: 100, t0: 0 };
-	it('is a hold once longer than a tap and still within its slop', () => {
-		expect(isHold(f, TAP.ms)).toBe(false);
-		expect(isHold(f, TAP.ms + 1)).toBe(true);
-		expect(isHold({ ...f, x: 100 + TAP.px + 1 }, TAP.ms + 1)).toBe(false);
+	it('is a tap only while short and still; a long rest is no tap, and no radar either (#1477)', () => {
+		expect(isTap(f, TAP.ms)).toBe(true);
+		expect(isTap(f, TAP.ms + 1)).toBe(false);
+		expect(isTap({ ...f, x: 100 + TAP.px + 1 }, 10)).toBe(false);
 	});
-	it('is never both a tap and a hold', () => {
-		for (const now of [0, TAP.ms, TAP.ms + 1, 1000])
-			expect(isTap(f, now) && isHold(f, now)).toBe(false);
+});
+
+describe('a finger on the radar (#1477): the suit radar held', () => {
+	const radar = { left: 10, top: 50, width: 120, height: 120 };
+	it('lands on the radar’s circle, not its square’s corners or off it', () => {
+		expect(onRadar(70, 110, radar)).toBe(true);
+		expect(onRadar(15, 110, radar)).toBe(true);
+		expect(onRadar(12, 52, radar)).toBe(false);
+		expect(onRadar(200, 110, radar)).toBe(false);
+		expect(onRadar(70, 110, null)).toBe(false);
+	});
+	it('is a target at least 44 px across however small the radar is drawn', () => {
+		expect(RADAR_TOUCH.minPx).toBeGreaterThanOrEqual(44);
+		const tiny = { left: 100, top: 100, width: 20, height: 20 };
+		expect(onRadar(110 + 21, 110, tiny)).toBe(true);
+		expect(onRadar(110, 110 - 21, tiny)).toBe(true);
+		expect(onRadar(110 + 23, 110, tiny)).toBe(false);
+	});
+	it('never takes a hidden or unsized radar', () => {
+		expect(onRadar(0, 0, { left: 0, top: 0, width: 0, height: 0 })).toBe(false);
 	});
 });

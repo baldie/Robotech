@@ -1254,6 +1254,134 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16).use).toBe(false);
 	});
 
+	describe('the right half is the camera only; the radar is touched (#1477)', () => {
+		// The radar's circle: top left, as #radar sits (x 30..130, y 40..140 is off the canvas's
+		// right half, under 120).
+		const radarBox = { left: 25, top: 35, width: 60, height: 60 };
+		let radarShown = true;
+		const radarAt = () => (radarShown ? radarBox : null);
+		const footInput = () => {
+			input.dispose();
+			input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+				guardian: true,
+				foot: true,
+				radarAt
+			});
+			input.setFoot(true);
+		};
+		const finger = (type: string, id: number, x: number, y: number) =>
+			emit(canvas, type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y });
+		afterEach(() => {
+			radarShown = true;
+		});
+
+		it('a look finger held still for 2 s never presses the radar, and then turns at the normal speed', () => {
+			footInput();
+			const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+			finger('pointerdown', 2, 180, 80);
+			for (let t = 0; t <= 2000; t += 16) {
+				clock.mockReturnValue(1000 + t);
+				expect(input.sampleFoot(16).radar).toBe(false);
+			}
+			finger('pointermove', 2, 200, 80);
+			const held = input.sampleFoot(16);
+			expect(held.radar).toBe(false);
+			finger('pointerup', 2, 200, 80);
+			expect(input.sampleFoot(16).use).toBe(false);
+			// The same drag from a fresh finger turns the same: no slowed look.
+			finger('pointerdown', 3, 180, 80);
+			finger('pointermove', 3, 200, 80);
+			const fresh = input.sampleFoot(16);
+			expect(held.turn).toBeGreaterThan(0);
+			expect(held.turn).toBeCloseTo(fresh.turn, 12);
+			finger('pointerup', 3, 200, 80);
+			clock.mockRestore();
+		});
+
+		it('a still tap on the look half is still the Use press (#577)', () => {
+			footInput();
+			const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+			finger('pointerdown', 2, 180, 80);
+			clock.mockReturnValue(1100);
+			finger('pointerup', 2, 180, 80);
+			expect(input.sampleFoot(16).use).toBe(true);
+			clock.mockRestore();
+		});
+
+		it('a finger on the radar presses it for as long as it is down, and lets go on lift', () => {
+			footInput();
+			const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+			expect(input.sampleFoot(16).radar).toBe(false);
+			finger('pointerdown', 4, 55, 65);
+			for (let t = 0; t <= 2000; t += 100) {
+				clock.mockReturnValue(1000 + t);
+				const step = input.sampleFoot(16);
+				expect(step.radar).toBe(true);
+				// The radar's own press, not the Use.
+				expect(step.use).toBe(false);
+			}
+			finger('pointerup', 4, 55, 65);
+			const after = input.sampleFoot(16);
+			expect(after.radar).toBe(false);
+			expect(after.use).toBe(false);
+			// A quick touch between two steps still reads as one step held.
+			finger('pointerdown', 5, 55, 65);
+			finger('pointerup', 5, 55, 65);
+			expect(input.sampleFoot(16).radar).toBe(true);
+			expect(input.sampleFoot(16).radar).toBe(false);
+			clock.mockRestore();
+		});
+
+		it('a finger on the radar neither turns the camera nor runs, and leaves the other thumbs theirs', () => {
+			footInput();
+			finger('pointerdown', 4, 55, 65);
+			finger('pointermove', 4, 110, 20);
+			const step = input.sampleFoot(16);
+			expect(step.radar).toBe(true);
+			expect(step.turn).toBe(0);
+			expect(step.tilt).toBe(0);
+			expect(step.forward).toBe(0);
+			expect(step.right).toBe(0);
+			expect(input.pendingLook()).toEqual({ turn: 0, tilt: 0 });
+			// The left thumb still runs and the right still looks while the radar is held.
+			finger('pointerdown', 1, 60, 110);
+			finger('pointermove', 1, 60, 90);
+			finger('pointerdown', 2, 180, 80);
+			finger('pointermove', 2, 190, 80);
+			const both = input.sampleFoot(16);
+			expect(both.radar).toBe(true);
+			expect(both.forward).toBeGreaterThan(0.5);
+			expect(both.turn).toBeGreaterThan(0);
+		});
+
+		it('a hidden radar takes no touch: the left half runs there', () => {
+			footInput();
+			radarShown = false;
+			finger('pointerdown', 4, 55, 65);
+			finger('pointermove', 4, 55, 45);
+			const step = input.sampleFoot(16);
+			expect(step.radar).toBe(false);
+			expect(step.forward).toBeGreaterThan(0.5);
+		});
+
+		it('the keys and the pad still hold the radar as before', () => {
+			footInput();
+			emit(canvas, 'keydown', { code: 'KeyQ' });
+			expect(input.sampleFoot(16).radar).toBe(true);
+			expect(input.sampleFoot(16).radar).toBe(true);
+			emit(canvas, 'keyup', { code: 'KeyQ' });
+			expect(input.sampleFoot(16).radar).toBe(false);
+			const p = pad(0, 0, 0);
+			p.buttons[7] = { pressed: true, value: 1 };
+			pads = [p];
+			input.pollFrame();
+			expect(input.sampleFoot(16).radar).toBe(true);
+			p.buttons[7] = { pressed: false, value: 0 };
+			input.pollFrame();
+			expect(input.sampleFoot(16).radar).toBe(false);
+		});
+	});
+
 	it('shows the frame the look’s travel before the step takes it, counted once (#1008)', () => {
 		guardianInput();
 		input.setFoot(true);

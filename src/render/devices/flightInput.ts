@@ -27,7 +27,7 @@ import {
 	footLook,
 	footStick,
 	FOOT_INPUT,
-	isHold,
+	onRadar,
 	isTap,
 	lockOnClick,
 	lockOnFoot,
@@ -145,6 +145,18 @@ export interface FlightInputOptions {
 	mouseFire?: boolean;
 	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
 	tiltAll?: boolean;
+	/**
+	 * Where the radar is drawn (#1477, core/input/foot onRadar), null while it
+	 * is not: a finger landing on it on foot holds the suit's radar button.
+	 * Default: the `#radar` canvas's box, unless hidden.
+	 */
+	radarAt?: () => { left: number; top: number; width: number; height: number } | null;
+}
+
+/** The radar canvas's box (ui/hud/radar `#radar`), null while hidden or not mounted. */
+function radarBox() {
+	const el = (document as Partial<Document>).getElementById?.('radar');
+	return el && !el.hidden ? el.getBoundingClientRect() : null;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -188,11 +200,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			y0: number;
 			x: number;
 			y: number;
-			role: 'steer' | 'lever' | 'extra' | 'move' | 'look';
+			/** `radar` (#1477): landed on the radar, it holds the suit's radar button until it lifts. */
+			role: 'steer' | 'lever' | 'extra' | 'move' | 'look' | 'radar';
 			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
 			t0: number;
-			/** Held still past a tap on the look half (#1236, core/input/foot isHold): the suit's radar held. */
-			hold?: boolean;
 		}
 	>();
 	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
@@ -203,6 +214,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let mouseX = 0;
 	let mouseY = 0;
 	const mouseLook = opts.mouseLook ?? true;
+	const radarAt = opts.radarAt ?? radarBox;
 	const locked = () => document.pointerLockElement === canvas;
 	/**
 	 * Ask for the lock (#397); a refusal (no gesture yet) waits for a click.
@@ -416,18 +428,23 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			center();
 			const { clientX: x, clientY: y } = event;
 			// A role is fixed on landing: the first free of steer, then lever. On
-			// foot (#222), by where it lands: the left half moves, the right looks.
+			// foot (#222), by where it lands: the radar holds the radar (#1477), the
+			// left half moves, the right looks.
 			const taken = new Set([...fingers.values()].map((f) => f.role));
 			const box = canvas.getBoundingClientRect();
 			const role = foot
-				? x < box.left + box.width / 2 && !taken.has('move')
-					? 'move'
-					: 'look'
+				? onRadar(x, y, radarAt())
+					? 'radar'
+					: x < box.left + box.width / 2 && !taken.has('move')
+						? 'move'
+						: 'look'
 				: !taken.has('steer')
 					? 'steer'
 					: !taken.has('lever')
 						? 'lever'
 						: 'extra';
+			// A touch on the radar between two steps still holds it for one (#1477).
+			if (role === 'radar') radarLatch = true;
 			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role, t0: performance.now() });
 		},
 		options
@@ -831,7 +848,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			{
 				scheme: inForm,
 				fingers: [...fingers.values()].flatMap((f) =>
-					f.role === 'move' || f.role === 'look'
+					f.role === 'move' || f.role === 'look' || f.role === 'radar'
 						? []
 						: [{ dx: f.x - f.x0, dy: f.y - f.y0, role: f.role }]
 				),
@@ -862,19 +879,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		return pressed;
 	}
 	/**
-	 * A finger held still on the look half (#1236): the suit's radar button
-	 * held on a phone until it lifts, as the mouse's button is held.
+	 * A finger on the radar (#1477, core/input/foot onRadar): the suit's radar
+	 * button held on a phone until it lifts, as the mouse's button is held. The
+	 * look half never holds it: a finger resting there only looks.
 	 */
 	function touchRadarHeld(): boolean {
 		if (!foot) return false;
-		const now = performance.now();
-		let held = false;
-		for (const f of fingers.values()) {
-			if (f.role !== 'look') continue;
-			if (!f.hold && isHold(f, now)) f.hold = true;
-			held ||= !!f.hold;
-		}
-		return held;
+		for (const f of fingers.values()) if (f.role === 'radar') return true;
+		return false;
 	}
 	/** The suit's radar button held this step (#1158): held now, or pressed since the last step. */
 	function readRadar() {

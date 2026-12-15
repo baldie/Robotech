@@ -5,7 +5,7 @@
  * suit like this image. use the downloads\suit_button.wav as the sound effect".
  *
  * On foot, the use press (the mouse's left button, Q, the pad's right trigger,
- * a tap on the look half) presses the button on the left forearm's cuff: the
+ * a finger on the radar, #1477) presses the button on the left forearm's cuff: the
  * radar (core/onfoot/radar, ui/hud/radar) grows to `RADAR_ZOOM.scale` times
  * its size. A lift's floor button under the reticle (#577) still takes the
  * press first.
@@ -17,8 +17,9 @@
  * radar is enlarged". So the radar is enlarged from the press until the
  * button is let go, and while it is the pilot walks at `SCOPE_WALK` (./pilot
  * stepPilot): slow, turning slowly, never jumping, running or crouching. On a
- * phone the hold is a finger held still on the look half (core/input/foot
- * `isHold`): a tap is still the use press.
+ * phone (#1477, reversing #1236's touch hold on David's word) the button is a
+ * finger on the radar itself (core/input/foot `onRadar`), held until it lifts;
+ * the look half is the camera only, and a tap there is still the use press.
  *
  * The state is the pilot's (#813): `stepSuitRadar` runs inside the fixed step
  * (./pilot stepPilot, ridePilot) and finds the press edge from the input
