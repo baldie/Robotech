@@ -23,12 +23,17 @@ const box = (left: number, top: number, right: number, bottom: number): HudBox =
 	right,
 	bottom
 });
+/** A thumb column button's box. */
+const btn = (left: number, top: number, right: number, bottom: number): HudBox => ({
+	...box(left, top, right, bottom),
+	column: true
+});
 const TOP_BAR = [box(8, 11, 404, 55), box(11, 11, 90, 37)];
 const INSTRUMENTS = box(14, 657, 297, 824);
-const COLUMN = [box(307, 639, 398, 695), box(307, 703, 398, 759), box(292, 768, 398, 824)];
+const COLUMN = [btn(307, 639, 398, 695), btn(307, 703, 398, 759), btn(292, 768, 398, 824)];
 const LAYOUTS = {
-	guardian: [INSTRUMENTS, ...COLUMN, box(307, 574, 398, 630)],
-	battloid: [INSTRUMENTS, ...COLUMN, box(307, 574, 398, 630), box(307, 446, 398, 502)]
+	guardian: [INSTRUMENTS, ...COLUMN, btn(307, 574, 398, 630)],
+	battloid: [INSTRUMENTS, ...COLUMN, btn(307, 574, 398, 630), btn(307, 446, 398, 502)]
 } as const;
 const MODES = Object.keys(LAYOUTS) as (keyof typeof LAYOUTS)[];
 
@@ -96,6 +101,7 @@ describe('the reticle comes back below mid-screen on a phone (#1472)', () => {
 			expect(look).toBeCloseTo((-LOOK.downDeg * Math.PI) / 180, 9);
 		});
 
+		// The all-kinds record, not the repro: the pad's tilt never went through the play area.
 		it(`${mode}, gamepad: the right stick tilts the view back below level`, () => {
 			let look = stepLook(0, 1, 1000);
 			expect(look).toBeGreaterThan(0);
@@ -105,20 +111,47 @@ describe('the reticle comes back below mid-screen on a phone (#1472)', () => {
 	}
 });
 
-describe('the bottom band is what spans the middle, not a side column (#1472)', () => {
-	it('the thumb column down the edge does not lift the floor; the instruments set it', () => {
+describe('the instruments set the floor, the thumb column never does (#1472)', () => {
+	it('a phone held upright: the column up the edge does not lift the floor', () => {
 		for (const mode of MODES) expect(hudEdges(PHONE, TOP_BAR, LAYOUTS[mode]).bottom).toBe(657);
 	});
 
-	it('a desktop: the instruments set the floor, not the side buttons over Fire', () => {
+	// Measured in the built game, Battloid at the hull (#1491 review): the
+	// instruments are sized by their content, so on a wide view they end well
+	// short of a third of it, and must set the floor all the same.
+	it('a desktop at 1280x720: the instruments, not Get out over Fire', () => {
 		const view = { width: 1280, height: 720 };
 		const bottom = [
 			box(14, 583, 615, 705),
-			box(1175, 584, 1266, 640),
-			box(1137, 649, 1266, 705),
-			box(1158, 520, 1266, 576)
+			btn(1175, 584, 1266, 640),
+			btn(1137, 649, 1266, 705),
+			btn(1158, 520, 1266, 576)
 		];
 		expect(hudEdges(view, [box(1040, 11, 1270, 55)], bottom)).toEqual({ top: 55, bottom: 583 });
+	});
+
+	it('a maximised 1080p window, 1920x950: the narrow instruments still set it', () => {
+		const view = { width: 1920, height: 950 };
+		const bottom = [
+			box(14, 812, 618, 935),
+			btn(1815, 814, 1906, 870),
+			btn(1776, 879, 1906, 935),
+			btn(1797, 750, 1906, 806)
+		];
+		expect(hudEdges(view, [box(1679, 11, 1909, 55)], bottom).bottom).toBe(812);
+	});
+
+	it('a phone held sideways, 863x360: the instruments at the bottom left set it', () => {
+		const view = { width: 863, height: 360 };
+		const bottom = [
+			box(12, 280, 236, 348),
+			btn(792, 193, 853, 241),
+			btn(750, 300, 853, 348),
+			btn(768, 247, 853, 295),
+			btn(792, 139, 853, 187),
+			btn(775, 32, 853, 80)
+		];
+		expect(hudEdges(view, [box(675, 7, 853, 51)], bottom).bottom).toBe(280);
 	});
 
 	it('nothing in the lower half leaves the whole height; nothing up top leaves 0', () => {
