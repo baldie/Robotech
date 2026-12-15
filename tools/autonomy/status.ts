@@ -535,7 +535,12 @@ export function labelChanges(cmd: Command): { add: string[]; remove: string[] } 
 		case 'claim':
 			return { add: ['in-progress'], remove: ['held'] };
 		case 'release':
-			return { add: [], remove: ['in-progress'] };
+			// David (2026-12-15): `in-progress` shows from the start until the work
+			// lands. A release that names its PR (`PR #n` in the note) keeps it; the
+			// merge closes the issue. A release with no PR (given up) takes it off.
+			return /\bPR #\d+/.test(cmd.note ?? '')
+				? { add: [], remove: [] }
+				: { add: [], remove: ['in-progress'] };
 		case 'hold':
 			return { add: ['held'], remove: ['in-progress'] };
 		case 'unhold':
