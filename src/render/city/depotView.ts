@@ -21,6 +21,12 @@
 // A kit put down in the street (#918, core/hand) is drawn too: the nearest
 // one to the eye, beside the hand's or the rack's, the code box's own copy
 // till the model is in.
+//
+// The comms mast on each depot's roof (#1617, core/depot/mast): a slim grey
+// lattice with white antenna panels near its head, in the fittings (so it goes
+// when its depot falls), and the blue light on its tip, a fourth draw call:
+// the city's beacons drawn blue (render/city/beacons), remade when one falls.
+// The mast casts through its shadow hull (render/city/shadowHull).
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -29,6 +35,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { coplanar } from '../coplanar';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
+import { depotMast, mastRing, type Mast } from '../../core/depot/mast';
 import { apronRoundel, BUNKER } from '../../core/city/bunker';
 import { KERB } from '../../core/city/ground';
 import { rackKits } from '../../core/depot/kitModel';
@@ -36,6 +43,7 @@ import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
+import { createBeacons, type BeaconView } from './beacons';
 import { rgb } from './geometry';
 import type { CityLook } from './looks';
 import { InstanceSet, loadKit } from './kitView';
@@ -67,14 +75,26 @@ export const DEPOT_LOOK = {
 	hazard: rgb('#d9a520'),
 	hazardDepth: 0.3,
 	/** Each coat's rise of the mark painted on a bunker's apron (its size: core/city/bunker APRON_MARK). */
-	coat: 0.03
+	coat: 0.03,
+	/** The comms mast (#1617): galvanised steel, its antenna panels white. Taste: colour-lighting, a guess. */
+	steel: rgb('#76828a'),
+	panel: SUPPLY_LOOK.white,
+	/** The lattice's stacked bays, each inked at its joints. */
+	bays: 6,
+	/** The antenna panels: tall, wide, deep (m), their middles this far under the lattice's head. */
+	panelSize: [3.2, 0.7, 0.22] as const,
+	panelDrop: 2.2
 } as const;
+
+/** The comms mast (#1617): its lattice's bays, three panels, the pole. */
+export const MAST_TRIANGLES = 6 * 3 * 2 + 3 * 12 + 8;
 
 /**
  * Each depot's fittings at most: a shed's three doors, the band, the rack, the
- * roof mark; a bunker's (#1074) leaf, hazard band, rack and two marks are fewer.
+ * roof mark; a bunker's (#1074) leaf, hazard band, rack and two marks are fewer;
+ * and the comms mast (#1617).
  */
-export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18;
+export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18 + MAST_TRIANGLES;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
 /**
@@ -152,6 +172,96 @@ function roundel(
 }
 
 /**
+ * The comms mast (#1617): the lattice in stacked bays, a face to the street;
+ * three antenna panels round its head, one on each face; the pole to the light.
+ */
+export function mastGeometry(g: G, m: Mast): void {
+	const L = DEPOT_LOOK;
+	const n = L.bays;
+	const ringAt = (k: number) => mastRing(m, k);
+	for (let k = 0; k < n; k++) {
+		const r0 = ringAt(k / n),
+			r1 = ringAt((k + 1) / n);
+		const y0 = m.y + ((m.head - m.y) * k) / n,
+			y1 = m.y + ((m.head - m.y) * (k + 1)) / n;
+		for (let i = 0; i < 3; i++) {
+			const j = (i + 1) % 3;
+			// Wound so each face's normal points out of the mast.
+			g.quad(
+				[r0[j]![0], y0, r0[j]![1]],
+				[r0[i]![0], y0, r0[i]![1]],
+				[r1[i]![0], y1, r1[i]![1]],
+				[r1[j]![0], y1, r1[j]![1]],
+				L.steel
+			);
+		}
+	}
+	// The panels: one on each face's middle, standing a little proud of it.
+	const head = ringAt(1);
+	const [ph, pw, pd] = L.panelSize;
+	const py = m.head - L.panelDrop;
+	for (let i = 0; i < 3; i++) {
+		const a = head[i]!,
+			b = head[(i + 1) % 3]!;
+		const mx = (a[0] + b[0]) / 2,
+			mz = (a[1] + b[1]) / 2;
+		const ox = mx - m.x,
+			oz = mz - m.z;
+		const l = Math.hypot(ox, oz) || 1;
+		const ux = ox / l,
+			uz = oz / l;
+		const c: P = [mx + ux * (pd / 2 + 0.05), py, mz + uz * (pd / 2 + 0.05)];
+		// Square to the face: its half sizes along the face (w) and out of it (d), turned onto the world's axes.
+		panel(g, c, ph / 2, pw / 2, pd / 2, { x: ux, z: uz }, L.panel);
+	}
+	// The pole from the lattice's head to the light.
+	const w = 0.12;
+	const top = m.light.y - 0.3;
+	const corners: P[] = [
+		[m.x - w, 0, m.z - w],
+		[m.x + w, 0, m.z - w],
+		[m.x + w, 0, m.z + w],
+		[m.x - w, 0, m.z + w]
+	];
+	for (let i = 0; i < 4; i++) {
+		const a = corners[i]!,
+			b = corners[(i + 1) % 4]!;
+		g.quad(
+			[b[0], m.head, b[2]],
+			[a[0], m.head, a[2]],
+			[a[0], top, a[2]],
+			[b[0], top, b[2]],
+			L.steel
+		);
+	}
+}
+
+/** A box centred on `c`, half `hy` tall, half `hw` across `out` and half `hd` along it: 12 triangles. */
+function panel(
+	g: G,
+	c: P,
+	hy: number,
+	hw: number,
+	hd: number,
+	out: { x: number; z: number },
+	colour: typeof DEPOT_LOOK.white
+): void {
+	const s = { x: out.z, z: -out.x };
+	const p = (u: number, y: number, v: number): P => [
+		c[0] + s.x * u * hw + out.x * v * hd,
+		c[1] + y * hy,
+		c[2] + s.z * u * hw + out.z * v * hd
+	];
+	// Each face counter-clockwise seen from outside, its normal out.
+	g.quad(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1), colour);
+	g.quad(p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1), colour);
+	g.quad(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1), colour);
+	g.quad(p(-1, -1, -1), p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1), colour);
+	g.quad(p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1), colour);
+	g.quad(p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1), colour);
+}
+
+/**
  * A bunker's fittings (#1074): the blast door slid open beside its doorway and
  * the hazard band over it, the rack in the room, the mark on the blockhouse's
  * roof and a bigger one painted on the apron, so it reads from the air.
@@ -201,8 +311,12 @@ function bunkerFittings(g: G, d: Depot, top: number, kit: boolean): void {
 	if (!d.hangar) roundel(g, mark.x, mark.z, b.ground + KERB, mark.r, L.coat, out);
 }
 
-/** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */
-export function fittings(g: G, d: Depot, top: number, kit = true): void {
+/**
+ * One depot's fittings, in the world's frame; the rack's code toolkit unless
+ * `kit` is false (#756); its comms mast (#1617) unless `mast` is false.
+ */
+export function fittings(g: G, d: Depot, top: number, kit = true, mast = true): void {
+	if (mast) mastGeometry(g, depotMast(d, top));
 	if (d.bunker) {
 		bunkerFittings(g, d, top, kit);
 		return;
@@ -338,7 +452,9 @@ export function createDepotView(
 	tops: readonly number[],
 	look: CityLook,
 	/** David's model (#756), or #446's code box (`?repairkit=old`). */
-	kitLook: 'model' | 'old' = 'model'
+	kitLook: 'model' | 'old' = 'model',
+	/** The comms masts and their blue lights (#1617): false is `?depotmast=off`. */
+	masts = true
 ): DepotView {
 	const mat: ShaderMaterial = material(scene, look, 'Depots');
 	coplanar(mat, 'depotFittings');
@@ -362,6 +478,30 @@ export function createDepotView(
 	lying.setEnabled(false);
 	let key = '';
 	const at = new Vector3();
+	// The blue lights (#1617): one on each standing depot's mast, remade when one falls.
+	const lights = masts ? depots.map((d, i) => depotMast(d, tops[i]!).light) : [];
+	let blue: BeaconView | null = null;
+	let lit = '';
+	// Blinked on the frame clock, as the city's red ones are (render/city/index).
+	let seconds = 0;
+	const clock = masts
+		? scene.onBeforeRenderObservable.add(() => {
+				seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+				blue?.setTime(seconds);
+			})
+		: null;
+	const relight = () => {
+		const next = up.map((u) => (u ? '1' : '0')).join('');
+		if (!masts || next === lit) return;
+		lit = next;
+		blue?.mesh.material?.dispose();
+		blue?.mesh.dispose();
+		const standing = lights
+			.filter((_, i) => up[i])
+			.map((l, i) => ({ ...l, phase: (i * 0.37) % 1 }));
+		blue = createBeacons(scene, standing, 'blue', 'Depots: mast lights');
+		blue?.setTime(seconds);
+	};
 	// The kit model (#756): until it loads (or if it never does), the code boxes.
 	let model: InstanceSet | null = null;
 	let disposed = false;
@@ -409,7 +549,7 @@ export function createDepotView(
 		key = next;
 		const g = geometry();
 		depots.forEach((d, i) => {
-			if (up[i]) fittings(g, d, tops[i]!, !model && boxes[i]!);
+			if (up[i]) fittings(g, d, tops[i]!, !model && boxes[i]!, masts);
 		});
 		if (g.positions.length) apply(fixtures, g);
 		fixtures.setEnabled(g.positions.length > 0);
@@ -417,7 +557,9 @@ export function createDepotView(
 	return {
 		frame(standing, carrier, eye, dropped = [], stocked = () => true) {
 			rebuild(standing, stocked, !!carrier, eye);
+			relight();
 			at.set(eye.x, eye.y, eye.z);
+			blue?.setEye(at);
 			const down = nearestLying(dropped, eye);
 			if (model) {
 				// One kit model at a time: in the hand, else on the nearest rack in reach.
@@ -457,7 +599,7 @@ export function createDepotView(
 		stats() {
 			let drawCalls = 0,
 				triangles = 0;
-			for (const m of [fixtures, kit, lying])
+			for (const m of [fixtures, kit, lying, ...(blue ? [blue.mesh] : [])])
 				if (m.isEnabled() && m.getTotalIndices() > 0) {
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
@@ -471,6 +613,9 @@ export function createDepotView(
 		},
 		dispose() {
 			disposed = true;
+			clock?.remove();
+			blue?.mesh.material?.dispose();
+			blue?.mesh.dispose();
 			model?.dispose();
 			fixtures.dispose();
 			kit.dispose();

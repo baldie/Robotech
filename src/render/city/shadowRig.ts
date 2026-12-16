@@ -78,6 +78,8 @@ import {
 export interface RigOptions {
 	readonly lowPower: boolean;
 	readonly look: CityLook;
+	/** The depots' comms masts cast (#1617): false with `?depotmast=off`, which takes them away. */
+	readonly masts?: boolean;
 }
 
 /** What the rig costs a frame, for the numbers in the PR and the debug log. */
@@ -135,7 +137,7 @@ const TONE: readonly [number, number, number] = [0.88, 0.91, 1.06];
 export function createShadowRig(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look }: RigOptions
+	{ lowPower, look, masts = true }: RigOptions
 ): ShadowRig {
 	const engine = scene.getEngine();
 	const cascades = cascadesFor(lowPower, engine.version >= 2);
@@ -213,7 +215,7 @@ export function createShadowRig(
 	const hullRuns: { id: number; start: number; count: number; editor: IndexEditor }[] = [];
 	let hullTriangles = 0;
 	if (cascades.length) {
-		for (const [i, tile] of shadowHulls(layout).entries()) {
+		for (const [i, tile] of shadowHulls(layout, masts).entries()) {
 			const mesh = new Mesh(`City shadow hull ${i}`, scene);
 			const vertices = new VertexData();
 			vertices.positions = tile.positions;

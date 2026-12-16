@@ -6,6 +6,11 @@
 // a far one stays a pinprick and never grows to the size of a window (David,
 // 2026-12-09). Nothing else in the city moves in time but the tram, so
 // the blink is a uniform on the frame clock, not geometry.
+//
+// The U.N. Spacy depots' masts (#1617) carry the one blue light in the city,
+// drawn the same way (render/city/depotView builds their own mesh, so a fallen
+// depot's goes with it): a little bigger, and never under a few pixels, the
+// light the pilot heads for from anywhere.
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -26,9 +31,25 @@ export const BEACON_MIN_PIXELS = 1.2;
  * own size, or wider when that would fall under the pixel floor. `p11` is the
  * projection's [1][1] term and `viewHeight` the render height in pixels.
  */
-export function beaconRadius(depth: number, viewHeight: number, p11: number): number {
-	return Math.max(BEACON_RADIUS, (BEACON_MIN_PIXELS * 2 * depth) / (viewHeight * p11));
+export function beaconRadius(
+	depth: number,
+	viewHeight: number,
+	p11: number,
+	scale = 1,
+	floor = 1
+): number {
+	return Math.max(
+		BEACON_RADIUS * scale,
+		(BEACON_MIN_PIXELS * floor * 2 * depth) / (viewHeight * p11)
+	);
 }
+
+/** A depot's blue light (#1617): this many times a red one's size, and its pixel floor this many times theirs. */
+export const BLUE_SCALE = 2.2;
+export const BLUE_FLOOR = 3;
+
+/** The colours, as the shader mixes them: the red obstruction lights' and the depots' blue (#1617). */
+export type BeaconColour = 'red' | 'blue';
 
 export const BEACON_VERTEX = /* glsl */ `
 precision highp float;
@@ -41,14 +62,19 @@ uniform mat4 projection;
 uniform float viewHeight;
 varying vec2 vDisc;
 varying float vPhase;
+varying float vBlue;
 void main() {
 	vec3 right = vec3(view[0][0], view[1][0], view[2][0]);
 	vec3 up = vec3(view[0][1], view[1][1], view[2][1]);
 	float depth = max((viewProjection * vec4(position, 1.0)).w, 0.01);
-	float r = max(${BEACON_RADIUS.toFixed(2)}, ${(BEACON_MIN_PIXELS * 2).toFixed(2)} * depth / (max(viewHeight, 1.0) * projection[1][1]));
+	// color.g: 1 for a depot's blue light (#1617), bigger and with a higher floor.
+	float scale = mix(1.0, ${BLUE_SCALE.toFixed(2)}, color.g);
+	float floorPx = mix(1.0, ${BLUE_FLOOR.toFixed(2)}, color.g);
+	float r = max(${BEACON_RADIUS.toFixed(2)} * scale, ${(BEACON_MIN_PIXELS * 2).toFixed(2)} * floorPx * depth / (max(viewHeight, 1.0) * projection[1][1]));
 	vec3 p = position + (right * uv.x + up * uv.y) * r;
 	vDisc = uv;
 	vPhase = color.r;
+	vBlue = color.g;
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 
@@ -56,15 +82,18 @@ export const BEACON_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec2 vDisc;
 varying float vPhase;
+varying float vBlue;
 uniform float time;
 void main() {
 	float d = length(vDisc);
 	if (d > 1.0) discard;
 	// On for about two thirds of the beat, fading in and out, never quite dark.
 	float on = smoothstep(-0.35, 0.25, sin(6.2831853 * (time / ${BLINK_PERIOD.toFixed(1)} + vPhase)));
-	float glow = mix(0.3, 1.0, on);
-	vec3 red = vec3(1.0, 0.2, 0.16);
-	vec3 core = mix(red, vec3(1.0, 0.86, 0.8), smoothstep(0.55, 0.0, d) * on);
+	// A depot's blue (#1617) never dims below half: the light to find, not a warning.
+	float glow = mix(mix(0.3, 0.55, vBlue), 1.0, on);
+	vec3 lamp = mix(vec3(1.0, 0.2, 0.16), vec3(0.25, 0.6, 1.0), vBlue);
+	vec3 hot = mix(vec3(1.0, 0.86, 0.8), vec3(0.82, 0.92, 1.0), vBlue);
+	vec3 core = mix(lamp, hot, smoothstep(0.55, 0.0, d) * on);
 	gl_FragColor = vec4(core * glow, 1.0);
 }`;
 
@@ -75,7 +104,12 @@ export interface BeaconView {
 	setEye(eye: Vector3): void;
 }
 
-export function createBeacons(scene: Scene, beacons: readonly Beacon[]): BeaconView | null {
+export function createBeacons(
+	scene: Scene,
+	beacons: readonly Beacon[],
+	colour: BeaconColour = 'red',
+	name = 'City beacons'
+): BeaconView | null {
 	if (!beacons.length) return null;
 	const positions: number[] = [];
 	const uvs: number[] = [];
@@ -90,12 +124,12 @@ export function createBeacons(scene: Scene, beacons: readonly Beacon[]): BeaconV
 		] as const) {
 			positions.push(b.x, b.y, b.z);
 			uvs.push(u, v);
-			colors.push(b.phase, 0, 0, 1);
+			colors.push(b.phase, colour === 'blue' ? 1 : 0, 0, 1);
 		}
 		const s = i * 4;
 		indices.push(s, s + 1, s + 2, s, s + 2, s + 3);
 	});
-	const mesh = new Mesh('City beacons', scene);
+	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = positions;
 	data.uvs = uvs;
@@ -109,7 +143,7 @@ export function createBeacons(scene: Scene, beacons: readonly Beacon[]): BeaconV
 	// A point's quad is wider than its bounds say: never cull them on the frustum.
 	mesh.alwaysSelectAsActiveMesh = true;
 	const m = new ShaderMaterial(
-		'City beacons',
+		name,
 		scene,
 		{ vertexSource: BEACON_VERTEX, fragmentSource: BEACON_FRAGMENT },
 		{

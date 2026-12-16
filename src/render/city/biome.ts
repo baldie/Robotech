@@ -137,6 +137,7 @@ import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
+import { pickDepotMast } from '../../core/depot/mast';
 import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
 import type { LearnedRules } from '../../core/guide/roam';
 
@@ -391,8 +392,11 @@ export function loadCityBiome(
 		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
-	const depots = depotKit(scene, layout, look, pickRepairKit(search));
-	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
+	const masts = pickDepotMast(search);
+	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
+	const rig = pickCityShadows(search)
+		? createShadowRig(scene, layout, { lowPower, look, masts })
+		: null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
@@ -800,7 +804,9 @@ function depotKit(
 	layout: CityLayout,
 	look: CityLook,
 	/** The repair kit's look (#756): David's model, or `?repairkit=old` the code box. */
-	kitLook: 'model' | 'old'
+	kitLook: 'model' | 'old',
+	/** The depots' comms masts (#1617): false is `?depotmast=off`. */
+	masts: boolean
 ): CityBiome['depots'] {
 	const list = depotsOf(layout);
 	let view: DepotView | null | undefined;
@@ -809,7 +815,7 @@ function depotKit(
 		list,
 		view: () =>
 			view === undefined
-				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook) : null)
+				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook, masts) : null)
 				: view
 	};
 }

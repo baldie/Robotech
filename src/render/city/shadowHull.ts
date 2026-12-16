@@ -10,6 +10,8 @@
 // box can see.
 import { CITY, type CityLayout, type Part, type Rect } from '../../core/city/layout';
 import { levelsOf } from '../../core/city/levels';
+import { depotsOf } from '../../core/depot/depots';
+import { depotMast, mastRing } from '../../core/depot/mast';
 
 /** Metres the hull stands in from the wall it stands for, and below the roof. */
 export const INSET = 0.25;
@@ -120,11 +122,24 @@ const tileIndex = (x: number, z: number): number => {
 	return i * HULL_TILES_Z + k;
 };
 
-/** The hull of every building, the highway, the footbridges and the raised blocks. */
-export function shadowHulls(layout: CityLayout): HullTile[] {
+/**
+ * The hull of every building, the highway, the footbridges and the raised
+ * blocks; and each depot's comms mast (#1617), unless `masts` is false, as a
+ * plain three-sided prism its lattice's width, with its depot's run so it goes
+ * when the depot falls.
+ */
+export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 	const tiles = Array.from({ length: HULL_TILES_X * HULL_TILES_Z }, () => new Soup());
 	const at = (x: number, z: number) => tiles[tileIndex(x, z)]!;
 	const mid = (r: Rect) => at((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+	const mastOf = new Map(
+		masts
+			? depotsOf(layout).map((d) => {
+					const top = Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1));
+					return [d.building, depotMast(d, top)] as const;
+				})
+			: []
+	);
 
 	layout.buildings.forEach((b, id) => {
 		const soup = mid(b.lot);
@@ -133,6 +148,9 @@ export function shadowHulls(layout: CityLayout): HullTile[] {
 			const top = topOf(p);
 			if (top > p.y0) soup.prism(ringOf(p), p.y0, top);
 		}
+		const m = mastOf.get(id);
+		// The lattice's mean width, to its head: thin enough that the pole needs none.
+		if (m) soup.prism(mastRing(m, 0.5), m.y, m.head);
 		if (soup.i.length > start) soup.owned.push({ id, start, count: soup.i.length - start });
 	});
 	for (const b of layout.bridges) mid(b).prism(rectRing(b.x0, b.x1, b.z0, b.z1), b.y - 1.2, b.y);
