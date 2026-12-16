@@ -138,5 +138,22 @@
 				"label": "On"
 			}
 		]
+	},
+	{
+		"param": "biomecard",
+		"label": "Biome card",
+		"about": "After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
+		"issue": 1756,
+		"kind": "switch",
+		"options": [
+			{
+				"value": null,
+				"label": "Off"
+			},
+			{
+				"value": "on",
+				"label": "On"
+			}
+		]
 	}
 ]
