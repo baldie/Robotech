@@ -66,9 +66,20 @@ export type StartStage =
 	 * `?shotdrive=` (#810): the pilot in the drivable car nearest the craft,
 	 * `dying` with nothing left in it, so its first step kills it.
 	 */
-	| { readonly kind: 'drive'; readonly dying: boolean }
+	| { readonly kind: 'drive'; readonly dying: boolean; readonly hurt?: 'one' | 'last' }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
-	| { readonly kind: 'lift'; readonly deck: number };
+	| { readonly kind: 'lift'; readonly deck: number }
+	/** `?shotwrecks=` (#1497): stub, the cars round the craft hurt. Not built yet. */
+	| { readonly kind: 'wrecks'; readonly count: number };
+
+/** `?shotwrecks=` at most (#1497). Stub: not built yet. */
+export const SHOT_WRECKS_MAX = 0;
+
+/** `?shotwrecks=N` (#1497). Stub: always none, not built yet. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- a typed stub (#1557)
+export function shotWrecks(_search: string): number {
+	return 0;
+}
 
 /** How a new run starts: plain data, on the wire as the `start` message. */
 export interface RunStart {
@@ -110,6 +121,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return seatInCar(r, rules, stage.dying);
 		case 'lift':
 			return liftPose(r, rules, stage.deck);
+		case 'wrecks':
+			return r;
 	}
 }
 

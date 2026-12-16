@@ -131,7 +131,9 @@ export const FX_SHARES = {
 	 * The driven car's tailpipe, 24 puffs (12 on low power): core/smoke/carExhaust
 	 * CAR_EXHAUST.puffs. On a desktop, paid by 24 flakes of the glass's glitter.
 	 */
-	carExhaust: { desktop: 48, lowPower: 24, issue: 1334, what: 'Car exhaust' }
+	carExhaust: { desktop: 48, lowPower: 24, issue: 1334, what: 'Car exhaust' },
+	/** Damaged cars' bonnets (#1497). Stub: no share yet, built in the next commit. */
+	carSmoke: { desktop: 0, lowPower: 0, issue: 1497, what: 'Damaged car smoke' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
