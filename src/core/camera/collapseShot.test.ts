@@ -68,7 +68,10 @@ describe('the collapse shot (#1518)', () => {
 				const top = Math.max(...b.parts.map((p) => p.y1));
 				const cx = (f.x0 + f.x1) / 2;
 				const cz = (f.z0 + f.z1) / 2;
-				const half = Math.tan(CAMERA_FOV / 2);
+				// A narrow street's wider lens (`zoom` under 1), never a fisheye.
+				const zoom = v!.zoom ?? 1;
+				expect(zoom).toBeGreaterThanOrEqual(Math.min(...COLLAPSE_CAM.zooms));
+				const half = Math.tan(CAMERA_FOV / zoom / 2);
 				for (const y of [ground, (ground + top) / 2, top]) {
 					const s = onScreen(eye, target, { x: cx, y, z: cz });
 					expect(s, `building ${id} at ${y}`).not.toBeNull();

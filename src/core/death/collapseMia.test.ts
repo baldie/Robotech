@@ -64,7 +64,8 @@ describe('the MIA screen after a collapse (#1518)', () => {
 			expect(d.mia!.building).toBeUndefined();
 			const t = d.mia!.atMs;
 			expect(collapseShotOf(d, t, true)).toBeNull();
-			for (const ms of [0, 100, 5000]) expect(msIntoMia(d, t + ms, true)).toBe(msSinceMia(d, t + ms));
+			for (const ms of [0, 100, 5000])
+				expect(msIntoMia(d, t + ms, true)).toBe(msSinceMia(d, t + ms));
 			expect(canRetry(d, t + DEATH.promptMs, DEATH, true)).toBe(true);
 			expect(miaFxClock(d, 1e6, MIA_TIMELINE, true)).toBe(t + MIA_TIMELINE.slowMs);
 		}
