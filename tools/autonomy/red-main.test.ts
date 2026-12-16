@@ -3,6 +3,8 @@ import {
 	MAX_FILINGS,
 	code,
 	failedTestsIn,
+	failingRun,
+	redBugFor,
 	redDeps,
 	firstParentChain,
 	namesTest,
@@ -429,5 +431,76 @@ describe('a run split across the cap', () => {
 		await runRedCi(w.deps);
 		expect(w.filed).toHaveLength(MAX_FILINGS);
 		expect(w.comments).toHaveLength(0);
+	});
+});
+
+// --- Holding merges on a red main (#1678) ----------------------------------
+
+describe('failingRun and redBugFor (#1678)', () => {
+	const failing = (keys: string[]) => keys;
+	it('lists every failing test of the latest red ci, past the filing cap of five', async () => {
+		const runs = [
+			check('ci', 'failure', 7),
+			check('ci fast', 'failure', 7),
+			check('ci build', 'success', 7)
+		];
+		const names = [
+			'a.test.ts > 1',
+			'b.test.ts > 2',
+			'c.test.ts > 3',
+			'd.test.ts > 4',
+			'e.test.ts > 5',
+			'f.test.ts > 6'
+		];
+		const run = await failingRun(
+			runs,
+			async () => failing(names),
+			() => {}
+		);
+		expect(run?.runId).toBe(7);
+		expect(run?.keys).toEqual(names);
+	});
+	it('is null for a green, running or only-cancelled ci', async () => {
+		const none = async () => [];
+		expect(await failingRun([check('ci', 'success', 7)], none, () => {})).toBeNull();
+		expect(await failingRun([check('ci', null, 7, 'in_progress')], none, () => {})).toBeNull();
+		expect(
+			await failingRun(
+				[check('ci', 'failure', 7), check('ci fast', 'cancelled', 7)],
+				none,
+				() => {}
+			)
+		).toBeNull();
+	});
+	it('keys a failed part with no readable log by its job name', async () => {
+		const runs = [check('ci', 'failure', 7), check('ci build', 'failure', 7)];
+		const run = await failingRun(
+			runs,
+			async () => {
+				throw new Error('403');
+			},
+			() => {}
+		);
+		expect(run?.keys).toEqual(['job: ci build']);
+	});
+
+	const bug = (number: number, keys: string[]) => ({
+		number,
+		body: `Red.\n${keys.map(testMarker).join('\n')}`
+	});
+	it('names the open red bug when every failing test is one it names', () => {
+		const bugs = [bug(1670, ['job: ci build', TEST, 'x.test.ts > y'])];
+		expect(redBugFor([TEST], bugs)).toBe(1670);
+		expect(redBugFor([TEST, 'job: ci build'], bugs)).toBe(1670);
+	});
+	it('is null when any failure is the PR’s own, or there are none', () => {
+		const bugs = [bug(1670, [TEST])];
+		expect(redBugFor([TEST, 'src/own.test.ts > mine'], bugs)).toBeNull();
+		expect(redBugFor(['job: ci lint'], bugs)).toBeNull();
+		expect(redBugFor([], bugs)).toBeNull();
+		expect(redBugFor([TEST], [])).toBeNull();
+	});
+	it('reads a test named only in prose as not named: a marker is the bug’s own record', () => {
+		expect(redBugFor([TEST], [{ number: 9, body: `Fails: ${TEST}` }])).toBeNull();
 	});
 });

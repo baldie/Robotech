@@ -156,9 +156,23 @@ interface RedRun {
 	keys: string[];
 }
 
-/** A red `ci` (conclusion `failure`) and the tests behind it; null for anything else. */
-async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
-	const runs = await deps.checkRuns(sha);
+/** A head's latest red `ci` and every test behind it, sorted (#1678). */
+export interface FailingRun {
+	runId: number;
+	ci: CheckRun;
+	keys: string[];
+}
+
+/**
+ * A red `ci` (conclusion `failure`) and all the tests behind it, from a head's
+ * check runs; null for anything else. A failed part with no test names in its
+ * log is keyed by its job name.
+ */
+export async function failingRun(
+	runs: CheckRun[],
+	failedTests: (job: CheckRun) => Promise<string[]>,
+	log: (line: string) => void
+): Promise<FailingRun | null> {
 	const ci = latest(runs, 'ci');
 	if (!ci || ci.status !== 'completed' || ci.conclusion !== 'failure') return null;
 	const runId = runIdIn(ci) ?? ci.id;
@@ -176,14 +190,37 @@ async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
 	for (const job of jobs) {
 		let names: string[] = [];
 		try {
-			names = await deps.failedTests(job);
+			names = await failedTests(job);
 		} catch (e) {
-			deps.log(`red ci ${runId}: no log for ${job.name}, ${(e as Error).message}`);
+			log(`red ci ${runId}: no log for ${job.name}, ${(e as Error).message}`);
 		}
 		if (names.length === 0) keys.add(`job: ${job.name}`);
 		for (const n of names) keys.add(n);
 	}
-	return { runId, ci, keys: [...keys].sort().slice(0, MAX_TESTS) };
+	return { runId, ci, keys: [...keys].sort() };
+}
+
+/**
+ * The open red-ci bug a head waits on (#1678): every failing test key is one
+ * an open red-ci bug names by marker, so the head fails only what main fails.
+ * Null when any failure is not named, or there are none. A job-name key counts
+ * here, by marker only: a red main that breaks the build breaks every PR's.
+ */
+export function redBugFor(keys: string[], bugs: RedBug[]): number | null {
+	if (keys.length === 0) return null;
+	let first: number | null = null;
+	for (const key of keys) {
+		const bug = bugs.find((b) => testsNamedBy(b.body).includes(key));
+		if (!bug) return null;
+		first ??= bug.number;
+	}
+	return first;
+}
+
+/** A red `ci` (conclusion `failure`) and the tests behind it; null for anything else. */
+async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
+	const run = await failingRun(await deps.checkRuns(sha), (job) => deps.failedTests(job), deps.log);
+	return run && { ...run, keys: run.keys.slice(0, MAX_TESTS) };
 }
 
 const runUrl = (repo: string, runId: number) => `https://github.com/${repo}/actions/runs/${runId}`;

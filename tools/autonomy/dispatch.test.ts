@@ -1043,3 +1043,73 @@ describe('Tower owes (#1447)', () => {
 		expect(owes({ closedCards: [closed(1353, 'a', 3, { author: 'stranger' })] })).toEqual([]);
 	});
 });
+
+// --- Follow-ups caused by a red main (#1678) ---------------------------------
+
+describe('a red main parks the follow-ups it causes (#1678)', () => {
+	const MAIN_TEST = 'src/core/net/mp/bytes.test.ts > budgets > 8 cost more than 2';
+	const redBug = issue(1670, ['bug', 'high'], {
+		title: 'Red ci on main: bytes',
+		body: `Red.\n<!-- red-ci-test: ${encodeURIComponent(MAIN_TEST)} -->\n<!-- red-ci-test: ${encodeURIComponent('job: ci build')} -->`
+	});
+	const failing = (n: number, issueN: number, tests: string[], over: Partial<AgentPr> = {}) => ({
+		...red(n, issueN),
+		failingTests: tests,
+		...over
+	});
+
+	it('skips a PR failing only main’s tests: no slot, no follow-up', () => {
+		const p = run(
+			[redBug, issue(70), issue(80)],
+			[failing(101, 70, [MAIN_TEST]), failing(102, 80, [MAIN_TEST, 'job: ci build'])]
+		);
+		expect(p.inFlight).toEqual([]);
+		expect(p.free).toBe(CAP);
+		expect(p.next.some((i) => i.tier === 'follow-up')).toBe(false);
+		expect(p.skipped).toContainEqual({ number: 101, reason: 'red main: waits on #1670' });
+		expect(p.skipped).toContainEqual({ number: 102, reason: 'red main: waits on #1670' });
+	});
+	it('parks a PR the sweep had labelled stuck for main’s failure', () => {
+		const p = run([redBug, issue(70)], [failing(101, 70, [MAIN_TEST], { labels: ['stuck'] })]);
+		expect(p.skipped).toContainEqual({ number: 101, reason: 'red main: waits on #1670' });
+	});
+	it('keeps a follow-up for a PR with failures of its own, a conflict, a red visual, or unread tests', () => {
+		const visualRed: AgentPr['runs'] = [
+			{ id: 1, name: 'ci', status: 'completed', conclusion: 'failure' },
+			{ id: 2, name: 'visual', status: 'completed', conclusion: 'failure' }
+		];
+		const p = run(
+			[redBug, issue(70), issue(80), issue(90), issue(95)],
+			[
+				failing(101, 70, [MAIN_TEST, 'src/own.test.ts > mine']),
+				failing(102, 80, [MAIN_TEST], { mergeableState: 'dirty' }),
+				failing(103, 90, [MAIN_TEST], { runs: visualRed }),
+				red(104, 95)
+			]
+		);
+		expect(p.next.filter((i) => i.tier === 'follow-up').map((i) => i.number)).toEqual([
+			101, 102, 103, 104
+		]);
+	});
+	it('parks nothing once the red bug is closed', () => {
+		const p = run([issue(70)], [failing(101, 70, [MAIN_TEST])]);
+		expect(p.next.map((i) => [i.tier, i.number])).toEqual([['follow-up', 101]]);
+	});
+	it('puts the red-main bug first in Next, before follow-ups and older critical work', () => {
+		const p = run(
+			[issue(5, ['bug', 'critical']), redBug, issue(80)],
+			[pr(102, 80, { mergeableState: 'dirty' })]
+		);
+		expect(p.next.map((i) => [i.tier, i.number])).toEqual([
+			['red-main', 1670],
+			['follow-up', 102],
+			['critical', 5]
+		]);
+		expect(render(p)).toContain('#1670 [red-main] Red ci on main: bytes');
+	});
+	it('reads only red-ci bugs filed by the app as the red-main bug', () => {
+		const forged = { ...redBug, author: 'stranger' };
+		const p = run([forged, issue(70)], [failing(101, 70, [MAIN_TEST])]);
+		expect(p.next.map((i) => i.number)).toEqual([101]);
+	});
+});

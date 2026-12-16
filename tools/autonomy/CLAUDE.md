@@ -32,6 +32,17 @@ merges every 5 minutes each open PR from this repo that is `clean` with `ci` and
 `visual` green, under the deploy cap. It skips drafts, so a stray draft never
 merges until marked ready.
 
+**Red main holds merges** (#1678). While the newest completed `ci` on main's
+head is `failure` (cancelled is not), the sweep merges only the fix: a
+`fix-main-*` branch, or a PR whose body closes an open red-ci bug, one a run;
+the rest log `skip, main red (#<bug>)`. A PR whose head does not contain main's
+head is an untested combination: it merges only while main's latest `ci` is
+green, one a run, so the next waits on main's `ci` for that merge; an
+up-to-date PR merges at once. A red PR failing only tests an open red-ci bug
+names is not labelled `stuck`, and `npm run dispatch` lists it under Skipped as
+`red main: waits on #<bug>` (no slot, no follow-up) and puts that bug first in
+Next.
+
 **Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
 names a tier other than Opus, an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
