@@ -386,3 +386,10 @@ export function slideCars(
 	}
 	return out;
 }
+
+/** The share of its armour or health a solid body takes from a driven car run into it (#1510): a stub until it is built. */
+export function bodyHarm(speed: number, t: DriveTuning = DRIVE): number {
+	void speed;
+	void t;
+	return 0;
+}
