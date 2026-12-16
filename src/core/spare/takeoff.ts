@@ -66,6 +66,11 @@ export interface Wheels {
 	readonly rolling: boolean;
 	/** The throttle the pilot climbed in with; null while nobody is in it. */
 	readonly throttle: number | null;
+	/**
+	 * Landed on its gear (#1513, gear/landing): it taxis at low throttle and
+	 * rolls for take-off past it, rather than the spare's one scramble. Absent: the spare.
+	 */
+	readonly taxi?: true;
 }
 
 export function parkedWheels(): Wheels {
@@ -132,7 +137,7 @@ export function runwayHeading(
 export function blockedOver(
 	boxes: readonly Box[],
 	street: number,
-	t: TakeoffTuning = TAKEOFF
+	t: { readonly kerb: number; readonly clearHeight: number } = TAKEOFF
 ): (x: number, z: number) => boolean {
 	const lo = street + t.kerb;
 	const hi = street + t.clearHeight;

@@ -686,3 +686,8 @@ agents must treat it as settled rather than reinventing it.
   suit and helmet (UN Spacy / RDF) would replace it when someone researches
   one. Getting out of a Valkyrie onto the street is canon (pilots climb down
   from their fighters in the show); the controls are a game decision.
+  The helmet's stripe is the player's colour (#1550 A, #1578): in a shared
+  world each pilot's stripe takes their seat colour, one of red, blue, green,
+  yellow and purple (player marks, not a canon livery). The default pilot,
+  David's TRELLIS model (#649), wears a red stripe, single player's colour and
+  the first seat's.

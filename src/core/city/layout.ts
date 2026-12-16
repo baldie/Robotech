@@ -300,6 +300,12 @@ export interface PrefabPlace {
 	 */
 	readonly open?: PrefabOpen;
 	/**
+	 * Its parts baked from its model's geometry (#1525, core/city/prefabs
+	 * BAKED_PREFABS), not the hand-made boxes: so the render's stand-in reads
+	 * the same prefab its parts came from. Absent with `?bakedcollision=off`.
+	 */
+	readonly baked?: true;
+	/**
 	 * Where its model draws its own ground floor (#1500), in the world: that
 	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn
 	 * open under it (render/city/build), never two floors in one plane. The

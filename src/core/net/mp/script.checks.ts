@@ -37,6 +37,9 @@ export function line(i: number, tick: number, speed = SPEED): Pose {
 	return {
 		tick,
 		body: 'craft',
+		form: 'fighter',
+		progress: 0,
+		stand: 0,
 		x: i * 50,
 		y: 100,
 		z: (speed * tick) / 60,

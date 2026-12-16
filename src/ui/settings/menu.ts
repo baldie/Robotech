@@ -13,6 +13,7 @@ import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
+import { experimentsShown } from '../../core/devDevice';
 import { mountBuild } from './build';
 import { mountCrashLine } from '../crash/menuLine';
 
@@ -62,11 +63,20 @@ export interface SettingsMenuOptions {
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
 	onClose(): void;
-	/** The Experimental section (#255); hidden when the registry is empty. */
+	/** The Experimental section (#255); hidden when the registry is empty or the device locked (#1597). */
 	experiments: ExperimentOptions;
+	/**
+	 * End run (#1590): shown while an endless run goes on; a press closes the
+	 * menu and ends the run, its score kept for the high scores (#1589).
+	 */
+	endRun?: { shown(): boolean; end(): void };
 }
 
 export interface ExperimentOptions {
+	/** David's device (#1597): only an unlocked device shows the section. */
+	unlocked: boolean;
+	/** "Lock this device": clears the flag; the section is gone from the next boot. */
+	lock(): void;
 	registry: readonly Experiment[];
 	/** The link as typed (`location.search`): its words lock their rows. */
 	search: string;
@@ -88,6 +98,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const dialog = document.querySelector<HTMLDialogElement>('#settings')!;
 	const opener = document.querySelector<HTMLButtonElement>('#menu')!;
 	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
+	const endRun = dialog.querySelector<HTMLButtonElement>('#end-run');
 	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
 	const toggles: Record<PrefKey, HTMLButtonElement> = {
 		invertPitch: dialog.querySelector<HTMLButtonElement>('#invert-pitch')!,
@@ -127,6 +138,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		if (tiltAbout) tiltAbout.hidden = !touch;
 		experiments.render();
 		crash.render();
+		if (endRun) endRun.hidden = !options.endRun?.shown();
 		renderControls(
 			table,
 			controlRows(
@@ -177,6 +189,10 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 
 	opener.addEventListener('click', () => controller.show('button'));
 	resume.addEventListener('click', controller.hide);
+	endRun?.addEventListener('click', () => {
+		controller.hide();
+		options.endRun?.end();
+	});
 	// A click on the backdrop (outside the panel) resumes, as Esc does.
 	dialog.addEventListener('click', (event) => {
 		if (event.target !== dialog) return;
@@ -202,8 +218,10 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 	const { registry, search, booted } = options;
 	const section = dialog.querySelector<HTMLElement>('#experiments')!;
 	const reload = section.querySelector<HTMLButtonElement>('#experiments-reload')!;
+	const lock = section.querySelector<HTMLButtonElement>('#experiments-lock')!;
 	let stored = { ...booted };
-	section.hidden = registry.length === 0;
+	section.hidden = !experimentsShown(options.unlocked, registry.length);
+	lock.addEventListener('click', () => options.lock());
 	const rows = registry.map((experiment) => {
 		const id = `experiment-${experiment.param}`;
 		const button = document.createElement('button');

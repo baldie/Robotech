@@ -191,9 +191,9 @@ describe('the parking garage is walked as it looks (#1406)', () => {
 describe('the other prefabs are walked as they look (#1406)', () => {
 	it("the warehouse's steps climb onto its loading dock", () => {
 		const { at, standAt, world, seat } = prefab(5, 'warehouse');
-		// From the pavement before its steps, up them onto the dock.
-		const pilot = standAt(0, 20.5, 1);
-		const up = walkTo(pilot, [at(0, 18.5), at(0, 15)], world, PILOT, { seconds: 8 });
+		// From the pavement before its steps (at each end of its dock, as drawn: #1525), up them onto the dock.
+		const pilot = standAt(16.3, 20.5, 1);
+		const up = walkTo(pilot, [at(16.3, 18.5), at(15.5, 15)], world, PILOT, { seconds: 8 });
 		expect(up.reached).toBe(2);
 		expect(up.pilot.position.y).toBeCloseTo(seat + 1.2, 2);
 	});

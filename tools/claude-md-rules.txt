@@ -88,6 +88,7 @@
 **public**
 **skip LFS by default**
 **this repo's**
+**The boot-chunk guard**
 **The bug producer**
 **Bugs found by agents: repro first.**
 **Every option on a visual card is visible before you file it**
@@ -96,3 +97,4 @@
 **Something else: talk to Tower**
 **Anything filed for David is a card**
 **Tower owes**
+**Red main files a bug**
