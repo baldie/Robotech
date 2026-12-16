@@ -193,6 +193,13 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(supplyVisit(start, 1)).toBe(supplyVisit(start, 1));
 	});
 
+	it('gives the economy only with the waves: no countdown, no store (#1819)', () => {
+		const built = { sim: sim() };
+		const rules = (q: string) => buildCityRules(cityRulesData(`${SEARCH}&${q}`, city), code, built);
+		expect(rules('economy=on').economy).not.toBeNull();
+		expect(rules('economy=on&waves=off').economy).toBeNull();
+	});
+
 	it('builds the roam brain, the raids, the supplies and the spare from data alone (#835 slice 5)', () => {
 		const built = { sim: sim() };
 		const a = buildCityRules(data(), code, built);
