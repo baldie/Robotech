@@ -173,7 +173,9 @@ one labelled A|B PNG. It serves `dist/` itself on a free port, so
 repo is public, so it renders in the GitHub mobile app. When a look must be
 judged at several ranges, `tools/autonomy/range-card.ts` lays variants out as
 rows against the spawn, a close pass about 150 m off the hull (`?at=close`) and
-the deck shot, stepped on the fake clock like the visual check.
+the deck shot, stepped on the fake clock like the visual check. Embed the image
+with `![…](…)`, and the URL ends in `.png` (#1724): a link or a bare name only
+downloads on a phone, and dispatch flags such a card. Uploads add the extension.
 
 ## The bug loop
 

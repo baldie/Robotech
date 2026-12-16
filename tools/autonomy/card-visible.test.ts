@@ -20,6 +20,14 @@ describe('cardNotVisible (#1445)', () => {
 			'![opts](https://raw.githubusercontent.com/baldie/Robotech/decision-media/cards/1297.png)';
 		expect(cardNotVisible(card(body), labels)).toBe(false);
 	});
+	it('flags a card that only links the image, or embeds an extensionless one (#1724)', () => {
+		const u =
+			'https://raw.githubusercontent.com/baldie/Robotech/decision-media/shots/2026-12-16/card';
+		expect(cardNotVisible(card(`[opts](${u}.png)`), labels)).toBe(true);
+		expect(cardNotVisible(card(`![opts](${u})`), labels)).toBe(true);
+		expect(cardNotVisible(card(`![opts](${u}.png)`), labels)).toBe(false);
+		expect(cardNotVisible(card(`![opts](${u}.JPG)`), labels)).toBe(false);
+	});
 	it('passes a card naming an existing EXPERIMENTS label with its path', () => {
 		expect(cardNotVisible(card('Options → Experimental → Intruder shading'), labels)).toBe(false);
 	});
