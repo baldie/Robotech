@@ -80,7 +80,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Barrage warning',
 		about:
 			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
-		issue: 1618,
+		issue: 1694,
 		options: [
 			{ value: 'off', label: 'Off' },
 			{ value: 'alarm', label: 'SDF-1 alarm' },
