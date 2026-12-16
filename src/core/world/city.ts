@@ -30,6 +30,9 @@ import {
 } from '../city/spacyHangar';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
 import { storeBoxes, type StorePiece } from '../city/depotStores';
+import { depotsOf } from '../depot/depots';
+import { depotMast, mastSolids } from '../depot/mast';
+import { ownFittings } from '../city/fittings';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
 import { view, type World, type WorldBox } from './world';
 
@@ -42,7 +45,8 @@ export { BARRIER, cityDecks, deckBoxes, partBox, PYLON, steps } from './structur
  * buildings' parts · footbridges (the craft's box with its rails, and the
  * deck alone) · the highway · gantries · the levels and the tram · cars ·
  * the pilasters · the hold's dressing · the roads' closed doors (#863) · the
- * tunnel's street, roof, ramps and parapets (#671) · the hold's six slabs ·
+ * tunnel's street, roof, ramps and parapets (#671) · the bunkers and the
+ * hangar · the depots' masts (#1699) · the hold's six slabs ·
  * posts · the street dressing (#1012) · the raised ground (and the tunnel's walkways).
  *
  * That order is fixed: the old lists relied on it (a building's parts first,
@@ -73,6 +77,11 @@ export interface CityWorldOptions {
 	 * drops it with its depot. None by default.
 	 */
 	readonly stores?: readonly StorePiece[];
+	/**
+	 * The depots' comms masts (#1699, core/depot/mast): standard; false with
+	 * `?depotmast=off`, which takes the drawn ones away too.
+	 */
+	readonly masts?: boolean;
 }
 
 /** The hold: from the street to the girders' underside, its window end at the frame's face. */
@@ -128,7 +137,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		tramStairs = true,
 		twinTracks = true,
 		placements = [],
-		stores = []
+		stores = [],
+		masts = true
 	} = options;
 	const out: WorldBox[] = [];
 	layout.buildings.forEach((b, building) =>
@@ -179,6 +189,9 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	for (const b of bunkers.flatMap((k) => bunkerSolids(k))) out.push({ box: b, layers: LAYER.HOLD });
 	// The hangar's deck at the street, and what stands in its hall (#1258).
 	for (const b of spacySolids(layout.spacyHangar)) out.push({ box: b, layers: LAYER.STRUCTURE });
+	// Each depot's comms mast (#1699): built, so the craft, the rounds and the pilot all meet
+	// it; its depot's, so it goes when the depot falls (core/city/fittings, ruin sinkBoxes).
+	if (masts) for (const e of mastEntries(layout)) out.push(e);
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
 	// its largest piece stays the floor, so the six slabs stay last (core/city/biome colliderOver).
 	const [floor, ...rest] = holdSlabs(tunnel?.road ?? 0);
@@ -209,6 +222,16 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		tunnel: tunnel ?? null,
 		gone: new Set()
 	};
+}
+
+/** The depots' masts' boxes (#1699), each its depot's fitting (core/city/fittings), never a part. */
+function mastEntries(layout: CityLayout): WorldBox[] {
+	return depotsOf(layout).flatMap((d) => {
+		const top = Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1));
+		const boxes = mastSolids(depotMast(d, top));
+		ownFittings(d.building, boxes);
+		return boxes.map((b): WorldBox => ({ box: b, layers: LAYER.STRUCTURE }));
+	});
 }
 
 /**

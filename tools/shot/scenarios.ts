@@ -11,8 +11,8 @@ import type { Step } from '../visual/capture.ts';
 export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
 
 /**
- * A city with a White Dragon (#1318): in city 5 a repair depot takes its
- * building, so its scenes are of city 6.
+ * A city with a White Dragon (#1318): city 6's, whose scenes were shot before
+ * #1705 gave city 5 back its own (a repair depot had taken its building).
  */
 const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
 /** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
@@ -473,6 +473,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
 		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-pad': {
+		about:
+			"The depot's store on a gamepad (#1687): the side list at store-list's moment, the d-pad's arrows on the items and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
 		frame: 30,
 		hud: true
 	},
