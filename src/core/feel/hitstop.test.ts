@@ -7,6 +7,7 @@ import {
 	hitStopFlash,
 	hitStopFrozen,
 	isHardHit,
+	screenFrame,
 	startHitStop,
 	tickHitStop,
 	type HitStop
@@ -144,5 +145,31 @@ describe('the view catches up after the held frame (#1604)', () => {
 		let stop = startHitStop(createHitStop(), hard, tuning, true);
 		stop = tickHitStop(stop, tuning.reducedFreezeMs + tuning.catchUpMs + 1);
 		expect(hitStopCatchUp(stop)).toBe(0);
+	});
+});
+
+describe('one screen frame: the held frame and the sim’s time (#1604)', () => {
+	const flags = { paused: false, held: false, discard: false };
+
+	it('holds the screen and still gives the sim the whole frame time', () => {
+		const stop = startHitStop(createHitStop(), hard, tuning, false);
+		const frame = screenFrame(stop, FRAME, flags);
+		expect(frame.holdFrame).toBe(true);
+		expect(frame.frozen).toBe(true);
+		expect(frame.simMs).toBe(FRAME);
+		expect(frame.stop).toEqual(tickHitStop(stop, FRAME));
+	});
+
+	it('gives the sim nothing only for the pause, the bench’s hold or the frame after a suspend', () => {
+		const idle = createHitStop();
+		expect(screenFrame(idle, FRAME, flags)).toMatchObject({
+			holdFrame: false,
+			frozen: false,
+			simMs: FRAME
+		});
+		expect(screenFrame(idle, FRAME, { ...flags, paused: true }).simMs).toBe(0);
+		expect(screenFrame(idle, FRAME, { ...flags, discard: true }).simMs).toBe(0);
+		const held = screenFrame(idle, FRAME, { ...flags, held: true });
+		expect(held).toMatchObject({ holdFrame: false, frozen: true, simMs: 0 });
 	});
 });

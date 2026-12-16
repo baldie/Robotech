@@ -198,12 +198,13 @@ describe('hit-stop and the impact frame (#263), on the screen only (#1604)', () 
 	it('is always built; the frame holds, the sim never does', () => {
 		expect(source).toContain('const impactFrame = createImpactFrame(document.body);');
 		expect(source).toContain('const held = !!perf?.held;');
-		expect(source).toContain('const holdFrame = hitStopFrozen(hitStop);');
-		expect(source).toContain('const frozen = holdFrame || held;');
 		// The sim's frame time: the menu's pause and the bench's hold only, never the hit-stop.
+		// Through core/feel/hitstop's screenFrame, the call worldStep.test's headless frame makes.
 		expect(source).toContain(
-			'const dt = frameDelta(engine.getDeltaTime(), { paused: paused || held, discard: discardDelta });'
+			'const frame = screenFrame(hitStop, engine.getDeltaTime(), { paused, held, discard: discardDelta });'
 		);
+		expect(source).toContain('const { holdFrame, frozen, simMs: dt } = frame;');
+		expect(source).not.toContain('frameDelta(');
 		expect(source).toContain('const impact = hitStopFlash(hitStop);');
 		expect(source).toContain('impactFrame.show(impact);');
 		// The bubble's flare would swallow the inked fighter: hidden for the flash only.
@@ -227,6 +228,18 @@ describe('MIA slow motion on the screen only (#1604)', () => {
 	it('feeds the sim the frame time unscaled', () => {
 		expect(source).not.toContain('miaSimScale');
 		expect(source).toContain('accumulator = advance(accumulator, dt);');
+	});
+
+	it('stamps every boom on the effects’ clock, so one born in the slow blow shows (#1604 review)', () => {
+		expect(source).toContain(
+			'const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());'
+		);
+		expect(source).toContain(
+			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
+		);
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow());');
+		expect(source).toContain('const fxClock = fxNow();');
+		expect(source).not.toMatch(/startBoom\([^;]*run\.clock/);
 	});
 });
 
