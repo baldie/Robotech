@@ -219,7 +219,8 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 				v: MP_VERSION,
 				you: 1,
 				tick: 0,
-				roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }]
+				roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }],
+				seed: null
 			})
 		).toBe(true);
 		expect(isRoomDown({ kind: 'refused', why: 'full' })).toBe(true);

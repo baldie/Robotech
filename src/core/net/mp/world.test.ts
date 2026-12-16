@@ -70,7 +70,8 @@ describe('the room holds one world seed (#1753)', () => {
 		expect(isRoomDown(structuredClone(welcome))).toBe(true);
 		expect(isRoomDown(JSON.parse(JSON.stringify({ ...welcome, seed: null })))).toBe(true);
 		expect(isRoomDown({ ...welcome, seed: 2.5 })).toBe(false);
-		const { seed: _seed, ...old } = welcome;
+		const old: Record<string, unknown> = { ...welcome };
+		delete old['seed'];
 		expect(isRoomDown(old)).toBe(false);
 	});
 });
