@@ -36,16 +36,16 @@ export function bootChunkGuard(options: BootGuardOptions = {}): Plugin {
 				(o) => o.type === 'chunk'
 			) as unknown as BuiltChunk[];
 			const m = measureBoot(chunks);
-			if (update) {
-				const next = makeBootBudget(m);
-				writeFileSync(file, `${JSON.stringify(next, null, '\t')}\n`);
-				this.info(`boot chunk: ${m.bytes} bytes; budget set to ${next.bytes} in ${file}`);
-			}
 			const budget: BootBudget = update
 				? makeBootBudget(m)
 				: (options.budget ?? (JSON.parse(readFileSync(file, 'utf8')) as BootBudget));
 			const verdict = judgeBoot(m, budget);
+			// Judged first: a boot with multiplayer code in it never sets the budget (#1652 review).
 			if (!verdict.ok) this.error(verdict.lines.join('\n'));
+			if (update) {
+				writeFileSync(file, `${JSON.stringify(budget, null, '\t')}\n`);
+				this.info(`boot chunk: ${m.bytes} bytes; budget set to ${budget.bytes} in ${file}`);
+			}
 		}
 	};
 }
