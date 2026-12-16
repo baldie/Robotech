@@ -22,11 +22,12 @@
  * run (core/run) keeps a `Repair` and asks `repairOffer` what a press does.
  * `holdMs` is a pacing guess, not yet seen by David (Taste.md).
  */
+import { USE_HOLD_MS } from '../input/useHold';
 import type { Vec3 } from '../math';
 
 export const REPAIR = {
-	/** How long the hold takes, ms: long enough to be tense, never a wait. A guess. */
-	holdMs: 5000,
+	/** How long the hold takes, ms: long enough to be tense, never a wait. The Use's hold (#1730). */
+	holdMs: USE_HOLD_MS,
 	/** On foot within this on plan (m) of a rack, the press takes a toolkit... */
 	rackReach: 2.4,
 	/** ...and this far over or under the pilot's feet (m): from the sidewalk, not a roof. */
