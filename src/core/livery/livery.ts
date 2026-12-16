@@ -5,7 +5,8 @@
  * lightness and saturation, so a texture's grain and wear survive.
  *
  * One pure function here; the shaders mirror it (render/city/pilotLivery for
- * the pilot's helmet stripe). The Veritech's parts wait on #1551.
+ * the pilot's helmet stripe). The Veritech's parts wait on #1551. A seat's
+ * colour (`#rrggbb`, core/net/mp/colour) reads as a livery by `liveryOf` (#1737).
  */
 import { SEAT_COLOURS } from './colours';
 
@@ -89,6 +90,18 @@ export function liveryShift(livery: Livery): number {
 			? livery.hue
 			: toHsl(hexRgb(SEAT_COLOURS.find((c) => c.name === livery)?.hex ?? SEAT_COLOURS[0]!.hex))[0];
 	return (((hue - RED_HUE) % 360) + 360) % 360;
+}
+
+/**
+ * A seat's colour (`#rrggbb`) as a livery (#1737): one of the five by name,
+ * any other by its hue, red for anything unreadable.
+ */
+export function liveryOf(hex: string): Livery {
+	const want = hex.trim().toLowerCase();
+	const named = SEAT_COLOURS.find((c) => c.hex === want);
+	if (named) return named.name;
+	if (!/^#[0-9a-f]{6}$/.test(want)) return 'red';
+	return { hue: toHsl(hexRgb(want))[0] };
 }
 
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */

@@ -220,6 +220,7 @@ import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadia
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
+import { liftFill } from './core/spacy/lift';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
@@ -3305,7 +3306,13 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	const fill = rules.repair && run.repair ? repairFill(run.repair, rules.repair.tuning) : 0;
+	// The lift's hold (#1730) fills its own ring, in core like the repair's.
+	const lift = offer === 'lower' || offer === 'raise';
+	const fill = lift
+		? liftFill(run.spacy, rules.spacy?.tuning)
+		: rules.repair && run.repair
+			? repairFill(run.repair, rules.repair.tuning)
+			: 0;
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
@@ -3322,10 +3329,8 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
  * and a hold take you and the hold's ring filling as it is held.
  */
 function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
-	const lift = offer === 'lower' || offer === 'raise';
 	const held = input.exitHeld();
-	// The lift's hold has no fill of its own: the ring fills only once it rides.
-	centreChips = useChips(offer, drive, device, held, lift ? (held ? 1 : 0) : fill);
+	centreChips = useChips(offer, drive, device, held, fill);
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {

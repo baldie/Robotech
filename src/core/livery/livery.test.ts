@@ -3,6 +3,7 @@ import { SEAT_COLOURS } from '../net/mp/colour';
 import {
 	HELMET_STRIPE,
 	LIVERY_NAMES,
+	liveryOf,
 	liveryShift,
 	onStripe,
 	recolour,
@@ -86,5 +87,26 @@ describe('the helmet stripe (#1578)', () => {
 		expect(onStripe(0.15, 0.52, [0.85, 0.13, 0.11])).toBe(false);
 		expect(onStripe(mid[0], mid[1], [0.16, 0.19, 0.27])).toBe(false);
 		expect(onStripe(mid[0], mid[1], [0.93, 0.93, 0.94])).toBe(false);
+	});
+});
+
+describe('liveryOf: a seat colour as a livery (#1737)', () => {
+	it('names each of the five seat colours by its hex, so a remote pilot wears its seat colour', () => {
+		for (const c of SEAT_COLOURS) expect(liveryOf(c.hex)).toBe(c.name);
+		expect(liveryOf('#2F6FE0')).toBe('blue');
+	});
+
+	it('any other colour is its own hue, so a generated seat colour still recolours', () => {
+		const other = liveryOf('#20c0c0');
+		expect(typeof other).toBe('object');
+		expect(liveryShift(other)).toBeCloseTo(
+			(((toHsl(rgbOf('#20c0c0'))[0] - toHsl(RED)[0]) % 360) + 360) % 360,
+			6
+		);
+	});
+
+	it("a colour it cannot read is red, today's, never a broken stripe", () => {
+		expect(liveryOf('')).toBe('red');
+		expect(liveryOf('blue')).toBe('red');
 	});
 });
