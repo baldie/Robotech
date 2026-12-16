@@ -12,7 +12,7 @@ import { FALLBACK } from './fallback';
 import { GLAUG_BOOSTERS } from '../mind/boosters';
 import { cityRoam } from './cityRoam';
 import { CITY_BEHAVIOUR } from '../ai/behaviour';
-import { MIDTURN, midturnEnabled, turnerOf, turnsBack } from './midturn';
+import { MIDTURN, turnerOf, turnsBack } from './midturn';
 import { roamRules, roamWorld, startRoam, stepRoam, type Quarry, type RoamRules } from './roam';
 import { streetField, streetsTo } from './wayfind';
 
@@ -20,12 +20,9 @@ describe('the mid-street turn (#1150): a foe counts how far along the street it 
 	const layout = macrossCity(3);
 	const world = roamWorld(layout, cityWorld(layout));
 
-	it('is standard, and `?midturn=off` is its kill switch', () => {
-		expect(midturnEnabled('')).toBe(true);
-		expect(midturnEnabled('?midturn=off')).toBe(false);
+	it('is standard', () => {
 		expect(roamRules(world).midturn).toBe(MIDTURN);
 		expect(cityRoam(world, CITY_BEHAVIOUR, '')!.midturn).toBe(MIDTURN);
-		expect(cityRoam(world, CITY_BEHAVIOUR, '?midturn=off')!.midturn).toBeNull();
 	});
 
 	it('gives each unit type its own: the Regult plods on, the Glaug takes the shorter way', () => {
@@ -104,15 +101,10 @@ describe('the mid-street turn (#1150): a foe counts how far along the street it 
 		it('90 % along, it goes on to the next corner, not the whole street back', () => {
 			const on = after(base, 'officer', 2);
 			expect(on.x).toBeGreaterThan(on.start);
-			const off = after({ ...base, midturn: null }, 'officer', 2);
-			expect(off.x).toBeLessThan(off.start);
 		});
 
-		it('and reaches the sound no later', () => {
-			const on = after(base, 'officer', 60).reached;
-			const off = after({ ...base, midturn: null }, 'officer', 60).reached;
-			expect(on).toBeLessThan(Infinity);
-			expect(on).toBeLessThanOrEqual(off);
+		it('and reaches the sound', () => {
+			expect(after(base, 'officer', 60).reached).toBeLessThan(Infinity);
 		});
 	});
 	describe('backing up and running are unchanged', () => {
