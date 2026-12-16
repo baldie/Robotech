@@ -1,7 +1,7 @@
 import { removeCdnDependencies } from './render/decoders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
+import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
 import { hullProxies } from './core/collision/sdf1b';
@@ -416,9 +416,8 @@ import {
 	defaultHitStopTuning,
 	hitStopFlash,
 	hitStopCatchUp,
-	hitStopFrozen,
-	startHitStop,
-	tickHitStop
+	screenFrame,
+	startHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
@@ -1283,10 +1282,18 @@ const bigBoom = pickBigBoom(search)
 			};
 		})()
 	: null;
+/**
+ * The effects' clock (#1604): the run's alive; once MIA, the slow blow's, then
+ * the freeze's (core/death miaFxClock). Every boom is stamped on it and drawn
+ * on it, so one born in the slow blow (a car a round reaches after the killing
+ * blow, the city stepping at full rate) shows at once and plays slowly with the
+ * rest, rather than waiting on a birth the screen's clock never reaches.
+ */
+const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
 /** An explosion at `at` (#1303), the intruder's boom at its size: a small one on the hits' ring. */
 function boom(at: Vec3, kind: BoomKind & { size: number }) {
 	if (!bigBoom) return;
-	startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, run.clock, kind);
+	startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);
 }
 /** Capture and test only: metres ahead of the eye to set off one boom (`?boomat=`), 0 for none. */
 let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
@@ -1300,7 +1307,7 @@ function intruderDown(at: Vec3) {
 	// Intruders down so far, for a headless check.
 	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
 	if (!bigBoom) return;
-	startBoom(bigBoom.booms, at, run.clock);
+	startBoom(bigBoom.booms, at, fxNow());
 	const ear = bodyAt(run);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	// Reduced motion quarters it where the jolt meets the view (#1435).
@@ -3592,13 +3599,13 @@ engine.runRenderLoop(() => {
 	if (document.hidden) return;
 	// A hit-stop (#263) holds the player's screen for an instant: the last frame drawn
 	// stays up and the VFX hold, while the sim steps on at 60 Hz under it (#1604).
-	hitStop = tickHitStop(hitStop, engine.getDeltaTime());
 	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
-	const held = !!perf?.held;
-	const holdFrame = hitStopFrozen(hitStop);
-	const frozen = holdFrame || held;
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || held, discard: discardDelta });
+	const held = !!perf?.held;
+	const flags = { paused, held, discard: discardDelta };
+	const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);
+	hitStop = screen.stop;
+	const { holdFrame, frozen, simMs: dt } = screen;
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
@@ -4192,7 +4199,7 @@ engine.runRenderLoop(() => {
 	engineSound.hush(hushed);
 	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(down);
-	const fxClock = miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());
+	const fxClock = fxNow();
 	inkPanel.set(miaInk(down));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).

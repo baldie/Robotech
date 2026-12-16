@@ -58,10 +58,13 @@ export const DEATH: DeathTuning = {
  * stamp lands. The run itself is frozen from the blow (`stepRun`).
  *
  * The slow motion is the screen's only (#1604, card #1553 B): the sim's clock
- * runs at full rate under it, so these are real ms too. What slows is what the
- * player sees: everything still in the air (the burst, the sparks, tracers,
- * smoke, falling glass) runs at `slowScale` on the effects' clock
- * (`miaFxClock`) and the frame's own delta (`miaFxScale`).
+ * runs at full rate under it, so these are real ms too. What slows is the
+ * effects: the bursts and booms, the sparks, tracers and smoke run at
+ * `slowScale` on the effects' clock (`miaFxClock`) and the frame's own delta
+ * (`miaFxScale`). The destructible city does not: its glass, props, shelves,
+ * lanterns and ruins are core state stepped on the fixed tick
+ * (`worldStepMs`), so they move at full speed through the slow blow and stop
+ * at the freeze.
  */
 export interface MiaTimeline {
 	/** Ms of slow motion on screen, on the sim clock at full rate. */

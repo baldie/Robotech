@@ -180,9 +180,8 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 
 describe('the settings menu pause (#128)', () => {
 	it('feeds the sim no time and reads no flight input while paused', () => {
-		expect(source).toContain(
-			'frameDelta(engine.getDeltaTime(), { paused: paused || held, discard: discardDelta })'
-		);
+		// core/feel/hitstop screenFrame: the pause gives the sim no time (its own test).
+		expect(source).toContain('const flags = { paused, held, discard: discardDelta };');
 		expect(source).toContain('if (!paused) input.pollFrame();');
 		expect(source).toMatch(/onOpen\(\) \{\s*paused = true;/);
 		expect(source).toMatch(/onClose\(\) \{\s*paused = false;/);
@@ -200,10 +199,9 @@ describe('hit-stop and the impact frame (#263), on the screen only (#1604)', () 
 		expect(source).toContain('const held = !!perf?.held;');
 		// The sim's frame time: the menu's pause and the bench's hold only, never the hit-stop.
 		// Through core/feel/hitstop's screenFrame, the call worldStep.test's headless frame makes.
-		expect(source).toContain(
-			'const frame = screenFrame(hitStop, engine.getDeltaTime(), { paused, held, discard: discardDelta });'
-		);
-		expect(source).toContain('const { holdFrame, frozen, simMs: dt } = frame;');
+		expect(source).toContain('const flags = { paused, held, discard: discardDelta };');
+		expect(source).toContain('const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);');
+		expect(source).toContain('const { holdFrame, frozen, simMs: dt } = screen;');
 		expect(source).not.toContain('frameDelta(');
 		expect(source).toContain('const impact = hitStopFlash(hitStop);');
 		expect(source).toContain('impactFrame.show(impact);');

@@ -20,6 +20,8 @@
  * Every value is a starting guess, to be dialled in by feel (Taste.md, pacing).
  */
 
+import { frameDelta } from '../loop';
+
 export interface HitStopTuning {
 	/** The shield hit strength (0.35-1, `hitStrength`) at and above which a hit is hard. */
 	hardStrength: number;
@@ -98,6 +100,39 @@ export function tickHitStop(stop: HitStop, rawMs: number): HitStop {
 /** Whether this frame holds on screen: the last frame drawn stays up (the sim steps on). */
 export function hitStopFrozen(stop: HitStop): boolean {
 	return stop.elapsed > 0 && stop.elapsed <= stop.freezeMs + SLACK;
+}
+
+/** One screen frame (#1604): the hit-stop ticked on, whether the screen holds, and the sim's time. */
+export interface ScreenFrame {
+	readonly stop: HitStop;
+	/** The hit-stop holds this frame on screen. */
+	readonly holdFrame: boolean;
+	/** The screen and its VFX hold: the hit-stop's or the bench's hold (`?perf=hold`). */
+	readonly frozen: boolean;
+	/** The frame time fed to the fixed step: never cut by the hit-stop. */
+	readonly simMs: number;
+}
+
+/**
+ * The start of every frame (#1604): ticks the hit-stop on the engine's raw
+ * delta and gives the sim its frame time, which only the menu's pause, the
+ * bench's hold and the frame after a suspend (`discard`) take away (core/loop
+ * `frameDelta`). The hit-stop holds the screen alone. main.ts calls this and
+ * worldStep.test's headless frame does too, so the rule is tested where it runs.
+ */
+export function screenFrame(
+	stop: HitStop,
+	rawMs: number,
+	s: { paused: boolean; held: boolean; discard: boolean }
+): ScreenFrame {
+	const next = tickHitStop(stop, rawMs);
+	const holdFrame = hitStopFrozen(next);
+	return {
+		stop: next,
+		holdFrame,
+		frozen: holdFrame || s.held,
+		simMs: frameDelta(rawMs, { paused: s.paused || s.held, discard: s.discard })
+	};
 }
 
 /** Whether this frame shows the impact frame. */
