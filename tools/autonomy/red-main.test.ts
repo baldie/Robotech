@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { failedTestsIn, runRedCi, testMarker, type RedDeps } from './red-main.ts';
+import {
+	MAX_FILINGS,
+	code,
+	failedTestsIn,
+	firstParentChain,
+	runRedCi,
+	testMarker,
+	trustedRunIds,
+	type RedDeps
+} from './red-main.ts';
 import type { CheckRun, MainCommit, OpenPr } from './merge-sweep.ts';
 
 const REPO = 'baldie/Robotech';
@@ -37,7 +46,7 @@ function fake(w: World) {
 		repo: REPO,
 		now: () => NOW,
 		log: () => {},
-		mainCommits: async () => ({ headSha: 'h', commits: w.commits ?? [] }),
+		mainCommits: async () => ({ headSha: w.commits?.[0]?.sha ?? 'h', commits: w.commits ?? [] }),
 		checkRuns: async (sha) => w.runs?.[sha] ?? [],
 		listOpenPrs: async () => w.prs ?? [],
 		failedTests: async (job) => w.tests?.[job.name] ?? [],
@@ -163,6 +172,81 @@ describe('runRedCi', () => {
 		const w = fake({ commits: [commit('ddd4444444')], runs: { ddd4444444: redMain(505) } });
 		await runRedCi(w.deps);
 		expect(w.filed[0]!.body).toContain(testMarker('job: ci fast'));
+	});
+});
+
+describe('review fixes', () => {
+	it('files nothing when ci is failure only because a part was cancelled', async () => {
+		const w = fake({
+			commits: [commit('eee5555555')],
+			runs: { eee5555555: [check('ci', 'failure', 510), check('ci build', 'cancelled', 510)] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+	});
+
+	it('reports only first-parent merges of main, never PR-branch commits', async () => {
+		const merge = { ...commit('mmm0000001'), parents: ['mmm0000000', 'branch0001'] };
+		const branch = { ...commit('branch0001'), parents: ['mmm0000000'] };
+		const base = { ...commit('mmm0000000'), parents: ['old'] };
+		expect(firstParentChain('mmm0000001', [merge, branch, base]).map((c) => c.sha)).toEqual([
+			'mmm0000000',
+			'mmm0000001'
+		]);
+		const w = fake({
+			commits: [merge, branch, base],
+			runs: { branch0001: redMain(520) },
+			tests: { 'ci fast': [TEST] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+	});
+
+	it('ignores run markers a stranger wrote', () => {
+		expect(
+			trustedRunIds([
+				{ login: 'stranger', body: '<!-- red-ci-run: 1 -->' },
+				{ login: 'robotech-runner[bot]', body: '<!-- red-ci-run: 2 -->' },
+				{ login: 'github-actions[bot]', body: '<!-- red-ci-run: 3 -->' },
+				{ login: null, body: '<!-- red-ci-run: 4 -->' }
+			])
+		).toEqual([2, 3]);
+	});
+
+	it('never matches a PR run on a job-name key', async () => {
+		const w = fake({
+			prs: [{ number: 7, draft: false, headSha: 'pr7sha', headRepo: REPO }],
+			runs: { pr7sha: [check('ci', 'failure', 530), check('ci fast', 'failure', 530)] },
+			bugs: [{ number: 42, body: testMarker('job: ci fast') }]
+		});
+		await runRedCi(w.deps);
+		expect(w.comments).toHaveLength(0);
+	});
+
+	it('does not count the visual shards as ci parts', async () => {
+		const w = fake({
+			commits: [commit('fff6666666')],
+			runs: { fff6666666: [check('ci', 'failure', 540), check('visual 1/3', 'failure', 540)] }
+		});
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(0);
+	});
+
+	it('files at most MAX_FILINGS bugs a sweep and leaves the rest for the next', async () => {
+		const shas = ['s1', 's2', 's3', 's4'].map((x) => `${x}77777777`);
+		const w = fake({
+			commits: shas.map((sha, i) => ({ ...commit(sha), parents: [shas[i + 1] ?? 'p'] })),
+			runs: Object.fromEntries(shas.map((sha, i) => [sha, redMain(550 + i)])),
+			tests: { 'ci fast': [] }
+		});
+		w.deps.failedTests = async (job) => [`${job.id}.test.ts > t`];
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(MAX_FILINGS);
+	});
+
+	it('escapes backticks and @mentions in a test name', () => {
+		expect(code('a `b` c')).toBe('`` a `b` c ``');
+		expect(code('ping @someone')).not.toContain('@someone');
 	});
 });
 

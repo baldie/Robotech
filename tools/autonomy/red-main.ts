@@ -18,6 +18,43 @@ import type { CheckRun, MainCommit, OpenPr, SweepDeps } from './merge-sweep.ts';
 
 const DAY_MS = 24 * 3_600_000;
 const MAX_TESTS = 5;
+/** Bugs filed per sweep: the first live run must not back-fill a whole day at once. */
+export const MAX_FILINGS = 2;
+/** Only these may write the markers the sweep reads: the repo is public. */
+export const TRUSTED_AUTHORS: readonly string[] = ['robotech-runner[bot]', 'github-actions[bot]'];
+
+/** A row of text with its author, as GitHub returns issue bodies and comments. */
+export interface Authored {
+	login: string | null;
+	body: string;
+}
+
+export const isTrustedAuthor = (login: string | null): boolean =>
+	login !== null && TRUSTED_AUTHORS.includes(login);
+
+/** The run ids named by markers in text the sweep itself wrote; a stranger's marker counts for nothing. */
+export function trustedRunIds(rows: Authored[]): number[] {
+	return rows.filter((r) => isTrustedAuthor(r.login)).flatMap((r) => runsNamedBy(r.body));
+}
+
+/** main's first-parent chain from its head, oldest first: branch commits are not main's merges. */
+export function firstParentChain(headSha: string, commits: MainCommit[]): MainCommit[] {
+	const bySha = new Map(commits.map((c) => [c.sha, c]));
+	const chain: MainCommit[] = [];
+	for (let c = bySha.get(headSha); c && chain.length <= commits.length;) {
+		chain.push(c);
+		c = c.parents[0] ? bySha.get(c.parents[0]) : undefined;
+	}
+	return chain.reverse();
+}
+
+/** `key` as a Markdown code span that a backtick in it cannot break, with no live @mention. */
+export function code(key: string): string {
+	const text = key.replace(/@/g, '@\u200b').replace(/\s+/g, ' ');
+	const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((m) => m.length));
+	const fence = '`'.repeat(longest + 1);
+	return `${fence} ${text} ${fence}`;
+}
 
 export interface RedBug {
 	number: number;
@@ -99,13 +136,16 @@ async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
 	const ci = latest(runs, 'ci');
 	if (!ci || ci.status !== 'completed' || ci.conclusion !== 'failure') return null;
 	const runId = runIdIn(ci) ?? ci.id;
+	// Only `ci ...` parts: the `visual` shards share the run but are their own check.
 	const jobs = runs.filter(
 		(r) =>
-			r.name !== 'ci' &&
+			r.name.startsWith('ci ') &&
 			r.status === 'completed' &&
 			r.conclusion === 'failure' &&
 			(runIdIn(r) ?? runId) === runId
 	);
+	// `ci` is `failure` too when a part was cancelled (#1443): no failed part, no report.
+	if (jobs.length === 0) return null;
 	const keys = new Set<string>();
 	for (const job of jobs) {
 		let names: string[] = [];
@@ -117,7 +157,6 @@ async function redRun(deps: RedDeps, sha: string): Promise<RedRun | null> {
 		if (names.length === 0) keys.add(`job: ${job.name}`);
 		for (const n of names) keys.add(n);
 	}
-	if (keys.size === 0) keys.add('job: ci');
 	return { runId, ci, keys: [...keys].sort().slice(0, MAX_TESTS) };
 }
 
@@ -131,7 +170,7 @@ function bugBody(deps: RedDeps, sha: string, run: RedRun, keys: string[]): strin
 		`- Merge: [\`${sha.slice(0, 7)}\`](https://github.com/${deps.repo}/commit/${sha})`,
 		`- Run: ${runUrl(deps.repo, run.runId)}`,
 		'- Failing:',
-		...keys.map((k) => `  - \`${k}\``),
+		...keys.map((k) => `  - ${code(k)}`),
 		'',
 		'Later red runs of the same test, on main or on a PR, are commented here with their run id.',
 		'',
@@ -146,7 +185,7 @@ function commentBody(deps: RedDeps, run: RedRun, keys: string[], where: string):
 	return [
 		`Red again: ${where}, run ${runUrl(deps.repo, run.runId)}.`,
 		'',
-		...keys.map((k) => `- \`${k}\``),
+		...keys.map((k) => `- ${code(k)}`),
 		'',
 		runMarker(run.runId),
 		'',
@@ -185,13 +224,18 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 
 	// Main, oldest merge first, so the first failure files the bug.
 	const main = await deps.mainCommits(since);
-	const commits: MainCommit[] = [...main.commits].reverse();
-	for (const c of commits) {
+	let filed = 0;
+	for (const c of firstParentChain(main.headSha, main.commits)) {
 		try {
 			const run = await redRun(deps, c.sha);
 			if (!run || reported.has(run.runId)) continue;
 			const fresh = await commentKnown(run, `main at \`${c.sha.slice(0, 7)}\``);
 			if (fresh.length === 0) continue;
+			if (filed >= MAX_FILINGS) {
+				deps.log(`red ci ${run.runId}: left for the next sweep (${MAX_FILINGS} filed this run)`);
+				continue;
+			}
+			filed++;
 			const n = await deps.fileBug(
 				`Red ci on main: ${fresh[0]}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''} at ${c.sha.slice(0, 7)}`,
 				bugBody(deps, c.sha, run, fresh)
@@ -208,8 +252,12 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 	// Open PRs: only a test a bug already names.
 	for (const pr of await deps.listOpenPrs()) {
 		try {
-			const run = await redRun(deps, pr.headSha);
-			if (!run || reported.has(run.runId)) continue;
+			const found = await redRun(deps, pr.headSha);
+			if (!found || reported.has(found.runId)) continue;
+			// A job-name key matches any unrelated failure of that job: never on a PR.
+			const keys = found.keys.filter((k) => !k.startsWith('job: '));
+			if (keys.length === 0) continue;
+			const run = { ...found, keys };
 			await commentKnown(run, `PR #${pr.number} at \`${pr.headSha.slice(0, 7)}\``);
 		} catch (e) {
 			deps.log(`red ci on #${pr.number} failed, ${(e as Error).message}`);
@@ -247,7 +295,12 @@ export function redDeps(
 		if (!res.ok) throw new Error(`${init.method ?? 'GET'} ${path}: ${res.status}`);
 		return (await res.json()) as T;
 	}
-	type Issue = { number: number; body?: string | null; pull_request?: unknown };
+	type Issue = {
+		number: number;
+		body?: string | null;
+		pull_request?: unknown;
+		user?: { login: string } | null;
+	};
 
 	return {
 		repo: base.repo,
@@ -264,19 +317,30 @@ export function redDeps(
 		},
 		async reportedRuns(since) {
 			const out = new Set<number>();
-			for (let page = 1; page <= 10; page++) {
-				const rows = await api<Issue[]>(
+			type Row = { user: { login: string } | null; body?: string | null };
+			const rowsOf = (rows: Row[]): Authored[] =>
+				rows.map((r) => ({ login: r.user?.login ?? null, body: r.body ?? '' }));
+			for (let page = 1; page <= 30; page++) {
+				const rows = await api<Row[]>(
 					`/issues?labels=bug&state=all&since=${since.toISOString()}&per_page=100&page=${page}`
 				);
-				for (const r of rows) for (const id of runsNamedBy(r.body ?? '')) out.add(id);
+				for (const id of trustedRunIds(rowsOf(rows))) out.add(id);
 				if (rows.length < 100) break;
 			}
-			for (let page = 1; page <= 10; page++) {
-				const rows = await api<{ body?: string | null }[]>(
+			for (let page = 1; page <= 30; page++) {
+				const rows = await api<Row[]>(
 					`/issues/comments?since=${since.toISOString()}&per_page=100&page=${page}`
 				);
-				for (const r of rows) for (const id of runsNamedBy(r.body ?? '')) out.add(id);
+				for (const id of trustedRunIds(rowsOf(rows))) out.add(id);
 				if (rows.length < 100) break;
+			}
+			// A PR run's comment lives on an open bug and must stay known past the window.
+			for (const bug of await this.openRedBugs()) {
+				for (let page = 1; page <= 30; page++) {
+					const rows = await api<Row[]>(`/issues/${bug.number}/comments?per_page=100&page=${page}`);
+					for (const id of trustedRunIds(rowsOf(rows))) out.add(id);
+					if (rows.length < 100) break;
+				}
 			}
 			return out;
 		},
@@ -285,9 +349,9 @@ export function redDeps(
 			for (let page = 1; page <= 5; page++) {
 				const rows = await api<Issue[]>(`/issues?labels=bug&state=open&per_page=100&page=${page}`);
 				for (const r of rows) {
-					if (!r.pull_request && testsNamedBy(r.body ?? '').length > 0) {
+					if (r.pull_request || !isTrustedAuthor(r.user?.login ?? null)) continue;
+					if (testsNamedBy(r.body ?? '').length > 0)
 						out.push({ number: r.number, body: r.body ?? '' });
-					}
 				}
 				if (rows.length < 100) break;
 			}
