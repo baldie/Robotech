@@ -33,6 +33,8 @@ export interface Lighting {
 	readonly shadows: ShadowBudget | null;
 	/** Lets these meshes cast shadows and receive them. */
 	shade(meshes: readonly AbstractMesh[]): void;
+	/** Takes meshes `shade` gave the sun back out of its cascades, and restores how they received. */
+	unshade(meshes: readonly AbstractMesh[]): void;
 	/**
 	 * The craft's parts, hung under `root`, cast through one stand-in while
 	 * they hold a pose (#795, standIn.ts); replaces the last craft's. Shade them first.
@@ -83,7 +85,13 @@ export function createLighting(
 		const key = new HemisphericLight('key', new Vector3(0.7, 1, -0.45), scene);
 		key.intensity = 1.1;
 		key.groundColor = new Color3(0.28, 0.31, 0.4);
-		return { look, shadows: null, shade: () => undefined, standIn: () => undefined };
+		return {
+			look,
+			shadows: null,
+			shade: () => undefined,
+			unshade: () => undefined,
+			standIn: () => undefined
+		};
 	}
 
 	const sun = new DirectionalLight('sun', toward(SUN_DIRECTION), scene);
@@ -114,7 +122,13 @@ export function createLighting(
 			)
 		: null;
 	if (!budget || !look.shadows)
-		return { look, shadows: null, shade: () => undefined, standIn: () => undefined };
+		return {
+			look,
+			shadows: null,
+			shade: () => undefined,
+			unshade: () => undefined,
+			standIn: () => undefined
+		};
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
 	shadows.numCascades = budget.cascades;
@@ -132,13 +146,23 @@ export function createLighting(
 	shadows.normalBias = 0.05;
 	shadows.setDarkness(look.shadows.darkness);
 	const casters = cullUnsampledCascades(scene, shadows);
+	// How each shaded mesh received before `shade`, for `unshade` to put back.
+	const received = new WeakMap<AbstractMesh, boolean>();
 	return {
 		look,
 		shadows: budget,
 		shade(meshes) {
 			for (const mesh of meshes) {
+				if (!received.has(mesh)) received.set(mesh, mesh.receiveShadows);
 				shadows.addShadowCaster(mesh, false);
 				mesh.receiveShadows = true;
+			}
+		},
+		unshade(meshes) {
+			for (const mesh of meshes) {
+				shadows.removeShadowCaster(mesh, false);
+				mesh.receiveShadows = received.get(mesh) ?? false;
+				received.delete(mesh);
 			}
 		},
 		standIn(meshes, root) {

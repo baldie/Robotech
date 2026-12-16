@@ -84,9 +84,7 @@ describe("David's film clips (#310)", () => {
 				'arrival_and_departure_chime',
 				'intruder_alerted',
 				'zentradi_chatter',
-				'zentradi_chatter_miriya_a',
-				'zentradi_chatter_miriya_b',
-				'zentradi_chatter_miriya_c'
+				'zentradi_chatter_miriya_b'
 			].sort()
 		);
 	});

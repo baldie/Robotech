@@ -25,6 +25,7 @@ import { toMesh } from './index';
 import { SIMPLE_VERTEX } from './shader';
 import type { CityLook } from './looks';
 import { letter, onSignFonts, type LetteredQuad } from './signText';
+import { castShadow } from '../shadowPolicy';
 
 /** The texture's side: each shop's art in a band 512 by 192, the board's own aspect near enough. */
 export const BOARD_ART = 512;
@@ -114,6 +115,8 @@ export function createShopBoards(
 		board(g, b, boardCell(b.shop, b.width / b.height));
 		const mesh = toMesh(g, `Shop billboard: ${b.shop}`, scene);
 		mesh.material = m;
+		// On its legs on the roof: it casts there (#1650).
+		castShadow(scene, [mesh]);
 		return { mesh, building: b.building };
 	});
 	const eye = new Vector3();

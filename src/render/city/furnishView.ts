@@ -25,6 +25,8 @@ export function furnishView(
 			if (disposed) return;
 			set = new InstanceSet(scene, new Map(loaded.flatMap((k) => [...k])), placements, {
 				name: 'Interior furniture',
+				// Indoors, where the sun never reaches (#1650).
+				shadow: 'interior-only',
 				look,
 				parent: null,
 				reach: () => INDOOR_REACH

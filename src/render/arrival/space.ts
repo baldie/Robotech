@@ -23,6 +23,7 @@ import type { CeilingBreach } from '../../core/arrival/arrival';
 import { diorama, dioramaCorners } from '../../core/arrival/diorama';
 import { SPACE } from '../sky/backdrop';
 import { WORLD_GROUP } from '../groups';
+import { noShadow } from '../shadowPolicy';
 import { HAZE_GLSL, HAZE_UNIFORMS, setHaze } from '../city/haze';
 
 /** The hull's sliver: a plane this far out behind the opening, metres. */
@@ -155,6 +156,8 @@ export function spaceDiorama(
 	const v3 = (p: { x: number; y: number; z: number }) => new Vector3(p.x, p.y, p.z);
 	const centre = v3(box.centre);
 	const mesh = new Mesh(name, scene);
+	// Space through the hold's doorway: the far scenery (#1650).
+	noShadow([mesh], 'sky');
 	const data = new VertexData();
 	data.positions = dioramaCorners(box).flatMap((c) => [c.x, c.y, c.z]);
 	// Its four sides and far end; the mouth (0-3) is open.

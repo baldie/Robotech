@@ -17,6 +17,7 @@ import { SIMPLE_VERTEX } from './shader';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
 import { letter, onSignFonts, type LetteredQuad, type SignFace } from './signText';
+import { castShadow } from '../shadowPolicy';
 
 /** The texture's side: the board's art in the top half, two posters below. */
 export const ART_SIZE = 512;
@@ -74,6 +75,8 @@ export function createBillboardView(
 	board(g, placed.billboard);
 	placed.posters.forEach((p, i) => poster(g, p, i % 2 ? CELLS.posterB : CELLS.posterA));
 	const mesh = toMesh(g, 'Miss Macross billboard', scene);
+	// The board on its roof and the posters by the boulevard cast (#1650).
+	castShadow(scene, [mesh]);
 	const m = new ShaderMaterial(
 		'Miss Macross billboard',
 		scene,

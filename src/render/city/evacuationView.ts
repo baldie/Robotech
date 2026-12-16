@@ -24,6 +24,7 @@ import { inkGeometry } from './ink';
 import { propMaterial } from './kitView';
 import type { CityLook } from './looks';
 import { coplanar } from '../coplanar';
+import { castShadow } from '../shadowPolicy';
 
 export interface EvacuationView {
 	readonly meshes: readonly Mesh[];
@@ -83,6 +84,8 @@ export function createEvacuationView(
 	if (props) {
 		props.material = ground;
 		props.freezeWorldMatrix();
+		// The cases, bags and carts left on the street cast (#1650).
+		castShadow(scene, [props]);
 		meshes.push(props);
 	}
 

@@ -77,6 +77,8 @@ export function createPrefabView(
 					look,
 					parent: root,
 					shaded: true,
+					// The building's shadow hull casts for its model (city/shadowHull.ts, #1650).
+					shadow: 'hull',
 					reach: (item) => reachOf(item, lowPower),
 					standIns: (item) => standInsOf(item, lowPower)
 				});
