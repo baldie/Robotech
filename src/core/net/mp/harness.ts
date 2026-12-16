@@ -72,7 +72,13 @@ export function createHarness(options: HarnessOptions): Harness {
 		});
 		host.connect(sim.server);
 		links.push(sim.client);
-		clients.push(createMpClient(sim.client, { name: options.names?.[i] ?? `Pilot ${i + 1}` }));
+		const seed = options.citySeeds?.[i];
+		clients.push(
+			createMpClient(sim.client, {
+				name: options.names?.[i] ?? `Pilot ${i + 1}`,
+				...(seed === undefined ? {} : { seed })
+			})
+		);
 	}
 	// Client tick k (and, hosted, the room's tick) falls at (k + 1) steps on the clock.
 	let frame = 0;

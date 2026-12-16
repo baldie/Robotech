@@ -11,7 +11,10 @@
  * a view carries that is on neither side fails the test, so a new one has to
  * be placed.
  */
-import type { PlayerLook } from '../radarMark';
+import { cityLayout } from '../../city/simCity';
+import { pickCitySeed } from '../../city/pick';
+import { playerLook, tagLook, type PlayerLook } from '../radarMark';
+import { roomCitySearch } from '../mpTabs';
 import type { MpClient } from './client';
 import type { ParkedCraft, Pose, SeatBody, SeatId } from './messages';
 
@@ -28,9 +31,41 @@ export type Side = 'shared' | 'local';
  * (every remote copy casts, render/mp/remoteShadows.test.ts, #1645), so there
  * is nothing per page to compare.
  */
-// Stub (#1765, test first): the registry and the functions land with the fix.
 export const VIEW_FIELDS: Readonly<Record<string, { readonly side: Side; readonly why: string }>> =
-	{};
+	{
+		'world.citySeed': {
+			side: 'shared',
+			why: "the room's world seed (#1753), never the page's roll"
+		},
+		'world.layoutHash': {
+			side: 'shared',
+			why: 'the city built from that seed: streets, buildings, depots'
+		},
+		'world.seats': { side: 'shared', why: 'who is in the room, by seat id' },
+		'world.camera': { side: 'local', why: "the page's own chase or pilot camera" },
+		'world.ui': { side: 'local', why: 'menus, the name field, the Experimental picks' },
+		'seat.id': { side: 'shared', why: "the room's seat id" },
+		'seat.name': { side: 'shared', why: "the roster's cleaned name: the name tag" },
+		'seat.colour': {
+			side: 'shared',
+			why: "the roster's colour: the tint and the pilot's stripe (#1737)"
+		},
+		'seat.body': { side: 'shared', why: 'craft or pilot on foot (#1607)' },
+		'seat.pose': {
+			side: 'shared',
+			why: "the body's newest pose: the sender's own on its page, the room's elsewhere"
+		},
+		'seat.parked': { side: 'shared', why: 'the Veritech left parked, its place and form (#1737)' },
+		'seat.radarDot': {
+			side: 'shared',
+			why: 'the map dot: a white ring, the seat colour inside (#1592)'
+		},
+		'seat.tagDot': { side: 'shared', why: "the name tag's text and dot colours (#1592)" },
+		'seat.drawnPose': {
+			side: 'local',
+			why: "drawn 100 ms back on the page's own render clock: the same track, sampled at a different time"
+		}
+	};
 
 /** One seat as a page shows it. */
 export interface SeatView {
@@ -66,13 +101,86 @@ export interface PageInput {
 	readonly atMs: number;
 }
 
-export function worldView(page: PageInput): WorldView {
-	void page;
-	return { citySeed: Number.NaN, layoutHash: '', seats: [] };
+/** FNV-1a over a string, as 8 hex digits. */
+function fnv(text: string): string {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+	return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** JSON with every object's keys sorted: two pages' records compare by value, not by key order. */
+function stable(value: unknown): string {
+	return JSON.stringify(value, (_, v: unknown) =>
+		v && typeof v === 'object' && !Array.isArray(v)
+			? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+			: v
+	);
+}
+
+/**
+ * The world as `page` shows it, read the way the page reads it: its city
+ * through `roomCitySearch` and `pickCitySeed` (main.ts), the others from the
+ * roster and the room's poses (render/mp/tabs), the map dot and the tag from
+ * core/net/radarMark.
+ */
+export function worldView(page: PageInput): WorldView {
+	const { client } = page;
+	const citySearch = roomCitySearch(page.search, client.seed);
+	const citySeed = pickCitySeed(citySearch, page.fresh);
+	const layoutHash = fnv(JSON.stringify(cityLayout(citySearch, citySeed)));
+	const drawn = new Map(client.remotes(page.atMs).map((r) => [r.id, r.pose]));
+	const seats = [...client.roster]
+		.sort((a, b) => a.id - b.id)
+		.map((entry): SeatView => {
+			const mine = entry.id === client.you;
+			const pose = mine ? page.own : client.latest(entry.id);
+			return {
+				id: entry.id,
+				name: entry.name,
+				colour: entry.colour,
+				body: pose?.body ?? null,
+				pose,
+				parked: pose?.parked ?? null,
+				radarDot: playerLook(entry.colour),
+				tagDot: tagLook(entry.colour),
+				drawnPose: mine ? page.own : (drawn.get(entry.id) ?? null)
+			};
+		});
+	return { citySeed, layoutHash, seats };
+}
+
+/**
+ * Where two pages' views differ, as paths (`citySeed`, `seats.2.colour`):
+ * every `shared` field compared, `local` ones skipped, and any field on
+ * neither side reported as `unlisted <path>`. Seats pair up by id; a seat one
+ * page has and the other does not is `seats.<id>`.
+ */
 export function diffViews(a: WorldView, b: WorldView): string[] {
-	void a;
-	void b;
-	return [];
+	const out: string[] = [];
+	const walk = (x: object, y: object, scope: 'world' | 'seat', path: string) => {
+		const keys = new Set([...Object.keys(x), ...Object.keys(y)]);
+		for (const key of keys) {
+			const at = path ? `${path}.${key}` : key;
+			const field = VIEW_FIELDS[`${scope}.${key}`];
+			if (!field) {
+				out.push(`unlisted ${at}`);
+				continue;
+			}
+			if (field.side === 'local') continue;
+			const u = (x as Record<string, unknown>)[key];
+			const v = (y as Record<string, unknown>)[key];
+			if (scope === 'world' && key === 'seats') {
+				const ours = new Map((u as SeatView[]).map((s) => [s.id, s]));
+				const theirs = new Map((v as SeatView[]).map((s) => [s.id, s]));
+				for (const id of new Set([...ours.keys(), ...theirs.keys()])) {
+					const s = ours.get(id);
+					const t = theirs.get(id);
+					if (!s || !t) out.push(`seats.${id}`);
+					else walk(s, t, 'seat', `seats.${id}`);
+				}
+			} else if (stable(u) !== stable(v)) out.push(at);
+		}
+	};
+	walk(a, b, 'world', '');
+	return out;
 }
