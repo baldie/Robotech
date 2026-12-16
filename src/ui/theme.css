@@ -1524,11 +1524,13 @@ body[data-telemetry='boot'] #lock {
 	}
 }
 
-/* The barrage's alert (#1618): a pilot inside a building in the Destroid's red
-   ring. Amber, the warning colour (red stays the enemy's, #1138), in a
-   cut-corner frame; its frame steps on and off once a second while it shows.
-   A taste:ui guess, not yet seen by David. */
+/* The barrage's alert (#1618, #1727): every pilot sees it while the barrage
+   is on. Amber out of the blast zone; red in it (David, #1727: "have the
+   colors red to indicate they're in the blast zone"), the HUD's foe red, a
+   hard switch with no fade, and an arrow out of the ring. A cut-corner frame
+   that steps on and off once a second while it shows. */
 #barrage-alert {
+	--barrage-ink: var(--ui-amber);
 	--ui-shape: polygon(
 		0 0,
 		calc(100% - var(--ui-cut)) 0,
@@ -1538,16 +1540,18 @@ body[data-telemetry='boot'] #lock {
 		0 calc(100% - var(--ui-cut))
 	);
 	clip-path: var(--ui-shape);
-	background: var(--ui-amber);
+	background: var(--barrage-ink);
 	isolation: isolate;
 	display: flex;
-	flex-direction: column;
 	align-items: center;
-	gap: var(--ui-space-1);
+	gap: var(--ui-space-2);
 	padding: var(--ui-space-2) var(--ui-space-4);
 	font-family: var(--ui-font);
 	font-weight: var(--ui-weight);
 	animation: barrage-frame var(--ui-blink) var(--ui-steps) infinite;
+}
+#barrage-alert.in-zone {
+	--barrage-ink: var(--ui-foe);
 }
 #barrage-alert::before {
 	content: '';
@@ -1558,23 +1562,28 @@ body[data-telemetry='boot'] #lock {
 	z-index: -1;
 }
 #barrage-alert strong {
-	color: var(--ui-amber);
+	color: var(--barrage-ink);
 	font-size: var(--ui-step-2);
 	letter-spacing: var(--ui-track);
 	text-transform: uppercase;
 }
-#barrage-alert .line {
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-2);
-	color: var(--ui-phos);
-	font-size: var(--ui-step-1);
-}
 #barrage-alert .arrow {
 	display: inline-block;
-	color: var(--ui-amber);
+	color: var(--barrage-ink);
 	font-size: var(--ui-step-2);
 	line-height: 1;
+}
+#barrage-alert .arrow[hidden] {
+	display: none;
+}
+/* Heard, not seen (#1719): the headline once, as the alert appears. */
+.barrage-said {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 @keyframes barrage-frame {
 	50% {

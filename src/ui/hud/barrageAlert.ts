@@ -1,24 +1,37 @@
 /**
- * The barrage's HUD alert (#1618): for a pilot inside a building in the red
- * ring, who cannot see the ring. Plain words, a countdown, and an arrow
- * pointing out of the ring. The look is in ../theme.css (taste:ui).
+ * The barrage's HUD alert (#1618, #1727): every pilot sees it while the
+ * Destroid's barrage is on, wherever they are. Plain words and a countdown;
+ * red while the pilot is in the blast zone, with an arrow pointing out of the
+ * ring. Whether they are in the zone is core's (`BarrageView.inZone`, stepped
+ * on the tick): this only reads it. The look is in ../theme.css (taste:ui).
  */
 import type { BarrageView } from '../../core/beacon/barrage';
 
-/** What the alert says: its headline and the line under it. Null: no alert. */
-export interface AlertWords {
+/** What the alert shows. Null: no alert. */
+export interface AlertLook {
+	/** The headline, counting down. */
 	readonly title: string;
-	readonly line: string;
+	/** In the blast zone: the panel goes red and the arrow shows. */
+	readonly red: boolean;
 }
 
-export function alertWords(view: BarrageView | null): AlertWords | null {
-	if (!view?.alert) return null;
+export function alertLook(view: BarrageView | null): AlertLook | null {
+	if (!view) return null;
 	return {
 		title: view.warn
 			? `Destroid barrage in ${Math.ceil(view.left / 1000)} s`
 			: 'Destroid barrage landing',
-		line: `Get out of the building: clear the red ring, ${Math.round(view.alert.clear)} m`
+		red: !!view.inZone
 	};
+}
+
+/**
+ * What screen readers hear this frame (#1719): the headline once, as the alert
+ * appears; nothing as it counts down or turns red and back. `shown` says
+ * whether it showed last frame. Null: say nothing new.
+ */
+export function alertAnnounce(look: AlertLook | null, shown: boolean): string | null {
+	return look && !shown ? look.title : null;
 }
 
 /**
@@ -36,44 +49,60 @@ export interface BarrageAlertHud {
 }
 
 /**
- * The alert panel, top centre under the waves: an amber cut-corner frame, the
- * headline, the line, and an arrow out of the ring. Never takes a touch;
- * screen readers hear the headline once, as it appears.
+ * The alert panel, top centre under the waves: a cut-corner frame, amber out
+ * of the zone and red in it, the headline, and in the zone an arrow out of the
+ * ring. Never takes a touch. The visible headline is hidden from screen
+ * readers; a static alert region hears it once, as the alert appears.
  */
 export function createBarrageAlert(parent: HTMLElement): BarrageAlertHud {
 	const panel = document.createElement('div');
 	panel.id = 'barrage-alert';
 	panel.hidden = true;
-	panel.setAttribute('role', 'alert');
 	const title = document.createElement('strong');
-	const row = document.createElement('span');
-	row.className = 'line';
+	title.setAttribute('aria-hidden', 'true');
 	const arrow = document.createElement('span');
 	arrow.className = 'arrow';
 	arrow.setAttribute('aria-hidden', 'true');
 	arrow.textContent = '↑';
-	const line = document.createElement('span');
-	row.append(arrow, line);
-	panel.append(title, row);
-	parent.append(panel);
-	let said = '';
+	arrow.hidden = true;
+	panel.append(title, arrow);
+	// Outside the panel so it is never hidden with it: a live region must exist before it speaks.
+	const said = document.createElement('span');
+	said.className = 'barrage-said';
+	said.setAttribute('role', 'alert');
+	parent.append(panel, said);
+	let shown = false;
+	let words = '';
+	let red = false;
 	let turned = NaN;
 	return {
 		update(view, cameraYaw) {
-			const words = alertWords(view);
-			const next = words ? `${words.title}|${words.line}` : '';
-			if (next !== said) {
-				said = next;
-				panel.hidden = !words;
-				document.body.dataset['barrageAlert'] = words ? String(view!.alert!.building) : '';
-				if (words) {
-					title.textContent = words.title;
-					line.textContent = words.line;
-				}
+			const look = alertLook(view);
+			const announce = alertAnnounce(look, shown);
+			if (announce !== null) said.textContent = announce;
+			if (!!look !== shown) {
+				shown = !!look;
+				panel.hidden = !look;
+				if (!look) said.textContent = '';
 			}
-			if (!words || !view?.alert) return;
+			const next = look?.title ?? '';
+			if (next !== words) {
+				words = next;
+				title.textContent = next;
+			}
+			const nowRed = look?.red ?? false;
+			if (nowRed !== red) {
+				red = nowRed;
+				panel.classList.toggle('in-zone', nowRed);
+				arrow.hidden = !nowRed;
+			}
+			// For the checks and shots: '' none, 'clear' out of the zone, 'zone' in it.
+			const state = look ? (nowRed ? 'zone' : 'clear') : '';
+			if (document.body.dataset['barrageAlert'] !== state)
+				document.body.dataset['barrageAlert'] = state;
+			if (!look || !view?.inZone) return;
 			// Stepped to a sixteenth of a turn, on twos (theme.css): never a smooth spin.
-			const turn = Math.round((arrowTurn(view.alert.away, cameraYaw) / (Math.PI * 2)) * 16) / 16;
+			const turn = Math.round((arrowTurn(view.inZone.away, cameraYaw) / (Math.PI * 2)) * 16) / 16;
 			if (turn !== turned) {
 				turned = turn;
 				arrow.style.transform = `rotate(${turn}turn)`;
