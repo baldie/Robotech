@@ -24,7 +24,6 @@ import {
 	type RoamWorld
 } from './roam';
 import { retellEnabled } from './retell';
-import { midturnEnabled } from './midturn';
 import { searchEnabled } from './search';
 import { skillEnabled } from './skill';
 import { spacingEnabled } from './spacing';
@@ -72,9 +71,7 @@ export function cityRoam(
 	// The search (#1150, standard; `?search=off`, sim): lost you, a foe looks round the next corners.
 	const searched = searchEnabled(search) ? spaced : { ...spaced, search: null };
 	// Fire only when faced (#1241, standard; `?facefire=off`, sim): no round while its torso still turns.
-	// The mid-street turn (#1150, standard; `?midturn=off`, sim): it counts the street left to each end.
-	const counted = midturnEnabled(search) ? searched : { ...searched, midturn: null };
-	const faced = faceFireEnabled(search) ? counted : { ...counted, faceFire: null };
+	const faced = faceFireEnabled(search) ? searched : { ...searched, faceFire: null };
 	// Foes and glass (#1391, standard; `?foeglass=off`, sim): the officer fires in through a window
 	// it sees you through, rounds fly in through broken glass, and only the boss shoots up a building.
 	const base = foeGlassEnabled(search) ? faced : { ...faced, foeGlass: false };

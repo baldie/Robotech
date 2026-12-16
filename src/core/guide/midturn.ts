@@ -27,9 +27,8 @@
  * the fixed step, from the two ends' ranks and where the foe stands. No new
  * state on the foe's record. Nothing rolls. No clock.
  *
- * Standard; `?midturn=off` is the kill switch (`sim`: it changes where foes
- * walk), and the menu's Experimental section has it too. Every number in
- * MIDTURN is a guess (taste:pacing), not yet seen by David.
+ * Standard (David kept "Counted", 2026-12-16, #1674). Every number in
+ * MIDTURN is a guess (taste:pacing).
  */
 import type { Role } from '../waves/waves';
 
@@ -50,12 +49,6 @@ export const MIDTURN = {
 	// The boss: the shorter way; it flies, and turning costs it nothing.
 	boss: { slack: 0 }
 } as const satisfies MidTurns;
-
-/** `?midturn=off` (#1150): the kill switch; a foe turns round by the ends' ranks alone, as before. On otherwise. A `sim` switch: it changes where foes walk. */
-export function midturnEnabled(search: string): boolean {
-	const raw = new URLSearchParams(search).get('midturn')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
 
 /** The mid-street turn a foe of `role` has: with no role (a run without waves), the boss's. */
 export function turnerOf(table: MidTurns, role: Role | undefined): MidTurn {

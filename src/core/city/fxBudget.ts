@@ -59,9 +59,14 @@
  * power (1,000 to 974), past the 18 of room it had; the slice grew by as much
  * on both and the line's total is unchanged.
  *
+ * The smoke and fire inside a hurt building (#1709), under its ceilings and
+ * on its floors round the pilot, took 128 more flakes of it on a desktop (560
+ * to 432) and 48 on low power (974 to 926); the slice grew by as much on both
+ * and the line's total is unchanged.
+ *
  * The last leg's soot streaks (#1710), black smears up the wall over a
- * building's burning windows, took 28 more flakes of it on a desktop (560 to
- * 532) and 12 on low power (974 to 962); the slice grew by as much on both and
+ * building's burning windows, took 28 more flakes of it on a desktop (432 to
+ * 404) and 12 on low power (926 to 914); the slice grew by as much on both and
  * the line's total is unchanged.
  */
 import { LOBBIES } from './stream';
@@ -74,7 +79,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_572, lowPower: 1_038 };
+export const FX_BUDGET: Tiers = { desktop: 2_700, lowPower: 1_086 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -162,6 +167,18 @@ export const FX_SHARES = {
 		lowPower: 44,
 		issue: 1632,
 		what: 'Building damage stages: smoke and fire'
+	},
+	/**
+	 * Inside a hurt building (#1709): smoke and dust under the ceiling round
+	 * the pilot from its heavy stage, fire on the floor in its last leg, 64
+	 * puffs (24 on low power): core/smoke/insideSmoke INSIDE_SMOKE. Paid by
+	 * 128 flakes of the glass's glitter on a desktop, 48 on low power.
+	 */
+	insideSmoke: {
+		desktop: 128,
+		lowPower: 48,
+		issue: 1709,
+		what: 'Smoke and fire inside a hurt building'
 	},
 	/**
 	 * Soot up the wall over a building's burning windows at its last leg

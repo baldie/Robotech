@@ -34,6 +34,7 @@ import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
+import { fittingBoxes, GONE_Y } from './fittings';
 
 /** What hit it: the glass's causes that do a building harm. */
 export type RuinCause = 'round' | 'missile' | 'dumbfire' | 'slam';
@@ -399,7 +400,8 @@ export interface SavedBox {
  * in order.
  */
 export function saveBoxes(layout: CityLayout, boxes: readonly Box[], id: number): SavedBox[] {
-	return partBoxes(layout, boxes, id)
+	// Its fittings too (#1699): the depot's mast, which goes with it.
+	return [...partBoxes(layout, boxes, id), ...fittingBoxes(boxes, id)]
 		.filter((bx) => bx !== undefined)
 		.map((bx) => ({
 			box: bx,
@@ -415,6 +417,7 @@ export function saveBoxes(layout: CityLayout, boxes: readonly Box[], id: number)
  * each part as far down as the building, but never under the pile the craft
  * lands on (RUIN.craftShare of it). Infinity is the pile itself, level on top
  * (a slanted roof's slant, #793, is gone with the roof; restoreBoxes puts it back).
+ * Its fittings (core/city/fittings: a depot's mast) leave the world at once.
  */
 export function sinkBoxes(
 	layout: CityLayout,
@@ -435,6 +438,11 @@ export function sinkBoxes(
 		// The pile has no slanted roof (#793): its top is level.
 		if (drop === Infinity) delete bx.slope;
 	});
+	// What stood on it (#1699, a depot's mast) is gone from the moment it starts down, as its mesh is.
+	for (const bx of fittingBoxes(boxes, id)) {
+		bx.center = { x: bx.center.x, y: GONE_Y, z: bx.center.z };
+		bx.half = { x: 0.01, y: 0.01, z: 0.01 };
+	}
 }
 
 /**
@@ -1032,4 +1040,15 @@ export function pickRuinFloor(search: string): boolean {
 export function pickRuinStages(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ruinstages')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Smoke and dust under every floor's ceiling from a building's heavy stage,
+ * fire on every floor in its last leg (#1709, standard): `view`, it only
+ * looks. Goes with the stages (`?ruinstages=off` takes it too);
+ * `?insidesmoke=off` is its own kill switch: #531's haze at the last leg.
+ */
+export function pickInsideSmoke(search: string): boolean {
+	const raw = new URLSearchParams(search).get('insidesmoke')?.trim().toLowerCase();
+	return pickRuinStages(search) && !(raw === 'off' || raw === '0' || raw === 'false');
 }

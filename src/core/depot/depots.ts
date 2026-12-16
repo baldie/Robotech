@@ -28,7 +28,7 @@
 import { groundTop } from '../city/ground';
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
-import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
+import { SIDEWALK, claimable, type Building, type CityLayout, type Rect } from '../city/layout';
 import { spread } from '../city/placement';
 import { deadEndLot, lotOnLegs } from '../city/reach';
 import { toughness, type Ruins } from '../city/ruin';
@@ -208,7 +208,9 @@ export function pickDepots(
 		// #439 rule 5: even cover, no wide hole without a depot.
 		even: 6,
 		// Rules 6 and 7: reached on legs from the street, never up a dead end.
-		where: (id) => lotOnLegs(layout, lot(id)) && !deadEndLot(layout, lot(id))
+		// Never the White Dragon's (#1705): a pick, not a candidate, so no other city's stream moves.
+		where: (id) =>
+			claimable(layout.buildings[id]!) && lotOnLegs(layout, lot(id)) && !deadEndLot(layout, lot(id))
 	});
 }
 

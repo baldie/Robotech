@@ -39,9 +39,26 @@ const chance = (random: Random, p: number) => random() < p;
 
 function pose(random: Random): Pose {
 	const h = between(random, -Math.PI, Math.PI) / 2;
+	const body = chance(random, 0.7) ? 'craft' : 'pilot';
+	// On foot, the craft left parked (#1737), most of the time.
+	const parked =
+		body === 'pilot' && chance(random, 0.8)
+			? {
+					form: pick(random, ['fighter', 'guardian', 'battloid'] as const),
+					progress: random(),
+					stand: random(),
+					x: between(random, -3000, 3000),
+					y: between(random, 0, 800),
+					z: between(random, -3000, 3000),
+					qx: 0,
+					qy: Math.sin(h),
+					qz: 0,
+					qw: Math.cos(h)
+				}
+			: null;
 	return {
 		tick: int(random, 100_000),
-		body: chance(random, 0.7) ? 'craft' : 'pilot',
+		body,
 		form: pick(random, ['fighter', 'guardian', 'battloid'] as const),
 		progress: random(),
 		stand: chance(random, 0.5) ? random() : 0,
@@ -51,7 +68,8 @@ function pose(random: Random): Pose {
 		qx: 0,
 		qy: Math.sin(h),
 		qz: 0,
-		qw: Math.cos(h)
+		qw: Math.cos(h),
+		...(parked && { parked })
 	};
 }
 

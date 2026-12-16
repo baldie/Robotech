@@ -24,8 +24,15 @@ import {
 	postsOf,
 	type CityWorld
 } from '../../core/world/city';
-import { pickRuinFloor, pickRuins, pickRuinStages, ruinedWorld } from '../../core/city/ruin';
+import {
+	pickInsideSmoke,
+	pickRuinFloor,
+	pickRuins,
+	pickRuinStages,
+	ruinedWorld
+} from '../../core/city/ruin';
 import { createRuinStageView, type RuinStageView } from './ruinStageView';
+import { createRuinInsideView, type RuinInsideView } from './ruinInsideView';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
@@ -246,6 +253,13 @@ export interface CityBiome {
 	 * or the buildings' destruction off.
 	 */
 	readonly ruinStages: RuinStageView | null;
+	/**
+	 * Inside a hurt building, seen (#1709): smoke and dust under the ceiling
+	 * round the pilot from its heavy stage, fire on the floor in its last leg.
+	 * Null with `?insidesmoke=off` or `?ruinstages=off` (view), on foot off,
+	 * or the buildings' destruction off.
+	 */
+	readonly ruinInside: RuinInsideView | null;
 	/**
 	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
 	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
@@ -598,6 +612,8 @@ export function loadCityBiome(
 	const farDoors = pickFarDoors(search)
 		? createFarDoorView(scene, layout, look, { lowPower })
 		: null;
+	// Smoke and fire inside a hurt building (#1709): only where the pilot can walk indoors.
+	const insideSmokeOn = ruinsOn && !!shell.ruins && pickInsideSmoke(search) && pickFoot(search);
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -619,11 +635,15 @@ export function loadCityBiome(
 					prefabs,
 					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
 					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
-					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) }
+					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) },
+					// #531's haze gives way to the inside's own smoke (#1709).
+					haze: !insideSmokeOn
 				})
 			: null;
 	const ruinStages =
 		ruins && pickRuinStages(search) ? createRuinStageView(scene, layout, look, { lowPower }) : null;
+	const ruinInside =
+		ruins && insideSmokeOn ? createRuinInsideView(scene, layout, look, { lowPower }) : null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
 	const ceilingDust =
 		pickCeilingDust(search) && pickFoot(search)
@@ -677,6 +697,7 @@ export function loadCityBiome(
 			...(drive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
+			...(ruinInside?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
 			relief.root,
 			...(stores ? [stores.root] : []),
@@ -748,6 +769,7 @@ export function loadCityBiome(
 		breakables,
 		ruins,
 		ruinStages,
+		ruinInside,
 		acUnits,
 		drive,
 		relief,
