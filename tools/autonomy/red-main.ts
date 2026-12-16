@@ -42,10 +42,10 @@ export interface RedDeps {
 }
 
 export type RedAction =
-	| { kind: 'filed'; bug: number; runId: number }
-	| { kind: 'commented'; bug: number; runId: number };
+	{ kind: 'filed'; bug: number; runId: number } | { kind: 'commented'; bug: number; runId: number };
 
-export const testMarker = (key: string): string => `<!-- red-ci-test: ${encodeURIComponent(key)} -->`;
+export const testMarker = (key: string): string =>
+	`<!-- red-ci-test: ${encodeURIComponent(key)} -->`;
 export const runMarker = (runId: number): string => `<!-- red-ci-run: ${runId} -->`;
 const TEST_MARKER = /<!-- red-ci-test: (\S+) -->/g;
 export const RUN_MARKER = /<!-- red-ci-run: (\d+) -->/g;
@@ -226,7 +226,10 @@ export function redDeps(
 	token: string,
 	dryRun = false
 ): RedDeps {
-	async function call(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+	async function call(
+		path: string,
+		init: { method?: string; body?: unknown } = {}
+	): Promise<Response> {
 		return fetch(`https://api.github.com/repos/${base.repo}${path}`, {
 			method: init.method ?? 'GET',
 			headers: {

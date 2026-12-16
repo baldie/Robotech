@@ -5,7 +5,12 @@ import type { CheckRun, MainCommit, OpenPr } from './merge-sweep.ts';
 const REPO = 'baldie/Robotech';
 const NOW = new Date('2026-12-15T12:00:00Z');
 let id = 1;
-const check = (name: string, conclusion: string | null, runId: number, status = 'completed'): CheckRun => ({
+const check = (
+	name: string,
+	conclusion: string | null,
+	runId: number,
+	status = 'completed'
+): CheckRun => ({
 	id: id++,
 	name,
 	status,
@@ -50,7 +55,11 @@ function fake(w: World) {
 	return { deps, filed, comments };
 }
 
-const redMain = (runId: number) => [check('ci', 'failure', runId), check('ci fast', 'failure', runId), check('visual', 'success', 77)];
+const redMain = (runId: number) => [
+	check('ci', 'failure', runId),
+	check('ci fast', 'failure', runId),
+	check('visual', 'success', 77)
+];
 
 describe('runRedCi', () => {
 	it('files one bug for a new failure on main, naming the merge, run and test', async () => {
