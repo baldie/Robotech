@@ -481,7 +481,13 @@ export function cutItems(doc: Document, kit: KitConfig): ItemPivots {
 	for (const n of root.listNodes()) if (!made.includes(n)) n.dispose();
 	for (const n of made) scene.addChild(n);
 	for (const s of root.listScenes()) if (s !== scene) s.dispose();
-	for (const a of root.listAnimations()) a.dispose();
+	// Its samplers too (#1602): an animation disposed alone leaves its samplers holding
+	// their keyframe accessors, which prune keeps, 200 KB of them for a rigged download.
+	for (const a of root.listAnimations()) {
+		for (const s of a.listSamplers()) s.dispose();
+		for (const c of a.listChannels()) c.dispose();
+		a.dispose();
+	}
 	for (const sk of root.listSkins()) sk.dispose();
 	root.setDefaultScene(scene);
 	return pivots;
@@ -505,7 +511,7 @@ export function raiseAbove(
 	const lift = to - top;
 	for (const p of prims) {
 		const position = p.getAttribute('POSITION')!;
-		const a = position.getArray()!.slice() as Float32Array;
+		const a = position.getArray()!.slice() as Float32Array<ArrayBuffer>;
 		for (let i = 1; i < a.length; i += 3) if (a[i]! > from + 1e-4) a[i] = a[i]! + lift;
 		position.setArray(a);
 	}
@@ -884,8 +890,10 @@ function wheelPrimitive(
 		colours.set([c[0]!, c[1]!, c[2]!, 1], i * 4);
 	}
 	const buffer = doc.getRoot().listBuffers()[0]!;
-	const accessor = (type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR', array: Float32Array | Uint32Array) =>
-		doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
+	const accessor = (
+		type: 'VEC2' | 'VEC3' | 'VEC4' | 'SCALAR',
+		array: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>
+	) => doc.createAccessor().setType(type).setArray(array).setBuffer(buffer);
 	const p = doc
 		.createPrimitive()
 		.setAttribute('POSITION', accessor('VEC3', new Float32Array(mesh.positions)))
@@ -931,7 +939,7 @@ async function simplifyItems(doc: Document, kit: KitConfig): Promise<void> {
 					1,
 					['Permissive', 'Prune']
 				);
-				p.getIndices()!.setArray(kept);
+				p.getIndices()!.setArray(kept as Uint32Array<ArrayBuffer>);
 				compactPrimitive(p);
 			}
 			continue;

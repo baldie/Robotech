@@ -95,8 +95,7 @@ Everything applies on reload.
 
 URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
-only way to reach a feature. Undecided work merges behind a toggle and David
-tries it from the menu (#1407): no draft PRs, no query-string-only previews.
+only way to reach a feature.
 
 ## Loop features: state in core, render only reads
 
@@ -122,6 +121,9 @@ so every loop feature lands in the shape that server needs:
   `stepReads` beside it.
 - **Tag every new kill switch `sim` or `view`** in the comment above its picker
   (`sim` changes the rules, `view` only looks).
+- **New things on screen cast shadows** (#1650): kit sets by default, others
+  through `castShadow`; opting out takes `noShadow` and a listed reason.
+  `npm run shadows` checks.
 - **The input records and core events are #835's messages**: plain,
   serializable, no closures or render references. `src/core/net` holds them;
   its loopback test proves the same seed and inputs give the same run.

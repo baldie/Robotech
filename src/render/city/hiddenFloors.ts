@@ -77,9 +77,9 @@ function cutOnce(
 	attributes: readonly (VertexAttribute | null)[]
 ): CutGeometry {
 	const keep = (): CutGeometry => ({
-		positions: Float32Array.from(positions),
-		indices: Uint32Array.from(indices),
-		attributes: attributes.map((a) => Float32Array.from(a?.data ?? [])),
+		positions: copyFloats(positions),
+		indices: new Uint32Array(indices),
+		attributes: attributes.map((a) => copyFloats(a?.data ?? [])),
 		cut: 0
 	});
 	// The floor faces, as their own soup, each with its normal.
@@ -87,26 +87,40 @@ function cutOnce(
 	const normals: [number, number, number][] = [];
 	const soupPos: number[] = [];
 	const soupIdx: number[] = [];
+	// Scalar, with nothing allocated for a face that is not a floor (#1692): a
+	// walk-in pre-built kit has some 80,000 faces, and this ran on every one.
 	for (let t = 0; t < indices.length; t += 3) {
-		const v = [0, 1, 2].map((k) => indices[t + k]! * 3);
-		const [a, b, c] = v.map((i) => [positions[i]!, positions[i + 1]!, positions[i + 2]!]) as [
-			number[],
-			number[],
-			number[]
-		];
-		const u = [b[0]! - a[0]!, b[1]! - a[1]!, b[2]! - a[2]!];
-		const w = [c[0]! - a[0]!, c[1]! - a[1]!, c[2]! - a[2]!];
-		const n: [number, number, number] = [
-			u[1]! * w[2]! - u[2]! * w[1]!,
-			u[2]! * w[0]! - u[0]! * w[2]!,
-			u[0]! * w[1]! - u[1]! * w[0]!
-		];
-		const len = Math.hypot(...n);
-		if (len < 1e-9 || n[1] / len < HIDDEN_FLOOR.up) continue;
+		const ia = indices[t]! * 3;
+		const ib = indices[t + 1]! * 3;
+		const ic = indices[t + 2]! * 3;
+		const ax = positions[ia]!;
+		const ay = positions[ia + 1]!;
+		const az = positions[ia + 2]!;
+		const ux = positions[ib]! - ax;
+		const uy = positions[ib + 1]! - ay;
+		const uz = positions[ib + 2]! - az;
+		const wx = positions[ic]! - ax;
+		const wy = positions[ic + 1]! - ay;
+		const wz = positions[ic + 2]! - az;
+		const nx = uy * wz - uz * wy;
+		const ny = uz * wx - ux * wz;
+		const nz = ux * wy - uy * wx;
+		const len = Math.hypot(nx, ny, nz);
+		if (len < 1e-9 || ny / len < HIDDEN_FLOOR.up) continue;
 		floorTris.push(t / 3);
-		normals.push([n[0] / len, n[1] / len, n[2] / len]);
+		normals.push([nx / len, ny / len, nz / len]);
 		const base = soupPos.length / 3;
-		soupPos.push(...a, ...b, ...c);
+		soupPos.push(
+			ax,
+			ay,
+			az,
+			positions[ib]!,
+			positions[ib + 1]!,
+			positions[ib + 2]!,
+			positions[ic]!,
+			positions[ic + 1]!,
+			positions[ic + 2]!
+		);
 		soupIdx.push(base, base + 1, base + 2);
 	}
 	if (floorTris.length < 2) return keep();
@@ -136,9 +150,9 @@ function cutOnce(
 		if (list) list.push(top);
 		else over.set(hidden, [top]);
 	}
-	const outPos = Array.from(positions);
+	const outPos = new Grown(positions);
 	const outIdx: number[] = [];
-	const outAttr = attributes.map((a) => Array.from(a?.data ?? []));
+	const outAttr = attributes.map((a) => new Grown(a?.data ?? []));
 	const flat = (s: number, k: number): P2 => [soupPos[s * 9 + k * 3]!, soupPos[s * 9 + k * 3 + 2]!];
 	const hiddenOf = new Map<number, number>();
 	for (const [s] of over) hiddenOf.set(floorTris[s]!, s);
@@ -172,18 +186,45 @@ function cutOnce(
 		);
 	}
 	return {
-		positions: Float32Array.from(outPos),
+		positions: outPos.floats(),
 		indices: Uint32Array.from(outIdx),
-		attributes: outAttr.map((a) => Float32Array.from(a)),
+		attributes: outAttr.map((a) => a.floats()),
 		cut
 	};
 }
 
+/** A float array as a new Float32Array: a block copy when it is one already. */
+function copyFloats(data: ArrayLike<number>): Float32Array {
+	return data instanceof Float32Array ? data.slice() : Float32Array.from(data);
+}
+
+/**
+ * A flat list that starts as `base` and grows at its end (#1692): the cut's
+ * new corners go after the model's own, which are never copied into a JS
+ * array (a walk-in kit's some 250,000 corners, fourteen floats each, were).
+ */
+class Grown {
+	private readonly added: number[] = [];
+	constructor(private readonly base: ArrayLike<number>) {}
+	get length(): number {
+		return this.base.length + this.added.length;
+	}
+	push(...values: number[]): void {
+		for (const v of values) this.added.push(v);
+	}
+	floats(): Float32Array {
+		const out = new Float32Array(this.length);
+		out.set(this.base);
+		out.set(this.added, this.base.length);
+		return out;
+	}
+}
+
 /** The growing output of a cut: positions, indices and attributes as flat lists. */
 interface CutOut {
-	readonly outPos: number[];
+	readonly outPos: Grown;
 	readonly outIdx: number[];
-	readonly outAttr: number[][];
+	readonly outAttr: Grown[];
 }
 
 /**
@@ -296,9 +337,9 @@ export function cutSeatPlane(
 				]
 			];
 	const out: CutOut = {
-		outPos: Array.from(positions),
+		outPos: new Grown(positions),
 		outIdx: [],
-		outAttr: attributes.map((a) => Array.from(a?.data ?? []))
+		outAttr: attributes.map((a) => new Grown(a?.data ?? []))
 	};
 	let cut = 0;
 	for (let t = 0; t < indices.length; t += 3) {
@@ -329,9 +370,9 @@ export function cutSeatPlane(
 		emitPieces(positions, attributes, corners, tri, pieces, out);
 	}
 	return {
-		positions: Float32Array.from(out.outPos),
+		positions: out.outPos.floats(),
 		indices: Uint32Array.from(out.outIdx),
-		attributes: out.outAttr.map((a) => Float32Array.from(a)),
+		attributes: out.outAttr.map((a) => a.floats()),
 		cut
 	};
 }

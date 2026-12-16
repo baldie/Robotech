@@ -984,7 +984,7 @@ body:not([data-prompts])
 	content: ' (' attr(data-key) ')';
 }
 
-/* Input prompts (#1480, Options > Experimental): every press one chip. The look
+/* Input prompts (#1480, #1593 C): every press one chip. The look
    is in ./ui/theme.css. The centre's hold chip sits under the tap chip, cap
    under cap, each word to its cap's right. */
 #use-hold {
@@ -1077,7 +1077,7 @@ body:not([data-prompts])
 }
 /* A plate (#1480 option C) pads the word off the cap's far side. */
 :root:root
-	body[data-prompts='plate']
+	body[data-prompts]
 	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
 	padding-left: 0.9rem;
 }
@@ -1158,6 +1158,20 @@ body.ended #carried {
 	margin: 0;
 	text-align: center;
 	max-width: calc(100% - 2rem);
+}
+/* The Victory choice (#1590): the menu's buttons, stacked, as wide as the longest. */
+#victory .choices {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-3);
+	max-width: calc(100% - 2rem);
+}
+#victory .choices:empty {
+	display: none;
+}
+#settings .settings-actions > #end-run[hidden] {
+	display: none;
 }
 
 /* The pickup word (#488): a little above the middle, clear of the sight, over
@@ -1296,4 +1310,77 @@ body[data-intro='title'] main > h1.visually-hidden {
    instruments keep clear of a cap and a word, not a panel's width. */
 :root:root body[data-prompts] #instruments {
 	max-width: calc(100% - 2 * max(1rem, env(safe-area-inset-left)) - var(--hud-thumb, 56px) - 7rem);
+}
+
+/* The endless-waves economy (#1616): the wallet top left under the radar's
+   row, the countdown under the wave pips, the store at a depot. Its layout is
+   the taste:ui card's question: a chip row along the bottom (`row`) or a list
+   down the right (`list`). The look is in ui/theme.css. */
+#economy {
+	pointer-events: none;
+	z-index: 1;
+}
+#economy[hidden],
+#economy [hidden] {
+	display: none !important;
+}
+#economy .wallet {
+	position: fixed;
+	/* Under the radar (#radar's top and size), on its left edge. */
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
+	left: max(0.75rem, env(safe-area-inset-left));
+	margin: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+}
+#economy .countdown {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.2rem);
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.5rem;
+}
+#economy .clock {
+	margin: 0;
+}
+#economy .chip {
+	pointer-events: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: var(--ui-target);
+	cursor: pointer;
+}
+#economy .store {
+	position: fixed;
+	display: flex;
+	gap: 0.6rem;
+}
+#economy[data-look='row'] .store {
+	bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.5rem);
+	left: 50%;
+	transform: translateX(-50%);
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+	width: min(60rem, calc(100vw - 2rem));
+}
+#economy[data-look='row'] .store .title {
+	flex-basis: 100%;
+	text-align: center;
+}
+#economy[data-look='list'] .store {
+	top: 50%;
+	right: max(1rem, env(safe-area-inset-right));
+	transform: translateY(-50%);
+	flex-direction: column;
+	align-items: stretch;
+	min-width: 16rem;
+}
+#economy .store .title {
+	margin: 0;
 }

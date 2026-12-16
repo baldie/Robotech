@@ -23,12 +23,12 @@
 import { seeded } from '../breach/random';
 import { raycast } from '../collision/proxy';
 import type { Vec3 } from '../math';
-import { furnishInterior } from './furnish';
+import { furnishInteriorSteps } from './furnish';
 import { Panes, type Pane } from './glass';
 import { interiorFor, type Interior, type XZ } from './interior';
 import { CITY, type CityLayout } from './layout';
 import { groundAt } from './levels';
-import { furnishOfficeFloor } from './office';
+import { furnishOfficeFloor, planOfficeWithin } from './office';
 import { protocultureCounts, spotsOn, type Pickup } from './protoculture';
 import { deadEndLot, lotOnLegs, onLegs } from './reach';
 import { shopFitOf } from './shopFit';
@@ -103,6 +103,12 @@ export const WINDOW_GLINT = {
 	}
 } as const;
 
+/**
+ * Each frame's work placing the window dolls ahead of need (ms, #1619): the
+ * interior stream's own frame budget (render/city/footStage FRAME_MS, #410).
+ */
+export const WINDOW_WARM_MS = { desktop: 3, lowPower: 2 } as const;
+
 /** The pane a window doll stands behind: the glass the Battloid's fist goes through. */
 export interface WindowSpot {
 	/** The pane's id (city/glass `Pane.id`): what breaks. */
@@ -136,38 +142,103 @@ export interface WindowDollOptions {
 	readonly offices?: boolean;
 }
 
-const made = new WeakMap<CityLayout, Map<string, readonly WindowDoll[]>>();
+/** A city's window dolls by options: placed, or part way (`steps`), worked out a slice at a time. */
+type Placing =
+	| { readonly done: readonly WindowDoll[] }
+	| { readonly steps: Generator<void, WindowDoll[], void> };
+
+const made = new WeakMap<CityLayout, Map<string, Placing>>();
+
+function placing(layout: CityLayout): Map<string, Placing> {
+	let byOptions = made.get(layout);
+	if (!byOptions) made.set(layout, (byOptions = new Map()));
+	return byOptions;
+}
+
+const keyOf = (options: WindowDollOptions) => (options.offices ? 'offices' : 'plain');
 
 /**
  * The city's window dolls: one or two, the same for the same city (its seed)
  * and options, worked out once a layout. None in a city with nowhere fit.
+ * Placed there and then if `warmWindowDolls` has not finished them (#1619):
+ * the same dolls either way.
  */
 export function windowDolls(
 	layout: CityLayout,
 	options: WindowDollOptions = {}
 ): readonly WindowDoll[] {
-	let byOptions = made.get(layout);
-	if (!byOptions) made.set(layout, (byOptions = new Map()));
-	const key = options.offices ? 'offices' : 'plain';
-	let out = byOptions.get(key);
-	if (!out) byOptions.set(key, (out = place(layout, options)));
-	return out;
+	const byOptions = placing(layout);
+	const key = keyOf(options);
+	const was = byOptions.get(key);
+	if (was && 'done' in was) return was.done;
+	const steps = was?.steps ?? placeSteps(layout, options);
+	for (let r = steps.next(); ; r = steps.next())
+		if (r.done) {
+			byOptions.set(key, { done: r.value });
+			return r.value;
+		}
+}
+
+/** The city's window dolls if placed already, else null: never places them (#1619). */
+export function windowDollsKnown(
+	layout: CityLayout,
+	options: WindowDollOptions = {}
+): readonly WindowDoll[] | null {
+	const was = made.get(layout)?.get(keyOf(options));
+	return was && 'done' in was ? was.done : null;
+}
+
+/**
+ * Places the city's window dolls ahead of need (#1619), a slice at a time
+ * (a building's inside, its glass, a floor's furniture, an office wall), until `budgetMs` is spent
+ * by `now`: at least one slice. True once they are placed. Placing them all
+ * at once was one frame of 50 to 700 ms in Node; this spreads it over frames
+ * in the interior stream's budget (#410). The same dolls as `windowDolls`.
+ */
+export function warmWindowDolls(
+	layout: CityLayout,
+	options: WindowDollOptions,
+	budgetMs: number,
+	// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is placed per frame
+	now: () => number = () => performance.now()
+): boolean {
+	const byOptions = placing(layout);
+	const key = keyOf(options);
+	const was = byOptions.get(key);
+	if (was && 'done' in was) return true;
+	const steps = was?.steps ?? placeSteps(layout, options);
+	if (!was) byOptions.set(key, { steps });
+	const t0 = now();
+	do {
+		const r = steps.next();
+		if (r.done) {
+			byOptions.set(key, { done: r.value });
+			return true;
+		}
+	} while (now() - t0 < budgetMs);
+	return false;
 }
 
 /** The point of a pane's face `by` metres in (negative: out) at height `y`. */
 const into = (w: WindowSpot | Pane, by: number): XZ => [w.x - w.out[0] * by, w.z - w.out[1] * by];
 
-function place(layout: CityLayout, options: WindowDollOptions): WindowDoll[] {
+/** Where they stand, a slice a step: the same as all at once, whenever it is stepped. */
+function* placeSteps(
+	layout: CityLayout,
+	options: WindowDollOptions
+): Generator<void, WindowDoll[], void> {
 	const c = WINDOW_DOLLS;
 	const rnd = seeded(((layout.seed * 31 + 1483) ^ 0x2c1b3c6d) >>> 0);
 	const want = rnd() < c.one ? 1 : 2;
 	const holders = protocultureCounts(layout);
+	yield;
 	const ids = layout.buildings.map((_, i) => i).filter((i) => fit(layout, i) && !holders.has(i));
 	// A seeded shuffle: which buildings are tried, in what order.
 	for (let i = ids.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[ids[i], ids[j]] = [ids[j]!, ids[i]!];
 	}
+	yield;
 	const panes = new Panes(layout);
 	const out: WindowDoll[] = [];
 	let tried = 0;
@@ -178,7 +249,8 @@ function place(layout: CityLayout, options: WindowDollOptions): WindowDoll[] {
 			cz = (b.lot.z0 + b.lot.z1) / 2;
 		if (out.some((d) => Math.hypot(d.x - cx, d.z - cz) < c.apart)) continue;
 		tried++;
-		const doll = dollIn(layout, id, panes, rnd, options);
+		yield;
+		const doll = yield* dollIn(layout, id, panes, rnd, options);
 		if (doll) out.push(doll);
 	}
 	return out;
@@ -222,20 +294,21 @@ function streetOutside(layout: CityLayout, pane: Pane, ground: number): boolean 
 	return true;
 }
 
-/** One building's window doll, or null where none fits. */
-function dollIn(
+/** One building's window doll, or null where none fits: a slice a step (its inside, glass, a floor's furniture, an office wall). */
+function* dollIn(
 	layout: CityLayout,
 	id: number,
 	panes: Panes,
 	rnd: () => number,
 	options: WindowDollOptions
-): WindowDoll | null {
+): Generator<void, WindowDoll | null, void> {
 	const c = WINDOW_DOLLS;
 	const b = layout.buildings[id]!;
 	const ground = b.parts[0]?.y0 ?? 0;
 	const inside = interiorFor(layout, id);
 	const floor = inside.floors[c.floor];
 	if (!floor || floor.y - ground > c.floorHigh) return null;
+	yield;
 	const glass = panes
 		.ofBuilding(id)
 		.filter(
@@ -248,10 +321,14 @@ function dollIn(
 		)
 		.filter((p) => streetOutside(layout, p, ground));
 	if (!glass.length) return null;
-	const plain = furnishInterior(inside);
+	yield;
+	// A floor's furniture a slice (#675), and the office floor a wall or cell a slice (#795): the same lists.
+	const plain = yield* furnishInteriorSteps(inside);
+	if (options.offices) while (!planOfficeWithin(inside, c.floor, -Infinity)) yield;
 	const furniture = options.offices
 		? [...plain, ...furnishOfficeFloor(inside, c.floor), ...shopFitOf(inside, c.floor)]
 		: plain;
+	yield;
 	const spots = spotsOn(inside, c.floor, furniture);
 	if (!spots.length) return null;
 	// Panes in a seeded order: the first with a clear spot about `inset` behind it.

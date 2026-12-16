@@ -226,7 +226,7 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 		['city_hall', [0, 13], [0, 6.6]]
 	] as const)
 		it(`${kind}: onto its floor, level with the pavement`, () => {
-			const { b, walked, pavement } = walkIn('', kind, [...from], [...to]);
+			const { b, walked, pavement } = walkIn('?prefabdoors=sealed', kind, [...from], [...to]);
 			expect(walked.reached).toBe(1);
 			expect(walked.lowest).toBeGreaterThan(pavement - near);
 			// On the model's own floor's top, not on paving over it nor a kerb under it.
@@ -235,8 +235,10 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 			expect(walked.pilot.position.y).toBeCloseTo(pavement, 1);
 		});
 
+	// Its steps are at each end of its dock, as drawn (#1525: its baked collision has them where the
+	// model does; the hand-made boxes ran them along its whole front).
 	it('the warehouse: up its steps from the pavement, the first a step up, never down', () => {
-		const { b, walked, pavement } = walkIn('', 'warehouse', [0, 20.5], [0, 15]);
+		const { b, walked, pavement } = walkIn('', 'warehouse', [16.3, 20.5], [15.5, 15]);
 		expect(walked.reached).toBe(1);
 		expect(walked.lowest).toBeGreaterThan(pavement - near);
 		expect(walked.pilot.position.y).toBeCloseTo(b.prefab!.y + 1.2, 2);

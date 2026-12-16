@@ -67,6 +67,7 @@ import {
 	type Slope
 } from './layout';
 import { spread } from './placement';
+import { PREFAB_COLLISION } from './prefabCollision';
 import { TOWER_PARTS } from './towerParts';
 
 /** Rounded to the millimetre, so a quarter turn's cosines leave no 1e-16 on a wall. */
@@ -679,9 +680,58 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	}
 };
 
-/** What a prefab building is: its kind's sealed prefab, or the one you can walk into (#1381). */
-export function prefabOf(place: { readonly id: PrefabKind; readonly open?: unknown }): Prefab {
-	return place.open ? OPEN_PREFABS[place.id as OpenPrefabId] : PREFABS[place.id];
+/**
+ * The Tactical City prefabs with their collision baked from their models
+ * (#1525, David's A on #1506): their parts PREFAB_COLLISION (core/city/
+ * prefabCollision, written by tools/assets/prefab-collision.ts), boxes for
+ * walls and slabs and wedges for ramps, as the model is drawn. Their stand-in
+ * stays what it was: the hand-made parts' boxes set in by `inset` (or their own
+ * `standIn`), so near the eye and far off they look as before; only what is
+ * solid changed. `?bakedcollision=off` the hand-made parts (PREFABS), as before.
+ */
+export const BAKED_PREFABS: Readonly<Record<PrefabId, Prefab>> = Object.fromEntries(
+	PREFAB_IDS.map((id) => {
+		const hand = PREFABS[id];
+		const s = hand.inset;
+		const standIn =
+			hand.standIn ??
+			hand.parts
+				.filter((q) => !q.solidOnly)
+				.map(({ x0, x1, z0, z1, y0, y1 }) => ({
+					x0: mm(x0 + s),
+					x1: mm(x1 - s),
+					z0: mm(z0 + s),
+					z1: mm(z1 - s),
+					y0,
+					y1: mm(y1 - s)
+				}));
+		return [id, { ...hand, parts: PREFAB_COLLISION[id], standIn }];
+	})
+) as unknown as Record<PrefabId, Prefab>;
+
+/** What a prefab building is: its kind's sealed prefab (baked, #1525, or hand-made), or the one you can walk into (#1381). */
+export function prefabOf(place: {
+	readonly id: PrefabKind;
+	readonly open?: unknown;
+	readonly baked?: boolean;
+}): Prefab {
+	if (place.open) return OPEN_PREFABS[place.id as OpenPrefabId];
+	return place.baked ? BAKED_PREFABS[place.id as PrefabId] : PREFABS[place.id];
+}
+
+/** Whether a prefab of `kind` (walk-in with `open`) takes its baked collision when asked for it: the sealed Tactical City ones (#1525, slice 1). */
+const bakes = (kind: PrefabKind, open: boolean) =>
+	!open && (PREFAB_IDS as readonly string[]).includes(kind);
+
+/**
+ * Collision baked from each model's geometry (#1525, David's A on #1506):
+ * standard, the sealed pre-built buildings' parts baked from their models;
+ * `off` (`?bakedcollision=off`, a kill switch) their hand-made boxes, as
+ * before. `sim`: what is solid.
+ */
+export function pickBakedCollision(search: string): 'baked' | 'off' {
+	const raw = new URLSearchParams(search).get('bakedcollision')?.trim().toLowerCase();
+	return raw === 'off' ? 'off' : 'baked';
 }
 
 /** The kit item a prefab building's model is (#1381: a walk-in one's from `openprefabs`). */
@@ -729,10 +779,10 @@ export function prefabPlacements(
 	return out;
 }
 
-/** Pre-built doors (#1381): sealed, as ever; `open` (`?prefabdoors=open`, Options > Experimental) the bank, the cafe, the shops row, the flats and city hall enterable. `sim`: their doors open, their insides are walked. */
+/** Pre-built doors (#1381, decided: Enterable): `open` ships, the bank, the cafe, the shops row, the flats and city hall enterable. `?prefabdoors=sealed` is the debug kill switch, the old shut buildings. A `sim` switch: their doors open, their insides are walked. */
 export function pickPrefabDoors(search: string): 'sealed' | 'open' {
 	const raw = new URLSearchParams(search).get('prefabdoors')?.trim().toLowerCase();
-	return raw === 'open' ? 'open' : 'sealed';
+	return raw === 'sealed' ? 'sealed' : 'open';
 }
 
 /** A landmark tower (#1294): its footprint, its parts from TOWER_PARTS, sealed like any prefab. */
@@ -923,9 +973,20 @@ export function pickPrefabLots(layout: CityLayout, t = PREFAB): number[] {
 	return prefabPicks(layout, t).map((p) => p.id);
 }
 
-/** Building `b` as prefab `id` on its lot, its front on `side`: flush with the lot's front, centred along it. */
-export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = false): Building {
-	const p = prefabOf({ id, open });
+/**
+ * Building `b` as prefab `id` on its lot, its front on `side`: flush with the
+ * lot's front, centred along it. Its collision baked from its model (#1525)
+ * unless `baked` is false, where it has one (the sealed Tactical City kinds).
+ */
+export function prefabBuilding(
+	b: Building,
+	id: PrefabKind,
+	side: Side,
+	open = false,
+	baked = true
+): Building {
+	const bake = baked && bakes(id, open);
+	const p = prefabOf({ id, open, baked: bake });
 	const yaw = YAW[side];
 	const [ox, oz] = OUT[side];
 	const l = b.lot;
@@ -964,6 +1025,7 @@ export function prefabBuilding(b: Building, id: PrefabKind, side: Side, open = f
 			y,
 			z,
 			yaw,
+			...(bake ? { baked: true as const } : {}),
 			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {}),
 			...(p.floor ? { floor: placeRect(p.floor.rect, x, z, yaw) } : {})
 		}
@@ -1010,12 +1072,16 @@ export function withOpenPrefabs(layout: CityLayout): CityLayout {
  * prefabs, each on its own lot; what stood on the old building's roof or hung
  * off its walls goes with it. Everything else is the city as it was.
  */
-export function withPrefabs(layout: CityLayout, picked?: readonly number[]): CityLayout {
+export function withPrefabs(
+	layout: CityLayout,
+	picked?: readonly number[],
+	baked = true
+): CityLayout {
 	const made = new Map<number, Building>();
 	if (!picked) {
 		for (const { id, kind } of prefabPicks(layout)) {
 			const b = layout.buildings[id]!;
-			made.set(id, prefabBuilding(b, kind, frontOf(layout, b)!.side));
+			made.set(id, prefabBuilding(b, kind, frontOf(layout, b)!.side, false, baked));
 		}
 	} else {
 		const used = new Map<PrefabId, number>();
@@ -1026,7 +1092,7 @@ export function withPrefabs(layout: CityLayout, picked?: readonly number[]): Cit
 			if (!front || !fits.length) continue;
 			const prefab = choose(fits, used, layout.seed, id);
 			used.set(prefab, (used.get(prefab) ?? 0) + 1);
-			made.set(id, prefabBuilding(b, prefab, front.side));
+			made.set(id, prefabBuilding(b, prefab, front.side, false, baked));
 		}
 	}
 	return withMade(layout, made);

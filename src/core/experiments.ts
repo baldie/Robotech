@@ -71,31 +71,21 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?skyhold=still` (core/city/skyBattle pickSkyHold, cityTilt; main.ts): a `view` switch.
-	// The city's battle never re-seats while any of the window can be on screen (#1511).
+	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
+	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
+	// Veritech's parts follow after #1551.
 	choice({
-		param: 'skyhold',
-		label: 'Battle through the window',
+		param: 'livery',
+		label: 'Livery colour',
 		about:
-			'Re-seats: the battle climbs over the sill as you come down toward the glass. Still: it never moves while the window shows, and may sit behind the sill until you look away',
-		issue: 1532,
+			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
+		issue: 1578,
 		options: [
-			{ value: 'reseat', label: 'Re-seats' },
-			{ value: 'still', label: 'Still' }
-		]
-	}),
-	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
-	// language for what you can press right now (#1480): round chips, centre and side alike.
-	choice({
-		param: 'prompts',
-		label: 'Input prompts',
-		about:
-			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
-		issue: 1480,
-		options: [
-			{ value: 'two', label: 'Two styles' },
-			{ value: 'chips', label: 'Chips' },
-			{ value: 'plate', label: 'Chips on plates' }
+			{ value: 'red', label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
 		]
 	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
@@ -108,6 +98,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
+	}),
+	// `?economy=row|list` (core/economy pickEconomy, pickStoreLook; ui/hud/storeHud): `sim`.
+	// The endless-waves economy (#1616): dolls are money, a countdown between waves, the U.N.
+	// Spacy depots sell in it. Row and list are the taste:ui card's two store layouts.
+	choice({
+		param: 'economy',
+		label: 'Endless economy',
+		about:
+			'Dolls become money: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
+		issue: 1616,
+		options: [
+			{ value: 'off', label: 'Off' },
+			{ value: 'row', label: 'Store: chip row' },
+			{ value: 'list', label: 'Store: side list' }
+		]
 	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
@@ -145,21 +150,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
 		issue: 807
 	}),
-	// `?miriyavoice=a|b|c` (core/audio/miriyaVoice pickMiriyaVoice): a `view` switch, sound only.
-	// The final boss in Miriya's Queadluun-Rau calls out in a female voice (#1462's card).
-	choice({
-		param: 'miriyavoice',
-		label: "Miriya's voice",
-		about:
-			"The final boss's call-outs in her red Female Power Armor. Today: the Zentraedi chatter unchanged. A: 4 semitones higher. B: 5 higher, a lighter voice. C: A over a thin radio",
-		issue: 1462,
-		options: [
-			{ value: 'today', label: 'Today' },
-			{ value: 'a', label: 'A' },
-			{ value: 'b', label: 'B' },
-			{ value: 'c', label: 'C' }
-		]
-	}),
 	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
 	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
 	choice({
@@ -171,20 +161,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'prefab', label: 'Pre-built buildings' },
 			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?prefabdoors=open` (core/city/prefabs pickPrefabDoors): a `sim` switch. The bank, the cafe
-	// pavilion, the shops row, the flats and city hall get street doors, floors at our storey and
-	// see-through glass (#1381); sealed today.
-	choice({
-		param: 'prefabdoors',
-		label: 'Pre-built doors',
-		about:
-			'Sealed: the pre-built buildings are shut. Enterable: the bank, cafe, shops, flats and city hall have street doors and floors inside, seen through their glass',
-		issue: 1381,
-		options: [
-			{ value: 'sealed', label: 'Sealed' },
-			{ value: 'open', label: 'Enterable' }
 		]
 	}),
 	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
@@ -208,69 +184,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
-	}),
-	// `?unhangar=on` (core/city/spacyHangar, core/spacy/lift): one depot's apron gets a lift door
-	// with the U.N. Spacy roundel and four lights; held on it in Guardian, it rides down to a hall
-	// under the street. `sim`: the hall is dug out of the floor.
-	toggle({
-		param: 'unhangar',
-		on: 'on',
-		label: 'U.N. Spacy hangar',
-		about:
-			'One depot gets a lift door with the U.N. Spacy roundel. Stand on it still in Guardian: green lights, tap Use to get out, hold to ride down to the hangar',
-		issue: 1258
-	}),
-	// `?spacing=off` (core/guide/spacing spacingEnabled): a `sim` switch. Two foes coming down
-	// one street at the Veritech take opposite sides of it (#1150); this keeps them in a column.
-	choice({
-		param: 'spacing',
-		label: 'Intruder spacing',
-		about:
-			'Spread out: two intruders coming down one street at your Veritech take its two sides, so the one behind has a line past the one ahead; a Regult late and slowly, a Glaug at once, the boss never. Column: nose to tail down the middle',
-		issue: 1150,
-		options: [
-			{ value: 'on', label: 'Spread out' },
-			{ value: 'off', label: 'Column' }
-		]
-	}),
-	// `?search=off` (core/guide/search searchEnabled): a `sim` switch. A foe that has lost you
-	// looks round the next corners past where it had you (#1150); this keeps it standing there.
-	choice({
-		param: 'search',
-		label: 'Intruder search',
-		about:
-			'Corners: an intruder that has lost you walks to where it had you, then on round the next corners; a Regult one, half the time, a Glaug three, the boss two. One spot: it stands where it had you',
-		issue: 1150,
-		options: [
-			{ value: 'on', label: 'Corners' },
-			{ value: 'off', label: 'One spot' }
-		]
-	}),
-	// `?raidflight=rigid` (core/waves/flight pickRaidFlight): a `sim` switch. A raid's foes
-	// fly in on one curve, easing their speed and their turns (#1471); this keeps the straight legs.
-	choice({
-		param: 'raidflight',
-		label: 'Raid flight',
-		about:
-			"Smooth: a raid's foes speed up out of the hole, curve round to their spots and slow into the drop, banking a little as they turn. Rigid: three straight legs at one speed, snapping round at each corner",
-		issue: 1471,
-		options: [
-			{ value: 'smooth', label: 'Smooth' },
-			{ value: 'rigid', label: 'Rigid' }
-		]
-	}),
-	// `?bosszoom=off` (core/waves/flight pickBossZoom, main.ts raidShot): a `view` switch. The
-	// raid's cut camera pushes in on the boss as she clears the hole (#1471); this keeps the follow shot.
-	choice({
-		param: 'bosszoom',
-		label: 'Boss entrance zoom',
-		about:
-			'On: as the boss clears the hole the cut camera pushes in tight on her for a moment, then pulls back to follow her down. Off: the usual follow shot',
-		issue: 1471,
-		options: [
-			{ value: 'on', label: 'On' },
-			{ value: 'off', label: 'Off' }
-		]
 	}),
 	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
 	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
@@ -410,4 +323,17 @@ export function needsReload(
 			experimentState(experiment, search, booted).index !==
 			experimentState(experiment, search, stored).index
 	);
+}
+
+/**
+ * What this device boots with (#1597): its stored picks when unlocked, none
+ * when locked, so a friend plays the shipped defaults and never keeps an old
+ * pick they cannot see. Words in the link still apply everywhere.
+ */
+export function deviceExperiments(
+	store: Store | null | undefined,
+	unlocked: boolean,
+	registry: readonly Experiment[] = EXPERIMENTS
+): StoredExperiments {
+	return unlocked ? loadExperiments(store, registry) : {};
 }

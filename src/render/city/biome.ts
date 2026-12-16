@@ -84,6 +84,7 @@ import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
+import { pickLivery } from '../../core/livery/livery';
 import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
@@ -137,6 +138,7 @@ import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
+import { pickDepotMast } from '../../core/depot/mast';
 import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
 import type { LearnedRules } from '../../core/guide/roam';
 
@@ -293,7 +295,7 @@ export interface CityBiome {
 		view(): BayView;
 	};
 	/**
-	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * The U.N. Spacy hangar (#1258, `?unhangar=off` kills it):
 	 * its door, lamps, lift and hall, built the first time a run asks. Null
 	 * without it.
 	 */
@@ -391,8 +393,11 @@ export function loadCityBiome(
 		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
-	const depots = depotKit(scene, layout, look, pickRepairKit(search));
-	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
+	const masts = pickDepotMast(search);
+	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
+	const rig = pickCityShadows(search)
+		? createShadowRig(scene, layout, { lowPower, look, masts })
+		: null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
@@ -639,7 +644,11 @@ export function loadCityBiome(
 		return breakables.isDown(p) ? 'dented' : 'whole';
 	};
 	const drive = drivable.length
-		? createDriveView(scene, look, drivable, breakables, { lowPower })
+		? createDriveView(scene, look, drivable, breakables, {
+				lowPower,
+				// A street car a hit crushed smokes as a dead one (#1497).
+				wrecked: (id) => carCondition(id) === 'dented'
+			})
 		: null;
 	const view: CityView = {
 		...shell,
@@ -800,7 +809,9 @@ function depotKit(
 	layout: CityLayout,
 	look: CityLook,
 	/** The repair kit's look (#756): David's model, or `?repairkit=old` the code box. */
-	kitLook: 'model' | 'old'
+	kitLook: 'model' | 'old',
+	/** The depots' comms masts (#1617): false is `?depotmast=off`. */
+	masts: boolean
 ): CityBiome['depots'] {
 	const list = depotsOf(layout);
 	let view: DepotView | null | undefined;
@@ -809,7 +820,7 @@ function depotKit(
 		list,
 		view: () =>
 			view === undefined
-				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook) : null)
+				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook, masts) : null)
 				: view
 	};
 }
@@ -974,6 +985,8 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				pilot,
+				// The helmet stripe's colour (#1578, Options > Experimental > Livery colour).
+				livery: pickLivery(search),
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),

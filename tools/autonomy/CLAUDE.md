@@ -63,6 +63,8 @@ at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once.
+
 ## Holds, follow-ups and worktrees
 
 **Hold a ticket** (#1178) that waits on David's word, a download or another
@@ -152,7 +154,7 @@ the deck shot, stepped on the fake clock like the visual check.
 **The bug producer** (#1437) is one cloud scheduled task, hourly from 22:00 to
 06:00 Pacific (9 runs a night), running `tools/autonomy/bug-producer.md`.
 `npm run coverage:next` prints the area to scan as one JSON line, or
-`"skip": true` while 5 or more bugs other than `critical` are open (the flood
+`"skip": true` while 8 or more bugs other than `critical` are open (the flood
 cap); never-scanned areas go first, then the most commits on `main` under the
 area's paths since its last scan, the oldest scan breaking ties.
 `npm run coverage:stamp -- <area> "<result>" --sha <main sha>` records the scan

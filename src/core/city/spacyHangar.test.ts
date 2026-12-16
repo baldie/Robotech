@@ -17,10 +17,12 @@ const holds = (b: Box, x: number, y: number, z: number) =>
 
 // A sample of seeds (#472).
 describe('the U.N. Spacy hangar (#1258)', () => {
-	it('is off unless asked for: the city laid out as before', () => {
-		expect(pickSpacyHangar('')).toBe(false);
+	it('is on, `?unhangar=off` the city laid out as before', () => {
+		expect(pickSpacyHangar('')).toBe(true);
 		expect(pickSpacyHangar('?unhangar=on')).toBe(true);
-		expect(cityLayout('', 7).spacyHangar).toBeUndefined();
+		expect(pickSpacyHangar('?unhangar=off')).toBe(false);
+		expect(cityLayout('', 7).spacyHangar).toBeDefined();
+		expect(cityLayout('?unhangar=off', 7).spacyHangar).toBeUndefined();
 	});
 
 	for (const seed of [1, 7, 42])
@@ -92,7 +94,7 @@ describe('the U.N. Spacy hangar (#1258)', () => {
 			const lip = { ...h.pad, x0: h.pad.x0 - 0.5, x1: h.pad.x1 + 0.5 };
 			expect(groundSlabs(layout).some((g) => overlaps(g, lip, -1e-6))).toBe(true);
 			// Off, the same spot is paved and plated as before.
-			const off = cityLayout('', seed);
+			const off = cityLayout('?unhangar=off', seed);
 			expect(groundSlabs(off).some(over)).toBe(true);
 			expect(streetPlateOf(off).some(over)).toBe(true);
 		});

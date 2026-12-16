@@ -32,6 +32,7 @@ import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
 import {
+	pickBakedCollision,
 	pickPrefabDoors,
 	pickPrefabs,
 	pickTowers,
@@ -96,7 +97,12 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
 	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
-	const sealed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	// Their collision baked from each model's geometry (#1525): standard, `?bakedcollision=off`
+	// (a `sim` kill switch) the hand-made boxes.
+	const sealed =
+		pickPrefabs(search) === 'old'
+			? repaired
+			: withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
 	// Pre-built doors (#1381): sealed, as ever; `?prefabdoors=open` (Options > Experimental) the
 	// bank and the cafe enterable, on the same lots. `sim`: their doors and insides are walked.
 	const prefabbed = pickPrefabDoors(search) === 'open' ? withOpenPrefabs(sealed) : sealed;
@@ -117,7 +123,7 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
 	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;
-	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
+	// The U.N. Spacy hangar (#1258): on, `?unhangar=off` kills it. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
 	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
 }

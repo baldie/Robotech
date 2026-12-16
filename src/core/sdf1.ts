@@ -59,6 +59,8 @@ export interface SpawnPose {
 	 * Guardian instead. Absent: a fighter in flight, as ever.
 	 */
 	stood?: boolean | 'guardian';
+	/** A capture pose's speed (m/s) in flight (#1513, `?at=landing`); absent: the flight model's mid speed. */
+	speed?: number;
 }
 
 /**

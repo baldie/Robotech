@@ -9,13 +9,13 @@
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import { collectProtoculture, suspendRun, type Run, type RunRules } from '../run';
+import { collectDoll, endlessRun, quitRun, suspendRun, type Run, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
 
 export type RunAct =
-	/** Protoculture `id` picked up (#361, #444): a tick more on every bar. */
+	/** A doll (protoculture) `id` picked up (#361, #444): a tick more on every bar, or (#1616) one in the wallet. */
 	| { readonly kind: 'collect'; readonly id: string }
 	/** The street's breakables knocked over these masses (#413): the speed it cost. */
 	| ({ readonly kind: 'through' } & StreetKnocked)
@@ -28,6 +28,10 @@ export type RunAct =
 	 * the run drops its arrival and the replay prompt shows.
 	 */
 	| { readonly kind: 'strand' }
+	/** The Victory screen's "Go for high score (Endless wave)" (#1590): the waves go on. */
+	| { readonly kind: 'endless' }
+	/** The ESC menu's End run in an endless run (#1590): the run over, its score to keep. */
+	| { readonly kind: 'quit' }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
 	| { readonly kind: 'shieldProbe'; readonly hits: number }
@@ -44,6 +48,8 @@ export const ACTS = [
 	'fell',
 	'suspend',
 	'strand',
+	'endless',
+	'quit',
 	'shieldProbe',
 	'ramCourse',
 	'transfix',
@@ -67,7 +73,7 @@ export function strandRun(run: Run): Run {
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
 		case 'collect':
-			return collectProtoculture(run, rules);
+			return collectDoll(run, rules);
 		case 'through':
 			return knockedThrough(run, rules, act);
 		case 'fell':
@@ -76,6 +82,10 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 			return suspendRun(run);
 		case 'strand':
 			return strandRun(run);
+		case 'endless':
+			return endlessRun(run);
+		case 'quit':
+			return quitRun(run);
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':
@@ -112,6 +122,8 @@ export function isRunAct(x: unknown): x is RunAct {
 		}
 		case 'suspend':
 		case 'strand':
+		case 'endless':
+		case 'quit':
 			return true;
 		case 'shieldProbe':
 			return isCount(x['hits']);

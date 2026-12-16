@@ -25,8 +25,8 @@
  * walls' pipes, trays, boxes, vents and lamps are relief, never solid
  * (core/city/spacyDress, #1489).
  *
- * Behind Options > Experimental > U.N. Spacy hangar (`?unhangar=on`): off, the
- * city is laid out exactly as before. Engine-free and seeded: the first depot
+ * Shipped (#1258, decided): `?unhangar=off` is the debug kill switch, and the
+ * city is then laid out exactly as before. Engine-free and seeded: the first depot
  * (in building order) whose apron takes the lift is the hangar.
  *
  * Sizes are pacing and silhouette guesses (Taste.md), not yet seen by David.
@@ -106,10 +106,10 @@ export interface SpacyHangar {
 	readonly veritechs: readonly HallPiece[];
 }
 
-/** `?unhangar=on` (Options > Experimental, #1258): the hangar. Off by default. */
+/** The hangar (#1258, decided: on). `?unhangar=off` is the debug kill switch. A `sim` switch: the hall is dug out of the floor. */
 export function pickSpacyHangar(search: string): boolean {
 	const word = new URLSearchParams(search).get('unhangar')?.trim().toLowerCase();
-	return word === 'on' || word === '1' || word === 'true';
+	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 const overlaps = (a: Rect, b: Rect, pad = 0) =>

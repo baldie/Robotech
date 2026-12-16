@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	choice,
+	deviceExperiments,
 	EXPERIMENTS,
 	EXPERIMENTS_KEY,
 	experimentSearch,
@@ -472,5 +473,36 @@ describe('needsReload: the change waits for a reload', () => {
 	});
 	it('is false for a change the link overrides anyway', () => {
 		expect(needsReload('?biome=space', {}, { biome: 'city' }, registry)).toBe(false);
+	});
+});
+
+describe('stored picks on a locked device (#1597)', () => {
+	const registry = [city, pilot];
+	it('ignores stored picks when locked: the shipped defaults', () => {
+		expect(deviceExperiments(memory('{"biome":"city"}'), false, registry)).toEqual({});
+	});
+	it('keeps stored picks when unlocked', () => {
+		expect(deviceExperiments(memory('{"biome":"city"}'), true, registry)).toEqual({
+			biome: 'city'
+		});
+	});
+	it('still applies URL words when locked', () => {
+		const stored = deviceExperiments(memory('{"autopilot":"on"}'), false, registry);
+		expect(experimentSearch('?biome=city', stored, registry)).toBe('?biome=city');
+		expect(experimentState(city, '?biome=city', stored).index).toBe(1);
+	});
+});
+
+describe('the livery colour (#1578)', () => {
+	it('offers the five seat colours, red first as today', () => {
+		const livery = EXPERIMENTS.find((e) => e.param === 'livery');
+		expect(livery?.kind).toBe('choice');
+		expect(livery?.options).toEqual([
+			{ value: null, label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
+		]);
 	});
 });

@@ -35,12 +35,13 @@ export default defineConfig({
 		// 60-114 s down to 10-21 s, wall 38-61 s down to 29-46 s. Entries are
 		// keyed by file content, Vitest version and config, so a stale entry
 		// cannot be served; `npx vitest --clearCache` empties it. It lives in
-		// node_modules/.experimental-vitest-cache, per checkout.
+		// node_modules/.vitest-cache, per checkout. Vitest 5 made it a top-level
+		// option; it was `experimental.fsModuleCache` before (#1537).
 		//
 		// Tried and rejected: `isolate: false` for src/core (no measurable win:
 		// the "import" figure is mostly test files' own top-level work, which
 		// sharing modules across files does not save), and pre-bundling Babylon with
 		// `deps.optimizer.ssr` (the tools/assets Babylon tests then fail).
-		experimental: { fsModuleCache: true }
+		fsModuleCache: true
 	}
 });

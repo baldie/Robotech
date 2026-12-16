@@ -52,9 +52,8 @@ Vitest's summary line counts a test file's own top-level code, including
 `describe` bodies, as `import`, so a high `import` figure usually means a file
 builds cities at load (#506). To see which files,
 add `--experimental.importDurations.print`. Transformed modules are cached on
-disk between runs (`experimental.fsModuleCache`, in
-`node_modules/.experimental-vitest-cache`). The cache is keyed by file
-content; if it ever seems stale, run `npx vitest --clearCache`.
+disk between runs (`fsModuleCache`, in `node_modules/.vitest-cache`). The
+cache is keyed by file content; if it ever seems stale, run `npx vitest --clearCache`.
 
 **Two TypeScripts** (#1537). `typescript7` (`npm:typescript@7`, the native
 compiler) does the typechecking: `build`, `check` and ci:fast call

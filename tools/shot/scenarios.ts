@@ -44,9 +44,8 @@ const PHONE_UP: Step[] = [
 ];
 
 /**
- * Input prompts (#1480): the same three moments on a desktop and a phone, for
- * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
- * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * Input prompts (#1480, #1593 C): the same three moments on a desktop and a phone
+ * (`glyphs=pad` draws a pad's glyphs). On a phone a finger lands
  * and lifts first, so the HUD draws for touch.
  */
 const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
@@ -63,6 +62,11 @@ const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
 		query: `${SHOT_CITY}&at=backtohull`
 	}
 };
+/** The throttle held down from the start to near idle (0.5 a second): the landing scenarios (#1513). */
+const GEAR_THROTTLE: Step[] = [
+	{ frame: 1, down: ['ArrowDown'] },
+	{ frame: 46, up: ['ArrowDown'] }
+];
 const LIFT: Step[] = [
 	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
 	{ frame: 13, touch: 'up' }
@@ -85,6 +89,24 @@ const promptScenarios = (): Record<string, Scenario> =>
 					steps: LIFT
 				}
 			]
+		])
+	);
+
+/**
+ * The pilot's helmet stripe in each livery colour (#1578, Options > Experimental >
+ * Livery colour): out of the Veritech on the hangar's lift, close on the helmet.
+ */
+const liveryScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		['red', 'blue', 'green', 'yellow', 'purple'].map((colour) => [
+			`livery-${colour}`,
+			{
+				about: `The pilot's helmet stripe in ${colour} (#1578, \`?livery=\`), close, out of the Veritech on the hangar's lift`,
+				query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&livery=${colour}`,
+				steps: [{ frame: 30, press: ['KeyF'] }],
+				frame: 60,
+				camera: 'pilot,2.2,~200,-8'
+			}
 		])
 	);
 
@@ -112,7 +134,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		steps: [{ frame: 40, press: ['KeyF'] }],
 		frame: 130
 	},
+	'window-rubble': {
+		about:
+			"Window dolls (#1619): the first window doll's building (539 in city 5) brought down; its doll thrown onto the pile (a loot beam there), no glint left over the rubble",
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar&shotruin=539:rubble`,
+		// 250 ms frames (the most a frame feeds the core): 25 s on, the dust cleared off the pile.
+		frameMs: 250,
+		frame: 100,
+		camera: 'building:539,40,~0,-35'
+	},
 	...promptScenarios(),
+	...liveryScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -171,6 +203,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 16,
 		hud: true
 	},
+	'menu-lock': {
+		about:
+			"The menu tabbed down past the Experimental section's end, 'Lock this device' in view (#1597); with --locked, a friend's menu with no Experimental section",
+		query: 'intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 12, press: Array.from({ length: 23 }, () => 'Tab') }
+		],
+		frame: 18,
+		hud: true
+	},
 	'breach-doors': {
 		about:
 			"The fighter's arrival through the end wall's doors (#1398): it flies in out of the space diorama's depth, from inside the hold looking up at the doorway",
@@ -187,10 +230,53 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
 	},
+	// The fighter lands on its gear (#1513): `?at=landing` puts it low and slow down a
+	// boulevard lane, the gear down; the throttle held down to idle-ish, it sinks onto
+	// the street, rolls out to a taxi, and the stick turns it on the wide taxi radius.
+	'landing-approach': {
+		about: 'The fighter on approach down a boulevard lane, low and slow, its gear down (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 100,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,26,~150,8'
+	},
+	'landing-touchdown': {
+		about: 'The fighter touching down on its gear on the boulevard: no hit, the screech (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 121,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,24,~120,4'
+	},
+	'landing-taxi': {
+		about: 'The fighter taxiing on the boulevard after landing, slow, turning wide (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 360,
+		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
+		camera: 'craft,26,~120,6'
+	},
+	// A roof landing (#1630 review): `?at=landingroof` puts it slow just over a helipad
+	// roof's edge; it sets down on the roof, taxis on, and at the far edge drops off into
+	// flight under gravity rather than rolling on in mid-air at roof height.
+	'landing-roof': {
+		about:
+			'The fighter set down on a helipad roof on its gear, taxiing toward the far edge (#1630 review)',
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 30,
+		steps: [GEAR_THROTTLE[0]!],
+		camera: 'craft,35,~150,-30'
+	},
+	'landing-roof-edge': {
+		about:
+			"Taxiing off the helipad roof's far edge: it drops into flight, never rolling on in mid-air (#1630 review)",
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 104,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,45,~150,-35'
+	},
 	'window-landing': {
 		about:
-			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with the Still option of card #1532 (`?skyhold=still`), a strip shows the battle holding still as the eye falls',
-		query: `${SHOT_CITY}&at=window&skyhold=still`,
+			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; a strip shows the battle holding still as the eye falls',
+		query: `${SHOT_CITY}&at=window`,
 		frame: 200,
 		steps: [{ frame: 60, press: ['KeyX'] }],
 		// The craft's own eyes, looking down +x at the glass, a little up.
@@ -250,6 +336,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'car-hit': {
+		about:
+			'A driven car one hit in (#1497): a thin pale wisp from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=hit&death=off`,
+		// 48 ms frames: two seconds of smoke built up.
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-last-hit': {
+		about:
+			'A driven car on its last hit (#1497): thick grey smoke from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=last&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-dead-smoke': {
+		about:
+			'A driven car that died under the pilot (#1497): the dented wreck keeps pouring dark smoke from its bonnet',
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
 	'hangar-ride': {
 		about:
 			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
@@ -285,6 +396,45 @@ export const SCENARIOS: Record<string, Scenario> = {
 			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
 		query: `biome=city&cityseed=9&intro=0&at=chase&unhangar=on&death=off&shotpilot=-965:-4.5:-579:180`,
 		frame: 30,
+		hud: true
+	},
+	'victory-choice': {
+		about:
+			'The Victory choice (#1590): the boss down (`?wave=won`), the stamp, then Go for high score (Endless wave) or Fly again',
+		query: `${SHOT_CITY}&at=chase&wave=won`,
+		// 50 ms frames: the stamp lands at 1.6 s, the choice 0.9 s after (WAVES.victoryMs, promptMs).
+		frameMs: 50,
+		frame: 70,
+		hud: true
+	},
+	'store-depot': {
+		about:
+			"The depot's store (#1616, Experimental > Endless economy: chip row): on foot at the first depot's rack in the countdown, 9 dolls, the four items and their prices",
+		query: `${SHOT_CITY}&at=chase&economy=row&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-list': {
+		about:
+			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
+		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-countdown': {
+		about:
+			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the dolls held',
+		query: `${SHOT_CITY}&at=chase&economy=row&shotstore=41:4&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'endless-wave': {
+		about:
+			'An endless wave (#1590, `?wave=endless`): the fourth wave breaking in, the counter "Wave 4" in the pips\' place',
+		query: `${SHOT_CITY}&at=chase&wave=endless&death=off`,
+		// 100 ms frames: the rumble ends 4 s in, and the raid's cutscene is over by about 20 s.
+		frameMs: 100,
+		frame: 240,
 		hud: true
 	},
 	'car-lost': {
@@ -338,6 +488,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 250,
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
+	},
+	'collapse-mia': {
+		about:
+			'MIA in a collapsing building (#1518): the pilot in a flat as its block is finished off; it rumbles, falls on them, and the camera watches from the street, then the MIA screen',
+		// The kitchen's block brought to its rumble on the first step: it falls 4 s on, the shot
+		// holds 4 s on it coming down, then the MIA screen's slow blow, ink and stamp.
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:rumbling`,
+		// 250 ms frames (the most a frame feeds the core): 11 s on, the stamp landed.
+		frameMs: 250,
+		frame: 44,
+		hud: true
 	},
 	'flat-kitchen': {
 		about: "A furnished flat's kitchen (#1290) from the pilot's eyes",
@@ -420,6 +581,29 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: `${SHOT_CITY}&at=chase&shotpilot=sealed:roof`,
 		frame: 24,
 		camera: 'pilot,6,~180,-20'
+	},
+	'baked-garage-ramp': {
+		about:
+			"Baked collision (#1525): the pilot walks up the parking garage's ramp from its ground floor to deck 2 (city 5's garage), on the wedges baked from its model. Add --frames for the climb",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-225.46:0.25:549.6:0`,
+		frameMs: 100,
+		steps: [{ frame: 6, down: ['KeyW'] }],
+		frame: 70,
+		camera: 'pilot,5,~150,-18'
+	},
+	'baked-garage-deck': {
+		about:
+			"Baked collision (#1525): the pilot stood on the parking garage's deck 2, among its columns, beside the ramp lane's handrail (city 5's garage)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-229.5:3.55:566:90`,
+		frame: 24,
+		camera: 'pilot,6,~200,-15'
+	},
+	'baked-bank-roof': {
+		about:
+			"Baked collision (#1525): the pilot on the bank's roof, inside its parapet, at the roof's drawn height (city 5's bank; the hand-made box stood him on the parapet's top)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-391.5:8.27:-317.8:0`,
+		frame: 24,
+		camera: 'pilot,6,~160,-25'
 	},
 	'walkin-bank-street': {
 		about:

@@ -21,6 +21,8 @@ import {
 	WINDOW_GLINT,
 	windowDolls,
 	windowGlints,
+	windowDollsKnown,
+	warmWindowDolls,
 	type WindowDoll
 } from './windowDolls';
 
@@ -188,5 +190,68 @@ describe('the window glint (#1483)', () => {
 		const t = windowTarget(dolls[0]!);
 		expect(t.through).toBe('window');
 		expect(t.window?.pane).toBe(dolls[0]!.window.pane);
+	});
+});
+
+describe('placing the window dolls ahead of need, a slice a frame (#1619)', () => {
+	/** A clock that says each slice spent the whole budget: one slice a call. */
+	const ticking = () => {
+		let t = 0;
+		return () => (t += 10);
+	};
+
+	it('the same dolls placed at once, warmed a slice at a time, or finished part way', () => {
+		const seed = SEEDS[1]!;
+		const whole = windowDolls(macrossCity(seed), { offices: true });
+		expect(whole.length).toBeGreaterThan(0);
+		const fresh = macrossCity(seed);
+		expect(windowDollsKnown(fresh, { offices: true })).toBeNull();
+		const now = ticking();
+		let frames = 1;
+		while (!warmWindowDolls(fresh, { offices: true }, 5, now)) {
+			expect(windowDollsKnown(fresh, { offices: true })).toBeNull();
+			frames++;
+		}
+		// Spread over many frames, not one.
+		expect(frames).toBeGreaterThan(10);
+		expect(windowDollsKnown(fresh, { offices: true })).toEqual(whole);
+		expect(windowDolls(fresh, { offices: true })).toBe(windowDollsKnown(fresh, { offices: true }));
+		expect(warmWindowDolls(fresh, { offices: true }, 5, now)).toBe(true);
+		// Asked for part way through: finished there and then, the same.
+		const part = macrossCity(seed);
+		warmWindowDolls(part, { offices: true }, 5, now);
+		warmWindowDolls(part, { offices: true }, 5, now);
+		expect(windowDollsKnown(part, { offices: true })).toBeNull();
+		expect(windowDolls(part, { offices: true })).toEqual(whole);
+		// Plain and office insides are placed apart.
+		expect(windowDollsKnown(part)).toBeNull();
+	});
+
+	it('the protoculture warms them, and its window list is the same as placed at once', () => {
+		const layout = macrossCity(SEEDS[2]!);
+		const p = createProtoculture(worldOf(layout), { windows: true });
+		expect(p.windowsKnown()).toBeNull();
+		const now = ticking();
+		while (!p.warmWindows(5, now));
+		expect(p.windowsKnown()).toEqual(windowDolls(macrossCity(SEEDS[2]!)));
+		expect(p.windows()).toBe(p.windowsKnown());
+		// Off: nothing to warm, none known.
+		const off = createProtoculture(worldOf(layout));
+		expect(off.warmWindows(5, now)).toBe(true);
+		expect(off.windowsKnown()).toEqual([]);
+	});
+
+	it('no one slice is anywhere near the whole placement', () => {
+		const layout = macrossCity(SEEDS[1]!);
+		const slices: number[] = [];
+		const t0 = performance.now();
+		for (;;) {
+			const s0 = performance.now();
+			const done = warmWindowDolls(layout, { offices: true }, 0);
+			slices.push(performance.now() - s0);
+			if (done) break;
+		}
+		const total = performance.now() - t0;
+		expect(Math.max(...slices)).toBeLessThan(total / 3);
 	});
 });

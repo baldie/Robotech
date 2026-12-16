@@ -3,13 +3,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { withDepots } from '../depot/depots';
 import { interiorFor, streetDoorsOf } from './interior';
-import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS, TOWER_IDS } from './kits';
+import { ITEM_SIZES, ITEM_TRIANGLES, PREFAB_IDS, TOWER_IDS, type PrefabId } from './kits';
 import { MAX_TOP, type CityLayout, type Rect } from './layout';
 import type { Side } from '../depot/depots';
 import { macrossCity } from './levels';
 import {
+	BAKED_PREFABS,
 	PREFAB,
 	PREFABS,
+	pickBakedCollision,
 	pickPrefabLots,
 	pickPrefabs,
 	pickTowers,
@@ -37,6 +39,41 @@ const cityOf = (seed: number) => {
 
 const within = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof a) =>
 	a.x0 >= b.x0 - 1e-6 && a.x1 <= b.x1 + 1e-6 && a.z0 >= b.z0 - 1e-6 && a.z1 <= b.z1 + 1e-6;
+
+describe('pre-built buildings: collision baked from their models (#1525)', () => {
+	it('is standard, `?bakedcollision=off` the hand-made boxes', () => {
+		expect(pickBakedCollision('')).toBe('baked');
+		expect(pickBakedCollision('?bakedcollision=off')).toBe('off');
+		const baked = cityLayout('?prefabdoors=sealed', 5).buildings.filter((b) => b.prefab?.baked);
+		expect(baked.length).toBeGreaterThan(0);
+		for (const b of baked)
+			expect(b.parts.length, b.prefab!.id).toBe(
+				BAKED_PREFABS[b.prefab!.id as PrefabId].parts.length
+			);
+		const off = cityLayout('?prefabdoors=sealed&bakedcollision=off', 5).buildings.filter(
+			(b) => b.prefab
+		);
+		expect(off.some((b) => b.prefab!.baked)).toBe(false);
+		for (const b of off.filter((q) => prefabKit(q.prefab!.id) === 'prefabs'))
+			expect(b.parts.length, b.prefab!.id).toBe(PREFABS[b.prefab!.id].parts.length);
+	});
+
+	it("keeps each one's footprint, main roof last, and its stand-in as the hand-made one drew it", () => {
+		for (const id of PREFAB_IDS) {
+			const p = BAKED_PREFABS[id];
+			for (const q of p.parts) expect(within(q, p.foot), `${id} ${JSON.stringify(q)}`).toBe(true);
+			expect(p.parts[0]!.y0, id).toBe(0);
+			const top = p.parts.at(-1)!;
+			const area = (q: Rect) => (q.x1 - q.x0) * (q.z1 - q.z0);
+			expect(area(top), id).toBeGreaterThanOrEqual(Math.max(...p.parts.map(area)) / 2);
+			// The stand-in: the hand-made parts set in, or the hand-made stand-in.
+			const hand = PREFABS[id];
+			expect(p.standIn!.length, id).toBe(
+				hand.standIn?.length ?? hand.parts.filter((q) => !q.solidOnly).length
+			);
+		}
+	});
+});
 
 describe('pre-built buildings (#1295)', () => {
 	it('are standard, `?prefabs=old` the generated city', () => {

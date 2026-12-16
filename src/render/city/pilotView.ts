@@ -30,8 +30,9 @@ import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Vec3 } from '../../core/math';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
-import { setPilotCaster } from '../casters';
+import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
 import { coplanar } from '../coplanar';
+import { castsAgain, noShadow } from '../shadowPolicy';
 import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
@@ -39,6 +40,8 @@ import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pi
 import { PROP_BANDS } from './kitView';
 import { propFragment } from './propShader';
 import { coverMaterial, coverOptions } from './cover';
+import { pilotLivery } from './pilotLivery';
+import type { Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
 	readonly x: number;
@@ -82,6 +85,17 @@ export interface PilotPose {
 export interface PilotViewOptions {
 	/** The pilot casts (#935): the city's sun shadow and the contact shadow. `?pilotshadow=off` is false. */
 	readonly shadow?: boolean;
+	/**
+	 * Another player's pilot (#1620, #1645): loads its own model, leaving the
+	 * scene's preload to the local pilot, and casts as a remote caster
+	 * (casters.ts), never in the local pilot's one slot.
+	 */
+	readonly remote?: boolean;
+	/**
+	 * The player's colour on the helmet stripe (#1578, core/livery/livery):
+	 * red, today's, by default. Options > Experimental > Livery colour.
+	 */
+	readonly livery?: Livery;
 }
 
 export interface PilotView {
@@ -198,10 +212,13 @@ function pilotMaterial(
 	name: string,
 	look: CityLook,
 	tint: readonly [number, number, number],
-	map: BaseTexture
+	map: BaseTexture,
+	livery: Livery
 ): ShaderMaterial {
 	// On foot in the tunnel, under its roof (#1085, cover.ts).
 	const cover = coverOptions(scene);
+	// The helmet stripe in the player's colour (#1578): nothing added for red.
+	const paint = pilotLivery(livery);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -219,12 +236,14 @@ function pilotMaterial(
 				'hazeRange',
 				'ink',
 				'bands',
-				...cover.uniforms
+				...cover.uniforms,
+				...paint.uniforms
 			],
 			samplers: ['map'],
-			defines: cover.defines
+			defines: [...cover.defines, ...paint.defines]
 		}
 	);
+	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
@@ -302,7 +321,7 @@ export function createPilotView(
 	scene: Scene,
 	look: CityLook,
 	model: PilotModel = 'trellis',
-	{ shadow = true }: PilotViewOptions = {}
+	{ shadow = true, remote = false, livery = 'red' }: PilotViewOptions = {}
 ): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -320,6 +339,14 @@ export function createPilotView(
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
 	const contact = shadow ? contactDisc(scene) : null;
+	/** Another player's pilot casts as a remote caster (#1645), its meshes added once built. */
+	const remoteCaster = shadow && remote ? addRemoteCaster(scene) : null;
+	/** What this view put in the scene's one pilot slot, if it holds it: only that is cleared (#1620). */
+	let owned: PilotCaster | null = null;
+	const release = () => {
+		if (owned && pilotCaster(scene) === owned) setPilotCaster(scene, null);
+		owned = null;
+	};
 	/** Counts the poses shown, each one that differs from the last (#935): the shadow map redraws on a change. */
 	let poseStamp = 0;
 	let lastPose: PilotPose | null = null;
@@ -357,12 +384,13 @@ export function createPilotView(
 			mesh.isPickable = false;
 			// Skinned, its bounds are the bind pose's: never culled by them.
 			mesh.alwaysSelectAsActiveMesh = true;
-			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture);
+			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture, livery);
 			material.setFloat('fade', faded);
 			mesh.material = material;
 			materials.set(part.slot, material);
 			meshes.push(mesh);
 		}
+		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
 		for (const m of from) {
 			m.material?.dispose();
@@ -384,8 +412,9 @@ export function createPilotView(
 		apply(wanted);
 	}
 
-	const preloaded = preloads.get(scene);
-	preloads.delete(scene);
+	// Another player's pilot loads its own (#1620): the preload is the local pilot's.
+	const preloaded = remote ? undefined : preloads.get(scene);
+	if (!remote) preloads.delete(scene);
 	if (preloaded && preloaded.model !== model)
 		void preloaded.load.then((c) => c.dispose()).catch(() => undefined);
 	const load = preloaded?.model === model ? preloaded.load : loadPilot(scene, model);
@@ -427,16 +456,22 @@ export function createPilotView(
 				contact.material.setFloat('alpha', under.alpha);
 			}
 		}
+		// A remote pilot casts through its remote caster: hidden, its meshes draw in no pass.
+		if (remoteCaster) return;
 		// Sat in a car (#1333, core's run.drive.seat), the car casts and the
 		// pilot does not (#1492): back on their feet, the shadow comes back.
 		if (!pose || pose.seat) {
 			lastPose = null;
-			setPilotCaster(scene, null);
+			release();
+			// In the car's cabin, inside its shadow (#1650): lifted once they stand.
+			if (pose?.seat) noShadow(meshes, 'interior-only');
 			return;
 		}
+		castsAgain(meshes);
 		if (!lastPose || !samePose(lastPose, pose)) poseStamp++;
 		lastPose = pose;
-		setPilotCaster(scene, { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp });
+		owned = { meshes, x: pose.x, y: pose.y, z: pose.z, pose: poseStamp };
+		setPilotCaster(scene, owned);
 	}
 
 	function apply(pose: PilotPose | null) {
@@ -492,7 +527,9 @@ export function createPilotView(
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);
-			setPilotCaster(scene, null);
+			// Only its own shadow goes (#1620): never the local pilot's for a remote copy's.
+			remoteCaster?.remove();
+			release();
 			contact?.mesh.dispose();
 			contact?.material.dispose();
 			for (const m of meshes) m.dispose();

@@ -10,7 +10,7 @@
  *
  * The stages are the capture and test poses (`?at=doors`, `?at=song`,
  * `?spare=bay`, `?repairpose=`, `?beaconpose=`, `?trampose=`, and #1315's
- * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=` for `npm run shot`), applied in the
+ * `?shotfoes=`, `?shotpilot=`, `?shotdrive=`, #1398's `?shotholes=` and #1478's `?shotlift=`, #1616's `?shotstore=` for `npm run shot`), applied in the
  * order the page lists them, each a no-op where the run cannot take it.
  */
 import { beaconPose, type BeaconPoseKind } from '../beacon/pose';
@@ -24,6 +24,8 @@ import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import { liftPose } from '../spacy/pose';
+import { createWallet } from '../economy/economy';
+import { createWaves } from '../waves/waves';
 import { createRun, raiseSpare, stageSong, type Run, type RunRules } from '../run';
 
 /** Where a run starts (core/run `createRun`). */
@@ -65,13 +67,64 @@ export type StartStage =
 	  }
 	/**
 	 * `?shotdrive=` (#810): the pilot in the drivable car nearest the craft,
-	 * `dying` with nothing left in it, so its first step kills it. `ahead`
-	 * (#1510, `?shotdrive=ram`): the parked Guardian moved to stand across
-	 * the car's way, a leg that many metres off its nose.
+	 * `dying` with nothing left in it, so its first step kills it; `hurt` (#1497)
+	 * one hit in, or down to its last. `ahead` (#1510, `?shotdrive=ram`): the
+	 * parked Guardian moved to stand across the car's way, a leg that many
+	 * metres off its nose.
 	 */
-	| { readonly kind: 'drive'; readonly dying: boolean; readonly ahead?: number }
+	| {
+			readonly kind: 'drive';
+			readonly dying: boolean;
+			readonly hurt?: 'one' | 'last';
+			readonly ahead?: number;
+	  }
 	/** `?shotlift=` (#1478): on the U.N. Spacy hangar's lift, `deck` of the way down, riding on down. */
-	| { readonly kind: 'lift'; readonly deck: number };
+	| { readonly kind: 'lift'; readonly deck: number }
+	/**
+	 * `?shotwrecks=` (#1497): the `count` drivable cars nearest the craft, past
+	 * the very nearest (the one `?shotdrive=` takes), left where they stand,
+	 * in turn dead, on their last hit and one hit in.
+	 */
+	| { readonly kind: 'wrecks'; readonly count: number }
+	/**
+	 * `?shotstore=<seconds>[:<dolls>]` (#1616): the wave just cleared, the
+	 * countdown `left` seconds from the next, `dolls` in the wallet. With the
+	 * economy only.
+	 */
+	| { readonly kind: 'store'; readonly left: number; readonly dolls: number };
+
+/** `?shotstore=30:12` (#1616, capture only; `sim`): the countdown's seconds left and the dolls held. */
+export function shotStore(search: string): { left: number; dolls: number } | null {
+	const raw = new URLSearchParams(search).get('shotstore');
+	if (!raw) return null;
+	const [a, b] = raw.split(':').map(Number);
+	if (!Number.isFinite(a) || (a as number) < 0) return null;
+	const dolls = Number.isInteger(b) && (b as number) >= 0 ? (b as number) : 0;
+	return { left: a as number, dolls };
+}
+
+/** The store's moment (#1616): the wave cleared, the countdown running, dolls in hand. */
+function storePose(r: Run, rules: RunRules, left: number, dolls: number): Run {
+	const economy = rules.economy;
+	if (!economy || !rules.waves) return r;
+	const waves = r.waves ?? createWaves(rules.waves);
+	const phaseMs = Math.max(0, economy.countdownMs - left * 1000);
+	return {
+		...r,
+		lead: null,
+		waves: { ...waves, phase: 'quiet', phaseMs, escorts: [] },
+		wallet: { ...(r.wallet ?? createWallet()), dolls }
+	};
+}
+
+/** `?shotwrecks=` at most (#1497). */
+export const SHOT_WRECKS_MAX = 12;
+
+/** `?shotwrecks=N` (#1497, capture and perf only): how many hurt cars to stage, 0 for none. */
+export function shotWrecks(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shotwrecks'));
+	return Number.isInteger(n) && n > 0 ? Math.min(n, SHOT_WRECKS_MAX) : 0;
+}
 
 /** How a new run starts: plain data, on the wire as the `start` message. */
 export interface RunStart {
@@ -110,12 +163,45 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 		case 'pilot':
 			return placePilot(r, rules, stage.at, stage.yaw);
 		case 'drive': {
-			const seated = seatInCar(r, rules, stage.dying);
+			const seated = seatInCar(r, rules, stage.dying, stage.hurt);
 			return stage.ahead !== undefined ? parkAcross(seated, rules, stage.ahead) : seated;
 		}
 		case 'lift':
 			return liftPose(r, rules, stage.deck);
+		case 'wrecks':
+			return hurtCars(r, rules, stage.count);
+		case 'store':
+			return storePose(r, rules, stage.left, stage.dolls);
 	}
+}
+
+/**
+ * `count` drivable cars round the craft hurt (#1497, for `npm run shot` and
+ * the perf bench): the nearest left alone for `?shotdrive=`, the next ones in
+ * turn dead, on their last hit and one hit in, each where it was parked.
+ */
+function hurtCars(r: Run, rules: RunRules, count: number): Run {
+	const kit = rules.drive;
+	if (!kit) return r;
+	const { x, z } = r.craft.position;
+	const near = [...kit.cars]
+		.sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || a.id - b.id)
+		.slice(1, 1 + count);
+	let cars = r.cars ?? [];
+	near.forEach((car, i) => {
+		const full = kit.tuning.classes[car.cls].health;
+		const health = i % 3 === 0 ? 0 : i % 3 === 1 ? 1 : full - 1;
+		cars = kit.code.withMoved(cars, {
+			id: car.id,
+			x: car.x,
+			y: car.y,
+			z: car.z,
+			heading: car.heading,
+			health,
+			dead: health <= 0
+		});
+	});
+	return { ...r, cars };
 }
 
 /**
@@ -124,7 +210,7 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
  * Dying: its health gone but not yet dead, so the first step's own drive
  * code kills it (the sputter, the coast, the dented look), as a crash would.
  */
-function seatInCar(r: Run, rules: RunRules, dying: boolean): Run {
+function seatInCar(r: Run, rules: RunRules, dying: boolean, hurt?: 'one' | 'last'): Run {
 	const kit = rules.drive;
 	if (!kit || !rules.foot) return r;
 	const { x, z } = r.craft.position;
@@ -135,7 +221,9 @@ function seatInCar(r: Run, rules: RunRules, dying: boolean): Run {
 	const out = placePilot(r, rules, { x: car.x, y: car.y, z: car.z }, car.heading);
 	if (!out.foot) return r;
 	const boarded = kit.code.boardCar({ car, runs: true }, out.cars, kit.tuning);
-	const d = dying ? { ...boarded, health: 0 } : boarded;
+	// Hurt (#1497): one foe's round in, or every one but the last.
+	const hits = hurt === 'one' ? 1 : hurt === 'last' ? Math.max(0, boarded.health - 1) : 0;
+	const d = dying ? { ...boarded, health: 0 } : kit.code.hitCar(boarded, hits).drive;
 	const pilot = kit.code.seatedPilot(
 		{ ...out.foot, yaw: d.heading, facing: d.heading },
 		d,
@@ -252,9 +340,17 @@ function isStage(x: unknown): x is StartStage {
 		case 'holes':
 			return isFinite(x['count']) && Number.isInteger(x['count']);
 		case 'drive':
-			return typeof x['dying'] === 'boolean' && (x['ahead'] === undefined || isFinite(x['ahead']));
+			return (
+				typeof x['dying'] === 'boolean' &&
+				(x['hurt'] === undefined || x['hurt'] === 'one' || x['hurt'] === 'last') &&
+				(x['ahead'] === undefined || isFinite(x['ahead']))
+			);
 		case 'lift':
 			return isFinite(x['deck']);
+		case 'wrecks':
+			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
+		case 'store':
+			return isFinite(x['left']) && Number.isInteger(x['dolls']) && (x['dolls'] as number) >= 0;
 		case 'pilot': {
 			const at = x['at'];
 			return (

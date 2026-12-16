@@ -28,6 +28,7 @@ import {
 	type HullsLook
 } from './fleet';
 import type { BattlePlan } from './plan';
+import { noShadow } from '../shadowPolicy';
 
 /**
  * Mirrors fleet.ts remapRadius: slide the vertex along its ray from the eye into the ship's slice.
@@ -305,6 +306,8 @@ export function buildFleet(plan: BattlePlan, templates: Templates, options: Flee
 		);
 		const template = fromHero ? hero : isHero && full ? full : light;
 		const mesh = template.clone(`battle hull ${rank}`, null, true, false);
+		// The backdrop battle, kilometres off and squeezed into the sky's shell (#1650).
+		noShadow([mesh], 'sky');
 		mesh.setEnabled(true);
 		mesh.position.set(...pose.position);
 		const m = Matrix.FromValues(...pose.bow, 0, ...pose.crown, 0, ...pose.side, 0, 0, 0, 0, 1);
