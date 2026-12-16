@@ -36,6 +36,12 @@
 			"sha": "1c5fa8cc87075398c3961aad31157aff80e69456",
 			"result": "2 filed (#1691, #1695), 0 dropped by verifier, 0 by gate; 1 sibling trigger added to #1679",
 			"scans": 1
+		},
+		"city-layout": {
+			"at": "2026-12-16T14:23:56.236Z",
+			"sha": "6ea79a31d33d2a18bfc67510081725220c0431e0",
+			"result": "2 filed (#1732, #1733), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
