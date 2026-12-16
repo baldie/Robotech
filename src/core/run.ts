@@ -201,7 +201,13 @@ import {
 	type CutTuning
 } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
-import { barrageView, warned, type BarrageTuning, type BarrageView } from './beacon/barrage';
+import {
+	barrageView,
+	pilotAt,
+	warned,
+	type BarrageTuning,
+	type BarrageView
+} from './beacon/barrage';
 import {
 	beaconOffer,
 	createBeacon,
@@ -813,8 +819,8 @@ export interface RunRules {
 		} | null;
 		/**
 		 * The barrage's warning (#1618, core/beacon/barrage): the red ring, the
-		 * siren and the indoor alert, and the volley held to them. Absent or
-		 * null: today's strike, no warning (`?barragewarn=` off).
+		 * siren and the alert for every pilot (#1727), and the volley held to
+		 * them. Absent or null: no warning (`?barragewarn=off`).
 		 */
 		readonly warn?: BarrageTuning | null;
 	} | null;
@@ -3001,18 +3007,18 @@ function strike(
 /**
  * The barrage's warning this step (#1618, core/beacon/barrage), with it on:
  * the red ring's zone after the strike's step, the siren's start the step
- * the beacon went down (`before` the step's start), and the pilot's indoor
- * alert. Read off the strike's own clock; nothing here changes the run.
+ * the beacon went down (`before` the step's start), and whether the pilot
+ * is in the zone (#1727), wherever they are (`pilotAt`). Read off
+ * the strike's own clock; nothing here changes the run.
  */
 function barraged(step: RunStep, before: Beacon | null | undefined, rules: BeaconRules): RunStep {
 	if (!rules.warn) return step;
 	const { run } = step;
-	const { foot } = run;
 	const view = barrageView(
 		before,
 		run.beacon,
 		run.clock,
-		foot?.position ?? null,
+		pilotAt(run),
 		rules.roofs,
 		rules.warn,
 		rules.tuning,

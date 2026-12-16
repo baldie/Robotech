@@ -6,7 +6,7 @@
  */
 import type { Scene } from '@babylonjs/core/scene';
 import type { Ear } from '../../core/audio/intruder';
-import { pickBarrageWarn, type BarrageView } from '../../core/beacon/barrage';
+import { barrageWarn, type BarrageView } from '../../core/beacon/barrage';
 import { CITY_FLOOR } from '../../core/guardian/floor';
 import type { EngineAudio } from '../../ui/engineAudio';
 import type { BarrageSiren } from '../../ui/barrageSiren';
@@ -21,11 +21,11 @@ export interface BarrageWireDeps {
 }
 
 export function wireBarrage({ hud, scene, engineSound, search }: BarrageWireDeps) {
-	// The barrage's alert (#1618): inside a building in the Destroid's red ring.
+	// The barrage's alert (#1618, #1727): every pilot, red while in the Destroid's red ring.
 	const barrageAlert = createBarrageAlert(hud);
 	/** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
 	let barrageNow: BarrageView | null = null;
-	const barragePick = pickBarrageWarn(search);
+	const barrageOn = barrageWarn(search) !== null;
 	let barrageRing: BarrageRing | null = null;
 	let barrageSiren: BarrageSiren | null = null;
 	let barrageAsked = false;
@@ -41,12 +41,12 @@ export function wireBarrage({ hud, scene, engineSound, search }: BarrageWireDeps
 		 */
 		frame(ear: Ear | null, live: boolean) {
 			const view = live ? barrageNow : null;
-			if (view && !barrageAsked && barragePick !== 'off') {
+			if (view && !barrageAsked && barrageOn) {
 				barrageAsked = true;
 				void Promise.all([import('./barrageRing'), import('../../ui/barrageSiren')])
 					.then(([ring, siren]) => {
 						barrageRing = ring.createBarrageRing(scene);
-						barrageSiren = siren.createBarrageSiren(engineSound, barragePick);
+						barrageSiren = siren.createBarrageSiren(engineSound);
 					})
 					.catch((error: unknown) => console.error('The barrage warning could not load', error));
 			}
