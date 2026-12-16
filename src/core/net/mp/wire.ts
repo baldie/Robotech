@@ -231,7 +231,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped({
 		kind: () => true,
-		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num)
+		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
+		ack: nullOr(tick)
 	})
 };
 

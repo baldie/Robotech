@@ -19,6 +19,11 @@ export interface Link<Out, In> {
 	/** Closes the channel, both ends. */
 	close(): void;
 	readonly open: boolean;
+	/**
+	 * The pipe can lose a message (spec section 4.3): the client then repeats
+	 * what the room has not acknowledged. Absent or false: ordered and reliable.
+	 */
+	readonly lossy?: boolean;
 }
 
 export interface SimOptions {
@@ -36,6 +41,8 @@ export interface SimOptions {
 	readonly stalls?: readonly { readonly at: number; readonly ms: number }[];
 	/** The channel goes down for good at this time. */
 	readonly disconnectAt?: number;
+	/** Says the pipe can lose a message whatever `drop` is (default: when `drop` is above 0). */
+	readonly lossy?: boolean;
 	readonly seed?: number;
 }
 
@@ -96,7 +103,8 @@ export function createSimTransport<Up, Down>(
 			close: shut,
 			get open() {
 				return open;
-			}
+			},
+			lossy: false
 		};
 	}
 	const toClient = new Set<(m: Down) => void>();

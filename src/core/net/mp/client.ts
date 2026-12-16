@@ -41,6 +41,8 @@ export interface MpClient {
 	latest(id: SeatId): Pose | null;
 	/** Every other seat, drawn at `atMs` (render time, 100 ms behind the newest pose). */
 	remotes(atMs: number): readonly RemotePlayer[];
+	/** Records sent that the room has not acknowledged yet. */
+	readonly unacked: number;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -110,6 +112,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		},
 		get refused() {
 			return refused;
+		},
+		get unacked() {
+			return -1;
 		},
 		send(record, at) {
 			batch.push(toWire(record));

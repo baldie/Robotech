@@ -52,6 +52,8 @@ export interface Room {
 	readonly roster: readonly RosterEntry[];
 	/** Records waiting in a seat's queue. */
 	queued(seat: SeatId): number;
+	/** The seat's acknowledgement, as its snapshots carry it (null before its first record). */
+	acked(seat: SeatId): number | null;
 }
 
 export interface RoomOptions {
@@ -190,7 +192,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					.map((s) => ({ id: s.id, pose: s.pose! }));
 				const data = encodeSnap({ tick: ticks, players });
 				for (const seat of seats.values())
-					out.push({ to: seat.conn, message: { kind: 'snap', data } });
+					out.push({ to: seat.conn, message: { kind: 'snap', data, ack: null } });
 			}
 			return { tick: ticks, out, reads };
 		},
@@ -200,6 +202,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 		get roster() {
 			return roster();
 		},
-		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0
+		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
+		acked: () => -1
 	};
 }
