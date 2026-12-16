@@ -1063,3 +1063,14 @@ export function pickRuinStages(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ruinstages')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
+
+/**
+ * Smoke and dust under every floor's ceiling from a building's heavy stage,
+ * fire on every floor in its last leg (#1709, standard): `view`, it only
+ * looks. Goes with the stages (`?ruinstages=off` takes it too);
+ * `?insidesmoke=off` is its own kill switch: #531's haze at the last leg.
+ */
+export function pickInsideSmoke(search: string): boolean {
+	const raw = new URLSearchParams(search).get('insidesmoke')?.trim().toLowerCase();
+	return pickRuinStages(search) && !(raw === 'off' || raw === '0' || raw === 'false');
+}

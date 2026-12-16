@@ -54,7 +54,7 @@ import { castShadow, noShadow } from '../shadowPolicy';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { floorTexels, type BunkerFloor } from './hangarFloorTexture';
+import { floorTexels } from './hangarFloorTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -375,7 +375,7 @@ function around(
 	rect(p.x1, r.x1, p.z0, p.z1);
 }
 
-/** The hall's floor alone, in one colour (a textured floor's tint, #1647). */
+/** The hall's floor alone, in one colour (the textured floor's tint, #1647). */
 export function floorModel(h: SpacyHangar, colour: readonly [number, number, number]): Geometry {
 	const g = geometry();
 	around(g, h, h.floor, true, colour);
@@ -663,15 +663,12 @@ export function createSpacyHangarView(
 	options: {
 		readonly models?: boolean;
 		readonly lowPower?: boolean;
-		/** The floor (#1647, `?bunkerfloor=`): today's flat grey, or textured. */
-		readonly floor?: BunkerFloor;
 	} = {}
 ): SpacyHangarView {
-	const { models = true, lowPower = false, floor: floorLook = 'flat' } = options;
+	const { models = true, lowPower = false } = options;
 	const mat = material(scene, look, 'U.N. Spacy hangar');
-	// A textured floor (#1647): one texture over the whole hall, made the first time the hall
+	// The floor (#1647, #1726): one texture over the whole hall, made the first time the hall
 	// shows (a few hundred milliseconds, so not at boot). Until then its meshes are off.
-	const textured = floorLook !== 'flat' ? floorLook : null;
 	let texture: RawTexture | null = null;
 	let floorMat: ShaderMaterial | null = null;
 	let floorShadowMat: ShaderMaterial | null = null;
@@ -679,8 +676,8 @@ export function createSpacyHangarView(
 	const shadowMat = material(scene, look, 'U.N. Spacy hangar: shadows');
 	coplanar(shadowMat, 'hallShadow');
 	const makeFloor = () => {
-		if (!textured || floorMat) return;
-		const t = floorTexels(h, textured, lowPower);
+		if (floorMat) return;
+		const t = floorTexels(h, lowPower);
 		texture = new RawTexture(
 			t.data,
 			t.width,
@@ -705,17 +702,15 @@ export function createSpacyHangarView(
 		// Over a textured floor the shadows darken it, so its paint still reads in them.
 		floorShadowMat = material(scene, look, 'U.N. Spacy hangar: floor shadows', detail);
 		coplanar(floorShadowMat, 'hallShadow');
-		if (floorMesh) floorMesh.material = floorMat;
+		floorMesh.material = floorMat;
 		if (shadows) shadows.material = floorShadowMat;
 	};
 	const L = SPACY_LOOK;
-	const shadowTint = textured
-		? ([0, 1, 2].map((k) => L.shadow[k]! / L.floor[k]!) as unknown as readonly [
-				number,
-				number,
-				number
-			])
-		: L.shadow;
+	const shadowTint = [0, 1, 2].map((k) => L.shadow[k]! / L.floor[k]!) as unknown as readonly [
+		number,
+		number,
+		number
+	];
 	const { s } = frameOf(h);
 	const parts: { mesh: Mesh; triangles: number }[] = [];
 	const add = (name: string, g: Geometry) => {
@@ -737,15 +732,12 @@ export function createSpacyHangarView(
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', deckModel(h));
 	const shaft = add('Hangar: shaft', shaftModel(h));
-	const hall = add('Hangar: hall', hallModel(h, !textured));
-	let floorMesh: Mesh | null = null;
-	if (textured) {
-		const g = floorModel(h, [1, 1, 1]);
-		// Its own material once the texture is made (`makeFloor`); off until then.
-		floorMesh = build(scene, 'Hangar: floor', g, mat);
-		parts.push({ mesh: floorMesh, triangles: g.positions.length / 9 });
-		floorMesh.setEnabled(false);
-	}
+	const hall = add('Hangar: hall', hallModel(h, false));
+	// The floor, its own material once the texture is made (`makeFloor`); off until then.
+	const floorGeometry = floorModel(h, [1, 1, 1]);
+	const floorMesh: Mesh = build(scene, 'Hangar: floor', floorGeometry, mat);
+	parts.push({ mesh: floorMesh, triangles: floorGeometry.positions.length / 9 });
+	floorMesh.setEnabled(false);
 	for (const m of [collar, left, right, deck, ...Object.values(lamps)])
 		m.position.set(h.at.x, h.ground, h.at.z);
 
@@ -825,7 +817,7 @@ export function createSpacyHangarView(
 				below = showHall;
 				if (showHall) makeFloor();
 				hall.setEnabled(showHall);
-				floorMesh?.setEnabled(showHall);
+				floorMesh.setEnabled(showHall);
 				shadows?.setEnabled(showHall);
 			}
 			if (kitSet) {
