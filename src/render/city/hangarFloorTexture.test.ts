@@ -1,7 +1,6 @@
-// The U.N. Spacy hangar's floor texture (#1647): its picker, its size on a
+// The U.N. Spacy hangar's floor texture (#1647): its size on a
 // phone, and that it is the floor it says it is: the concrete's mean is today's
-// grey, the plain look has no paint, the marked one paints a bay round every
-// Destroid and rig inside the hall.
+// grey, and it paints a bay round every Destroid and rig inside the hall.
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/simCity';
 import {
@@ -10,21 +9,12 @@ import {
 	floorFrame,
 	floorPlan,
 	floorTexels,
-	pickBunkerFloor,
 	toFloor
 } from './hangarFloorTexture';
 
 const hangar = (seed: number) => cityLayout('?unhangar=on', seed).spacyHangar!;
 
-describe('Bunker floor (#1647)', () => {
-	it('picks flat (today) unless the link says marked or slabs', () => {
-		expect(pickBunkerFloor('')).toBe('flat');
-		expect(pickBunkerFloor('?bunkerfloor=flat')).toBe('flat');
-		expect(pickBunkerFloor('?bunkerfloor=nonsense')).toBe('flat');
-		expect(pickBunkerFloor('?bunkerfloor=Marked')).toBe('marked');
-		expect(pickBunkerFloor('?bunkerfloor=slabs')).toBe('slabs');
-	});
-
+describe('Hangar floor (#1647, #1726)', () => {
 	it('frames the hall: its corners map to (0, 0) and (length, depth)', () => {
 		for (const seed of [1, 5]) {
 			const h = hangar(seed);
@@ -48,24 +38,19 @@ describe('Bunker floor (#1647)', () => {
 
 	it('is one texture, halved on low power, the same for the same hangar', () => {
 		const h = hangar(1);
-		const a = floorTexels(h, 'slabs', true);
+		const a = floorTexels(h, true);
 		expect([a.width, a.height]).toEqual([FLOOR_TEXELS.width / 2, FLOOR_TEXELS.height / 2]);
-		const b = floorTexels(h, 'slabs', true);
+		const b = floorTexels(h, true);
 		expect(Buffer.from(a.data).equals(Buffer.from(b.data))).toBe(true);
 	});
 
-	it("keeps today's grey on average, and the plain look carries no paint", () => {
-		const { data } = floorTexels(hangar(1), 'slabs', true);
+	it("keeps today's grey on average under the paint", () => {
+		const { data } = floorTexels(hangar(1), true);
 		const mean = [0, 0, 0];
-		let yellow = 0;
-		for (let n = 0; n < data.length; n += 4) {
-			for (let k = 0; k < 3; k++) mean[k]! += data[n + k]!;
-			if (data[n]! - data[n + 2]! > 40) yellow++;
-		}
+		for (let n = 0; n < data.length; n += 4) for (let k = 0; k < 3; k++) mean[k]! += data[n + k]!;
 		const texels = data.length / 4;
 		for (let k = 0; k < 3; k++)
 			expect(Math.abs(mean[k]! / texels / 255 - FLOOR_LOOK.concrete[k]!)).toBeLessThan(0.04);
-		expect(yellow).toBe(0);
 	});
 
 	it('marks a bay round every Destroid and rig, a number in each, all inside the hall', () => {
@@ -90,7 +75,7 @@ describe('Bunker floor (#1647)', () => {
 		}
 		const white = plan.paint.filter((p) => p.colour === FLOOR_LOOK.white);
 		expect(white.length).toBeGreaterThan(0);
-		const { data } = floorTexels(h, 'marked', true);
+		const { data } = floorTexels(h, true);
 		let yellow = 0;
 		for (let n = 0; n < data.length; n += 4) if (data[n]! - data[n + 2]! > 40) yellow++;
 		expect(yellow).toBeGreaterThan(1000);
