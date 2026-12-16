@@ -107,66 +107,6 @@
 			}
 		]
 	},
-	"livery-red": {
-		"about": "The pilot's helmet stripe in red (#1578, `?livery=`), close, out of the Veritech on the hangar's lift",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&shotlift=1&death=off&livery=red",
-		"steps": [
-			{
-				"frame": 30,
-				"press": ["KeyF"]
-			}
-		],
-		"frame": 60,
-		"camera": "pilot,2.2,~200,-8"
-	},
-	"livery-blue": {
-		"about": "The pilot's helmet stripe in blue (#1578, `?livery=`), close, out of the Veritech on the hangar's lift",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&shotlift=1&death=off&livery=blue",
-		"steps": [
-			{
-				"frame": 30,
-				"press": ["KeyF"]
-			}
-		],
-		"frame": 60,
-		"camera": "pilot,2.2,~200,-8"
-	},
-	"livery-green": {
-		"about": "The pilot's helmet stripe in green (#1578, `?livery=`), close, out of the Veritech on the hangar's lift",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&shotlift=1&death=off&livery=green",
-		"steps": [
-			{
-				"frame": 30,
-				"press": ["KeyF"]
-			}
-		],
-		"frame": 60,
-		"camera": "pilot,2.2,~200,-8"
-	},
-	"livery-yellow": {
-		"about": "The pilot's helmet stripe in yellow (#1578, `?livery=`), close, out of the Veritech on the hangar's lift",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&shotlift=1&death=off&livery=yellow",
-		"steps": [
-			{
-				"frame": 30,
-				"press": ["KeyF"]
-			}
-		],
-		"frame": 60,
-		"camera": "pilot,2.2,~200,-8"
-	},
-	"livery-purple": {
-		"about": "The pilot's helmet stripe in purple (#1578, `?livery=`), close, out of the Veritech on the hangar's lift",
-		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&shotlift=1&death=off&livery=purple",
-		"steps": [
-			{
-				"frame": 30,
-				"press": ["KeyF"]
-			}
-		],
-		"frame": 60,
-		"camera": "pilot,2.2,~200,-8"
-	},
 	"hangar-floor": {
 		"about": "The hangar's floor (#1647) from the pilot's eyes, on foot on the walkway facing a Destroid's bay",
 		"query": "biome=city&cityseed=5&intro=0&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180",

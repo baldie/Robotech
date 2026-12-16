@@ -4173,9 +4173,9 @@ engine.runRenderLoop(() => {
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-				// Not in a car (#1628): a blast near it is a lurch on foot, nothing in the seat.
+				// In a car (#1735), only a round landing within its blast of the car rocks the seat.
 				graze.jolt(
-					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160))
+					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160), at)
 				);
 			}
 		}

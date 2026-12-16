@@ -1,34 +1,5 @@
 [
 	{
-		"param": "livery",
-		"label": "Livery colour",
-		"about": "Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
-		"issue": 1578,
-		"options": [
-			{
-				"value": null,
-				"label": "Red"
-			},
-			{
-				"value": "blue",
-				"label": "Blue"
-			},
-			{
-				"value": "green",
-				"label": "Green"
-			},
-			{
-				"value": "yellow",
-				"label": "Yellow"
-			},
-			{
-				"value": "purple",
-				"label": "Purple"
-			}
-		],
-		"kind": "choice"
-	},
-	{
 		"param": "mptabs",
 		"label": "Multiplayer tracer: two tabs",
 		"about": "Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
