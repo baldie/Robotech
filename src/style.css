@@ -1138,6 +1138,20 @@ body.ended #carried {
 #waves[hidden] {
 	display: none;
 }
+/* The barrage's alert (#1618): top centre, under the waves; never takes a touch. */
+#barrage-alert {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.5rem);
+	left: 50%;
+	transform: translateX(-50%);
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#barrage-alert[hidden] {
+	display: none;
+}
 #victory {
 	position: fixed;
 	inset: 0;

@@ -446,6 +446,11 @@ import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
+import { createBarrageAlert } from './ui/hud/barrageAlert';
+import { pickBarrageWarn, type BarrageView } from './core/beacon/barrage';
+import { CITY_FLOOR } from './core/guardian/floor';
+import type { BarrageRing } from './render/city/barrageRing';
+import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -1544,6 +1549,8 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
+// The barrage's alert (#1618): inside a building in the Destroid's red ring.
+const barrageAlert = createBarrageAlert(hud);
 // The Victory choice (#1590): endless waves for a high score, or fly again;
 // the next biome's button waits for a second biome (`NEXT_BIOME`).
 const victoryScreen = createVictory(hud, (choice) => {
@@ -2886,6 +2893,35 @@ let cutPlaying = false;
 let cutSkip = false;
 let beaconAudio: BeaconAudio | null = null;
 let beaconAudioAsked = false;
+/** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
+let barrageNow: BarrageView | null = null;
+const barragePick = pickBarrageWarn(search);
+let barrageRing: BarrageRing | null = null;
+let barrageSiren: BarrageSiren | null = null;
+let barrageAsked = false;
+/**
+ * The barrage's warning each frame (#1618): the red ring round the zone, the
+ * siren while it warns, the HUD alert for a pilot indoors in it. Each reacts
+ * to the last step's `barrage` only.
+ */
+function barrageFrame(ear: Ear | null, live: boolean) {
+	const view = live ? barrageNow : null;
+	if (view && !barrageAsked && barragePick !== 'off') {
+		barrageAsked = true;
+		void Promise.all([import('./render/city/barrageRing'), import('./ui/barrageSiren')])
+			.then(([ring, siren]) => {
+				barrageRing = ring.createBarrageRing(game.scene);
+				barrageSiren = siren.createBarrageSiren(engineSound, barragePick);
+			})
+			.catch((error: unknown) => console.error('The barrage warning could not load', error));
+	}
+	barrageRing?.frame(view, CITY_FLOOR, performance.now());
+	barrageSiren?.frame(view, ear);
+	const yaw = ear ? Math.atan2(ear.target.x - ear.eye.x, ear.target.z - ear.eye.z) : 0;
+	barrageAlert.update(view, yaw);
+	const said = view ? `${view.warn ? 'warn' : 'live'}:${barrageSiren?.playing ? 'siren' : ''}` : '';
+	if (document.body.dataset['barrage'] !== said) document.body.dataset['barrage'] = said;
+}
 /**
  * The targeting beacon and the Destroid strike (#927), each frame: the beacon
  * on its shelf, lying, in the fist or planted, its lamp; the Destroid on its
@@ -3602,6 +3638,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The barrage's warning (#1618): what the step said of it, for the ring, the siren and the alert.
+		barrageNow = step.barrage ?? null;
 		// The intruder's wake (#226, #1475): one fixed step of it, from the lead as stepped, on the run clock.
 		const waking = leadAlive(run.lead) ? run.lead : null;
 		if (waking)
@@ -4999,6 +5037,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
+		barrageFrame(seen, inCity && ended === null && !paused);
 		tramSoundFrame(seen, inCity && ended === null && !paused);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());

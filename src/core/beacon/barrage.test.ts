@@ -55,7 +55,8 @@ describe('when the first round can land (#1618)', () => {
 		expect(firstLandAt(s)).toBe(s.fireAt + quick);
 		const slow = cutFlight(BEACON, DESTROID_CUT);
 		const cutQuick = Math.min(slow.shellMs, slow.spacingMs + slow.missileMs);
-		expect(firstLandAt(s, BEACON, DESTROID_CUT)).toBe(s.fireAt + cutQuick);
+		const cut = withCut(planted(), { at: post.from, yaw: 0 }, DESTROID_CUT).strike!;
+		expect(firstLandAt(cut, BEACON, DESTROID_CUT)).toBe(cut.fireAt + cutQuick);
 	});
 
 	it('once it has left: the first round down; a held fire never lands', () => {

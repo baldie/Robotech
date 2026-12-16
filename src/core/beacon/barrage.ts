@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars -- typed stubs for the test-first commit (#1618) */
 /**
  * The Destroid barrage's warning (#1618). David, 2026-12-15, on a call: in a
  * shared world the beacon's barrage brings down buildings other players could
@@ -22,10 +21,10 @@
  * by the strike, plain data out: `BarrageView` crosses the wire in `RunStep`.
  * Every number is a guess (taste:pacing), not yet seen by David.
  */
-import type { DeathTuning } from '../death/death';
+import { pilotKiller, type DeathTuning } from '../death/death';
 import type { Vec3 } from '../math';
 import type { Occluders } from '../world/occlusion';
-import type { CutTuning } from './cutscene';
+import { cutFlight, type CutTuning } from './cutscene';
 import { BEACON, type Beacon, type BeaconTuning, type RoofPart, type Strike } from './beacon';
 
 export const BARRAGE = {
@@ -47,13 +46,14 @@ export type BarrageWarnPick = 'off' | 'alarm' | 'wail';
  * the warning in single player. `sim` (the volley held to the warning) and
  * `view` (which siren): any word but `off` turns it on.
  */
-export function pickBarrageWarn(_search: string): BarrageWarnPick {
-	return 'off';
+export function pickBarrageWarn(search: string): BarrageWarnPick {
+	const word = new URLSearchParams(search).get('barragewarn')?.trim().toLowerCase();
+	return word === 'alarm' || word === 'wail' ? word : 'off';
 }
 
 /** The barrage's warning tuning for the rules, null with the warning off. */
-export function barrageWarn(_search: string): BarrageTuning | null {
-	return null;
+export function barrageWarn(search: string): BarrageTuning | null {
+	return pickBarrageWarn(search) === 'off' ? null : BARRAGE;
 }
 
 /**
@@ -62,8 +62,11 @@ export function barrageWarn(_search: string): BarrageTuning | null {
  * or the shell; the cut's rounds `flight` times as long in the air). Once it
  * has left, its first round's landing. Infinity for a strike that held fire.
  */
-export function firstLandAt(_s: Strike, _t: BeaconTuning = BEACON, _c?: CutTuning | null): number {
-	return 0;
+export function firstLandAt(s: Strike, t: BeaconTuning = BEACON, c?: CutTuning | null): number {
+	if (s.held) return Infinity;
+	if (s.rounds.length) return Math.min(...s.rounds.map((r) => r.landAt));
+	const f = s.cut && c ? cutFlight(t, c) : t;
+	return s.fireAt + Math.min(f.shellMs, f.spacingMs + f.missileMs);
 }
 
 /**
@@ -73,11 +76,14 @@ export function firstLandAt(_s: Strike, _t: BeaconTuning = BEACON, _c?: CutTunin
  */
 export function warned(
 	b: Beacon,
-	_w: BarrageTuning = BARRAGE,
-	_t: BeaconTuning = BEACON,
-	_c?: CutTuning | null
+	w: BarrageTuning = BARRAGE,
+	t: BeaconTuning = BEACON,
+	c?: CutTuning | null
 ): Beacon {
-	return b;
+	const s = b.strike;
+	if (b.phase !== 'planted' || !s || !b.planted || s.rounds.length) return b;
+	const short = b.planted.clock + w.warnMs - firstLandAt(s, t, c);
+	return short > 0 ? { ...b, strike: { ...s, fireAt: s.fireAt + short } } : b;
 }
 
 /** The barrage's zone now: where, how wide, and whether it is still only a warning. */
@@ -93,13 +99,18 @@ export interface BarrageZone {
 
 /** The zone while the strike is on (planted, not yet spent); null otherwise. */
 export function barrageZone(
-	_b: Beacon | null | undefined,
-	_clock: number,
-	_w: BarrageTuning = BARRAGE,
-	_t: BeaconTuning = BEACON,
-	_c?: CutTuning | null
+	b: Beacon | null | undefined,
+	clock: number,
+	w: BarrageTuning = BARRAGE,
+	t: BeaconTuning = BEACON,
+	c?: CutTuning | null
 ): BarrageZone | null {
-	return null;
+	const s = b?.strike;
+	if (!b || b.phase !== 'planted' || !s || !b.planted) return null;
+	// Held fire (#1282): nothing is coming, and the warning ends where it would have fired.
+	const land = s.held ? Math.min(clock, s.fireAt) : firstLandAt(s, t, c);
+	const left = Math.max(0, land - clock);
+	return { at: b.planted.at, radius: w.radius, warn: left > 0, left };
 }
 
 /** A pilot inside a building in the zone: which, and the way out of the ring. */
@@ -117,12 +128,31 @@ export interface IndoorAlert {
  * on the street or past the ring: null. They cannot see the ring from in there.
  */
 export function indoorAlert(
-	_zone: BarrageZone | null,
-	_pilot: Vec3 | null,
-	_roofs: readonly RoofPart[],
-	_w: BarrageTuning = BARRAGE
+	zone: BarrageZone | null,
+	pilot: Vec3 | null,
+	roofs: readonly RoofPart[],
+	w: BarrageTuning = BARRAGE
 ): IndoorAlert | null {
-	return null;
+	if (!zone || !pilot) return null;
+	const dx = pilot.x - zone.at.x,
+		dz = pilot.z - zone.at.z;
+	const d = Math.hypot(dx, dz);
+	if (d > zone.radius) return null;
+	const inside = roofs.find(
+		(r) =>
+			pilot.x >= r.x0 &&
+			pilot.x <= r.x1 &&
+			pilot.z >= r.z0 &&
+			pilot.z <= r.z1 &&
+			pilot.y >= r.y0 - w.headroom &&
+			pilot.y < r.y1 - w.headroom
+	);
+	if (!inside) return null;
+	return {
+		building: inside.building,
+		clear: zone.radius - d,
+		away: d > 1e-6 ? Math.atan2(dx, dz) : 0
+	};
 }
 
 /** What a step says about the barrage (`RunStep.barrage`): plain data for the wire. */
@@ -135,16 +165,23 @@ export interface BarrageView extends BarrageZone {
 
 /** The step's view of the barrage: the zone after the step, the siren's edge, the pilot's alert. */
 export function barrageView(
-	_before: Beacon | null | undefined,
-	_after: Beacon | null | undefined,
-	_clock: number,
-	_pilot: Vec3 | null,
-	_roofs: readonly RoofPart[],
-	_w: BarrageTuning = BARRAGE,
-	_t: BeaconTuning = BEACON,
-	_c?: CutTuning | null
+	before: Beacon | null | undefined,
+	after: Beacon | null | undefined,
+	clock: number,
+	pilot: Vec3 | null,
+	roofs: readonly RoofPart[],
+	w: BarrageTuning = BARRAGE,
+	t: BeaconTuning = BEACON,
+	c?: CutTuning | null
 ): BarrageView | null {
-	return null;
+	const zone = barrageZone(after, clock, w, t, c);
+	if (!zone) return null;
+	const siren = zone.warn && before?.phase !== 'planted';
+	return {
+		...zone,
+		...(siren ? { siren: true as const } : {}),
+		alert: indoorAlert(zone, pilot, roofs, w)
+	};
 }
 
 /** A player on foot in a shared world: their id and soles (null in a machine). */
@@ -160,12 +197,15 @@ export interface PlayerAt {
  * a round (core/beacon `keepOff`), so they are safe up there.
  */
 export function caughtIn(
-	_landed: readonly Vec3[],
-	_players: readonly PlayerAt[],
-	_death: DeathTuning,
-	_occluders?: Occluders | null
+	landed: readonly Vec3[],
+	players: readonly PlayerAt[],
+	death: DeathTuning,
+	occluders?: Occluders | null
 ): number[] {
-	return [];
+	if (!landed.length) return [];
+	return players.flatMap((p) =>
+		p.soles && pilotKiller([], landed, p.soles, death, occluders) ? [p.id] : []
+	);
 }
 
 /** What brought a building down: a foe, the beacon's barrage, or player `id`'s own fire. */
@@ -179,6 +219,6 @@ export type FelledBy =
  * 7.4): one a foe or the barrage brings down is the world's hazard and harms
  * everyone; one a player's fire brings down harms only that player.
  */
-export function fellHarms(_by: FelledBy, _who: number): boolean {
-	return false;
+export function fellHarms(by: FelledBy, who: number): boolean {
+	return by.kind !== 'player' || by.id === who;
 }
