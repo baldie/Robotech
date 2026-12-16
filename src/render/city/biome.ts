@@ -84,6 +84,7 @@ import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
+import { pickLivery } from '../../core/livery/livery';
 import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
@@ -978,6 +979,8 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				pilot,
+				// The helmet stripe's colour (#1578, Options > Experimental > Livery colour).
+				livery: pickLivery(search),
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),

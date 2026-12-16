@@ -1,12 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EXPERIMENTS } from '../../core/experiments';
 import {
 	chipActions,
 	chipRadial,
 	glyphDevice,
-	pickPrompts,
 	transformChips,
 	useChips,
 	type ChipView
@@ -17,21 +15,6 @@ const brief = (chips: readonly ChipView[]) =>
 	chips.map((c) => `${c.key ?? '_'} ${c.word}${c.hold ? ' (hold)' : ''}${c.dim ? ' (dim)' : ''}`);
 
 describe('Input prompts: one language (#1480)', () => {
-	it('is an Experimental choice whose first option is today’s two styles', () => {
-		const e = EXPERIMENTS.find((x) => x.param === 'prompts');
-		expect(e?.kind).toBe('choice');
-		expect(e?.label).toBe('Input prompts');
-		expect(e?.options[0]?.value).toBeNull();
-		expect(e?.options.map((o) => o.value)).toEqual([null, 'chips', 'plate']);
-	});
-
-	it('reads ?prompts=: chips or plate, anything else today’s two styles', () => {
-		expect(pickPrompts('')).toBe('two');
-		expect(pickPrompts('?prompts=chips')).toBe('chips');
-		expect(pickPrompts('?prompts=PLATE')).toBe('plate');
-		expect(pickPrompts('?prompts=nonsense')).toBe('two');
-	});
-
 	it('?glyphs= draws another device’s glyphs, for a capture; else the device in hand', () => {
 		expect(glyphDevice('', 'mouse')).toBe('mouse');
 		expect(glyphDevice('?glyphs=pad', 'mouse')).toBe('gamepad');

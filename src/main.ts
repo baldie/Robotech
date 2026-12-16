@@ -118,7 +118,7 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { openHoles, RAID, raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
@@ -208,7 +208,6 @@ import {
 	bindChipPresses,
 	chipRadial,
 	glyphDevice,
-	pickPrompts,
 	transformChips,
 	useChips,
 	type ChipView
@@ -282,9 +281,7 @@ import {
 	cityTilt,
 	easeTilt,
 	glassInView,
-	heldTilt,
 	pickSkyBattle,
-	pickSkyHold,
 	screenReach,
 	skylineFor,
 	type SkyGaze,
@@ -448,8 +445,8 @@ import type { ShelfGoodsView } from './render/city/shelfGoodsView';
 import { roomLanterns } from './render/city/roomLanterns';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
-import { createVictory, createWaveHud } from './ui/hud/waveHud';
-import { canGoAgain, msSinceVictory } from './core/waves/waves';
+import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
+import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import {
 	buildSpaceRules,
@@ -505,11 +502,18 @@ import { rayDistance } from './core/world/occlusion';
 import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
+	deviceExperiments,
 	EXPERIMENTS,
 	experimentSearch,
-	loadExperiments,
 	saveExperiments
 } from './core/experiments';
+import {
+	isUnlocked,
+	lockDevice,
+	readDevLink,
+	restartShown,
+	unlockFromLink
+} from './core/devDevice';
 import { mpTabsSearch, pickMpTabs } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -517,7 +521,18 @@ removeCdnDependencies();
 // The link plus the menu's Experimental switches (#255): every picker reads
 // this, so a stored experiment reads as its link word (?biome=city), and a
 // word in the link still wins for the visit.
-const bootExperiments = loadExperiments(browserStore());
+// David's devices (#1597): `?dev=<phrase>` unlocks this device once. The word
+// leaves the address bar at once, right phrase or wrong; a new unlock reloads so
+// the title script and every picker see the flag. Locked, stored picks are ignored.
+const devLink = readDevLink(location.search);
+if (devLink.phrase !== null) {
+	history.replaceState(history.state, '', location.pathname + devLink.search + location.hash);
+	void unlockFromLink(devLink.phrase, browserStore()).then((now) => {
+		if (now) location.reload();
+	});
+}
+const deviceUnlocked = isUnlocked(browserStore());
+const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
 // reload lands back in flight; consumed here, a later plain reload shows the title.
 // The multiplayer tracer (#1556, `?mptabs=on`) makes the page's own run a city visit with the waves off.
@@ -527,6 +542,14 @@ const search = mpTabsSearch(
 		consumeSkipIntroOnce(sessionStore())
 	)
 );
+// Multiplayer: the tracer (#1556) is the shared world today; Restart pass never shows in it (#1597).
+const sharedWorld = pickMpTabs(search);
+const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
+resetButton.hidden = !restartShown({
+	unlocked: deviceUnlocked,
+	multiplayer: sharedWorld,
+	replayDue: false
+});
 // The raid cut camera's push-in on the boss as she clears the hole (#1471); `?bosszoom=off`, `view`.
 const bossZoom = pickBossZoom(search);
 // The Use key is F, with its prompt in the centre (#920); `?usekey=old` puts
@@ -534,10 +557,10 @@ const bossZoom = pickBossZoom(search);
 const useScheme = pickUseKey(search);
 setUseKeyScheme(useScheme);
 document.body.dataset['usekey'] = useScheme;
-// Input prompts (#1480, Options > Experimental): one design language, or today's two.
-// `?usekey=old` keeps its own old look whatever this says.
-const prompts = useScheme === 'new' ? pickPrompts(search) : 'two';
-if (prompts !== 'two') document.body.dataset['prompts'] = prompts;
+// Input prompts (#1480, #1593 C): every press a round chip with its word on a plate, on
+// keyboard, pad and touch. `?usekey=old` keeps its own old look.
+const chips = useScheme === 'new';
+if (chips) document.body.dataset['prompts'] = 'plate';
 /** The device whose glyphs the HUD draws: the one in hand, or `?glyphs=` for a capture. */
 const hudDevice = () => glyphDevice(search, input.device);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -819,8 +842,6 @@ let arrivalCity: ArrivalCity | null = startArriving
 arrivalCity?.show(true);
 /** The battle seen from the city (#1013, core/city/skyBattle): raised, or `?skybattle=low`. */
 const skyBattle = pickSkyBattle(search);
-/** How the city's battle re-seats (#1511): 'reseat' as shipped, or `?skyhold=still`. */
-const skyHold = pickSkyHold(search);
 /** The battle's tilt as last drawn; null before the first frame, which takes its target at once. */
 let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
@@ -1036,7 +1057,7 @@ const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
 // Input prompts' chips (#1480): Transform's tap chip taps on release, and the
 // Battloid button is its hold chip, the X hold's own (let go early, nothing).
-if (prompts === 'two') {
+if (!chips) {
 	bindTransformButton(transformButton, input, refocus);
 	bindBattloidButton(battloidButton, input, refocus);
 } else {
@@ -1081,7 +1102,7 @@ function showBattloidButton() {
 	// As Transform's hold chip (#1480) on every device, under the tap chip.
 	const show =
 		guardianOffered &&
-		(prompts !== 'two' ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
+		(chips ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
 		modeShows(modeNow, 'battloid');
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
@@ -1523,10 +1544,36 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
-const victoryScreen = createVictory(hud, () => {
-	if (retryDue()) reset(true);
+// The Victory choice (#1590): endless waves for a high score, or fly again;
+// the next biome's button waits for a second biome (`NEXT_BIOME`).
+const victoryScreen = createVictory(hud, (choice) => {
+	if (choice === 'endless' && canGoEndless(run.waves, rules.waves)) actOn({ kind: 'endless' });
+	else if (choice === 'again' && retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
+/** The next biome after Macross City (#1590): none yet, so its button stays hidden. */
+const NEXT_BIOME: string | null = null;
+/** The victory screen's view (#447, #1590): the Victory choice, or End run's screen in endless. */
+function victoryView(): VictoryView | null {
+	const w = run.waves;
+	if (w?.over === 'quit') {
+		const kills = w.kills ?? 0;
+		return {
+			stamp: 'Run over',
+			detail: `Wave ${w.index + 1} · ${kills} down`,
+			choices: retryDue() ? victoryChoices(null).filter((c) => c.id === 'again') : null
+		};
+	}
+	if (msSinceVictory(w, rules.waves) === null) return null;
+	const endless = canGoEndless(w, rules.waves);
+	return {
+		stamp: 'Victory',
+		detail: '',
+		choices: retryDue()
+			? victoryChoices(NEXT_BIOME).filter((c) => c.id !== 'endless' || endless)
+			: null
+	};
+}
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 /**
@@ -2554,6 +2601,8 @@ function cassetteShot(alpha: number) {
  * the new hole, then follows the wave's lead down (core/waves/raid raidView).
  */
 function raidShot(alpha: number) {
+	// A world that plays no cut scenes (#1599): no eye, so no letterbox, no zoom, the HUD kept.
+	if (!raidCut(run.raid, rules)) return null;
 	const scene = run.raid?.scene;
 	const hole = scene && run.raid!.holes[scene.hole];
 	if (!scene || !hole) return null;
@@ -2682,26 +2731,22 @@ const repairRadial = bindRepairRadial(
 );
 // On touch the prompt is the button (#920): a tap, or a hold to repair, as the key.
 const usePresses =
-	useScheme === 'new' && repairRadialEl && prompts === 'two'
-		? bindExitPresses(repairRadialEl, input)
-		: null;
+	useScheme === 'new' && repairRadialEl && !chips ? bindExitPresses(repairRadialEl, input) : null;
 // Input prompts (#1480): the hold's chip under the tap's, and both chips press as the key.
 const useHoldEl = document.querySelector<HTMLElement>('#use-hold');
-const useHold = bindRepairRadial(prompts !== 'two' ? useHoldEl : null);
+const useHold = bindRepairRadial(chips ? useHoldEl : null);
 let centreChips: ChipView[] = [];
 const useChipPresses = {
 	press: () => input.pressExit(),
 	hold: (on: boolean) => input.holdExit(on)
 };
-const chipPresses =
-	prompts === 'two'
-		? []
-		: [
-				repairRadialEl &&
-					bindChipPresses(repairRadialEl, () => centreChips[0]?.role ?? 'none', useChipPresses),
-				useHoldEl &&
-					bindChipPresses(useHoldEl, () => centreChips[1]?.role ?? 'none', useChipPresses)
-			];
+const chipPresses = !chips
+	? []
+	: [
+			repairRadialEl &&
+				bindChipPresses(repairRadialEl, () => centreChips[0]?.role ?? 'none', useChipPresses),
+			useHoldEl && bindChipPresses(useHoldEl, () => centreChips[1]?.role ?? 'none', useChipPresses)
+		];
 /** The Use prompt was up last frame (#920): hidden, it lets go of a finger it holds. */
 let useShown = false;
 /** David's repair sound (#754), fetched the first time a repair is on offer. */
@@ -3107,7 +3152,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
-	if (prompts !== 'two') return chipFrame(offer, drive, device, fill);
+	if (chips) return chipFrame(offer, drive, device, fill);
 	const view = useView(offer, device, held, fill);
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
@@ -3170,6 +3215,7 @@ function reset(again = false) {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
 	run = begin(replayStart(back));
+	delete document.body.dataset['runOver'];
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -3232,7 +3278,7 @@ function reset(again = false) {
 	contact = false;
 	discardDelta = true;
 }
-document.querySelector('#reset')!.addEventListener('click', () => {
+resetButton.addEventListener('click', () => {
 	reset();
 	canvas.focus({ preventScroll: true });
 });
@@ -3324,7 +3370,18 @@ const menu = createSettingsMenu({
 	fighterKeys,
 	drive: () => !!rules.drive,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	// End run (#1590): in an endless run not yet over.
+	endRun: {
+		shown: () => !!run.waves?.endless && !run.waves.over && !run.waves.quit && !run.death.mia,
+		end: () => actOn({ kind: 'quit' })
+	},
 	experiments: {
+		unlocked: deviceUnlocked,
+		lock: () => {
+			lockDevice(browserStore());
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		},
 		registry: EXPERIMENTS,
 		search: location.search,
 		booted: bootExperiments,
@@ -3519,7 +3576,9 @@ engine.runRenderLoop(() => {
 	// Polled every frame so a held button never counts as a fresh press.
 	// eslint-disable-next-line robotech/input-through-presses -- the pad poll drives the menu and the replay restart, outside the sim
 	const pads = navigator.getGamepads?.() ?? [];
-	const padRestart = padReplay.pressed(pads);
+	// The Victory choice (#1590) takes the pad's A for its buttons while it is up.
+	const padRestart = padReplay.pressed(pads) && !victoryScreen.choosing;
+	victoryScreen.pollPads(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
@@ -3529,6 +3588,9 @@ engine.runRenderLoop(() => {
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = netClient.step(run, runInput, rules);
+		// The run over (#1590): its score's inputs, for the high scores (#1589) and the checks.
+		if (step.over)
+			document.body.dataset['runOver'] = `${step.over.why}:${step.over.kills}:${step.over.ms}`;
 		const prev = run;
 		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
@@ -4345,7 +4407,9 @@ engine.runRenderLoop(() => {
 			seekingSpare,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		})
+		}),
+		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
+		pilotNow ? (mpTabs?.players(performance.now()) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -4621,7 +4685,7 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
-	driveButton.show(prompts !== 'two' && (drive === 'in' || drive === 'dead') ? null : drive);
+	driveButton.show(chips && (drive === 'in' || drive === 'dead') ? null : drive);
 	input.setArmed(armed, caps.input.map === 'flight');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
@@ -5007,7 +5071,7 @@ engine.runRenderLoop(() => {
 		// ahead of the eye, wherever it is; `?skybattle=low` keeps it on the
 		// horizon. It sits at infinity (#1234): it holds its tilt through the bob and
 		// the shake, and re-seats (easing) where the roofs or the sill would hide it.
-		// `?skyhold=still` (#1511, card #1532; `view`): it never re-seats while any of
+		// It holds still (#1511, card #1532 B): it never re-seats while any of
 		// the window can be on screen, only while the eye looks away, and then at once.
 		// Into or out of the city is a cut (under the arrival's black): it snaps.
 		if (inCity !== skyInCity) skyTilt = skyHeld = null;
@@ -5020,17 +5084,12 @@ engine.runRenderLoop(() => {
 			},
 			reach: screenReach(lens().fov, engine.getRenderWidth(), engine.getRenderHeight())
 		};
-		const skyStill = skyHold === 'still';
 		const skySky = inCity && cityNow && skyBattle === 'high' ? skylineFor(cityNow.layout) : null;
-		skyHeld = skySky
-			? skyStill
-				? cityTilt(skySky, drawn.eye, skyHeld, skyGaze)
-				: heldTilt(skySky, eyeNow, skyHeld)
-			: null;
+		skyHeld = skySky ? cityTilt(skySky, drawn.eye, skyHeld, skyGaze) : null;
 		skyTilt = easeTilt(
 			skyTilt,
 			skyHeld?.tilt ?? 0,
-			skyStill && !glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
+			!glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
 		);
 		game.tiltBattle(skyTilt);
 		// The city's shadows centre on what a cutscene frames (#1244): a raid's wave lands far off.
@@ -5199,12 +5258,25 @@ engine.runRenderLoop(() => {
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
+	// Restart pass (#1597): David's devices only, never in a shared world; a locked
+	// device shows it only while the ending prompt says to tap it.
+	const restart = restartShown({
+		unlocked: deviceUnlocked,
+		multiplayer: sharedWorld,
+		replayDue: canReplay(run)
+	});
+	if (resetButton.hidden === restart) resetButton.hidden = !restart;
 	// The waves (#447): the pips while the run goes on, the stamp after the boss.
 	const won = msSinceVictory(run.waves, rules.waves);
-	victoryScreen.update(won, input.device, retryDue());
+	victoryScreen.update(victoryView());
 	waveHud.update(
-		run.waves && rules.waves && ended === null && down === null && won === null
-			? { count: rules.waves.lineup.length, index: run.waves.index, phase: run.waves.phase }
+		run.waves && rules.waves && ended === null && down === null && won === null && !run.waves.over
+			? {
+					count: rules.waves.lineup.length,
+					index: run.waves.index,
+					phase: run.waves.phase,
+					endless: !!run.waves.endless
+				}
 			: null
 	);
 	if (run.waves) {

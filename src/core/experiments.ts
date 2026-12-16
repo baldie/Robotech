@@ -71,31 +71,21 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?skyhold=still` (core/city/skyBattle pickSkyHold, cityTilt; main.ts): a `view` switch.
-	// The city's battle never re-seats while any of the window can be on screen (#1511).
+	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
+	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
+	// Veritech's parts follow after #1551.
 	choice({
-		param: 'skyhold',
-		label: 'Battle through the window',
+		param: 'livery',
+		label: 'Livery colour',
 		about:
-			'Re-seats: the battle climbs over the sill as you come down toward the glass. Still: it never moves while the window shows, and may sit behind the sill until you look away',
-		issue: 1532,
+			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
+		issue: 1578,
 		options: [
-			{ value: 'reseat', label: 'Re-seats' },
-			{ value: 'still', label: 'Still' }
-		]
-	}),
-	// `?prompts=chips|plate` (ui/hud/chips pickPrompts; main.ts): a `view` choice. One design
-	// language for what you can press right now (#1480): round chips, centre and side alike.
-	choice({
-		param: 'prompts',
-		label: 'Input prompts',
-		about:
-			'Two styles: cut-corner side panels and a centred cap. Chips: every press one round cap with its word, a hold ringed, tap over hold. Plates: the same chips, each word on a dark plate',
-		issue: 1480,
-		options: [
-			{ value: 'two', label: 'Two styles' },
-			{ value: 'chips', label: 'Chips' },
-			{ value: 'plate', label: 'Chips on plates' }
+			{ value: 'red', label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
 		]
 	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
@@ -410,4 +400,17 @@ export function needsReload(
 			experimentState(experiment, search, booted).index !==
 			experimentState(experiment, search, stored).index
 	);
+}
+
+/**
+ * What this device boots with (#1597): its stored picks when unlocked, none
+ * when locked, so a friend plays the shipped defaults and never keeps an old
+ * pick they cannot see. Words in the link still apply everywhere.
+ */
+export function deviceExperiments(
+	store: Store | null | undefined,
+	unlocked: boolean,
+	registry: readonly Experiment[] = EXPERIMENTS
+): StoredExperiments {
+	return unlocked ? loadExperiments(store, registry) : {};
 }

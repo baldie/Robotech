@@ -40,6 +40,8 @@ import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pi
 import { PROP_BANDS } from './kitView';
 import { propFragment } from './propShader';
 import { coverMaterial, coverOptions } from './cover';
+import { pilotLivery } from './pilotLivery';
+import type { Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
 	readonly x: number;
@@ -89,6 +91,11 @@ export interface PilotViewOptions {
 	 * (casters.ts), never in the local pilot's one slot.
 	 */
 	readonly remote?: boolean;
+	/**
+	 * The player's colour on the helmet stripe (#1578, core/livery/livery):
+	 * red, today's, by default. Options > Experimental > Livery colour.
+	 */
+	readonly livery?: Livery;
 }
 
 export interface PilotView {
@@ -205,10 +212,13 @@ function pilotMaterial(
 	name: string,
 	look: CityLook,
 	tint: readonly [number, number, number],
-	map: BaseTexture
+	map: BaseTexture,
+	livery: Livery
 ): ShaderMaterial {
 	// On foot in the tunnel, under its roof (#1085, cover.ts).
 	const cover = coverOptions(scene);
+	// The helmet stripe in the player's colour (#1578): nothing added for red.
+	const paint = pilotLivery(livery);
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -226,12 +236,14 @@ function pilotMaterial(
 				'hazeRange',
 				'ink',
 				'bands',
-				...cover.uniforms
+				...cover.uniforms,
+				...paint.uniforms
 			],
 			samplers: ['map'],
-			defines: cover.defines
+			defines: [...cover.defines, ...paint.defines]
 		}
 	);
+	if (paint.uniforms.length) m.setFloat('liveryShift', paint.shift);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
@@ -309,7 +321,7 @@ export function createPilotView(
 	scene: Scene,
 	look: CityLook,
 	model: PilotModel = 'trellis',
-	{ shadow = true, remote = false }: PilotViewOptions = {}
+	{ shadow = true, remote = false, livery = 'red' }: PilotViewOptions = {}
 ): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -372,7 +384,7 @@ export function createPilotView(
 			mesh.isPickable = false;
 			// Skinned, its bounds are the bind pose's: never culled by them.
 			mesh.alwaysSelectAsActiveMesh = true;
-			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture);
+			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture, livery);
 			material.setFloat('fade', faded);
 			mesh.material = material;
 			materials.set(part.slot, material);

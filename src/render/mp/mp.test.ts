@@ -101,6 +101,9 @@ describe("other players' craft (#1556)", () => {
 		pose: {
 			tick: 1,
 			body: 'craft',
+			form: 'fighter',
+			progress: 0,
+			stand: 0,
 			x,
 			y: 50,
 			z: -20,
@@ -158,7 +161,20 @@ describe('each other seat drawn as the body it is in (#1607)', () => {
 		id: 2,
 		name: 'Rick',
 		colour: '#2f6fe0',
-		pose: { tick: 1, body, x, y: 0, z: 4, qx: 0, qy: 0, qz: 0, qw: 1 }
+		pose: {
+			tick: 1,
+			body,
+			form: 'fighter',
+			progress: 0,
+			stand: 0,
+			x,
+			y: 0,
+			z: 4,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		}
 	});
 
 	it('a remote seat gets a mesh of the right kind under its tag: the pilot on foot, the Veritech flying', () => {
@@ -203,6 +219,90 @@ describe('each other seat drawn as the body it is in (#1607)', () => {
 		makers.pilot = pilot.make;
 		view.update([seat('pilot', 1)]);
 		expect(view.count).toBe(1);
+	});
+});
+
+describe('each other Veritech drawn in the form it is in (#1644)', () => {
+	const scene = () => new Scene(new NullEngine());
+	const flying = (
+		form: 'fighter' | 'guardian' | 'battloid',
+		progress: number,
+		stand: number
+	): RemotePlayer => ({
+		id: 2,
+		name: 'Max',
+		colour: '#2f6fe0',
+		pose: {
+			tick: 1,
+			body: 'craft',
+			form,
+			progress,
+			stand,
+			x: 0,
+			y: 7,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		}
+	});
+	const transforming = (s: Scene) => {
+		const forms: [number, number][] = [];
+		const made: CraftCopy[] = [];
+		const make = (): CraftCopy => {
+			const root = new TransformNode('remote', s);
+			const mesh = MeshBuilder.CreateBox('hull', {}, s);
+			mesh.parent = root;
+			const copy: CraftCopy = {
+				root,
+				meshes: [mesh],
+				form: (progress, stand) => forms.push([progress, stand]),
+				dispose: () => root.dispose()
+			};
+			made.push(copy);
+			return copy;
+		};
+		return { forms, made, make };
+	};
+
+	it('the remote copy takes the form its pose is in: Guardian, Battloid, partway, and back', () => {
+		const s = scene();
+		const { forms, made, make } = transforming(s);
+		const view = createRemoteSeats({ craft: make, pilot: null });
+		view.update([flying('guardian', 1, 0)]);
+		expect(forms.at(-1)).toEqual([1, 0]);
+		view.update([flying('battloid', 1, 1)]);
+		expect(forms.at(-1)).toEqual([1, 1]);
+		view.update([flying('battloid', 1, 0.4)]);
+		expect(forms.at(-1)).toEqual([1, 0.4]);
+		view.update([flying('fighter', 0, 0)]);
+		expect(forms.at(-1)).toEqual([0, 0]);
+		// One copy all along: the transform scrubs it, never swaps it.
+		expect(made).toHaveLength(1);
+		expect(made[0]!.root.isEnabled()).toBe(true);
+	});
+
+	it('draws nothing for a form its model cannot show, rather than a floating Fighter', () => {
+		const s = scene();
+		const made: CraftCopy[] = [];
+		// A model with no transform clip: it can draw the Fighter and nothing else.
+		const fighterOnly = (): CraftCopy => {
+			const root = new TransformNode('remote', s);
+			const mesh = MeshBuilder.CreateBox('hull', {}, s);
+			mesh.parent = root;
+			const copy: CraftCopy = { root, meshes: [mesh], dispose: () => root.dispose() };
+			made.push(copy);
+			return copy;
+		};
+		const view = createRemoteSeats({ craft: fighterOnly, pilot: null });
+		view.update([flying('guardian', 1, 0)]);
+		expect(made.every((c) => !c.root.isEnabled())).toBe(true);
+		view.update([flying('fighter', 0.5, 0)]);
+		expect(made.every((c) => !c.root.isEnabled())).toBe(true);
+		view.update([flying('fighter', 0, 0)]);
+		expect(made).toHaveLength(1);
+		expect(made[0]!.root.isEnabled()).toBe(true);
 	});
 });
 
