@@ -145,6 +145,12 @@ export const OVERLAYS = {
 		on: ['lanePaint', 'glassFlake', 'evacuation'],
 		slope: 2
 	},
+	hallShadow: {
+		about: "The Destroids' and generators' shadows on the hangar hall's floor and its hazard strip",
+		issue: 1489,
+		on: [],
+		slope: 2
+	},
 	pilotContact: {
 		about: "The pilot's contact shadow on the floor",
 		issue: 1028,

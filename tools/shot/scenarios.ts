@@ -281,6 +281,22 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		hud: true
 	},
+	'hangar-parked': {
+		about:
+			"Parked on the U.N. Spacy hangar's lift in the hall (#1490), no Zentradi near so the lights are green: the prompt's tap F gets out, hold F raises the lift",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&waves=off&roam=off`,
+		frame: 30,
+		hud: true
+	},
+	'hangar-out': {
+		about:
+			"Out of the Veritech parked on the U.N. Spacy hangar's lift in the hall (#1490): a tap of F got out, the pilot on foot on the hall's floor beside it",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off`,
+		steps: [{ frame: 30, press: ['KeyF'] }],
+		frame: 60,
+		camera: 'pilot,16,~150,-12',
+		hud: true
+	},
 	'hangar-room': {
 		about:
 			"The U.N. Spacy hangar depot's bunker room by the repair kit, on foot (#1516): its walls, ceiling and floor drawn, not space and the street's underside",
@@ -717,6 +733,21 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 40,
 		// From ahead of it, low, looking back at its nose: the roll reads across the windscreen.
 		camera: 'pilot,9,~180,-6'
+	},
+	'drive-look-side': {
+		about:
+			"Driving with the look turned to the side (#1496): the hatchback pulled away, the look turned right with the arrow key and let go, then two seconds more at the wheel; the free look stays off the car's nose, as on foot",
+		// Hatch 343 of city 5 (as drive-turn). → held ~0.5 s at 3 rad/s turns the look ~90°.
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-918.1:0:337.4:2`,
+		frameMs: 48,
+		steps: [
+			{ frame: 6, press: ['KeyF'] },
+			{ frame: 9, down: ['KeyW'] },
+			{ frame: 12, down: ['ArrowRight'] },
+			{ frame: 23, up: ['ArrowRight'] }
+		],
+		// About two seconds after the look was let go, still driving.
+		frame: 66
 	},
 	'car-get-in': {
 		about:

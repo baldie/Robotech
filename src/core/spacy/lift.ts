@@ -14,11 +14,15 @@
  *   the top (core/run). The ride runs to its stop once started, the machine
  *   held on the deck (`liftHold`); a new ride needs the button let go first.
  *
+ * - Down in the hall and stopped (#1490), the machine on the deck is parked:
+ *   it does not walk, roll, turn or transform until the deck takes it back up
+ *   (`parkedBelow`, core/run). A tap gets out there too; the hold rides up.
+ *
  * Engine-free and pure: the sim clock only. Every number is a pacing guess
  * (Taste.md), not yet seen by David.
  */
 import type { Vec3 } from '../math';
-import type { SpacyHangar } from '../city/spacyHangar';
+import { inSpacyHangar, type SpacyHangar } from '../city/spacyHangar';
 
 export const LIFT = {
 	/** The door slides open or shut over this, ms. */
@@ -151,4 +155,17 @@ export type LiftOffer = 'lower' | 'raise' | null;
 export function liftOffer(lift: SpacyLift | null | undefined): LiftOffer {
 	if (!lift || lift.ride || lift.light !== 'green') return null;
 	return lift.deck < 0.5 ? 'lower' : 'raise';
+}
+
+/**
+ * Parked on the deck in the hall (#1490, David: "don't allow the veritech to
+ * move around in the bunker"): the deck down and stopped, the machine at `craft`
+ * in the hangar. It stays there until a hold rides it back up.
+ */
+export function parkedBelow(
+	h: SpacyHangar,
+	lift: SpacyLift | null | undefined,
+	craft: Vec3
+): boolean {
+	return !!lift && !lift.ride && lift.deck >= 1 && inSpacyHangar(h, craft);
 }

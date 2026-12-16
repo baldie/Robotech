@@ -21,7 +21,9 @@
  *
  * The hall's dressing: three Destroid Monsters (Canon.md, the only Destroid
  * model in the repo) against its far wall, powered off; two Veritech fighters
- * on service rigs beside the lift. Solid to a machine (`spacySolids`).
+ * on service rigs beside the lift. Solid to a machine (`spacySolids`). Its
+ * walls' pipes, trays, boxes, vents and lamps are relief, never solid
+ * (core/city/spacyDress, #1489).
  *
  * Behind Options > Experimental > U.N. Spacy hangar (`?unhangar=on`): off, the
  * city is laid out exactly as before. Engine-free and seeded: the first depot

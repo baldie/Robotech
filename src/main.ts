@@ -401,7 +401,7 @@ import { pickSpaceTransform } from './core/guardian/space';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
-import { fallShake, footShakeOf, pickFootShake } from './core/onfoot/footShake';
+import { fallShake, pickFootShake, pilotGroundShake } from './core/onfoot/footShake';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -3722,18 +3722,23 @@ engine.runRenderLoop(() => {
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
 			const fire = step.intruderFire;
-			const amp = Math.max(
-				footShakeOf(run.foot.position, {
+			// Sat in a car (#810) none of it reaches the camera (#1498).
+			const amp = pilotGroundShake(
+				!!run.drive,
+				run.foot.position,
+				{
 					hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
 					blasts: fire?.blasts ?? [],
 					steps: [],
 					// The Destroid's feet (#927), felt blocks away.
 					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
-				}),
-				// Every foe's footfall and landing, by its weight (#971 S4).
-				...stomps.map((e) => stompShake(run.foot!.position, e)),
-				// A fatal fall (#1127): the ground knocks as a close blast does.
-				step.foot?.fatal ? fallShake() : 0
+				},
+				[
+					// Every foe's footfall and landing, by its weight (#971 S4).
+					...stomps.map((e) => stompShake(run.foot!.position, e)),
+					// A fatal fall (#1127): the ground knocks as a close blast does.
+					step.foot?.fatal ? fallShake() : 0
+				]
 			);
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.

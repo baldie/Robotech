@@ -30,6 +30,8 @@ export interface Step {
 	press?: string[];
 	/** Keys to hold down from that frame on. */
 	down?: string[];
+	/** Keys held by an earlier `down` to let go at that frame (#1496). */
+	up?: string[];
 	/** Moves the mouse there once that frame is reached: a fraction of the viewport's width and height (#983). */
 	mouse?: { x: number; y: number };
 	/** Taps the centre of this element once that frame is reached: a phone's press (#1430). */
@@ -312,6 +314,7 @@ export async function capture(
 			}
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
+			for (const key of step.up ?? []) await page.keyboard.up(key);
 			if (step.mouse) {
 				const size = page.viewportSize() ?? { width: 1280, height: 720 };
 				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);

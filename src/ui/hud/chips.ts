@@ -80,7 +80,8 @@ const SPLIT: Partial<Record<NonNullable<ExitOffer>, readonly [string | null, str
 	inRepair: ['Get in', 'Repair'],
 	repair: [null, 'Repair'],
 	lower: ['Get out', 'Lower lift'],
-	raise: [null, 'Raise lift']
+	// Parked down in the hall (#1490): a tap gets out there too.
+	raise: ['Get out', 'Raise lift']
 };
 
 /**

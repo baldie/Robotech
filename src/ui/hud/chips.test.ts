@@ -50,11 +50,15 @@ describe('the centre’s chips: what you can press right now (#1480)', () => {
 			'F Get out',
 			'F Lower lift (hold)'
 		]);
+		// Parked in the hall (#1490): tap F gets out, hold F raises the lift.
+		expect(brief(useChips('raise', null, 'mouse', false, 0))).toEqual([
+			'F Get out',
+			'F Raise lift (hold)'
+		]);
 	});
 
 	it('a hold alone is one hold chip', () => {
 		expect(brief(useChips('repair', null, 'mouse', false, 0))).toEqual(['F Repair (hold)']);
-		expect(brief(useChips('raise', null, 'mouse', false, 0))).toEqual(['F Raise lift (hold)']);
 	});
 
 	it('a press is one chip, its glyph the device’s: F, the pad’s B, a bare cap on touch', () => {
