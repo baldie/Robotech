@@ -5927,8 +5927,33 @@ function standingSolids(run: Run, craft: FlightState, mode: ModeState, rules: Ru
 const NOWHERE: FootSurroundings = { near: () => [] };
 
 /**
+ * The street with every car where it stands this tick (#1681 review): as
+ * `streetWorld`, but the car being driven is solid where it is now, not
+ * where it was last left, so an item on its roof stays while it sits and
+ * falls the tick it rolls out from under it, whoever is at the wheel.
+ */
+function carsNowWorld(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	const drive = rules.drive;
+	const d = run.drive;
+	if (!kit || !drive || !d || !drive.cars[d.id]) return streetWorld(run, rules);
+	const street = drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+	const body = drive.code.carBox(drive.cars[d.id]!, drive.code.parkCar(d));
+	const r = Math.hypot(body.half.x, body.half.z);
+	return {
+		near(x, z, reach, y0, y1) {
+			const out = street.near(x, z, reach, y0, y1);
+			if (Math.abs(body.center.x - x) > reach + r || Math.abs(body.center.z - z) > reach + r)
+				return out;
+			if (body.center.y + body.half.y < y0 || body.center.y - body.half.y > y1) return out;
+			return [...out, body];
+		}
+	};
+}
+
+/**
  * What an item the pilot puts down meets (#1681), as their own feet do: the
- * street with every car where the player left it (`streetWorld`), the parked
+ * street with every car where it stands now (`carsNowWorld`), the parked
  * machine (`standingSolids`) and the trams' cars where they stand (#1016).
  * The drop's spot (`dropSpot`), the beacon's (`plantSpot`), and what a lying
  * item rests on (`settleLying`) all read it.
@@ -5936,7 +5961,7 @@ const NOWHERE: FootSurroundings = { near: () => [] };
 function lyingWorld(run: Run, rules: RunRules): FootSurroundings {
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
-	const street = streetWorld(run, rules);
+	const street = carsNowWorld(run, rules);
 	const solids = run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
 	const code = kit.code;
 	const line = kit.tram;

@@ -11,7 +11,7 @@ import { driveOffer, stepRun, type Run, type RunInput } from '../run';
 import { buildCityRules } from '../net/cityRules';
 import { cityRulesData, type GuardianCode } from '../net';
 import { startRun } from '../net/start';
-import { carBox, carNow, slowEnoughToLeave } from '../drive/drive';
+import { carBox, carNow, parkCar, slowEnoughToLeave } from '../drive/drive';
 import type { FootIntent } from '../onfoot/pilot';
 import type { Vec3 } from '../math';
 import { machineSolids } from '../onfoot/shape';
@@ -158,7 +158,7 @@ describe('an item dropped by a car the player moved (#1681)', () => {
 			run = step(run).run;
 			const dr = run.drive!;
 			expect(dr.id).toBe(id);
-			const body = carBox(car, { ...now, x: dr.x, y: dr.y, z: dr.z, heading: dr.heading });
+			const body = carBox(car, parkCar(dr));
 			const under = Math.abs(floorTop(body, on) - on.y) < 0.05;
 			if (!under && fell < 0) {
 				fell = i;
@@ -179,15 +179,15 @@ describe('an item dropped by a car the player moved (#1681)', () => {
 	it('lifts an item onto a car shoved or parked over where it lay, never leaving it in the body', () => {
 		const { run: out, id } = parkedAway();
 		const car = drive.cars[id]!;
-		const now = carNow(car, out.cars);
 		// The kit put down on the street, then the car slid over it (as a shove or a parking leaves it).
 		let run = step(out, { drop: true }).run;
 		const at = run.hand!.dropped[0]!.at;
 		expect(at.y).toBeLessThan(0.5);
-		const over = { ...now, x: at.x, z: at.z };
+		const left = out.cars!.find((c) => c.id === id)!;
+		const over = { ...left, x: at.x, z: at.z };
 		run = { ...run, cars: [...(run.cars ?? []).filter((c) => c.id !== id), over] };
 		run = step(run).run;
-		const body = carBox(car, over as never);
+		const body = carBox(car, over);
 		const lying = run.hand!.dropped[0]!.at;
 		expect(inside(body, lying)).toBe(false);
 		expect(lying.y).toBeCloseTo(body.center.y + body.half.y, 1);
