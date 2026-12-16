@@ -121,8 +121,8 @@ describe('mech pickups as bodies (#987)', () => {
 	});
 
 	it('is still out of the pilot’s reach a pace off its side', () => {
-		const s = supply('shield', 0);
-		const off = SUPPLY_PARTS.shield.half.z + SUPPLIES.footReach + 0.1;
+		const s = supply('dumbfire', 0);
+		const off = SUPPLY_PARTS.dumbfire.half.z + SUPPLIES.footReach + 0.1;
 		expect(reaches(s, { x: 0, y: 0, z: off }, true)).toBe(false);
 	});
 });

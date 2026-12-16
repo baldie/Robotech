@@ -36,7 +36,7 @@ describe('the supplies, drawn (#443)', () => {
 		expect(view.stats().drawCalls).toBe(0);
 	});
 
-	it("draws both missile crates from David's models (#539), the shield from code", () => {
+	it("draws both missile crates from David's models (#539)", () => {
 		expect(Object.keys(SUPPLY_KITS).sort()).toEqual(['dumbfire', 'missiles']);
 		// Every model in the city at once, each in reach: what a run's worst frame could hold.
 		let all = 0;
@@ -46,7 +46,7 @@ describe('the supplies, drawn (#443)', () => {
 			expect(each, kind).toBeGreaterThan(0);
 			all += each * SUPPLIES.count[kind];
 		}
-		expect(all).toBeLessThan(6500);
+		expect(all).toBeLessThan(7500); // 6500 until #1517 tripled the dumbfire crates
 	});
 });
 

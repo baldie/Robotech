@@ -399,17 +399,6 @@ describe('the supplies (#443)', () => {
 		).toBeNull();
 	});
 
-	it('lay out no shield packs with no shield', () => {
-		const r: RunRules = {
-			...withSupplies(() => [
-				{ id: 0, kind: 'shield', x: 0, y: 0, z: 0, yaw: 0 },
-				{ id: 1, kind: 'missiles', x: 0, y: 0, z: 0, yaw: 0 }
-			]),
-			shield: null
-		};
-		expect(createRun(r, 'deck').supplies!.map((s) => s.kind)).toEqual(['missiles']);
-	});
-
 	it('a missile crate puts salvos back in the bay', () => {
 		const r = withSupplies(() => []);
 		const run = landed(r);
@@ -429,14 +418,6 @@ describe('the supplies (#443)', () => {
 		const back = stepRun({ ...dumb, supplies: [near(dumb, 'missiles')] }, stand(), r).run;
 		expect(back.meters!.bay).toBe('salvo');
 		expect(back.meters!.missiles.level).toBe(SUPPLIES.fill.missiles);
-	});
-
-	it('a shield pack brings the shield back up', () => {
-		const r = withSupplies(() => []);
-		const run = landed(r);
-		const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
-		const step = stepRun({ ...hurt, supplies: [near(run, 'shield')] }, stand(), r);
-		expect(shieldFraction(step.run.shield, step.run.clock, r.shield!)).toBe(1);
 	});
 
 	it('leaves one lying while its bar is full', () => {
@@ -498,8 +479,8 @@ describe('the supplies (#443)', () => {
 				[hurt, true],
 				[full, false]
 			] as const) {
-				// Full is a bar at its max: the shield's is never full here, a dumbfire is always wanted (#445).
-				if (!taken && (kind === 'shield' || kind === 'dumbfire')) continue;
+				// Full is a bar at its max: a dumbfire is always wanted (#445).
+				if (!taken && kind === 'dumbfire') continue;
 				const at = { x: base.craft.position.x + 40, y: 0, z: base.craft.position.z };
 				const s: Supply = { id: 3, kind, ...at, yaw: 0.5 };
 				// A step into it: the pilot stands in its middle.

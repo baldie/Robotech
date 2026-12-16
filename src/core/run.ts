@@ -49,7 +49,6 @@ import {
 	touchShield,
 	raiseShield,
 	lowerShield,
-	restoreShield,
 	type ShieldHit,
 	type ShieldState,
 	type ShieldTuning
@@ -1302,10 +1301,9 @@ export function createRun(
 	});
 }
 
-/** This run's supplies: none for a shield there is not (`?shield=off`). */
+/** This run's supplies, as the city places them. */
 function laidOut(rules: RunRules): readonly Supply[] {
-	const all = rules.supplies!.place();
-	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
+	return rules.supplies!.place();
 }
 
 /**
@@ -4157,27 +4155,24 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	if (!afoot && !legsDown(run.mode)) return step;
 	const at = bodyAt(run);
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
-	let { meters, shield } = run;
+	let { meters } = run;
 	let taken: Supply[] | null = null;
 	let full: Supply[] | null = null;
 	for (const s of run.supplies) {
 		if (!reaches(s, at, afoot, tuning)) continue;
-		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
-		if (!supplyWanted(s.kind, meters, charge)) {
+		if (!supplyWanted(s.kind, meters)) {
 			(full ??= []).push(s);
 			continue;
 		}
 		const fill = tuning.fill[s.kind];
-		if (s.kind === 'missiles' || s.kind === 'dumbfire')
-			meters = loadBay(meters, bayOf(s.kind), fill);
-		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
+		meters = loadBay(meters, bayOf(s.kind), fill);
 		(taken ??= []).push(s);
 	}
 	if (!taken) return full ? { ...step, full } : step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
 	return {
 		...step,
-		run: { ...run, meters, shield, supplies },
+		run: { ...run, meters, supplies },
 		supplied: taken,
 		...(full ? { full } : {})
 	};

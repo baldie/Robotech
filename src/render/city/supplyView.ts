@@ -2,9 +2,8 @@
 // roadside. The guided salvo's crate and the dumbfire's are David's
 // models (#539, CC-BY-4.0, CREDITS.md), baked as the `missiles` and
 // `dumbfire` kits, each at the size of the stand-in it replaced, and drawn in
-// the city's inked cel shader (kitView.ts). The shield is still made here in
-// code, plain on purpose (taste: materials, a guess not yet seen by David):
-// a squat grey case, a UN blue band round it and a white panel on top.
+// the city's inked cel shader (kitView.ts). (The shield pack's code-made grey
+// case went in #1517, David: "remove the shield item and model altogether".)
 //
 // The code models stay as stand-ins: every kind is drawn as one until its kit
 // is in (or if it never comes), each told by its shape and one stencil colour:
@@ -152,7 +151,7 @@ export function geometry(): Geometry & {
 	return Object.assign(g, { tri, quad, box, tank });
 }
 
-/** One kind's code model (the stand-in, or the shield's own), its local origin on the ground, long along x. */
+/** One kind's code model (the stand-in), its local origin on the ground, long along x. */
 function model(kind: SupplyKind): Geometry {
 	const g = geometry();
 	const L = SUPPLY_LOOK;
@@ -178,12 +177,6 @@ function model(kind: SupplyKind): Geometry {
 			g.box([x, 0.42, 0.42], [0.12, 0.08, 0.1], L.oliveDark);
 			g.box([x, 0.42, -0.42], [0.12, 0.08, 0.1], L.oliveDark);
 		}
-	} else {
-		// A grey case, a UN blue band round its middle, a white panel on its lid.
-		g.box([0, 0.7, 0], [0.8, 0.62, 0.6], L.grey);
-		g.box([0, 0.7, 0], [0.82, 0.14, 0.62], L.blue);
-		g.box([0, 1.33, 0], [0.3, 0.02, 0.3], L.white);
-		g.box([0, 0.04, 0], [0.7, 0.04, 0.5], L.greyDark);
 	}
 	return g;
 }

@@ -104,7 +104,6 @@ describe('#439 rule 5: supplies spread evenly', () => {
 					).toBeLessThanOrEqual(SUPPLIES.nearFight + 1e-6);
 				const n = (k: string) => list.filter((s) => s.kind === k).length;
 				expect(n('missiles')).toBe(SUPPLIES.count.missiles);
-				expect(n('shield')).toBe(SUPPLIES.count.shield);
 				expect(n('dumbfire')).toBe(SUPPLIES.count.dumbfire);
 			}
 		}
