@@ -17,7 +17,9 @@ describe('bridge doors under the cornice (#1732)', () => {
 				const p = layout.buildings[d.building]!.parts[d.part]!;
 				if (!capped(p)) continue;
 				if (d.top > p.y1 - CORNICE.depth + 1e-9)
-					bad.push(`seed ${seed} building ${d.building} part ${d.part}: top ${d.top}, cornice from ${p.y1 - CORNICE.depth}`);
+					bad.push(
+						`seed ${seed} building ${d.building} part ${d.part}: top ${d.top}, cornice from ${p.y1 - CORNICE.depth}`
+					);
 			}
 		}
 		expect(bad).toEqual([]);
