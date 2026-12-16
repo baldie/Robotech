@@ -82,6 +82,12 @@ export interface PilotPose {
 export interface PilotViewOptions {
 	/** The pilot casts (#935): the city's sun shadow and the contact shadow. `?pilotshadow=off` is false. */
 	readonly shadow?: boolean;
+	/**
+	 * Another player's pilot (#1620, #1645): loads its own model, leaving the
+	 * scene's preload to the local pilot, and casts as a remote caster
+	 * (casters.ts), never in the local pilot's one slot.
+	 */
+	readonly remote?: boolean;
 }
 
 export interface PilotView {

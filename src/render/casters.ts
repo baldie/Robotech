@@ -116,6 +116,32 @@ export function addFoeCaster(scene: Scene, meshes: readonly AbstractMesh[]): Foe
 	return foe;
 }
 
+/**
+ * Another player's body, as the city's shadow pass finds it (#1645): the
+ * multiplayer tracer's Veritech or pilot copies (render/mp). Apart from the
+ * local pilot's one slot, so a copy coming or going never touches it.
+ */
+export interface RemoteCaster {
+	/** Its meshes still in the scene. */
+	readonly meshes: Set<AbstractMesh>;
+	/** More meshes for it: a pilot's once its model is in. */
+	add(meshes: readonly AbstractMesh[]): void;
+	/** Takes it out of the pass: the copy is gone. */
+	remove(): void;
+}
+
+/** Every remote body that casts in this scene (#1645). */
+export function remoteCasters(scene: Scene): ReadonlySet<RemoteCaster> {
+	void scene;
+	return new Set();
+}
+
+/** Registers a remote body's meshes as a caster until it is removed (#1645). */
+export function addRemoteCaster(scene: Scene, meshes: readonly AbstractMesh[] = []): RemoteCaster {
+	void [scene, meshes];
+	return { meshes: new Set(), add() {}, remove() {} };
+}
+
 const focuses = new WeakMap<
 	Scene,
 	{ readonly x: number; readonly y: number; readonly z: number }

@@ -12,6 +12,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { Pose, SeatBody } from '../../core/net/mp/messages';
 import { tagWorld } from '../groups';
@@ -100,4 +101,18 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 /** The Veritech for every seat, whatever body it is in (#1556's first draw; tests and callers with one body). */
 export function createRemoteCraft(make: () => CraftCopy): RemoteCraft {
 	return createRemoteSeats({ craft: make, pilot: make });
+}
+
+/**
+ * A copy that casts (#1645): its meshes in the sun's cascades (`shade`, as
+ * scene.ts shades the player's craft) and the city's own pass (casters.ts
+ * remote casters), until it is disposed.
+ */
+export function castingCopy(
+	scene: Scene,
+	copy: CraftCopy,
+	shade?: (meshes: readonly AbstractMesh[]) => void
+): CraftCopy {
+	void [scene, shade];
+	return copy;
 }
