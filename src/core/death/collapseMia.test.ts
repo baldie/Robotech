@@ -46,7 +46,10 @@ describe('the MIA screen after a collapse (#1518)', () => {
 		expect(canRetry(d, 1000 + hold + DEATH.promptMs, DEATH, true)).toBe(true);
 		// The world runs on through the shot (the dust, the sinking) and freezes with the MIA screen.
 		expect(miaFxClock(d, 1000 + hold / 2, MIA_TIMELINE, true)).toBe(1000 + hold / 2);
-		expect(miaFxClock(d, 1e6, MIA_TIMELINE, true)).toBe(1000 + hold + MIA_TIMELINE.slowMs);
+		expect(miaFxClock(d, 1e6, MIA_TIMELINE, true)).toBeCloseTo(
+			1000 + hold + MIA_TIMELINE.slowMs * MIA_TIMELINE.slowScale,
+			9
+		);
 	});
 
 	it('plays no shot where the world plays no cut scenes (#1599): straight to MIA', () => {
@@ -67,7 +70,10 @@ describe('the MIA screen after a collapse (#1518)', () => {
 			for (const ms of [0, 100, 5000])
 				expect(msIntoMia(d, t + ms, true)).toBe(msSinceMia(d, t + ms));
 			expect(canRetry(d, t + DEATH.promptMs, DEATH, true)).toBe(true);
-			expect(miaFxClock(d, 1e6, MIA_TIMELINE, true)).toBe(t + MIA_TIMELINE.slowMs);
+			expect(miaFxClock(d, 1e6, MIA_TIMELINE, true)).toBeCloseTo(
+				t + MIA_TIMELINE.slowMs * MIA_TIMELINE.slowScale,
+				9
+			);
 		}
 		expect(msIntoMia(createDeath(), 5, true)).toBeNull();
 	});

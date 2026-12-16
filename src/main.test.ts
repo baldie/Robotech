@@ -166,7 +166,7 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		expect(source).toContain('if (step.alarm) shieldSound.warn();');
 		expect(source.match(/shieldSound\.warn\(\)/g)).toHaveLength(1);
 		// The run owns the shield; the bubble draws it at the run's clock.
-		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
+		expect(source).toContain('shield?.frame(pose.position, run.shield, fxClock);');
 		expect(spaceRulesSource).toContain('shield: pickShield(search) ? data.shield : null,');
 		expect(source).toContain('shield: shieldTuning,');
 		expect(source).toMatch(
@@ -180,9 +180,8 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 
 describe('the settings menu pause (#128)', () => {
 	it('feeds the sim no time and reads no flight input while paused', () => {
-		expect(source).toContain(
-			'frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta })'
-		);
+		// core/feel/hitstop screenFrame: the pause gives the sim no time (its own test).
+		expect(source).toContain('const flags = { paused, held, discard: discardDelta };');
 		expect(source).toContain('if (!paused) input.pollFrame();');
 		expect(source).toMatch(/onOpen\(\) \{\s*paused = true;/);
 		expect(source).toMatch(/onClose\(\) \{\s*paused = false;/);
@@ -194,21 +193,51 @@ describe('the settings menu pause (#128)', () => {
 	});
 });
 
-describe('hit-stop and the impact frame (#263)', () => {
-	it('is always built, and freezes the sim as the pause does', () => {
+describe('hit-stop and the impact frame (#263), on the screen only (#1604)', () => {
+	it('is always built; the frame holds, the sim never does', () => {
 		expect(source).toContain('const impactFrame = createImpactFrame(document.body);');
-		expect(source).toMatch(/const frozen = hitStopFrozen\(hitStop\)( \|\| !!perf\?\.held)?;/);
+		expect(source).toContain('const held = !!perf?.held;');
+		// The sim's frame time: the menu's pause and the bench's hold only, never the hit-stop.
+		// Through core/feel/hitstop's screenFrame, the call worldStep.test's headless frame makes.
+		expect(source).toContain('const flags = { paused, held, discard: discardDelta };');
+		expect(source).toContain('const screen = screenFrame(hitStop, engine.getDeltaTime(), flags);');
+		expect(source).toContain('const { holdFrame, frozen, simMs: dt } = screen;');
+		expect(source).not.toContain('frameDelta(');
 		expect(source).toContain('const impact = hitStopFlash(hitStop);');
 		expect(source).toContain('impactFrame.show(impact);');
 		// The bubble's flare would swallow the inked fighter: hidden for the flash only.
 		expect(source).toContain('if (impact) shield?.reset();');
+		// The held frame: the last one drawn stays up; the view eases back onto the sim after.
+		expect(source).toMatch(/if \(!holdFrame\)\s*game\.render\(/);
+		expect(source).toContain('hitStopCatchUp(hitStop)');
 	});
-	it('starts on the shield hit, honours reduced motion, and drops the rest of the frame', () => {
-		expect(source).toMatch(
-			/startHitStop\(hitStop, step\.hit, defaultHitStopTuning, prefersReducedMotion\(\)\);\s*if \(hitStop !== before\) break;/
+	it('starts on the shield hit, honours reduced motion, and drops no step', () => {
+		expect(source).toContain(
+			'hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());'
 		);
+		// No step of the frame is dropped for it: the sim steps on at 60 Hz.
+		expect(source).not.toMatch(/if \(hitStop !== before\) break;/);
 		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('hitStop = createHitStop();');
+	});
+});
+
+describe('MIA slow motion on the screen only (#1604)', () => {
+	it('feeds the sim the frame time unscaled', () => {
+		expect(source).not.toContain('miaSimScale');
+		expect(source).toContain('accumulator = advance(accumulator, dt);');
+	});
+
+	it('stamps every boom on the effects’ clock, so one born in the slow blow shows (#1604 review)', () => {
+		expect(source).toContain(
+			'const fxNow = (): number => miaFxClock(run.death, run.clock, MIA_TIMELINE, collapseShotPlays());'
+		);
+		expect(source).toContain(
+			'startBoom(kind.size < 0.5 ? bigBoom.small : bigBoom.booms, at, fxNow(), kind);'
+		);
+		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow());');
+		expect(source).toContain('const fxClock = fxNow();');
+		expect(source).not.toMatch(/startBoom\([^;]*run\.clock/);
 	});
 });
 

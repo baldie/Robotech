@@ -13,6 +13,7 @@ import * as onFoot from '../onfoot';
 import { simFootWorld, simProtoculture } from '../city/simFoot';
 import { protocultureCounts } from '../city/protoculture';
 import { createProtoculture } from '../onfoot/protoculture';
+import { dollsShown, glintsNow } from '../guardian/windowCut';
 import type { LearnedRules } from '../guide/roam';
 import { cityLearned, type LearnedCode } from '../mind/cityLearned';
 import type { Vec3 } from '../math';
@@ -384,6 +385,27 @@ describe('city rules from data (#835 slice 4)', () => {
 		expect(off('foot=off').reach).toBeNull();
 		expect(off('reach=off').reach).toBeNull();
 		expect(off('guardian=off').reach).toBeNull();
+	});
+
+	it('leaves a fallen building out of the window dolls: no glint over its rubble (#1619)', () => {
+		const s = sim();
+		const on = cityRulesData(`${SEARCH}&windowdolls=on`, city);
+		const world = simFootWorld(s, `${SEARCH}&windowdolls=on`, false);
+		const standing = createProtoculture(world, { offices: true, windows: true });
+		const dolls = standing.windows();
+		expect(dolls.length).toBeGreaterThan(0);
+		const id = dolls[0]!.building;
+		const up = buildCityRules(on, afoot, { sim: s, protoculture: standing });
+		expect(up.reach!.windows!().map((d) => d.id)).toEqual(dolls.map((d) => d.id));
+		const ruined = buildCityRules(on, afoot, {
+			sim: s,
+			protoculture: createProtoculture(world, { offices: true, windows: true }),
+			fallen: (b) => b === id
+		});
+		expect(ruined.reach!.windows!().some((d) => d.building === id)).toBe(false);
+		const run = { foot: null, mode: null };
+		expect(glintsNow(run, ruined)).toHaveLength(dolls.length - 1);
+		expect(dollsShown(run, ruined).some((d) => d.building === id)).toBe(false);
 	});
 
 	it('gives the roam brain the learned minds when their code is handed in, hearing the alarm list (#835 slice 7)', () => {

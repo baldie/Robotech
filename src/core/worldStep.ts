@@ -21,9 +21,10 @@ import { capsOf } from './playerMode';
 /**
  * Game time (ms) the destructible world moves on one fixed step: a step's,
  * or none once MIA's freeze frame holds (#460), the frame's effects frozen
- * with it. While MIA plays out slowly the steps themselves come slower.
- * Through a collapse shot (#1518, `shot`: it plays) the world runs on at
- * full speed, so the building is seen coming down.
+ * with it. The steps come at full rate through MIA's slow motion, which is
+ * the screen's only (#1604): the world never slows for it. Through a collapse
+ * shot (#1518, `shot`: it plays) the world runs on, so the building is seen
+ * coming down.
  */
 export function worldStepMs(run: Run, rules: RunRules, shot = false): number {
 	if (!rules.death) return STEP_MS;

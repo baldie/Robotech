@@ -20,6 +20,7 @@
  * (#813, #835). Standard; `?hand=off` brings back how it was before.
  * Engine-free.
  */
+import { floorBelow } from '../collision/floor';
 import { raycast } from '../collision/proxy';
 import { heightAbove } from '../gear/gear';
 import type { Vec3 } from '../math';
@@ -38,6 +39,12 @@ export const HAND = {
 	stepUp: 0.45,
 	/** ...down as far as this under them (m): dropped from a jump, it falls to the street. */
 	fall: 200,
+	/**
+	 * A solid that comes to stand over a lying item (a car shoved or parked onto
+	 * it, #1681 review) lifts it onto its top when that is at most this far up
+	 * (m): a car's roof. Anything taller leaves it where it lay.
+	 */
+	lift: 3.5,
 	/**
 	 * An item left lying this long (ms) goes home (#924, #925: 90 s): the kit
 	 * to its rack, which offers it again, Minmei's tape to its record-store
@@ -154,9 +161,43 @@ export function dropSpot(p: Dropper, world: FootSurroundings, t: HandTuning = HA
 	return { ...p.position };
 }
 
-/** `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). */
+/** How far over its face (m) a lying item is left be: no settling by a hair. */
+const RESTING = 0.02;
+
+/**
+ * Where an item lying at `at` comes to rest once what held it up has gone
+ * (#1681: the car it lay on driven off): straight down onto the highest face
+ * under it, as far as `fall`. A solid in `still` now standing round it (a
+ * car shoved or parked onto it) lifts it onto its top, at most `lift` up; one
+ * only passing over it (the car being driven, a tram) does not, so it never
+ * rides a roof sliding under it. Still held up, or nothing under it at all:
+ * `at` itself (the same record).
+ */
+export function settled(
+	at: Vec3,
+	world: FootSurroundings,
+	t: HandTuning = HAND,
+	still: FootSurroundings = world
+): Vec3 {
+	const top = at.y + RESTING;
+	const near = world.near(at.x, at.z, 1, at.y - t.fall, top + 1);
+	// Inside a solid that stands still: the boxes spanning it, their highest face over it within `lift`.
+	const round = still
+		.near(at.x, at.z, 1, at.y - 1, at.y + t.lift + 1)
+		.filter((b) => b.center.y - b.half.y < top && b.center.y + b.half.y > top);
+	const roof = round.length ? floorBelow(round, at.x, at.y + t.lift, at.z) : -Infinity;
+	if (roof > top) return { ...at, y: roof };
+	const y = top - heightAbove(near, { ...at, y: top });
+	return Number.isFinite(y) && y < at.y - RESTING ? { ...at, y } : at;
+}
+
+/**
+ * `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). The
+ * rest of the hand (the fallen homes) is kept: a drop never revives a shop (#1691).
+ */
 export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): Hand {
 	return {
+		...hand,
 		dropped: [...hand.dropped, { id: hand.next, item, at: { ...at }, yaw, downAt: clock }],
 		next: hand.next + 1
 	};

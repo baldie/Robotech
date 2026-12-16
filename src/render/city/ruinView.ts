@@ -25,13 +25,13 @@ import {
 	type RuinCause,
 	type RuinEvent,
 	type RuinHealth,
+	type RuinOptions,
 	type SavedBox
 } from '../../core/city/ruin';
 import type { InteriorStream } from '../../core/city/stream';
 import type { Vec3 } from '../../core/math';
 import { createRuinSmoke, ruinCede } from '../../core/smoke/ruinSmoke';
-import { pickupGuess } from '../../core/city/protoculture';
-import { scatterPickups } from '../../core/city/ruinContents';
+import { ruinPickups, scatterPickups } from '../../core/city/ruinContents';
 import { ceilingSpots } from '../../core/city/wreck';
 import { ReliefDamage, type ReliefRuinState } from '../../core/city/reliefRuin';
 import type { ReliefPiece } from '../../core/city/relief';
@@ -119,9 +119,12 @@ export function createRuinKit(
 		relief,
 		stores,
 		roofPlant,
-		prefabs
+		prefabs,
+		options
 	}: {
 		lowPower: boolean;
+		/** How the run's buildings take damage (#1632): its floor (sim) and the rubble's long smoke (view). */
+		options?: RuinOptions;
 		city: CityRuins;
 		glass: GlassKit | null;
 		/** Every `cityProxies` list the craft, the missiles and the pilot collide with. */
@@ -165,7 +168,7 @@ export function createRuinKit(
 		prefabs?: { fell(id: number): void; reset(): void } | null;
 	}
 ): RuinKit {
-	const ruins = new Ruins(layout);
+	const ruins = new Ruins(layout, options);
 	// The run's torn shopfronts (#1291): core state, stepped with the ruins.
 	const tears = relief?.damage ? new ReliefDamage() : null;
 	let tearsReady = false;
@@ -242,21 +245,8 @@ export function createRuinKit(
 	function scatter(id: number, shape: ReturnType<typeof rubbleShape>) {
 		const found = protoculture?.();
 		if (!found) return;
-		const own =
-			found.known(id) ??
-			pickupGuess(layout, id).map((f) => ({
-				id: `${id}.${f.floor}`,
-				kind: 'crystal' as const,
-				floor: f.floor
-			}));
-		found.scatter(
-			scatterPickups(
-				layout,
-				id,
-				shape,
-				own.filter((p) => !found.collected.has(p.id))
-			)
-		);
+		// Its window doll (#1619) among them, first: always thrown onto the pile.
+		found.scatter(scatterPickups(layout, id, shape, ruinPickups(layout, id, found)));
 	}
 
 	/** The pilot's feet inside building `id`, under its roof: not on it. */
@@ -365,7 +355,7 @@ export function createRuinKit(
 					stores?.fell(e.building);
 					prefabs?.fell(e.building);
 					roofPlant?.fell(e.building);
-				} else {
+				} else if (e.kind === 'settle') {
 					settle(e.building);
 					relief?.settle?.(e.building, city.debrisRoom?.(e.building) ?? 0);
 				}

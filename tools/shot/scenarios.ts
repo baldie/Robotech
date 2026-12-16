@@ -134,6 +134,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		steps: [{ frame: 40, press: ['KeyF'] }],
 		frame: 130
 	},
+	'window-rubble': {
+		about:
+			"Window dolls (#1619): the first window doll's building (539 in city 5) brought down; its doll thrown onto the pile (a loot beam there), no glint left over the rubble",
+		query: `${SHOT_CITY}&windowdolls=on&at=windowdollfar&shotruin=539:rubble`,
+		// 250 ms frames (the most a frame feeds the core): 25 s on, the dust cleared off the pile.
+		frameMs: 250,
+		frame: 100,
+		camera: 'building:539,40,~0,-35'
+	},
 	...promptScenarios(),
 	...liveryScenarios(),
 	'phone-look-up': {
@@ -312,6 +321,30 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// Behind it and over its shoulder, down its line of fire to the marked pods.
 		camera: 'destroid,40,~-25,-14'
 	},
+	'barrage-ring': {
+		about:
+			"The barrage's warning (#1618, `?barragewarn=alarm`): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off`,
+		frameMs: 48,
+		frame: 30,
+		camera: 'beacon,520,~200,-38'
+	},
+	'barrage-street': {
+		about:
+			"The barrage's red ring from the street (#1618): the pilot on foot by the Destroid's post, the ring's band of red light across the street",
+		query: `${SHOT_CITY}&at=chase&beaconpose=street&barragewarn=alarm&death=off`,
+		frameMs: 48,
+		frame: 30,
+		camera: 'pilot,9,~180,-8'
+	},
+	'barrage-indoors': {
+		about:
+			"The barrage's indoor alert (#1618): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD says get out and points the way",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off&shotpilot=-840:0:-117:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
 	'veritech-radar': {
 		about:
 			"On foot a block from the parked Veritech (#1507): the radar shows the machine the pilot got out of with the spare's airplane mark, the HUD in frame",
@@ -458,6 +491,66 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'building:39,24,180,-6'
 	},
+	'ruin-light': {
+		about:
+			'The same block of flats at its light damage stage (#1632): light smoke from its top windows, from the street',
+		query: `${SHOT_CITY}&at=towers&shotruin=39:light`,
+		// 100 ms frames: 4 s on, the smoke risen.
+		frameMs: 100,
+		frame: 40,
+		camera: 'building:39,40,180,-12'
+	},
+	'ruin-light-inside': {
+		about: "A flat's kitchen, its block at the light damage stage (#1632), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:light`,
+		frameMs: 100,
+		frame: 40
+	},
+	'ruin-medium': {
+		about:
+			'The same block of flats at its medium damage stage (#1632): heavy smoke from its top windows, from the street',
+		query: `${SHOT_CITY}&at=towers&shotruin=39:medium`,
+		// 100 ms frames: 4 s on, the smoke risen.
+		frameMs: 100,
+		frame: 40,
+		camera: 'building:39,40,180,-12'
+	},
+	'ruin-medium-inside': {
+		about: "A flat's kitchen, its block at the medium damage stage (#1632), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:medium`,
+		frameMs: 100,
+		frame: 40
+	},
+	'ruin-heavy': {
+		about:
+			'The same block of flats at its heavy damage stage (#1632): fire and smoke from a few windows, from the street',
+		query: `${SHOT_CITY}&at=towers&shotruin=39:heavy`,
+		// 100 ms frames: 4 s on, the smoke risen.
+		frameMs: 100,
+		frame: 40,
+		camera: 'building:39,40,180,-12'
+	},
+	'ruin-heavy-inside': {
+		about: "A flat's kitchen, its block at the heavy damage stage (#1632), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:heavy`,
+		frameMs: 100,
+		frame: 40
+	},
+	'ruin-lastleg': {
+		about:
+			'The same block of flats at its lastleg damage stage (#1632): its last leg: every window gone, fire on every floor, from the street',
+		query: `${SHOT_CITY}&at=towers&shotruin=39:lastleg`,
+		// 100 ms frames: 4 s on, the smoke risen.
+		frameMs: 100,
+		frame: 40,
+		camera: 'building:39,40,180,-12'
+	},
+	'ruin-lastleg-inside': {
+		about: "A flat's kitchen, its block at the lastleg damage stage (#1632), from the pilot's eyes",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:lastleg`,
+		frameMs: 100,
+		frame: 40
+	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',
 		query: `${SHOT_CITY}&at=towers&shotruin=near:rumbling`,
@@ -479,6 +572,15 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frameMs: 250,
 		frame: 36,
 		camera: 'building:near,60,~0,-18'
+	},
+	'ruin-aftermath': {
+		about:
+			'The same building 35 s after it came down (#1632): the pile burning, its heavy column of smoke',
+		query: `${SHOT_CITY}&at=towers&shotruin=near:rubble`,
+		// 250 ms frames (the most a frame feeds the core): 35 s on, the burst long gone.
+		frameMs: 250,
+		frame: 140,
+		camera: 'building:near,70,~0,-14'
 	},
 	'collapse-mia': {
 		about:

@@ -1,6 +1,7 @@
 // `?shotruin=` (#1315): a building brought to a ruin stage by the rounds a gun lands.
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from './layout';
+import { macrossCity } from './levels';
 import { RUIN, Ruins } from './ruin';
 import { nearestBuilding, pickShotRuin, roundsTo, wallPoint } from './ruinPose';
 
@@ -30,6 +31,8 @@ describe('?shotruin= (#1315)', () => {
 			const ruins = new Ruins(layout);
 			const id = 3;
 			const at = wallPoint(layout, id)!;
+			// As main.ts does: past the last leg's floor (#1632) at once.
+			if (stage !== 'wounded') ruins.waive(id);
 			const n = roundsTo(ruins.health(id), stage);
 			for (let k = 0; k < n; k++) ruins.hit('round', at, 0);
 			ruins.step(0);
@@ -39,8 +42,17 @@ describe('?shotruin= (#1315)', () => {
 			expect(roundsTo(ruins.health(id), stage)).toBe(0);
 		});
 
+	it('lands on the building asked for, not a neighbour sharing its wall (#1619)', () => {
+		const city = macrossCity(5);
+		const ruins = new Ruins(city);
+		// Building 539 of city 5 (the first window doll's) shares its first part's wall with 538.
+		const at = wallPoint(city, 539)!;
+		expect(ruins.near(at, 2)[0]!.id).toBe(539);
+	});
+
 	it('falls and settles as ever once finished off', () => {
 		const ruins = new Ruins(layout);
+		ruins.waive(3);
 		const at = wallPoint(layout, 3)!;
 		for (let k = 0; k < roundsTo(ruins.health(3), 'rubble'); k++) ruins.hit('round', at, 0);
 		ruins.step(0);
