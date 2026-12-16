@@ -24,6 +24,12 @@
 			"sha": "4a86417fcfda9864e8b3e927ad9aa05c9f3e8365",
 			"result": "1 filed (#1584), 0 dropped by verifier, 1 by gate",
 			"scans": 1
+		},
+		"rendering-core": {
+			"at": "2026-12-16T06:17:07.041Z",
+			"sha": "b882c9b4892e1055204b314689cc38d38ecada15",
+			"result": "1 filed (#1666), 0 dropped by verifier, 0 by gate",
+			"scans": 1
 		}
 	}
 }
