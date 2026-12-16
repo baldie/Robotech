@@ -3,7 +3,7 @@
  * red, blue, green, yellow and purple. A seat takes the lowest one free, and
  * frees it when it goes. Player marks, never a named pilot's livery.
  */
-import { SEAT_COLOURS } from '../../multiplayer/colours';
+import { SEAT_COLOURS } from '../../livery/colours';
 
 export { SEAT_COLOURS };
 
