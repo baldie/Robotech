@@ -286,7 +286,9 @@ import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Quat, Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
-import { buildingParts, footSurface, groundSurface, surfaceAt } from './core/city/surface';
+import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { footSurface } from './core/place/underfoot';
+import { canShootNow } from './core/place/place';
 import {
 	cityTilt,
 	easeTilt,
@@ -4794,7 +4796,9 @@ engine.runRenderLoop(() => {
 		ended === null &&
 		down === null &&
 		!paused &&
-		caps.gun;
+		caps.gun &&
+		// Nothing to fire where the pilot's place says not (#1731, #1763): the hangar.
+		canShootNow(run.places);
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	const transformHidden =
@@ -4883,7 +4887,14 @@ engine.runRenderLoop(() => {
 	// The missiles (#221): ready in the fighter the player flies. The button
 	// shows, filling as the pods reload; the seeker pips as the lock builds.
 	const missiles = run.missiles;
-	const launchable = !!missiles && missileReady(run) && ended === null && down === null && !paused;
+	// Never where the pilot's place says not (#1731, #1763): the hangar.
+	const launchable =
+		!!missiles &&
+		missileReady(run) &&
+		ended === null &&
+		down === null &&
+		!paused &&
+		canShootNow(run.places);
 	contact = contactMade(contact, run);
 	missileButton.show(launchable && contact && modeShows(playerMode, 'missile'));
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
