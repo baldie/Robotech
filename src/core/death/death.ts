@@ -46,22 +46,27 @@ export const DEATH: DeathTuning = {
 	blastRadius: 12,
 	footRadius: 1.6,
 	footBlastRadius: 8,
-	// After the stamp (MIA_TIMELINE.stampMs) has landed and settled.
-	promptMs: 1100
+	// After the stamp (MIA_TIMELINE.stampMs) has landed and settled: 1.85 s,
+	// as #460 shipped it in real time when the sim still slowed (#1604).
+	promptMs: 1850
 };
 
 /**
  * The MIA screen's moment (#460, David's verdict B), in ms of the run's clock
  * since the killing blow: about a second of slow motion on the blow, then the
  * frame freezes and drains to an inked sepia comic panel, then the stencil
- * stamp lands. The run itself is frozen from the blow (`stepRun`); the slow
- * motion is its clock and everything still in the air (the burst, the sparks,
- * tracers, smoke, falling glass) running at `slowScale`.
+ * stamp lands. The run itself is frozen from the blow (`stepRun`).
+ *
+ * The slow motion is the screen's only (#1604, card #1553 B): the sim's clock
+ * runs at full rate under it, so these are real ms too. What slows is what the
+ * player sees: everything still in the air (the burst, the sparks, tracers,
+ * smoke, falling glass) runs at `slowScale` on the effects' clock
+ * (`miaFxClock`) and the frame's own delta (`miaFxScale`).
  */
 export interface MiaTimeline {
-	/** Run ms of slow motion: real time is `slowMs / slowScale`. */
+	/** Ms of slow motion on screen, on the sim clock at full rate. */
 	readonly slowMs: number;
-	/** How fast the world runs in it. */
+	/** How fast what is on screen runs in it. */
 	readonly slowScale: number;
 	/** From the freeze, ms the frame takes to drain to the inked panel. */
 	readonly drainMs: number;
@@ -70,16 +75,12 @@ export interface MiaTimeline {
 }
 
 export const MIA_TIMELINE: MiaTimeline = {
-	slowMs: 250,
+	// The felt timing #460 shipped, in real ms: a second of the blow at a quarter speed.
+	slowMs: 1000,
 	slowScale: 0.25,
 	drainMs: 450,
-	stampMs: 750
+	stampMs: 1500
 };
-
-/** How fast the run's clock goes, `ms` after the blow (null: alive, full speed). */
-export function miaSimScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): number {
-	return ms !== null && ms < t.slowMs ? t.slowScale : 1;
-}
 
 /** How fast what is on screen moves: slowed, then the freeze frame holds it. */
 export function miaFxScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): number {
@@ -88,9 +89,11 @@ export function miaFxScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): nu
 }
 
 /**
- * The clock the effects read: the run's, held at the freeze once MIA. A
- * collapse shot (#1518, `shot`: it plays) runs the world on through it, the
- * building sinking and its dust, and the freeze comes with the MIA screen.
+ * The clock the effects read: the run's alive; once MIA, the blow's moment
+ * played at `slowScale` through the slow motion, then held at the freeze. A
+ * collapse shot (#1518, `shot`: it plays) runs the world on through it at
+ * full speed, the building sinking and its dust, and the slow blow and the
+ * freeze come with the MIA screen.
  */
 export function miaFxClock(
 	death: DeathState,
@@ -99,7 +102,10 @@ export function miaFxClock(
 	shot = false
 ): number {
 	const m = death.mia;
-	return m ? Math.min(clock, m.atMs + collapseShotMs(m, shot) + t.slowMs) : clock;
+	if (!m) return clock;
+	const from = m.atMs + collapseShotMs(m, shot);
+	if (clock <= from) return clock;
+	return from + Math.min(clock - from, t.slowMs) * t.slowScale;
 }
 
 /**

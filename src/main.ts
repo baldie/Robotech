@@ -416,6 +416,7 @@ import {
 	createHitStop,
 	defaultHitStopTuning,
 	hitStopFlash,
+	hitStopCatchUp,
 	hitStopFrozen,
 	startHitStop,
 	tickHitStop
@@ -474,7 +475,6 @@ import {
 	miaFxClock,
 	miaFxScale,
 	miaInk,
-	miaSimScale,
 	msIntoMia,
 	MIA_TIMELINE,
 	pickCollapseShot,
@@ -1581,6 +1581,34 @@ const impactFrame = createImpactFrame(document.body);
 // Hand-drawn speed lines at full boost (#270, kept by David 2026-12-09).
 const speedLines = createSpeedLines(hud);
 let hitStop = createHitStop();
+/** The eye of the last frame drawn before a hit-stop's hold (#1604), for the view to ease back from. */
+let heldEye: { eye: Vec3; target: Vec3; up: Vec3 } | null = null;
+/**
+ * The eye a frame draws through around a hit-stop (#1604): the live one, kept
+ * as the held eye while nothing holds; through the hold the held eye stays as
+ * it was; after it, `back` (hitStopCatchUp) of the way from the live eye to the
+ * held one, so the view makes up the sim's lead over a few frames, no jump.
+ */
+function caughtUp<V extends ChaseView>(live: V, back: number, holding: boolean): V {
+	if (holding) return live;
+	if (back <= 0 || !heldEye) {
+		heldEye = { eye: { ...live.eye }, target: { ...live.target }, up: { ...live.up } };
+		return live;
+	}
+	const mix = (p: Vec3, q: Vec3): Vec3 => ({
+		x: p.x + (q.x - p.x) * back,
+		y: p.y + (q.y - p.y) * back,
+		z: p.z + (q.z - p.z) * back
+	});
+	const up = mix(live.up, heldEye.up);
+	const n = Math.hypot(up.x, up.y, up.z) || 1;
+	return {
+		...live,
+		eye: mix(live.eye, heldEye.eye),
+		target: mix(live.target, heldEye.target),
+		up: { x: up.x / n, y: up.y / n, z: up.z / n }
+	};
+}
 const padReplay = createPadReplay();
 /**
  * What draws on foot (#222): the pilot, the inside of the building at hand,
@@ -3166,6 +3194,7 @@ function reset(again = false) {
 	lean = 0;
 	accumulator = createAccumulator();
 	hitStop = createHitStop();
+	heldEye = null;
 	notice = quietNotice();
 	input.reset();
 	netClient.clear();
@@ -3496,12 +3525,15 @@ function pixelAngle(): number {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
-	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
+	// A hit-stop (#263) holds the player's screen for an instant: the last frame drawn
+	// stays up and the VFX hold, while the sim steps on at 60 Hz under it (#1604).
 	hitStop = tickHitStop(hitStop, engine.getDeltaTime());
-	// The bench's hold (#795, `?perf=hold`) freezes the run as a hit-stop does.
-	const frozen = hitStopFrozen(hitStop) || !!perf?.held;
+	// The bench's hold (#795, `?perf=hold`) freezes the run, and the VFX with it.
+	const held = !!perf?.held;
+	const holdFrame = hitStopFrozen(hitStop);
+	const frozen = holdFrame || held;
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
+	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || held, discard: discardDelta });
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// A touch screen that is not a phone shows Battloid's button from its first touch.
@@ -3514,9 +3546,9 @@ engine.runRenderLoop(() => {
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
-	// MIA (#460): the killing blow plays out slowly, then the frame holds.
-	const dying = rules.death ? msIntoMia(run.death, run.clock, collapseShotPlays()) : null;
-	accumulator = advance(accumulator, dt * miaSimScale(dying));
+	// MIA (#460): the killing blow plays out slowly on screen, then the frame holds;
+	// the sim runs at full rate under it (#1604), so the frame's time is the sim's.
+	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = netClient.step(run, runInput, rules);
 		const prev = run;
@@ -4054,7 +4086,7 @@ engine.runRenderLoop(() => {
 				defaultHitStopTuning,
 				prefersReducedMotion()
 			);
-			break;
+			continue;
 		}
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
@@ -4062,23 +4094,17 @@ engine.runRenderLoop(() => {
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
 			// Its damage warning sounds through step.alarm, above.
 			if (step.hit.down) graze.jolt(shieldTuning.downShake);
-			// A hard hit stops the world here (#263): the rest of this frame's
-			// steps are dropped, not caught up.
-			const before = hitStop;
+			// A hard hit holds the frame (#263), the screen's only (#1604): the steps run on.
 			hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
-			if (hitStop !== before) break;
 		}
 		// The kill is a hard hit too (#220 on #263): the ink frame.
-		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed')) {
-			const before = hitStop;
+		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed'))
 			hitStop = startHitStop(
 				hitStop,
 				{ strength: 1 },
 				defaultHitStopTuning,
 				prefersReducedMotion()
 			);
-			if (hitStop !== before) break;
-		}
 	}
 	const impact = hitStopFlash(hitStop);
 	impactFrame.show(impact);
@@ -4990,7 +5016,12 @@ engine.runRenderLoop(() => {
 						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
 					)
 				: miaView(seen);
-		const drawn = shotCamView(alpha, pilotNow) ?? gated;
+		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
+		const drawn = caughtUp(
+			shotCamView(alpha, pilotNow) ?? gated,
+			hitStopCatchUp(hitStop),
+			holdFrame
+		);
 		// Window dolls (#1483): their glints and the dolls, faced to the eye that draws.
 		windowGlintFrame(drawn, frozen || paused ? 0 : fxDt, inCity);
 		// The battle over the skyline (#1013): in the city, tipped up over the roofs
@@ -5030,54 +5061,56 @@ engine.runRenderLoop(() => {
 		footStage?.see(footDrawn && seen === footDrawn ? drawn.eye : null, dt);
 		// The other windows' craft and names (#1556), drawn 100 ms behind the room's newest.
 		mpTabs?.draw(performance.now(), game.project);
-		game.render(
-			{
-				...pose,
-				orientation: leanOrientation(
-					pose.orientation,
-					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
-				)
-			},
-			drawn,
-			thrust,
-			run.gear && gearPose(run.gear.extension),
-			run.mode &&
-				rules.guardian &&
-				guardianCode && {
-					progress: run.mode.progress,
-					stand: run.mode.stand,
-					park: run.mode.park,
-					crouch: run.mode.crouch ?? 0,
-					// The left hand out to the opening (#701).
-					reach:
-						run.mode.reach && rules.guardian.tuning.reach
-							? {
-									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-									target: run.mode.reach.target.hand,
-									lean: reachLean(
-										run.mode.reach,
-										pose.position,
-										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-										rules.guardian.tuning.reach
-									)
-								}
-							: null,
-					canopy: run.mode.canopy,
-					out: !!run.foot,
-					plume: guardianCode.core.footThrust(
-						run.mode,
-						run.boost,
-						run.craft.speed,
-						!!run.foot,
-						rules.guardian.tuning
-					),
-					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
-					turn: bodyYaw
+		// A hit-stop's held frame (#1604): nothing draws, so the last frame stays up.
+		if (!holdFrame)
+			game.render(
+				{
+					...pose,
+					orientation: leanOrientation(
+						pose.orientation,
+						wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+					)
 				},
-			enginesLit,
-			// Not on the launch's deck move nor the way down into the city: their shots are composed.
-			seen === view && !run.intro && !run.arrival
-		);
+				drawn,
+				thrust,
+				run.gear && gearPose(run.gear.extension),
+				run.mode &&
+					rules.guardian &&
+					guardianCode && {
+						progress: run.mode.progress,
+						stand: run.mode.stand,
+						park: run.mode.park,
+						crouch: run.mode.crouch ?? 0,
+						// The left hand out to the opening (#701).
+						reach:
+							run.mode.reach && rules.guardian.tuning.reach
+								? {
+										amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+										target: run.mode.reach.target.hand,
+										lean: reachLean(
+											run.mode.reach,
+											pose.position,
+											rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+											rules.guardian.tuning.reach
+										)
+									}
+								: null,
+						canopy: run.mode.canopy,
+						out: !!run.foot,
+						plume: guardianCode.core.footThrust(
+							run.mode,
+							run.boost,
+							run.craft.speed,
+							!!run.foot,
+							rules.guardian.tuning
+						),
+						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+						turn: bodyYaw
+					},
+				enginesLit,
+				// Not on the launch's deck move nor the way down into the city: their shots are composed.
+				seen === view && !run.intro && !run.arrival
+			);
 		// How much of the pilot and of the machine drew (#1090), for a headless check.
 		const shown = `${(footStage?.shown ?? 1).toFixed(2)}:${game.craftShown.toFixed(2)}`;
 		if (document.body.dataset['bodyShown'] !== shown) document.body.dataset['bodyShown'] = shown;
