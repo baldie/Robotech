@@ -58,6 +58,11 @@
  * windows, took 192 more flakes of it on a desktop (752 to 560) and 26 on low
  * power (1,000 to 974), past the 18 of room it had; the slice grew by as much
  * on both and the line's total is unchanged.
+ *
+ * The last leg's soot streaks (#1710), black smears up the wall over a
+ * building's burning windows, took 28 more flakes of it on a desktop (560 to
+ * 532) and 12 on low power (974 to 962); the slice grew by as much on both and
+ * the line's total is unchanged.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -69,7 +74,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_544, lowPower: 1_026 };
+export const FX_BUDGET: Tiers = { desktop: 2_572, lowPower: 1_038 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -157,7 +162,14 @@ export const FX_SHARES = {
 		lowPower: 44,
 		issue: 1632,
 		what: 'Building damage stages: smoke and fire'
-	}
+	},
+	/**
+	 * Soot up the wall over a building's burning windows at its last leg
+	 * (#1710), a ring of 14 (6 on low power): core/city/sootStreaks
+	 * SOOT_STREAKS.cap. Paid by 28 flakes of the glass's glitter on a
+	 * desktop, 12 on low power.
+	 */
+	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

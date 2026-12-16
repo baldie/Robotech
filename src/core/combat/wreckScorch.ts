@@ -230,6 +230,19 @@ export function layWreckScorch(
 	const landing = wreckLanding(surfaces, at, size);
 	if (!landing) return null;
 	pool.laid = k;
+	return placeWreckScorch(pool, landing, now);
+}
+
+/**
+ * Puts a mark already placed (`landing`) into the pool at `now`, as
+ * layWreckScorch does: a soot streak on a wall (#1710, core/city/sootStreaks)
+ * is laid this way. Returns the mark.
+ */
+export function placeWreckScorch(
+	pool: WreckScorchPool,
+	landing: Omit<WreckScorch, 'born' | 'retired'>,
+	now: number
+): WreckScorch {
 	// Too many kept: the oldest starts to fade out.
 	if (keptWreckScorches(pool) >= pool.keep) {
 		let oldest: WreckScorch | null = null;
