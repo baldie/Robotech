@@ -335,6 +335,23 @@ export interface PrefabOpen {
 	readonly doors: readonly (readonly [number, number])[];
 	/** Its top floor's ceiling (m over its ground), where the model's own is not a storey's. */
 	readonly ceiling?: number;
+	/**
+	 * Its back door (#1706, core/city/interior withPrefabBackDoors): one of its
+	 * model's own doorways (`PrefabEnter.back`, by index), opened where the
+	 * ground outside is walkable, so it is no dead end. Absent: none opened.
+	 */
+	readonly back?: readonly PrefabBackDoor[];
+}
+
+/** A walk-in pre-built building's back door (#1706): which of its model's doorways, where, how wide and how high. */
+export interface PrefabBackDoor {
+	/** Its index in its model's doorways (`PrefabEnter.back`). */
+	readonly index: number;
+	/** Its middle on the body's face, in the world. */
+	readonly at: readonly [number, number];
+	readonly width: number;
+	/** Its head's height (m, the world's). */
+	readonly top: number;
 }
 
 export type PropKind =

@@ -62,6 +62,7 @@ import {
 	type Building,
 	type CityLayout,
 	type Part,
+	type PrefabBackDoor,
 	type PrefabOpen,
 	type PrefabPlace,
 	type Rect,
@@ -155,6 +156,47 @@ export interface PrefabEnter {
 	readonly doors: readonly number[];
 	/** The top floor's ceiling (m): just under the model's own, where ours would cut across its glass. */
 	readonly ceiling?: number;
+	/**
+	 * The model's other doorways at the ground (#1706), each shut by its leaf, in
+	 * the order they are tried: the city opens the first with walkable ground
+	 * outside as a back door (core/city/interior withPrefabBackDoors), so no
+	 * walk-in building is a dead end (#1065). The rest stay shut, their leaves
+	 * drawn as the stand-in's (render/city/build).
+	 */
+	readonly back?: readonly PrefabDoorway[];
+}
+
+/**
+ * One of a walk-in model's own doorways (#1706): the wall it is in (`side`, in
+ * the pack's frame) and the leaf that shuts it, a box in the wall's thickness
+ * as wide and high as the doorway, in the pack's frame at the walk-in scale.
+ */
+export interface PrefabDoorway {
+	readonly side: Side;
+	readonly leaf: PrefabBox;
+}
+
+/** A walk-in prefab building's own doorways (#1706, `PrefabEnter.back`) where the city stands them, in their order. */
+export function placedDoorways(b: Building): PrefabBackDoor[] {
+	const place = b.prefab;
+	if (!place?.open) return [];
+	const body = b.parts.at(-1)!;
+	return (prefabOf(place).enter?.back ?? []).map(({ side, leaf }, index) => {
+		const r = placeRect(leaf, place.x, place.z, place.yaw);
+		const s = placeSide(side, place.yaw);
+		const mx = (r.x0 + r.x1) / 2,
+			mz = (r.z0 + r.z1) / 2;
+		const at: readonly [number, number] =
+			s === 'x0'
+				? [body.x0, mz]
+				: s === 'x1'
+					? [body.x1, mz]
+					: s === 'z0'
+						? [mx, body.z0]
+						: [mx, body.z1];
+		const width = s[0] === 'x' ? r.z1 - r.z0 : r.x1 - r.x0;
+		return { index, at, width: mm(width), top: mm(place.y + leaf.y1) };
+	});
 }
 
 /** The parking garage's columns' centres, in its own frame: three lines of five, 7.8 m apart. */
@@ -547,8 +589,8 @@ function facade(
  * open between, so the way to the door is clear. Its stand-in is the roof's
  * slab, inside the model's (no box shows through its glass), and a leaf
  * shutting each of its back and side doors (1.2 m, the pack's), framed by the
- * frames the bake keeps (tools/assets/kits.ts OPEN_HOLLOW_KEEP): its street
- * door is its only way in.
+ * frames the bake keeps (tools/assets/kits.ts OPEN_HOLLOW_KEEP), but the one
+ * the city opens as its back door (#1706, `PrefabEnter.back`).
  */
 export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	bank: {
@@ -562,14 +604,19 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 		color: PREFABS.bank.color,
 		inset: PREFABS.bank.inset,
 		slack: PREFABS.bank.slack,
-		standIn: [
-			{ x0: -9.95, x1: 9.95, z0: -6.95, z1: 6.9, y0: 7.72, y1: 7.96 },
-			// Its back and side doors (1.2 m, the pack's), shut: a leaf in each wall's thickness.
-			// In the pack's frame, as every box here (placeRect turns them as drawn, #1413).
-			{ x0: -6.22, x1: -4.98, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 },
-			{ x0: 9.75, x1: 9.95, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 }
-		],
-		enter: { scale: 1, doors: [0], ceiling: 7.68 },
+		standIn: [{ x0: -9.95, x1: 9.95, z0: -6.95, z1: 6.9, y0: 7.72, y1: 7.96 }],
+		enter: {
+			scale: 1,
+			doors: [0],
+			ceiling: 7.68,
+			// Its back and side doors (1.2 m, the pack's), each a leaf in its wall's thickness:
+			// one opens as a back door (#1706). In the pack's frame, as every box here
+			// (placeRect turns them as drawn, #1413).
+			back: [
+				{ side: 'z0', leaf: { x0: -6.22, x1: -4.98, z0: -6.95, z1: -6.75, y0: 0, y1: 2.32 } },
+				{ side: 'x1', leaf: { x0: 9.75, x1: 9.95, z0: 3.38, z1: 4.62, y0: 0, y1: 2.32 } }
+			]
+		},
 		floor: BANK_FLOOR
 	},
 	// The cafe pavilion: scaled 1.2. Its door is 2.0 x 2.6 m in the pack, under our
@@ -585,14 +632,19 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 		slack: PREFABS.cafe_pavilion.slack,
 		standIn: [
 			{ x0: -8.85, x1: 8.85, z0: -6.45, z1: 6.45, y0: 4.83, y1: 5.17 },
-			// The pack leaves a bay of its front open beside the door, and a side door and a
-			// bay beside it: no way in for us (its street door is), so each is shut with a
-			// panel in its frame. In the pack's frame (see the bank).
+			// The pack leaves a bay of its front open beside the door, and a bay beside its
+			// side door: no way in for us, so each is shut with a panel in its frame. In the
+			// pack's frame (see the bank).
 			{ x0: 1.3, x1: 3.48, z0: 5.94, z1: 6.06, y0: 0.48, y1: 4.5 },
-			{ x0: 8.34, x1: 8.46, z0: -1.2, z1: 0.96, y0: 0, y1: 4.5 },
 			{ x0: 8.34, x1: 8.46, z0: 1.14, z1: 3.3, y0: 0.48, y1: 4.5 }
 		],
-		enter: { scale: 1.2, doors: [0], ceiling: 4.78 }
+		enter: {
+			scale: 1.2,
+			doors: [0],
+			ceiling: 4.78,
+			// Its side door, a panel in its frame until it opens as a back door (#1706).
+			back: [{ side: 'x1', leaf: { x0: 8.34, x1: 8.46, z0: -1.2, z1: 0.96, y0: 0, y1: 4.5 } }]
+		}
 	},
 	// The shops row: kept at the pack's size. Its two storeys are ours already (its
 	// upper floor at 4.3 m, its top ceiling at 7.6 m), but its five shop doors are
@@ -623,7 +675,7 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 	// storeys for the model's four, and each of our slabs lies in the wall between
 	// one row of windows and the next (the model's floors 0.4, 0.25 and 0.05 m over
 	// ours). Its 1.4 m front door is cut wider and taller to our door's opening, 2.5 x
-	// 3.0 m at that scale, its back and side doors shut. Its stair headhouse stands on
+	// 3.0 m at that scale, its back and side doors shut but one (#1706). Its stair headhouse stands on
 	// its roof (its core inside, and its corridor and cross walls, are cut away at bake
 	// with its rooms: tools/assets/kits.ts OPEN_ROOMS); its balconies are no part.
 	apartments: {
@@ -641,17 +693,25 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 		slack: PREFABS.apartments.slack,
 		standIn: [
 			flats({ x0: -17.95, x1: 17.95, z0: -6.95, z1: 6.9, y0: 13.52, y1: 13.76 }),
-			flats(leaf(-9, 'z0', 7.1, 6.9, 2.4)),
-			flats(leaf(-3.5, 'x1', 18.1, 17.9, 2.4)),
 			...reveals(0, 1.25, mm(0.11 * FLATS), 3, mm(6.87 * FLATS), mm(7.14 * FLATS))
 		],
-		enter: { scale: FLATS, doors: [0], ceiling: 15.53 }
+		enter: {
+			scale: FLATS,
+			doors: [0],
+			ceiling: 15.53,
+			// Its back and side doors, shut until one opens as a back door (#1706).
+			back: [
+				{ side: 'z0', leaf: flats(leaf(-9, 'z0', 7.1, 6.9, 2.4)) },
+				{ side: 'x1', leaf: flats(leaf(-3.5, 'x1', 18.1, 17.9, 2.4)) }
+			]
+		}
 	},
 	// City hall: kept at the pack's size, two storeys (5.1 and 4.5 m) in a 9.6 m body:
 	// two of ours, the ground floor's ceiling under its windows' head and the upper
 	// floor a tall hall under the model's high windows. Its front door (2.4 x 2.8 m in
 	// its frame) is cut to our door's opening, 2.6 x 3.0 m like the bank's; its two side
-	// doors, its end doors and its back door shut. The portico as sealed, open between
+	// doors, its end doors and its back door shut, but one opened at the back or an end
+	// (#1706; its front side doors stay shut behind the solid front). The portico as sealed, open between
 	// its columns: 1.8 m between the middle two, the way out to the street. Its stair
 	// tower stands on its roof; the stair core under it, up both storeys, is cut away
 	// at bake with whatever else of the model stood in its rooms (tools/assets/kits.ts
@@ -671,12 +731,19 @@ export const OPEN_PREFABS: Readonly<Record<OpenPrefabId, Prefab>> = {
 			{ x0: -19.95, x1: 19.95, z0: -5.95, z1: 5.9, y0: 9.22, y1: 9.46 },
 			leaf(-12, 'z1', 5.9, 6.1, 2.4),
 			leaf(12, 'z1', 5.9, 6.1, 2.4),
-			leaf(-6, 'z0', 6.1, 5.9, 2.4),
-			leaf(0, 'x0', 20.1, 19.9, 2.4),
-			leaf(0, 'x1', 20.1, 19.9, 2.4),
 			...reveals(0, 1.3, 0.11, 3, 5.87, 6.14)
 		],
-		enter: { scale: 1, doors: [0], ceiling: 9.18 },
+		enter: {
+			scale: 1,
+			doors: [0],
+			ceiling: 9.18,
+			// Its back door, then its end doors, shut until one opens as a back door (#1706).
+			back: [
+				{ side: 'z0', leaf: leaf(-6, 'z0', 6.1, 5.9, 2.4) },
+				{ side: 'x0', leaf: leaf(0, 'x0', 20.1, 19.9, 2.4) },
+				{ side: 'x1', leaf: leaf(0, 'x1', 20.1, 19.9, 2.4) }
+			]
+		},
 		floor: PREFABS.city_hall.floor!
 	}
 };
