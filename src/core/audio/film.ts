@@ -110,8 +110,12 @@ export const FILM_CLIPS = {
 	 * after it, turned down 4 dB (tools/audio/sfx-loops SFX_ONESHOTS; never
 	 * trimmed: core/audio/foes CHATTER_TAKES seeks into it). Measured on the
 	 * files as shipped, the peak the louder codec's (the Ogg).
+	 *
+	 * #1588: the clip every intruder but Miriya calls out in is that chatter
+	 * lowered 2 semitones (formants 1.5), a gentle high shelf, the same 11.79 s
+	 * and call-outs, levelled back to -13.6 LUFS: zentradi_chatter_low.
 	 */
-	zentradi_chatter: { lufs: -13.6, peakDb: -2.6, seconds: 11.79 },
+	zentradi_chatter_low: { lufs: -13.8, peakDb: -3.0, seconds: 11.79 },
 	/*
 	 * Miriya's voice (#1462, core/audio/miriyaVoice): zentradi_chatter
 	 * pitch-shifted with ffmpeg's rubberband, +5 semitones, formants up 3, the
@@ -265,7 +269,7 @@ export const FILM_USES = {
 	 * CHATTER_TAKES), at the foe, a shade under its guns (foeGun -18), falling
 	 * off with distance as the city's sounds do. Taste call (taste:audio).
 	 */
-	foeChatter: { clips: ['zentradi_chatter', 'zentradi_chatter_miriya_b'], lufs: -20 }
+	foeChatter: { clips: ['zentradi_chatter_low', 'zentradi_chatter_miriya_b'], lufs: -20 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
