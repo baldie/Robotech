@@ -539,6 +539,7 @@ import {
 	restartShown,
 	unlockFromLink
 } from './core/devDevice';
+import { pickMpGhosts } from './core/net/mpGhosts';
 import { mpTabsSearch, pickMpTabs, roomCitySearch } from './core/net/mpTabs';
 
 removeCdnDependencies();
@@ -846,6 +847,14 @@ if (mpRoom)
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
 	}
+// `?mpghosts=N` (#1808) is the perf harness's: scripted remote craft, no room, debug only.
+else if (pickMpGhosts(search) > 0)
+	void import('./render/mp/tabs')
+		.then(({ startMpTabs }) =>
+			startMpTabs(game.scene, document.body, game.shade, null, pickMpGhosts(search))
+		)
+		.then((mp) => (mpTabs = mp))
+		.catch((error: unknown) => console.warn('The scripted remote craft could not start', error));
 /**
  * A new seed for each run's supplies (#443): they move every run, the city
  * does not. From the city seed when `?cityseed=` pins one (#619), and so the
