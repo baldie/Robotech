@@ -9,6 +9,7 @@ import { interiorFor, type Interior } from './interior';
 import type { CityLayout, Sign } from './layout';
 import { furnishOfficeFloor } from './office';
 import { fitOf, fixtureItem, shopFitOf, shopUnits } from './shopFit';
+import { DRAGON_ITEMS } from './whiteDragon';
 
 /** What the office pack and the flats stand on a floor: never behind a shop's sign. */
 export const isOfficeFurniture = (item: string): boolean =>
@@ -60,12 +61,6 @@ export function checkSignedFronts(
 		const inside = interior(id);
 		const floor = inside.floors[0];
 		if (!floor) continue;
-		// The White Dragon's restaurant (#1318) stands on the office pack's and the flats' pieces on
-		// purpose; whiteDragon.test holds its units to its own list (#1784).
-		if (inside.dragon) {
-			for (const s of signs) tally.signs.set(s.label, { seen: 1, fitted: 1 });
-			continue;
-		}
 		const b = layout.buildings[id]!;
 		tally.plans.add(
 			`${floor.plan}${b.prefab?.open ? ' walk-in' : ''}${b.tallLobby ? ' tall' : ''}${signs.length > 1 ? ' corner' : ''}`
@@ -84,7 +79,10 @@ export function checkSignedFronts(
 		for (const s of signs) {
 			const at = `seed ${layout.seed} building ${id} (${floor.plan}) ${s.label} sign`;
 			const behind = placed.filter((p) => behindSign(s, p.x, p.z) && !hidden(p, s));
-			const office = behind.filter((p) => isOfficeFurniture(p.item));
+			// The White Dragon's restaurant (#1318) borrows a few office pieces (cups, mugs, the till's
+			// calculator) on purpose; anything else of the office pack behind its signs is still a fault.
+			const borrowed = new Set<string>(inside.dragon ? Object.values(DRAGON_ITEMS) : []);
+			const office = behind.filter((p) => isOfficeFurniture(p.item) && !borrowed.has(p.item));
 			if (office.length)
 				bad.push(
 					`${at}: office behind it (${[...new Set(office.map((p) => p.item))].slice(0, 4).join(', ')})`
@@ -92,9 +90,12 @@ export function checkSignedFronts(
 			// The kind on the sign is the kind the floor is fitted as.
 			if (inside.shop !== s.label && !(inside.shop && s.drawn === inside.shop))
 				bad.push(`${at}: the floor is fitted as ${inside.shop ?? 'no shop'}`);
-			const own = new Set(
-				fitOf(s.label).flatMap((p) => [p.item, ...(p.or ? [p.or] : [])].map(fixtureItem))
-			);
+			const own = new Set<string>([
+				...(inside.dragon ? [] : fitOf(s.label)).flatMap((p) =>
+					[p.item, ...(p.or ? [p.or] : [])].map(fixtureItem)
+				),
+				...borrowed
+			]);
 			const t = tally.signs.get(s.label) ?? { seen: 0, fitted: 0 };
 			t.seen++;
 			if (behind.some((p) => own.has(p.item))) t.fitted++;
