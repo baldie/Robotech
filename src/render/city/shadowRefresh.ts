@@ -4,9 +4,12 @@
  * light matrix, the meshes in its list, and for each of those whether it
  * draws, how many instances it draws, and where it stands (the craft's parts
  * move; the hulls' and the props' world matrices are fixed, their instances
- * counted by the rig's own version). Compared exactly, so a skipped pass
- * leaves the very texels a drawn one would have.
+ * counted by the rig's own version), and for a skinned one its pose: a pod
+ * looking around (#805, #1394) turns only its bones, its world matrix still
+ * (#1666). Compared exactly, so a skipped pass leaves the very texels a drawn
+ * one would have.
  */
+import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 
 /** What of a mesh goes into the map. */
@@ -47,6 +50,8 @@ export class MapState {
 			}
 			s++;
 		};
+		// A skeleton's pose once per run of meshes sharing it (a pod's parts).
+		let posed: Skeleton | null = null;
 		drawn.forEach(({ mesh, world }, i) => {
 			if (this.meshes[i] !== mesh) {
 				changed = true;
@@ -56,6 +61,14 @@ export class MapState {
 			put((mesh as { thinInstanceCount?: number }).thinInstanceCount ?? -1);
 			put(world ? 16 : 0);
 			if (world) for (let k = 0; k < 16; k++) put(world[k]!);
+			const skeleton = world ? (mesh.skeleton ?? null) : null;
+			put(skeleton ? skeleton.bones.length : -1);
+			if (skeleton && skeleton !== posed)
+				for (const bone of skeleton.bones) {
+					const m = bone.getLocalMatrix().m;
+					for (let k = 0; k < 16; k++) put(m[k]!);
+				}
+			posed = skeleton;
 		});
 		if (this.state.length !== s) {
 			changed = true;
