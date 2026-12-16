@@ -1039,6 +1039,8 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'city/wreck.ts#ceilingSpots': 'where ceiling haze hangs: effect points',
 	'city/stream.ts#pickCuts': 'which doorways are cut in the facade; the doors are doorShutters',
 	'combat/wreckScorch.ts#wreckLanding': 'a scorch fitted to the surface hit: a mark, not a thing',
+	'combat/wreckScorch.ts#placeWreckScorch':
+		'puts a mark already fitted into its pool: a mark, not a thing',
 	'guardian/floor.ts#floorSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/headroom.ts#openSpot': "a mover's clamp: where the Guardian may stand",
 	'guardian/hopCracks.ts#hopLanding': 'whether a landing cracks the street',
