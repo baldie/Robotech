@@ -86,10 +86,10 @@ expected | actual | diff images (its `visual-diff` artifact), then
 
 A feature David should try or choose (off by default, or an A/B look for an
 open card) gets a switch in the menu's **Experimental** section, never only a
-URL query string (#255). It is one entry in `EXPERIMENTS`
-(`src/core/experiments.ts`): URL word, label, one line, issue.
+URL query string (#255). It is one `<feature>.experiment.ts` file (#1810):
+URL word, label, one line, issue, `order`.
 `toggle()` for on/off, `choice()` for A/B/C, the first option being what ships
-today. Delete the entry once the feature is decided. Stored picks become their
+today. Delete the file once the feature is decided. Stored picks become their
 URL word at boot (`experimentSearch`); a word in the link still wins.
 Everything applies on reload.
 

@@ -19,11 +19,11 @@ intended look; if a later refresh changes the shots, they are re-accepted just
 before the merge. The merge sweep (#1415, `tools/autonomy/sweep-refresh.ts`,
 sharing `refresh-merge.ts`) brings an `issue-*` PR that is `behind` or `dirty`
 up to date: it merges main's head, takes main's PNGs, keeps both sides of the
-append-only files (`Taste.md`, `CutList.md`, the `EXPERIMENTS` list), runs
+append-only files (`Taste.md`, `CutList.md`, `CREDITS.md`), runs
 `ci:fast` and pushes with the Robotech Runner app token (so CI runs), at most 2
 PRs a run and once per PR head per main head. It trusts the real merge, not
 GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
-`Taste.md` and `CutList.md` (#1412). Shot re-accepts still need
+`Taste.md`, `CutList.md` and `CREDITS.md` (#1412). Shot re-accepts still need
 `npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
 or a shot the PR never accepted comes back to its author.
 

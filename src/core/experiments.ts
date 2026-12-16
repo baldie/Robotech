@@ -8,196 +8,31 @@
  * The link still wins, so the word stays a debug alias for tests, capture and
  * a shared bug report.
  *
- * Adding one is an entry in `EXPERIMENTS`; removing one, once David has
- * decided, is deleting it (a stale stored value is then ignored). Everything
- * here applies on the next boot: the menu offers the reload.
+ * Adding one is one `*.experiment.ts` file beside its feature (#1810,
+ * `experimentEntry.ts` says what it holds); removing one, once David has
+ * decided, is deleting that file (a stale stored value is then ignored).
+ * Everything here applies on the next boot: the menu offers the reload.
  */
+/// <reference types="vite/client" />
+import { assembleExperiments, type Experiment, type ExperimentFile } from './experimentEntry';
 
-/** One option of an experiment: its word in the link, null for today's behaviour. */
-export interface ExperimentOption {
-	readonly value: string | null;
-	readonly label: string;
-}
-
-export interface Experiment {
-	/** The URL parameter it stands for, and its key in the store. */
-	readonly param: string;
-	readonly label: string;
-	/** One line under the control. */
-	readonly about: string;
-	/** The issue that decides it, and that removes the entry. */
-	readonly issue: number;
-	/** The first is today's behaviour (no word in the link), and the default. */
-	readonly options: readonly ExperimentOption[];
-	/** A switch shows On/Off; a choice shows its option's label. */
-	readonly kind: 'switch' | 'choice';
-}
-
-interface Entry {
-	param: string;
-	label: string;
-	about: string;
-	issue: number;
-}
-
-/** An off-by-default feature: off is today, on is `?<param>=<on>`. */
-export function toggle(entry: Entry & { on: string }): Experiment {
-	const { on, ...rest } = entry;
-	return {
-		...rest,
-		kind: 'switch',
-		options: [
-			{ value: null, label: 'Off' },
-			{ value: on, label: 'On' }
-		]
-	};
-}
+export {
+	assembleExperiments,
+	choice,
+	toggle,
+	type Experiment,
+	type ExperimentFile,
+	type ExperimentOption
+} from './experimentEntry';
 
 /**
- * An A/B look for an open card: the first option is what ships today, the
- * others are `?<param>=<value>`.
+ * What ships behind the Experimental section, gathered from every
+ * `*.experiment.ts` under `src` (#1810) in menu order. Everything is off by
+ * default. Never add an entry here: add its file beside the feature.
  */
-export function choice(
-	entry: Entry & {
-		options: readonly [
-			ExperimentOption & { value: string },
-			...(ExperimentOption & { value: string })[]
-		];
-	}
-): Experiment {
-	const [first, ...rest] = entry.options;
-	return { ...entry, kind: 'choice', options: [{ value: null, label: first.label }, ...rest] };
-}
-
-/** What ships behind the Experimental section. Everything is off by default. */
-export const EXPERIMENTS: readonly Experiment[] = [
-	// `?barragewarn=alarm|wail` (core/beacon/barrage pickBarrageWarn, render/city/barrageRing,
-	// ui/barrageSiren, ui/hud/barrageAlert): `sim` (the volley held to the warning) and `view`
-	// (which siren). The beacon's Destroid barrage warns first (#1618): a red ring round the
-	// zone, a siren, and a HUD alert for a pilot inside a building in it.
-	choice({
-		param: 'barragewarn',
-		label: 'Barrage warning',
-		about:
-			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
-		issue: 1694,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'alarm', label: 'SDF-1 alarm' },
-			{ value: 'wail', label: 'SDF-1 alarm, slowed to a wail' }
-		]
-	}),
-	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
-	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
-	// Veritech's parts follow after #1551.
-	choice({
-		param: 'livery',
-		label: 'Livery colour',
-		about:
-			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
-		issue: 1578,
-		options: [
-			{ value: 'red', label: 'Red' },
-			{ value: 'blue', label: 'Blue' },
-			{ value: 'green', label: 'Green' },
-			{ value: 'yellow', label: 'Yellow' },
-			{ value: 'purple', label: 'Purple' }
-		]
-	}),
-	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
-	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
-	// page's own run is a city visit with the waves off while it is on.
-	toggle({
-		param: 'mptabs',
-		on: 'on',
-		label: 'Multiplayer tracer: two tabs',
-		about:
-			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
-		issue: 1556
-	}),
-	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
-	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
-	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
-	toggle({
-		param: 'economy',
-		on: 'on',
-		label: 'Endless economy',
-		about:
-			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
-		issue: 1616
-	}),
-	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
-	// and the I key open the intruder's behaviour table over play.
-	toggle({
-		param: 'aiedit',
-		on: 'on',
-		label: 'AI behaviour editor',
-		about:
-			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
-		issue: 286
-	}),
-	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
-	// Veritech in the city and walk round (David, 2026-12-09).
-	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
-	// the arrival already over and the intruder ahead.
-	choice({
-		param: 'at',
-		label: 'Start in',
-		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
-		issue: 392,
-		options: [
-			{ value: 'normal', label: 'Normal start' },
-			{ value: 'inside', label: 'Inside a building' },
-			{ value: 'chase', label: 'City chase' }
-		]
-	}),
-	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
-	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
-	toggle({
-		param: 'hazards',
-		on: 'on',
-		label: 'Car hazard lights',
-		about:
-			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
-		issue: 807
-	}),
-	// `?prefabs=old` (core/city/prefabs pickPrefabs): a `sim` switch. A few lots take Low Poly
-	// Tactical City's whole buildings, sealed (#1295); this keeps the generated ones everywhere.
-	choice({
-		param: 'prefabs',
-		label: 'Pre-built buildings',
-		about:
-			"Pre-built: a few lots hold a whole modelled building from a pack (a bank, city hall, shops, flats, a warehouse, a cafe, a parking garage), sealed shut. Old: every building the generator's",
-		issue: 1295,
-		options: [
-			{ value: 'prefab', label: 'Pre-built buildings' },
-			{ value: 'old', label: 'Old' }
-		]
-	}),
-	// `?whitedragon=on` (core/city/pick pickWhiteDragon, core/city/whiteDragon): the White
-	// Dragon's units as a small family restaurant left mid-meal (#1318). `sim`: its tables,
-	// chairs and counters are solid to the pilot.
-	toggle({
-		param: 'whitedragon',
-		on: 'on',
-		label: 'White Dragon interior',
-		about:
-			'Walk in under the White Dragon sign: red paper lanterns over tables left mid-meal, a till by the door, a kitchen pass at the back. The lanterns swing when the hull is hit',
-		issue: 1318
-	}),
-	// `?windowdolls=on` (core/city/windowDolls pickWindowDolls, core/guardian/windowCut): a `sim`
-	// switch. One or two protoculture dolls a run stand just behind a second-floor window and glint
-	// through it to the Veritech; Battloid punches in for one in a short cut from inside (#1483).
-	toggle({
-		param: 'windowdolls',
-		on: 'on',
-		label: 'Window dolls',
-		about:
-			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
-		issue: 1483
-	})
-];
+export const EXPERIMENTS: readonly Experiment[] = assembleExperiments(
+	import.meta.glob<ExperimentFile>('/src/**/*.experiment.ts', { eager: true })
+);
 
 export const EXPERIMENTS_KEY = 'robotech.experiments';
 
