@@ -215,19 +215,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'slabs', label: 'Slabs' }
 		]
 	}),
-	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
-	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
-	choice({
-		param: 'midturn',
-		label: 'Intruder mid-street turn',
-		about:
-			'Counted: an intruder that decides to turn round mid-street counts how far along it is, and near the next corner goes on; a Regult would rather plod on. Ends: it turns by which end is nearer its goal, however far it has come',
-		issue: 1150,
-		options: [
-			{ value: 'on', label: 'Counted' },
-			{ value: 'off', label: 'Ends' }
-		]
-	}),
 	// `?biomecard=on` (core/biomeCard pickBiomeCard, render/biomeReady, ui/biomeCard): `sim`.
 	// After the start, black with the biome's name until the renderer is ready, then a fade,
 	// and only then does the run's clock start (#1756).
