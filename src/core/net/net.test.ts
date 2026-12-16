@@ -470,6 +470,9 @@ describe('the wire check (#835): only client messages reach the server', () => {
 		const through = { kind: 'act', act: { kind: 'through', craft: [1400], lead: [] } };
 		expect(isClientMessage(JSON.parse(JSON.stringify(through)))).toBe(true);
 		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
+		// The Victory choice and the ESC menu's End run (#1590).
+		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);
+		expect(isClientMessage({ kind: 'act', act: { kind: 'quit' } })).toBe(true);
 		expect(isClientMessage({ kind: 'act' })).toBe(false);
 	});
 
