@@ -88,6 +88,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		qx: qx / n,
 		qy: qy / n,
 		qz: qz / n,
-		qw: qw / n
+		qw: qw / n,
+		// Where they left their craft (#1737): it stands still, so the newer pose's.
+		...(b.parked && { parked: b.parked })
 	};
 }
