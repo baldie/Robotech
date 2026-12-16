@@ -269,6 +269,7 @@ import {
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import type { DriveAudio } from './ui/driveAudio';
+import type { GearAudio } from './ui/gearAudio';
 import { idleVoice } from './core/audio/drive';
 import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -2093,6 +2094,19 @@ function driveAudioWanted(): void {
 		})
 		.catch((error: unknown) => console.error('Car sounds could not load', error));
 }
+/** The landing gear's sounds (#1513, ui/gearAudio): loaded the first time a run has the gear. */
+let gearAudio: GearAudio | null = null;
+let gearAudioAsked = false;
+function gearAudioWanted(): void {
+	if (gearAudioAsked) return;
+	gearAudioAsked = true;
+	void import('./ui/gearAudio')
+		.then(({ createGearAudio }) => {
+			gearAudio = createGearAudio(engineSound);
+			gearAudio.warm();
+		})
+		.catch((error: unknown) => console.error('Landing gear sounds could not load', error));
+}
 const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
@@ -3619,6 +3633,9 @@ engine.runRenderLoop(() => {
 			driveAudio?.step(step.drive, Math.round(step.run.clock / STEP_MS), rules.drive.tuning.crash);
 			carRams(step.drive.step);
 		}
+		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.
+		if (step.run.gear) gearAudioWanted();
+		if (step.landing) gearAudio?.step(step.landing, Math.round(step.run.clock / STEP_MS));
 		// A car the player moved and left, under fire (#810, core/drive/fire): each hit's
 		// spark and clang where it struck, as a parked car's (#890). Dying, it dents (driveView).
 		for (const struck of step.cars ?? []) {

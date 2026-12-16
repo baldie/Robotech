@@ -58,6 +58,7 @@ import { stepGravity, type GravityTuning } from './flight/gravity';
 import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
+import { floorBelow } from './collision/floor';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
@@ -372,6 +373,15 @@ import {
 	type Wheels
 } from './spare/takeoff';
 import { seeded } from './breach/random';
+import {
+	LANDING,
+	landedCraft,
+	landedWheels,
+	onGear,
+	onGround,
+	stepTaxi,
+	touchesDown
+} from './gear/landing';
 import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
 import {
 	createLift,
@@ -1009,6 +1019,15 @@ export interface RunStep {
 	 * every 250 ms). `down` means it landed with the shield down, hard.
 	 */
 	readonly hit: ShieldHit | null;
+	/**
+	 * The fighter's landing gear this step (#1513): it started down or up (the
+	 * landing-gear sound), and it touched down on it (the tire screech), where
+	 * and how fast. Absent: none of it.
+	 */
+	readonly landing?: {
+		readonly gear?: 'down' | 'up';
+		readonly touchdown?: { readonly at: Vec3; readonly speed: number };
+	};
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
 	readonly guardian?: {
 		readonly footfall: boolean;
@@ -1220,7 +1239,7 @@ export function createRun(
 			position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
 			orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
 			// A capture pose stood as a Battloid (#701) starts still.
-			speed: stood ? 0 : (minSpeed + maxSpeed) / 2
+			speed: stood ? 0 : (rules.spawn?.speed ?? (minSpeed + maxSpeed) / 2)
 		};
 	const mission = createMission(rules.missionStart, rules.ship);
 	// The waves (#447) need the city's intruder: it is the first wave.
@@ -1450,10 +1469,13 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return lostWithCar(
+	return gearCued(
 		was,
-		flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
-		rules
+		lostWithCar(
+			was,
+			flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+			rules
+		)
 	);
 }
 
@@ -3926,9 +3948,14 @@ function onWheels(
 	airborne: boolean;
 } {
 	const street = craft.position.y - TAKEOFF.rideHeight;
-	const roll = out
+	const clear = wheels.taxi ? { ...TAKEOFF, clearHeight: LANDING.clearHeight } : TAKEOFF;
+	const blocked = out ? null : blockedOver(guardian.ground, street, clear);
+	// Landed on its gear (#1513): the taxi, or past its throttle the take-off roll.
+	const roll = !blocked
 		? null
-		: stepRoll(craft, wheels, intent, STEP_MS, blockedOver(guardian.ground, street));
+		: wheels.taxi
+			? { ...taxiOn(guardian.ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
+			: stepRoll(craft, wheels, intent, STEP_MS, blocked);
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
 	return {
 		step: {
@@ -3940,6 +3967,21 @@ function onWheels(
 		wheels: roll?.wheels ?? wheels,
 		airborne: roll?.airborne ?? false
 	};
+}
+
+/**
+ * A taxi step kept on the ground under it (#1630 review, gear/landing
+ * `onGround`): down a ramp or a kerb it rides; off a roof's edge it is in the
+ * air, and the next step is flight, under gravity.
+ */
+function taxiOn(
+	ground: readonly Box[],
+	street: number,
+	step: { readonly craft: FlightState; readonly airborne: boolean }
+): { readonly craft: FlightState; readonly airborne: boolean } {
+	if (step.airborne) return step;
+	const p = step.craft.position;
+	return onGround(step.craft, street, floorBelow(ground, p.x, street + TAKEOFF.kerb, p.z));
 }
 
 type GuardianStepOf = ReturnType<typeof stepGuardian>;
@@ -4946,6 +4988,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	let fall = run.fall;
 	let craft = run.craft;
 	let contact: Contact | null = null;
+	let touchdown: { at: Vec3; speed: number } | null = null;
 	// The transform's tap is read every step too, and only counts with the switch.
 	const press = input.transform?.() ?? false;
 	// Out of the machine (#222), nobody is at its controls: no press transforms it.
@@ -5177,7 +5220,18 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		if (drift && rules.ram)
 			moved = { ...moved, position: add(moved.position, scale(drift, STEP_MS / 1000)) };
 		if (rules.gravity) ({ craft: moved, fall } = stepGravity(moved, fall, STEP_MS, rules.gravity));
-		({ state: craft, contact } = collide(craft, moved, STEP_MS, rules.fighterShape));
+		const touch = touchdownOf(run, craft, moved, mode, rules);
+		if (touch) {
+			// Down on its gear (#1513): on its wheels, no contact, no hit.
+			craft = touch;
+			fall = 0;
+			touchdown = { at: touch.position, speed: touch.speed };
+		} else {
+			const before = craft;
+			({ state: craft, contact } = collide(craft, moved, STEP_MS, rules.fighterShape));
+			// The floor met on its wheels, as on the rotation off them (#1513): no hit.
+			if (contact && wheelsTake(run, before, moved, contact, mode, rules)) contact = null;
+		}
 	} else if (pilot) {
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);
@@ -5217,12 +5271,72 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			fall,
 			mode,
 			gear: nextGear(run.gear, craft, run.mission, rules, mode),
+			...(touchdown ? { wheels: landedWheels(intent.throttle) } : {}),
 			shield,
 			clock
 		},
 		contact,
-		hit
+		hit,
+		...(touchdown ? { landing: { touchdown } } : {})
 	};
+}
+
+/**
+ * The craft set down on its gear this step (#1513, gear/landing), or null: a
+ * Fighter in free flight over ground with Guardian's rules (so its wheels have
+ * a step to roll on), its gear down, coming down gently. Anything else meets
+ * the ground as it always has.
+ */
+function touchdownOf(
+	run: Run,
+	before: FlightState,
+	after: FlightState,
+	mode: ModeState | null,
+	rules: RunRules
+): FlightState | null {
+	const guardian = rules.guardian;
+	if (!rules.gear || !guardian || guardian.space || !mode) return null;
+	if (playerModeOf({ ...run, mode }) !== 'fighter') return null;
+	if (grounded(mode) || run.wheels || run.autopilot) return null;
+	const height = heightAbove(gearGround(run.mission, rules.gear.ground), after.position);
+	const reach = bellyReach(rules);
+	if (!touchesDown(before, after, run.gear, height, reach, STEP_MS)) return null;
+	return landedCraft(after, height);
+}
+
+/** A floor contact the fighter's gear takes (#1513, gear/landing `onGear`): gentle, gear down, a floor under it. */
+function wheelsTake(
+	run: Run,
+	before: FlightState,
+	after: FlightState,
+	contact: Contact,
+	mode: ModeState | null,
+	rules: RunRules
+): boolean {
+	if (!rules.gear || !rules.guardian || rules.guardian.space || !mode) return false;
+	if (playerModeOf({ ...run, mode }) !== 'fighter') return false;
+	return contact.normal.y > 0.7 && onGear(before, after, run.gear, STEP_MS);
+}
+
+/** How far (m) the fighter's body reaches below its pivot: its balls (#721), or the old sphere. */
+function bellyReach(rules: RunRules): number {
+	const shape = rules.fighterShape;
+	if (!shape) return rules.graze.radius;
+	let reach = 0;
+	for (const ball of shape) reach = Math.max(reach, ball.radius - ball.at.y);
+	return reach;
+}
+
+/**
+ * The gear's sound this step (#1513): it started down or up. A snap to fully
+ * down (the spare on its lift) is no swing, so no sound.
+ */
+function gearCued(was: Run, step: RunStep): RunStep {
+	const before = was.gear;
+	const after = step.run.gear;
+	if (!before || !after || before.down === after.down) return step;
+	if (after.down && after.extension >= 1) return step;
+	return { ...step, landing: { ...step.landing, gear: after.down ? 'down' : 'up' } };
 }
 
 /**

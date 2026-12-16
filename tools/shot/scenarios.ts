@@ -63,6 +63,11 @@ const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
 		query: `${SHOT_CITY}&at=backtohull`
 	}
 };
+/** The throttle held down from the start to near idle (0.5 a second): the landing scenarios (#1513). */
+const GEAR_THROTTLE: Step[] = [
+	{ frame: 1, down: ['ArrowDown'] },
+	{ frame: 46, up: ['ArrowDown'] }
+];
 const LIFT: Step[] = [
 	{ frame: 12, touch: { x: 0.2, y: 0.25 } },
 	{ frame: 13, touch: 'up' }
@@ -186,6 +191,49 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 3,
 		// City 5's first raid hole, on the +z wall, from 120 m off at 40 degrees.
 		camera: '-748:406:700,120,40,4'
+	},
+	// The fighter lands on its gear (#1513): `?at=landing` puts it low and slow down a
+	// boulevard lane, the gear down; the throttle held down to idle-ish, it sinks onto
+	// the street, rolls out to a taxi, and the stick turns it on the wide taxi radius.
+	'landing-approach': {
+		about: 'The fighter on approach down a boulevard lane, low and slow, its gear down (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 100,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,26,~150,8'
+	},
+	'landing-touchdown': {
+		about: 'The fighter touching down on its gear on the boulevard: no hit, the screech (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 121,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,24,~120,4'
+	},
+	'landing-taxi': {
+		about: 'The fighter taxiing on the boulevard after landing, slow, turning wide (#1513)',
+		query: `${SHOT_CITY}&at=landing`,
+		frame: 360,
+		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
+		camera: 'craft,26,~120,6'
+	},
+	// A roof landing (#1630 review): `?at=landingroof` puts it slow just over a helipad
+	// roof's edge; it sets down on the roof, taxis on, and at the far edge drops off into
+	// flight under gravity rather than rolling on in mid-air at roof height.
+	'landing-roof': {
+		about:
+			'The fighter set down on a helipad roof on its gear, taxiing toward the far edge (#1630 review)',
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 30,
+		steps: [GEAR_THROTTLE[0]!],
+		camera: 'craft,35,~150,-30'
+	},
+	'landing-roof-edge': {
+		about:
+			"Taxiing off the helipad roof's far edge: it drops into flight, never rolling on in mid-air (#1630 review)",
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 104,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,45,~150,-35'
 	},
 	'window-landing': {
 		about:
