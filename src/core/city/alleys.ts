@@ -498,7 +498,7 @@ export function alleys(
 			const y = wall ? y0 + q.up! : stain ? y0 + ALLEYS.stainLift : y0;
 			if (wall) {
 				// Between the windows the facade paints, clear of signs and openings.
-				const s0 = q.u - w / 2 - 0.1,
+				const s0 = u - w / 2 - 0.1,
 					s1 = u + w / 2 + 0.1;
 				const u0 = y - y0 - 0.1,
 					u1 = y - y0 + h + 0.1;
