@@ -26,7 +26,7 @@ every couple of hours. {{EXTRA}}
 
 Work on branch `issue-{{ISSUE}}` from `origin/main`, skipping LFS
 (`GIT_LFS_SKIP_SMUDGE=1`). `npm ci`, then `npm run ci:fast` as your edit loop,
-and `npm run ci` once before you push. Open a ready PR (never a draft) with
+then `npm run build` before you push (not the full `npm run ci`: GitHub's `ci` and `visual` are the gate, #1636). Open a ready PR (never a draft) with
 `Closes #{{ISSUE}}`, your `Built by: <model> (<tier> tier)` line, what you
 assumed, and shots or `No shot: <reason>`. Then
 `npm run status -- {{ISSUE}} release --note "PR #<n>: <one line>"`.
