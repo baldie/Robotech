@@ -2510,6 +2510,8 @@ function stepCity(ms: number) {
 	const stepped = ruins.step(ms, feet);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
 	(arrivalCity?.city ?? city)?.ruinStages?.step(ms, stepped, ruins.ruins);
+	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
+	(arrivalCity?.city ?? city)?.ruinInside?.step(ms, stepped, ruins.ruins, feet, cameraFacing());
 	for (const e of stepped) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
@@ -3424,6 +3426,7 @@ function reset(again = false) {
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
 	(arrivalCity?.city ?? city)?.ruinStages?.reset();
+	(arrivalCity?.city ?? city)?.ruinInside?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -5097,6 +5100,7 @@ engine.runRenderLoop(() => {
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
 		(arrivalCity?.city ?? city)?.ruinStages?.draw();
+		(arrivalCity?.city ?? city)?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);
