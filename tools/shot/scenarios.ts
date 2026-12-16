@@ -444,15 +444,6 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,6,~160,-25'
 	},
-	'baked-warehouse-steps': {
-		about:
-			"Baked collision (#1525): the pilot climbs the warehouse's steps onto its loading dock, at the end of the dock where the model draws them (city 5's warehouse)",
-		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=167.8:0.25:-530.6:352`,
-		frameMs: 100,
-		steps: [{ frame: 6, down: ['KeyW'] }],
-		frame: 30,
-		camera: 'pilot,5,~120,-15'
-	},
 	'walkin-bank-street': {
 		about:
 			'The walk-in bank from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door, and rooms seen through its glass',
