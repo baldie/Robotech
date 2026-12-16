@@ -235,7 +235,6 @@ import {
 	facing,
 	legStruck,
 	stepMien,
-	struckAt,
 	type MienTuning,
 	type MienWorld
 } from './foes/mien';
@@ -252,17 +251,7 @@ import {
 } from './guide/roam';
 import { command } from './guide/tactics';
 import { paneAt } from './guide/glassRounds';
-import {
-	createGun,
-	crosses,
-	GUN,
-	gunReady,
-	stepGun,
-	type Aim,
-	type GunState,
-	type GunTuning,
-	type Shot
-} from './gun/gun';
+import { createGun, gunReady, type Aim, type GunState, type GunTuning, type Shot } from './gun/gun';
 import {
 	createHealth,
 	DAMAGE,
@@ -286,16 +275,12 @@ import {
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './missile/dumbfire';
 import {
 	baseMeters,
-	gunCharged,
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
 	lowerBars,
 	salvoLoaded,
-	spendRounds,
 	spendSalvo,
-	stepGunCharge,
-	stepGunLock,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -406,6 +391,7 @@ import {
 } from './waves/raid';
 import { flightSeed } from './waves/flight';
 import { barraged, beaconNow, planting, strike, useBeacon } from './beacon/step';
+import { fire } from './gun/step';
 export { beaconNow, planting } from './beacon/step';
 
 export interface RunRules {
@@ -1468,7 +1454,7 @@ function nextGear(
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
-const flying = (mission: MissionState) => mission.phase !== 'ended';
+export const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 /**
@@ -3495,7 +3481,7 @@ export function foesOf(run: Run): readonly (Lead | null)[] {
  * S2: a clear `ray` by MASKS.lock, so a foe behind a building is never locked
  * or aimed at past a visible one). An index into foesOf, or null for none.
  */
-function pickFoe(
+export function pickFoe(
 	run: Run,
 	origin: Vec3,
 	direction: Vec3,
@@ -3540,25 +3526,6 @@ function missileFoes(run: Run): MissileFoe[] {
 	return out;
 }
 
-/**
- * The foe the gun's line passes through (#1032): of those whose hit sphere
- * it crosses, the nearest along it, so a round aimed at one foe never lands
- * on another it was not pointed at. A building between is the round's own
- * business (core/gun aimAt). An index into foesOf, or null for none.
- */
-function pickCrossed(run: Run, origin: Vec3, direction: Vec3, t: GunTuning): number | null {
-	let best: number | null = null;
-	let bestAlong = Infinity;
-	foesOf(run).forEach((foe, i) => {
-		if (!foe || !crosses(origin, direction, foe.position, t)) return;
-		const along = dot(sub(foe.position, origin), direction);
-		if (along >= bestAlong) return;
-		bestAlong = along;
-		best = i;
-	});
-	return best;
-}
-
 /** How far short of a foe's middle a look may meet something and still see it, m: its own bulk. */
 const FOE_SHORT = 4;
 
@@ -3568,7 +3535,7 @@ function seen(occluders: Occluders, origin: Vec3, at: Vec3): boolean {
 }
 
 /** The run's occluders (#971 S2): its own, or the city's the intruder roams. */
-function occludersOf(rules: RunRules): Occluders | null {
+export function occludersOf(rules: RunRules): Occluders | null {
 	return rules.occluders ?? rules.roam?.world.occluders ?? null;
 }
 
@@ -3751,7 +3718,8 @@ function machineHit(
 	};
 }
 
-const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
+export const forwardOf = (craft: FlightState) =>
+	rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
@@ -4727,7 +4695,7 @@ export function intruderWounded(run: Run): boolean {
 }
 
 /** Space's gun (#855): its line, where there is no Guardian or it is in space (#905); else null. */
-function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
+export function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
 	return rules.guardian && !rules.guardian.space ? null : (rules.spaceGun ?? null);
 }
 
@@ -4801,161 +4769,6 @@ export function missileTarget(run: Run, occluders: Occluders | null = null): Vec
 	// Behind the SDF-1's hull (#971 S2), nothing locks it or aims at it.
 	if (occluders && !seen(occluders, run.craft.position, intruder.position)) return null;
 	return intruder.position;
-}
-
-/**
- * The gun pod in space (#855): the Fighter's line down the nose, nothing to
- * strike but the space intruder, whose health its rounds wear as the
- * missiles' do (#390), never below 1.
- */
-function fireInSpace(
-	step: RunStep,
-	trigger: boolean,
-	aimOf: (craft: FlightState) => Aim,
-	rules: RunRules,
-	sight: Sight | null
-): RunStep {
-	const { run } = step;
-	if (!run.gun) return step;
-	const ready = spaceGunReady(run, rules);
-	// Guardian or Battloid (#905): the walker's line, through the reticle, tilted with the view.
-	const walker = rules.guardian?.space && grounded(run.mode) ? rules.guardian.aim : null;
-	const line = !ready
-		? null
-		: walker
-			? walker(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0)
-			: aimOf(run.craft);
-	// The SDF-1's hull stops its rounds, and hides the intruder behind it (#971 S2).
-	const occluders = occludersOf(rules);
-	const shot = stepGun(
-		run.gun,
-		trigger,
-		ready,
-		line,
-		{ occluders, target: missileTarget(run, occluders) },
-		STEP_MS,
-		rules.gun ?? GUN
-	);
-	const worn = shot.hits
-		? applyHit(run, { victim: { kind: 'intruder' }, hits: shot.hits, damage: DAMAGE.round }, rules)
-		: null;
-	return {
-		...step,
-		run: { ...(worn?.run ?? run), gun: shot.gun },
-		gun: { shots: shot.shots, events: worn?.events ?? [] }
-	};
-}
-
-/**
- * The gun pod (#220), after the craft and the intruder have moved: the
- * trigger, read every step so a held one never banks up, fires in Guardian
- * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
- * rounds that land on the intruder wear its health down.
- */
-function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
-	const trigger = input.fire?.() ?? false;
-	const { run } = step;
-	const spaceAim = spaceGunOf(rules);
-	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules, sight);
-	// Space with no gun (`?mousefire=off`): Guardian there holds its fire too (#905).
-	if (rules.guardian?.space) return step;
-	const aim = rules.guardian?.aim;
-	if (!run.gun || !aim || !rules.guardian) return step;
-	// With the meters (#442) it fires while it has charge.
-	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
-	const fighterAim = rules.guardian.fighterAim;
-	const ready =
-		gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun && charged;
-	const line = !ready
-		? null
-		: run.mode!.form === 'fighter'
-			? fighterAim!(run.craft)
-			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
-	// The foe its line passes through (#1032), nearest first; else, as before, the
-	// foe nearest the gun's line it can see (#447: a wave has several; #971 S2), which
-	// the round then misses unless the aim help (`?aimhelp=on`) finds it. Without waves, the lead.
-	const occluders = occludersOf(rules);
-	const tuning = rules.gun ?? GUN;
-	const origin = line?.origin ?? run.craft.position;
-	const direction = line?.direction ?? forwardOf(run.craft);
-	const foe = run.lead
-		? ((tuning.aimHelp ? null : pickCrossed(run, origin, direction, tuning)) ??
-			pickFoe(run, origin, direction, occluders))
-		: null;
-	const target = foe === null ? null : foesOf(run)[foe]!.position;
-	// Each round carries its foe's id (#1540), never its slot: the slots shift
-	// when a foe goes down, while rounds fired at it are still in the air.
-	const tag = foe === null ? -1 : idOf(foesOf(run)[foe]!, foe);
-	const shot = stepGun(run.gun, trigger, ready, line, { occluders, target, tag }, STEP_MS, tuning);
-	let hitRun = run;
-	let events: readonly HitEvent[] = [];
-	let hull: Vec3 | null = null;
-	// Each round lands on the foe it was fired at (#971 S2), if it is still up;
-	// one whose foe is gone flies on, and hits nothing it did not meet (#1540).
-	const on = new Map<number, number>();
-	// ...and turns it to where the last of them was fired from (#1486).
-	const from = new Map<number, Vec3>();
-	shot.tags.forEach((id, k) => {
-		if (id < 0) return;
-		on.set(id, (on.get(id) ?? 0) + 1);
-		from.set(id, shot.froms[k] ?? origin);
-	});
-	for (const [id, n] of on) {
-		const i = slotOf(allFoes(hitRun), id);
-		const victim = i < 0 ? null : foesOf(hitRun)[i];
-		if (!victim) continue;
-		// Where on it the rounds struck (#1394): its legs, or its body.
-		const at = rules.mien
-			? struckAt(foeBody(victim, rules.pods), origin, direction, victim.position)
-			: undefined;
-		const struck = applyHit(
-			hitRun,
-			{
-				victim: { kind: 'foe', index: i },
-				hits: n,
-				damage: DAMAGE.round,
-				shooter: from.get(id) ?? origin,
-				...(at ? { at } : {})
-			},
-			rules
-		);
-		hitRun = struck.run;
-		events = events.length ? [...events, ...struck.events] : struck.events;
-		if (struck.hull) hull ??= struck.at;
-	}
-	// The charge drains by the rounds that went, and refills once they stop.
-	let meters = run.meters;
-	let cue: 'overheat' | 'dry' | null = null;
-	if (meters && rules.meters) {
-		const fired = shot.shots.length;
-		meters = stepGunCharge(
-			spendRounds(meters, fired, rules.meters),
-			fired > 0,
-			STEP_MS,
-			rules.meters
-		);
-		// Fully out it locks until full (#799); a press on the lock is told.
-		const locked = stepGunLock(
-			meters,
-			trigger,
-			fired,
-			gunReady(run.mode, !!fighterAim) && flying(run.mission) && capsOf(run).gun,
-			rules.meters
-		);
-		meters = locked.meters;
-		cue = locked.cue;
-	}
-	return {
-		...step,
-		run: { ...hitRun, gun: shot.gun, meters },
-		gun: {
-			shots: shot.shots,
-			...(shot.shots.length ? { from: origin } : {}),
-			events,
-			...(hull ? { hull: [hull] } : {}),
-			...(cue ? { cue } : {})
-		}
-	};
 }
 
 function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
