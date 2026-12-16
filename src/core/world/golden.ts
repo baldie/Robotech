@@ -200,3 +200,24 @@ export const PROPS_1482: Partial<
 		proxiesJam: '20cf5a72:337544'
 	}
 };
+
+/**
+ * No median tree off its planter (#1715): the boulevard's trees that stood on the
+ * bare road (the avenue's crossing, a piece's joint, a mouth's apron) are planted
+ * nowhere, so their trunks leave the posts. Every other list, the dressing's
+ * included, is as it was: the trees' draws are still spent. Over every table above.
+ */
+export const AFTER_1715: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'cityLayout(7)': { posts: '01dc456f:712234' },
+	'macrossCity(7)': { posts: '5064f5c9:707881' },
+	'macrossCity(31)': { posts: '25deadc3:702931' }
+};
+
+/** The same (#1715), over PROPS_1045's lists with the new props. */
+export const PROPS_1715: Partial<
+	Record<keyof typeof PROPS_1045, Partial<Record<'posts' | 'dressing' | 'proxiesJam', string>>>
+> = {
+	'cityLayout(7)': { posts: '58ea2c61:699425' },
+	'macrossCity(7)': { posts: '9f2d323d:696738' },
+	'macrossCity(31)': { posts: '800b21ae:684078' }
+};

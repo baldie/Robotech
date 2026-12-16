@@ -58,6 +58,7 @@ import type { Placement } from './dressing';
 import { KERB } from './ground';
 import {
 	CITY,
+	claimable,
 	type Building,
 	type CityLayout,
 	type Part,
@@ -1011,6 +1012,7 @@ export interface PrefabPick {
  * kinds, not six of whichever fits the most lots.
  */
 export function prefabPicks(layout: CityLayout, t = PREFAB): PrefabPick[] {
+	const where = (id: number) => claimable(layout.buildings[id]!);
 	const rnd = seeded(((layout.seed * 41 + 1295) ^ 0x2f6b9c3d) >>> 0);
 	const lot = (id: number) => layout.buildings[id]!.lot;
 	const kinds = [...PREFAB_IDS];
@@ -1029,7 +1031,8 @@ export function prefabPicks(layout: CityLayout, t = PREFAB): PrefabPick[] {
 		const pool = [...fitsOf].filter(([, f]) => f.includes(kind)).map(([id]) => id);
 		if (!pool.length) continue;
 		const keepFrom = out.map((p) => ({ area: lot(p.id), distance: t.spacing }));
-		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6 });
+		// Never the White Dragon's (#1705): a pick, not a candidate, so no other city's stream moves.
+		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6, where });
 		if (id !== undefined) out.push({ id, kind });
 	}
 	return out;
@@ -1233,6 +1236,7 @@ export function towerCandidates(layout: CityLayout, t = TOWERS): Map<number, Tow
  * order, each on a lot that holds it, clear of the picks before it.
  */
 export function towerPicks(layout: CityLayout, t = TOWERS): { id: number; kind: TowerId }[] {
+	const where = (id: number) => claimable(layout.buildings[id]!);
 	const rnd = seeded(((layout.seed * 43 + 1294) ^ 0x6c8e9cf5) >>> 0);
 	const lot = (id: number) => layout.buildings[id]!.lot;
 	const kinds = [...TOWER_IDS];
@@ -1247,7 +1251,8 @@ export function towerPicks(layout: CityLayout, t = TOWERS): { id: number; kind: 
 		const pool = [...fitsOf].filter(([, f]) => f.includes(kind)).map(([id]) => id);
 		if (!pool.length) continue;
 		const keepFrom = out.map((p) => ({ area: lot(p.id), distance: t.spacing }));
-		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6 });
+		// Never the White Dragon's (#1705): a pick, not a candidate, so no other city's stream moves.
+		const [id] = spread(pool, lot, rnd, { spacing: t.spacing, max: 1, keepFrom, even: 6, where });
 		if (id !== undefined) out.push({ id, kind });
 	}
 	return out;

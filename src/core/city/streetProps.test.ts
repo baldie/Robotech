@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { offPlanter } from './median';
 import { seeded } from '../breach/random';
 import { EXPERIMENTS } from '../experiments';
 import { breakKindOf, UNBREAKABLE } from './breakables';
@@ -138,7 +139,11 @@ describe('the accent trees and the landmarks, dressed (#1045)', () => {
 		const trees = dressed.filter((p) => breakKindOf(p.item) === 'tree');
 		expect(trees.some((p) => p.item.startsWith('jsprops/'))).toBe(false);
 		expect(trees.every((p) => p.item.startsWith('grove/'))).toBe(true);
-		const spots = city.props.filter((p) => p.kind === 'tree' || p.kind === 'planter').length;
+		// But a median tree off its planter (#1715): on the bare road, planted nowhere.
+		const bare = offPlanter(city);
+		const spots = city.props.filter(
+			(p) => p.kind === 'planter' || (p.kind === 'tree' && !(p.y === 0 && bare(p.x, p.z)))
+		).length;
 		expect(trees.length).toBe(spots);
 		for (const item of PACK_TREES) {
 			expect(breakKindOf(item)).toBe('tree');
