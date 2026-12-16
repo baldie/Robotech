@@ -145,18 +145,51 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 	return notice;
 }
 
+/** The page's seat in the room, taken before the city is built (#1753). */
+export interface MpRoomJoin {
+	readonly client: MpClient | null;
+	/**
+	 * The room's world seed, once the room seats this page: the city to build.
+	 * Null with no room, or none heard within the wait (the page builds its own).
+	 */
+	readonly seed: Promise<number | null>;
+}
+
 /**
- * Starts the tracer. `shade` lets a copy cast in the sun's cascades and take
+ * Joins the room (#1753) before the city loads, offering `own`, the city this
+ * page would build alone (its `?cityseed=` pin or a fresh roll). The first
+ * window in the room gives it that seed; every later one is told it.
+ */
+export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
+	let settle: (seed: number | null) => void = () => {};
+	const seed = new Promise<number | null>((resolve) => (settle = resolve));
+	const offer = {
+		name: storedName(),
+		seed: own,
+		welcomed(room: number | null) {
+			// Seated again later (a room handed to another window), it offers the city it built.
+			if (room !== null) offer.seed = room;
+			settle(room);
+		}
+	};
+	const link = openLink();
+	const client = link ? createMpClient(link, offer) : null;
+	if (!client) settle(null);
+	else setTimeout(() => settle(null), waitMs);
+	return { client, seed };
+}
+
+/**
+ * Starts the tracer on the room `joinMpRoom` seated. `shade` lets a copy cast in the sun's cascades and take
  * their shadows (scene.ts, lighting.shade), as the player's own craft does (#1645).
  */
 export function startMpTabs(
 	scene: Scene,
 	hud: HTMLElement,
-	shade?: (meshes: readonly AbstractMesh[]) => void
+	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
+	client: MpClient | null
 ): MpTabs {
 	const notice = mountNameField(hud);
-	const link = openLink();
-	const client = link ? createMpClient(link, { name: storedName() }) : null;
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
 	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.

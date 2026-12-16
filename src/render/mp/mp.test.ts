@@ -58,7 +58,7 @@ describe('with the toggle off nothing of the tracer loads (#1556)', () => {
 	it('main.ts reaches the room and the remote craft only by a dynamic import behind mptabs', () => {
 		expect(main).toContain("import('./render/mp/tabs')");
 		expect(main).toMatch(
-			/if \(pickMpTabs\(search\)\)[\s\S]{0,200}import\('\.\/render\/mp\/tabs'\)/
+			/(if \(pickMpTabs\(search\)\)|pickMpTabs\(search\)\s*\?)[\s\S]{0,200}import\('\.\/render\/mp\/tabs'\)/
 		);
 		const boot = [...staticClosure('src/main.ts')];
 		expect(boot.length).toBeGreaterThan(50);

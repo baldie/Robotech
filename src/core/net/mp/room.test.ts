@@ -28,7 +28,8 @@ describe('seats (#1556, spec section 4.4)', () => {
 				v: MP_VERSION,
 				you: 1,
 				tick: 0,
-				roster: [{ id: 1, name: 'Rick', colour: red }]
+				roster: [{ id: 1, name: 'Rick', colour: red }],
+				seed: null
 			}
 		});
 		const second = room.receive(20, hello('  Lisa​ '));
@@ -243,10 +244,12 @@ describe('the client (#1556)', () => {
 			v: MP_VERSION,
 			you: 2,
 			tick: 9,
-			roster: [{ id: 2, name: 'Rick', colour: blue }]
+			roster: [{ id: 2, name: 'Rick', colour: blue }],
+			seed: 7
 		});
 		clock.advance(0);
 		expect(client.you).toBe(2);
+		expect(client.seed).toBe(7);
 		expect(client.roster).toHaveLength(1);
 		expect(client.remotes(0)).toEqual([]);
 		pipe.server.send({ kind: 'refused', why: 'full' });
