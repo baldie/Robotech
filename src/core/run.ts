@@ -190,6 +190,7 @@ import {
 	type CutTuning
 } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
+import type { BarrageTuning, BarrageView } from './beacon/barrage';
 import {
 	beaconOffer,
 	createBeacon,
@@ -799,6 +800,12 @@ export interface RunRules {
 			readonly hatch: (at: Vec3, foes: readonly Vec3[]) => HatchSite | null;
 			readonly tuning: CutTuning;
 		} | null;
+		/**
+		 * The barrage's warning (#1618, core/beacon/barrage): the red ring, the
+		 * siren and the indoor alert, and the volley held to them. Absent or
+		 * null: today's strike, no warning (`?barragewarn=` off).
+		 */
+		readonly warn?: BarrageTuning | null;
 	} | null;
 }
 
@@ -1200,6 +1207,12 @@ export interface RunStep {
 		readonly landed?: readonly Vec3[];
 		readonly events?: readonly HitEvent[];
 	};
+	/**
+	 * The beacon's barrage this step (#1618, core/beacon/barrage), with its
+	 * warning on: the red ring's zone, the siren's start, the pilot's indoor
+	 * alert. Absent with the warning off, or no strike on.
+	 */
+	readonly barrage?: BarrageView;
 	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
 	 * the tape is taken here (`cassette`); protoculture is the city's to
