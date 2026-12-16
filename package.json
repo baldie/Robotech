@@ -16,6 +16,7 @@
 		"check": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
+		"assets:collision": "tsx tools/assets/prefab-collision.ts",
 		"lint": "prettier --check . && eslint . && node --no-warnings tools/decisions/unique.ts",
 		"format": "prettier --write .",
 		"test": "node tools/vitest.mjs run --passWithNoTests",
