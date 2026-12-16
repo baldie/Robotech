@@ -1,6 +1,5 @@
 /**
- * One language for "what you can press right now" (#1480, Options >
- * Experimental > Input prompts). David, 2026-12-14: "it should be the same
+ * One language for "what you can press right now" (#1480, #1593 C). David, 2026-12-14: "it should be the same
  * button that is shown when you're pressing the F key or the X button on the
  * gamepad. That should be the same button that you press on a touchscreen to
  * either tap or hold it for it to do its thing."
@@ -21,24 +20,14 @@
  * `driveOffer`) and press the same input calls as the keys, so every press
  * still reaches the run as one of `PRESSES` (core/net/messages).
  *
- * `?prompts=` (`view`): absent, today's two styles (the cut-corner thumb
- * panels and the centred cap); `chips`, the one language; `plate`, the same
- * chips with each word on a dark plate.
+ * Each word sits on a dark plate (#1593 C, David's verdict); `?usekey=old`
+ * keeps the old look.
  */
 import type { InputDevice } from '../../core/input/intent';
 import type { DriveOffer } from './driveButton';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
 import { buttonKey, useGlyph, useLabel } from './usePrompt';
-
-export type PromptStyle = 'two' | 'chips' | 'plate';
-
-// `view`: only how the prompts look and where the car's Get in sits; every press is the key's.
-/** `?prompts=chips|plate` (#1480); anything else is today's two styles. */
-export function pickPrompts(search: string): PromptStyle {
-	const raw = new URLSearchParams(search).get('prompts')?.trim().toLowerCase();
-	return raw === 'chips' || raw === 'plate' ? raw : 'two';
-}
 
 /**
  * `?glyphs=keys|pad|touch` (`view`, capture and debug only): the glyphs drawn

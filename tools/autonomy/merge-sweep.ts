@@ -32,6 +32,8 @@
 // The refresh itself, for PRs that are behind or conflict, is a second job of
 // the same workflow (sweep-refresh.ts, #1415), which needs a full checkout.
 //
+// It also reports red `ci` runs on main and on PRs as bugs (#1536, red-main.ts).
+//
 // Last it looks for agent comments under David's name (#1064): a comment from
 // the last day by `baldie` that was posted through an app or carries an agent
 // marker, and lacks the cloud builder footer, gets the `stuck` label on its
@@ -49,6 +51,7 @@ import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
+import { redDeps, runRedCi } from './red-main.ts';
 import { refreshable } from './refresh.ts';
 import { ticketView, writeStatus } from './status.ts';
 import {
@@ -1038,12 +1041,23 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
 	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
 	const deps = githubDeps(repo, token, vercel);
+	if (process.argv.includes('--dry-run')) {
+		// Only the red-ci pass (#1536), read-only: it logs what it would file.
+		const actions = await runRedCi(redDeps(deps, token, true));
+		console.log(`[dry-run] red ci: ${actions.length} report${actions.length === 1 ? '' : 's'}`);
+		process.exit(0);
+	}
 	const merged = await runSweep(deps);
 	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
 	try {
 		await runStuckPass(deps, merged);
 	} catch (e) {
 		console.log(`stuck pass failed: ${(e as Error).message}`);
+	}
+	try {
+		await runRedCi(redDeps(deps, token));
+	} catch (e) {
+		console.log(`red ci pass failed: ${(e as Error).message}`);
 	}
 	try {
 		await runAsDavidPass(deps);

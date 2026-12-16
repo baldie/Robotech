@@ -36,7 +36,8 @@
  */
 import { throughWall, type CeilingBreach } from '../arrival/arrival';
 import { DOORS } from '../arrival/doors';
-import { createHealth, isDown, type Tier } from '../combat/damage';
+import { seeded } from '../breach/random';
+import { createHealth, isDown, TIERS, type Tier } from '../combat/damage';
 import type { Drop, Lead } from '../guide/lead';
 import { ROAM } from '../guide/roam';
 import { clamp, decay, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -129,6 +130,10 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	 * rumbling, so the wave breaks in a few seconds after the stick is yours.
 	 */
 	readonly start?: number;
+	/** With `start` at the lineup's end, the run opens on the first endless wave (#1590, `?wave=endless`). */
+	readonly endless?: boolean;
+	/** The run opens won, the boss just down (#1590, `?wave=won`): capture of the Victory choice. */
+	readonly won?: boolean;
 };
 
 /** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
@@ -148,6 +153,22 @@ export interface Waves {
 	readonly phaseMs: number;
 	/** The wave's foes beyond its lead (core/run `lead`); down ones leave the list. */
 	readonly escorts: readonly Lead[];
+	/**
+	 * Endless (#1590): chosen at the Victory screen, the waves go on past the
+	 * lineup from `endlessLineup`, its order drawn from `seed`. Absent: the
+	 * three waves and victory.
+	 */
+	readonly endless?: Endless;
+	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
+	readonly kills?: number;
+	/** The player ended the run from the ESC menu (#1590): `over` follows on the next step. */
+	readonly quit?: true;
+	/** The run is over (#1590): how. Set on the step that says so (core/run `RunOver`). */
+	readonly over?: 'mia' | 'quit';
+}
+
+export interface Endless {
+	readonly seed: number;
 }
 
 /** What changed this step, for main.ts to draw and sound. */
@@ -164,7 +185,18 @@ export interface WaveEvents {
 
 export const NO_EVENTS: WaveEvents = { rumble: false, breach: null, cleared: null, won: false };
 
-export function createWaves(tuning?: WaveTuning): Waves {
+export function createWaves(tuning?: WaveTuning, seed = 0): Waves {
+	if (tuning?.won)
+		return { index: tuning.lineup.length - 1, phase: 'won', phaseMs: 0, escorts: [] };
+	if (tuning?.endless) {
+		return {
+			index: tuning.lineup.length - 1,
+			phase: 'rumble',
+			phaseMs: 0,
+			escorts: [],
+			endless: { seed: seed >>> 0 }
+		};
+	}
 	const start = Math.min(tuning?.start ?? 0, (tuning?.lineup.length ?? 1) - 1);
 	if (start > 0) return { index: start - 1, phase: 'rumble', phaseMs: 0, escorts: [] };
 	return { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] };
@@ -498,8 +530,16 @@ export function stepWaves(
 	const phaseMs = waves.phaseMs + dtMs;
 	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	if (waves.phase === 'fighting') {
+		// Every foe brought down counts once (#1590): marked on its own record as it is counted.
+		let kills = waves.kills ?? 0;
+		const tally = (foe: Lead): Lead => {
+			if (!isDown(foe.health) || foe.tallied) return foe;
+			kills++;
+			return { ...foe, tallied: true };
+		};
+		if (lead) lead = tally(lead);
 		// Down foes leave the list; a fallen lead hands on to an escort in the fight.
-		let escorts = waves.escorts.filter(standing);
+		let escorts = waves.escorts.map(tally).filter(standing);
 		if (!standing(lead)) {
 			const next = escorts.findIndex(engaged);
 			if (next >= 0) {
@@ -508,11 +548,13 @@ export function stepWaves(
 				lead = promoted;
 			}
 		}
-		const tidy = escorts.length === waves.escorts.length ? waves : { ...waves, escorts };
+		const counted = kills === (waves.kills ?? 0) ? waves : { ...waves, kills };
+		const tidy = escorts.length === waves.escorts.length ? counted : { ...counted, escorts };
 		if (standing(lead) || escorts.length) {
 			return { waves: { ...tidy, phaseMs }, lead, events: NO_EVENTS };
 		}
-		const last = waves.index >= tuning.lineup.length - 1;
+		// Endless (#1590) has no last wave.
+		const last = !waves.endless && waves.index >= tuning.lineup.length - 1;
 		return {
 			waves: { ...tidy, escorts: [], phase: last ? 'won' : 'quiet', phaseMs: 0 },
 			lead,
@@ -530,7 +572,7 @@ export function stepWaves(
 	// The rumble: then the ceiling breaks and the next wave falls through.
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
-	const slots = tuning.lineup[index] ?? [];
+	const slots = waveSlots(tuning, index, waves);
 	// A raid (#834): a new hole blasted elsewhere, the first through once the blast has cleared.
 	const blast = raid?.(index, slots.length) ?? null;
 	const way = blast?.breach ?? breach;
@@ -540,7 +582,7 @@ export function stepWaves(
 		dropFoe(slot, k, way, doors + k * tuning.staggerMs, tuning, blast?.entry)
 	);
 	return {
-		waves: { index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },
+		waves: { ...waves, index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },
 		lead: foes[0] ?? null,
 		events: { ...NO_EVENTS, breach: index }
 	};
@@ -560,10 +602,82 @@ export function msSinceVictory(
 	return waves!.phaseMs - tuning!.victoryMs;
 }
 
-/** One press goes again once the stamp has landed. */
+/** One press goes again once the stamp has landed, or (#1590) End run's screen is up. */
 export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | undefined): boolean {
+	if (waves?.over === 'quit' && tuning) return waves.phaseMs >= tuning.promptMs;
 	const ms = msSinceVictory(waves, tuning);
 	return ms !== null && ms >= tuning!.promptMs;
+}
+
+/**
+ * Endless waves (#1590, David's answer to #1554): after Victory the player may
+ * go for a high score, and the waves keep coming, each a step tougher, until
+ * death or the ESC menu's End run. Multiplayer's phase 6 (spec §8.4) reuses
+ * this generator: it knows nothing of the player, only the wave's number and
+ * a seed, and the foes find their targets as ever (they take them as arguments).
+ *
+ * The curve, endless wave `k` (k = 1 is the fourth wave): more foes first, up
+ * to `cap`, then a tougher mix, every tactical pod in turn an officer's.
+ * One boss in every wave (Miriya is one pilot: a wave never has two). Taste
+ * call (taste:pacing): every number is a guess, not yet seen by David.
+ */
+export const ENDLESS = {
+	/** The most foes in one wave: past this it only gets tougher, never bigger (phones). */
+	cap: 8,
+	/** The first endless wave has this many foes: the boss wave's three and one more. */
+	first: 4,
+	/** Officer's pods in the first endless wave (the boss wave had two)... */
+	officers: 2,
+	/** ...and one more every this many waves. */
+	officerEvery: 2
+} as const;
+
+/** How tough a wave is: the hits it takes to bring every foe of it down. */
+export function waveStrength(slots: readonly Slot[]): number {
+	return slots.reduce((sum, s) => sum + TIERS[s.tier], 0);
+}
+
+/**
+ * Endless wave `k` (1 the first, after the lineup's three): its slots, the
+ * lead first (the boss), the escorts in an order drawn from `seed` and `k`.
+ * The same `k` and seed give the same wave; the seed never changes how tough.
+ */
+export function endlessLineup(k: number, seed: number, t: typeof ENDLESS = ENDLESS): Slot[] {
+	const n = Math.max(1, Math.floor(k));
+	const count = Math.min(t.cap, t.first + n - 1);
+	const officers = Math.min(count - 1, t.officers + Math.floor((n - 1) / t.officerEvery));
+	const escorts: Slot[] = [
+		...Array.from({ length: officers }, () => SLOTS.officer),
+		...Array.from({ length: count - 1 - officers }, () => SLOTS.tactical)
+	];
+	// Which escort comes through first, drawn from the seed (seeded(), never Math.random).
+	const rnd = seeded((seed ^ Math.imul(n, 0x9e3779b1)) >>> 0);
+	for (let i = escorts.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[escorts[i], escorts[j]] = [escorts[j]!, escorts[i]!];
+	}
+	return [SLOTS.boss, ...escorts];
+}
+
+/** Wave `index`'s slots: the lineup's, then (endless, #1590) the generator's. */
+export function waveSlots(tuning: WaveTuning, index: number, waves: Waves): readonly Slot[] {
+	const past = index - tuning.lineup.length + 1;
+	if (waves.endless && past >= 1) return endlessLineup(past, waves.endless.seed);
+	return tuning.lineup[index] ?? [];
+}
+
+/** The Victory screen may offer Endless (#1590): the stamp is down and a press goes. */
+export function canGoEndless(waves: Waves | null, tuning: WaveTuning | null | undefined): boolean {
+	return canGoAgain(waves, tuning) && !waves!.endless && !waves!.over;
+}
+
+/**
+ * The waves gone endless (#1590): the quiet after the boss, as after any
+ * wave, then the next breaks in. Null unless the run was won.
+ */
+export function goEndless(waves: Waves, seed: number): Waves | null {
+	if (waves.phase !== 'won' || waves.endless || waves.over) return null;
+	return { ...waves, phase: 'quiet', phaseMs: 0, endless: { seed: seed >>> 0 } };
 }
 
 /** The waves (#447, standard since #545): the tuning; null with `?waves=off` (one intruder, as before). */
@@ -572,6 +686,11 @@ export function pickWaves(search: string): WaveTuning | null {
 	const raw = params.get('waves')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	// `?wave=endless` (#1590) opens on the first endless wave, for capture and debug.
+	const word = params.get('wave')?.trim().toLowerCase();
+	if (word === 'endless') return { ...WAVES, start: WAVES.lineup.length, endless: true };
+	// `?wave=won` opens with the boss just down: the Victory stamp, then its choice.
+	if (word === 'won') return { ...WAVES, start: WAVES.lineup.length - 1, won: true };
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));
 	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;

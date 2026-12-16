@@ -984,7 +984,7 @@ body:not([data-prompts])
 	content: ' (' attr(data-key) ')';
 }
 
-/* Input prompts (#1480, Options > Experimental): every press one chip. The look
+/* Input prompts (#1480, #1593 C): every press one chip. The look
    is in ./ui/theme.css. The centre's hold chip sits under the tap chip, cap
    under cap, each word to its cap's right. */
 #use-hold {
@@ -1077,7 +1077,7 @@ body:not([data-prompts])
 }
 /* A plate (#1480 option C) pads the word off the cap's far side. */
 :root:root
-	body[data-prompts='plate']
+	body[data-prompts]
 	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive):not([hidden]) {
 	padding-left: 0.9rem;
 }
@@ -1158,6 +1158,20 @@ body.ended #carried {
 	margin: 0;
 	text-align: center;
 	max-width: calc(100% - 2rem);
+}
+/* The Victory choice (#1590): the menu's buttons, stacked, as wide as the longest. */
+#victory .choices {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--ui-space-3);
+	max-width: calc(100% - 2rem);
+}
+#victory .choices:empty {
+	display: none;
+}
+#settings .settings-actions > #end-run[hidden] {
+	display: none;
 }
 
 /* The pickup word (#488): a little above the middle, clear of the sight, over

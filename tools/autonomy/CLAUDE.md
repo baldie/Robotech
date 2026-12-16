@@ -63,6 +63,8 @@ at once and its comment names the cause; a refresh that could not run gets a
 note and no label. Tower's queue sweep starts a follow-up for every PR labelled
 `stuck`, briefed with `tools/autonomy/follow-up-brief.md`.
 
+**Red main files a bug** (#1536, `red-main.ts`, run by the merge sweep; `tsx tools/autonomy/merge-sweep.ts --dry-run` previews it, writing nothing). A `failure` `ci` on main files one `bug`+`high` naming the merge, run and failing test; repeats and red PR runs of a test an open bug names comment there. Cancelled runs count for nothing; each run id is reported once.
+
 ## Holds, follow-ups and worktrees
 
 **Hold a ticket** (#1178) that waits on David's word, a download or another

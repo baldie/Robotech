@@ -3,7 +3,8 @@
  * in right now, posed each frame from the room's snapshots
  * (core/net/mp/client `remotes`): the low-power Veritech with a flat tint by
  * join order while they fly or it is parked, the pilot on foot once they are
- * out of it. Every copy draws in the world's rendering group: left in
+ * out of it. The Veritech takes the form its seat is in, partway through a
+ * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
  * client hands it and changes nothing.
@@ -12,8 +13,10 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
 import type { RemotePlayer } from '../../core/net/mp/client';
 import type { Pose, SeatBody } from '../../core/net/mp/messages';
+import { addRemoteCaster } from '../casters';
 import { tagWorld } from '../groups';
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
@@ -22,6 +25,12 @@ export interface CraftCopy {
 	readonly meshes: readonly AbstractMesh[];
 	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view). */
 	place?(pose: Pose): void;
+	/**
+	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
+	 * Guardian, `stand` 0 Guardian .. 1 Battloid. Absent on a copy whose model
+	 * has no transform clip: it can draw the Fighter only.
+	 */
+	form?(progress: number, stand: number): void;
 	dispose(): void;
 }
 
@@ -84,6 +93,13 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 				root.rotationQuaternion ??= new Quaternion();
 				root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
 				held.copy.place?.(pose);
+				if (held.body === 'craft') {
+					// Its form (#1644): scrubbed to the pose's transform, or, on a model that
+					// can show only the Fighter, nothing at all rather than the wrong form.
+					const shape = held.copy.form;
+					if (shape) shape(pose.progress, pose.stand);
+					root.setEnabled(!!shape || (pose.progress === 0 && pose.stand === 0));
+				}
 			}
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
 		},
@@ -100,4 +116,25 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 /** The Veritech for every seat, whatever body it is in (#1556's first draw; tests and callers with one body). */
 export function createRemoteCraft(make: () => CraftCopy): RemoteCraft {
 	return createRemoteSeats({ craft: make, pilot: make });
+}
+
+/**
+ * A copy that casts (#1645): its meshes in the sun's cascades (`shade`, as
+ * scene.ts shades the player's craft) and the city's own pass (casters.ts
+ * remote casters), until it is disposed.
+ */
+export function castingCopy(
+	scene: Scene,
+	copy: CraftCopy,
+	shade?: (meshes: readonly AbstractMesh[]) => void
+): CraftCopy {
+	shade?.(copy.meshes);
+	const caster = addRemoteCaster(scene, copy.meshes);
+	return {
+		...copy,
+		dispose() {
+			caster.remove();
+			copy.dispose();
+		}
+	};
 }

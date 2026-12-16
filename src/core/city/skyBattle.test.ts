@@ -9,7 +9,6 @@ import {
 	glassInView,
 	heldTilt,
 	pickSkyBattle,
-	pickSkyHold,
 	screenReach,
 	SKY_BATTLE,
 	skylineAngle,
@@ -292,14 +291,7 @@ describe('the battle seen through the window holds still as the eye moves (#1511
 	});
 });
 
-describe('how the city battle re-seats is an open card (#1532)', () => {
-	it('re-seats as shipped unless the link asks it to hold still', () => {
-		expect(pickSkyHold('')).toBe('reseat');
-		expect(pickSkyHold('?skyhold=still')).toBe('still');
-		expect(pickSkyHold('?skyhold=STILL')).toBe('still');
-		expect(pickSkyHold('?skyhold=what')).toBe('reseat');
-	});
-
+describe('the cost of holding still (#1532 B)', () => {
 	it('costs this much: held still, a descent facing the glass ends low; looking away raises it', () => {
 		// The card's trade-off, kept visible: down from 300 m to the street, 60 m
 		// and 300 m from the glass, facing it all the way.

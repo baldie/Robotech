@@ -30,6 +30,7 @@ import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 import { COVER_AT, COVER_DECL, COVER_HAZE } from './cover';
 import { HAZARDS } from '../../core/city/hazards';
 import { CAR_WRECK } from '../../core/city/breakables';
+import { LIVERY_GLSL } from './pilotLivery';
 
 /** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
 export const propVertex = (mode: ShadeMode): string => /* glsl */ `
@@ -145,7 +146,7 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}${COVER_DECL}${LIVERY_GLSL}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
 float bayer(vec2 c) {
 	vec2 lo = mod(c, 2.0);
@@ -193,7 +194,12 @@ void main() {
 	// gl_FrontFacing: Babylon's winding is the mirror of the kits', so that lit
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
-	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
+	vec3 albedo = texture2D(map, vUV).rgb;
+#ifdef LIVERY
+	// The pilot's helmet stripe in the player's colour (#1578, pilotLivery): never on for red.
+	albedo = livery(albedo, vUV);
+#endif
+	albedo *= vColor.rgb;
 	float banded = vColor.a;
 #ifdef SLOT_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.

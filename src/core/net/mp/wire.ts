@@ -152,12 +152,18 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+/** A transform's progress (#1644): 0..1. */
+const unit = (x: unknown) => num(x) && x >= 0 && x <= 1;
 const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
 const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
 const shaped = (shape: Shape) => (x: unknown) => {
 	if (!isObject(x)) return false;
 	const keys = Object.keys(x);
-	return keys.length === Object.keys(shape).length && keys.every((k) => shape[k]?.(x[k]) ?? false);
+	// Own fields only: a key named for the prototype (`constructor`, `__proto__`) is no field (#1558).
+	return (
+		keys.length === Object.keys(shape).length &&
+		keys.every((k) => Object.hasOwn(shape, k) && shape[k]!(x[k]))
+	);
 };
 const press = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
@@ -196,6 +202,9 @@ export const isWireRecord = shaped({
 export const isPose = shaped({
 	tick,
 	body: (x) => x === 'craft' || x === 'pilot',
+	form: (x) => x === 'fighter' || x === 'guardian' || x === 'battloid',
+	progress: unit,
+	stand: unit,
 	x: num,
 	y: num,
 	z: num,
@@ -231,7 +240,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped({
 		kind: () => true,
-		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num)
+		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
+		ack: nullOr(tick)
 	})
 };
 

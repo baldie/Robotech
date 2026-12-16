@@ -110,8 +110,9 @@ describe('loadCityBiome', () => {
 		expect(city.breakables).not.toBeNull();
 		// A broken prop is a prop's own instance posed again: the car fires' mesh (#479), in
 		// the city's list, and the burning trees' (#480), both hidden until something burns;
-		// and the driven car's tailpipe (#1334), drivable cars being standard (#1385).
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 3);
+		// the driven car's tailpipe (#1334), drivable cars being standard (#1385), and the
+		// damaged cars' smoke (#1497).
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 4);
 		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
 		expect(fires.isVisible).toBe(false);
 		expect(city.view.meshes.includes(fires as never)).toBe(true);
@@ -124,13 +125,13 @@ describe('loadCityBiome', () => {
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
 		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
-		// tailpipe's stay), nothing burns.
+		// tailpipe's and the damaged cars' smoke stay), nothing burns.
 		const count = scene.meshes.length;
 		const unlit = loadCityBiome(scene, '?cityseed=3&treefire=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
-		expect(scene.meshes.length - count).toBe(plainMeshes + 2);
+		expect(scene.meshes.length - count).toBe(plainMeshes + 3);
 		expect(scene.meshes.filter((m) => m.name === 'Burning trees')).toHaveLength(1);
 		expect(unlit.breakables!.stats().burning).toBe(0);
 	});

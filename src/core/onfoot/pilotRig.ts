@@ -798,16 +798,18 @@ const KNEEL: Angles = {
 
 /**
  * Sat in a car (#1333), a silhouettes guess (Taste.md), from the rig's own
- * joints: the thighs level ahead, the shins down to soles flat on the car's
- * floor, the back leant into the seat's back `lean`. The driver's arms reach
+ * joints: low in the seat as a car's driver sits (#1646: the cars' cabins are
+ * only 1.2 m from floor to roof), the thighs tipped up ahead, the shins
+ * reaching forward to soles flat on the car's floor, the back leant into the
+ * seat's back `lean`. The driver's arms reach
  * forward to the wheel (`wheel`: swung forward, the forearms folded up to it);
  * the passenger's rest on the knees (`lap`). `hips` is the hip joint's height
  * over the floor the pose sits on (core/drive seatSpot puts that floor in the car).
  */
 export const SEATED = {
-	hips: 0.5,
-	thigh: 1.72,
-	knee: 1.5,
+	hips: 0.3,
+	thigh: 1.9,
+	knee: 1.047,
 	lean: -0.22,
 	wheel: { drop: 1.4, swing: 0.95, elbow: 0.8, curl: 1.2 },
 	lap: { drop: 1.5, swing: 0.3, elbow: 0.9, curl: 0.5 }

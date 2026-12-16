@@ -159,6 +159,11 @@ export interface GameScene {
 	 * `burst` is the transform's (core/exhaust/scorch transformBurst).
 	 */
 	jets(into: Jet[], burst: number): void;
+	/**
+	 * Lets meshes cast in the sun's cascades and take their shadows
+	 * (lighting.shade): the multiplayer tracer's copies (#1645).
+	 */
+	shade(meshes: readonly AbstractMesh[]): void;
 }
 
 /**
@@ -487,6 +492,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		shade: (meshes) => lighting.shade(meshes),
 		motes,
 		project(point) {
 			projectWorld.set(point.x, point.y, point.z);
