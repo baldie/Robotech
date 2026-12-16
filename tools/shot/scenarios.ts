@@ -111,34 +111,25 @@ const liveryScenarios = (): Record<string, Scenario> =>
 	);
 
 /**
- * The U.N. Spacy hangar's floor in each look (#1647, Options > Experimental > Bunker
- * floor): from the pilot's eyes on foot in the hall, and from the lift riding
- * down the shaft, looking down into the hall.
+ * The U.N. Spacy hangar's floor (#1647, #1726): from the pilot's eyes on foot in
+ * the hall, and from the lift riding down the shaft, looking down into the hall.
  */
-const bunkerFloorScenarios = (): Record<string, Scenario> =>
-	Object.fromEntries(
-		['flat', 'marked', 'slabs'].flatMap((look) => [
-			[
-				`hangar-floor-${look}`,
-				{
-					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the pilot's eyes, on foot on the walkway facing a Destroid's bay`,
-					// On the walkway in front of the middle Destroid's bay in seed 5's hangar, facing it.
-					query: `${SHOT_CITY}&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180&bunkerfloor=${look}`,
-					frame: 30,
-					camera: 'pilot,0,~0,-16'
-				}
-			],
-			[
-				`hangar-floor-shaft-${look}`,
-				{
-					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the lift on the way down, looking down into the hall`,
-					query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.8&death=off&bunkerfloor=${look}`,
-					frame: 20,
-					camera: 'craft,0,~0,-45,3'
-				}
-			]
-		])
-	);
+const hangarFloorScenarios = (): Record<string, Scenario> => ({
+	'hangar-floor': {
+		about:
+			"The hangar's floor (#1647) from the pilot's eyes, on foot on the walkway facing a Destroid's bay",
+		// On the walkway in front of the middle Destroid's bay in seed 5's hangar, facing it.
+		query: `${SHOT_CITY}&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180`,
+		frame: 30,
+		camera: 'pilot,0,~0,-16'
+	},
+	'hangar-floor-shaft': {
+		about: "The hangar's floor (#1647) from the lift on the way down, looking down into the hall",
+		query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.8&death=off`,
+		frame: 20,
+		camera: 'craft,0,~0,-45,3'
+	}
+});
 
 export const SCENARIOS: Record<string, Scenario> = {
 	'window-glint': {
@@ -175,7 +166,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	...promptScenarios(),
 	...liveryScenarios(),
-	...bunkerFloorScenarios(),
+	...hangarFloorScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -589,10 +580,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-heavy-inside': {
-		about: "A flat's kitchen, its block at the heavy damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:heavy`,
+		about:
+			"A flat's living room, its block at the heavy damage stage (#1632): heavy smoke and dust under the ceiling (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:heavy`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~0,10'
 	},
 	'ruin-lastleg': {
 		about:
@@ -604,10 +597,12 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:39,40,180,-12'
 	},
 	'ruin-lastleg-inside': {
-		about: "A flat's kitchen, its block at the lastleg damage stage (#1632), from the pilot's eyes",
-		query: `${SHOT_CITY}&at=chase&shotpilot=room:kitchen&shotruin=near:lastleg`,
+		about:
+			"A flat's living room, its block at the lastleg damage stage (#1632): heavy smoke and dust under the ceiling, fire on the floor (#1709), from the pilot's eyes, looking up a little",
+		query: `${SHOT_CITY}&at=chase&shotpilot=room:living&shotruin=near:lastleg`,
 		frameMs: 100,
-		frame: 40
+		frame: 40,
+		camera: 'pilot,0,~35,4'
 	},
 	'ruin-rumbling': {
 		about: 'The same building finished off: rumbling, shedding dust (#581)',
