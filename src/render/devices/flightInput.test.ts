@@ -1812,3 +1812,66 @@ describe('the Use key (#920)', () => {
 		expect(input.consumeTransform()).toBe(true);
 	});
 });
+
+describe('the store on a pad (#1687)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+	});
+	const press = (p: ReturnType<typeof pad>, button: number, down: boolean) => {
+		p.buttons[button] = { pressed: down, value: down ? 1 : 0 };
+		input.pollFrame();
+	};
+
+	it('on foot the d-pad buys, clockwise from up in STORE_ITEMS order, once a press', () => {
+		input.setFoot(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		const order = [
+			[12, 'beacon'],
+			[15, 'swarm'],
+			[13, 'rockets'],
+			[14, 'max']
+		] as const;
+		for (const [button, item] of order) {
+			press(p, button, true);
+			press(p, button, true);
+			expect(input.consumeBuy(item)).toBe(true);
+			expect(input.consumeBuy(item)).toBe(false);
+			for (const [, other] of order) expect(input.consumeBuy(other)).toBe(false);
+			press(p, button, false);
+		}
+	});
+
+	it('in the machine the d-pad buys nothing, and a press held on getting out needs a fresh one', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		press(p, 12, true);
+		expect(input.consumeBuy('beacon')).toBe(false);
+		input.setFoot(true);
+		input.pollFrame();
+		expect(input.consumeBuy('beacon')).toBe(false);
+		press(p, 12, false);
+		press(p, 12, true);
+		expect(input.consumeBuy('beacon')).toBe(true);
+	});
+
+	it('Back is Ready, once a press, on foot or in the machine', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		press(p, 8, true);
+		press(p, 8, true);
+		expect(input.consumeReady()).toBe(true);
+		expect(input.consumeReady()).toBe(false);
+		press(p, 8, false);
+		input.setFoot(true);
+		press(p, 8, true);
+		expect(input.consumeReady()).toBe(true);
+	});
+});

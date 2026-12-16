@@ -478,6 +478,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		device: 'phone',
 		steps: LIFT
 	},
+	'store-pad': {
+		about:
+			"The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
+		frame: 30,
+		hud: true
+	},
 	'store-countdown': {
 		about:
 			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the Protoculture held',

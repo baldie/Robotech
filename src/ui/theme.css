@@ -1632,9 +1632,12 @@ body[data-telemetry='boot'] #lock {
 #economy .chip .cap {
 	display: inline-grid;
 	place-items: center;
-	width: 2.2em;
+	/* A pill for a word glyph, the pad's Back (#1687); a round cap for one glyph. */
+	min-width: 2.2em;
+	padding-inline: 0.35em;
+	box-sizing: border-box;
 	height: 2.2em;
-	border-radius: 50%;
+	border-radius: 1.1em;
 	background: rgb(4 21 11 / 0.82);
 	border: 2px solid var(--ui-ink);
 	color: var(--ui-amber);
