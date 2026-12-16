@@ -384,6 +384,8 @@ import {
 } from './spacy/lift';
 import {
 	createWaves,
+	goEndless,
+	waveSlots,
 	engaged,
 	firstTier,
 	NO_EVENTS,
@@ -1149,7 +1151,10 @@ export interface RunStep {
 	};
 	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
 	readonly waves?: WaveEvents;
-	/** The run over (#1590): stub until the code commit. */
+	/**
+	 * The run is over this step (#1590): by death, or the ESC menu's End run
+	 * in endless. Said once, with the score's inputs for the high scores (#1589).
+	 */
 	readonly over?: RunOver;
 	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
 	readonly cassette?: {
@@ -1193,13 +1198,46 @@ export interface RunStep {
 	readonly flyby?: Flyby;
 }
 
-/** A run over (#1590): stub until the code commit. */
+/** A run over (#1590, core/waves): how it ended and what the score is made of. */
 export interface RunOver {
 	readonly why: 'mia' | 'quit';
+	/** Foes brought down over the run. */
 	readonly kills: number;
+	/** The run's sim clock when it ended, ms. */
 	readonly ms: number;
+	/** The wave it ended on, 1 the first. */
 	readonly wave: number;
+	/** Whether it had gone endless. */
 	readonly endless: boolean;
+}
+
+/**
+ * The run gone endless (#1590): the Victory screen's "Go for high score".
+ * The run as it was unless the run is won (the waves' `goEndless`).
+ */
+export function endlessRun(run: Run): Run {
+	const waves = run.waves && !run.death.mia ? goEndless(run.waves, run.raid?.seed ?? 0) : null;
+	return waves ? { ...run, waves } : run;
+}
+
+/** The ESC menu's End run (#1590): only an endless run, not yet over, ends this way. */
+export function quitRun(run: Run): Run {
+	const w = run.waves;
+	if (!w?.endless || w.over || w.quit || run.death.mia) return run;
+	return { ...run, waves: { ...w, quit: true } };
+}
+
+/** How the run ends this step (#1590), if it does: a death, or End run. */
+function overNow(run: Run): RunOver | null {
+	const w = run.waves;
+	if (!w || w.over || (!run.death.mia && !w.quit)) return null;
+	return {
+		why: run.death.mia ? 'mia' : 'quit',
+		kills: w.kills ?? 0,
+		ms: run.clock,
+		wave: w.index + 1,
+		endless: !!w.endless
+	};
 }
 
 /**
@@ -1295,7 +1333,7 @@ export function createRun(
 		// Every run starts at the base bars (#442), a retry too (#441).
 		meters: rules.meters ? baseMeters(rules.meters) : null,
 		// Every run starts at the first wave, a retry too.
-		waves: waving ? createWaves(rules.waves!) : null,
+		waves: waving ? createWaves(rules.waves!, raid?.seed ?? 0) : null,
 		...(raid ? { raid } : {}),
 		// Supplies move every run (#443): laid out afresh, a retry too.
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
@@ -1400,7 +1438,8 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
  */
 export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: boolean } {
 	// Frozen reads the skip too, so none banks up under MIA (#1564).
-	if (run.death.mia || victorious(run.waves, rules.waves)) return { stick: true, skip: true };
+	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
+		return { stick: true, skip: true };
 	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
@@ -1416,8 +1455,14 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
-	// MIA (#441), or the victory stamp down (#447): the world holds still.
-	if (run.death.mia || victorious(run.waves, rules.waves))
+	// The run over (#1590): said once, then held as below.
+	const over = overNow(run);
+	if (over) {
+		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
+		return { run: frozen(ended, input), contact: null, hit: null, over };
+	}
+	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
+	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
 	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
 	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
@@ -3370,7 +3415,7 @@ function raidStep(run: Run, rules: RunRules) {
 					occ ? (x, z) => street(x, z) !== null : null
 				)
 			: [];
-		const slots = rules.waves!.lineup[index] ?? [];
+		const slots = waveSlots(rules.waves!, index, run.waves!);
 		// Each stands its body's centre over the street as its model does.
 		const land = occ
 			? to.map((p, k) => {
@@ -3699,8 +3744,9 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 		lead,
 		// The victory stamp's clock (#447) runs on under it, but not under MIA (#1570):
 		// a death in the won window cancels the win, so the run ends one way only.
+		// End run's (#1590) runs on too, for its prompt.
 		waves: heldWaves(
-			run.waves?.phase === 'won' && !run.death.mia
+			(run.waves?.phase === 'won' || run.waves?.over === 'quit') && !run.death.mia
 				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
 				: run.waves
 		),

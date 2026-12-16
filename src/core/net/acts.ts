@@ -9,7 +9,14 @@
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import { collectProtoculture, suspendRun, type Run, type RunRules } from '../run';
+import {
+	collectProtoculture,
+	endlessRun,
+	quitRun,
+	suspendRun,
+	type Run,
+	type RunRules
+} from '../run';
 import type { Vec3 } from '../math';
 import { buildingDownAt, knockedThrough, type FallenBox, type StreetKnocked } from '../worldStep';
 import { killShot, ramCourse, shieldProbe, transfixAll } from './probes';
@@ -28,8 +35,9 @@ export type RunAct =
 	 * the run drops its arrival and the replay prompt shows.
 	 */
 	| { readonly kind: 'strand' }
-	/** The Victory choice and End run (#1590): stubs until the code commit. */
+	/** The Victory screen's "Go for high score (Endless wave)" (#1590): the waves go on. */
 	| { readonly kind: 'endless' }
+	/** The ESC menu's End run in an endless run (#1590): the run over, its score to keep. */
 	| { readonly kind: 'quit' }
 	// The capture and test probes (core/net/probes), never sent in play:
 	/** `?shieldprobe=1` (#796's card): `hits` full hits on the shield from ahead. */
@@ -82,8 +90,9 @@ export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 		case 'strand':
 			return strandRun(run);
 		case 'endless':
+			return endlessRun(run);
 		case 'quit':
-			return run;
+			return quitRun(run);
 		case 'shieldProbe':
 			return shieldProbe(run, rules, act.hits);
 		case 'ramCourse':
@@ -120,6 +129,8 @@ export function isRunAct(x: unknown): x is RunAct {
 		}
 		case 'suspend':
 		case 'strand':
+		case 'endless':
+		case 'quit':
 			return true;
 		case 'shieldProbe':
 			return isCount(x['hits']);

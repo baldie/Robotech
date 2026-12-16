@@ -287,6 +287,24 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		hud: true
 	},
+	'victory-choice': {
+		about:
+			'The Victory choice (#1590): the boss down (`?wave=won`), the stamp, then Go for high score (Endless wave) or Fly again',
+		query: `${SHOT_CITY}&at=chase&wave=won`,
+		// 50 ms frames: the stamp lands at 1.6 s, the choice 0.9 s after (WAVES.victoryMs, promptMs).
+		frameMs: 50,
+		frame: 70,
+		hud: true
+	},
+	'endless-wave': {
+		about:
+			'An endless wave (#1590, `?wave=endless`): the fourth wave breaking in, the counter "Wave 4" in the pips\' place',
+		query: `${SHOT_CITY}&at=chase&wave=endless&death=off`,
+		// 100 ms frames: the rumble ends 4 s in, and the raid's cutscene is over by about 20 s.
+		frameMs: 100,
+		frame: 240,
+		hud: true
+	},
 	'car-lost': {
 		about:
 			'The pilot lost with the car (#1404): the car destroyed with the pilot in it, MIA on that step, the HUD gone under the stamp',
