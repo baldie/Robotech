@@ -261,8 +261,11 @@ describe('the prop kits (#318)', () => {
 
 	it('bake every item the city draws near at its full source detail (#330)', () => {
 		// A glb's JSON is its first chunk (#1602: the hangar's VF-1 is one glb).
+		// A glb is a Git LFS file: in a clone that skipped LFS it is still a
+		// pointer, which this plain test must not need (#814), so it is skipped.
 		const gltfJson = (path: string) => {
 			const bytes = readFileSync(path);
+			if (bytes.toString('utf8', 0, 24).startsWith('version https://git-lfs')) return null;
 			if (bytes.toString('latin1', 0, 4) !== 'glTF') return bytes.toString('utf8');
 			return bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12));
 		};
@@ -270,7 +273,9 @@ describe('the prop kits (#318)', () => {
 		// (CI has no private source); their items must keep every triangle.
 		// A folder of glbs (sd_macross, #436) is held by its own bake test.
 		for (const kit of KITS.filter((k) => !k.private && !k.source.endsWith('/'))) {
-			const gltf = JSON.parse(gltfJson(join(REPO_ROOT, kit.source))) as {
+			const json = gltfJson(join(REPO_ROOT, kit.source));
+			if (json === null) continue;
+			const gltf = JSON.parse(json) as {
 				nodes: { name?: string; mesh?: number }[];
 				meshes: { primitives: { indices: number }[] }[];
 				accessors: { count: number }[];
