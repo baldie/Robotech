@@ -6206,14 +6206,18 @@ const NOWHERE: FootSurroundings = { near: () => [] };
  * trams' cars where they stand (#1016).
  * The drop's spot (`dropSpot`), the beacon's (`plantSpot`), and what a lying
  * item rests on (`settleLying`) all read it. Not `moving`: only what stands
- * still (`parkedStreet`, the machine), what a solid come to stand round an
- * item may lift it onto.
+ * still (`parkedStreet`, and the machine only once it is parked with the pilot
+ * out, its fitted parts: never walking, flying, or the coarse box it is mid
+ * transform, #1712 review), what a solid come to stand round an item may lift
+ * it onto or push it out of.
  */
 function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings {
 	const kit = rules.foot;
 	if (!kit) return NOWHERE;
 	const street = moving ? drivenStreet(run, rules) : parkedStreet(run, rules);
-	const solids = run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
+	const parked = moving || !!run.foot;
+	const solids =
+		parked && run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
 	const code = kit.code;
 	const line = kit.tram;
 	const trains =

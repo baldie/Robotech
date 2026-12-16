@@ -179,6 +179,16 @@ describe('an item a solid comes to stand round (#1700)', () => {
 		expect(out.y).toBeCloseTo(0, 9);
 	});
 
+	it('is pushed past a side with a face under it, never off over a drop', () => {
+		// The leg's nearest side (+x) stands over a hole: no street there.
+		const leg = box({ x: -0.85, y: 3.8, z: 0 }, { x: 1.25, y: 3.8, z: 1.4 });
+		const ground = box({ x: -50, y: -30, z: 0 }, { x: 50, y: 30, z: 50 });
+		const out = settled(at, { near: () => [ground, leg] });
+		expect(out.x).toBeLessThanOrEqual(0);
+		expect(Math.abs(out.x - leg.center.x) < leg.half.x && Math.abs(out.z) < leg.half.z).toBe(false);
+		expect(out.y).toBeCloseTo(0, 9);
+	});
+
 	it('is left be under one standing clear over it, and lifted onto a car-high one as before', () => {
 		const table = box({ x: 0, y: 6, z: 0 }, { x: 2, y: 0.8, z: 2 });
 		expect(settled(at, world(table))).toBe(at);

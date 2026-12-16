@@ -171,7 +171,8 @@ const RESTING = 0.02;
  * under it, as far as `fall`. A solid in `still` now standing round it (a
  * car shoved or parked onto it) lifts it onto its top, at most `lift` up; a
  * taller one (a Battloid's leg, #1700) pushes it out past its side
- * (`pushedOut`). One only passing over it (the car being driven, a tram)
+ * (`pushedOut`). One only passing over it (the car being driven, a tram, the machine
+ * walking or mid transform)
  * does neither, so it never rides a roof sliding under it. Still held up, or
  * nothing under it at all: `at` itself (the same record).
  */
@@ -228,7 +229,7 @@ const PUSH_REACH = 6;
  * to stand round, in `still` (#1700: the Veritech's leg landed or stood up on it): pushed
  * out past the nearest side, of it or of the tall solids standing against it,
  * that leaves it in none of them, and dropped onto the face there, a step up
- * at most. Null when nothing too tall holds it, or nothing is under the spot.
+ * at most. Null when nothing too tall holds it, or no free side has a face under it.
  */
 function pushedOut(
 	at: Vec3,
@@ -250,11 +251,15 @@ function pushedOut(
 		return [f.world(ex, lz), f.world(-ex, lz), f.world(lx, ez), f.world(lx, -ez)];
 	});
 	spots.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
-	const p = spots.find((s) => !tall.some((b) => holds(b, s.x, top, s.z)));
-	if (!p) return null;
+	// The nearest free one with a face under it: a side over a drop is passed by.
 	const from = at.y + t.stepUp;
-	const y = from - heightAbove(world.near(p.x, p.z, 1, at.y - t.fall, from + 1), { ...p, y: from });
-	return Number.isFinite(y) ? { x: p.x, y, z: p.z } : null;
+	for (const p of spots) {
+		if (tall.some((b) => holds(b, p.x, top, p.z))) continue;
+		const y =
+			from - heightAbove(world.near(p.x, p.z, 1, at.y - t.fall, from + 1), { ...p, y: from });
+		if (Number.isFinite(y)) return { x: p.x, y, z: p.z };
+	}
+	return null;
 }
 
 /** Whether box `b` holds the point (x, y, z): over its footprint on plan and between its sole and top. */

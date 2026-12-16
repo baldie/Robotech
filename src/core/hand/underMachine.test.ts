@@ -110,4 +110,39 @@ describe('an item lying where the Veritech comes to stand (#1700)', () => {
 		expect(lying.y).toBeCloseTo(street, 2);
 		expect(Math.hypot(lying.x - at.x, lying.z - at.z)).toBeLessThan(3);
 	});
+
+	it("leaves an item under the Guardian's belly be as it stands up round it (#1712 review)", () => {
+		let run = createRun(rules, 'chase', 150);
+		run = placePilot(run, rules, run.craft.position, 0);
+		const { x: cx, y: cy, z: cz } = run.craft.position;
+		const street = cy - heightAbove(rules.guardian!.ground, run.craft.position);
+		// Under its body between the shins (heading +x), facing its nose, the kit put down there.
+		run = placePilot(run, rules, { x: cx + 0.5, y: street, z: cz }, Math.PI / 2);
+		run = { ...run, repair: { ...run.repair!, toolkit: true, heldMs: 0 } };
+		run = step(run).run;
+		const s = step(run, { drop: true });
+		expect(s.hand).toEqual({ dropped: 'kit' });
+		run = s.run;
+		const at = run.hand!.dropped[0]!.at;
+		expect(at.y).toBeCloseTo(street, 2);
+		// Back under its tail, out of the kit's reach, and in.
+		run = walkAt(run, { x: cx - 3, z: cz }, 120);
+		const board = step(run, { use: true });
+		expect(board.foot?.boarded).toBe(true);
+		run = board.run;
+		// Stood up into Battloid and out again: the kit never moved, through the transform's coarse box too.
+		const kit = (r: Run) => r.hand!.dropped.find((d) => d.item.kind === 'kit')!.at;
+		run = step(run, { battloid: true }).run;
+		for (let i = 0; i < 200; i++) {
+			run = step(run).run;
+			expect(kit(run)).toEqual(at);
+		}
+		expect(run.mode).toMatchObject({ form: 'battloid', progress: 1, stand: 1 });
+		for (let i = 0; i < 5 && !run.foot; i++) run = step(run, { use: true }).run;
+		expect(run.foot).toBeTruthy();
+		for (let i = 0; i < 10; i++) run = step(run).run;
+		expect(kit(run)).toEqual(at);
+		for (const b of machineSolids(run.craft, run.mode!, rules.guardian!.tuning))
+			expect(inside(b, at)).toBe(false);
+	});
 });
