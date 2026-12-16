@@ -126,32 +126,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
 		issue: 1616
 	}),
-	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
-	// and the I key open the intruder's behaviour table over play.
-	toggle({
-		param: 'aiedit',
-		on: 'on',
-		label: 'AI behaviour editor',
-		about:
-			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
-		issue: 286
-	}),
-	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
-	// Veritech in the city and walk round (David, 2026-12-09).
-	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
-	// the arrival already over and the intruder ahead.
-	choice({
-		param: 'at',
-		label: 'Start in',
-		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
-		issue: 392,
-		options: [
-			{ value: 'normal', label: 'Normal start' },
-			{ value: 'inside', label: 'Inside a building' },
-			{ value: 'chase', label: 'City chase' }
-		]
-	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
