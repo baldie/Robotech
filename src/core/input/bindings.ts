@@ -198,6 +198,15 @@ export const PAD = {
 	back: [1, 9],
 	up: [12],
 	down: [13],
+	/**
+	 * The depot's store (#1687), on foot at a depot in the countdown: the d-pad
+	 * buys, one direction an item in core/economy STORE_ITEMS order, clockwise
+	 * from up (beacon, Swarm Missiles, Heavy Rockets, max upgrade). Bound to the
+	 * items, not to where the store draws them, so it holds for any layout.
+	 */
+	buy: [12, 15, 13, 14],
+	/** Ready (#1687): Back, idle everywhere else, ends the countdown, as N does. */
+	ready: [8],
 	replay: [0, 9],
 	launch: [0, 9]
 } as const satisfies Record<string, readonly number[]>;
@@ -251,6 +260,9 @@ export function fighterKeyLabels(swapped = true, between = '/'): { turn: string;
 		roll: `${keyOf(roll[0])}${between}${keyOf(roll[1])}`
 	};
 }
+/** A pad button's glyph in a chip's cap (#1687): the d-pad as arrowheads, the rest by name. */
+const PAD_CAPS: Record<number, string> = { 12: '▲', 13: '▼', 14: '◀', 15: '▶' };
+export const padCap = (button: number) => PAD_CAPS[button] ?? PAD_NAMES[button]!;
 /** The first pad button of an action, by name. */
 export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
 
