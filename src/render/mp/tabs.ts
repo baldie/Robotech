@@ -33,10 +33,14 @@ import type { Projected } from '../../ui/hud/targetMarker';
 import { createPilotView } from '../city/pilotView';
 import { CITY_LOOK } from '../city/looks';
 import { transformVariant, variantRoot } from '../gameAssets';
+import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
 import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+
+/** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
+const STILL = { right: 0, left: 0, bob: 0 } as const;
 
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
@@ -171,11 +175,17 @@ export function startMpTabs(
 			const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
 				doNotInstantiate: true
 			});
-			// Held at the clip's first frame: the Fighter.
+			// Held at the clip's first frame, the Fighter, until the transform view scrubs it.
 			for (const g of entries.animationGroups) {
 				g.start(false, 0, g.from, g.from);
 				g.goToFrame(g.from);
 			}
+			// The copy's clips keep their own names (the transform view finds its clip by name),
+			// though the name function above prefixed them with the nodes.
+			for (const g of entries.animationGroups) g.name = g.name.replace(/^mp-/, '');
+			// The local Veritech's own transform (#1644): the seat's form, partway too. With no
+			// clip it stays a Fighter, and the remote seats hide it in any other form.
+			const forms = createTransformView(entries.animationGroups);
 			const root = new TransformNode('mp-craft', scene);
 			const align = new TransformNode('mp-align', scene);
 			align.parent = root;
@@ -187,6 +197,9 @@ export function startMpTabs(
 				{
 					root,
 					meshes: root.getChildMeshes(),
+					...(forms && {
+						form: (progress: number, stand: number) => forms.pose(progress, STILL, stand)
+					}),
 					dispose() {
 						entries.dispose();
 						root.dispose();

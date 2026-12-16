@@ -474,3 +474,17 @@ describe('needsReload: the change waits for a reload', () => {
 		expect(needsReload('?biome=space', {}, { biome: 'city' }, registry)).toBe(false);
 	});
 });
+
+describe('the livery colour (#1578)', () => {
+	it('offers the five seat colours, red first as today', () => {
+		const livery = EXPERIMENTS.find((e) => e.param === 'livery');
+		expect(livery?.kind).toBe('choice');
+		expect(livery?.options).toEqual([
+			{ value: null, label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
+		]);
+	});
+});

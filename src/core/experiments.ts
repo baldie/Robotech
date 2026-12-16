@@ -85,6 +85,23 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'plate', label: 'Chips on plates' }
 		]
 	}),
+	// `?livery=blue|green|yellow|purple` (core/multiplayer/livery pickLivery, render/city/pilotLivery):
+	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
+	// Veritech's parts follow after #1551.
+	choice({
+		param: 'livery',
+		label: 'Livery colour',
+		about:
+			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
+		issue: 1578,
+		options: [
+			{ value: 'red', label: 'Red' },
+			{ value: 'blue', label: 'Blue' },
+			{ value: 'green', label: 'Green' },
+			{ value: 'yellow', label: 'Yellow' },
+			{ value: 'purple', label: 'Purple' }
+		]
+	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
 	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
 	// page's own run is a city visit with the waves off while it is on.

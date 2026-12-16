@@ -84,7 +84,20 @@ describe('a pose track (#1556)', () => {
 
 	it('turns the shortest way between orientations and keeps the quaternion unit', () => {
 		const track = createPoseTrack({ delayMs: 0 });
-		const a = { tick: 0, body: 'craft' as const, x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+		const a = {
+			tick: 0,
+			body: 'craft' as const,
+			form: 'fighter' as const,
+			progress: 0,
+			stand: 0,
+			x: 0,
+			y: 0,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
 		const b = { ...a, tick: 2, qy: -Math.sin(0.25), qw: -Math.cos(0.25) };
 		track.push(a);
 		track.sample(0);
@@ -97,7 +110,20 @@ describe('a pose track (#1556)', () => {
 
 	it('draws the body it has reached, never a blend of a craft and a pilot (#1607)', () => {
 		const track = createPoseTrack({ delayMs: 0 });
-		const craft = { tick: 0, body: 'craft' as const, x: 0, y: 8, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+		const craft = {
+			tick: 0,
+			body: 'craft' as const,
+			form: 'fighter' as const,
+			progress: 0,
+			stand: 0,
+			x: 0,
+			y: 8,
+			z: 0,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
 		const pilot = { ...craft, tick: 6, body: 'pilot' as const, x: 12, y: 0 };
 		track.push(craft);
 		track.sample(0);
@@ -112,6 +138,34 @@ describe('a pose track (#1556)', () => {
 		expect(on.body).toBe('pilot');
 		expect(on.x).toBeGreaterThan(12);
 		expect(on.x).toBeLessThan(24);
+	});
+
+	it('plays a transform between poses rather than snapping to the newest (#1644)', () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const fighter = line(0, 0);
+		const guardian = { ...line(0, 2), form: 'guardian' as const, progress: 1 };
+		track.push(fighter);
+		track.sample(0);
+		track.push(guardian);
+		const mid = track.sample(FRAME)!;
+		expect(mid.form).toBe('guardian');
+		// Partway, in step with the position between the two poses.
+		const along = (mid.z - fighter.z) / (guardian.z - fighter.z);
+		expect(along).toBeGreaterThan(0);
+		expect(along).toBeLessThan(1);
+		expect(mid.progress).toBeCloseTo(along, 9);
+		expect(mid.stand).toBe(0);
+		// Standing up into Battloid: the second unfolding plays too.
+		const battloid = { ...line(0, 4), form: 'battloid' as const, progress: 1, stand: 1 };
+		track.push(battloid);
+		const up = track.sample(3 * FRAME)!;
+		expect(up.form).toBe('battloid');
+		expect(up.progress).toBe(1);
+		// Partway up, in step with the position between the Guardian and Battloid poses.
+		const upAlong = (up.z - guardian.z) / (battloid.z - guardian.z);
+		expect(upAlong).toBeGreaterThan(0);
+		expect(upAlong).toBeLessThan(1);
+		expect(up.stand).toBeCloseTo(upAlong, 9);
 	});
 
 	it('holds the newest pose when the poses run dry, never guessing past it', () => {
