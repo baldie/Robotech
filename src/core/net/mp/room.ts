@@ -54,6 +54,8 @@ export interface Room {
 	queued(seat: SeatId): number;
 	/** The seat's acknowledgement, as its snapshots carry it (null before its first record). */
 	acked(seat: SeatId): number | null;
+	/** The world seed every seat builds its city from (#1753); null until it has one. */
+	readonly seed: number | null;
 }
 
 export interface RoomOptions {
@@ -63,6 +65,13 @@ export interface RoomOptions {
 	readonly snapEvery?: number;
 	/** A seat that has sent nothing for this many ticks is let go (a tab closed without a word). */
 	readonly silentTicks?: number;
+	/**
+	 * The world seed (#1753), handed out in every welcome. A room a server
+	 * makes is given it, as every part of the world's layout is room state and
+	 * never a client's pick (shared worlds, #1548). Absent (the tabs tracer,
+	 * whose room has no say of its own), the first hello's seed becomes it.
+	 */
+	readonly seed?: number;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
@@ -108,6 +117,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const seats = new Map<number, Seat>();
 	let ticks = 0;
 	let nextId = 1;
+	let seed: number | null = options.seed ?? null;
 	const roster = (): RosterEntry[] =>
 		[...seats.values()]
 			.sort((a, b) => a.id - b.id)
@@ -157,6 +167,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (message.kind === 'hello') {
 				if (message.v !== MP_VERSION)
 					return [{ to: conn, message: { kind: 'refused', why: 'version' } }];
+				// The first seed heard is the room's for its life (#1753), host gone or not.
+				if (seed === null && message.seed !== undefined && (seats.size < most || seat))
+					seed = message.seed;
 				if (seat)
 					return [
 						{
@@ -166,7 +179,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 								v: MP_VERSION,
 								you: seat.id,
 								tick: ticks,
-								roster: roster()
+								roster: roster(),
+								seed
 							}
 						}
 					];
@@ -190,7 +204,14 @@ export function createRoom(options: RoomOptions = {}): Room {
 				return [
 					{
 						to: conn,
-						message: { kind: 'welcome', v: MP_VERSION, you: id, tick: ticks, roster: roster() }
+						message: {
+							kind: 'welcome',
+							v: MP_VERSION,
+							you: id,
+							tick: ticks,
+							roster: roster(),
+							seed
+						}
 					},
 					...tellOthers(conn)
 				];
@@ -240,6 +261,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get roster() {
 			return roster();
+		},
+		get seed() {
+			return seed;
 		},
 		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
 		acked: (id) => [...seats.values()].find((s) => s.id === id)?.ack ?? null

@@ -123,7 +123,9 @@ function goodUp(random: Random): RoomUp {
 		return {
 			kind: 'hello',
 			v: MP_VERSION,
-			name: pick(random, ['Rick', 'Lisa', 'Max', '', ' Roy '])
+			name: pick(random, ['Rick', 'Lisa', 'Max', '', ' Roy ']),
+			// The page's own city seed (#1753), offered or not.
+			...(random() < 0.5 ? { seed: int(random, 1_000_000) - 1000 } : {})
 		};
 	if (roll < 0.2) return { kind: 'bye' };
 	const start = int(random, 10_000);
@@ -149,7 +151,8 @@ function goodDown(random: Random): RoomDown {
 			v: MP_VERSION,
 			you: 1,
 			tick: int(random, 10_000),
-			roster: roster(random)
+			roster: roster(random),
+			seed: random() < 0.2 ? null : int(random, 1_000_000)
 		};
 	if (roll < 0.25)
 		return { kind: 'refused', why: pick(random, ['full', 'version', 'gone'] as const) };
@@ -187,6 +190,9 @@ function places(root: { value: unknown }): Node[] {
 /** Names no message has, among them the object prototype's own. */
 const FOREIGN_KEYS = ['zz', 'constructor', 'toString', '__proto__', 'valueOf', 'hasOwnProperty'];
 
+/** Fields a hello may leave out (#1753: its city seed). */
+const OPTIONAL_KEYS: readonly string[] = ['seed'];
+
 /** Gives `o` an own property `key`, `__proto__` included (plain assignment would set the prototype). */
 const define = (o: object, key: string, value: unknown) =>
 	Object.defineProperty(o, key, { value, enumerable: true, writable: true, configurable: true });
@@ -222,8 +228,10 @@ function breakValue(random: Random, value: unknown): unknown {
 			case 1:
 				return define(copy, pick(random, FOREIGN_KEYS), pick(random, [1, 'x', null, {}]));
 			case 2: {
-				if (keys.length === 0) return [];
-				delete copy[pick(random, keys)];
+				// Leaving out a field a message may go without (the hello's seed) breaks nothing.
+				const needed = keys.filter((k) => !(copy['kind'] === 'hello' && OPTIONAL_KEYS.includes(k)));
+				if (needed.length === 0) return [];
+				delete copy[pick(random, needed)];
 				return copy;
 			}
 			default: {

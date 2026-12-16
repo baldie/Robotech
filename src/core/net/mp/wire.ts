@@ -152,6 +152,8 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+/** A city seed (#1753): any whole number, as `?cityseed=` takes. */
+const int = (x: unknown) => num(x) && Number.isInteger(x);
 /** A transform's progress (#1644): 0..1. */
 const unit = (x: unknown) => num(x) && x >= 0 && x <= 1;
 const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
@@ -241,7 +243,10 @@ export const isPose = shaped(
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
-	hello: shaped({ kind: () => true, v: num, name }),
+	// The page's own city seed (#1753) is optional: a hello may offer none.
+	hello: (x) =>
+		shaped({ kind: () => true, v: num, name })(x) ||
+		shaped({ kind: () => true, v: num, name, seed: int })(x),
 	input: shaped({
 		kind: () => true,
 		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
@@ -257,7 +262,14 @@ const isRoster = (x: unknown) =>
 		shaped({ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) })
 	);
 const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
-	welcome: shaped({ kind: () => true, v: num, you: tick, tick, roster: isRoster }),
+	welcome: shaped({
+		kind: () => true,
+		v: num,
+		you: tick,
+		tick,
+		roster: isRoster,
+		seed: nullOr(int)
+	}),
 	refused: shaped({
 		kind: () => true,
 		why: (x) => x === 'full' || x === 'version' || x === 'gone'
