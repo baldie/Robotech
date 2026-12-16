@@ -349,7 +349,8 @@ describe('the re-send of unacknowledged records (#1558, spec section 4.3)', () =
 			v: MP_VERSION,
 			you: 1,
 			tick: 0,
-			roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }]
+			roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }],
+			seed: null
 		});
 		r.pipe.server.send(snap(1));
 		r.clock.advance(0);
@@ -362,7 +363,8 @@ describe('the re-send of unacknowledged records (#1558, spec section 4.3)', () =
 			v: MP_VERSION,
 			you: 2,
 			tick: 40,
-			roster: [{ id: 2, name: 'Rick', colour: '#d8322c' }]
+			roster: [{ id: 2, name: 'Rick', colour: '#d8322c' }],
+			seed: null
 		};
 		r.pipe.server.send(welcome);
 		r.clock.advance(0);
