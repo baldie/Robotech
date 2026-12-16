@@ -11,6 +11,11 @@
 //      this run's merges may add, stay under 90. Without Vercel credentials it
 //      falls back to main's first-parent commits in the last 24 h made
 //      06:00-21:59 Pacific (overnight merges do not deploy, #944);
+//   0. first it sets the `review` status from the reviewer's comment (#1635,
+//      review-record.ts): the newest `Review of <sha7>: **Pass**` (or
+//      `**Changes requested**`) comment with a follow-up-done marker, from
+//      `baldie` or the app only, sets `success` (or `failure`) on the head
+//      when <sha7> is the head, so a Pass merges in the same run;
 //   4. the review gate (#1424, review-gate.ts): a PR built below the Opus
 //      tier, an agent PR with no "Built by" line, or any PR touching
 //      `src/core/` merges only once a trusted `review` commit status on its
@@ -53,6 +58,7 @@ import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-c
 import { LABELS } from './labels.ts';
 import { redDeps, runRedCi } from './red-main.ts';
 import { refreshable } from './refresh.ts';
+import { runReviewRecordPass, type ReviewComment, type ReviewRecordDeps } from './review-record.ts';
 import { ticketView, writeStatus } from './status.ts';
 import {
 	needsReview,
@@ -762,7 +768,7 @@ export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps {
+): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps & ReviewRecordDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -1024,6 +1030,41 @@ export function githubDeps(
 			}
 			return out;
 		},
+		async reviewComments(n) {
+			type RawComment = {
+				id: number;
+				user: { login: string } | null;
+				body?: string;
+				created_at: string;
+				html_url: string;
+			};
+			const out: ReviewComment[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						author: r.user?.login ?? '',
+						body: r.body ?? '',
+						createdAt: r.created_at,
+						url: r.html_url
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async setReviewStatus(s) {
+			await api(`/statuses/${s.sha}`, {
+				method: 'POST',
+				body: {
+					state: s.state,
+					context: s.context,
+					description: s.description,
+					target_url: s.targetUrl
+				}
+			});
+		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
 		}
@@ -1046,6 +1087,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const actions = await runRedCi(redDeps(deps, token, true));
 		console.log(`[dry-run] red ci: ${actions.length} report${actions.length === 1 ? '' : 's'}`);
 		process.exit(0);
+	}
+	// Before merging, so a Pass read now merges in this same run (#1635).
+	try {
+		await runReviewRecordPass(deps);
+	} catch (e) {
+		console.log(`review record pass failed: ${(e as Error).message}`);
 	}
 	const merged = await runSweep(deps);
 	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
