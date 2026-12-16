@@ -280,14 +280,19 @@ function reachRules(data: CityRulesData, sim: CitySim, built: CityBuilt): CityRe
 			? built.protoculture
 			: simProtoculture(sim, search, data.lowPower);
 	if (!source) return null;
+	const fallen = built.fallen ?? (() => false);
 	let targets = finders.get(source);
 	if (!targets) {
-		const fallen = built.fallen ?? (() => false);
 		finders.set(source, (targets = createReachFinder(sim.layout, () => source, fallen)));
 	}
-	// Window dolls (#1483, Options > Experimental): the ones still behind their glass.
+	// Window dolls (#1483, Options > Experimental): the ones still behind their glass,
+	// in a building still standing (#1619): a fallen one's doll is on its rubble.
 	if (!pickWindowDolls(search)) return { targets };
-	return { targets, windows: () => source.windows().filter((d) => !source.collected.has(d.id)) };
+	return {
+		targets,
+		windows: () =>
+			source.windows().filter((d) => !source.collected.has(d.id) && !fallen(d.building))
+	};
 }
 
 type FootRules = Pick<RunRules, 'foot' | 'cassette' | 'repair' | 'hand' | 'beacon' | 'drive'>;

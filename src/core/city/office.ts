@@ -30,7 +30,7 @@ import { MAX_BOX_SPOTS } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef, type KitId, type VenuePiece } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
-import { HOME_USES, isHomeFloor, planHomeFloor, type HomeUse } from './rooms';
+import { HOME_USES, isHomeFloor, planHomeFloorSteps, type HomeUse } from './rooms';
 import { inShopUnits, shopZones } from './shopUnits';
 import { homeShell } from './roomShell';
 import {
@@ -1023,7 +1023,13 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 	if (homeUse || (!forceUse && isHomeFloor(inside, floor))) {
 		yield;
 		const site = siteOf(inside, floor);
-		const home = planHomeFloor(inside, k, site, homeUse ? (forceUse as HomeUse) : undefined);
+		// A room a slice (#1619): a floor of flats was one slice of up to 190 ms.
+		const home = yield* planHomeFloorSteps(
+			inside,
+			k,
+			site,
+			homeUse ? (forceUse as HomeUse) : undefined
+		);
 		// Its finish (#1313, core/city/roomShell): the walls clad, the rooms' floors, the sills.
 		const shell = homeShell(inside, k, site, home);
 		return { placements: [...home.placements, ...shell], stamps: [], uses: home.uses };

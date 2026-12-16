@@ -8,7 +8,7 @@ import { macrossCity } from './levels';
 import { pickupGuess, type Pickup } from './protoculture';
 import { placeSupplies } from './supplies';
 import { footprintOf, rubbleShape, terraceBoxes } from './ruin';
-import { CONTENTS, pileTop, scatterPickups } from './ruinContents';
+import { CONTENTS, pileTop, ruinPickups, scatterPickups } from './ruinContents';
 import { ceilingSpots, HAZE } from './wreck';
 import { seeded } from '../breach/random';
 
@@ -81,6 +81,47 @@ describe('a fallen building’s protoculture (#531)', () => {
 		expect(p.loose(first.x, first.z, 40)).toEqual([]);
 		p.reset();
 		expect(p.loose(first.x, first.z, 40)).toEqual([]);
+	});
+
+	it('a window doll in a building that falls lands on its pile, placed or not (#1619)', () => {
+		const city = macrossCity(3);
+		const world = {
+			at: () => [] as number[],
+			interior: (id: number) => interiorFor(city, id),
+			layout: city
+		};
+		for (const warmFirst of [false, true]) {
+			const p = createProtoculture(world, { windows: true });
+			const doll = p.windows()[0]!;
+			const id = doll.building;
+			// Never walked into (only the roll's guess), or its pickups placed on foot.
+			if (warmFirst) p.in(id);
+			expect(p.known(id) === null).toBe(!warmFirst);
+			const shape = rubbleShape(city, id);
+			const own = ruinPickups(city, id, p);
+			expect(own.map((q) => q.id)).toContain(doll.id);
+			p.scatter(scatterPickups(city, id, shape, own));
+			const thrown = p.loose(doll.x, doll.z, 200).find((q) => q.id === doll.id);
+			expect(thrown).toBeDefined();
+			const f = footprintOf(city.buildings[id]!);
+			expect(thrown!.x).toBeGreaterThan(f.x0);
+			expect(thrown!.x).toBeLessThan(f.x1);
+			expect(thrown!.z).toBeGreaterThan(f.z0);
+			expect(thrown!.z).toBeLessThan(f.z1);
+			expect(thrown!.y).toBe(pileTop(terraceBoxes(shape), shape.ground, thrown!.x, thrown!.z));
+			// Taken already: not thrown again.
+			p.take(doll.id);
+			expect(ruinPickups(city, id, p).map((q) => q.id)).not.toContain(doll.id);
+		}
+		// With the dolls off, the same as before: the roll's guess.
+		const off = createProtoculture({
+			at: () => [] as number[],
+			interior: (i: number) => interiorFor(layout, i),
+			layout
+		});
+		expect(off.windows()).toEqual([]);
+		const id = hiding[0]!;
+		expect(ruinPickups(layout, id, off)).toEqual(own(id));
 	});
 
 	it('is not found by the radar under the rubble: a fallen building is closed to the foot world', () => {
