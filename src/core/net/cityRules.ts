@@ -413,7 +413,7 @@ function beaconRules(
 					tuning: DESTROID_CUT
 				}
 			: null,
-		// The barrage's warning (#1618, #1727): the ring, the siren, the alert; on unless `?barragewarn=off`.
+		// The barrage's warning (#1618, Options > Experimental > Barrage warning): the ring, the siren, the alert.
 		warn: barrageWarn(data.search)
 	};
 }
