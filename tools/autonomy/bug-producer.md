@@ -101,14 +101,16 @@ Only after a whole pass (scan, verify, gate and filing all done; the cap not rea
 npm run coverage:stamp -- <area> "<one line: N filed (#a, #b), M dropped by verifier, K by gate>" --sha <head>
 ```
 
-It commits the ledger to the `autonomy-ledger` branch with git plumbing and leaves your checkout alone. A run that crashed, ran out of time or stopped at the cap stamps nothing, so the next run takes the same area.
+It commits the ledger to the `autonomy-ledger` branch with git plumbing and leaves your checkout alone, then reads the branch back: it prints `{"stamped": …}` only once the new entry is on the branch, and otherwise exits non-zero with the reason (#1675). Count the stamp as done only on exit 0 with that line. A run that crashed, ran out of time or stopped at the cap stamps nothing, so the next run takes the same area (that repeat is by design, not a lost stamp).
 
 ## 7. The run report
 
 Post one comment on #1163 (Nightly pipeline review log), one line plus the footer:
 
 ```
-Bug loop <UTC date time>: area `<area>` (<commits> commits since <last scan date or "never scanned">): filed <N> (#a, #b), dropped <M> by the verifier and <K> by the premise gate; cap <not applied | applied: <open> open>; stamped <yes|no>.
+Bug loop <UTC date time>: area `<area>` (<commits> commits since <last scan date or "never scanned">): filed <N> (#a, #b), dropped <M> by the verifier and <K> by the premise gate; cap <not applied | applied: <open> open>; stamped <yes | no (<why>)>.
 ```
+
+`<why>` is one short phrase: `cap reached mid-scan`, `cap at start`, `run cut short`, or `stamp failed: <first line of its error>`. Write `stamped yes` only when step 6 exited 0.
 
 Then stop.

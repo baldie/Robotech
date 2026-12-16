@@ -219,7 +219,9 @@ describe('prop shadows and the dissolve (#353)', () => {
 			}
 		expect(bad).toEqual([]);
 		expect(CASTING_KITS).toContain('trees');
-		expect(castReachOf('boxes', false)).toBe(0);
+		// Every kit casts by default on a desktop (#1650); a phone, its short list only.
+		expect(castReachOf('boxes', false)).toBeGreaterThan(0);
+		expect(castReachOf('beacon', true)).toBeGreaterThan(0);
 		expect(castReachOf('car1', true)).toBe(0);
 	});
 });

@@ -151,7 +151,7 @@ import {
 	pickPodStep,
 	type FoeHeard
 } from './core/audio/foes';
-import { chatterClip, pickMiriyaVoice } from './core/audio/miriyaVoice';
+import { chatterClip } from './core/audio/miriyaVoice';
 import { clearTrail, createTrail, layWake } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
@@ -794,6 +794,12 @@ const game = await createScene(engine, overlay?.progress, {
 	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
+// The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
+// drawn now that neither casts nor says why not. Read only; its own chunk.
+(
+	globalThis as { __robotechShadowAudit?: (ground?: number) => Promise<unknown> }
+).__robotechShadowAudit = (ground) =>
+	import('./render/shadowPolicy').then(({ auditShadows }) => auditShadows(game.scene, ground));
 // The multiplayer tracer (#1556, Options > Experimental > Multiplayer tracer: two tabs):
 // the room, the tab pipe and the other windows' craft, in their own chunk, only while it is on.
 let mpTabs: import('./render/mp/tabs').MpTabs | null = null;
@@ -2289,8 +2295,6 @@ const foeSoundLevel = pickFoeSound(search);
 const podStep = pickPodStep(search);
 /** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
 const filmSet = pickFilmSet(search);
-/** The voice the final boss in the Queadluun-Rau calls out in (#1462, Experimental > Miriya's voice). */
-const miriyaVoice = pickMiriyaVoice(search);
 /**
  * A Zentraedi heard or spotted you (#449, #1007): every alert sounds through
  * here, whatever spotted you, wherever, on foot or flying. David's clip, or
@@ -3791,7 +3795,7 @@ engine.runRenderLoop(() => {
 					foeHeard.push({
 						kind: 'chatter',
 						at: e.at,
-						clip: chatterClip(e.who.model, miriyaVoice)
+						clip: chatterClip(e.who.model)
 					});
 			},
 			// The boss locked on (#1395): the lock warning sounds until its salvo leaves.

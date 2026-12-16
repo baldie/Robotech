@@ -48,6 +48,7 @@ import { rgb } from './geometry';
 import type { CityLook } from './looks';
 import { InstanceSet, loadKit } from './kitView';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
+import { castShadow } from '../shadowPolicy';
 
 /** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
 export const DEPOT_LOOK = {
@@ -463,6 +464,8 @@ export function createDepotView(
 	fixtures.renderingGroupId = WORLD_GROUP;
 	fixtures.isPickable = false;
 	fixtures.alwaysSelectAsActiveMesh = true;
+	// The doors, the band, the rack and the roof mark cast (#1650).
+	castShadow(scene, [fixtures]);
 	const kit = new Mesh('Depots: carried toolkit', scene);
 	apply(kit, carriedGeometry());
 	kit.material = mat;

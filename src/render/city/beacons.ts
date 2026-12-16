@@ -18,6 +18,7 @@ import type { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { WORLD_GROUP } from '../groups';
 import type { Beacon } from './build';
+import { noShadow } from '../shadowPolicy';
 
 /** Seconds from one blink to the next: slow, like a real obstruction light. */
 export const BLINK_PERIOD = 3.2;
@@ -130,6 +131,8 @@ export function createBeacons(
 		indices.push(s, s + 1, s + 2, s, s + 2, s + 3);
 	});
 	const mesh = new Mesh(name, scene);
+	// Blinking lamps on the roofs, a lit quad each: light, not a solid (#1650).
+	noShadow([mesh], 'vfx');
 	const data = new VertexData();
 	data.positions = positions;
 	data.uvs = uvs;

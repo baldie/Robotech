@@ -58,6 +58,8 @@ import {
 import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
 import { gatherFoeCasters, inSquareOf } from './foeCasters';
+import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worldCasters';
+import { cityRigCasts } from '../shadowPolicy';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
@@ -144,6 +146,7 @@ export function createShadowRig(
 	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
 	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
 	const foeBudget = lowPower ? FOE_BUDGET_LOW_POWER : FOE_BUDGET;
+	const worldBudget = lowPower ? WORLD_BUDGET_LOW_POWER : WORLD_BUDGET;
 
 	// The street's contact field.
 	const data = contactField(buildingFeet(layout), []);
@@ -296,6 +299,7 @@ export function createShadowRig(
 	const foeBox = new Float32Array(16);
 	const inSquare = inSquareOf(foeBox);
 	const foeList: AbstractMesh[] = [];
+	const worldList: AbstractMesh[] = [];
 
 	cascades.forEach((cascade, i) => {
 		const map = new RenderTargetTexture(`City shadow ${i}`, cascade.size, scene, {
@@ -326,6 +330,11 @@ export function createShadowRig(
 			// The enemies whose box reaches this cascade's square.
 			foeBox.set(raw[i]!);
 			for (const m of gatherFoeCasters(scene, focus, foeBudget, foeList, inSquare)) {
+				castFoe(m);
+				list.push(m);
+			}
+			// Everything else that stands and casts (#1650, shadowPolicy castShadow), through the foes' shaders.
+			for (const m of gatherWorldCasters(scene, focus, worldBudget, worldList, inSquare)) {
 				castFoe(m);
 				list.push(m);
 			}
@@ -591,10 +600,13 @@ export function createShadowRig(
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();
+			releaseWorld();
 			rigs.delete(scene);
 		}
 	};
 	rigs.set(scene, rig);
+	// The rig casts what views hand to castShadow; the sun leaves them alone while it runs (review of #1663).
+	const releaseWorld = cityRigCasts(scene);
 	// For the numbers in the PR and for looking at the passes by hand.
 	(globalThis as { __robotechShadows?: unknown }).__robotechShadows = { scene, stats: rig.stats };
 	return rig;

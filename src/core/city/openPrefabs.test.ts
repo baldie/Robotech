@@ -11,16 +11,17 @@ import { cityLayout } from './simCity';
 // The pre-built buildings you can walk into (#1381): a seeded sample here, every
 // seed in openPrefabs.sweep.test.ts (#472).
 const SEEDS = [5, 2];
-const open = (seed: number) => cityLayout('?prefabdoors=open', seed);
+const open = (seed: number) => cityLayout('', seed);
 
 const within = (a: { x0: number; x1: number; z0: number; z1: number }, b: typeof a) =>
 	a.x0 >= b.x0 - 1e-6 && a.x1 <= b.x1 + 1e-6 && a.z0 >= b.z0 - 1e-6 && a.z1 <= b.z1 + 1e-6;
 
 describe('pre-built buildings you can walk into (#1381)', () => {
-	it('are sealed by default, `?prefabdoors=open` the walk-in kinds enterable on the same lots', () => {
-		expect(pickPrefabDoors('')).toBe('sealed');
+	it('are enterable by default, `?prefabdoors=sealed` the old shut buildings on the same lots', () => {
+		expect(pickPrefabDoors('')).toBe('open');
 		expect(pickPrefabDoors('?prefabdoors=open')).toBe('open');
-		const sealed = cityLayout('', 5);
+		expect(pickPrefabDoors('?prefabdoors=sealed')).toBe('sealed');
+		const sealed = cityLayout('?prefabdoors=sealed', 5);
 		expect(sealed.buildings.some((b) => b.prefab?.open)).toBe(false);
 		const opened = open(5);
 		expect(opened.buildings.some((b) => b.prefab?.open)).toBe(true);

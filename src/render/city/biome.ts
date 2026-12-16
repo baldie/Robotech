@@ -295,7 +295,7 @@ export interface CityBiome {
 		view(): BayView;
 	};
 	/**
-	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * The U.N. Spacy hangar (#1258, `?unhangar=off` kills it):
 	 * its door, lamps, lift and hall, built the first time a run asks. Null
 	 * without it.
 	 */
