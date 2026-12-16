@@ -237,7 +237,7 @@ describe('the client (#1556)', () => {
 		const clock = createManualClock();
 		const pipe = createSimTransport<RoomUp, RoomDown>(clock);
 		const client = createMpClient(pipe.client, { name: 'Rick' });
-		pipe.server.send({ kind: 'snap', data: [1, 1, 2] } as RoomDown);
+		pipe.server.send({ kind: 'snap', data: [1, 1, 2], ack: null });
 		pipe.server.send({
 			kind: 'welcome',
 			v: MP_VERSION,

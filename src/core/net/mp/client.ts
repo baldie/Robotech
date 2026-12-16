@@ -3,6 +3,12 @@
  * message with its craft's latest pose, and keeps the poses the room sends
  * for every other seat, drawn 100 ms back (core/net/mp/interp). Its own craft
  * is the page's: the room's word about its own seat is never used.
+ *
+ * Re-sends (#1558, spec section 4.3): it keeps the records the room has not
+ * acknowledged. On a link that can lose a message (`Link.lossy`) every
+ * message, a keep-alive too, repeats the oldest of them; on an ordered,
+ * reliable link a repeat is bytes for nothing, so they are sent again only
+ * once, after the room seats this page again.
  */
 import type { InputRecord } from '../messages';
 import { createPoseTrack, type PoseTrack } from './interp';
@@ -16,7 +22,7 @@ import {
 	type WireRecord
 } from './messages';
 import { decodeSnap } from './snap';
-import { isRoomDown, toWire } from './wire';
+import { RECORDS_MAX, isRoomDown, toWire } from './wire';
 import type { Link } from './sim';
 
 /** Another seat as the page draws it. */
@@ -41,6 +47,8 @@ export interface MpClient {
 	latest(id: SeatId): Pose | null;
 	/** Every other seat, drawn at `atMs` (render time, 100 ms behind the newest pose). */
 	remotes(atMs: number): readonly RemotePlayer[];
+	/** Records sent that the room has not acknowledged yet. */
+	readonly unacked: number;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -51,6 +59,8 @@ export interface MpClientOptions {
 
 /** Records a message carries in play: 20 messages a second. */
 const RECORDS_A_MESSAGE = 3;
+/** Unacknowledged records kept, oldest let go first: as many as the room remembers (room `SEEN_WINDOW`). */
+const UNACKED_MOST = 600;
 
 export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOptions): MpClient {
 	let you: SeatId | null = null;
@@ -58,12 +68,29 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	let refused: string | null = null;
 	let batch: WireRecord[] = [];
 	let pose: Pose | null = null;
+	/** Records sent and not acknowledged, oldest first. */
+	let unacked: WireRecord[] = [];
+	/** The room let this page go: send the unacknowledged records again on the next welcome. */
+	let reseat = false;
 	const tracks = new Map<SeatId, PoseTrack>();
 	const latest = new Map<SeatId, Pose>();
 	const send = (m: RoomUp) => {
 		if (link.open) link.send(m);
 	};
 	const hello = () => send({ kind: 'hello', v: MP_VERSION, name: options.name });
+	/** Records and the latest pose, with the oldest unacknowledged repeated ahead of them on a lossy link. */
+	const input = (records: WireRecord[]) => {
+		const room = link.lossy ? RECORDS_MAX - records.length : 0;
+		const repeats = room > 0 ? unacked.slice(0, room) : [];
+		send({ kind: 'input', records: [...repeats, ...records], pose });
+		unacked.push(...records);
+		if (unacked.length > UNACKED_MOST) unacked = unacked.slice(-UNACKED_MOST);
+	};
+	/** Every unacknowledged record once, a message at a time (after the room seats this page again). */
+	const resend = () => {
+		for (let i = 0; i < unacked.length; i += RECORDS_MAX)
+			send({ kind: 'input', records: unacked.slice(i, i + RECORDS_MAX), pose });
+	};
 	const off = link.onMessage((m) => {
 		if (!isRoomDown(m)) return;
 		switch (m.kind) {
@@ -71,6 +98,8 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				you = m.you;
 				roster = m.roster;
 				refused = null;
+				if (reseat) resend();
+				reseat = false;
 				return;
 			case 'roster':
 				roster = m.roster;
@@ -84,10 +113,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// The room let this page go (a long hidden tab): take a new seat.
 				if (m.why === 'gone') {
 					you = null;
+					reseat = true;
 					hello();
 				} else refused = m.why;
 				return;
 			case 'snap': {
+				const ack = m.ack;
+				if (ack !== null) unacked = unacked.filter((r) => r.tick > ack);
 				const snap = decodeSnap(m.data);
 				if (!snap) return;
 				for (const p of snap.players) {
@@ -111,15 +143,18 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 		get refused() {
 			return refused;
 		},
+		get unacked() {
+			return unacked.length;
+		},
 		send(record, at) {
 			batch.push(toWire(record));
 			if (at) pose = at;
 			if (batch.length < RECORDS_A_MESSAGE) return;
-			send({ kind: 'input', records: batch, pose });
+			input(batch);
 			batch = [];
 		},
 		// With the latest pose (#1607): a seat the room let go comes back where it was, not invisible until it moves.
-		keepAlive: () => send({ kind: 'input', records: [], pose }),
+		keepAlive: () => input([]),
 		latest: (id) => (id === you ? null : (latest.get(id) ?? null)),
 		remotes(atMs) {
 			const out: RemotePlayer[] = [];
