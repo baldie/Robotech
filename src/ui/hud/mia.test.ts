@@ -37,7 +37,9 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'experiments-lock',
 						'build',
 						'resume',
-						'crash-clear'
+						'crash-clear',
+						// In the menu, as Resume (#1590).
+						'end-run'
 					].includes(id!)
 			);
 		const hud = [
