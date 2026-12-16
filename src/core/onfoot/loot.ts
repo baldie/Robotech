@@ -14,12 +14,11 @@
  */
 import type { SupplyKind } from '../meters/supplies';
 
-export type LootKind = 'protoculture' | 'ordnance' | 'shield' | 'cassette' | 'toolkit' | 'beacon';
+export type LootKind = 'protoculture' | 'ordnance' | 'cassette' | 'toolkit' | 'beacon';
 
 export const LOOT_KINDS: readonly LootKind[] = [
 	'protoculture',
 	'ordnance',
-	'shield',
 	'cassette',
 	'toolkit',
 	'beacon'
@@ -40,8 +39,8 @@ export type LootShape =
  * colour and one shape a kind, so colour is never the only cue. Bright on
  * the scope's near-black face (CIELAB L* 49 to 100 against its 5) and on the
  * city's greys, each with the scope's black ink round it. The stencils lead:
- * protoculture keeps the scope's amber (#434), ordnance its yellow, the shield
- * its UN blue; Minmei's tape is pink; a toolkit white. Red on the radar is
+ * protoculture keeps the scope's amber (#434), ordnance its yellow;
+ * Minmei's tape is pink; a toolkit white. Red on the radar is
  * for enemies only (#1138, David), and loot.test.ts holds every mark but the
  * foe 30° of hue off its red.
  * Simulated for protanopia, deuteranopia and tritanopia (Machado 2009, full
@@ -52,7 +51,6 @@ export type LootShape =
 export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootShape }>> = {
 	protoculture: { colour: '#ffb43c', shape: 'dot' },
 	ordnance: { colour: '#fff76b', shape: 'diamond' },
-	shield: { colour: '#3a8cff', shape: 'ring' },
 	cassette: { colour: '#ffa3e6', shape: 'star' },
 	toolkit: { colour: '#ffffff', shape: 'plus' },
 	// The targeting beacon (#927): a target's X, in a mint no other mark has (taste:ui guess, not yet seen by David).
@@ -113,7 +111,6 @@ export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape }
 export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
 	protoculture: false,
 	ordnance: false,
-	shield: false,
 	toolkit: false,
 	foe: false,
 	cassette: true,
@@ -146,8 +143,10 @@ export function lootRgb(kind: LootKind): [number, number, number] {
 }
 
 /** What a supply is on the radar: the guided salvo's crate and the dumbfire's are both ordnance. */
-export function lootOfSupply(kind: SupplyKind): LootKind {
-	return kind === 'missiles' || kind === 'dumbfire' ? 'ordnance' : kind;
+// Every supply kind is ordnance since the shield pack went (#1517); the argument stays for a new kind.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function lootOfSupply(_kind: SupplyKind): LootKind {
+	return 'ordnance';
 }
 
 /** A run's supply as the radar and the beams see it (#1138: the one mapping, tested over every kind). */

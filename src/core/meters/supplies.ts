@@ -5,11 +5,11 @@
  *
  * - **Missiles**: a UN Spacy ammo crate at the roadside (David; "not in office
  *   buildings" is Scout's call), a salvo or two.
- * - **Dumbfire** (#445): a long single-round crate, rare (one or two a run,
- *   Scout's call), one dumbfire. The bay holds one kind or the other, never
+ * - **Dumbfire** (#445): a long single-round crate, one dumbfire. Six a run
+ *   (#1517, David: "we need more heavy rocket ammo throughout the city by 3x"),
+ *   up from the rare two. The bay holds one kind or the other, never
  *   both (David): a crate of the kind the bay does not hold is always taken,
  *   and swaps the load without a word (meters `loadBay`).
- * - **Shield**: a shield pack (David), the bubble's charge back.
  *
  * A supply refills its bar but never past the bar's max (`fillBar`, Scout's
  * call); protoculture is what raises the max (#444). One whose bar is full is
@@ -21,7 +21,8 @@
  * the transform finished: guardian/mode legsDown, #1400): never from the
  * fighter, nor partway through the transform, so a resupply is a landing. Fuel crates went with
  * the fuel meter (#1135, David): their nine went to missile crates (five)
- * and shields (four), the dumbfire kept rare.
+ * and shields (four), the dumbfire kept rare. The shield packs went in #1517
+ * (David: "remove the shield item and model altogether").
  *
  * With the run meters only (standard since #619; none with `?meters=off`): they
  * fill the meters, and there is nothing for them to fill without. Where they lie is city/supplies
@@ -32,19 +33,18 @@ import type { Vec3 } from '../math';
 import { offFootprint } from '../world/pickups';
 import type { Bar, Bay, Meters } from './meters';
 
-export type SupplyKind = 'missiles' | 'dumbfire' | 'shield';
+export type SupplyKind = 'missiles' | 'dumbfire';
 
-export const SUPPLY_KINDS: readonly SupplyKind[] = ['missiles', 'dumbfire', 'shield'];
+export const SUPPLY_KINDS: readonly SupplyKind[] = ['missiles', 'dumbfire'];
 
 export const SUPPLIES = {
 	/** How many of each lie about the city in a run. */
-	count: { missiles: 12, dumbfire: 2, shield: 10 } as Record<SupplyKind, number>,
+	count: { missiles: 12, dumbfire: 6 } as Record<SupplyKind, number>,
 	/**
 	 * What one puts back: salvos, one
-	 * dumbfire (the whole bay, #582: meters loadBay), and full hits' worth of
-	 * shield (its whole capacity).
+	 * dumbfire (the whole bay, #582: meters loadBay).
 	 */
-	fill: { missiles: 2, dumbfire: 1, shield: 5 } as Record<SupplyKind, number>,
+	fill: { missiles: 2, dumbfire: 1 } as Record<SupplyKind, number>,
 	/** No two closer than this on plan, of any kind (m): spread, never heaped. */
 	spacing: 110,
 	/** Each spot the best of this many tries, farthest from the rest (#439 rule 5: spread evenly, no wide hole). */
@@ -104,14 +104,12 @@ export function reaches(
 const short = (bar: Bar) => bar.level < bar.max - 1e-6;
 
 /**
- * The bar `kind` fills is short of full, so it would take one: `shield` is the
- * shield's charge, 0-1. A missile crate of the kind the bay does not hold is
- * always wanted (#445): taking it is the swap.
+ * The bay `kind` fills is short of full, so it would take one. A missile crate
+ * of the kind the bay does not hold is always wanted (#445): taking it is the
+ * swap.
  */
-export function supplyWanted(kind: SupplyKind, meters: Meters, shield: number): boolean {
-	if (kind === 'missiles' || kind === 'dumbfire')
-		return bayOf(kind) !== meters.bay || short(meters.missiles);
-	return shield < 1 - 1e-6;
+export function supplyWanted(kind: SupplyKind, meters: Meters): boolean {
+	return bayOf(kind) !== meters.bay || short(meters.missiles);
 }
 
 /** What a missile crate loads into the bay (#445). */

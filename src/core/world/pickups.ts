@@ -32,9 +32,7 @@ export const SUPPLY_PARTS: { readonly [K in SupplyKind]: BodyPart } = {
 	/** The crate on its runners, 2.8 m. */
 	missiles: { center: { x: 0, y: 0.69, z: 0 }, half: { x: 1.4, y: 0.69, z: 0.6 } },
 	/** The one round in its cradle, nozzle to nose cap. */
-	dumbfire: { center: { x: 0, y: 0.62, z: 0 }, half: { x: 2.02, y: 0.62, z: 0.55 } },
-	/** The grey case. */
-	shield: { center: { x: 0, y: 0.68, z: 0 }, half: { x: 0.82, y: 0.68, z: 0.62 } }
+	dumbfire: { center: { x: 0, y: 0.62, z: 0 }, half: { x: 2.02, y: 0.62, z: 0.55 } }
 };
 
 /** `s`'s box in the world, turned along its kerb. */

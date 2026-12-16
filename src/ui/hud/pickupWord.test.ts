@@ -83,14 +83,12 @@ describe('every pickup announces itself (#840)', () => {
 		const { KIT_WORD, SUPPLY_WORD, supplyBar } = await import('./pickupWord');
 		expect(SUPPLY_WORD).toEqual({
 			missiles: '+Swarm Missiles',
-			dumbfire: '+1 Heavy Rocket',
-			shield: '+Shield'
+			dumbfire: '+1 Heavy Rocket'
 		});
 		expect(KIT_WORD).toBe('Repair kit: mend the hull');
 		expect(supplyBar('missiles')).toBe('missiles');
 		// The bay is the missiles' row: a dumbfire lands there.
 		expect(supplyBar('dumbfire')).toBe('missiles');
-		expect(supplyBar('shield')).toBe('shield');
 	});
 });
 
@@ -106,8 +104,7 @@ describe('a full supply says so (#868)', () => {
 		const { FULL_WORD } = await import('./pickupWord');
 		expect(FULL_WORD).toEqual({
 			missiles: 'Missile bays full',
-			dumbfire: 'Missile bays full',
-			shield: 'Shields full'
+			dumbfire: 'Missile bays full'
 		});
 	});
 	it('fades in place, shorter and dimmer than a pickup, on twos', async () => {

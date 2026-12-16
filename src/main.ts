@@ -1351,6 +1351,8 @@ let seekingSpare = false;
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
 let spacyView: SpacyHangarView | null = null;
+/** `?shotdrive=ram` (#1510): how far off the car's nose the parked Guardian's leg stands, m. */
+const SHOT_RAM_AHEAD = 30;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
@@ -1389,13 +1391,15 @@ function chaseStages(): StartStage[] {
 	// `?shotholes=N` (#1398, capture only; `view`): raid holes already blasted, space through them.
 	const holes = shotHoles(search);
 	if (holes) stages.push({ kind: 'holes', count: holes });
-	// `?shotdrive=whole|dying|hit|last` (#810, #1497, capture only; `view`): at the wheel of the
-	// nearest car, whole, dying, one hit in, or on its last hit.
+	// `?shotdrive=whole|dying|hit|last|ram` (#810, #1497, capture only; `view`): at the wheel of
+	// the nearest car, whole, dying, one hit in, or on its last hit; `ram` (#1510), the parked
+	// Guardian across its way, a leg 30 m off its nose.
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
 	else if (shotDrive === 'hit' || shotDrive === 'last')
 		stages.push({ kind: 'drive', dying: false, hurt: shotDrive === 'hit' ? 'one' : 'last' });
+	if (shotDrive === 'ram') stages.push({ kind: 'drive', dying: false, ahead: SHOT_RAM_AHEAD });
 	// `?shotwrecks=N` (#1497, capture and perf only; `view`): the cars round the craft hurt or dead.
 	const wrecks = shotWrecks(search);
 	if (wrecks) stages.push({ kind: 'wrecks', count: wrecks });
@@ -2274,7 +2278,8 @@ function breakGlass(
 /**
  * A driven car's collisions (#1343, core/drive): the props it broke go down
  * as the street's breakables at the `ram` cause, the shop window it ran into
- * breaks, and a car it shoved hard sparks and clangs where they met. Core
+ * breaks, and a car it shoved hard sparks and clangs where they met, as one
+ * rammed hard into the parked Veritech or an intruder does (#1510). Core
  * decided all of it; this only hands it to the kits that draw and sound it.
  */
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
@@ -2282,7 +2287,7 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 	const street = breakablesNow();
 	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
 	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
-	for (const s of step.shoved ?? []) {
+	for (const s of [...(step.shoved ?? []), ...(step.struck ?? []).filter((b) => b.hard)]) {
 		graze.spark(s.at, CAR_BLAST.sparkSize);
 		const ear = earAt ?? s.at;
 		const distance = Math.hypot(s.at.x - ear.x, s.at.y - ear.y, s.at.z - ear.z);

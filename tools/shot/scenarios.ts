@@ -727,6 +727,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// From the pavement side, level with where they meet.
 		camera: '876.7:0.7:520.6,11,200,-18'
 	},
+	'drive-veritech': {
+		about:
+			'A van floored into the parked Guardian across its way (#1510): it stops against the leg, never through it and never shoving it; a spark where they met, the shield flaring as both take the ram',
+		// The car nearest the craft (`?shotdrive=ram`), the Guardian's near leg 30 m off its nose.
+		query: `${SHOT_CITY}&at=chase&death=off&shotdrive=ram`,
+		frameMs: 48,
+		steps: [{ frame: 2, down: ['KeyW'] }],
+		frame: 84,
+		// The Guardian from in front, the car against its leg.
+		camera: 'craft,26,~180,-12'
+	},
 	'drive-turn': {
 		about:
 			'A hatchback flung round a right turn (#1342, Drivable cars): the body rolls out of the turn on its springs, wheels on the road',

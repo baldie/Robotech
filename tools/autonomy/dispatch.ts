@@ -16,7 +16,7 @@
 //    PRs (`issue-*` heads) with a live follow-up lease (a follow-up builder
 //    is running on them, #1182), plus open agent PRs that are stuck, red or
 //    conflicting with neither (a follow-up builder will need a slot).
-// 2. Free slots = CAP - in flight.
+// 2. Free slots = CAP - builders in flight; reviewers have REVIEW_CAP slots of their own.
 // 3. Next, in this order: follow-ups for those PRs (they already hold their
 //    slot in the count, so they come first and only new work uses the free
 //    slots), then PRs waiting on review (#1424: green, needing review, with no
@@ -91,6 +91,16 @@ export const CAP = 6;
  * "cap local builders at two"): more at once made tests time out under load.
  */
 export const LOCAL_CAP = 2;
+/**
+ * Reviewers have their own slots (David, 2026-12-15): a review changes no
+ * code, so it cannot conflict, and counting it against CAP left only 3 or 4
+ * of the 6 slots building. A reviewer is a live `pending` review status, or a
+ * follow-up lease whose run id starts `rv` (REVIEW_RUN). Fixers still count
+ * against CAP.
+ */
+export const REVIEW_CAP = 3;
+/** A follow-up lease run id that marks a reviewer, not a fixer. */
+export const REVIEW_RUN = /^rv/;
 /** The builder name a local (machine-only) claim or follow-up lease carries. */
 export const LOCAL_BUILDER = 'tower-local';
 /** Why a machine-only ticket past the local cap is not in Next. */
@@ -585,6 +595,8 @@ export interface Slot {
 	detail: string;
 	/** A local builder holds (or will hold) it (#1316). */
 	local?: boolean;
+	/** A reviewer holds it: counts against REVIEW_CAP, not CAP. */
+	review?: boolean;
 }
 
 export interface Item {
@@ -603,6 +615,9 @@ export interface Item {
 export interface Plan {
 	cap: number;
 	localCap: number;
+	reviewCap: number;
+	/** Review slots free: REVIEW_CAP less reviewers in flight. */
+	reviewFree: number;
 	at: string;
 	inFlight: Slot[];
 	free: number;
@@ -630,6 +645,7 @@ export function plan(input: {
 	now: Date;
 	cap?: number;
 	localCap?: number;
+	reviewCap?: number;
 	/** From `plannedNotQueued` (#1293). */
 	planned?: Orphan[];
 	/** From `togglesToSettle` (#1433). */
@@ -641,6 +657,7 @@ export function plan(input: {
 }): Plan {
 	const cap = input.cap ?? CAP;
 	const localCap = input.localCap ?? LOCAL_CAP;
+	const reviewCap = input.reviewCap ?? REVIEW_CAP;
 	const byNumber = new Map(input.issues.map((i) => [i.number, i]));
 	const isLocal = (issue: number | null) => {
 		const i = byNumber.get(issue ?? -1);
@@ -681,7 +698,8 @@ export function plan(input: {
 				number: pr.number,
 				issue,
 				detail: `${running.who} run=${running.run} until ${running.until}`,
-				local: running.who === LOCAL_BUILDER || isLocal(issue)
+				local: running.who === LOCAL_BUILDER || isLocal(issue),
+				review: REVIEW_RUN.test(running.run)
 			});
 			continue;
 		}
@@ -718,7 +736,8 @@ export function plan(input: {
 				kind: 'reviewing',
 				number: pr.number,
 				issue,
-				detail: pr.review.why.join('; ')
+				detail: pr.review.why.join('; '),
+				review: true
 			});
 			continue;
 		}
@@ -773,7 +792,9 @@ export function plan(input: {
 	}
 	fresh.sort((a, b) => TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier) || a.number - b.number);
 
-	const free = Math.max(0, cap - inFlight.length);
+	const reviewers = inFlight.filter((s) => s.review).length;
+	const free = Math.max(0, cap - (inFlight.length - reviewers));
+	const reviewFree = Math.max(0, reviewCap - reviewers);
 	// Follow-ups already hold their slots in the count; they start first, up
 	// to the cap less the live claims. New work fills the free slots.
 	const followRoom = Math.max(0, cap - busy);
@@ -799,8 +820,8 @@ export function plan(input: {
 		return taken;
 	};
 	take(followUps, followRoom);
-	const reviewing = take(reviews, free);
-	take(fresh, free - reviewing);
+	take(reviews, reviewFree);
+	take(fresh, free);
 	const queue = queued.map((item, k) => ({
 		...item,
 		position: k + 1
@@ -808,6 +829,8 @@ export function plan(input: {
 	return {
 		cap,
 		localCap,
+		reviewCap,
+		reviewFree,
 		at: input.now.toISOString(),
 		inFlight,
 		free,
@@ -840,10 +863,11 @@ function line(item: Item): string {
 
 export function render(p: Plan): string {
 	const local = p.inFlight.filter((s) => s.local && s.kind !== 'follow-up').length;
+	const reviewers = p.inFlight.filter((s) => s.review).length;
 	const out = [
-		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}`,
+		`Dispatch at ${p.at}, CAP ${p.cap}, LOCAL_CAP ${p.localCap}, REVIEW_CAP ${p.reviewCap}`,
 		'',
-		`In flight: ${p.inFlight.length} (local ${local} of ${p.localCap})`
+		`In flight: ${p.inFlight.length - reviewers} building, ${reviewers} reviewing (local ${local} of ${p.localCap})`
 	];
 	for (const s of p.inFlight) {
 		const pr = `  PR #${s.number}${s.issue === null ? '' : ` (#${s.issue})`}${s.local ? ' [local]' : ''}`;
@@ -851,13 +875,18 @@ export function render(p: Plan): string {
 			s.kind === 'claim'
 				? `  #${s.number}${s.local ? ' [local]' : ''} claimed: ${s.detail}`
 				: s.kind === 'running'
-					? `${pr} follow-up running: ${s.detail}`
+					? `${pr} ${s.review ? 'review' : 'follow-up'} running: ${s.detail}`
 					: s.kind === 'reviewing'
 						? `${pr} review under way: ${s.detail}`
 						: `${pr} needs a follow-up: ${s.detail}`
 		);
 	}
-	out.push('', `Free slots: ${p.free}`, '', 'Next (start these, nothing else):');
+	out.push(
+		'',
+		`Free slots: ${p.free} building, ${p.reviewFree} review`,
+		'',
+		'Next (start these, nothing else):'
+	);
 	if (p.next.length === 0) out.push('  (nothing)');
 	p.next.forEach((item, k) => out.push(`  ${k + 1}. ${line(item)}`));
 	out.push('', 'Queue:');
