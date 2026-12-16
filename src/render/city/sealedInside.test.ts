@@ -18,7 +18,7 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	LoadAssetContainerAsync: async (_url: string, scene: Scene) => new AssetContainer(scene)
 }));
 
-const layout = cityLayout('', 5);
+const layout = cityLayout('?prefabdoors=sealed', 5);
 const proxies = cityProxies(layout);
 
 describe('on foot on a sealed building (#1380)', () => {

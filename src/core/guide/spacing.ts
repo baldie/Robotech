@@ -32,8 +32,7 @@
  * stepRoam on the fixed step, which counts how long it has been in the
  * column. The quarry is an argument. Nothing rolls. Engine-free, no clock.
  *
- * Standard; `?spacing=off` is the kill switch (`sim`: it changes the rules),
- * and the menu's Experimental section has it too. Every number in SPACING is
+ * Standard (decided, #1150); `?spacing=off` is the kill switch (`sim`: it changes the rules). Every number in SPACING is
  * a guess (taste:pacing), not yet seen by David.
  */
 import { isDown } from '../combat/damage';
