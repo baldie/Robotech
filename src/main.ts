@@ -118,7 +118,7 @@ import {
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, arrivalOver, throughWall } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
-import { openHoles, RAID, raidView, shotHoles, shutterWanted } from './core/waves/raid';
+import { openHoles, RAID, raidCut, raidView, shotHoles, shutterWanted } from './core/waves/raid';
 import { bossMoment, FLIGHT, pickBossZoom } from './core/waves/flight';
 import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
@@ -2570,6 +2570,8 @@ function cassetteShot(alpha: number) {
  * the new hole, then follows the wave's lead down (core/waves/raid raidView).
  */
 function raidShot(alpha: number) {
+	// A world that plays no cut scenes (#1599): no eye, so no letterbox, no zoom, the HUD kept.
+	if (!raidCut(run.raid, rules)) return null;
 	const scene = run.raid?.scene;
 	const hole = scene && run.raid!.holes[scene.hole];
 	if (!scene || !hole) return null;
