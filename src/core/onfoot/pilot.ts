@@ -291,8 +291,14 @@ export function stepPilot(
 		fwd /= push;
 		side /= push;
 	}
-	// Crouched (#416): down over crouchTime, slow, and no sprint.
-	const crouch = approach(pilot.crouch ?? 0, intent.crouch ? 1 : 0, dtMs, tuning.crouchTime / 3);
+	// Crouched (#416): down over crouchTime, slow, and no sprint. Let go (or
+	// the radar held, the beacon's plant over), it comes up only as far as
+	// the boxes over it let it (#1679): under a low landing it stays down.
+	const was = pilot.crouch ?? 0;
+	const eased = approach(was, intent.crouch ? 1 : 0, dtMs, tuning.crouchTime / 3);
+	const crouch = intent.crouch
+		? eased
+		: Math.max(eased, Math.min(was, lowestCrouch(pilot, was, tuning, boxes)));
 	const upright = intent.sprint ? tuning.sprint : tuning.jog;
 	const crouched = upright + (Math.min(upright, tuning.crouchSpeed) - upright) * crouch;
 	const speed = scoped ? Math.min(crouched, SCOPE_WALK.speed) : crouched;
@@ -367,10 +373,19 @@ export function stepPilot(
 	}
 	const { position, grounded } = body;
 	const vy = body.vy;
-	// What the walls took off the run is gone from the speed too, so it never pushes on.
+	// What the walls took off the run is gone from the speed too, so it never
+	// pushes on. What a wall's push-out added is never speed (#1679): the
+	// carried speed is the move's direction at no more than the run's speed,
+	// or one step's shove out of a box would slide on for metres.
 	if (dt > 0) {
+		const run = Math.hypot(vx, vz);
 		vx = (position.x - start.x) / dt;
 		vz = (position.z - start.z) / dt;
+		const moved = Math.hypot(vx, vz);
+		if (moved > run + 1e-9) {
+			vx *= run / moved;
+			vz *= run / moved;
+		}
 	}
 
 	const pace = Math.hypot(vx, vz);
@@ -680,6 +695,31 @@ export function heightAt(crouch: number, tuning: PilotTuning): number {
 /** The headroom it needs, crouched as far as `crouch`: under something low, crouch to pass. */
 export function headroomAt(crouch: number, tuning: PilotTuning): number {
 	return tuning.headroom - (tuning.height - heightAt(crouch, tuning));
+}
+
+/**
+ * The least crouch (0 standing .. 1 down) the pilot at its soles can stand up
+ * to (#1679): its headroom kept under the lowest box over it, from the head
+ * where it is now (`crouch` down) up to standing. 0 with nothing over it.
+ */
+export function lowestCrouch(
+	pilot: Pick<Pilot, 'position'>,
+	crouch: number,
+	tuning: PilotTuning,
+	boxes: readonly Box[]
+): number {
+	const feet = pilot.position.y;
+	const under = ceilingOver(
+		boxes,
+		pilot.position,
+		feet + headroomAt(crouch, tuning),
+		feet + tuning.headroom,
+		tuning.radius
+	);
+	if (under === null) return 0;
+	const drop = tuning.height - tuning.crouchHeight;
+	if (drop <= 0) return 0;
+	return clamp((tuning.headroom - (under - feet)) / drop, 0, 1);
 }
 
 /** Where the look starts and points: the head, and the unit vector along the look. */

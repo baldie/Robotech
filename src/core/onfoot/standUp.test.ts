@@ -10,7 +10,15 @@ import { box, type Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { citySim } from '../city/simCity';
 import { simFootWorld } from '../city/simFoot';
-import { createPilot, PILOT, STAND_STILL, stepPilot, type FootIntent, type Pilot } from './pilot';
+import {
+	createPilot,
+	headroomAt,
+	PILOT,
+	STAND_STILL,
+	stepPilot,
+	type FootIntent,
+	type Pilot
+} from './pilot';
 
 const sim = citySim('', 1, { lowPower: false, graze: defaultGrazeTuning });
 const world = simFootWorld(sim, '', false);
@@ -21,6 +29,8 @@ const near = (p: Pilot): readonly Box[] =>
 /** Seed 1, building 25: under the open well's half landing, on the ground floor. */
 const UNDER = { x: -1071.68, z: -5.054 };
 const FLOOR_Y = 0.3;
+/** The half landing's underside: its centre 2.025, half height 0.15. */
+const LANDING_UNDER = 1.875;
 
 function crouchedUnder(): Pilot {
 	let p: Pilot = { ...createPilot({ x: UNDER.x, y: FLOOR_Y, z: UNDER.z }, 0), crouch: 1 };
@@ -60,7 +70,11 @@ describe('standing up under a low overhang (#1679)', () => {
 		expect(
 			Math.hypot(pilot.position.x - start.position.x, pilot.position.z - start.position.z)
 		).toBeLessThan(0.1);
-		expect(pilot.crouch ?? 0).toBeGreaterThan(0.3);
+		// Only as far up as its headroom clears the landing's underside.
+		expect(pilot.crouch ?? 0).toBeGreaterThan(0);
+		expect(pilot.position.y + headroomAt(pilot.crouch ?? 0, PILOT)).toBeLessThanOrEqual(
+			LANDING_UNDER + 1e-6
+		);
 	});
 
 	it('holding the suit radar there does the same', () => {
@@ -83,5 +97,13 @@ describe('standing up under a low overhang (#1679)', () => {
 		}
 		expect(fastest).toBeLessThan(0.5);
 		expect(Math.hypot(p.position.x, p.position.z - 0.1)).toBeLessThan(0.1);
+		expect(p.position.y + headroomAt(p.crouch ?? 0, PILOT)).toBeLessThanOrEqual(1.3 + 1e-6);
+		// Out from under it, it stands the rest of the way.
+		for (let i = 0; i < 120; i++)
+			p = stepPilot(p, { ...STAND_STILL, forward: -1, crouch: false }, STEP_MS, PILOT, [
+				floor,
+				slab
+			]).pilot;
+		expect(p.crouch ?? 0).toBeLessThan(0.05);
 	});
 });
