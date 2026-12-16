@@ -21,6 +21,8 @@ export interface HarnessOptions {
 	readonly seed?: number;
 	readonly clock: 'host' | 'client';
 	readonly names?: readonly string[];
+	/** The city seed each player's page would build alone (#1753, #1765), offered in its hello. */
+	readonly citySeeds?: readonly number[];
 	/**
 	 * What player `i` does on its client tick `tick` (60 a second on the
 	 * clock): the record its local server took and its craft's pose after.
