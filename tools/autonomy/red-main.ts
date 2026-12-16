@@ -205,7 +205,12 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 	const actions: RedAction[] = [];
 
 	const known = (key: string) => bugs.find((b) => testsNamedBy(b.body).includes(key));
-	const commentKnown = async (run: RedRun, where: string): Promise<string[]> => {
+	/** Comments on the known bugs; null (and nothing sent) when new tests must wait for the next sweep. */
+	const commentKnown = async (
+		run: RedRun,
+		where: string,
+		holdIfNew = false
+	): Promise<string[] | null> => {
 		const byBug = new Map<number, string[]>();
 		const rest: string[] = [];
 		for (const key of run.keys) {
@@ -213,6 +218,7 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 			if (bug) byBug.set(bug.number, [...(byBug.get(bug.number) ?? []), key]);
 			else rest.push(key);
 		}
+		if (holdIfNew && rest.length > 0) return null;
 		for (const [n, keys] of byBug) {
 			await deps.comment(n, commentBody(deps, run, keys, where));
 			actions.push({ kind: 'commented', bug: n, runId: run.runId });
@@ -229,12 +235,16 @@ export async function runRedCi(deps: RedDeps): Promise<RedAction[]> {
 		try {
 			const run = await redRun(deps, c.sha);
 			if (!run || reported.has(run.runId)) continue;
-			const fresh = await commentKnown(run, `main at \`${c.sha.slice(0, 7)}\``);
-			if (fresh.length === 0) continue;
-			if (filed >= MAX_FILINGS) {
+			const fresh = await commentKnown(
+				run,
+				`main at \`${c.sha.slice(0, 7)}\``,
+				filed >= MAX_FILINGS
+			);
+			if (fresh === null) {
 				deps.log(`red ci ${run.runId}: left for the next sweep (${MAX_FILINGS} filed this run)`);
 				continue;
 			}
+			if (fresh.length === 0) continue;
 			filed++;
 			const n = await deps.fileBug(
 				`Red ci on main: ${fresh[0]}${fresh.length > 1 ? ` (+${fresh.length - 1})` : ''} at ${c.sha.slice(0, 7)}`,
@@ -302,6 +312,20 @@ export function redDeps(
 		user?: { login: string } | null;
 	};
 
+	async function openRedBugs(): Promise<RedBug[]> {
+		const out: RedBug[] = [];
+		for (let page = 1; page <= 5; page++) {
+			const rows = await api<Issue[]>(`/issues?labels=bug&state=open&per_page=100&page=${page}`);
+			for (const r of rows) {
+				if (r.pull_request || !isTrustedAuthor(r.user?.login ?? null)) continue;
+				if (testsNamedBy(r.body ?? '').length > 0)
+					out.push({ number: r.number, body: r.body ?? '' });
+			}
+			if (rows.length < 100) break;
+		}
+		return out;
+	}
+
 	return {
 		repo: base.repo,
 		now: base.now,
@@ -335,7 +359,7 @@ export function redDeps(
 				if (rows.length < 100) break;
 			}
 			// A PR run's comment lives on an open bug and must stay known past the window.
-			for (const bug of await this.openRedBugs()) {
+			for (const bug of await openRedBugs()) {
 				for (let page = 1; page <= 30; page++) {
 					const rows = await api<Row[]>(`/issues/${bug.number}/comments?per_page=100&page=${page}`);
 					for (const id of trustedRunIds(rowsOf(rows))) out.add(id);
@@ -344,19 +368,7 @@ export function redDeps(
 			}
 			return out;
 		},
-		async openRedBugs() {
-			const out: RedBug[] = [];
-			for (let page = 1; page <= 5; page++) {
-				const rows = await api<Issue[]>(`/issues?labels=bug&state=open&per_page=100&page=${page}`);
-				for (const r of rows) {
-					if (r.pull_request || !isTrustedAuthor(r.user?.login ?? null)) continue;
-					if (testsNamedBy(r.body ?? '').length > 0)
-						out.push({ number: r.number, body: r.body ?? '' });
-				}
-				if (rows.length < 100) break;
-			}
-			return out;
-		},
+		openRedBugs,
 		async fileBug(title, body) {
 			if (dryRun) {
 				base.log(`[dry-run] would file bug: ${title}\n${body}`);

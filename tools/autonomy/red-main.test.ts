@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	MAX_FILINGS,
 	code,
 	failedTestsIn,
+	redDeps,
 	firstParentChain,
 	runRedCi,
 	testMarker,
@@ -259,5 +260,83 @@ describe('failedTestsIn', () => {
 			'2026-12-15T07:32:03Z ok'
 		].join('\n');
 		expect(failedTestsIn(log)).toEqual(['src/core/haze.test.ts > haze > fades', 'tools/x.test.ts']);
+	});
+});
+
+describe('the REST adapter (redDeps), with fetch stubbed', () => {
+	const bot = { login: 'robotech-runner[bot]' };
+	const stranger = { login: 'stranger' };
+	const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+
+	/** Serves GitHub paths from a table keyed by path prefix. */
+	function stub(routes: Record<string, unknown>) {
+		vi.stubGlobal('fetch', async (url: string) => {
+			const path = url.replace('https://api.github.com/repos/baldie/Robotech', '');
+			const hit = Object.keys(routes).find((k) => path.startsWith(k));
+			return json(hit ? routes[hit] : []);
+		});
+	}
+	const base = {
+		repo: REPO,
+		now: () => NOW,
+		log: () => {},
+		mainCommits: async () => ({ headSha: 'h', commits: [] }),
+		checkRuns: async () => [],
+		listOpenPrs: async () => []
+	};
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('ignores a stranger run marker in a bug body or a comment', async () => {
+		stub({
+			'/issues?labels=bug&state=all': [
+				{ number: 1, user: stranger, body: '<!-- red-ci-run: 11 -->' },
+				{ number: 2, user: bot, body: '<!-- red-ci-run: 12 -->' }
+			],
+			'/issues/comments': [
+				{ user: stranger, body: '<!-- red-ci-run: 13 -->' },
+				{ user: bot, body: '<!-- red-ci-run: 14 -->' }
+			]
+		});
+		const got = await redDeps(base, 't').reportedRuns(new Date(NOW.getTime() - 86_400_000));
+		expect([...got].sort()).toEqual([12, 14]);
+	});
+
+	it('ignores an open bug a stranger filed', async () => {
+		stub({
+			'/issues?labels=bug&state=open': [
+				{ number: 5, user: stranger, body: testMarker(TEST) },
+				{ number: 6, user: bot, body: testMarker('other.test.ts > a') }
+			]
+		});
+		const got = await redDeps(base, 't').openRedBugs();
+		expect(got.map((b) => b.number)).toEqual([6]);
+	});
+
+	it('still knows a run commented on an open bug before the window', async () => {
+		stub({
+			'/issues?labels=bug&state=open': [{ number: 6, user: bot, body: testMarker(TEST) }],
+			'/issues/6/comments': [{ user: bot, body: '<!-- red-ci-run: 99 -->' }]
+		});
+		const got = await redDeps(base, 't').reportedRuns(new Date(NOW.getTime() - 86_400_000));
+		expect(got.has(99)).toBe(true);
+	});
+});
+
+describe('a run split across the cap', () => {
+	it('is not marked reported when its new tests wait, so they are filed next sweep', async () => {
+		const shas = ['a1', 'a2', 'a3'].map((x) => `${x}88888888`);
+		const w = fake({
+			commits: shas.map((sha, i) => ({ ...commit(sha), parents: [shas[i + 1] ?? 'p'] })),
+			runs: Object.fromEntries(shas.map((sha, i) => [sha, redMain(560 + i)])),
+			bugs: [{ number: 42, body: testMarker('known.test.ts > a') }]
+		});
+		// Oldest merge first: a3 and a2 file; a1 fails a known test and a new one.
+		w.deps.failedTests = async (job) =>
+			job.detailsUrl?.includes('/runs/560/')
+				? ['known.test.ts > a', 'new.test.ts > b']
+				: [`${job.id}.test.ts > t`];
+		await runRedCi(w.deps);
+		expect(w.filed).toHaveLength(MAX_FILINGS);
+		expect(w.comments).toHaveLength(0);
 	});
 });
