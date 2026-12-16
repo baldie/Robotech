@@ -26,6 +26,7 @@ import { ceilingDustCapacity } from '../onfoot/ceilingDust';
 import { createCarExhaust } from '../smoke/carExhaust';
 import { createCarSmoke } from '../smoke/carSmoke';
 import { stageSmokeCapacity } from '../smoke/stageSmoke';
+import { insideSmokeCapacity } from '../smoke/insideSmoke';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -44,6 +45,7 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 	hopCracks: (lowPower) => 2 * (lowPower ? CRACK_CAP_LOW_POWER : CRACK_CAP),
 	ceilingDust: (lowPower) => 2 * ceilingDustCapacity(lowPower),
 	buildingStages: (lowPower) => 2 * stageSmokeCapacity(lowPower),
+	insideSmoke: (lowPower) => 2 * insideSmokeCapacity(lowPower),
 	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity,
 	carSmoke: (lowPower) => 2 * createCarSmoke({ lowPower, rnd: seeded(1) }).capacity
 };
@@ -93,7 +95,7 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 		expect(low.line).toBe(LINE.lowPower);
 		expect(desktop.total).toBeLessThan(450_000);
 		expect(low.total).toBeLessThan(300_000);
-		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_272, lobbies: 2_000, effects: 2_544 });
-		expect(low.parts).toEqual({ city: 232_561, glass: 5_230, lobbies: 4_000, effects: 1_026 });
+		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_144, lobbies: 2_000, effects: 2_672 });
+		expect(low.parts).toEqual({ city: 232_561, glass: 5_182, lobbies: 4_000, effects: 1_074 });
 	});
 });
