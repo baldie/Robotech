@@ -233,6 +233,7 @@ import {
 	WINDOW_CUT,
 	windowCutView
 } from './core/guardian/windowCut';
+import { WINDOW_WARM_MS } from './core/city/windowDolls';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
@@ -2649,7 +2650,13 @@ let windowGlintAsked = false;
  * and the one in Battloid's fist once the hand has closed on it.
  */
 function windowGlintFrame(drawn: { eye: Vec3; target: Vec3 }, dtMs: number, inCity: boolean) {
-	const windows = inCity ? rules.reach?.windows : undefined;
+	// Placed ahead of need (#1619): a slice a frame from the city's start, never all
+	// at once in the first frame that asks; nothing drawn until they are.
+	const placed =
+		(arrivalCity?.city ?? city)?.foot?.protoculture?.warmWindows(
+			isLowPower() ? WINDOW_WARM_MS.lowPower : WINDOW_WARM_MS.desktop
+		) ?? true;
+	const windows = inCity && placed ? rules.reach?.windows : undefined;
 	if (!windows) {
 		windowGlintView?.frame([], [], null, 0, new Vector3(), new Vector3(), new Vector3(), 0);
 		return;

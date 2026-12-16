@@ -18,7 +18,7 @@
 import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
 import type { CityLayout } from './layout';
-import type { Pickup } from './protoculture';
+import { pickupGuess, type Pickup } from './protoculture';
 import { ruinSeed, terraceBoxes, type RubbleShape } from './ruin';
 
 /*
@@ -74,15 +74,37 @@ export function scatterPickups(
 	});
 }
 
-/** A fallen building's own protoculture not yet collected, its window doll among it (#1619). */
+/**
+ * A fallen building's own protoculture not yet collected (#531), for
+ * `scatterPickups`: what its pickups were placed as, or the roll's guess if
+ * the pilot never warmed them, and its window doll (#1483) either way, first,
+ * so it is always one thrown onto the pile (#1619): never left in mid-air
+ * where the second floor was, nor buried with the guess.
+ */
 export function ruinPickups(
-	_layout: CityLayout,
-	_id: number,
-	_found: {
+	layout: CityLayout,
+	id: number,
+	found: {
 		known(building: number): readonly Pick<Pickup, 'id' | 'kind' | 'floor'>[] | null;
 		windows(): readonly Pick<Pickup, 'id' | 'kind' | 'floor' | 'building'>[];
 		readonly collected: ReadonlySet<string>;
 	}
 ): Pick<Pickup, 'id' | 'kind' | 'floor'>[] {
-	return [];
+	const dolls = found.windows().filter((d) => d.building === id);
+	const own =
+		found.known(id) ??
+		pickupGuess(layout, id).map((f) => ({
+			id: `${id}.${f.floor}`,
+			kind: 'crystal' as const,
+			floor: f.floor
+		}));
+	const kept = (p: Pick<Pickup, 'id' | 'kind' | 'floor'>) => ({
+		id: p.id,
+		kind: p.kind,
+		floor: p.floor
+	});
+	return [
+		...dolls.map(kept),
+		...own.filter((p) => !dolls.some((d) => d.id === p.id)).map(kept)
+	].filter((p) => !found.collected.has(p.id));
 }

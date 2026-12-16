@@ -7,7 +7,12 @@
  */
 import type { Interior } from '../city/interior';
 import { pickupsSteps, type Pickup, type PickupKind } from '../city/protoculture';
-import { windowDolls, type WindowDoll } from '../city/windowDolls';
+import {
+	warmWindowDolls,
+	windowDolls,
+	windowDollsKnown,
+	type WindowDoll
+} from '../city/windowDolls';
 import type { FootWorld } from './world';
 
 /** Metres on plan within which the pilot picks one up. */
@@ -107,9 +112,16 @@ export function createProtoculture(
 		// eslint-disable-next-line robotech/no-wall-clock -- a wall-clock work budget spread over frames, by design; the sim clock would change how much is built per frame
 		warm(id, inside, budgetMs, now = () => performance.now()) {
 			if (built.has(id)) return true;
+			const t0 = now();
+			// The window dolls first, in the same budget (#1619): a building's list names its own.
+			if (
+				options.windows &&
+				windowList === null &&
+				!warmWindowDolls(world.layout, { offices: !!options.offices }, budgetMs, now)
+			)
+				return false;
 			let steps = placing.get(id);
 			if (!steps) placing.set(id, (steps = pickupsSteps(world.layout, inside, options)));
-			const t0 = now();
 			do {
 				const r = steps.next();
 				if (r.done) {
@@ -170,7 +182,12 @@ export function createProtoculture(
 			thrown.length = 0;
 		},
 		windows,
-		windowsKnown: () => null,
-		warmWindows: () => true
+		windowsKnown: () =>
+			windowList ??
+			(options.windows ? windowDollsKnown(world.layout, { offices: !!options.offices }) : []),
+		warmWindows: (budgetMs, now) =>
+			!options.windows ||
+			windowList !== null ||
+			warmWindowDolls(world.layout, { offices: !!options.offices }, budgetMs, now)
 	};
 }
