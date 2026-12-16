@@ -171,6 +171,9 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 				g.start(false, 0, g.from, g.from);
 				g.goToFrame(g.from);
 			}
+			// The copy's clips keep their own names (the transform view finds its clip by name),
+			// though the name function above prefixed them with the nodes.
+			for (const g of entries.animationGroups) g.name = g.name.replace(/^mp-/, '');
 			// The local Veritech's own transform (#1644): the seat's form, partway too. With no
 			// clip it stays a Fighter, and the remote seats hide it in any other form.
 			const forms = createTransformView(entries.animationGroups);
