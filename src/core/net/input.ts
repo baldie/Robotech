@@ -10,6 +10,7 @@
 import { STAND_STILL } from '../onfoot';
 import type { InputIntent } from '../input/intent';
 import type { RunInput } from '../run';
+import { STORE_ITEMS, type StoreItem } from '../economy/economy';
 import { NET_VERSION, PRESSES, type InputRecord, type Press } from './messages';
 
 /** What the coming step reads (core/run `stepReads`). */
@@ -46,6 +47,9 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 	const look = source.look?.() ?? 0;
 	press('launch', source.launch);
 	if (reads.skip) press('skip', source.skip);
+	// The store's presses (#1616), as `stepRun` reads them after the waves step.
+	for (const item of STORE_ITEMS) if (source.buy?.(item)) pressed.add(BUY_PRESS[item]);
+	press('ready', source.ready);
 	return {
 		v: NET_VERSION,
 		tick,
@@ -54,6 +58,14 @@ export function sampleInput(source: RunInput, tick: number, reads: Reads): Input
 		held: { fire, exitHeld, look, aim }
 	};
 }
+
+/** Each store item's press (#1616). */
+export const BUY_PRESS = {
+	beacon: 'buyBeacon',
+	swarm: 'buySwarm',
+	rockets: 'buyRockets',
+	max: 'buyMax'
+} as const satisfies Record<StoreItem, Press>;
 
 /** The server's press latch: the edges no step has read yet. */
 export interface Latch {
@@ -88,6 +100,8 @@ export function replayInput(from: Latch, record: InputRecord): RunInput {
 		drop: take('drop'),
 		exitTap: take('exitTap'),
 		skip: take('skip'),
+		buy: (item) => from.pending.delete(BUY_PRESS[item]),
+		ready: take('ready'),
 		// A device with no feet (a record's `foot: null`) leaves the step none, as before.
 		...(stick && !stick.foot ? {} : { foot: () => stick?.foot ?? STAND_STILL })
 	};
