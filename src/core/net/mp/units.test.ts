@@ -143,12 +143,50 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		// Version 3's seat: id, tick, body, x, y, z, qx, qy, qz, qw.
 		expect(decodeSnap([5, 1, 1, 900, 0, 12.5, -3.25, 4e3, 0, 0.7071, 0, 0.7071])).toBeNull();
 		const one = (form: number, progress: number, stand: number) =>
-			decodeSnap([5, 1, 1, 900, 0, form, progress, stand, 12.5, -3.25, 4e3, 0, 0, 0, 1]);
+			decodeSnap([5, 1, 1, 900, 0, form, progress, stand, 12.5, -3.25, 4e3, 0, 0, 0, 1, 0]);
+		// Version 5's seat, with no parked flag (#1737): refused.
+		expect(decodeSnap([5, 1, 1, 900, 0, 1, 1, 0, 12.5, -3.25, 4e3, 0, 0, 0, 1])).toBeNull();
 		expect(one(1, 1, 0)?.players[0]?.pose.form).toBe('guardian');
 		expect(one(3, 1, 0)).toBeNull();
 		expect(one(-1, 1, 0)).toBeNull();
 		expect(one(1, 1.5, 0)).toBeNull();
 		expect(one(2, 1, -0.1)).toBeNull();
+	});
+
+	it('carries the craft a pilot on foot left parked, in its form, and none for a seat in its craft (#1737)', () => {
+		const base = snap.players[0]!.pose;
+		const parked = {
+			form: 'guardian' as const,
+			progress: 1,
+			stand: 0,
+			x: -884.5,
+			y: 7.9,
+			z: -57.2,
+			qx: 0,
+			qy: Math.SQRT1_2,
+			qz: 0,
+			qw: Math.SQRT1_2
+		};
+		const out: Snap = {
+			tick: 62,
+			players: [
+				{ id: 1, pose: { ...base, body: 'pilot', parked } },
+				{ id: 2, pose: base },
+				{ id: 3, pose: { ...base, body: 'pilot' } }
+			]
+		};
+		const back = decodeSnap(structuredClone(encodeSnap(out)));
+		expect(back).toEqual(out);
+		expect(back?.players[0]?.pose.parked).toEqual(parked);
+		expect(back?.players[1]?.pose).not.toHaveProperty('parked');
+		expect(back?.players[2]?.pose).not.toHaveProperty('parked');
+		// A parked craft in a form out of range is no snapshot.
+		const bad = encodeSnap({
+			tick: 1,
+			players: [{ id: 1, pose: { ...base, body: 'pilot', parked } }]
+		});
+		bad[bad.length - 10] = 7;
+		expect(decodeSnap(bad)).toBeNull();
 	});
 
 	it('round-trips an empty room', () => {

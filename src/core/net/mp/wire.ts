@@ -156,15 +156,23 @@ const bool = (x: unknown): x is boolean => typeof x === 'boolean';
 const unit = (x: unknown) => num(x) && x >= 0 && x <= 1;
 const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
 const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
-const shaped = (shape: Shape) => (x: unknown) => {
-	if (!isObject(x)) return false;
-	const keys = Object.keys(x);
-	// Own fields only: a key named for the prototype (`constructor`, `__proto__`) is no field (#1558).
-	return (
-		keys.length === Object.keys(shape).length &&
-		keys.every((k) => Object.hasOwn(shape, k) && shape[k]!(x[k]))
-	);
-};
+/** `optional` fields may be absent, but never undefined or null when present (#1737). */
+const shaped =
+	(shape: Shape, optional: Shape = {}) =>
+	(x: unknown) => {
+		if (!isObject(x)) return false;
+		const keys = Object.keys(x);
+		const absent = Object.keys(optional).filter((k) => !Object.hasOwn(x, k)).length;
+		// Own fields only: a key named for the prototype (`constructor`, `__proto__`) is no field (#1558).
+		return (
+			keys.length + absent === Object.keys(shape).length + Object.keys(optional).length &&
+			keys.every(
+				(k) =>
+					(Object.hasOwn(shape, k) && shape[k]!(x[k])) ||
+					(Object.hasOwn(optional, k) && optional[k]!(x[k]))
+			)
+		);
+	};
 const press = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
 const isIntent = shaped({
@@ -199,10 +207,10 @@ export const isWireRecord = shaped({
 		aim: nullOr(shaped({ x: num, y: num }))
 	})
 }) as (x: unknown) => x is WireRecord;
-export const isPose = shaped({
-	tick,
-	body: (x) => x === 'craft' || x === 'pilot',
-	form: (x) => x === 'fighter' || x === 'guardian' || x === 'battloid',
+const form = (x: unknown) => x === 'fighter' || x === 'guardian' || x === 'battloid';
+/** The craft a pilot on foot left parked (#1737). */
+const isParked = shaped({
+	form,
 	progress: unit,
 	stand: unit,
 	x: num,
@@ -212,7 +220,24 @@ export const isPose = shaped({
 	qy: num,
 	qz: num,
 	qw: num
-}) as (x: unknown) => x is Pose;
+});
+export const isPose = shaped(
+	{
+		tick,
+		body: (x) => x === 'craft' || x === 'pilot',
+		form,
+		progress: unit,
+		stand: unit,
+		x: num,
+		y: num,
+		z: num,
+		qx: num,
+		qy: num,
+		qz: num,
+		qw: num
+	},
+	{ parked: isParked }
+) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
