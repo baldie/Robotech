@@ -52,7 +52,10 @@ describe("the hangar hall's shadow casters (#1489)", () => {
 			for (const d of h.destroids)
 				for (const item of ['destroid/body', 'destroid/legA', 'destroid/legB'])
 					expect(
-						casters.some((p) => p.item === item && p.x === d.x && p.z === d.z),
+						// Each leg stands a little off the Destroid's place, its sole flat (#1648).
+						casters.some(
+							(p) => p.item === item && Math.hypot(p.x - d.x, p.z - d.z) < 2 && p.yaw === d.yaw
+						),
 						`${item} at ${d.x}, ${d.z}`
 					).toBe(true);
 			expect(casters.filter((p) => p.item === 'depotstores/generator').length).toBe(
