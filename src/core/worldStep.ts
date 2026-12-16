@@ -10,7 +10,7 @@ import { STEP_MS } from './loop';
 import { breakThroughAll, INTRUDER_BODY, slowLead, type Body } from './city/breakThrough';
 import { footprintOf } from './city/ruin';
 import type { CityLayout } from './city/layout';
-import { miaFxScale, msSinceMia, pilotKilled } from './death/death';
+import { miaFxScale, msIntoMia, pilotKilled } from './death/death';
 import type { Vec3 } from './math';
 import { buildingFell, type Run, type RunRules } from './run';
 import { CONTACT } from './world/contact';
@@ -22,10 +22,12 @@ import { capsOf } from './playerMode';
  * Game time (ms) the destructible world moves on one fixed step: a step's,
  * or none once MIA's freeze frame holds (#460), the frame's effects frozen
  * with it. While MIA plays out slowly the steps themselves come slower.
+ * Through a collapse shot (#1518, `shot`: it plays) the world runs on at
+ * full speed, so the building is seen coming down.
  */
-export function worldStepMs(run: Run, rules: RunRules): number {
+export function worldStepMs(run: Run, rules: RunRules, shot = false): number {
 	if (!rules.death) return STEP_MS;
-	return miaFxScale(msSinceMia(run.death, run.clock)) > 0 ? STEP_MS : 0;
+	return miaFxScale(msIntoMia(run.death, run.clock, shot)) > 0 ? STEP_MS : 0;
 }
 
 /** Knocks over every whole prop a body crosses going `from` to `to`; their masses (kg), in order. */
@@ -185,6 +187,6 @@ export function buildingDownAt(run: Run, rules: RunRules, building: number, box:
 		pilot.z <= box.z1 &&
 		pilot.y < box.top
 	)
-		run = { ...run, death: pilotKilled(run.death, run.clock, pilot) };
+		run = { ...run, death: pilotKilled(run.death, run.clock, pilot, null, building) };
 	return buildingFell(run, rules, building);
 }
