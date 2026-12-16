@@ -361,14 +361,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${SUIT_BUTTON_CLIP.name}.wav`,
 		gainDb: -SUIT_BUTTON_HEADROOM_DB
 	},
-	// Zentradi radio chatter for the intruders' call-outs (#1257): David's
-	// zentradi_chatter.wav (30 s, 48 kHz stereo, -9.4 LUFS, peak +0.1 dBFS) cut
-	// with ffmpeg to six short call-outs, each faded at both ends with 0.25 s of
-	// silence after it, the whole turned down 4 dB: 11.79 s, -13.6 LUFS, peak
-	// -3.9 dBFS. The game seeks into it (core/audio/foes CHATTER_TAKES), so it
-	// is never trimmed. It plays as a film clip (core/audio/film FILM_USES.foeChatter),
-	// so it is kept out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'zentradi_chatter', master: 'zentradi_chatter.wav', autoTrim: false },
+	// zentradi_chatter.wav (#1257), David's chatter cut to six call-outs (11.79 s,
+	// -13.6 LUFS), is no longer shipped (#1588): it stays as a master, the source
+	// zentradi_chatter_low and Miriya's voice were made from, so it has no entry
+	// and no .ogg or .m4a.
 	// Miriya's voice (#1462, card #1568: B): a pitch-shifted copy of
 	// zentradi_chatter.wav, made with ffmpeg's rubberband (channels together,
 	// pitch quality), 11.79 s like it so CHATTER_TAKES seek into the same call-outs,
@@ -397,7 +393,13 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's landing_gear (#1513), added 2026-12-15: the fighter's gear swinging
 	// down or up, one clip for both. 48 kHz stereo, 1.8 s, peak -9.7 dBFS and
 	// -21.8 LUFS as encoded: no headroom needed; core/audio/gear sets its level.
-	{ name: 'landing_gear', master: 'landing_gear.wav' }
+	{ name: 'landing_gear', master: 'landing_gear.wav' },
+	// The default Zentradi chatter (#1588): zentradi_chatter.wav pitched -2 semitones
+	// with the formants -1.5 (two rubberband passes), a gentle -3 dB high shelf at
+	// 3 kHz (spectral centroid -11.5%), then 3.3 dB up through a -4 dBFS limiter
+	// to the old -13.6 LUFS. 11.79 s, the call-outs at the same times (envelope lag
+	// 4 ms). Never trimmed, for CHATTER_TAKES' seeks. Miriya keeps her _b.
+	{ name: 'zentradi_chatter_low', master: 'zentradi_chatter_low.wav', autoTrim: false }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];
 
