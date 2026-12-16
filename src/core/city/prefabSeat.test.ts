@@ -226,7 +226,7 @@ describe('the pilot walks in from the pavement with no step down (#1500)', () =>
 		['city_hall', [0, 13], [0, 6.6]]
 	] as const)
 		it(`${kind}: onto its floor, level with the pavement`, () => {
-			const { b, walked, pavement } = walkIn('', kind, [...from], [...to]);
+			const { b, walked, pavement } = walkIn('?prefabdoors=sealed', kind, [...from], [...to]);
 			expect(walked.reached).toBe(1);
 			expect(walked.lowest).toBeGreaterThan(pavement - near);
 			// On the model's own floor's top, not on paving over it nor a kerb under it.

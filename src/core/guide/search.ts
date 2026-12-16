@@ -24,8 +24,7 @@
  * generator. The next corner is found by the caller (guide/roam), from the
  * street grid. Engine-free, no clock.
  *
- * Standard; `?search=off` is the kill switch (`sim`: it changes the rules),
- * and the menu's Experimental section has it too. Every number in SEARCH is
+ * Standard (decided, #1150); `?search=off` is the kill switch (`sim`: it changes the rules). Every number in SEARCH is
  * a guess (taste:pacing), not yet seen by David.
  */
 import type { Vec3 } from '../math';
