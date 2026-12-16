@@ -24,6 +24,7 @@ import type { ItemRef } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { CITY_LOOK, type CityLook } from './looks';
+import { stanceMatrix } from './destroidStance';
 import { InstanceSet, loadKit, type KitItems } from './kitView';
 
 /** The beacon model somewhere: its foot and yaw. */
@@ -223,6 +224,9 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 		.catch((e: unknown) => console.warn('Strike: the Destroid model did not load', e));
 
 	const matrices = new Map<ItemRef, Matrix>();
+	/** Each part as it stands, its soles flat (render/city/destroidStance, #1648). */
+	const stances = new Map([BODY, LEG_A, LEG_B].map((item) => [item, stanceMatrix(item)]));
+	const gaitPose = new Matrix();
 	let shownBeacons: readonly BeaconShown[] = [];
 	const scratch = { a: new Matrix(), b: new Matrix(), c: new Matrix() };
 	/** The part's own pose about `pivot`, then the Destroid's place: `out`. */
@@ -393,18 +397,21 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 					for (const [item, pivot, k] of legs) {
 						const leg = g.legs[k]!;
 						const m = matrices.get(item) ?? new Matrix();
-						pose(m, pivot, -leg.swing * fwd, 0, new Vector3(0, leg.lift, 0), world);
+						pose(gaitPose, pivot, -leg.swing * fwd, 0, new Vector3(0, leg.lift, 0), world);
+						// Its stance first: the sole flat on level ground (#1648), then the stride.
+						stances.get(item)!.multiplyToRef(gaitPose, m);
 						matrices.set(item, m);
 					}
 					const body = matrices.get(BODY) ?? new Matrix();
 					pose(
-						body,
+						gaitPose,
 						pivots.body,
 						-g.recoil * fwd,
 						g.sway,
 						new Vector3(0, g.rise, -g.kick * fwd),
 						world
 					);
+					stances.get(BODY)!.multiplyToRef(gaitPose, body);
 					matrices.set(BODY, body);
 					const place = { ...seed(BODY), x: p.at.x, y: p.at.y, z: p.at.z };
 					destroidSet.replace([place, { ...place, item: LEG_A }, { ...place, item: LEG_B }]);
