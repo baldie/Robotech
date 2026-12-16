@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
-import { PAPER_WHITE } from '../../core/net/mp/radarMark';
+import { PAPER_WHITE } from '../../core/net/radarMark';
 import { createNameTags } from './nameTags';
 
 /** Just enough of an element for the tags: style, children, text. */

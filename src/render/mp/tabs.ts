@@ -25,6 +25,7 @@ import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
+import type { PlayerAt } from '../../core/net/radarMark';
 import type { Link } from '../../core/net/mp/sim';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
@@ -47,6 +48,8 @@ export interface MpTabs {
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
 	/** Each frame: the other players drawn at render time `nowMs`. */
 	draw(nowMs: number, project: (p: Vec3) => Projected): void;
+	/** The other players at render time `nowMs`, for the radar (#1592): where each body is, and their colour. */
+	players(nowMs: number): PlayerAt[];
 	readonly client: MpClient | null;
 }
 
@@ -252,6 +255,12 @@ export function startMpTabs(
 					return { id: r.id, name: r.name, colour: r.colour, at: project(lifted) };
 				})
 			);
+		},
+		players(nowMs) {
+			if (!client) return [];
+			return client
+				.remotes(nowMs)
+				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));
 		}
 	};
 }

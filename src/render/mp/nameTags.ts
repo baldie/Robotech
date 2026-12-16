@@ -2,7 +2,11 @@
  * Name tags over other players (#1556, spec section 7.3): the HUD layer, not
  * the scene, set only as text. `placeTag` is where a tag goes; the element
  * follows it.
+ *
+ * The name is paper white with a small dot of the player's colour beside it
+ * (#1592, the radar's rule from card #1552): red on the HUD stays an enemy.
  */
+import { tagLook } from '../../core/net/radarMark';
 import type { Projected } from '../../ui/hud/targetMarker';
 
 /** Where a tag sits on the screen (CSS percentages), or null when its point is behind or off screen. */
@@ -13,15 +17,18 @@ export function placeTag(at: Projected): { left: string; top: string } | null {
 
 /** One tag per other player, in `parent`, set only as text. */
 export function createNameTags(parent: HTMLElement) {
-	const tags = new Map<number, HTMLDivElement>();
+	const tags = new Map<
+		number,
+		{ el: HTMLDivElement; dot: HTMLSpanElement; name: HTMLSpanElement }
+	>();
 	return {
 		update(list: readonly { id: number; name: string; colour: string; at: Projected }[]) {
 			const seen = new Set<number>();
 			for (const { id, name, colour, at } of list) {
 				seen.add(id);
-				let tag = tags.get(id);
-				if (!tag) {
-					tag = document.createElement('div');
+				let held = tags.get(id);
+				if (!held) {
+					const tag = document.createElement('div');
 					tag.className = 'mp-name';
 					tag.setAttribute('aria-hidden', 'true');
 					Object.assign(tag.style, {
@@ -34,11 +41,28 @@ export function createNameTags(parent: HTMLElement) {
 						whiteSpace: 'nowrap',
 						zIndex: '5'
 					});
+					const dot = document.createElement('span');
+					dot.className = 'mp-name-dot';
+					Object.assign(dot.style, {
+						display: 'inline-block',
+						width: '8px',
+						height: '8px',
+						marginRight: '5px',
+						borderRadius: '50%',
+						border: '1.5px solid #000',
+						verticalAlign: '1px'
+					});
+					const label = document.createElement('span');
+					tag.append(dot, label);
 					parent.append(tag);
-					tags.set(id, tag);
+					held = { el: tag, dot, name: label };
+					tags.set(id, held);
 				}
-				if (tag.textContent !== name) tag.textContent = name;
-				tag.style.color = colour;
+				const tag = held.el;
+				if (held.name.textContent !== name) held.name.textContent = name;
+				const look = tagLook(colour);
+				tag.style.color = look.text;
+				held.dot.style.background = look.dot;
 				const place = placeTag(at);
 				tag.hidden = !place;
 				if (place) {
@@ -48,12 +72,12 @@ export function createNameTags(parent: HTMLElement) {
 			}
 			for (const [id, tag] of tags)
 				if (!seen.has(id)) {
-					tag.remove();
+					tag.el.remove();
 					tags.delete(id);
 				}
 		},
 		dispose() {
-			for (const tag of tags.values()) tag.remove();
+			for (const tag of tags.values()) tag.el.remove();
 			tags.clear();
 		}
 	};

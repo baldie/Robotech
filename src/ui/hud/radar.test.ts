@@ -4,7 +4,7 @@ import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK, STEREO_LOOK } from '../../
 import { RADAR } from '../../core/onfoot/radar';
 import { createRadarHud, drawRadar, radarRangeAt } from './radar';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
-import { PAPER_WHITE } from '../../core/net/mp/radarMark';
+import { PAPER_WHITE } from '../../core/net/radarMark';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
 function fakeDoc() {

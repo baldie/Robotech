@@ -1,14 +1,14 @@
 /**
  * Other players on the radar and on their name tags (#1592, David on card
  * #1552): every player is a white ring, the HUD's paper white, with their seat
- * colour (./colour, #1550 A) as a dot in the middle. Red on the HUD stays an
+ * colour (./mp/colour, #1550 A) as a dot in the middle. Red on the HUD stays an
  * enemy (#1138): a player's colour shows only inside the white ring, or as the
  * dot beside the name, never on its own.
  *
  * Plain records only: the radar HUD (ui/hud/radar) and the tags
  * (render/mp/nameTags) read these and draw.
  */
-import type { SeatId } from './messages';
+import type { SeatId } from './mp/messages';
 
 /** The HUD's paper white (ui/theme.css `--ui-paper`): the ring, and a tag's name. */
 export const PAPER_WHITE = '#f2f6f8';
@@ -42,14 +42,12 @@ export interface PlayerLook {
 
 /** A player's radar mark: the white ring with their colour as the dot. */
 export function playerLook(colour: string): PlayerLook {
-	void colour;
-	return { shape: 'ringDot', ring: '', dot: '' };
+	return { shape: 'ringDot', ring: PAPER_WHITE, dot: colour };
 }
 
 /** A name tag's look: the name in `text`, a small dot of `dot` beside it. */
 export function tagLook(colour: string): { readonly text: string; readonly dot: string } {
-	void colour;
-	return { text: '', dot: '' };
+	return { text: PAPER_WHITE, dot: colour };
 }
 
 /**
@@ -63,9 +61,20 @@ export function playersOnRadar(
 	players: readonly PlayerAt[],
 	range: number
 ): PlayerContact[] {
-	void at;
-	void yaw;
-	void players;
-	void range;
-	return [];
+	const fwdX = Math.sin(yaw),
+		fwdZ = Math.cos(yaw);
+	return players.map((p) => {
+		const dx = p.x - at.x,
+			dz = p.z - at.z;
+		const d = Math.hypot(dx, dz);
+		// Heading-up, as the radar's contacts are (core/onfoot/radar).
+		let right = (dx * fwdZ - dz * fwdX) / range;
+		let ahead = (dx * fwdX + dz * fwdZ) / range;
+		const rim = d > range;
+		if (rim) {
+			right /= d / range;
+			ahead /= d / range;
+		}
+		return { id: p.id, right, ahead, rim, colour: p.colour };
+	});
 }

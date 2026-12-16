@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FOE_LOOK } from '../../onfoot/loot';
 import { SEAT_COLOURS } from './colour';
-import { PAPER_WHITE, playerLook, playersOnRadar, tagLook } from './radarMark';
+import { PAPER_WHITE, playerLook, playersOnRadar, tagLook } from '../radarMark';
 
 const RED = SEAT_COLOURS[0]!.hex;
 const BLUE = SEAT_COLOURS[1]!.hex;
