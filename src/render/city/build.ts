@@ -36,6 +36,7 @@ import {
 import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { FOOTBRIDGE_RAIL } from '../../core/city/decks';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
+import { capped, CORNICE } from '../../core/city/cornice';
 import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
@@ -751,17 +752,8 @@ function roofAround(g: Geo, p: Rect, y: number, hole: Rect, style: FaceStyle) {
 	g.roofRing(p.x0, p.x1, p.z0, p.z1, y, hole, style);
 }
 
-/**
- * The cornice (#419): a slab standing proud of the wall round a box part's
- * top, the stills' heavy capping line. Its top is the part's roof, carried out
- * over the slab, so it costs only its four sides: 8 triangles. Its top is the
- * roof's, so it stands under the last storey's glass (facade.ts keeps the top
- * 0.6 m clear).
- */
-export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
-
-/** Whether a part wears a cornice: every box part of `CORNICE.min` or more. Exported for a test. */
-export const capped = (p: Part) => p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
+// The cornice (#419): its band lives in core/city/cornice (#1732), re-exported for the tests.
+export { capped, CORNICE };
 
 /** Which sides of a part's cornice stand flush instead of carried out: true, flush. */
 export interface CorniceSides {

@@ -21,6 +21,7 @@ import { createLatch, latch, replayInput, sampleInput } from '../net/input';
 import { startRun } from '../net/start';
 import { stepReads, stepRun, useOffer, type Run, type RunInput, type RunRules } from '../run';
 import { inSpacyHangar } from '../city/spacyHangar';
+import { LIFT } from './lift';
 
 const code: GuardianCode = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
 const rules: RunRules = buildCityRules(
@@ -164,7 +165,8 @@ describe('parked on the lift in the hall (#1490)', () => {
 		let run = play(tap(out), {}, 30);
 		expect(run.foot).toBeNull();
 		expect(useOffer(run, rules)).toBe('raise');
-		run = play(run, { held: true }, 20);
+		// The Use's normal hold (#1730): past the tap, then the ring's full fill.
+		run = play(run, { held: true }, Math.ceil((HOLD_MS + LIFT.holdMs) / STEP_MS) + 5);
 		expect(run.spacy?.ride).toBe('up');
 		run = play(run, {}, 30);
 		expect(run.spacy!.deck).toBeLessThan(1);

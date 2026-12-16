@@ -20,6 +20,7 @@
  * ends on the windows again. The look is a silhouettes guess, not yet seen by
  * David (Taste.md).
  */
+import { corniceBottom } from './cornice';
 import { CITY } from './layout';
 import type { CityLayout, Part } from './layout';
 import { wallTopAt } from './stairFrame';
@@ -36,7 +37,7 @@ export const BRIDGE_DOOR = {
 	leafDepth: 0.14,
 	/** The seam between the two leaves. */
 	seam: 0.1,
-	/** Under the wall's top: the lintel never reaches a roof's edge. */
+	/** Under the wall's top: the lintel never reaches a roof's edge (nor, on a capped part, the cornice: #1732). */
 	topMargin: 0.2,
 	/** An opening lower than this gets no door. */
 	minOpening: 2.4
@@ -123,7 +124,9 @@ export function bridgeDoors(layout: CityLayout): BridgeDoor[] {
 		const [c0, c1] = [e.a0 - jamb, e.a1 + jamb];
 		// A wedge's wall drops with its roof: under the lower of the door's two edges.
 		const edge = (c: number) => (alongZ ? wallTopAt(wall, c, e.at) : wallTopAt(wall, e.at, c));
-		const top = Math.min(e.y0 + CITY.floor, Math.min(edge(c0), edge(c1)) - topMargin);
+		// And under the cornice (#1732): on a top storey it buried the lintel and the opening's head.
+		const cap = corniceBottom(wall) ?? Infinity;
+		const top = Math.min(e.y0 + CITY.floor, Math.min(edge(c0), edge(c1)) - topMargin, cap);
 		const y1 = top - lintel;
 		if (y1 - e.y0 < minOpening) continue;
 		out.push({ ...end, y1, top });

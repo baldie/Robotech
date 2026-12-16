@@ -220,6 +220,7 @@ import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadia
 import type { RepairAudio } from './ui/repairAudio';
 import { depotsOf, toughenLastDepot } from './core/depot/depots';
 import { repairFill } from './core/depot/repair';
+import { liftFill } from './core/spacy/lift';
 import { carriedBeacon, carriedTape } from './core/depot/carry';
 import { shownAt } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
@@ -462,7 +463,7 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
-import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
+import type { EconomyTuning } from './core/economy/economy';
 import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -904,7 +905,7 @@ if (pickupWord) {
 		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
 		if (rules.economy && run.wallet) {
 			const purse = document.querySelector<HTMLElement>('#economy .wallet');
-			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} to spend at a depot`);
+			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} Protoculture to spend at a depot`);
 			return;
 		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
@@ -1583,10 +1584,10 @@ const miaScreen = createMia(hud, () => {
 const waveHud = createWaveHud(hud);
 // The barrage's alert (#1618): inside a building in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
-// The endless-waves economy (#1616, Options > Experimental > Endless economy): the dolls,
-// the countdown and the depot's store; its layout is the card's choice (`view`).
+// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
+// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
 const storeHud = rules.economy
-	? createStoreHud(hud, pickStoreLook(search), {
+	? createStoreHud(hud, {
 			buy: (item) => input.pressBuy(item),
 			ready: () => input.pressReady()
 		})
@@ -2510,6 +2511,8 @@ function stepCity(ms: number) {
 	const stepped = ruins.step(ms, feet);
 	// The four damage stages' smoke and fire (#1632): render reacting to the step's events.
 	(arrivalCity?.city ?? city)?.ruinStages?.step(ms, stepped, ruins.ruins);
+	// Inside a hurt building (#1709): render reading the building the pilot's feet are in.
+	(arrivalCity?.city ?? city)?.ruinInside?.step(ms, stepped, ruins.ruins, feet, cameraFacing());
 	for (const e of stepped) {
 		if (e.kind === 'fall' && layout) {
 			const box = fallenBox(layout, e.building);
@@ -3305,7 +3308,13 @@ const keyedButtons = {
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
-	const fill = rules.repair && run.repair ? repairFill(run.repair, rules.repair.tuning) : 0;
+	// The lift's hold (#1730) fills its own ring, in core like the repair's.
+	const lift = offer === 'lower' || offer === 'raise';
+	const fill = lift
+		? liftFill(run.spacy, rules.spacy?.tuning)
+		: rules.repair && run.repair
+			? repairFill(run.repair, rules.repair.tuning)
+			: 0;
 	const held = holdOffer(offer) && input.exitHeld();
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
@@ -3322,10 +3331,8 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
  * and a hold take you and the hold's ring filling as it is held.
  */
 function chipFrame(offer: ExitOffer, drive: DriveOffer, device: InputDevice, fill: number) {
-	const lift = offer === 'lower' || offer === 'raise';
 	const held = input.exitHeld();
-	// The lift's hold has no fill of its own: the ring fills only once it rides.
-	centreChips = useChips(offer, drive, device, held, lift ? (held ? 1 : 0) : fill);
+	centreChips = useChips(offer, drive, device, held, fill);
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -3424,6 +3431,7 @@ function reset(again = false) {
 	// Building destruction (#454): and every building stands again.
 	(arrivalCity?.city ?? city)?.ruins?.reset();
 	(arrivalCity?.city ?? city)?.ruinStages?.reset();
+	(arrivalCity?.city ?? city)?.ruinInside?.reset();
 	// Ceiling dust (#806): none left in the air.
 	(arrivalCity?.city ?? city)?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -5097,6 +5105,7 @@ engine.runRenderLoop(() => {
 		const feet = run.foot?.position ?? null;
 		ruins.frame(feet);
 		(arrivalCity?.city ?? city)?.ruinStages?.draw();
+		(arrivalCity?.city ?? city)?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear((arrivalCity?.city ?? city)?.acUnits?.heard(eyeNow) ?? []);

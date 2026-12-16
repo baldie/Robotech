@@ -38,6 +38,21 @@ describe("no dead ends, the game's city 4", () => {
 	});
 });
 
+// Seed 6's bank (#1742): its stair core's spine, as its stream first draws it,
+// runs across the way in from its back doorway, and its side doorway faces a
+// neighbour 1.6 m off. The city turns its core the other way, so it has two.
+describe("the game's city 6: the bank whose core blocked its back doorway", () => {
+	const six = gameCity('', 6);
+	const bank = six.buildings.findIndex((b) => b.prefab?.open && b.prefab.id === 'bank');
+
+	it('opens one of its doorways', () => {
+		expect(bank, 'no walk-in bank in city 6').toBeGreaterThanOrEqual(0);
+		expect(six.buildings[bank]!.prefab!.open!.back?.length).toBe(1);
+	});
+
+	deadEndChecks({ city: six, inside: [bank] });
+});
+
 describe('the doors that make it', () => {
 	const plain = cityLayout(1);
 
