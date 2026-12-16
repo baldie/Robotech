@@ -27,7 +27,12 @@ import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
 import type { PlayerAt } from '../../core/net/radarMark';
 import type { Link } from '../../core/net/mp/sim';
-import { hostLine, socketLink, type SocketLike } from '../../core/net/mp/socketLink';
+import {
+	hostLine,
+	socketLink,
+	type SocketLike,
+	type SocketLink
+} from '../../core/net/mp/socketLink';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
@@ -101,37 +106,36 @@ function openLink(): Link<RoomUp, RoomDown> | null {
 	return null;
 }
 
-/** The server's link and the line that says how it stands, mounted once the name field is up. */
-interface ServerLink {
-	readonly link: Link<RoomUp, RoomDown>;
-	mount(under: NoticeLine): void;
+/** The server's room (#1799, `?mphost=on`): its socket, and the URL the line names. */
+export interface MpHost {
+	readonly link: SocketLink<RoomUp, RoomDown>;
+	readonly url: string;
 }
 
-/**
- * The server's link (#1799, `?mphost=on`): a WebSocket to `url`, and a line
- * under the name field saying how it stands ("Offline: …" with no server).
- * Nothing waits on it: the page flies as it would with the tracer off.
- */
-function openSocket(url: string, seated: () => MpClient | null): ServerLink {
-	const link = socketLink<RoomUp, RoomDown>(new WebSocket(url) as SocketLike, isRoomDown);
-	return {
-		link,
-		mount(under) {
-			const line = document.createElement('div');
-			line.className = 'mp-host';
-			line.setAttribute('role', 'status');
-			Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
-			if (under instanceof HTMLElement) under.after(line);
-			const show = () => {
-				const client = seated();
-				line.textContent = hostLine(link.state, client?.you != null, client?.refused ?? null, url);
-				line.hidden = !line.textContent;
-			};
-			show();
-			link.onClose(show);
-			setInterval(show, 500);
-		}
+/** A WebSocket to `url` as the room's link. Nothing waits on it: no server closes it at once. */
+function openSocket(url: string): MpHost {
+	return { link: socketLink<RoomUp, RoomDown>(new WebSocket(url) as SocketLike, isRoomDown), url };
+}
+
+/** The line under the name field saying how the server stands ("Offline: …" with no server). */
+function showHostLine(host: MpHost, under: NoticeLine, client: MpClient | null) {
+	const line = document.createElement('div');
+	line.className = 'mp-host';
+	line.setAttribute('role', 'status');
+	Object.assign(line.style, { marginTop: '2px', maxWidth: '22em' });
+	if (under instanceof HTMLElement) under.after(line);
+	const show = () => {
+		line.textContent = hostLine(
+			host.link.state,
+			client?.you != null,
+			client?.refused ?? null,
+			host.url
+		);
+		line.hidden = !line.textContent;
 	};
+	show();
+	host.link.onClose(show);
+	setInterval(show, 500);
 }
 
 /** The name field under the toggle: a plain line over play, kept for the next visit. Returns its notice line. */
@@ -186,8 +190,8 @@ export interface MpRoomJoin {
 	 * Null with no room, or none heard within the wait (the page builds its own).
 	 */
 	readonly seed: Promise<number | null>;
-	/** Through the server (#1799): mounts the line saying how it stands under the name field. */
-	readonly mount?: (under: NoticeLine) => void;
+	/** The server's room, with `?mphost=on` (#1799); null between this browser's tabs. */
+	readonly host: MpHost | null;
 }
 
 /**
@@ -195,7 +199,7 @@ export interface MpRoomJoin {
  * page would build alone (its `?cityseed=` pin or a fresh roll). The first
  * window in the room gives it that seed; every later one is told it.
  */
-export function joinMpRoom(own: number, server: string | null = null, waitMs = 4000): MpRoomJoin {
+export function joinMpRoom(own: number, waitMs = 4000, server: string | null = null): MpRoomJoin {
 	let settle: (seed: number | null) => void = () => {};
 	const seed = new Promise<number | null>((resolve) => (settle = resolve));
 	const offer = {
@@ -208,16 +212,14 @@ export function joinMpRoom(own: number, server: string | null = null, waitMs = 4
 		}
 	};
 	// Through the server (#1799) when `?mphost=on` names one, else between this browser's tabs.
-	let seated: MpClient | null = null;
-	const socket = server ? openSocket(server, () => seated) : null;
-	const link = socket ? socket.link : openLink();
+	const host = server ? openSocket(server) : null;
+	const link = host ? host.link : openLink();
 	const client = link ? createMpClient(link, offer) : null;
-	seated = client;
 	if (!client) settle(null);
 	else setTimeout(() => settle(null), waitMs);
-	// No server there: the page builds its own city at once rather than after the wait.
-	link?.onClose(() => settle(null));
-	return { client, seed, ...(socket && { mount: socket.mount }) };
+	// No server: the page builds its own city now, not after the wait.
+	host?.link.onClose(() => settle(null));
+	return { client, seed, host };
 }
 
 /**
@@ -229,10 +231,10 @@ export function startMpTabs(
 	hud: HTMLElement,
 	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
 	client: MpClient | null,
-	mount?: (under: NoticeLine) => void
+	host: MpHost | null = null
 ): MpTabs {
 	const notice = mountNameField(hud);
-	mount?.(notice);
+	if (host) showHostLine(host, notice, client);
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
 	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
@@ -327,7 +329,8 @@ export function startMpTabs(
 		},
 		draw(nowMs, project) {
 			if (!client) return;
-			const remotes = client.remotes(nowMs);
+			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
+			const remotes = host?.link.open === false ? [] : client.remotes(nowMs);
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -339,7 +342,7 @@ export function startMpTabs(
 			);
 		},
 		players(nowMs) {
-			if (!client) return [];
+			if (!client || host?.link.open === false) return [];
 			return client
 				.remotes(nowMs)
 				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));

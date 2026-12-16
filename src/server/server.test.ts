@@ -2,6 +2,7 @@
 // first). The policy (origins, whose address, HTTP) is tested as pure
 // functions; the host itself with real `ws` sockets on a port the OS picks.
 import { request } from 'node:http';
+import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createMpClient } from '../core/net/mp/client';
@@ -361,6 +362,36 @@ describe('the server, over real sockets (#1799, spec section 10)', () => {
 		const seedOf = (m: RoomDown | null) => (m?.kind === 'welcome' ? m.seed : undefined);
 		expect(Number.isInteger(seedOf(first))).toBe(true);
 		expect(seedOf(second)).toBe(seedOf(first));
+	});
+
+	it('a client that resets the connection while it is refused does not bring the server down', async () => {
+		const server = await serve();
+		for (let i = 0; i < 20; i++) {
+			const raw = connect(server.port, '127.0.0.1');
+			raw.on('error', () => {});
+			await new Promise<void>((done) => raw.once('connect', () => done()));
+			raw.write(
+				`GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: https://evil.example\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`
+			);
+			raw.resetAndDestroy();
+		}
+		await sleep(100);
+		expect((await dial(server.port)).opened).toBe(true);
+	});
+
+	it('a handshake that fails gives its address its place back', async () => {
+		const server = await serve({ perAddress: 1 });
+		const ip = '4.4.4.4';
+		for (let i = 0; i < 3; i++) {
+			const raw = connect(server.port, '127.0.0.1');
+			raw.on('error', () => {});
+			raw.write(
+				`GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nOrigin: ${GAME}\r\n${FORWARDED_HEADER}: ${ip}\r\nSec-WebSocket-Version: 13\r\n\r\n`
+			);
+			await Promise.race([new Promise((done) => raw.once('close', done)), sleep(1000)]);
+			raw.destroy();
+		}
+		expect((await dial(server.port, GAME, { [FORWARDED_HEADER]: ip })).opened).toBe(true);
 	});
 
 	it("a real ws round trip on an ephemeral port: two pages' clients see each other's pose", async () => {

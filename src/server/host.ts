@@ -66,10 +66,13 @@ export const PAYLOAD_MOST = 4096;
 /**
  * The rate cap, a bucket per socket: a page sends 20 messages a second and a
  * keep-alive, and after the room seats it again, its unacknowledged records in
- * one burst (core/net/mp/client), so the burst is generous and the rate is not.
+ * one burst (core/net/mp/client). A page the room let go while it loaded
+ * answers every refused record with a hello until it is seated again, so a
+ * page can briefly send several times its rate: the cap is a flood guard, not
+ * a tight fit, and a hello it drops can strand the page (#1799).
  */
-const RATE_PER_SECOND = 40;
-const RATE_BURST = 120;
+const RATE_PER_SECOND = 120;
+const RATE_BURST = 600;
 /** Bad messages a socket may send before it is closed. */
 const BAD_MOST = 50;
 /** The one world of phase 1b. */
@@ -111,13 +114,14 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 	};
 	http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+		// A client may reset the connection at any moment: never let that throw out of the process.
+		socket.on('error', () => socket.destroy());
 		if (!allowed(req.headers.origin)) return refuse(socket, '403 Forbidden');
 		const address = addressOf(req.headers);
 		if (!cap.admit(address)) return refuse(socket, '429 Too Many Requests');
-		wss.handleUpgrade(req, socket, head, (ws) => {
-			ws.once('close', () => cap.release(address));
-			welcome(ws);
-		});
+		// The place is the raw socket's: given back when it closes, whether the handshake took or not.
+		socket.once('close', () => cap.release(address));
+		wss.handleUpgrade(req, socket, head, welcome);
 	});
 
 	/** One socket as a room link: JSON in, checked at the door, rate-capped; JSON out. */
@@ -140,7 +144,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			const now = performance.now();
 			tokens = Math.min(RATE_BURST, tokens + ((now - filled) / 1000) * RATE_PER_SECOND);
 			filled = now;
-			if (tokens < 1) return drop();
+			// Over the rate: dropped and counted, but not a bad message (a slow page's catch-up is not an attack).
+			if (tokens < 1) return void stats.dropped++;
 			tokens--;
 			if (binary) return drop();
 			let message: unknown;

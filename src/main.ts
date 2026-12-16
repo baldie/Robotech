@@ -831,9 +831,8 @@ const mpRoom = pickMpTabs(search)
 			.then(async (mp) => {
 				// The page's own pick, as render/city/biome rolls one: its pin, or a new city.
 				const own = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-				// Through the server (#1799) with mphost on: its room hands out the seed.
-				const join = mp.joinMpRoom(own, pickMpHost(search));
-				return { mp, join, seed: (await join.seed) ?? own };
+				const join = mp.joinMpRoom(own, undefined, pickMpHost(search));
+				return { mp, client: join.client, host: join.host, seed: (await join.seed) ?? own };
 			})
 			.catch((error: unknown) => {
 				console.warn('The multiplayer tracer could not start', error);
@@ -848,8 +847,8 @@ if (mpRoom)
 			game.scene,
 			document.body,
 			game.shade,
-			mpRoom.join.client,
-			mpRoom.join.mount
+			mpRoom.client,
+			mpRoom.host
 		);
 	} catch (error) {
 		console.warn('The multiplayer tracer could not start', error);
