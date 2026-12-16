@@ -398,6 +398,27 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 70,
 		hud: true
 	},
+	'store-depot': {
+		about:
+			"The depot's store (#1616, Experimental > Endless economy: chip row): on foot at the first depot's rack in the countdown, 9 dolls, the four items and their prices",
+		query: `${SHOT_CITY}&at=chase&economy=row&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-list': {
+		about:
+			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
+		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-countdown': {
+		about:
+			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the dolls held',
+		query: `${SHOT_CITY}&at=chase&economy=row&shotstore=41:4&death=off`,
+		frame: 30,
+		hud: true
+	},
 	'endless-wave': {
 		about:
 			'An endless wave (#1590, `?wave=endless`): the fourth wave breaking in, the counter "Wave 4" in the pips\' place',

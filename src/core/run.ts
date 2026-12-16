@@ -25,6 +25,16 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import { alarmCause, alarmDue } from './death/alarm';
+import {
+	createWallet,
+	earnDoll,
+	pay,
+	secondsLeft,
+	STORE_ITEMS,
+	type EconomyTuning,
+	type StoreItem,
+	type Wallet
+} from './economy/economy';
 import { bodyAt, capsOf, playerModeOf } from './playerMode';
 import {
 	ARRIVAL,
@@ -800,6 +810,12 @@ export interface RunRules {
 			readonly tuning: CutTuning;
 		} | null;
 	} | null;
+	/**
+	 * The endless-waves economy (#1616, Options > Experimental): dolls are the
+	 * wallet's, not the bars', the waves' quiet is a countdown, and the depots
+	 * sell in it (core/economy). Absent or null: today's, no store.
+	 */
+	readonly economy?: EconomyTuning | null;
 }
 
 export interface Run {
@@ -962,6 +978,8 @@ export interface Run {
 	 * through them. Absent: none.
 	 */
 	readonly broken?: readonly string[];
+	/** The dolls and what was bought (#1616, core/economy); absent or null without the economy. */
+	readonly wallet?: Wallet | null;
 }
 
 /**
@@ -1011,6 +1029,10 @@ export interface RunInput {
 	 * absent reads as never. The Use (`exit`) skips one too.
 	 */
 	skip?(): boolean;
+	/** A press to buy `item` at a depot's store (#1616), consumed; absent reads as never. */
+	buy?(item: StoreItem): boolean;
+	/** Ready (#1616): the countdown between waves ends now. Consumed; absent reads as never. */
+	ready?(): boolean;
 }
 
 export interface RunStep {
@@ -1216,7 +1238,19 @@ export interface RunStep {
 	 * flight/flyby): once per pass, for the whoosh. Absent: no pass.
 	 */
 	readonly flyby?: Flyby;
+	/**
+	 * The depot's store this step (#1616): what was bought, a press that could
+	 * not buy (`short` of dolls, or nothing it can take now), or Ready said.
+	 */
+	readonly store?: {
+		readonly bought?: StoreItem;
+		readonly refused?: { readonly item: StoreItem; readonly why: StoreRefusal };
+		readonly ready?: true;
+	};
 }
+
+/** Why the store could not sell (#1616): too few dolls, or nothing to put it in. */
+export type StoreRefusal = 'short' | 'full' | 'closed';
 
 /** A run over (#1590, core/waves): how it ended and what the score is made of. */
 export interface RunOver {
@@ -1368,7 +1402,10 @@ export function createRun(
 		// The beacon back on its shelf every run (#927), a retry too.
 		...(rules.beacon ? { beacon: createBeacon() } : {}),
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
-		...(rules.spacy ? { spacy: createLift() } : {})
+		...(rules.spacy ? { spacy: createLift() } : {}),
+		// An empty wallet every run (#1616), a retry too: it carries over between waves only.
+		// TDD stub: no wallet yet
+		...(rules.economy && false ? { wallet: createWallet() } : {})
 	});
 }
 
@@ -1523,7 +1560,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		rules
 	);
 	// Every foe reports what it did (#971 S4), before the waves move on.
-	const done = advanceWaves(reported(body.run, fought, rules), rules);
+	const done = shop(advanceWaves(reported(body.run, fought, rules), rules), input, rules);
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
 	const heard = rules.roam?.alert
@@ -3399,13 +3436,162 @@ function minded(lead: Lead, foe: Lead, rules: RunRules, salt: number): Lead {
 }
 
 /** The waves (#447), last of all: a cleared wave, the quiet, the breach, the win. */
+const countdowns = new WeakMap<WaveTuning, WaveTuning>();
+
+/**
+ * The waves' tuning as the run steps them: with the economy (#1616), the
+ * quiet between waves is its countdown. The same object step after step.
+ */
+export function waveTuning(rules: RunRules): WaveTuning | null {
+	const waves = rules.waves;
+	const economy = rules.economy;
+	if (!waves || !economy || waves) return waves ?? null; // TDD stub
+	let tuned = countdowns.get(waves);
+	if (!tuned || tuned.quietMs !== economy.countdownMs) {
+		// WAVES types its quiet as its own number; the countdown is the economy's.
+		tuned = { ...waves, quietMs: economy.countdownMs } as WaveTuning;
+		countdowns.set(waves, tuned);
+	}
+	return tuned;
+}
+
+/**
+ * Whole seconds left on the countdown between waves (#1616), or null when
+ * none runs: the economy off, or no wave just cleared.
+ */
+export function countdownLeft(run: Run, rules: RunRules): number | null {
+	const economy = rules.economy;
+	const w = run.waves;
+	if (!economy || !w || w.phase !== 'quiet' || w.over || run.death.mia) return null;
+	return secondsLeft(w.phaseMs, economy);
+}
+
+/** Within reach of a standing depot's rack (#1616): its building, or null. */
+function depotNear(run: Run, rules: RunRules): number | null {
+	const economy = rules.economy;
+	const racks = rules.repair?.racks;
+	if (!economy || !racks || playerModeOf(run) !== 'foot' || run.drive || run.tramRide) return null;
+	const pilot = bodyAt(run);
+	const gone = run.repair?.gone ?? [];
+	const rack = racks.find(
+		(k) =>
+			!gone.includes(k.building) &&
+			Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= economy.reach &&
+			Math.abs(pilot.y - k.at.y) <= economy.sameFloor
+	);
+	return rack ? rack.building : null;
+}
+
+/**
+ * The depot store the pilot stands at (#1616): its building while the
+ * countdown runs and the pilot is on foot beside a standing depot, else null.
+ * The HUD shows the store's chips on it; the step sells only then.
+ */
+export function storeNow(run: Run, rules: RunRules): number | null {
+	if (!run.wallet || countdownLeft(run, rules) === null || run) return null; // TDD stub
+	return depotNear(run, rules);
+}
+
+/** What buying `item` would do now (#1616): null if it can, else why not. */
+export function storeRefusal(run: Run, rules: RunRules, item: StoreItem): StoreRefusal | null {
+	const economy = rules.economy;
+	if (!economy || !run.wallet || storeNow(run, rules) === null) return 'closed';
+	if (run.wallet.dolls < economy.prices[item]) return 'short';
+	return stocked(run, rules, item) ? null : 'full';
+}
+
+/** The run with `item` put where it goes (#1616), or null when there is nowhere to put it. */
+function stocked(run: Run, rules: RunRules, item: StoreItem): Run | null {
+	const economy = rules.economy!;
+	const m = run.meters;
+	switch (item) {
+		case 'beacon': {
+			// Into the hand (#918: one item at a time); one beacon in the city at a time (#927).
+			const b = run.beacon;
+			if (!rules.beacon || !b || heldBy(run, rules)) return null;
+			if (b.phase !== 'shelf' && b.phase !== 'spent') return null;
+			return {
+				...run,
+				beacon: { ...b, phase: 'carried', planted: null, strike: null, marked: [] }
+			};
+		}
+		case 'swarm': {
+			// Loaded into the Veritech's bay wherever it is parked (Scout's call): no crate to carry.
+			if (!m || (m.bay === 'salvo' && m.missiles.level >= m.missiles.max)) return null;
+			return { ...run, meters: loadBay(m, 'salvo', economy.swarmTicks) };
+		}
+		case 'rockets': {
+			if (!m || (m.bay === 'dumbfire' && m.missiles.level >= m.missiles.max)) return null;
+			return { ...run, meters: loadBay(m, 'dumbfire', m.missiles.max) };
+		}
+		case 'max': {
+			// The old protoculture tick (#444), bought: a stand-in until David names its object.
+			if (!m) return null;
+			return {
+				...run,
+				meters: raiseBars(m, economy.maxTicks),
+				shield: rules.shield
+					? raiseShield(run.shield, economy.maxTicks, run.clock, rules.shield)
+					: run.shield
+			};
+		}
+	}
+}
+
+/**
+ * The store and the countdown, each step (#1616): every buy press read (and
+ * any the store cannot take refused, so none banks up), then Ready, which
+ * ends the countdown at once: the rumble and the next wave follow as at zero.
+ */
+function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const economy = rules.economy;
+	const asked = STORE_ITEMS.filter((item) => input.buy?.(item) ?? false);
+	const ready = input.ready?.() ?? false;
+	if (!economy || !step.run.wallet || economy) return step; // TDD stub
+	let run = step.run;
+	let store: NonNullable<RunStep['store']> | undefined;
+	for (const item of asked) {
+		const why = storeRefusal(run, rules, item);
+		const paid = why ? null : pay(run.wallet!, item, economy);
+		const next = paid ? stocked(run, rules, item) : null;
+		if (!paid || !next) {
+			store = { ...store, refused: { item, why: why ?? 'full' } };
+			continue;
+		}
+		run = { ...next, wallet: paid };
+		store = { ...store, bought: item };
+	}
+	if (ready && countdownLeft(run, rules) !== null && run.waves) {
+		run = {
+			...run,
+			waves: { ...run.waves, phaseMs: Math.max(run.waves.phaseMs, economy.countdownMs) }
+		};
+		store = { ...store, ready: true };
+	}
+	return store ? { ...step, run, store } : step;
+}
+
+/** A doll picked up (#361, #1616): one in the wallet with the economy, else a tick on every bar (#444). */
+export function collectDoll(run: Run, rules: RunRules): Run {
+	// TDD stub
+	if (rules.economy && run.wallet && false) return { ...run, wallet: earnDoll(run.wallet) };
+	return collectProtoculture(run, rules);
+}
+
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia) return step;
 	// Raids (#834): the cutscene runs on until the wave is down; the next breaks in elsewhere.
 	const raid = run.raid && rules.raid ? raidStep(run, rules) : null;
 	const before = raid?.raid ?? null;
-	const out = stepWaves(run.waves, run.lead, rules.arrival, STEP_MS, rules.waves, raid?.next);
+	const out = stepWaves(
+		run.waves,
+		run.lead,
+		rules.arrival,
+		STEP_MS,
+		waveTuning(rules)!,
+		raid?.next
+	);
 	const after = raid?.blasted() ?? before;
 	return {
 		...step,
@@ -3773,6 +3959,8 @@ function frozen(run: Run, input: RunInput, used = false): Run {
 	const tap = input.exitTap?.() ?? false;
 	const held = input.exitHeld?.() ?? false;
 	input.skip?.();
+	for (const item of STORE_ITEMS) input.buy?.(item);
+	input.ready?.();
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
 	return {
 		...owing(run, (exit || !!run.tapOwed) && !tap && !held),

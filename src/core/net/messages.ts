@@ -34,6 +34,7 @@ export const PRESSES = [
 	'drop',
 	'exitTap',
 	'skip'
+	// TDD stub: the store's presses come next.
 ] as const;
 export type Press = (typeof PRESSES)[number];
 
