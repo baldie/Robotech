@@ -16,7 +16,18 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { WAVES, msSinceVictory, victorious, type WaveEvents } from './waves';
+import {
+	WAVES,
+	canGoEndless,
+	endlessLineup,
+	msSinceVictory,
+	victorious,
+	type WaveEvents
+} from './waves';
+import { applyAct } from '../net/acts';
+import { createLoopback, createNetClient, startRun, type RunStart } from '../net';
+import { pickWaves } from './waves';
+import type { RunStep } from '../run';
 import { DEATH } from '../death/death';
 import { killShot } from '../net/probes';
 import { foeLook, PODS } from '../foes/pods';
@@ -292,6 +303,114 @@ describe('dying in the won window (#1570)', () => {
 		expect(run.death.mia).not.toBeNull();
 		expect(victorious(run.waves, r.waves) && !!run.death.mia).toBe(false);
 		expect(msSinceVictory(run.waves, r.waves)).toBeNull();
+	});
+});
+
+describe('endless waves after victory (#1590)', () => {
+	const r = rules({ pods: PODS, death: DEATH });
+	/** A run with the boss down and the victory stamp landed, `kills` foes downed on the way. */
+	function stamped(kills = 7): Run {
+		const run = createRun(r, 'chase', 150);
+		return {
+			...run,
+			lead: down(run.lead!),
+			waves: {
+				...run.waves!,
+				index: 2,
+				phase: 'won',
+				phaseMs: WAVES.victoryMs + WAVES.promptMs,
+				escorts: [],
+				kills
+			}
+		};
+	}
+	function steps(run: Run, n: number) {
+		const out: RunStep[] = [];
+		for (let i = 0; i < n; i++) {
+			const step = stepRun(run, pilot, r);
+			out.push(step);
+			run = step.run;
+		}
+		return { run, out };
+	}
+
+	it('the endless act lifts the stamp and the fourth wave breaks in from the endless lineup', () => {
+		const won = stamped();
+		expect(canGoEndless(won.waves, r.waves)).toBe(true);
+		const run = applyAct(won, r, { kind: 'endless' });
+		expect(run.waves).toMatchObject({ phase: 'quiet', endless: {} });
+		expect(victorious(run.waves, r.waves)).toBe(false);
+		const broke = until(run, r, (now) => now.waves!.index === 3, 60 * 40).run;
+		expect(broke.waves!.phase).toBe('fighting');
+		const seed = broke.waves!.endless!.seed;
+		expect([broke.lead, ...broke.waves!.escorts].map((f) => f!.role)).toEqual(
+			endlessLineup(1, seed).map((s) => s.role)
+		);
+		// Mid-run the act does nothing.
+		expect(applyAct(broke, r, { kind: 'endless' })).toBe(broke);
+	});
+
+	it('death ends the run and says so once, with the score inputs: kills and time', () => {
+		let run = applyAct(stamped(7), r, { kind: 'endless' });
+		run = steps(run, 30).run;
+		run = killShot(run, r, { x: 0, y: 2, z: 20 });
+		expect(run.death.mia).not.toBeNull();
+		const { out } = steps(run, 120);
+		const overs = out.filter((s) => s.over);
+		expect(overs).toHaveLength(1);
+		expect(overs[0]!.over).toMatchObject({ why: 'mia', kills: 7, wave: 3, endless: true });
+		expect(overs[0]!.over!.ms).toBeGreaterThan(0);
+		expect(overs[0]!.over!.ms).toBe(run.clock);
+	});
+
+	it('quitting from ESC ends the run the same way, the world held', () => {
+		let run = applyAct(stamped(4), r, { kind: 'endless' });
+		run = steps(run, 30).run;
+		const quit = applyAct(run, r, { kind: 'quit' });
+		const { run: after, out } = steps(quit, 60);
+		const overs = out.filter((s) => s.over);
+		expect(overs).toHaveLength(1);
+		expect(overs[0]!.over).toMatchObject({ why: 'quit', kills: 4, endless: true });
+		expect(overs[0]!.over!.ms).toBe(quit.clock);
+		expect(after.waves!.over).toBe('quit');
+		// Held: nothing moves under it.
+		expect(after.craft.position).toEqual(out[0]!.run.craft.position);
+		// Outside an endless run there is nothing to quit.
+		const plain = createRun(r, 'chase', 150);
+		expect(applyAct(plain, r, { kind: 'quit' })).toBe(plain);
+	});
+
+	it('a death in the three-wave run reports its run over too, for the high scores (#1589)', () => {
+		let run = createRun(r, 'chase', 150);
+		run = killShot(run, r, { x: 0, y: 2, z: 20 });
+		const overs = steps(run, 30).out.filter((s) => s.over);
+		expect(overs).toHaveLength(1);
+		expect(overs[0]!.over).toMatchObject({ why: 'mia', kills: 0, wave: 1, endless: false });
+	});
+});
+
+describe('the same seed and inputs give the same endless run (#1590, #835 loopback)', () => {
+	it('through the local server as in the direct loop, the endless waves and the run over alike', () => {
+		const r = rules({ pods: PODS, death: DEATH, waves: pickWaves('?wave=endless') });
+		const start: RunStart = { from: 'chase', speed: 150, stages: [] };
+		const ticks = 60 * 8;
+		let a = startRun(r, start);
+		const client = createNetClient(createLoopback());
+		let b = client.start(start, r);
+		for (let t = 0; t < ticks; t++) {
+			a = stepRun(a, pilot, r).run;
+			b = client.step(b, pilot, r).run;
+		}
+		expect(a.waves!.endless).toBeTruthy();
+		expect(a.waves!.index).toBe(WAVES.lineup.length);
+		expect(b).toEqual(a);
+		a = applyAct(a, r, { kind: 'quit' });
+		b = client.act(b, { kind: 'quit' }, r);
+		const sa = stepRun(a, pilot, r);
+		const sb = client.step(b, pilot, r);
+		expect(sb.over).toEqual(sa.over);
+		expect(sa.over?.why).toBe('quit');
+		expect(sb.run).toEqual(sa.run);
 	});
 });
 

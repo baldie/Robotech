@@ -18,7 +18,8 @@ describe('shop signs off the windows (#1386)', () => {
 			expect(seen && ['band', 'nearest', 'shrunk'].some((m) => seen.has(m as never)), f).toBe(true);
 		}
 		expect([...(tally.byFacade.get('curtain') ?? [])]).toEqual(['kept']);
-		expect([...(tally.byFacade.get('plain') ?? [])]).toEqual(['clear']);
+		// A plain wall has no glass over the shop: its sign moves only to clear the cornice (#1733).
+		expect([...(tally.byFacade.get('plain') ?? [])].sort()).toEqual(['band', 'clear']);
 	}, 120_000);
 	it("takes a MARKET fascia off the first floor windows (David's screenshot)", () => {
 		const market = city.before.signs.findIndex((s, i) => {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { deadEndChecks, waysOut, walkGraph } from './deadEnds.checks';
 import { interiorFor, streetDoorsOf } from './interior';
+import { OPEN_PREFAB_IDS } from './kits';
 import { macrossCity } from './levels';
 import { cityLayout, withDeadEnds } from './layout';
+import { cityLayout as gameCity } from './simCity';
 
 // No dead-end buildings on foot (#1065): the walkable graph over every
 // building of one city, and every eighth building's whole inside. Every
@@ -11,6 +13,44 @@ const city = macrossCity(3, { hull: true });
 
 describe('no dead ends, city 3', () => {
 	deadEndChecks({ city, inside: city.buildings.map((_, id) => id).filter((id) => id % 8 === 0) });
+});
+
+// The game's own city (#1706): the layout above plus everything simCity adds
+// on top, the walk-in prefabs (#1381) among it. Seed 4 holds one of every
+// walk-in kind; the sweep walks several more.
+const game = gameCity('', 4);
+
+describe("no dead ends, the game's city 4", () => {
+	deadEndChecks({
+		city: game,
+		inside: game.buildings
+			.map((_, id) => id)
+			.filter((id) => id % 8 === 0 || game.buildings[id]!.prefab?.open)
+	});
+
+	it('walks every walk-in kind (the source of truth: kits OPEN_PREFAB_IDS), each two ways out', () => {
+		const g = walkGraph(game);
+		for (const kind of OPEN_PREFAB_IDS) {
+			const ids = g.enterable.filter((id) => game.buildings[id]!.prefab?.id === kind);
+			expect(ids.length, `no enterable ${kind} in the game's city 4`).toBeGreaterThan(0);
+			for (const id of ids) expect(waysOut(g, id), `${kind} (building ${id})`).toBe(2);
+		}
+	});
+});
+
+// Seed 6's bank (#1742): its stair core's spine, as its stream first draws it,
+// runs across the way in from its back doorway, and its side doorway faces a
+// neighbour 1.6 m off. The city turns its core the other way, so it has two.
+describe("the game's city 6: the bank whose core blocked its back doorway", () => {
+	const six = gameCity('', 6);
+	const bank = six.buildings.findIndex((b) => b.prefab?.open && b.prefab.id === 'bank');
+
+	it('opens one of its doorways', () => {
+		expect(bank, 'no walk-in bank in city 6').toBeGreaterThanOrEqual(0);
+		expect(six.buildings[bank]!.prefab!.open!.back?.length).toBe(1);
+	});
+
+	deadEndChecks({ city: six, inside: [bank] });
 });
 
 describe('the doors that make it', () => {

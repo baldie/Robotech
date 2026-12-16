@@ -35,6 +35,7 @@ import type { Box } from '../collision/proxy';
 import { BOOM, BOOM_SIZE, boomTime } from '../boom/boom';
 import { seeded } from '../breach/random';
 import { momentZoom } from './flight';
+import { playsCutScenes } from '../guardian/windowCut';
 import { isDown } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Lead } from '../guide/lead';
@@ -444,6 +445,21 @@ export function stepShutter(shut: number, open: boolean, dtMs: number, t: RaidTu
 /** Whether the cutscene is on: the player's machine is held and the foes hold their fire. */
 export function raidWatching(raid: Raid | null | undefined): boolean {
 	return !!raid?.scene;
+}
+
+/**
+ * Whether the raid's cut scene plays (#1599): the scene on, in a world that
+ * plays cut scenes (guardian/windowCut `playsCutScenes`, the one check). A
+ * world that plays none (multiplayer) keeps the scene as the arrival's
+ * timeline, its hole opening and its foes' touchdown as ever, but nobody
+ * watches it: no camera, no letterbox, no held stick. The one check the
+ * raid's cut scene asks, in core and in the view.
+ */
+export function raidCut(
+	raid: Raid | null | undefined,
+	rules: { readonly cutScenes?: boolean }
+): boolean {
+	return playsCutScenes(rules) && raidWatching(raid);
 }
 
 /**

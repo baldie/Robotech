@@ -58,6 +58,7 @@
 **Planned, not queued**
 **Press edges come from the input record**
 **Read the constitution first. It is binding and it is short.**
+**Red main holds merges**
 **Releasing a claim without a PR:**
 **Render only reads.**
 **Review gate**
@@ -68,6 +69,7 @@
 **Stuck PRs**
 **Sweep worktrees**
 **Tag every new kill switch `sim` or `view`**
+**New things on screen cast shadows**
 **The TDD gate**
 **Two TypeScripts**
 **The edit loop.**
@@ -88,6 +90,7 @@
 **public**
 **skip LFS by default**
 **this repo's**
+**The boot-chunk guard**
 **The bug producer**
 **Bugs found by agents: repro first.**
 **Every option on a visual card is visible before you file it**
@@ -96,3 +99,6 @@
 **Something else: talk to Tower**
 **Anything filed for David is a card**
 **Tower owes**
+**Red main files a bug**
+**Builders start their own reviewer**
+**Builders review their own PRs.**

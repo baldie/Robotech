@@ -13,8 +13,10 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { defaultShieldTuning } from '../collision/shield';
 import { pickDeath } from '../death/death';
 import {
+	countdownLeft,
 	createRun,
 	stepReads,
+	storeNow,
 	stepRun,
 	suspendRun,
 	type Run,
@@ -49,6 +51,16 @@ import {
 	PROBE_ACTS,
 	applyAct
 } from '.';
+import { BUY_PRESS } from './input';
+import { ECONOMY } from '../economy/economy';
+import { REPAIR, type Rack } from '../depot/repair';
+import { METERS } from '../meters/meters';
+import { WAVES } from '../waves/waves';
+import { DEATH } from '../death/death';
+import * as onFootCode from '../onfoot';
+import { PILOT } from '../onfoot';
+import { ceilingBreach } from '../arrival/ceiling';
+import { cityLayout } from '../city/layout';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -130,7 +142,9 @@ function device() {
 		missile: take('missile'),
 		exit: take('exit'),
 		drop: take('drop'),
-		skip: take('skip')
+		skip: take('skip'),
+		buy: (item) => pending.delete(BUY_PRESS[item]),
+		ready: take('ready')
 	};
 	return {
 		input,
@@ -190,6 +204,51 @@ function viaLoopback(start: RunStart, r: RunRules, beats: readonly Beat[]) {
 		runs.push(run);
 	}
 	return { runs, reads: d.reads };
+}
+
+/** A depot's rack by the spawn: the pilot stands at its store (#1616). */
+const rack: Rack = { building: 3, at: { x: 10, y: 0, z: 0 } };
+const DOLLS = 20;
+
+/** The endless economy's rules, the wave just cleared, the pilot out at the depot with dolls in hand. */
+function economyRun(): { r: RunRules; start: RunStart } {
+	const r = rules({
+		foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
+		shield: defaultShieldTuning,
+		death: DEATH,
+		meters: METERS,
+		waves: WAVES,
+		repair: { racks: [rack], tuning: REPAIR },
+		economy: ECONOMY,
+		// The waves step only with an arrival (the next wave breaks in through it).
+		arrival: ceilingBreach(cityLayout(7))
+	});
+	const start: RunStart = {
+		from: 'chase',
+		speed: 0,
+		stages: [
+			{ kind: 'store', left: 40, dolls: DOLLS },
+			{ kind: 'pilot', at: { x: rack.at.x + 2, y: 0, z: rack.at.z }, yaw: 0 }
+		]
+	};
+	return { r, start };
+}
+
+/** A seeded shopper: the buys now and then, Ready late on, the trigger and stick as `script`. */
+function shopping(seed: number, ticks: number): Beat[] {
+	let s = seed >>> 0;
+	const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32) as number;
+	const buys: Press[] = ['buyBeacon', 'buySwarm', 'buyRockets', 'buyMax'];
+	return Array.from({ length: ticks }, (_, t) => ({
+		...(t === 3
+			? { press: ['buyMax'] as Press[] }
+			: t === 400
+				? { press: ['ready'] as Press[] }
+				: rand() < 0.03
+					? { press: [buys[Math.floor(rand() * buys.length)]!] }
+					: {}),
+		fire: rand() < 0.3
+	}));
 }
 
 const record: InputRecord = {
@@ -291,6 +350,24 @@ describe('the loopback and the direct loop (#835): same seed, same inputs, same 
 			for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
 			expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
 		});
+
+	it('in the endless economy (#1704): the store and Ready, pressed between waves', () => {
+		const { r, start } = economyRun();
+		const beats = shopping(1704, 600);
+		const a = direct(startRun(r, start), r, beats);
+		const b = viaLoopback(start, r, beats);
+		expect(b.reads).toBe(a.reads);
+		for (let t = 0; t < beats.length; t += 50) expect(b.runs[t]).toEqual(a.runs[t]);
+		expect(b.runs.at(-1)).toEqual(a.runs.at(-1));
+		// The comparison means something: the store opened, sold, and Ready ended the countdown.
+		const first = a.runs[0]!;
+		expect(storeNow(first, r)).toBe(rack.building);
+		expect(first.waves?.phase).toBe('quiet');
+		const sold = a.runs.find((run) => run.wallet!.upgrades > 0);
+		expect(sold?.wallet?.dolls).toBeLessThan(DOLLS);
+		expect(countdownLeft(a.runs.at(-1)!, r)).toBeNull();
+		expect(a.runs.at(-1)!.waves?.phase).not.toBe('quiet');
+	});
 
 	it('acts between steps reach the server as acts, and the runs stay the same', () => {
 		const r = rules();
@@ -470,6 +547,9 @@ describe('the wire check (#835): only client messages reach the server', () => {
 		const through = { kind: 'act', act: { kind: 'through', craft: [1400], lead: [] } };
 		expect(isClientMessage(JSON.parse(JSON.stringify(through)))).toBe(true);
 		expect(isClientMessage({ kind: 'act', act: { kind: 'amend' } })).toBe(false);
+		// The Victory choice and the ESC menu's End run (#1590).
+		expect(isClientMessage({ kind: 'act', act: { kind: 'endless' } })).toBe(true);
+		expect(isClientMessage({ kind: 'act', act: { kind: 'quit' } })).toBe(true);
 		expect(isClientMessage({ kind: 'act' })).toBe(false);
 	});
 

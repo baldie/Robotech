@@ -10,11 +10,13 @@
  * same city box for box. What draws it, and what breaks in it while a run
  * plays (the street's breakables, the ruins), stays the page's for now.
  */
+import { withPrefabBackDoors } from './interior';
 import type { CeilingBreach } from '../arrival/arrival';
 import { cityEntry, pickEntry, raidHall } from '../arrival/wall';
 import type { GrazeTuning } from '../collision/graze';
 import type { Box } from '../collision/proxy';
 import { pickDepotKind, pickRepair, withDepots } from '../depot/depots';
+import { pickDepotMast } from '../depot/mast';
 import { CITY_FLOOR, type Floor } from '../guardian/floor';
 import { boulevardZ, leadRoute } from '../guide/route';
 import { roamWorld, type RoamWorld } from '../guide/roam';
@@ -32,6 +34,7 @@ import { setOpenEnds } from './facade';
 import { pickEndDoors } from './endDoors';
 import { pickHoldDress } from './holdDress';
 import {
+	pickBakedCollision,
 	pickPrefabDoors,
 	pickPrefabs,
 	pickTowers,
@@ -96,7 +99,12 @@ export function cityLayout(search: string, seed: number): CityLayout {
 		: city;
 	// Pre-built buildings (#1295): a few lots take Tactical City's whole buildings, sealed;
 	// standard, `?prefabs=old` the generated ones everywhere. After the depots, so none moves.
-	const sealed = pickPrefabs(search) === 'old' ? repaired : withPrefabs(repaired);
+	// Their collision baked from each model's geometry (#1525): standard, `?bakedcollision=off`
+	// (a `sim` kill switch) the hand-made boxes.
+	const sealed =
+		pickPrefabs(search) === 'old'
+			? repaired
+			: withPrefabs(repaired, undefined, pickBakedCollision(search) === 'baked');
 	// Pre-built doors (#1381): sealed, as ever; `?prefabdoors=open` (Options > Experimental) the
 	// bank and the cafe enterable, on the same lots. `sim`: their doors and insides are walked.
 	const prefabbed = pickPrefabDoors(search) === 'open' ? withOpenPrefabs(sealed) : sealed;
@@ -117,9 +125,13 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	// Shop signs off the windows (#1386): standard; `?signband=off` the old fixed heights.
 	// Last, so every wall and awning it reads is the one drawn.
 	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;
-	// The U.N. Spacy hangar (#1258): Options > Experimental, `?unhangar=on`. `sim`: its hall is dug
+	// The U.N. Spacy hangar (#1258): on, `?unhangar=off` kills it. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
-	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
+	const hangared = pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
+	// A back door in each walk-in prefab (#1706): one of its model's own doorways, so none is a
+	// dead end (#1065). `sim`; `?deadends=on` (withDeadEnds, above) leaves them shut. Last: it
+	// reads the ground, props and buildings round each.
+	return withPrefabBackDoors(hangared);
 }
 
 /** The depots' stores off the hangar's lift (#1258): nothing stands on its door. */
@@ -198,7 +210,9 @@ export function citySim(
 		// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off`.
 		endDoors: pickEndDoors(search),
 		placements: evacuation.cars.length ? [...dressing, ...evacuation.cars] : dressing,
-		stores
+		stores,
+		// The depots' masts (#1699): solid where they are drawn, gone with `?depotmast=off`.
+		masts: pickDepotMast(search)
 	});
 	// The UN Spacy's checkpoints at the road exits (#1211): standard (#1252), `sim`: solid to
 	// the pilot. Laid round everything the pilot meets already.

@@ -21,7 +21,8 @@ const UNHAZED: Readonly<Record<string, string>> = {
 	'Tram glass': 'a faint tint over the train, which is hazed already',
 	'City beacons': 'lamps, meant to stay bright at any distance',
 	'wounded smoke': 'the fighter’s own damage trail, always close to the eye',
-	'City shadow': 'shadow-map depth, never drawn as colour'
+	'City shadow': 'shadow-map depth, never drawn as colour',
+	'Last-leg soot': 'wall decals that fade out over the haze’s range themselves (#1710, hazeRange)'
 };
 
 const exempt = (m: Material) => Object.keys(UNHAZED).some((name) => m.name.startsWith(name));

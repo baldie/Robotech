@@ -391,22 +391,40 @@ export function seatSide(
  * (m: `right` across, `up` to the floor the seated pose rests on, `ahead`
  * along the nose). A silhouettes guess (Taste.md): about the River City cars'
  * cabins, each seat a little under half the half-width out, the hips a little
- * behind the middle, the floor rising with the car's height (the van's high cab).
+ * behind the middle. The floor is the car kind's own (`SEAT_FLOOR`, #1646), so
+ * no boot shows under the sill; a car of no kind there takes a share of its height.
  */
 export function seatSpot(
-	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'>,
+	car: Pick<ParkedCar, 'hw' | 'hd' | 'h'> & { readonly item?: ItemRef },
 	seat: CarSeat
 ): { right: number; up: number; ahead: number } {
 	const side = seat === 'driver' ? DRIVER_SIDE : -DRIVER_SIDE;
 	return {
 		right: side * car.hw * SEAT_SPOT.across,
-		up: car.h * SEAT_SPOT.floor,
+		up: (car.item && SEAT_FLOOR[shut(car.item)]) ?? car.h * SEAT_SPOT.floor,
 		ahead: -car.hd * SEAT_SPOT.back
 	};
 }
 
 /** seatSpot's shares of the car's half-width, height and half-length. */
-export const SEAT_SPOT = { across: 0.3, floor: 0.06, back: 0.08 } as const;
+export const SEAT_SPOT = { across: 0.3, floor: 0.15, back: 0.08 } as const;
+
+/**
+ * The floor the seated pose's soles rest on in each River City car (#1646),
+ * m over the ground, read off the baked models (core/drive/seatFit.test.ts
+ * holds the pose inside each): the cabin floor, just over the sill (the side's
+ * bottom, 0.17 to 0.24 m), for the cars; the van's driver sits up high in its
+ * cab, so its pose's floor is a footrest over the van's floor, the hips on its
+ * high seat and the head up in the windscreen.
+ */
+export const SEAT_FLOOR: Readonly<Partial<Record<ItemRef, number>>> = {
+	'rivercars/hatch': 0.22,
+	'rivercars/ev': 0.21,
+	'rivercars/classic': 0.24,
+	'rivercars/sedan': 0.22,
+	'rivercars/taxi': 0.22,
+	'rivercars/van': 0.55
+};
 
 /** A car as it stands now: where it was parked, or where it was left. */
 export function carNow(

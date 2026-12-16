@@ -75,6 +75,7 @@ import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 import { pickDeckDetail } from '../core/deckDetail';
 import { hullDetail } from '../core/hullPlating';
 import { applyDeckDetail } from './deckDetail';
+import { setSunCasting } from './shadowPolicy';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = CAMERA_FOV;
@@ -159,6 +160,11 @@ export interface GameScene {
 	 * `burst` is the transform's (core/exhaust/scorch transformBurst).
 	 */
 	jets(into: Jet[], burst: number): void;
+	/**
+	 * Lets meshes cast in the sun's cascades and take their shadows
+	 * (lighting.shade): the multiplayer tracer's copies (#1645).
+	 */
+	shade(meshes: readonly AbstractMesh[]): void;
 }
 
 /**
@@ -257,6 +263,13 @@ export async function createScene(
 		lowPower,
 		shadows: pickShadows(search)
 	});
+	// What a view registers with castShadow casts in the sun's cascades where no
+	// city rig runs (#1650; the rig takes them back, city/shadowRig.ts).
+	setSunCasting(
+		scene,
+		(meshes) => lighting.shade(meshes),
+		(meshes) => lighting.unshade(meshes)
+	);
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
@@ -487,6 +500,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		shade: (meshes) => lighting.shade(meshes),
 		motes,
 		project(point) {
 			projectWorld.set(point.x, point.y, point.z);

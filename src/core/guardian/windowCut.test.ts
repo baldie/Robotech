@@ -57,14 +57,19 @@ type Presses = {
 	skip?: readonly number[];
 	transform?: readonly number[];
 	fire?: readonly number[];
+	/** The store's presses (#1616): latched as a device latches them, consumed when read. */
+	buy?: readonly number[];
+	ready?: readonly number[];
 };
-function player(script: Presses & { readonly stand?: boolean }) {
+function player(script: Presses & { readonly stand?: boolean }, latched = new Set<string>()) {
 	let step = -1;
 	let held = 0;
 	return {
 		launch: () => false,
 		intent: () => {
 			step++;
+			if (script.buy?.includes(step)) latched.add('buy');
+			if (script.ready?.includes(step)) latched.add('ready');
 			return { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
 		},
 		transform: () => script.transform?.includes(step) ?? false,
@@ -72,6 +77,8 @@ function player(script: Presses & { readonly stand?: boolean }) {
 		exit: () => script.g?.includes(step) ?? false,
 		fire: () => script.fire?.includes(step) ?? false,
 		skip: () => script.skip?.includes(step) ?? false,
+		buy: () => latched.delete('buy'),
+		ready: () => latched.delete('ready'),
 		foot: () => onFootCode.STAND_STILL
 	} satisfies RunInput;
 }
@@ -182,6 +189,21 @@ describe('the punch-in cut (#1483)', () => {
 			expect(out.run.mode?.reach).toBeUndefined();
 			// Still the Battloid it was: the press that skipped did nothing else.
 			expect(out.run.mode?.form).toBe('battloid');
+		});
+
+	for (const [label, press] of [
+		['a buy at the store', { buy: [12] }],
+		['Ready', { ready: [12] }]
+	] as const)
+		it(`${label} (#1704) skips it too, and is spent there: nothing banks for after the cut`, () => {
+			const { run, r, doll } = stood();
+			const latched = new Set<string>();
+			const out = go(run, player({ g: [0], ...press }, latched), 14, r);
+			expect(out.cutSteps).toBeLessThan(14);
+			expect(out.run.windowCut ?? null).toBeNull();
+			expect(out.reached).toEqual([doll.id]);
+			// Read by the cut's step, so no later step sees it.
+			expect([...latched]).toEqual([]);
 		});
 
 	it('a world that plays no cut scenes (#1599) has the same reach, no cut; an ordinary window none either', () => {

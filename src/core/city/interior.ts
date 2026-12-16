@@ -59,6 +59,7 @@ import { inBand, inHull } from './hull';
 import { groundAt, levelsOf, tramStairRects } from './levels';
 import { bunkerInterior } from './bunker';
 import type { Placement } from './dressing';
+import { placedDoorways } from './prefabs';
 
 export {
 	cellsAround,
@@ -730,10 +731,10 @@ function doorSpanInBay(k: number): Span {
 	};
 }
 
-/** Is the inside of the doorway (3 m deep) clear of the core? */
-function approachClear(frame: Frame, f: Facet, span: Span): boolean {
+/** Is the inside of the doorway (3 m deep, or `deep`) clear of the core? */
+function approachClear(frame: Frame, f: Facet, span: Span, deep = 3): boolean {
 	for (const m of [span.u0, (span.u0 + span.u1) / 2, span.u1])
-		for (const d of [0.5, 1.5, 3]) {
+		for (const d of [0.5, deep / 2, deep]) {
 			const p = along(f, m);
 			const q: XZ = [p[0] - f.out[0] * d, p[1] - f.out[1] * d];
 			if (nearCore(toLocal(frame, q), 0.6)) return false;
@@ -853,29 +854,82 @@ function fixedDoors(
 	facets: readonly Facet[],
 	at: readonly (readonly [number, number])[]
 ): DoorPlan[] {
-	const out: DoorPlan[] = [];
-	for (const c of at) {
-		const i = facets.findIndex((f) => {
-			const l = len(sub(f.b, f.a));
-			const u = ((c[0] - f.a[0]) * (f.b[0] - f.a[0]) + (c[1] - f.a[1]) * (f.b[1] - f.a[1])) / l;
-			const off = (c[0] - f.a[0]) * f.out[0] + (c[1] - f.a[1]) * f.out[1];
-			return Math.abs(off) < 0.01 && u > STREET_DOOR.width / 2 && u < l - STREET_DOOR.width / 2;
-		});
-		if (i < 0) continue;
-		const f = facets[i]!;
-		const m = len(sub([c[0], c[1]], f.a));
-		out.push({
-			facet: i,
-			span: {
-				u0: m - STREET_DOOR.width / 2,
-				u1: m + STREET_DOOR.width / 2,
-				y0: GROUND,
-				y1: GROUND + STREET_DOOR.height
-			},
-			shop: false
-		});
-	}
-	return out;
+	return at.flatMap((c) => {
+		const d = doorAt(facets, c, STREET_DOOR.width, GROUND + STREET_DOOR.height);
+		return d ? [d] : [];
+	});
+}
+
+/**
+ * A door on the facet whose plane holds `c` (its middle), `width` wide, from
+ * the ground floor up to `top`; null where no facet holds it whole.
+ */
+function doorAt(
+	facets: readonly Facet[],
+	c: readonly [number, number],
+	width: number,
+	top: number
+): DoorPlan | null {
+	const i = facets.findIndex((f) => {
+		const l = len(sub(f.b, f.a));
+		const u = ((c[0] - f.a[0]) * (f.b[0] - f.a[0]) + (c[1] - f.a[1]) * (f.b[1] - f.a[1])) / l;
+		const off = (c[0] - f.a[0]) * f.out[0] + (c[1] - f.a[1]) * f.out[1];
+		return Math.abs(off) < 0.01 && u > width / 2 && u < l - width / 2;
+	});
+	if (i < 0) return null;
+	const m = len(sub([c[0], c[1]], facets[i]!.a));
+	return {
+		facet: i,
+		span: { u0: m - width / 2, u1: m + width / 2, y0: GROUND, y1: top },
+		shop: false
+	};
+}
+
+/**
+ * The city with a back door in each walk-in pre-built building (#1706): the
+ * first of its model's own doorways (core/city/prefabs `PrefabEnter.back`)
+ * that is clear of its stair core inside and has walkable ground outside, as
+ * `backDoors` picks a generated building's, so none is a dead end (#1065).
+ * Where its core, as its stream draws it, crosses the way in from every one,
+ * the core is `turned` the other way when that clears one (#1742).
+ * Chosen once on the city, so its inside (`openPrefabInterior`) and its shell
+ * (render/city/build, which leaves that doorway's leaf out) read one record.
+ * None with `deadEnds` (the kill switch). Last on the city: it reads the
+ * ground, the props and the buildings round each.
+ */
+export function withPrefabBackDoors(layout: CityLayout): CityLayout {
+	if (layout.deadEnds) return layout;
+	const made = new Map<number, Building>();
+	layout.buildings.forEach((b, id) => {
+		const open = b.prefab?.open;
+		if (!open || open.back) return;
+		const proxy = openProxy(b);
+		const facets = facetsOf(proxy.parts[0]!, streetTest(layout));
+		// The frame its inside is planned in: the first draw of its own stream, as in interiorOf.
+		const frameOf = (c: Building) => chooseFrame(c, seeded(interiorSeed(layout.seed, id))).frame;
+		const clearIn = (frame: Frame) =>
+			placedDoorways(b).find((d) => {
+				const plan = doorAt(facets, d.at, d.width, d.top);
+				if (!plan) return false;
+				const f = facets[plan.facet]!;
+				// A step in and room to turn (2.4 m): the model's doorway stays where it is, so the
+				// cafe's side door, its one, faces its core 3.2 m in.
+				return approachClear(frame, f, plan.span, 2.4) && outsideClear(layout, id, f, plan.span);
+			});
+		const frame = frameOf(proxy);
+		const door = clearIn(frame);
+		if (door) {
+			made.set(id, { ...b, prefab: { ...b.prefab!, open: { ...open, back: [door] } } });
+			return;
+		}
+		// None clear (#1742): the core the other way, where it fits so and that clears one.
+		const turn = { ...open, turned: true as const };
+		const turned = frameOf({ ...proxy, prefab: { ...proxy.prefab!, open: turn } });
+		const other = turned.s !== frame.s ? clearIn(turned) : undefined;
+		if (other) made.set(id, { ...b, prefab: { ...b.prefab!, open: { ...turn, back: [other] } } });
+	});
+	if (!made.size) return layout;
+	return { ...layout, buildings: layout.buildings.map((b, id) => made.get(id) ?? b) };
 }
 
 /** How far a back door's ground outside keeps from a ground prop, by kind (m, times its size): a tree's canopy is wide, in a planter too. */
@@ -895,7 +949,10 @@ const PROP_CLEAR: Partial<Record<string, number>> = {
  * stairs, and clear of the cars, trees and planters laid there.
  */
 export function outsideClear(layout: CityLayout, id: number, f: Facet, span: Span): boolean {
-	const base = layout.buildings[id]!.parts[0]!.y0;
+	// A pre-built building's parts stand on its seat (#1500), over the street-level lot it takes
+	// (prefabCandidates): its ground is the street's.
+	const b = layout.buildings[id]!;
+	const base = b.prefab ? 0 : b.parts[0]!.y0;
 	const near = outsideIndex(layout);
 	for (const m of [span.u0 - 0.4, (span.u0 + span.u1) / 2, span.u1 + 0.4])
 		for (const d of [0.3, 1.2, 2.4]) {
@@ -2002,11 +2059,17 @@ export function* interiorBuild(
 	};
 }
 
+/** A walk-in pre-built building as its inside is planned (#1381): its body alone, sealed to the roof (the prefab kept: no roof access), no shopfronts. */
+function openProxy(b: Building): Building {
+	return { ...b, parts: [{ ...b.parts.at(-1)!, shops: false }] };
+}
+
 /**
  * A walk-in pre-built building's inside (#1381, core/city/prefabs OPEN_PREFABS):
  * planned as any building's, but of its body alone (its last part: the model's
- * outer walls' faces), its street doors where the model's doorways are and no
- * other (no back door, no party doorway: the model's walls have none), and its
+ * outer walls' faces), its street doors where the model's doorways are, its
+ * back door one of the model's own (#1706, `withPrefabBackDoors`) and no party
+ * doorway (the model's walls have none), and its
  * top floor's ceiling the model's own where that is not a storey's. No way onto
  * the roof: the model's roof has no headhouse. Its floors stand in the body.
  * The model's walls are the inside's walls (render/city/interior draws no
@@ -2019,9 +2082,7 @@ function* openPrefabInterior(
 	open: PrefabOpen
 ): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const body = b.parts.length - 1;
-	// Its body alone, sealed to the roof (the prefab kept: no roof access), no shopfronts.
-	const proxy: Building = { ...b, parts: [{ ...b.parts[body]!, shops: false }] };
-	const inside = yield* interiorOf(layout, proxy, id, false, open);
+	const inside = yield* interiorOf(layout, openProxy(b), id, false, open);
 	// Never a home's flats (#1290): a bank or a cafe, whatever the coin said for the lot.
 	const rest: Interior = { ...inside, floors: inside.floors.map((f) => ({ ...f, part: body })) };
 	delete (rest as { home?: true }).home;
@@ -2275,7 +2336,14 @@ function* interiorOf(
 		if (i === 0) {
 			const g = groundFloor(rnd, frame, b.parts[slot.part]!, facets, ctx);
 			doors = fixed
-				? fixedDoors(facets, fixed.doors)
+				? [
+						...fixedDoors(facets, fixed.doors),
+						// Its back door (#1706): one of its model's doorways, chosen on the city.
+						...(fixed.back ?? []).flatMap((d) => {
+							const plan = doorAt(facets, d.at, d.width, d.top);
+							return plan ? [{ ...plan, back: true as const }] : [];
+						})
+					]
 				: [
 						...g.doors,
 						...backDoors(layout, id, seed, frame, facets, g.doors, walls, b.parts[slot.part]!.shops)

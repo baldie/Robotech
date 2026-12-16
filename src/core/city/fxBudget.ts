@@ -49,6 +49,25 @@
  * The car exhaust (#1334), the driven car's tailpipe, took 24 more flakes of
  * it on a desktop (872 to 848); the slice grew by 48 and the line stays under
  * its total; low power's 24 fit in its room.
+ *
+ * The damaged cars' smoke (#1497), from under the bonnet, took 96 more flakes
+ * of it on a desktop (848 to 752); the slice grew by as much and the line's total
+ * is unchanged; low power's 48 fit in its room.
+ *
+ * The buildings' damage stages (#1632), smoke and fire from a hurt building's
+ * windows, took 192 more flakes of it on a desktop (752 to 560) and 26 on low
+ * power (1,000 to 974), past the 18 of room it had; the slice grew by as much
+ * on both and the line's total is unchanged.
+ *
+ * The smoke and fire inside a hurt building (#1709), under its ceilings and
+ * on its floors round the pilot, took 128 more flakes of it on a desktop (560
+ * to 432) and 48 on low power (974 to 926); the slice grew by as much on both
+ * and the line's total is unchanged.
+ *
+ * The last leg's soot streaks (#1710), black smears up the wall over a
+ * building's burning windows, took 28 more flakes of it on a desktop (432 to
+ * 404) and 12 on low power (926 to 914); the slice grew by as much on both and
+ * the line's total is unchanged.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -60,7 +79,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_256, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_700, lowPower: 1_086 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -131,7 +150,43 @@ export const FX_SHARES = {
 	 * The driven car's tailpipe, 24 puffs (12 on low power): core/smoke/carExhaust
 	 * CAR_EXHAUST.puffs. On a desktop, paid by 24 flakes of the glass's glitter.
 	 */
-	carExhaust: { desktop: 48, lowPower: 24, issue: 1334, what: 'Car exhaust' }
+	carExhaust: { desktop: 48, lowPower: 24, issue: 1334, what: 'Car exhaust' },
+	/**
+	 * Damaged cars' bonnets, 48 puffs (24 on low power): core/smoke/carSmoke
+	 * CAR_SMOKE.puffs. On a desktop, paid by 96 flakes of the glass's glitter.
+	 */
+	carSmoke: { desktop: 96, lowPower: 48, issue: 1497, what: 'Damaged car smoke' },
+	/**
+	 * A hurt building's four damage stages (#1632): smoke from its top windows,
+	 * fire from a few of its windows, and its rubble's long heavy column, 96
+	 * puffs (22 on low power): core/smoke/stageSmoke STAGE_SMOKE. Paid by 192
+	 * flakes of the glass's glitter on a desktop, 26 on low power.
+	 */
+	buildingStages: {
+		desktop: 192,
+		lowPower: 44,
+		issue: 1632,
+		what: 'Building damage stages: smoke and fire'
+	},
+	/**
+	 * Inside a hurt building (#1709): smoke and dust under the ceiling round
+	 * the pilot from its heavy stage, fire on the floor in its last leg, 64
+	 * puffs (24 on low power): core/smoke/insideSmoke INSIDE_SMOKE. Paid by
+	 * 128 flakes of the glass's glitter on a desktop, 48 on low power.
+	 */
+	insideSmoke: {
+		desktop: 128,
+		lowPower: 48,
+		issue: 1709,
+		what: 'Smoke and fire inside a hurt building'
+	},
+	/**
+	 * Soot up the wall over a building's burning windows at its last leg
+	 * (#1710), a ring of 14 (6 on low power): core/city/sootStreaks
+	 * SOOT_STREAKS.cap. Paid by 28 flakes of the glass's glitter on a
+	 * desktop, 12 on low power.
+	 */
+	sootStreaks: { desktop: 28, lowPower: 12, issue: 1710, what: 'Last-leg soot streaks' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

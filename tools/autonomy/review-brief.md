@@ -2,7 +2,8 @@
 
 Tower sends this, unchanged but for the `{{…}}` fields, to a new **Opus** cloud
 session for every PR that `npm run dispatch` lists under Next as
-`review on Opus, review-brief.md`. The merge sweep
+`review on Opus, review-brief.md`; a builder sends it to its own fresh-context
+reviewer subagent once its PR is green (`builder-brief.md`, #1635). The merge sweep
 (`tools/autonomy/merge-sweep.ts`, gate in `tools/autonomy/review-gate.ts`)
 merges such a PR only once a `review` commit status on its head commit is
 `success`. Which PRs need one: every PR whose `Built by:` line names a tier
@@ -23,8 +24,11 @@ commit status writes (`POST /statuses/<sha>` answered 403 "Write access to this
 GitHub API path is not permitted through this proxy" on 2026-12-14). So a cloud
 reviewer writes its comment and Tower, or a local reviewer, sets the status as
 the Robotech Runner app, which needs the app's **Commit statuses: Read and
-write** permission (asked of David on #1424). Until someone can set it, the
-merge sweep holds every PR that needs review: the gate fails closed.
+write** permission (asked of David on #1424). The merge sweep does that from the
+comment on its next run (#1635, `tools/autonomy/review-record.ts`), so the
+comment's first line and its follow-up-done marker are what count. Until the
+status exists, the merge sweep holds every PR that needs review: the gate fails
+closed.
 
 Everything below the line is the brief.
 
@@ -97,6 +101,6 @@ The record is the commit status `review` on `<sha>`. Set it last, after the comm
 
 Never set `success` on a commit you did not review, and never on a PR with a Blocker.
 
-**In a claude.ai cloud session** do not try the status call: the proxy refuses it. Your comment's first line already carries the verdict and `<sha7>`; Tower reads it and sets the status as the app on that exact commit (`success` for Pass, `failure` for Changes requested, `target_url` your comment). If a status call fails anywhere else (403 or 404: the app may lack the permission), post a second comment saying the record could not be set and why. Either way the merge sweep keeps holding the PR until the status exists, which is the safe side.
+**In a claude.ai cloud session** do not try the status call: the proxy refuses it. Your comment's first line must read exactly `Review of <sha7>: **Pass**.` or `Review of <sha7>: **Changes requested**.` (the sha of the head you reviewed), and the comment must carry the line `<!-- follow-up-done: tower-cloud run={{RUN}} -->` on its own, above the footer and outside code (the one marker the sweep needs; your lease itself still ends with `npm run status`). Within five minutes the merge sweep reads it and sets the status as the app on that exact commit (`success` for Pass, `failure` for Changes requested, `target_url` your comment); a comment of an older sha sets nothing. If a status call fails anywhere else (403 or 404: the app may lack the permission), post a second comment saying the record could not be set and why. Either way the merge sweep keeps holding the PR until the status exists, which is the safe side.
 
 Before your last comment, end the lease: `npm run status -- {{PR}} follow-up-done --run {{RUN}}`. Then stop.

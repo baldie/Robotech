@@ -48,6 +48,12 @@ import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { PlanPoly, RadarPlan } from '../../core/onfoot/radarPlan';
 import { approach } from '../../core/math';
 import {
+	playerLook,
+	playersOnRadar,
+	type PlayerAt,
+	type PlayerContact
+} from '../../core/net/radarMark';
+import {
 	easeRadarZoom,
 	radarFit,
 	radarScale,
@@ -248,6 +254,69 @@ function mark(
 	g.stroke();
 	g.fillStyle = colour;
 	g.fill();
+}
+
+/**
+ * Another player (#1592, David on card #1552): a ring in the HUD's paper
+ * white, ink-outlined like every mark, with their seat colour as a filled dot
+ * in the middle. Round, never the foe's wedge, and their colour never alone,
+ * so a red player cannot read as the enemy (#1138).
+ */
+function playerMark(
+	g: CanvasRenderingContext2D,
+	p: Palette,
+	x: number,
+	y: number,
+	u: number,
+	colour: string
+) {
+	const look = playerLook(colour);
+	g.beginPath();
+	g.arc(x, y, 5.4 * u, 0, Math.PI * 2);
+	inked(g, p, 1.8 * u, look.ring);
+	g.beginPath();
+	g.arc(x, y, 3 * u, 0, Math.PI * 2);
+	g.lineWidth = 1 * u;
+	g.strokeStyle = p.ink;
+	g.stroke();
+	g.fillStyle = look.dot;
+	g.fill();
+}
+
+/** The other players, over every other mark: on the scope where they are, past it held just inside the edge, solid. */
+function drawPlayers(
+	g: CanvasRenderingContext2D,
+	p: Palette,
+	players: readonly PlayerContact[],
+	c: number,
+	r: number,
+	reach: number,
+	u: number
+) {
+	g.globalAlpha = 1;
+	for (const m of players) {
+		if (m.rim) {
+			const a = Math.atan2(-m.ahead, m.right);
+			// A white pip on the edge, pointing their way, and the mark just inside it.
+			const x = c + Math.cos(a) * (r - 6 * u),
+				y = c + Math.sin(a) * (r - 6 * u);
+			g.beginPath();
+			g.moveTo(x + Math.cos(a) * 5 * u, y + Math.sin(a) * 5 * u);
+			g.lineTo(x + Math.cos(a + 2.2) * 4 * u, y + Math.sin(a + 2.2) * 4 * u);
+			g.lineTo(x + Math.cos(a - 2.2) * 4 * u, y + Math.sin(a - 2.2) * 4 * u);
+			g.closePath();
+			g.lineWidth = 2.5 * u;
+			g.strokeStyle = p.ink;
+			g.stroke();
+			g.fillStyle = playerLook(m.colour).ring;
+			g.fill();
+			playerMark(g, p, c + Math.cos(a) * (r - 17 * u), c + Math.sin(a) * (r - 17 * u), u, m.colour);
+			continue;
+		}
+		const x = c + Math.max(-1, Math.min(1, m.right)) * reach;
+		const y = c - Math.max(-1, Math.min(1, m.ahead)) * reach;
+		playerMark(g, p, x, y, u, m.colour);
+	}
 }
 
 /**
@@ -453,6 +522,9 @@ export function drawRadar(
 		}
 		g.globalAlpha = 1;
 	}
+
+	// The other players (#1592), last: over everything, the local pilot's arrow untouched.
+	if (frame.players?.length) drawPlayers(g, p, frame.players, c, r, reach, u);
 }
 
 export interface RadarHud {
@@ -477,7 +549,9 @@ export interface RadarHud {
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
 		foes?: readonly FoeAt[],
 		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
-		spare?: FoeAt | null
+		spare?: FoeAt | null,
+		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
+		players?: readonly PlayerAt[]
 	): void;
 }
 
@@ -591,6 +665,10 @@ export function createRadarHud(
 					(k) =>
 						`${k.kind},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
 				)
+				.join(';') +
+			'|' +
+			(frame.players ?? [])
+				.map((m) => `${m.colour},${m.right.toFixed(2)},${m.ahead.toFixed(2)},${m.rim ? 1 : 0}`)
 				.join(';');
 		if (key === shown) return;
 		shown = key;
@@ -605,7 +683,7 @@ export function createRadarHud(
 	}
 
 	return {
-		frame(kit, pilot, craft, dtMs, foes = [], spare = null) {
+		frame(kit, pilot, craft, dtMs, foes = [], spare = null, others = []) {
 			const protoculture = kit?.protoculture ?? null;
 			if (!kit || !protoculture) {
 				hide();
@@ -625,7 +703,13 @@ export function createRadarHud(
 				enlarge(!!pilot.radar?.on, dtMs);
 				// Enlarged (#1236): the scope reaches further at the same metres to a pixel.
 				const range = radarRangeAt(scale);
-				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range);
+				const scoped = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range);
+				// The other players (#1592): always on the scope or its edge.
+				const players = playersOnRadar(pilot.position, pilot.yaw, others, range);
+				const f = players.length ? { ...scoped, players } : scoped;
+				const many = String(players.length);
+				if ((doc.body.dataset['radarPlayers'] ?? '0') !== many)
+					doc.body.dataset['radarPlayers'] = many;
 				sound = f.blip;
 				const plan = zoom > 0 ? (r.plan?.(pilot.position, pilot.yaw, range) ?? null) : null;
 				const pose = `${pilot.position.x.toFixed(1)},${pilot.position.z.toFixed(1)},${pilot.yaw.toFixed(3)},${range.toFixed(0)}`;

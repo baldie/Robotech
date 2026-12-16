@@ -11,6 +11,11 @@
 //      this run's merges may add, stay under 90. Without Vercel credentials it
 //      falls back to main's first-parent commits in the last 24 h made
 //      06:00-21:59 Pacific (overnight merges do not deploy, #944);
+//   0. first it sets the `review` status from the reviewer's comment (#1635,
+//      review-record.ts): the newest `Review of <sha7>: **Pass**` (or
+//      `**Changes requested**`) comment with a follow-up-done marker, from
+//      `baldie` or the app only, sets `success` (or `failure`) on the head
+//      when <sha7> is the head, so a Pass merges in the same run;
 //   4. the review gate (#1424, review-gate.ts): a PR built below the Opus
 //      tier, an agent PR with no "Built by" line, or any PR touching
 //      `src/core/` merges only once a trusted `review` commit status on its
@@ -20,17 +25,28 @@
 //      merges only once its body has a `decision-media` shot URL or a
 //      `No shot: <reason>` line. Otherwise it gets one comment saying what is
 //      missing and is not labelled `stuck`; labels it cannot read hold it;
-//   6. a merge commit, pinned to the head SHA we checked, 30 s between merges.
+//   6. main's own `ci` (#1678): while the newest completed `ci` run on main's
+//      head is `failure`, it merges nothing but the fix (a `fix-main-*`
+//      branch, or a PR whose body closes an open red-ci bug), one per run.
+//      A PR whose head does not contain main's head is an untested
+//      combination: it merges only while main's latest `ci` is green, so one
+//      a run, and the next waits for main's `ci` on that merge. A PR already
+//      up to date merges at once. Main unreadable: it merges nothing; a
+//      containment check that fails reads as stale;
+//   7. a merge commit, pinned to the head SHA we checked, 30 s between merges.
 //
 // Then it flags stuck agent PRs (#1024): an `issue-*` PR that conflicts with
 // main or has `ci` / `visual` red, untouched for 30 minutes, gets the `stuck`
-// label and one comment, so Tower's queue sweep starts a follow-up builder
+// label and one comment (not a PR whose only failures are tests an open
+// red-main bug names, #1678: it waits on that bug), so Tower's queue sweep starts a follow-up builder
 // with tools/autonomy/follow-up-brief.md. The label comes off when the PR is
 // green and clean or gets a new commit. A conflict whose clashing files are all
 // baseline PNGs or append-only files is marked refreshable (#1189): its comment
 // says `npm run pr:refresh -- <pr>` clears it without a builder round.
 // The refresh itself, for PRs that are behind or conflict, is a second job of
 // the same workflow (sweep-refresh.ts, #1415), which needs a full checkout.
+//
+// It also reports red `ci` runs on main and on PRs as bugs (#1536, red-main.ts).
 //
 // Last it looks for agent comments under David's name (#1064): a comment from
 // the last day by `baldie` that was posted through an app or carries an agent
@@ -49,7 +65,9 @@ import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
 import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasAgentFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
+import { failingRun, redBugFor, redDeps, runRedCi, type RedBug } from './red-main.ts';
 import { refreshable } from './refresh.ts';
+import { runReviewRecordPass, type ReviewComment, type ReviewRecordDeps } from './review-record.ts';
 import { ticketView, writeStatus } from './status.ts';
 import {
 	needsReview,
@@ -202,6 +220,39 @@ export function decide(input: {
 		};
 	}
 	return { merge: true, reason: review ? `${checks.reason}, ${review.reason}` : checks.reason };
+}
+
+// --- main's own ci (#1678) --------------------------------------------------
+
+/** Main's head and its `ci`: red holds every merge but the fix; green lets one untested combination in. */
+export interface MainState {
+	head: string;
+	/** The newest completed `ci` run on the head is `failure` (cancelled is not, #1443). */
+	red: boolean;
+	/** The latest `ci` run on the head finished `success`. */
+	green: boolean;
+	/** The latest run's status or conclusion, for the log; `none` with no run. */
+	ci: string;
+}
+
+export function mainState(head: string, runs: CheckRun[]): MainState {
+	const ci = runs.filter((r) => r.name === 'ci');
+	const newest = (rs: CheckRun[]) =>
+		rs.reduce<CheckRun | null>((a, r) => (a === null || r.id > a.id ? r : a), null);
+	const done = newest(ci.filter((r) => r.status === 'completed'));
+	const last = newest(ci);
+	return {
+		head,
+		red: done?.conclusion === 'failure',
+		green: last?.status === 'completed' && last.conclusion === 'success',
+		ci: !last ? 'none' : last.status !== 'completed' ? last.status : (last.conclusion ?? 'none')
+	};
+}
+
+/** A PR that fixes a red main: a `fix-main-*` branch, or a body closing an open red-ci bug. */
+export function fixesMain(pr: OpenPr, bugs: number[], repo: string): boolean {
+	if ((pr.headRef ?? '').startsWith('fix-main-')) return true;
+	return closedIssues(pr.body ?? '', repo).some((n) => bugs.includes(n));
 }
 
 export interface ReviewDeps {
@@ -476,6 +527,11 @@ export interface StuckDeps {
 	 * main changed since then (#1189). Absent: no refreshable hint.
 	 */
 	clashPaths?(sha: string): Promise<{ pr: string[]; main: string[] }>;
+	/**
+	 * The open red-main bug a head waits on (#1678): its only failures are
+	 * tests that bug names. Absent, or null: it is judged as any other PR.
+	 */
+	redMainBug?(sha: string, runs: CheckRun[]): Promise<number | null>;
 }
 
 /** Marks a conflict cause refreshable when only PNGs and append-only files clash. Never throws. */
@@ -495,6 +551,23 @@ async function markRefreshable(
 	}
 }
 
+/** The red-main bug a PR whose only cause is a red `ci` waits on (#1678); null on any doubt. */
+async function waitsOnRedMain(
+	deps: StuckDeps,
+	fresh: { headSha: string; mergeableState: string },
+	runs: CheckRun[]
+): Promise<number | null> {
+	if (!deps.redMainBug) return null;
+	const causes = stuckCauses(fresh.mergeableState, runs);
+	if (causes.length !== 1 || causes[0]!.cause !== 'ci red') return null;
+	try {
+		return await deps.redMainBug(fresh.headSha, runs);
+	} catch (e) {
+		deps.log(`red-main check failed, ${(e as Error).message}`);
+		return null;
+	}
+}
+
 /** Flags and unflags stuck agent PRs. Never throws: a failure only skips that PR. */
 export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promise<StuckAction[]> {
 	const now = deps.now();
@@ -509,6 +582,12 @@ export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promis
 			if (fresh.draft) continue;
 			const runs = await deps.checkRuns(fresh.headSha);
 			const labelled = (pr.labels ?? []).includes(STUCK_LABEL);
+			const bug = labelled ? null : await waitsOnRedMain(deps, fresh, runs);
+			if (bug !== null) {
+				out.push({ kind: 'none', reason: `red main: waits on #${bug}` });
+				deps.log(`#${pr.number}: not stuck, red main: waits on #${bug}`);
+				continue;
+			}
 			const needsActivity = labelled || stuckCauses(fresh.mergeableState, runs).length > 0;
 			const activity = needsActivity ? await deps.prActivity(pr.number, fresh.headSha) : undefined;
 			const action = decideStuck({
@@ -657,6 +736,14 @@ export interface SweepDeps {
 	issueLabels?: ShotDeps['issueLabels'];
 	issueComments?(n: number): Promise<{ body: string }[]>;
 	comment?(n: number, body: string): Promise<void>;
+	/**
+	 * Main's own `ci` (#1678): its head now, whether a PR head contains it, and
+	 * the open red-ci bugs. Without `mainHead` (older callers and tests) main
+	 * is not read and nothing is held for it.
+	 */
+	mainHead?(): Promise<string>;
+	containsMain?(sha: string, mainSha: string): Promise<boolean>;
+	openRedBugs?(): Promise<RedBug[]>;
 }
 
 export async function runSweep(deps: SweepDeps): Promise<number[]> {
@@ -682,6 +769,24 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 		deploys = deploysInLastDay(main.commits, main.headSha, start);
 		deps.log(`${deploys} deploying merges on main in the last 24 h (cap ${DEPLOY_CAP})`);
 	}
+
+	let main: MainState | null = null;
+	let redBugs: number[] = [];
+	if (deps.mainHead) {
+		try {
+			const head = await deps.mainHead();
+			main = mainState(head, await deps.checkRuns(head));
+			if (main.red && deps.openRedBugs) {
+				redBugs = (await deps.openRedBugs()).map((b) => b.number).sort((a, b) => b - a);
+			}
+			deps.log(`main ${head.slice(0, 7)}: ci ${main.ci}${main.red ? ', red' : ''}`);
+		} catch (e) {
+			deps.log(`could not read main (${(e as Error).message}); merging nothing`);
+			return [];
+		}
+	}
+	/** One untested combination a run: a stale-base PR, or the fix on a red main. */
+	let untested = false;
 
 	const merged: number[] = [];
 	for (const pr of list) {
@@ -720,6 +825,7 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			if (shots.missing) await noteMissingShots(deps, pr.number, shots.bugs ?? []);
 			verdict = decide({ ...input, review: gate, shots });
 		}
+		if (verdict.merge && main) verdict = await mainAllows(deps, pr, main, redBugs, untested);
 		if (!verdict.merge) {
 			deps.log(`#${pr.number}: skip, ${verdict.reason}`);
 			if (verdict.stop) break;
@@ -733,12 +839,53 @@ export async function runSweep(deps: SweepDeps): Promise<number[]> {
 			continue;
 		}
 		merged.push(pr.number);
+		if (main) {
+			// Main moved: its new head's ci has not run, so no stale-base PR follows it.
+			untested = untested || verdict.reason.includes('untested');
+			if (main.red) untested = true;
+			try {
+				main = { ...main, head: await deps.mainHead!(), green: false, ci: 'not run yet' };
+			} catch {
+				main = { ...main, green: false, ci: 'not run yet' };
+			}
+		}
 		if (!isQuietHour(pacificHour(deps.now()))) {
 			deploys += deploysAdded(merged.length - 1, batchMinutes);
 		}
 		deps.log(`#${pr.number}: merged ${pr.headSha.slice(0, 7)} (${verdict.reason})`);
 	}
 	return merged;
+}
+
+/**
+ * Main's say on a PR that could merge now (#1678): on a red main only the fix,
+ * once a run; a PR whose head does not contain main's head only while main's
+ * latest ci is green, once a run; an up-to-date PR always.
+ */
+async function mainAllows(
+	deps: SweepDeps,
+	pr: OpenPr,
+	main: MainState,
+	redBugs: number[],
+	untested: boolean
+): Promise<Verdict> {
+	const fix = main.red && fixesMain(pr, redBugs, deps.repo);
+	if (main.red && !fix) {
+		return { merge: false, reason: `main red${redBugs.length ? ` (#${redBugs[0]})` : ''}` };
+	}
+	let current = false;
+	try {
+		current = deps.containsMain ? await deps.containsMain(pr.headSha, main.head) : false;
+	} catch (e) {
+		deps.log(`#${pr.number}: could not compare with main, ${(e as Error).message}`);
+	}
+	if (current && !main.red) return { merge: true, reason: 'up to date with main' };
+	if (fix && !untested) return { merge: true, reason: 'fixes red main, untested' };
+	if (main.green && !untested) return { merge: true, reason: 'untested combination, main green' };
+	return {
+		merge: false,
+		reason: `untested combination: waits on main ci at ${main.head.slice(0, 7)} (${main.ci})`
+	};
 }
 
 /** Posts the shot rule's one comment on a PR (#1444), unless it is there already. */
@@ -759,7 +906,7 @@ export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps {
+): SweepDeps & StuckDeps & AsDavidDeps & ReviewDeps & ShotDeps & ReviewRecordDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -883,6 +1030,14 @@ export function githubDeps(
 					}
 				}
 			: {}),
+		async mainHead() {
+			return (await api<{ sha: string }>('/commits/main')).sha;
+		},
+		async containsMain(sha, mainSha) {
+			// behind_by 0: every commit of main's head is in the PR's head.
+			const c = await api<{ behind_by: number }>(`/compare/${mainSha}...${sha}`);
+			return c.behind_by === 0;
+		},
 		async prActivity(n, sha) {
 			const commit = await api<{ commit: { committer: { date: string } | null } }>(
 				`/commits/${sha}`
@@ -1021,6 +1176,41 @@ export function githubDeps(
 			}
 			return out;
 		},
+		async reviewComments(n) {
+			type RawComment = {
+				id: number;
+				user: { login: string } | null;
+				body?: string;
+				created_at: string;
+				html_url: string;
+			};
+			const out: ReviewComment[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(`/issues/${n}/comments?per_page=100&page=${page}`);
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						author: r.user?.login ?? '',
+						body: r.body ?? '',
+						createdAt: r.created_at,
+						url: r.html_url
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async setReviewStatus(s) {
+			await api(`/statuses/${s.sha}`, {
+				method: 'POST',
+				body: {
+					state: s.state,
+					context: s.context,
+					description: s.description,
+					target_url: s.targetUrl
+				}
+			});
+		},
 		async merge(n, sha) {
 			await api(`/pulls/${n}/merge`, { method: 'PUT', body: { merge_method: 'merge', sha } });
 		}
@@ -1038,12 +1228,44 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		vToken && vTeam && vProject ? { token: vToken, teamId: vTeam, projectId: vProject } : undefined;
 	if (!vercel) console.log('no Vercel credentials; the deploy cap counts merges, not deploys');
 	const deps = githubDeps(repo, token, vercel);
-	const merged = await runSweep(deps);
+	if (process.argv.includes('--dry-run')) {
+		// Only the red-ci pass (#1536), read-only: it logs what it would file.
+		const actions = await runRedCi(redDeps(deps, token, true));
+		console.log(`[dry-run] red ci: ${actions.length} report${actions.length === 1 ? '' : 's'}`);
+		process.exit(0);
+	}
+	// Before merging, so a Pass read now merges in this same run (#1635).
+	try {
+		await runReviewRecordPass(deps);
+	} catch (e) {
+		console.log(`review record pass failed: ${(e as Error).message}`);
+	}
+	// Main's own ci (#1678): the red-ci bugs, and the tests a red PR fails.
+	const red = redDeps(deps, token);
+	let bugs: Promise<RedBug[]> | null = null;
+	const openRedBugs = () => (bugs ??= red.openRedBugs());
+	const merged = await runSweep({ ...deps, openRedBugs });
 	console.log(merged.length ? `merged ${merged.map((n) => `#${n}`).join(', ')}` : 'merged none');
 	try {
-		await runStuckPass(deps, merged);
+		await runStuckPass(
+			{
+				...deps,
+				async redMainBug(_sha, runs) {
+					const open = await openRedBugs();
+					if (open.length === 0) return null;
+					const run = await failingRun(runs, (job) => red.failedTests(job), deps.log);
+					return run ? redBugFor(run.keys, open) : null;
+				}
+			},
+			merged
+		);
 	} catch (e) {
 		console.log(`stuck pass failed: ${(e as Error).message}`);
+	}
+	try {
+		await runRedCi(redDeps(deps, token));
+	} catch (e) {
+		console.log(`red ci pass failed: ${(e as Error).message}`);
 	}
 	try {
 		await runAsDavidPass(deps);

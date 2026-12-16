@@ -18,6 +18,7 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
+import { offPlanter } from './median';
 import {
 	frontYaw,
 	RIVER_CARS,
@@ -118,6 +119,21 @@ export const MODELLED_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
 	'crate',
 	'canister'
 ]);
+
+/**
+ * Where on plan a placement's body is drawn (#1695): its origin, moved along
+ * its front by its tip. A kit item stands on its origin, its own y up, so a
+ * piece knocked over (Placement.tip) lies from its origin toward its front
+ * (+z turned by the yaw) by its standing height `standing` (its own y, before
+ * `scale`): its middle is half that on, not on the origin. Upright, the origin
+ * itself. What stops the pilot (core/onfoot/furniture boxOf) stands here, as
+ * render/city/kitFrame instanceMatrix draws it.
+ */
+export function bodyMiddle(p: Placement, standing: number): { x: number; z: number } {
+	if (!p.tip) return { x: p.x, z: p.z };
+	const on = (Math.sin(p.tip) * standing * p.scale * (p.tall ?? 1)) / 2;
+	return { x: p.x + Math.sin(p.yaw) * on, z: p.z + Math.cos(p.yaw) * on };
+}
 
 /** The layout the shell is built from: everything but what the kits draw. */
 export function shellLayout(layout: CityLayout): CityLayout {
@@ -316,6 +332,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const props = propStream(layout);
 	const swap = (role: PropRole, x: number, z: number): ItemRef =>
 		layout.oldProps ? OLD_PROPS[role] : propFor(role, characterAt(layout, x, z), props);
+	const bareMedian = offPlanter(layout);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
@@ -350,6 +367,11 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				);
 				const shotengai = characterAt(layout, p.x, p.z) === 'shotengai';
 				holdAccentDraws(layout, inPark, shotengai, p.x, p.z, props);
+				// A median tree off its planter (#1715): its draws and its room spent, none planted.
+				if (p.y === 0 && bareMedian(p.x, p.z)) {
+					clear.add(p.x, p.z, footprint(clearAs, p.size) * 0.8);
+					return;
+				}
 				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}

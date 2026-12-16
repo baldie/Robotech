@@ -28,10 +28,10 @@ So about nine tenths of a step is what Guardian's kit adds for the one player (i
 - **The seam is real, the second seat is not.** #835 gave the game one protocol, one server module and a pluggable pipe. But the server holds one run, the run holds one player, the client waits for each reply on the same thread, and the snapshot is the whole run every tick. The Worker pipe exists and is not used by the game.
 - **Multiplayer is three pieces of work, not one.** (1) A hosted server with rooms, a join protocol and a client that no longer waits. (2) Splitting `Run` into a world and its players, so one `stepRun` steps several. (3) Everything a player sees of the others: models, colours, names, chat, the list.
 - **Phase 1 is deliberately a stepping stone.** Two windows on one machine, then two browsers, see each other fly in the city, with names and colours, before the split in (2) exists. Each player's own page runs their craft, as single player does, and a room relays poses. The room, its messages and its tests are kept; the relay is replaced by one shared world in phase 4.
-- **Single player never depends on the server.** The Multiplayer button asks the server; the Single player button does not, and the page never waits on the network to start.
-- **My recommendation for the run** (David asked me to propose): a shared world is **endless**, waves climb for as long as anyone is alive in it, a player who goes MIA comes back at the next wave, and the world ends when everyone is down at once. Single player gets the same endless mode as an Experimental toggle and keeps David's three waves and Victory as the default (section 8).
-- **Ten open calls for David**, section 13, one choice each. Three are blocking: the title screen, the relay's host, and the pilot's colour (it edits `Canon.md`).
-- **Two hosts, two moments.** A step is about 1 ms a seat and nine tenths of it is the player's own machine, so a full world is some 400 ms of CPU a second: no free tenth of a core can step one. But phases 1b to 3 are a relay that steps nothing, and any free host can carry that. Call 2 is the relay's host, answerable now. The host that steps worlds is a second card after phase 4a measures `stepWorld` for eight players.
+- **Single player never depends on the server.** The title stays as it is today, click or Space to launch, with a row of world buttons under it (#1546). The row asks the server; the launch does not, and the page never waits on the network to start.
+- **My recommendation for the run** (David asked me to propose): a shared world is **endless**, waves climb for as long as anyone is alive in it, a player who goes MIA comes back at the next wave, and the world ends when everyone is down at once. Single player gets the same endless mode as an Experimental toggle and keeps David's three waves and Victory as the default (section 8). **Decided** (#1548 B, #1549 C) for shared worlds; single player instead offers endless at Victory (#1554, #1590).
+- **Ten calls for David**, section 13, one choice each. **All ten are answered** (#1546 to #1555, recorded in section 13 by #1579): single player as today with a row of world buttons; the relay on Google Cloud Run; endless shared worlds where everyone down at once ends the world; the helmet stripe and every red part of the Veritech take the player's colour; one way from space to the city.
+- **Two hosts, two moments.** A step is about 1 ms a seat and nine tenths of it is the player's own machine, so a full world is some 400 ms of CPU a second: no free tenth of a core can step one. But phases 1b to 3 are a relay that steps nothing, and any free host can carry that. Call 2 was the relay's host: Google Cloud Run (#1547, #1586). The host that steps worlds is a second card after phase 4a measures `stepWorld` for eight players.
 
 ## 1. Intent and David's requirements
 
@@ -43,6 +43,7 @@ His words, from #1527, kept verbatim where they are his.
 
 **Title and join**
 - "The loading screen offers **Single player** or **Multiplayer**. The Multiplayer button shows **how many people are playing now, across all worlds**."
+- His answer to call 1 (#1546, 2026-12-15): "It should be **single player as it is today and a row of multiplayer buttons below**. Each button shows # of players, biome, ping, wave etc"
 
 **Server list** (2026-12-15)
 - "Before joining, the player picks a world from a list. Each row shows its **wave, biome, players out of 8, and the player's ping** to it. Sort by lowest wave first."
@@ -181,7 +182,7 @@ So the city arrival David describes is **already what the city side does**. A jo
 
 The radar (`src/ui/hud/radar.ts`) is **on foot only** and centred on the one pilot, heading up (`:391-402`). Foes arrive as a bare list of positions (`main.ts:3998-4007`); the spare is `run.craft.position`. Its kinds are a closed table (`RadarKind`, `src/core/onfoot/loot.ts:32`) where every new kind forces a decision. A teammate is a new kind.
 
-Two of David's verdicts bind here. **Red on the radar and the HUD is for enemies only** (Taste #1138: "that color should only be for enemies"). And marks over the scene stay bare and ink-outlined (#469). Both matter for a red player's name tag (open call 7).
+Two of David's verdicts bind here. **Red on the radar and the HUD is for enemies only** (Taste #1138: "that color should only be for enemies"). And marks over the scene stay bare and ink-outlined (#469). Both matter for a red player's name tag (call 7, decided on #1552: section 7.3).
 
 ### 3.8 One craft in the scene
 
@@ -255,6 +256,8 @@ Three layers, each testable without the one above:
 | **Room**: seats, input queues, snapshots, chat, the join rules | `src/core/net` | Player ids, ticks, messages. Engine-free and socket-free: a room takes messages and returns messages, as `LocalServer.receive` does today. |
 | **Host**: sockets, the directory, HTTP, timers | `src/server` (new, Node only) | `ws`, the wall clock, the process. Never imported by the page. |
 
+**The world's seed is room state** (#1753). Everyone in a room builds the same city, so the city seed, and anything else the city's layout depends on, is the room's and handed out in every `welcome`; no client ever picks it. A hosted world's room is made with its seed (`createRoom({ seed })`) and never takes one from a client. The two-tab tracer's room has no say of its own, so it keeps the first `hello`'s seed (the first window's `?cityseed=` pin or fresh roll) for its life, host gone or not, and every window that joins builds from the welcome's seed before it builds anything else. The supplies' seeds follow it (#619): every seat finds the same supplies. Single player is unchanged: a new city each visit.
+
 Everything a test needs to prove about join, leave, full worlds, reconnect, lag and loss sits in the Room layer, in plain node, with no socket. The Host layer is thin and gets a handful of real-socket tests.
 
 ### 4.2 The world and its players (the split)
@@ -285,7 +288,7 @@ The split is phase 4a, and it is the riskiest piece of the plan. Its safety net 
 - **A hosted room owns its clock**: 60 Hz, from the host's timer through the same accumulator (`core/loop.ts`). A local room keeps today's rule (it steps when its one client sends a record), so single-player pause, replay and determinism are unchanged. The room has one method, `tick(inputs)`; who calls it is the driver's business. Tests call it by hand.
 - **Each seat has a small input queue.** A client makes one `InputRecord` per client tick, numbered, and sends them **three to a message, 20 messages a second**. On a pipe that can lose a message (the simulated pipe's drop cases, an unreliable transport later) each message also repeats the records the room has not acknowledged. A WebSocket is ordered and reliable, so there a repeat is bytes for nothing: the unacknowledged records are sent again once, after a reconnect. Whether to repeat is the transport's flag (`lossy`), not the client's guess. Each server tick the room takes one record per seat. An empty queue repeats the last record's levels with no presses.
 - **The room never steps a seat twice in a tick.** A queue longer than six is shortened by skipping its oldest record: the skipped record's presses go into the latch, its levels are discarded. Anything beyond twenty is dropped the same way. A client that sends faster gains nothing; a client that keeps its queue long gains nothing.
-- **A hosted room's rate never varies.** One player's hit-stop, MIA slow motion or hidden tab changes nothing for the room (open call 8 decides what the player sees).
+- **A hosted room's rate never varies.** One player's hit-stop, MIA slow motion or hidden tab changes nothing for the room (call 8, decided #1553 B: hit-stop and MIA slow motion are screen-only everywhere).
 - **Press edges cannot be lost or doubled**: the per-seat latch from `input.ts` is kept as it is.
 - **Pause** in a shared world pauses nobody else. Opening the menu sends `suspend` (the stick lets go); the craft stays in the world. Single player pauses as today.
 
@@ -371,13 +374,15 @@ A pure function in core, `directory.ts`, unit-tested without a server:
 - **Empty** means no seated player and no held seat (section 6.3). A world whose players all dropped at once stays open until their holds run out.
 - **Ping** is measured by the client: three `ping` round trips on the list's socket, the median shown. One process, so every row shows the same number until there are regions; the row still carries it so the layout does not change later.
 - **Races.** The list is a few seconds old. Joining a world that filled meanwhile gets `refused: full`; the client marks the row locked and stays on the list.
-- **The count on the Multiplayer button** is the sum of seated players across worlds, from `GET /worlds`.
+- **The count over the title's row** ("MULTIPLAYER · 9 playing", section 6.1) is the sum of seated players across worlds, from `GET /worlds`.
 
 ## 6. Join flow and screens
 
 Text mock-ups. The look is Decision 0011's (the Cel cockpit tokens in `src/ui/theme.css`, spaced capitals, 44 px targets); these show layout and words only. Each screen is a `<dialog>` like the pause menu, keyboard and pad reachable, checked by `npm run a11y`.
 
-### 6.1 The title (blocking call 1)
+### 6.1 The title (call 1, decided: #1546)
+
+David's answer (#1546, 2026-12-15): "It should be single player as it is today and a row of multiplayer buttons below. Each button shows # of players, biome, ping, wave etc". The card's options A, B and C (two equal buttons; a launch line with one smaller Multiplayer button; no change) are all overtaken by it: there is no Multiplayer button. Each world is its own button.
 
 Today, loaded:
 
@@ -389,87 +394,67 @@ Today, loaded:
               Click or press Space to launch
 ```
 
-Option A, two buttons (David's words: "The loading screen offers Single player or Multiplayer"):
+Decided, with the row (phase 2's `mpjoin` switch on, then standard when the phase lands):
 
 ```
             SDF-1 · PROMETHEUS FLIGHT DECK
                     R O B O T E C H
                     Veritech launch
               ━━━━━━━━━━━━━━━━━━━━━━━━━━
+              Click or press Space to launch          ← single player, exactly as today
 
-        ┌──────────────────┐  ┌──────────────────┐
-        │  SINGLE PLAYER   │  │   MULTIPLAYER    │
-        │  Space to launch │  │   5 playing now  │
-        └──────────────────┘  └──────────────────┘
+        MULTIPLAYER · 9 playing
+        [ City · wave 3 · 4/8 · 42 ms ]  [ City · wave 7 · 5/8 · 60 ms ]  [ City · wave 12 · 8/8 🔒 ]
 ```
 
-Option B, the launch stays the whole screen and Multiplayer is a second, smaller way in:
+- **Single player is unchanged.** Click or Space launches, as today, with no delay from the list. Enter and a pad button launch as they do today. A click on a world button is a click on that button, not a launch.
+- **Each world is its own button**: biome, wave, players `n/8`, ping, in that order. Lowest wave first (section 5, already decided). A full world shows `8/8` with the lock, says "full" to a screen reader, and cannot be pressed.
+- **Choosing a world** opens the name and colour window (6.2) for that world, pre-filled from `robotech.name`; its Join joins that world.
+- **The heading** "MULTIPLAYER · N playing" sits over the row: N is the sum of seated players across worlds (section 5). There is no separate Multiplayer button (assumption 16).
+- **The list is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything; after the first answer it refreshes every 3 s while the title shows. This is new: a single-player visit now contacts the game server (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His answer decides this: a row that shows players, wave and ping on the first screen has to ask before anything is pressed. It is assumption 13.
+- **The row's quiet states.** It never grows into a wall of text, and single player is never delayed by any of them:
 
 ```
-            SDF-1 · PROMETHEUS FLIGHT DECK
-                    R O B O T E C H
-                    Veritech launch
-              ━━━━━━━━━━━━━━━━━━━━━━━━━━
-            SINGLE PLAYER · press Space to launch
-
-                [ MULTIPLAYER · 5 playing now ]
+  MULTIPLAYER · 9 playing  [ … ]  [ … ]   the server answered
+  MULTIPLAYER · No worlds yet             it answered with none
+  MULTIPLAYER · waking up…                no answer yet (a host that sleeps)
+  Multiplayer offline                     no answer in time; it tries again on the next refresh
 ```
 
-Both are offered by name, as David asked; only their weight differs.
-
-Rules for either:
-
-- **Single player never waits.** It is ready the moment loading is, as today. Space, Enter, a pad button and (in B) a click anywhere but the button still launch.
-- **The count is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything. This is new: a single-player visit now contacts the game server once (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His requirement decides this: a button that "shows how many people are playing now" on the first screen has to ask before it is pressed. It is assumption 13, not a second question on call 1. The button's states:
-
-```
-  MULTIPLAYER · 5 playing now      the server answered
-  MULTIPLAYER · nobody yet         it answered, zero
-  MULTIPLAYER · waking up…         no answer yet (a sleeping host)
-  MULTIPLAYER · offline            no answer in time; press to retry
-```
-
-- Until David answers call 1, the buttons exist only with the phase's Experimental switch on. The first screen does not change before his verdict.
+- **On a phone** the buttons wrap under the launch line, with at most four visible and the rest scrolled inside the row (assumption 18). Each button is a 44 px target.
+- **Keyboard and pad.** Space still launches single player. Tab reaches each world button in list order; Enter on a focused button chooses that world. The row is a list of `<button>`s, checked by `npm run a11y`.
+- **Until phase 2 lands**, the row exists only with the `mpjoin` switch on. The first screen does not change for anyone who has not turned it on.
 
 ### 6.2 The join window
 
-One window, as David asked: the name and colour on top, the worlds below.
+One window, opened by choosing a world on the title (6.1): the name and colour for that world. The worlds themselves are the title's row, not a list in here.
 
 ```
-┌─ MULTIPLAYER ───────────────────────────────────────────────┐
+┌─ MULTIPLAYER · City · wave 3 · 4/8 ─────────────────────────┐
 │                                                             │
 │  NAME    [ Rick____________ ]   4/16                        │
 │                                                             │
 │  COLOUR  (■ RED)  (■ BLUE)  (■ GREEN)  (■ YELLOW)  (■ PURPLE)│
 │           taken    ◉ yours                         taken    │
 │                                                             │
-│  WORLDS                                    5 playing now    │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  WAVE   BIOME    PILOTS    PING                       │  │
-│  │ ▸  1    City     0/8       48 ms                      │  │
-│  │    4    City     3/8       48 ms                      │  │
-│  │    9    Space    2/8       48 ms                      │  │
-│  │   27    City     8/8  🔒   48 ms      full            │  │
-│  └───────────────────────────────────────────────────────┘  │
-│                                                             │
 │  [ BACK ]                                        [ JOIN ]   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 - **Name**: pre-filled from `localStorage` key `robotech.name`, saved on Join. Empty is "Pilot". Storage that throws (private mode) is ignored: the field starts empty and the game still joins.
-- **Colour**: the five swatches follow the selected world, because colours are taken per world. A taken swatch is disabled and says so in words, not by colour alone. With no pick, the server gives the first free of the five. **A join is never refused over a colour**: the list is a few seconds old, so if the pick has gone the server gives the lowest free one and the window says "Blue was taken: you're Green". In a world where all five are taken the row reads "A colour will be chosen for you".
-- **The list** refreshes every 3 s while open. A locked row cannot be selected or focused into Join, and says "full" in text beside the lock.
-- **Join** is disabled until a world is selected; the first fresh world is selected by default, so a friend can press Join at once.
+- **Colour**: the five swatches are the chosen world's, because colours are taken per world, and refresh with the title's list while the window is open. A taken swatch is disabled and says so in words, not by colour alone. With no pick, the server gives the first free of the five. **A join is never refused over a colour**: the list is a few seconds old, so if the pick has gone the server gives the lowest free one and the window says "Blue was taken: you're Green". In a world where all five are taken the row reads "A colour will be chosen for you".
+- **Join** is ready at once: the name is pre-filled and a colour is optional, so a friend can choose a world and press Join.
+- **Back** closes the window and returns focus to the world button that opened it.
 - **Failures stay in the window**:
 
 ```
-  That world just filled. Pick another.
+  That world just filled.  [ BACK ]          (Back returns to the title with the row locked)
   The server is waking up… (about a minute)
   Can't reach the server.  [ RETRY ]   [ PLAY SINGLE PLAYER ]
   A new version is out.    [ RELOAD ]
 ```
 
-- **A link can carry a world** (`?world=<id>`): the window opens with it selected. No invites beyond that.
+- **A link can carry a world** (`?world=<id>`): the title opens this window for it once the list has answered. No invites beyond that.
 
 ### 6.3 Joining and leaving
 
@@ -489,9 +474,9 @@ One window, as David asked: the name and colour on top, the worlds below.
 - **Red is today's red.** The red player's recolour is the identity: a single-player frame does not change by a pixel. A visual baseline holds that.
 - **The recolour is a material plugin**, as `BodyFadePlugin` is: on the hero's red materials it replaces the hue and keeps the lightness and the texture's grain, so the panel wear survives. The same maths runs on the flat red materials and, in the low-power variants, on red vertex colours. The colour maths is one pure function in core with unit tests; the shader mirrors it.
 - **Which materials** is a named list (`housing2.004_3`, `housing2.004_7`, `Red.001`, `Red.004`), not a hue test over the whole craft, so skin, the seated pilot and the yellow accents never shift.
-- **The kite.** `housing2.004_5` is the UN Spacy kite insignia, red and white. I recommend it stays red on every craft: it is the service's mark, not the pilot's paint. Open call 6.
+- **The kite.** `housing2.004_5` is the UN Spacy kite insignia, red and white. I had recommended it stay red on every craft. **Decided (#1551 A): everything red takes the player's colour, the kite included**, so `housing2.004_5`'s red joins the named list.
 - **In every mode**: one mesh set, so Fighter, Guardian and Battloid follow for free. Parked machines keep their owner's colour. A spare is today's red until its pilot boards it.
-- **The pilot.** By `Canon.md:679-688` the default pilot has an orange helmet stripe and no red. Options are in open call 5; my recommendation is to recolour the helmet stripe through a small mask baked beside the atlas, and to add a line to `Canon.md` saying the stripe is the pilot's colour in a shared world. That edit is a Canon change, so it waits for the call.
+- **The pilot.** By `Canon.md:679-688` the default pilot has an orange helmet stripe and no red. **Decided (#1550 A): the helmet stripe takes the player's colour**, orange staying single player's; built in #1578.
 - **Not canon liveries.** The five colours are player marks. They are not named after, or painted as, any pilot from the show (`Canon.md:679-688`: "never dress them as a named character").
 
 ### 7.2 Arrivals and moving between zones
@@ -502,7 +487,7 @@ One window, as David asked: the name and colour on top, the worlds below.
 - **Shielded on the way in.** A craft on the rails cannot be hit and is not a target until the handover ends, so nobody dies before they have the stick.
 - **Space.** The joiner appears at a seeded random point in a shell 1.5 to 3 km off the hull, clear of the hull's boxes and 300 m from anyone, nose toward the ship, at cruise speed. No ceremony, as David asked.
 - **Space to city**: fly into the hull breach, as in single player. The autopilot takes the craft in; the hull doors open for it and close behind it; it arrives through the city's wall doors as above. In a shared world the breach is already there: nothing is torn, nothing explodes.
-- **City to space**: fly at the wall doors from inside, as a Fighter. Inside a cone the autopilot takes the craft, the doors open, and it leaves; it appears outside the hull breach flying away from the ship. This is invented, and it is the arrival run backwards.
+- **City to space: none. Decided (#1555 C): one way only, as today, space to city.** No wall-door exit and no "Go to space" row in the pause menu. A player in the city stays in the city; "move between them freely" is narrowed by David's own verdict.
 - **The space mission** (the chase that leads a new player to the breach) is single player's. A shared world's space zone has no intruder to follow. What space players fight is section 8.4.
 - **Loading.** A player crossing zones loads the other zone's assets under the doors' closing, as single player does today under black. Space keeps no bounds today; a shared space needs the outer leash the code already calls "a later slice", or players can fly out of the others' sight for ever.
 
@@ -512,6 +497,7 @@ One window, as David asked: the name and colour on top, the worlds below.
 - Above each other player's pilot or machine: the name, in the HUD's type, ink-outlined, on the HUD layer (the `#alert-mark` pattern, `src/ui/hud/alertMark.ts`), not in the 3D scene.
 - A fixed size on screen out to 150 m, then fading to a small pip by 600 m. Shown through walls: finding a friend matters more than realism. Hidden for a player in the other zone.
 - Your own name is not drawn.
+- **Colour** (decided on #1552, David 2026-12-15): name tags are white, with the player's colour as a dot beside the name (#1592). Red stays the enemy's (#1138).
 - David asked for names above characters; that outranks the general "no text callouts over the scene" (#187), which was about cues.
 
 **Chat**
@@ -530,17 +516,19 @@ One window, as David asked: the name and colour on top, the worlds below.
 
 ### 7.4 Co-op rules
 
+- **No friendly fire, with one exception: the beacon's Destroid barrage** (David, 2026-12-15, #1618). It hurts any player in its zone, after a fair warning: from the plant to its first round, a siren round the zone, a red ring on the ground, and a HUD alert for anyone inside a building there (`core/beacon/barrage`; never under `warnMs`, 5 s). Its rounds kill any player on foot in their reach (`caughtIn`), and a building it brings down harms everyone under it (`fellHarms`), as a foe's does; the planter is safe on their own roof, which no round lands near. Everything below is about players' own fire.
 - **No friendly fire.** A player's rounds and missiles are tested against foes and the world only: "shots pass through teammates". The dumbfire's backblast keeps hurting its own firer and nobody else. Blast damage from a player's weapons skips every player but the firer.
-- **The world does not carry friendly fire either.** A building one player brings down harms no other player: today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world a building a player's fire brings down checks only that player. One a foe brings down is the world's hazard and checks everyone under it, as today. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody.
-- **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate (open call 8).
+- **The world does not carry friendly fire either.** A building one player brings down harms no other player (the barrage's is the world's, above): today `buildingDownAt` kills whoever is on foot under it (`src/core/worldStep.ts:177-188`), and in a shared world a building a player's fire brings down checks only that player. One a foe brings down is the world's hazard and checks everyone under it, as today. A car a player is driving is theirs, as a Veritech is: other players' rounds and blasts pass through it (`movedStruck` spares only the one `driving` id today, `run.ts:1516-1549`). One driver a car, first in wins; an empty car anyone may shoot or take. Trams and lifts carry anyone at once and belong to nobody.
+- **Time is nobody's to stop.** Hit-stop and MIA slow motion never change a shared world's step rate. **Decided (#1553 B): they are screen-only everywhere**, single player included; the single-player change is #1604.
 - **Players do not collide with each other**, in a machine or on foot. Otherwise one player can stand in the doors, or push another off a roof. (Assumption 4.)
 - **Each Veritech is its pilot's alone.** `canBoard` checks the owner; another player's machine gives no prompt. A spare rises reserved for the pilot who lost theirs and can be boarded by nobody else. Each player keeps their own spare count.
 - **A parked machine is a target**, as today. Foes that destroy it bring that pilot's spare up.
 - **Pickups** go to whoever takes them. Supplies and protoculture are not duplicated per player; the endless mode's wave budget brings more (section 8.3).
 - **The world's single objects** (the cassette, the beacon, the repair kit) have one holder at a time. A held item drops where its holder goes MIA or leaves.
-- **Cutscenes do not take anyone's stick in a shared world.** The raid's wall blast happens live; the Destroid's strike happens live for everyone but may still frame itself for the player who called it, only if they are safe. The cassette's watching beat is skipped. (Single player keeps all three as they are.)
+- **Cutscenes do not take anyone's stick in a shared world.** The raid's wall blast happens live; the Destroid's strike happens live for everyone, warned first and hurting anyone caught in it (#1618, above), but may still frame itself for the player who called it, only if they are safe. The cassette's watching beat is skipped. **No wave cut scenes in multiplayer** (David, 2026-12-15, #1599). (Single player keeps all of them as they are.)
+- **Restart pass never appears in multiplayer** (David, 2026-12-15, #1597).
 - **MIA** is per player: section 8.2.
-- **The radar** shows teammates as one new kind, a small fighter plan like the spare's, plus a rim pip beyond range. Its colour is open call 7.
+- **The radar** shows teammates as one new kind, a small fighter plan like the spare's, plus a rim pip beyond range. **Decided (#1552, David 2026-12-15): players are white rings with their colour as a centre dot** (#1592). Off-screen enemy darts go red (#1591).
 - **Sound.** One listener each; other players' guns, engines and footfalls are positional from their events. The alarm, the doors and a wave's rumble are heard by everyone in the zone.
 
 ### 7.5 Multi-target AI
@@ -573,6 +561,8 @@ David asked me to think both through and propose. They are one question: his wor
 | Roguelite | Yes | No | Yes: a world is a run that the group loses together |
 
 **I recommend C.** It is the only one that both feeds the list and keeps a death meaning something, and it turns "the wave" into the shared score David's list already assumes. On the cards this is two choices: endless or three waves (call 3), and what MIA means (call 4).
+
+**Decided: C.** #1548 B: a shared world runs endless, waves climbing for as long as anyone in it is alive, reusing the endless generator built for single player in #1590. #1549 C: an MIA player is back when the wave is cleared or after 45 s; a world ends only when empty, and everyone down at once ends the world.
 
 ### 8.2 C in detail
 
@@ -608,6 +598,8 @@ David asked me to think both through and propose. They are one question: his wor
 
 **I recommend B now** (call 9), with C as the likely standard once he has played it: endless is built and tuned in single player, behind a toggle, before a shared world needs it. David asked for it "for both single player and multiplayer"; B gives him both without changing what a friend's first run is.
 
+**Decided (#1554, David 2026-12-15): a form of C.** Single-player Victory offers **"Go for high score (Endless wave)"** or **"Continue to next level"**, where the next level is the next biome. The endless generator is built for single player first (#1590), not in phase 6. The shared high-score board lives on the relay (#1589).
+
 **Space.** In a shared world, space gets its own small waves from the same generator once the city's work (budget of a third, tactical pods on thrusters, attacking near the breach), so a player outside has something to do and a reason to come in. It is the last thing in phase 7 and the first thing to cut.
 
 ## 9. Hosts
@@ -637,7 +629,8 @@ Reading it, CPU first:
 
 **Two cards, because there are two jobs.** The first revision said "decide after phase 1b's measurement". Checking that, the measurement phase 1b could make (a run per seat) is the one already made twice, and the one that decides (a shared `stepWorld` for eight) cannot exist before phase 4a. Waiting for it would keep friends off the internet through three playable phases for no reason, because those phases are a relay and a relay needs no CPU.
 
-- **Now, open call 2: the relay's host, for phases 1b to 3.** Any row but Cloudflare carries it. I recommend Render: no card, it cannot bill, and the server is a container that moves in an afternoon. Its price is the sleep (the first friend of the evening waits about a minute on "waking up…") and an outbound allowance whose figure I could not check.
+- **Decided (#1547, see #1586): the relay for phases 1b to 3 is hosted on Google Cloud Run**, maximum instances 1, minimum instances 0, with a budget alert. It was not a row above; with no minimum instance it sleeps like Render, so "waking up…" stays a state. What follows was the card's reasoning.
+- **Then, open call 2: the relay's host, for phases 1b to 3.** Any row but Cloudflare carries it. I recommended Render: no card, it cannot bill, and the server is a container that moves in an afternoon. Its price is the sleep (the first friend of the evening waits about a minute on "waking up…") and an outbound allowance whose figure I could not check.
 - **After phase 4a: the host that steps worlds.** Filed then, with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second in hand. It may well be Fly.io, and that is when David's card would be asked for, not before.
 
 Both are blocking: they touch hosting, and the second may touch money (constitution §2). Neither session could open the providers' pages (this one's network does not allow `render.com` or `fly.io`), so the review's point about Render's outbound allowance is carried as unchecked, not as fact.
@@ -696,7 +689,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 ### Phase 1b: two browsers, through a server
 
-**Playable:** the same, between two machines, against `npm run mp:server` or the host David picks.
+**Playable:** the same, between two machines, against `npm run mp:server` or the relay on Google Cloud Run (#1547, #1586).
 
 **Switch:** `mphost`, "Multiplayer tracer: through the server".
 
@@ -716,21 +709,22 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **Switch:** `livery`, a `choice()` whose first option is today's red.
 
-**In it:** the recolour plugin (section 7.1) in its three forms (texture, material colour, vertex colour); the same for the pilot once call 5 is answered. Shots of each colour in each mode, for David.
+**In it:** the recolour plugin (section 7.1) in its three forms (texture, material colour, vertex colour); the same for the pilot's helmet stripe (#1550 A, built in #1578). The kite recolours too (#1551 A). Shots of each colour in each mode, for David.
 
 **Tests, written first:** `recolour()` in core (red is the identity; lightness kept; each of the five; a generated colour); the named material list matches the shipped models (a missing name fails); the low-power variant's red vertices are found; **with red, the single-player visual baselines are unchanged**.
 
 ### Phase 2: the way in (name, colour, the list, arrivals)
 
-**Playable:** from the title, with the switch on: Multiplayer, a name, a colour, a world from the list, and in through the doors with the alarm. Hosted, once David has answered calls 1 and 2; against the local server until then.
+**Playable:** from the title, with the switch on: a world button from the row under the launch line (#1546), a name, a colour, and in through the doors with the alarm. Hosted on Google Cloud Run (#1547, #1586); against the local server until that deploy.
 
 **Switch:** `mpjoin`, "Multiplayer: title and world list".
 
 **In it**
 - The directory and the fresh-world rule; many rooms in one process; `GET /worlds`; the count.
-- The join window (6.2), `robotech.name`, colour picking with the five and the generated three, taken colours, locked rows, ping, refusals, reconnect with a token, idle and leave.
+- The title's row of world buttons (6.1): one button per world (biome, wave, `n/8`, ping), lowest wave first, full worlds locked, the "MULTIPLAYER · N playing" heading, the quiet offline and empty lines, wrapping on a phone.
+- The join window (6.2) for the chosen world, `robotech.name`, colour picking with the five and the generated three, taken colours, locked rows, ping, refusals, reconnect with a token, idle and leave.
 - Names: full cleaning, dedupe with numbers, the word list.
-- The title's buttons, under the switch (the standard look waits for call 1).
+- The title itself is unchanged: click or Space still launches single player with no delay (call 1, decided #1546). The row is under the switch until the phase lands.
 - City arrival through the wall doors with the alarm, per craft, queued; the door's openness in core. **Worlds are city worlds through phase 6**; the space arrival and space rows come with phase 7.
 - **What that means while the room is still a relay.** The joiner's own page flies its arrival on the rails, as single player does, and the room relays the pose. The room owns the two things everyone must agree on, both pure functions it calls on its tick: the arrival queue (who goes when, 2 s apart) and the doors' openness (`doorsWanted` over the relayed poses). There are no foes yet, so "cannot be hit" and "not a target" have nothing to test here; those tests are phase 5's.
 - The deploy: a Dockerfile and the host's config, written by an agent; the account, the secrets and the first deploy are David's.
@@ -740,7 +734,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; **a drop after the page went hidden is held 120 s**; a held seat is drawn faded and its pose no longer moves; **a world with only held seats is not empty and does not close**; idle kick; an empty world closes and a fresh one exists; eight sockets from one address are all seated and the ninth connection is refused; the room cap answers `busy`.
 - Arrival: a joiner's craft follows the rails with no debris and no explosion event; the doors' openness, stepped on the tick, opens before the craft reaches them and shuts after; two joiners 2 s apart share one opening; the alarm event fires once per arrival.
 - Simulated transport: a join over a 300 ms pipe; a drop during the arrival, then a reconnect; a page hidden mid-arrival (`suspend`, then the socket closes), then a reconnect a minute later.
-- UI (jsdom and `npm run a11y`): the window's fields and labels; a locked row cannot be selected; Join disabled until a world is selected; each failure line; the Multiplayer button's four states; **with the server unreachable, Single player launches with no delay**.
+- UI (jsdom and `npm run a11y`): one button per world in list order, each reading biome, wave, `n/8` and ping; **a full world's button shows `8/8` and cannot be pressed**; Tab reaches each world button and Space still launches single player; choosing a world opens the window pre-filled from `robotech.name`; the window's fields and labels; each failure line; the row's four states ("N playing", "No worlds yet", "waking up…", "Multiplayer offline"); **with the server unreachable or no worlds, single player launches with no delay**; **a click or Space on the title with the list still pending launches at once**.
 
 ### Phase 3: talk
 
@@ -766,7 +760,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 1. **The golden, as a projection.** `goldenView(runOrWorld)` returns a fixed, flat shape: the clock, each player's pose, mode, shield, hull hits, meters and ammo, each foe's pose and health by stable id, the broken ids, the wave. Its hash is pinned for scripted single-player runs at fixed ticks. `fingerprint()` hashes the JSON's structure (`src/core/world/fingerprint.ts:8-17`), so a hash of the run itself would change with every renamed field and guard nothing; the projection is the only thing allowed to change shape, and only in this file. The scripts cover: deck to flight; a city run through three waves; on foot; a spare; a raid; the beacon; **driving a car; a tram ride; a lift; the cassette**.
 2. Hidden state into the run: the supply seed's position, the missile pool as a value (if 1a's prediction work has not already done it), the alarm list.
 3. Breakables, glass, ruins **and the protoculture pickups** into core, stepped on the tick; the `through`, `fell` and `collect` acts removed. The golden is re-pinned once here, on purpose, with a reviewer comparing before and after in shots.
-4. Time: hit-stop and MIA slow motion made what call 8 decides.
+4. Time: hit-stop and MIA slow motion made screen-only, as call 8 decided (#1553 B). The single-player change lands first, on its own (#1604).
 5. `Run` to `World`: players by id, machines as records, stable foe ids. Single player is one player.
 6. Events as one typed list with `who` and `at`; the page's local feedback keyed on its own id.
 7. `stepWorld` over a map of inputs; `stepPlayer` split out for prediction; `stepReads` per player.
@@ -807,7 +801,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **Switch:** `mpcoop`, "Multiplayer: co-op waves".
 
-**In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody; teammates on the radar (after call 7); positional sound for others; wave budget scaled by players for the three waves.
+**In it:** shared foes; multi-target AI (7.5); no friendly fire (7.4); per-player MIA with the simplest return (through the doors after the wave); owned machines and reserved spares in play; pickups and held items with holders; cutscenes that hold nobody, and no wave cut scenes (#1599); no Restart pass (#1597); teammates on the radar as white rings with a colour dot, tags white with a colour dot (#1552, #1592); positional sound for others; wave budget scaled by players for the three waves.
 
 **Tests, written first**
 - Units: `quarriesOf` (on foot, parked, arriving and MIA players); target choice as a table (seen over heard, near over far, the commit bonus, the switch on being hit, the cap of four alerts, the squad spread); with one player every choice equals today's (golden); landing and bay placement avoid all players.
@@ -819,29 +813,27 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 ### Phase 6: endless
 
-**Playable:** single player with Options > Experimental > Endless waves; a shared world that climbs, with the run shape David picks in calls 3 and 4.
+**Playable:** a shared world that climbs, run shape C (#1548 B, #1549 C): endless, MIA back when the wave clears or after 45 s, everyone down at once ends the world.
 
-**Switch:** `endless`, "Endless waves" (single player); shared worlds use it once calls 3 and 4 are answered.
-
-Can be built in parallel with phases 2 to 5: the generator is core and single-player-testable from day one.
+**Switch:** `endless`, for shared worlds. **The generator itself is not built here**: it is built for single player first (#1590), where Victory offers "Go for high score (Endless wave)" or "Continue to next level" (#1554). This phase reuses it. The shared high-score board lives on the relay (#1589).
 
 **Tests, written first**
-- Units: waves 1 to 3 are David's lineup exactly; **`budget(n + 1) > cost(wave n)` from wave 3 on**, and a wave spends its whole budget (a grunt costs 1, so nothing is ever left over; without this the first test passes on a generator that buys nothing); the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
+- Units for the generator, **written with #1590 in single player**, not here: waves 1 to 3 are David's lineup exactly; **`budget(n + 1) > cost(wave n)` from wave 3 on**, and a wave spends its whole budget (a grunt costs 1, so nothing is ever left over; without this the first test passes on a generator that buys nothing); the budget table for waves 4 to 30 and 1 to 8 players; the purchase (never over budget, a boss on every fifth, seeded and repeatable); the alive cap and the reinforcement queue; the strength steps; supplies scaling; the later boss is not Miriya.
 - Units for the run shape: out until the wave clears or 45 s; a solo MIA ends the world; all down ends it; a leaver is not down; **a rejoin in the same wave is still MIA**; **an idle seat is not counted in the budget or the alive cap and does not keep a world alive**; **the budget is recounted when a seat leaves**; a joiner's protoculture ticks; the world's wave is what the directory lists.
 - Loopback: 30 waves of a scripted run stay deterministic (fingerprint).
 - Server: a lost world closes, its players get the reason, a fresh world exists.
 
 ### Phase 7: both zones
 
-**Playable:** fly out of the city into space and back in a shared world, past a friend going the other way.
+**Playable:** a shared world with players in space and in the city; fly from space into the city through the hull breach, past a friend still outside. One way only (#1555 C): there is no way back out.
 
 **Switch:** `mpzones`, "Multiplayer: city and space together".
 
-**In it:** two zones in one world; space rows in the list and the space arrival (a seeded spot, no ceremony); the zone filter; out through the wall doors and in through the hull breach; space's leash; a row's biome from where the players are; space waves if they survive the cut.
+**In it:** two zones in one world; space rows in the list and the space arrival (a seeded spot, no ceremony); the zone filter; in through the hull breach (no exit through the wall doors, #1555 C); space's leash; a row's biome from where the players are; space waves if they survive the cut.
 
 **Tests, written first**
-- Units: the exit cone and autopilot out; the zone change keeps the player's record; **a player between zones is in exactly one zone at every tick, is no foe's target and is in nobody's snapshot twice**; the space arrival's spot (seeded, clear of the hull, 300 m from anyone); the leash; the row's biome and the joiner's zone; a player's snapshot holds no entity of the other zone.
-- Two-client loopback: A leaves the city as B enters; both see the doors; neither sees the other while apart; each zone's foes target only its players.
+- Units: the zone change keeps the player's record; **a player between zones is in exactly one zone at every tick, is no foe's target and is in nobody's snapshot twice**; the space arrival's spot (seeded, clear of the hull, 300 m from anyone); the leash; the row's biome and the joiner's zone; a player's snapshot holds no entity of the other zone.
+- Two-client loopback: A in the city sees B enter through the doors; B, still in space, sees no city foe; neither sees the other while apart; each zone's foes target only its players.
 - Simulated transport: a zone change over a slow pipe; a drop and reconnect mid-doors.
 
 ### Phase 8: harden and measure
@@ -926,65 +918,87 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 10. **I did not verify the hosts' terms on their own pages**, and I did not open the pilot's atlas or the craft's textures; the red's inventory is from the glTF's JSON.
 11. **The measured figures are from throwaway tests**, the reviewer's and then mine (the table at the top), both deleted. They are one scripted device on one seed on a shared Xeon: good for the order of magnitude and for where the time goes, not for a budget. The kept measurements are phase 1b's and 4a's.
 12. **The test-first gate runs inside `ci:fast` and fetches the commits it needs.** If a shallow checkout cannot be deepened from inside the job, the gate needs a workflow change, and that is Tower's or David's to make, not a builder's.
-13. **The title asks the server for the count once, after the page is loaded and idle.** His requirement (the button shows how many are playing) needs it. A single-player visit therefore touches the game server once, sends nothing about the player, and never waits for the answer.
+13. **The title asks the server for the world list after the page is loaded and idle**, then every 3 s while the title shows. His answer on #1546 (a row of world buttons showing players, biome, ping and wave) needs it. A single-player visit therefore touches the game server, sends nothing about the player, and never waits for the answer.
 14. **Names are Latin, Greek or Cyrillic letters, digits and spaces.** Anything else is removed, so a name written wholly in another script becomes "Pilot". Enough for the friends this is for; a wider table is a later change to one data file.
 15. **A building a foe brings down still kills whoever is under it**; only a player's own demolition is limited to that player.
 
-## 13. Open calls for David
+Added with call 1's answer (#1546): Tower's assumptions on #1579, which David may correct.
 
-One choice each, for the decision cards. My pick is marked. The first draft had seven; the review showed three of them held two choices each, and found one more.
+16. **A small "MULTIPLAYER · N playing" heading sits over the row**; there is no separate Multiplayer button.
+17. **With the server unreachable or no worlds, the row is one quiet line** ("Multiplayer offline" / "No worlds yet"); single player is never delayed.
+18. **On a phone the world buttons wrap under the launch line**, at most four visible and the rest scrolled.
+19. **Keyboard: Space still launches single player; Tab reaches each world button.**
+20. **Restart pass never shows in a shared world** (David, 2026-12-15, #1597), on an unlocked device or not. `restartShown` in `src/core/devDevice.ts` takes `multiplayer`, today the tracer's `?mptabs=on`; each phase that adds a shared world passes its own mode there.
 
-**1. The title screen** (blocking: it changes the first screen; `taste:ui`). Mock-ups in 6.1.
+## 13. Calls for David (all answered)
+
+One choice each, for the decision cards. My pick is marked. **All ten are answered**; each verdict is recorded under its call, and the sections it changes are already edited to match (#1579). The first draft had seven; the review showed three of them held two choices each, and found one more.
+
+**1. The title screen** (blocking: it changes the first screen; `taste:ui`). The card's mock-ups were in 6.1, now replaced by the decided one.
 - **A.** Two equal buttons, Single player and Multiplayer, replacing "Click or press Space to launch". Space and Enter still launch single player.
 - **B.** The launch line stays where it is, now reading "SINGLE PLAYER · press Space to launch", with one smaller Multiplayer button under it. Both are offered by name. **(my pick: a friend's first ten seconds stay what they are)**
 - **C.** No change to the title; Multiplayer lives in the menu. This drops David's "the loading screen offers Single player or Multiplayer".
+- **Decided (#1546, David 2026-12-15): none as drawn.** "It should be single player as it is today and a row of multiplayer buttons below. Each button shows # of players, biome, ping, wave etc". Single player is unchanged; each world is its own button; choosing one opens the name and colour window. Sections 6.1, 6.2 and phase 2.
 
 **2. The relay's host, for phases 1b to 3** (blocking: hosting, and for A a card on file). Section 9; provider figures to be re-checked on their own pages first. The room in these phases relays and steps nothing, so CPU is not the question here. The host that steps worlds is a later card, after phase 4a's measurement.
 - **A.** Fly.io's Free plan: always on, and the likeliest to be kept at phase 4. Needs David's card now; no hard cap.
 - **B.** Render's free web service: no card, cannot bill. It sleeps: the first friend in waits about a minute. **(my pick: it costs nothing and risks nothing while the server is only a relay, and the container moves)**
 - **C.** Oracle's Always Free VM: the most CPU, and a server to look after.
 - **D.** No host yet: two windows on one machine and a local server until the phase 4a card. Nobody outside David's desk plays before then.
+- **Decided (#1547, see #1586): Google Cloud Run**, not a row on the card: maximum instances 1, minimum instances 0, a budget alert. Sections 9 and phase 1b.
 
 **3. How long a shared world runs.** Section 8.1.
 - **A.** Three waves and Victory, as single player. The world list then shows waves 1 to 3 only.
 - **B.** Endless: waves climb for as long as anyone is alive in it. **(my pick)**
+- **Decided: B** (#1548). It reuses the endless generator built for single player in #1590. Sections 8.1 and phase 6.
 
 **4. What MIA means in a shared world.** Section 8.2.
 - **A.** Back in ten seconds, always. Nobody is ever out; a world ends only when empty.
 - **B.** Back when the wave is cleared (or after 45 s). A world ends only when empty.
 - **C.** As B, and everyone down at once ends the world. **(my pick)**
+- **Decided: C** (#1549): back when the wave is cleared or after 45 s; a world ends only when empty, and everyone down at once ends the world. Sections 8.1, 8.2 and phase 6.
 
 **5. The pilot's colour** (blocking: it edits a `Canon.md` fact about the pilot; `taste:colour-lighting`). By Canon the pilot has an orange helmet stripe and no red.
 - **A.** The helmet stripe takes the player's colour (orange stays single player's and the red player's). **(my pick)**
 - **B.** The pilot is the same for everyone; the name tells them apart. This departs from David's "the pilot (on foot) and their Veritech".
+- **Decided: A** (#1550): the helmet stripe takes the player's colour, built in #1578. Section 7.1.
 
 **6. The Veritech's colour** (`taste:colour-lighting`). Section 7.1.
 - **A.** Everything red, the UN Spacy kite included.
 - **B.** The red trim and panels; the kite stays red on every craft. **(my pick, and it departs from David's "every red part": the kite is the service's mark, which is why I ask)**
+- **Decided: A** (#1551): everything red, the kite included. Section 7.1.
 
 **7. Teammates on the HUD and radar** (`taste:ui`). One card, because one rule decides both: David's "red there means an enemy" (#1138), and one player is red.
 - **A.** Name tags and radar marks in each player's own colour, red included.
 - **B.** Tags and marks in one HUD colour for every teammate, with a small swatch of the player's colour beside the name. **(my pick: it keeps #1138 and still says who is who)**
 - **C.** As B, with no swatch: the Veritech's paint is the only place the colour shows.
+- **Decided (#1552, David 2026-12-15), close to B:** on the radar, players are white rings with their colour as a centre dot; name tags are white with a colour dot beside them (#1592). Off-screen enemy darts go red (#1591). Sections 7.3, 7.4 and phase 5.
 
 **8. Hit-stop and MIA slow motion** (`taste:pacing`; it touches feel). Today the page freezes or slows the whole sim for them. A shared world cannot stop for one player.
 - **A.** In a shared world they become a view effect on that player's own screen (a held frame, a slowed camera) while the world runs on. Single player keeps them exactly as they are. **(my pick: nothing he has felt changes)**
 - **B.** They become view effects everywhere, single player included: one behaviour, and single player's feel changes.
 - **C.** A shared world has neither.
+- **Decided: B** (#1553): screen-only everywhere; the single-player change is #1604. Sections 7.4 and phase 4a.
+
+  **Answered B** (#1553; built in #1604), and the rule it sets for every mode: **the sim never holds or slows for one player's screen.** Hit-stop holds the last frame drawn (and the VFX) on that player's screen for its 50 ms while the sim steps on at 60 Hz, then the camera eases back onto the sim over about four frames. MIA's slow motion is the effects' clock (`miaFxClock`), the frame's own delta (`miaFxScale`) and the camera on that screen; the run's clock runs at full rate under it, so `MIA_TIMELINE` and `DEATH.promptMs` are real ms. Nothing in `src/core` scales or holds the step for a screen effect. (The single-player run still freezes on the killing blow: that is the death rule, and card 4 decides what MIA means in a shared world.)
 
 **9. Endless waves in single player.** Section 8.4.
 - **A.** Shared worlds only.
 - **B.** Also in single player, as Options > Experimental > Endless waves; three waves and Victory stay the default. **(my pick)**
 - **C.** Single player offers "Keep fighting?" after Victory.
+- **Decided (#1554, David 2026-12-15), a form of C:** single-player Victory offers "Go for high score (Endless wave)" or "Continue to next level", the next level being the next biome. The generator is built for single player first (#1590), not in phase 6; the shared high-score board lives on the relay (#1589). Sections 8.4 and phase 6.
 
 **10. Leaving the city for space in a shared world.** Section 7.2. Invented; David said players "move between them freely" and did not say how.
 - **A.** Fly at the wall doors as a Fighter: they open, you leave, and you are outside the hull. **(my pick: the arrival, backwards)**
 - **B.** A row in the pause menu, "Go to space", with a short fade.
 - **C.** One way only, as today: space to city. This drops "move between them freely".
+- **Decided: C** (#1555): no wall-door exit, no "Go to space" row. Sections 7.2 and phase 7.
 
 Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
 
 Not on a card **yet**, because it cannot be answered yet: the host that steps worlds. It is filed after phase 4a with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second, one choice, blocking.
+
+Decided in chat, not on a card: **no wave cut scenes in multiplayer** (David, 2026-12-15, #1599). A shared world sets `cutScenes: false` in its rules; core asks `playsCutScenes` (guardian/windowCut) and, for the raid, `raidCut` (core/waves/raid), the one check the raid's cut scene asks in core and in the view. The wave arrives exactly as in single player (same holes, flight, timing and core events, so the alarm, the blast and the touchdowns still sound; a foe that touched down stands on the street till the scene's timeline ends, as under the cut, but one already in play, such as the boss levelled out, is not frozen for the others); only the held stick, the camera, the letterbox, the boss's zoom (#1598) and the hidden HUD are skipped, and the wave HUD and its sound mark the wave. Single player keeps every cut scene. Section 7.4.
 
 ## 14. Adversarial review: disposition
 

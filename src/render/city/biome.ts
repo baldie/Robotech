@@ -24,7 +24,15 @@ import {
 	postsOf,
 	type CityWorld
 } from '../../core/world/city';
-import { pickRuins, ruinedWorld } from '../../core/city/ruin';
+import {
+	pickInsideSmoke,
+	pickRuinFloor,
+	pickRuins,
+	pickRuinStages,
+	ruinedWorld
+} from '../../core/city/ruin';
+import { createRuinStageView, type RuinStageView } from './ruinStageView';
+import { createRuinInsideView, type RuinInsideView } from './ruinInsideView';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
@@ -84,6 +92,7 @@ import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
+import { pickLivery } from '../../core/livery/livery';
 import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { isLantern, pickLanterns } from '../../core/city/lanterns';
@@ -137,6 +146,7 @@ import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, type Depot } from '../../core/depot/depots';
 import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
+import { pickDepotMast } from '../../core/depot/mast';
 import { cityLearned, type LearnedCode } from '../../core/mind/cityLearned';
 import type { LearnedRules } from '../../core/guide/roam';
 
@@ -237,6 +247,19 @@ export interface CityBiome {
 	 */
 	readonly ruins: RuinKit | null;
 	/**
+	 * A hurt building's four damage stages, seen (#1632): smoke and fire from
+	 * its windows, its rubble's long column. Null with `?ruinstages=off` (view)
+	 * or the buildings' destruction off.
+	 */
+	readonly ruinStages: RuinStageView | null;
+	/**
+	 * Inside a hurt building, seen (#1709): smoke and dust under the ceiling
+	 * round the pilot from its heavy stage, fire on the floor in its last leg.
+	 * Null with `?insidesmoke=off` or `?ruinstages=off` (view), on foot off,
+	 * or the buildings' destruction off.
+	 */
+	readonly ruinInside: RuinInsideView | null;
+	/**
 	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
 	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
 	 * the buildings' destruction off.
@@ -293,7 +316,7 @@ export interface CityBiome {
 		view(): BayView;
 	};
 	/**
-	 * The U.N. Spacy hangar (#1258, Options > Experimental, `?unhangar=on`):
+	 * The U.N. Spacy hangar (#1258, `?unhangar=off` kills it):
 	 * its door, lamps, lift and hall, built the first time a run asks. Null
 	 * without it.
 	 */
@@ -391,8 +414,11 @@ export function loadCityBiome(
 		sim
 	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
-	const depots = depotKit(scene, layout, look, pickRepairKit(search));
-	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
+	const masts = pickDepotMast(search);
+	const depots = depotKit(scene, layout, look, pickRepairKit(search), masts);
+	const rig = pickCityShadows(search)
+		? createShadowRig(scene, layout, { lowPower, look, masts })
+		: null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
@@ -585,6 +611,8 @@ export function loadCityBiome(
 	const farDoors = pickFarDoors(search)
 		? createFarDoorView(scene, layout, look, { lowPower })
 		: null;
+	// Smoke and fire inside a hurt building (#1709): only where the pilot can walk indoors.
+	const insideSmokeOn = ruinsOn && !!shell.ruins && pickInsideSmoke(search) && pickFoot(search);
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -603,9 +631,18 @@ export function loadCityBiome(
 					relief,
 					stores,
 					roofPlant: plantView,
-					prefabs
+					prefabs,
+					// #1632: the last leg's floor and twice the toughness (`?ruinfloor=off`, sim);
+					// the rubble's long smoke goes with the stages' look (`?ruinstages=off`, view).
+					options: { floor: pickRuinFloor(search), longSmoke: pickRuinStages(search) },
+					// #531's haze gives way to the inside's own smoke (#1709).
+					haze: !insideSmokeOn
 				})
 			: null;
+	const ruinStages =
+		ruins && pickRuinStages(search) ? createRuinStageView(scene, layout, look, { lowPower }) : null;
+	const ruinInside =
+		ruins && insideSmokeOn ? createRuinInsideView(scene, layout, look, { lowPower }) : null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
 	const ceilingDust =
 		pickCeilingDust(search) && pickFoot(search)
@@ -639,7 +676,11 @@ export function loadCityBiome(
 		return breakables.isDown(p) ? 'dented' : 'whole';
 	};
 	const drive = drivable.length
-		? createDriveView(scene, look, drivable, breakables, { lowPower })
+		? createDriveView(scene, look, drivable, breakables, {
+				lowPower,
+				// A street car a hit crushed smokes as a dead one (#1497).
+				wrecked: (id) => carCondition(id) === 'dented'
+			})
 		: null;
 	const view: CityView = {
 		...shell,
@@ -654,6 +695,8 @@ export function loadCityBiome(
 			// The driven car's tailpipe (#1334).
 			...(drive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
+			...(ruinStages?.meshes ?? []),
+			...(ruinInside?.meshes ?? []),
 			...(acUnits ? [acUnits.root] : []),
 			relief.root,
 			...(stores ? [stores.root] : []),
@@ -724,6 +767,8 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
+		ruinStages,
+		ruinInside,
 		acUnits,
 		drive,
 		relief,
@@ -800,7 +845,9 @@ function depotKit(
 	layout: CityLayout,
 	look: CityLook,
 	/** The repair kit's look (#756): David's model, or `?repairkit=old` the code box. */
-	kitLook: 'model' | 'old'
+	kitLook: 'model' | 'old',
+	/** The depots' comms masts (#1617): false is `?depotmast=off`. */
+	masts: boolean
 ): CityBiome['depots'] {
 	const list = depotsOf(layout);
 	let view: DepotView | null | undefined;
@@ -809,7 +856,7 @@ function depotKit(
 		list,
 		view: () =>
 			view === undefined
-				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook) : null)
+				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook, masts) : null)
 				: view
 	};
 }
@@ -974,6 +1021,8 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				pilot,
+				// The helmet stripe's colour (#1578, Options > Experimental > Livery colour).
+				livery: pickLivery(search),
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),

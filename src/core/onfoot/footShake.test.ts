@@ -7,8 +7,12 @@ import {
 	GIANT_STEP,
 	hitShake,
 	pickFootShake,
-	pilotGroundShake
+	pilotGroundShake,
+	CAR_FEELS,
+	WORLD_JOLTS,
+	worldJolt
 } from './footShake';
+import { boardCar, drivableCars } from '../drive/drive';
 
 const pilot = { x: 0, y: 0, z: 0 };
 const at = (x: number) => ({ x, y: 0, z: 0 });
@@ -84,5 +88,37 @@ describe('pilotGroundShake (#1498)', () => {
 	});
 	it('on foot keeps the stronger of the extra kicks', () => {
 		expect(pilotGroundShake(false, pilot, impact, [2.2])).toBe(2.2);
+	});
+});
+
+describe('worldJolt (#1628)', () => {
+	const [parked] = drivableCars([
+		{ item: 'rivercars/hatch', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: 0 }
+	]);
+	const car = boardCar({ car: parked!, runs: true }, []);
+	const onFoot = { drive: null };
+	const driving = { drive: car };
+	it('every jolt reaches a pilot out of the car, at its full size', () => {
+		for (const kind of WORLD_JOLTS) expect(worldJolt(onFoot, kind, 1.5)).toBe(1.5);
+		expect(worldJolt({}, 'strike', 1.5)).toBe(1.5);
+	});
+	it("the Destroid's rounds and an intruder going down do not rock a car", () => {
+		expect(worldJolt(driving, 'strike', 3)).toBe(0);
+		expect(worldJolt(driving, 'down', 2.4)).toBe(0);
+	});
+	it("the city's big moments still do: a building rumbling or falling, a wave's rumble and breach", () => {
+		expect(worldJolt(driving, 'rumble', 1)).toBe(1);
+		expect(worldJolt(driving, 'collapse', 3.9)).toBe(3.9);
+		expect(worldJolt(driving, 'wave', 3)).toBe(3);
+	});
+	it('every kind is on one side of the split or the other, and only small hits are cut', () => {
+		expect(WORLD_JOLTS.filter((k) => !CAR_FEELS[k])).toEqual(['strike', 'down']);
+	});
+	it('reads the drive off the run itself, so no call site can hand it a constant', () => {
+		// The same run before and after boarding: only its `drive` changed.
+		const run = { drive: null as typeof car | null };
+		expect(worldJolt(run, 'strike', 3)).toBe(3);
+		run.drive = car;
+		expect(worldJolt(run, 'strike', 3)).toBe(0);
 	});
 });

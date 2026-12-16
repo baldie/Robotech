@@ -22,6 +22,7 @@ const rig = vi.hoisted(() => ({
 
 vi.mock('./shadowRig', () => ({
 	rigOf: () => ({
+		mode: 'full',
 		castReach: (kit: string) => castReachOf(kit, rig.lowPower),
 		cast: (meshes: readonly Mesh[]) => rig.cast.push(...meshes),
 		receive: () => {}

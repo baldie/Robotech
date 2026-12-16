@@ -10,7 +10,7 @@ builders that take them follow the repro-first rule in
 David's settled answers (#1437, 2026-12-14):
 
 - **Schedule:** hourly from 22:00 to 06:00 Pacific, 9 runs a night, after merges stop.
-- **Cap:** a run scans nothing and files nothing while 5 or more bugs are open,
+- **Cap:** a run scans nothing and files nothing while 8 or more bugs are open,
   counting every open `bug` except those labelled `critical`, whoever filed them.
 - **Order:** never-scanned areas first, then the most commits merged under the
   area's paths since its last scan, the oldest scan breaking ties.
@@ -44,7 +44,7 @@ Read `CLAUDE.md` and `CONSTITUTION.md` (binding), `docs/review/orientation.md` i
 
 Run `npm run coverage:next`. It prints one JSON line.
 
-- `"skip": true`: the flood cap applies (5 or more open non-critical bugs). Scan nothing, file nothing, stamp nothing. Post the report line (step 7) with the open count and stop.
+- `"skip": true`: the flood cap applies (8 or more open non-critical bugs). Scan nothing, file nothing, stamp nothing. Post the report line (step 7) with the open count and stop.
 - Otherwise it names the area to scan: `area`, its `paths` (git glob pathspecs), a one-line `hint`, `commits` (merged under its paths since its last scan, or all of them if never scanned), `lastScan` (null if never) and `head` (the `main` commit you are reading). Keep `head`: you stamp with it.
 
 If the command itself fails, post the report line saying so and stop; never pick an area by hand.
@@ -91,7 +91,7 @@ Severity: `critical` breaks the game for everyone (no boot, a crash or a hard st
 
 No screenshots of the enemy designs, and no images at all unless one is the only way to show the bug.
 
-Mind the cap while you file: when the open count from step 1 plus what you have filed reaches 5, stop filing, keep the rest in the report as held back by the cap, and do not stamp (step 6), so the next run re-scans this area.
+Mind the cap while you file: when the open count from step 1 plus what you have filed reaches 8, stop filing, keep the rest in the report as held back by the cap, and do not stamp (step 6), so the next run re-scans this area.
 
 ## 6. Stamp the area
 
@@ -101,14 +101,16 @@ Only after a whole pass (scan, verify, gate and filing all done; the cap not rea
 npm run coverage:stamp -- <area> "<one line: N filed (#a, #b), M dropped by verifier, K by gate>" --sha <head>
 ```
 
-It commits the ledger to the `autonomy-ledger` branch with git plumbing and leaves your checkout alone. A run that crashed, ran out of time or stopped at the cap stamps nothing, so the next run takes the same area.
+It commits the ledger to the `autonomy-ledger` branch with git plumbing and leaves your checkout alone, then reads the branch back: it prints `{"stamped": …}` only once the new entry is on the branch, and otherwise exits non-zero with the reason (#1675). Count the stamp as done only on exit 0 with that line. A run that crashed, ran out of time or stopped at the cap stamps nothing, so the next run takes the same area (that repeat is by design, not a lost stamp).
 
 ## 7. The run report
 
 Post one comment on #1163 (Nightly pipeline review log), one line plus the footer:
 
 ```
-Bug loop <UTC date time>: area `<area>` (<commits> commits since <last scan date or "never scanned">): filed <N> (#a, #b), dropped <M> by the verifier and <K> by the premise gate; cap <not applied | applied: <open> open>; stamped <yes|no>.
+Bug loop <UTC date time>: area `<area>` (<commits> commits since <last scan date or "never scanned">): filed <N> (#a, #b), dropped <M> by the verifier and <K> by the premise gate; cap <not applied | applied: <open> open>; stamped <yes | no (<why>)>.
 ```
+
+`<why>` is one short phrase: `cap reached mid-scan`, `cap at start`, `run cut short`, or `stamp failed: <first line of its error>`. Write `stamped yes` only when step 6 exited 0.
 
 Then stop.

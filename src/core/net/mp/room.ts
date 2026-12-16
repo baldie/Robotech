@@ -52,6 +52,10 @@ export interface Room {
 	readonly roster: readonly RosterEntry[];
 	/** Records waiting in a seat's queue. */
 	queued(seat: SeatId): number;
+	/** The seat's acknowledgement, as its snapshots carry it (null before its first record). */
+	acked(seat: SeatId): number | null;
+	/** The world seed every seat builds its city from (#1753); null until it has one. */
+	readonly seed: number | null;
 }
 
 export interface RoomOptions {
@@ -61,25 +65,46 @@ export interface RoomOptions {
 	readonly snapEvery?: number;
 	/** A seat that has sent nothing for this many ticks is let go (a tab closed without a word). */
 	readonly silentTicks?: number;
+	/**
+	 * The world seed (#1753), handed out in every welcome. A room a server
+	 * makes is given it, as every part of the world's layout is room state and
+	 * never a client's pick (shared worlds, #1548). Absent (the tabs tracer,
+	 * whose room has no say of its own), the first hello's seed becomes it.
+	 */
+	readonly seed?: number;
 }
 
 /** Records a seat may hold; past this the oldest are skipped as they arrive. */
 const QUEUE_MOST = 20;
 /** A queue longer than this is shortened by one skipped record a tick. */
 const QUEUE_LONG = 6;
+/**
+ * Record ticks a seat remembers behind its newest (#1558): a repeat inside
+ * this window is known and not taken twice, and anything older is let go.
+ * Ten seconds of one record a tick; the client keeps as many unacknowledged.
+ */
+export const SEEN_WINDOW = 600;
 
 interface Seat {
 	readonly id: SeatId;
 	readonly conn: number;
 	readonly name: string;
 	readonly colour: string;
+	/** Records not read yet, oldest first, each newer than the last read. */
 	readonly queue: WireRecord[];
-	/** Presses from skipped records, waiting for the next read. */
+	/** Presses from skipped and late records, waiting for the next read. */
 	readonly latch: Set<Press>;
 	/** The last record read: an empty queue repeats its levels. */
 	last: WireRecord | null;
-	/** The newest record tick queued or read: an older or repeated one is not taken again. */
+	/** Every record tick heard inside `SEEN_WINDOW` of the newest: a repeat is not taken twice (#1558). */
+	readonly seen: Set<number>;
+	/** The newest record tick heard. */
 	newest: number;
+	/**
+	 * The acknowledgement (#1558): the newest tick held with every tick
+	 * before it since the seat's first record. Null before that record.
+	 */
+	ack: number | null;
 	pose: Pose | null;
 	/** The room's tick when this seat was last heard from. */
 	heard: number;
@@ -92,6 +117,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const seats = new Map<number, Seat>();
 	let ticks = 0;
 	let nextId = 1;
+	let seed: number | null = options.seed ?? null;
 	const roster = (): RosterEntry[] =>
 		[...seats.values()]
 			.sort((a, b) => a.id - b.id)
@@ -107,6 +133,33 @@ export function createRoom(options: RoomOptions = {}): Room {
 		if (old) for (const p of old.presses) seat.latch.add(p);
 	};
 	const free = (conn: number): Outgoing[] => (seats.delete(conn) ? tellOthers(null) : []);
+	/**
+	 * One record heard (#1558): a repeat is dropped; a record newer than the
+	 * last read joins the queue in its place; one the room already read past
+	 * (lost, then repeated, or overtaken) gives its presses to the latch and
+	 * its levels to nobody.
+	 */
+	const take = (seat: Seat, record: WireRecord) => {
+		const t = record.tick;
+		if (seat.seen.has(t) || t <= seat.newest - SEEN_WINDOW) return;
+		seat.seen.add(t);
+		if (t > seat.newest) seat.newest = t;
+		const floor = seat.newest - SEEN_WINDOW;
+		if (seat.ack === null) seat.ack = t - 1;
+		// A hole older than the window will never be filled: acknowledge past it.
+		if (seat.ack < floor) seat.ack = floor;
+		while (seat.seen.has(seat.ack + 1)) seat.ack++;
+		if (seat.seen.size > SEEN_WINDOW * 2)
+			for (const s of seat.seen) if (s <= floor) seat.seen.delete(s);
+		const read = seat.last?.tick ?? -1;
+		if (t <= read) {
+			for (const p of record.presses) seat.latch.add(p);
+			return;
+		}
+		let at = seat.queue.length;
+		while (at > 0 && seat.queue[at - 1]!.tick > t) at--;
+		seat.queue.splice(at, 0, record);
+	};
 	return {
 		receive(conn, message) {
 			if (!isRoomUp(message)) return [];
@@ -114,6 +167,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (message.kind === 'hello') {
 				if (message.v !== MP_VERSION)
 					return [{ to: conn, message: { kind: 'refused', why: 'version' } }];
+				// The first seed heard is the room's for its life (#1753), host gone or not.
+				if (seed === null && message.seed !== undefined && (seats.size < most || seat))
+					seed = message.seed;
 				if (seat)
 					return [
 						{
@@ -123,7 +179,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 								v: MP_VERSION,
 								you: seat.id,
 								tick: ticks,
-								roster: roster()
+								roster: roster(),
+								seed
 							}
 						}
 					];
@@ -138,14 +195,23 @@ export function createRoom(options: RoomOptions = {}): Room {
 					queue: [],
 					latch: new Set(),
 					last: null,
+					seen: new Set(),
 					newest: -1,
+					ack: null,
 					pose: null,
 					heard: ticks
 				});
 				return [
 					{
 						to: conn,
-						message: { kind: 'welcome', v: MP_VERSION, you: id, tick: ticks, roster: roster() }
+						message: {
+							kind: 'welcome',
+							v: MP_VERSION,
+							you: id,
+							tick: ticks,
+							roster: roster(),
+							seed
+						}
 					},
 					...tellOthers(conn)
 				];
@@ -156,11 +222,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					: [];
 			seat.heard = ticks;
 			if (message.kind === 'bye') return free(conn);
-			for (const record of message.records) {
-				if (record.tick <= seat.newest) continue;
-				seat.queue.push(clampWire(record));
-				seat.newest = record.tick;
-			}
+			for (const record of message.records) take(seat, clampWire(record));
 			while (seat.queue.length > QUEUE_MOST) skip(seat);
 			const pose = message.pose;
 			if (pose && (!seat.pose || pose.tick > seat.pose.tick)) seat.pose = pose;
@@ -190,7 +252,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 					.map((s) => ({ id: s.id, pose: s.pose! }));
 				const data = encodeSnap({ tick: ticks, players });
 				for (const seat of seats.values())
-					out.push({ to: seat.conn, message: { kind: 'snap', data } });
+					out.push({ to: seat.conn, message: { kind: 'snap', data, ack: seat.ack } });
 			}
 			return { tick: ticks, out, reads };
 		},
@@ -200,6 +262,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 		get roster() {
 			return roster();
 		},
-		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0
+		get seed() {
+			return seed;
+		},
+		queued: (id) => [...seats.values()].find((s) => s.id === id)?.queue.length ?? 0,
+		acked: (id) => [...seats.values()].find((s) => s.id === id)?.ack ?? null
 	};
 }

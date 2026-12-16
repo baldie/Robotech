@@ -78,12 +78,18 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	return {
 		tick,
 		body: b.body,
+		// The form it is headed for, and the transform played between (#1644).
+		form: b.form,
+		progress: a.progress + (b.progress - a.progress) * t,
+		stand: a.stand + (b.stand - a.stand) * t,
 		x: a.x + (b.x - a.x) * t,
 		y: a.y + (b.y - a.y) * t,
 		z: a.z + (b.z - a.z) * t,
 		qx: qx / n,
 		qy: qy / n,
 		qz: qz / n,
-		qw: qw / n
+		qw: qw / n,
+		// Where they left their craft (#1737): it stands still, so the newer pose's.
+		...(b.parked && { parked: b.parked })
 	};
 }

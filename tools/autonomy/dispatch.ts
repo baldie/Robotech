@@ -33,6 +33,11 @@
 //    labelled `repro-failed` (#1437: its builder could not reproduce it). At most LOCAL_CAP machine-only builders
 //    run at once (#1316): a machine-only ticket past that is skipped as
 //    `local cap full` and cloud-able work takes its slot.
+// 3b. A red main (#1678): while an open red-ci bug (filed by the merge sweep,
+//    red-main.ts) names failing tests, an agent PR whose only trouble is a
+//    red `ci` failing just those tests is listed under Skipped as
+//    `red main: waits on #<bug>`: no slot, no follow-up. The red-ci bug goes
+//    first in Next, before follow-ups, in a free slot.
 // 4. Queue: the rest of the eligible list, same order, positions from 1.
 // 5. Planned, not queued (#1293): closed `idea` cards answered A or C that
 //    were never reopened, closed by a PR or marked overtaken (`npm run status -- <n> overtaken <N>`),
@@ -84,6 +89,14 @@ import {
 	type TicketView
 } from './status.ts';
 import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
+import {
+	failedTestsIn,
+	failingRun,
+	isTrustedAuthor,
+	redBugFor,
+	testsNamedBy,
+	type RedBug
+} from './red-main.ts';
 
 /** Builder slots, David 2026-12-13 (#1161). The one constant. */
 export const CAP = 6;
@@ -147,6 +160,8 @@ export interface AgentPr {
 	/** Head commit, and its statuses, for a review under way (#1424). */
 	headSha?: string;
 	statuses?: ReviewStatus[];
+	/** Every test its red `ci` fails (#1678); absent when not read. */
+	failingTests?: string[];
 }
 
 export type Claim = Lease;
@@ -272,6 +287,28 @@ export function prTrouble(pr: AgentPr): string[] {
 	if (pr.review?.needed && pr.review.state === 'changes') out.push('review requested changes');
 	if (pr.labels.includes(STUCK_LABEL)) out.unshift(STUCK_LABEL);
 	return out;
+}
+
+/** Open red-ci bugs the merge sweep filed (#1678): `bug`, a trusted author, a test marker. */
+export function redMainBugs(issues: Issue[]): RedBug[] {
+	return issues
+		.filter(
+			(i) =>
+				i.labels.includes('bug') && isTrustedAuthor(i.author) && testsNamedBy(i.body).length > 0
+		)
+		.map((i) => ({ number: i.number, body: i.body }));
+}
+
+/**
+ * The red-main bug a PR waits on (#1678), or null: its only trouble is a red
+ * `ci` (a `stuck` label the sweep added for it aside), and every test that
+ * run fails is one an open red-ci bug names.
+ */
+export function waitsOnRedMain(pr: AgentPr, bugs: RedBug[]): number | null {
+	if (bugs.length === 0 || !pr.failingTests) return null;
+	const trouble = prTrouble(pr).filter((t) => t !== STUCK_LABEL);
+	if (trouble.length !== 1 || trouble[0] !== 'ci red') return null;
+	return redBugFor(pr.failingTests, bugs);
 }
 
 /**
@@ -573,10 +610,20 @@ export function waited(since: string | null, now: Date): string {
 	return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-export type Tier = 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
-const TIERS: readonly Tier[] = ['follow-up', 'review', 'critical', 'high', 'bug', 'task'];
+export type Tier = 'red-main' | 'follow-up' | 'review' | 'critical' | 'high' | 'bug' | 'task';
+const TIERS: readonly Tier[] = [
+	'red-main',
+	'follow-up',
+	'review',
+	'critical',
+	'high',
+	'bug',
+	'task'
+];
 
-export function tierOf(labels: string[]): Exclude<Tier, 'follow-up' | 'review'> | null {
+export function tierOf(
+	labels: string[]
+): Exclude<Tier, 'red-main' | 'follow-up' | 'review'> | null {
 	if (labels.includes('critical')) return 'critical';
 	if (labels.includes('high')) return 'high';
 	if (labels.includes('bug')) return labels.includes('low') ? 'task' : 'bug';
@@ -687,6 +734,9 @@ export function plan(input: {
 	}
 	const busy = inFlight.length;
 
+	const redBugs = redMainBugs(input.issues);
+	const redBugNumbers = new Set(redBugs.map((b) => b.number));
+	const parked: { number: number; reason: string }[] = [];
 	const followUps: Item[] = [];
 	const withPr = new Set<number>();
 	const builderPrs = input.prs.filter((p) => issueOfBranch(p.headRef) !== null);
@@ -708,6 +758,11 @@ export function plan(input: {
 		}
 		const trouble = pr.draft ? [] : prTrouble(pr);
 		if (trouble.length === 0) continue;
+		const bug = waitsOnRedMain(pr, redBugs);
+		if (bug !== null) {
+			parked.push({ number: pr.number, reason: `red main: waits on #${bug}` });
+			continue;
+		}
 		const detail = trouble.join(', ');
 		const local = isLocal(issue);
 		inFlight.push({ kind: 'follow-up', number: pr.number, issue, detail, local });
@@ -758,10 +813,11 @@ export function plan(input: {
 		});
 	}
 
-	const skipped: { number: number; reason: string }[] = [];
+	const skipped: { number: number; reason: string }[] = [...parked];
 	const fresh: Item[] = [];
 	for (const i of input.issues) {
-		const tier = tierOf(i.labels);
+		const base = tierOf(i.labels);
+		const tier = base !== null && redBugNumbers.has(i.number) ? 'red-main' : base;
 		const reason = !TRUSTED_AUTHORS.includes(i.author)
 			? `opened by ${i.author}`
 			: i.labels.includes('autonomy-control')
@@ -823,9 +879,15 @@ export function plan(input: {
 		}
 		return taken;
 	};
+	// The red-main bug first (#1678), in a free slot: nothing merges until it is fixed.
+	const redFirst = fresh.filter((i) => i.tier === 'red-main');
+	const redTaken = take(redFirst, free);
 	take(followUps, followRoom);
 	take(reviews, reviewFree);
-	take(fresh, free);
+	take(
+		fresh.filter((i) => i.tier !== 'red-main'),
+		Math.max(0, free - redTaken)
+	);
 	const queue = queued.map((item, k) => ({
 		...item,
 		position: k + 1
@@ -1001,6 +1063,19 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 
 	// PRs, mergeability and checks are read the way the merge sweep reads them.
 	const sweep = githubDeps(repo, token);
+	// A red main (#1678): with an open red-ci bug, read what each red PR fails.
+	const redOpen = redMainBugs(issues).length > 0;
+	async function failedTests(job: CheckRun): Promise<string[]> {
+		const res = await fetch(`https://api.github.com/repos/${repo}/actions/jobs/${job.id}/logs`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+				'X-GitHub-Api-Version': '2022-11-28',
+				'User-Agent': 'robotech-dispatch'
+			}
+		});
+		if (!res.ok) throw new Error(`job log ${res.status}`);
+		return failedTestsIn(await res.text());
+	}
 	const prs: (AgentPr & { title?: string })[] = [];
 	for (const pr of await sweep.listOpenPrs()) {
 		if (pr.headRepo !== repo || !isAgentBranch(pr.headRef ?? '')) continue;
@@ -1032,10 +1107,13 @@ async function readGithub(repo: string, token: string, now: Date): Promise<Plan>
 			pr,
 			fresh.headSha
 		);
+		const runs = await sweep.checkRuns(fresh.headSha);
+		const failing = redOpen ? await failingRun(runs, failedTests, () => {}) : null;
 		prs.push({
 			...base,
+			...(failing ? { failingTests: failing.keys } : {}),
 			mergeableState: fresh.mergeableState,
-			runs: await sweep.checkRuns(fresh.headSha),
+			runs,
 			headSha: fresh.headSha,
 			statuses,
 			review: { needed: gate.needed, why: gate.why, state: gate.state }

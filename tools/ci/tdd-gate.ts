@@ -35,7 +35,16 @@
 //
 // Plain Node (erasable TypeScript, node: only).
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import {
+	existsSync,
+	lstatSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	unlinkSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -262,10 +271,22 @@ export async function runTddGate(options: GateOptions): Promise<GateVerdict> {
 		};
 	} finally {
 		for (const dir of worktrees) {
+			// The borrowed node_modules first, as a link: on Windows, git's worktree
+			// removal follows the junction and deletes the packages it points at.
+			unlinkBorrowed(join(dir, 'node_modules'));
 			tryGit('worktree', 'remove', '--force', dir);
 			rmSync(dir, { recursive: true, force: true });
 		}
 		tryGit('worktree', 'prune');
+	}
+}
+
+/** Removes a borrowed node_modules link itself, never what it points at. */
+export function unlinkBorrowed(path: string): void {
+	try {
+		if (lstatSync(path).isSymbolicLink()) unlinkSync(path);
+	} catch {
+		// Not there: nothing borrowed.
 	}
 }
 

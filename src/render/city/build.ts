@@ -36,6 +36,7 @@ import {
 import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { FOOTBRIDGE_RAIL } from '../../core/city/decks';
 import { BRIDGE_DOOR, bridgeDoors, type BridgeDoor } from '../../core/city/bridgeDoor';
+import { capped, CORNICE } from '../../core/city/cornice';
 import { storeyOpenings } from '../../core/city/openings';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
@@ -713,7 +714,10 @@ function prefabStandIn(g: Geo, b: Building, seed: number) {
 	if (prefab.standIn) {
 		// An open-sided one's own (the parking garage): its boxes inside the model's concrete, as they are.
 		const { x, y, z, yaw } = b.prefab!;
-		for (const q of prefab.standIn) {
+		// A walk-in one's own doorways (#1706): each shut by its leaf but its back door, which is open.
+		const opened = new Set((b.prefab!.open?.back ?? []).map((d) => d.index));
+		const shut = (prefab.enter?.back ?? []).filter((_, i) => !opened.has(i)).map((d) => d.leaf);
+		for (const q of [...prefab.standIn, ...shut]) {
 			const r = placeRect(q, x, z, yaw);
 			g.box(r.x0, r.x1, y + q.y0, y + q.y1, r.z0, r.z1, walls, roof);
 		}
@@ -748,17 +752,8 @@ function roofAround(g: Geo, p: Rect, y: number, hole: Rect, style: FaceStyle) {
 	g.roofRing(p.x0, p.x1, p.z0, p.z1, y, hole, style);
 }
 
-/**
- * The cornice (#419): a slab standing proud of the wall round a box part's
- * top, the stills' heavy capping line. Its top is the part's roof, carried out
- * over the slab, so it costs only its four sides: 8 triangles. Its top is the
- * roof's, so it stands under the last storey's glass (facade.ts keeps the top
- * 0.6 m clear).
- */
-export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
-
-/** Whether a part wears a cornice: every box part of `CORNICE.min` or more. Exported for a test. */
-export const capped = (p: Part) => p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
+// The cornice (#419): its band lives in core/city/cornice (#1732), re-exported for the tests.
+export { capped, CORNICE };
 
 /** Which sides of a part's cornice stand flush instead of carried out: true, flush. */
 export interface CorniceSides {
@@ -775,6 +770,8 @@ const SIDES = ['x0', 'x1', 'z0', 'z1'] as const;
  * 0.55 m over the party wall lay on the other's roof, or on its cornice, the
  * two tops and the two fronts in one plane, and the roofs flashed along the
  * join as the camera moved (#486). There it stands flush, and the join is the wall's.
+ * So too beside a taller one whose walls rise past it (#1707): carried out, it
+ * stood 0.2 m through that building's wall, inside its room.
  * The parts whose cornices have such a side, and which sides.
  */
 export function sharedCornices(buildings: readonly Building[]): Map<Part, CorniceSides> {
@@ -799,12 +796,17 @@ export function sharedCornices(buildings: readonly Building[]): Map<Part, Cornic
 				z0: side === 'z0' ? p.z0 - e : side === 'z1' ? p.z1 : p.z0 - e,
 				z1: side === 'z1' ? p.z1 + e : side === 'z0' ? p.z0 : p.z1 + e
 			};
+			const meets = (q: Part, qe: number) =>
+				Math.min(strip.x1, q.x1 + qe) - Math.max(strip.x0, q.x0 - qe) > 1e-3 &&
+				Math.min(strip.z1, q.z1 + qe) - Math.max(strip.z0, q.z0 - qe) > 1e-3;
 			flush[side] = tops.some(
 				(q) =>
 					q.b !== b &&
-					Math.abs(q.p.y1 - p.y1) < CORNICE.depth &&
-					Math.min(strip.x1, q.p.x1 + q.e) - Math.max(strip.x0, q.p.x0 - q.e) > 1e-3 &&
-					Math.min(strip.z1, q.p.z1 + q.e) - Math.max(strip.z0, q.p.z0 - q.e) > 1e-3
+					// Level with it: the two tops (and cornices) in one plane (#486).
+					((Math.abs(q.p.y1 - p.y1) < CORNICE.depth && meets(q.p, q.e)) ||
+						// A taller one's walls across the cornice's height (#1707): carried
+						// out, it stood through that building's wall into its top room.
+						(q.p.y0 < p.y1 && q.p.y1 > p.y1 - CORNICE.depth && meets(q.p, 0)))
 			);
 		}
 		if (SIDES.some((s) => flush[s])) out.set(p, flush);

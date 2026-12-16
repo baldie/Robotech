@@ -100,9 +100,13 @@ export const GLASS = {
 	 * The loot beams (#556) took 64 more for the slice, and the hold's
 	 * dressing (#670) 136 more for the city, the wreck scorch (#788) 48
 	 * more for the slice, the hop cracks (#804) 64 more for the slice, and the
-	 * ceiling dust (#806) 16 more, the car exhaust (#1334) 24 more.
+	 * ceiling dust (#806) 16 more, the car exhaust (#1334) 24 more, the
+	 * damaged cars’ smoke (#1497) 96 more, and the buildings' damage stages
+	 * (#1632) 192 more, and 26 on low power, the smoke and fire inside a
+	 * hurt building (#1709) 128 more, and 48 on low power, and the last leg's
+	 * soot streaks (#1710) 28 more, and 12 on low power.
 	 */
-	glitter: { desktop: 848, lowPower: 1000 },
+	glitter: { desktop: 404, lowPower: 914 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */

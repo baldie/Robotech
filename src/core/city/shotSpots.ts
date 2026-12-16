@@ -25,7 +25,8 @@
  *   `WALKIN_SPOT.door` out, facing in; `WALKIN_SPOT.ground` in on its ground
  *   floor, facing in; in the middle of its top floor, facing its front; or
  *   (`walk`) on the floor and line `WALKIN_WALK` gives, facing along it, where
- *   the model once had inside walls of its own.
+ *   the model once had inside walls of its own; or (`back`) `WALKIN_SPOT.back`
+ *   out from its back door (#1706), facing it.
  *
  * Engine-free: the page reads the spot and stages it as plain numbers.
  */
@@ -55,7 +56,7 @@ export type ShotPilot =
 	| { readonly kind: 'walkin'; readonly prefab: string; readonly where: WalkInWhere };
 
 /** Where `walkin:` stands the pilot (#1381). */
-export type WalkInWhere = 'street' | 'door' | 'ground' | 'upper' | 'walk';
+export type WalkInWhere = 'street' | 'door' | 'ground' | 'upper' | 'walk' | 'back';
 
 /**
  * Where `walkin:<kind>:walk` stands the pilot (#1381): on its ground floor or its
@@ -74,7 +75,7 @@ export const WALKIN_WALK: Readonly<
 };
 
 /** How far out from a walk-in prefab's door `walkin:street` and `walkin:door` stand, and in `walkin:ground` (m). */
-export const WALKIN_SPOT = { street: 14, door: 2.5, ground: 3 } as const;
+export const WALKIN_SPOT = { street: 14, door: 2.5, ground: 3, back: 3 } as const;
 
 /** How far out from the White Dragon's street door `dragon:door` stands, and in `dragon:room` (m). */
 export const DRAGON_SPOT = { door: 2.5, room: 1.2 } as const;
@@ -139,7 +140,11 @@ export function pickShotPilot(search: string): ShotPilot | null {
 		return { kind: 'dragon', where: arg ?? 'door' };
 	if (head === 'sealed' && (arg === undefined || arg === 'roof')) return { kind: 'sealed' };
 	const where = raw.split(':')[2] ?? 'door';
-	if (head === 'walkin' && arg && ['street', 'door', 'ground', 'upper', 'walk'].includes(where))
+	if (
+		head === 'walkin' &&
+		arg &&
+		['street', 'door', 'ground', 'upper', 'walk', 'back'].includes(where)
+	)
 		return { kind: 'walkin', prefab: arg, where: where as WalkInWhere };
 	const n = raw.split(':').map(Number);
 	if ((n.length === 3 || n.length === 4) && n.every(Number.isFinite)) {
@@ -267,7 +272,8 @@ export function walkInSpot(layout: CityLayout, kind: string, where: WalkInWhere)
 	const id = layout.buildings.findIndex((q) => q.prefab?.open && q.prefab.id === kind);
 	if (id < 0) return null;
 	const inside = createInteriors(layout, 1).interiorFor(id);
-	const d = inside.doors[0];
+	// `back`: its back door (#1706), the one the city opened of its model's own doorways.
+	const d = where === 'back' ? inside.doors.find((q) => q.back) : inside.doors[0];
 	if (!d) return null;
 	const mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
 	// Facing in: against the door's outward normal.

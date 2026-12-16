@@ -152,13 +152,29 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+/** A city seed (#1753): any whole number, as `?cityseed=` takes. */
+const int = (x: unknown) => num(x) && Number.isInteger(x);
+/** A transform's progress (#1644): 0..1. */
+const unit = (x: unknown) => num(x) && x >= 0 && x <= 1;
 const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
 const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
-const shaped = (shape: Shape) => (x: unknown) => {
-	if (!isObject(x)) return false;
-	const keys = Object.keys(x);
-	return keys.length === Object.keys(shape).length && keys.every((k) => shape[k]?.(x[k]) ?? false);
-};
+/** `optional` fields may be absent, but never undefined or null when present (#1737). */
+const shaped =
+	(shape: Shape, optional: Shape = {}) =>
+	(x: unknown) => {
+		if (!isObject(x)) return false;
+		const keys = Object.keys(x);
+		const absent = Object.keys(optional).filter((k) => !Object.hasOwn(x, k)).length;
+		// Own fields only: a key named for the prototype (`constructor`, `__proto__`) is no field (#1558).
+		return (
+			keys.length + absent === Object.keys(shape).length + Object.keys(optional).length &&
+			keys.every(
+				(k) =>
+					(Object.hasOwn(shape, k) && shape[k]!(x[k])) ||
+					(Object.hasOwn(optional, k) && optional[k]!(x[k]))
+			)
+		);
+	};
 const press = (x: unknown) => (PRESSES as readonly unknown[]).includes(x);
 
 const isIntent = shaped({
@@ -193,9 +209,12 @@ export const isWireRecord = shaped({
 		aim: nullOr(shaped({ x: num, y: num }))
 	})
 }) as (x: unknown) => x is WireRecord;
-export const isPose = shaped({
-	tick,
-	body: (x) => x === 'craft' || x === 'pilot',
+const form = (x: unknown) => x === 'fighter' || x === 'guardian' || x === 'battloid';
+/** The craft a pilot on foot left parked (#1737). */
+const isParked = shaped({
+	form,
+	progress: unit,
+	stand: unit,
 	x: num,
 	y: num,
 	z: num,
@@ -203,11 +222,31 @@ export const isPose = shaped({
 	qy: num,
 	qz: num,
 	qw: num
-}) as (x: unknown) => x is Pose;
+});
+export const isPose = shaped(
+	{
+		tick,
+		body: (x) => x === 'craft' || x === 'pilot',
+		form,
+		progress: unit,
+		stand: unit,
+		x: num,
+		y: num,
+		z: num,
+		qx: num,
+		qy: num,
+		qz: num,
+		qw: num
+	},
+	{ parked: isParked }
+) as (x: unknown) => x is Pose;
 const name = (x: unknown) => typeof x === 'string' && x.length <= NAME_WIRE_MAX;
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
-	hello: shaped({ kind: () => true, v: num, name }),
+	// The page's own city seed (#1753) is optional: a hello may offer none.
+	hello: (x) =>
+		shaped({ kind: () => true, v: num, name })(x) ||
+		shaped({ kind: () => true, v: num, name, seed: int })(x),
 	input: shaped({
 		kind: () => true,
 		records: (x) => Array.isArray(x) && x.length <= RECORDS_MAX && x.every(isWireRecord),
@@ -223,7 +262,14 @@ const isRoster = (x: unknown) =>
 		shaped({ id: tick, name, colour: (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c) })
 	);
 const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
-	welcome: shaped({ kind: () => true, v: num, you: tick, tick, roster: isRoster }),
+	welcome: shaped({
+		kind: () => true,
+		v: num,
+		you: tick,
+		tick,
+		roster: isRoster,
+		seed: nullOr(int)
+	}),
 	refused: shaped({
 		kind: () => true,
 		why: (x) => x === 'full' || x === 'version' || x === 'gone'
@@ -231,7 +277,8 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	roster: shaped({ kind: () => true, roster: isRoster }),
 	snap: shaped({
 		kind: () => true,
-		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num)
+		data: (x) => Array.isArray(x) && x.length <= 4096 && x.every(num),
+		ack: nullOr(tick)
 	})
 };
 

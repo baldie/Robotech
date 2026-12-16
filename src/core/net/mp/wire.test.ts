@@ -18,7 +18,20 @@ import {
 const wire = (over: Parameters<typeof record>[1] = {}, tick = 0): WireRecord =>
 	toWire(record(tick, over));
 const input = (records: unknown[], pose: unknown = null) => ({ kind: 'input', records, pose });
-const pose = { tick: 3, body: 'craft', x: 1, y: 2, z: 3, qx: 0, qy: 0, qz: 0, qw: 1 };
+const pose = {
+	tick: 3,
+	body: 'craft',
+	form: 'fighter',
+	progress: 0,
+	stand: 0,
+	x: 1,
+	y: 2,
+	z: 3,
+	qx: 0,
+	qy: 0,
+	qz: 0,
+	qw: 1
+};
 const good: WireRecord = {
 	tick: 0,
 	presses: [],
@@ -171,6 +184,52 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(isRoomUp(input([good], { ...pose, body: 1 }))).toBe(false);
 	});
 
+	it('takes a pose with its form and transform, and refuses one with none or a bad one (#1644)', () => {
+		expect(isRoomUp(input([good], { ...pose, form: 'guardian', progress: 0.5 }))).toBe(true);
+		expect(isRoomUp(input([good], { ...pose, form: 'battloid', progress: 1, stand: 1 }))).toBe(
+			true
+		);
+		// A version 3 pose, with no form: refused, never drawn as a guess.
+		const formless: Record<string, unknown> = { ...pose };
+		delete formless['form'];
+		delete formless['progress'];
+		delete formless['stand'];
+		expect(isRoomUp(input([good], formless))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, form: 'tank' }))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, progress: 1.5 }))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, stand: -0.25 }))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, stand: '1' }))).toBe(false);
+	});
+
+	it('takes a pose with the craft it left parked, and refuses a bad one (#1737)', () => {
+		const parked = {
+			form: 'battloid',
+			progress: 1,
+			stand: 1,
+			x: 1,
+			y: 2,
+			z: 3,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot', parked }))).toBe(true);
+		expect(
+			isRoomUp(input([good], { ...pose, body: 'pilot', parked: { ...parked, form: 'tank' } }))
+		).toBe(false);
+		expect(
+			isRoomUp(input([good], { ...pose, body: 'pilot', parked: { ...parked, stand: 2 } }))
+		).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot', parked: { ...parked, x: NaN } }))).toBe(
+			false
+		);
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot', parked: null }))).toBe(false);
+		const short: Record<string, unknown> = { ...parked };
+		delete short['qw'];
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot', parked: short }))).toBe(false);
+	});
+
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {
 		expect(isRoomDown({ kind: 'snap', data: [1, 'x'] })).toBe(false);
 		expect(isRoomDown({ kind: 'welcome', v: MP_VERSION, you: 'one', tick: 0, roster: [] })).toBe(
@@ -180,14 +239,17 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 			false
 		);
 		expect(isRoomDown({ kind: 'refused', why: 'because' })).toBe(false);
-		expect(isRoomDown({ kind: 'snap', data: [1, 0] })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: null })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: 12 })).toBe(true);
+		expect(isRoomDown({ kind: 'snap', data: [1, 0], ack: -1 })).toBe(false);
 		expect(
 			isRoomDown({
 				kind: 'welcome',
 				v: MP_VERSION,
 				you: 1,
 				tick: 0,
-				roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }]
+				roster: [{ id: 1, name: 'Rick', colour: '#d8322c' }],
+				seed: null
 			})
 		).toBe(true);
 		expect(isRoomDown({ kind: 'refused', why: 'full' })).toBe(true);

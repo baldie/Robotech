@@ -283,7 +283,19 @@ export interface Building {
 	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
+	/**
+	 * Minmei's White Dragon (#1705): the boulevard shopfront whose signs read
+	 * WHITE_DRAGON, reserved with the city so no depot, prefab or landmark
+	 * tower picks its lot (`claimable`). Absent on every other building.
+	 */
+	readonly whiteDragon?: true;
 }
+
+/**
+ * Whether a later step may put something else in building `b`'s place (#1705):
+ * not a depot or a prefab already, and not the White Dragon, reserved first.
+ */
+export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.whiteDragon;
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
@@ -299,6 +311,12 @@ export interface PrefabPlace {
 	 * kit's, at `scale`; its last part is the body the inside fills. Absent: sealed.
 	 */
 	readonly open?: PrefabOpen;
+	/**
+	 * Its parts baked from its model's geometry (#1525, core/city/prefabs
+	 * BAKED_PREFABS), not the hand-made boxes: so the render's stand-in reads
+	 * the same prefab its parts came from. Absent with `?bakedcollision=off`.
+	 */
+	readonly baked?: true;
 	/**
 	 * Where its model draws its own ground floor (#1500), in the world: that
 	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn
@@ -317,6 +335,30 @@ export interface PrefabOpen {
 	readonly doors: readonly (readonly [number, number])[];
 	/** Its top floor's ceiling (m over its ground), where the model's own is not a storey's. */
 	readonly ceiling?: number;
+	/**
+	 * Its back door (#1706, core/city/interior withPrefabBackDoors): one of its
+	 * model's own doorways (`PrefabEnter.back`, by index), opened where the
+	 * ground outside is walkable, so it is no dead end. Absent: none opened.
+	 */
+	readonly back?: readonly PrefabBackDoor[];
+	/**
+	 * Its stair core faces the other way from its stream's first draw (#1742,
+	 * withPrefabBackDoors; core/city/stairFrame chooseFrame reads it): where the
+	 * drawn way's spine runs across the way in from every one of its model's
+	 * doorways, and the other way clears one.
+	 */
+	readonly turned?: true;
+}
+
+/** A walk-in pre-built building's back door (#1706): which of its model's doorways, where, how wide and how high. */
+export interface PrefabBackDoor {
+	/** Its index in its model's doorways (`PrefabEnter.back`). */
+	readonly index: number;
+	/** Its middle on the body's face, in the world. */
+	readonly at: readonly [number, number];
+	readonly width: number;
+	/** Its head's height (m, the world's). */
+	readonly top: number;
 }
 
 export type PropKind =
@@ -1290,6 +1332,9 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
 	// Every shopfront sign on its building reads it (#1094): one business per building.
 	const dragonAt = signs[dragon]?.building;
+	// Reserved before anything else claims buildings (#1705): no depot, prefab or tower takes it.
+	if (dragonAt !== undefined && dragonAt >= 0 && buildings[dragonAt])
+		buildings[dragonAt] = { ...buildings[dragonAt]!, whiteDragon: true };
 	signs.forEach((s, i) => {
 		// The dragon's own sign was always read as the White Dragon: it keeps no drawn name.
 		if (i === dragon) signs[i] = { ...withoutDrawn(s), label: WHITE_DRAGON, style: 0 };

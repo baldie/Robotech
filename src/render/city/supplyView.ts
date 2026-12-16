@@ -13,7 +13,8 @@
 // Flat faces in the city's light bands, ink on the outline edges only (never
 // a quad's diagonal), haze with distance. Thin instances: one draw call a
 // kind, rewritten only when the run's list changes (laid out, or one picked up).
-import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
@@ -217,11 +218,25 @@ uniform vec3 hazeRange;
 uniform vec3 ink;
 uniform vec3 inkColor;
 uniform vec3 bands;
+#ifdef DETAIL
+// A texture laid on plan (#1647, render/city/hangarFloorTexture): its corner,
+// its axes (u then v) and size in metres. The vertex colour tints it.
+uniform sampler2D detail;
+uniform vec2 detailOrigin;
+uniform vec4 detailAxes;
+uniform vec2 detailSize;
+#endif
 void main() {
 	vec3 n = normalize(vNormal);
 	float d = dot(n, key) * 0.5 + 0.5;
 	float k = clamp(floor(d * bands.x + 0.15) / bands.x, 0.0, 1.0);
-	vec3 color = vColor * mix(bands.y, bands.z, k) * 1.08;
+	vec3 albedo = vColor;
+#ifdef DETAIL
+	vec2 q = vPos.xz - detailOrigin;
+	vec2 uv = vec2(dot(q, detailAxes.xy), dot(q, detailAxes.zw)) / detailSize;
+	albedo *= texture2D(detail, uv).rgb;
+#endif
+	vec3 color = albedo * mix(bands.y, bands.z, k) * 1.08;
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
 	float far = length(vPos - eye);
@@ -232,14 +247,31 @@ void main() {
 }`;
 
 /** The supplies' cel material: the city's light bands, ink on outline edges, haze. */
-export function material(scene: Scene, look: CityLook, name = 'Supplies'): ShaderMaterial {
+export function material(
+	scene: Scene,
+	look: CityLook,
+	name = 'Supplies',
+	/** A texture laid on plan over every face (#1647): its corner, axes and size in metres. */
+	detail?: {
+		readonly texture: BaseTexture;
+		readonly origin: readonly [number, number];
+		readonly s: readonly [number, number];
+		readonly w: readonly [number, number];
+		readonly size: readonly [number, number];
+	}
+): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
 		scene,
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
 			attributes: ['position', 'normal', 'color', 'bary'],
+			defines: detail ? ['#define DETAIL'] : [],
+			samplers: detail ? ['detail'] : [],
 			uniforms: [
+				'detailOrigin',
+				'detailAxes',
+				'detailSize',
 				'world',
 				'viewProjection',
 				'eye',
@@ -258,6 +290,12 @@ export function material(scene: Scene, look: CityLook, name = 'Supplies'): Shade
 	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
 	m.setVector3('inkColor', new Vector3(...SUPPLY_LOOK.ink));
 	m.setVector3('bands', new Vector3(...look.bands));
+	if (detail) {
+		m.setTexture('detail', detail.texture);
+		m.setVector2('detailOrigin', new Vector2(...detail.origin));
+		m.setVector4('detailAxes', new Vector4(detail.s[0], detail.s[1], detail.w[0], detail.w[1]));
+		m.setVector2('detailSize', new Vector2(...detail.size));
+	}
 	m.backFaceCulling = false;
 	return m;
 }

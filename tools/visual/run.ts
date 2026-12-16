@@ -135,8 +135,11 @@ export async function runVisual(opts: Options): Promise<boolean> {
 	try {
 		for (const shot of shots) {
 			const started = Date.now();
-			const { png, errors, layout } = await capture(browser, served.url, shot);
-			const seconds = ((Date.now() - started) / 1000).toFixed(0);
+			const { png, errors, layout, propsMs } = await capture(browser, served.url, shot);
+			// A city shot names its props' wait against the budget (#1692).
+			const seconds =
+				`${((Date.now() - started) / 1000).toFixed(0)}s` +
+				(propsMs !== undefined ? `, props ${(propsMs / 1000).toFixed(1)} s` : '');
 			const baseline = join(BASELINES, `${shot.name}.png`);
 			const unexpected = unexpectedErrors(errors);
 			if (unexpected.length > 0) {
@@ -151,13 +154,13 @@ export async function runVisual(opts: Options): Promise<boolean> {
 			}
 			if (opts.update) {
 				writeFileSync(baseline, png);
-				console.log(`wrote ${baseline} (${seconds}s)`);
+				console.log(`wrote ${baseline} (${seconds})`);
 				continue;
 			}
 			writeFileSync(join(RESULTS, `${shot.name}.actual.png`), png);
 			if (!existsSync(baseline) && shot.device === 'phone') {
 				// Phone baselines are not committed yet (#1430): compare only what exists.
-				console.log(`skip ${shot.name}: no baseline, rendered only (${seconds}s)`);
+				console.log(`skip ${shot.name}: no baseline, rendered only (${seconds})`);
 				continue;
 			}
 			if (!existsSync(baseline)) {
@@ -172,7 +175,7 @@ export async function runVisual(opts: Options): Promise<boolean> {
 			}
 			const expected = readFileSync(baseline);
 			const result = compareImages(await decode(expected), await decode(png), TOLERANCE);
-			const line = `${shot.name}: worst block ${result.worstBlock}/255 (limit ${TOLERANCE.blockThreshold}), ${result.failedBlocks} block(s) over (${seconds}s)`;
+			const line = `${shot.name}: worst block ${result.worstBlock}/255 (limit ${TOLERANCE.blockThreshold}), ${result.failedBlocks} block(s) over (${seconds})`;
 			if (result.pass) {
 				console.log(`ok   ${line}`);
 				continue;

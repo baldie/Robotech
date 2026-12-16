@@ -24,6 +24,10 @@ import { WRECK_SCORCH_CAP, WRECK_SCORCH_CAP_LOW_POWER } from '../combat/wreckSco
 import { CRACK_CAP, CRACK_CAP_LOW_POWER } from '../guardian/hopCracks';
 import { ceilingDustCapacity } from '../onfoot/ceilingDust';
 import { createCarExhaust } from '../smoke/carExhaust';
+import { createCarSmoke } from '../smoke/carSmoke';
+import { STAGE_SMOKE, stageSmokeCapacity } from '../smoke/stageSmoke';
+import { INSIDE_SMOKE, insideSmokeCapacity } from '../smoke/insideSmoke';
+import { sootStreakCap } from './sootStreaks';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -41,7 +45,11 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 	wreckScorch: (lowPower) => 2 * (lowPower ? WRECK_SCORCH_CAP_LOW_POWER : WRECK_SCORCH_CAP),
 	hopCracks: (lowPower) => 2 * (lowPower ? CRACK_CAP_LOW_POWER : CRACK_CAP),
 	ceilingDust: (lowPower) => 2 * ceilingDustCapacity(lowPower),
-	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity
+	buildingStages: (lowPower) => 2 * stageSmokeCapacity(lowPower),
+	insideSmoke: (lowPower) => 2 * insideSmokeCapacity(lowPower),
+	sootStreaks: (lowPower) => 2 * sootStreakCap(lowPower),
+	carExhaust: (lowPower) => 2 * createCarExhaust({ lowPower, rnd: seeded(1) }).capacity,
+	carSmoke: (lowPower) => 2 * createCarSmoke({ lowPower, rnd: seeded(1) }).capacity
 };
 
 describe('the effects’ slice of the city’s line (#519)', () => {
@@ -62,6 +70,25 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 				expect(n, pool).toBeLessThanOrEqual(fxShare(pool, lowPower));
 				expect(claimFx(pool, lowPower, n)).toBe(n);
 			}
+		});
+
+		it(`burns a last-leg building out of its windows and inside at once, with its soot, on ${tier}`, () => {
+			// #1710 moved the window fire onto real panes; #1709 lit the floors inside. Both fires
+			// draw at once on a last leg, each from its own share, beside the soot over the windows.
+			const t = lowPower ? 'lowPower' : 'desktop';
+			const fire = STAGE_SMOKE.fire;
+			const windowFire = 2 * fire.slots[t] * (fire.flame[t] + fire.smoke[t]);
+			const insideFire = 2 * (INSIDE_SMOKE.flame[t] + INSIDE_SMOKE.fireSmoke[t]);
+			const soot = 2 * sootStreakCap(lowPower);
+			expect(windowFire).toBeGreaterThan(0);
+			expect(insideFire).toBeGreaterThan(0);
+			expect(claimFx('buildingStages', lowPower, windowFire)).toBe(windowFire);
+			expect(claimFx('insideSmoke', lowPower, insideFire)).toBe(insideFire);
+			expect(claimFx('sootStreaks', lowPower, soot)).toBe(soot);
+			const shares = ['buildingStages', 'insideSmoke', 'sootStreaks'] as const;
+			const all = shares.reduce((n, pool) => n + fxShare(pool, lowPower), 0);
+			expect(windowFire + insideFire + soot).toBeLessThanOrEqual(all);
+			expect(fxSpent(lowPower)).toBeLessThanOrEqual(FX_BUDGET[t]);
 		});
 	}
 
@@ -89,7 +116,7 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 		expect(low.line).toBe(LINE.lowPower);
 		expect(desktop.total).toBeLessThan(450_000);
 		expect(low.total).toBeLessThan(300_000);
-		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_560, lobbies: 2_000, effects: 2_256 });
-		expect(low.parts).toEqual({ city: 232_561, glass: 5_256, lobbies: 4_000, effects: 1_000 });
+		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_116, lobbies: 2_000, effects: 2_700 });
+		expect(low.parts).toEqual({ city: 232_561, glass: 5_170, lobbies: 4_000, effects: 1_086 });
 	});
 });

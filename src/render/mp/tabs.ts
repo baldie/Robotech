@@ -14,6 +14,7 @@
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
@@ -24,18 +25,22 @@ import { createRoomHost } from '../../core/net/mp/host';
 import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
 import { createRoom } from '../../core/net/mp/room';
 import { seatPose, type SeatSource } from '../../core/net/mp/seat';
+import type { PlayerAt } from '../../core/net/radarMark';
 import type { Link } from '../../core/net/mp/sim';
 import { broadcastLink, portLink, serveBroadcast } from '../../core/net/mp/tabPipe';
 import { isRoomDown } from '../../core/net/mp/wire';
 import type { Port } from '../../core/net/port';
 import type { Projected } from '../../ui/hud/targetMarker';
-import { createPilotView } from '../city/pilotView';
-import { CITY_LOOK } from '../city/looks';
 import { transformVariant, variantRoot } from '../gameAssets';
+import { createTransformView } from '../transform';
 import { watchLoad, type NoticeLine } from './loadNotice';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
-import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { castingCopy, createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { createRemotePilot } from './remotePilot';
+
+/** The legs at rest: a remote seat's walk does not cross the wire yet (#1644). */
+const STILL = { right: 0, left: 0, bob: 0 } as const;
 
 /** Where the player's name is kept between visits. */
 const NAME_KEY = 'robotech.mp.name';
@@ -46,6 +51,8 @@ export interface MpTabs {
 	step(record: InputRecord | null, seat: SeatSource, tick: number): void;
 	/** Each frame: the other players drawn at render time `nowMs`. */
 	draw(nowMs: number, project: (p: Vec3) => Projected): void;
+	/** The other players at render time `nowMs`, for the radar (#1592): where each body is, and their colour. */
+	players(nowMs: number): PlayerAt[];
 	readonly client: MpClient | null;
 }
 
@@ -137,10 +144,51 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 	return notice;
 }
 
-export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
-	const notice = mountNameField(hud);
+/** The page's seat in the room, taken before the city is built (#1753). */
+export interface MpRoomJoin {
+	readonly client: MpClient | null;
+	/**
+	 * The room's world seed, once the room seats this page: the city to build.
+	 * Null with no room, or none heard within the wait (the page builds its own).
+	 */
+	readonly seed: Promise<number | null>;
+}
+
+/**
+ * Joins the room (#1753) before the city loads, offering `own`, the city this
+ * page would build alone (its `?cityseed=` pin or a fresh roll). The first
+ * window in the room gives it that seed; every later one is told it.
+ */
+export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
+	let settle: (seed: number | null) => void = () => {};
+	const seed = new Promise<number | null>((resolve) => (settle = resolve));
+	const offer = {
+		name: storedName(),
+		seed: own,
+		welcomed(room: number | null) {
+			// Seated again later (a room handed to another window), it offers the city it built.
+			if (room !== null) offer.seed = room;
+			settle(room);
+		}
+	};
 	const link = openLink();
-	const client = link ? createMpClient(link, { name: storedName() }) : null;
+	const client = link ? createMpClient(link, offer) : null;
+	if (!client) settle(null);
+	else setTimeout(() => settle(null), waitMs);
+	return { client, seed };
+}
+
+/**
+ * Starts the tracer on the room `joinMpRoom` seated. `shade` lets a copy cast in the sun's cascades and take
+ * their shadows (scene.ts, lighting.shade), as the player's own craft does (#1645).
+ */
+export function startMpTabs(
+	scene: Scene,
+	hud: HTMLElement,
+	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
+	client: MpClient | null
+): MpTabs {
+	const notice = mountNameField(hud);
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
 	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
@@ -148,9 +196,9 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.
-	const makers: { craft: (() => CraftCopy) | null; pilot: () => CraftCopy } = {
+	const makers: { craft: (() => CraftCopy) | null; pilot: (colour: string) => CraftCopy } = {
 		craft: null,
-		pilot: () => makePilot()
+		pilot: (colour) => makePilot(colour)
 	};
 	void watchLoad(
 		'the Veritech',
@@ -162,31 +210,46 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 			const entries = container.instantiateModelsToScene((n) => `mp-${n}`, false, {
 				doNotInstantiate: true
 			});
-			// Held at the clip's first frame: the Fighter.
+			// Held at the clip's first frame, the Fighter, until the transform view scrubs it.
 			for (const g of entries.animationGroups) {
 				g.start(false, 0, g.from, g.from);
 				g.goToFrame(g.from);
 			}
+			// The copy's clips keep their own names (the transform view finds its clip by name),
+			// though the name function above prefixed them with the nodes.
+			for (const g of entries.animationGroups) g.name = g.name.replace(/^mp-/, '');
+			// The local Veritech's own transform (#1644): the seat's form, partway too. With no
+			// clip it stays a Fighter, and the remote seats hide it in any other form.
+			const forms = createTransformView(entries.animationGroups);
 			const root = new TransformNode('mp-craft', scene);
 			const align = new TransformNode('mp-align', scene);
 			align.parent = root;
 			align.rotationQuaternion = new Quaternion(a.x, a.y, a.z, a.w);
 			for (const node of entries.rootNodes) node.parent = align;
-			return {
-				root,
-				meshes: root.getChildMeshes(),
-				dispose() {
-					entries.dispose();
-					root.dispose();
-				}
-			};
+			// It casts as the player's craft does (#1645): the sun's cascades and the city's pass.
+			return castingCopy(
+				scene,
+				{
+					root,
+					meshes: root.getChildMeshes(),
+					...(forms && {
+						form: (progress: number, stand: number) => forms.pose(progress, STILL, stand)
+					}),
+					dispose() {
+						entries.dispose();
+						root.dispose();
+					}
+				},
+				shade
+			);
 		};
 	});
-	// The pilot on foot: the player's own generic U.N. Spacy pilot, helmet on, standing.
+	// The pilot on foot (remotePilot.ts): a remote view in the seat's colour (#1737).
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
-	function makePilot(): CraftCopy {
-		const view = createPilotView(scene, CITY_LOOK, 'trellis', { shadow: false });
+	function makePilot(colour: string): CraftCopy {
+		const pilot = createRemotePilot(scene, colour);
+		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
 			pilotWatched = true;
@@ -201,18 +264,11 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 				notice
 			);
 		}
-		const root = new TransformNode('mp-pilot', scene);
 		return {
-			root,
-			meshes: [],
-			place(pose) {
-				const facing = 2 * Math.atan2(pose.qy, pose.qw);
-				view.show({ x: pose.x, y: pose.y, z: pose.z, facing, stride: 0, gait: 0 });
-			},
+			...pilot,
 			dispose() {
 				gone = true;
-				root.dispose();
-				view.dispose();
+				pilot.dispose();
 			}
 		};
 	}
@@ -237,6 +293,12 @@ export function startMpTabs(scene: Scene, hud: HTMLElement): MpTabs {
 					return { id: r.id, name: r.name, colour: r.colour, at: project(lifted) };
 				})
 			);
+		},
+		players(nowMs) {
+			if (!client) return [];
+			return client
+				.remotes(nowMs)
+				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));
 		}
 	};
 }

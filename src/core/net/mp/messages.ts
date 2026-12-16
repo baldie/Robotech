@@ -10,10 +10,11 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
 
 /** The room protocol's version: bumped when one of these changes shape. */
-export const MP_VERSION = 3;
+export const MP_VERSION = 6;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -24,12 +25,40 @@ export type SeatId = number;
  */
 export type SeatBody = 'craft' | 'pilot';
 
+/**
+ * The craft a pilot on foot left parked (#1737): where it stands and its form,
+ * so the others draw it where it was left rather than nothing.
+ */
+export interface ParkedCraft {
+	readonly form: Form;
+	readonly progress: number;
+	readonly stand: number;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly qx: number;
+	readonly qy: number;
+	readonly qz: number;
+	readonly qw: number;
+}
+
 /** Where a seat's body is and which way it faces, at the sender's own tick. */
 export interface Pose {
 	/** The sender's client tick (its own fixed-step count). */
 	readonly tick: number;
 	/** The body this pose is of: the craft, or the pilot on foot (#1607). */
 	readonly body: SeatBody;
+	/**
+	 * The craft's form (#1644), read from core's `run.mode` on the fixed tick:
+	 * the form it is headed for, and how far the two unfoldings have run
+	 * (`progress` 0 Fighter .. 1 Guardian, `stand` 0 Guardian .. 1 Battloid), so
+	 * a remote transform plays rather than snaps. A pilot on foot, or a craft
+	 * with no modes, sends the Fighter at rest. A pose without them is refused
+	 * at the door (core/net/mp/wire), as the version bump refuses an old page.
+	 */
+	readonly form: Form;
+	readonly progress: number;
+	readonly stand: number;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
@@ -38,6 +67,8 @@ export interface Pose {
 	readonly qy: number;
 	readonly qz: number;
 	readonly qw: number;
+	/** On foot only: the craft they got out of, parked (#1737). Absent in the seat. */
+	readonly parked?: ParkedCraft;
 }
 
 /**
@@ -86,8 +117,12 @@ export interface WireRecord {
 
 /** Client to room. */
 export type RoomUp =
-	/** The first message: the protocol's version and the name asked for. */
-	| { readonly kind: 'hello'; readonly v: number; readonly name: string }
+	/**
+	 * The first message: the protocol's version and the name asked for, and the
+	 * city seed this page would build alone (#1753): the room keeps the first one
+	 * it hears as its world seed, unless it was made with one.
+	 */
+	| { readonly kind: 'hello'; readonly v: number; readonly name: string; readonly seed?: number }
 	/**
 	 * Up to six numbered records (three a message in play), and the craft's
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
@@ -118,9 +153,23 @@ export type RoomDown =
 			readonly you: SeatId;
 			readonly tick: number;
 			readonly roster: readonly RosterEntry[];
+			/**
+			 * The room's world seed (#1753): the city every seat builds, before it
+			 * builds anything else. Null only while no one has given the room one.
+			 */
+			readonly seed: number | null;
 	  }
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
 	/** Someone joined or left: the whole roster. */
 	| { readonly kind: 'roster'; readonly roster: readonly RosterEntry[] }
-	/** A snapshot, packed (core/net/mp/snap `encodeSnap`). */
-	| { readonly kind: 'snap'; readonly data: readonly number[] };
+	/**
+	 * A snapshot, packed (core/net/mp/snap `encodeSnap`), and `ack`: the
+	 * newest record tick this seat has sent that the room holds with every
+	 * record before it since the seat began (null before its first record).
+	 * The client repeats only records past it (spec section 4.3).
+	 */
+	| {
+			readonly kind: 'snap';
+			readonly data: readonly number[];
+			readonly ack: number | null;
+	  };

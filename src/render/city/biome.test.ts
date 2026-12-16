@@ -5,8 +5,8 @@ import { defaultGrazeTuning } from '../../core/collision/graze';
 import { cityProxies } from '../../core/city/biome';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
-import { withDepots } from '../../core/depot/depots';
-import { withPrefabs, withTowers } from '../../core/city/prefabs';
+import { cityLayout } from '../../core/city/simCity';
+import { TOWER_IDS } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
@@ -30,8 +30,15 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		// The UN Spacy depots stand in it (#446, standard since #605 A), the prefabs (#1295) and the landmark towers (#1294).
-		const layout = withTowers(withPrefabs(withDepots(macrossCity(3))));
+		// The expected layout is the render path's own, so it cannot catch a city that lost its
+		// contents: assert the UN Spacy hangar (#1258), a depot (#446), a landmark tower (#1294) and
+		// an enterable prefab (#1381) stand in it, then that the proxies are those of this layout.
+		const layout = cityLayout('?cityseed=3', 3);
+		expect(layout.spacyHangar).toBeTruthy();
+		expect(layout.buildings.some((b) => b.depot)).toBe(true);
+		const towers: readonly string[] = TOWER_IDS;
+		expect(layout.buildings.some((b) => b.prefab && towers.includes(b.prefab.id))).toBe(true);
+		expect(layout.buildings.some((b) => b.prefab?.open)).toBe(true);
 		// The jam cars of the evacuation (#376) are boxes too.
 		const jam = evacuate(layout, { lowPower: true }, dressCity(layout, { lowPower: true })).cars;
 		expect(city.proxies).toEqual(cityProxies(layout, jam));
@@ -110,8 +117,9 @@ describe('loadCityBiome', () => {
 		expect(city.breakables).not.toBeNull();
 		// A broken prop is a prop's own instance posed again: the car fires' mesh (#479), in
 		// the city's list, and the burning trees' (#480), both hidden until something burns;
-		// and the driven car's tailpipe (#1334), drivable cars being standard (#1385).
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 3);
+		// the driven car's tailpipe (#1334), drivable cars being standard (#1385), and the
+		// damaged cars' smoke (#1497).
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 4);
 		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
 		expect(fires.isVisible).toBe(false);
 		expect(city.view.meshes.includes(fires as never)).toBe(true);
@@ -124,13 +132,13 @@ describe('loadCityBiome', () => {
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
 		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' and the
-		// tailpipe's stay), nothing burns.
+		// tailpipe's and the damaged cars' smoke stay), nothing burns.
 		const count = scene.meshes.length;
 		const unlit = loadCityBiome(scene, '?cityseed=3&treefire=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
-		expect(scene.meshes.length - count).toBe(plainMeshes + 2);
+		expect(scene.meshes.length - count).toBe(plainMeshes + 3);
 		expect(scene.meshes.filter((m) => m.name === 'Burning trees')).toHaveLength(1);
 		expect(unlit.breakables!.stats().burning).toBe(0);
 	});

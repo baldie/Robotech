@@ -17,6 +17,7 @@
 	--ui-phos: #8dffa8; /* text, labels */
 	--ui-phos-dim: #6fe08c; /* secondary text; 11.4:1 on --ui-fill */
 	--ui-amber: #ffb43c; /* numerals, titles, markers over the scene */
+	--ui-foe: #ff5a6e; /* an enemy: the radar's wedge and the edge dart (#1138, #1591); tested equal to FOE_LOOK */
 	--ui-paper: #f2f6f8; /* the title, the one white on screen */
 	--ui-frame: #2fbf5a; /* panel frame line */
 	--ui-frame-dim: #1d6b36; /* quiet lines: the canvas focus edge */
@@ -73,6 +74,7 @@ nav button,
 #settings,
 #settings a,
 #settings button,
+#victory button,
 #ai-editor,
 #ai-editor button,
 #instruments,
@@ -96,6 +98,7 @@ nav button::before,
 #settings::before,
 #settings a::before,
 #settings button::before,
+#victory button::before,
 #ai-editor::before,
 #ai-editor button::before,
 #instruments::before,
@@ -121,6 +124,7 @@ button {
 nav button,
 #settings a,
 #settings button,
+#victory button,
 #ai-editor button {
 	position: relative;
 	min-height: var(--ui-target);
@@ -136,6 +140,7 @@ nav button,
 nav button:hover::before,
 #settings a:hover::before,
 #settings button:hover::before,
+#victory button:hover::before,
 #ai-editor button:hover::before {
 	background: var(--ui-fill-hover);
 }
@@ -155,14 +160,16 @@ nav button:hover::before,
 }
 nav button:focus-visible,
 #settings a:focus-visible,
-#settings button:focus-visible {
+#settings button:focus-visible,
+#victory button:focus-visible {
 	outline: none;
 	background: var(--ui-focus);
 	color: #000;
 }
 nav button:focus-visible::before,
 #settings a:focus-visible::before,
-#settings button:focus-visible::before {
+#settings button:focus-visible::before,
+#victory button:focus-visible::before {
 	background: var(--ui-amber);
 }
 #scene:focus-visible {
@@ -328,7 +335,7 @@ nav button:focus-visible::before,
 	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
 	paint-order: stroke fill;
 }
-/* Input prompts (#1480, Options > Experimental): one chip for every press. The
+/* Input prompts (#1480, #1593 C): one chip for every press. The
    centre's hold chip (#use-hold) is the radial's cap again; a dimmed chip
    ("can't yet") shows glyph and word at 45%. */
 #use-hold circle {
@@ -393,7 +400,7 @@ nav button:focus-visible::before,
 }
 /* Chips on plates (option C): each centred word on a dark plate, the panels'
    fill at 72% with an ink edge, so it reads over sky and street alike. */
-body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
+body[data-prompts] :is(#repair-radial, #use-hold) .say {
 	padding: 0.3em 0.7em 0.3em 0.9em;
 	margin-left: -0.6rem;
 	background: rgb(4 21 11 / 0.72);
@@ -483,7 +490,7 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 }
 /* Plates (option C): the chip's word on the dark plate, the cap at its end. */
 :root:root
-	body[data-prompts='plate']
+	body[data-prompts]
 	:is(#transform, #battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive) {
 	background: rgb(4 21 11 / 0.72);
 	border: 2px solid var(--ui-ink);
@@ -681,18 +688,38 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
-/* Lock marker: amber brackets around a diamond. Arrow: an amber dart at the
-   screen edge. Both ink-outlined (11.9:1 against the outline). */
+/* Lock marker: HUD-green brackets around a diamond (#1591). Arrow: a foe-red dart at the
+   screen edge, the radar's colour. Ink outline in the background, colour in ::after. Both ink-outlined (11.9:1 against the outline). */
 #target.box {
 	width: 2.4rem;
 	height: 2.4rem;
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='7'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3Cg stroke='%23ffb43c' stroke-width='3'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23000' stroke-width='7'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.box::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-phos);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 #target.arrow {
 	width: 1.9rem;
 	height: 1.9rem;
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23000' stroke='%23000' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.arrow::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-foe);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23fff'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23fff'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 
@@ -705,12 +732,25 @@ body[data-prompts='plate'] :is(#repair-radial, #use-hold) .say {
 	position: absolute;
 	width: calc(100% * 20 / 48);
 	height: calc(100% * 20 / 48);
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23000' stroke-width='7'/%3E%3Cpath d='M5 15V5h10' stroke='%23ffb43c' stroke-width='3'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23000' stroke-width='7'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 	transform: translate(var(--dx, 0), var(--dy, 0)) rotate(var(--turn));
 }
+#target > i::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background-color: var(--ui-phos);
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke-linejoin='round'%3E%3Cpath d='M5 15V5h10' stroke='%23fff' stroke-width='3'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 #target.acquiring {
 	background: none;
+}
+#target.acquiring::after {
+	display: none;
 }
 #target.acquiring > i {
 	display: block;
@@ -1283,7 +1323,32 @@ body.impact #scene {
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
 }
+/* Endless's wave counter (#1590): amber capitals in the pips' place, ink-outlined. */
+#waves .counter {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+}
+#waves .counter[data-state='coming'] {
+	animation: waves-blink 0.5s steps(1, end) infinite;
+}
+#waves .counter.flash {
+	animation: waves-flash-text 0.9s steps(3, end) 1;
+}
+@keyframes waves-flash-text {
+	0%,
+	66% {
+		color: #fff;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
+	#waves .counter[data-state='coming'],
+	#waves .counter.flash,
 	#waves .pip[data-state='coming'],
 	#waves .pip.flash {
 		animation: none;
@@ -1457,4 +1522,145 @@ body[data-telemetry='boot'] #lock {
 	:root:root #controls[data-hint='fading'] {
 		animation: none;
 	}
+}
+
+/* The barrage's alert (#1618): a pilot inside a building in the Destroid's red
+   ring. Amber, the warning colour (red stays the enemy's, #1138), in a
+   cut-corner frame; its frame steps on and off once a second while it shows.
+   A taste:ui guess, not yet seen by David. */
+#barrage-alert {
+	--ui-shape: polygon(
+		0 0,
+		calc(100% - var(--ui-cut)) 0,
+		100% var(--ui-cut),
+		100% 100%,
+		var(--ui-cut) 100%,
+		0 calc(100% - var(--ui-cut))
+	);
+	clip-path: var(--ui-shape);
+	background: var(--ui-amber);
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-1);
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	animation: barrage-frame var(--ui-blink) var(--ui-steps) infinite;
+}
+#barrage-alert::before {
+	content: '';
+	position: absolute;
+	inset: var(--ui-line);
+	clip-path: var(--ui-shape);
+	background: var(--ui-fill);
+	z-index: -1;
+}
+#barrage-alert strong {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-2);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+}
+#barrage-alert .line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-2);
+	color: var(--ui-phos);
+	font-size: var(--ui-step-1);
+}
+#barrage-alert .arrow {
+	display: inline-block;
+	color: var(--ui-amber);
+	font-size: var(--ui-step-2);
+	line-height: 1;
+}
+@keyframes barrage-frame {
+	50% {
+		background: var(--ui-frame-dim);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#barrage-alert {
+		animation: none;
+	}
+}
+/* The endless-waves economy (#1616): the wallet's count and the countdown in
+   the HUD's amber numerals; the store's and Ready's chips are the column's
+   (#1480): the round amber-glyph cap, the word in paper white on its plate.
+   A chip it can't take now dims to 45%, as every chip does. */
+#economy :is(.wallet, .clock, .title) {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#economy .wallet .word {
+	font-size: clamp(0.8rem, 2.4vmin, 1.1rem);
+	color: var(--ui-phos);
+}
+#economy .wallet b {
+	font-size: clamp(1.4rem, 4.2vmin, 2rem);
+	color: var(--ui-amber);
+}
+#economy .clock {
+	font-size: clamp(1.1rem, 3.4vmin, 1.6rem);
+	color: var(--ui-amber);
+}
+#economy .title {
+	font-size: clamp(0.8rem, 2.4vmin, 1.1rem);
+	color: var(--ui-phos);
+}
+#economy .chip {
+	padding: 0.25rem 0.9rem 0.25rem 0.25rem;
+	background: rgb(4 21 11 / 0.72);
+	border: 2px solid var(--ui-ink);
+	border-radius: 999px;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(0.8rem, 2.6vmin, 1.25rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#economy .chip .cap {
+	display: inline-grid;
+	place-items: center;
+	/* A pill for a word glyph, the pad's Back (#1687); a round cap for one glyph. */
+	min-width: 2.2em;
+	padding-inline: 0.35em;
+	box-sizing: border-box;
+	height: 2.2em;
+	border-radius: 1.1em;
+	background: rgb(4 21 11 / 0.82);
+	border: 2px solid var(--ui-ink);
+	color: var(--ui-amber);
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+}
+#economy .chip .price {
+	margin-left: auto;
+	padding-left: 0.6rem;
+	color: var(--ui-amber);
+}
+#economy .chip .price::after {
+	content: ' Protoculture';
+	font-size: 0.7em;
+	color: var(--ui-phos-dim);
+}
+#economy .chip:active,
+#economy .chip:hover {
+	background: var(--ui-fill-hover);
+}
+#economy .chip:focus-visible {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+#economy .chip.dim :is(.cap, .say, .price) {
+	opacity: 0.45;
 }

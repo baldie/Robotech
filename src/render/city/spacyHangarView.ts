@@ -12,9 +12,10 @@
 // - under the street, the hall: concrete floor, walls and ceiling, a blue band
 //   and hazard stripes; three Destroid Monsters (kit `destroid`, the strike's
 //   model, posed standing, powered off) against the far wall; two Veritech
-//   fighters (the player's own model, `veritech/slice`) on service rigs, a
-//   gantry over each and a generator (kit `depotstores`) cabled to it;
-// - the Destroids' and the generators' shadows on the hall's floor (#1489):
+//   fighters (kit `parkedvf1`, cho3dman's VF-1 without its armour, #1602: never
+//   the player's own model) on service rigs, a gantry over each and a
+//   generator (kit `depotstores`) cabled to it;
+// - the Destroids', the fighters' and the generators' shadows on the hall's floor (#1489):
 //   each one's silhouette dropped along the hall's light (`HALL_LIGHT`, its
 //   lamps overhead: no sun reaches under the street) onto the floor, flat, in
 //   one mesh built once their models load. No shadow map: one draw call, the
@@ -33,9 +34,7 @@
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
-import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { ItemRef } from '../../core/city/kits';
@@ -43,14 +42,19 @@ import type { SpacyHangar } from '../../core/city/spacyHangar';
 import { spacyDress } from '../../core/city/spacyDress';
 import type { Vec3 } from '../../core/math';
 import { deckTop, type LiftLight, type SpacyLift } from '../../core/spacy/lift';
-import { modelRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import { coplanar } from '../coplanar';
 import { rgb } from './geometry';
+import { standing } from './destroidStance';
 import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
 import type { CityLook } from './looks';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
+import { castShadow, noShadow } from '../shadowPolicy';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { floorTexels } from './hangarFloorTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -127,6 +131,8 @@ const DESTROID: readonly ItemRef[] = [
 	'destroid/legB' as ItemRef
 ];
 const GENERATOR = 'depotstores/generator' as ItemRef;
+/** A parked fighter (#1602): its own kit, baked in Fighter at the VF-1's length, never the player's model. */
+const FIGHTER = 'parkedvf1/fighter' as ItemRef;
 
 function build(scene: Scene, name: string, g: Geometry, mat: ShaderMaterial): Mesh {
 	const mesh = new Mesh(name, scene);
@@ -343,30 +349,52 @@ function shaftModel(h: SpacyHangar): Geometry {
 	return g;
 }
 
-/** The hall's floor, walls and ceiling, its band and stripes, and the Veritechs' rigs. */
-function hallModel(h: SpacyHangar): Geometry {
+/**
+ * A face of the hall less the shaft on plan, at height y, facing up or down:
+ * the ceiling open to the shaft, the floor to the pit the deck sinks into at
+ * the bottom, its top flush with the floor (#1488).
+ */
+function around(
+	g: G,
+	h: SpacyHangar,
+	y: number,
+	up: boolean,
+	colour: readonly [number, number, number]
+) {
+	const r = h.hall,
+		p = h.pad;
+	const rect = (x0: number, x1: number, z0: number, z1: number) => {
+		if (x1 - x0 > 0.01 && z1 - z0 > 0.01) {
+			if (up) g.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], colour);
+			else g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], colour);
+		}
+	};
+	rect(r.x0, r.x1, r.z0, p.z0);
+	rect(r.x0, r.x1, p.z1, r.z1);
+	rect(r.x0, p.x0, p.z0, p.z1);
+	rect(p.x1, r.x1, p.z0, p.z1);
+}
+
+/** The hall's floor alone, in one colour (the textured floor's tint, #1647). */
+export function floorModel(h: SpacyHangar, colour: readonly [number, number, number]): Geometry {
+	const g = geometry();
+	around(g, h, h.floor, true, colour);
+	return g;
+}
+
+/**
+ * The hall's floor (unless `floor` is false: drawn on its own, textured,
+ * #1647), walls and ceiling, its band and stripes, and the Veritechs' rigs.
+ */
+function hallModel(h: SpacyHangar, floor = true): Geometry {
 	const g = geometry();
 	const L = SPACY_LOOK;
 	const r = h.hall;
 	const f = h.floor,
 		c = h.ceiling;
 	const p = h.pad;
-	// The floor and the ceiling, less the shaft on plan: the ceiling open to it, the floor
-	// to the pit the deck sinks into at the bottom, its top flush with the floor (#1488).
-	const around = (y: number, up: boolean, colour: readonly [number, number, number]) => {
-		const rect = (x0: number, x1: number, z0: number, z1: number) => {
-			if (x1 - x0 > 0.01 && z1 - z0 > 0.01) {
-				if (up) g.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], colour);
-				else g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], colour);
-			}
-		};
-		rect(r.x0, r.x1, r.z0, p.z0);
-		rect(r.x0, r.x1, p.z1, r.z1);
-		rect(r.x0, p.x0, p.z0, p.z1);
-		rect(p.x1, r.x1, p.z0, p.z1);
-	};
-	around(f, true, L.floor);
-	around(c, false, L.concreteDark);
+	if (floor) around(g, h, f, true, L.floor);
+	around(g, h, c, false, L.concreteDark);
 	// The pit: its foot clear of the deck's underside, its walls of the deck's sides.
 	const pit = f - L.deckDepth - L.pitClear;
 	g.quad([p.x0, pit, p.z0], [p.x0, pit, p.z1], [p.x1, pit, p.z1], [p.x1, pit, p.z0], L.hazardDark);
@@ -458,16 +486,27 @@ function hallModel(h: SpacyHangar): Geometry {
 
 /**
  * What casts a shadow on the hall's floor (#1489): the three Destroids, each
- * as its body and legs, and the generator beside each Veritech's rig. These
+ * as its body and legs, each parked Veritech on its rig (#1602), and the
+ * generator beside each Veritech's rig. These
  * are also the hall's kit placements (render only: core holds where the
  * Destroids and the rigs stand, and their boxes).
  */
 export function hallCasters(h: SpacyHangar): Placement[] {
 	const out: Placement[] = [];
+	// Each part as it stands, its soles flat on the floor (#1648).
 	for (const d of h.destroids)
-		for (const item of DESTROID)
-			out.push({ item, x: d.x, y: d.y, z: d.z, yaw: d.yaw, scale: 1, prop: -1 });
+		for (const item of DESTROID) out.push(standing(item, d.x, d.y, d.z, d.yaw));
 	for (const v of h.veritechs) {
+		// The fighter on its rig, belly on the cradle, its middle over it (#1602).
+		out.push({
+			item: FIGHTER,
+			x: v.x,
+			y: v.y + SPACY_LOOK.rigHeight,
+			z: v.z,
+			yaw: v.yaw,
+			scale: 1,
+			prop: -1
+		});
 		const fx = Math.sin(v.yaw),
 			fz = Math.cos(v.yaw);
 		// Beside the rig, to the fighter's left and back, its cable run to it.
@@ -500,12 +539,13 @@ export interface ShadowSource {
 export function dropShadows(
 	sources: ReadonlyMap<ItemRef, readonly ShadowSource[]>,
 	casters: readonly Placement[],
-	floor: number
+	floor: number,
+	/** Its colour: on a textured floor, the tint darkening the texture (#1647). */
+	colour: readonly [number, number, number] = SPACY_LOOK.shadow
 ): Geometry {
 	const g = geometry();
 	const L = HALL_LIGHT;
 	const y = floor + SPACY_LOOK.shadowLift;
-	const colour = SPACY_LOOK.shadow;
 	const m = new Float32Array(16);
 	const none = [false, false, false] as const;
 	for (const p of casters) {
@@ -620,14 +660,57 @@ export function createSpacyHangarView(
 	scene: Scene,
 	h: SpacyHangar,
 	look: CityLook,
-	options: { readonly models?: boolean; readonly lowPower?: boolean } = {}
+	options: {
+		readonly models?: boolean;
+		readonly lowPower?: boolean;
+	} = {}
 ): SpacyHangarView {
 	const { models = true, lowPower = false } = options;
 	const mat = material(scene, look, 'U.N. Spacy hangar');
+	// The floor (#1647, #1726): one texture over the whole hall, made the first time the hall
+	// shows (a few hundred milliseconds, so not at boot). Until then its meshes are off.
+	let texture: RawTexture | null = null;
+	let floorMat: ShaderMaterial | null = null;
+	let floorShadowMat: ShaderMaterial | null = null;
 	// The shadows lie on the floor and its hazard strip: the coplanar rule orders them over both at any range.
 	const shadowMat = material(scene, look, 'U.N. Spacy hangar: shadows');
 	coplanar(shadowMat, 'hallShadow');
+	const makeFloor = () => {
+		if (floorMat) return;
+		const t = floorTexels(h, lowPower);
+		texture = new RawTexture(
+			t.data,
+			t.width,
+			t.height,
+			Constants.TEXTUREFORMAT_RGBA,
+			scene,
+			true,
+			false,
+			Texture.TRILINEAR_SAMPLINGMODE
+		);
+		texture.name = 'Hangar floor';
+		texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+		texture.anisotropicFilteringLevel = lowPower ? 2 : 8;
+		const detail = {
+			texture,
+			origin: t.frame.origin,
+			s: t.frame.s,
+			w: t.frame.w,
+			size: [t.frame.length, t.frame.depth] as const
+		};
+		floorMat = material(scene, look, 'U.N. Spacy hangar: floor', detail);
+		// Over a textured floor the shadows darken it, so its paint still reads in them.
+		floorShadowMat = material(scene, look, 'U.N. Spacy hangar: floor shadows', detail);
+		coplanar(floorShadowMat, 'hallShadow');
+		floorMesh.material = floorMat;
+		if (shadows) shadows.material = floorShadowMat;
+	};
 	const L = SPACY_LOOK;
+	const shadowTint = [0, 1, 2].map((k) => L.shadow[k]! / L.floor[k]!) as unknown as readonly [
+		number,
+		number,
+		number
+	];
 	const { s } = frameOf(h);
 	const parts: { mesh: Mesh; triangles: number }[] = [];
 	const add = (name: string, g: Geometry) => {
@@ -638,22 +721,30 @@ export function createSpacyHangarView(
 	const collar = add('Hangar: collar', collarModel(h));
 	const left = add('Hangar: leaf -', leafModel(h, -1));
 	const right = add('Hangar: leaf +', leafModel(h, 1));
+	// The lift's leaves stand on the apron, out under the sun (#1650).
+	castShadow(scene, [left, right]);
 	const lamps = {
 		yellow: add('Hangar: lamps yellow', lampsModel(h, L.lamp.yellow)),
 		green: add('Hangar: lamps green', lampsModel(h, L.lamp.green)),
 		red: add('Hangar: lamps red', lampsModel(h, L.lamp.red))
 	};
+	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
+	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', deckModel(h));
 	const shaft = add('Hangar: shaft', shaftModel(h));
-	const hall = add('Hangar: hall', hallModel(h));
+	const hall = add('Hangar: hall', hallModel(h, false));
+	// The floor, its own material once the texture is made (`makeFloor`); off until then.
+	const floorGeometry = floorModel(h, [1, 1, 1]);
+	const floorMesh: Mesh = build(scene, 'Hangar: floor', floorGeometry, mat);
+	parts.push({ mesh: floorMesh, triangles: floorGeometry.positions.length / 9 });
+	floorMesh.setEnabled(false);
 	for (const m of [collar, left, right, deck, ...Object.values(lamps)])
 		m.position.set(h.at.x, h.ground, h.at.z);
 
-	// What stands in the hall, from the models in the repo: the Destroids, the generators, the Veritechs.
+	// What stands in the hall, from the kits in the repo: the Destroids, the generators, the Veritechs.
 	let kitSet: InstanceSet | null = null;
 	let kitShown = false;
 	let shadows: Mesh | null = null;
-	const veritechs: TransformNode[] = [];
 	let disposed = false;
 	const placements: Placement[] = [...hallCasters(h)];
 	const dress = spacyDress(h, lowPower).map((p) => p.placement);
@@ -661,11 +752,12 @@ export function createSpacyHangarView(
 		void Promise.all([
 			loadKit(scene, 'destroid'),
 			loadKit(scene, 'depotstores'),
-			loadKit(scene, 'bunkerdress')
+			loadKit(scene, 'bunkerdress'),
+			loadKit(scene, 'parkedvf1')
 		])
-			.then(([destroid, stores, bunkerdress]) => {
+			.then(([destroid, stores, bunkerdress, fighters]) => {
 				if (disposed) return;
-				const items = new Map([...destroid, ...stores, ...bunkerdress]);
+				const items = new Map([...destroid, ...stores, ...bunkerdress, ...fighters]);
 				// The casters' shadows on the floor (#1489), from the very triangles drawn.
 				const sources = new Map<ItemRef, ShadowSource[]>();
 				for (const [item, source] of items)
@@ -682,14 +774,16 @@ export function createSpacyHangarView(
 				shadows = build(
 					scene,
 					'Hangar: shadows',
-					dropShadows(sources, hallCasters(h), h.floor),
-					shadowMat
+					dropShadows(sources, hallCasters(h), h.floor, shadowTint),
+					floorShadowMat ?? shadowMat
 				);
 				shadows.setEnabled(below === true);
 				parts.push({ mesh: shadows, triangles: shadows.getTotalVertices() / 3 });
 				placements.push(...dress);
 				kitSet = new InstanceSet(scene, items, placements, {
 					name: 'Hangar: dressing',
+					// The hall underground, where the sun never reaches: its flat shadows are baked (#1489, #1650).
+					shadow: 'interior-only',
 					look,
 					parent: null,
 					reach: () => 400,
@@ -701,37 +795,6 @@ export function createSpacyHangarView(
 				kitShown = false;
 			})
 			.catch((e: unknown) => console.warn('Hangar: the Destroid model did not load', e));
-		if (!lowPower)
-			void LoadAssetContainerAsync(`${modelRoot('veritech')}scene.gltf`, scene)
-				.then((container) => {
-					if (disposed) {
-						container.dispose();
-						return;
-					}
-					for (const v of h.veritechs) {
-						const copy = container.instantiateModelsToScene((n) => `Hangar: ${n}`, false);
-						const root = new TransformNode('Hangar: Veritech', scene);
-						const inner = new TransformNode('Hangar: Veritech model', scene);
-						inner.parent = root;
-						for (const n of copy.rootNodes) n.parent = inner;
-						for (const a of copy.animationGroups) a.stop();
-						// Fitted to the fighter's length, its belly on the rig, its middle over it.
-						const { min, max } = inner.getHierarchyBoundingVectors(true);
-						const long = Math.max(max.x - min.x, max.z - min.z) || 1;
-						const k = L.veritechLength / long;
-						inner.scaling.setAll(k);
-						inner.position.set((-(min.x + max.x) / 2) * k, -min.y * k, (-(min.z + max.z) / 2) * k);
-						root.position.set(v.x, v.y + L.rigHeight, v.z);
-						root.rotation.y = v.yaw;
-						for (const m of root.getChildMeshes()) {
-							m.renderingGroupId = WORLD_GROUP;
-							m.isPickable = false;
-						}
-						root.setEnabled(false);
-						veritechs.push(root);
-					}
-				})
-				.catch((e: unknown) => console.warn('Hangar: the Veritech model did not load', e));
 	}
 
 	const eyeAt = new Vector3();
@@ -752,10 +815,11 @@ export function createSpacyHangarView(
 			shaft.setEnabled(door > 0.01 || showHall);
 			if (showHall !== below) {
 				below = showHall;
+				if (showHall) makeFloor();
 				hall.setEnabled(showHall);
+				floorMesh.setEnabled(showHall);
 				shadows?.setEnabled(showHall);
 			}
-			for (const v of veritechs) if (v.isEnabled() !== showHall) v.setEnabled(showHall);
 			if (kitSet) {
 				if (kitShown !== showHall) {
 					kitShown = showHall;
@@ -768,6 +832,8 @@ export function createSpacyHangarView(
 			}
 			mat.setVector3('eye', eyeAt.set(eye.x, eye.y, eye.z));
 			shadowMat.setVector3('eye', eyeAt);
+			floorMat?.setVector3('eye', eyeAt);
+			floorShadowMat?.setVector3('eye', eyeAt);
 		},
 		stats() {
 			let drawCalls = 0,
@@ -783,9 +849,11 @@ export function createSpacyHangarView(
 			disposed = true;
 			for (const p of parts) p.mesh.dispose();
 			kitSet?.dispose();
-			for (const v of veritechs) v.dispose(false, true);
 			mat.dispose();
 			shadowMat.dispose();
+			floorMat?.dispose();
+			floorShadowMat?.dispose();
+			texture?.dispose();
 		}
 	};
 }
