@@ -93,24 +93,6 @@ const promptScenarios = (): Record<string, Scenario> =>
 	);
 
 /**
- * The pilot's helmet stripe in each livery colour (#1578, Options > Experimental >
- * Livery colour): out of the Veritech on the hangar's lift, close on the helmet.
- */
-const liveryScenarios = (): Record<string, Scenario> =>
-	Object.fromEntries(
-		['red', 'blue', 'green', 'yellow', 'purple'].map((colour) => [
-			`livery-${colour}`,
-			{
-				about: `The pilot's helmet stripe in ${colour} (#1578, \`?livery=\`), close, out of the Veritech on the hangar's lift`,
-				query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=1&death=off&livery=${colour}`,
-				steps: [{ frame: 30, press: ['KeyF'] }],
-				frame: 60,
-				camera: 'pilot,2.2,~200,-8'
-			}
-		])
-	);
-
-/**
  * The U.N. Spacy hangar's floor (#1647, #1726): from the pilot's eyes on foot in
  * the hall, and from the lift riding down the shaft, looking down into the hall.
  */
@@ -165,7 +147,6 @@ export const SCENARIOS: Record<string, Scenario> = {
 		camera: 'building:539,40,~0,-35'
 	},
 	...promptScenarios(),
-	...liveryScenarios(),
 	...hangarFloorScenarios(),
 	'phone-look-up': {
 		about:
@@ -345,8 +326,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'barrage-ring': {
 		about:
-			"The barrage's warning (#1618, `?barragewarn=alarm`): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
-		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off`,
+			"The barrage's warning (#1618): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off`,
 		frameMs: 48,
 		frame: 30,
 		camera: 'beacon,520,~200,-38'
@@ -354,18 +335,50 @@ export const SCENARIOS: Record<string, Scenario> = {
 	'barrage-street': {
 		about:
 			"The barrage's red ring from the street (#1618): the pilot on foot by the Destroid's post, the ring's band of red light across the street",
-		query: `${SHOT_CITY}&at=chase&beaconpose=street&barragewarn=alarm&death=off`,
+		query: `${SHOT_CITY}&at=chase&beaconpose=street&death=off`,
 		frameMs: 48,
 		frame: 30,
 		camera: 'pilot,9,~180,-8'
 	},
 	'barrage-indoors': {
 		about:
-			"The barrage's indoor alert (#1618): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD says get out and points the way",
-		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off&shotpilot=-840:0:-117:0`,
+			"The barrage's alert indoors in the zone (#1618, #1727): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD's alert red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-840:0:-117:0`,
 		frameMs: 48,
 		frame: 30,
 		hud: true
+	},
+	'barrage-alert-out': {
+		about:
+			"The barrage's alert out of the zone (#1727): the beacon planted, the pilot on the street past the red ring; every pilot sees the countdown, in amber",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-719.4:0:124.3:250`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
+	'barrage-alert-in': {
+		about:
+			"The barrage's alert outdoors in the zone (#1727): the beacon planted, the pilot on the street inside the red ring; the alert red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-924:0:-114:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
+	'barrage-alert-out-phone': {
+		about: "The barrage's alert out of the zone on a phone (#1727): amber, the countdown only",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-719.4:0:124.3:250`,
+		frameMs: 48,
+		frame: 30,
+		hud: true,
+		device: 'phone'
+	},
+	'barrage-alert-in-phone': {
+		about: "The barrage's alert indoors in the zone on a phone (#1727): red, an arrow out",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&death=off&shotpilot=-840:0:-117:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true,
+		device: 'phone'
 	},
 	'veritech-radar': {
 		about:

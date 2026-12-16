@@ -93,7 +93,7 @@ export interface PilotViewOptions {
 	readonly remote?: boolean;
 	/**
 	 * The player's colour on the helmet stripe (#1578, core/livery/livery):
-	 * red, today's, by default. Options > Experimental > Livery colour.
+	 * red, today's, by default.
 	 */
 	readonly livery?: Livery;
 }

@@ -1,4 +1,4 @@
-// The barrage's warning in a run (#1618): stepped on the fixed tick, read off
+// The barrage's warning in a run (#1618, #1727): stepped on the fixed tick, read off
 // the strike's own clock, and the same through the local server's loopback.
 import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
@@ -135,18 +135,43 @@ describe("the barrage's warning in a run (#1618)", () => {
 		expect(first!.barrage!.left).toBe(firstLandAt(first!.run.beacon!.strike!) - first!.run.clock);
 		expect(second!.barrage?.siren).toBeUndefined();
 		expect(second!.barrage?.warn).toBe(true);
-		// Off (today's single player): the same plant says nothing of it.
+		// Off (`?barragewarn=off`): the same plant says nothing of it.
 		expect(direct(rules(false), 1)[0]!.barrage).toBeUndefined();
 	});
 
-	it('a pilot inside a building in the ring gets the alert', () => {
+	it('whether the pilot is in the zone, stepped on the tick, for every kind of pilot (#1727)', () => {
 		const r = rules(true);
 		const planted = direct(r, 1)[0]!.run;
-		const pilot = onFootCode.createPilot(inHall, 0);
-		const inside: Run = { ...planted, foot: pilot, footBefore: pilot };
-		const s = stepRun(inside, plantOnce(), r);
-		expect(s.barrage?.alert?.building).toBe(hall.building);
-		expect(s.barrage!.alert!.clear).toBeGreaterThan(0);
+		const at = planted.beacon!.planted!.at;
+		const afoot = (p: { x: number; y: number; z: number }) => {
+			const pilot = onFootCode.createPilot(p, 0);
+			return stepRun({ ...planted, foot: pilot, footBefore: pilot }, plantOnce(), r).barrage!;
+		};
+		// On foot inside a building in the ring: in, with its building.
+		const inside = afoot(inHall);
+		expect(inside.inZone?.building).toBe(hall.building);
+		expect(inside.inZone!.clear).toBeGreaterThan(0);
+		// On foot outdoors in the ring: in, no building; past the ring: out.
+		const street = afoot({ x: at.x, y: 0, z: at.z + 60 });
+		expect(street.inZone).not.toBeNull();
+		expect(street.inZone!.building).toBeNull();
+		expect(afoot({ x: at.x, y: 0, z: at.z + BARRAGE.radius + 20 }).inZone).toBeNull();
+		// In the machine: its position decides, in or out.
+		const machine = (z: number) =>
+			stepRun(
+				{
+					...planted,
+					foot: null,
+					footBefore: null,
+					craft: { ...planted.craft, position: { x: at.x, y: 3, z } }
+				},
+				plantOnce(),
+				r
+			).barrage!;
+		expect(machine(at.z + 40).inZone).not.toBeNull();
+		expect(machine(at.z + BARRAGE.radius + 40).inZone).toBeNull();
+		// Plain data for the wire.
+		expect(JSON.parse(JSON.stringify(inside))).toEqual(inside);
 	});
 
 	it('with no foe to fire on it holds fire (#1282): the warning ends there, the ring stays till it withdraws', () => {

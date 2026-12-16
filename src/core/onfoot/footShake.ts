@@ -11,6 +11,7 @@
  * `graze.shake`. The footfalls are `step` and `land` events (core/body/gait): every walker's,
  * read off its own legs.
  */
+import { BEACON } from '../beacon/beacon';
 import type { Vec3 } from '../math';
 import type { Run } from '../run';
 
@@ -159,13 +160,15 @@ export const WORLD_JOLTS = ['strike', 'down', 'rumble', 'collapse', 'wave'] as c
 export type WorldJolt = (typeof WORLD_JOLTS)[number];
 
 /**
- * Which of them still rock a car (#1628). David (#1498): "lasers hitting near
- * the car shouldn't shake the ground". Taste call (pacing): a guess, not yet
- * seen by David: blasts near you, however big, no longer rock a car; the city's
- * big moments (a building falling, a wave breaking in) still do.
+ * Which of them still rock a car (#1628): `true` at full size, `false` never,
+ * `'near'` only within `CAR_NEAR` of the car (#1735). David (#1498): "lasers
+ * hitting near the car shouldn't shake the ground"; then (#1735): "destroid
+ * rounds can shake the driver in the car if the driver is nearby". Taste call
+ * (pacing): an intruder's boom stays a guess, not yet seen by David; the
+ * city's big moments (a building falling, a wave breaking in) still rock it.
  */
-export const CAR_FEELS: Readonly<Record<WorldJolt, boolean>> = {
-	strike: false,
+export const CAR_FEELS: Readonly<Record<WorldJolt, boolean | 'near'>> = {
+	strike: 'near',
 	down: false,
 	rumble: true,
 	collapse: true,
@@ -173,10 +176,29 @@ export const CAR_FEELS: Readonly<Record<WorldJolt, boolean>> = {
 };
 
 /**
- * The jolt of `kind` the camera takes this step: `amp`, or nothing when the
- * pilot is sat in a car (#810) and a car does not feel it. It reads the drive
- * off the run, so a call site cannot hand it the wrong one.
+ * How near a `'near'` jolt must land to rock a car (#1735), m: a Destroid
+ * round's blast (`BEACON.blast`, 42 m), the reach at which it hurts what it
+ * lands by. Full size at the car, falling linearly to nothing at the edge.
  */
-export function worldJolt(run: Pick<Run, 'drive'>, kind: WorldJolt, amp: number): number {
-	return run.drive && !CAR_FEELS[kind] ? 0 : amp;
+export const CAR_NEAR = BEACON.blast;
+
+/**
+ * The jolt of `kind` the camera takes this step: `amp` out of a car (#810);
+ * in one, `amp`, nothing, or for a `'near'` kind landing `at` a share of `amp`
+ * falling to nothing `CAR_NEAR` from the car. It reads the drive off the run,
+ * so a call site cannot hand it the wrong one or the wrong car.
+ */
+export function worldJolt(
+	run: Pick<Run, 'drive'>,
+	kind: WorldJolt,
+	amp: number,
+	at?: Vec3
+): number {
+	const car = run.drive;
+	if (!car) return amp;
+	const feels = CAR_FEELS[kind];
+	if (feels !== 'near') return feels ? amp : 0;
+	if (!at) return 0;
+	const d = dist(car, at);
+	return d >= CAR_NEAR ? 0 : amp * (1 - d / CAR_NEAR);
 }

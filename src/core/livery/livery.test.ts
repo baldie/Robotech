@@ -6,7 +6,6 @@ import {
 	liveryOf,
 	liveryShift,
 	onStripe,
-	pickLivery,
 	recolour,
 	toHsl,
 	type Livery,
@@ -88,19 +87,6 @@ describe('the helmet stripe (#1578)', () => {
 		expect(onStripe(0.15, 0.52, [0.85, 0.13, 0.11])).toBe(false);
 		expect(onStripe(mid[0], mid[1], [0.16, 0.19, 0.27])).toBe(false);
 		expect(onStripe(mid[0], mid[1], [0.93, 0.93, 0.94])).toBe(false);
-	});
-});
-
-describe('pickLivery (#1578)', () => {
-	it('is red by default and for anything unknown', () => {
-		expect(pickLivery('')).toBe('red');
-		expect(pickLivery('?livery=chartreuse')).toBe('red');
-	});
-
-	it('reads the four others', () => {
-		expect(pickLivery('?livery=blue')).toBe('blue');
-		expect(pickLivery('?livery=Purple')).toBe('purple');
-		expect(pickLivery('?a=1&livery=green')).toBe('green');
 	});
 });
 
