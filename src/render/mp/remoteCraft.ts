@@ -3,7 +3,8 @@
  * in right now, posed each frame from the room's snapshots
  * (core/net/mp/client `remotes`): the low-power Veritech with a flat tint by
  * join order while they fly or it is parked, the pilot on foot once they are
- * out of it. Every copy draws in the world's rendering group: left in
+ * out of it. The Veritech takes the form its seat is in, partway through a
+ * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
  * client hands it and changes nothing.
@@ -90,6 +91,13 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 				root.rotationQuaternion ??= new Quaternion();
 				root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
 				held.copy.place?.(pose);
+				if (held.body === 'craft') {
+					// Its form (#1644): scrubbed to the pose's transform, or, on a model that
+					// can show only the Fighter, nothing at all rather than the wrong form.
+					const shape = held.copy.form;
+					if (shape) shape(pose.progress, pose.stand);
+					root.setEnabled(!!shape || (pose.progress === 0 && pose.stand === 0));
+				}
 			}
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
 		},

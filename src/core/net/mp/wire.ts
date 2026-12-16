@@ -152,6 +152,8 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
 	typeof x === 'object' && x !== null && !Array.isArray(x);
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const bool = (x: unknown): x is boolean => typeof x === 'boolean';
+/** A transform's progress (#1644): 0..1. */
+const unit = (x: unknown) => num(x) && x >= 0 && x <= 1;
 const tick = (x: unknown) => num(x) && Number.isInteger(x) && x >= 0;
 const nullOr = (check: (x: unknown) => boolean) => (x: unknown) => x === null || check(x);
 const shaped = (shape: Shape) => (x: unknown) => {
@@ -196,9 +198,9 @@ export const isWireRecord = shaped({
 export const isPose = shaped({
 	tick,
 	body: (x) => x === 'craft' || x === 'pilot',
-	form: () => true,
-	progress: () => true,
-	stand: () => true,
+	form: (x) => x === 'fighter' || x === 'guardian' || x === 'battloid',
+	progress: unit,
+	stand: unit,
 	x: num,
 	y: num,
 	z: num,

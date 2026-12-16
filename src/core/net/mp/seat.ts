@@ -1,7 +1,8 @@
 /**
  * The pose a page sends for its own seat (#1607): the body the player is in
  * right now. On foot, `run.craft` is the machine parked where they got out,
- * so the pose is the pilot's; in the seat, the craft's.
+ * so the pose is the pilot's; in the seat, the craft's, in its form and
+ * partway through a transform as core has it (#1644).
  */
 import type { FlightState } from '../../flight/model';
 import type { ModeState } from '../../guardian/mode';
@@ -39,10 +40,11 @@ export function seatPose(seat: SeatSource, tick: number): Pose {
 		};
 	}
 	const { position: p, orientation: q } = seat.craft;
+	const m = seat.mode;
 	return {
 		tick,
 		body: 'craft',
-		...AT_REST,
+		...(m ? { form: m.form, progress: m.progress, stand: m.stand } : AT_REST),
 		x: p.x,
 		y: p.y,
 		z: p.z,
