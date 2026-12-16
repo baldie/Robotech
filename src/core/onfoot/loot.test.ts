@@ -178,7 +178,6 @@ describe('the pickups by kind (#556)', () => {
 	it('counts both missile crates as ordnance', () => {
 		expect(lootOfSupply('missiles')).toBe('ordnance');
 		expect(lootOfSupply('dumbfire')).toBe('ordnance');
-		expect(lootOfSupply('shield')).toBe('shield');
 	});
 
 	it('hands a shader its colour 0 to 1', () => {
@@ -195,7 +194,7 @@ describe('the pickups by kind (#556)', () => {
 	});
 
 	it('beams the nearest few within reach, nearest first', () => {
-		const at = (id: string, x: number): LootPoint => ({ id, kind: 'shield', x, y: 0, z: 0 });
+		const at = (id: string, x: number): LootPoint => ({ id, kind: 'toolkit', x, y: 0, z: 0 });
 		const points = [at('far', 300), at('near', 5), at('mid', 50), at('gone', 900)];
 		expect(nearestLoot(points, { x: 0, y: 0, z: 0 }, 2, 500).map((p) => p.id)).toEqual([
 			'near',
@@ -273,5 +272,14 @@ describe('every pickup gets a beam (#840)', () => {
 		const both = { ...proto, loose: () => [pickup('0.1', 1)] };
 		const ids = protoculturePoints(both, 3, () => false, true).map((p) => p.id);
 		expect(new Set(ids).size).toBe(ids.length);
+	});
+});
+
+describe('no shield loot (#1517)', () => {
+	it('the radar has no blue-ring loot mark', async () => {
+		const { LOOT_KINDS, LOOT_LOOK } = await import('./loot');
+		expect(LOOT_KINDS as readonly string[]).not.toContain('shield');
+		expect(Object.keys(LOOT_LOOK)).not.toContain('shield');
+		expect(Object.values(LOOT_LOOK).some((l) => l.colour === '#3a8cff')).toBe(false);
 	});
 });

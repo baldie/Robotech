@@ -7,6 +7,7 @@ import {
 	ALWAYS_SHOWN,
 	ALWAYS_SHOWN_KINDS,
 	LOOT_KINDS,
+	radarLook,
 	type LootKind,
 	type RadarKind
 } from './loot';
@@ -17,6 +18,7 @@ import {
 	pickSpareRadar,
 	pingAt,
 	RADAR,
+	veritechOnRadar,
 	type RadarFrame
 } from './radar';
 
@@ -373,6 +375,48 @@ describe('the spare Veritech on the scope (#676)', () => {
 		expect(pickSpareRadar('?spareradar=off')).toBe(false);
 		expect(pickSpareRadar('?spareradar=0')).toBe(false);
 		expect(pickSpareRadar('?spareradar=on')).toBe(true);
+	});
+});
+
+describe('the parked Veritech on the scope (#1507)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+	const parked = { x: c.x + 40, y: 0, z: c.z };
+	const out = { enabled: true, onFoot: true, seekingSpare: false, mia: false, craft: parked };
+	const spareOf = (f: RadarFrame) => f.contacts.filter((k) => k.kind === 'spare');
+
+	it('is a contact with the spare kind and mark once the pilot is out', () => {
+		const radar = create(nothing, world, guess);
+		const s = spareOf(radar.foot(at, 0, 16, [], veritechOnRadar(out)));
+		expect(s).toHaveLength(1);
+		expect(s[0]).toMatchObject({ id: 'spare', kind: 'spare', rim: false, level: 0 });
+		expect(radarLook(s[0]!.kind).shape).toBe(radarLook('spare').shape);
+	});
+
+	it('is gone the moment the pilot is back in it', () => {
+		const radar = create(nothing, world, guess);
+		expect(spareOf(radar.foot(at, 0, 16, [], veritechOnRadar(out)))).toHaveLength(1);
+		const back = veritechOnRadar({ ...out, onFoot: false });
+		expect(back).toBeNull();
+		expect(spareOf(radar.foot(at, 0, 16, [], back))).toHaveLength(0);
+	});
+
+	it('is held on the edge when far away', () => {
+		const radar = create(nothing, world, guess);
+		const far = veritechOnRadar({ ...out, craft: { x: c.x + 900, y: 0, z: c.z } });
+		const s = spareOf(radar.foot(at, 0, 16, [], far));
+		expect(s).toHaveLength(1);
+		expect(s[0]).toMatchObject({ rim: true });
+		expect(s[0]!.right).toBeCloseTo(1);
+	});
+
+	it('is gone once the parked Veritech is destroyed (the spare, if any, is the contact then)', () => {
+		expect(veritechOnRadar({ ...out, seekingSpare: true, craft: parked })).toEqual(parked);
+		expect(veritechOnRadar({ ...out, seekingSpare: true, mia: true })).toBeNull();
+	});
+
+	it('honours the ?spareradar=off kill switch', () => {
+		expect(veritechOnRadar({ ...out, enabled: false })).toBeNull();
 	});
 });
 

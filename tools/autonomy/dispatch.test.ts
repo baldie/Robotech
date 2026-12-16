@@ -8,6 +8,7 @@ import {
 	liveClaim,
 	liveFollowUp,
 	LOCAL_CAP,
+	REVIEW_CAP,
 	LOCAL_FULL,
 	machineOnly,
 	plan,
@@ -420,7 +421,7 @@ describe('the local cap (#1316)', () => {
 		expect(nums(p.next)).toEqual([40, 41]);
 		expect(p.skipped).toContainEqual({ number: 30, reason: LOCAL_FULL });
 		expect(render(p)).toContain(`#30: ${LOCAL_FULL}`);
-		expect(render(p)).toContain('In flight: 2 (local 2 of 2)');
+		expect(render(p)).toContain('In flight: 2 building, 0 reviewing (local 2 of 2)');
 	});
 
 	it('counts a cloud claim on a machine-only ticket as local too', () => {
@@ -692,7 +693,8 @@ describe('reviews (#1424)', () => {
 	it('a review under way holds a slot until its lease runs out, then is listed again', () => {
 		const live = run([issue(70)], [pr(101, 70, { ...needs('pending'), ...pending(EARLIER) })]);
 		expect(live.inFlight.map((s) => [s.kind, s.number])).toEqual([['reviewing', 101]]);
-		expect(live.free).toBe(CAP - 1);
+		expect(live.free).toBe(CAP);
+		expect(live.reviewFree).toBe(REVIEW_CAP - 1);
 		expect(live.next).toEqual([]);
 		expect(render(live)).toContain('PR #101 (#70) review under way');
 		const stale = run(
@@ -703,11 +705,41 @@ describe('reviews (#1424)', () => {
 		expect(stale.next.map((i) => [i.tier, i.number])).toEqual([['review', 101]]);
 	});
 
-	it('reviews take free slots before new tickets and count against the cap', () => {
+	it('reviews have their own slots and leave every builder slot to new tickets (David, 2026-12-15)', () => {
 		const tickets = [1, 2, 3, 4, 5, 6, 7].map((n) => issue(n));
 		const p = run([...tickets, issue(70), issue(80)], [pr(101, 70, needs()), pr(102, 80, needs())]);
-		expect(p.next.map((i) => i.number)).toEqual([101, 102, 1, 2, 3, 4]);
-		expect(p.queue.map((i) => i.number)).toEqual([5, 6, 7]);
+		expect(p.next.map((i) => i.number)).toEqual([101, 102, 1, 2, 3, 4, 5, 6]);
+		expect(p.queue.map((i) => i.number)).toEqual([7]);
+		expect(p.free).toBe(CAP);
+		expect(p.reviewFree).toBe(REVIEW_CAP);
+	});
+
+	it('starts at most REVIEW_CAP reviews at once and queues the rest', () => {
+		const prs = [70, 71, 72, 73].map((n, k) => pr(101 + k, n, needs()));
+		const p = run(
+			[70, 71, 72, 73].map((n) => issue(n)),
+			prs
+		);
+		expect(REVIEW_CAP).toBe(3);
+		expect(p.next.map((i) => i.number)).toEqual([101, 102, 103]);
+		expect(p.queue.map((i) => i.number)).toEqual([104]);
+	});
+
+	it('a reviewer lease (run=rv-*) takes a review slot, not a builder slot; a fixer lease takes a builder slot', () => {
+		const lease = (run: string) => ({
+			author: 'robotech-runner[bot]',
+			body: `<!-- follow-up: tower-cloud run=${run} until=${LATER} -->`
+		});
+		const p = run(
+			[issue(70), issue(80)],
+			[
+				pr(101, 70, { ...needs(), comments: [lease('rv-1')] }),
+				pr(102, 80, { ...red(102, 80), comments: [lease('fx-2')] })
+			]
+		);
+		expect(p.free).toBe(CAP - 1);
+		expect(p.reviewFree).toBe(REVIEW_CAP - 1);
+		expect(render(p)).toContain('Free slots: 5 building, 2 review');
 	});
 
 	it('a reviewer started under a follow-up lease holds its slot', () => {

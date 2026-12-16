@@ -48,8 +48,8 @@ import {
 	watched,
 	touchShield,
 	raiseShield,
+	shieldCapacity,
 	lowerShield,
-	restoreShield,
 	type ShieldHit,
 	type ShieldState,
 	type ShieldTuning
@@ -337,6 +337,7 @@ import type {
 	DriveTuning,
 	MovedCar,
 	ParkedCar,
+	SolidBody,
 	StreetProp
 } from './drive';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning, TramRide } from './onfoot';
@@ -1302,10 +1303,9 @@ export function createRun(
 	});
 }
 
-/** This run's supplies: none for a shield there is not (`?shield=off`). */
+/** This run's supplies, as the city places them. */
 function laidOut(rules: RunRules): readonly Supply[] {
-	const all = rules.supplies!.place();
-	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
+	return rules.supplies!.place();
 }
 
 /**
@@ -4157,27 +4157,24 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	if (!afoot && !legsDown(run.mode)) return step;
 	const at = bodyAt(run);
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
-	let { meters, shield } = run;
+	let { meters } = run;
 	let taken: Supply[] | null = null;
 	let full: Supply[] | null = null;
 	for (const s of run.supplies) {
 		if (!reaches(s, at, afoot, tuning)) continue;
-		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
-		if (!supplyWanted(s.kind, meters, charge)) {
+		if (!supplyWanted(s.kind, meters)) {
 			(full ??= []).push(s);
 			continue;
 		}
 		const fill = tuning.fill[s.kind];
-		if (s.kind === 'missiles' || s.kind === 'dumbfire')
-			meters = loadBay(meters, bayOf(s.kind), fill);
-		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
+		meters = loadBay(meters, bayOf(s.kind), fill);
 		(taken ??= []).push(s);
 	}
 	if (!taken) return full ? { ...step, full } : step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
 	return {
 		...step,
-		run: { ...run, meters, shield, supplies },
+		run: { ...run, meters, supplies },
 		supplied: taken,
 		...(full ? { full } : {})
 	};
@@ -5132,9 +5129,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			...(driven?.event ? { drive: driven.event } : {}),
 			...('death' in fellDead && !run.death.mia ? { death: { hull: false, mia: true } } : {})
 		};
+		const harmed = rammedHarm(stepped, rules);
 		const reached = windowReach(
 			run,
-			punchedOut(grabbed ? reachedOut(stepped, grabbed, rules) : stepped, punched),
+			punchedOut(grabbed ? reachedOut(harmed, grabbed, rules) : harmed, punched),
 			rules
 		);
 		// Nothing is dropped in a moving lift car (#634) or in the tram (#932).
@@ -5386,7 +5384,11 @@ function drive(
 			STEP_MS,
 			tuning,
 			kit.fence ?? null,
-			{ props: kit.props ?? null, smashed: run.smashed?.length ? new Set(run.smashed) : null }
+			{
+				props: kit.props ?? null,
+				smashed: run.smashed?.length ? new Set(run.smashed) : null,
+				bodies: rammable(run, rules, d)
+			}
 		);
 		const hit = others.length ? code.shoveCars(ran.drive, car, others, tuning) : null;
 		let cars = run.cars;
@@ -5432,6 +5434,83 @@ function drive(
 		}
 	};
 	return { pilot: seated, before: seated, drive: boarded, cars: run.cars, event };
+}
+
+/**
+ * What a driven car meets that never gives way and takes harm (#1510): the
+ * parked Veritech, by the fitted solids the pilot and the foes already meet
+ * (onfoot/shape machineSolids; key 0), and every intruder up within reach,
+ * by its body (foes/bodies; key 1 + its index). Not a spare still on its lift.
+ */
+function rammable(run: Run, rules: RunRules, d: Drive): SolidBody[] {
+	const out: SolidBody[] = [];
+	const g = rules.guardian;
+	if (g && run.mode && !rising(run.hangar, run.clock, rules.spare?.tuning)) {
+		const { x, z } = run.craft.position;
+		if (Math.abs(x - d.x) < NEAR_BODY && Math.abs(z - d.z) < NEAR_BODY)
+			out.push({ key: 0, boxes: machineSolids(run.craft, run.mode, g.tuning) });
+	}
+	foesOf(run).forEach((foe, index) => {
+		if (!foe) return;
+		if (Math.abs(foe.position.x - d.x) > NEAR_BODY || Math.abs(foe.position.z - d.z) > NEAR_BODY)
+			return;
+		const boxes = foeBody(foe, rules.pods);
+		if (boxes.length) out.push({ key: 1 + index, boxes });
+	});
+	return out;
+}
+
+/** How far round the driven car (m) a body is checked for a ram (#1510): past a Battloid's span and a car's step. */
+const NEAR_BODY = 20;
+
+/**
+ * The harm of the bodies a driven car ran into this step (#1510, drive/impact
+ * `bodyHarm`), through `applyHit`: the parked Veritech its share off the
+ * shield, its flare toward the car; an intruder its share of its health. The
+ * car took the wall's crash rule in its own step.
+ */
+function rammedHarm(step: RunStep, rules: RunRules): RunStep {
+	const kit = rules.drive;
+	const struck = step.drive && 'step' in step.drive ? step.drive.step?.struck : undefined;
+	if (!kit || !struck?.length) return step;
+	const before = step.run.death;
+	let { run, hit } = step;
+	for (const s of struck) {
+		const harm = kit.code.bodyHarm(s.speed, kit.tuning);
+		if (harm <= 0) continue;
+		if (s.key === 0) {
+			// Without a shield, a ram would be a whole hull hit: the armour is the shield.
+			if (!rules.shield) continue;
+			const to = sub(s.at, run.craft.position);
+			const n = Math.hypot(to.x, to.z) || 1;
+			const struckMachine = applyHit(
+				run,
+				{
+					victim: { kind: 'machine' },
+					damage: harm * shieldCapacity(run.shield, rules.shield),
+					flare: { strength: hitStrength(s.speed), direction: { x: to.x / n, y: 0, z: to.z / n } },
+					source: s.at
+				},
+				rules
+			);
+			run = struckMachine.run;
+			if (struckMachine.shield && (!hit || struckMachine.shield.strength >= hit.strength))
+				hit = struckMachine.shield;
+		} else {
+			const foe = allFoes(run)[s.key - 1];
+			if (!foe) continue;
+			run = applyHit(
+				run,
+				{ victim: { kind: 'foe', index: s.key - 1 }, damage: harm * foe.health.max, at: s.at },
+				rules
+			).run;
+		}
+	}
+	if (run === step.run && hit === step.hit) return step;
+	// Through to the hull with the shield down: told as any hull hit is, the spark, and the kill.
+	const hull = run.death.hits > before.hits || !!step.death?.hull;
+	const mia = (!!run.death.mia && !before.mia) || !!step.death?.mia;
+	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
 }
 
 /** How far round the driven car (m) another car is checked for a hit (#1343): two car lengths. */

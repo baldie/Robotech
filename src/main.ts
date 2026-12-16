@@ -293,7 +293,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
+import { pickRadarFoes, pickSpareRadar, veritechOnRadar } from './core/onfoot/radar';
 import { pickEveryBeam, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
 import { freshLoot, lootNow } from './core/onfoot/lootNow';
 import type { LootBeams } from './render/city/lootBeams';
@@ -1366,6 +1366,8 @@ let seekingSpare = false;
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
 let spacyView: SpacyHangarView | null = null;
+/** `?shotdrive=ram` (#1510): how far off the car's nose the parked Guardian's leg stands, m. */
+const SHOT_RAM_AHEAD = 30;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
@@ -1404,10 +1406,12 @@ function chaseStages(): StartStage[] {
 	// `?shotholes=N` (#1398, capture only; `view`): raid holes already blasted, space through them.
 	const holes = shotHoles(search);
 	if (holes) stages.push({ kind: 'holes', count: holes });
-	// `?shotdrive=whole|dying` (#810, capture only; `view`): at the wheel of the nearest car.
+	// `?shotdrive=whole|dying|ram` (#810, capture only; `view`): at the wheel of the nearest car;
+	// `ram` (#1510), the parked Guardian across its way, a leg 30 m off its nose.
 	const shotDrive = new URLSearchParams(search).get('shotdrive');
 	if (shotDrive === 'whole' || shotDrive === 'dying')
 		stages.push({ kind: 'drive', dying: shotDrive === 'dying' });
+	if (shotDrive === 'ram') stages.push({ kind: 'drive', dying: false, ahead: SHOT_RAM_AHEAD });
 	// `?shotlift=<0..1>` (#1478, capture only; `sim`): on the hangar's lift, that far down, riding on down.
 	const lift = pickShotLift(search);
 	if (lift !== null) stages.push({ kind: 'lift', deck: lift });
@@ -2283,7 +2287,8 @@ function breakGlass(
 /**
  * A driven car's collisions (#1343, core/drive): the props it broke go down
  * as the street's breakables at the `ram` cause, the shop window it ran into
- * breaks, and a car it shoved hard sparks and clangs where they met. Core
+ * breaks, and a car it shoved hard sparks and clangs where they met, as one
+ * rammed hard into the parked Veritech or an intruder does (#1510). Core
  * decided all of it; this only hands it to the kits that draw and sound it.
  */
 function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step']) {
@@ -2291,7 +2296,7 @@ function carRams(step: NonNullable<ReturnType<typeof stepRun>['drive']>['step'])
 	const street = breakablesNow();
 	for (const s of step.smashed ?? []) street?.hit('ram', s.at, s.strength);
 	if (step.ram) glassNow()?.hit('ram', step.ram.at, step.ram.strength);
-	for (const s of step.shoved ?? []) {
+	for (const s of [...(step.shoved ?? []), ...(step.struck ?? []).filter((b) => b.hard)]) {
 		graze.spark(s.at, CAR_BLAST.sparkSize);
 		const ear = earAt ?? s.at;
 		const distance = Math.hypot(s.at.x - ear.x, s.at.y - ear.y, s.at.z - ear.z);
@@ -4304,9 +4309,13 @@ engine.runRenderLoop(() => {
 		run.autopilot || ended !== null ? null : run.craft.position,
 		paused ? 0 : dt,
 		radarFoes && pilotNow ? allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])) : [],
-		radarSpare && pilotNow && seekingSpare && run.hangar && !run.death.mia
-			? run.craft.position
-			: null
+		veritechOnRadar({
+			enabled: radarSpare,
+			onFoot: !!pilotNow,
+			seekingSpare,
+			mia: !!run.death.mia,
+			craft: run.craft.position
+		})
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -5124,7 +5133,7 @@ engine.runRenderLoop(() => {
 	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
 	const machine =
 		run.hangar && spareTuning && !run.death.mia
-			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), seekingSpare)
+			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), true)
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
