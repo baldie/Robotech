@@ -1,20 +1,20 @@
 /**
- * The endless-waves economy on the HUD (#1616): the wallet's doll count, the
+ * The endless-waves economy on the HUD (#1616): the wallet's count, the
  * countdown between waves with its Ready chip, and, at a depot in the
  * countdown, the store's chips: one per item, its key in the cap (none on
- * touch, where the chip is the button), its word and its price in dolls.
+ * touch, where the chip is the button), its word and its price.
  *
  * View only: it reads the run (`wallet`, core/run `countdownLeft`,
  * `storeNow`, `storeRefusal`) and its chips press the same input calls as the
  * keys, so every buy still reaches the run as one of `PRESSES`.
  *
- * Where the store sits is the `taste:ui` card's question (#1616): a chip row
- * along the bottom (`row`) or a list down the right (`list`), both behind
- * Options > Experimental > Endless economy. The words never say
- * "protoculture" (Canon.md): the pickups are dolls.
+ * The store is a list in the middle of the screen, clear of the centre's Use
+ * chips (#1686 B, centred by David's verdict, #1723), behind Options >
+ * Experimental > Endless economy. The money the player sees is Protoculture
+ * (David, #1723): the pickups in the city are still dolls, each one worth one.
  */
 import type { InputDevice } from '../../core/input/intent';
-import { clockText, STORE_ITEMS, type StoreItem, type StoreLook } from '../../core/economy/economy';
+import { clockText, STORE_ITEMS, type StoreItem } from '../../core/economy/economy';
 import type { StoreRefusal } from '../../core/run';
 
 /** Each item's word on its chip. */
@@ -31,7 +31,7 @@ export interface StoreChip {
 	/** The cap's glyph, or null on touch. */
 	readonly key: string | null;
 	readonly price: number;
-	/** Can't now: too few dolls, or nowhere to put it. Dimmed, a press does nothing. */
+	/** Can't now: too little Protoculture, or nowhere to put it. Dimmed, a press does nothing. */
 	readonly dim: boolean;
 	/** Why not, for the chip's title: null when it can. */
 	readonly why: StoreRefusal | null;
@@ -77,25 +77,23 @@ export function countdownText(left: number): string {
 }
 
 const WHY: Record<StoreRefusal, string> = {
-	short: 'Not enough dolls',
+	short: 'Not enough Protoculture',
 	full: 'Nothing to put it in',
 	closed: 'The store is closed'
 };
 
 export function createStoreHud(
 	parent: HTMLElement,
-	look: StoreLook,
 	presses: { buy(item: StoreItem): void; ready(): void }
 ) {
 	const root = document.createElement('div');
 	root.id = 'economy';
-	root.dataset['look'] = look;
 	const wallet = document.createElement('p');
 	wallet.className = 'wallet';
 	wallet.setAttribute('aria-live', 'polite');
 	const walletWord = document.createElement('span');
 	walletWord.className = 'word';
-	walletWord.textContent = 'Dolls';
+	walletWord.textContent = 'Protoculture';
 	const walletCount = document.createElement('b');
 	wallet.append(walletWord, walletCount);
 	const countdown = document.createElement('div');
@@ -115,6 +113,10 @@ export function createStoreHud(
 	const title = document.createElement('p');
 	title.className = 'title';
 	title.textContent = 'U.N. Spacy depot';
+	// The count again, shown only on an upright screen, where the wallet's own line hides (style.css).
+	const held = document.createElement('span');
+	held.className = 'held';
+	title.append(held);
 	const chips = STORE_ITEMS.map((item) => {
 		const chip = chipButton();
 		const price = document.createElement('span');
@@ -141,6 +143,8 @@ export function createStoreHud(
 			if (view.left !== null) clock.textContent = countdownText(view.left);
 			setKey(ready.cap, view.readyKey);
 			store.hidden = !view.store;
+			root.dataset['store'] = view.store ? 'open' : 'shut';
+			held.textContent = ` · ${view.dolls} Protoculture`;
 			view.store?.forEach((c, i) => {
 				const chip = chips[i]!;
 				setKey(chip.cap, c.key);
@@ -148,7 +152,7 @@ export function createStoreHud(
 				chip.price.textContent = String(c.price);
 				chip.button.classList.toggle('dim', c.dim);
 				chip.button.setAttribute('aria-disabled', String(c.dim));
-				chip.button.title = c.why ? WHY[c.why] : `${c.word}: ${c.price} dolls`;
+				chip.button.title = c.why ? WHY[c.why] : `${c.word}: ${c.price} Protoculture`;
 			});
 			document.body.dataset['economy'] =
 				`${view.dolls}:${view.left ?? '-'}:${view.store ? 'store' : '-'}`;

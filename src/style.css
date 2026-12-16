@@ -1327,9 +1327,8 @@ body[data-intro='title'] main > h1.visually-hidden {
 }
 
 /* The endless-waves economy (#1616): the wallet top left under the radar's
-   row, the countdown under the wave pips, the store at a depot. Its layout is
-   the taste:ui card's question: a chip row along the bottom (`row`) or a list
-   down the right (`list`). The look is in ui/theme.css. */
+   row, the countdown under the wave pips, the store at a depot: #1686's side
+   list, centred (#1723). The look is in ui/theme.css. */
 #economy {
 	pointer-events: none;
 	z-index: 1;
@@ -1369,32 +1368,46 @@ body[data-intro='title'] main > h1.visually-hidden {
 	min-height: var(--ui-target);
 	cursor: pointer;
 }
+/* The store, centred across the screen (#1723). The middle of the screen is
+   the Use chips' (#use-hold, #repair-radial: a cap of --use-cap at 50%), and
+   the depot's Take is one of them, so the list stands just clear of that cap:
+   under it on a wide screen (clear of the controls line, bottom left), over
+   it on an upright one, where the thumb column holds the lower right and the
+   countdown leaves room above. There the wallet's line under the radar would
+   run into the list, so while the store is open the count moves into the
+   store's title (.held). */
 #economy .store {
+	--use-cap: clamp(4.75rem, 13vmin, 6.5rem);
 	position: fixed;
-	display: flex;
-	gap: 0.6rem;
-}
-#economy[data-look='row'] .store {
-	bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.5rem);
 	left: 50%;
+	top: calc(50% + var(--use-cap) / 2 + 0.25rem);
 	transform: translateX(-50%);
-	flex-wrap: wrap;
-	justify-content: center;
-	align-items: center;
-	width: min(60rem, calc(100vw - 2rem));
-}
-#economy[data-look='row'] .store .title {
-	flex-basis: 100%;
-	text-align: center;
-}
-#economy[data-look='list'] .store {
-	top: 50%;
-	right: max(1rem, env(safe-area-inset-right));
-	transform: translateY(-50%);
+	display: flex;
 	flex-direction: column;
 	align-items: stretch;
+	gap: 0.45rem;
+	width: max-content;
 	min-width: 16rem;
+	max-width: calc(100vw - 2rem);
+}
+@media (orientation: portrait) {
+	#economy .store {
+		top: auto;
+		bottom: calc(50% + var(--use-cap) / 2 + 0.25rem);
+	}
+	#economy[data-store='open'] .wallet {
+		display: none;
+	}
 }
 #economy .store .title {
 	margin: 0;
+	text-align: center;
+}
+#economy .store .held {
+	display: none;
+}
+@media (orientation: portrait) {
+	#economy .store .held {
+		display: inline;
+	}
 }
