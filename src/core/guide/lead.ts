@@ -91,6 +91,8 @@ export interface Lead {
 	 * Absent or null: not dropping.
 	 */
 	readonly drop?: Drop | null;
+	/** Down and counted toward the run's kills (#1590, core/waves); absent: not yet. */
+	readonly tallied?: true;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
 	/**

@@ -74,6 +74,7 @@ nav button,
 #settings,
 #settings a,
 #settings button,
+#victory button,
 #ai-editor,
 #ai-editor button,
 #instruments,
@@ -97,6 +98,7 @@ nav button::before,
 #settings::before,
 #settings a::before,
 #settings button::before,
+#victory button::before,
 #ai-editor::before,
 #ai-editor button::before,
 #instruments::before,
@@ -122,6 +124,7 @@ button {
 nav button,
 #settings a,
 #settings button,
+#victory button,
 #ai-editor button {
 	position: relative;
 	min-height: var(--ui-target);
@@ -137,6 +140,7 @@ nav button,
 nav button:hover::before,
 #settings a:hover::before,
 #settings button:hover::before,
+#victory button:hover::before,
 #ai-editor button:hover::before {
 	background: var(--ui-fill-hover);
 }
@@ -156,14 +160,16 @@ nav button:hover::before,
 }
 nav button:focus-visible,
 #settings a:focus-visible,
-#settings button:focus-visible {
+#settings button:focus-visible,
+#victory button:focus-visible {
 	outline: none;
 	background: var(--ui-focus);
 	color: #000;
 }
 nav button:focus-visible::before,
 #settings a:focus-visible::before,
-#settings button:focus-visible::before {
+#settings button:focus-visible::before,
+#victory button:focus-visible::before {
 	background: var(--ui-amber);
 }
 #scene:focus-visible {
@@ -1317,7 +1323,32 @@ body.impact #scene {
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
 }
+/* Endless's wave counter (#1590): amber capitals in the pips' place, ink-outlined. */
+#waves .counter {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+}
+#waves .counter[data-state='coming'] {
+	animation: waves-blink 0.5s steps(1, end) infinite;
+}
+#waves .counter.flash {
+	animation: waves-flash-text 0.9s steps(3, end) 1;
+}
+@keyframes waves-flash-text {
+	0%,
+	66% {
+		color: #fff;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
+	#waves .counter[data-state='coming'],
+	#waves .counter.flash,
 	#waves .pip[data-state='coming'],
 	#waves .pip.flash {
 		animation: none;
