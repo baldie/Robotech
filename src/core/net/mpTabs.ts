@@ -19,3 +19,8 @@ export function mpTabsSearch(search: string): string {
 	params.set('waves', 'off');
 	return `?${params}`;
 }
+
+/** Stub (#1753): the link a page in a room builds its city from. */
+export function roomCitySearch(search: string, _seed: number | null): string {
+	return search;
+}
