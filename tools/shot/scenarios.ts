@@ -421,6 +421,38 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,6,~180,-20'
 	},
+	'baked-garage-ramp': {
+		about:
+			"Baked collision (#1525): the pilot walks up the parking garage's ramp from its ground floor to deck 2 (city 5's garage), on the wedges baked from its model. Add --frames for the climb",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-225.46:0.25:549.6:0`,
+		frameMs: 100,
+		steps: [{ frame: 6, down: ['KeyW'] }],
+		frame: 70,
+		camera: 'pilot,5,~150,-18'
+	},
+	'baked-garage-deck': {
+		about:
+			"Baked collision (#1525): the pilot stood on the parking garage's deck 2, among its columns, beside the ramp lane's handrail (city 5's garage)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-229.5:3.55:566:90`,
+		frame: 24,
+		camera: 'pilot,6,~200,-15'
+	},
+	'baked-bank-roof': {
+		about:
+			"Baked collision (#1525): the pilot on the bank's roof, inside its parapet, at the roof's drawn height (city 5's bank; the hand-made box stood him on the parapet's top)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-391.5:8.27:-317.8:0`,
+		frame: 24,
+		camera: 'pilot,6,~160,-25'
+	},
+	'baked-warehouse-steps': {
+		about:
+			"Baked collision (#1525): the pilot climbs the warehouse's steps onto its loading dock, at the end of the dock where the model draws them (city 5's warehouse)",
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=167.8:0.25:-530.6:352`,
+		frameMs: 100,
+		steps: [{ frame: 6, down: ['KeyW'] }],
+		frame: 30,
+		camera: 'pilot,5,~120,-15'
+	},
 	'walkin-bank-street': {
 		about:
 			'The walk-in bank from across the pavement (#1381, Options > Experimental > Pre-built doors): its street door, and rooms seen through its glass',

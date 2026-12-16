@@ -27,7 +27,7 @@ import { placeRect, type PrefabKind } from '../../src/core/city/prefabs';
 import type { PrefabId } from '../../src/core/city/kits';
 import { drawnModel, laid } from './prefabFrame.checks';
 import { PREFAB_HOLLOW } from './kits';
-import { PREFAB_BAKE } from './prefabBake';
+import { PREFAB_BAKE, type Room } from './prefabBake';
 import { KERB } from '../../src/core/city/ground';
 import type { Triangles } from './section';
 
@@ -235,8 +235,6 @@ function faceSamples(q: WBox): { p: [number, number, number]; n: [number, number
 		}
 	return out;
 }
-
-type Room = { readonly min: readonly number[]; readonly max: readonly number[] };
 
 /** Rooms of a prefab's frame in the world, as boxes (core/city/prefabs placeRect, seated). */
 function placed(b: Building, rooms: readonly Room[]): WBox[] {
