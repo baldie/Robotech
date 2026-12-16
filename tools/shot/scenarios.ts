@@ -237,8 +237,8 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'window-landing': {
 		about:
-			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with the Still option of card #1532 (`?skyhold=still`), a strip shows the battle holding still as the eye falls',
-		query: `${SHOT_CITY}&at=window&skyhold=still`,
+			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; a strip shows the battle holding still as the eye falls',
+		query: `${SHOT_CITY}&at=window`,
 		frame: 200,
 		steps: [{ frame: 60, press: ['KeyX'] }],
 		// The craft's own eyes, looking down +x at the glass, a little up.
