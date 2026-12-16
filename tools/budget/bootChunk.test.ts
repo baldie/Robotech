@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bootChunkGuard } from './boot-chunk-plugin';
 import {
@@ -189,5 +191,40 @@ describe('the boot-chunk guard: no multiplayer code in the first load (#1559, sp
 		);
 		expect(() => run(leaked)).toThrow(/Multiplayer code is in the boot chunk/);
 		expect(() => run(BUILT)).not.toThrow();
+	});
+
+	it('an update never sets the budget from a boot with multiplayer code in it', () => {
+		const dir = mkdtempSync(join(tmpdir(), 'boot-budget-'));
+		const file = join(dir, 'boot-chunk.json');
+		const run = (chunks: BuiltChunk[]) => {
+			const plugin = bootChunkGuard({ update: true, file });
+			const hook = plugin.generateBundle as unknown as (
+				this: { error(m: string): never; info(m: string): void },
+				options: unknown,
+				bundle: Record<string, unknown>
+			) => void;
+			const ctx = {
+				error(m: string): never {
+					throw new Error(m);
+				},
+				info() {}
+			};
+			hook.call(
+				ctx,
+				{},
+				Object.fromEntries(chunks.map((c) => [c.fileName, { type: 'chunk', ...c }]))
+			);
+		};
+		try {
+			const leaked = BUILT.map((c) =>
+				c.fileName === 'bundle/main.js' ? { ...c, imports: [...c.imports, 'bundle/tabs.js'] } : c
+			);
+			expect(() => run(leaked)).toThrow(/Multiplayer code is in the boot chunk/);
+			expect(existsSync(file)).toBe(false);
+			run(BUILT);
+			expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ bytes: 21 });
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
