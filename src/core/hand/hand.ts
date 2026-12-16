@@ -154,6 +154,21 @@ export function dropSpot(p: Dropper, world: FootSurroundings, t: HandTuning = HA
 	return { ...p.position };
 }
 
+/** How far over its face (m) a lying item is left be: no settling by a hair. */
+const RESTING = 0.02;
+
+/**
+ * Where an item lying at `at` comes to rest once what held it up has gone
+ * (#1681: the car it lay on driven off): straight down onto the highest face
+ * under it, as far as `fall`. Still held up, or nothing under it at all:
+ * `at` itself (the same record), never raised.
+ */
+export function settled(at: Vec3, world: FootSurroundings, t: HandTuning = HAND): Vec3 {
+	const top = at.y + RESTING;
+	const y = top - heightAbove(world.near(at.x, at.z, 1, at.y - t.fall, top + 1), { ...at, y: top });
+	return Number.isFinite(y) && y < at.y - RESTING ? { ...at, y } : at;
+}
+
 /** `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). */
 export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): Hand {
 	return {
