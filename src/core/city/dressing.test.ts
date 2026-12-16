@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { offPlanter } from './median';
 import {
 	BOX_DENSITY,
 	carOverlaps,
@@ -57,9 +58,12 @@ describe('dressCity (#318)', () => {
 	it('stands in for every modelled prop the shell drops, every abandoned car included', () => {
 		const placed = dressCity(flat, { lowPower: false });
 		const covered = new Set(placed.map((p) => p.prop));
+		// A median tree off its planter (#1715) stands in for nothing: it is planted nowhere.
+		const bare = offPlanter(flat);
 		flat.props.forEach((p, i) => {
 			if (!MODELLED_KINDS.has(p.kind)) return;
 			if (p.kind === 'crate' || p.kind === 'canister') return;
+			if (p.kind === 'tree' && p.y === 0 && bare(p.x, p.z)) return;
 			expect(covered.has(i) || carDropped(flat, i), `${p.kind} ${i}`).toBe(true);
 		});
 		expect(shellLayout(flat).props.some((p) => MODELLED_KINDS.has(p.kind))).toBe(false);
