@@ -301,6 +301,8 @@ describe('the run meets a car rammed into the parked Veritech (#1510)', () => {
 		}
 		expect(hit).toBe(true);
 		expect(r.drive!.health).toBeLessThan(drive.health);
+		// The intruder took its share too.
+		expect(allFoes(r)[index]!.health.left).toBeLessThan(foe.health.left);
 	});
 });
 
@@ -324,5 +326,25 @@ describe('`?shotdrive=ram` (#1510, for `npm run shot`)', () => {
 		}
 		expect(bodyHarm(speed), 'it reached the Guardian hard').toBeGreaterThan(0);
 		expect(run.shield.spent).toBeGreaterThan(was);
+	});
+});
+
+describe('a ram through to the hull (#1510 review)', () => {
+	it('is told as a hull hit when the shield is down', () => {
+		const run = rammingRun(PARKED, 20);
+		const cap = shieldCapacity(run.shield, rules.shield!);
+		// Its shield already spent, just now: nothing refills it before the ram lands.
+		let r: Run = {
+			...run,
+			shield: { ...run.shield, spent: cap, hitAt: run.clock, calmAt: run.clock }
+		};
+		let told = false;
+		for (let i = 0; i < 180 && !told; i++) {
+			const out = stepRun(r, coast, rules);
+			if (out.death?.hull) told = true;
+			r = out.run;
+		}
+		expect(told).toBe(true);
+		expect(r.death.hits).toBeGreaterThan(run.death.hits);
 	});
 });

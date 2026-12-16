@@ -5478,6 +5478,7 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.drive;
 	const struck = step.drive && 'step' in step.drive ? step.drive.step?.struck : undefined;
 	if (!kit || !struck?.length) return step;
+	const before = step.run.death;
 	let { run, hit } = step;
 	for (const s of struck) {
 		const harm = kit.code.bodyHarm(s.speed, kit.tuning);
@@ -5510,7 +5511,11 @@ function rammedHarm(step: RunStep, rules: RunRules): RunStep {
 			).run;
 		}
 	}
-	return run === step.run && hit === step.hit ? step : { ...step, run, hit };
+	if (run === step.run && hit === step.hit) return step;
+	// Through to the hull with the shield down: told as any hull hit is, the spark, and the kill.
+	const hull = run.death.hits > before.hits || !!step.death?.hull;
+	const mia = (!!run.death.mia && !before.mia) || !!step.death?.mia;
+	return { ...step, run, hit, ...(hull || mia ? { death: { hull, mia } } : {}) };
 }
 
 /** How far round the driven car (m) another car is checked for a hit (#1343): two car lengths. */

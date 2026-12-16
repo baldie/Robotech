@@ -1350,14 +1350,14 @@ let seekingSpare = false;
 let bayView: BayView | null = null;
 /** The U.N. Spacy hangar (#1258), made the first time a run has its lift. */
 let spacyView: SpacyHangarView | null = null;
+/** `?shotdrive=ram` (#1510): how far off the car's nose the parked Guardian's leg stands, m. */
+const SHOT_RAM_AHEAD = 30;
 /**
  * The capture and test poses a new run is staged with (core/net/start), in
  * the order they are applied: `?spare=bay` (#451), `?repairpose=` (#754,
  * #920), `?beaconpose=` (#927, #1030), `?trampose=` (#1016), and
  * `?shotpilot=`, `?shotfoes=` (#1315), `?shotholes=` (#1398), `?shotdrive=` (#810), `?shotlift=` (#1478), all but the first with `?at=chase` only. Any other run has none.
  */
-/** `?shotdrive=ram` (#1510): how far off the car's nose the parked Guardian's leg stands, m. */
-const SHOT_RAM_AHEAD = 30;
 function spareStage(): StartStage[] {
 	return spareStaged(search) ? [{ kind: 'spare' }] : [];
 }
