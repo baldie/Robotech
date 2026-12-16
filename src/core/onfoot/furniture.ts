@@ -5,7 +5,7 @@
  * what is drawn is what stops you. Engine-free.
  */
 import type { Box } from '../collision/proxy';
-import type { Placement } from '../city/dressing';
+import { bodyMiddle, type Placement } from '../city/dressing';
 import type { Floor } from '../city/interior';
 import { isShell, itemSize } from '../city/kits';
 import { officeFloor } from '../city/wreck';
@@ -37,8 +37,10 @@ export function boxOf(p: Placement, floor: Floor): Box | null {
 	const hy = Math.max(h * p.scale, MIN_BODY) / 2;
 	const s = Math.sin(p.yaw / 2),
 		c = Math.cos(p.yaw / 2);
+	// On the piece as it is drawn (#1695): a lying one runs on from its origin by its height.
+	const mid = bodyMiddle(p, standing);
 	return {
-		center: { x: p.x, y: p.y + hy, z: p.z },
+		center: { x: mid.x, y: p.y + hy, z: mid.z },
 		half: {
 			x: Math.max((w * p.scale) / 2 - EASE, 0.02),
 			y: hy,
