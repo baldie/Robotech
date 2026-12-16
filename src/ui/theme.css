@@ -1649,7 +1649,7 @@ body[data-telemetry='boot'] #lock {
 	color: var(--ui-amber);
 }
 #economy .chip .price::after {
-	content: ' dolls';
+	content: ' Protoculture';
 	font-size: 0.7em;
 	color: var(--ui-phos-dim);
 }

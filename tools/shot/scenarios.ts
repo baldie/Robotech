@@ -30,8 +30,8 @@ export interface Scenario {
 	steps?: Step[];
 	/** The default `?shotcam=` value; absent draws the game's own eye. */
 	camera?: string;
-	/** The device it is shot as (#1430): the desktop window if unset. */
-	device?: 'phone';
+	/** The device it is shot as (#1430; sideways, #1768): the desktop window if unset. */
+	device?: 'phone' | 'phone-landscape';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 }
@@ -473,29 +473,40 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	'store-depot': {
 		about:
-			"The depot's store (#1616, Experimental > Endless economy: chip row): on foot at the first depot's rack in the countdown, 9 dolls, the four items and their prices",
-		query: `${SHOT_CITY}&at=chase&economy=row&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store (#1616, Experimental > Endless economy; centred, #1723): on foot at the first depot's rack in the countdown, 9 Protoculture, the four items and their prices under the rack's Take",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
 		hud: true
 	},
-	'store-list': {
+	'store-phone': {
 		about:
-			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
-		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+			"The depot's store on a phone (#1723): store-depot's moment with a finger landed and lifted, so the HUD draws for touch; the list over the rack's Take",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
 		frame: 30,
-		hud: true
+		hud: true,
+		device: 'phone',
+		steps: LIFT
+	},
+	'store-phone-landscape': {
+		about:
+			"The depot's store on a phone held sideways (#1768): store-phone's moment at 863×360, the list clear of the rack's Take and the thumb column",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true,
+		device: 'phone-landscape',
+		steps: LIFT
 	},
 	'store-pad': {
 		about:
-			"The depot's store on a gamepad (#1687): the side list at store-list's moment, the d-pad's arrows on the items and Back on Ready",
-		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
+			"The depot's store on a gamepad (#1687): store-depot's moment, the d-pad's arrows on the items and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=on&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
 		frame: 30,
 		hud: true
 	},
 	'store-countdown': {
 		about:
-			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the dolls held',
-		query: `${SHOT_CITY}&at=chase&economy=row&shotstore=41:4&death=off`,
+			'The countdown between waves (#1616): the first wave cleared, "Next wave 0:41" under the pips, Ready, and the Protoculture held',
+		query: `${SHOT_CITY}&at=chase&economy=on&shotstore=41:4&death=off`,
 		frame: 30,
 		hud: true
 	},

@@ -463,7 +463,7 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
-import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
+import type { EconomyTuning } from './core/economy/economy';
 import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
@@ -905,7 +905,7 @@ if (pickupWord) {
 		// The economy (#1616): a doll is money, into the wallet's count, the bars left as they were.
 		if (rules.economy && run.wallet) {
 			const purse = document.querySelector<HTMLElement>('#economy .wallet');
-			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} to spend at a depot`);
+			pickupWord.show('+1 Doll', purse, `${run.wallet.dolls} Protoculture to spend at a depot`);
 			return;
 		}
 		const gains = (ev as CustomEvent<{ gains?: MaxGains }>).detail?.gains ?? NO_GAINS;
@@ -1584,10 +1584,10 @@ const miaScreen = createMia(hud, () => {
 const waveHud = createWaveHud(hud);
 // The barrage's alert (#1618): inside a building in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
-// The endless-waves economy (#1616, Options > Experimental > Endless economy): the dolls,
-// the countdown and the depot's store; its layout is the card's choice (`view`).
+// The endless-waves economy (#1616, Options > Experimental > Endless economy): the
+// Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
 const storeHud = rules.economy
-	? createStoreHud(hud, pickStoreLook(search), {
+	? createStoreHud(hud, {
 			buy: (item) => input.pressBuy(item),
 			ready: () => input.pressReady()
 		})
