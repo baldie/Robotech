@@ -55,3 +55,11 @@ add `--experimental.importDurations.print`. Transformed modules are cached on
 disk between runs (`experimental.fsModuleCache`, in
 `node_modules/.experimental-vitest-cache`). The cache is keyed by file
 content; if it ever seems stale, run `npx vitest --clearCache`.
+
+**Two TypeScripts** (#1537). `typescript7` (`npm:typescript@7`, the native
+compiler) does the typechecking: `build`, `check` and ci:fast call
+`node_modules/typescript7/bin/tsc` by path. `typescript` is Microsoft's
+side-by-side `@typescript/typescript6`, because typescript-eslint (and the
+editor's language service) still need the TS 6 JS API, which TS 7 does not ship.
+Both install a `tsc` bin, so a bare `npx tsc` may run TS 6. When
+typescript-eslint supports TS 7 (its issue #10940), drop the alias.
