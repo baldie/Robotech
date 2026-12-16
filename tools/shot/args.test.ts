@@ -101,6 +101,11 @@ describe('npm run shot (#1315)', () => {
 		expect(CHECK_BUDGET_MS).toBe(shotDeadlineMs({ frame: CHECK_FRAMES }));
 	});
 
+	it("shoots David's unlocked device by default, a friend's with --locked (#1597)", () => {
+		expect(ok(['spawn']).locked).toBe(false);
+		expect(ok(['spawn', '--locked']).locked).toBe(true);
+	});
+
 	it('uploads to decision-media by day, falling back to git where the proxy refuses', () => {
 		expect(mediaPath('a.png', new Date('2026-12-14T03:00:00Z'))).toBe('shots/2026-12-14/a.png');
 		expect(rawUrl('shots/x.png', 'o/r')).toBe(

@@ -52,7 +52,8 @@ try {
 			frame: scenario.frame,
 			...(scenario.frameMs ? { frameMs: scenario.frameMs } : {}),
 			...(scenario.steps ? { steps: scenario.steps } : {}),
-			...(scenario.device ? { device: scenario.device } : {})
+			...(scenario.device ? { device: scenario.device } : {}),
+			...(args.locked ? { locked: true } : {})
 		},
 		shotDeadlineMs(scenario),
 		{ strip, hud: args.hud }

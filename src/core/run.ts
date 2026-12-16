@@ -414,6 +414,7 @@ import {
 	pickLanding,
 	raidBlast,
 	raidEntrySpot,
+	raidCut,
 	raidWatching,
 	stepRaid,
 	RAID,
@@ -1459,7 +1460,7 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 	// Frozen reads the skip too, so none banks up under MIA (#1564).
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
 		return { stick: true, skip: true };
-	if (rules.raid && raidWatching(run.raid)) return { stick: true, skip: true };
+	if (rules.raid && raidCut(run.raid, rules)) return { stick: true, skip: true };
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
 		return { stick: true, skip: true };
@@ -1483,8 +1484,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
-	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
-	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
+	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet. A world that
+	// plays no cut scenes (#1599) plays the same arrival on in play, nobody held.
+	if (rules.raid && raidCut(run.raid, rules)) return watchRaid(run, input, rules);
+	// Unwatched (#1599), the beacon's strike still waits the arrival out, as under the cut.
+	if (rules.raid && raidWatching(run.raid)) run = strikeWaits(run);
 	// The Destroid's cutscene (#1030): the player held, the foes held, the strike playing out.
 	const cut = rules.beacon?.cut;
 	if (cut && cutWatching(run.beacon, run.clock, cut.tuning, rules.beacon!.tuning))
@@ -3053,7 +3057,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			rules,
 			earsOf(quarry, idOf(foe, k + 1)),
 			run.waves!.index * 8 + k + 1,
-			allFoes(run)
+			allFoes(run),
+			run.raid ?? null
 		);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
@@ -3136,6 +3141,18 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 }
 
 /**
+ * The planted beacon's strike put back a step (#834): it waits out a raid's
+ * arrival, watched (the cut) or not (#1599, a world with no cut scenes), so it
+ * comes due when it would in single player and its cut never plays mid-arrival.
+ */
+function strikeWaits(run: Run): Run {
+	const b = run.beacon;
+	return b?.phase === 'planted' && b.strike
+		? { ...run, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
+		: run;
+}
+
+/**
  * A step of a raid's cutscene (#834): every press dropped and the player's
  * machine held where it is, as MIA holds it, so nothing can hit it; the
  * wave's foes fly on in and down, and those down already wait, guns quiet.
@@ -3145,13 +3162,8 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const tapped = input.skip?.() ?? false;
 	const used = input.exit?.() ?? false;
 	const skip = tapped || used;
-	const raided = frozen(run, input, used);
 	// The beacon's strike waits it out, so its own cutscene never plays under this one.
-	const b = raided.beacon;
-	const still =
-		b?.phase === 'planted' && b.strike
-			? { ...raided, beacon: { ...b, strike: strikeDelayed(b.strike, STEP_MS) } }
-			: raided;
+	const still = strikeWaits(frozen(run, input, used));
 	if (skip && still.raid)
 		return { run: { ...still, raid: { ...still.raid, scene: null } }, contact: null, hit: null };
 	// Touched down (#1033), each stands on the street until the cutscene lets it go.
@@ -3235,7 +3247,8 @@ function stepFoe(
 	rules: RunRules,
 	quarry: Quarry,
 	salt: number,
-	others: readonly (Lead | null)[] = []
+	others: readonly (Lead | null)[] = [],
+	raid: Raid | null = null
 ): {
 	lead: Lead;
 	shots: readonly RoamShot[];
@@ -3246,7 +3259,10 @@ function stepFoe(
 } {
 	if (foe.drop) {
 		// Levelled out under the hole, or lifted off the street (#1033): it takes to the streets.
-		return { lead: dropStep(foe, rules, salt, false), shots: [], blasts: [] };
+		// Touched down while a raid's scene runs on unwatched (#1599, a world with no cut
+		// scenes), it stands on the street till the scene ends, as under the cut.
+		const hold = raidWatching(raid);
+		return { lead: dropStep(foe, rules, salt, hold), shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
 		const lead = held(foe, rules, quarry);
@@ -4539,7 +4555,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			rules,
 			earsOf(quarryOf(run, rules.spare?.tuning), idOf(lead, 0)),
 			run.waves ? run.waves.index * 8 : 0,
-			allFoes(run)
+			allFoes(run),
+			run.raid ?? null
 		);
 		const fired = out.shots.length || out.blasts.length;
 		return firedOnParked(

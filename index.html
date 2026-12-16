@@ -49,6 +49,8 @@
 				var at = query.get('at');
 				if (at === null) {
 					try {
+						// A locked device ignores stored picks (#1597, src/core/devDevice.ts).
+						if (localStorage.getItem('robotech.dev') !== '1') throw 0;
 						var stored = JSON.parse(localStorage.getItem('robotech.experiments') || '{}');
 						at = stored && typeof stored.at === 'string' ? stored.at : '';
 					} catch (error) {
@@ -92,7 +94,8 @@
 			<div id="sight" aria-hidden="true"></div>
 			<div id="reticle" aria-hidden="true"></div>
 			<nav aria-label="Flight options">
-				<button id="reset" type="button">Restart pass</button>
+				<!-- Hidden until main.ts says this device may show it (#1597): never a flash while loading. -->
+				<button id="reset" type="button" hidden>Restart pass</button>
 				<button
 					id="menu"
 					type="button"
@@ -207,11 +210,18 @@
 						<p class="settings-about">Engine, shield, intruder and every other effect</p>
 					</section>
 					<!-- Experimental (#255): one switch per feature still being tried,
-				     from EXPERIMENTS in src/core/experiments.ts. Hidden when empty. -->
+				     from EXPERIMENTS in src/core/experiments.ts. Hidden when empty or locked. -->
 					<section id="experiments" aria-labelledby="settings-experiments" hidden>
 						<h3 id="settings-experiments">Experimental</h3>
 						<p class="settings-about">Features still on trial. Each applies on reload.</p>
 						<button id="experiments-reload" type="button" hidden>Reload to apply</button>
+						<!-- Only David's unlocked devices show this section (#1597, src/core/devDevice.ts). -->
+						<button id="experiments-lock" type="button" aria-describedby="experiments-lock-about">
+							Lock this device
+						</button>
+						<p id="experiments-lock-about" class="settings-about">
+							Hides Restart pass and this section here, as a friend sees it. Reloads
+						</p>
 					</section>
 					<section aria-labelledby="settings-controls">
 						<h3 id="settings-controls">Controls</h3>

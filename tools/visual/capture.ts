@@ -64,7 +64,15 @@ export interface Shot {
 	frameMs?: number;
 	/** The device it is shot as (#1430, tools/release/devices.ts); the desktop window if unset. */
 	device?: Profile;
+	/**
+	 * A friend's locked device (#1597): no Restart pass, no Experimental section.
+	 * Unset, the shot runs on an unlocked device, as David sees it.
+	 */
+	locked?: boolean;
 }
+
+/** Marks the page's device unlocked before any script runs (#1597, core/devDevice DEV_KEY). */
+export const UNLOCK_DEVICE = `try { localStorage.setItem('robotech.dev', '1'); } catch (e) {}`;
 
 /** The part of a Playwright page `stepTo` drives; narrow so a test can stand in for it. */
 export interface SteppedPage {
@@ -237,6 +245,7 @@ export async function capture(
 			if (m.type() === 'error') errors.push(m.text());
 		});
 		page.on('pageerror', (e) => errors.push(e.message));
+		if (!shot.locked) await page.addInitScript(UNLOCK_DEVICE);
 		// Paused from the first script on: no frame renders until stepped.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);

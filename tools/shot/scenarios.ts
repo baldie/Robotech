@@ -44,9 +44,8 @@ const PHONE_UP: Step[] = [
 ];
 
 /**
- * Input prompts (#1480): the same three moments on a desktop and a phone, for
- * each option of Options > Experimental > Input prompts (`--query prompts=chips`,
- * `prompts=plate`; `glyphs=pad` draws a pad's glyphs). On a phone a finger lands
+ * Input prompts (#1480, #1593 C): the same three moments on a desktop and a phone
+ * (`glyphs=pad` draws a pad's glyphs). On a phone a finger lands
  * and lifts first, so the HUD draws for touch.
  */
 const PROMPT_MOMENTS: Record<string, { about: string; query: string }> = {
@@ -193,6 +192,17 @@ export const SCENARIOS: Record<string, Scenario> = {
 		query: 'intro=0&crashtest=run',
 		steps: [{ frame: 10, press: ['Escape'] }],
 		frame: 16,
+		hud: true
+	},
+	'menu-lock': {
+		about:
+			"The menu tabbed down past the Experimental section's end, 'Lock this device' in view (#1597); with --locked, a friend's menu with no Experimental section",
+		query: 'intro=0',
+		steps: [
+			{ frame: 10, press: ['Escape'] },
+			{ frame: 12, press: Array.from({ length: 23 }, () => 'Tab') }
+		],
+		frame: 18,
 		hud: true
 	},
 	'breach-doors': {
