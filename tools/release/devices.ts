@@ -4,8 +4,9 @@
 // narrow screen at a high device pixel ratio.
 import { devices, type BrowserContextOptions } from 'playwright';
 
-export type Profile = 'desktop' | 'phone';
+export type Profile = 'desktop' | 'phone' | 'phone-landscape';
 
+/** The devices `--profile all` boots as. The landscape phone is for shots only (#1768). */
 export const PROFILES: readonly Profile[] = ['desktop', 'phone'];
 
 /** A desktop window, as every check ran before #1430. */
@@ -24,6 +25,13 @@ export const DESKTOP: BrowserContextOptions = {
 export const PHONE: BrowserContextOptions = { ...devices['Pixel 7']! };
 
 /**
+ * The same Pixel 7 held sideways (#1768): Playwright's landscape Pixel 7, its
+ * page 863×360 with the browser's bars (the screen is 915×412). The shortest
+ * screen the HUD has to fit.
+ */
+export const PHONE_LANDSCAPE: BrowserContextOptions = { ...devices['Pixel 7 landscape']! };
+
+/**
  * Whether the phone checks run (#1430). David's call, 2026-12-14: built but
  * switched off. The boot check and `npm run visual` run them only with
  * `PHONE_CHECKS=1` in the env (or their own flag); the release gate, CI and a
@@ -39,7 +47,7 @@ export function defaultProfiles(env: NodeJS.ProcessEnv = process.env): readonly 
 }
 
 export function profileOptions(profile: Profile): BrowserContextOptions {
-	return profile === 'phone' ? PHONE : DESKTOP;
+	return profile === 'phone' ? PHONE : profile === 'phone-landscape' ? PHONE_LANDSCAPE : DESKTOP;
 }
 
 /** `--profile desktop|phone|all`: the devices to boot as, in order. */
