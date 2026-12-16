@@ -19,7 +19,6 @@ import { tramPose, type TramPoseKind } from '../city/tramPose';
 import { placeFoes } from '../body/placeFoes';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
-import { STEP_MS } from '../loop';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
 import { lookRotation } from '../mission/sequencer';
@@ -181,7 +180,12 @@ function seatInCar(r: Run, rules: RunRules, dying: boolean, hurt?: 'one' | 'last
 	// Hurt (#1497): one foe's round in, or every one but the last.
 	const hits = hurt === 'one' ? 1 : hurt === 'last' ? Math.max(0, boarded.health - 1) : 0;
 	const d = dying ? { ...boarded, health: 0 } : kit.code.hitCar(boarded, hits).drive;
-	const pilot = kit.code.seatedPilot(out.foot, d, kit.code.STILL, STEP_MS, kit.tuning);
+	const pilot = kit.code.seatedPilot(
+		{ ...out.foot, yaw: d.heading, facing: d.heading },
+		d,
+		kit.code.STILL,
+		rules.foot.tuning
+	);
 	return { ...out, foot: pilot, footBefore: pilot, drive: d };
 }
 

@@ -141,13 +141,13 @@ describe('drivable cars (#810)', () => {
 		expect(drive(d, gas, 120).z).toBeCloseTo(0, 6);
 	});
 
-	it('seats the pilot with the look swinging round behind the car', () => {
-		const pilot = createPilot({ x: 2, y: 0, z: 0 }, 0);
+	it('seats the pilot in the car, the look on its nose (#1496)', () => {
+		const pilot = createPilot({ x: 2, y: 0, z: 0 }, 1);
 		const d = { ...boardCar({ car: cars[0]!, runs: true }, []), heading: 1 };
 		let seated = pilot;
-		for (let i = 0; i < 120; i++) seated = seatedPilot(seated, d, STILL, STEP_MS);
+		for (let i = 0; i < 120; i++) seated = seatedPilot(seated, d, STILL);
 		expect(seated.position).toEqual({ x: d.x, y: d.y, z: d.z });
-		expect(seated.yaw).toBeCloseTo(1, 2);
+		expect(seated.yaw).toBeCloseTo(1, 6);
 	});
 
 	it('lets the pilot out beside it and keeps the car where it was left', () => {
