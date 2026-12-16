@@ -282,7 +282,7 @@ export function writeTransform(doc: Document, sampled: SampledTransform): void {
 		});
 		const channel = (
 			path: 'rotation' | 'translation',
-			array: Float32Array,
+			array: Float32Array<ArrayBuffer>,
 			type: 'VEC4' | 'VEC3'
 		) => {
 			const output = doc

@@ -57,7 +57,7 @@
 		"@gltf-transform/core": "^4.5.1",
 		"@gltf-transform/extensions": "^4.5.1",
 		"@gltf-transform/functions": "^4.5.1",
-		"@types/node": "^22.20.7",
+		"@types/node": "^26.6.12",
 		"axe-core": "^4.14.1",
 		"draco3dgltf": "^1.5.9",
 		"eslint": "^10.4.0",
