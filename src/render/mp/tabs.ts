@@ -282,7 +282,8 @@ export function startMpTabs(
 		},
 		draw(nowMs, project) {
 			if (!client) return;
-			const remotes = client.remotes(nowMs);
+			// The room gone (the server stopped): nobody else is drawn frozen where they last were.
+			const remotes = link?.open === false ? [] : client.remotes(nowMs);
 			view.update(remotes);
 			tags.update(
 				remotes.map((r) => {
@@ -294,7 +295,7 @@ export function startMpTabs(
 			);
 		},
 		players(nowMs) {
-			if (!client) return [];
+			if (!client || link?.open === false) return [];
 			return client
 				.remotes(nowMs)
 				.map((r) => ({ id: r.id, colour: r.colour, x: r.pose.x, y: r.pose.y, z: r.pose.z }));

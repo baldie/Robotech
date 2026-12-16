@@ -104,13 +104,14 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 	};
 	http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+		// A client may reset the connection at any moment: never let that throw out of the process.
+		socket.on('error', () => socket.destroy());
 		if (!allowed(req.headers.origin)) return refuse(socket, '403 Forbidden');
 		const address = addressOf(req.headers);
 		if (!cap.admit(address)) return refuse(socket, '429 Too Many Requests');
-		wss.handleUpgrade(req, socket, head, (ws) => {
-			ws.once('close', () => cap.release(address));
-			welcome(ws);
-		});
+		// The place is the raw socket's: given back when it closes, whether the handshake took or not.
+		socket.once('close', () => cap.release(address));
+		wss.handleUpgrade(req, socket, head, welcome);
 	});
 
 	/** One socket as a room link: JSON in, checked at the door, rate-capped; JSON out. */
