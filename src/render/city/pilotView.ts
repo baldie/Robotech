@@ -40,7 +40,7 @@ import { PROP_BANDS } from './kitView';
 import { propFragment } from './propShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
-import type { Livery } from '../../core/multiplayer/livery';
+import type { Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
 	readonly x: number;
@@ -91,7 +91,7 @@ export interface PilotViewOptions {
 	 */
 	readonly remote?: boolean;
 	/**
-	 * The player's colour on the helmet stripe (#1578, core/multiplayer/livery):
+	 * The player's colour on the helmet stripe (#1578, core/livery/livery):
 	 * red, today's, by default. Options > Experimental > Livery colour.
 	 */
 	readonly livery?: Livery;

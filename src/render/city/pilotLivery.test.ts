@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { HELMET_STRIPE, liveryShift, onStripe } from '../../core/multiplayer/livery';
+import { HELMET_STRIPE, liveryShift, onStripe } from '../../core/livery/livery';
 import { LIVERY_GLSL, pilotLivery } from './pilotLivery';
 
 /** The first image of a GLB, as its bytes. */

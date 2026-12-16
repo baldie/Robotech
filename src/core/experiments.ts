@@ -85,7 +85,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'plate', label: 'Chips on plates' }
 		]
 	}),
-	// `?livery=blue|green|yellow|purple` (core/multiplayer/livery pickLivery, render/city/pilotLivery):
+	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
 	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
 	// Veritech's parts follow after #1551.
 	choice({

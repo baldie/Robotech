@@ -34,6 +34,9 @@ export function flown(i: number, tick: number): Pose {
 	return {
 		tick,
 		body: 'craft',
+		form: 'fighter',
+		progress: 0,
+		stand: 0,
 		x: Math.cos(t * 0.29) * 812.3456789 + i * 53.21,
 		y: 140.123456789 + Math.sin(t * 1.1) * 23.45,
 		z: Math.sin(t * 0.29) * 812.3456789 - i * 31.7,
