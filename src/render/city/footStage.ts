@@ -178,7 +178,7 @@ export interface FootStageOptions {
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
 	readonly pilot?: PilotModel;
-	/** The player's colour on the pilot's helmet stripe (#1578): `?livery=`, red by default. */
+	/** The player's colour on the pilot's helmet stripe (#1578): red by default. */
 	readonly livery?: Livery;
 	/**
 	 * The use press presses the suit's radar button (#1158, core/onfoot/suitRadar)

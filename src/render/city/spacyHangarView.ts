@@ -50,6 +50,8 @@ import { placementMatrix } from './kitFrame';
 import { InstanceSet, loadKit } from './kitView';
 import type { CityLook } from './looks';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
+import { deckModel, SHAFT_LOOK, shaftModel } from './liftShaftView';
+import { padShaft, SHAFT } from '../../core/spacy/shaft';
 import { castShadow, noShadow } from '../shadowPolicy';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -61,10 +63,10 @@ type G = ReturnType<typeof geometry>;
 
 /** The look and the sizes, in one place (taste: materials, a guess not yet seen by David). Metres. */
 export const SPACY_LOOK = {
-	concrete: rgb('#8d8b82'),
-	concreteDark: rgb('#6c6b64'),
+	concrete: SHAFT_LOOK.concrete,
+	concreteDark: SHAFT_LOOK.concreteDark,
 	floor: rgb('#7b7d78'),
-	hazard: rgb('#e2b42d'),
+	hazard: SHAFT_LOOK.hazard,
 	hazardDark: rgb('#2c2b28'),
 	leaf: rgb('#9a9f9b'),
 	leafDark: rgb('#6e7370'),
@@ -96,8 +98,8 @@ export const SPACY_LOOK = {
 	lampHeight: 0.6,
 	/** Its foot, down in the paving (0.25 m, core/city/ground KERB) clear of the street plate and the collar. */
 	lampFoot: 0.15,
-	/** The deck's thickness. */
-	deckDepth: 0.6,
+	/** The deck's thickness: the shared lift's (core/spacy/shaft, #1747). */
+	deckDepth: SHAFT.deck,
 	/**
 	 * The pit the deck sinks into at the bottom (#1488): its top flush with the
 	 * hall's floor, which stops round it, its sides and foot this far clear of the pit's.
@@ -288,65 +290,16 @@ function lampsModel(h: SpacyHangar, colour: readonly [number, number, number]): 
 	return g;
 }
 
-/** The deck: its top at the origin, the hazard stripe round its rim. */
-function deckModel(h: SpacyHangar): Geometry {
-	const g = geometry();
-	const L = SPACY_LOOK;
-	const d = h.side / 2 - L.pitClear;
-	g.box([0, -L.deckDepth / 2, 0], [d, L.deckDepth / 2, d], L.concreteDark);
-	// Laid on the deck's top, stopping short of its rim: no side of a stripe in a side of the deck (#1488).
-	const e = d - 0.05;
-	for (const s of [-1, 1]) {
-		g.box([0, 0.025, s * (d - 0.4)], [e, 0.025, 0.25], L.hazard);
-		g.box([s * (d - 0.4), 0.025, 0], [0.25, 0.025, d - 0.7], L.hazard);
-	}
-	return g;
+/** The deck: its top at the origin, the hazard stripe round its rim (render/city/liftShaftView, #1747). */
+function hangarDeck(h: SpacyHangar): Geometry {
+	const d = h.side / 2 - SPACY_LOOK.pitClear;
+	return deckModel(d, d);
 }
 
-/** The shaft's four walls, from the street down to the hall's ceiling, in world space. */
-function shaftModel(h: SpacyHangar): Geometry {
-	const g = geometry();
-	const L = SPACY_LOOK;
-	const p = h.pad;
+/** The shaft's four walls, from the street down to the hall's ceiling (core/spacy/shaft, #1747). */
+function hangarShaft(h: SpacyHangar): Geometry {
 	// Up to the street's level, where the cut paving's kerb takes over (#1479): no gap under the lip.
-	const y0 = h.ceiling,
-		y1 = h.ground;
-	// Concrete down to the hazard stripes round its foot, which take the wall's last metre:
-	// one face each, never a stripe painted over the wall in its plane (#1488).
-	const stripe = y0 + 1;
-	const wall = (a: [number, number], b: [number, number], colour: typeof L.concrete) =>
-		g.quad([a[0], stripe, a[1]], [b[0], stripe, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], colour);
-	wall([p.x0, p.z0], [p.x1, p.z0], L.concreteDark);
-	wall([p.x1, p.z0], [p.x1, p.z1], L.concrete);
-	wall([p.x1, p.z1], [p.x0, p.z1], L.concreteDark);
-	wall([p.x0, p.z1], [p.x0, p.z0], L.concrete);
-	// Hazard stripes round its foot, where it opens into the hall.
-	for (const [a, b] of [
-		[
-			[p.x0, p.z0],
-			[p.x1, p.z0]
-		],
-		[
-			[p.x1, p.z0],
-			[p.x1, p.z1]
-		],
-		[
-			[p.x1, p.z1],
-			[p.x0, p.z1]
-		],
-		[
-			[p.x0, p.z1],
-			[p.x0, p.z0]
-		]
-	] as const)
-		g.quad(
-			[a[0], y0, a[1]],
-			[b[0], y0, b[1]],
-			[b[0], stripe, b[1]],
-			[a[0], stripe, a[1]],
-			L.hazard
-		);
-	return g;
+	return shaftModel(padShaft(h.pad, h.ground, h.ceiling));
 }
 
 /**
@@ -643,8 +596,8 @@ export function hangarModels(h: SpacyHangar) {
 		collar: collarModel(h),
 		leaves: [leafModel(h, -1), leafModel(h, 1)] as const,
 		lamps: lampsModel(h, SPACY_LOOK.lamp.yellow),
-		deck: deckModel(h),
-		shaft: shaftModel(h),
+		deck: hangarDeck(h),
+		shaft: hangarShaft(h),
 		hall: hallModel(h)
 	};
 }
@@ -730,8 +683,8 @@ export function createSpacyHangarView(
 	};
 	// The lift's signal lamps: lit glass, light rather than a solid (#1650).
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
-	const deck = add('Hangar: deck', deckModel(h));
-	const shaft = add('Hangar: shaft', shaftModel(h));
+	const deck = add('Hangar: deck', hangarDeck(h));
+	const shaft = add('Hangar: shaft', hangarShaft(h));
 	const hall = add('Hangar: hall', hallModel(h, false));
 	// The floor, its own material once the texture is made (`makeFloor`); off until then.
 	const floorGeometry = floorModel(h, [1, 1, 1]);

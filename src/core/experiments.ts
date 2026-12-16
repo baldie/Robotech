@@ -71,39 +71,6 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?barragewarn=alarm|wail` (core/beacon/barrage pickBarrageWarn, render/city/barrageRing,
-	// ui/barrageSiren, ui/hud/barrageAlert): `sim` (the volley held to the warning) and `view`
-	// (which siren). The beacon's Destroid barrage warns first (#1618): a red ring round the
-	// zone, a siren, and a HUD alert for a pilot inside a building in it.
-	choice({
-		param: 'barragewarn',
-		label: 'Barrage warning',
-		about:
-			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
-		issue: 1694,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'alarm', label: 'SDF-1 alarm' },
-			{ value: 'wail', label: 'SDF-1 alarm, slowed to a wail' }
-		]
-	}),
-	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
-	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
-	// Veritech's parts follow after #1551.
-	choice({
-		param: 'livery',
-		label: 'Livery colour',
-		about:
-			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
-		issue: 1578,
-		options: [
-			{ value: 'red', label: 'Red' },
-			{ value: 'blue', label: 'Blue' },
-			{ value: 'green', label: 'Green' },
-			{ value: 'yellow', label: 'Yellow' },
-			{ value: 'purple', label: 'Purple' }
-		]
-	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
 	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
 	// page's own run is a city visit with the waves off while it is on.

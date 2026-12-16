@@ -53,7 +53,13 @@ export const HATCH = {
 	 * `clear`, #1181): a Glaug's or a Regult's hull and legs (about 9 m from
 	 * its centre) and a few strides of margin, so none stands on the rim.
 	 */
-	foeClear: 21
+	foeClear: 21,
+	/**
+	 * The opening (#1030, drawn by render/city/strikeView): across and along
+	 * its street (m). Its lift's shaft (core/spacy/shaft, #1747) is this on plan.
+	 */
+	wide: 28,
+	long: 30
 } as const;
 
 export type HatchTuning = typeof HATCH;
