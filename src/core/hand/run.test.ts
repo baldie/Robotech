@@ -35,6 +35,7 @@ import { REPAIR, type Rack } from '../depot/repair';
 import { repairPose, repairPoseKind } from '../depot/pose';
 import { createHangar, SPARE } from '../spare/spare';
 import { HAND } from './hand';
+import { BEACON, type BeaconSite } from '../beacon/beacon';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -474,5 +475,48 @@ describe('a rack holds one kit at a time (#925)', () => {
 		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
 		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
 		expect(run.cassette!.phase).toBe('dropped');
+	});
+
+	// #1691: the store falls while the disc is carried, then it is put down.
+	it('a tape carried while its record store falls, then dropped, stays where it lies', () => {
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
+		expect(run.cassette!.phase).toBe('carried');
+		run = buildingFell(run, r, sites.stores[0]!.building);
+		run = step(at(run, { ...sites.stores[0]!.at, x: sites.stores[0]!.at.x + 30 }), {
+			drop: true
+		}).run;
+		expect(run.cassette!.phase).toBe('dropped');
+		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
+		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+		expect(run.cassette!.phase).toBe('dropped');
+		expect(run.cassette!.stores[0]!.disc).toBe(false);
+	});
+
+	it('a tape lying out when its store falls stays put after another item is dropped', () => {
+		let run = step(standing(sites.stores[0]!.at), { press: true }).run;
+		run = step(run, { drop: true }).run;
+		run = buildingFell(run, r, sites.stores[0]!.building);
+		run = step(at(run, rack.at), { press: true }).run;
+		expect(run.repair!.toolkit).toBe(true);
+		run = step(at(run, { ...rack.at, x: rack.at.x + 30 }), { drop: true }).run;
+		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }).run;
+		expect(run.hand!.dropped.map((d) => d.item.kind)).toContain('tape');
+		expect(run.cassette!.phase).toBe('dropped');
+	});
+
+	it('a beacon carried while its shelf falls, then dropped, never goes back to its shelf (#1691)', () => {
+		const site: BeaconSite = { building: 4, at: { x: 80, y: 0, z: boulevard - 30 }, yaw: 0 };
+		const rules: RunRules = {
+			...r,
+			beacon: { site, roofs: [], post: () => null, tuning: BEACON }
+		};
+		let run = step(standing(site.at, rules), { press: true }, rules).run;
+		expect(run.beacon!.phase).toBe('carried');
+		run = buildingFell(run, rules, site.building);
+		run = step(at(run, { ...site.at, x: site.at.x + 30 }), { drop: true }, rules).run;
+		expect(run.beacon!.phase).toBe('dropped');
+		run = step({ ...run, clock: run.clock + HAND.homeMs * 3 }, {}, rules).run;
+		expect(run.beacon!.phase).not.toBe('shelf');
+		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['beacon']);
 	});
 });
