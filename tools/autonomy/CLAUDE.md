@@ -43,6 +43,21 @@ names is not labelled `stuck`, and `npm run dispatch` lists it under Skipped as
 `red main: waits on #<bug>` (no slot, no follow-up) and puts that bug first in
 Next.
 
+**Merge batches** (#1776, `merge-batch.ts`). When two or more PRs are ready
+(everything above passes), the sweep tests them together before merging:
+branch `batch/<main sha7>-<n>-…` is main plus each PR merged in, queue order,
+at most 4, built server-side (`POST /merges`); a PR that conflicts there drops
+out until the next round. It opens a PR from that branch as the app, so the
+ordinary `pull_request` CI runs `ci` and `visual` (no workflow change), and
+merges nothing else while it runs. Green: it merges each member, pinned to the
+tested head, and main lands on the tested tree, so no wait for main's `ci`.
+Red: the batch PR is closed and the next tests the first half (suspects ride
+in the batch body), down to one; a red batch of one gets a
+`<!-- batch-culprit: <sha> -->` comment and stays out of batches and merges
+until its head moves. Red main closes the batch; a batch whose CI never starts
+(15 min) or runs past 2 h is closed and the run merges one at a time. Never
+merge a `batch/*` PR by hand.
+
 **Review gate** (#1424). A PR whose `Built by: <model> (<tier> tier)` line
 names a tier other than Opus, an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
