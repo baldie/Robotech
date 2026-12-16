@@ -49,7 +49,8 @@ export function outShare(health: RuinHealth): number {
 	if (health.stage !== 'standing') return 1;
 	if (!(health.max > 0)) return 0;
 	const harm = Math.max(0, 1 - health.hp / health.max);
-	return Math.min(1, (LIGHTS_OUT.atWounded * harm) / (1 - RUIN.wounded));
+	// Wounded at the last leg since #1632 (RuinHealth.wounded), RUIN.wounded before.
+	return Math.min(1, (LIGHTS_OUT.atWounded * harm) / (1 - (health.wounded ?? RUIN.wounded)));
 }
 
 /** 0..1 from three whole numbers: the same every time. */

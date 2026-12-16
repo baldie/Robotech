@@ -17,11 +17,18 @@ import {
 	terraceBoxes,
 	toughness,
 	volumeOf,
-	wallSpots
+	wallSpots,
+	type RuinEvent
 } from './ruin';
 import { createInteriorStream } from './stream';
 import { createFootWorld } from '../onfoot/world';
 import { VERITECH } from '../combat/damage';
+
+/** #454's buildings, as these tests pin them: no last leg's floor, the rubble's old smoke (#1632). */
+const TODAY = { floor: false, longSmoke: false } as const;
+/** #454's own events: the damage stages and tremors are #1632's (ruinStages.test.ts). */
+const core = (events: readonly RuinEvent[]) =>
+	events.filter((e) => e.kind !== 'stage' && e.kind !== 'tremor');
 
 // The grid city (#664's avenue off): onWall's picks below were made in it.
 const layout = macrossCity(5, { avenue: false, hull: false });
@@ -47,21 +54,21 @@ describe('building toughness (#454)', () => {
 
 describe('Ruins (#454)', () => {
 	it('goes standing, wounded, rumbling, fallen, then the pile burns, smokes and goes quiet', () => {
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = id(smallest);
 		const at = onWall(i);
 		expect(ruins.stage(i)).toBe('standing');
 		const max = ruins.max[i]!;
 		const rounds = Math.ceil(max * (1 - RUIN.wounded));
 		for (let k = 0; k < rounds; k++) ruins.hit('round', at, 0);
-		expect(ruins.step(0)).toEqual([{ kind: 'wounded', building: i }]);
+		expect(core(ruins.step(0))).toEqual([{ kind: 'wounded', building: i }]);
 		expect(ruins.stage(i)).toBe('wounded');
 		for (let k = 0; k < max; k++) ruins.hit('round', at, 1);
-		expect(ruins.step(1)).toEqual([{ kind: 'rumble', building: i }]);
+		expect(core(ruins.step(1))).toEqual([{ kind: 'rumble', building: i }]);
 		expect(ruins.stage(i)).toBe('rumbling');
 		expect(ruins.standing(i)).toBe(false);
 		// Every building rumbles the same time before it falls.
-		expect(ruins.step(1 + RUIN.rumbleS - 0.01)).toEqual([]);
+		expect(core(ruins.step(1 + RUIN.rumbleS - 0.01))).toEqual([]);
 		expect(ruins.step(1 + RUIN.rumbleS)).toEqual([{ kind: 'fall', building: i }]);
 		expect(ruins.fallen(i)).toBe(true);
 		const fell = 1 + RUIN.rumbleS;
@@ -76,13 +83,13 @@ describe('Ruins (#454)', () => {
 		// Stays down: more fire does nothing.
 		ruins.hit('missile', at, 200);
 		expect(ruins.step(201)).toEqual([]);
-		expect(ruins.health(i)).toEqual({ hp: 0, max, stage: 'fallen' });
+		expect(ruins.health(i)).toMatchObject({ hp: 0, max, stage: 'fallen' });
 		ruins.reset();
-		expect(ruins.health(i)).toEqual({ hp: max, max, stage: 'standing' });
+		expect(ruins.health(i)).toMatchObject({ hp: max, max, stage: 'standing' });
 	});
 
 	it('lands a round after its flight, and only on what it hits', () => {
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = id(smallest);
 		expect(ruins.hit('round', onWall(i), 0, 1, 0.2)).toEqual([i]);
 		ruins.step(0.1);
@@ -94,7 +101,7 @@ describe('Ruins (#454)', () => {
 	});
 
 	it("lands the Veritech's own round at 1/8 and its missile at 1/2 (#638)", () => {
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = id(biggest);
 		ruins.hit('round', onWall(i), 0, 1, 0, VERITECH.round);
 		ruins.step(0);
@@ -106,14 +113,14 @@ describe('Ruins (#454)', () => {
 	});
 
 	it('still brings a mid-size building down under sustained fire from the Veritech (#638)', () => {
-		const sorted = layout.buildings.map(toughness).sort((a, b) => a - b);
+		const sorted = layout.buildings.map((b) => toughness(b)).sort((a, b) => a - b);
 		const median = sorted[Math.floor(sorted.length / 2)]!;
 		const missiles = Math.ceil(median / (RUIN.damage.missile * VERITECH.missile));
 		const rounds = Math.ceil(median / (RUIN.damage.round * VERITECH.round));
 		// Two salvos of twelve, or under two minutes of the gun at 20 a second.
 		expect(missiles).toBeLessThanOrEqual(24);
 		expect(rounds / 20).toBeLessThan(120);
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = layout.buildings.findIndex((b) => toughness(b) === median);
 		for (let k = 0; k < rounds; k++) ruins.hit('round', onWall(i), 0, 1, 0, VERITECH.round);
 		ruins.step(0);
@@ -121,7 +128,7 @@ describe('Ruins (#454)', () => {
 	});
 
 	it('lets a dumbfire harm every building in reach, the nearest most', () => {
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = id(biggest);
 		const at = onWall(i);
 		const harmed = ruins.hit('dumbfire', at, 0);
@@ -133,7 +140,7 @@ describe('Ruins (#454)', () => {
 	});
 
 	it('spares the one building it is told to (#927: the roof the beacon stands on)', () => {
-		const ruins = new Ruins(layout);
+		const ruins = new Ruins(layout, TODAY);
 		const i = id(biggest);
 		const harmed = ruins.hit('dumbfire', onWall(i), 0, 1, 0, 1, i);
 		expect(harmed).not.toContain(i);

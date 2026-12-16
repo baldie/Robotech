@@ -53,6 +53,11 @@
  * The damaged cars' smoke (#1497), from under the bonnet, took 96 more flakes
  * of it on a desktop (848 to 752); the slice grew by as much and the line's total
  * is unchanged; low power's 48 fit in its room.
+ *
+ * The buildings' damage stages (#1632), smoke and fire from a hurt building's
+ * windows, took 192 more flakes of it on a desktop (752 to 560) and 26 on low
+ * power (1,000 to 974), past the 18 of room it had; the slice grew by as much
+ * on both and the line's total is unchanged.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -64,7 +69,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_352, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_544, lowPower: 1_026 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -140,7 +145,19 @@ export const FX_SHARES = {
 	 * Damaged cars' bonnets, 48 puffs (24 on low power): core/smoke/carSmoke
 	 * CAR_SMOKE.puffs. On a desktop, paid by 96 flakes of the glass's glitter.
 	 */
-	carSmoke: { desktop: 96, lowPower: 48, issue: 1497, what: 'Damaged car smoke' }
+	carSmoke: { desktop: 96, lowPower: 48, issue: 1497, what: 'Damaged car smoke' },
+	/**
+	 * A hurt building's four damage stages (#1632): smoke from its top windows,
+	 * fire from a few of its windows, and its rubble's long heavy column, 96
+	 * puffs (22 on low power): core/smoke/stageSmoke STAGE_SMOKE. Paid by 192
+	 * flakes of the glass's glitter on a desktop, 26 on low power.
+	 */
+	buildingStages: {
+		desktop: 192,
+		lowPower: 44,
+		issue: 1632,
+		what: 'Building damage stages: smoke and fire'
+	}
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
