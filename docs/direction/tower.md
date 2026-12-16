@@ -37,6 +37,10 @@ it on every sweep, as it does Waiting on David, and clears it before starting
 new work: file the revision or the follow-up ticket, or mark the card
 `settled`.
 
+**Builders review their own PRs.** Every builder gets `tools/autonomy/builder-brief.md` and the Agent tool, so it
+starts its own reviewer (#1635). Create cloud triggers about 2 minutes ahead,
+not 6 (in use since 2026-12-16).
+
 ## Acting on idea cards
 
 **Idea cards**. Lark's `idea` issues carry the `decision`

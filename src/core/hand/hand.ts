@@ -265,9 +265,13 @@ function holds(b: Box, x: number, y: number, z: number): boolean {
 	return Math.abs(lx) < f.hx && Math.abs(lz) < f.hz;
 }
 
-/** `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). */
+/**
+ * `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). The
+ * rest of the hand (the fallen homes) is kept: a drop never revives a shop (#1691).
+ */
 export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): Hand {
 	return {
+		...hand,
 		dropped: [...hand.dropped, { id: hand.next, item, at: { ...at }, yaw, downAt: clock }],
 		next: hand.next + 1
 	};

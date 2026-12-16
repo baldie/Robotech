@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoamShot } from '../guide/roam';
+import * as deathModule from './death';
 import {
 	canRetry,
 	createDeath,
@@ -13,7 +14,6 @@ import {
 	miaFxScale,
 	miaInk,
 	miaPhase,
-	miaSimScale,
 	msSinceMia,
 	pickDeath,
 	pickMiaTurn,
@@ -115,26 +115,36 @@ describe('death (#441)', () => {
 	});
 });
 
-describe('the MIA timeline (#460: B)', () => {
+describe('the MIA timeline (#460: B), on the sim clock at full rate (#1604)', () => {
 	const t = MIA_TIMELINE;
-	it('plays the killing blow slowly, then freezes the frame', () => {
-		expect(miaSimScale(null)).toBe(1);
+	it('plays the killing blow slowly on screen, then freezes the frame', () => {
 		expect(miaFxScale(null)).toBe(1);
-		expect(miaSimScale(0)).toBe(t.slowScale);
+		expect(miaFxScale(0)).toBe(t.slowScale);
 		expect(miaFxScale(t.slowMs - 1)).toBe(t.slowScale);
-		// About a second of it, in real time.
-		expect(t.slowMs / t.slowScale).toBeGreaterThanOrEqual(900);
-		expect(t.slowMs / t.slowScale).toBeLessThanOrEqual(1200);
+		// About a second of it: sim ms are real ms now, the sim never slows (#1553 B).
+		expect(t.slowMs).toBeGreaterThanOrEqual(900);
+		expect(t.slowMs).toBeLessThanOrEqual(1200);
 		// Frozen after: nothing on screen moves, but the clock runs on for the stamp.
 		expect(miaFxScale(t.slowMs)).toBe(0);
-		expect(miaSimScale(t.slowMs)).toBe(1);
 	});
 
-	it('holds the effects’ clock at the freeze', () => {
+	it('gives the sim no slow motion to read: nothing in core scales the step', () => {
+		expect('miaSimScale' in deathModule).toBe(false);
+	});
+
+	it('keeps the felt timing #460 shipped: the slow blow 1 s, the stamp at 1.5 s, the retry at 1.85 s', () => {
+		expect(t.slowMs).toBe(1000);
+		expect(t.stampMs).toBe(1500);
+		expect(DEATH.promptMs).toBe(1850);
+	});
+
+	it('runs the effects’ clock slowly through the slow blow, then holds it at the freeze', () => {
 		const death = { ...createDeath(), mia: { atMs: 1000, afoot: false, at, from: null } };
 		expect(miaFxClock(createDeath(), 5000)).toBe(5000);
-		expect(miaFxClock(death, 1100)).toBe(1100);
-		expect(miaFxClock(death, 9000)).toBe(1000 + t.slowMs);
+		expect(miaFxClock(death, 1000)).toBe(1000);
+		// 400 sim ms into the blow, a quarter of that has played on screen.
+		expect(miaFxClock(death, 1400)).toBeCloseTo(1000 + 400 * t.slowScale, 9);
+		expect(miaFxClock(death, 9000)).toBeCloseTo(1000 + t.slowMs * t.slowScale, 9);
 	});
 
 	it('drains to the inked panel after the freeze, then stamps, then offers the retry', () => {

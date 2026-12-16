@@ -13,7 +13,7 @@
  * Engine-free.
  */
 import { add, cross, dot, length, scale, sub, type Vec3 } from '../math';
-import { MIA_TIMELINE, type Mia, type MiaTimeline } from '../death/death';
+import type { Mia } from '../death/death';
 
 /** A look: where the eye is, what it looks at, and which way is up. */
 export interface TurnView {
@@ -29,24 +29,16 @@ export interface MiaTurnTuning {
 
 export const MIA_TURN: MiaTurnTuning = { turnMs: 1400 };
 
-/**
- * Ms of what the player sees since the blow (#460): the first `slowMs` of
- * run clock play at `slowScale`, then the frame holds and real time runs on.
- */
-export function miaScreenMs(ms: number, t: MiaTimeline = MIA_TIMELINE): number {
-	return ms < t.slowMs ? ms / t.slowScale : t.slowMs / t.slowScale + (ms - t.slowMs);
-}
-
 /** How far through the swing, 0 to 1, eased; `reduced` (reduced motion) is a cut: all of it at once. */
 export function miaTurnProgress(
 	ms: number | null,
 	reduced = false,
-	tuning: MiaTurnTuning = MIA_TURN,
-	t: MiaTimeline = MIA_TIMELINE
+	tuning: MiaTurnTuning = MIA_TURN
 ): number {
 	if (ms === null) return 0;
 	if (reduced) return 1;
-	const k = Math.min(1, Math.max(0, miaScreenMs(ms, t) / tuning.turnMs));
+	// The sim clock is what the player sees (#1604): the slow motion is the screen's only.
+	const k = Math.min(1, Math.max(0, ms / tuning.turnMs));
 	return k * k * (3 - 2 * k);
 }
 

@@ -1524,6 +1524,68 @@ body[data-telemetry='boot'] #lock {
 	}
 }
 
+/* The barrage's alert (#1618): a pilot inside a building in the Destroid's red
+   ring. Amber, the warning colour (red stays the enemy's, #1138), in a
+   cut-corner frame; its frame steps on and off once a second while it shows.
+   A taste:ui guess, not yet seen by David. */
+#barrage-alert {
+	--ui-shape: polygon(
+		0 0,
+		calc(100% - var(--ui-cut)) 0,
+		100% var(--ui-cut),
+		100% 100%,
+		var(--ui-cut) 100%,
+		0 calc(100% - var(--ui-cut))
+	);
+	clip-path: var(--ui-shape);
+	background: var(--ui-amber);
+	isolation: isolate;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-1);
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	animation: barrage-frame var(--ui-blink) var(--ui-steps) infinite;
+}
+#barrage-alert::before {
+	content: '';
+	position: absolute;
+	inset: var(--ui-line);
+	clip-path: var(--ui-shape);
+	background: var(--ui-fill);
+	z-index: -1;
+}
+#barrage-alert strong {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-2);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+}
+#barrage-alert .line {
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-2);
+	color: var(--ui-phos);
+	font-size: var(--ui-step-1);
+}
+#barrage-alert .arrow {
+	display: inline-block;
+	color: var(--ui-amber);
+	font-size: var(--ui-step-2);
+	line-height: 1;
+}
+@keyframes barrage-frame {
+	50% {
+		background: var(--ui-frame-dim);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#barrage-alert {
+		animation: none;
+	}
+}
 /* The endless-waves economy (#1616): the wallet's count and the countdown in
    the HUD's amber numerals; the store's and Ready's chips are the column's
    (#1480): the round amber-glyph cap, the word in paper white on its plate.

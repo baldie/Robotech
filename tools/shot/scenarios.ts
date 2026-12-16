@@ -321,6 +321,30 @@ export const SCENARIOS: Record<string, Scenario> = {
 		// Behind it and over its shoulder, down its line of fire to the marked pods.
 		camera: 'destroid,40,~-25,-14'
 	},
+	'barrage-ring': {
+		about:
+			"The barrage's warning (#1618, `?barragewarn=alarm`): the beacon planted, the Destroid on its way, a red ring round its strike zone seen from high over the beacon's roof",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off`,
+		frameMs: 48,
+		frame: 30,
+		camera: 'beacon,520,~200,-38'
+	},
+	'barrage-street': {
+		about:
+			"The barrage's red ring from the street (#1618): the pilot on foot by the Destroid's post, the ring's band of red light across the street",
+		query: `${SHOT_CITY}&at=chase&beaconpose=street&barragewarn=alarm&death=off`,
+		frameMs: 48,
+		frame: 30,
+		camera: 'pilot,9,~180,-8'
+	},
+	'barrage-indoors': {
+		about:
+			"The barrage's indoor alert (#1618): the beacon planted, the pilot inside a building in the red ring, who cannot see it; the HUD says get out and points the way",
+		query: `${SHOT_CITY}&at=chase&beaconpose=walk&barragewarn=alarm&death=off&shotpilot=-840:0:-117:0`,
+		frameMs: 48,
+		frame: 30,
+		hud: true
+	},
 	'veritech-radar': {
 		about:
 			"On foot a block from the parked Veritech (#1507): the radar shows the machine the pilot got out of with the spare's airplane mark, the HUD in frame",
