@@ -67,13 +67,21 @@ export function casting(nodes: Iterable<Node>): void {
 }
 
 const world = new WeakMap<Scene, Set<AbstractMesh>>();
-const suns = new WeakMap<Scene, (meshes: readonly AbstractMesh[]) => void>();
+interface Sun {
+	readonly shade: (meshes: readonly AbstractMesh[]) => void;
+	readonly unshade: ((meshes: readonly AbstractMesh[]) => void) | undefined;
+	/** What the sun holds now, so the city rig can take it back. */
+	readonly holds: Set<AbstractMesh>;
+}
+const suns = new WeakMap<Scene, Sun>();
+/** Scenes whose city rig casts the world casters, so the sun must not (review of #1663). */
+const rigged = new WeakSet<Scene>();
 
 /**
  * The one way in for anything else that stands in the world (#1650): these
- * meshes cast in whichever shadow system the scene runs, the city's rig
- * (gathered each frame within its budget, city/shadowRig.ts) and the sun's
- * cascades (`lighting.shade`, through `setSunCasting`). A disposed mesh
+ * meshes cast in the shadow system the scene runs, the city's rig (gathered
+ * each frame within its budget, city/shadowRig.ts) while one runs, else the
+ * sun's cascades (`lighting.shade`, through `setSunCasting`). A disposed mesh
  * leaves at once.
  */
 export function castShadow(scene: Scene, meshes: readonly AbstractMesh[]): void {
@@ -84,9 +92,21 @@ export function castShadow(scene: Scene, meshes: readonly AbstractMesh[]): void 
 		set.add(mesh);
 		casts.add(mesh);
 		fresh.push(mesh);
-		mesh.onDisposeObservable.addOnce(() => set.delete(mesh));
+		mesh.onDisposeObservable.addOnce(() => {
+			set.delete(mesh);
+			suns.get(scene)?.holds.delete(mesh);
+		});
 	}
-	if (fresh.length) suns.get(scene)?.(fresh);
+	toSun(scene, fresh);
+}
+
+function toSun(scene: Scene, meshes: readonly AbstractMesh[]): void {
+	const sun = suns.get(scene);
+	if (!sun || rigged.has(scene)) return;
+	const fresh = meshes.filter((m) => !sun.holds.has(m) && !m.isDisposed());
+	if (!fresh.length) return;
+	for (const m of fresh) sun.holds.add(m);
+	sun.shade(fresh);
 }
 
 function worldSet(scene: Scene): Set<AbstractMesh> {
@@ -100,14 +120,42 @@ export function worldCasters(scene: Scene): ReadonlySet<AbstractMesh> {
 	return worldSet(scene);
 }
 
-/** The sun's cascades take what `castShadow` registers, before and after this (scene.ts). */
+/**
+ * The sun's cascades take what `castShadow` registers, before and after this
+ * (scene.ts), whenever no city rig runs; `unshade` takes them back out when
+ * one starts.
+ */
 export function setSunCasting(
 	scene: Scene,
-	shade: (meshes: readonly AbstractMesh[]) => void
+	shade: (meshes: readonly AbstractMesh[]) => void,
+	unshade?: (meshes: readonly AbstractMesh[]) => void
 ): void {
-	suns.set(scene, shade);
-	const now = [...worldSet(scene)];
-	if (now.length) shade(now);
+	suns.set(scene, { shade, unshade, holds: new Set() });
+	toSun(scene, [...worldSet(scene)]);
+}
+
+/**
+ * The city's rig casts the world casters from now until the returned release
+ * (review of #1663): the sun gives back what it took and takes nothing more,
+ * so these meshes are not drawn twice, and their receiver boxes no longer
+ * wake sun cascades `cullUnsampledCascades` would skip. On release the sun
+ * takes them all again.
+ */
+export function cityRigCasts(scene: Scene): () => void {
+	rigged.add(scene);
+	const sun = suns.get(scene);
+	if (sun?.holds.size) {
+		const held = [...sun.holds];
+		sun.holds.clear();
+		sun.unshade?.(held);
+	}
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		rigged.delete(scene);
+		toSun(scene, [...worldSet(scene)]);
+	};
 }
 
 /** The view a mesh came from, by its name: before the colon, else its first word. */

@@ -59,6 +59,7 @@ import { shadowHulls, type HullTile } from './shadowHull';
 import { IndexEditor } from './indexEditor';
 import { gatherFoeCasters, inSquareOf } from './foeCasters';
 import { gatherWorldCasters, WORLD_BUDGET, WORLD_BUDGET_LOW_POWER } from './worldCasters';
+import { cityRigCasts } from '../shadowPolicy';
 import { castFocus } from './shadowFocus';
 import { MapState, type Drawn } from './shadowRefresh';
 import {
@@ -597,10 +598,13 @@ export function createShadowRig(
 			for (const m of meshes) m.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();
+			releaseWorld();
 			rigs.delete(scene);
 		}
 	};
 	rigs.set(scene, rig);
+	// The rig casts what views hand to castShadow; the sun leaves them alone while it runs (review of #1663).
+	const releaseWorld = cityRigCasts(scene);
 	// For the numbers in the PR and for looking at the passes by hand.
 	(globalThis as { __robotechShadows?: unknown }).__robotechShadows = { scene, stats: rig.stats };
 	return rig;

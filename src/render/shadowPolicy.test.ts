@@ -17,6 +17,7 @@ import {
 	casting,
 	castsAgain,
 	castShadow,
+	cityRigCasts,
 	setSunCasting,
 	worldCasters,
 	noShadow,
@@ -120,6 +121,45 @@ describe('castShadow, the one way in (#1650)', () => {
 		expect(names(scene)).toEqual([]);
 		late.dispose();
 		expect([...worldCasters(scene)].map((m) => m.name)).toEqual(['Tram 0']);
+	});
+
+	it('sends them to the sun only where no city rig runs (review of #1663)', () => {
+		const { scene, box } = setup();
+		const sun = new Set<string>();
+		const before = box('Tram 0');
+		castShadow(scene, [before]);
+		setSunCasting(
+			scene,
+			(meshes) => meshes.forEach((m) => sun.add(m.name)),
+			(meshes) => meshes.forEach((m) => sun.delete(m.name))
+		);
+		expect([...sun]).toEqual(['Tram 0']);
+		// The city's rig starts: what the sun took leaves it, and nothing new goes there.
+		const release = cityRigCasts(scene);
+		expect([...sun]).toEqual([]);
+		const during = box('Billboard 0');
+		castShadow(scene, [during]);
+		expect([...sun]).toEqual([]);
+		expect([...worldCasters(scene)].map((m) => m.name)).toEqual(['Tram 0', 'Billboard 0']);
+		expect(names(scene)).toEqual([]);
+		// The rig goes: the sun takes them all again.
+		release();
+		expect([...sun].sort()).toEqual(['Billboard 0', 'Tram 0']);
+		const after = box('Hatch rim');
+		castShadow(scene, [after]);
+		expect(sun.has('Hatch rim')).toBe(true);
+	});
+
+	it('gives nothing to a sun set while the city rig already runs', () => {
+		const { scene, box } = setup();
+		const release = cityRigCasts(scene);
+		castShadow(scene, [box('Tram 0')]);
+		const sun: string[] = [];
+		setSunCasting(scene, (meshes) => sun.push(...meshes.map((m) => m.name)));
+		castShadow(scene, [box('Tram 1')]);
+		expect(sun).toEqual([]);
+		release();
+		expect(sun.sort()).toEqual(['Tram 0', 'Tram 1']);
 	});
 
 	it('lifts an opt-out: the pilot back on their feet from the car seat', () => {

@@ -263,8 +263,13 @@ export async function createScene(
 		lowPower,
 		shadows: pickShadows(search)
 	});
-	// What a view registers with castShadow casts in the sun's cascades too (#1650).
-	setSunCasting(scene, (meshes) => lighting.shade(meshes));
+	// What a view registers with castShadow casts in the sun's cascades where no
+	// city rig runs (#1650; the rig takes them back, city/shadowRig.ts).
+	setSunCasting(
+		scene,
+		(meshes) => lighting.shade(meshes),
+		(meshes) => lighting.unshade(meshes)
+	);
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// The craft dissolves when the camera is pulled in on it (#1090).
