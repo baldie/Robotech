@@ -250,6 +250,31 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 30,
 		camera: 'pilot,10,~140,-25'
 	},
+	'car-hit': {
+		about:
+			'A driven car one hit in (#1497): a thin pale wisp from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=hit&death=off`,
+		// 48 ms frames: two seconds of smoke built up.
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-last-hit': {
+		about:
+			'A driven car on its last hit (#1497): thick grey smoke from under its bonnet, the pilot at the wheel',
+		query: `${SHOT_CITY}&at=chase&shotdrive=last&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
+	'car-dead-smoke': {
+		about:
+			'A driven car that died under the pilot (#1497): the dented wreck keeps pouring dark smoke from its bonnet',
+		query: `${SHOT_CITY}&at=chase&shotdrive=dying&death=off`,
+		frameMs: 48,
+		frame: 42,
+		camera: 'pilot,10,~140,-25'
+	},
 	'hangar-ride': {
 		about:
 			"Riding the U.N. Spacy hangar's lift down (#1258, #1478, `?shotlift=`): the Guardian on the deck a third of the way, the game's own eye in the shaft and the hall",
