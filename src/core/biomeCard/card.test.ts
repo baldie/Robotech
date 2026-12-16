@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import {
+	biomeName,
+	cardCover,
+	cardHolds,
+	defaultCardTuning,
+	FADE_STEPS,
+	pickBiomeCard,
+	startCard,
+	stepCard,
+	type BiomeCard,
+	type CardTuning
+} from './card';
+import { STEP_MS } from '../loop';
+
+function run(
+	card: BiomeCard,
+	steps: number,
+	ready: boolean,
+	tuning: CardTuning = defaultCardTuning
+) {
+	for (let i = 0; i < steps; i++) card = stepCard(card, ready, tuning);
+	return card;
+}
+const stepsFor = (ms: number) => Math.ceil(ms / STEP_MS);
+
+describe('the biome card (#1756)', () => {
+	it('is off unless asked for', () => {
+		expect(pickBiomeCard('')).toBe(false);
+		expect(pickBiomeCard('?biomecard=on')).toBe(true);
+		expect(pickBiomeCard('?biomecard=off')).toBe(false);
+	});
+
+	it('holds black through the minimum even when everything is ready', () => {
+		const card = run(startCard(), stepsFor(defaultCardTuning.minMs) - 1, true);
+		expect(card.phase).toBe('black');
+		expect(cardHolds(card)).toBe(true);
+		expect(cardCover(card)).toBe(1);
+	});
+
+	it('holds black while the renderer is not ready, past the minimum', () => {
+		const card = run(startCard(), stepsFor(defaultCardTuning.capMs) - 2, false);
+		expect(card.phase).toBe('black');
+	});
+
+	it('fades once ready and past the minimum, then opens', () => {
+		let card = run(startCard(), stepsFor(defaultCardTuning.minMs), true);
+		expect(card.phase).toBe('fade');
+		expect(card.capped).toBe(false);
+		expect(cardHolds(card)).toBe(true);
+		card = run(card, stepsFor(defaultCardTuning.fadeMs) / 2, true);
+		const mid = cardCover(card);
+		expect(mid).toBeGreaterThan(0);
+		expect(mid).toBeLessThan(1);
+		card = run(card, stepsFor(defaultCardTuning.fadeMs), true);
+		expect(card.phase).toBe('open');
+		expect(cardHolds(card)).toBe(false);
+		expect(cardCover(card)).toBe(0);
+	});
+
+	it('gives up waiting at the cap: a slow phone never hangs on black', () => {
+		const card = run(startCard(), stepsFor(defaultCardTuning.capMs), false);
+		expect(card.phase).toBe('fade');
+		expect(card.capped).toBe(true);
+	});
+
+	it('cuts instead of fading with no fade time (reduced motion)', () => {
+		const cut = { ...defaultCardTuning, fadeMs: 0 };
+		const card = run(startCard(), stepsFor(cut.minMs), true, cut);
+		expect(card.phase).toBe('open');
+	});
+
+	it('fades in even steps, never eased', () => {
+		const seen = new Set<number>();
+		let card = run(startCard(), stepsFor(defaultCardTuning.minMs), true);
+		while (card.phase === 'fade') {
+			seen.add(cardCover(card));
+			card = stepCard(card, true);
+		}
+		for (const c of seen) expect((c * FADE_STEPS) % 1).toBeCloseTo(0);
+		expect(seen.size).toBeLessThanOrEqual(FADE_STEPS);
+	});
+
+	it('names the biomes as David did', () => {
+		expect(biomeName('space')).toEqual({ name: 'Prometheus Deck', line: 'Low Earth orbit' });
+		expect(biomeName('city')).toEqual({ name: 'City Section 2', line: 'Inside the SDF-1' });
+	});
+
+	it('no card holds nothing', () => {
+		expect(cardHolds(null)).toBe(false);
+		expect(cardCover(null)).toBe(0);
+	});
+});

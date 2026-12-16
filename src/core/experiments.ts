@@ -163,6 +163,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
+	}),
+	// `?biomecard=on` (core/biomeCard pickBiomeCard, render/biomeReady, ui/biomeCard): `sim`.
+	// After the start, black with the biome's name until the renderer is ready, then a fade,
+	// and only then does the run's clock start (#1756).
+	toggle({
+		param: 'biomecard',
+		on: 'on',
+		label: 'Biome card',
+		about:
+			"After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
+		issue: 1756
 	})
 ];
 
