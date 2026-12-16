@@ -763,8 +763,8 @@ export interface RunRules {
 		} | null;
 		/**
 		 * The barrage's warning (#1618, core/beacon/barrage): the red ring, the
-		 * siren and the indoor alert, and the volley held to them. Absent or
-		 * null: today's strike, no warning (`?barragewarn=` off).
+		 * siren and the alert for every pilot (#1727), and the volley held to
+		 * them. Absent or null: no warning (`?barragewarn=off`).
 		 */
 		readonly warn?: BarrageTuning | null;
 	} | null;

@@ -1,13 +1,13 @@
 // The barrage's siren (#1618): the SDF-1's alarm, looped from where the beacon
 // was planted for as long as the warning lasts, on the engine's bus so the
-// Sound mute, the hidden-tab suspend and the MIA hush cover it. core/audio/barrage
-// says how loud and from which side; the pick (`?barragewarn=alarm|wail`) says
-// how fast it plays. Render only: it reacts to the step's `BarrageView`.
+// Sound mute, the hidden-tab suspend and the MIA hush cover it, slowed to a
+// wail (card #1694 B). core/audio/barrage says how loud, how slow and from
+// which side. Render only: it reacts to the step's `BarrageView`.
 import alarmOgg from '../../assets/audio/sfx/sdf1_alarm.ogg?url';
 import alarmAac from '../../assets/audio/sfx/sdf1_alarm.m4a?url';
 import { SIREN_RATE, sirenVoice } from '../core/audio/barrage';
 import type { Ear } from '../core/audio/intruder';
-import type { BarrageView, BarrageWarnPick } from '../core/beacon/barrage';
+import type { BarrageView } from '../core/beacon/barrage';
 import type { EngineAudio } from './engineAudio';
 
 /** The built URLs: the OGG and its AAC twin for Safari. */
@@ -31,10 +31,7 @@ interface Voice {
 	readonly pan: StereoPannerNode | null;
 }
 
-export function createBarrageSiren(
-	engine: Pick<EngineAudio, 'bus'>,
-	pick: Exclude<BarrageWarnPick, 'off'>
-): BarrageSiren {
+export function createBarrageSiren(engine: Pick<EngineAudio, 'bus'>): BarrageSiren {
 	let buffer: AudioBuffer | null = null;
 	let made: AudioContext | null = null;
 	let voice: Voice | null = null;
@@ -69,7 +66,7 @@ export function createBarrageSiren(
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
 		source.loop = true;
-		source.playbackRate.value = SIREN_RATE[pick];
+		source.playbackRate.value = SIREN_RATE;
 		const gain = ctx.createGain();
 		gain.gain.setValueAtTime(0, ctx.currentTime);
 		const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;

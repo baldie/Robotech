@@ -6,7 +6,7 @@
  */
 import { STEP_MS } from '../loop';
 import { cutFlight, cutOver, strikePose, withCut } from './cutscene';
-import { barrageView, warned } from './barrage';
+import { barrageView, pilotAt, warned } from './barrage';
 import {
 	beaconOffer,
 	footfell as destroidFootfell,
@@ -217,8 +217,9 @@ export function strike(
 /**
  * The barrage's warning this step (#1618, core/beacon/barrage), with it on:
  * the red ring's zone after the strike's step, the siren's start the step
- * the beacon went down (`before` the step's start), and the pilot's indoor
- * alert. Read off the strike's own clock; nothing here changes the run.
+ * the beacon went down (`before` the step's start), and whether the pilot
+ * is in the zone (#1727), wherever they are (`pilotAt`). Read off
+ * the strike's own clock; nothing here changes the run.
  */
 export function barraged(
 	step: RunStep,
@@ -227,12 +228,11 @@ export function barraged(
 ): RunStep {
 	if (!rules.warn) return step;
 	const { run } = step;
-	const { foot } = run;
 	const view = barrageView(
 		before,
 		run.beacon,
 		run.clock,
-		foot?.position ?? null,
+		pilotAt(run),
 		rules.roofs,
 		rules.warn,
 		rules.tuning,

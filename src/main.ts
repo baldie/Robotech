@@ -465,7 +465,7 @@ import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud, victoryChoices, type VictoryView } from './ui/hud/waveHud';
 import { createBarrageAlert } from './ui/hud/barrageAlert';
-import { pickBarrageWarn, type BarrageView } from './core/beacon/barrage';
+import { barrageWarn, type BarrageView } from './core/beacon/barrage';
 import { CITY_FLOOR } from './core/guardian/floor';
 import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
@@ -1608,7 +1608,7 @@ const miaScreen = createMia(hud, () => {
 });
 // The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
 const waveHud = createWaveHud(hud);
-// The barrage's alert (#1618): inside a building in the Destroid's red ring.
+// The barrage's alert (#1618, #1727): every pilot, red while in the Destroid's red ring.
 const barrageAlert = createBarrageAlert(hud);
 // The endless-waves economy (#1616, Options > Experimental > Endless economy): the
 // Protoculture held, the countdown and the depot's store, a list in the middle (#1723).
@@ -3047,7 +3047,7 @@ let beaconAudio: BeaconAudio | null = null;
 let beaconAudioAsked = false;
 /** The barrage's warning (#1618): the last step's view of it, and its ring and siren, loaded when first needed. */
 let barrageNow: BarrageView | null = null;
-const barragePick = pickBarrageWarn(search);
+const barrageOn = barrageWarn(search) !== null;
 let barrageRing: BarrageRing | null = null;
 let barrageSiren: BarrageSiren | null = null;
 let barrageAsked = false;
@@ -3058,12 +3058,12 @@ let barrageAsked = false;
  */
 function barrageFrame(ear: Ear | null, live: boolean) {
 	const view = live ? barrageNow : null;
-	if (view && !barrageAsked && barragePick !== 'off') {
+	if (view && !barrageAsked && barrageOn) {
 		barrageAsked = true;
 		void Promise.all([import('./render/city/barrageRing'), import('./ui/barrageSiren')])
 			.then(([ring, siren]) => {
 				barrageRing = ring.createBarrageRing(game.scene);
-				barrageSiren = siren.createBarrageSiren(engineSound, barragePick);
+				barrageSiren = siren.createBarrageSiren(engineSound);
 			})
 			.catch((error: unknown) => console.error('The barrage warning could not load', error));
 	}
@@ -4173,9 +4173,9 @@ engine.runRenderLoop(() => {
 				blastHit?.('dumbfire', at, 1, 0, false, 1, run.beacon?.planted?.building ?? -1);
 				const ear = bodyAt(run);
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
-				// Not in a car (#1628): a blast near it is a lurch on foot, nothing in the seat.
+				// In a car (#1735), only a round landing within its blast of the car rocks the seat.
 				graze.jolt(
-					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160))
+					worldJolt(run, 'strike', shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160), at)
 				);
 			}
 		}
