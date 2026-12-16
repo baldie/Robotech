@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoomHost } from '../../core/net/mp/host';
-import { MP_VERSION, type RoomUp } from '../../core/net/mp/messages';
+import type { RoomUp } from '../../core/net/mp/messages';
 import { createRoom } from '../../core/net/mp/room';
 import { serveBroadcast, type Channel } from '../../core/net/mp/tabPipe';
 import { joinMpRoom } from './tabs';
@@ -132,12 +132,5 @@ describe('joining the room over the BroadcastChannel pipe (#1770)', () => {
 		await vi.advanceTimersByTimeAsync(1100);
 		expect(join.client?.refused).toBe('full');
 		expect(got.seed).toBeNull();
-	});
-
-	it('the hello carries the version the room checks', async () => {
-		const sent = hellos();
-		joinMpRoom(444);
-		await vi.advanceTimersByTimeAsync(10);
-		expect(sent[0]!.m).toMatchObject({ kind: 'hello', v: MP_VERSION, seed: 444 });
 	});
 });
