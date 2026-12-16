@@ -398,7 +398,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${name}.wav`,
 		gainDb: -DRIVE_HEADROOM_DB
 	})),
-	// landing_gear: added by audio:add on 2026-12-15. Say what it is, its length and peak.
+	// David's landing_gear (#1513), added 2026-12-15: the fighter's gear swinging
+	// down or up, one clip for both. 48 kHz stereo, 1.8 s, peak -9.7 dBFS and
+	// -21.8 LUFS as encoded: no headroom needed; core/audio/gear sets its level.
 	{ name: 'landing_gear', master: 'landing_gear.wav' }
 	// `npm run audio:add` registers new one-shots above this line (#1187).
 ];

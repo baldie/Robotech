@@ -61,7 +61,7 @@ import type { WorldBounds } from '../world/bounds';
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall,
  * `hullbulge` low beside a hull bulge with the chase seat swung at its face (#1401), and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
- * `street` and `roofline` turned the other way (#334). `landing` a fighter low and slow down `street`'s lane, its gear down, to land (#1513). `slant` off a slanted
+ * `street` and `roofline` turned the other way (#334). `landing` a fighter low and slow down `street`'s lane, its gear down, to land (#1513), and `landingroof` the same just over a helipad roof's edge (#1630 review). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
@@ -95,6 +95,24 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	if (at === 'landingroof') {
+		// Capture pose (#1630 review): just over the -x (or -z) edge of the longest bare
+		// helipad roof, 5 m up and slow, the gear down, nose down its long side: it sets down
+		// on the roof and, taxiing, reaches the far edge and drops off it into flight.
+		const pads = layout.buildings
+			.filter((b) => b.roof === 'pad' && !b.parapet && !b.depot)
+			.map((b) => b.parts.at(-1)!)
+			.filter((p) => p.shape === 'box' && p.y1 <= 60);
+		const long = (p: (typeof pads)[number]) => Math.max(p.x1 - p.x0, p.z1 - p.z0);
+		const p = pads.sort((a, b) => long(b) - long(a))[0];
+		if (p) {
+			const alongX = p.x1 - p.x0 >= p.z1 - p.z0;
+			const y = p.y1 + 5;
+			return alongX
+				? { position: { x: p.x0 + 2, y, z: (p.z0 + p.z1) / 2 }, orientation, speed: 30 }
+				: { position: { x: (p.x0 + p.x1) / 2, y, z: p.z0 + 2 }, orientation: aim(0, 0), speed: 30 };
+		}
 	}
 	// Capture pose (#1045): low down a shotengai street, the longest, toward its far end,
 	// for its lamps, utility poles, bicycles and lanterns.

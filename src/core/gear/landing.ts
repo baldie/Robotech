@@ -60,7 +60,14 @@ export const LANDING = {
 	 * stand 5.6 m up at the ride height. Not the spare's 30 m (spare/takeoff
 	 * `clearHeight`), which counts a signal gantry's crossbar as a wall.
 	 */
-	clearHeight: 6
+	clearHeight: 6,
+	/**
+	 * The most (m) the ground may drop away under the wheels in one step and the
+	 * taxi still ride it down (#1630 review): a ramp or a kerb. More, a roof's
+	 * edge, and the wheels leave it: the craft is flying again, under gravity.
+	 * Up, it rides what is under the kerb (spare/takeoff `kerb`); higher is a wall.
+	 */
+	stepDown: 1
 } as const;
 
 export type LandingTuning = typeof LANDING;
@@ -129,6 +136,25 @@ export function landedCraft(after: FlightState, height: number): FlightState {
 		orientation: levelAt(headingOn(after.orientation)),
 		speed: after.speed * Math.hypot(f.x, f.z)
 	};
+}
+
+/**
+ * The craft after a step on its wheels, put on the ground under it (#1630
+ * review): `street` the ground it rolled from, `floor` the ground's top under
+ * where it ended (kerb-high steps up included, -Infinity for none). Within
+ * `stepDown` below, it rides the ground; further, it is airborne where it is,
+ * and the flight's gravity takes it.
+ */
+export function onGround(
+	craft: FlightState,
+	street: number,
+	floor: number,
+	t: LandingTuning = LANDING
+): { readonly craft: FlightState; readonly airborne: boolean } {
+	if (!(floor >= street - t.stepDown)) return { craft, airborne: true };
+	const y = floor + TAKEOFF.rideHeight;
+	if (y === craft.position.y) return { craft, airborne: false };
+	return { craft: { ...craft, position: { ...craft.position, y } }, airborne: false };
 }
 
 /** Whether this throttle taxis rather than rolls for take-off. */

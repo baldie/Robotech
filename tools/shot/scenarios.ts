@@ -216,6 +216,25 @@ export const SCENARIOS: Record<string, Scenario> = {
 		steps: [...GEAR_THROTTLE, { frame: 300, down: ['KeyA'] }],
 		camera: 'craft,26,~120,6'
 	},
+	// A roof landing (#1630 review): `?at=landingroof` puts it slow just over a helipad
+	// roof's edge; it sets down on the roof, taxis on, and at the far edge drops off into
+	// flight under gravity rather than rolling on in mid-air at roof height.
+	'landing-roof': {
+		about:
+			'The fighter set down on a helipad roof on its gear, taxiing toward the far edge (#1630 review)',
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 30,
+		steps: [GEAR_THROTTLE[0]!],
+		camera: 'craft,35,~150,-30'
+	},
+	'landing-roof-edge': {
+		about:
+			"Taxiing off the helipad roof's far edge: it drops into flight, never rolling on in mid-air (#1630 review)",
+		query: `${SHOT_CITY}&at=landingroof`,
+		frame: 104,
+		steps: GEAR_THROTTLE,
+		camera: 'craft,45,~150,-35'
+	},
 	'window-landing': {
 		about:
 			'Coming down toward the window wall (#1511): the fighter at 40 m flies down the boulevard and turns Guardian short of the glass, dropping to the esplanade, the eye riding it and looking out through the glass; with the Still option of card #1532 (`?skyhold=still`), a strip shows the battle holding still as the eye falls',

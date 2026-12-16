@@ -58,6 +58,7 @@ import { stepGravity, type GravityTuning } from './flight/gravity';
 import { FLYBY, FLYBY_IDLE, stepFlyby, type Flyby, type FlybyState } from './flight/flyby';
 import { driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
+import { floorBelow } from './collision/floor';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
@@ -371,7 +372,15 @@ import {
 	type Wheels
 } from './spare/takeoff';
 import { seeded } from './breach/random';
-import { LANDING, landedCraft, landedWheels, onGear, stepTaxi, touchesDown } from './gear/landing';
+import {
+	LANDING,
+	landedCraft,
+	landedWheels,
+	onGear,
+	onGround,
+	stepTaxi,
+	touchesDown
+} from './gear/landing';
 import { inSpacyHangar, type SpacyHangar } from './city/spacyHangar';
 import {
 	createLift,
@@ -3945,7 +3954,7 @@ function onWheels(
 	const roll = !blocked
 		? null
 		: wheels.taxi
-			? { ...stepTaxi(craft, intent, STEP_MS, blocked), wheels }
+			? { ...taxiOn(guardian.ground, street, stepTaxi(craft, intent, STEP_MS, blocked)), wheels }
 			: stepRoll(craft, wheels, intent, STEP_MS, blocked);
 	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
 	return {
@@ -3958,6 +3967,21 @@ function onWheels(
 		wheels: roll?.wheels ?? wheels,
 		airborne: roll?.airborne ?? false
 	};
+}
+
+/**
+ * A taxi step kept on the ground under it (#1630 review, gear/landing
+ * `onGround`): down a ramp or a kerb it rides; off a roof's edge it is in the
+ * air, and the next step is flight, under gravity.
+ */
+function taxiOn(
+	ground: readonly Box[],
+	street: number,
+	step: { readonly craft: FlightState; readonly airborne: boolean }
+): { readonly craft: FlightState; readonly airborne: boolean } {
+	if (step.airborne) return step;
+	const p = step.craft.position;
+	return onGround(step.craft, street, floorBelow(ground, p.x, street + TAKEOFF.kerb, p.z));
 }
 
 type GuardianStepOf = ReturnType<typeof stepGuardian>;
