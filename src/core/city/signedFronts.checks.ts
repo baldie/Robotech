@@ -60,6 +60,12 @@ export function checkSignedFronts(
 		const inside = interior(id);
 		const floor = inside.floors[0];
 		if (!floor) continue;
+		// The White Dragon's restaurant (#1318) stands on the office pack's and the flats' pieces on
+		// purpose; whiteDragon.test holds its units to its own list (#1784).
+		if (inside.dragon) {
+			for (const s of signs) tally.signs.set(s.label, { seen: 1, fitted: 1 });
+			continue;
+		}
 		const b = layout.buildings[id]!;
 		tally.plans.add(
 			`${floor.plan}${b.prefab?.open ? ' walk-in' : ''}${b.tallLobby ? ' tall' : ''}${signs.length > 1 ? ' corner' : ''}`
