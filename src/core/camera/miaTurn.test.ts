@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { length, sub, type Vec3 } from '../math';
 import { MIA_TIMELINE, type Mia } from '../death/death';
-import {
-	killerAngle,
-	MIA_TURN,
-	miaScreenMs,
-	miaTurnProgress,
-	turnToKiller,
-	type TurnView
-} from './miaTurn';
+import { killerAngle, MIA_TURN, miaTurnProgress, turnToKiller, type TurnView } from './miaTurn';
 
 const at: Vec3 = { x: 0, y: 50, z: 0 };
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
@@ -80,14 +73,13 @@ describe('the MIA camera turns to the killer (#771)', () => {
 
 describe('the swing’s timing', () => {
 	const t = MIA_TIMELINE;
-	it('runs on what the player sees: the slow blow, then real time, done by the stamp', () => {
-		expect(miaScreenMs(0)).toBe(0);
-		expect(miaScreenMs(t.slowMs)).toBeCloseTo(t.slowMs / t.slowScale, 9);
-		expect(miaScreenMs(t.slowMs + 100)).toBeCloseTo(t.slowMs / t.slowScale + 100, 9);
+	it('runs on the sim clock, which is what the player sees (#1604): done by the stamp', () => {
 		expect(miaTurnProgress(null)).toBe(0);
 		expect(miaTurnProgress(0)).toBe(0);
+		expect(miaTurnProgress(MIA_TURN.turnMs)).toBe(1);
+		expect(miaTurnProgress(MIA_TURN.turnMs / 2)).toBeCloseTo(0.5, 9);
 		expect(miaTurnProgress(t.stampMs)).toBe(1);
-		expect(MIA_TURN.turnMs).toBeLessThanOrEqual(miaScreenMs(t.stampMs));
+		expect(MIA_TURN.turnMs).toBeLessThanOrEqual(t.stampMs);
 	});
 
 	it('eases in and out and never goes back', () => {

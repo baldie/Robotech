@@ -3,6 +3,7 @@ import { hitStrength } from '../collision/shield';
 import {
 	createHitStop,
 	defaultHitStopTuning,
+	hitStopCatchUp,
 	hitStopFlash,
 	hitStopFrozen,
 	isHardHit,
@@ -116,5 +117,32 @@ describe('reduced motion', () => {
 		const frozen = out.filter((f) => f.frozen).length;
 		expect(frozen).toBeGreaterThan(0);
 		expect(frozen).toBeLessThan(3);
+	});
+});
+
+describe('the view catches up after the held frame (#1604)', () => {
+	it('holds the frame for the freeze, then eases back onto the sim over a few frames, no jump', () => {
+		let stop = startHitStop(createHitStop(), hard, tuning, false);
+		const weights: number[] = [];
+		for (let i = 0; i < 12; i++) {
+			stop = tickHitStop(stop, FRAME);
+			if (!hitStopFrozen(stop)) weights.push(hitStopCatchUp(stop));
+		}
+		// The first frame drawn after the hold is most of the way still on the held view…
+		expect(weights[0]).toBeGreaterThan(0.5);
+		expect(weights[0]).toBeLessThan(1);
+		// …and each one after nearer the live view, until it is there.
+		for (let i = 1; i < weights.length; i++)
+			expect(weights[i]).toBeLessThanOrEqual(weights[i - 1]!);
+		expect(weights.filter((w) => w > 0).length).toBeGreaterThanOrEqual(3);
+		expect(weights.at(-1)).toBe(0);
+		expect(tuning.catchUpMs).toBeGreaterThan(0);
+	});
+
+	it('is nothing before any stop, nor under reduced motion past its shorter freeze', () => {
+		expect(hitStopCatchUp(createHitStop())).toBe(0);
+		let stop = startHitStop(createHitStop(), hard, tuning, true);
+		stop = tickHitStop(stop, tuning.reducedFreezeMs + tuning.catchUpMs + 1);
+		expect(hitStopCatchUp(stop)).toBe(0);
 	});
 });
