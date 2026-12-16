@@ -115,20 +115,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
-	// `?economy=row|list` (core/economy pickEconomy, pickStoreLook; ui/hud/storeHud): `sim`.
-	// The endless-waves economy (#1616): dolls are money, a countdown between waves, the U.N.
-	// Spacy depots sell in it. Row and list are the taste:ui card's two store layouts.
-	choice({
+	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
+	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
+	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
+	toggle({
 		param: 'economy',
+		on: 'on',
 		label: 'Endless economy',
 		about:
-			'Dolls become money: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
-		issue: 1616,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'row', label: 'Store: chip row' },
-			{ value: 'list', label: 'Store: side list' }
-		]
+			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
+		issue: 1616
 	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
@@ -200,33 +196,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
-	}),
-	// `?bunkerfloor=marked|slabs` (render/city/hangarFloorTexture pickBunkerFloor): a `view` choice.
-	// The U.N. Spacy hangar's floor as today's flat grey, or textured in code (#1647).
-	choice({
-		param: 'bunkerfloor',
-		label: 'Bunker floor',
-		about:
-			"The U.N. Spacy hangar's floor. Flat: today's grey. Marked: concrete slabs with yellow bays, a walkway, stencilled bay numbers, tyre marks and oil stains. Slabs: the slabs and their joints only",
-		issue: 1647,
-		options: [
-			{ value: 'flat', label: 'Flat' },
-			{ value: 'marked', label: 'Marked' },
-			{ value: 'slabs', label: 'Slabs' }
-		]
-	}),
-	// `?midturn=off` (core/guide/midturn midturnEnabled): a `sim` switch. A foe deciding to turn
-	// round mid-street counts the street left to each end (#1150); this turns it by the ends alone.
-	choice({
-		param: 'midturn',
-		label: 'Intruder mid-street turn',
-		about:
-			'Counted: an intruder that decides to turn round mid-street counts how far along it is, and near the next corner goes on; a Regult would rather plod on. Ends: it turns by which end is nearer its goal, however far it has come',
-		issue: 1150,
-		options: [
-			{ value: 'on', label: 'Counted' },
-			{ value: 'off', label: 'Ends' }
-		]
 	})
 ];
 

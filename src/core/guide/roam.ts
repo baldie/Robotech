@@ -622,7 +622,7 @@ export interface RoamRules {
 	/**
 	 * The mid-street turn (#1150, guide/midturn): a foe deciding to turn round
 	 * mid-street counts the street left to each end, by unit type. Absent or
-	 * null (`?midturn=off`): it turns by the ends' ranks alone.
+	 * null: it turns by the ends' ranks alone.
 	 */
 	readonly midturn?: MidTurns | null;
 	/**

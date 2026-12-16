@@ -120,9 +120,16 @@ export function createRuinKit(
 		stores,
 		roofPlant,
 		prefabs,
-		options
+		options,
+		haze: hazeOn = true
 	}: {
 		lowPower: boolean;
+		/**
+		 * #531's smoke under the ceiling round the pilot at the last leg. Off
+		 * when core/smoke/insideSmoke (#1709, render/city/ruinInsideView) draws
+		 * the inside instead; on with `?insidesmoke=off`.
+		 */
+		haze?: boolean;
 		/** How the run's buildings take damage (#1632): its floor (sim) and the rubble's long smoke (view). */
 		options?: RuinOptions;
 		city: CityRuins;
@@ -366,7 +373,7 @@ export function createRuinKit(
 		frame(pilot) {
 			const dt = seconds - drawn;
 			drawn = seconds;
-			haze(pilot);
+			if (hazeOn) haze(pilot);
 			acUnits?.frame(seconds);
 			relief?.frame?.(reliefState);
 			if (smoke.busy || view.drawn) {

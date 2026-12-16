@@ -75,4 +75,26 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		);
 		expect([walking.form, walking.progress, walking.stand]).toEqual(['fighter', 0, 0]);
 	});
+
+	it('on foot, carries the parked craft where it was left, in its form (#1737)', () => {
+		const pilot = createPilot({ x: -730.7, y: 0, z: 60.2 }, 0.4);
+		const mode = { ...createMode(), form: 'battloid' as const, progress: 1, stand: 1 };
+		const walking = seatPose({ craft: parked, foot: pilot, mode }, 9);
+		expect(walking.parked).toEqual({
+			form: 'battloid',
+			progress: 1,
+			stand: 1,
+			x: -884.5,
+			y: 7.9,
+			z: -57.2,
+			qx: 0,
+			qy: Math.SQRT1_2,
+			qz: 0,
+			qw: Math.SQRT1_2
+		});
+		// A craft with no modes parks as the Fighter.
+		expect(seatPose({ craft: parked, foot: pilot, mode: null }, 10).parked?.form).toBe('fighter');
+		// In the seat, the craft is the pose itself: nothing parked.
+		expect(seatPose({ craft: parked, foot: null, mode }, 11)).not.toHaveProperty('parked');
+	});
 });

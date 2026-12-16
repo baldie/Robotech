@@ -1,8 +1,9 @@
 /**
  * The pose a page sends for its own seat (#1607): the body the player is in
  * right now. On foot, `run.craft` is the machine parked where they got out,
- * so the pose is the pilot's; in the seat, the craft's, in its form and
- * partway through a transform as core has it (#1644).
+ * so the pose is the pilot's, carrying the parked craft and its form (#1737);
+ * in the seat, the craft's, in its form and partway through a transform as
+ * core has it (#1644).
  */
 import type { FlightState } from '../../flight/model';
 import type { ModeState } from '../../guardian/mode';
@@ -22,6 +23,9 @@ export interface SeatSource {
 
 export function seatPose(seat: SeatSource, tick: number): Pose {
 	const foot = seat.foot;
+	const { position: p, orientation: q } = seat.craft;
+	const m = seat.mode;
+	const form = m ? { form: m.form, progress: m.progress, stand: m.stand } : AT_REST;
 	if (foot) {
 		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
 		const { x, y, z } = foot.position;
@@ -36,15 +40,14 @@ export function seatPose(seat: SeatSource, tick: number): Pose {
 			qx: 0,
 			qy: Math.sin(half),
 			qz: 0,
-			qw: Math.cos(half)
+			qw: Math.cos(half),
+			parked: { ...form, x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w }
 		};
 	}
-	const { position: p, orientation: q } = seat.craft;
-	const m = seat.mode;
 	return {
 		tick,
 		body: 'craft',
-		...(m ? { form: m.form, progress: m.progress, stand: m.stand } : AT_REST),
+		...form,
 		x: p.x,
 		y: p.y,
 		z: p.z,

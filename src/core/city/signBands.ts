@@ -27,6 +27,7 @@
  * keepOuts), and those can be shot.
  */
 import { cassetteSites, rememberSites } from '../cassette/sites';
+import { corniceBottom } from './cornice';
 import type { CityLayout, Sign } from './layout';
 import { openingSides, storeyOpenings } from './openings';
 import { panesOf } from './relief';
@@ -72,7 +73,11 @@ export interface SignWall {
 	readonly panes: readonly WallRect[];
 	/** The awnings and doors up a storey in front of that wall. */
 	readonly blocks: readonly WallRect[];
-	/** The street the building stands on (world y), and the wall's top over the sign. */
+	/**
+	 * The street the building stands on (world y), and the wall's top over the
+	 * sign: the underside of the lowest roof cornice in line with the board, where
+	 * one is (#1733).
+	 */
 	readonly ground: number;
 	readonly top: number;
 }
@@ -159,6 +164,8 @@ export function signWall(
 	const panes: WallRect[] = [];
 	// The walls in line with the sign's that hold its middle, part by part.
 	const holds: { y0: number; top: number }[] = [];
+	// The lowest cornice's underside along the board (#1733): it stands 0.55 m out, past the board.
+	let ceiling = Infinity;
 	b.parts.forEach((p, part) => {
 		if (p.shape === 'cylinder') return;
 		const lobby = part === 0 && hasTallLobby(b);
@@ -172,6 +179,9 @@ export function signWall(
 			const c = dot([s.x - f.a[0], s.z - f.a[1]], dir);
 			for (const r of panesOf(p, f, ground, lobby))
 				panes.push({ s0: r.u0 - c, s1: r.u1 - c, y0: r.y0, y1: r.y1 });
+			const under = corniceBottom(p);
+			const runs = Math.min(length, c + s.width / 2) - Math.max(0, c - s.width / 2);
+			if (under !== null && runs > 0.02) ceiling = Math.min(ceiling, under);
 			// A chamfered part's sign runs past its flat face (it always has): the face holds its middle.
 			if (c < -1e-3 || c > length + 1e-3) continue;
 			const at = (k: number) => {
@@ -187,6 +197,7 @@ export function signWall(
 	if (holds[0]!.y0 > ground + 1e-3) return null;
 	let top = holds[0]!.top;
 	for (const h of holds.slice(1)) if (h.y0 <= top + 1e-3) top = Math.max(top, h.top);
+	top = Math.min(top, ceiling);
 	const plan = planOf(s, s.width);
 	const blocks: WallRect[] = [];
 	for (const o of obstacles)
@@ -228,7 +239,7 @@ export function clearBands(wall: SignWall, w: number): [number, number][] {
 }
 
 /** Why a sign stands where it does: for the tests and the PR's account. */
-export type SignMove = 'clear' | 'band' | 'nearest' | 'shrunk' | 'kept' | 'none';
+export type SignMove = 'clear' | 'band' | 'nearest' | 'shrunk' | 'kept' | 'lowered' | 'none';
 
 const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
 
@@ -240,7 +251,9 @@ export function placeSign(
 ): { sign: Sign; move: SignMove } {
 	const wall = signWall(layout, s, obstacles);
 	if (!wall) return { sign: s, move: 'none' };
-	if (!overPane(wall.panes, s.width, s.y, s.y + s.height)) return { sign: s, move: 'clear' };
+	const under = s.y + s.height <= wall.top + 1e-9;
+	if (under && !overPane(wall.panes, s.width, s.y, s.y + s.height))
+		return { sign: s, move: 'clear' };
 	const bands = clearBands(wall, s.width);
 	const fits = bands.filter(([a, b]) => b - a >= s.height);
 	const at = ([a, b]: [number, number], h: number) => clamp(s.y, a, b - h);
@@ -267,7 +280,17 @@ export function placeSign(
 			};
 		}
 	}
-	return { sign: s, move: 'kept' };
+	if (under) return { sign: s, move: 'kept' };
+	// No clear band takes it, and it reaches up into the cornice (#1733): brought down under it,
+	// shrunk if it must be to stay over the shopfront. A board over glass beats one buried in the slab.
+	const lo = wall.ground + SIGN_BAND.floor;
+	if (wall.top - s.height >= lo) return { sign: { ...s, y: wall.top - s.height }, move: 'lowered' };
+	const scale = (wall.top - lo) / s.height;
+	if (scale <= 0) return { sign: s, move: 'kept' };
+	return {
+		sign: { ...s, y: lo, width: s.width * scale, height: s.height * scale },
+		move: 'lowered'
+	};
 }
 
 /** `layout` with every shopfront sign off its wall's windows where it can be (#1386). */

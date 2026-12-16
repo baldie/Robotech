@@ -2,8 +2,8 @@
  * Other seats' bodies (#1556, #1607): one copy per player of the body they are
  * in right now, posed each frame from the room's snapshots
  * (core/net/mp/client `remotes`): the low-power Veritech with a flat tint by
- * join order while they fly or it is parked, the pilot on foot once they are
- * out of it. The Veritech takes the form its seat is in, partway through a
+ * join order while they fly, the pilot on foot once they are out of it, with
+ * their Veritech parked where they left it (#1737). The Veritech takes the form its seat is in, partway through a
  * transform too (#1644). Every copy draws in the world's rendering group: left in
  * Babylon's default group 0 (the backdrop's), the city drawn after it, its
  * depth cleared, painted over it (#1607). Render only reads: it draws what the
@@ -34,8 +34,11 @@ export interface CraftCopy {
 	dispose(): void;
 }
 
-/** A copy of each body a seat can be in; null for one not loaded (yet). */
-export type SeatMakers = Readonly<Record<SeatBody, (() => CraftCopy) | null>>;
+/**
+ * A copy of each body a seat can be in, made in the seat's colour (`#rrggbb`,
+ * #1737: the pilot's stripe); null for one not loaded (yet).
+ */
+export type SeatMakers = Readonly<Record<SeatBody, ((colour: string) => CraftCopy) | null>>;
 
 /** How high over a body's pose its name tag floats, metres: over a Veritech, or just over a helmet (1.80 m). */
 const TAG_LIFT: Readonly<Record<SeatBody, number>> = { craft: 9, pilot: 2.3 };
@@ -54,12 +57,47 @@ export interface RemoteCraft {
 	dispose(): void;
 }
 
-/** Each other seat drawn as the body it is in (#1607); a body whose maker is null draws nothing yet. */
+/** A copy in the world group, tinted by the seat's colour over its own paint. */
+function made(make: (colour: string) => CraftCopy, colour: string): CraftCopy {
+	const copy = make(colour);
+	tagWorld(copy.meshes);
+	const tint = Color3.FromHexString(colour);
+	for (const mesh of copy.meshes) {
+		mesh.renderOverlay = true;
+		mesh.overlayAlpha = TINT_ALPHA;
+		mesh.overlayColor = tint;
+	}
+	return copy;
+}
+
+/** Puts a Veritech copy at a place in its form (#1644): hidden in a form its model cannot show. */
+function poseCraft(copy: CraftCopy, at: Omit<Pose, 'tick' | 'body' | 'parked'>): void {
+	const root = copy.root;
+	root.position.set(at.x, at.y, at.z);
+	root.rotationQuaternion ??= new Quaternion();
+	root.rotationQuaternion.set(at.qx, at.qy, at.qz, at.qw);
+	// Its form (#1644): scrubbed to the transform, or, on a model that can show
+	// only the Fighter, nothing at all rather than the wrong form.
+	const shape = copy.form;
+	if (shape) shape(at.progress, at.stand);
+	root.setEnabled(!!shape || (at.progress === 0 && at.stand === 0));
+}
+
+/**
+ * Each other seat drawn as the body it is in (#1607), and a pilot's parked
+ * Veritech where they left it (#1737); a body whose maker is null draws nothing yet.
+ */
 export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 	const copies = new Map<number, { copy: CraftCopy; body: SeatBody; colour: string }>();
+	/** The Veritech each seat on foot left parked (#1737). */
+	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
 	const drop = (id: number) => {
 		copies.get(id)?.copy.dispose();
 		copies.delete(id);
+	};
+	const dropParked = (id: number) => {
+		parkedCopies.get(id)?.copy.dispose();
+		parkedCopies.delete(id);
 	};
 	return {
 		update(remotes) {
@@ -67,54 +105,56 @@ export function createRemoteSeats(makers: SeatMakers): RemoteCraft {
 			for (const { id, colour, pose } of remotes) {
 				seen.add(id);
 				let held = copies.get(id);
-				// Out of the craft or back in it: the other body's copy.
-				if (held && held.body !== pose.body) {
+				// Out of the craft or back in it: the other body's copy. A new colour: a new
+				// copy, since the pilot's colour is in its materials (#1737).
+				if (held && (held.body !== pose.body || held.colour !== colour)) {
 					drop(id);
 					held = undefined;
 				}
+				// The parked Veritech (#1737), while on foot with one to draw.
+				const parked = pose.body === 'pilot' ? pose.parked : undefined;
+				let left = parkedCopies.get(id);
+				if (left && (!parked || left.colour !== colour)) {
+					dropParked(id);
+					left = undefined;
+				}
+				if (parked && !left && makers.craft) {
+					left = { copy: made(makers.craft, colour), colour };
+					parkedCopies.set(id, left);
+				}
+				if (parked && left) poseCraft(left.copy, parked);
 				if (!held) {
 					const make = makers[pose.body];
 					if (!make) continue;
-					const copy = make();
-					tagWorld(copy.meshes);
-					copies.set(id, (held = { copy, body: pose.body, colour: '' }));
+					held = { copy: made(make, colour), body: pose.body, colour };
+					copies.set(id, held);
 				}
-				if (held.colour !== colour) {
-					held.colour = colour;
-					const tint = Color3.FromHexString(colour);
-					for (const mesh of held.copy.meshes) {
-						mesh.renderOverlay = true;
-						mesh.overlayAlpha = TINT_ALPHA;
-						mesh.overlayColor = tint;
-					}
+				if (held.body === 'craft') poseCraft(held.copy, pose);
+				else {
+					const root = held.copy.root;
+					root.position.set(pose.x, pose.y, pose.z);
+					root.rotationQuaternion ??= new Quaternion();
+					root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
 				}
-				const root = held.copy.root;
-				root.position.set(pose.x, pose.y, pose.z);
-				root.rotationQuaternion ??= new Quaternion();
-				root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
 				held.copy.place?.(pose);
-				if (held.body === 'craft') {
-					// Its form (#1644): scrubbed to the pose's transform, or, on a model that
-					// can show only the Fighter, nothing at all rather than the wrong form.
-					const shape = held.copy.form;
-					if (shape) shape(pose.progress, pose.stand);
-					root.setEnabled(!!shape || (pose.progress === 0 && pose.stand === 0));
-				}
 			}
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
+			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
 		},
 		get count() {
 			return copies.size;
 		},
 		dispose() {
 			for (const held of copies.values()) held.copy.dispose();
+			for (const left of parkedCopies.values()) left.copy.dispose();
 			copies.clear();
+			parkedCopies.clear();
 		}
 	};
 }
 
 /** The Veritech for every seat, whatever body it is in (#1556's first draw; tests and callers with one body). */
-export function createRemoteCraft(make: () => CraftCopy): RemoteCraft {
+export function createRemoteCraft(make: (colour: string) => CraftCopy): RemoteCraft {
 	return createRemoteSeats({ craft: make, pilot: make });
 }
 

@@ -25,6 +25,23 @@ export type SeatId = number;
  */
 export type SeatBody = 'craft' | 'pilot';
 
+/**
+ * The craft a pilot on foot left parked (#1737): where it stands and its form,
+ * so the others draw it where it was left rather than nothing.
+ */
+export interface ParkedCraft {
+	readonly form: Form;
+	readonly progress: number;
+	readonly stand: number;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly qx: number;
+	readonly qy: number;
+	readonly qz: number;
+	readonly qw: number;
+}
+
 /** Where a seat's body is and which way it faces, at the sender's own tick. */
 export interface Pose {
 	/** The sender's client tick (its own fixed-step count). */
@@ -50,6 +67,8 @@ export interface Pose {
 	readonly qy: number;
 	readonly qz: number;
 	readonly qw: number;
+	/** On foot only: the craft they got out of, parked (#1737). Absent in the seat. */
+	readonly parked?: ParkedCraft;
 }
 
 /**
