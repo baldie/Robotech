@@ -36,7 +36,7 @@ export const ECONOMY = {
 	 * restock from one careful wave's dolls, the beacon a saving across
 	 * waves, the max upgrade between.
 	 */
-	prices: { beacon: 0, swarm: 0, rockets: 0, max: 0 } satisfies Record<StoreItem, number>, // TDD stub
+	prices: { beacon: 8, swarm: 2, rockets: 3, max: 5 } satisfies Record<StoreItem, number>,
 	/** Within this on plan (m) of a standing depot's rack, the pilot is at its store. */
 	reach: 6,
 	/** ...and this far over or under the rack (m): at street level, not a roof above it. */
@@ -69,8 +69,7 @@ export function createWallet(): Wallet {
 
 /** One doll picked up: one more in the wallet. */
 export function earnDoll(w: Wallet, n = 1): Wallet {
-	void n; // TDD stub
-	return w;
+	return { ...w, dolls: w.dolls + n };
 }
 
 export function priceOf(item: StoreItem, t: EconomyTuning = ECONOMY): number {
@@ -83,7 +82,7 @@ export function canAfford(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY
 
 /** `item` paid for: its price out of the wallet (an upgrade counted as gear). Null if short. */
 export function pay(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): Wallet | null {
-	if (canAfford(w, item, t) || !canAfford(w, item, t)) return null; // TDD stub
+	if (!canAfford(w, item, t)) return null;
 	return {
 		dolls: w.dolls - priceOf(item, t),
 		upgrades: w.upgrades + (item === 'max' ? 1 : 0)
@@ -92,8 +91,7 @@ export function pay(w: Wallet, item: StoreItem, t: EconomyTuning = ECONOMY): Wal
 
 /** Whole seconds left on the countdown, rounded up: 45 at its start, 1 in its last second. */
 export function secondsLeft(phaseMs: number, t: EconomyTuning = ECONOMY): number {
-	void phaseMs; void t; // TDD stub
-	return 0;
+	return Math.max(0, Math.ceil((t.countdownMs - phaseMs) / 1000));
 }
 
 /** "0:45": the countdown as the HUD shows it. */
@@ -115,8 +113,7 @@ const word = (search: string) =>
 // Kill switch: sim (dolls stop raising the bars, the store sells, the countdown changes the waves).
 export function pickEconomy(search: string): EconomyTuning | null {
 	const w = word(search);
-	void w; // TDD stub
-	return null;
+	return w === 'row' || w === 'list' || w === 'on' || w === '1' ? ECONOMY : null;
 }
 
 /** The store's layout on the HUD (#1616's card): the chip row unless `?economy=list`. */

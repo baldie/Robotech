@@ -1404,8 +1404,7 @@ export function createRun(
 		// The hangar's lift up and its door shut every run (#1258), a retry too.
 		...(rules.spacy ? { spacy: createLift() } : {}),
 		// An empty wallet every run (#1616), a retry too: it carries over between waves only.
-		// TDD stub: no wallet yet
-		...(rules.economy && false ? { wallet: createWallet() } : {})
+		...(rules.economy ? { wallet: createWallet() } : {})
 	});
 }
 
@@ -3445,7 +3444,7 @@ const countdowns = new WeakMap<WaveTuning, WaveTuning>();
 export function waveTuning(rules: RunRules): WaveTuning | null {
 	const waves = rules.waves;
 	const economy = rules.economy;
-	if (!waves || !economy || waves) return waves ?? null; // TDD stub
+	if (!waves || !economy) return waves ?? null;
 	let tuned = countdowns.get(waves);
 	if (!tuned || tuned.quietMs !== economy.countdownMs) {
 		// WAVES types its quiet as its own number; the countdown is the economy's.
@@ -3488,7 +3487,7 @@ function depotNear(run: Run, rules: RunRules): number | null {
  * The HUD shows the store's chips on it; the step sells only then.
  */
 export function storeNow(run: Run, rules: RunRules): number | null {
-	if (!run.wallet || countdownLeft(run, rules) === null || run) return null; // TDD stub
+	if (!run.wallet || countdownLeft(run, rules) === null) return null;
 	return depotNear(run, rules);
 }
 
@@ -3547,7 +3546,7 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const economy = rules.economy;
 	const asked = STORE_ITEMS.filter((item) => input.buy?.(item) ?? false);
 	const ready = input.ready?.() ?? false;
-	if (!economy || !step.run.wallet || economy) return step; // TDD stub
+	if (!economy || !step.run.wallet) return step;
 	let run = step.run;
 	let store: NonNullable<RunStep['store']> | undefined;
 	for (const item of asked) {
@@ -3573,8 +3572,7 @@ function shop(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 
 /** A doll picked up (#361, #1616): one in the wallet with the economy, else a tick on every bar (#444). */
 export function collectDoll(run: Run, rules: RunRules): Run {
-	// TDD stub
-	if (rules.economy && run.wallet && false) return { ...run, wallet: earnDoll(run.wallet) };
+	if (rules.economy && run.wallet) return { ...run, wallet: earnDoll(run.wallet) };
 	return collectProtoculture(run, rules);
 }
 
