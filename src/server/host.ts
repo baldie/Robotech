@@ -61,10 +61,13 @@ export const PAYLOAD_MOST = 4096;
 /**
  * The rate cap, a bucket per socket: a page sends 20 messages a second and a
  * keep-alive, and after the room seats it again, its unacknowledged records in
- * one burst (core/net/mp/client), so the burst is generous and the rate is not.
+ * one burst (core/net/mp/client). A page the room let go while it loaded
+ * answers every refused record with a hello until it is seated again, so a
+ * page can briefly send several times its rate: the cap is a flood guard, not
+ * a tight fit, and a hello it drops can strand the page (#1799).
  */
-const RATE_PER_SECOND = 40;
-const RATE_BURST = 120;
+const RATE_PER_SECOND = 120;
+const RATE_BURST = 600;
 /** Bad messages a socket may send before it is closed. */
 const BAD_MOST = 50;
 /** The one world of phase 1b. */
@@ -134,7 +137,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			const now = performance.now();
 			tokens = Math.min(RATE_BURST, tokens + ((now - filled) / 1000) * RATE_PER_SECOND);
 			filled = now;
-			if (tokens < 1) return drop();
+			// Over the rate: dropped and counted, but not a bad message (a slow page's catch-up is not an attack).
+			if (tokens < 1) return void stats.dropped++;
 			tokens--;
 			if (binary) return drop();
 			let message: unknown;
