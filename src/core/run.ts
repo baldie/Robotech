@@ -177,6 +177,7 @@ import {
 	createHand,
 	drop,
 	dropSpot,
+	settled,
 	droppedKitRacks,
 	forget,
 	heldOf,
@@ -1565,13 +1566,17 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const heard = rules.roam?.alert
 		? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } }
 		: sung;
-	return gearCued(
-		was,
-		lostWithCar(
+	// What the dropped items lay on may have moved off (#1681): they rest on what is under them now.
+	return settleLying(
+		gearCued(
 			was,
-			flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
-			rules
-		)
+			lostWithCar(
+				was,
+				flewBy(acquired(was, alarmed(was, movedStruck(heard, rules), rules), body.run), rules),
+				rules
+			)
+		),
+		rules
 	);
 }
 
@@ -2719,8 +2724,7 @@ function dropHeld(step: RunStep, pilot: Pilot, rules: RunRules): RunStep {
 	const h = rules.hand;
 	const held = heldBy(run, rules);
 	if (!h || !run.hand || !held) return step;
-	const world = rules.foot?.world ?? { near: () => [] };
-	const at = dropSpot(pilot, world, h.tuning);
+	const at = dropSpot(pilot, lyingWorld(run, rules), h.tuning);
 	const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2, run.clock);
 	let next: Run = { ...run, hand };
 	// Its rack stays empty (#925): the kit lying here remembers it.
@@ -2835,8 +2839,7 @@ function useBeacon(step: RunStep, offer: BeaconOffer, rules: RunRules): RunStep 
 	const post = hatch ? { from: hatch.at, post: hatch.at } : b.post(pilot);
 	if (!post) return step;
 	// Crouched, set down a step ahead on the same roof (#1255); blocked, at the feet.
-	const world = rules.foot?.world ?? { near: () => [] };
-	const spot = plantSpot(walker, b.roofs, world, b.tuning);
+	const spot = plantSpot(walker, b.roofs, lyingWorld(run, rules), b.tuning);
 	const plain = plant(run.beacon, pilot, b.roofs, run.clock, post, b.tuning, spot);
 	const planted = hatch && b.cut ? withCut(plain, hatch, b.cut.tuning) : plain;
 	return planted === run.beacon
@@ -5952,11 +5955,7 @@ function foot(
 	if (!kit || !guardian || !flying(run.mission))
 		return { pilot: run.foot, before: run.foot, event: null, tram: run.tramRide ?? null };
 	const { code, tuning } = kit;
-	// Drivable cars (#810): a car the player moved is gone from its spot and solid where it was left.
-	const world =
-		rules.drive && run.cars?.length
-			? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
-			: kit.world;
+	const world = streetWorld(run, rules);
 	// The tram (#932): riding, the car carries the pilot; a press at a stop gets them off.
 	const line = kit.tram;
 	if (line && run.foot && run.tramRide) {
@@ -6026,15 +6025,7 @@ function foot(
 	// Setting the beacon down (#1255): crouched, the crouch's own pose, for a beat after the plant.
 	const footIntent = planting(run, rules) ? { ...(kept ?? code.STAND_STILL), crouch: true } : kept;
 	const { position: at, vx, vz } = start;
-	let solids = code.machineSolids(craft, mode, guardian.tuning);
-	// A spare on its lift (#451) rises through where the pilot stands: its legs
-	// shoulder them aside, but the parts that stand clear of the street once
-	// it is up (the body, the nose, the wings, #523) pass them rather than
-	// scooping them up as it comes.
-	if (rising(run.hangar, run.clock, rules.spare?.tuning)) {
-		const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
-		solids = solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
-	}
+	const solids = standingSolids(run, craft, mode, rules);
 	// Out as far as a step can carry it: a strafe-jump chain has no top speed (#1008).
 	const reach = 2.5 + (Math.hypot(vx, vz) * STEP_MS) / 1000;
 	const boxes = [
@@ -6089,6 +6080,139 @@ function foot(
 					}
 				: null
 	};
+}
+
+/**
+ * The street as the pilot on foot meets it: drivable cars (#810), a car the
+ * player moved gone from its spot and solid where it was left.
+ */
+function streetWorld(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	if (!kit) return NOWHERE;
+	return rules.drive && run.cars?.length
+		? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
+		: kit.world;
+}
+
+/**
+ * The street as what lies on it meets it (#1681): `streetWorld`, but the car
+ * the pilot drives is solid where it is now, not where it was last left. An
+ * item on its roof stays there while the car stands still, and falls once
+ * the car is driven out from under it.
+ */
+function drivenStreet(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	const drive = rules.drive;
+	const d = run.drive;
+	const car = d && drive ? drive.cars[d.id] : undefined;
+	if (!kit || !drive || !d || !car) return streetWorld(run, rules);
+	const rest = drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+	const body = drive.code.carBox(car, d);
+	return {
+		near(x, z, reach, y0, y1) {
+			const out = [...rest.near(x, z, reach, y0, y1)];
+			// A car's half-diagonal is under 4 m (as drive carsWorld).
+			if (
+				Math.abs(d.x - x) <= reach + 4 &&
+				Math.abs(d.z - z) <= reach + 4 &&
+				body.center.y + body.half.y >= y0 &&
+				body.center.y - body.half.y <= y1
+			)
+				out.push(body);
+			return out;
+		}
+	};
+}
+
+/**
+ * The street with only the cars that stand still (#1681 review): every car
+ * where it was left, the one being driven not at all, neither where it was
+ * left nor where it is.
+ */
+function parkedStreet(run: Run, rules: RunRules): FootSurroundings {
+	const kit = rules.foot;
+	const drive = rules.drive;
+	const d = run.drive;
+	if (!kit || !drive || !d) return streetWorld(run, rules);
+	return drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+}
+
+/**
+ * The parked machine's fitted solids, as the pilot walks round them
+ * (onfoot/shape machineSolids). A spare on its lift (#451) rises through
+ * where the pilot stands: its legs shoulder them aside, but the parts that
+ * stand clear of the street once it is up (the body, the nose, the wings,
+ * #523) pass them rather than scooping them up as it comes.
+ */
+function standingSolids(run: Run, craft: FlightState, mode: ModeState, rules: RunRules): Box[] {
+	const { foot: kit, guardian } = rules;
+	if (!kit || !guardian) return [];
+	const solids = kit.code.machineSolids(craft, mode, guardian.tuning);
+	if (!rising(run.hangar, run.clock, rules.spare?.tuning)) return solids;
+	const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
+	return solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
+}
+
+const NOWHERE: FootSurroundings = { near: () => [] };
+
+/**
+ * What an item the pilot puts down meets (#1681), as their own feet do: the
+ * street with every car where the player left it and the driven one where
+ * it is (`drivenStreet`), the parked machine (`standingSolids`) and the
+ * trams' cars where they stand (#1016).
+ * The drop's spot (`dropSpot`), the beacon's (`plantSpot`), and what a lying
+ * item rests on (`settleLying`) all read it. Not `moving`: only what stands
+ * still (`parkedStreet`, the machine), what a solid come to stand round an
+ * item may lift it onto.
+ */
+function lyingWorld(run: Run, rules: RunRules, moving = true): FootSurroundings {
+	const kit = rules.foot;
+	if (!kit) return NOWHERE;
+	const street = moving ? drivenStreet(run, rules) : parkedStreet(run, rules);
+	const solids = run.mode && rules.guardian ? standingSolids(run, run.craft, run.mode, rules) : [];
+	const code = kit.code;
+	const line = kit.tram;
+	const trains =
+		moving && line && kit.tramRide !== 'classic'
+			? code.tramFrame(line, run.clock / 1000, run.tramHolds ?? code.NO_HOLDS)
+			: null;
+	if (!solids.length && !trains) return street;
+	return {
+		near(x, z, reach, y0, y1) {
+			const out = [...street.near(x, z, reach, y0, y1)];
+			for (const b of solids) {
+				const r = Math.max(b.half.x, b.half.z) * Math.SQRT2;
+				if (Math.abs(b.center.x - x) > reach + r || Math.abs(b.center.z - z) > reach + r) continue;
+				if (b.center.y + b.half.y < y0 || b.center.y - b.half.y > y1) continue;
+				out.push(b);
+			}
+			if (trains) out.push(...code.boxesOfMovers(trains, x, z, reach, LAYER.MOVING, y0, y1));
+			return out;
+		}
+	};
+}
+
+/**
+ * Every item lying dropped (#918) rests on what is under it now (#1681): one
+ * left on a car's roof falls to the street once the car is driven off, one
+ * on the parked machine's foot once it walks or flies away. A car shoved or
+ * parked onto one lifts it onto its roof; the car being driven over one, or
+ * a tram, does not. The trams carry theirs first (`carryLying`).
+ */
+function settleLying(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const hand = run.hand;
+	if (!hand?.dropped.length || !rules.foot) return step;
+	const world = lyingWorld(run, rules);
+	const still = lyingWorld(run, rules, false);
+	const t = rules.hand?.tuning;
+	const dropped = hand.dropped.map((d) => {
+		const at = settled(d.at, world, t, still);
+		return at === d.at ? d : { ...d, at };
+	});
+	return dropped.some((d, i) => d !== hand.dropped[i])
+		? { ...step, run: { ...run, hand: { ...hand, dropped } } }
+		: step;
 }
 
 /** The player's shield, 0-1, as an enemy reads it (#192): full with no shield. */
