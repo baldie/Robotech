@@ -2,7 +2,7 @@ import { toggle } from '../experimentEntry';
 
 // `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 // car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
-export const order = 5;
+export const order = 70;
 
 export default toggle({
 	param: 'hazards',
