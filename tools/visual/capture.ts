@@ -216,6 +216,11 @@ export interface Captured {
 	layout: string[];
 	/** What `CaptureOptions.probe` gave on the shot frame (#1650); undefined without one. */
 	probed?: unknown;
+	/**
+	 * A city shot's real-time wait for its props (CITY_PROPS_SETTLED), in ms,
+	 * capped at BACKDROP_WAIT_MS on a timeout (#1692: the margin, in the report).
+	 */
+	propsMs?: number;
 }
 
 /** What `npm run shot` (#1315) asks of a capture beyond the visual check's. */
@@ -261,11 +266,13 @@ export async function capture(
 			);
 		}
 		// Macross City's prop kits (#318) load after the city: wait for them too.
-		if (
-			/(^|&)biome=city(&|$)/.test(shot.query ?? '') &&
-			!(await waitForFlag(page, CITY_PROPS_SETTLED))
-		) {
-			errors.push(`city props not settled after ${BACKDROP_WAIT_MS} ms: the shot may miss them`);
+		let propsMs: number | undefined;
+		if (/(^|&)biome=city(&|$)/.test(shot.query ?? '')) {
+			const waited = Date.now();
+			const settled = await waitForFlag(page, CITY_PROPS_SETTLED);
+			propsMs = Date.now() - waited;
+			if (!settled)
+				errors.push(`city props not settled after ${BACKDROP_WAIT_MS} ms: the shot may miss them`);
 		}
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);
@@ -346,7 +353,15 @@ export async function capture(
 		const layout =
 			shot.device === 'phone' ? touchLayoutProblems(await readTouchControls(page)) : [];
 		const probed = opts.probe ? await page.evaluate(opts.probe) : undefined;
-		return { png, errors, strip, said, layout, ...(opts.probe ? { probed } : {}) };
+		return {
+			png,
+			errors,
+			strip,
+			said,
+			layout,
+			...(opts.probe ? { probed } : {}),
+			...(propsMs !== undefined ? { propsMs } : {})
+		};
 	} finally {
 		await context.close();
 	}
