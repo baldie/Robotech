@@ -13,8 +13,13 @@
 import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
 
-/** The room protocol's version: bumped when one of these changes shape. */
-export const MP_VERSION = 6;
+/**
+ * The room protocol's version: bumped when one of these changes shape. 7
+ * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
+ * without it no longer means nothing is parked; a version 6 page would read
+ * it so and blink the craft out.
+ */
+export const MP_VERSION = 7;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -67,7 +72,12 @@ export interface Pose {
 	readonly qy: number;
 	readonly qz: number;
 	readonly qw: number;
-	/** On foot only: the craft they got out of, parked (#1737). Absent in the seat. */
+	/**
+	 * On foot only: the craft they got out of, parked (#1737). Absent in the
+	 * seat. On the wire (#1758) it rides only when it changes and now and then
+	 * again (core/net/mp/parked), so a pilot's pose there without it means the
+	 * last one still stands; the room and client fill it back in.
+	 */
 	readonly parked?: ParkedCraft;
 }
 
