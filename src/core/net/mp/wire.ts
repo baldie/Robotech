@@ -196,6 +196,9 @@ export const isWireRecord = shaped({
 export const isPose = shaped({
 	tick,
 	body: (x) => x === 'craft' || x === 'pilot',
+	form: () => true,
+	progress: () => true,
+	stand: () => true,
 	x: num,
 	y: num,
 	z: num,

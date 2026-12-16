@@ -10,10 +10,11 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
 
 /** The room protocol's version: bumped when one of these changes shape. */
-export const MP_VERSION = 3;
+export const MP_VERSION = 4;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -30,6 +31,17 @@ export interface Pose {
 	readonly tick: number;
 	/** The body this pose is of: the craft, or the pilot on foot (#1607). */
 	readonly body: SeatBody;
+	/**
+	 * The craft's form (#1644), read from core's `run.mode` on the fixed tick:
+	 * the form it is headed for, and how far the two unfoldings have run
+	 * (`progress` 0 Fighter .. 1 Guardian, `stand` 0 Guardian .. 1 Battloid), so
+	 * a remote transform plays rather than snaps. A pilot on foot, or a craft
+	 * with no modes, sends the Fighter at rest. A pose without them is refused
+	 * at the door (core/net/mp/wire), as the version bump refuses an old page.
+	 */
+	readonly form: Form;
+	readonly progress: number;
+	readonly stand: number;
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;

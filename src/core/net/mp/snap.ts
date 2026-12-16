@@ -32,7 +32,20 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		if (!body) return null;
 		players.push({
 			id: id!,
-			pose: { tick: t!, body, x: x!, y: y!, z: z!, qx: qx!, qy: qy!, qz: qz!, qw: qw! }
+			pose: {
+				tick: t!,
+				body,
+				form: 'fighter',
+				progress: 0,
+				stand: 0,
+				x: x!,
+				y: y!,
+				z: z!,
+				qx: qx!,
+				qy: qy!,
+				qz: qz!,
+				qw: qw!
+			}
 		});
 	}
 	return { tick, players };

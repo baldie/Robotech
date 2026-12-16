@@ -54,6 +54,9 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 				pose: {
 					tick: 900,
 					body: 'craft',
+					form: 'fighter',
+					progress: 0,
+					stand: 0,
 					x: 12.5,
 					y: -3.25,
 					z: 4e3,
@@ -65,7 +68,20 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 			},
 			{
 				id: 2,
-				pose: { tick: 77, body: 'craft', x: -1, y: 0, z: 1e-3, qx: 0.5, qy: 0.5, qz: 0.5, qw: 0.5 }
+				pose: {
+					tick: 77,
+					body: 'craft',
+					form: 'fighter',
+					progress: 0,
+					stand: 0,
+					x: -1,
+					y: 0,
+					z: 1e-3,
+					qx: 0.5,
+					qy: 0.5,
+					qz: 0.5,
+					qw: 0.5
+				}
 			}
 		]
 	};
@@ -87,6 +103,52 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		const back = decodeSnap(structuredClone(encodeSnap(walking)));
 		expect(back?.players.map((p) => p.pose.body)).toEqual(['pilot', 'craft']);
 		expect(back).toEqual(walking);
+	});
+
+	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {
+		const base = snap.players[0]!.pose;
+		const forms: Snap = {
+			tick: 60,
+			players: [
+				{ id: 1, pose: { ...base, form: 'fighter', progress: 0, stand: 0 } },
+				{ id: 2, pose: { ...base, form: 'guardian', progress: 1, stand: 0 } },
+				{ id: 3, pose: { ...base, form: 'battloid', progress: 1, stand: 1 } }
+			]
+		};
+		const back = decodeSnap(structuredClone(encodeSnap(forms)));
+		expect(back?.players.map((p) => p.pose.form)).toEqual(['fighter', 'guardian', 'battloid']);
+		expect(back).toEqual(forms);
+	});
+
+	it('carries a transform under way, so a remote transform plays rather than snaps (#1644)', () => {
+		const base = snap.players[0]!.pose;
+		const midway: Snap = {
+			tick: 61,
+			players: [
+				{ id: 1, pose: { ...base, form: 'guardian', progress: 0.375, stand: 0 } },
+				{ id: 2, pose: { ...base, form: 'battloid', progress: 1, stand: 0.625 } },
+				{ id: 3, pose: { ...base, form: 'fighter', progress: 0.25, stand: 0 } }
+			]
+		};
+		const back = decodeSnap(structuredClone(encodeSnap(midway)));
+		expect(back?.players.map((p) => [p.pose.progress, p.pose.stand])).toEqual([
+			[0.375, 0],
+			[1, 0.625],
+			[0.25, 0]
+		]);
+		expect(back).toEqual(midway);
+	});
+
+	it('refuses a snapshot in the old shape, with no form, and a form or transform out of range (#1644)', () => {
+		// Version 3's seat: id, tick, body, x, y, z, qx, qy, qz, qw.
+		expect(decodeSnap([5, 1, 1, 900, 0, 12.5, -3.25, 4e3, 0, 0.7071, 0, 0.7071])).toBeNull();
+		const one = (form: number, progress: number, stand: number) =>
+			decodeSnap([5, 1, 1, 900, 0, form, progress, stand, 12.5, -3.25, 4e3, 0, 0, 0, 1]);
+		expect(one(1, 1, 0)?.players[0]?.pose.form).toBe('guardian');
+		expect(one(3, 1, 0)).toBeNull();
+		expect(one(-1, 1, 0)).toBeNull();
+		expect(one(1, 1.5, 0)).toBeNull();
+		expect(one(2, 1, -0.1)).toBeNull();
 	});
 
 	it('round-trips an empty room', () => {

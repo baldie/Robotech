@@ -4,13 +4,19 @@
  * so the pose is the pilot's; in the seat, the craft's.
  */
 import type { FlightState } from '../../flight/model';
+import type { ModeState } from '../../guardian/mode';
 import type { Pilot } from '../../onfoot/pilot';
 import type { Pose } from './messages';
+
+/** The Fighter, no transform under way. */
+const AT_REST = { form: 'fighter', progress: 0, stand: 0 } as const;
 
 /** What of the run the seat's pose is read from. */
 export interface SeatSource {
 	readonly craft: FlightState;
 	readonly foot: Pilot | null;
+	/** The craft's form and its transform (#1644); null for a craft with no modes. */
+	readonly mode: ModeState | null;
 }
 
 export function seatPose(seat: SeatSource, tick: number): Pose {
@@ -19,8 +25,30 @@ export function seatPose(seat: SeatSource, tick: number): Pose {
 		// The soles, and the body's heading as a turn about up (render/city/pilotView draws it so).
 		const { x, y, z } = foot.position;
 		const half = foot.facing / 2;
-		return { tick, body: 'pilot', x, y, z, qx: 0, qy: Math.sin(half), qz: 0, qw: Math.cos(half) };
+		return {
+			tick,
+			body: 'pilot',
+			...AT_REST,
+			x,
+			y,
+			z,
+			qx: 0,
+			qy: Math.sin(half),
+			qz: 0,
+			qw: Math.cos(half)
+		};
 	}
 	const { position: p, orientation: q } = seat.craft;
-	return { tick, body: 'craft', x: p.x, y: p.y, z: p.z, qx: q.x, qy: q.y, qz: q.z, qw: q.w };
+	return {
+		tick,
+		body: 'craft',
+		...AT_REST,
+		x: p.x,
+		y: p.y,
+		z: p.z,
+		qx: q.x,
+		qy: q.y,
+		qz: q.z,
+		qw: q.w
+	};
 }

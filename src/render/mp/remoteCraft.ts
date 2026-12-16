@@ -22,6 +22,12 @@ export interface CraftCopy {
 	readonly meshes: readonly AbstractMesh[];
 	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view). */
 	place?(pose: Pose): void;
+	/**
+	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
+	 * Guardian, `stand` 0 Guardian .. 1 Battloid. Absent on a copy whose model
+	 * has no transform clip: it can draw the Fighter only.
+	 */
+	form?(progress: number, stand: number): void;
 	dispose(): void;
 }
 

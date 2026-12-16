@@ -78,6 +78,9 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	return {
 		tick,
 		body: b.body,
+		form: b.form,
+		progress: b.progress,
+		stand: b.stand,
 		x: a.x + (b.x - a.x) * t,
 		y: a.y + (b.y - a.y) * t,
 		z: a.z + (b.z - a.z) * t,
