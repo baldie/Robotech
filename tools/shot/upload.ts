@@ -10,6 +10,34 @@ import { APP } from '../autonomy/app-token.ts';
 
 export const MEDIA_BRANCH = 'decision-media';
 
+/** The image extension for these bytes (PNG, JPEG, GIF, WebP magic), or null when not an image (#1724). */
+export function imageExtension(bytes: Uint8Array): '.png' | '.jpg' | '.gif' | '.webp' | null {
+	const at = (i: number, ...b: number[]) => b.every((v, k) => bytes[i + k] === v);
+	if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return '.png';
+	if (at(0, 0xff, 0xd8, 0xff)) return '.jpg';
+	if (at(0, 0x47, 0x49, 0x46, 0x38)) return '.gif';
+	if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return '.webp';
+	return null;
+}
+
+/**
+ * The name with the extension its bytes call for (#1724): a bare name gains it,
+ * a wrong one (or `.jpeg`) is replaced, a matching one stays. Throws on a
+ * file that is not an image.
+ */
+export function withImageExtension(name: string, bytes: Uint8Array): string {
+	const ext = imageExtension(bytes);
+	if (!ext) throw new Error(`${name} is not a PNG, JPEG, GIF or WebP image`);
+	const m = /\.(png|jpe?g|gif|webp)$/i.exec(name);
+	if (m) {
+		const low = (m[1] ?? '').toLowerCase();
+		const have = low === 'jpeg' ? 'jpg' : low;
+		if (`.${have}` === ext) return name;
+		return name.slice(0, m.index) + ext;
+	}
+	return name + ext;
+}
+
 /** Where a shot lands on the branch: `shots/<day>/<name>`, the day UTC. */
 export function mediaPath(name: string, now = new Date()): string {
 	return `shots/${now.toISOString().slice(0, 10)}/${name}`;
@@ -28,7 +56,9 @@ export const PROXY_REFUSED = /not permitted through this proxy/i;
  * refuses API writes, one commit pushed onto the branch with git plumbing,
  * which leaves the working tree, the index and the checked-out branch alone.
  */
-export function uploadShot(file: string, path: string): string {
+export function uploadShot(file: string, wanted: string): string {
+	const slash = wanted.lastIndexOf('/') + 1;
+	const path = wanted.slice(0, slash) + withImageExtension(wanted.slice(slash), readFileSync(file));
 	const api = uploadByApi(file, path);
 	if (api === true) return rawUrl(path);
 	if (!PROXY_REFUSED.test(api)) throw new Error(`upload of ${path} failed: ${api}`);

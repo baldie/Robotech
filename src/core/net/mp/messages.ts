@@ -13,8 +13,13 @@
 import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
 
-/** The room protocol's version: bumped when one of these changes shape. */
-export const MP_VERSION = 6;
+/**
+ * The room protocol's version: bumped when one of these changes shape. 7
+ * (#1758): a pilot's pose carries `parked` only when it changes, so a pose
+ * without it no longer means nothing is parked; a version 6 page would read
+ * it so and blink the craft out.
+ */
+export const MP_VERSION = 7;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -67,7 +72,12 @@ export interface Pose {
 	readonly qy: number;
 	readonly qz: number;
 	readonly qw: number;
-	/** On foot only: the craft they got out of, parked (#1737). Absent in the seat. */
+	/**
+	 * On foot only: the craft they got out of, parked (#1737). Absent in the
+	 * seat. On the wire (#1758) it rides only when it changes and now and then
+	 * again (core/net/mp/parked), so a pilot's pose there without it means the
+	 * last one still stands; the room and client fill it back in.
+	 */
 	readonly parked?: ParkedCraft;
 }
 
@@ -117,8 +127,12 @@ export interface WireRecord {
 
 /** Client to room. */
 export type RoomUp =
-	/** The first message: the protocol's version and the name asked for. */
-	| { readonly kind: 'hello'; readonly v: number; readonly name: string }
+	/**
+	 * The first message: the protocol's version and the name asked for, and the
+	 * city seed this page would build alone (#1753): the room keeps the first one
+	 * it hears as its world seed, unless it was made with one.
+	 */
+	| { readonly kind: 'hello'; readonly v: number; readonly name: string; readonly seed?: number }
 	/**
 	 * Up to six numbered records (three a message in play), and the craft's
 	 * latest pose. Empty records is a keep-alive, with the latest pose if it has one (#1607).
@@ -149,6 +163,11 @@ export type RoomDown =
 			readonly you: SeatId;
 			readonly tick: number;
 			readonly roster: readonly RosterEntry[];
+			/**
+			 * The room's world seed (#1753): the city every seat builds, before it
+			 * builds anything else. Null only while no one has given the room one.
+			 */
+			readonly seed: number | null;
 	  }
 	| { readonly kind: 'refused'; readonly why: 'full' | 'version' | 'gone' }
 	/** Someone joined or left: the whole roster. */

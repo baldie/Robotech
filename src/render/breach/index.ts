@@ -26,19 +26,15 @@
 //
 // The canopy's refraction pass redraws the scene's meshes into a target with
 // no stencil; the stencilled meshes must stay out of it (`masked`, canopy.ts).
-import { Constants } from '@babylonjs/core/Engines/constants';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import type { Material } from '@babylonjs/core/Materials/material';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
-import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
-import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { cityLayout, HOLD } from '../../core/breach/city';
 import { breachBudget, effectsAwake, type BreachLook } from '../../core/breach/look';
@@ -53,6 +49,7 @@ import {
 import { doorPlate, doorShift } from '../../core/breach/doors';
 import { NEW_SDF1_LAYOUT, type Breach } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
+import { drawRank, plainMaterial, rankDraw as rank, stencilled } from '../portal';
 import { hasStencil } from '../stencil';
 import { createBreachEffects } from './effects';
 import { CITY_LOOK } from '../city/looks';
@@ -130,43 +127,6 @@ function createBox(scene: Scene, breach: Breach): BreachView {
 	};
 }
 
-/** Draw order among the world's opaque meshes: everything else first, then these by rank. */
-const ranks = new WeakMap<AbstractMesh, number>();
-const ordered = new WeakSet<Scene>();
-/** Where a mesh falls in that order: 0 for the rest of the world, then hole, reset, city, lip. */
-export function breachRank(mesh: AbstractMesh): number {
-	return ranks.get(mesh) ?? 0;
-}
-function rank(mesh: AbstractMesh, value: number) {
-	ranks.set(mesh, value);
-	const scene = mesh.getScene();
-	if (ordered.has(scene)) return;
-	ordered.add(scene);
-	// Babylon's default for opaque meshes is PainterSortCompare (by material), kept
-	// as the tie-break. Nothing else in the game sets an order for this group.
-	scene.setRenderingOrder(
-		WORLD_GROUP,
-		(a: SubMesh, b: SubMesh) =>
-			(ranks.get(a.getMesh()) ?? 0) - (ranks.get(b.getMesh()) ?? 0) ||
-			RenderingGroup.PainterSortCompare(a, b)
-	);
-}
-
-const PLAIN_VERTEX = /* glsl */ `
-precision highp float;
-attribute vec3 position;
-uniform mat4 world;
-uniform mat4 viewProjection;
-uniform float far;
-void main() {
-	gl_Position = viewProjection * world * vec4(position, 1.0);
-	// The reset pass sits on the far plane; the hole pass keeps its own depth.
-	if (far > 0.5) gl_Position.z = gl_Position.w * 0.99999;
-}`;
-const PLAIN_FRAGMENT = /* glsl */ `
-precision highp float;
-void main() { gl_FragColor = vec4(0.0); }`;
-
 const CITY_VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
@@ -199,43 +159,6 @@ void main() {
 	float f = smoothstep(range.x, range.y, vDepth) * range.z;
 	gl_FragColor = vec4(mix(c, haze, f), 1.0);
 }`;
-
-function stencilled(material: Material, op: 'write' | 'test') {
-	const s = material.stencil;
-	s.enabled = true;
-	s.mask = 0xff;
-	s.funcMask = 0xff;
-	s.funcRef = 1;
-	s.opStencilFail = Constants.KEEP;
-	s.opDepthFail = Constants.KEEP;
-	if (op === 'write') {
-		s.func = Constants.ALWAYS;
-		s.opStencilDepthPass = Constants.REPLACE;
-	} else {
-		s.func = Constants.EQUAL;
-		s.opStencilDepthPass = Constants.KEEP;
-	}
-}
-
-function plainMaterial(scene: Scene, name: string, far: boolean): ShaderMaterial {
-	const material = new ShaderMaterial(
-		name,
-		scene,
-		{ vertexSource: PLAIN_VERTEX, fragmentSource: PLAIN_FRAGMENT },
-		{ attributes: ['position'], uniforms: ['world', 'viewProjection', 'far'] }
-	);
-	material.setFloat('far', far ? 1 : 0);
-	material.backFaceCulling = false;
-	material.disableColorWrite = true;
-	if (far) {
-		material.depthFunction = Constants.ALWAYS;
-		stencilled(material, 'test');
-	} else {
-		material.disableDepthWrite = true;
-		stencilled(material, 'write');
-	}
-	return material;
-}
 
 /** Haze colour of the hold's air: the city's own (#301). */
 const HAZE = new Vector3(...CITY_LOOK.haze);
@@ -672,3 +595,6 @@ function createTorn(
 		burst: () => effects.burst()
 	};
 }
+
+/** Where a mesh falls in the world's draw order: 0 for the rest of the world, then hole, reset, city, lip. */
+export const breachRank = drawRank;

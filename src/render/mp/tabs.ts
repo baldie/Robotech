@@ -144,22 +144,73 @@ function mountNameField(parent: HTMLElement): NoticeLine {
 	return notice;
 }
 
+/** The page's seat in the room, taken before the city is built (#1753). */
+export interface MpRoomJoin {
+	readonly client: MpClient | null;
+	/**
+	 * The room's world seed, once the room seats this page: the city to build.
+	 * Null with no room, or none heard within the wait (the page builds its own).
+	 */
+	readonly seed: Promise<number | null>;
+}
+
 /**
- * Starts the tracer. `shade` lets a copy cast in the sun's cascades and take
+ * Joins the room (#1753) before the city loads, offering `own`, the city this
+ * page would build alone (its `?cityseed=` pin or a fresh roll). The first
+ * window in the room gives it that seed; every later one is told it.
+ */
+export function joinMpRoom(own: number, waitMs = 4000): MpRoomJoin {
+	let settle: (seed: number | null) => void = () => {};
+	/** The wait is over (welcomed, refused or timed out): the page has picked the city it builds. */
+	let built = false;
+	const seed = new Promise<number | null>((resolve) => {
+		settle = (s) => {
+			built = true;
+			resolve(s);
+		};
+	});
+	const offer = {
+		name: storedName(),
+		seed: own,
+		welcomed(room: number | null) {
+			// Seated again later (a room handed to another window), it offers the city it built:
+			// the room's when it was welcomed in time, its own when the wait ran out first (#1770).
+			if (!built && room !== null) offer.seed = room;
+			settle(room);
+		}
+	};
+	const link = openLink();
+	const client = link ? createMpClient(link, offer) : null;
+	if (!client) settle(null);
+	else {
+		setTimeout(() => settle(null), waitMs);
+		// The keep-alive starts with the client (#1770): on the BroadcastChannel pipe the room's
+		// channel opens only once a page holds the lock, so the first hello can be lost. The
+		// room refuses this keep-alive as `gone` and the client says hello again: seated within
+		// a second. A refused page (full, an old version) builds its own city then, not at 4 s.
+		// A page still loading, or a hidden tab, steps nothing and sends no records: this also
+		// tells the room it is still here.
+		setInterval(() => {
+			client.keepAlive();
+			if (client.refused) settle(null);
+		}, 1000);
+	}
+	return { client, seed };
+}
+
+/**
+ * Starts the tracer on the room `joinMpRoom` seated. `shade` lets a copy cast in the sun's cascades and take
  * their shadows (scene.ts, lighting.shade), as the player's own craft does (#1645).
  */
 export function startMpTabs(
 	scene: Scene,
 	hud: HTMLElement,
-	shade?: (meshes: readonly AbstractMesh[]) => void
+	shade: ((meshes: readonly AbstractMesh[]) => void) | undefined,
+	client: MpClient | null
 ): MpTabs {
 	const notice = mountNameField(hud);
-	const link = openLink();
-	const client = link ? createMpClient(link, { name: storedName() }) : null;
 	if (!client) console.warn('mptabs: this browser has neither a SharedWorker nor Web Locks');
 	addEventListener('pagehide', () => client?.close());
-	// A page still loading, or a hidden tab, steps nothing and sends no records: tell the room it is still here.
-	setInterval(() => client?.keepAlive(), 1000);
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const a = craft.alignment;
 	// The relay starts at once; each body draws once its model is in.

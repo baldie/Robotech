@@ -342,6 +342,13 @@ export interface PrefabOpen {
 	 * ground outside is walkable, so it is no dead end. Absent: none opened.
 	 */
 	readonly back?: readonly PrefabBackDoor[];
+	/**
+	 * Its stair core faces the other way from its stream's first draw (#1742,
+	 * withPrefabBackDoors; core/city/stairFrame chooseFrame reads it): where the
+	 * drawn way's spine runs across the way in from every one of its model's
+	 * doorways, and the other way clears one.
+	 */
+	readonly turned?: true;
 }
 
 /** A walk-in pre-built building's back door (#1706): which of its model's doorways, where, how wide and how high. */

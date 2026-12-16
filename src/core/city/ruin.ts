@@ -210,29 +210,7 @@ export function toughness(b: Building, { mul = 1 }: { mul?: number } = {}): numb
 	return Math.round(mul * Math.min(hi, Math.max(lo, RUIN.hpScale * volumeOf(b) ** RUIN.hpPower)));
 }
 
-/**
- * The windows a hurt building burns from (#1632): `n` spots just off its
- * walls, seeded by its city and id alone, so the same building burns in the
- * same places every run.
- */
-export function fireWindows(layout: CityLayout, id: number, n: number): Vec3[] {
-	const b = layout.buildings[id]!;
-	const rnd = seeded(ruinSeed(layout.seed, id) + 1632);
-	// Round its faces in turn from a seeded one, so every side burns somewhere.
-	const first = Math.floor(rnd() * 4);
-	const off = 0.5;
-	const out: Vec3[] = [];
-	for (let i = 0; i < n; i++) {
-		const p = b.parts[Math.floor(rnd() * b.parts.length)]!;
-		const side = (first + i) % 4;
-		const u = 0.1 + 0.8 * rnd();
-		const y = p.y0 + (p.y1 - p.y0) * (0.2 + 0.75 * rnd());
-		const x = side < 2 ? p.x0 + (p.x1 - p.x0) * u : side === 2 ? p.x0 - off : p.x1 + off;
-		const z = side >= 2 ? p.z0 + (p.z1 - p.z0) * u : side === 0 ? p.z0 - off : p.z1 + off;
-		out.push({ x, y, z });
-	}
-	return out;
-}
+/** The windows a hurt building burns from: core/city/burnWindows (#1710). */
 
 /** Spots just off its top floor's windows (#1632): where its first smoke shows. */
 export function topWindows(layout: CityLayout, id: number, n: number): Vec3[] {
@@ -1062,4 +1040,15 @@ export function pickRuinFloor(search: string): boolean {
 export function pickRuinStages(search: string): boolean {
 	const raw = new URLSearchParams(search).get('ruinstages')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
+ * Smoke and dust under every floor's ceiling from a building's heavy stage,
+ * fire on every floor in its last leg (#1709, standard): `view`, it only
+ * looks. Goes with the stages (`?ruinstages=off` takes it too);
+ * `?insidesmoke=off` is its own kill switch: #531's haze at the last leg.
+ */
+export function pickInsideSmoke(search: string): boolean {
+	const raw = new URLSearchParams(search).get('insidesmoke')?.trim().toLowerCase();
+	return pickRuinStages(search) && !(raw === 'off' || raw === '0' || raw === 'false');
 }

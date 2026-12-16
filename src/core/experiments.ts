@@ -71,39 +71,6 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// `?barragewarn=alarm|wail` (core/beacon/barrage pickBarrageWarn, render/city/barrageRing,
-	// ui/barrageSiren, ui/hud/barrageAlert): `sim` (the volley held to the warning) and `view`
-	// (which siren). The beacon's Destroid barrage warns first (#1618): a red ring round the
-	// zone, a siren, and a HUD alert for a pilot inside a building in it.
-	choice({
-		param: 'barragewarn',
-		label: 'Barrage warning',
-		about:
-			"Planting the beacon sounds a siren and draws a red ring round the Destroid's strike zone; inside a building there, the HUD tells you to get out. Pick the siren",
-		issue: 1694,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'alarm', label: 'SDF-1 alarm' },
-			{ value: 'wail', label: 'SDF-1 alarm, slowed to a wail' }
-		]
-	}),
-	// `?livery=blue|green|yellow|purple` (core/livery/livery pickLivery, render/city/pilotLivery):
-	// a `view` choice. The player's colour on the pilot's helmet stripe (#1578, #1550 A); the
-	// Veritech's parts follow after #1551.
-	choice({
-		param: 'livery',
-		label: 'Livery colour',
-		about:
-			"Your multiplayer colour on the pilot's helmet stripe, seen in single player. Red is today's; the Veritech follows later",
-		issue: 1578,
-		options: [
-			{ value: 'red', label: 'Red' },
-			{ value: 'blue', label: 'Blue' },
-			{ value: 'green', label: 'Green' },
-			{ value: 'yellow', label: 'Yellow' },
-			{ value: 'purple', label: 'Purple' }
-		]
-	}),
 	// `?mptabs=on` (core/net/mpTabs pickMpTabs, render/mp/tabs): a `sim` switch. Multiplayer
 	// phase 1a's tracer (#1556): open two windows, and each sees the other's Veritech; each
 	// page's own run is a city visit with the waves off while it is on.
@@ -115,20 +82,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Open the game in two windows side by side: each sees the other's Veritech, tinted and named. A city visit with no waves; one pilot at a time (the window you clicked flies)",
 		issue: 1556
 	}),
-	// `?economy=row|list` (core/economy pickEconomy, pickStoreLook; ui/hud/storeHud): `sim`.
-	// The endless-waves economy (#1616): dolls are money, a countdown between waves, the U.N.
-	// Spacy depots sell in it. Row and list are the taste:ui card's two store layouts.
-	choice({
+	// `?economy=on` (core/economy pickEconomy; ui/hud/storeHud): `sim`.
+	// The endless-waves economy (#1616): dolls are Protoculture to spend, a countdown between
+	// waves, the U.N. Spacy depots sell in it, as a list in the middle of the screen (#1723).
+	toggle({
 		param: 'economy',
+		on: 'on',
 		label: 'Endless economy',
 		about:
-			'Dolls become money: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
-		issue: 1616,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'row', label: 'Store: chip row' },
-			{ value: 'list', label: 'Store: side list' }
-		]
+			'Dolls become Protoculture to spend: a countdown between waves, and at a depot 1-4 buy a beacon, missiles or a max upgrade; N is Ready',
+		issue: 1616
 	}),
 	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
 	// and the I key open the intruder's behaviour table over play.
@@ -201,19 +164,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'One or two protoculture dolls a run sit just behind a second-floor window and glint through the glass while you are in the Veritech. In Battloid, Use punches through the window and grabs one, in a short cut from inside the room; any button skips it',
 		issue: 1483
 	}),
-	// `?bunkerfloor=marked|slabs` (render/city/hangarFloorTexture pickBunkerFloor): a `view` choice.
-	// The U.N. Spacy hangar's floor as today's flat grey, or textured in code (#1647).
-	choice({
-		param: 'bunkerfloor',
-		label: 'Bunker floor',
+	// `?biomecard=on` (core/biomeCard pickBiomeCard, render/biomeReady, ui/biomeCard): `sim`.
+	// After the start, black with the biome's name until the renderer is ready, then a fade,
+	// and only then does the run's clock start (#1756).
+	toggle({
+		param: 'biomecard',
+		on: 'on',
+		label: 'Biome card',
 		about:
-			"The U.N. Spacy hangar's floor. Flat: today's grey. Marked: concrete slabs with yellow bays, a walkway, stencilled bay numbers, tyre marks and oil stains. Slabs: the slabs and their joints only",
-		issue: 1647,
-		options: [
-			{ value: 'flat', label: 'Flat' },
-			{ value: 'marked', label: 'Marked' },
-			{ value: 'slabs', label: 'Slabs' }
-		]
+			"After you start, black with the place's name until everything has loaded, then a fade in; the clock starts after it",
+		issue: 1756
 	})
 ];
 
