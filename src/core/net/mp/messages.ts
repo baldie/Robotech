@@ -14,7 +14,7 @@ import type { Form } from '../../guardian/mode';
 import type { Press } from '../messages';
 
 /** The room protocol's version: bumped when one of these changes shape. */
-export const MP_VERSION = 4;
+export const MP_VERSION = 5;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

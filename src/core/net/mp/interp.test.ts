@@ -161,9 +161,11 @@ describe('a pose track (#1556)', () => {
 		const up = track.sample(3 * FRAME)!;
 		expect(up.form).toBe('battloid');
 		expect(up.progress).toBe(1);
-		// Partway up: the track chases its target a little fast, so not exactly halfway.
-		expect(up.stand).toBeGreaterThan(0);
-		expect(up.stand).toBeLessThan(1);
+		// Partway up, in step with the position between the Guardian and Battloid poses.
+		const upAlong = (up.z - guardian.z) / (battloid.z - guardian.z);
+		expect(upAlong).toBeGreaterThan(0);
+		expect(upAlong).toBeLessThan(1);
+		expect(up.stand).toBeCloseTo(upAlong, 9);
 	});
 
 	it('holds the newest pose when the poses run dry, never guessing past it', () => {
