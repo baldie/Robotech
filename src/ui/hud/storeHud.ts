@@ -9,8 +9,8 @@
  * keys, so every buy still reaches the run as one of `PRESSES`.
  *
  * The store is a list in the middle of the screen, clear of the centre's Use
- * chips (#1686 B, centred by David's verdict, #1723), behind Options >
- * Experimental > Endless economy. The money the player sees is Protoculture
+ * chips (#1686 B, centred by David's verdict, #1723), on for everyone
+ * (#1777 A). The money the player sees is Protoculture
  * (David, #1723): the pickups in the city are still dolls, each one worth one.
  */
 import type { InputDevice } from '../../core/input/intent';

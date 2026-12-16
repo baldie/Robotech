@@ -14,7 +14,7 @@
  *   fight). It sells the targeting beacon, a salvo restock, a dumbfire load
  *   and a max-meter upgrade (a stand-in until David names its object).
  *
- * Off by default, behind Options > Experimental > Endless economy (#255).
+ * On for everyone in the city (David, #1777 A); space has none.
  * Engine-free and plain data: the wallet lives on the run (core/run
  * `wallet`), every buy is a press (`PRESSES`), every number a sim number.
  * Taste call (taste:pacing): every price and the countdown are guesses, not
@@ -98,20 +98,4 @@ export function secondsLeft(phaseMs: number, t: EconomyTuning = ECONOMY): number
 export function clockText(seconds: number): string {
 	const s = Math.max(0, Math.floor(seconds));
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
-/** How the store is laid out on the HUD (#1616's `taste:ui` card): a chip row, or a list. */
-const word = (search: string) =>
-	new URLSearchParams(search).get('economy')?.trim().toLowerCase() ?? '';
-
-/**
- * `?economy=on` (Options > Experimental > Endless economy, #1616): the
- * economy's rules, or null (today's: dolls raise every bar, no store). `row`
- * and `list`, the two store layouts #1686 chose between, still turn it on, so
- * an old link keeps working; the side list is the only layout now (#1723).
- */
-// Kill switch: sim (dolls stop raising the bars, the store sells, the countdown changes the waves).
-export function pickEconomy(search: string): EconomyTuning | null {
-	const w = word(search);
-	return w === 'row' || w === 'list' || w === 'on' || w === '1' ? ECONOMY : null;
 }
