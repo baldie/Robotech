@@ -58,6 +58,10 @@ const REACH: Readonly<Record<string, number>> = {
 	// The hold's wall base and end doors (#1217, core/city/holdJoin): the end wall's doors stand
 	// 100 to 130 m apart, so at most three are in reach; past it the hold's own wall is all there is.
 	holdjoin: 120,
+	// The beacon and the Destroid Monster (#927, render/city/strikeView): one of each, drawn as far
+	// as the strike view draws them, so their shadows' reach (CAST_REACH) can be checked against it.
+	beacon: 400,
+	destroid: 3000,
 	// The rooftop plant (#1215, core/city/roofPlant): roofs are most of what a Veritech
 	// sees, so its pieces reach farther than the street's; past it, the long and tall
 	// ones are boxes (ITEM_STAND_INS) and the small ones go.
@@ -292,7 +296,8 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 	rcprops: 50,
 	// The deployed beacon and the Destroid Monster (#1650: "if a beacon is deployed it should cast a shadow").
 	beacon: 120,
-	destroid: 130
+	// From the roof the beacon is planted on, a few blocks off (core/beacon destroidPost).
+	destroid: 600
 };
 
 /** Metres a kit not in CAST_REACH casts over (#1650): the old street kit's. */

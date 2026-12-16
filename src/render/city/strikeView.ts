@@ -16,6 +16,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { castShadow, noShadow } from '../shadowPolicy';
+import { reachOf } from '../../core/city/budget';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { DestroidPose } from '../../core/beacon/beacon';
@@ -181,7 +182,7 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				name: 'Strike: beacon',
 				look,
 				parent: null,
-				reach: () => 400
+				reach: (item) => reachOf(item, false)
 			});
 			beaconSet.replace([]);
 			// The one in the fist is turned on its side (`prop` its index in the frame's list).
@@ -211,7 +212,7 @@ export function createStrikeView(scene: Scene, look: CityLook = CITY_LOOK): Stri
 				name: 'Strike: Destroid',
 				look,
 				parent: null,
-				reach: () => 3000,
+				reach: (item) => reachOf(item, false),
 				shaded: true
 			});
 			destroidSet.replace([]);
