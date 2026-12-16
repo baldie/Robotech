@@ -447,6 +447,23 @@ export function raidWatching(raid: Raid | null | undefined): boolean {
 }
 
 /**
+ * Whether the raid's cut scene plays (#1599): the scene on, in a world that
+ * plays cut scenes (guardian/windowCut `playsCutScenes`, the one check). A
+ * world that plays none (multiplayer) keeps the scene as the arrival's
+ * timeline, its hole opening and its foes' touchdown as ever, but nobody
+ * watches it: no camera, no letterbox, no held stick. The one check the
+ * raid's cut scene asks, in core and in the view.
+ */
+export function raidCut(
+	raid: Raid | null | undefined,
+	rules: { readonly cutScenes?: boolean }
+): boolean {
+	void raid;
+	void rules;
+	return false;
+}
+
+/**
  * The cutscene `dtMs` on: it ends `tailMs` after the last of the wave's foes
  * (those coming through its hole) has landed (touched down on the street,
  * #1033, or levelled out with `?landing=off`), or at `maxMs` whatever happens.

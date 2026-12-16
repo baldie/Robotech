@@ -14,8 +14,8 @@ import { roamRules, roamWorld } from '../guide/roam';
 import { boulevardZ, leadRoute } from '../guide/route';
 import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { openHoles, RAID } from './raid';
+import { createRun, stepReads, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { openHoles, RAID, raidCut } from './raid';
 import { WAVES } from './waves';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -150,5 +150,86 @@ describe('raids in a run (#834)', () => {
 		run = { ...run, lead: down(run.lead!) };
 		run = until(run, r, (now) => now.waves!.index === 1);
 		expect(run.lead!.drop!.hole).toBeUndefined();
+	});
+});
+
+describe('raids in a world that plays no cut scenes (#1599)', () => {
+	const blasted = (r: RunRules) => {
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		return until(run, r, (now) => !!now.raid?.scene);
+	};
+	const wave = (run: Run) => [run.lead!, ...run.waves!.escorts];
+	const landed = (run: Run) => wave(run).every((foe) => !foe.drop || foe.drop.stage === 'landed');
+
+	it("plays the wave's arrival with its core events, but never enters a cut scene", () => {
+		const r = rules(11, { cutScenes: false });
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		let rumble = false;
+		let breach = false;
+		for (let i = 0; i < 60 * 120 && !run.raid?.scene; i++) {
+			const step = stepRun(run, pilot, r);
+			rumble ||= !!step.waves?.rumble;
+			breach ||= step.waves?.breach != null;
+			run = step.run;
+		}
+		// The wave blasts in as ever: the rumble, the breach, a new hole, the arrival's timeline.
+		expect(rumble).toBe(true);
+		expect(breach).toBe(true);
+		expect(run.waves!.index).toBe(1);
+		expect(run.raid!.holes).toHaveLength(1);
+		expect(run.raid!.scene).not.toBeNull();
+		// Nobody watches it: no cut, no skip read, and the stick stays the player's.
+		for (let i = 0; i < 60 * 3 && run.raid!.scene; i++) {
+			expect(raidCut(run.raid, r)).toBe(false);
+			expect(stepReads(run, r).skip).toBe(false);
+			const before = run.craft.position;
+			run = stepRun(run, pilot, r).run;
+			expect(run.craft.position).not.toEqual(before);
+		}
+	});
+
+	it('gives the same seed the same arrival in both modes, the shared world flying on through it', () => {
+		const solo = rules(13);
+		const shared = rules(13, { cutScenes: false });
+		let a = blasted(solo);
+		let b = blasted(shared);
+		expect(b.raid!.holes).toEqual(a.raid!.holes);
+		expect(b.raid!.scene).toEqual(a.raid!.scene);
+		const held = a.craft.position;
+		let moved = false;
+		let steps = 0;
+		while (!landed(a) && steps < 60 * 20) {
+			// Each foe's arrival is its drop, from the hole to its touchdown's stand; one levelled
+			// out already is in play (the cut freezes it; a shared world does not stop for it).
+			const coming = wave(a).map((f) => !!f.drop);
+			const sa = stepRun(a, pilot, solo);
+			const sb = stepRun(b, pilot, shared);
+			// The same flight in, step for step, and the same events for sound and VFX.
+			expect(sb.waves ?? null).toEqual(sa.waves ?? null);
+			a = sa.run;
+			b = sb.run;
+			const arriving = (run: Run) => wave(run).filter((_, k) => coming[k]);
+			expect(arriving(b).map((f) => [f.position, f.drop ?? null])).toEqual(
+				arriving(a).map((f) => [f.position, f.drop ?? null])
+			);
+			expect(openHoles(b.raid)).toEqual(openHoles(a.raid));
+			expect(a.craft.position).toEqual(held);
+			moved ||= b.craft.position.x !== held.x || b.craft.position.z !== held.z;
+			steps++;
+		}
+		expect(landed(b)).toBe(true);
+		expect(moved).toBe(true);
+	});
+
+	it('single player still enters the cut scene, as it does when the world says it plays them', () => {
+		for (const r of [rules(11), rules(11, { cutScenes: true })]) {
+			const run = blasted(r);
+			expect(raidCut(run.raid, r)).toBe(true);
+			expect(stepReads(run, r)).toEqual({ stick: true, skip: true });
+			const next = stepRun(run, pilot, r).run;
+			expect(next.craft.position).toEqual(run.craft.position);
+		}
 	});
 });
