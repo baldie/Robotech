@@ -35,6 +35,7 @@ import type { Box } from '../collision/proxy';
 import { BOOM, BOOM_SIZE, boomTime } from '../boom/boom';
 import { seeded } from '../breach/random';
 import { momentZoom } from './flight';
+import { playsCutScenes } from '../guardian/windowCut';
 import { isDown } from '../combat/damage';
 import { clearLine } from '../guide/alert';
 import type { Lead } from '../guide/lead';
@@ -458,9 +459,7 @@ export function raidCut(
 	raid: Raid | null | undefined,
 	rules: { readonly cutScenes?: boolean }
 ): boolean {
-	void raid;
-	void rules;
-	return false;
+	return playsCutScenes(rules) && raidWatching(raid);
 }
 
 /**
