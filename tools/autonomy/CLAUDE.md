@@ -37,7 +37,7 @@ names a tier other than Opus, an agent PR with no such line, and any PR whose
 diff touches `src/core/` merge only once a `review` commit status on the head
 commit is `success`, set by `baldie` or the app (`tools/autonomy/review-gate.ts`).
 A new push needs a new review. Every builder PR body states its `Built by:` line.
-`npm run dispatch` lists green PRs waiting on review under Next, after
+`npm run dispatch` lists green PRs waiting on review under Next, in up to 3 review slots of their own outside the builder cap, after
 follow-ups and before new tickets; Tower starts each reviewer on Opus with
 `tools/autonomy/review-brief.md`, posting the usual follow-up lease on the PR
 first (a `pending` status also holds the slot for two hours). A cloud session
