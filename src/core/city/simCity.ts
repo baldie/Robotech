@@ -10,6 +10,7 @@
  * same city box for box. What draws it, and what breaks in it while a run
  * plays (the street's breakables, the ruins), stays the page's for now.
  */
+import { withPrefabBackDoors } from './interior';
 import type { CeilingBreach } from '../arrival/arrival';
 import { cityEntry, pickEntry, raidHall } from '../arrival/wall';
 import type { GrazeTuning } from '../collision/graze';
@@ -125,7 +126,11 @@ export function cityLayout(search: string, seed: number): CityLayout {
 	const banded = pickSignBands(search) ? withSignBands(fitted) : fitted;
 	// The U.N. Spacy hangar (#1258): on, `?unhangar=off` kills it. `sim`: its hall is dug
 	// out of the floor and the lift carries a machine down to it.
-	return pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
+	const hangared = pickSpacyHangar(search) && pickRepair(search) ? withSpacyHangar(banded) : banded;
+	// A back door in each walk-in prefab (#1706): one of its model's own doorways, so none is a
+	// dead end (#1065). `sim`; `?deadends=on` (withDeadEnds, above) leaves them shut. Last: it
+	// reads the ground, props and buildings round each.
+	return withPrefabBackDoors(hangared);
 }
 
 /** The depots' stores off the hangar's lift (#1258): nothing stands on its door. */

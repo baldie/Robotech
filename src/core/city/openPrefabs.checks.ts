@@ -5,7 +5,8 @@
 //  - Every walk-in prefab has a floor for every storey its body holds, each in
 //    its body, so no view asks for a floor that is not there (#1380).
 //  - Its street doors are our rule's, on its body's front where the model's
-//    doorways are, inside the model's opening, and no other door.
+//    doorways are, inside the model's opening; its one back door (#1706) one of
+//    the model's own doorways, as the city chose it; and no other door.
 //  - Nothing solid stands in a doorway: none of its parts (the portico's columns
 //    and canopy) in the way out to the street (WAY_OUT), and every floor's doors reach the
 //    stair furnished as every office use (core/city/floorUses.checks).
@@ -82,8 +83,26 @@ export function checkOpenPrefabs(
 			if (f.ceiling > body.y1 - 0.2) bad.push(`${at}: floor ${k}'s ceiling over its roof`);
 		});
 		if (inside.roof) bad.push(`${at}: a way onto the roof, which its model has no headhouse for`);
-		// Its doors: the model's doorways, our rule's size, nothing else.
-		const doors = inside.doors;
+		// Its back door (#1706): the one the city chose of its model's own doorways, that size.
+		const backs = inside.doors.filter((d) => d.back);
+		const chosen = place.open.back ?? [];
+		if (backs.length !== chosen.length || backs.length > 1)
+			bad.push(`${at}: ${backs.length} back doors, the city chose ${chosen.length}`);
+		for (const [k, d] of backs.entries()) {
+			const c = chosen[k];
+			if (!c) break;
+			const w = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+			const mid = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+			if (
+				Math.abs(w - c.width) > 1e-6 ||
+				Math.hypot(mid[0]! - c.at[0], mid[1]! - c.at[1]) > 1e-3 ||
+				Math.abs(d.y1 - c.top) > 1e-6 ||
+				!d.street
+			)
+				bad.push(`${at}: a back door not its model's doorway ${c.index}`);
+		}
+		// Its street doors: the model's doorways, our rule's size, nothing else.
+		const doors = inside.doors.filter((d) => !d.back);
 		if (doors.length !== p.enter!.doors.length)
 			bad.push(`${at}: ${doors.length} doors, its model has ${p.enter!.doors.length}`);
 		const { x, z, yaw } = place;

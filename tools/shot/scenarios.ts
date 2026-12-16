@@ -712,6 +712,20 @@ export const SCENARIOS: Record<string, Scenario> = {
 		frame: 24,
 		camera: 'pilot,0,~0,-8'
 	},
+	'walkin-bank-back': {
+		about:
+			"The walk-in bank's back door (#1706): one of the model's own doorways opened, so it is no dead end, the pilot's eyes 3 m out",
+		query: `${SHOT_CITY}&at=chase&shotpilot=walkin:bank:back`,
+		frame: 24,
+		camera: 'pilot,0,~0,-5'
+	},
+	'walkin-cafe-back': {
+		about:
+			"The walk-in cafe pavilion's side door (#1706): opened as its back door, so it is no dead end, the pilot's eyes 3 m out",
+		query: `${SHOT_CITY}&at=chase&shotpilot=walkin:cafe_pavilion:back`,
+		frame: 24,
+		camera: 'pilot,0,~0,-5'
+	},
 	'walkin-cafe-street': {
 		about:
 			'The walk-in cafe pavilion from the pavement (#1381): its door at our 2.4 m rule, the lobby through its glass',

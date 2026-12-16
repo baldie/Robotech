@@ -713,7 +713,10 @@ function prefabStandIn(g: Geo, b: Building, seed: number) {
 	if (prefab.standIn) {
 		// An open-sided one's own (the parking garage): its boxes inside the model's concrete, as they are.
 		const { x, y, z, yaw } = b.prefab!;
-		for (const q of prefab.standIn) {
+		// A walk-in one's own doorways (#1706): each shut by its leaf but its back door, which is open.
+		const opened = new Set((b.prefab!.open?.back ?? []).map((d) => d.index));
+		const shut = (prefab.enter?.back ?? []).filter((_, i) => !opened.has(i)).map((d) => d.leaf);
+		for (const q of [...prefab.standIn, ...shut]) {
 			const r = placeRect(q, x, z, yaw);
 			g.box(r.x0, r.x1, y + q.y0, y + q.y1, r.z0, r.z1, walls, roof);
 		}
