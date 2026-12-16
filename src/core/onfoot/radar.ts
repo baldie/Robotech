@@ -64,6 +64,7 @@
  * city's code, so the HUD can import it without pulling the city into the boot.
  */
 import type { CityLayout } from '../city/layout';
+import type { PlayerContact } from '../net/radarMark';
 import { ALWAYS_SHOWN, type LootPoint, type RadarKind } from './loot';
 import type { Protoculture } from './protoculture';
 import type { RadarPlan, RadarPlanner } from './radarPlan';
@@ -132,6 +133,8 @@ export interface RadarFrame {
 	readonly phase: number;
 	/** A ping reached a new contact this frame, and the radar has been quiet long enough: play the blip. */
 	readonly blip: boolean;
+	/** The other players in multiplayer (#1592, core/net/radarMark): none in single player. */
+	readonly players?: readonly PlayerContact[];
 }
 
 /** A standing foe, where it is: its body. */

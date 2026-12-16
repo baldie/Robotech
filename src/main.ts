@@ -4335,7 +4335,9 @@ engine.runRenderLoop(() => {
 			seekingSpare,
 			mia: !!run.death.mia,
 			craft: run.craft.position
-		})
+		}),
+		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
+		pilotNow ? (mpTabs?.players(performance.now()) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
