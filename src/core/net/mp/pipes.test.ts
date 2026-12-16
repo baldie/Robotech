@@ -39,12 +39,18 @@ const TABLE: [string, SimOptions][] = [
 	['a reordering pipe', { delay: 150, jitter: 45, reorder: true }]
 ];
 
-/** The steady player: one record a tick for 90 ticks, presses on 10, 40 and 41, fire held from 50. */
+/**
+ * The steady player: one record a tick for 90 ticks, transform on 10, 45 and
+ * 80, missile on 46, fire held from 50. The same press is never on two near
+ * ticks: a press already waiting in the latch stays one press (core/net/input
+ * `latch`), so two transforms skipped into it together are read as one, as
+ * the device itself would.
+ */
 const STEADY_TICKS = 90;
 function steadyPresses(tick: number): Press[] {
 	const presses: Press[] = [];
-	if (tick === 10 || tick === 40 || tick === 41) presses.push('transform');
-	if (tick === 41) presses.push('missile');
+	if (tick === 10 || tick === 45 || tick === 80) presses.push('transform');
+	if (tick === 46) presses.push('missile');
 	return presses;
 }
 
