@@ -52,7 +52,8 @@
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",
-		"@babylonjs/loaders": "^9.38.1"
+		"@babylonjs/loaders": "^9.38.1",
+		"ws": "^8.23.3"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
@@ -60,6 +61,7 @@
 		"@gltf-transform/extensions": "^4.5.1",
 		"@gltf-transform/functions": "^4.5.1",
 		"@types/node": "^26.6.12",
+		"@types/ws": "^8.18.2",
 		"axe-core": "^4.14.1",
 		"draco3dgltf": "^1.5.9",
 		"eslint": "^10.4.0",
