@@ -360,6 +360,35 @@ export function alleyWalls(layout: CityLayout): { building: number; face: number
 	return out;
 }
 
+/**
+ * The windows the facade paints on a wall's ground storey, along the wall from
+ * its `a` (s, m) and up from the building's foot (y): no meter hangs over one.
+ */
+export function wallWindows(
+	layout: CityLayout,
+	building: number,
+	f: Facet
+): { s0: number; s1: number; y0: number; y1: number }[] {
+	const p = layout.buildings[building]!.parts[0]!;
+	const l = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+	return windowRects(
+		p.facade,
+		p.shops,
+		f.u0,
+		f.u0 + l * f.uScale,
+		0,
+		CITY.floor,
+		f.faceTop - p.y0,
+		false,
+		f.uEnd
+	).map((r) => ({
+		s0: (r.u0 - f.u0) / f.uScale,
+		s1: (r.u1 - f.u0) / f.uScale,
+		y0: r.y0,
+		y1: r.y1
+	}));
+}
+
 export interface AlleyOptions {
 	/** Low power: fewer walls, fewer bags, one stain at most. */
 	readonly lowPower: boolean;
@@ -427,22 +456,7 @@ export function alleys(
 		const along: [number, number] = [(f.b[0] - f.a[0]) / l, (f.b[1] - f.a[1]) / l];
 		const yaw0 = Math.atan2(f.out[0], f.out[1]);
 		// The windows the facade paints on the wall's ground storey: no meter over one.
-		const windows = windowRects(
-			p.facade,
-			p.shops,
-			f.u0,
-			f.u0 + l * f.uScale,
-			0,
-			CITY.floor,
-			f.faceTop - base,
-			false,
-			f.uEnd
-		).map((r) => ({
-			s0: (r.u0 - f.u0) / f.uScale,
-			s1: (r.u1 - f.u0) / f.uScale,
-			y0: r.y0,
-			y1: r.y1
-		}));
+		const windows = wallWindows(layout, building, f);
 		const pieces = take ? plan(l, seeded(wallSeed), lowPower) : [];
 		const placed: Placement[] = [];
 		const mine: Box[] = [];
