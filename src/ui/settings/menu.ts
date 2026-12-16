@@ -13,6 +13,7 @@ import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
+import { experimentsShown } from '../../core/devDevice';
 import { mountBuild } from './build';
 import { mountCrashLine } from '../crash/menuLine';
 
@@ -62,11 +63,15 @@ export interface SettingsMenuOptions {
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
 	onClose(): void;
-	/** The Experimental section (#255); hidden when the registry is empty. */
+	/** The Experimental section (#255); hidden when the registry is empty or the device locked (#1597). */
 	experiments: ExperimentOptions;
 }
 
 export interface ExperimentOptions {
+	/** David's device (#1597): only an unlocked device shows the section. */
+	unlocked: boolean;
+	/** "Lock this device": clears the flag; the section is gone from the next boot. */
+	lock(): void;
 	registry: readonly Experiment[];
 	/** The link as typed (`location.search`): its words lock their rows. */
 	search: string;
@@ -202,8 +207,10 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 	const { registry, search, booted } = options;
 	const section = dialog.querySelector<HTMLElement>('#experiments')!;
 	const reload = section.querySelector<HTMLButtonElement>('#experiments-reload')!;
+	const lock = section.querySelector<HTMLButtonElement>('#experiments-lock')!;
 	let stored = { ...booted };
-	section.hidden = registry.length === 0;
+	section.hidden = !experimentsShown(options.unlocked, registry.length);
+	lock.addEventListener('click', () => options.lock());
 	const rows = registry.map((experiment) => {
 		const id = `experiment-${experiment.param}`;
 		const button = document.createElement('button');

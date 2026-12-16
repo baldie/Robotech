@@ -932,6 +932,8 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 
 ## 13. Open calls for David
 
+Settled already, not a card: **Restart pass never shows in a shared world** (David, 2026-12-15, #1597), on an unlocked device or not. `restartShown` in `src/core/devDevice.ts` takes `multiplayer`, today the tracer's `?mptabs=on`; each phase that adds a shared world passes its own mode there.
+
 One choice each, for the decision cards. My pick is marked. The first draft had seven; the review showed three of them held two choices each, and found one more.
 
 **1. The title screen** (blocking: it changes the first screen; `taste:ui`). Mock-ups in 6.1.

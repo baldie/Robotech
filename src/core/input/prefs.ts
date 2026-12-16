@@ -108,7 +108,7 @@ export function savePrefs(store: Store | null | undefined, prefs: SavedPrefs): v
 }
 
 /** `localStorage`, or null where touching it throws (Safari with storage blocked). */
-export function browserStore(): Store | null {
+export function browserStore(): Storage | null {
 	try {
 		return globalThis.localStorage ?? null;
 	} catch {
