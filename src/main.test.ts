@@ -166,7 +166,7 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		expect(source).toContain('if (step.alarm) shieldSound.warn();');
 		expect(source.match(/shieldSound\.warn\(\)/g)).toHaveLength(1);
 		// The run owns the shield; the bubble draws it at the run's clock.
-		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
+		expect(source).toContain('shield?.frame(pose.position, run.shield, fxClock);');
 		expect(spaceRulesSource).toContain('shield: pickShield(search) ? data.shield : null,');
 		expect(source).toContain('shield: shieldTuning,');
 		expect(source).toMatch(
