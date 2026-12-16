@@ -977,6 +977,8 @@ One choice each, for the decision cards. My pick is marked. **All ten are answer
 - **C.** A shared world has neither.
 - **Decided: B** (#1553): screen-only everywhere; the single-player change is #1604. Sections 7.4 and phase 4a.
 
+  **Answered B** (#1553; built in #1604), and the rule it sets for every mode: **the sim never holds or slows for one player's screen.** Hit-stop holds the last frame drawn (and the VFX) on that player's screen for its 50 ms while the sim steps on at 60 Hz, then the camera eases back onto the sim over about four frames. MIA's slow motion is the effects' clock (`miaFxClock`), the frame's own delta (`miaFxScale`) and the camera on that screen; the run's clock runs at full rate under it, so `MIA_TIMELINE` and `DEATH.promptMs` are real ms. Nothing in `src/core` scales or holds the step for a screen effect. (The single-player run still freezes on the killing blow: that is the death rule, and card 4 decides what MIA means in a shared world.)
+
 **9. Endless waves in single player.** Section 8.4.
 - **A.** Shared worlds only.
 - **B.** Also in single player, as Options > Experimental > Endless waves; three waves and Victory stay the default. **(my pick)**

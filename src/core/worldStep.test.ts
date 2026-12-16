@@ -6,17 +6,19 @@ import { FIGHTER_BODY, legsBody, type Body } from './city/breakThrough';
 import { defaultGrazeTuning, type Graze } from './collision/graze';
 import { defaultShieldTuning } from './collision/shield';
 import { box } from './collision/proxy';
-import { DEATH, MIA_TIMELINE } from './death/death';
+import { canRetry, DEATH, MIA_TIMELINE, msSinceMia } from './death/death';
+import { createHitStop, defaultHitStopTuning, screenFrame, startHitStop } from './feel/hitstop';
+import { killShot } from './net/probes';
 import { createArcadeModel } from './flight/arcade';
 import { defaultTuning } from './flight/model';
 import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { createMode } from './guardian/mode';
 import { boulevardZ, leadRoute } from './guide/route';
-import { STEP_MS } from './loop';
+import { advance, createAccumulator, STEP_MS } from './loop';
 import { defaultMissionTuning } from './mission/sequencer';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
-import { createRun, type Run, type RunRules } from './run';
+import { createRun, stepRun, type Run, type RunInput, type RunRules } from './run';
 import type { Vec3 } from './math';
 import {
 	askStreet,
@@ -125,8 +127,9 @@ describe('the destructible city on the fixed step (#813)', () => {
 				mia: { atMs: run.clock - since, afoot: false, at: run.craft.position, from: null }
 			}
 		});
-		// The killing blow plays out slowly: the steps come slower, each still a step.
+		// The killing blow plays out slowly on screen; the steps come at full rate (#1604).
 		expect(worldStepMs(dead(0), rules)).toBe(STEP_MS);
+		expect(worldStepMs(dead(500), rules)).toBe(STEP_MS);
 		expect(worldStepMs(dead(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
 		// Then the frame holds, and the city with it.
 		expect(worldStepMs(dead(MIA_TIMELINE.slowMs), rules)).toBe(0);
@@ -276,5 +279,94 @@ describe('the destructible city on the fixed step (#813)', () => {
 			expect(isRunAct(bad)).toBe(false);
 		expect(isRunAct({ kind: 'suspend' })).toBe(true);
 		expect(isRunAct({ kind: 'collect', id: 'p1' })).toBe(true);
+	});
+});
+
+/**
+ * main.ts's frame, headless (#1604): the frame goes through `screenFrame`, the
+ * same call main.ts makes, which ticks the hit-stop and gives the sim its
+ * frame time; the fixed step runs on it, a hard hit starts the hit-stop, and
+ * the MIA screen runs. Both are the screen's only: the sim's frame time is the
+ * pause's and the suspend's, nothing else, so the run is the same with them
+ * on or off. `stopAt` is a hard shield hit's frame (the hit-stop alone, no
+ * kill), `killAt` the killing blow's.
+ */
+function play(
+	start: Run,
+	frames: number,
+	effects: boolean,
+	at: { killAt?: number; stopAt?: number } = {}
+) {
+	const level: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false })
+	};
+	let run = start;
+	let acc = createAccumulator();
+	let stop = createHitStop();
+	let held = 0;
+	const clocks: number[] = [];
+	for (let f = 0; f < frames; f++) {
+		const frame = screenFrame(stop, STEP_MS, { paused: false, held: false, discard: false });
+		stop = frame.stop;
+		if (frame.holdFrame) held++;
+		acc = advance(acc, frame.simMs);
+		for (let i = 0; i < acc.steps; i++) {
+			const step = stepRun(run, level, rules);
+			run = step.run;
+			if (effects && (step.hit || step.death?.mia))
+				stop = startHitStop(stop, { strength: 1 }, defaultHitStopTuning, false);
+		}
+		if (effects && f === at.stopAt)
+			stop = startHitStop(stop, { strength: 1 }, defaultHitStopTuning, false);
+		if (f === at.killAt) {
+			run = killShot(run, rules, { x: 0, y: 2, z: 20 });
+			if (effects) stop = startHitStop(stop, { strength: 1 }, defaultHitStopTuning, false);
+		}
+		clocks.push(run.clock);
+	}
+	return { run, clocks, held };
+}
+
+describe('hit-stop and the MIA slow motion are the screen’s only (#1604, #1553 B)', () => {
+	const start = (): Run => createRun(rules, 'chase', 150);
+
+	it('during a hit-stop the sim clock and the intruder keep advancing at full rate', () => {
+		// A hard hit, not a kill: the run is not frozen, so the intruder moves on under the held frame.
+		const on = play(start(), 30, true, { stopAt: 5 });
+		const off = play(start(), 30, false);
+		// The frame held for the freeze, and the sim did not.
+		expect(on.held).toBeGreaterThan(0);
+		on.clocks.forEach((c, f) => expect(c - start().clock).toBeCloseTo((f + 1) * STEP_MS, 6));
+		expect(on.run.lead?.position).not.toEqual(start().lead?.position);
+		expect(on.run.lead?.position).toEqual(off.run.lead?.position);
+		expect(on.run.clock).toBe(off.run.clock);
+	});
+
+	it('during the MIA slow motion the sim clock runs at full rate, and the world steps a full step', () => {
+		const frames = 60 * 3;
+		const { run, clocks } = play(start(), frames, true, { killAt: 0 });
+		const atMs = run.death.mia!.atMs;
+		clocks.forEach((c, f) => expect(c - start().clock).toBeCloseTo((f + 1) * STEP_MS, 6));
+		// One second of frames is one second of the run since the blow: no slow clock.
+		const second = clocks[60]! - atMs;
+		expect(second).toBeCloseTo(60 * STEP_MS, 6);
+		const at = (ms: number): Run => ({ ...run, clock: atMs + ms });
+		expect(msSinceMia(at(second).death, at(second).clock)).toBeCloseTo(1000, 6);
+		// The destructible world steps a full step through the slow blow, then holds.
+		expect(worldStepMs(at(MIA_TIMELINE.slowMs - 1), rules)).toBe(STEP_MS);
+		expect(worldStepMs(at(MIA_TIMELINE.slowMs), rules)).toBe(0);
+		// The retry comes when it came in real time before: 1.85 s after the blow.
+		expect(canRetry(run.death, atMs + 1800, DEATH)).toBe(false);
+		expect(canRetry(run.death, atMs + 1850, DEATH)).toBe(true);
+	});
+
+	it('the same seed and inputs give the same run with the effects on or off', () => {
+		const on = play(start(), 240, true, { stopAt: 60, killAt: 120 });
+		const off = play(start(), 240, false, { stopAt: 60, killAt: 120 });
+		expect(on.held).toBeGreaterThan(0);
+		expect(off.held).toBe(0);
+		expect(on.run).toEqual(off.run);
+		expect(on.clocks).toEqual(off.clocks);
 	});
 });

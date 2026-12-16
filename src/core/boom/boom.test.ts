@@ -17,6 +17,7 @@ import {
 	pickBigBoom,
 	startBoom
 } from './boom';
+import { createDeath, MIA_TIMELINE, miaFxClock, pilotKilled } from '../death/death';
 
 const at = { x: 0, y: 0, z: 0 };
 
@@ -148,5 +149,31 @@ describe('the big boom (#797)', () => {
 		startBoom(b, at, 10, { size: BOOM_SIZE.hull });
 		expect(liveBooms(b, BOOM.lifeMs)).toBe(2);
 		expect(liveBooms(b, BOOM.lifeMs * 1.6)).toBe(0);
+	});
+});
+
+describe('a boom born in the MIA slow blow (#1604 review)', () => {
+	// A round already in flight blows a car 600 ms after the killing blow: the
+	// city steps at full rate through the slow motion, while the booms are drawn
+	// on the effects' clock, which runs at a quarter speed then holds.
+	const killed = pilotKilled(createDeath(), 10_000, at, null);
+	const bornAt = 10_600;
+	const fx = (clock: number) => miaFxClock(killed, clock, MIA_TIMELINE);
+
+	it('stamped on the effects’ clock, it shows at once and plays on through the slow blow', () => {
+		const b = createBooms();
+		startBoom(b, at, fx(bornAt), { size: BOOM_SIZE.car });
+		expect(liveBooms(b, fx(bornAt))).toBe(1);
+		expect(liveBooms(b, fx(bornAt + 200))).toBe(1);
+		const birth = b.data[3]!;
+		expect(showing(1, fx(bornAt + 200) - birth).length).toBeGreaterThan(0);
+	});
+
+	it('stamped on the run’s clock, it would never show: the screen’s clock never reaches its birth', () => {
+		const b = createBooms();
+		startBoom(b, at, bornAt, { size: BOOM_SIZE.car });
+		for (const clock of [bornAt, bornAt + 400, bornAt + 5_000])
+			expect(fx(clock)).toBeLessThan(bornAt);
+		expect(showing(1, fx(bornAt + 5_000) - bornAt)).toEqual([]);
 	});
 });
