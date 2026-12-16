@@ -49,7 +49,7 @@ in that area.
 | `npm run ai:bench` | Times the enemy AI (#192). Not in `ci` |
 | `npm run status -- <n> <verb>` | Sets a ticket's status comment and labels (#1414). See "One status per ticket" below |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but bakes and sweeps, in parallel, with caches: ~15–20 s. No asset bake, build or visual (#287, #472) |
-| `npm run ci` | The whole gate. Run it once before you push. CI runs the same stages as `ci <part>` jobs behind the required `ci` check (#1116) |
+| `npm run ci` | Manual (#1636): builders run `ci:fast` and `build`, push, and let the PR's `ci` and `visual` gate. Run it for bake or LFS changes. CI runs it as `ci <part>` jobs (#1116) |
 
 **Git LFS** (#814). The raw sources (binaries under `assets/source/`, the
 `assets/audio/**/*.wav` masters) are LFS files; `.gitattributes` lists them.

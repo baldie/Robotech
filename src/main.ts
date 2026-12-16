@@ -463,7 +463,7 @@ import type { BarrageRing } from './render/city/barrageRing';
 import type { BarrageSiren } from './ui/barrageSiren';
 import { canGoAgain, canGoEndless, msSinceVictory } from './core/waves/waves';
 import { pickStoreLook, type EconomyTuning } from './core/economy/economy';
-import { createStoreHud, storeChips, type StoreHudView } from './ui/hud/storeHud';
+import { createStoreHud, readyKey, storeChips, type StoreHudView } from './ui/hud/storeHud';
 import { pickPodWalk } from './core/foes/podGait';
 import {
 	buildSpaceRules,
@@ -2880,7 +2880,7 @@ function storeHudView(economy: EconomyTuning): StoreHudView {
 	return {
 		dolls: run.wallet?.dolls ?? 0,
 		left: countdownLeft(run, rules),
-		readyKey: device === 'touch' || device === 'gamepad' ? null : 'N',
+		readyKey: readyKey(device),
 		store: atStore
 			? storeChips(economy.prices, (item) => storeRefusal(run, rules, item), device)
 			: null

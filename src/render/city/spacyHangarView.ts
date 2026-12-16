@@ -51,6 +51,10 @@ import { InstanceSet, loadKit } from './kitView';
 import type { CityLook } from './looks';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
 import { castShadow, noShadow } from '../shadowPolicy';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { floorTexels, type BunkerFloor } from './hangarFloorTexture';
 
 type P = [number, number, number];
 type G = ReturnType<typeof geometry>;
@@ -345,30 +349,52 @@ function shaftModel(h: SpacyHangar): Geometry {
 	return g;
 }
 
-/** The hall's floor, walls and ceiling, its band and stripes, and the Veritechs' rigs. */
-function hallModel(h: SpacyHangar): Geometry {
+/**
+ * A face of the hall less the shaft on plan, at height y, facing up or down:
+ * the ceiling open to the shaft, the floor to the pit the deck sinks into at
+ * the bottom, its top flush with the floor (#1488).
+ */
+function around(
+	g: G,
+	h: SpacyHangar,
+	y: number,
+	up: boolean,
+	colour: readonly [number, number, number]
+) {
+	const r = h.hall,
+		p = h.pad;
+	const rect = (x0: number, x1: number, z0: number, z1: number) => {
+		if (x1 - x0 > 0.01 && z1 - z0 > 0.01) {
+			if (up) g.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], colour);
+			else g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], colour);
+		}
+	};
+	rect(r.x0, r.x1, r.z0, p.z0);
+	rect(r.x0, r.x1, p.z1, r.z1);
+	rect(r.x0, p.x0, p.z0, p.z1);
+	rect(p.x1, r.x1, p.z0, p.z1);
+}
+
+/** The hall's floor alone, in one colour (a textured floor's tint, #1647). */
+export function floorModel(h: SpacyHangar, colour: readonly [number, number, number]): Geometry {
+	const g = geometry();
+	around(g, h, h.floor, true, colour);
+	return g;
+}
+
+/**
+ * The hall's floor (unless `floor` is false: drawn on its own, textured,
+ * #1647), walls and ceiling, its band and stripes, and the Veritechs' rigs.
+ */
+function hallModel(h: SpacyHangar, floor = true): Geometry {
 	const g = geometry();
 	const L = SPACY_LOOK;
 	const r = h.hall;
 	const f = h.floor,
 		c = h.ceiling;
 	const p = h.pad;
-	// The floor and the ceiling, less the shaft on plan: the ceiling open to it, the floor
-	// to the pit the deck sinks into at the bottom, its top flush with the floor (#1488).
-	const around = (y: number, up: boolean, colour: readonly [number, number, number]) => {
-		const rect = (x0: number, x1: number, z0: number, z1: number) => {
-			if (x1 - x0 > 0.01 && z1 - z0 > 0.01) {
-				if (up) g.quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], colour);
-				else g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], colour);
-			}
-		};
-		rect(r.x0, r.x1, r.z0, p.z0);
-		rect(r.x0, r.x1, p.z1, r.z1);
-		rect(r.x0, p.x0, p.z0, p.z1);
-		rect(p.x1, r.x1, p.z0, p.z1);
-	};
-	around(f, true, L.floor);
-	around(c, false, L.concreteDark);
+	if (floor) around(g, h, f, true, L.floor);
+	around(g, h, c, false, L.concreteDark);
 	// The pit: its foot clear of the deck's underside, its walls of the deck's sides.
 	const pit = f - L.deckDepth - L.pitClear;
 	g.quad([p.x0, pit, p.z0], [p.x0, pit, p.z1], [p.x1, pit, p.z1], [p.x1, pit, p.z0], L.hazardDark);
@@ -513,12 +539,13 @@ export interface ShadowSource {
 export function dropShadows(
 	sources: ReadonlyMap<ItemRef, readonly ShadowSource[]>,
 	casters: readonly Placement[],
-	floor: number
+	floor: number,
+	/** Its colour: on a textured floor, the tint darkening the texture (#1647). */
+	colour: readonly [number, number, number] = SPACY_LOOK.shadow
 ): Geometry {
 	const g = geometry();
 	const L = HALL_LIGHT;
 	const y = floor + SPACY_LOOK.shadowLift;
-	const colour = SPACY_LOOK.shadow;
 	const m = new Float32Array(16);
 	const none = [false, false, false] as const;
 	for (const p of casters) {
@@ -633,14 +660,62 @@ export function createSpacyHangarView(
 	scene: Scene,
 	h: SpacyHangar,
 	look: CityLook,
-	options: { readonly models?: boolean; readonly lowPower?: boolean } = {}
+	options: {
+		readonly models?: boolean;
+		readonly lowPower?: boolean;
+		/** The floor (#1647, `?bunkerfloor=`): today's flat grey, or textured. */
+		readonly floor?: BunkerFloor;
+	} = {}
 ): SpacyHangarView {
-	const { models = true, lowPower = false } = options;
+	const { models = true, lowPower = false, floor: floorLook = 'flat' } = options;
 	const mat = material(scene, look, 'U.N. Spacy hangar');
+	// A textured floor (#1647): one texture over the whole hall, made the first time the hall
+	// shows (a few hundred milliseconds, so not at boot). Until then its meshes are off.
+	const textured = floorLook !== 'flat' ? floorLook : null;
+	let texture: RawTexture | null = null;
+	let floorMat: ShaderMaterial | null = null;
+	let floorShadowMat: ShaderMaterial | null = null;
 	// The shadows lie on the floor and its hazard strip: the coplanar rule orders them over both at any range.
 	const shadowMat = material(scene, look, 'U.N. Spacy hangar: shadows');
 	coplanar(shadowMat, 'hallShadow');
+	const makeFloor = () => {
+		if (!textured || floorMat) return;
+		const t = floorTexels(h, textured, lowPower);
+		texture = new RawTexture(
+			t.data,
+			t.width,
+			t.height,
+			Constants.TEXTUREFORMAT_RGBA,
+			scene,
+			true,
+			false,
+			Texture.TRILINEAR_SAMPLINGMODE
+		);
+		texture.name = 'Hangar floor';
+		texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+		texture.anisotropicFilteringLevel = lowPower ? 2 : 8;
+		const detail = {
+			texture,
+			origin: t.frame.origin,
+			s: t.frame.s,
+			w: t.frame.w,
+			size: [t.frame.length, t.frame.depth] as const
+		};
+		floorMat = material(scene, look, 'U.N. Spacy hangar: floor', detail);
+		// Over a textured floor the shadows darken it, so its paint still reads in them.
+		floorShadowMat = material(scene, look, 'U.N. Spacy hangar: floor shadows', detail);
+		coplanar(floorShadowMat, 'hallShadow');
+		if (floorMesh) floorMesh.material = floorMat;
+		if (shadows) shadows.material = floorShadowMat;
+	};
 	const L = SPACY_LOOK;
+	const shadowTint = textured
+		? ([0, 1, 2].map((k) => L.shadow[k]! / L.floor[k]!) as unknown as readonly [
+				number,
+				number,
+				number
+			])
+		: L.shadow;
 	const { s } = frameOf(h);
 	const parts: { mesh: Mesh; triangles: number }[] = [];
 	const add = (name: string, g: Geometry) => {
@@ -662,7 +737,15 @@ export function createSpacyHangarView(
 	noShadow([lamps.yellow, lamps.green, lamps.red], 'vfx');
 	const deck = add('Hangar: deck', deckModel(h));
 	const shaft = add('Hangar: shaft', shaftModel(h));
-	const hall = add('Hangar: hall', hallModel(h));
+	const hall = add('Hangar: hall', hallModel(h, !textured));
+	let floorMesh: Mesh | null = null;
+	if (textured) {
+		const g = floorModel(h, [1, 1, 1]);
+		// Its own material once the texture is made (`makeFloor`); off until then.
+		floorMesh = build(scene, 'Hangar: floor', g, mat);
+		parts.push({ mesh: floorMesh, triangles: g.positions.length / 9 });
+		floorMesh.setEnabled(false);
+	}
 	for (const m of [collar, left, right, deck, ...Object.values(lamps)])
 		m.position.set(h.at.x, h.ground, h.at.z);
 
@@ -699,8 +782,8 @@ export function createSpacyHangarView(
 				shadows = build(
 					scene,
 					'Hangar: shadows',
-					dropShadows(sources, hallCasters(h), h.floor),
-					shadowMat
+					dropShadows(sources, hallCasters(h), h.floor, shadowTint),
+					floorShadowMat ?? shadowMat
 				);
 				shadows.setEnabled(below === true);
 				parts.push({ mesh: shadows, triangles: shadows.getTotalVertices() / 3 });
@@ -740,7 +823,9 @@ export function createSpacyHangarView(
 			shaft.setEnabled(door > 0.01 || showHall);
 			if (showHall !== below) {
 				below = showHall;
+				if (showHall) makeFloor();
 				hall.setEnabled(showHall);
+				floorMesh?.setEnabled(showHall);
 				shadows?.setEnabled(showHall);
 			}
 			if (kitSet) {
@@ -755,6 +840,8 @@ export function createSpacyHangarView(
 			}
 			mat.setVector3('eye', eyeAt.set(eye.x, eye.y, eye.z));
 			shadowMat.setVector3('eye', eyeAt);
+			floorMat?.setVector3('eye', eyeAt);
+			floorShadowMat?.setVector3('eye', eyeAt);
 		},
 		stats() {
 			let drawCalls = 0,
@@ -772,6 +859,9 @@ export function createSpacyHangarView(
 			kitSet?.dispose();
 			mat.dispose();
 			shadowMat.dispose();
+			floorMat?.dispose();
+			floorShadowMat?.dispose();
+			texture?.dispose();
 		}
 	};
 }

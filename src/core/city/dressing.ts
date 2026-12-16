@@ -18,6 +18,7 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
+import { offPlanter } from './median';
 import {
 	frontYaw,
 	RIVER_CARS,
@@ -331,6 +332,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const props = propStream(layout);
 	const swap = (role: PropRole, x: number, z: number): ItemRef =>
 		layout.oldProps ? OLD_PROPS[role] : propFor(role, characterAt(layout, x, z), props);
+	const bareMedian = offPlanter(layout);
 	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
@@ -365,6 +367,11 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				);
 				const shotengai = characterAt(layout, p.x, p.z) === 'shotengai';
 				holdAccentDraws(layout, inPark, shotengai, p.x, p.z, props);
+				// A median tree off its planter (#1715): its draws and its room spent, none planted.
+				if (p.y === 0 && bareMedian(p.x, p.z)) {
+					clear.add(p.x, p.z, footprint(clearAs, p.size) * 0.8);
+					return;
+				}
 				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}

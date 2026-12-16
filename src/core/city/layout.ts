@@ -283,7 +283,19 @@ export interface Building {
 	 * every other building, with `?prefabs=old` (Tactical City's) and `?landmarks=off` (the towers).
 	 */
 	readonly prefab?: PrefabPlace;
+	/**
+	 * Minmei's White Dragon (#1705): the boulevard shopfront whose signs read
+	 * WHITE_DRAGON, reserved with the city so no depot, prefab or landmark
+	 * tower picks its lot (`claimable`). Absent on every other building.
+	 */
+	readonly whiteDragon?: true;
 }
+
+/**
+ * Whether a later step may put something else in building `b`'s place (#1705):
+ * not a depot or a prefab already, and not the White Dragon, reserved first.
+ */
+export const claimable = (b: Building): boolean => !b.depot && !b.prefab && !b.whiteDragon;
 
 /** Where a pre-built building's model stands (#1295): its origin on the ground, turned to face its street. */
 export interface PrefabPlace {
@@ -1313,6 +1325,9 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
 	// Every shopfront sign on its building reads it (#1094): one business per building.
 	const dragonAt = signs[dragon]?.building;
+	// Reserved before anything else claims buildings (#1705): no depot, prefab or tower takes it.
+	if (dragonAt !== undefined && dragonAt >= 0 && buildings[dragonAt])
+		buildings[dragonAt] = { ...buildings[dragonAt]!, whiteDragon: true };
 	signs.forEach((s, i) => {
 		// The dragon's own sign was always read as the White Dragon: it keeps no drawn name.
 		if (i === dragon) signs[i] = { ...withoutDrawn(s), label: WHITE_DRAGON, style: 0 };

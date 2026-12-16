@@ -11,8 +11,8 @@ import type { Step } from '../visual/capture.ts';
 export const SHOT_CITY = 'biome=city&cityseed=5&intro=0';
 
 /**
- * A city with a White Dragon (#1318): in city 5 a repair depot takes its
- * building, so its scenes are of city 6.
+ * A city with a White Dragon (#1318): city 6's, whose scenes were shot before
+ * #1705 gave city 5 back its own (a repair depot had taken its building).
  */
 const DRAGON_CITY = 'biome=city&cityseed=6&intro=0';
 /** A city with every walk-in pre-built building in it (#1381): the shops row, the flats and city hall among them. */
@@ -110,6 +110,36 @@ const liveryScenarios = (): Record<string, Scenario> =>
 		])
 	);
 
+/**
+ * The U.N. Spacy hangar's floor in each look (#1647, Options > Experimental > Bunker
+ * floor): from the pilot's eyes on foot in the hall, and from the lift riding
+ * down the shaft, looking down into the hall.
+ */
+const bunkerFloorScenarios = (): Record<string, Scenario> =>
+	Object.fromEntries(
+		['flat', 'marked', 'slabs'].flatMap((look) => [
+			[
+				`hangar-floor-${look}`,
+				{
+					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the pilot's eyes, on foot on the walkway facing a Destroid's bay`,
+					// On the walkway in front of the middle Destroid's bay in seed 5's hangar, facing it.
+					query: `${SHOT_CITY}&at=chase&unhangar=on&death=off&shotpilot=-962:-32:-151:180&bunkerfloor=${look}`,
+					frame: 30,
+					camera: 'pilot,0,~0,-16'
+				}
+			],
+			[
+				`hangar-floor-shaft-${look}`,
+				{
+					about: `The hangar's floor (#1647, \`?bunkerfloor=${look}\`) from the lift on the way down, looking down into the hall`,
+					query: `${SHOT_CITY}&at=chase&unhangar=on&shotlift=0.8&death=off&bunkerfloor=${look}`,
+					frame: 20,
+					camera: 'craft,0,~0,-45,3'
+				}
+			]
+		])
+	);
+
 export const SCENARIOS: Record<string, Scenario> = {
 	'window-glint': {
 		about:
@@ -145,6 +175,7 @@ export const SCENARIOS: Record<string, Scenario> = {
 	},
 	...promptScenarios(),
 	...liveryScenarios(),
+	...bunkerFloorScenarios(),
 	'phone-look-up': {
 		about:
 			'A Battloid on a phone (#1472): the steer finger dragged up and held; the reticle high on the screen. phone-look-down is the same finger brought back down',
@@ -442,6 +473,13 @@ export const SCENARIOS: Record<string, Scenario> = {
 		about:
 			"The depot's store as a side list (#1616's ui card, option B): the same moment as store-depot",
 		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off`,
+		frame: 30,
+		hud: true
+	},
+	'store-pad': {
+		about:
+			"The depot's store on a gamepad (#1687): the side list at store-list's moment, the d-pad's arrows on the items and Back on Ready",
+		query: `${SHOT_CITY}&at=chase&economy=list&repairpose=rack&shotstore=32:9&death=off&glyphs=pad`,
 		frame: 30,
 		hud: true
 	},
