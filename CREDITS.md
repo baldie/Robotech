@@ -254,6 +254,26 @@ source is kept out of git (`assets/private/queadluun_miriya/`,
 The Queadluun-Rau is a design owned by Harmony Gold, Big West and Studio Nue;
 the licence above covers the model, not the design.
 
+### The U.N. Spacy hangar's parked fighters (#1602)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (`public/assets/kits/parkedvf1/`) | cho3dman (https://sketchfab.com/cho3dman) | CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/) | https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350 |
+
+The game ships a **modified version** of the version without armour: posed
+in Fighter as the file rests (its clip is not played), its pilot and decals
+left out, simplified from about 147,000 triangles to 8,600, its blue trim
+repainted grey so it never wears the player's colours, its textures shrunk
+to 64 and restyled to the city's look, scaled to the VF-1's 14.23 m and stored
+as Draco. The source is committed as a Git LFS file
+(`assets/source/vf1_noarmor/veritech_no_armor.glb`); the game loads only the
+baked kit.
+
+> This work is based on "Macross/Robotech VF-1S Batt-Roid Fighter/Mech" (https://sketchfab.com/3d-models/macrossrobotech-vf-1s-batt-roid-fightermech-2dcd665e09e847218ef3b71a3e89f350) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The VF-1 Valkyrie is a design owned by Harmony Gold, Big West and Studio Nue;
+the licence above covers the model, not the design.
+
 ### Macross City's upgrade: the Low Poly Everything Bundle by EH98 (#1043)
 
 | Packs | Author | Licence | Source |

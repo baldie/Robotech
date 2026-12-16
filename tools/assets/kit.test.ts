@@ -234,13 +234,15 @@ describe('the prop kits (#318)', () => {
 		// And the bunker's dressing (#1214), when a depot's bunker is first built.
 		// And the shop units' fixtures (#1218), with the office kit.
 		// And the homes' furniture (#1290), and the shops' and lobbies' (#1313, `venue`).
+		// And the hangar's parked fighters (#1602), when the U.N. Spacy hall is first built.
 		expect(INDOOR_KITS).toEqual([
 			'office',
 			'shopgoods',
 			'bunkerdress',
 			'shopfit',
 			'rooms',
-			'venue'
+			'venue',
+			'parkedvf1'
 		]);
 		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
@@ -258,11 +260,17 @@ describe('the prop kits (#318)', () => {
 	});
 
 	it('bake every item the city draws near at its full source detail (#330)', () => {
+		// A glb's JSON is its first chunk (#1602: the hangar's VF-1 is one glb).
+		const gltfJson = (path: string) => {
+			const bytes = readFileSync(path);
+			if (bytes.toString('latin1', 0, 4) !== 'glTF') return bytes.toString('utf8');
+			return bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12));
+		};
 		// Only a stand-in is simplified. The public packs are here to count
 		// (CI has no private source); their items must keep every triangle.
 		// A folder of glbs (sd_macross, #436) is held by its own bake test.
 		for (const kit of KITS.filter((k) => !k.private && !k.source.endsWith('/'))) {
-			const gltf = JSON.parse(readFileSync(join(REPO_ROOT, kit.source), 'utf8')) as {
+			const gltf = JSON.parse(gltfJson(join(REPO_ROOT, kit.source))) as {
 				nodes: { name?: string; mesh?: number }[];
 				meshes: { primitives: { indices: number }[] }[];
 				accessors: { count: number }[];
