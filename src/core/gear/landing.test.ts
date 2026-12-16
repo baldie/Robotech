@@ -53,7 +53,7 @@ const fly = (intent: Partial<InputIntent> = {}): RunInput => ({
 
 /** Nose `pitchDeg` up (negative down) from level along +z. */
 function pitched(pitchDeg: number): Quat {
-	const h = (-(pitchDeg * Math.PI) / 180) / 2;
+	const h = -(pitchDeg * Math.PI) / 180 / 2;
 	return multiply(levelAt(0), { x: Math.sin(h), y: 0, z: 0, w: Math.cos(h) });
 }
 
@@ -70,7 +70,12 @@ function flying(y: number, speed: number, pitchDeg = 0, gearDown = false): Run {
 }
 
 /** Steps on until `done`, collecting every step; at most `seconds`. */
-function flyFor(run: Run, input: RunInput, seconds: number, done: (s: RunStep) => boolean = () => false) {
+function flyFor(
+	run: Run,
+	input: RunInput,
+	seconds: number,
+	done: (s: RunStep) => boolean = () => false
+) {
 	const out: RunStep[] = [];
 	for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
 		const s = stepRun(run, input, r);
@@ -86,17 +91,22 @@ function holdAt(run: Run, y: number, speed: number, seconds: number) {
 	const steps: RunStep[] = [];
 	for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
 		const craft = { ...run.craft, position: { x: 0, y, z: 0 }, orientation: levelAt(0), speed };
-		const s = stepRun({ ...run, craft, craftBefore: craft, fall: 0 }, fly({ throttle: (speed - 40) / 160 }), {
-			...r,
-			gravity: null
-		});
+		const s = stepRun(
+			{ ...run, craft, craftBefore: craft, fall: 0 },
+			fly({ throttle: (speed - 40) / 160 }),
+			{
+				...r,
+				gravity: null
+			}
+		);
 		steps.push(s);
 		run = s.run;
 	}
 	return { run, steps };
 }
 
-const cues = (steps: readonly RunStep[]) => steps.flatMap((s) => (s.landing?.gear ? [s.landing.gear] : []));
+const cues = (steps: readonly RunStep[]) =>
+	steps.flatMap((s) => (s.landing?.gear ? [s.landing.gear] : []));
 
 describe('the gear by height and speed, with hysteresis (#1513)', () => {
 	it('comes down below the height and the speed, once, with its sound', () => {
@@ -106,8 +116,12 @@ describe('the gear by height and speed, with hysteresis (#1513)', () => {
 	});
 
 	it('stays up when only one of them is low', () => {
-		expect(cues(holdAt(flying(200, 150), G.deployHeight - 10, G.retractSpeed + 10, 2).steps)).toEqual([]);
-		expect(cues(holdAt(flying(200, 150), G.retractHeight + 10, G.deploySpeed - 10, 2).steps)).toEqual([]);
+		expect(
+			cues(holdAt(flying(200, 150), G.deployHeight - 10, G.retractSpeed + 10, 2).steps)
+		).toEqual([]);
+		expect(
+			cues(holdAt(flying(200, 150), G.retractHeight + 10, G.deploySpeed - 10, 2).steps)
+		).toEqual([]);
 	});
 
 	it('holds where it is in the band between, either way: no flicker', () => {
@@ -136,7 +150,12 @@ describe('touchdown (#1513)', () => {
 	const approach = (gearDown: boolean) => flying(15, 60, 2, gearDown);
 
 	it('on the gear: no damage, the screech, and on its wheels at the ride height', () => {
-		const { run, steps } = flyFor(approach(true), fly({ throttle: 0.1 }), 10, (s) => !!s.landing?.touchdown);
+		const { run, steps } = flyFor(
+			approach(true),
+			fly({ throttle: 0.1 }),
+			10,
+			(s) => !!s.landing?.touchdown
+		);
 		const down = steps.find((s) => s.landing?.touchdown);
 		expect(down).toBeDefined();
 		expect(down!.landing!.touchdown!.speed).toBeGreaterThan(0);
@@ -147,7 +166,9 @@ describe('touchdown (#1513)', () => {
 		expect(run.craft.position.y).toBeCloseTo(TAKEOFF.rideHeight, 6);
 		expect(run.gear).toEqual({ down: true, extension: 1 });
 		// Level on its wheels.
-		expect(Math.abs(rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }).y)).toBeLessThan(1e-9);
+		expect(Math.abs(rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }).y)).toBeLessThan(
+			1e-9
+		);
 	});
 
 	it('screeches once: rolling on, no second touchdown', () => {
@@ -172,7 +193,8 @@ describe('touchdown (#1513)', () => {
 
 /** Landed and rolling on the street. */
 function landed(): Run {
-	return flyFor(flying(15, 60, 2, true), fly({ throttle: 0.1 }), 10, (s) => !!s.landing?.touchdown).run;
+	return flyFor(flying(15, 60, 2, true), fly({ throttle: 0.1 }), 10, (s) => !!s.landing?.touchdown)
+		.run;
 }
 
 /** The taxi's turn radius must be at least this wide (m): like a plane on a runway. */

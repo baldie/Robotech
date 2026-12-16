@@ -61,7 +61,7 @@ import type { WorldBounds } from '../world/bounds';
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall,
  * `hullbulge` low beside a hull bulge with the chase seat swung at its face (#1401), and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `cars` the same corner closer (#1044), `carside` a Guardian stood beside its car, to get out on foot, and `carpass` a fighter low past it (#1081), `shotengai` a Guardian down a shopping street toward a crossing and its stop word and `shotengaiover` over it (#1046), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), `checkpoint` low toward the UN Spacy checkpoint before a street's door in it (#1211), `alley` a Guardian stood behind a building toward its dumpster and bags (#1216), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
- * `street` and `roofline` turned the other way (#334). `slant` off a slanted
+ * `street` and `roofline` turned the other way (#334). `landing` a fighter low and slow down `street`'s lane, its gear down, to land (#1513). `slant` off a slanted
  * roof's low side, level with the air over it (#793). `shoplane` low down the
  * longest shotengai street (#1045). `lowrise` low down the street whose walls
  * wear the most facade relief (#1051), and `towers` the street whose towers
@@ -81,7 +81,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	// +90 degrees about +Y: the nose (+Z) points down +X.
 	const half = Math.SQRT1_2;
 	const orientation = { x: 0, y: half, z: 0, w: half };
-	if (at === 'street' || at === 'guardianstreet') {
+	if (at === 'street' || at === 'guardianstreet' || at === 'landing') {
 		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
 		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
 		let x = CITY.x0 + 260;
@@ -90,6 +90,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// foot height (guardian/mode, 6.47 m) over the street, still.
 		if (at === 'guardianstreet')
 			return { position: { x, y: 6.47, z: lane }, orientation, stood: 'guardian' };
+		// Capture pose (#1513): on approach down the lane, low and slow, the gear already down.
+		if (at === 'landing') return { position: { x, y: 30, z: lane }, orientation, speed: 45 };
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
