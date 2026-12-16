@@ -10,6 +10,8 @@ import {
 	deploysInLastDay,
 	readReviewGate,
 	runSweep,
+	mainState,
+	fixesMain,
 	runStuckPass,
 	decideStuck,
 	isAgentPr,
@@ -914,5 +916,207 @@ describe('runSweep with the shot rule (#1444)', () => {
 		expect(await runSweep(f.deps)).toEqual([]);
 		expect(f.posted).toEqual([]);
 		expect(f.lines.join('\n')).toMatch(/502/);
+	});
+});
+
+// --- Holding merges on a red main (#1678) ----------------------------------
+
+describe('mainState (#1678)', () => {
+	it('is red when the newest completed ci on main’s head failed', () => {
+		const s = mainState('m0', [run('ci', 'failure'), run('ci', null, 'in_progress')]);
+		expect(s).toMatchObject({ red: true, green: false, ci: 'in_progress' });
+	});
+	it('counts a cancelled run as not red (#1443), and not green either', () => {
+		expect(mainState('m0', [run('ci', 'failure'), run('ci', 'cancelled')])).toMatchObject({
+			red: false,
+			green: false,
+			ci: 'cancelled'
+		});
+	});
+	it('is green only when the latest ci finished success', () => {
+		expect(mainState('m0', [run('ci', 'failure'), run('ci', 'success')])).toMatchObject({
+			red: false,
+			green: true
+		});
+		expect(mainState('m0', [])).toMatchObject({ red: false, green: false, ci: 'none' });
+	});
+});
+
+describe('fixesMain (#1678)', () => {
+	it('passes a fix-main-* branch or a body that closes the red bug', () => {
+		expect(fixesMain(pr(1, { headRef: 'fix-main-bytes' }), [1670], REPO)).toBe(true);
+		expect(fixesMain(pr(1, { headRef: 'issue-1673', body: 'Closes #1670' }), [1670], REPO)).toBe(
+			true
+		);
+		expect(fixesMain(pr(1, { headRef: 'issue-1673', body: 'Closes #1669' }), [1670], REPO)).toBe(
+			false
+		);
+		expect(fixesMain(pr(1, { headRef: 'issue-1673', body: '`Closes #1670`' }), [1670], REPO)).toBe(
+			false
+		);
+	});
+});
+
+describe('runSweep on a red or untested main (#1678)', () => {
+	const bug = { number: 1670, body: '<!-- red-ci-test: x -->' };
+	function setup(o: {
+		mainRuns: CheckRun[];
+		prs: OpenPr[];
+		/** PR head -> the main heads it contains. */
+		contains?: Record<string, string[]>;
+		bugs?: { number: number; body: string }[];
+		mainHead?: () => Promise<string>;
+	}) {
+		const merges: number[] = [];
+		const lines: string[] = [];
+		let head = 'm0';
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async () => {},
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => o.prs,
+			getPr: async (n) => ({ headSha: `sha${n}`, mergeableState: 'clean', draft: false }),
+			checkRuns: async (sha) => (sha.startsWith('m') ? (sha === 'm0' ? o.mainRuns : []) : GREEN()),
+			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
+			merge: async (n) => {
+				merges.push(n);
+				head = `m${merges.length}`;
+			},
+			prFiles: async () => ['src/render/x.ts'],
+			reviewStatuses: async () => [],
+			mainHead: o.mainHead ?? (async () => head),
+			containsMain: async (sha, main) => (o.contains?.[sha] ?? []).includes(main),
+			openRedBugs: async () => o.bugs ?? []
+		};
+		return { deps, merges, lines };
+	}
+	const OPUS = 'Built by: Opus 5.5 (Opus tier)';
+	const p = (n: number, over: Partial<OpenPr> = {}) =>
+		pr(n, { headRef: `issue-${n}`, body: OPUS, ...over });
+
+	it('merges nothing while main is red, and says which bug it waits on', async () => {
+		const f = setup({ mainRuns: [run('ci', 'failure')], prs: [p(1), p(2)], bugs: [bug] });
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines).toContain('#1: skip, main red (#1670)');
+		expect(f.lines).toContain('#2: skip, main red (#1670)');
+	});
+	it('still merges the fix while main is red: a fix-main-* branch or a PR closing the bug', async () => {
+		const a = setup({
+			mainRuns: [run('ci', 'failure')],
+			prs: [p(1), p(2, { headRef: 'fix-main-bytes' })],
+			bugs: [bug]
+		});
+		expect(await runSweep(a.deps)).toEqual([2]);
+		const b = setup({
+			mainRuns: [run('ci', 'failure')],
+			prs: [p(1), p(3, { body: `${OPUS}\n\nCloses #1670` })],
+			bugs: [bug]
+		});
+		expect(await runSweep(b.deps)).toEqual([3]);
+	});
+	it('merges one fix at most while main is red, even with two', async () => {
+		const f = setup({
+			mainRuns: [run('ci', 'failure')],
+			prs: [p(1, { headRef: 'fix-main-a' }), p(2, { headRef: 'fix-main-b' })],
+			bugs: [bug]
+		});
+		expect(await runSweep(f.deps)).toEqual([1]);
+	});
+	it('holds on a red main before the bug is filed, naming no bug', async () => {
+		const f = setup({ mainRuns: [run('ci', 'failure')], prs: [p(1)] });
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines).toContain('#1: skip, main red');
+	});
+	it('does not hold for a cancelled main run', async () => {
+		const f = setup({
+			mainRuns: [run('ci', 'failure'), run('ci', 'cancelled')],
+			prs: [p(1)],
+			contains: { sha1: ['m0'] }
+		});
+		expect(await runSweep(f.deps)).toEqual([1]);
+	});
+	it('merges at most one stale-base PR per green main, and up-to-date PRs at once', async () => {
+		const f = setup({
+			mainRuns: [run('ci', 'success')],
+			prs: [p(1), p(2), p(3)],
+			// #3 already holds main as it will be after #1 merges.
+			contains: { sha3: ['m1'] }
+		});
+		expect(await runSweep(f.deps)).toEqual([1, 3]);
+		expect(
+			f.lines.some((l) => /^#2: skip, untested combination: waits on main ci at m1/.test(l))
+		).toBe(true);
+	});
+	it('merges no stale-base PR while main’s ci on the last merge still runs', async () => {
+		const f = setup({
+			mainRuns: [run('ci', null, 'in_progress')],
+			prs: [p(1), p(2)],
+			contains: { sha2: ['m0'] }
+		});
+		expect(await runSweep(f.deps)).toEqual([2]);
+		expect(f.lines).toContain(
+			'#1: skip, untested combination: waits on main ci at m0 (in_progress)'
+		);
+	});
+	it('reads a failed containment check as stale', async () => {
+		const f = setup({ mainRuns: [run('ci', null, 'in_progress')], prs: [p(1)] });
+		f.deps.containsMain = async () => {
+			throw new Error('500');
+		};
+		expect(await runSweep(f.deps)).toEqual([]);
+	});
+	it('merges nothing when it cannot read main', async () => {
+		const f = setup({
+			mainRuns: [],
+			prs: [p(1)],
+			mainHead: async () => {
+				throw new Error('502');
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(f.lines.some((l) => l.startsWith('could not read main'))).toBe(true);
+	});
+});
+
+describe('runStuckPass on a red main (#1678)', () => {
+	function fake(redMainBug: StuckDeps['redMainBug'], state = 'clean') {
+		const calls: string[] = [];
+		const deps: StuckDeps = {
+			repo: REPO,
+			now: () => NOW,
+			log: (l) => void calls.push(l),
+			listOpenPrs: async () => [pr(1, { headRef: 'issue-1' })],
+			getPr: async () => ({ headSha: 'sha1', mergeableState: state, draft: false }),
+			checkRuns: async () => [red('ci', 5), run('visual', 'success')],
+			prActivity: async () => idle(),
+			ensureLabel: async () => {},
+			addLabel: async (n) => void calls.push(`label ${n}`),
+			removeLabel: async () => {},
+			comment: async () => {},
+			recordStuck: async () => {},
+			...(redMainBug ? { redMainBug } : {})
+		};
+		return { deps, calls };
+	}
+	it('labels no PR whose only failures are the tests main fails', async () => {
+		const f = fake(async () => 1670);
+		await runStuckPass(f.deps);
+		expect(f.calls).toEqual(['#1: not stuck, red main: waits on #1670']);
+	});
+	it('still labels a PR with failures of its own, or a conflict too', async () => {
+		const own = fake(async () => null);
+		await runStuckPass(own.deps);
+		expect(own.calls).toContain('label 1');
+		const dirty = fake(async () => 1670, 'dirty');
+		await runStuckPass(dirty.deps);
+		expect(dirty.calls).toContain('label 1');
+	});
+	it('labels as before when the red-main read fails', async () => {
+		const f = fake(async () => {
+			throw new Error('log 500');
+		});
+		await runStuckPass(f.deps);
+		expect(f.calls).toContain('label 1');
 	});
 });
