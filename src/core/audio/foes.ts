@@ -77,7 +77,7 @@ export interface FoeHeard {
 	readonly loud?: number;
 	/**
 	 * A call-out's voice (#1462, core/audio/miriyaVoice chatterClip): the clip
-	 * its CHATTER_TAKES seek into. Absent: zentradi_chatter.
+	 * its CHATTER_TAKES seek into. Absent: zentradi_chatter_low.
 	 */
 	readonly clip?: FilmClip;
 }
@@ -164,19 +164,19 @@ export const FOE_SOUND = {
 } as const;
 
 /**
- * The call-outs in zentradi_chatter (#1257): six stretches David's 30 s of
+ * The call-outs in zentradi_chatter_low (#1257, #1588): six stretches David's 30 s of
  * chatter was cut to, each a phrase between the recording's own pauses
  * (from 0, 2.25, 3.45, 8.03, 10.05 and 12.08 s in the original), where each
  * starts in the shipped file and how long it runs. Played in turn, so the same
  * one never comes twice running.
  */
 export const CHATTER_TAKES: readonly FoeTake[] = [
-	{ clip: 'zentradi_chatter', from: 0, seconds: 2.15 },
-	{ clip: 'zentradi_chatter', from: 2.4, seconds: 1.13 },
-	{ clip: 'zentradi_chatter', from: 3.78, seconds: 2.27 },
-	{ clip: 'zentradi_chatter', from: 6.3, seconds: 1.82 },
-	{ clip: 'zentradi_chatter', from: 8.37, seconds: 1.95 },
-	{ clip: 'zentradi_chatter', from: 10.57, seconds: 0.97 }
+	{ clip: 'zentradi_chatter_low', from: 0, seconds: 2.15 },
+	{ clip: 'zentradi_chatter_low', from: 2.4, seconds: 1.13 },
+	{ clip: 'zentradi_chatter_low', from: 3.78, seconds: 2.27 },
+	{ clip: 'zentradi_chatter_low', from: 6.3, seconds: 1.82 },
+	{ clip: 'zentradi_chatter_low', from: 8.37, seconds: 1.95 },
+	{ clip: 'zentradi_chatter_low', from: 10.57, seconds: 0.97 }
 ];
 
 /** The order the call-outs come in: shuffled once, so neighbours in the file are not neighbours in play. */

@@ -41,7 +41,8 @@ export const KIT_IDS = [
 	'prefabs',
 	'towers',
 	'venue',
-	'openprefabs'
+	'openprefabs',
+	'parkedvf1'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -56,7 +57,9 @@ export const INDOOR_KITS: readonly KitId[] = [
 	'bunkerdress',
 	'shopfit',
 	'rooms',
-	'venue'
+	'venue',
+	// The U.N. Spacy hangar's two parked fighters (#1602): fetched when the hall is first built.
+	'parkedvf1'
 ];
 
 /**
@@ -570,6 +573,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'destroid/legB': [5.79, 9.424, 11.652],
 	'destroid/body': [23.098, 17.143, 30.727],
 	'queadluun/miriya': [11.791, 18.67, 11.775],
+	'parkedvf1/fighter': [13.057, 4.063, 14.222],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
 	'boxes/crate': [0.589, 0.455, 0.723],
@@ -1005,6 +1009,7 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'destroid/legB': 764,
 	'destroid/body': 5528,
 	'queadluun/miriya': 6270,
+	'parkedvf1/fighter': 8563,
 	'boxes/open': 396,
 	'boxes/carton': 350,
 	'boxes/crate': 76,

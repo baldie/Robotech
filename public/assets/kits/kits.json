@@ -2747,6 +2747,32 @@
 		"sealed": true
 	},
 	{
+		"id": "parkedvf1",
+		"source": "assets/source/vf1_noarmor/veritech_no_armor.glb",
+		"private": false,
+		"sourceHash": "b482ffe045c9cfb7",
+		"configHash": "2144b4e6f1b81994",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 39679,
+		"sourceTriangles": 147340,
+		"triangles": 8563,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "fighter",
+				"triangles": 8563,
+				"size": [
+					13.057,
+					4.063,
+					14.222
+				]
+			}
+		]
+	},
+	{
 		"id": "prefabs",
 		"source": "assets/private/eh98/LowPolyTacticalCity_Models_FBX_GLB_OBJ/LowPolyTacticalCity/",
 		"private": true,

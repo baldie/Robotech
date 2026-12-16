@@ -119,6 +119,21 @@ export const MODELLED_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
 	'canister'
 ]);
 
+/**
+ * Where on plan a placement's body is drawn (#1695): its origin, moved along
+ * its front by its tip. A kit item stands on its origin, its own y up, so a
+ * piece knocked over (Placement.tip) lies from its origin toward its front
+ * (+z turned by the yaw) by its standing height `standing` (its own y, before
+ * `scale`): its middle is half that on, not on the origin. Upright, the origin
+ * itself. What stops the pilot (core/onfoot/furniture boxOf) stands here, as
+ * render/city/kitFrame instanceMatrix draws it.
+ */
+export function bodyMiddle(p: Placement, standing: number): { x: number; z: number } {
+	if (!p.tip) return { x: p.x, z: p.z };
+	const on = (Math.sin(p.tip) * standing * p.scale * (p.tall ?? 1)) / 2;
+	return { x: p.x + Math.sin(p.yaw) * on, z: p.z + Math.cos(p.yaw) * on };
+}
+
 /** The layout the shell is built from: everything but what the kits draw. */
 export function shellLayout(layout: CityLayout): CityLayout {
 	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };

@@ -1523,3 +1523,79 @@ body[data-telemetry='boot'] #lock {
 		animation: none;
 	}
 }
+
+/* The endless-waves economy (#1616): the wallet's count and the countdown in
+   the HUD's amber numerals; the store's and Ready's chips are the column's
+   (#1480): the round amber-glyph cap, the word in paper white on its plate.
+   A chip it can't take now dims to 45%, as every chip does. */
+#economy :is(.wallet, .clock, .title) {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#economy .wallet .word {
+	font-size: clamp(0.8rem, 2.4vmin, 1.1rem);
+	color: var(--ui-phos);
+}
+#economy .wallet b {
+	font-size: clamp(1.4rem, 4.2vmin, 2rem);
+	color: var(--ui-amber);
+}
+#economy .clock {
+	font-size: clamp(1.1rem, 3.4vmin, 1.6rem);
+	color: var(--ui-amber);
+}
+#economy .title {
+	font-size: clamp(0.8rem, 2.4vmin, 1.1rem);
+	color: var(--ui-phos);
+}
+#economy .chip {
+	padding: 0.25rem 0.9rem 0.25rem 0.25rem;
+	background: rgb(4 21 11 / 0.72);
+	border: 2px solid var(--ui-ink);
+	border-radius: 999px;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(0.8rem, 2.6vmin, 1.25rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#economy .chip .cap {
+	display: inline-grid;
+	place-items: center;
+	width: 2.2em;
+	height: 2.2em;
+	border-radius: 50%;
+	background: rgb(4 21 11 / 0.82);
+	border: 2px solid var(--ui-ink);
+	color: var(--ui-amber);
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+}
+#economy .chip .price {
+	margin-left: auto;
+	padding-left: 0.6rem;
+	color: var(--ui-amber);
+}
+#economy .chip .price::after {
+	content: ' dolls';
+	font-size: 0.7em;
+	color: var(--ui-phos-dim);
+}
+#economy .chip:active,
+#economy .chip:hover {
+	background: var(--ui-fill-hover);
+}
+#economy .chip:focus-visible {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+#economy .chip.dim :is(.cap, .say, .price) {
+	opacity: 0.45;
+}
